@@ -45,6 +45,7 @@ sealed interface SongPanel {
 class SongUi(initialMode: SongMode = SongMode.Tracks) {
     var mode: SongMode by mutableStateOf(initialMode)
     var panel: SongPanel? by mutableStateOf(null)
+    var masteringOpen: Boolean by mutableStateOf(false)
 
     /** Read-mode display state, kept when switching back to Tracks or Mix. */
     var lyricsFontSp: Int by mutableStateOf(22)

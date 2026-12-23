@@ -32,3 +32,9 @@ New song offers Vocal session or Blank project. Vocal sessions have Beat, Lead, 
 5. Add optional paced lyrics scrolling/cue points only after manual recording workflow is reliable. Add buses/sends and mastering/stem export after core recording and project integrity are validated.
 
 All private alpha builds use the same dedicated signing certificate and increasing versionCode. No public APK release or paid services without owner approval. Real codec and recording behavior require the S23 Ultra test, even when host/JVM regression suites pass.
+
+## Alpha.6: master audition and icon packaging
+
+Open song menu > Mastering (or Master > FX > Mastering). Five original profiles Balanced, Punch, Clarity, Warm, Natural and three strengths reuse the existing EQ, compressor, TAP warmth and stereo sample-peak limiter. Selections preview the running stereo bus only; Original and Cancel restore the saved master, and Apply persists one undoable replacement. No vocal effects, individual faders, audio or lyrics change. A positive master fader is capped at unity because it follows the limiter. The audition is **not loudness-matched** yet; the limiter is sample-peak (-1.5 dBFS), not certified true peak. Next: measured offline analysis (integrated loudness/true peak), auto input gain, gain-matched A/B and independent mastered export.
+
+Launcher uses the approved brand art as actual legacy-density PNGs plus a safe-zone adaptive foreground bitmap and background. The manifest references the new mipmap resource. Signed APK validation checks manifest and PNG payload; app settings displays the installed version. No package ID or signing key change. Alpha.5 mic recording was confirmed by Emery on the S23 Ultra after upgrading from alpha.2; recording logic intentionally unchanged.

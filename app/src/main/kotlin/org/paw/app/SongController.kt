@@ -52,6 +52,8 @@ import org.paw.app.model.SAMPLE_RATE
 import org.paw.app.model.Song
 import org.paw.app.model.Track
 import org.paw.app.model.VocalRack
+import org.paw.app.model.MasteringPreset
+import org.paw.app.model.MasteringStrength
 import org.paw.app.model.clampFades
 import org.paw.app.model.movedTo
 import org.paw.app.model.parseEffectCatalog
@@ -539,6 +541,7 @@ class SongController(
     }
 
     fun stop() {
+        clearMasteringPreview()
         cancelPendingRecord()
         // Kills every job this controller started (poll, saves, take sweep,
         // effects scan) so none of them can touch the engine or this instance's
@@ -1226,6 +1229,54 @@ class SongController(
     }
 
     // ---- effects ----
+
+    // A mastering audition is only sent to the running master bus. The
+    // project model and offline export remain unchanged until Apply.
+    private var masteringPreview: Track? = null
+
+    private fun masteringTrack(preset: MasteringPreset, strength: MasteringStrength): Track? {
+        if (captureActiveNow() || exporting || startingRecord) {
+            message = "Finish the recording or export before mastering"
+            return null
+        }
+        val effects = preset.effects(strength)
+        if (catalog.isNotEmpty() && effects.any { plugin(it.pluginId) == null }) {
+            message = "A mastering effect is unavailable; original master kept"
+            return null
+        }
+        // Master fader is downstream of FX, so prevent a positive fader
+        // from defeating the peak limiter. A lower fader is preserved.
+        return song.master.copy(effects = effects, gain = song.master.gain.coerceAtMost(1f))
+    }
+
+    fun previewMastering(preset: MasteringPreset, strength: MasteringStrength): Boolean {
+        val next = masteringTrack(preset, strength) ?: return false
+        if (masteringPreview == next) return true
+        masteringPreview = next
+        syncParams(next)
+        syncChain(next)
+        return true
+    }
+
+    fun clearMasteringPreview() {
+        if (masteringPreview == null) return
+        masteringPreview = null
+        syncParams(song.master)
+        syncChain(song.master)
+    }
+
+    fun applyMastering(preset: MasteringPreset, strength: MasteringStrength): Boolean {
+        val next = masteringTrack(preset, strength) ?: return false
+        val previous = song.master
+        masteringPreview = null
+        if (previous != next) {
+            pushUndo()
+            saveSettings(song.withTrack(next))
+        }
+        syncParams(next)
+        syncChain(next)
+        return true
+    }
 
     /** Replace the selected channel's effects as one undoable edit. */
     fun applyVocalRack(trackId: Int, rack: VocalRack): Boolean {

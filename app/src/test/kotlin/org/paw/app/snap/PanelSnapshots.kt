@@ -15,6 +15,8 @@ import org.robolectric.Shadows.shadowOf
 import org.junit.Test
 import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.VocalRack
+import org.paw.app.model.MasteringPreset
+import org.paw.app.model.MasteringStrength
 import org.paw.app.ui.InspectorTab
 import org.paw.app.ui.SongMode
 import org.paw.app.ui.SongPanel
@@ -49,6 +51,18 @@ class PanelSnapshots : SnapshotBase() {
         compose.onNodeWithText("Presence").assertIsDisplayed()
         compose.onNodeWithText("Warmth").assertIsDisplayed()
         compose.onNodeWithText("Space").assertIsDisplayed()
+    }
+
+    @Test fun mastering_real_touch_from_master_fx() {
+        val c = controller()
+        val original = c.song.master
+        songWith(c, panel(SongPanel.Inspector(MASTER_TRACK_ID, InspectorTab.Fx)))
+        compose.onNodeWithText("Mastering").performTouchInput { click() }
+        compose.onNodeWithText("Punch").assertIsDisplayed()
+        compose.onNodeWithText("Punch").performClick()
+        assertEquals(original, c.song.master)
+        compose.onNodeWithText("Apply").performClick()
+        assertEquals(MasteringPreset.Punch.effects(MasteringStrength.Normal), c.song.master.effects)
     }
 
     @Test fun inspector_fx_empty_portrait() {

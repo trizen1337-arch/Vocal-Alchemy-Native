@@ -15,6 +15,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlin.time.Duration
@@ -40,6 +42,8 @@ fun OptionsScreen(
     latencyMs: Float = 0f,
 ) {
     val scroll = rememberScrollState()
+    val context = LocalContext.current
+    val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "Unknown" }
 
     Column(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding()) {
         ScreenTopBar(title = "Settings", onBack = onBack, backLabel = backLabel)
@@ -54,6 +58,8 @@ fun OptionsScreen(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
+            Section("Vocal Alchemy") { ReadoutRow("Version", version) }
+
             Section("Screen") {
                 SettingRow("Keep awake") {
                     Segmented(

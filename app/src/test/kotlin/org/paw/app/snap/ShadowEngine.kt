@@ -41,6 +41,7 @@ class ShadowEngine {
         var inChannels: Int = 2
         val captureInputs = mutableMapOf<Int, Boolean>()
         val recordRequests = mutableListOf<Set<Int>>()
+        val chains = mutableMapOf<Int, List<org.paw.app.model.Effect>>()
 
         /** trackId → meter peak (0..1); MASTER_TRACK_ID for the master bus. */
         var meters: Map<Int, Float> = emptyMap()
@@ -62,6 +63,7 @@ class ShadowEngine {
             bankSize = -1
             captureInputs.clear()
             recordRequests.clear()
+            chains.clear()
             transport = 0
             playheadFrame = 0L
             recording = false
@@ -301,6 +303,9 @@ class ShadowEngine {
         bypasses: BooleanArray,
         mixes: FloatArray,
     ) {
+        chains[trackId] = effectIds.mapIndexed { i, id ->
+            org.paw.app.model.Effect(id, controlValues[i].toList(), bypasses[i], mixes[i])
+        }
     }
 
     @Implementation

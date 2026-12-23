@@ -121,6 +121,7 @@ fun SongScreen(
         }
     }
     val song = controller.song
+    if (ui.masteringOpen) MasteringDialog(controller) { ui.masteringOpen = false }
 
     // Waveform peaks, loaded off the UI thread and keyed by take path.
     val peaks = remember(controller) { mutableStateMapOf<String, PeakData>() }
@@ -398,6 +399,11 @@ private fun SongTopBar(
                             onClick = { menuOpen = false; controller.toggleRecord(armedOnly = true) },
                         )
                     }
+                    DropdownMenuItem(
+                        text = { Text("Mastering", style = BodyStyle) },
+                        enabled = !controller.status.recording && !controller.status.recPending && !controller.startingRecord && !controller.exporting,
+                        onClick = { menuOpen = false; ui.masteringOpen = true },
+                    )
                     DropdownMenuItem(
                         text = { Text("Lyrics", style = BodyStyle) },
                         onClick = { menuOpen = false; ui.open(SongPanel.Lyrics) },

@@ -39,7 +39,7 @@ import org.paw.app.model.PluginPort
 // Adding opens the catalog in place of the cards.
 
 @Composable
-internal fun InspectorFxTab(controller: SongController, trackId: Int, modifier: Modifier) {
+internal fun InspectorFxTab(controller: SongController, trackId: Int, modifier: Modifier, onMastering: () -> Unit = {}) {
     val track = controller.song.track(trackId) ?: return
     var picking by remember(trackId) { mutableStateOf(false) }
     var rackPicking by remember(trackId) { mutableStateOf(false) }
@@ -64,6 +64,12 @@ internal fun InspectorFxTab(controller: SongController, trackId: Int, modifier: 
                 picking = false
             }, onCancel = { picking = false })
             return@PanelBody
+        }
+        if (track.id == MASTER_TRACK_ID) {
+            AppButton("Mastering", onClick = onMastering,
+                enabled = !controller.status.recording && !controller.status.recPending && !controller.startingRecord && !controller.exporting,
+                accent = Colors.accent, modifier = Modifier.fillMaxWidth(), height = 44.dp)
+            VSpace(8.dp)
         }
         if (track.kind == TRACK_AUDIO && track.id != MASTER_TRACK_ID) {
             AppButton("Vocal rack", onClick = { rackPicking = true }, accent = Colors.accent,

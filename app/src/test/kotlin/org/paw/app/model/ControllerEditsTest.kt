@@ -108,6 +108,57 @@ class ControllerEditsTest {
     }
 
     @Test
+    fun oneTapMasteringAuditionsWithoutSavingAndAppliesAsOneUndo() {
+        val initial = c.song
+        assertTrue(c.previewMastering(MasteringPreset.Punch, MasteringStrength.Normal))
+        assertEquals(initial, c.song)
+        assertEquals(MasteringPreset.Punch.effects(MasteringStrength.Normal), ShadowEngine.chains[MASTER_TRACK_ID])
+        assertFalse(c.canUndo)
+        c.clearMasteringPreview()
+        assertEquals(initial, c.song)
+        assertEquals(initial.master.effects, ShadowEngine.chains[MASTER_TRACK_ID])
+        assertTrue(c.previewMastering(MasteringPreset.Warm, MasteringStrength.Light))
+        assertTrue(c.applyMastering(MasteringPreset.Warm, MasteringStrength.Light))
+        assertEquals(MasteringPreset.Warm.effects(MasteringStrength.Light), c.song.master.effects)
+        assertEquals(initial.tracks, c.song.tracks)
+        assertEquals(c.song.master, songFromJson(c.song.toJson()).master)
+        c.clearMasteringPreview()
+        c.undo()
+        assertEquals(initial.master, c.song.master)
+        assertFalse(c.canUndo)
+        c.redo()
+        assertEquals(MasteringPreset.Warm.effects(MasteringStrength.Light), c.song.master.effects)
+    }
+
+    @Test
+    fun masteringCapsPositivePostLimiterFaderAndDoesNotStackProfiles() {
+        c.updateTrack(MASTER_TRACK_ID) { it.copy(gain = 1.8f) }
+        val original = c.song.master
+        assertTrue(c.applyMastering(MasteringPreset.Punch, MasteringStrength.Strong))
+        assertEquals(1f, c.song.master.gain)
+        assertEquals("builtin:paw_limiter", c.song.master.effects.last().pluginId)
+        assertEquals(-1.5f, c.song.master.effects.last().values[1])
+        val punch = c.song.master
+        assertTrue(c.applyMastering(MasteringPreset.Natural, MasteringStrength.Light))
+        assertEquals(MasteringPreset.Natural.effects(MasteringStrength.Light), c.song.master.effects)
+        c.undo()
+        assertEquals(punch, c.song.master)
+        c.undo()
+        assertEquals(original, c.song.master)
+    }
+
+    @Test
+    fun masteringCannotChangeTheBusDuringCapture() {
+        val original = c.song
+        ShadowEngine.recording = true
+        assertFalse(c.previewMastering(MasteringPreset.Punch, MasteringStrength.Strong))
+        assertFalse(c.applyMastering(MasteringPreset.Punch, MasteringStrength.Strong))
+        assertEquals(original, c.song)
+        assertFalse(c.canUndo)
+        ShadowEngine.recording = false
+    }
+
+    @Test
     fun applyingVocalRackIsOneUndoStepAndDoesNotChangeLyricsOrClips() {
         val old = c.song.track(2)!!
         c.setLyrics("Keep these words")
