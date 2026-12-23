@@ -31,11 +31,27 @@ jobs:
       - name: Install pinned Android tools
         shell: bash
         run: |
-          set -e
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$RUNNER_TEMP/android-sdk}}"
+          mkdir -p "$sdk/cmdline-tools"
+          if [ -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
+            manager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          else
+            archive="$RUNNER_TEMP/android-command-line-tools.zip"
+            curl --fail --location --retry 3 https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip -o "$archive"
+            printf '%s  %s\n' '5fdcc763663eefb86a5b8879697aa6088b041e70' "$archive" | sha1sum -c -
+            unpack="$RUNNER_TEMP/android-command-line-tools"
+            mkdir -p "$unpack"
+            unzip -q "$archive" -d "$unpack"
+            mv "$unpack/cmdline-tools" "$sdk/cmdline-tools/19.0"
+            manager="$sdk/cmdline-tools/19.0/bin/sdkmanager"
+          fi
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
           set +o pipefail
-          yes | sdkmanager --licenses >/dev/null
+          yes | "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5"
           set -o pipefail
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5"
+          "$manager" --sdk_root="$sdk" --list_installed
       - name: Compile the isolated arm64 alpha
         run: ./gradlew --no-daemon --max-workers=2 :app:assembleDebug
       - name: Verify package and APK signature
