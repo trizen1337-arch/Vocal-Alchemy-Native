@@ -4,7 +4,7 @@ on:
     branches: [vocal-alchemy/phase0-native-baseline]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: native-alpha-validation-${{ github.ref }}
   cancel-in-progress: false
@@ -14,6 +14,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -68,3 +70,47 @@ jobs:
           git rev-parse HEAD
       - name: JVM and Compose regressions
         run: ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest
+
+      - name: Sign isolated alpha with persistent owner key
+        if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
+        shell: bash
+        env:
+          VA_ALPHA_SIGNING_BUNDLE: ${{ secrets.VA_ALPHA_SIGNING_BUNDLE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [ -z "$VA_ALPHA_SIGNING_BUNDLE" ]; then echo "Alpha signing secret unavailable"; exit 1; fi
+          keydir=$(mktemp -d "$RUNNER_TEMP/va-sign.XXXXXX")
+          trap 'rm -rf "$keydir"' EXIT
+          printf '%s\n' "$VA_ALPHA_SIGNING_BUNDLE" | sed -n '1p' > "$keydir/pass.txt"
+          printf '%s\n' "$VA_ALPHA_SIGNING_BUNDLE" | tail -n +2 | base64 --decode > "$keydir/key.p12"
+          unset VA_ALPHA_SIGNING_BUNDLE
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          signed="$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.1.apk"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" sign --ks "$keydir/key.p12" --ks-type PKCS12 --ks-key-alias vocal-alchemy-alpha --ks-pass "file:$keydir/pass.txt" --key-pass "file:$keydir/pass.txt" --v4-signing-enabled false --out "$signed" "$apk"
+          "$tools/apksigner" verify --print-certs "$signed" > "$RUNNER_TEMP/va-cert.txt"
+          grep -F 'Signer #1 certificate SHA-256 digest: f133296c255f7dee79a067378a390007854f784d6b6695216215e6a9cb74a7e8' "$RUNNER_TEMP/va-cert.txt"
+          "$tools/aapt2" dump badging "$signed" > "$RUNNER_TEMP/va-signed-badging.txt"
+          grep -F "package: name='com.vocalalchemy.nativealpha' versionCode='1' versionName='0.1.0-alpha.1'" "$RUNNER_TEMP/va-signed-badging.txt"
+          grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/va-signed-badging.txt"
+          (cd "$RUNNER_TEMP" && sha256sum Vocal-Alchemy-Alpha-0.1.0-alpha.1.apk > Vocal-Alchemy-Alpha-0.1.0-alpha.1.apk.sha256)
+          cat "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.1.apk.sha256"
+      - name: Create unpublished private alpha draft
+        if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=native-alpha-v0.1.0-alpha.1
+          repo="$GITHUB_REPOSITORY"
+          tags=$(gh api "repos/$repo/releases?per_page=100" --paginate --jq '.[].tag_name')
+          if grep -Fxq "$tag" <<< "$tags"; then
+            echo "A version with this tag exists; new build will not overwrite it."
+            exit 0
+          fi
+          gh release create "$tag" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.1.apk" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.1.apk.sha256" --repo "$repo" --target "$GITHUB_SHA" --draft --prerelease --title 'Vocal Alchemy Alpha 0.1.0-alpha.1 — private device test' --notes "Unpublished Android alpha for repository maintainers. Source: $GITHUB_SHA. Native and JVM validation passed. S23 Ultra physical device testing pending; not a production release."
+          gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease,tagName,targetCommitish,assets,url > "$RUNNER_TEMP/va-draft.json"
+          jq -e '.isDraft == true and .isPrerelease == true and .tagName == "native-alpha-v0.1.0-alpha.1" and (.assets | map(.name) | index("Vocal-Alchemy-Alpha-0.1.0-alpha.1.apk") != null) and (.assets | map(.name) | index("Vocal-Alchemy-Alpha-0.1.0-alpha.1.apk.sha256") != null)' "$RUNNER_TEMP/va-draft.json"
+          jq -r '.url' "$RUNNER_TEMP/va-draft.json"
