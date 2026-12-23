@@ -28,4 +28,10 @@ enum class MasteringPreset(val title: String, val description: String,
         val limiter = Effect("builtin:paw_limiter", listOf(-1.5f-drive*s, -1.5f, 100f))
         return listOf(eq, comp) + (if (warmth > 0f) listOf(tape) else emptyList()) + limiter
     }
+
+    /** The same profile between a fixed input level and a true peak limiter
+     *  with [drive] dB of gain into [ceiling]. See [levelMaster]. */
+    fun leveled(strength: MasteringStrength, input: Float, drive: Float, ceiling: Float): List<Effect> =
+        listOf(Effect("builtin:paw_gain", listOf(input))) + effects(strength).dropLast(1) +
+            Effect("builtin:paw_tplimiter", listOf(ceiling - drive, ceiling, 100f))
 }

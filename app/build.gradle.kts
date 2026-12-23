@@ -11,11 +11,15 @@ android {
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        applicationId = "com.vocalalchemy.nativealpha"
+        // -PvaPreview=true builds a copy that installs beside the signed alpha,
+        // with its own name and its own songs folder (ProjectStore.folderName).
+        val preview = providers.gradleProperty("vaPreview").orNull == "true"
+        applicationId = "com.vocalalchemy.nativealpha" + if (preview) ".preview" else ""
+        manifestPlaceholders["appLabel"] = if (preview) "VA Preview" else "Vocal Alchemy Alpha"
         minSdk = 31
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.1.0-alpha.7"
+        versionCode = 8
+        versionName = "0.1.0-alpha.8"
 
         // arm64-v8a only; widen before a wider release.
         ndk { abiFilters += "arm64-v8a" }

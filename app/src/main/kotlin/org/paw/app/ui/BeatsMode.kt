@@ -136,7 +136,7 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
             Text("No sounds in ${track.name}", style = NameStyle.copy(fontSize = 17.sp), textAlign = TextAlign.Center)
             VSpace(8.dp)
             Text(
-                "Select a clip on the timeline, then More → Sample to kit",
+                "In Tracks, tap a clip, then Sample to kit",
                 style = DimStyle,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(max = 340.dp),

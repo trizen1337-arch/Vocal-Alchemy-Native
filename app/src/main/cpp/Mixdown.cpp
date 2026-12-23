@@ -180,7 +180,9 @@ std::string renderMixdown(const std::vector<MixdownTrack>& tracks, const Mixdown
                           const std::string& outPath, const MixdownOptions& options) {
     const std::string part = outPath + ".part";
     const bool wide = options.format == WavWriter::Format::I24Packed;
-    const size_t bytes = wide ? 3 : 2;
+    // Float is the working copy mastering measures: nothing in it is clipped.
+    const bool isFloat = options.format == WavWriter::Format::Float32;
+    const size_t bytes = isFloat ? 4 : wide ? 3 : 2;
     WavWriter writer;
     bool opened = false;
     int64_t written = 0;
@@ -188,11 +190,12 @@ std::string renderMixdown(const std::vector<MixdownTrack>& tracks, const Mixdown
     std::string err = renderFloatMix(tracks, master, bank, hits, sampleRate,
         [&](const float* buf, int frames) {
             if (!opened) {
-                opened = writer.open(part, sampleRate, wide ? options.format : WavWriter::Format::I16, 2);
+                opened = writer.open(part, sampleRate, wide || isFloat ? options.format : WavWriter::Format::I16, 2);
                 if (!opened) return false;
             }
             uint8_t* p = pcm.data();
-            for (int i = 0; i < frames * 2; ++i, p += bytes) {
+            if (isFloat) std::memcpy(p, buf, static_cast<size_t>(frames) * 2 * bytes);
+            else for (int i = 0; i < frames * 2; ++i, p += bytes) {
                 const float v = std::clamp(buf[i], -1.0f, 1.0f);
                 if (wide) {
                     const auto n = static_cast<int32_t>(std::lround(v * 8388607.0f));

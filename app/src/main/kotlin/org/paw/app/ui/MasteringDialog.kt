@@ -26,9 +26,10 @@ import org.paw.app.model.MasteringPreset
 import org.paw.app.model.MasteringStrength
 import org.paw.app.model.MixMeasurement
 
-/** Audition the actual stereo master bus without writing project settings.
- * The detailed master FX chain is restored on dismiss, or replaced as one
- * undoable edit on Apply. Original/preview is not loudness matched yet. */
+/** Audition the actual stereo master bus without writing project settings: a
+ * profile straight away at a fixed drive, or levelled to the strength's
+ * loudness after listening to the whole song. The detailed master FX chain is
+ * restored on dismiss, or replaced as one undoable edit on Apply. */
 @Composable
 internal fun MasteringDialog(controller: SongController, onClose: () -> Unit) {
     var preset by remember { mutableStateOf(MasteringPreset.Balanced) }
@@ -38,6 +39,9 @@ internal fun MasteringDialog(controller: SongController, onClose: () -> Unit) {
     var originalMeasurement by remember { mutableStateOf<MixMeasurement?>(null) }
     var previewMeasurement by remember { mutableStateOf<MixMeasurement?>(null) }
     var analysisError by remember { mutableStateOf<String?>(null) }
+    // The levelled version of the profile and strength shown, once found.
+    var leveling by remember { mutableStateOf<SongController.Leveling?>(null) }
+    var matched by remember { mutableStateOf(true) }
     DisposableEffect(controller) {
         onDispose { controller.cancelMasteringMeasurement(); controller.clearMasteringPreview() }
     }
@@ -45,11 +49,17 @@ internal fun MasteringDialog(controller: SongController, onClose: () -> Unit) {
         if (controller.measuring) return
         if (controller.previewMastering(p, s)) {
             if (preset != p || strength != s) previewMeasurement = null
+            leveling = null
             analysisError = null
             preset = p
             strength = s
             audition = true
         }
+    }
+    fun listenLeveled(l: SongController.Leveling, match: Boolean) {
+        matched = match
+        controller.previewLeveled(l.leveled, l.original.lufs.takeIf { match })
+        audition = true
     }
     fun close() {
         controller.cancelMasteringMeasurement()
@@ -78,15 +88,40 @@ internal fun MasteringDialog(controller: SongController, onClose: () -> Unit) {
                 Segmented(MasteringStrength.entries.map { it.title },
                     selected = strength.ordinal, onSelect = { preview(preset, MasteringStrength.entries[it]) },
                     modifier = Modifier.fillMaxWidth())
+                AppButton(
+                    if (controller.measuring) "Listening to the whole song… tap to stop" else "Set loudness automatically",
+                    accent = Colors.accent, filled = true, modifier = Modifier.fillMaxWidth(), height = 48.dp,
+                    onClick = {
+                        if (controller.measuring) controller.cancelMasteringMeasurement() else scope.launch {
+                            analysisError = null
+                            controller.levelMastering(preset, strength).onSuccess {
+                                leveling = it
+                                originalMeasurement = it.original
+                                previewMeasurement = it.leveled.measured
+                                listenLeveled(it, true)
+                            }.onFailure { analysisError = it.message ?: "Analysis failed" }
+                        }
+                    },
+                )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     AppButton(if (controller.status.transport == TRANSPORT_STOPPED) "Play" else "Stop",
                         onClick = { controller.playPause() }, modifier = Modifier.weight(1f))
                     AppButton(if (audition) "Original" else "Preview", enabled = !controller.measuring, onClick = {
+                        val l = leveling
                         if (audition) {
                             controller.clearMasteringPreview()
                             audition = false
-                        } else preview(preset, strength)
+                        } else if (l != null) listenLeveled(l, matched)
+                        else preview(preset, strength)
                     }, modifier = Modifier.weight(1f), accent = Colors.accent)
+                }
+                leveling?.let { l ->
+                    Segmented(listOf("Compare at same volume", "Full loudness"), selected = if (matched) 0 else 1,
+                        onSelect = { listenLeveled(l, it == 0) }, modifier = Modifier.fillMaxWidth())
+                    if (!l.leveled.onTarget) Text(
+                        "This is as loud as this mix goes cleanly. Turning down its loudest sound gives more room.",
+                        style = DimStyle,
+                    )
                 }
                 Text(if (audition) "Listening to ${preset.title}" else "Listening to original master", style = DimStyle)
                 MeterBar(controller.masterPeak, Modifier.fillMaxWidth(), hold = controller.meterHold, thickness = 6.dp)
@@ -120,15 +155,14 @@ internal fun MasteringDialog(controller: SongController, onClose: () -> Unit) {
                     }
                 }
                 analysisError?.let { Text(it, style = BodyStyle.copy(color = Colors.red)) }
-                Text("Measurements include the full mix and effect tail before clipping to WAV.", style = DimStyle)
-                Text("Apply replaces master FX only. Undo restores the original chain. " +
-                    "Positive master fader gain is reset to unity for peak protection. " +
-                    "Compare by ear; auto gain and level-matched audition come next.", style = DimStyle)
+                Text("Apply changes the master effects only. Undo brings the old ones back.", style = DimStyle)
             }
         },
         confirmButton = {
             AppButton("Apply", filled = true, enabled = !controller.measuring, accent = Colors.accent, onClick = {
-                if (controller.applyMastering(preset, strength)) onClose()
+                val l = leveling
+                val done = if (l != null) controller.applyLeveled(l.leveled) else controller.applyMastering(preset, strength)
+                if (done) onClose()
             })
         },
         dismissButton = { AppButton("Cancel", onClick = ::close, accent = Colors.dim) }

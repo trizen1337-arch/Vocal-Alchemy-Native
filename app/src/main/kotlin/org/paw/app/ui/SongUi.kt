@@ -47,6 +47,9 @@ class SongUi(initialMode: SongMode = SongMode.Tracks) {
     var panel: SongPanel? by mutableStateOf(null)
     var masteringOpen: Boolean by mutableStateOf(false)
 
+    /** Opens the phone's file picker for the beat; set by the song screen. */
+    var pickBeat: () -> Unit = {}
+
     /** Read-mode display state, kept when switching back to Tracks or Mix. */
     var lyricsFontSp: Int by mutableStateOf(22)
     var lyricsScrollPosition: Int = 0

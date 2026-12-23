@@ -28,7 +28,7 @@ struct MixdownTrack {
 };
 
 struct MixdownOptions {
-    WavWriter::Format format = WavWriter::Format::I16;  // I16 or I24Packed
+    WavWriter::Format format = WavWriter::Format::I16;  // I16, I24Packed or Float32
     std::function<bool()> cancelled;
     std::function<void(float)> progress;  // 0..1, from the rendering thread
 };

@@ -30,7 +30,8 @@ object Engine {
      */
     external fun routeLatencyFrames(): Int
 
-    /** Linear input gain (monitoring, meters, and recorded samples; 1.0 = bit-perfect). */
+    /** Linear gain on what is heard and metered from the input. Never on what
+     *  is recorded: takes are always exactly what the input delivered. */
     external fun setInputGain(gain: Float)
 
     // ---- song scope ----
@@ -60,6 +61,7 @@ object Engine {
         timelineStarts: LongArray,
         fadeIns: LongArray,
         fadeOuts: LongArray,
+        clipGains: FloatArray,
     )
 
     external fun removeTrack(gen: Long, trackId: Int)
@@ -129,7 +131,8 @@ object Engine {
     /** Click on the beat grid; timeline frame 0 is beat 1. */
     external fun setMetronome(gen: Long, enabled: Boolean, bpm: Float, beatsPerBar: Int)
 
-    /** Gapless playback loop; recording always runs linear. */
+    /** Gapless playback loop. A take started with it on records in cycles, see
+     *  [recordResultLoop]. Ignored while a take is live. */
     external fun setLoop(gen: Long, enabled: Boolean, startFrame: Long, endFrame: Long)
 
     /** Record button as one atomic engine-side decision: punches out a live
@@ -164,6 +167,25 @@ object Engine {
 
     /** Take paths in the same order as recordResultLongs()'s pairs. */
     external fun recordResultPaths(): Array<String>
+
+    /** The [start, end) region the last take was recorded over in cycles, or
+     *  [-1, -1] for a linear take. */
+    external fun recordResultLoop(): LongArray
+
+    // ---- latency test ----
+
+    /** Plays chirps and records them for about five seconds. False when the
+     *  transport is rolling or no input is open. */
+    external fun latencyTestStart(): Boolean
+
+    /** 0 idle, 1 running, 2 finished. */
+    external fun latencyTestState(): Int
+
+    /** The measured round trip in frames, -1 when it was not heard clearly.
+     *  Heavy: not on the main thread. */
+    external fun latencyTestResult(): Int
+
+    external fun latencyTestCancel()
 
     /** Fills dst (ENGINE_STATE_SLOTS longs) from a lock-free engine snapshot. */
     external fun engineState(dst: LongArray)
@@ -244,13 +266,24 @@ object Engine {
         timelineStarts: LongArray,
         fadeIns: LongArray,
         fadeOuts: LongArray,
+        clipGains: FloatArray,
         effectIds: Array<String>,
         controlValues: Array<FloatArray>,
         effectBypasses: BooleanArray,
         effectMixes: FloatArray,
+        name: String,
     )
 
-    external fun mixdownRun(sampleRate: Int, outPath: String): String
+    /** Renders what the calls above described to [outPath]. Blocking. [bits] is
+     *  16, 24 or 32 (float, unclipped). "" on success, [MIXDOWN_CANCELLED], or
+     *  a sentence for the user; on failure no file is left behind. */
+    external fun mixdownRun(sampleRate: Int, outPath: String, bits: Int): String
+
+    /** From any thread: ends a running [mixdownRun]. */
+    external fun mixdownCancel()
+
+    /** How far the running [mixdownRun] is, 0..1000. */
+    external fun mixdownPermille(): Int
 
     /** Full-bus integrated loudness and pre-PCM peak analysis; JSON or error. */
     external fun mixdownMeasure(sampleRate: Int, cancel: java.util.concurrent.atomic.AtomicBoolean): String
@@ -289,6 +322,9 @@ const val ST_MISSING_TAKES = 15
 /** Frames into the looping pattern preview; -1 when none plays. */
 const val ST_PREVIEW_POS = 16
 const val ENGINE_STATE_SLOTS = 17
+
+/** What a cancelled mixdown or measurement comes back with. */
+const val MIXDOWN_CANCELLED = "analysis cancelled"
 
 // What toggleRecordSession() did; mirrors AudioEngine.h's kRecToggle* codes.
 const val REC_TOGGLE_ERROR = 0

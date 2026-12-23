@@ -197,6 +197,12 @@ class PanelSnapshots : SnapshotBase() {
         songWith(c, panel(SongPanel.Io)); snap("io-bluetooth-portrait")
     }
 
+    @Test fun mastering_portrait() {
+        val c = controller()
+        songWith(c, SongUi().apply { masteringOpen = true })
+        compose.onNodeWithText("Set loudness automatically").assertExists()
+    }
+
     @Test @Config(qualifiers = "+land")
     fun io_landscape() { songWith(controller(), panel(SongPanel.Io)); snap("io-landscape") }
 

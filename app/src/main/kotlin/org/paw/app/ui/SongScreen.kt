@@ -1,6 +1,8 @@
 package org.paw.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,6 +66,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.paw.app.AppPrefs
+import org.paw.app.ExportKind
 import org.paw.app.PeakData
 import org.paw.app.SongController
 import org.paw.app.TRANSPORT_RECORDING
@@ -122,6 +125,12 @@ fun SongScreen(
     }
     val song = controller.song
     if (ui.masteringOpen) MasteringDialog(controller) { ui.masteringOpen = false }
+    // Every document, because some providers label MP3 and M4A as plain data;
+    // the importer looks at the audio itself.
+    val beatPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { controller.importBeat(it) }
+    }
+    ui.pickBeat = { beatPicker.launch(arrayOf("*/*")) }
 
     // Waveform peaks, loaded off the UI thread and keyed by take path.
     val peaks = remember(controller) { mutableStateMapOf<String, PeakData>() }
@@ -329,6 +338,7 @@ private fun SongTopBar(
     val scope = rememberCoroutineScope()
     val hasAudio = remember(song) { song.endFrame > 0 }
     var menuOpen by remember { mutableStateOf(false) }
+    var exportOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.fillMaxWidth().background(Colors.panel)) {
@@ -368,17 +378,40 @@ private fun SongTopBar(
                 }
                 HSpace(8.dp)
             }
-            IoChip(controller) { ui.open(SongPanel.Io) }
+            if (controller.saveError != null) {
+                // Stays until the song is on disk again; a tap tries now.
+                AppButton("NOT SAVED", accent = Colors.red, filled = true, fontSize = 11.sp, padding = 8.dp,
+                    onClick = {
+                        controller.message = "Not saved: ${controller.saveError}. Trying again"
+                        controller.retrySave()
+                    })
+            } else {
+                IoChip(controller) { ui.open(SongPanel.Io) }
+            }
             IconButton(UndoGlyph, enabled = controller.canUndo, onClick = { controller.undo() })
             IconButton(RedoGlyph, enabled = controller.canRedo, onClick = { controller.redo() })
             Box(contentAlignment = Alignment.Center) {
                 IconButton(
                     ShareGlyph,
-                    enabled = hasAudio && !controller.exporting,
-                    onClick = { scope.launch { controller.exportMixdown() } },
+                    enabled = hasAudio,
+                    onClick = { exportOpen = true },
+                    modifier = Modifier.testTag("share"),
                 )
                 // Export runs for a while on a long song; the button itself says so.
                 if (controller.exporting) ExportSpinner()
+                DropdownMenu(expanded = exportOpen, onDismissRequest = { exportOpen = false }) {
+                    if (controller.exporting) {
+                        DropdownMenuItem(
+                            text = { Text("Cancel export · %.0f%%".format(controller.exportProgress * 100), style = BodyStyle) },
+                            onClick = { exportOpen = false; controller.cancelExport() },
+                        )
+                    } else {
+                        for (kind in ExportKind.entries) DropdownMenuItem(
+                            text = { Text(kind.title, style = BodyStyle) },
+                            onClick = { exportOpen = false; scope.launch { controller.exportMixdown(kind) } },
+                        )
+                    }
+                }
             }
             Box {
                 IconButton(MoreGlyph, onClick = { menuOpen = true })
@@ -386,6 +419,11 @@ private fun SongTopBar(
                     DropdownMenuItem(
                         text = { Text("Rename song", style = BodyStyle) },
                         onClick = { menuOpen = false; renaming = song.name },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Add beat", style = BodyStyle) },
+                        enabled = !controller.importing,
+                        onClick = { menuOpen = false; ui.pickBeat() },
                     )
                     DropdownMenuItem(
                         text = { Text("Import audio", style = BodyStyle) },

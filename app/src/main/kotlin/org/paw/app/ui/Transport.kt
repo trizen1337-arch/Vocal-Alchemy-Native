@@ -90,6 +90,13 @@ internal fun TransportBar(
             modifier = m,
         )
     }
+    // There as soon as there is a take to do over, also while it is running.
+    val retake: @Composable (Modifier) -> Unit = { m ->
+        if (controller.canRetake) AppButton(
+            "Retake", onClick = { controller.retake() }, modifier = m, accent = Colors.red,
+            height = Dimens.touchBig, fontSize = 12.sp, padding = 0.dp,
+        )
+    }
     val modes: @Composable RowScope.() -> Unit = {
         // The tempo is read before every take, so it sits beside the click
         // it drives; a tap opens the tempo panel to change it.
@@ -112,6 +119,7 @@ internal fun TransportBar(
                 toStart(Modifier.width(52.dp))
                 play(Modifier.width(124.dp))
                 rec(Modifier.width(150.dp))
+                retake(Modifier.width(60.dp))
                 Spacer(Modifier.weight(1f))
                 TransportClock(controller, ui)
                 Spacer(Modifier.weight(1f))
@@ -134,6 +142,7 @@ internal fun TransportBar(
                 toStart(Modifier.width(56.dp))
                 play(Modifier.weight(1f))
                 rec(Modifier.weight(1f))
+                retake(Modifier.width(56.dp))
             }
         }
     }

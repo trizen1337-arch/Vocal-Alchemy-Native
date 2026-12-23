@@ -108,6 +108,17 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
 
     private fun routeLatencyKey(routeKey: String) = "$KEY_LATENCY_FRAMES:$routeKey"
 
+    /** The round trip a timing test measured on one output and input pair. */
+    fun measuredLatency(path: String): Int? = "$KEY_MEASURED:$path".let { k ->
+        if (prefs.contains(k)) prefs.getInt(k, 0) else null
+    }
+
+    fun setMeasuredLatency(path: String, frames: Int) = prefs.edit().putInt("$KEY_MEASURED:$path", frames).apply()
+
+    fun latencyTrimMs(path: String): Int = prefs.getInt("$KEY_TRIM:$path", 0)
+
+    fun setLatencyTrimMs(path: String, ms: Int) = prefs.edit().putInt("$KEY_TRIM:$path", ms).apply()
+
     /**
      * Meter peak-hold time: null = off, [Duration.INFINITE] = hold until the
      * transport starts. On disk it stays the seconds-with-negative-one
@@ -148,6 +159,8 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
         private const val KEY_FOLLOW_SMOOTH = "followSmooth"
         private const val KEY_ZOOM = "zoom"
         private const val KEY_LATENCY_FRAMES = "latencyFrames"
+        private const val KEY_MEASURED = "latencyMeasured"
+        private const val KEY_TRIM = "latencyTrimMs"
 
         /** Measured on the reference rig (Pixel 9a + M-Track Duo, ~10 ms @48k). */
         private const val DEFAULT_LATENCY_FRAMES = 480

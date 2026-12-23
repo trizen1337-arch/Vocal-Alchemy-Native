@@ -172,6 +172,18 @@ internal fun TracksView(
                                 )
                                 // Only while nothing on the lane is selected: the ghost would
                                 // sit on a selected clip's trim grips.
+                                // The song's first move, offered where the beat will sit.
+                                val lane = track.kind != TRACK_BEAT && track.clips.isEmpty()
+                                val backing = track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE
+                                if (lane && (backing || index == 0 && song.tracks.all { it.clips.isEmpty() })) {
+                                    AppButton(
+                                        if (controller.importing) "Importing…" else "+ Add beat",
+                                        enabled = !controller.importing,
+                                        accent = Colors.accent, filled = true, height = 48.dp,
+                                        onClick = { ui.pickBeat() },
+                                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
+                                    )
+                                }
                                 if (selected && track.kind == TRACK_BEAT && controller.selectedClip?.first != track.id) {
                                     PatternGhost(controller, ui, tl, track)
                                 }

@@ -96,7 +96,7 @@ fun ProjectListScreen(
 
             val listState = rememberLazyListState()
             when {
-                loading -> Text("Moving songs to Documents/VocalAlchemyAlpha…", style = DimStyle)
+                loading -> Text("Getting your songs…", style = DimStyle)
                 empty -> FirstRun(onCreate, onCreateVocal, Modifier.weight(1f).fillMaxWidth(), compact)
                 else -> LazyColumn(
                     Modifier.weight(1f).scrollCues(listState, vertical = true),

@@ -31,6 +31,12 @@ data class Clip(
     // repeats for as long as the clip runs, so trim, split and duplicate keep
     // working on the same arithmetic as audio clips.
     val pattern: Int? = null,
+    /** This clip's own level, linear, ahead of the track's effects. A phone mic
+     *  take carries its boost here; the recording itself is never changed. */
+    val gain: Float = 1f,
+    /** Identity that survives copying a song to another device; [id] is only
+     *  unique inside this one. Filled in by [withUids]. */
+    val uid: String = "",
 ) {
     val end: Long get() = start + length
     val isPattern: Boolean get() = pattern != null
@@ -160,7 +166,12 @@ data class Track(
     val monitor: Boolean = false,  // software pass-through while armed
     val clips: List<Clip> = emptyList(),
     val effects: List<Effect> = emptyList(),
-)
+    val uid: String = "",  // see Clip.uid
+) {
+    /** Holds audio brought in from a file: the beat, not a take of the singer.
+     *  Record never lands on it, because a take there would silence the beat. */
+    val isBacking: Boolean get() = kind == TRACK_AUDIO && clips.any { it.take.startsWith("audio/import_") }
+}
 
 data class Song(
     val name: String,
@@ -186,6 +197,10 @@ data class Song(
     val takeOrigins: Map<String, Long> = emptyMap(),
     /** Lyrics and performance notes, saved with the song and never sent to the audio engine. */
     val lyrics: String = "",
+    /** The level each boosted take was recorded to be heard at (take path to
+     *  linear gain), so placing it again from the Takes panel sounds the same. */
+    val takeGains: Map<String, Float> = emptyMap(),
+    val uid: String = "",  // see Clip.uid
 ) {
     val endFrame: Long
         get() = tracks.maxOfOrNull { t -> t.clips.maxOfOrNull { it.end } ?: 0L } ?: 0L
@@ -239,9 +254,37 @@ data class Song(
             master = master.keep(),
             loopEnabled = current.loopEnabled && loopEnd - loopStart >= sampleRate,
             takeOrigins = current.takeOrigins,
+            takeGains = current.takeGains,
             lyrics = current.lyrics,
         )
     }
+}
+
+private fun newUid(): String = java.util.UUID.randomUUID().toString()
+
+/**
+ * Every track and clip with an identity of its own. A copied clip arrives with
+ * the original's, so of two that share one the older keeps it. Returns this
+ * same song when there is nothing to do, which is nearly always.
+ */
+fun Song.withUids(): Song {
+    val seen = HashSet<String>()
+    fun missing(uid: String) = uid.isEmpty() || !seen.add(uid)
+    val fresh = HashMap<Int, String>()
+    for (c in tracks.flatMap { it.clips }.sortedBy { it.id }) if (missing(c.uid)) fresh[c.id] = newUid()
+    val freshTracks = HashMap<Int, String>()
+    for (t in tracks.sortedBy { it.id }) if (missing(t.uid)) freshTracks[t.id] = newUid()
+    if (uid.isNotEmpty() && fresh.isEmpty() && freshTracks.isEmpty()) return this
+    return copy(
+        uid = uid.ifEmpty { newUid() },
+        tracks = tracks.map { t ->
+            t.copy(
+                uid = freshTracks[t.id] ?: t.uid,
+                clips = if (t.clips.none { it.id in fresh }) t.clips
+                else t.clips.map { c -> fresh[c.id]?.let { c.copy(uid = it) } ?: c },
+            )
+        },
+    )
 }
 
 // ---- musical time ----
@@ -310,6 +353,8 @@ private fun Clip.toJson() = JSONObject().apply {
     if (fadeIn > 0) put("fadeIn", fadeIn)
     if (fadeOut > 0) put("fadeOut", fadeOut)
     pattern?.let { put("pattern", it) }
+    if (gain != 1f) put("gain", gain.toDouble())
+    if (uid.isNotEmpty()) put("uid", uid)
 }
 
 private fun Sample.toJson() = JSONObject().apply {
@@ -354,10 +399,12 @@ private fun Track.toJson() = JSONObject().apply {
     put("monitor", monitor)
     put("clips", JSONArray(clips.map { it.toJson() }))
     put("effects", JSONArray(effects.map { it.toJson() }))
+    if (uid.isNotEmpty()) put("uid", uid)
 }
 
 fun Song.toJson(): JSONObject = JSONObject().apply {
-    put("version", 1)
+    put("version", 2)
+    if (uid.isNotEmpty()) put("uid", uid)
     put("name", name)
     put("sampleRate", sampleRate)
     put("tracks", JSONArray(tracks.map { it.toJson() }))
@@ -378,6 +425,8 @@ fun Song.toJson(): JSONObject = JSONObject().apply {
     put("micBoostDb", micBoostDb.toDouble())
     put("lyrics", lyrics)
     put("takeOrigins", JSONObject().apply { for ((take, frame) in takeOrigins) put(take, frame) })
+    if (takeGains.isNotEmpty())
+        put("takeGains", JSONObject().apply { for ((take, gain) in takeGains) put(take, gain.toDouble()) })
     // Older manifests may carry a "trash" array. It is ignored on load, which
     // orphans those clip references but no audio.
 }
@@ -401,6 +450,8 @@ private fun clipFromJson(o: JSONObject) = Clip(
     fadeIn = o.optLong("fadeIn", 0),
     fadeOut = o.optLong("fadeOut", 0),
     pattern = if (o.has("pattern")) o.getInt("pattern") else null,
+    gain = o.optDouble("gain", 1.0).toFloat(),
+    uid = o.optString("uid", ""),
 )
 
 private fun sampleFromJson(o: JSONObject) = Sample(
@@ -460,6 +511,7 @@ private fun trackFromJson(o: JSONObject): Track {
         monitor = o.optBoolean("monitor", false),  // may be absent
         clips = (0 until clips.length()).map { clipFromJson(clips.getJSONObject(it)) },
         effects = (0 until effects.length()).map { effectFromJson(effects.getJSONObject(it)) },
+        uid = o.optString("uid", ""),
     )
 }
 
@@ -482,6 +534,7 @@ fun songFromJson(o: JSONObject, legacy: Song = Song(name = "")): Song {
     val tracks = o.getJSONArray("tracks")
     val patterns = o.optJSONArray("patterns")
     val origins = o.optJSONObject("takeOrigins")
+    val gains = o.optJSONObject("takeGains")
     val trackList = (0 until tracks.length()).map { trackFromJson(tracks.getJSONObject(it)) }
     return Song(
         name = o.getString("name"),
@@ -509,5 +562,7 @@ fun songFromJson(o: JSONObject, legacy: Song = Song(name = "")): Song {
         micBoostDb = o.optDouble("micBoostDb", legacy.micBoostDb.toDouble()).toFloat(),
         takeOrigins = origins?.keys()?.asSequence()?.associateWith { origins.getLong(it) } ?: emptyMap(),
         lyrics = o.optString("lyrics", ""),
+        takeGains = gains?.keys()?.asSequence()?.associateWith { gains.getDouble(it).toFloat() } ?: emptyMap(),
+        uid = o.optString("uid", ""),
     )
 }

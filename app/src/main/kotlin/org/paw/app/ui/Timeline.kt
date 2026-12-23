@@ -908,7 +908,7 @@ fun ClipLane(
             } else {
                 drawWaveform(
                     waveCache, peaks[clip.take], clip.take, srcStart, length,
-                    x0, x1, tl.framesPerPx, wavePaint, waveLines,
+                    x0, x1, tl.framesPerPx, wavePaint, waveLines, clip.gain,
                 )
             }
 
@@ -972,8 +972,13 @@ fun ClipLane(
         // this branch, so an idle lane doesn't recompose with it.
         val status = controller.status
         if (status.recording && track.armed && status.recStartFrame >= 0) {
-            val x0 = tl.pxOf(status.recStartFrame)
-            val x1 = tl.pxOf(status.recStartFrame + controller.recFrames)
+            // Over the loop a take starts again at the region's start each
+            // time around, so the box follows the pass being sung now.
+            val s = controller.song
+            val end = status.recStartFrame + controller.recFrames
+            val around = s.loopEnabled && status.recStartFrame < s.loopEnd && end > s.loopEnd
+            val x0 = tl.pxOf(if (around) s.loopStart else status.recStartFrame)
+            val x1 = tl.pxOf(if (around) controller.playheadFrame.coerceAtLeast(s.loopStart) else end)
             if (x1 >= 0f && x0 <= size.width) {
                 drawRect(
                     Colors.red.copy(alpha = 0.18f),
@@ -1064,7 +1069,7 @@ private fun DrawScope.drawPatternClip(
 /** Widest clip, in pixel columns, that the line cache will hold. */
 private const val MAX_WAVE_COLS = 4096
 
-private data class WaveKey(val take: String, val srcStart: Long, val length: Long)
+private data class WaveKey(val take: String, val srcStart: Long, val length: Long, val gain: Float)
 
 /**
  * Line arrays in clip-local pixel space, so panning translates a cached array
@@ -1102,13 +1107,14 @@ private fun DrawScope.drawWaveform(
     framesPerPx: Float,
     paint: android.graphics.Paint,
     lines: FloatArray,
+    gain: Float,
 ) {
     peaks ?: return
     if (peaks.data.size < 2 || x1 - x0 < 1f) return
     val cols = (x1 - x0).toInt()
     if (cols in 1..MAX_WAVE_COLS) {
-        val arr = cache.get(WaveKey(take, srcStart, length), framesPerPx, size.height) {
-            buildWaveLines(peaks, srcStart, length, x1 - x0, size.height)
+        val arr = cache.get(WaveKey(take, srcStart, length, gain), framesPerPx, size.height) {
+            buildWaveLines(peaks, srcStart, length, x1 - x0, size.height, gain)
         }
         withTransform({ translate(left = kotlin.math.floor(x0)) }) {
             drawContext.canvas.nativeCanvas.drawLines(arr, 0, arr.size, paint)
@@ -1125,7 +1131,7 @@ private fun DrawScope.drawWaveform(
     for (x in left until right) {
         val f0 = srcStart + ((x - x0) * perPx).toLong()
         val f1 = (srcStart + ((x + 1 - x0) * perPx).toLong()).coerceAtLeast(f0 + 1)
-        n = appendColumn(peaks, lines, n, x.toFloat(), f0, f1, midY, amp)
+        n = appendColumn(peaks, lines, n, x.toFloat(), f0, f1, midY, amp, gain)
     }
     if (right > left) {
         // Centerline across the clip: true silence reads as a flat line, not
@@ -1144,6 +1150,7 @@ internal fun buildWaveLines(
     length: Long,
     widthPx: Float,
     laneH: Float,
+    gain: Float = 1f,
 ): FloatArray {
     val cols = widthPx.toInt()
     val midY = laneH / 2f
@@ -1154,7 +1161,7 @@ internal fun buildWaveLines(
     for (x in 0 until cols) {
         val f0 = srcStart + (x * perPx).toLong()
         val f1 = (srcStart + ((x + 1) * perPx).toLong()).coerceAtLeast(f0 + 1)
-        n = appendColumn(peaks, out, n, x.toFloat(), f0, f1, midY, amp)
+        n = appendColumn(peaks, out, n, x.toFloat(), f0, f1, midY, amp, gain)
     }
     out[n++] = 0f
     out[n++] = midY
@@ -1175,6 +1182,7 @@ internal fun appendColumn(
     f1: Long,
     midY: Float,
     amp: Float,
+    gain: Float = 1f,
 ): Int {
     val buckets = peaks.data.size / 2
     val b0 = (f0 / peaks.bucketFrames).toInt().coerceIn(0, buckets - 1)
@@ -1190,10 +1198,12 @@ internal fun appendColumn(
         if (mx > hi) hi = mx
         b += step
     }
+    // The buckets are square roots, so the clip's level scales them by its own.
+    val scale = if (gain == 1f) 1f else kotlin.math.sqrt(gain)
     var n = at
     out[n++] = x
-    out[n++] = midY - (hi / 127f) * amp
+    out[n++] = midY - (hi / 127f * scale).coerceAtMost(1f) * amp
     out[n++] = x
-    out[n++] = midY - (lo / 127f) * amp
+    out[n++] = midY - (lo / 127f * scale).coerceAtLeast(-1f) * amp
     return n
 }

@@ -41,7 +41,7 @@ import org.paw.app.model.snapFrame
 // phone held upright. The pattern list and the takes under a clip swap into
 // the same place instead of opening anything over the song.
 
-private enum class ClipPage { Main, Patterns, Takes }
+private enum class ClipPage { Main, Patterns, Takes, Level }
 
 /** Narrower than this, the actions take two rows. */
 private val ONE_ROW_W = 600.dp
@@ -80,9 +80,17 @@ internal fun ClipBar(
                 }
                 val second: @Composable RowScope.() -> Unit = {
                     if (clip.isPattern) EditActions(controller, ui, track, clip)
-                    else AppButton("Sample to kit", accent = Colors.accent, fontSize = 12.sp, padding = 6.dp,
-                        modifier = Modifier.weight(1.5f),
-                        onClick = { ui.open(SongPanel.SampleToKit(track.id, clip.id)) })
+                    else {
+                        AppButton("Level", accent = Colors.accent, fontSize = 12.sp, padding = 4.dp,
+                            modifier = Modifier.weight(1f), onClick = { page = ClipPage.Level })
+                        // A sample is cut from any take; it matters less often
+                        // than the takes under this one, so it makes room.
+                        if (controller.clipsUnder(track.id, clip.id).isEmpty()) {
+                            AppButton("Sample to kit", accent = Colors.accent, fontSize = 12.sp, padding = 4.dp,
+                                modifier = Modifier.weight(1.5f),
+                                onClick = { ui.open(SongPanel.SampleToKit(track.id, clip.id)) })
+                        }
+                    }
                     PlaceActions(controller, track, clip) { page = it }
                 }
                 if (oneRow) {
@@ -96,6 +104,7 @@ internal fun ClipBar(
             }
             ClipPage.Patterns -> PatternsPage(controller, track, clip, rowH) { page = it }
             ClipPage.Takes -> TakesPage(controller, ui, track, clip, compact, rowH) { page = it }
+            ClipPage.Level -> LevelPage(controller, track, clip, compact, rowH) { page = it }
         }
     }
 }
@@ -118,7 +127,7 @@ private fun RowScope.PlaceActions(controller: SongController, track: Track, clip
     // A clip only moves to a neighbour that holds its kind.
     fun canMoveTo(i: Int) = song.tracks.getOrNull(i)?.kind == track.kind
     val under = controller.clipsUnder(track.id, clip.id)
-    AppButton("Loop clip", fontSize = 12.sp, padding = 4.dp, modifier = Modifier.weight(1.3f),
+    AppButton("Loop", fontSize = 12.sp, padding = 4.dp, modifier = Modifier.weight(1.3f),
         onClick = { controller.setLoopRegion(clip.start, clip.end) })
     AppButton("▲", enabled = canMoveTo(idx - 1), fontSize = 12.sp, padding = 0.dp,
         modifier = Modifier.width(Dimens.touch).semantics { contentDescription = "Move up a track" },
@@ -230,6 +239,54 @@ private fun PatternsPage(controller: SongController, track: Track, clip: Clip, r
     }
 }
 
+/** The clip's own volume, and its timing by milliseconds. */
+@Composable
+private fun LevelPage(
+    controller: SongController,
+    track: Track,
+    clip: Clip,
+    compact: Boolean,
+    rowH: Dp,
+    go: (ClipPage) -> Unit,
+) {
+    // -30 to +36 dB around the level the take was recorded at.
+    fun posOf(gain: Float) = ((20f * kotlin.math.log10(gain.coerceAtLeast(1e-3f)) + 30f) / 66f).coerceIn(0f, 1f)
+    fun gainOf(pos: Float) = Math.pow(10.0, (pos * 66f - 30f) / 20.0).toFloat()
+    var live by remember(clip.id) { mutableStateOf<Float?>(null) }
+    val reset = { live = null; controller.setClipGain(track.id, clip.id, controller.defaultGainOf(clip)) }
+    val volume: @Composable RowScope.() -> Unit = {
+        PageBack { go(ClipPage.Main) }
+        Text("VOLUME", style = LabelStyle, maxLines = 1)
+        MiniSlider(
+            value = live ?: posOf(clip.gain),
+            onChange = { live = it },
+            onCommit = {
+                live?.let { controller.setClipGain(track.id, clip.id, gainOf(it)) }
+                live = null
+            },
+            onReset = reset,
+            modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+        )
+        ValueReadout(formatDb(live?.let { gainOf(it) } ?: clip.gain), Modifier.width(76.dp), onReset = reset)
+    }
+    val timing: @Composable RowScope.() -> Unit = {
+        Text("TIMING, MS", style = LabelStyle, maxLines = 1, modifier = Modifier.padding(horizontal = 6.dp))
+        for (ms in listOf(-20, -5, 5, 20)) {
+            AppButton(if (ms > 0) "+$ms" else "−${-ms}", fontSize = 13.sp, padding = 4.dp, modifier = Modifier.weight(1f),
+                enabled = ms > 0 || clip.start > 0,
+                onClick = { controller.nudgeClip(track.id, clip.id, ms) })
+        }
+    }
+    if (compact) {
+        Column(Modifier.padding(bottom = 4.dp)) {
+            BarRow(rowH, content = volume)
+            BarRow(rowH, content = timing)
+        }
+    } else {
+        BarRow(rowH) { volume(); timing() }
+    }
+}
+
 /**
  * The older takes this clip covers, newest first. Bringing one to the top
  * selects it, so the clip it replaced is in its own list to bring back.
@@ -294,7 +351,7 @@ private fun TakesPage(
     }
 }
 
-private val TakeName = Regex("""take_\d{8}-(\d{2})(\d{2})(\d{2})_t(\d+)""")
+private val TakeName = Regex("""take_\d{8}-(\d{2})(\d{2})(\d{2})(?:-\w+)?_t(\d+)""")
 
 /** "audio/take_20260805-141210_t1.wav" reads as "Take 14:12:10 · 1". */
 internal fun takeLabel(take: String): String {

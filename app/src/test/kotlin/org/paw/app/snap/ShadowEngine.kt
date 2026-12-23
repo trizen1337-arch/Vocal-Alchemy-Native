@@ -55,6 +55,14 @@ class ShadowEngine {
          *  recordResultLongs/recordResultPaths hand out once. */
         var recordResult: Pair<LongArray, Array<String>>? = null
 
+        /** The region the parked recording ran over in cycles. */
+        var recordLoop: LongArray = longArrayOf(-1, -1)
+        val clipGainsOf = mutableMapOf<Int, List<Float>>()
+        var mixdownError = "snapshot harness: no mixdown"
+        val mixdownBits = mutableListOf<Int>()
+        var latencyResult = 1200
+        var stops = 0
+
         /** The last setMetronome call's (bpm, beatsPerBar). */
         var metronome: Pair<Float, Int>? = null
         /** Samples in the last bank pushed, or -1 when none was. Written
@@ -79,6 +87,12 @@ class ShadowEngine {
             meters = emptyMap()
             takeFrames = mutableMapOf()
             recordResult = null
+            recordLoop = longArrayOf(-1, -1)
+            clipGainsOf.clear()
+            mixdownError = "snapshot harness: no mixdown"
+            mixdownBits.clear()
+            latencyResult = 1200
+            stops = 0
             metronome = null
         }
     }
@@ -121,7 +135,9 @@ class ShadowEngine {
         timelineStarts: LongArray,
         fadeIns: LongArray,
         fadeOuts: LongArray,
+        clipGains: FloatArray,
     ) {
+        clipGainsOf[trackId] = clipGains.toList()
     }
 
     @Implementation
@@ -154,6 +170,9 @@ class ShadowEngine {
 
     @Implementation
     fun transportStopAll() {
+        stops++
+        transport = 0
+        recording = false
     }
 
     @Implementation
@@ -340,16 +359,44 @@ class ShadowEngine {
         timelineStarts: LongArray,
         fadeIns: LongArray,
         fadeOuts: LongArray,
+        clipGains: FloatArray,
         effectIds: Array<String>,
         controlValues: Array<FloatArray>,
         effectBypasses: BooleanArray,
         effectMixes: FloatArray,
+        name: String,
     ) {
         if (isMaster) mixdownMasterIds = effectIds.toList()
     }
 
     @Implementation
-    fun mixdownRun(sampleRate: Int, outPath: String): String = "snapshot harness: no mixdown"
+    fun mixdownRun(sampleRate: Int, outPath: String, bits: Int): String {
+        mixdownBits += bits
+        return mixdownError
+    }
+
+    @Implementation
+    fun mixdownCancel() {
+    }
+
+    @Implementation
+    fun mixdownPermille(): Int = 420
+
+    @Implementation
+    fun recordResultLoop(): LongArray = recordLoop
+
+    @Implementation
+    fun latencyTestStart(): Boolean = true
+
+    @Implementation
+    fun latencyTestState(): Int = 2
+
+    @Implementation
+    fun latencyTestResult(): Int = latencyResult
+
+    @Implementation
+    fun latencyTestCancel() {
+    }
 
     @Implementation
     fun mixdownMeasure(sampleRate: Int, cancel: java.util.concurrent.atomic.AtomicBoolean): String = if (cancel.get()) "analysis cancelled" else measureResponse
@@ -448,6 +495,15 @@ private fun builtinCatalogJson(): String {
                     port("Release (ms)", 31.6f, 1f, 1000f, log = true),
                 ),
             ),
+            plugin(
+                "paw_tplimiter", "PAW True Peak Limiter",
+                listOf(
+                    port("Threshold (dB)", 0f, -24f, 0f),
+                    port("Ceiling (dB)", 0f, -24f, 0f),
+                    port("Release (ms)", 31.6f, 1f, 1000f, log = true),
+                ),
+            ),
+            plugin("paw_gain", "PAW Gain", listOf(port("Gain (dB)", 0f, -24f, 24f))),
             plugin(
                 "paw_filter", "PAW Filter",
                 listOf(

@@ -1,0 +1,66 @@
+package org.paw.app.model
+
+import kotlin.math.abs
+
+/** How loud each strength aims to be, integrated. Creative choices rather than
+ *  a rule: streaming services turn louder songs down on their own. */
+val MasteringStrength.targetLufs: Double
+    get() = when (this) {
+        MasteringStrength.Light -> -14.0
+        MasteringStrength.Normal -> -11.0
+        MasteringStrength.Strong -> -9.0
+    }
+
+/** The loudness every mix is brought to before the profile shapes it, so a
+ *  quiet phone mix and a hot one get the same compression. */
+private const val REFERENCE_LUFS = -18.0
+
+/** True peak ceiling of a finished master, and the limiter setting under it
+ *  that leaves room for what the 4x measurement can miss. */
+const val MASTER_CEILING_DBTP = -1.0
+private const val CEILING_START = -1.2
+
+/** Past this the limiter is audible damage, not loudness. */
+private const val MAX_DRIVE_DB = 14.0
+private const val MAX_PASSES = 7
+
+/** A finished master chain with what it measured. [onTarget] is false when the
+ *  mix could not get to [targetLufs] within [MAX_DRIVE_DB] of limiting. */
+data class LeveledMaster(
+    val effects: List<Effect>,
+    val measured: MixMeasurement,
+    val targetLufs: Double,
+    val onTarget: Boolean,
+)
+
+/**
+ * Finds the settings that take this mix to the strength's loudness without its
+ * true peak passing [MASTER_CEILING_DBTP], by trying and measuring. [measure]
+ * returns what the whole song measures through a master chain; it is called at
+ * most eight times. Throws IllegalStateException when there is nothing to level.
+ */
+suspend fun levelMaster(
+    preset: MasteringPreset,
+    strength: MasteringStrength,
+    measure: suspend (List<Effect>) -> MixMeasurement,
+): LeveledMaster {
+    val mix = checkNotNull(measure(emptyList()).lufs) { "The mix is silent" }
+    val input = (REFERENCE_LUFS - mix).coerceIn(-24.0, 24.0)
+    val target = strength.targetLufs
+    var drive = target - REFERENCE_LUFS
+    var ceiling = CEILING_START
+    var pass = 0
+    while (true) {
+        val effects = preset.leveled(strength, input.toFloat(), drive.toFloat(), ceiling.toFloat())
+        val m = measure(effects)
+        val lufs = checkNotNull(m.lufs) { "The mix is silent" }
+        val miss = target - lufs
+        val over = (m.truePeakDbtp ?: -120.0) - MASTER_CEILING_DBTP
+        val settled = abs(miss) <= 0.3 && over <= 0.05
+        val stuck = drive >= MAX_DRIVE_DB && miss > 0 && over <= 0.05
+        if (settled || stuck || ++pass >= MAX_PASSES) return LeveledMaster(effects, m, target, abs(miss) <= 0.5)
+        if (over > 0) ceiling = (ceiling - over).coerceAtLeast(-4.0)
+        // Loudness gained per dB of drive shrinks as the limiter works harder.
+        drive = (drive + miss * 1.3).coerceIn(0.0, MAX_DRIVE_DB)
+    }
+}

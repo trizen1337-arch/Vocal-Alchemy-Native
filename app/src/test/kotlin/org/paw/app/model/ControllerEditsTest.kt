@@ -242,9 +242,9 @@ class ControllerEditsTest {
     }
 
     @Test
-    fun ordinaryRecordUsesOnlySelectedAudioTrackAndUndoKeepsBacking() {
-        ShadowEngine.takeFrames["import_beat.wav"] = 96000
-        c.addTakeToTrack(2, "audio/import_beat.wav", 0)
+    fun ordinaryRecordUsesOnlySelectedAudioTrackAndUndoKeepsOldTake() {
+        ShadowEngine.takeFrames["take_old_t2.wav"] = 96000
+        c.addTakeToTrack(2, "audio/take_old_t2.wav", 0)
         c.selectedTrack = 2
         c.setArmed(1, true)
         c.toggleRecord()
@@ -254,9 +254,9 @@ class ControllerEditsTest {
         ShadowEngine.takeFrames["take_vocal_t2.wav"] = 96000
         ShadowEngine.recordResult = longArrayOf(48000, 0, 1, 1, 2, 96000) to arrayOf("/any/audio/take_vocal_t2.wav")
         idle()
-        assertEquals(listOf("audio/import_beat.wav", "audio/take_vocal_t2.wav"), c.song.track(2)!!.clips.map { it.take })
+        assertEquals(listOf("audio/take_old_t2.wav", "audio/take_vocal_t2.wav"), c.song.track(2)!!.clips.map { it.take })
         c.undo()
-        assertEquals(listOf("audio/import_beat.wav"), c.song.track(2)!!.clips.map { it.take })
+        assertEquals(listOf("audio/take_old_t2.wav"), c.song.track(2)!!.clips.map { it.take })
         assertNotNull(c.originalStartOf("audio/take_vocal_t2.wav"))
     }
 
@@ -443,6 +443,245 @@ class ControllerEditsTest {
         assertEquals(InputDevice.Mic, b.tracks[0].inputDevice)
         store.dirFor(a.name).deleteRecursively()
         store.dirFor(b.name).deleteRecursively()
+    }
+
+    // ---- never lose a take ----
+
+    @Test
+    fun recordNeverLandsOnTheBeat() {
+        ShadowEngine.takeFrames["import_beat.wav"] = 96000
+        c.addTakeToTrack(2, "audio/import_beat.wav", 0)
+        c.selectedTrack = 2
+        c.setArmed(1, true)
+        c.toggleRecord()
+        assertEquals(setOf(1), ShadowEngine.recordRequests.single())
+        assertEquals(1, c.selectedTrack)
+    }
+
+    @Test
+    fun micTakesKeepTheirBoostOnTheClip() {
+        c.selectedTrack = 3
+        c.openStreams(9, 8, InputDevice.Mic, "phone")
+        c.setMicBoost(20f)
+        c.setArmed(3, true)
+        c.toggleRecord()
+        ShadowEngine.takeFrames["take_m_t3.wav"] = 96000
+        ShadowEngine.recordResult = longArrayOf(48000, 0, 1, 1, 3, 96000) to arrayOf("/any/audio/take_m_t3.wav")
+        idle()
+        val clip = c.song.track(3)!!.clips.single()
+        assertEquals(10f, clip.gain, 1e-4f)
+        assertEquals(listOf(10f), ShadowEngine.clipGainsOf[3])
+        // Turning the boost down later leaves the take as it was sung.
+        c.setMicBoost(0f)
+        assertEquals(10f, c.song.track(3)!!.clips.single().gain, 1e-4f)
+        c.setClipGain(3, clip.id, 2f)
+        assertEquals(2f, c.song.track(3)!!.clips.single().gain)
+        c.splitClip(3, clip.id, clip.start + 48000)
+        assertEquals(listOf(2f, 2f), c.song.track(3)!!.clips.map { it.gain })
+        // Placed again it comes back at the level it was recorded for.
+        c.addTakeToTrack(3, clip.take, 0)
+        assertEquals(10f, c.song.track(3)!!.clips.last().gain, 1e-4f)
+        assertEquals(c.song, songFromJson(c.song.toJson()))
+    }
+
+    @Test
+    fun undoBringsBackADeletedRecording() {
+        val dir = c.projectDir
+        val file = java.io.File(dir, "audio/take_a_t1.wav").apply { writeBytes(ByteArray(500)) }
+        ShadowEngine.takeFrames["take_a_t1.wav"] = 96000
+        c.addTakeToTrack(1, "audio/take_a_t1.wav", 0)
+        val id = c.song.track(1)!!.clips.single().id
+        c.deleteClip(1, id)
+        assertTrue(c.deleteRecording(c.allTakes().single { it.name == "take_a_t1.wav" }))
+        assertFalse(file.exists())
+        assertEquals(1, c.trashedCount())
+        c.undo()
+        assertEquals(1, c.song.track(1)!!.clips.size)
+        assertTrue(file.exists())
+        assertEquals(0, c.trashedCount())
+    }
+
+    @Test
+    fun emptyingTheTrashDropsUndoStepsThatNeedIt() {
+        java.io.File(c.projectDir, "audio/take_a_t1.wav").writeBytes(ByteArray(500))
+        ShadowEngine.takeFrames["take_a_t1.wav"] = 96000
+        c.renameTrack(2, "Kept")
+        c.addTakeToTrack(1, "audio/take_a_t1.wav", 0)
+        c.deleteClip(1, c.song.track(1)!!.clips.single().id)
+        assertTrue(c.deleteRecording(c.allTakes().single { it.name == "take_a_t1.wav" }))
+        c.emptyTrash()
+        assertEquals(0, c.trashedCount())
+        while (c.canUndo) {
+            c.undo()
+            assertTrue(c.song.track(1)!!.clips.isEmpty())
+        }
+        assertEquals("Vox", c.song.track(2)!!.name)
+    }
+
+    @Test
+    fun anOlderSaveNeverLandsOnANewerOne() {
+        val store = ProjectStore(context)
+        val dir = store.dirFor("Order")
+        try {
+            val first = ProjectStore.nextSave()
+            val second = ProjectStore.nextSave()
+            assertTrue(store.save(dir, song().copy(lyrics = "new"), second))
+            assertFalse(store.save(dir, song().copy(lyrics = "old"), first))
+            assertEquals("new", store.load(dir)!!.lyrics)
+            // A manifest cut short does not push out the good backup.
+            store.save(dir, song().copy(lyrics = "newer"))
+            val main = java.io.File(dir, "project.json")
+            main.writeText(main.readText().take(200))
+            assertTrue(store.opensFromBackup(dir))
+            assertEquals("new", store.load(dir)!!.lyrics)
+            store.save(dir, song().copy(lyrics = "newest"))
+            main.writeText("{")
+            assertEquals("new", store.load(dir)!!.lyrics)
+            assertTrue(dir.listFiles()!!.none { it.name.endsWith(".tmp") })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun everyTrackAndClipHasItsOwnIdentity() {
+        ShadowEngine.takeFrames["a.wav"] = 96000
+        c.addTakeToTrack(1, "audio/a.wav", 0)
+        val clip = c.song.track(1)!!.clips.single()
+        c.duplicateClip(1, clip.id)
+        c.splitClip(1, clip.id, 48000)
+        val uids = c.song.tracks.map { it.uid } + c.song.tracks.flatMap { t -> t.clips.map { it.uid } } + c.song.uid
+        assertTrue(uids.none { it.isEmpty() })
+        assertEquals(uids.size, uids.toSet().size)
+        assertEquals(clip.uid, c.song.track(1)!!.clips.first { it.id == clip.id }.uid)
+        assertEquals(c.song, songFromJson(c.song.toJson()).withUids())
+    }
+
+    // ---- the loop ----
+
+    @Test
+    fun theBeatGoesInAtBarOneAndRecordStaysOnTheVocal() {
+        val store = ProjectStore(context)
+        val s = store.createVocalSession(InputDevice.Mic)
+        val v = SongController(context, store, store.dirFor(s.name), s)
+        try {
+            v.start()
+            v.openStreams(9, 8, InputDevice.Mic, "phone")
+            v.selectedTrack = 2
+            v.seek(480000)
+            ShadowEngine.takeFrames["import_Night_drive_140bpm.wav"] = 4_800_000
+            v.placeBeat("audio/import_Night_drive_140bpm.wav")
+            assertEquals(4, v.song.tracks.size)
+            val beat = v.song.track(1)!!.clips.single()
+            assertEquals(0L, beat.start)
+            assertEquals(140f, v.song.tempoBpm)
+            assertEquals(2, v.selectedTrack)
+            v.toggleRecord()
+            assertEquals(setOf(2), ShadowEngine.recordRequests.single())
+            v.undo()
+            assertTrue(v.song.track(1)!!.clips.isEmpty())
+            assertEquals(120f, v.song.tempoBpm)
+        } finally {
+            v.stop()
+            store.dirFor(s.name).deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aSongWithoutABackingTrackGetsOneOnTop() {
+        ShadowEngine.takeFrames["import_x.wav"] = 96000
+        c.placeBeat("audio/import_x.wav")
+        assertEquals("Beat", c.song.tracks.first().name)
+        assertEquals(1, c.selectedTrack)
+        c.undo()
+        assertEquals("Guitar", c.song.tracks.first().name)
+    }
+
+    @Test
+    fun aLoopedTakeBecomesOneStackedClipPerPass() {
+        c.setLoopRegion(96000, 192000)
+        ShadowEngine.takeFrames["take_l_t1.wav"] = 288480
+        ShadowEngine.recordLoop = longArrayOf(96000, 192000)
+        ShadowEngine.recordResult = longArrayOf(96000, 0, 1, 1, 1, 288480) to arrayOf("/any/audio/take_l_t1.wav")
+        idle()
+        val clips = c.song.track(1)!!.clips
+        assertEquals(3, clips.size)
+        assertEquals(1 to clips.last().id, c.selectedClip)
+        assertEquals(2, c.clipsUnder(1, clips.last().id).size)
+        assertEquals(listOf(96000L, 96000L), clips.drop(1).map { it.length })
+        c.undo()
+        assertTrue(c.song.track(1)!!.clips.isEmpty())
+    }
+
+    @Test
+    fun retakeGoesBackToWhereTheTakeStarted() {
+        ShadowEngine.takeFrames["take_r_t1.wav"] = 96000
+        c.selectedTrack = 1
+        c.setArmed(1, true)
+        assertFalse(c.canRetake)
+        ShadowEngine.recordResult = longArrayOf(48000, 0, 1, 1, 1, 96000) to arrayOf("/any/audio/take_r_t1.wav")
+        idle()
+        assertTrue(c.canRetake)
+        ShadowEngine.playheadFrame = 144000
+        c.retake()
+        assertTrue(c.song.track(1)!!.clips.isEmpty())
+        assertEquals(48000L, ShadowEngine.playheadFrame)
+        assertEquals(setOf(1), ShadowEngine.recordRequests.single())
+        c.undo()
+        assertEquals("audio/take_r_t1.wav", c.song.track(1)!!.clips.single().take)
+    }
+
+    @Test
+    fun retakeDuringATakeEndsItAndStartsOver() {
+        ShadowEngine.takeFrames["take_r_t1.wav"] = 96000
+        c.selectedTrack = 1
+        c.setArmed(1, true)
+        ShadowEngine.recording = true
+        c.retake()
+        assertEquals(1, ShadowEngine.stops)
+        assertTrue(ShadowEngine.recordRequests.isEmpty())
+        ShadowEngine.recordResult = longArrayOf(48000, 0, 1, 1, 1, 96000) to arrayOf("/any/audio/take_r_t1.wav")
+        idle()
+        assertEquals(1, ShadowEngine.recordRequests.size)
+        assertTrue(c.song.track(1)!!.clips.isEmpty())
+    }
+
+    @Test
+    fun aTimingTestMovesTheTakesAfterIt() {
+        ShadowEngine.latencyResult = 2400
+        c.runLatencyTest()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        val until = System.currentTimeMillis() + 2000
+        while (c.latencyTesting && System.currentTimeMillis() < until) { idle(); Thread.sleep(10) }
+        assertFalse(c.latencyTesting)
+        c.setLatencyTrim(10)
+        ShadowEngine.takeFrames["take_l_t1.wav"] = 96000
+        ShadowEngine.recordResult = longArrayOf(48000, 0, 1, 1, 1, 96000) to arrayOf("/any/audio/take_l_t1.wav")
+        idle()
+        val clip = c.song.track(1)!!.clips.single()
+        assertEquals(48000L - 2400 - 480, clip.start)
+        c.nudgeClip(1, clip.id, -5)
+        assertEquals(48000L - 2400 - 480 - 240, c.song.track(1)!!.clips.single().start)
+        c.setLatencyTrim(0)
+        org.paw.app.AppPrefs.of(context).setMeasuredLatency("usb:M-Track Duo|${duo.serialize()}", 480)
+    }
+
+    @Test
+    fun levellingMeasuresTheMixOnceAndAppliesAsOneUndo() = runBlocking {
+        ShadowEngine.mixdownError = ""
+        ShadowEngine.takeFrames["master-bus.wav"] = 48000
+        val before = c.song
+        val l = c.levelMastering(MasteringPreset.Punch, MasteringStrength.Normal).getOrThrow()
+        assertEquals(listOf(32), ShadowEngine.mixdownBits)
+        assertEquals(before, c.song)
+        c.previewLeveled(l.leveled, l.original.lufs)
+        assertEquals(before, c.song)
+        assertEquals(l.leveled.effects, ShadowEngine.chains[MASTER_TRACK_ID])
+        assertTrue(c.applyLeveled(l.leveled))
+        assertEquals("builtin:paw_tplimiter", c.song.master.effects.last().pluginId)
+        c.undo()
+        assertEquals(before.master, c.song.master)
+        assertFalse(c.canUndo)
     }
 
     /** Waits for the sampler's own thread to push a bank. */

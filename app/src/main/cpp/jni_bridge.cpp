@@ -456,9 +456,11 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_mixdownAddTrack(
 }
 
 JNIEXPORT jstring JNICALL Java_org_paw_app_Engine_mixdownRun(
-        JNIEnv* env, jobject, jint sampleRate, jstring outPath, jboolean wide) {
+        JNIEnv* env, jobject, jint sampleRate, jstring outPath, jint bits) {
     MixdownOptions options;
-    options.format = wide ? WavWriter::Format::I24Packed : WavWriter::Format::I16;
+    options.format = bits == 32   ? WavWriter::Format::Float32
+                     : bits == 24 ? WavWriter::Format::I24Packed
+                                  : WavWriter::Format::I16;
     options.cancelled = [] { return gMixCancel.load(std::memory_order_relaxed); };
     options.progress = [](float f) {
         gMixPermille.store(static_cast<int>(f * 1000.0f), std::memory_order_relaxed);

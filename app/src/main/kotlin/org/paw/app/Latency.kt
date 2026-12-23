@@ -1,6 +1,8 @@
 package org.paw.app
 
 import android.content.Context
+import org.paw.app.model.InputDevice
+import org.paw.app.model.SAMPLE_RATE
 
 // Round-trip latency compensation: recorded takes are shifted left on the
 // timeline by this many frames.
@@ -14,8 +16,36 @@ import android.content.Context
 // fifth of a second late.
 object Latency {
 
-    /** Frames to shift a take left by, for the route it was recorded through. */
-    fun frames(context: Context, routeKey: String, reported: Int): Long {
+    /** Frames to shift a take left by, for the route it was recorded through:
+     *  the user's own timing test when there is one, else the best estimate,
+     *  plus the user's correction. */
+    fun frames(context: Context, routeKey: String, reported: Int, input: InputDevice): Long {
+        val base = AppPrefs.of(context).measuredLatency(pathKey(routeKey, input))?.toLong()
+            ?: estimate(context, routeKey, reported)
+        return (base + trimMs(context, routeKey, input) * SAMPLE_RATE / 1000L).coerceAtLeast(0)
+    }
+
+    /** The correction in milliseconds; positive moves takes earlier. */
+    fun trimMs(context: Context, routeKey: String, input: InputDevice): Int =
+        AppPrefs.of(context).latencyTrimMs(pathKey(routeKey, input))
+
+    fun setTrimMs(context: Context, routeKey: String, input: InputDevice, ms: Int) =
+        AppPrefs.of(context).setLatencyTrimMs(pathKey(routeKey, input), ms.coerceIn(-300, 300))
+
+    fun isMeasured(context: Context, routeKey: String, input: InputDevice): Boolean =
+        AppPrefs.of(context).measuredLatency(pathKey(routeKey, input)) != null
+
+    /** A finished timing test. It replaces the correction made before it. */
+    fun setMeasured(context: Context, routeKey: String, input: InputDevice, frames: Int) {
+        val prefs = AppPrefs.of(context)
+        prefs.setMeasuredLatency(pathKey(routeKey, input), frames)
+        prefs.setLatencyTrimMs(pathKey(routeKey, input), 0)
+    }
+
+    /** Both ends count: the phone mic and an interface differ on one output. */
+    private fun pathKey(routeKey: String, input: InputDevice) = "$routeKey|${input.serialize()}"
+
+    private fun estimate(context: Context, routeKey: String, reported: Int): Long {
         val prefs = AppPrefs.of(context)
         if (isMeasuredPath(routeKey)) return prefs.latencyFrames.toLong()
         prefs.routeLatencyFrames(routeKey)?.let { return it.toLong() }

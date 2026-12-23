@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
                     if (failed > 0) {
                         Toast.makeText(
                             this@MainActivity,
-                            "$failed song(s) could not be moved to Documents/VocalAlchemyAlpha",
+                            "$failed song(s) could not be moved to Documents/${ProjectStore.folderName(this@MainActivity)}",
                             Toast.LENGTH_LONG,
                         ).show()
                     }
@@ -152,8 +152,10 @@ class MainActivity : ComponentActivity() {
                     controller?.stop()
                     // The controller owns its coroutines; nothing song-scoped
                     // runs on the composition scope.
+                    val fromBackup = store.opensFromBackup(dir)
                     controller = SongController(applicationContext, store, dir, song).also {
                         it.start()
+                        if (fromBackup) it.message = "Opened the last good copy of this song. The newest edit may be missing"
                     }
                     nav = Nav.Song
                 }
@@ -229,7 +231,7 @@ class MainActivity : ComponentActivity() {
                 }
                 LaunchedEffect(controller?.lastExport) {
                     controller?.lastExport?.let { file ->
-                        shareWav(file)
+                        shareExport(file)
                         controller?.lastExport = null
                     }
                 }
@@ -244,15 +246,17 @@ class MainActivity : ComponentActivity() {
                             // On the first interface that is plugged in, armed
                             // and ready; without one, on the mic and unarmed.
                             val input = usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) }
-                            val song = store.createIdea(input, armed = input != null)
-                            entries = store.list()
-                            openSong(store.dirFor(song.name))
+                            createSong({ store.createIdea(input, armed = input != null) }) {
+                                entries = store.list()
+                                openSong(store.dirFor(it.name))
+                            }
                         },
                         onCreateVocal = {
                             val input = usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) } ?: InputDevice.Mic
-                            val song = store.createVocalSession(input)
-                            entries = store.list()
-                            openSong(store.dirFor(song.name))
+                            createSong({ store.createVocalSession(input) }) {
+                                entries = store.list()
+                                openSong(store.dirFor(it.name))
+                            }
                         },
                         onRename = { entry, newName ->
                             store.rename(entry.dir, newName).also { entries = store.list() }
@@ -318,12 +322,13 @@ class MainActivity : ComponentActivity() {
                                     this@MainActivity,
                                     it.activeOutputRoute,
                                     Engine.routeLatencyFrames(),
+                                    it.currentInput,
                                 )
                             } ?: 0L
                         }
                         OptionsScreen(
                             prefs = prefs,
-                            songsPath = "Internal storage / Documents / VocalAlchemyAlpha",
+                            songsPath = "Internal storage / Documents / ${ProjectStore.folderName(this)}",
                             effectsPath = File(getExternalFilesDir(null), "effects").absolutePath,
                             onBack = back,
                             backLabel = if (c != null) "Song" else "Songs",
@@ -336,14 +341,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun shareWav(file: File) {
+    private fun createSong(create: () -> org.paw.app.model.Song, open: (org.paw.app.model.Song) -> Unit) {
+        val song = try {
+            create()
+        } catch (e: java.io.IOException) {
+            Toast.makeText(this, "Can't create a song: ${e.message ?: "storage error"}", Toast.LENGTH_LONG).show()
+            return
+        }
+        open(song)
+    }
+
+    private fun shareExport(file: File) {
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "audio/wav"
+            type = when (file.extension) {
+                "m4a" -> "audio/mp4"
+                "zip" -> "application/zip"
+                else -> "audio/wav"
+            }
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(intent, "Share mixdown"))
+        startActivity(Intent.createChooser(intent, "Share ${file.name}"))
     }
 
     private fun hasMicPermission() = ContextCompat.checkSelfPermission(

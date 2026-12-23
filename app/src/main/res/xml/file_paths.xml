@@ -2,6 +2,7 @@
 <paths>
     <!-- Mixdown WAVs in each song's folder under Documents/VocalAlchemyAlpha, for the share sheet. -->
     <external-path name="songs" path="Documents/VocalAlchemyAlpha" />
+    <external-path name="previewSongs" path="Documents/VocalAlchemyPreview" />
     <!-- Songs not yet moved out of app-specific external files. -->
     <external-files-path name="files" path="." />
 </paths>

@@ -1,6 +1,10 @@
 package org.paw.app
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -11,6 +15,8 @@ import androidx.compose.runtime.snapshots.SnapshotStateMap
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
+import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.reflect.KProperty
 import kotlin.time.Duration
@@ -23,12 +29,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.paw.app.model.Clip
 import org.paw.app.model.Hit
 import org.paw.app.model.Pattern
@@ -55,7 +61,12 @@ import org.paw.app.model.VocalRack
 import org.paw.app.model.MasteringPreset
 import org.paw.app.model.MasteringStrength
 import org.paw.app.model.MixMeasurement
+import org.paw.app.model.LeveledMaster
 import org.paw.app.model.clampFades
+import org.paw.app.model.cutTake
+import org.paw.app.model.encodeM4a
+import org.paw.app.model.levelMaster
+import org.paw.app.model.withUids
 import org.paw.app.model.movedTo
 import org.paw.app.model.parseEffectCatalog
 import org.paw.app.model.trimmedLeft
@@ -92,6 +103,14 @@ data class TakeEntry(
     val file: File,
 )
 
+/** What the share button can make. */
+enum class ExportKind(val title: String) {
+    Wav16("WAV, 16-bit"),
+    Wav24("WAV, 24-bit"),
+    M4a("M4A, small to send"),
+    Stems("Stems, one WAV per track"),
+}
+
 // Owns the open song: every edit rewrites the immutable model, saves the
 // manifest, and pushes the affected slice to the native engine. Recorded takes
 // on disk are never modified or deleted by any path in this class.
@@ -118,16 +137,22 @@ class SongController(
         @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
         val samplerIo = Dispatchers.IO.limitedParallelism(1)
 
+        /** Names given by [toggleNativeRecord], so older ones never match. */
+        val LIVE_TAKE = Regex("take_\\d{8}-\\d{6}-\\w+_t\\d+\\.wav")
+
         // JNI offline builder is process-wide; serialize across projects,
         // even when a closed project still has analysis finishing on IO.
         val offlineRenderMutex = Mutex()
     }
 
+    /** +36 dB: the highest mic boost with some room above it. */
+    private val MAX_CLIP_GAIN = 63f
+
     private val gen: Long = songGenerations.incrementAndGet()
     private var scope: CoroutineScope? = null
     private val prefs = AppPrefs.of(context)
 
-    var song: Song by mutableStateOf(initial.withoutStackedPatterns())
+    var song: Song by mutableStateOf(initial.withoutStackedPatterns().withUids())
         private set
 
     // Engine state is split by how fast it moves, so a meter twitch can't
@@ -157,6 +182,23 @@ class SongController(
     val startingRecord: Boolean get() = pendingRecordTrack != null
     var exporting: Boolean by mutableStateOf(false)
     var lastExport: File? by mutableStateOf(null)
+
+    /** Why the song on disk is behind the one on screen, or null when it is
+     *  not. Stays up until a save goes through. */
+    var saveError: String? by mutableStateOf(null)
+        private set
+
+    /** The take [retake] would do over: the last one, until something else is
+     *  recorded or it leaves the timeline. */
+    private data class LastTake(val trackId: Int, val clipIds: Set<Int>, val from: Long)
+
+    private var lastTake: LastTake? by mutableStateOf(null)
+
+    /** Set while [retake] waits for the running take to land. */
+    private var retakeWhenPlaced = false
+
+    /** What the phone mic's boost was when the running take started. */
+    private var takeGain = 1f
 
     // ---- undo / redo ----
     // Snapshots of the immutable Song; cheap because every edit is a copy()
@@ -196,10 +238,12 @@ class SongController(
     private fun applySnapshot(snapshot: Song) {
         val prev = song
         val s = snapshot.keepingSettingsOf(prev)
+        // A recording deleted since then has to be back before its clips are.
+        restoreMissingTakes(s)
         // Tracks present in the engine but absent in the snapshot must go.
         for (t in prev.tracks) if (s.track(t.id) == null) Engine.removeTrack(gen, t.id)
         song = s
-        saveFlow.value = s
+        queueSave(s)
         for (t in s.tracks) syncDiff(prev.track(t.id), t)
         syncDiff(prev.master, s.master)
         syncMetronome()
@@ -253,8 +297,23 @@ class SongController(
     val countInBars: Int get() = song.countInBars
 
     private fun saveSettings(s: Song) {
-        song = s
-        saveFlow.value = s
+        val named = s.withUids()
+        song = named
+        queueSave(named)
+    }
+
+    /** Hands the song to the writer. The place in line is taken here, at the
+     *  edit, so a save that waited can never overwrite a later one. */
+    private fun queueSave(s: Song) {
+        saveFlow.value = PendingSave(s, ProjectStore.nextSave())
+    }
+
+    /** Tries again after a failed save, from the button that reports it. */
+    fun retrySave() = queueSave(song)
+
+    private fun restoreMissingTakes(s: Song) {
+        val used = s.tracks.flatMapTo(HashSet()) { t -> t.clips.map { it.take } + t.samples.map { it.take } }
+        for (take in used) if (take.isNotEmpty() && !File(projectDir, take).exists()) store.restoreTake(projectDir, take)
     }
 
     /** Text is project metadata, not a timeline edit; audio keeps running. */
@@ -422,7 +481,9 @@ class SongController(
     private val meterPeaks = FloatArray(METER_SLOTS)
     // Conflated: rapid edits (fader drags) collapse to the latest snapshot,
     // written off the UI thread.
-    private val saveFlow = MutableStateFlow<Song?>(null)
+    private class PendingSave(val song: Song, val seq: Long)
+
+    private val saveFlow = MutableStateFlow<PendingSave?>(null)
 
     var catalog: List<PluginInfo> by mutableStateOf(emptyList())
         private set
@@ -457,11 +518,12 @@ class SongController(
             }
         }
         scope.launch(Dispatchers.IO) {
-            saveFlow.filterNotNull().collectLatest {
+            saveFlow.filterNotNull().collect {
                 try {
-                    store.save(projectDir, it)
+                    store.save(projectDir, it.song, it.seq)
+                    saveError = null
                 } catch (e: Exception) {
-                    message = "Save failed: ${e.message ?: "I/O error"}"
+                    saveError = e.message ?: "storage error"
                 }
             }
         }
@@ -480,6 +542,18 @@ class SongController(
                 if ("audio/" + f.name !in used && f.length() <= 128 &&
                     Engine.wavInfo(f.absolutePath)[0] == 0L
                 ) f.delete()
+            }
+            store.purgeTrash(projectDir)
+            // Every take that lands gets an origin, so a recording without one
+            // was running when the app died. It is whole; only its place on
+            // the timeline is lost.
+            val lost = audioDir.listFiles { f -> LIVE_TAKE.matches(f.name) }.orEmpty().filter {
+                "audio/" + it.name !in used && "audio/" + it.name !in song.takeOrigins &&
+                    Engine.wavInfo(it.absolutePath)[0] > 0
+            }
+            if (lost.isNotEmpty()) {
+                message = if (lost.size == 1) "A recording from an interrupted session is in Takes"
+                else "${lost.size} recordings from an interrupted session are in Takes"
             }
         }
         scope.launch(Dispatchers.IO) {
@@ -531,7 +605,11 @@ class SongController(
         if (status.missingTakes == 0L && next.missingTakes > 0L) {
             message = "${next.missingTakes} recording(s) missing on disk"
         }
+        val wasRolling = status.transport != TRANSPORT_STOPPED
+        val wasRecording = status.recording || status.recPending
         if (next != status) status = next
+        if (wasRecording && !next.recording && !next.recPending) RecordingService.stop(context)
+        if (wasRolling && next.transport == TRANSPORT_STOPPED) abandonFocus()
 
         val n = Engine.engineMeters(meterIds, meterPeaks)
         for (i in 0 until n) {
@@ -549,6 +627,9 @@ class SongController(
         cancelMasteringMeasurement()
         clearMasteringPreview()
         cancelPendingRecord()
+        retakeWhenPlaced = false
+        if (latencyTesting) Engine.latencyTestCancel()
+        Engine.mixdownCancel()
         // Kills every job this controller started (poll, saves, take sweep,
         // effects scan) so none of them can touch the engine or this instance's
         // state after the next song opens.
@@ -559,12 +640,18 @@ class SongController(
         // bounds the wait so a lost device can't hang teardown.
         if (Engine.finishRecordSync(false)) placeRecordedTakes()
         Engine.transportStopAll()
-        try {
-            store.save(projectDir, song)  // flush any pending edit synchronously
-        } catch (e: Exception) {
-            // Last-chance flush; the conflated saves already ran, and
-            // throwing here would take the activity down with it.
+        // Flush any pending edit synchronously. The first try can lose to a
+        // passing problem; a second failure is the user's to know about,
+        // because the song leaves the screen now.
+        val saved = (1..2).any { runCatching { store.save(projectDir, song) }.isSuccess }
+        if (!saved) {
+            android.widget.Toast.makeText(
+                context, "${song.name} could not be saved. Free some storage before you close the app",
+                android.widget.Toast.LENGTH_LONG,
+            ).show()
         }
+        abandonFocus()
+        RecordingService.stop(context)
     }
 
     fun openStreams(
@@ -590,7 +677,7 @@ class SongController(
 
     // ---- engine sync ----
 
-    private fun absPath(rel: String) = File(projectDir, rel).absolutePath
+    private fun absPath(rel: String) = (if (rel.startsWith("/")) File(rel) else File(projectDir, rel)).absolutePath
 
     private fun syncClips(track: Track) {
         // Pattern clips play through the sampler, not the disk thread.
@@ -604,6 +691,7 @@ class SongController(
             clips.map { it.start }.toLongArray(),
             clips.map { it.fadeIn }.toLongArray(),
             clips.map { it.fadeOut }.toLongArray(),
+            clips.map { it.gain }.toFloatArray(),
         )
     }
 
@@ -654,8 +742,8 @@ class SongController(
 
     private fun commit(updated: Song, vararg resync: Track) {
         val prev = song
-        song = updated
-        saveFlow.value = updated
+        song = updated.withUids()
+        queueSave(song)
         syncSampler()
         for (t in resync) {
             // Every clip sync while playing is an audible ring re-prime, so
@@ -709,10 +797,46 @@ class SongController(
         // only pauses a preview under a running transport, and would bring it
         // back by itself when the song stops.
         stopPreview()
+        if (status.transport == TRANSPORT_STOPPED) requestFocus()
         // The answer is the state the engine settled on; adopting it saves
         // the button a poll interval of looking wrong.
         val transport = Engine.transportPlayPause()
         if (transport != status.transport) status = status.copy(transport = transport)
+    }
+
+    // ---- audio focus ----
+    // A call or another player takes the phone's audio away. The transport
+    // stops then, which ends a running take the normal way, instead of rolling
+    // on against sound nobody hears and an input that may have gone silent.
+
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var hasFocus = false
+    private val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build(),
+        )
+        .setOnAudioFocusChangeListener { change ->
+            if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                hasFocus = false
+                val recording = captureActiveNow()
+                if (recording || status.transport != TRANSPORT_STOPPED) stopAll()
+                if (recording) message = "Recording stopped: another app took the audio. The take is saved"
+            }
+        }
+        .build()
+
+    private fun requestFocus(): Boolean {
+        if (!hasFocus) hasFocus = audioManager.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        return hasFocus
+    }
+
+    private fun abandonFocus() {
+        if (!hasFocus) return
+        hasFocus = false
+        audioManager.abandonAudioFocusRequest(focusRequest)
     }
 
     fun stopAll() {
@@ -786,9 +910,11 @@ class SongController(
     }
 
     private fun chooseRecordTarget(): Track? {
-        val selected = song.tracks.firstOrNull { it.id == selectedTrack && it.kind == TRACK_AUDIO }
+        // Never onto the beat: the newest clip is the one heard, so a take there
+        // would play instead of it.
+        val selected = song.tracks.firstOrNull { it.id == selectedTrack && it.kind == TRACK_AUDIO && !it.isBacking }
         val existing = selected ?: song.tracks.firstOrNull {
-            it.kind == TRACK_AUDIO && it.armed && effectiveMode(it) != INPUT_NONE
+            it.kind == TRACK_AUDIO && it.armed && !it.isBacking && effectiveMode(it) != INPUT_NONE
         } ?: song.tracks.firstOrNull {
             it.kind == TRACK_AUDIO && it.clips.isEmpty() &&
                 (effectiveMode(it) != INPUT_NONE || !recordsFrom(it))
@@ -848,11 +974,30 @@ class SongController(
 
     /** The native engine owns the atomic punch-in/punch-out decision. */
     private fun toggleNativeRecord(targetName: String? = null) {
-        val base = "take_" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val starting = !captureActiveNow()
+        if (starting && !requestFocus()) {
+            message = "Can't record while a call or another app holds the audio"
+            return
+        }
+        // Down to the millisecond and with a random part: two takes started
+        // within a second must not share a file, nor two phones a name.
+        val base = "take_" + SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date()) +
+            java.util.UUID.randomUUID().toString().take(4)
+        if (starting) {
+            takeGain = if (currentInput == InputDevice.Mic) 10f.pow(micBoostDb / 20f) else 1f
+            retakeWhenPlaced = false
+        }
         val countIn = if (countInBars > 0) countInBars * song.beatsPerBar * framesPerBeat else 0L
         val result = Engine.toggleRecordSession(gen, audioDir.absolutePath, base, countIn)
         if (result == REC_TOGGLE_ERROR) message = Engine.lastRecordError()
-        else if (result == REC_TOGGLE_STARTED && targetName != null) message = "Recording to $targetName"
+        else if (result == REC_TOGGLE_STARTED) {
+            lastTake = null
+            RecordingService.start(context)
+            if (targetName != null) {
+                val over = song.loopEnabled && playheadFrame < song.loopEnd
+                message = if (over) "Recording takes to $targetName, a new one each time around" else "Recording to $targetName"
+            }
+        }
     }
 
     /** Places a finished recording's takes on the timeline. The engine hands
@@ -862,47 +1007,49 @@ class SongController(
         val result = Engine.recordResultLongs()
         if (result.size < RR_TAKES) return
         val paths = Engine.recordResultPaths()
+        val (loopStart, loopEnd) = Engine.recordResultLoop()
         val startFrame = result[RR_START_FRAME]
         val dropped = result[RR_DROPPED]
         val count = result[RR_COUNT].toInt()
-        if (result[RR_IO_OK] == 0L) message = "Recording I/O error, check the recordings"
         if (dropped > 0) message = "Recording dropped $dropped frames"
+        if (result[RR_IO_OK] == 0L) message = "Storage is full or failing. Kept what was written of the take"
 
         // The route's own report, not one global constant: a take monitored
         // over Bluetooth arrives hundreds of ms late, not the interface's ten.
         val reported = Engine.routeLatencyFrames()
         Latency.learn(context, activeOutputRoute, reported)
-        val latency = Latency.frames(context, activeOutputRoute, reported)
+        val latency = Latency.frames(context, activeOutputRoute, reported, currentInput)
         val before = song
         var s = song
         val touched = mutableListOf<Track>()
+        var landed: LastTake? = null
+        var top: Clip? = null
+        var passCount = 0
         for (i in 0 until minOf(count, paths.size)) {
             val trackId = result[RR_TAKES + 2 * i].toInt()
             val frames = result[RR_TAKES + 2 * i + 1]
             if (frames <= 0 || startFrame < 0) continue
             val track = s.track(trackId) ?: continue
-            // Latency compensation: audio heard at playhead P arrives in the
-            // recording ~latency frames late; shift the clip left to match.
-            var start = startFrame - latency
-            var srcStart = 0L
-            if (start < 0) {
-                srcStart = -start
-                start = 0
+            // Latency compensation and, for a take recorded over the loop, one
+            // clip per time around: see cutTake.
+            val take = "audio/" + File(paths[i]).name
+            val passes = cutTake(startFrame, frames, latency, loopStart, loopEnd)
+            if (passes.isEmpty()) continue
+            val clips = passes.mapIndexed { n, p ->
+                Clip(
+                    id = s.nextClipId + n, take = take, srcStart = p.srcStart,
+                    length = p.length, start = p.start, gain = takeGain,
+                )
             }
-            val length = frames - srcStart
-            if (length < MIN_CLIP_FRAMES) continue
-            val clip = Clip(
-                id = s.nextClipId,
-                take = "audio/" + File(paths[i]).name,
-                srcStart = srcStart,
-                length = length,
-                start = start,
-            )
-            val updated = track.copy(clips = track.clips + clip)
+            val updated = track.copy(clips = track.clips + clips)
             s = s.withTrack(updated).copy(
-                nextClipId = s.nextClipId + 1,
-                takeOrigins = s.takeOrigins + (clip.take to clip.start),
+                nextClipId = s.nextClipId + clips.size,
+                takeOrigins = s.takeOrigins + (take to (startFrame - latency).coerceAtLeast(0)),
+                takeGains = if (takeGain == 1f) s.takeGains else s.takeGains + (take to takeGain),
             )
+            landed = LastTake(trackId, clips.mapTo(HashSet()) { it.id }, startFrame)
+            top = clips.last()
+            passCount = clips.size
             touched += updated
         }
         // A take is an undo step of its own, so the next undo takes its clips
@@ -910,8 +1057,73 @@ class SongController(
         // of reverting an earlier edit and dropping the take with it.
         if (touched.isNotEmpty()) pushUndo(before)
         commit(s, *touched.toTypedArray())
-        // Starting the take turned the engine loop off (capture is linear).
+        // The loop was locked, or off, while the take ran.
         syncLoop()
+        // Only an ordinary one-track take can be done over with one tap.
+        lastTake = landed?.takeIf { touched.size == 1 }
+        val again = retakeWhenPlaced
+        retakeWhenPlaced = false
+        val clip = top ?: return
+        val trackId = touched.last().id
+        if (again) {
+            retake()
+            return
+        }
+        if (passCount > 1) {
+            selectClip(trackId, clip.id)
+            message = "$passCount takes. The newest plays; Takes switches between them"
+        }
+        reportLevel(clip)
+    }
+
+    /** Says so when a take was too hot, and which of the two kinds of hot. */
+    private fun reportLevel(clip: Clip) {
+        scope?.launch {
+            val data = peaksFor(clip.take)?.data ?: return@launch
+            // Peaks are stored as square roots, 127 being full scale.
+            val peak = data.maxOfOrNull { abs(it.toInt()) }?.let { (it / 127f) * (it / 127f) } ?: return@launch
+            if (peak >= 0.99f) {
+                message = "That take hit the limit of the input. Back off the mic a little"
+            } else if (peak * clip.gain > 1.12f) {
+                message = "The boost puts that take %.0f dB over. The recording is clean: lower Mic boost or the clip's volume"
+                    .format(20f * log10(peak * clip.gain))
+            }
+        }
+    }
+
+    /** True while the last take can be done over with one tap. */
+    val canRetake: Boolean
+        get() {
+            if (status.recording) return true
+            val t = lastTake ?: return false
+            val ids = song.track(t.trackId)?.clips?.mapTo(HashSet()) { it.id } ?: return false
+            return ids.containsAll(t.clipIds)
+        }
+
+    /**
+     * Takes it from where the last take started: off the timeline with the old
+     * one, back to its first frame, recording again. During a take it first
+     * ends that one. Nothing is deleted: every try stays in Takes, and undo
+     * brings the old one back.
+     */
+    fun retake() {
+        if (captureActiveNow()) {
+            retakeWhenPlaced = true
+            stopAll()
+            return
+        }
+        val t = lastTake ?: return
+        val track = song.track(t.trackId) ?: return
+        if (status.transport != TRANSPORT_STOPPED) stopAll()
+        lastTake = null
+        pushUndo()
+        val updated = track.copy(clips = track.clips.filterNot { it.id in t.clipIds })
+        commit(song.withTrack(updated), updated)
+        selectedClip = null
+        selectedTrack = track.id
+        seek(t.from)
+        playheadFrame = t.from
+        toggleRecord()
     }
 
     // ---- track ops ----
@@ -1057,6 +1269,19 @@ class SongController(
         editClip(trackId, clipId) { it.withFades(fadeIn, fadeOut) }
     }
 
+    /** Moves a clip by a few milliseconds, off any grid. */
+    fun nudgeClip(trackId: Int, clipId: Int, ms: Int) {
+        editClip(trackId, clipId) { it.movedTo(it.start + ms * song.sampleRate / 1000L) }
+    }
+
+    /** This clip's own level, linear. */
+    fun setClipGain(trackId: Int, clipId: Int, gain: Float) {
+        editClip(trackId, clipId) { if (it.isPattern) it else it.copy(gain = gain.coerceIn(0f, MAX_CLIP_GAIN)) }
+    }
+
+    /** The level a clip goes back to: what its take was recorded at. */
+    fun defaultGainOf(clip: Clip): Float = song.takeGains[clip.take] ?: 1f
+
     fun splitClip(trackId: Int, clipId: Int, atFrame: Long) {
         val track = song.track(trackId) ?: return
         val clip = track.clips.find { it.id == clipId } ?: return
@@ -1075,6 +1300,7 @@ class SongController(
             fadeIn = 0,
             fadeOut = clip.fadeOut.coerceAtMost(clip.length - offset),
             pattern = clip.pattern,
+            gain = clip.gain,
         )
         val updated = track.copy(
             clips = track.clips.flatMap { if (it.id == clipId) listOf(left, right) else listOf(it) },
@@ -1143,9 +1369,9 @@ class SongController(
             }
     }
 
-    /** Deletes a recording from disk, the one user-initiated exception to
-     *  "recordings are immutable". Refused while any clip references it, so a
-     *  delete can never silence the timeline; the screen confirms first. */
+    /** Moves a recording to the song's trash, where it stays for a week and
+     *  where undo can still find it. Refused while any clip references it, so
+     *  a delete can never silence the timeline; the screen confirms first. */
     fun deleteRecording(entry: TakeEntry): Boolean {
         // A take being written has no clip yet and would read as unused.
         if (status.recording || status.recPending) {
@@ -1161,11 +1387,32 @@ class SongController(
             message = "Recording is a sample. Remove the sample first"
             return false
         }
-        if (!entry.file.delete()) {
+        if (exporting || measuring) {
+            message = "Recordings can be deleted once the export is done"
+            return false
+        }
+        if (!store.trashTake(projectDir, entry.file)) {
             message = "Couldn't delete ${entry.name}"
             return false
         }
         return true
+    }
+
+    /** How many deleted recordings can still be brought back. */
+    fun trashedCount(): Int = store.trashed(projectDir).size
+
+    fun restoreTrash(): Int = store.trashed(projectDir).count { store.restoreTake(projectDir, "audio/" + it.name) }
+
+    /** Frees the space now. The undo steps that used those recordings go
+     *  too: they would bring back clips with no sound. */
+    fun emptyTrash() {
+        val gone = store.trashed(projectDir).mapTo(HashSet()) { "audio/" + it.name }
+        store.purgeTrash(projectDir, 0)
+        fun Song.uses() = tracks.any { t -> t.clips.any { it.take in gone } || t.samples.any { it.take in gone } }
+        undoStack.removeAll { it.uses() }
+        redoStack.removeAll { it.uses() }
+        canUndo = undoStack.isNotEmpty()
+        canRedo = redoStack.isNotEmpty()
     }
 
     fun addTakeToTrack(trackId: Int, takeRel: String, atFrame: Long) {
@@ -1186,6 +1433,7 @@ class SongController(
             srcStart = 0,
             length = frames,
             start = atFrame.coerceAtLeast(0),
+            gain = song.takeGains[takeRel] ?: 1f,
         )
         val updated = track.copy(clips = track.clips + clip)
         // An imported take's first placement is its origin.
@@ -1262,6 +1510,93 @@ class SongController(
         syncParams(next)
         syncChain(next)
         return true
+    }
+
+    /** Plays the song through [leveled] without saving it. [matchTo] is a
+     *  loudness to bring it down to, so it can be compared with the original
+     *  on sound rather than on being louder. */
+    fun previewLeveled(leveled: LeveledMaster, matchTo: Double?) {
+        if (captureActiveNow() || exporting || startingRecord) return
+        val db = if (matchTo == null) 0.0 else (matchTo - (leveled.measured.lufs ?: matchTo)).coerceAtMost(0.0)
+        val next = song.master.copy(
+            effects = leveled.effects,
+            gain = song.master.gain.coerceAtMost(1f) * 10f.pow(db.toFloat() / 20f),
+        )
+        val chainChanged = masteringPreview?.effects != next.effects
+        masteringPreview = next
+        syncParams(next)
+        if (chainChanged) syncChain(next)
+    }
+
+    fun applyLeveled(leveled: LeveledMaster): Boolean {
+        if (captureActiveNow() || exporting || startingRecord || measuring) {
+            message = "Finish the recording or export before mastering"
+            return false
+        }
+        masteringPreview = null
+        val next = song.master.copy(effects = leveled.effects, gain = song.master.gain.coerceAtMost(1f))
+        if (next != song.master) {
+            pushUndo()
+            saveSettings(song.withTrack(next))
+        }
+        syncParams(next)
+        syncChain(next)
+        return true
+    }
+
+    /** The original master's measurement and the leveled one. */
+    data class Leveling(val original: MixMeasurement, val leveled: LeveledMaster)
+
+    /**
+     * Finds the settings of [preset] that bring this song to the strength's
+     * loudness. The tracks are rendered once to a working file and only the
+     * master is measured again and again over it, so a long song with many
+     * effects does not pay for them on every try. Changes nothing.
+     */
+    suspend fun levelMastering(preset: MasteringPreset, strength: MasteringStrength): Result<Leveling> {
+        if (exporting || measuring || captureActiveNow() || startingRecord)
+            return Result.failure(IllegalStateException("Finish the recording or render first"))
+        val snapshot = song
+        val cancel = java.util.concurrent.atomic.AtomicBoolean(false)
+        measureCancel = cancel
+        measuring = true
+        val bus = File(context.cacheDir, "master-bus.wav")
+        return try {
+            withContext(Dispatchers.IO) {
+                offlineRenderMutex.withLock {
+                    val bare = Track(id = MASTER_TRACK_ID, name = "Master", inputDevice = InputDevice.None, inputMode = INPUT_NONE)
+                    prepareMixdown(snapshot, bare)
+                    if (cancel.get()) throw IllegalStateException("Analysis cancelled")
+                    val error = Engine.mixdownRun(snapshot.sampleRate, bus.absolutePath, 32)
+                    if (cancel.get()) throw IllegalStateException("Analysis cancelled")
+                    check(error.isEmpty()) { error }
+                    val frames = Engine.wavInfo(bus.absolutePath)[0]
+                    val mix = Song(
+                        name = snapshot.name, sampleRate = snapshot.sampleRate,
+                        tracks = listOf(Track(id = 1, name = "Mix", clips = listOf(Clip(1, bus.absolutePath, 0, frames, 0)))),
+                    )
+                    val through: suspend (List<Effect>, Float) -> MixMeasurement = { effects, gain ->
+                        prepareMixdown(mix, bare.copy(effects = effects, gain = gain, pan = snapshot.master.pan))
+                        val data = Engine.mixdownMeasure(snapshot.sampleRate, cancel)
+                        check(!cancel.get()) { "Analysis cancelled" }
+                        check(data.startsWith("{")) { data.ifBlank { "Analysis failed" } }
+                        MixMeasurement.parse(data)
+                    }
+                    val original = through(snapshot.master.effects, snapshot.master.gain)
+                    val leveled = levelMaster(preset, strength) { through(it, snapshot.master.gain.coerceAtMost(1f)) }
+                    Result.success(Leveling(original, leveled))
+                }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancel.set(true)
+            throw cancelled
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            bus.delete()
+            measureCancel = null
+            measuring = false
+        }
     }
 
     fun clearMasteringPreview() {
@@ -1345,7 +1680,7 @@ class SongController(
             },
         )
         song = song.withTrack(updated)
-        saveFlow.value = song
+        queueSave(song)
         Engine.setEffectUnitState(gen, trackId, index, bypass, mix)
     }
 
@@ -1362,7 +1697,7 @@ class SongController(
             },
         )
         song = song.withTrack(updated)
-        saveFlow.value = song
+        queueSave(song)
         Engine.setEffectParam(gen, trackId, effectIndex, portIndex, value)
     }
 
@@ -1577,6 +1912,7 @@ class SongController(
             take = clip.take,
             srcStart = clip.srcStart,
             length = clip.length.coerceAtMost(MAX_SAMPLE_FRAMES),
+            gain = clip.gain,
         )
         val updated = beat.copy(samples = beat.samples + sample)
         commit(song.withTrack(updated).copy(nextSampleId = song.nextSampleId + 1))
@@ -1856,13 +2192,132 @@ class SongController(
         }
     }
 
+    /**
+     * Brings in one audio file as the beat: onto the song's empty backing
+     * track (or a new one at the top), at bar 1, with Record pointed at the
+     * vocal track. A tempo in the file's name sets the song's, while it has
+     * none of its own yet. One undo step.
+     */
+    fun importBeat(uri: Uri) {
+        val scope = scope ?: return
+        if (importing) return
+        importing = true
+        scope.launch {
+            try {
+                val file = withContext(Dispatchers.IO) { importTake(context, uri, audioDir) }
+                placeBeat("audio/" + file.name)
+            } catch (e: Exception) {
+                message = e.message ?: "Import failed"
+            } finally {
+                importing = false
+            }
+        }
+    }
+
+    internal fun placeBeat(takeRel: String) {
+        val frames = takeFrames(takeRel)
+        if (frames <= 0) {
+            message = "Can't read that file"
+            return
+        }
+        pushUndo()
+        val clip = Clip(id = song.nextClipId, take = takeRel, srcStart = 0, length = frames, start = 0)
+        val empty = song.tracks.firstOrNull { it.kind == TRACK_AUDIO && it.clips.isEmpty() && !recordsFrom(it) }
+        val track = (empty ?: Track(
+            id = song.nextTrackId, name = "Beat", gain = 0.75f,
+            inputDevice = InputDevice.None, inputMode = INPUT_NONE,
+        )).copy(clips = listOf(clip))
+        val bpm = Regex("(\\d{2,3})[ _-]?bpm", RegexOption.IGNORE_CASE).find(takeRel)
+            ?.groupValues?.get(1)?.toFloatOrNull()?.takeIf { it in 40f..240f }
+        val fresh = song.tracks.all { it.clips.isEmpty() } && song.tempoBpm == Song(name = "").tempoBpm
+        val s = if (empty != null) song.withTrack(track)
+        else song.copy(tracks = listOf(track) + song.tracks, nextTrackId = song.nextTrackId + 1)
+        commit(
+            s.copy(
+                nextClipId = song.nextClipId + 1,
+                takeOrigins = song.takeOrigins + (takeRel to 0L),
+                tempoBpm = if (fresh && bpm != null) bpm else song.tempoBpm,
+            ),
+            track,
+        )
+        syncMetronome()
+        val voice = song.tracks.filter { it.kind == TRACK_AUDIO && !it.isBacking && recordsFrom(it) }
+            .let { all -> all.firstOrNull { it.armed } ?: all.firstOrNull() }
+        selectedClip = null
+        selectedTrack = voice?.id
+        seek(0)
+        message = "Beat is at bar 1." + (voice?.let { " Rec goes to ${it.name}" } ?: "")
+    }
+
+    // ---- latency test ----
+
+    var latencyTesting: Boolean by mutableStateOf(false)
+        private set
+
+    /** Bumped when the compensation changed, so what shows it reads it again. */
+    var latencyVersion: Int by mutableStateOf(0)
+        private set
+
+    fun setLatencyTrim(ms: Int) {
+        Latency.setTrimMs(context, activeOutputRoute, currentInput, ms)
+        latencyVersion++
+    }
+
+    /** Measures the round trip through the speaker (or a headphone held to the
+     *  mic) and the input that is open, and uses it for the takes that follow. */
+    fun runLatencyTest() {
+        val scope = scope ?: return
+        if (latencyTesting || captureActiveNow() || startingRecord) return
+        latencyTesting = true
+        scope.launch {
+            stopPreview()
+            if (status.transport != TRANSPORT_STOPPED) stopAll()
+            // Monitoring would play the test back into itself.
+            val monitored = song.tracks.filter { it.monitor }
+            for (t in monitored) syncParams(t.copy(monitor = false))
+            try {
+                delay(150)
+                var started = Engine.latencyTestStart()
+                if (!started) {
+                    delay(200)  // a cancelled run may still be letting go
+                    started = Engine.latencyTestStart()
+                }
+                if (!started) {
+                    message = "The test needs a connected input and output"
+                    return@launch
+                }
+                val done = withTimeoutOrNull(9_000) {
+                    while (Engine.latencyTestState() == 1) delay(50)
+                    Engine.latencyTestState() == 2
+                } == true
+                val frames = if (done) withContext(Dispatchers.Default) { Engine.latencyTestResult() } else -1
+                if (frames < 0) {
+                    Engine.latencyTestCancel()
+                    message = "Couldn't hear the test. Turn the volume up, or hold a headphone to the mic"
+                } else {
+                    Latency.setMeasured(context, activeOutputRoute, currentInput, frames)
+                    latencyVersion++
+                    message = "Measured %.0f ms. New takes line up with that".format(frames * 1000f / SAMPLE_RATE)
+                }
+            } finally {
+                for (t in monitored) song.track(t.id)?.let { syncParams(it) }
+                latencyTesting = false
+            }
+        }
+    }
+
     // ---- mixdown ----
 
     var measuring: Boolean by mutableStateOf(false)
         private set
     private var measureCancel: java.util.concurrent.atomic.AtomicBoolean? = null
 
-    fun cancelMasteringMeasurement() { measureCancel?.set(true) }
+    fun cancelMasteringMeasurement() {
+        measureCancel?.let {
+            it.set(true)
+            Engine.mixdownCancel()
+        }
+    }
 
     /** Snapshot the actual project and selected master at button press.
      * Offline rendering never touches running plugin state or creates a file. */
@@ -1897,7 +2352,7 @@ class SongController(
         }
     }
 
-    private fun prepareMixdown(snapshot: Song, master: Track) {
+    private fun prepareMixdown(snapshot: Song, master: Track, tracks: List<Track> = snapshot.tracks) {
         Engine.mixdownBegin()
         val bank = bankOf(snapshot)
         val hits = hitsOf(snapshot, bank)
@@ -1908,33 +2363,120 @@ class SongController(
             LongArray(bank.size) { bank[it].second.length },
             hits.frames, hits.samples, hits.velocities,
         )
-        for (t in snapshot.tracks) mixdownAdd(t, isMaster = false)
+        for (t in tracks) mixdownAdd(t, isMaster = false)
         mixdownAdd(master, isMaster = true)
     }
 
-    suspend fun exportMixdown(): File? {
+    /** How far the running export is, 0..1. */
+    var exportProgress: Float by mutableFloatStateOf(0f)
+        private set
+    private val exportCancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun cancelExport() {
+        exportCancelled.set(true)
+        Engine.mixdownCancel()
+    }
+
+    /** Renders the song as [kind] and hands the finished file to the share
+     *  sheet through [lastExport]. Null, with [message] saying why, when there
+     *  is no file. */
+    suspend fun exportMixdown(kind: ExportKind = ExportKind.Wav16): File? {
         if (exporting || measuring) return null
         val snapshot = song
         exporting = true
+        exportProgress = 0f
+        exportCancelled.set(false)
+        // The renderer reports from its own thread; the bar follows it here.
+        val follow = scope?.launch {
+            while (isActive) {
+                if (kind == ExportKind.Wav16 || kind == ExportKind.Wav24) exportProgress = Engine.mixdownPermille() / 1000f
+                delay(100)
+            }
+        }
         return try {
-            val result = withContext(Dispatchers.IO) {
-                offlineRenderMutex.withLock {
-                    prepareMixdown(snapshot, snapshot.master)
-                    val stamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date()) +
-                        "-" + java.util.UUID.randomUUID().toString().take(8)
-                    val out = File(store.mixdownDir(projectDir), "${snapshot.name}-$stamp.wav")
-                    out to Engine.mixdownRun(snapshot.sampleRate, out.absolutePath)
+            val out = withContext(Dispatchers.IO) {
+                offlineRenderMutex.withLock { renderExport(snapshot, kind) }
+            }
+            lastExport = out
+            out
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            message = if (exportCancelled.get()) "Export cancelled" else e.message ?: "Export failed"
+            null
+        } finally {
+            follow?.cancel()
+            exporting = false
+        }
+    }
+
+    private fun run(path: File, bits: Int) {
+        if (exportCancelled.get()) throw java.io.IOException("Export cancelled")
+        val error = Engine.mixdownRun(song.sampleRate, path.absolutePath, bits)
+        if (error.isNotEmpty()) throw java.io.IOException(error)
+    }
+
+    /** "Name 2026-12-23.wav", then "Name 2026-12-23 (2).wav". */
+    private fun exportFile(suffix: String): File {
+        val base = projectDir.name + " " + SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val dir = store.mixdownDir(projectDir)
+        var f = File(dir, base + suffix)
+        var n = 2
+        while (f.exists()) f = File(dir, "$base (${n++})$suffix")
+        return f
+    }
+
+    private fun renderExport(snapshot: Song, kind: ExportKind): File = when (kind) {
+        ExportKind.Wav16, ExportKind.Wav24 -> exportFile(".wav").also {
+            prepareMixdown(snapshot, snapshot.master)
+            run(it, if (kind == ExportKind.Wav24) 24 else 16)
+        }
+        ExportKind.M4a -> {
+            val wav = File(context.cacheDir, "export.wav")
+            try {
+                prepareMixdown(snapshot, snapshot.master)
+                run(wav, 16)
+                exportFile(".m4a").also { out ->
+                    encodeM4a(wav, out, snapshot.sampleRate) { p ->
+                        exportProgress = p
+                        !exportCancelled.get()
+                    }
+                }
+            } finally {
+                wav.delete()
+            }
+        }
+        ExportKind.Stems -> renderStems(snapshot)
+    }
+
+    /** Every audible track on its own, with its effects and fader but without
+     *  the master, all starting at the song's first frame. */
+    private fun renderStems(snapshot: Song): File {
+        val solo = snapshot.tracks.any { it.solo }
+        val tracks = snapshot.tracks.filter { !it.mute && (!solo || it.solo) && it.clips.isNotEmpty() }
+        if (tracks.isEmpty()) throw java.io.IOException("Nothing to export")
+        val out = exportFile(" stems.zip")
+        val part = File(out.path + ".part")
+        val wav = File(context.cacheDir, "stem.wav")
+        val bare = Track(id = MASTER_TRACK_ID, name = "Master", inputDevice = InputDevice.None, inputMode = INPUT_NONE)
+        try {
+            java.util.zip.ZipOutputStream(part.outputStream().buffered()).use { zip ->
+                zip.setLevel(1)
+                tracks.forEachIndexed { i, t ->
+                    prepareMixdown(snapshot, bare, listOf(t.copy(solo = false)))
+                    run(wav, 24)
+                    val name = t.name.replace(Regex("[^\\w .+-]"), "_")
+                    zip.putNextEntry(java.util.zip.ZipEntry("%02d %s.wav".format(i + 1, name)))
+                    wav.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
+                    exportProgress = (i + 1f) / tracks.size
                 }
             }
-            if (result.second.isNotEmpty()) {
-                message = result.second
-                null
-            } else {
-                lastExport = result.first
-                result.first
-            }
+            if (!part.renameTo(out)) throw java.io.IOException("Can't create the export file")
+            return out
         } finally {
-            exporting = false
+            part.delete()
+            wav.delete()
         }
     }
 
@@ -1950,10 +2492,12 @@ class SongController(
             clips.map { it.start }.toLongArray(),
             clips.map { it.fadeIn }.toLongArray(),
             clips.map { it.fadeOut }.toLongArray(),
+            clips.map { it.gain }.toFloatArray(),
             track.effects.map { it.pluginId }.toTypedArray(),
             track.effects.map { it.values.toFloatArray() }.toTypedArray(),
             track.effects.map { it.bypass }.toBooleanArray(),
             track.effects.map { it.mix }.toFloatArray(),
+            track.name,
         )
     }
 }

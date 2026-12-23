@@ -1,5 +1,6 @@
 package org.paw.app.snap
 
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsActions
@@ -113,6 +114,41 @@ class TracksSnapshots : SnapshotBase() {
 
     @Test @Config(qualifiers = "+land")
     fun song_empty_landscape() { songWith(emptyController(app)); snap("song-empty-landscape") }
+
+    /** The clip's own volume and timing. */
+    @Test fun song_clip_level_portrait() {
+        val c = controller(); c.selectedClip = 1 to 1; c.selectedTrack = 1
+        songWith(c)
+        compose.onNodeWithText("Level").performClick()
+        snap("song-clip-level-portrait")
+    }
+
+    @Test @Config(qualifiers = "+land")
+    fun song_clip_level_landscape() {
+        val c = controller(); c.selectedClip = 1 to 1; c.selectedTrack = 1
+        songWith(c)
+        compose.onNodeWithText("Level").performClick()
+        snap("song-clip-level-landscape")
+    }
+
+    /** A new vocal session: the beat is the first thing it asks for. */
+    @Test fun song_vocal_session_portrait() {
+        ShadowEngine.reset()
+        val store = org.paw.app.model.ProjectStore(app)
+        val s = store.createVocalSession(org.paw.app.model.InputDevice.Mic).copy(name = "Vocal Session")
+        val c = SongController(app, store, store.dirFor(s.name), s)
+        c.start()
+        songWith(c)
+        compose.onNodeWithText("+ Add beat").assertExists()
+        snap("song-vocal-session-portrait")
+        c.stop()
+    }
+
+    @Test fun song_export_menu_portrait() {
+        songWith(controller())
+        compose.onNodeWithTag("share").performClick()
+        compose.onNodeWithText("Stems, one WAV per track").assertExists()
+    }
 
     @Test fun song_message_portrait() {
         val c = controller(); c.message = "Recording dropped 480 frames"

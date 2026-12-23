@@ -4,6 +4,12 @@ import android.content.Context
 import android.os.Environment
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONObject
 
 // One folder per song: project.json beside audio/ (immutable takes) and
@@ -17,7 +23,7 @@ import org.json.JSONObject
 class ProjectStore(
     context: Context,
     val root: File = File(
-        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "VocalAlchemyAlpha",
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), folderName(context),
     ),
 ) {
     private val legacyRoot: File = File(context.getExternalFilesDir(null), "projects")
@@ -132,7 +138,7 @@ class ProjectStore(
                 ),
             ),
             nextTrackId = 2,
-        )
+        ).withUids()
         save(dir, song)
         return song
     }
@@ -148,7 +154,7 @@ class ProjectStore(
         ensureRoot()
         val dir = dirFor(name)
         audioDir(dir)
-        val song = vocalSession(name, input)
+        val song = vocalSession(name, input).withUids()
         save(dir, song)
         return song
     }
@@ -160,17 +166,19 @@ class ProjectStore(
         if (trimmed.isEmpty()) return false
         val newDir = dirFor(trimmed)
         if (newDir.absolutePath == dir.absolutePath) {
-            save(dir, song.copy(name = trimmed))
-            return true
+            return runCatching { save(dir, song.copy(name = trimmed)) }.isSuccess
         }
         if (newDir.exists() || !dir.renameTo(newDir)) return false
-        save(newDir, song.copy(name = trimmed))
+        // The folder carries the name; the one inside catches up on the next save.
+        runCatching { save(newDir, song.copy(name = trimmed)) }
         return true
     }
 
     /** Deletes a song. keepTakes removes only the manifest; the folder stays
      *  on disk with its recorded audio, it just stops being a song. */
     fun delete(dir: File, keepTakes: Boolean) {
+        // A save of this song still waiting for the disk must not bring it back.
+        slotFor(dir).let { synchronized(it) { it.last = nextSave() } }
         if (keepTakes) {
             File(dir, "project.json.tmp").delete()
             File(dir, "project.json.bak").delete()
@@ -195,27 +203,108 @@ class ProjectStore(
         null
     }
 
-    fun save(dir: File, song: Song) {
-        dir.mkdirs()
-        val json = song.toJson().toString(2)
-        val tmp = File(dir, "project.json.tmp")
-        FileOutputStream(tmp).use { out ->
-            out.write(json.toByteArray())
-            // The rename below makes this file current; its bytes must be on
-            // disk first or a power loss can leave a well-named empty manifest.
-            out.fd.sync()
+    /** The main manifest is gone or torn and [load] would open the backup. */
+    fun opensFromBackup(dir: File): Boolean = readSong(File(dir, "project.json")) == null
+
+    /**
+     * Writes the manifest, keeping the last good one as the backup. Throws when
+     * it could not, with the song on disk still what it was.
+     *
+     * [seq] orders saves of one song: they come from more than one thread, and
+     * an older one that was still waiting for the disk must not land on top of
+     * a newer one. Take it with [nextSave] at the moment of the edit. Returns
+     * false for a save that was overtaken.
+     */
+    fun save(dir: File, song: Song, seq: Long = nextSave()): Boolean {
+        val slot = slotFor(dir)
+        synchronized(slot) {
+            if (seq < slot.last) return false
+            dir.mkdirs()
+            val tmp = File(dir, "project.json.$seq.tmp")
+            val real = File(dir, "project.json")
+            val bak = File(dir, "project.json.bak")
+            try {
+                FileOutputStream(tmp).use { out ->
+                    out.write(song.toJson().toString(2).toByteArray())
+                    // The rename below makes this file current; its bytes must be on
+                    // disk first or a power loss can leave a well-named empty manifest.
+                    out.fd.sync()
+                }
+                // A torn manifest never replaces a good backup.
+                if (looksWhole(real)) Files.move(real.toPath(), bak.toPath(), REPLACE_EXISTING)
+                try {
+                    Files.move(tmp.toPath(), real.toPath(), REPLACE_EXISTING)
+                } catch (e: IOException) {
+                    if (!real.exists() && bak.exists()) bak.copyTo(real)
+                    throw e
+                }
+            } finally {
+                tmp.delete()
+            }
+            slot.last = seq
+            return true
         }
-        val real = File(dir, "project.json")
-        val bak = File(dir, "project.json.bak")
-        if (real.exists()) {
-            bak.delete()
-            real.renameTo(bak)  // previous good manifest becomes the fallback
-        }
-        if (!tmp.renameTo(real)) {
-            // Rename across the same dir shouldn't fail; fall back to direct write.
-            real.writeText(json)
-            tmp.delete()
-        }
+    }
+
+    /** A manifest that was written to its end. */
+    private fun looksWhole(f: File): Boolean = f.length() > 2 && RandomAccessFile(f, "r").use { r ->
+        val tail = ByteArray(minOf(16, r.length().toInt()))
+        r.seek(r.length() - tail.size)
+        r.readFully(tail)
+        String(tail).trimEnd().endsWith("}")
+    }
+
+    // ---- deleted recordings ----
+    // A deleted take moves to the song's trash first. Undo can still reach the
+    // clips that used it, so it has to be possible to bring the audio back.
+
+    private fun trashDir(dir: File) = File(dir, "trash")
+
+    /** Moves [take] (a file in the audio folder) to the trash. */
+    fun trashTake(dir: File, take: File): Boolean {
+        val trash = trashDir(dir).apply { mkdirs() }
+        val to = File(trash, take.name)
+        if (to.exists() || !take.renameTo(to)) return false
+        to.setLastModified(System.currentTimeMillis())  // when it was deleted
+        return true
+    }
+
+    /** Puts "audio/x.wav" back if it is in the trash. */
+    fun restoreTake(dir: File, rel: String): Boolean {
+        val name = rel.substringAfterLast('/')
+        val from = File(trashDir(dir), name)
+        val to = File(audioDir(dir), name)
+        return from.exists() && !to.exists() && from.renameTo(to)
+    }
+
+    fun trashed(dir: File): List<File> =
+        trashDir(dir).listFiles { f -> f.isFile && f.name.endsWith(".wav") }?.sortedByDescending { it.lastModified() }
+            ?: emptyList()
+
+    /** Deletes for good what has been in the trash longer than [maxAgeMs]. */
+    fun purgeTrash(dir: File, maxAgeMs: Long = TRASH_KEEP_MS) {
+        val before = System.currentTimeMillis() - maxAgeMs
+        for (f in trashed(dir)) if (f.lastModified() <= before) f.delete()
+    }
+
+    companion object {
+        /** Seven days. */
+        const val TRASH_KEEP_MS = 7L * 24 * 60 * 60 * 1000
+
+        private class Slot { var last = 0L }
+
+        private val slots = ConcurrentHashMap<String, Slot>()
+        private val saves = AtomicLong(0)
+
+        private fun slotFor(dir: File) = slots.getOrPut(dir.absolutePath) { Slot() }
+
+        /** The place in line of an edit made now; see [save]. */
+        fun nextSave(): Long = saves.incrementAndGet()
+
+        /** Preview builds install beside the alpha and keep to a folder of
+         *  their own, so neither can touch the other's songs. */
+        fun folderName(context: Context): String =
+            if (context.packageName.endsWith(".preview")) "VocalAlchemyPreview" else "VocalAlchemyAlpha"
     }
 
     /**

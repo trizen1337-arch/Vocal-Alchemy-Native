@@ -90,13 +90,43 @@ internal fun IoPanel(controller: SongController, ui: SongUi, modifier: Modifier)
             val context = LocalContext.current
             // A JNI call that takes the engine's control lock: once per route,
             // and again when the stream reopens on it.
-            val latencyFrames = remember(controller.activeOutputRoute, st.outputOpen) {
-                Latency.frames(context, controller.activeOutputRoute, Engine.routeLatencyFrames())
+            val input = controller.currentInput
+            val latencyFrames = remember(controller.activeOutputRoute, st.outputOpen, input, controller.latencyVersion) {
+                Latency.frames(context, controller.activeOutputRoute, Engine.routeLatencyFrames(), input)
             }
+            val trim = remember(controller.activeOutputRoute, input, controller.latencyVersion) {
+                Latency.trimMs(context, controller.activeOutputRoute, input)
+            }
+            val measured = remember(controller.activeOutputRoute, input, controller.latencyVersion) {
+                Latency.isMeasured(context, controller.activeOutputRoute, input)
+            }
+            SectionLabel("Take timing", Modifier.padding(top = 4.dp, bottom = 4.dp))
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Latency", style = BodyStyle, modifier = Modifier.weight(1f))
+                Text(if (measured) "Latency, tested" else "Latency, estimated", style = BodyStyle, modifier = Modifier.weight(1f))
                 Text("%.1f ms".format(latencyFrames * 1000f / SAMPLE_RATE), style = MonoStyle)
             }
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Move new takes earlier", style = BodyStyle, modifier = Modifier.weight(1f))
+                Stepper(
+                    "%+d ms".format(trim),
+                    onDown = { controller.setLatencyTrim(trim - 5) },
+                    onUp = { controller.setLatencyTrim(trim + 5) },
+                    onTapValue = { controller.setLatencyTrim(0) },
+                )
+            }
+            AppButton(
+                if (controller.latencyTesting) "Listening…" else "Test timing",
+                enabled = !controller.latencyTesting && st.inputOpen && !st.recording,
+                accent = Colors.accent,
+                onClick = { controller.runLatencyTest() },
+                modifier = Modifier.fillMaxWidth(),
+                height = 48.dp,
+            )
+            Text(
+                "Turn the volume up. On headphones, hold one against the mic.",
+                style = DimStyle,
+                modifier = Modifier.padding(vertical = 8.dp),
+            )
         }
     }
 }

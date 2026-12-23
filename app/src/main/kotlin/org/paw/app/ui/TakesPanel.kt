@@ -1,6 +1,7 @@
 package org.paw.app.ui
 
 import android.media.MediaPlayer
+import android.media.audiofx.LoudnessEnhancer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -108,13 +109,21 @@ internal fun TakesPanel(controller: SongController, ui: SongUi, modifier: Modifi
     LaunchedEffect(controller.song.tracks, reloadKey, controller.importing) {
         takes = withContext(Dispatchers.IO) { controller.allTakes() }
     }
+    LaunchedEffect(reloadKey) {
+        trashed = withContext(Dispatchers.IO) { controller.trashedCount() }
+    }
 
     // One audition player at a time; released when the panel goes away.
     var auditioning by remember { mutableStateOf<String?>(null) }
     val player = remember { MediaPlayer() }
+    var enhancer by remember { mutableStateOf<LoudnessEnhancer?>(null) }
     DisposableEffect(Unit) {
-        onDispose { player.release() }
+        onDispose {
+            enhancer?.release()
+            player.release()
+        }
     }
+    var trashed by remember { mutableIntStateOf(0) }
     fun toggleAudition(entry: TakeEntry) {
         if (auditioning == entry.rel) {
             player.reset()
@@ -125,6 +134,16 @@ internal fun TakesPanel(controller: SongController, ui: SongUi, modifier: Modifi
             player.reset()
             player.setDataSource(entry.file.absolutePath)
             player.prepare()
+            // Mic takes sit on disk without their boost; play them with it.
+            enhancer?.release()
+            enhancer = null
+            val gain = controller.song.takeGains[entry.rel] ?: 1f
+            if (gain > 1f) enhancer = runCatching {
+                LoudnessEnhancer(player.audioSessionId).apply {
+                    setTargetGain((2000 * kotlin.math.log10(gain)).toInt())
+                    enabled = true
+                }
+            }.getOrNull()
             player.setOnCompletionListener { auditioning = null }
             player.start()
             auditioning = entry.rel
@@ -145,6 +164,7 @@ internal fun TakesPanel(controller: SongController, ui: SongUi, modifier: Modifi
     // audio track, else the first one; each row can pick another.
     val song = controller.song
     val audioTracks = song.tracks.filter { it.kind == TRACK_AUDIO }
+    val backing = audioTracks.find { it.inputMode == org.paw.app.model.INPUT_NONE }
     val fallback = audioTracks.find { it.id == controller.selectedTrack } ?: audioTracks.firstOrNull()
     // A take being written has no clip yet and reads as unused: no deleting
     // anything until the recording stops.
@@ -164,6 +184,17 @@ internal fun TakesPanel(controller: SongController, ui: SongUi, modifier: Modifi
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Colors.line))
+        if (trashed > 0) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("$trashed deleted", style = DimStyle, modifier = Modifier.weight(1f))
+                AppButton("Restore", accent = Colors.accent, onClick = { controller.restoreTrash(); reloadKey++ })
+                AppButton("Free the space", accent = Colors.red, onClick = { controller.emptyTrash(); reloadKey++ })
+            }
+        }
 
         val list = takes
         val groups = remember(list, song.tracks) { list?.let { grouped(controller, it) } }
@@ -194,7 +225,9 @@ internal fun TakesPanel(controller: SongController, ui: SongUi, modifier: Modifi
                             controller = controller,
                             playing = auditioning == entry.rel,
                             tracks = audioTracks,
-                            defaultTarget = audioTracks.find { it.id == own } ?: fallback,
+                            // A file from outside is a beat until told otherwise.
+                            defaultTarget = audioTracks.find { it.id == own }
+                                ?: backing.takeIf { entry.name.startsWith(IMPORT_PREFIX) } ?: fallback,
                             deletable = !recording,
                             at = at,
                             onAudition = { toggleAudition(it) },
@@ -294,7 +327,7 @@ private fun TakeRow(
         VSpace(8.dp)
         when {
             confirmingDelete && deletable -> ConfirmRow(
-                question = "Delete from disk?",
+                question = "Delete? Kept for 7 days",
                 confirmLabel = "Delete",
                 onConfirm = {
                     if (controller.deleteRecording(entry)) onDeleted()
@@ -364,6 +397,7 @@ internal fun TakeWave(
     modifier: Modifier,
 ) {
     val peaks by produceState<PeakData?>(null, take) { value = controller.peaksFor(take) }
+    val scale = kotlin.math.sqrt(controller.song.takeGains[take] ?: 1f)
     Canvas(modifier.background(Colors.clip)) {
         val p = peaks ?: return@Canvas
         val buckets = p.data.size / 2
@@ -386,8 +420,8 @@ internal fun TakeWave(
             val x = c * 2f + 1f
             drawLine(
                 Colors.wave,
-                Offset(x, midY - hi / 127f * amp),
-                Offset(x, midY - lo / 127f * amp + 1f),
+                Offset(x, midY - (hi / 127f * scale).coerceAtMost(1f) * amp),
+                Offset(x, midY - (lo / 127f * scale).coerceAtLeast(-1f) * amp + 1f),
                 strokeWidth = 1.2f,
             )
         }
