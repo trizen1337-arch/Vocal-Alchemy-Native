@@ -201,6 +201,8 @@ class PanelSnapshots : SnapshotBase() {
         val c = controller()
         songWith(c, SongUi().apply { masteringOpen = true })
         compose.onNodeWithText("Set loudness automatically").assertExists()
+        settle()
+        compose.onNodeWithText("Set loudness automatically").captureRoboImageOfDialog("mastering-portrait")
     }
 
     @Test @Config(qualifiers = "+land")

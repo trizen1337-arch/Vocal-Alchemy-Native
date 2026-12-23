@@ -62,6 +62,12 @@ jobs:
             sleep $((attempt * 20))
           done
           exit 1
+      - name: Print a few screens into the log
+        if: always()
+        shell: bash
+        run: |
+          python3 -m pip install -q pillow
+          python3 tools/contact_sheet.py app/snapshots
       - name: Upload test report and screenshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -71,3 +77,39 @@ jobs:
             app/snapshots
             app/build/reports/tests
             app/build/test-results
+
+  # The real app and audio engine on a running Android.
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android SDK packages
+        shell: bash
+        run: |
+          set -eu
+          manager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
+      - name: Build app and test
+        run: ./gradlew --no-daemon --max-workers=2 -PvaPreview=true -PvaEmulator=true :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Vocal session on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: bash tools/emulator_test.sh

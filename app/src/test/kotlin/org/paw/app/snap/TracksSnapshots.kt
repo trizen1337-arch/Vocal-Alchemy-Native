@@ -144,6 +144,18 @@ class TracksSnapshots : SnapshotBase() {
         c.stop()
     }
 
+    @Test @Config(qualifiers = "+land")
+    fun song_vocal_session_landscape() {
+        ShadowEngine.reset()
+        val store = org.paw.app.model.ProjectStore(app)
+        val s = store.createVocalSession(org.paw.app.model.InputDevice.Mic).copy(name = "Vocal Session")
+        val c = SongController(app, store, store.dirFor(s.name), s)
+        c.start()
+        songWith(c)
+        snap("song-vocal-session-landscape")
+        c.stop()
+    }
+
     @Test fun song_export_menu_portrait() {
         songWith(controller())
         compose.onNodeWithTag("share").performClick()

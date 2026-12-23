@@ -23,6 +23,9 @@ android {
 
         // arm64-v8a only; widen before a wider release.
         ndk { abiFilters += "arm64-v8a" }
+        // Only so CI can run the real engine on an x86 emulator.
+        if (providers.gradleProperty("vaEmulator").orNull == "true") ndk { abiFilters += "x86_64" }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         externalNativeBuild {
             // Oboe's prefab AAR links against the shared STL.
@@ -92,6 +95,11 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("com.google.oboe:oboe:1.10.0")
+
+    androidTestImplementation("androidx.test:core-ktx:1.6.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 
     // JVM screen snapshots (app/src/test/kotlin/org/paw/app/snap/).
     testImplementation(platform("androidx.compose:compose-bom:2026.06.01"))

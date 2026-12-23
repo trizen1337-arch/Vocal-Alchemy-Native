@@ -112,6 +112,11 @@ abstract class SnapshotBase {
         compose.onRoot().captureRoboImage("snapshots/$name.png")
     }
 
+    /** A dialog has a window of its own, so it is captured from inside it. */
+    protected fun androidx.compose.ui.test.SemanticsNodeInteraction.captureRoboImageOfDialog(name: String) {
+        compose.onNode(androidx.compose.ui.test.isDialog()).captureRoboImage("snapshots/$name.png")
+    }
+
     protected fun controller() = demoController(ApplicationProvider.getApplicationContext())
 
     /** Prefs are a process singleton; a zoom one test saved must not reach the next. */
