@@ -178,7 +178,8 @@ internal fun TracksView(
                                         enabled = !controller.importing,
                                         accent = Colors.accent, filled = true, height = 44.dp,
                                         onClick = { ui.pickBeat() },
-                                        modifier = Modifier.align(Alignment.Center),
+                                        // Beside the line, not under it.
+                                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).background(Colors.bg),
                                     )
                                 }
                                 // Not while a clip here is selected: the ghost would sit on
@@ -195,7 +196,10 @@ internal fun TracksView(
                 Spacer(Modifier.height(56.dp))
             }
             PasteChip(controller, ui, tl, laneScroll, laneHPx)
-            ClipToolbar(controller, ui, tl, laneScroll, laneHPx, viewportPx)
+            // On its side a phone has no room for these and an open slider both.
+            if (!short || ui.edit.toolFor(controller.selectedClip?.second) == null) {
+                ClipToolbar(controller, ui, tl, laneScroll, laneHPx, viewportPx)
+            }
         }
     }
 }

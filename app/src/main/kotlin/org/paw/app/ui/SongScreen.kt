@@ -149,6 +149,14 @@ fun SongScreen(
         }
     }
 
+    // A song opens on the track it will record to.
+    LaunchedEffect(controller) {
+        if (controller.selectedTrack == null) {
+            controller.song.tracks.find { it.kind == TRACK_AUDIO && it.armed && !it.backing }
+                ?.let { selectTrack(controller, ui, it.id) }
+        }
+    }
+
     // Transient messages clear themselves.
     LaunchedEffect(controller.message) {
         if (controller.message != null) {
