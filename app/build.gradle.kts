@@ -68,6 +68,8 @@ android {
             isIncludeAndroidResources = true
             all {
                 it.systemProperty("robolectric.graphicsMode", "NATIVE")
+                // Use the canonical Maven Central endpoint for Android runtime jars.
+                it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
                 it.systemProperty("roborazzi.test.record", "true")
             }
         }
