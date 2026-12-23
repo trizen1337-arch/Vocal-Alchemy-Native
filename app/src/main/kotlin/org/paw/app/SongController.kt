@@ -1916,7 +1916,7 @@ class SongController(
         if (exporting || measuring) return null
         val snapshot = song
         exporting = true
-        try {
+        return try {
             val result = withContext(Dispatchers.IO) {
                 offlineRenderMutex.withLock {
                     prepareMixdown(snapshot, snapshot.master)
