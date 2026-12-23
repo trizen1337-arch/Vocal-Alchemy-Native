@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -64,6 +65,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        alive++
         val store = ProjectStore(applicationContext)
         val prefs = AppPrefs.of(this)
 
@@ -78,6 +80,19 @@ class MainActivity : ComponentActivity() {
                 var songsReady by remember { mutableStateOf(false) }
                 // Held here, not in the song screen, so a visit to Settings
                 // comes back to the same mode, panel and view.
+                // However this screen goes away, the open song is closed the
+                // way the back button closes it: a running take lands on the
+                // timeline and the last edits are saved.
+                DisposableEffect(Unit) {
+                    onDispose {
+                        controller?.let {
+                            it.stop()
+                            // Unless the next screen has already opened its own.
+                            if (alive <= 1) Engine.closeStreams()
+                        }
+                        controller = null
+                    }
+                }
                 val songUi = remember(controller) { org.paw.app.ui.SongUi() }
                 val songTimeline = remember(controller) { org.paw.app.ui.TimelineState() }
                 // Read after the list shows, so a slow card never holds it up.
@@ -402,8 +417,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        if (isFinishing) {
-            Engine.engineShutdown()
-        }
+        // The engine is not shut down here: the process usually outlives this
+        // activity, and an engine whose threads have ended can neither play
+        // nor record for the next one. Idle, its threads only sleep.
+        alive--
+    }
+
+    private companion object {
+        /** Activities between onCreate and onDestroy. */
+        var alive = 0
     }
 }

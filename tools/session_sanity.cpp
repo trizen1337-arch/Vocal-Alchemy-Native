@@ -1,0 +1,180 @@
+// The real AudioEngine, its threads and files, on a simulated audio device
+// whose speaker reaches its microphone. Proves what the timeline arithmetic
+// rests on: where captured sound lands against what was played.
+#include "AudioEngine.h"
+#include "EffectHost.h"
+
+#include <cmath>
+#include <cstdio>
+#include <functional>
+#include <string>
+#include <thread>
+#include <vector>
+
+namespace {
+int checks = 0, failures = 0;
+void check(bool ok, const std::string& what) {
+    ++checks;
+    if (!ok) ++failures;
+    std::printf("%s  %s\n", ok ? "PASS" : "FAIL", what.c_str());
+}
+AudioEngine& E = AudioEngine::instance();
+int64_t st(int i) { int64_t s[AudioEngine::kStateSlots]; E.stateSnapshot(s); return s[i]; }
+bool waitFor(const std::function<bool()>& f, int ms = 4000) {
+    for (int i = 0; i < ms; ++i) { if (f()) return true; std::this_thread::sleep_for(std::chrono::milliseconds(1)); }
+    return false;
+}
+constexpr int64_t kSong = 48000 * 8;
+const std::string kBeat = "/tmp/va_session_beat.wav";
+
+// One click a second-ish at prime spacing, so a match has only one meaning.
+int64_t clickAt(int k) { return 5003 + 12007LL * k; }
+void writeBeat() {
+    std::vector<int16_t> s(kSong, 0);
+    for (int k = 0; clickAt(k) + 40 < kSong; ++k)
+        for (int i = 0; i < 40; ++i) s[clickAt(k) + i] = static_cast<int16_t>(20000 - 400 * i - 40 * (k % 50));
+    WavWriter w;
+    w.open(kBeat, 48000, WavWriter::Format::I16, 1);
+    w.writeSamples(reinterpret_cast<const uint8_t*>(s.data()), s.size() * 2);
+    w.finalize();
+}
+std::vector<float> readAll(const std::string& p) {
+    WavReader r; std::string e;
+    if (!r.open(p, e)) return {};
+    std::vector<float> v(r.frames());
+    r.readFrames(0, r.frames(), v.data(), 1);
+    return v;
+}
+// Every onset in a take, as frame numbers.
+std::vector<int64_t> onsets(const std::vector<float>& v) {
+    std::vector<int64_t> out;
+    int64_t last = -1000;
+    for (int64_t i = 0; i < (int64_t)v.size(); ++i)
+        if (v[i] > 0.12f) { if (i - last > 500) out.push_back(i); last = i; }
+    return out;
+}
+struct Take { int64_t start = -1, frames = 0, ls = -1, le = -1; std::string path; bool ok = false; };
+Take collect() {
+    Take t;
+    if (!waitFor([] { return st(AudioEngine::kStRecResultReady) != 0; })) return t;
+    const auto l = E.recordResultLongs();
+    const auto p = E.recordResultPaths();
+    const auto loop = E.recordResultLoop();
+    if (l[3] < 1) return t;
+    t = {l[0], l[5], loop[0], loop[1], p[0], true};
+    return t;
+}
+}  // namespace
+
+int main() {
+    EffectHost::instance().scan("");
+    writeBeat();
+    oboe::FakeAir::delay = 1500;
+    const int64_t gen = 7;
+    E.openSong(gen);
+    E.setTrackParams(gen, 1, 1, 0, false, false, false, AudioEngine::kInputNone, false);
+    ClipRef beat; beat.path = kBeat; beat.length = kSong;
+    E.syncTrackClips(gen, 1, {beat});
+    E.setTrackParams(gen, 2, 1, 0, false, false, true, AudioEngine::kInputCh1, false);
+    check(E.openStreams(1, 1, 48000, true).empty(), "streams open");
+    E.setInputGain(6.3f);
+
+    // Playback.
+    E.transportPlayPause();
+    check(waitFor([] { return E.playhead() > 30000; }), "playback rolls");
+    E.transportStopAll();
+
+    // A take started right after a seek, the way Retake does it.
+    int offBy = 0, matched = 0;
+    for (int64_t from : {0LL, 70000LL, 150001LL}) {
+        E.seek(from);
+        check(E.toggleRecordSession(gen, "/tmp", "va_session_lin", 0) == AudioEngine::kRecToggleStarted, "take starts");
+        check(waitFor([&] { return E.playhead() > from + 60000; }), "and rolls");
+        E.transportStopAll();
+        const Take t = collect();
+        check(t.ok && t.start == from && t.ls == -1, "it begins exactly where the seek went (" + std::to_string(t.start) + ")");
+        for (int64_t at : onsets(readAll(t.path))) {
+            // Sound of timeline frame p is in the take at p - start + delay.
+            const int64_t p = at + t.start - oboe::FakeAir::delay;
+            const int64_t off = p - clickAt((int)std::llround((p - 5003) / 12007.0));
+            ++matched;
+            if (std::llabs(off) > 2) ++offBy;
+        }
+        std::remove(t.path.c_str());
+    }
+    check(matched >= 10 && offBy == 0, "every click is in the takes where the timeline says (" + std::to_string(matched) + ")");
+
+    // Around a loop: one file; each frame belongs to the pass it was sung in.
+    const int64_t ls = 48000, le = 98000, L = le - ls;
+    E.setLoop(gen, true, ls, le);
+    E.seek(40000);
+    E.toggleRecordSession(gen, "/tmp", "va_session_cyc", 0);
+    waitFor([] { return st(AudioEngine::kStRecFrames) > 250000; });
+    E.setLoop(gen, true, 0, 60000);  // refused while the take is live
+    E.transportStopAll();
+    const Take c = collect();
+    check(c.ok && c.start == 40000 && c.ls == ls && c.le == le, "a take over the loop reports its region");
+    offBy = matched = 0;
+    for (int64_t at : onsets(readAll(c.path))) {
+        const int64_t i = at - oboe::FakeAir::delay;
+        const int64_t p = i < le - c.start ? c.start + i : ls + (i - (le - c.start)) % L;
+        const int64_t off = p - clickAt((int)std::llround((p - 5003) / 12007.0));
+        ++matched;
+        if (std::llabs(off) > 2) ++offBy;
+    }
+    check(matched >= 16 && offBy == 0, "every click of every pass is where the cut puts it (" + std::to_string(matched) + ", " + std::to_string(offBy) + " off)");
+    std::remove(c.path.c_str());
+    E.setLoop(gen, false, 0, 0);
+
+    // The mic boost is heard, never written.
+    oboe::FakeAir::level = 0;
+    oboe::FakeAir::voice = 0.4f;
+    E.seek(0);
+    E.toggleRecordSession(gen, "/tmp", "va_session_raw", 0);
+    waitFor([] { return st(AudioEngine::kStRecFrames) > 20000; });
+    E.transportStopAll();
+    const Take r = collect();
+    float peak = 0;
+    for (float v : readAll(r.path)) peak = std::max(peak, std::fabs(v));
+    check(std::fabs(peak - 0.4f) < 0.01f, "a loud voice lands unclipped under +16 dB of boost (peak " + std::to_string(peak) + ")");
+
+    // The old take on the track is silent while a new one is made over it.
+    ClipRef old; old.path = r.path; old.length = r.frames;
+    E.syncTrackClips(gen, 1, {});
+    E.syncTrackClips(gen, 2, {old});
+    oboe::FakeAir::voice = 0;
+    auto loudest = [&](bool record) {
+        E.seek(0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        oboe::FakeAir::reset();
+        if (record) E.toggleRecordSession(gen, "/tmp", "va_session_over", 0);
+        else E.transportPlayPause();
+        waitFor([] { return E.playhead() > 15000; });
+        E.transportStopAll();
+        if (record) std::remove(collect().path.c_str());
+        std::lock_guard<std::mutex> l(oboe::FakeAir::lock);
+        float m = 0;
+        for (size_t i = 6000; i < oboe::FakeAir::played.size(); ++i) m = std::max(m, std::fabs(oboe::FakeAir::played[i]));
+        return m;
+    };
+    check(loudest(false) > 0.3f, "the old take plays");
+    check(loudest(true) < 0.001f, "and is silent while recording over it");
+    check(loudest(false) > 0.3f, "and plays again after");
+    std::remove(r.path.c_str());
+
+    // The latency test finds the same delay the takes had.
+    E.syncTrackClips(gen, 2, {});
+    oboe::FakeAir::level = 0.3f;
+    E.setInputGain(1.0f);
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    check(E.latencyTestStart(), "latency test starts");
+    check(waitFor([] { return E.latencyTestState() == 2; }, 8000), "and finishes");
+    const int lat = E.latencyTestResult();
+    check(std::abs(lat - oboe::FakeAir::delay) <= 2, "and measures the takes' own delay (" + std::to_string(lat) + ")");
+
+    E.closeStreams();
+    E.shutdown();
+    std::remove(kBeat.c_str());
+    std::printf("%d session checks, %d failed\n", checks, failures);
+    return failures ? 1 : 0;
+}

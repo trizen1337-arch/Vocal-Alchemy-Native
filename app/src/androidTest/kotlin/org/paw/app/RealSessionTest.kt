@@ -184,6 +184,19 @@ class RealSessionTest {
         ui { c.start() }
     }
 
+    /** Closing the app's screen and opening it again in the same process used
+     *  to leave an engine that could not play or record. Both tests here open
+     *  their own screen, and this one opens a second. */
+    @Test
+    fun theEngineOutlivesTheScreen() {
+        ui { c.stop() }
+        Engine.closeStreams()
+        activity.close()
+        open()
+        record(400)
+        waitFor("a take after reopening") { lead().clips.size == 1 }
+    }
+
     @Test
     fun theTimingTestFinishesOnARealStream() {
         ui { c.runLatencyTest() }
