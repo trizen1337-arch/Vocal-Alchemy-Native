@@ -184,6 +184,44 @@ class RealSessionTest {
         ui { c.start() }
     }
 
+    /** The beat stands in for a voice: an emulator's microphone hears nothing. */
+    @Test
+    fun everyClipEditOnTheRealEngine() = runBlocking {
+        val beat = writeBeat(store.audioDir(c.projectDir))
+        ui { c.placeBeat(beat) }
+        fun clip() = c.song.track(1)!!.clips.last()
+        ui { c.splitClip(1, clip().id, 96_000) }
+        assertEquals(listOf(96_000L, 96_000L), c.song.track(1)!!.clips.map { it.length })
+        val id = clip().id
+        fun edit(what: String, change: (org.paw.app.model.Render) -> org.paw.app.model.Render) {
+            val was = clip().take
+            ui { c.renderClip(1, id, change) }
+            waitFor(what, 20_000) { c.renderingClip == null && clip().take != was }
+            val info = Engine.wavInfo(File(c.projectDir, clip().take).path)
+            assertTrue("$what: ${clip()} in ${info[0]}", clip().srcStart + clip().length <= info[0])
+            assertEquals(2L, info[1])
+        }
+        edit("transpose") { it.copy(semitones = 3f, natural = true) }
+        assertEquals(96_000L, clip().length)
+        edit("stretch") { it.copy(stretch = 1.25f) }
+        assertEquals(120_000L, clip().length)
+        edit("reverse") { it.copy(reversed = true) }
+        edit("clean") { it.copy(cleaned = true) }
+        ui { c.normalizeClip(1, id) }
+        waitFor("normalize") { clip().gain != 1f }
+        assertTrue(c.song.track(1)!!.isBacking)
+        // It plays, and it exports, with the edited copy in place.
+        ui { c.seek(100_000); c.playPause() }
+        waitFor("playing") { c.playheadFrame > 130_000 }
+        ui { c.stopAll() }
+        val file = c.exportMixdown(ExportKind.Wav24)
+        assertNotNull(c.message, file)
+        edit("back") { org.paw.app.model.Render(source = it.source) }
+        assertEquals(beat, clip().take)
+        assertEquals(96_000L, clip().srcStart)
+        assertEquals(96_000L, clip().length)
+    }
+
     /** Closing the app's screen and opening it again in the same process used
      *  to leave an engine that could not play or record. Both tests here open
      *  their own screen, and this one opens a second. */

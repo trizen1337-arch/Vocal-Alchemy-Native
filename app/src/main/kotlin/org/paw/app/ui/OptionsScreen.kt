@@ -26,7 +26,7 @@ import org.paw.app.KeepAwakeMode
 import org.paw.app.SongController
 import org.paw.app.model.InputDevice
 
-// Settings: only what applies to every song. Screen, timeline follow, meters,
+// Settings: only what applies to every song. Screen, meters,
 // then where things live on the phone and, with a song open, the read-only
 // audio status. Anything one song owns (the metronome, the mic boost) is on
 // that song's own screens.
@@ -78,17 +78,6 @@ fun OptionsScreen(
                                 },
                             )
                         },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-
-            Section("Timeline") {
-                SettingRow("Follow playhead") {
-                    Segmented(
-                        listOf("Jump", "Smooth"),
-                        selected = if (prefs.followSmooth) 1 else 0,
-                        onSelect = { prefs.updateFollowSmooth(it == 1) },
                         modifier = Modifier.weight(1f),
                     )
                 }

@@ -28,6 +28,9 @@ sealed interface SongPanel {
     /** Read or edit song lyrics while the transport remains available. */
     data object Lyrics : SongPanel
 
+    /** The song's own settings on one page: tempo, count-in, input, timing. */
+    data object Setup : SongPanel
+
     /** Tempo, meter, count-in and click. */
     data object Tempo : SongPanel
 
@@ -49,6 +52,9 @@ class SongUi(initialMode: SongMode = SongMode.Tracks) {
 
     /** Opens the phone's file picker for the beat; set by the song screen. */
     var pickBeat: () -> Unit = {}
+
+    /** Selection tools, drags and track height on the timeline. */
+    val edit = EditState()
 
     /** Read-mode display state, kept when switching back to Tracks or Mix. */
     var lyricsFontSp: Int by mutableStateOf(22)

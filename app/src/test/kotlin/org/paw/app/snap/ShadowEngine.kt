@@ -63,6 +63,11 @@ class ShadowEngine {
         var latencyResult = 1200
         var stops = 0
 
+        /** Every renderClip call: the frames asked for and what to do. */
+        val renders = mutableListOf<String>()
+        var renderError = ""
+        var peak = 0.5f
+
         /** The last setMetronome call's (bpm, beatsPerBar). */
         var metronome: Pair<Float, Int>? = null
         /** Samples in the last bank pushed, or -1 when none was. Written
@@ -70,6 +75,9 @@ class ShadowEngine {
         @Volatile var bankSize: Int = -1
 
         fun reset() {
+            renders.clear()
+            renderError = ""
+            peak = 0.5f
             bankSize = -1
             captureInputs.clear()
             recordRequests.clear()
@@ -282,6 +290,23 @@ class ShadowEngine {
     }
 
     // ---- peaks / file info ----
+
+    @Implementation
+    fun renderClip(
+        inPath: String, srcStart: Long, length: Long, outPath: String,
+        semitones: Float, stretch: Float, natural: Boolean, reversed: Boolean, cleaned: Boolean,
+    ): String {
+        renders += "${java.io.File(inPath).name} $srcStart+$length semis=$semitones x$stretch" +
+            (if (natural) " natural" else "") + (if (reversed) " reversed" else "") + (if (cleaned) " cleaned" else "")
+        if (renderError.isEmpty()) {
+            takeFrames[java.io.File(outPath).name] = Math.round(length * stretch.toDouble())
+            java.io.File(outPath).writeBytes(ByteArray(1024))
+        }
+        return renderError
+    }
+
+    @Implementation
+    fun clipPeak(path: String, srcStart: Long, length: Long): Float = peak
 
     @Implementation
     fun wavInfo(path: String): LongArray {

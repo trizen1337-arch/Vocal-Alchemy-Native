@@ -728,4 +728,157 @@ class ControllerEditsTest {
         val moved = beat.copy(clips = beat.clips + beat.clips[0].copy(id = 2, start = 96000))
         assertEquals(2, song().withTrack(moved).withoutStackedPatterns().track(4)!!.clips.size)
     }
+
+    // ---- clip editing ----
+
+    private fun take(name: String, frames: Long): String {
+        java.io.File(c.projectDir, "audio/$name").writeBytes(ByteArray(500))
+        ShadowEngine.takeFrames[name] = frames
+        return "audio/$name"
+    }
+
+    /** Runs the main thread until work on others has come back to it. */
+    private fun until(what: String, test: () -> Boolean) {
+        val end = System.currentTimeMillis() + 5_000
+        while (!test()) {
+            assertTrue("timed out: $what", System.currentTimeMillis() < end)
+            Thread.sleep(5)
+            idle()
+        }
+    }
+
+    @Test
+    fun placingAClipMovesItAndWhatLandsOnTopIsHeard() {
+        val a = take("a.wav", 96_000)
+        c.addTakeToTrack(1, a, 0)
+        c.addTakeToTrack(1, a, 200_000)
+        val (first, second) = c.song.track(1)!!.clips
+        // Clear of everything: the order stays.
+        c.placeClip(1, first.id, 1, 400_000)
+        assertEquals(listOf(first.id, second.id), c.song.track(1)!!.clips.map { it.id })
+        // Onto the other one: it goes on top.
+        c.placeClip(1, first.id, 1, 210_000)
+        assertEquals(listOf(second.id, first.id), c.song.track(1)!!.clips.map { it.id })
+        c.placeClip(1, first.id, 2, 5)
+        assertEquals(listOf(second.id), c.song.track(1)!!.clips.map { it.id })
+        assertEquals(5L, c.song.track(2)!!.clips.single().start)
+        assertEquals(2 to first.id, c.selectedClip)
+        repeat(3) { c.undo() }
+        assertEquals(listOf(first, second), c.song.track(1)!!.clips)
+        // Audio on a beat track and a pattern on another's: neither.
+        val before = c.song
+        c.placeClip(1, first.id, 4, 0)
+        c.placeClip(4, 1, 5, 0)
+        assertEquals(before.tracks, c.song.tracks)
+    }
+
+    @Test
+    fun aCopyOutlivesItsOriginal() {
+        val a = take("a.wav", 96_000)
+        c.addTakeToTrack(1, a, 0)
+        val clip = c.song.track(1)!!.clips.single()
+        c.setClipFades(1, clip.id, 100, 200)
+        c.copyClip(1, clip.id)
+        c.deleteClip(1, clip.id)
+        assertTrue(c.deleteRecording(c.allTakes().single { it.name == "a.wav" }))
+        assertTrue(c.canPasteOn(c.song.track(2)!!))
+        assertFalse(c.canPasteOn(c.song.track(4)!!))
+        c.pasteClip(2, 7_000)
+        val pasted = c.song.track(2)!!.clips.single()
+        assertEquals(7_000L, pasted.start)
+        assertEquals(200L, pasted.fadeOut)
+        assertTrue(java.io.File(c.projectDir, a).exists())
+        // Patterns play one track's sounds, and are pasted back there only.
+        c.copyClip(4, 1)
+        assertTrue(c.canPasteOn(c.song.track(4)!!))
+        assertFalse(c.canPasteOn(c.song.track(5)!!))
+        assertFalse(c.canPasteOn(c.song.track(1)!!))
+    }
+
+    @Test
+    fun editsStartFromTheRecordingAndGoBackToIt() {
+        val a = take("a.wav", 1_000_000)
+        c.addTakeToTrack(1, a, 10_000)
+        val id = c.song.track(1)!!.clips.single().id
+        c.trimClipLeft(1, id, 210_000)
+        c.trimClipRight(1, id, 310_000)
+        c.setClipGain(1, id, 3f)
+        val plain = c.song.track(1)!!.clips.single()
+        fun clip() = c.song.track(1)!!.clips.single()
+
+        c.renderClip(1, id) { it.copy(semitones = 2f) }
+        until("transposed") { c.renderingClip == null && clip().take != a }
+        // Two seconds are kept either side, so the edges can still be pulled out.
+        assertEquals("a.wav 104000+292000 semis=2.0 x1.0", ShadowEngine.renders.single())
+        assertEquals(96_000L, clip().srcStart)
+        assertEquals(plain.length, clip().length)
+        assertEquals(plain.start, clip().start)
+        assertEquals(3f, clip().gain)
+        assertTrue(isRenderedTake(clip().take))
+        assertFalse(c.deleteRecording(c.allTakes().single { it.name == "a.wav" }))
+
+        // On top of that a stretch: made from the recording, not from the copy.
+        c.renderClip(1, id) { it.copy(stretch = 1.5f) }
+        until("stretched") { c.renderingClip == null && clip().length != plain.length }
+        assertEquals("a.wav 104000+292000 semis=2.0 x1.5", ShadowEngine.renders.last())
+        assertEquals(150_000L, clip().length)
+        assertEquals(144_000L, clip().srcStart)
+        assertEquals(2, c.song.renders.size)
+
+        // All taken back: the recording itself, at the same place in it.
+        c.renderClip(1, id) { Render(source = it.source) }
+        idle()
+        assertEquals(plain.copy(uid = clip().uid), clip())
+        assertEquals(2, ShadowEngine.renders.size)
+        c.undo()
+        assertEquals(150_000L, clip().length)
+        assertEquals(1.5f, c.renderOf(clip()).stretch)
+        assertEquals(c.song, songFromJson(c.song.toJson()))
+    }
+
+    @Test
+    fun aFailedOrOvertakenEditLeavesTheClipAlone() {
+        val a = take("a.wav", 480_000)
+        c.addTakeToTrack(1, a, 0)
+        val before = c.song.track(1)!!.clips.single()
+        ShadowEngine.renderError = "storage is full or failing"
+        c.renderClip(1, before.id) { it.copy(reversed = true) }
+        until("failed") { c.renderingClip == null }
+        assertEquals(before, c.song.track(1)!!.clips.single())
+        assertTrue(c.message!!.contains("storage is full"))
+        // Trimmed while the edit ran.
+        ShadowEngine.renderError = ""
+        c.renderClip(1, before.id) { it.copy(reversed = true) }
+        c.trimClipRight(1, before.id, 200_000)
+        until("overtaken") { c.renderingClip == null }
+        assertEquals(a, c.song.track(1)!!.clips.single().take)
+        assertEquals(200_000L, c.song.track(1)!!.clips.single().length)
+    }
+
+    @Test
+    fun anEditedBeatIsStillTheBeat() {
+        val beat = take("import_loop.wav", 480_000)
+        c.placeBeat(beat)
+        val track = c.song.tracks.first()
+        c.renderClip(track.id, track.clips.single().id) { it.copy(semitones = -1f) }
+        until("transposed") { c.renderingClip == null && c.song.tracks.first().clips.single().take != beat }
+        assertTrue(c.song.tracks.first().isBacking)
+        assertTrue(isRenderedTake(c.song.tracks.first().clips.single().take))
+    }
+
+    @Test
+    fun normalizingSetsThePeakJustUnderFull() {
+        val a = take("a.wav", 480_000)
+        c.addTakeToTrack(1, a, 0)
+        val id = c.song.track(1)!!.clips.single().id
+        ShadowEngine.peak = 0.25f
+        c.normalizeClip(1, id)
+        until("normalized") { c.song.track(1)!!.clips.single().gain != 1f }
+        assertEquals(0.891f, 0.25f * c.song.track(1)!!.clips.single().gain, 0.001f)
+        ShadowEngine.peak = 0f
+        c.message = null
+        c.normalizeClip(1, id)
+        until("silence") { c.message != null }
+        assertEquals(0.891f, 0.25f * c.song.track(1)!!.clips.single().gain, 0.001f)
+    }
 }

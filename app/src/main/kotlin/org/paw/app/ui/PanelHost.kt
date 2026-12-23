@@ -13,8 +13,8 @@ import org.paw.app.SongController
 internal fun PanelHost(
     controller: SongController,
     ui: SongUi,
-    tl: TimelineState,
     compact: Boolean,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.background(Colors.bg)) {
@@ -23,6 +23,7 @@ internal fun PanelHost(
             is SongPanel.Inspector -> InspectorPanel(controller, ui, p, compact, fill)
             SongPanel.Takes -> TakesPanel(controller, ui, fill)
             SongPanel.Lyrics -> LyricsPanel(controller, ui, fill)
+            SongPanel.Setup -> SetupPanel(controller, ui, compact, onOpenSettings, fill)
             SongPanel.Tempo -> TempoPanel(controller, ui, compact, fill)
             SongPanel.Io -> IoPanel(controller, ui, fill)
             is SongPanel.SampleToKit -> SampleToKitPanel(controller, ui, p, fill)

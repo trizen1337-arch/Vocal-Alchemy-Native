@@ -63,16 +63,6 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
         }
     }
 
-    /** Playhead follow style: false = jump when the playhead nears the edge,
-     *  true = scroll continuously under a mid-view playhead. */
-    var followSmooth: Boolean by mutableStateOf(prefs.getBoolean(KEY_FOLLOW_SMOOTH, false))
-        private set
-
-    fun updateFollowSmooth(smooth: Boolean) {
-        followSmooth = smooth
-        prefs.edit().putBoolean(KEY_FOLLOW_SMOOTH, smooth).apply()
-    }
-
     /** Timeline zoom (frames per pixel), remembered per song. */
     fun zoomFor(songKey: String): Float? =
         "$KEY_ZOOM:$songKey".let { k ->
@@ -115,6 +105,11 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
 
     fun setMeasuredLatency(path: String, frames: Int) = prefs.edit().putInt("$KEY_MEASURED:$path", frames).apply()
 
+    /** The timing test was offered for this path and turned down. */
+    fun timingAsked(path: String): Boolean = prefs.getBoolean("$KEY_TIMING_ASKED:$path", false)
+
+    fun setTimingAsked(path: String) = prefs.edit().putBoolean("$KEY_TIMING_ASKED:$path", true).apply()
+
     fun latencyTrimMs(path: String): Int = prefs.getInt("$KEY_TRIM:$path", 0)
 
     fun setLatencyTrimMs(path: String, ms: Int) = prefs.edit().putInt("$KEY_TRIM:$path", ms).apply()
@@ -156,10 +151,10 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
         private const val KEY_METER_HOLD_SECS = "meterHoldSecs"
         private const val KEY_KEEP_AWAKE = "keepAwake"  // older boolean, read-only
         private const val KEY_KEEP_AWAKE_MODE = "keepAwakeMode"
-        private const val KEY_FOLLOW_SMOOTH = "followSmooth"
         private const val KEY_ZOOM = "zoom"
         private const val KEY_LATENCY_FRAMES = "latencyFrames"
         private const val KEY_MEASURED = "latencyMeasured"
+        private const val KEY_TIMING_ASKED = "timingAsked"
         private const val KEY_TRIM = "latencyTrimMs"
 
         /** Measured on the reference rig (Pixel 9a + M-Track Duo, ~10 ms @48k). */

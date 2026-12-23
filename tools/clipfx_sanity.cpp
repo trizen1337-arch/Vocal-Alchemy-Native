@@ -1,0 +1,227 @@
+// Clip edits, measured: that they do what they say, land where they should,
+// and leave alone what they should. Synthetic signals only; how a voice sounds
+// through them is for ears.
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "ClipFx.h"
+#include "WavFile.h"
+
+namespace {
+constexpr int SR = 48000;
+constexpr double kPi = 3.14159265358979323846;
+int failures = 0;
+
+void check(bool ok, const std::string& what) {
+    std::printf("%s %s\n", ok ? "PASS" : "FAIL", what.c_str());
+    if (!ok) ++failures;
+}
+std::string num(double v) {
+    char b[32];
+    std::snprintf(b, sizeof b, "%.2f", v);
+    return b;
+}
+
+void write(const std::string& path, const std::vector<float>& x, int ch) {
+    WavWriter w;
+    w.open(path, SR, WavWriter::Format::Float32, ch);
+    w.writeSamples(reinterpret_cast<const uint8_t*>(x.data()), x.size() * 4);
+    w.finalize();
+}
+std::vector<float> read(const std::string& path, int ch) {
+    WavReader r;
+    std::string err;
+    if (!r.open(path, err)) return {};
+    std::vector<float> x(r.frames() * ch);
+    r.readFrames(0, r.frames(), x.data(), ch);
+    return x;
+}
+double rms(const std::vector<float>& x, int64_t a, int64_t b) {
+    double s = 0;
+    for (int64_t i = a; i < b; ++i) s += x[i] * x[i];
+    return std::sqrt(s / (b - a));
+}
+double db(double r) { return 20 * std::log10(r + 1e-12); }
+// Level of one frequency over a range.
+double tone(const std::vector<float>& x, int64_t a, int64_t b, double hz) {
+    double re = 0, im = 0, wsum = 0;
+    for (int64_t i = a; i < b; ++i) {
+        const double w = 0.5 - 0.5 * std::cos(2 * kPi * (i - a) / (b - a));
+        re += w * x[i] * std::cos(2 * kPi * hz * i / SR);
+        im += w * x[i] * std::sin(2 * kPi * hz * i / SR);
+        wsum += w;
+    }
+    return 2 * std::hypot(re, im) / wsum;
+}
+double peakHz(const std::vector<float>& x, int64_t a, int64_t b, double lo, double hi) {
+    double best = 0, at = 0;
+    for (double f = lo; f <= hi; f += 1.0) {
+        const double v = tone(x, a, b, f);
+        if (v > best) { best = v; at = f; }
+    }
+    return at;
+}
+// A voice-like buzz: harmonics under two broad resonances.
+float buzz(double t, double f0) {
+    double v = 0;
+    for (int h = 1; h * f0 < 9000; ++h) {
+        const double f = h * f0;
+        const double e = std::exp(-std::pow((f - 600) / 350, 2)) + 0.5 * std::exp(-std::pow((f - 2200) / 500, 2)) + 0.02;
+        v += e * std::sin(2 * kPi * f * t + h * h);
+    }
+    return static_cast<float>(0.12 * v);
+}
+}  // namespace
+
+int main() {
+    const std::string in = "/tmp/va_clipfx_in.wav", out = "/tmp/va_clipfx_out.wav";
+    // Reverse, stereo, part of a file.
+    std::vector<float> st(2 * SR);
+    for (int i = 0; i < SR; ++i) { st[2 * i] = i / float(SR); st[2 * i + 1] = -i / float(SR); }
+    write(in, st, 2);
+    ClipFx fx;
+    fx.reversed = true;
+    check(renderClipFx(in, 1000, 20000, out, fx).empty(), "reverse runs");
+    auto r = read(out, 2);
+    bool exact = r.size() == 40000;
+    for (int i = 0; exact && i < 20000; ++i)
+        exact = r[2 * i] == st[2 * (20999 - i)] && r[2 * i + 1] == st[2 * (20999 - i) + 1];
+    check(exact, "reversed frames are the same frames, backwards");
+    check(std::fabs(clipPeak(in, 1000, 20000) - 20999 / float(SR)) < 1e-6, "peak of a part is that part's peak");
+    check(!renderClipFx(in, SR - 100, 200, out, fx).empty(), "a range past the end is refused");
+    check(!renderClipFx("/tmp/none.wav", 0, 10, out, fx).empty(), "a missing recording is refused");
+
+    // Pitch and length: a steady tone, and clicks to see where time went.
+    std::vector<float> t(4 * SR);
+    for (size_t i = 0; i < t.size(); ++i) t[i] = 0.4f * std::sin(2 * kPi * 440 * i / SR);
+    write(in, t, 1);
+    for (float semis : {-7.0f, -3.0f, 5.0f, 12.0f}) {
+        fx = {};
+        fx.semitones = semis;
+        check(renderClipFx(in, 0, t.size(), out, fx).empty(), "transpose " + num(semis) + " runs");
+        r = read(out, 1);
+        const double want = 440 * std::pow(2, semis / 12);
+        const double got = peakHz(r, SR, 3 * SR, want * 0.94, want * 1.06);
+        check(r.size() == t.size(), "same length");
+        check(std::fabs(got - want) <= 1.5, "pitch " + num(got) + " Hz, wanted " + num(want));
+        check(std::fabs(db(rms(r, SR, 3 * SR) / rms(t, SR, 3 * SR))) < 1.0,
+              "level moved " + num(db(rms(r, SR, 3 * SR) / rms(t, SR, 3 * SR))) + " dB");
+    }
+    for (float k : {0.5f, 0.8f, 1.25f, 2.0f}) {
+        fx = {};
+        fx.stretch = k;
+        write(in, t, 1);
+        check(renderClipFx(in, 0, t.size(), out, fx).empty(), "stretch " + num(k) + " runs");
+        r = read(out, 1);
+        check(static_cast<int64_t>(r.size()) == std::llround(t.size() * double(k)), "length is exact");
+        const double got = peakHz(r, r.size() / 4, r.size() * 3 / 4, 420, 460);
+        check(std::fabs(got - 440) <= 1.5, "pitch stays, " + num(got) + " Hz");
+        // Noise bursts every half second.
+        std::mt19937 rng(7);
+        std::normal_distribution<float> g;
+        std::vector<float> c(4 * SR, 0.0f);
+        for (int n = 0; n < 8; ++n)
+            for (int i = 0; i < 4800; ++i) c[n * SR / 2 + 6000 + i] = 0.3f * g(rng) * std::exp(-i / 900.0f);
+        write(in, c, 1);
+        renderClipFx(in, 0, c.size(), out, fx);
+        r = read(out, 1);
+        double worst = 0;
+        for (int n = 0; n < 8; ++n) {
+            const int64_t want = std::llround((n * SR / 2 + 6000) * double(k));
+            const int64_t a = std::max<int64_t>(0, want - 5000);
+            double top = 0;
+            for (int64_t i = a; i < want + 5000 && i < int64_t(r.size()); ++i) top = std::max(top, double(std::fabs(r[i])));
+            int64_t at = a;
+            while (std::fabs(r[at]) < 0.35 * top) ++at;
+            worst = std::max(worst, std::fabs(double(at - want)) / SR * 1000);
+        }
+        check(worst < 25, "onsets within " + num(worst) + " ms of where they belong");
+    }
+    // The voice's resonance stays put with "natural", and moves without.
+    std::vector<float> v(3 * SR);
+    for (size_t i = 0; i < v.size(); ++i) v[i] = buzz(i / double(SR), 140);
+    write(in, v, 1);
+    auto centre = [&](const std::vector<float>& x) {
+        double num_ = 0, den = 0;
+        for (double f = 100; f < 1500; f += 4) {
+            const double p = std::pow(tone(x, SR, 2 * SR, f), 2);
+            num_ += f * p;
+            den += p;
+        }
+        return num_ / den;
+    };
+    const double was = centre(v);
+    fx = {};
+    fx.semitones = 7;
+    renderClipFx(in, 0, v.size(), out, fx);
+    const double moved = centre(read(out, 1));
+    fx.natural = true;
+    renderClipFx(in, 0, v.size(), out, fx);
+    const double kept = centre(read(out, 1));
+    check(moved > was * 1.3, "plain transpose moves the voice's colour, " + num(was) + " to " + num(moved) + " Hz");
+    check(std::fabs(kept - was) < 0.4 * (moved - was), "natural keeps it, " + num(kept) + " Hz");
+
+    // A very short clip.
+    fx = {};
+    fx.semitones = 3;
+    fx.stretch = 1.5f;
+    check(renderClipFx(in, 0, 2400, out, fx).empty() && read(out, 1).size() == 3600, "a 50 ms clip works");
+
+    // Noise: phrases of buzz over steady hiss and hum.
+    std::mt19937 rng(3);
+    std::normal_distribution<float> g;
+    const int N = 10 * SR;
+    std::vector<float> dry(N, 0.0f), wet(N);
+    for (int i = 0; i < N; ++i) {
+        const double s = i / double(SR);
+        const double inPhrase = std::fmod(s, 2.0);
+        double env = inPhrase < 1.2 ? std::min(1.0, std::min(inPhrase / 0.02, (1.2 - inPhrase) / 0.05)) : 0;
+        dry[i] = static_cast<float>(env * buzz(s, 150));
+        wet[i] = dry[i] + 0.004f * g(rng) + 0.003f * std::sin(2 * kPi * 60 * s);
+    }
+    write(in, wet, 1);
+    fx = {};
+    fx.cleaned = true;
+    check(renderClipFx(in, 0, N, out, fx).empty(), "clean runs");
+    r = read(out, 1);
+    double gapBefore = 0, gapAfter = 0, err = 0, sig = 0;
+    for (int n = 1; n < 4; ++n) {
+        const int64_t a = int64_t((2 * n + 1.5) * SR), b = int64_t((2 * n + 1.95) * SR);
+        gapBefore += rms(wet, a, b) / 3;
+        gapAfter += rms(r, a, b) / 3;
+        for (int64_t i = int64_t((2 * n + 0.1) * SR); i < int64_t((2 * n + 1.1) * SR); ++i) {
+            err += (r[i] - dry[i]) * (r[i] - dry[i]);
+            sig += dry[i] * dry[i];
+        }
+    }
+    check(db(gapAfter / gapBefore) < -10, "noise between phrases down " + num(-db(gapAfter / gapBefore)) + " dB");
+    check(10 * std::log10(err / sig) < -22, "the voice is within " + num(10 * std::log10(err / sig)) + " dB of the clean one");
+    // Already clean audio, as good as untouched.
+    write(in, dry, 1);
+    renderClipFx(in, 0, N, out, fx);
+    r = read(out, 1);
+    err = sig = 0;
+    for (int i = SR; i < N - SR; ++i) { err += (r[i] - dry[i]) * (r[i] - dry[i]); sig += dry[i] * dry[i]; }
+    check(10 * std::log10(err / sig) < -30, "clean audio changes by " + num(10 * std::log10(err / sig)) + " dB");
+
+    // How long a verse takes.
+    std::vector<float> verse(60 * SR);
+    for (size_t i = 0; i < verse.size(); ++i) verse[i] = 0.1f * g(rng);
+    write(in, verse, 1);
+    fx = {};
+    fx.semitones = 2;
+    fx.cleaned = true;
+    const auto t0 = std::chrono::steady_clock::now();
+    renderClipFx(in, 0, verse.size(), out, fx);
+    std::printf("a minute of mono, pitched and cleaned: %.1f s here\n",
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+    std::remove(in.c_str());
+    std::remove(out.c_str());
+    std::printf(failures ? "%d FAILED\n" : "all clip edit checks passed\n", failures);
+    return failures != 0;
+}

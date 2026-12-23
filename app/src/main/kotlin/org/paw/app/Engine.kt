@@ -205,6 +205,25 @@ object Engine {
     /** [frames, channels, sampleRate], zeros on failure. */
     external fun wavInfo(path: String): LongArray
 
+    // ---- Clip edits ----
+
+    /** Writes an edited copy of part of a recording to [outPath]; see ClipFx.h.
+     *  "" on success, else why not. Takes seconds: not on the main thread. */
+    external fun renderClip(
+        inPath: String,
+        srcStart: Long,
+        length: Long,
+        outPath: String,
+        semitones: Float,
+        stretch: Float,
+        natural: Boolean,
+        reversed: Boolean,
+        cleaned: Boolean,
+    ): String
+
+    /** The loudest sample in that part of a recording, linear. Reads the file. */
+    external fun clipPeak(path: String, srcStart: Long, length: Long): Float
+
     // ---- Effects ----
 
     /** Scans built-ins plus a folder of LADSPA .so files; returns the catalog JSON. */

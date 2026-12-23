@@ -5,62 +5,49 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -69,29 +56,19 @@ import org.paw.app.AppPrefs
 import org.paw.app.ExportKind
 import org.paw.app.PeakData
 import org.paw.app.SongController
-import org.paw.app.TRANSPORT_RECORDING
 import org.paw.app.TRANSPORT_STOPPED
-import org.paw.app.model.Clip
-import org.paw.app.model.INPUT_CH2
-import org.paw.app.model.INPUT_NONE
-import org.paw.app.model.INPUT_STEREO
-import org.paw.app.model.MASTER_TRACK_ID
-import org.paw.app.model.MIN_CLIP_FRAMES
 import org.paw.app.model.TRACK_AUDIO
-import org.paw.app.model.TRACK_BEAT
-import org.paw.app.model.InputDevice
-import org.paw.app.model.Track
+import org.paw.app.model.framesPerBar
 
-// The song workspace. One mode fills the middle (Tracks, Mix or Beats), and at
-// most one panel opens over it: over the whole workspace in portrait, as a
-// column on the right when the window is wide. The transport stays at the
-// bottom through all of it, so nothing a musician opens stops the song or
-// hides the playhead. The mode tabs sit under the top bar; while a clip is
-// selected its actions sit over the transport.
+// The song workspace. Tabs in a pill at the top choose what fills the middle:
+// the tracks, the beats, the lyrics or the song's settings; the mixer is a tap
+// away at the bottom left. At most one panel opens over it: over the whole
+// workspace in portrait, as a column on the right when the window is wide. The
+// transport stays at the bottom through all of it, so nothing a musician opens
+// stops the song.
 
-
-/** Fit never zooms in closer than this, so a short song still has room. */
-internal const val FIT_MIN_SECONDS = 20L
+/** A song opened for the first time shows this many bars. */
+private const val OPENING_BARS = 10
 
 /** Width of a panel beside the workspace when the window is wide. */
 private val PANEL_W = 340.dp
@@ -107,14 +84,15 @@ fun SongScreen(
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { AppPrefs.of(context) }
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val motion = remember(controller, tl, density) { TimelineMotion(tl, controller, ui, scope, density) }
     val savedZoom = remember(controller) { prefs.zoomFor(controller.projectDir.name) }
     remember(tl) { savedZoom?.let { tl.framesPerPx = it } }
-    // A song opened for the first time shows all of itself, not the first
-    // few seconds; an empty one shows enough room for a take.
     LaunchedEffect(tl) {
         if (savedZoom != null) return@LaunchedEffect
-        snapshotFlow { tl.laneWidthPx }.first { it > 0f }
-        tl.fitTo(maxOf(controller.song.endFrame, FIT_MIN_SECONDS * controller.song.sampleRate))
+        val w = snapshotFlow { tl.laneWidthPx }.first { it > 0f }
+        tl.framesPerPx = (controller.song.framesPerBar * OPENING_BARS / w).toFloat()
     }
     // Zoom survives leaving the song; the write sits out the pinch.
     LaunchedEffect(tl) {
@@ -145,21 +123,28 @@ fun SongScreen(
         }
     }
 
-    // Watched as a flow: reading the playhead in composition here would
-    // recompose the whole screen per tick.
+    // The line follows the engine: report by report while the song stands
+    // still, gliding on the display's own clock while it plays.
+    val gliding = remember(tl) { java.util.concurrent.atomic.AtomicBoolean(false) }
     LaunchedEffect(controller, tl) {
-        snapshotFlow { controller.playheadFrame }.collect { ph ->
-            if (!tl.follow || controller.status.transport == TRANSPORT_STOPPED) return@collect
-            val w = tl.laneWidthPx
-            if (w <= 0f) return@collect
-            val px = tl.pxOf(ph)
-            if (controller.followSmooth) {
-                if (px < 0f || px > w * 0.5f) {
-                    tl.originFrame = (ph - (w * 0.5f * tl.framesPerPx).toLong()).coerceAtLeast(0L)
-                }
-            } else if (px < 0f || px > w * 0.88f) {
-                tl.originFrame = (ph - (w * 0.12f * tl.framesPerPx).toLong()).coerceAtLeast(0L)
+        snapshotFlow { controller.playheadFrame }.collect {
+            if (!gliding.get()) tl.follow(it, android.os.SystemClock.uptimeMillis())
+        }
+    }
+    val rolling = controller.status.transport != TRANSPORT_STOPPED && controller.status.countdown <= 0
+    LaunchedEffect(controller, tl, rolling) {
+        if (!rolling) return@LaunchedEffect
+        val glide = PlayheadGlide(controller.song.sampleRate)
+        var last = 0L
+        try {
+            while (true) withInfiniteAnimationFrameNanos { now ->
+                gliding.set(true)
+                tl.follow(glide.next(controller.livePlayhead(), if (last == 0L) 0L else now - last), now / 1_000_000)
+                last = now
             }
+        } finally {
+            gliding.set(false)
+            tl.follow(controller.playheadFrame, android.os.SystemClock.uptimeMillis())
         }
     }
 
@@ -172,13 +157,15 @@ fun SongScreen(
     }
 
     // Back unwinds the screen one layer at a time before it leaves the song:
-    // the panel, then the clip selection, then back to Tracks. The top bar's
+    // the panel, then the clip's tool and the clip itself, then back to Tracks. The top bar's
     // back button and the system back take the same steps.
     val clipSelected = controller.selectedClip != null && ui.mode == SongMode.Tracks
+    val toolOpen = clipSelected && ui.edit.toolFor(controller.selectedClip?.second) != null
     val canStepBack = ui.panel != null || clipSelected || ui.mode != SongMode.Tracks
     val stepBack: () -> Unit = {
         when {
             ui.panel != null -> ui.close()
+            toolOpen -> ui.edit.closeTool()
             clipSelected -> controller.selectedClip = null
             ui.mode != SongMode.Tracks -> ui.mode = SongMode.Tracks
             else -> onBack()
@@ -192,9 +179,7 @@ fun SongScreen(
         val panel = ui.panel
 
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            SongTopBar(controller, ui, stepBack, onOpenSettings, onRename, short = short)
-            // A short window keeps the tabs in the top bar, so the lanes keep their height.
-            if (!short) ModeBar(ui, Modifier.fillMaxWidth())
+            SongTopBar(controller, ui, tl, stepBack, onOpenSettings, onRename, short = short)
 
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -204,10 +189,7 @@ fun SongScreen(
                     // position, its choices and a looping pattern survive a
                     // visit to the inspector.
                     when (ui.mode) {
-                        SongMode.Tracks -> {
-                            TracksView(controller, ui, tl, peaks, compact, short)
-                            PlayheadChip(controller, tl, compact)
-                        }
+                        SongMode.Tracks -> TracksView(controller, ui, tl, motion, peaks, compact, short)
                         SongMode.Mix -> MixerView(controller, ui, short)
                         SongMode.Beats -> BeatsMode(controller, ui, compact, short)
                     }
@@ -218,7 +200,7 @@ fun SongScreen(
                         // It owns taps on the panel's empty space, while buttons, scrolling
                         // and other gestures on the panel receive unconsumed pointer events.
                         Box(Modifier.matchParentSize().blockTouches())
-                        PanelHost(controller, ui, tl, compact, Modifier.fillMaxSize())
+                        PanelHost(controller, ui, compact, onOpenSettings, Modifier.fillMaxSize())
                     }
                     MessageBanner(
                         controller,
@@ -227,16 +209,46 @@ fun SongScreen(
                 }
                 if (panel != null && !compact) {
                     Box(Modifier.width(1.dp).fillMaxHeight().background(Colors.line))
-                    PanelHost(controller, ui, tl, compact, Modifier.width(PANEL_W).fillMaxHeight())
+                    PanelHost(controller, ui, compact, onOpenSettings, Modifier.width(PANEL_W).fillMaxHeight())
                 }
             }
 
-            // Clip actions belong to the timeline; a panel over it hides them.
+            // The open clip tool belongs to the timeline; a panel over it hides it.
             if (clipSelected && (panel == null || !compact)) {
-                ClipBar(controller, ui, tl, compact, Modifier.fillMaxWidth())
+                PatternBar(controller, ui)
+                ClipToolPage(controller, ui)
+            } else if (ui.mode == SongMode.Tracks && panel == null) {
+                TimingHint(controller, ui)
             }
-            TransportBar(controller, ui, tl, compact = compact, short = short)
+            TransportBar(controller, ui, motion, short)
         }
+    }
+}
+
+/**
+ * Asks for the timing test once per input and output, where it matters: before
+ * the first take over something already on the timeline.
+ */
+@Composable
+private fun TimingHint(controller: SongController, ui: SongUi) {
+    val context = LocalContext.current
+    val st = controller.status
+    if (!st.inputOpen || st.transport != TRANSPORT_STOPPED || controller.song.endFrame == 0L) return
+    val route = controller.activeOutputRoute
+    val input = controller.currentInput
+    var asked by remember(route, input) { mutableStateOf(AppPrefs.of(context).timingAsked("$route|${input.serialize()}")) }
+    val known = remember(route, input, controller.latencyVersion) { org.paw.app.Latency.isMeasured(context, route, input) }
+    if (known || asked || route.isEmpty() || route.startsWith("bt:")) return
+    Row(
+        Modifier.fillMaxWidth().background(Colors.panel).padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("Takes line up best after a timing test", style = DimStyle, modifier = Modifier.weight(1f), maxLines = 2)
+        AppButton("Test", accent = Colors.accent, padding = 14.dp, onClick = { ui.open(SongPanel.Io) })
+        IconButton(CloseGlyph, tint = Colors.dim, glyphSize = 16.dp, onClick = {
+            AppPrefs.of(context).setTimingAsked("$route|${input.serialize()}")
+            asked = true
+        })
     }
 }
 
@@ -264,71 +276,57 @@ private fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
     }
 }
 
-/** Tracks · Mix · Beats, the three places a song is worked on. */
+private val TAB_W = 50.dp
+
+/** Tracks, beats, lyrics and the song's settings, in one pill. */
 @Composable
-internal fun ModeBar(ui: SongUi, modifier: Modifier = Modifier, height: Dp = 44.dp) {
-    // A hairline along the bottom keeps the lit mode's bar off the workspace.
+private fun ModePill(ui: SongUi, height: Dp) {
     Row(
-        modifier
-            .height(height)
-            .background(Colors.panel)
-            .drawBehind {
-                val y = size.height - 0.5.dp.toPx()
-                drawLine(Colors.line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
-            },
+        Modifier.height(height).clip(RoundedCornerShape(height / 2)).background(Colors.raised).padding(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        val lyricsOpen = ui.panel == SongPanel.Lyrics
-        for (m in SongMode.entries) {
-            WorkspaceTab(m.name, selected = !lyricsOpen && ui.mode == m) {
+        val sheet = ui.panel == SongPanel.Lyrics || ui.panel == SongPanel.Setup
+        for ((mode, glyph) in listOf(SongMode.Tracks to WaveGlyph, SongMode.Beats to PadsGlyph)) {
+            Tab(mode.name, glyph, !sheet && ui.mode == mode, "workspace-${mode.name}") {
                 ui.close()
-                ui.mode = m
+                ui.mode = mode
             }
         }
-        WorkspaceTab("Lyrics", selected = lyricsOpen, tag = "lyrics-tab") {
-            if (lyricsOpen) ui.close() else ui.open(SongPanel.Lyrics)
+        Tab("Lyrics", LinesGlyph, ui.panel == SongPanel.Lyrics, "lyrics-tab") {
+            if (ui.panel == SongPanel.Lyrics) ui.close() else ui.open(SongPanel.Lyrics)
+        }
+        Tab("Song settings", DialGlyph, ui.panel == SongPanel.Setup, "setup-tab") {
+            if (ui.panel == SongPanel.Setup) ui.close() else ui.open(SongPanel.Setup)
         }
     }
 }
 
-/** Same navigation row in portrait and landscape. Lyrics is a panel, not
- * another audio engine or a destructive workspace switch. */
 @Composable
-private fun RowScope.WorkspaceTab(
-    label: String,
-    selected: Boolean,
-    tag: String = "workspace-$label",
-    onClick: () -> Unit,
-) {
+private fun Tab(name: String, glyph: Glyph, selected: Boolean, tag: String, onClick: () -> Unit) {
     Box(
-        Modifier.weight(1f).fillMaxHeight().testTag(tag).clickable(onClick = onClick),
+        Modifier.width(TAB_W).fillMaxHeight().clip(CircleShape)
+            .background(if (selected) Colors.text else Color.Transparent)
+            .clickable(onClick = onClick)
+            .testTag(tag)
+            .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            label,
-            style = ButtonStyle.copy(color = if (selected) Colors.accent else Colors.dim, fontSize = 13.sp),
-            maxLines = 1,
-        )
-        if (selected) {
-            Box(
-                Modifier.align(Alignment.BottomCenter).width(36.dp).height(3.dp)
-                    .background(Colors.accent, RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)),
-            )
-        }
+        Canvas(Modifier.size(22.dp)) { glyph(if (selected) Colors.bg else Colors.text) }
     }
 }
 
 // ------------------------------------------------------------------ top bar --
 
 /**
- * Back (one step: the panel, the clip, the mode, and from Tracks the song
- * list), the song's name (tap to rename), what the engine hears, undo, redo,
- * share and the menu of rare things. In a short window the mode tabs sit in
- * the middle of this row.
+ * Back (one step: the tool, the panel, the clip, the mode, and from Tracks the
+ * song list), the tabs, sharing, and the menu of rare things. While the song
+ * can't be saved, the bar says so until it can.
  */
 @Composable
 private fun SongTopBar(
     controller: SongController,
     ui: SongUi,
+    tl: TimelineState,
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     onRename: (String) -> Boolean,
@@ -341,14 +339,10 @@ private fun SongTopBar(
     var exportOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<String?>(null) }
 
-    Column(Modifier.fillMaxWidth().background(Colors.panel)) {
-        Row(
-            Modifier.fillMaxWidth().height(if (short) 48.dp else 52.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(ChevronLeftGlyph, onClick = onBack)
-            val editing = renaming
-            if (editing != null) {
+    Box(Modifier.fillMaxWidth().height(if (short) 48.dp else 56.dp).background(Colors.panel)) {
+        val editing = renaming
+        if (editing != null) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 NameField(editing, { renaming = it }, Modifier.weight(1f))
                 HSpace(6.dp)
                 AppButton("Save", accent = Colors.accent, filled = true, enabled = editing.isNotBlank(), onClick = {
@@ -358,48 +352,27 @@ private fun SongTopBar(
                 })
                 HSpace(4.dp)
                 IconButton(CloseGlyph, onClick = { renaming = null })
-                return@Row
             }
-            Text(
-                song.name,
-                style = TitleStyle.copy(fontSize = 18.sp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .then(if (short) Modifier.widthIn(max = 180.dp) else Modifier.weight(1f))
-                    .clip(RoundedCornerShape(Dimens.corner))
-                    .clickable { renaming = song.name }
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
-            )
-            if (short) {
-                HSpace(8.dp)
-                Box(Modifier.weight(1f)) {
-                    ModeBar(ui, Modifier.fillMaxWidth().clip(RoundedCornerShape(Dimens.corner)), height = 44.dp)
-                }
-                HSpace(8.dp)
-            }
-            if (controller.saveError != null) {
-                // Stays until the song is on disk again; a tap tries now.
-                AppButton("NOT SAVED", accent = Colors.red, filled = true, fontSize = 11.sp, padding = 8.dp,
-                    onClick = {
-                        controller.message = "Not saved: ${controller.saveError}. Trying again"
-                        controller.retrySave()
-                    })
-            } else {
-                IoChip(controller) { ui.open(SongPanel.Io) }
-            }
-            IconButton(UndoGlyph, enabled = controller.canUndo, onClick = { controller.undo() })
-            IconButton(RedoGlyph, enabled = controller.canRedo, onClick = { controller.redo() })
+            return@Box
+        }
+        Row(Modifier.align(Alignment.CenterStart).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(ChevronLeftGlyph, onClick = onBack, size = 48.dp, modifier = Modifier.semantics { contentDescription = "Back" })
+            // The name has room only in a wide window; on a phone held upright
+            // it heads the menu.
+            if (short) Text(song.name, style = NameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 200.dp))
+        }
+        Box(Modifier.align(Alignment.Center)) { ModePill(ui, if (short) 40.dp else 46.dp) }
+        Row(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(contentAlignment = Alignment.Center) {
                 IconButton(
                     ShareGlyph,
                     enabled = hasAudio,
                     onClick = { exportOpen = true },
-                    modifier = Modifier.testTag("share"),
+                    modifier = Modifier.testTag("share").semantics { contentDescription = "Export" },
                 )
                 // Export runs for a while on a long song; the button itself says so.
                 if (controller.exporting) ExportSpinner()
-                DropdownMenu(expanded = exportOpen, onDismissRequest = { exportOpen = false }) {
+                DropdownMenu(expanded = exportOpen, onDismissRequest = { exportOpen = false }, containerColor = Colors.raised) {
                     if (controller.exporting) {
                         DropdownMenuItem(
                             text = { Text("Cancel export · %.0f%%".format(controller.exportProgress * 100), style = BodyStyle) },
@@ -414,69 +387,49 @@ private fun SongTopBar(
                 }
             }
             Box {
-                IconButton(MoreGlyph, onClick = { menuOpen = true })
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Rename song", style = BodyStyle) },
-                        onClick = { menuOpen = false; renaming = song.name },
+                IconButton(MoreGlyph, onClick = { menuOpen = true }, modifier = Modifier.testTag("menu").semantics { contentDescription = "Menu" })
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, containerColor = Colors.raised) {
+                    @Composable
+                    fun item(label: String, enabled: Boolean = true, onClick: () -> Unit) = DropdownMenuItem(
+                        text = { Text(label, style = BodyStyle.copy(color = if (enabled) Colors.text else Colors.dim)) },
+                        enabled = enabled,
+                        onClick = { menuOpen = false; onClick() },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Add beat", style = BodyStyle) },
-                        enabled = !controller.importing,
-                        onClick = { menuOpen = false; ui.pickBeat() },
+                    Text(
+                        song.name, style = NameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 240.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                     )
-                    DropdownMenuItem(
-                        text = { Text("Import audio", style = BodyStyle) },
-                        onClick = { menuOpen = false; ui.open(SongPanel.Takes) },
-                    )
+                    item("Rename song") { renaming = song.name }
+                    item("Add beat", enabled = !controller.importing) { ui.pickBeat() }
+                    item("Takes and import") { ui.open(SongPanel.Takes) }
+                    item("Show whole song", enabled = hasAudio) {
+                        ui.close()
+                        ui.mode = SongMode.Tracks
+                        tl.fitTo(controller.song.endFrame)
+                    }
                     // Expert simultaneous capture stays out of the main Record
                     // control used for the selected audio track.
                     if (song.tracks.count { it.kind == TRACK_AUDIO && it.armed } > 1) {
-                        DropdownMenuItem(
-                            text = { Text("Record armed tracks", style = BodyStyle) },
-                            onClick = { menuOpen = false; controller.toggleRecord(armedOnly = true) },
-                        )
+                        item("Record armed tracks") { controller.toggleRecord(armedOnly = true) }
                     }
-                    DropdownMenuItem(
-                        text = { Text("Mastering", style = BodyStyle) },
+                    item(
+                        "Mastering",
                         enabled = !controller.status.recording && !controller.status.recPending && !controller.startingRecord && !controller.exporting,
-                        onClick = { menuOpen = false; ui.masteringOpen = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Lyrics", style = BodyStyle) },
-                        onClick = { menuOpen = false; ui.open(SongPanel.Lyrics) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Settings", style = BodyStyle) },
-                        onClick = { menuOpen = false; onOpenSettings() },
-                    )
+                    ) { ui.masteringOpen = true }
+                    item("App settings") { onOpenSettings() }
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Colors.line))
     }
-}
-
-/** What the engine is listening to right now: DUO / MIC, or the trouble. */
-@Composable
-private fun IoChip(controller: SongController, onClick: () -> Unit) {
-    val st = controller.status
-    val (label, color) = when {
-        st.deviceLost -> "LOST" to Colors.red
-        !st.inputOpen -> "NO INPUT" to Colors.dim
-        controller.currentInput == InputDevice.Mic -> "MIC" to Colors.green
-        else -> shortDeviceName((controller.currentInput as? InputDevice.Usb)?.name ?: "USB") to Colors.green
-    }
-    Row(
-        Modifier
-            .heightIn(min = Dimens.touch)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        StatusDot(color)
-        HSpace(6.dp)
-        Text(label, style = LabelStyle.copy(color = color, letterSpacing = 1.sp), maxLines = 1)
+    if (controller.saveError != null) {
+        // Stays until the song is on disk again; a tap tries now.
+        Box(
+            Modifier.fillMaxWidth().height(40.dp).background(Colors.red.copy(alpha = 0.25f)).clickable {
+                controller.message = "Not saved: ${controller.saveError}. Trying again"
+                controller.retrySave()
+            },
+            contentAlignment = Alignment.Center,
+        ) { Text("NOT SAVED. Tap to try again", style = ButtonStyle.copy(color = Colors.red)) }
     }
 }
 

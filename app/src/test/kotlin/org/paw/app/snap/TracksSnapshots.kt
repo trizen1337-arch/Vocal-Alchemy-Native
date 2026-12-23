@@ -1,6 +1,11 @@
 package org.paw.app.snap
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsActions
@@ -70,7 +75,7 @@ class TracksSnapshots : SnapshotBase() {
     @Test fun song_clip_takes_portrait() {
         val c = stackedController(); c.selectedClip = 1 to c.song.track(1)!!.clips.last().id
         songWith(c)
-        compose.onNodeWithText("Takes 2").performClick()
+        openTool("Takes under this")
         snap("song-clip-takes-portrait")
     }
 
@@ -78,7 +83,7 @@ class TracksSnapshots : SnapshotBase() {
     fun song_clip_takes_landscape() {
         val c = stackedController(); c.selectedClip = 1 to c.song.track(1)!!.clips.last().id
         songWith(c)
-        compose.onNodeWithText("Takes 2").performClick()
+        openTool("Takes under this")
         snap("song-clip-takes-landscape")
     }
 
@@ -119,7 +124,7 @@ class TracksSnapshots : SnapshotBase() {
     @Test fun song_clip_level_portrait() {
         val c = controller(); c.selectedClip = 1 to 1; c.selectedTrack = 1
         songWith(c)
-        compose.onNodeWithText("Level").performClick()
+        openTool("Volume")
         snap("song-clip-level-portrait")
     }
 
@@ -127,7 +132,7 @@ class TracksSnapshots : SnapshotBase() {
     fun song_clip_level_landscape() {
         val c = controller(); c.selectedClip = 1 to 1; c.selectedTrack = 1
         songWith(c)
-        compose.onNodeWithText("Level").performClick()
+        openTool("Volume")
         snap("song-clip-level-landscape")
     }
 
@@ -194,9 +199,37 @@ class TracksSnapshots : SnapshotBase() {
     @Test fun song_zoomed_in_portrait() {
         val c = demoController(app) { ShadowEngine.playheadFrame = (48000L * 2.2).toLong() }
         songWith(c)
-        repeat(4) { compose.onNodeWithText("+").performClick() }
+        compose.onNodeWithTag("lanes").performTouchInput {
+            // Two fingers on two different tracks, as a hand does it.
+            pinch(Offset(width * 0.6f, 200f), Offset(width * 0.4f, 160f), Offset(width * 0.7f, 420f), Offset(width * 0.95f, 480f))
+        }
         snap("song-zoomed-in-portrait")
     }
+
+    /** Everything the menu offers for a clip of audio. */
+    @Test fun song_clip_menu_portrait() {
+        val c = controller(); c.selectedClip = 1 to 1; c.selectedTrack = 1
+        songWith(c)
+        compose.onNodeWithContentDescription("More").performClick()
+        for (item in listOf("Volume", "Normalize", "Transpose", "Time-stretch", "Shift", "Fade", "Clean noise", "Reverse"))
+            compose.onNodeWithText(item).assertExists()
+    }
+
+    private fun openTool(name: String) {
+        compose.onNodeWithContentDescription("More").performClick()
+        compose.onNodeWithText(name).performScrollTo().performClick()
+        compose.onNodeWithTag("tool-page").assertExists()
+    }
+
+    private fun toolSnap(name: String, tool: String) {
+        val c = controller(); c.selectedClip = 1 to 1; c.selectedTrack = 1
+        songWith(c); openTool(tool); snap(name)
+    }
+
+    @Test fun song_clip_fade_portrait() = toolSnap("song-clip-fade-portrait", "Fade")
+    @Test fun song_clip_shift_portrait() = toolSnap("song-clip-shift-portrait", "Shift")
+    @Test fun song_clip_pitch_portrait() = toolSnap("song-clip-pitch-portrait", "Transpose")
+    @Test fun song_clip_stretch_portrait() = toolSnap("song-clip-stretch-portrait", "Time-stretch")
 
     /** The demo's beat track is the last lane, below the fold at full lane height. */
     private fun showBeatLane() {

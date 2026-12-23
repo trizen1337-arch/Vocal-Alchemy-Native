@@ -151,12 +151,12 @@ class PanelSnapshots : SnapshotBase() {
         songWith(c)
         compose.onNodeWithTag("lyrics-tab").performTouchInput { click() }
         compose.onNodeWithTag("lyrics-reader").assertIsDisplayed()
-        compose.onNodeWithText("Rec").assertIsDisplayed()
+        compose.onNodeWithTag("record").assertIsDisplayed()
         compose.onNodeWithTag("lyrics-edit-toggle").performTouchInput { click() }
         compose.onNodeWithTag("lyrics-editor").performTextInput("Read while recording")
         compose.onNodeWithTag("lyrics-edit-toggle").performTouchInput { click() }
         compose.onNodeWithText("Read while recording").assertIsDisplayed()
-        compose.onNodeWithText("Rec").assertIsDisplayed()
+        compose.onNodeWithTag("record").assertIsDisplayed()
         assertEquals("Read while recording", c.song.lyrics)
     }
 
@@ -164,7 +164,7 @@ class PanelSnapshots : SnapshotBase() {
         val c = emptyController(app)
         c.selectedTrack = 1
         songWith(c, panel(SongPanel.Lyrics))
-        compose.onNodeWithText("Rec").performTouchInput { click() }
+        compose.onNodeWithTag("record").performTouchInput { click() }
         assertEquals(setOf(1), ShadowEngine.recordRequests.single())
         compose.onNodeWithTag("lyrics-reader").assertIsDisplayed()
     }
@@ -175,6 +175,14 @@ class PanelSnapshots : SnapshotBase() {
     fun lyrics_workspace_landscape() = verifyLyricsWorkspace()
 
     @Test fun takes_empty_portrait() { songWith(emptyController(app), panel(SongPanel.Takes)); snap("takes-empty-portrait") }
+
+    @Test fun setup_portrait() { songWith(controller(), panel(SongPanel.Setup)); snap("setup-portrait") }
+
+    @Test fun lyrics_portrait() {
+        val c = controller()
+        c.setLyrics("First line of the verse\nand the second after it\n\nthen the hook")
+        songWith(c, panel(SongPanel.Lyrics)); snap("lyrics-portrait")
+    }
 
     @Test fun tempo_portrait() { songWith(controller(), panel(SongPanel.Tempo)); snap("tempo-portrait") }
 

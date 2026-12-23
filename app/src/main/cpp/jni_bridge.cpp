@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "ClipFx.h"
 #include "AudioEngine.h"
 #include "EffectHost.h"
 #include "Mixdown.h"
@@ -379,6 +380,26 @@ JNIEXPORT jlongArray JNICALL Java_org_paw_app_Engine_wavInfo(JNIEnv* env, jobjec
     jlongArray out = env->NewLongArray(3);
     env->SetLongArrayRegion(out, 0, 3, vals);
     return out;
+}
+
+// ---- Clip edits ----
+
+JNIEXPORT jstring JNICALL Java_org_paw_app_Engine_renderClip(
+        JNIEnv* env, jobject, jstring inPath, jlong srcStart, jlong length, jstring outPath,
+        jfloat semitones, jfloat stretch, jboolean natural, jboolean reversed, jboolean cleaned) {
+    ClipFx fx;
+    fx.semitones = semitones;
+    fx.stretch = stretch;
+    fx.natural = natural == JNI_TRUE;
+    fx.reversed = reversed == JNI_TRUE;
+    fx.cleaned = cleaned == JNI_TRUE;
+    return env->NewStringUTF(
+            renderClipFx(toStdString(env, inPath), srcStart, length, toStdString(env, outPath), fx).c_str());
+}
+
+JNIEXPORT jfloat JNICALL Java_org_paw_app_Engine_clipPeak(JNIEnv* env, jobject, jstring path,
+                                                          jlong srcStart, jlong length) {
+    return clipPeak(toStdString(env, path), srcStart, length);
 }
 
 // ---- Effects ----

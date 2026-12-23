@@ -54,6 +54,9 @@ import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.MIN_CLIP_FRAMES
 import org.paw.app.model.PluginInfo
 import org.paw.app.model.ProjectStore
+import org.paw.app.model.RENDER_MARGIN_FRAMES
+import org.paw.app.model.Render
+import org.paw.app.model.isRenderedTake
 import org.paw.app.model.SAMPLE_RATE
 import org.paw.app.model.Song
 import org.paw.app.model.Track
@@ -92,7 +95,34 @@ private class PrefState<T>(initial: T, private val persist: (T) -> Unit) {
     }
 }
 
-data class PeakData(val data: ByteArray, val bucketFrames: Int, val frames: Long)
+class PeakData(val data: ByteArray, val bucketFrames: Int, val frames: Long) {
+    /** This same waveform in buckets four times as wide. */
+    private val coarser: PeakData? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val n = data.size / 2
+        if (n < 256) null else {
+            val out = ByteArray((n + 3) / 4 * 2)
+            for (i in 0 until out.size / 2) {
+                var lo = 0
+                var hi = 0
+                for (b in 4 * i until minOf(4 * i + 4, n)) {
+                    if (data[2 * b] < lo) lo = data[2 * b].toInt()
+                    if (data[2 * b + 1] > hi) hi = data[2 * b + 1].toInt()
+                }
+                out[2 * i] = lo.toByte()
+                out[2 * i + 1] = hi.toByte()
+            }
+            PeakData(out, bucketFrames * 4, frames)
+        }
+    }
+
+    /** The widest buckets that still put two in a pixel: fine peaks close up,
+     *  and no peak skipped from far away. */
+    fun levelFor(framesPerPx: Float): PeakData {
+        var level = this
+        while (level.bucketFrames * 8 <= framesPerPx) level = level.coarser ?: return level
+        return level
+    }
+}
 
 /** One take WAV in the project's audio dir (take pool browser). */
 data class TakeEntry(
@@ -136,6 +166,12 @@ class SongController(
          *  never land after the hits that were computed for the next one. */
         @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
         val samplerIo = Dispatchers.IO.limitedParallelism(1)
+
+        /** Finest waveform bucket: enough to see a breath when cutting. */
+        const val PEAK_FRAMES = 64
+
+        /** Longest clip an edit is rendered for: it is held in memory. */
+        const val MAX_RENDER_SECONDS = 8 * 60
 
         /** Names given by [toggleNativeRecord], so older ones never match. */
         val LIVE_TAKE = Regex("take_\\d{8}-\\d{6}-\\w+_t\\d+\\.wav")
@@ -340,7 +376,6 @@ class SongController(
 
     /** Playhead follow style: false = jump at the view edge, true = scroll
      *  continuously under a mid-view playhead. */
-    val followSmooth: Boolean get() = prefs.followSmooth
 
     /** Tempo in quarter notes per minute. Undoable, one step per call. */
     fun setTempo(bpm: Float, beatsPerBar: Int = song.beatsPerBar) {
@@ -544,6 +579,13 @@ class SongController(
                 ) f.delete()
             }
             store.purgeTrash(projectDir)
+            // Edited copies that undo or another edit left behind. Nothing can
+            // bring them back once the song is closed, and each can be made
+            // again from its recording.
+            val opened = System.currentTimeMillis()
+            audioDir.listFiles { f -> isRenderedTake(f.name) }?.forEach { f ->
+                if ("audio/" + f.name !in used && f.lastModified() < opened - 60_000) store.trashTake(projectDir, f)
+            }
             // Every take that lands gets an origin, so a recording without one
             // was running when the app died. It is whole; only its place on
             // the timeline is lost.
@@ -571,6 +613,15 @@ class SongController(
                 syncChain(song.master)
             }
         }
+    }
+
+    private val liveBuf = LongArray(ENGINE_STATE_SLOTS)
+
+    /** Where the engine is this instant, for the line that glides between
+     *  polls. */
+    fun livePlayhead(): Long {
+        Engine.engineState(liveBuf)
+        return liveBuf[ST_PLAYHEAD]
     }
 
     /** One tick of the transport poll: a binary snapshot, then the narrowest
@@ -1251,10 +1302,6 @@ class SongController(
      *  commit re-clamps against the real length anyway. */
     fun takeFramesCached(rel: String): Long = peakCache[rel]?.frames ?: Long.MAX_VALUE
 
-    fun moveClip(trackId: Int, clipId: Int, newStart: Long) {
-        editClip(trackId, clipId) { it.movedTo(newStart) }
-    }
-
     fun trimClipLeft(trackId: Int, clipId: Int, newStart: Long) {
         editClip(trackId, clipId) { it.trimmedLeft(newStart) }
     }
@@ -1306,6 +1353,8 @@ class SongController(
             clips = track.clips.flatMap { if (it.id == clipId) listOf(left, right) else listOf(it) },
         )
         commit(song.withTrack(updated).copy(nextClipId = song.nextClipId + 1), updated)
+        // The part ahead of the line, where the next cut will be.
+        if (selectedClip == trackId to clipId) selectClip(trackId, right.id)
     }
 
     fun duplicateClip(trackId: Int, clipId: Int) {
@@ -1318,22 +1367,185 @@ class SongController(
         selectClip(trackId, copy.id)
     }
 
-    /** Moves a clip to the neighboring track (dir -1 = up, +1 = down),
-     *  keeping its timeline position. */
-    fun moveClipToTrack(trackId: Int, clipId: Int, dir: Int) {
-        val idx = song.tracks.indexOfFirst { it.id == trackId }
-        val dest = song.tracks.getOrNull(idx + dir) ?: return
-        val src = song.tracks.getOrNull(idx) ?: return
+    /**
+     * Puts a clip down at [newStart], on its own track or another of the same
+     * kind. Where it lands on other clips it goes on top, since what was just
+     * placed is what should be heard.
+     */
+    fun placeClip(trackId: Int, clipId: Int, toTrackId: Int, newStart: Long) {
+        val src = song.track(trackId) ?: return
+        val dest = song.track(toTrackId) ?: return
         val clip = src.clips.find { it.id == clipId } ?: return
-        if (src.kind != dest.kind) {
-            message = if (clip.isPattern) "Patterns go on beat tracks" else "Beat tracks hold patterns"
+        if (src.kind != dest.kind || clip.isPattern && src.id != dest.id) return
+        val placed = clip.movedTo(newStart)
+        if (placed == clip && src.id == dest.id) return
+        pushUndo()
+        val rest = dest.clips.filterNot { it.id == clipId }
+        val covers = rest.any { it.start < placed.end && placed.start < it.end }
+        val clips = if (src.id == dest.id && !covers) dest.clips.map { if (it.id == clipId) placed else it } else rest + placed
+        val newDest = dest.copy(clips = clips)
+        if (src.id == dest.id) {
+            commit(song.withTrack(newDest), newDest)
+        } else {
+            val newSrc = src.copy(clips = src.clips.filterNot { it.id == clipId })
+            commit(song.withTrack(newSrc).withTrack(newDest), newSrc, newDest)
+        }
+        selectClip(dest.id, clip.id)
+    }
+
+    // ---- copy and paste ----
+
+    /** The copied clip and the kind of track it came from. */
+    var clipboard: Pair<Clip, Track>? by mutableStateOf(null)
+        private set
+
+    fun copyClip(trackId: Int, clipId: Int) {
+        val track = song.track(trackId) ?: return
+        clipboard = (track.clips.find { it.id == clipId } ?: return) to track
+        message = "Copied. Tap an empty spot on a track to paste it at the line"
+    }
+
+    fun clearClipboard() {
+        clipboard = null
+    }
+
+    /** True if what was copied can go on this track. */
+    fun canPasteOn(track: Track): Boolean {
+        val (clip, from) = clipboard ?: return false
+        return if (clip.isPattern) track.id == from.id && song.pattern(clip.pattern) != null else track.kind == TRACK_AUDIO
+    }
+
+    fun pasteClip(trackId: Int, atFrame: Long) {
+        val track = song.track(trackId) ?: return
+        val (clip, _) = clipboard ?: return
+        if (!canPasteOn(track)) return
+        // Its recording may have been deleted since.
+        if (!clip.isPattern && !File(absPath(clip.take)).exists() && !store.restoreTake(projectDir, clip.take)) {
+            message = "The copied recording is gone"
+            clipboard = null
             return
         }
         pushUndo()
-        val newSrc = src.copy(clips = src.clips.filterNot { it.id == clipId })
-        val newDest = dest.copy(clips = dest.clips + clip)
-        commit(song.withTrack(newSrc).withTrack(newDest), newSrc, newDest)
-        selectClip(dest.id, clip.id)
+        val pasted = clip.copy(id = song.nextClipId, start = atFrame.coerceAtLeast(0), uid = "")
+        val updated = track.copy(clips = track.clips + pasted)
+        commit(song.withTrack(updated).copy(nextClipId = song.nextClipId + 1), updated)
+        selectClip(trackId, pasted.id)
+    }
+
+    // ---- edits that change the sound ----
+    // Each makes a new file next to the recordings and points the clip at it.
+    // The recording is never touched, and the recipe is kept (Song.renders),
+    // so the next change starts from the recording and not from the copy.
+
+    /** The clip an edit is being made for, or null. */
+    var renderingClip: Int? by mutableStateOf(null)
+        private set
+
+    /** What has been done to this clip's sound so far. */
+    fun renderOf(clip: Clip): Render = song.renders[clip.take] ?: Render(source = clip.take)
+
+    /** Raises or lowers a clip so its loudest moment sits just under full. */
+    fun normalizeClip(trackId: Int, clipId: Int) {
+        val scope = scope ?: return
+        val clip = song.track(trackId)?.clips?.find { it.id == clipId } ?: return
+        if (clip.isPattern) return
+        scope.launch {
+            val peak = withContext(Dispatchers.IO) { Engine.clipPeak(absPath(clip.take), clip.srcStart, clip.length) }
+            if (peak <= 1e-4f) {
+                message = "There is nothing to hear in that clip"
+                return@launch
+            }
+            val gain = (10f.pow(-1f / 20f) / peak).coerceAtMost(MAX_CLIP_GAIN)
+            setClipGain(trackId, clipId, gain)
+            message = "Peaks at −1 dB now"
+        }
+    }
+
+    /**
+     * Changes a clip's sound by [change], which gets what was done so far.
+     * Asked for the original, it goes back to the recording itself. The clip
+     * keeps its place, its volume and its part of the recording.
+     */
+    fun renderClip(trackId: Int, clipId: Int, change: (Render) -> Render) {
+        val scope = scope ?: return
+        val clip = song.track(trackId)?.clips?.find { it.id == clipId } ?: return
+        if (clip.isPattern) return
+        if (renderingClip != null) {
+            message = "Still working on the last edit"
+            return
+        }
+        val now = renderOf(clip)
+        val want = change(now)
+        if (want == now) return
+        val (from, length) = if (now.isOriginal) clip.srcStart to clip.length else now.toSource(clip.srcStart, clip.length)
+        if (length > MAX_RENDER_SECONDS * song.sampleRate) {
+            message = "That clip is too long for this. Split it first"
+            return
+        }
+        fun swap(take: String, start: Long, len: Long, recipe: Render?) {
+            val track = song.track(trackId) ?: return
+            val current = track.clips.find { it.id == clipId } ?: return
+            // Trimmed, split or edited while this ran: the result is of a clip
+            // that is no longer there.
+            if (current.take != clip.take || current.srcStart != clip.srcStart || current.length != clip.length) {
+                message = "The clip changed while that ran, so it was left alone"
+                return
+            }
+            val k = len.toDouble() / clip.length
+            val edited = current.copy(
+                take = take, srcStart = start, length = len.coerceAtLeast(MIN_CLIP_FRAMES),
+                fadeIn = (current.fadeIn * k).toLong(), fadeOut = (current.fadeOut * k).toLong(),
+            ).clampFades()
+            pushUndo()
+            val updated = track.copy(clips = track.clips.map { if (it.id == clipId) edited else it })
+            val gain = song.takeGains[want.source]
+            commit(
+                song.withTrack(updated).copy(
+                    renders = if (recipe == null) song.renders else song.renders + (take to recipe),
+                    takeGains = if (recipe == null || gain == null) song.takeGains else song.takeGains + (take to gain),
+                    takeOrigins = if (recipe == null) song.takeOrigins
+                    else song.takeOrigins + (take to (current.start - start).coerceAtLeast(0)),
+                ),
+                updated,
+            )
+        }
+        if (want.isOriginal) {
+            swap(want.source, from.coerceAtLeast(0), length, null)
+            return
+        }
+        renderingClip = clipId
+        scope.launch {
+            try {
+                val total = withContext(Dispatchers.IO) { Engine.wavInfo(absPath(want.source))[0] }
+                val lo = (from - RENDER_MARGIN_FRAMES).coerceAtLeast(0)
+                val hi = (from + length + RENDER_MARGIN_FRAMES).coerceAtMost(total)
+                if (hi - lo < MIN_CLIP_FRAMES) {
+                    message = "Can't read that recording"
+                    return@launch
+                }
+                val recipe = want.copy(srcFrom = lo, srcLength = hi - lo)
+                // The beat stays recognizable as the beat: Record goes by the name.
+                val prefix = if (want.source.startsWith("audio/import_")) "import_edit-" else "edit-"
+                val name = prefix + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + "-" +
+                    java.util.UUID.randomUUID().toString().take(8) + ".wav"
+                val out = File(audioDir, name)
+                val error = withContext(Dispatchers.IO) {
+                    Engine.renderClip(
+                        absPath(want.source), lo, hi - lo, out.absolutePath,
+                        recipe.semitones, recipe.stretch, recipe.natural, recipe.reversed, recipe.cleaned,
+                    )
+                }
+                if (error.isNotEmpty()) {
+                    out.delete()
+                    message = "Couldn't do that: $error"
+                    return@launch
+                }
+                val (start, len) = recipe.fromSource(from, length)
+                swap("audio/$name", start, len, recipe)
+            } finally {
+                renderingClip = null
+            }
+        }
     }
 
     fun deleteClip(trackId: Int, clipId: Int) {
@@ -1355,7 +1567,11 @@ class SongController(
             for (c in t.clips) if (!c.isPattern) used.merge(c.take, 1, Int::plus)
             for (s in t.samples) used.merge(s.take, 1, Int::plus)
         }
+        // A recording an edited clip was made from is still in use.
+        for ((take, r) in song.renders) used[take]?.let { used.merge(r.source, it, Int::plus) }
+        // An edited copy nothing uses is a leftover, not a recording.
         return (audioDir.listFiles { f -> f.isFile && f.name.endsWith(".wav") } ?: emptyArray())
+            .filter { !isRenderedTake(it.name) || "audio/" + it.name in used }
             .sortedByDescending { it.lastModified() }
             .map { f ->
                 val rel = "audio/" + f.name
@@ -1378,7 +1594,7 @@ class SongController(
             message = "Recordings can be deleted once recording stops"
             return false
         }
-        val used = song.tracks.any { t -> t.clips.any { it.take == entry.rel } }
+        val used = song.tracks.any { t -> t.clips.any { it.take == entry.rel || song.renders[it.take]?.source == entry.rel } }
         if (used) {
             message = "Recording is on the timeline. Remove its clips first"
             return false
@@ -1711,8 +1927,8 @@ class SongController(
             val abs = absPath(takeRel)
             val info = Engine.wavInfo(abs)
             if (info[0] <= 0L) return@withContext null
-            val data = Engine.computePeaks(abs, 256)
-            val peaks = PeakData(data, 256, info[0])
+            val peaks = PeakData(Engine.computePeaks(abs, PEAK_FRAMES), PEAK_FRAMES, info[0])
+            peaks.levelFor(4096f)  // built here, not in the first draw
             peakMutex.withLock { peakCache[takeRel] = peaks }
             peaks
         }

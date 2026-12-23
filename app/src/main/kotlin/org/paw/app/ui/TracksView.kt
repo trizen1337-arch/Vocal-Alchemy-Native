@@ -13,13 +13,11 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,13 +36,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -63,31 +68,21 @@ import org.paw.app.model.TRACK_BEAT
 import org.paw.app.model.Track
 import org.paw.app.model.barStartFrame
 
-// The Tracks mode: the ruler block, the lanes with their headers, and the
-// add row after the last lane.
+// The Tracks mode: the ruler row, the lanes with their headers, and the add
+// row after the last lane. The playhead stands in the middle of the lanes and
+// the song slides under it.
 
-/** Portrait headers hold their toggles 2 by 2; a wide window has room for
- *  the input and all four toggles in one row. */
-internal fun tracksHeaderWidth(compact: Boolean): Dp = if (compact) 128.dp else 240.dp
+internal fun tracksHeaderWidth(compact: Boolean): Dp = if (compact) 128.dp else 168.dp
 
-private val OVERVIEW_ROW_H = 40.dp
-private val TRACKS_RULER_H = 28.dp
-private val WIDE_RULER_H = 44.dp
-private val ZOOM_W = 86.dp
-private val HEADER_GAP = 2.dp
-private val HEADER_PAD_TOP = 2.dp
-private val HEADER_PAD_BOTTOM = 3.dp
-// A portrait header stacks three 40 dp rows: the name with the input, the
-// input toggles, mute and solo, with a flexible gap above the toggles. A wide
-// one has the name over a single row.
-private val LANE_MIN = Dimens.touch * 3 + HEADER_GAP * 3 + HEADER_PAD_TOP + HEADER_PAD_BOTTOM
-private val LANE_MAX = 180.dp
-private val LANE_MIN_SHORT = 72.dp
-private val LANE_MAX_SHORT = 96.dp
-// The input button beside a portrait name leaves the name two lines of about
-// ten characters; the wide header's row has room for a roomier one.
-private val BADGE_W = 36.dp
-private val BADGE_W_WIDE = 48.dp
+private val RULER_H = 34.dp
+private val SNAP_W = 46.dp
+
+/** A lane is as tall as its header needs and no taller, so six or seven
+ *  tracks are on screen at once; a vertical pinch changes it. */
+private val LANE_H = 82.dp
+private val LANE_H_SHORT = 64.dp
+private val LANE_H_FEW = 104.dp
+private val ADD_ROW_H = 60.dp
 
 /** Makes [trackId] the one the panels act on, and the one Beats opens on
  *  when it is a beat track. */
@@ -106,29 +101,35 @@ internal fun TracksView(
     controller: SongController,
     ui: SongUi,
     tl: TimelineState,
+    motion: TimelineMotion,
     peaks: Map<String, PeakData>,
     compact: Boolean,
     short: Boolean,
 ) {
     val song = controller.song
     val headerW = tracksHeaderWidth(compact)
-    val laneMin = if (short) LANE_MIN_SHORT else LANE_MIN
-    val laneMax = if (short) LANE_MAX_SHORT else LANE_MAX
-    val addRowH = if (short) 44.dp else 48.dp
+    val haptics = LocalHapticFeedback.current
 
     Column(Modifier.fillMaxSize()) {
-        RulerBlock(controller, ui, tl, headerW, wide = !compact)
+        RulerRow(controller, ui, tl, motion, headerW)
 
-        BoxWithConstraints(Modifier.weight(1f)) {
-            val laneH = laneHeight(song.tracks.size, maxHeight, addRowH, laneMin, laneMax)
-            val laneHPx = with(LocalDensity.current) { laneH.toPx() }
+        BoxWithConstraints(Modifier.weight(1f).clipToBounds()) {
+            val base = when {
+                short -> LANE_H_SHORT
+                // A song that has just begun has room to spare.
+                LANE_H_FEW * song.tracks.size + ADD_ROW_H <= maxHeight * 0.75f -> LANE_H_FEW
+                else -> LANE_H
+            }
+            val laneH = base * ui.edit.laneScale
+            val density = LocalDensity.current
+            val laneHPx = with(density) { laneH.toPx() }
+            val headerPx = with(density) { headerW.toPx() }
             val laneScroll = rememberScrollState()
             var viewportPx by remember { mutableIntStateOf(0) }
 
-            // The timeline continues under the last track: grid and playhead
-            // run the full height, so leftover space reads as workspace. It
-            // is as wide as the lanes, so it also reports their width when
-            // there are none.
+            // The timeline goes on under the last track: grid and line run the
+            // full height, so leftover space reads as workspace. It is as wide
+            // as the lanes, so it also reports their width when there are none.
             Canvas(
                 Modifier
                     .fillMaxSize()
@@ -136,21 +137,23 @@ internal fun TracksView(
                     .onSizeChanged { tl.laneWidthPx = it.width.toFloat() },
             ) {
                 drawGrid(tl, song, ui.clockAsTime)
-                val px = tl.pxOf(controller.playheadFrame)
-                if (px in 0f..size.width) {
-                    drawLine(Colors.accent, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2f)
-                }
+                drawLine(Colors.text, Offset(tl.lineX, 0f), Offset(tl.lineX, size.height), strokeWidth = 1.5.dp.toPx())
             }
 
-            val headerPx = with(LocalDensity.current) { headerW.toPx() }
-            // The gesture outlives this composition, so it reads where the
-            // lanes end through state rather than from the first values.
-            val lanesBottom by rememberUpdatedState(song.tracks.size * laneHPx)
+            // The gesture outlives this composition, so it reads the height
+            // through state rather than from the first values.
+            val laneNow by rememberUpdatedState(laneHPx)
             Column(
                 Modifier
                     .fillMaxSize()
+                    .testTag("lanes")
                     .onSizeChanged { viewportPx = it.height }
-                    .emptyAreaGestures(tl, controller, headerPx) { lanesBottom - laneScroll.value }
+                    .timelineGestures(
+                        tl, motion, controller, ui, laneScroll, headerPx,
+                        laneHPx = { laneNow },
+                        onPickUp = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
+                        onSelectTrack = { selectTrack(controller, ui, it) },
+                    )
                     .scrollCues(laneScroll, vertical = true)
                     .verticalScroll(laneScroll),
             ) {
@@ -158,20 +161,14 @@ internal fun TracksView(
                     key(track.id) {
                         val selected = controller.selectedTrack == track.id
                         Row(Modifier.fillMaxWidth().height(laneH)) {
-                            TrackHeader(
-                                track, controller, ui, selected, wide = !compact,
-                                modifier = Modifier.width(headerW).fillMaxHeight(),
-                            )
+                            TrackHeader(track, controller, ui, selected, Modifier.width(headerW).fillMaxHeight())
                             Box(Modifier.weight(1f).fillMaxHeight()) {
                                 ClipLane(
                                     track, controller, ui, tl, peaks,
                                     laneScroll, index * laneHPx, viewportPx,
                                     trackSelected = selected,
-                                    onSelectTrack = { selectTrack(controller, ui, it) },
                                     modifier = Modifier.fillMaxSize(),
                                 )
-                                // Only while nothing on the lane is selected: the ghost would
-                                // sit on a selected clip's trim grips.
                                 // The song's first move, offered where the beat will sit.
                                 val lane = track.kind != TRACK_BEAT && track.clips.isEmpty()
                                 val backing = track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE
@@ -179,11 +176,13 @@ internal fun TracksView(
                                     AppButton(
                                         if (controller.importing) "Importing…" else "+ Add beat",
                                         enabled = !controller.importing,
-                                        accent = Colors.accent, filled = true, height = 48.dp,
+                                        accent = Colors.accent, filled = true, height = 44.dp,
                                         onClick = { ui.pickBeat() },
-                                        modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp),
+                                        modifier = Modifier.align(Alignment.Center),
                                     )
                                 }
+                                // Not while a clip here is selected: the ghost would sit on
+                                // its grips.
                                 if (selected && track.kind == TRACK_BEAT && controller.selectedClip?.first != track.id) {
                                     PatternGhost(controller, ui, tl, track)
                                 }
@@ -191,142 +190,83 @@ internal fun TracksView(
                         }
                     }
                 }
-                AddRow(controller, ui, Modifier.fillMaxWidth().height(addRowH))
+                AddRow(controller, ui, Modifier.fillMaxWidth().height(ADD_ROW_H))
+                // Room to scroll the last track clear of the floating tools.
+                Spacer(Modifier.height(56.dp))
             }
+            PasteChip(controller, ui, tl, laneScroll, laneHPx)
+            ClipToolbar(controller, ui, tl, laneScroll, laneHPx, viewportPx)
         }
     }
 }
 
-/**
- * How tall each lane is. A handful of tracks grows to fill the viewport with
- * the add row under them. Past that the list scrolls, and the height is
- * picked so the last lane on screen is cut about a third of the way down:
- * a lane that ends exactly at the bottom edge looks like the end of the song.
- */
-private fun laneHeight(count: Int, viewport: Dp, addRowH: Dp, laneMin: Dp, laneMax: Dp): Dp {
-    if (count == 0) return laneMin
-    if (laneMin * count + addRowH <= viewport) return ((viewport - addRowH) / count).coerceIn(laneMin, laneMax)
-    val whole = maxOf(1, (viewport / laneMin - 0.35f).toInt())
-    return (viewport / (whole + 0.35f)).coerceIn(laneMin, laneMax)
-}
-
-/**
- * New tracks are made where the tracks end, and the song's recordings are
- * one tap from the same row. It scrolls with the lanes, so it sits right
- * under the last track and takes no room from a long song.
- */
+/** New tracks are made where the tracks end. */
 @Composable
 private fun AddRow(controller: SongController, ui: SongUi, modifier: Modifier) {
-    // Opaque, so the grid and the playhead stop at it instead of running
-    // through the buttons.
+    // Opaque, so the grid and the line stop at it instead of running through
+    // the buttons.
     Row(
-        modifier.background(Colors.bg).padding(horizontal = 6.dp),
+        modifier.background(Colors.bg).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        AppButton("+ Audio track", accent = Colors.accent, padding = 10.dp, onClick = { controller.addTrack() })
-        AppButton("+ Drum track", accent = Colors.accent, padding = 10.dp, onClick = {
+        AppButton("+ Audio track", accent = Colors.text, padding = 12.dp, height = 44.dp, onClick = {
+            controller.addTrack()
+            controller.song.tracks.lastOrNull()?.let { selectTrack(controller, ui, it.id) }
+        })
+        AppButton("+ Drum track", accent = Colors.text, padding = 12.dp, height = 44.dp, onClick = {
             selectTrack(controller, ui, controller.addBeatTrack())
         })
-        AppButton("Takes", padding = 10.dp, onClick = { ui.open(SongPanel.Takes) })
+        AppButton("Takes", accent = Colors.dim, padding = 12.dp, height = 44.dp, onClick = { ui.open(SongPanel.Takes) })
     }
 }
 
-// ---------------------------------------------------------------- ruler block --
+// ------------------------------------------------------------------ ruler row --
 
-/**
- * Fit and Snap in the corner over the headers; the overview strip and the
- * bar ruler over the lanes. Portrait puts − and + beside the overview, so the
- * ruler keeps the full lane width. A wide window is short, so it lines all
- * four up in the corner and gives the ruler the overview's height.
- */
+/** The clock and the loop switch over the headers, the ruler over the lanes,
+ *  and the magnet at the end of it. */
 @Composable
-private fun RulerBlock(controller: SongController, ui: SongUi, tl: TimelineState, headerW: Dp, wide: Boolean) {
-    fun zoom(factor: Float) {
-        // Zooming keeps the playhead where it is on screen when it is in
-        // view, else the middle of the view.
-        val ph = tl.pxOf(controller.playheadFrame)
-        val center = if (ph in 0f..tl.laneWidthPx) ph else tl.laneWidthPx / 2f
-        tl.zoom(factor, center)
-    }
-    val zoomOut: @Composable (Modifier) -> Unit = { m ->
-        AppButton("−", onClick = { zoom(1f / 1.6f) }, accent = Colors.dim, fontSize = 18.sp, modifier = m, padding = 0.dp)
-    }
-    val zoomIn: @Composable (Modifier) -> Unit = { m ->
-        AppButton("+", onClick = { zoom(1.6f) }, accent = Colors.dim, fontSize = 18.sp, modifier = m, padding = 0.dp)
-    }
-    val corner: @Composable RowScope.() -> Unit = {
-        AppButton("Fit", onClick = {
-            tl.fitTo(maxOf(controller.song.endFrame, FIT_MIN_SECONDS * controller.song.sampleRate))
-        }, accent = Colors.dim, fontSize = 12.sp, modifier = Modifier.weight(1f), padding = 0.dp)
-        SnapButton(ui, Modifier.weight(1.35f))
-    }
-
-    if (wide) {
-        Row(Modifier.fillMaxWidth().height(WIDE_RULER_H)) {
-            Row(
-                Modifier.width(headerW).fillMaxHeight().background(Colors.panel).padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                corner()
-                zoomOut(Modifier.width(Dimens.touch))
-                zoomIn(Modifier.width(Dimens.touch))
-            }
-            Ruler(tl, controller, ui, Modifier.weight(1f).fillMaxHeight())
-        }
-    } else {
-        Row(Modifier.fillMaxWidth().height(OVERVIEW_ROW_H + TRACKS_RULER_H)) {
-            Row(
-                Modifier.width(headerW).fillMaxHeight().background(Colors.panel).padding(horizontal = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                content = corner,
+private fun RulerRow(controller: SongController, ui: SongUi, tl: TimelineState, motion: TimelineMotion, headerW: Dp) {
+    Row(Modifier.fillMaxWidth().height(RULER_H).background(Colors.panel), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.width(headerW).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+            Clock(controller, ui, tl, Modifier.weight(1f).fillMaxHeight())
+            val loop = controller.song.loopEnabled
+            IconButton(
+                LoopGlyph, onClick = { toggleLoop(controller) }, size = RULER_H, glyphSize = 18.dp,
+                tint = if (loop) Colors.green else Colors.dim,
+                modifier = Modifier.semantics { contentDescription = if (loop) "Loop, on" else "Loop, off" },
             )
-            Column(Modifier.weight(1f).fillMaxHeight()) {
-                Row(Modifier.fillMaxWidth().height(OVERVIEW_ROW_H)) {
-                    Overview(tl, controller, Modifier.weight(1f).fillMaxHeight())
-                    Row(
-                        Modifier.width(ZOOM_W).fillMaxHeight().background(Colors.panel).padding(horizontal = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                    ) {
-                        zoomOut(Modifier.width(Dimens.touch))
-                        zoomIn(Modifier.width(Dimens.touch))
-                    }
-                }
-                Ruler(tl, controller, ui, Modifier.fillMaxWidth().height(TRACKS_RULER_H))
-            }
         }
+        Ruler(tl, motion, controller, ui, Modifier.weight(1f).fillMaxHeight())
+        SnapButton(ui)
     }
 }
 
-/** Cycles what edits land on: bar, beat, nothing. Shows the current one. */
+/** What edits land on: bar, beat, nothing. Lit while it pulls. */
 @Composable
-private fun SnapButton(ui: SongUi, modifier: Modifier) {
-    val shape = RoundedCornerShape(Dimens.corner)
+private fun SnapButton(ui: SongUi) {
     val on = ui.snap != SnapGrid.Off
-    Column(
-        modifier
-            .heightIn(min = Dimens.touch)
-            .clip(shape)
-            .background(if (on) Colors.accent.copy(alpha = 0.12f) else Colors.panel)
-            .border(1.dp, if (on) Colors.accent.copy(alpha = 0.55f) else Colors.line, shape)
+    val color = if (on) Colors.accent else Colors.dim
+    Row(
+        Modifier
+            .width(SNAP_W)
+            .fillMaxHeight()
             .clickable {
                 ui.snap = when (ui.snap) {
                     SnapGrid.Bar -> SnapGrid.Beat
                     SnapGrid.Beat -> SnapGrid.Off
                     SnapGrid.Off -> SnapGrid.Bar
                 }
-            },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+            }
+            .semantics { contentDescription = "Snap: ${ui.snap.name}" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
-        Text("SNAP", style = LabelStyle.copy(fontSize = 8.sp, letterSpacing = 1.sp), maxLines = 1)
+        Canvas(Modifier.size(16.dp)) { MagnetGlyph(color) }
         Text(
-            ui.snap.name,
-            style = ButtonStyle.copy(color = if (on) Colors.accent else Colors.dim, fontSize = 13.sp),
-            maxLines = 1,
+            when (ui.snap) { SnapGrid.Bar -> "Bar"; SnapGrid.Beat -> "Beat"; SnapGrid.Off -> "" },
+            style = LabelStyle.copy(color = color, fontSize = 9.sp, letterSpacing = 0.sp),
+            maxLines = 1, softWrap = false,
         )
     }
 }
@@ -334,153 +274,70 @@ private fun SnapButton(ui: SongUi, modifier: Modifier) {
 // -------------------------------------------------------------- track header --
 
 /**
- * The lane's left panel: name, input, arm / monitor / mute / solo, and the
- * level meter down the right edge. The name opens the track's inspector and
- * the input button opens it at the input list; the rest of the header only
- * selects the track, so a near miss on a toggle never covers the song.
+ * The lane's name plate: what the track is, its name, and how it stands. A tap
+ * chooses the track, whose controls are then in the row over the transport; a
+ * tap on the chosen one opens its settings, and FX its effects.
  */
 @Composable
-private fun TrackHeader(
-    track: Track,
-    controller: SongController,
-    ui: SongUi,
-    selected: Boolean,
-    wide: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val open: (Boolean) -> Unit = { focusInput ->
-        selectTrack(controller, ui, track.id)
-        ui.open(SongPanel.Inspector(track.id, focusInput = focusInput))
-    }
+private fun TrackHeader(track: Track, controller: SongController, ui: SongUi, selected: Boolean, modifier: Modifier) {
+    val color = trackColor(track.id)
     val beat = track.kind == TRACK_BEAT
+    val armed = track.armed && !beat
     Row(
         modifier
-            .background(if (selected) Colors.raised else Colors.panel)
-            .border(1.dp, Colors.line)
-            .then(if (selected) Modifier.border(2.dp, Colors.accent) else Modifier)
-            .clickable { selectTrack(controller, ui, track.id) }
-            .padding(start = 6.dp, end = 4.dp, top = HEADER_PAD_TOP, bottom = HEADER_PAD_BOTTOM),
+            .background(Colors.bg)
+            .background(color.copy(alpha = if (selected) 0.20f else 0f))
+            .clickable {
+                if (selected) ui.open(SongPanel.Inspector(track.id)) else selectTrack(controller, ui, track.id)
+            }
+            .testTag("track-${track.id}"),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(HEADER_GAP)) {
-            if (wide) {
-                TrackTitle(track, wide = true, Modifier.weight(1f).fillMaxWidth()) { open(false) }
-                Row(Modifier.height(Dimens.touch), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (beat) {
-                        Spacer(Modifier.width(BADGE_W_WIDE))
-                        Spacer(Modifier.weight(1f))
-                        Spacer(Modifier.weight(1f))
-                    } else {
-                        InputBadge(track, BADGE_W_WIDE) { open(true) }
-                        InputToggles(track, controller)
-                    }
-                    MixToggles(track, controller)
-                }
-            } else {
-                if (beat) {
-                    TrackTitle(track, wide = false, Modifier.weight(1f).fillMaxWidth()) { open(false) }
-                } else {
-                    // A tall lane keeps the name at the top and the toggles at
-                    // the bottom, where every other lane has them.
-                    Row(Modifier.height(Dimens.touch).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        TrackTitle(track, wide = false, Modifier.weight(1f).fillMaxHeight()) { open(false) }
-                        InputBadge(track, BADGE_W) { open(true) }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Row(Modifier.height(Dimens.touch), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        InputToggles(track, controller)
-                    }
-                }
-                Row(Modifier.height(Dimens.touch), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    MixToggles(track, controller)
+        Box(Modifier.width(34.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(20.dp)) {
+                val tint = if (armed) Colors.red else color
+                when {
+                    beat -> PadsGlyph(tint)
+                    track.isBacking || track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE -> WaveGlyph(tint)
+                    else -> MicGlyph(tint)
                 }
             }
         }
-        Spacer(Modifier.width(4.dp))
-        LiveMeter(controller, track.id, Modifier.fillMaxHeight().padding(vertical = 3.dp), vertical = true, thickness = 5.dp)
-    }
-}
-
-/**
- * The track's name, and for a beat track how many sounds its kit has. The
- * whole box is the way into the inspector. Portrait gives a long name two
- * lines; a wide header has the room for one.
- */
-@Composable
-private fun TrackTitle(track: Track, wide: Boolean, modifier: Modifier, onOpen: () -> Unit) {
-    val sounds = if (track.kind != TRACK_BEAT) null else when (val n = track.samples.size) {
-        0 -> "No sounds"
-        1 -> "1 sound"
-        else -> "$n sounds"
-    }
-    val nameStyle = NameStyle.copy(fontSize = 13.sp, lineHeight = 15.sp)
-    val soundsStyle = DimStyle.copy(fontSize = 11.sp)
-    Box(
-        modifier
-            .heightIn(min = 24.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .clickable(onClick = onOpen),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        if (wide) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(track.name, style = nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (sounds != null) {
-                    Spacer(Modifier.width(8.dp))
-                    Text(sounds, style = soundsStyle, maxLines = 1)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(
+                track.name,
+                style = NameStyle.copy(fontSize = 14.sp, color = color),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                val fx = track.effects.count { !it.bypass }
+                Chip(if (track.effects.isEmpty()) "+FX" else "FX $fx", color, lit = fx > 0) {
+                    selectTrack(controller, ui, track.id)
+                    ui.open(SongPanel.Inspector(track.id, InspectorTab.Fx))
                 }
-            }
-        } else {
-            Column {
-                Text(track.name, style = nameStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                if (sounds != null) Text(sounds, style = soundsStyle, maxLines = 1)
+                if (track.mute) Chip("M", Colors.warn, lit = true) { controller.updateTrack(track.id) { it.copy(mute = false) } }
+                if (track.solo) Chip("S", Colors.green, lit = true) { controller.updateTrack(track.id) { it.copy(solo = false) } }
             }
         }
+        LiveMeter(controller, track.id, Modifier.fillMaxHeight().padding(vertical = 4.dp), vertical = true, thickness = 3.dp)
+        Spacer(Modifier.width(3.dp))
     }
 }
 
-/** What lands on the track when Rec goes: a full-height button for the
- *  input picker. Red while armed, yellow when nothing can. */
 @Composable
-private fun InputBadge(track: Track, width: Dp, onClick: () -> Unit) {
-    val color = when {
-        track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE -> Colors.warn
-        track.armed -> Colors.red
-        else -> Colors.dim
-    }
-    val shape = RoundedCornerShape(Dimens.corner)
+private fun Chip(label: String, color: Color, lit: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
-            .size(width = width, height = Dimens.touch)
-            .clip(shape)
-            .border(1.dp, Colors.line, shape)
-            .clickable(onClick = onClick),
+            .height(26.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(if (lit) color.copy(alpha = 0.28f) else Colors.raised)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            "${inputBadge(track)} ▾",
-            style = LabelStyle.copy(color = color, fontSize = 11.sp, letterSpacing = 0.sp),
-            maxLines = 1,
-            softWrap = false,
-        )
+        Text(label, style = ButtonStyle.copy(fontSize = 11.sp, letterSpacing = 0.sp, color = if (lit) color else Colors.dim), maxLines = 1, softWrap = false)
     }
-}
-
-@Composable
-private fun RowScope.InputToggles(track: Track, controller: SongController) {
-    Toggle("", track.armed, Colors.red, icon = ArmGlyph, modifier = Modifier.weight(1f).height(Dimens.touch), onClick = {
-        controller.setArmed(track.id, !track.armed)
-    })
-    MonitorToggle(track, controller, Dimens.touch, Modifier.weight(1f).height(Dimens.touch))
-}
-
-@Composable
-private fun RowScope.MixToggles(track: Track, controller: SongController) {
-    Toggle("M", track.mute, Colors.warn, modifier = Modifier.weight(1f).height(Dimens.touch), onClick = {
-        controller.updateTrack(track.id) { it.copy(mute = !it.mute) }
-    })
-    Toggle("S", track.solo, Colors.green, modifier = Modifier.weight(1f).height(Dimens.touch), onClick = {
-        controller.updateTrack(track.id) { it.copy(solo = !it.solo) }
-    })
 }
 
 /** Software input monitoring: the armed input through the chain to the mix. */
@@ -571,39 +428,6 @@ private fun BoxScope.PatternGhost(controller: SongController, ui: SongUi, tl: Ti
 }
 
 // ------------------------------------------------------------ overlays -------
-
-/**
- * Appears only while the playhead is off screen, as an arrow on the lane edge it
- * went past; one tap brings the view back and re-engages follow. Reads the
- * playhead itself so only this chip recomposes per tick.
- */
-@Composable
-internal fun BoxScope.PlayheadChip(controller: SongController, tl: TimelineState, compact: Boolean) {
-    val ph = controller.playheadFrame
-    if (!tl.isOffscreen(ph)) return
-    val left = tl.pxOf(ph) < 0f
-    val headerW = tracksHeaderWidth(compact)
-    val shape = RoundedCornerShape(Dimens.corner)
-    Box(
-        Modifier
-            .align(if (left) Alignment.CenterStart else Alignment.CenterEnd)
-            .padding(start = if (left) headerW + 6.dp else 0.dp, end = if (left) 0.dp else 6.dp)
-            .size(width = 40.dp, height = 40.dp)
-            .background(Colors.bg, shape)
-            .background(Colors.accent.copy(alpha = 0.22f), shape)
-            .border(1.dp, Colors.accent, shape)
-            .clickable {
-                tl.follow = true
-                tl.showFrame(controller.playheadFrame)
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            if (left) "◀" else "▶",
-            style = ButtonStyle.copy(color = Colors.accent, fontSize = 14.sp),
-        )
-    }
-}
 
 @Composable
 internal fun MessageBanner(controller: SongController, modifier: Modifier) {

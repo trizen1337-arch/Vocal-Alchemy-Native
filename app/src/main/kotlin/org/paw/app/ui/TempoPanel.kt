@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,6 +51,15 @@ private const val TAP_RESET_MS = 2000L
 
 @Composable
 internal fun TempoPanel(controller: SongController, ui: SongUi, compact: Boolean, modifier: Modifier) {
+    Column(modifier) {
+        PanelHeader("Tempo", onClose = ui::close)
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Colors.line))
+        PanelBody(Modifier.weight(1f)) { TempoSettings(controller, compact) }
+    }
+}
+
+@Composable
+internal fun ColumnScope.TempoSettings(controller: SongController, compact: Boolean) {
     val song = controller.song
     // Slider drags and tap counts only preview; the song takes the tempo once.
     var live by remember { mutableStateOf<Float?>(null) }
@@ -59,81 +69,75 @@ internal fun TempoPanel(controller: SongController, ui: SongUi, compact: Boolean
         controller.setTempo(v.roundToInt().toFloat().coerceIn(TEMPO_MIN, TEMPO_MAX))
     }
 
-    Column(modifier) {
-        PanelHeader("Tempo", onClose = ui::close)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Colors.line))
-        PanelBody(Modifier.weight(1f)) {
-            Row(
-                Modifier.fillMaxWidth().padding(top = if (compact) 12.dp else 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RepeatButton("−", { set(bpm - 1f) }, { set(bpm - 5f) }, if (compact) 64.dp else 52.dp)
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "%.0f".format(bpm),
-                        style = ClockStyle.copy(fontSize = if (compact) 56.sp else 40.sp, textAlign = TextAlign.Center),
-                        maxLines = 1,
-                    )
-                    Text(
-                        // In /8 the number still counts quarters; say so.
-                    (if (song.beatUnit == 8) "BPM (♩) · " else "BPM · ") + "${song.beatsPerBar}/${song.beatUnit}",
-                        style = LabelStyle.copy(fontSize = 12.sp),
-                    )
-                }
-                RepeatButton("+", { set(bpm + 1f) }, { set(bpm + 5f) }, if (compact) 64.dp else 52.dp)
-            }
-            VSpace(if (compact) 12.dp else 4.dp)
-            MiniSlider(
-                value = (bpm - TEMPO_MIN) / (TEMPO_MAX - TEMPO_MIN),
-                onChange = { pos ->
-                    val v = TEMPO_MIN + pos * (TEMPO_MAX - TEMPO_MIN)
-                    live = v
-                    controller.previewTempo(v)
-                },
-                onCommit = { live?.let { set(it) } },
-                onReset = { set(120f) },
-                modifier = Modifier.fillMaxWidth(),
+    Row(
+        Modifier.fillMaxWidth().padding(top = if (compact) 12.dp else 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RepeatButton("−", { set(bpm - 1f) }, { set(bpm - 5f) }, if (compact) 64.dp else 52.dp)
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                "%.0f".format(bpm),
+                style = ClockStyle.copy(fontSize = if (compact) 56.sp else 40.sp, textAlign = TextAlign.Center),
+                maxLines = 1,
             )
-            VSpace(if (compact) 12.dp else 6.dp)
-            TapButton(controller, onLive = { live = it }, onDone = { set(it) })
-            VSpace(if (compact) 16.dp else 8.dp)
-            PanelDivider()
-            SettingRow("Beats per bar", labelWidth = 120.dp) {
-                Box(Modifier.weight(1f))
-                Stepper(
-                    "${song.beatsPerBar}",
-                    onDown = { controller.setMeter((song.beatsPerBar - 1).coerceAtLeast(1), song.beatUnit) },
-                    onUp = { controller.setMeter((song.beatsPerBar + 1).coerceAtMost(12), song.beatUnit) },
-                )
-            }
-            SettingRow("Beat unit", labelWidth = 120.dp) {
-                Segmented(
-                    listOf("4", "8"),
-                    selected = if (song.beatUnit == 8) 1 else 0,
-                    onSelect = { controller.setMeter(song.beatsPerBar, if (it == 1) 8 else 4) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            PanelDivider()
-            SettingRow("Count-in", labelWidth = 120.dp) {
-                Segmented(
-                    listOf("Off", "1 bar", "2 bars"),
-                    selected = controller.countInBars.coerceIn(0, 2),
-                    onSelect = { controller.setCountIn(it) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            SettingRow("Click", labelWidth = 120.dp) {
-                Segmented(
-                    listOf("Off", "On"),
-                    selected = if (controller.clickEnabled) 1 else 0,
-                    onSelect = { controller.setClick(it == 1) },
-                    // Green says the click is running; a lit Off is only the choice.
-                    accent = if (controller.clickEnabled) Colors.green else Colors.accent,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            Text(
+                // In /8 the number still counts quarters; say so.
+            (if (song.beatUnit == 8) "BPM (♩) · " else "BPM · ") + "${song.beatsPerBar}/${song.beatUnit}",
+                style = LabelStyle.copy(fontSize = 12.sp),
+            )
         }
+        RepeatButton("+", { set(bpm + 1f) }, { set(bpm + 5f) }, if (compact) 64.dp else 52.dp)
+    }
+    VSpace(if (compact) 12.dp else 4.dp)
+    MiniSlider(
+        value = (bpm - TEMPO_MIN) / (TEMPO_MAX - TEMPO_MIN),
+        onChange = { pos ->
+            val v = TEMPO_MIN + pos * (TEMPO_MAX - TEMPO_MIN)
+            live = v
+            controller.previewTempo(v)
+        },
+        onCommit = { live?.let { set(it) } },
+        onReset = { set(120f) },
+        modifier = Modifier.fillMaxWidth(),
+    )
+    VSpace(if (compact) 12.dp else 6.dp)
+    TapButton(controller, onLive = { live = it }, onDone = { set(it) })
+    VSpace(if (compact) 16.dp else 8.dp)
+    PanelDivider()
+    SettingRow("Beats per bar", labelWidth = 120.dp) {
+        Box(Modifier.weight(1f))
+        Stepper(
+            "${song.beatsPerBar}",
+            onDown = { controller.setMeter((song.beatsPerBar - 1).coerceAtLeast(1), song.beatUnit) },
+            onUp = { controller.setMeter((song.beatsPerBar + 1).coerceAtMost(12), song.beatUnit) },
+        )
+    }
+    SettingRow("Beat unit", labelWidth = 120.dp) {
+        Segmented(
+            listOf("4", "8"),
+            selected = if (song.beatUnit == 8) 1 else 0,
+            onSelect = { controller.setMeter(song.beatsPerBar, if (it == 1) 8 else 4) },
+            modifier = Modifier.weight(1f),
+        )
+    }
+    PanelDivider()
+    SettingRow("Count-in", labelWidth = 120.dp) {
+        Segmented(
+            listOf("Off", "1 bar", "2 bars"),
+            selected = controller.countInBars.coerceIn(0, 2),
+            onSelect = { controller.setCountIn(it) },
+            modifier = Modifier.weight(1f),
+        )
+    }
+    SettingRow("Click", labelWidth = 120.dp) {
+        Segmented(
+            listOf("Off", "On"),
+            selected = if (controller.clickEnabled) 1 else 0,
+            onSelect = { controller.setClick(it == 1) },
+            // Green says the click is running; a lit Off is only the choice.
+            accent = if (controller.clickEnabled) Colors.green else Colors.accent,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

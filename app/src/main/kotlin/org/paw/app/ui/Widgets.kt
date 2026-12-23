@@ -934,6 +934,143 @@ val StopGlyph: Glyph = { c ->
     )
 }
 
+private fun DrawScope.stroke(c: Color, vararg xy: Float) {
+    val p = androidx.compose.ui.graphics.Path().apply {
+        moveTo(size.width * xy[0], size.height * xy[1])
+        for (i in 2 until xy.size step 2) lineTo(size.width * xy[i], size.height * xy[i + 1])
+    }
+    drawPath(p, c, style = Stroke(size.width * 0.085f, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+}
+
+val PauseGlyph: Glyph = { c ->
+    for (x in floatArrayOf(0.24f, 0.58f)) drawRoundRect(
+        c, topLeft = Offset(size.width * x, size.height * 0.18f), size = Size(size.width * 0.18f, size.height * 0.64f),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width * 0.05f),
+    )
+}
+
+/** Back to bar 1. */
+val ToStartGlyph: Glyph = { c ->
+    drawRoundRect(
+        c, topLeft = Offset(size.width * 0.16f, size.height * 0.18f), size = Size(size.width * 0.13f, size.height * 0.64f),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width * 0.04f),
+    )
+    val p = androidx.compose.ui.graphics.Path().apply {
+        moveTo(size.width * 0.84f, size.height * 0.18f)
+        lineTo(size.width * 0.36f, size.height * 0.5f)
+        lineTo(size.width * 0.84f, size.height * 0.82f)
+        close()
+    }
+    drawPath(p, c)
+}
+
+/** The tracks tab: a waveform. */
+val WaveGlyph: Glyph = { c ->
+    val h = floatArrayOf(0.12f, 0.3f, 0.46f, 0.24f, 0.38f, 0.14f)
+    h.forEachIndexed { i, r ->
+        val x = 0.12f + i * 0.152f
+        stroke(c, x, 0.5f - r * 0.85f, x, 0.5f + r * 0.85f)
+    }
+}
+
+/** The beats tab: a pad grid with one lit. */
+val PadsGlyph: Glyph = { c ->
+    for (y in 0..1) for (x in 0..1) {
+        val at = Offset(size.width * (0.14f + x * 0.4f), size.height * (0.14f + y * 0.4f))
+        val s = Size(size.width * 0.32f, size.height * 0.32f)
+        val r = androidx.compose.ui.geometry.CornerRadius(size.width * 0.07f)
+        if (x == 0 && y == 0) drawRoundRect(c, at, s, r)
+        else drawRoundRect(c, at, s, r, style = Stroke(size.width * 0.08f))
+    }
+}
+
+/** The lyrics tab: lines on a page. */
+val LinesGlyph: Glyph = { c ->
+    stroke(c, 0.16f, 0.22f, 0.84f, 0.22f)
+    stroke(c, 0.16f, 0.41f, 0.66f, 0.41f)
+    stroke(c, 0.16f, 0.60f, 0.78f, 0.60f)
+    stroke(c, 0.16f, 0.79f, 0.48f, 0.79f)
+}
+
+/** The song's settings: a dial. */
+val DialGlyph: Glyph = { c ->
+    drawCircle(c, size.width * 0.34f, style = Stroke(size.width * 0.085f))
+    stroke(c, 0.5f, 0.5f, 0.66f, 0.30f)
+}
+
+/** The mixer: three faders. */
+val FadersGlyph: Glyph = { c ->
+    val at = floatArrayOf(0.36f, 0.64f, 0.46f)
+    at.forEachIndexed { i, x ->
+        val y = 0.22f + i * 0.28f
+        stroke(c, 0.1f, y, 0.9f, y)
+        drawCircle(c, size.width * 0.105f, Offset(size.width * x, size.height * y))
+    }
+}
+
+val MicGlyph: Glyph = { c ->
+    drawRoundRect(
+        c, topLeft = Offset(size.width * 0.36f, size.height * 0.08f), size = Size(size.width * 0.28f, size.height * 0.5f),
+        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width * 0.14f),
+    )
+    drawArc(
+        c, 0f, 180f, false, topLeft = Offset(size.width * 0.22f, size.height * 0.2f),
+        size = Size(size.width * 0.56f, size.height * 0.54f), style = Stroke(size.width * 0.085f, cap = StrokeCap.Round),
+    )
+    stroke(c, 0.5f, 0.76f, 0.5f, 0.92f)
+}
+
+/** The click: a pendulum on its stand. */
+val ClickGlyph: Glyph = { c ->
+    stroke(c, 0.36f, 0.12f, 0.64f, 0.12f, 0.84f, 0.88f, 0.16f, 0.88f, 0.36f, 0.12f)
+    stroke(c, 0.5f, 0.7f, 0.8f, 0.24f)
+}
+
+val LoopGlyph: Glyph = { c ->
+    stroke(c, 0.14f, 0.5f, 0.14f, 0.3f, 0.82f, 0.3f)
+    stroke(c, 0.68f, 0.14f, 0.84f, 0.3f, 0.68f, 0.46f)
+    stroke(c, 0.86f, 0.5f, 0.86f, 0.7f, 0.18f, 0.7f)
+    stroke(c, 0.32f, 0.54f, 0.16f, 0.7f, 0.32f, 0.86f)
+}
+
+/** Snap: a horseshoe magnet. */
+val MagnetGlyph: Glyph = { c ->
+    val w = Stroke(size.width * 0.2f)
+    drawArc(c, 0f, 180f, false, Offset(size.width * 0.24f, size.height * 0.3f), Size(size.width * 0.52f, size.height * 0.52f), style = w)
+    for (x in floatArrayOf(0.24f, 0.76f)) {
+        drawLine(c, Offset(size.width * x, size.height * 0.34f), Offset(size.width * x, size.height * 0.57f), size.width * 0.2f)
+        drawLine(c, Offset(size.width * x, size.height * 0.12f), Offset(size.width * x, size.height * 0.24f), size.width * 0.2f)
+    }
+}
+
+val TrashGlyph: Glyph = { c ->
+    stroke(c, 0.14f, 0.24f, 0.86f, 0.24f)
+    stroke(c, 0.38f, 0.24f, 0.38f, 0.11f, 0.62f, 0.11f, 0.62f, 0.24f)
+    stroke(c, 0.23f, 0.24f, 0.28f, 0.9f, 0.72f, 0.9f, 0.77f, 0.24f)
+}
+
+val CopyGlyph: Glyph = { c ->
+    val r = androidx.compose.ui.geometry.CornerRadius(size.width * 0.1f)
+    drawRoundRect(c, Offset(size.width * 0.34f, size.height * 0.34f), Size(size.width * 0.52f, size.height * 0.52f), r, style = Stroke(size.width * 0.085f))
+    stroke(c, 0.22f, 0.64f, 0.14f, 0.64f, 0.14f, 0.14f, 0.64f, 0.14f, 0.64f, 0.22f)
+}
+
+/** Split: two halves pulled apart at the line. */
+val SplitGlyph: Glyph = { c ->
+    stroke(c, 0.3f, 0.2f, 0.08f, 0.2f, 0.08f, 0.8f, 0.3f, 0.8f)
+    stroke(c, 0.7f, 0.2f, 0.92f, 0.2f, 0.92f, 0.8f, 0.7f, 0.8f)
+    stroke(c, 0.5f, 0.06f, 0.5f, 0.94f)
+}
+
+/** The same again, right after. */
+val DuplicateGlyph: Glyph = { c ->
+    val r = androidx.compose.ui.geometry.CornerRadius(size.width * 0.08f)
+    drawRoundRect(c, Offset(size.width * 0.06f, size.height * 0.28f), Size(size.width * 0.4f, size.height * 0.44f), r)
+    drawRoundRect(c, Offset(size.width * 0.54f, size.height * 0.28f), Size(size.width * 0.4f, size.height * 0.44f), r, style = Stroke(size.width * 0.085f))
+}
+
+val CheckGlyph: Glyph = { c -> stroke(c, 0.16f, 0.54f, 0.4f, 0.78f, 0.84f, 0.26f) }
+
 /** A square icon control, 40 dp: the top bar and panel headers. */
 @Composable
 fun IconButton(

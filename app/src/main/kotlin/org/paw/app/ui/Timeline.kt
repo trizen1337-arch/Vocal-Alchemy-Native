@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,13 +29,16 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
@@ -50,131 +51,97 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.withTimeoutOrNull
 import org.paw.app.PeakData
 import org.paw.app.SongController
-import org.paw.app.TRANSPORT_STOPPED
 import org.paw.app.model.Clip
 import org.paw.app.model.SnapGrid
 import org.paw.app.model.Song
 import org.paw.app.model.barStartFrame
 import org.paw.app.model.framesPerBar
 import org.paw.app.model.framesPerSongBeat
-import org.paw.app.model.snapDelta
 import org.paw.app.model.snapFrame
 import org.paw.app.model.Track
-import org.paw.app.model.movedTo
-import org.paw.app.model.trimmedLeft
-import org.paw.app.model.trimmedRight
-import org.paw.app.model.withFades
 
 // The timeline: view window, ruler, clip lanes, waveform drawing.
 
-/** Horizontal view window over the timeline, in audio frames. */
+/** Closest and widest zoom, in audio frames per pixel. */
+private const val MIN_FRAMES_PER_PX = 6f
+private const val MAX_FRAMES_PER_PX = 60_000f
+
+/** How long a seek may take to show up in what the engine reports. */
+private const val SEEK_ECHO_MS = 500L
+
+/**
+ * The view over the timeline. The playhead stands still in the middle of the
+ * lanes and the song moves under it: [lineFrame] is the frame on that line,
+ * so sliding the song is seeking, and a cut lands where the line is.
+ */
 class TimelineState {
     var framesPerPx by mutableFloatStateOf(300f)
-    var originFrame by mutableLongStateOf(0L)
-
-    /** Keep the playhead in view while rolling. A manual pan or pinch during
-     *  playback turns it off: a view that snaps back against the finger reads
-     *  as glitching, not following. */
-    var follow by mutableStateOf(true)
 
     /** Width of the lane viewport, reported by the workspace behind the
      *  lanes in layout (a draw-phase write is not reliably observed). */
     var laneWidthPx by mutableFloatStateOf(0f)
 
-    fun pxOf(frame: Long): Float = (frame - originFrame) / framesPerPx
-    fun frameAt(px: Float): Long = originFrame + (px * framesPerPx).toLong()
+    /** The frame under the line. */
+    var lineFrame by mutableLongStateOf(0L)
 
-    fun pan(dxPx: Float) {
-        originFrame = (originFrame - (dxPx * framesPerPx).toLong()).coerceAtLeast(0L)
+    /** A finger, or the throw it ended in, has the song: the engine's
+     *  playhead waits until it lets go. */
+    var held by mutableStateOf(false)
+
+    private var awaited = -1L
+    private var awaitedUntil = 0L
+
+    val lineX: Float get() = laneWidthPx / 2f
+
+    fun pxOf(frame: Long): Float = lineX + (frame - lineFrame) / framesPerPx
+    fun frameAt(px: Float): Long = lineFrame + ((px - lineX) * framesPerPx).toLong()
+
+    /** Zoom around the line, so what is being worked on stays put. */
+    fun zoom(factor: Float) {
+        if (factor <= 0f || factor.isNaN()) return
+        framesPerPx = (framesPerPx / factor).coerceIn(MIN_FRAMES_PER_PX, MAX_FRAMES_PER_PX)
     }
 
-    fun zoom(factor: Float, centerPx: Float) {
-        val anchor = frameAt(centerPx)
-        framesPerPx = (framesPerPx / factor).coerceIn(20f, 24000f)
-        originFrame = (anchor - (centerPx * framesPerPx).toLong()).coerceAtLeast(0L)
-    }
-
-    fun isOffscreen(frame: Long): Boolean {
-        val px = pxOf(frame)
-        return laneWidthPx > 0f && (px < 0f || px > laneWidthPx)
-    }
-
-    /** Show [frames] from the start across the whole lane width, with a
-     *  little room after the end so the last clip's edge is grabbable. */
+    /** Show the whole of a song that is [frames] long. */
     fun fitTo(frames: Long) {
         if (laneWidthPx <= 0f) return
-        framesPerPx = (frames * 1.06f / laneWidthPx).coerceIn(20f, 24000f)
-        originFrame = 0L
+        val farthest = maxOf(lineFrame, frames - lineFrame)
+        framesPerPx = (farthest * 1.04f / lineX).coerceIn(MIN_FRAMES_PER_PX, MAX_FRAMES_PER_PX)
     }
 
-    /** Bring [frame] to a fifth of the way in from the left. */
-    fun showFrame(frame: Long) {
-        if (laneWidthPx <= 0f) return
-        originFrame = (frame - (laneWidthPx * 0.2f * framesPerPx).toLong()).coerceAtLeast(0L)
+    /** Lets go of the song at [frame], which the engine was asked to seek to.
+     *  Until its reports catch up they are of the old place. */
+    fun letGoAt(frame: Long, nowMs: Long) {
+        lineFrame = frame
+        awaited = frame
+        awaitedUntil = nowMs + SEEK_ECHO_MS
+        held = false
     }
-}
 
-// Follow only drops while rolling: panning a stopped transport is just editing.
-internal fun releaseFollow(tl: TimelineState, controller: SongController) {
-    if (controller.status.transport != TRANSPORT_STOPPED) tl.follow = false
+    /** The engine's playhead, taken unless something else has the song. */
+    fun follow(frame: Long, nowMs: Long) {
+        if (held) return
+        if (awaited >= 0) {
+            if (nowMs < awaitedUntil && kotlin.math.abs(frame - awaited) > 9600) return
+            awaited = -1
+        }
+        lineFrame = frame
+    }
 }
 
 /**
- * Pan and pinch for the empty workspace under the last lane, which on a phone
- * in portrait is the biggest and safest place to swipe. A touch that starts
- * left of [lanesLeftPx] (the headers) or above [lanesBottomPx] (a lane, which
- * has its own handler) is not ours, and a vertical drag belongs to the
- * track-list scroll. A tap deselects, unless something under it already took
- * the touch. [lanesBottomPx] is called on every touch, long after the first
- * composition, so it must read state rather than capture values.
+ * Turns playhead reports that arrive in bursts into even motion: the line
+ * runs at the song's own speed and is pulled gently toward each report, and
+ * jumps only where the song does (a seek, or the loop going round).
  */
-internal fun Modifier.emptyAreaGestures(
-    tl: TimelineState,
-    controller: SongController,
-    lanesLeftPx: Float,
-    lanesBottomPx: () -> Float,
-): Modifier = pointerInput(tl, lanesLeftPx) {
-    awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = false)
-        if (down.isConsumed || down.position.x < lanesLeftPx || down.position.y < lanesBottomPx()) {
-            return@awaitEachGesture
-        }
-        val slop = viewConfiguration.touchSlop
-        var acc = Offset.Zero
-        var panning = false
-        var pinching = false
-        while (true) {
-            val event = awaitPointerEvent()
-            val pressed = event.changes.filter { it.pressed }
-            if (pressed.isEmpty()) {
-                val taken = event.changes.any { it.isConsumed }
-                if (!panning && !pinching && !taken) controller.selectedClip = null
-                break
-            }
-            if (pressed.size >= 2) {
-                pinching = true
-                val zoomChange = event.calculateZoom()
-                val panChange = event.calculatePan()
-                if (zoomChange != 1f) tl.zoom(zoomChange, event.calculateCentroid().x - lanesLeftPx)
-                if (panChange.x != 0f) tl.pan(panChange.x)
-                if (zoomChange != 1f || panChange.x != 0f) releaseFollow(tl, controller)
-                event.changes.forEach { it.consume() }
-                continue
-            }
-            val change = pressed.firstOrNull { it.id == down.id } ?: pressed.first()
-            val delta = change.positionChange()
-            if (!panning && !pinching) {
-                acc += delta
-                if (acc.getDistance() > slop) {
-                    if (kotlin.math.abs(acc.y) > kotlin.math.abs(acc.x)) return@awaitEachGesture
-                    panning = true
-                }
-            } else if (panning) {
-                change.consume()
-                tl.pan(delta.x)
-                if (delta.x != 0f) releaseFollow(tl, controller)
-            }
-        }
+internal class PlayheadGlide(private val sampleRate: Int) {
+    private var at = Double.NaN
+
+    fun next(reported: Long, dtNanos: Long): Long {
+        val run = at + dtNanos * 1e-9 * sampleRate
+        val off = reported - run
+        at = if (at.isNaN() || kotlin.math.abs(off) > sampleRate * 0.08) reported.toDouble() else run + off * 0.08
+        return at.toLong()
     }
 }
 
@@ -192,13 +159,14 @@ private sealed interface RulerMode {
 
 /**
  * The ruler over the lanes, in bars (or seconds when the clock reads time).
- * Tap seeks and brings follow back, drag pans, pinch zooms. Drag a loop tab
- * to move that edge, or hold anywhere and drag to paint a new region; both
- * land on the snap grid. The ✕ beside the right tab clears the region.
+ * Tap brings that point to the line, drag slides the song, pinch zooms. Drag a
+ * loop tab to move that edge, or hold anywhere and drag to paint a new region;
+ * both land on the snap grid. The ✕ beside the right tab clears the region.
  */
 @Composable
-fun Ruler(
+internal fun Ruler(
     tl: TimelineState,
+    motion: TimelineMotion,
     controller: SongController,
     ui: SongUi,
     modifier: Modifier = Modifier,
@@ -216,9 +184,12 @@ fun Ruler(
             Modifier
                 .fillMaxSize()
                 .background(Colors.panel)
-                .pointerInput(tl) {
+                .pointerInput(tl, motion) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
+                        motion.halt()
+                        val tracker = VelocityTracker()
+                        tracker.addPosition(down.uptimeMillis, down.position)
                         val slop = viewConfiguration.touchSlop
                         val longPressMs = viewConfiguration.longPressTimeoutMillis
                         var acc = Offset.Zero
@@ -269,10 +240,8 @@ fun Ruler(
                             if (pressed.isEmpty()) {
                                 val region = loopDrag?.let { (a, b) -> minOf(a, b) to maxOf(a, b) }
                                 when (mode) {
-                                    is RulerMode.Undecided -> {
-                                        controller.seek(tl.frameAt(down.position.x))
-                                        tl.follow = true
-                                    }
+                                    is RulerMode.Undecided -> motion.jumpTo(tl.frameAt(down.position.x))
+                                    is RulerMode.Pan -> motion.release(tracker.calculateVelocity().x)
                                     is RulerMode.Mark -> region?.let { (lo, hi) ->
                                         // A hold without a drag marks nothing.
                                         if (hi > lo) controller.setLoopRegion(lo, hi)
@@ -285,7 +254,7 @@ fun Ruler(
                                             controller.setLoop(lo, hi, cur.loopEnabled)
                                         }
                                     }
-                                    else -> {}
+                                    is RulerMode.Pinch -> motion.settle(magnet = false)
                                 }
                                 loopDrag = null
                                 break
@@ -293,12 +262,7 @@ fun Ruler(
 
                             if (pressed.size >= 2 && (mode is RulerMode.Undecided || mode is RulerMode.Pan || mode is RulerMode.Pinch)) {
                                 mode = RulerMode.Pinch
-                                val zoomChange = event.calculateZoom()
-                                val panChange = event.calculatePan()
-                                val centroid = event.calculateCentroid()
-                                if (zoomChange != 1f) tl.zoom(zoomChange, centroid.x)
-                                if (panChange.x != 0f) tl.pan(panChange.x)
-                                if (zoomChange != 1f || panChange.x != 0f) releaseFollow(tl, controller)
+                                tl.zoom(event.calculateZoom())
                                 event.changes.forEach { it.consume() }
                                 continue
                             }
@@ -306,6 +270,7 @@ fun Ruler(
                             val change = pressed.firstOrNull { it.id == down.id } ?: pressed.first()
                             val delta = change.positionChange()
                             val x = change.position.x
+                            tracker.addPosition(change.uptimeMillis, change.position)
                             when (val m = mode) {
                                 is RulerMode.Undecided -> {
                                     acc += delta
@@ -321,8 +286,7 @@ fun Ruler(
                                 }
                                 is RulerMode.Pan -> {
                                     change.consume()
-                                    tl.pan(delta.x)
-                                    if (delta.x != 0f) releaseFollow(tl, controller)
+                                    motion.drag(delta.x)
                                 }
                                 is RulerMode.Mark -> {
                                     change.consume()
@@ -379,7 +343,7 @@ fun Ruler(
             if (ui.clockAsTime) {
                 val sr = song.sampleRate
                 val stepFrames = gridStepFrames(tl.framesPerPx, sr)
-                var f = (tl.originFrame / stepFrames) * stepFrames
+                var f = (tl.frameAt(0f).coerceAtLeast(0) / stepFrames) * stepFrames
                 while (true) {
                     val x = tl.pxOf(f)
                     if (x > size.width) break
@@ -407,12 +371,9 @@ fun Ruler(
                 }
             }
             drawLine(Colors.line, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f))
-            val px = tl.pxOf(controller.playheadFrame)
-            if (px in 0f..size.width) {
-                drawLine(Colors.accent, Offset(px, 0f), Offset(px, size.height), strokeWidth = 3f)
-                val w = 5.dp.toPx()
-                drawRect(Colors.accent, Offset(px - w, 0f), Size(2 * w, 4.dp.toPx()))
-            }
+            // The line's head: the dot the whole song slides under.
+            val r = 4.5.dp.toPx()
+            drawCircle(Colors.text, r, Offset(tl.lineX, size.height - r))
         }
 
         if (loopDrag == null && song.loopEnd > song.loopStart) {
@@ -495,7 +456,7 @@ internal inline fun DrawScope.forEachBarLine(
     val beatPx = barPx / bpb
     val beats = beatPx >= 10.dp.toPx()
     val beatLabels = beatPx >= 34.dp.toPx()
-    val first = Math.floor(tl.originFrame / fpBar).toInt().coerceAtLeast(0)
+    val first = Math.floor(tl.frameAt(0f) / fpBar).toInt().coerceAtLeast(0)
     var bar = first - first % lineEvery
     while (true) {
         val f = song.barStartFrame(bar)
@@ -518,7 +479,7 @@ internal inline fun DrawScope.forEachBarLine(
 fun DrawScope.drawGrid(tl: TimelineState, song: Song, asTime: Boolean) {
     if (asTime) {
         val step = gridStepFrames(tl.framesPerPx, song.sampleRate)
-        var f = (tl.originFrame / step) * step
+        var f = (tl.frameAt(0f).coerceAtLeast(0) / step) * step
         while (true) {
             val x = tl.pxOf(f)
             if (x > size.width) break
@@ -541,187 +502,20 @@ fun DrawScope.drawGrid(tl: TimelineState, song: Song, asTime: Boolean) {
     drawLine(Colors.line, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f))
 }
 
-// ----------------------------------------------------------------- overview --
-
-/**
- * The whole song in one strip: a row per track with its clips, the loop, the
- * playhead, and a frame around the part the lanes show. A touch moves that
- * frame to the finger, so any point in the song is one drag away at any zoom.
- */
-@Composable
-fun Overview(
-    tl: TimelineState,
-    controller: SongController,
-    modifier: Modifier = Modifier,
-) {
-    val song = controller.song
-    val sr = song.sampleRate
-
-    // The strip spans the song plus whatever the view or the playhead has
-    // reached past it, and never less than ten seconds. Reads the controller,
-    // not [song], because the gesture outlives the composition it began in.
-    fun spanFrames(widthPx: Float): Long = maxOf(
-        controller.song.endFrame,
-        controller.song.loopEnd,
-        controller.playheadFrame,
-        tl.frameAt(tl.laneWidthPx.takeIf { it > 0f } ?: widthPx),
-        10L * sr,
-    ).let { (it * 1.04).toLong() }
-
-    Canvas(
-        modifier
-            .clipToBounds()
-            .background(Colors.bg)
-            .pointerInput(tl) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    val span = spanFrames(size.width.toFloat())
-                    fun center(x: Float) {
-                        val visible = (tl.laneWidthPx * tl.framesPerPx).toLong()
-                        val f = (x / size.width * span).toLong()
-                        tl.originFrame = (f - visible / 2).coerceAtLeast(0L)
-                        releaseFollow(tl, controller)
-                    }
-                    center(down.position.x)
-                    down.consume()
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
-                        change.consume()
-                        center(change.position.x)
-                    }
-                }
-            },
-    ) {
-        val span = spanFrames(size.width).toFloat()
-        fun x(frame: Long) = frame / span * size.width
-
-        if (song.loopEnd > song.loopStart) {
-            drawRect(
-                Colors.green.copy(alpha = if (song.loopEnabled) 0.22f else 0.08f),
-                topLeft = Offset(x(song.loopStart), 0f),
-                size = Size(x(song.loopEnd) - x(song.loopStart), size.height),
-            )
-        }
-
-        val pad = 3.dp.toPx()
-        val n = song.tracks.size.coerceAtLeast(1)
-        val rowH = ((size.height - 2 * pad) / n).coerceAtMost(6.dp.toPx())
-        val top0 = (size.height - rowH * n) / 2f
-        song.tracks.forEachIndexed { i, t ->
-            val y = top0 + i * rowH
-            for (c in t.clips) {
-                drawRect(
-                    if (c.isPattern) Colors.accent.copy(alpha = 0.7f) else Colors.wave.copy(alpha = 0.6f),
-                    topLeft = Offset(x(c.start), y + rowH * 0.15f),
-                    size = Size((x(c.end) - x(c.start)).coerceAtLeast(1.5f), rowH * 0.7f),
-                )
-            }
-        }
-
-        // The window the lanes show.
-        if (tl.laneWidthPx > 0f) {
-            val x0 = x(tl.originFrame)
-            val x1 = x(tl.frameAt(tl.laneWidthPx)).coerceAtMost(size.width - 1f)
-            drawRect(
-                Colors.text.copy(alpha = 0.07f),
-                topLeft = Offset(x0, 0f),
-                size = Size((x1 - x0).coerceAtLeast(3f), size.height),
-            )
-            drawRect(
-                Colors.text.copy(alpha = 0.55f),
-                topLeft = Offset(x0, 1f),
-                size = Size((x1 - x0).coerceAtLeast(3f), size.height - 2f),
-                style = Stroke(1.dp.toPx()),
-            )
-        }
-        val ph = x(controller.playheadFrame)
-        drawLine(Colors.accent, Offset(ph, 0f), Offset(ph, size.height), strokeWidth = 2.dp.toPx())
-        drawLine(Colors.line, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f))
-    }
-}
-
 // -------------------------------------------------------------------- lanes --
 
-private sealed interface DragMode {
-    data class Move(val clip: Clip, val startFrame: Long) : DragMode
-    data class TrimL(val clip: Clip, val edge: Long) : DragMode
-    data class TrimR(val clip: Clip, val edge: Long) : DragMode
-    data class FadeL(val clip: Clip, val startFade: Long) : DragMode
-    data class FadeR(val clip: Clip, val startFade: Long) : DragMode
-    object Pan : DragMode
-}
+private val CLIP_CORNER = 8.dp
 
-private val DragMode.clipId: Int?
-    get() = when (this) {
-        is DragMode.Move -> clip.id
-        is DragMode.TrimL -> clip.id
-        is DragMode.TrimR -> clip.id
-        is DragMode.FadeL -> clip.id
-        is DragMode.FadeR -> clip.id
-        DragMode.Pan -> null
-    }
-
-// Gesture contract. One handler for all of it: separate tap and drag detectors
-// race each other and capture stale clip lists.
-//  - tap selects/deselects
-//  - a vertical drag is never ours: it falls through to the track-list scroll
-//  - a horizontal drag on the selected clip moves (body), trims (edges) or
-//    fades (top corners); anywhere else it pans the timeline
-//  - a second finger pinch-zooms, unless a clip edit is already in progress
-//  - a clip too narrow for three zones keeps its middle third for moving
-private fun hitTest(
-    sel: Clip?,
-    ofsX: Float,
-    ofsY: Float,
-    laneH: Float,
-    edgePx: Float,
-    tl: TimelineState,
-): DragMode? {
-    sel ?: return null
-    val x0 = tl.pxOf(sel.start)
-    val x1 = tl.pxOf(sel.end)
-    val width = x1 - x0
-    val edge = minOf(edgePx, width / 3f)
-    val fadeZone = ofsY < laneH * 0.38f && !sel.isPattern
-    val fadeLx = x0 + sel.fadeIn / tl.framesPerPx
-    val fadeRx = x1 - sel.fadeOut / tl.framesPerPx
-    return when {
-        fadeZone && kotlin.math.abs(fadeLx - ofsX) < edgePx && ofsX <= (fadeLx + fadeRx) / 2f ->
-            DragMode.FadeL(sel, sel.fadeIn)
-        fadeZone && kotlin.math.abs(fadeRx - ofsX) < edgePx ->
-            DragMode.FadeR(sel, sel.fadeOut)
-        ofsX >= x0 - edgePx && ofsX < x0 + edge -> DragMode.TrimL(sel, sel.start)
-        ofsX > x1 - edge && ofsX <= x1 + edgePx -> DragMode.TrimR(sel, sel.end)
-        ofsX in x0..x1 -> DragMode.Move(sel, sel.start)
-        else -> null
-    }
-}
+/** Radius of the round grips on a selected clip's edges. */
+internal val GRIP_R = 11.dp
 
 /**
- * Where a clip drag lands on [grid]: a moved take keeps its own timing and
- * moves by whole grid steps, while pattern clips and trim edges land on the
- * grid itself. The drag preview and the commit both come through here, so
- * nothing jumps on release.
- */
-private fun snappedTarget(m: DragMode, delta: Long, song: Song, grid: SnapGrid): Long = when (m) {
-    is DragMode.Move ->
-        if (m.clip.isPattern) song.snapFrame(m.startFrame + delta, grid)
-        else m.startFrame + song.snapDelta(delta, grid)
-    is DragMode.TrimL -> song.snapFrame(m.edge + delta, grid)
-    is DragMode.TrimR -> song.snapFrame(m.edge + delta, grid)
-    is DragMode.FadeL -> m.startFade + delta
-    is DragMode.FadeR -> m.startFade - delta
-    DragMode.Pan -> 0L
-}
-
-/**
- * One track's clips. A tap on a clip selects it, a tap on empty space
- * selects the track alone ([onSelectTrack] runs for both).
+ * One track's clips, drawn. Touch lives on the workspace around the lanes
+ * ([timelineGestures]), because a pinch rarely has both fingers on one track
+ * and a clip can be carried from one to another.
  */
 @Composable
-fun ClipLane(
+internal fun ClipLane(
     track: Track,
     controller: SongController,
     ui: SongUi,
@@ -731,132 +525,34 @@ fun ClipLane(
     laneTop: Float,
     viewportPx: Int,
     trackSelected: Boolean,
-    onSelectTrack: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val selected = controller.selectedClip
     val density = LocalDensity.current
-    val edgeGrabPx = with(density) { 40.dp.toPx() }
-    val wavePaint = remember {
+    // A silenced track goes grey, so the ear and the eye agree.
+    val silent = track.mute || !track.solo && controller.song.tracks.any { it.solo }
+    val color = if (silent) Colors.dim else trackColor(track.id)
+    val wavePaint = remember(color) {
         android.graphics.Paint().apply {
-            color = android.graphics.Color.argb(191, 185, 192, 199)
+            this.color = color.toArgb()
             strokeWidth = 1f
         }
     }
     val waveLines = remember { FloatArray(MAX_WAVE_COLS * 4) }
     val labelPaint = remember(density) {
         android.graphics.Paint().apply {
-            color = android.graphics.Color.argb(230, 236, 234, 228)
+            this.color = android.graphics.Color.argb(230, 236, 234, 228)
             textSize = with(density) { 11.sp.toPx() }
             isAntiAlias = true
         }
     }
     val waveCache = remember { WaveCache() }
 
-    // Drag preview: applied to the model only on release. Both states must be
-    // unkeyed: the gesture coroutine captures the delegates from the
-    // composition it launched in.
-    var dragMode by remember { mutableStateOf<DragMode?>(null) }
-    var dragDeltaFrames by remember { mutableLongStateOf(0L) }
-
     Canvas(
         modifier
             .clipToBounds()
             .background(Colors.bg)
-            .then(if (trackSelected) Modifier.background(Colors.accent.copy(alpha = 0.05f)) else Modifier)
-            .pointerInput(track.id, tl) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    val slop = viewConfiguration.touchSlop
-                    var acc = Offset.Zero
-                    var pastSlop = false
-                    var pinching = false
-
-                    fun commit() {
-                        val m = dragMode ?: return
-                        val to = snappedTarget(m, dragDeltaFrames, controller.song, ui.snap)
-                        when (m) {
-                            is DragMode.Move -> controller.moveClip(track.id, m.clip.id, to)
-                            is DragMode.TrimL -> controller.trimClipLeft(track.id, m.clip.id, to)
-                            is DragMode.TrimR -> controller.trimClipRight(track.id, m.clip.id, to)
-                            is DragMode.FadeL -> controller.setClipFades(track.id, m.clip.id, to, m.clip.fadeOut)
-                            is DragMode.FadeR -> controller.setClipFades(track.id, m.clip.id, m.clip.fadeIn, to)
-                            DragMode.Pan -> {}
-                        }
-                    }
-
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val pressed = event.changes.filter { it.pressed }
-
-                        if (pressed.isEmpty()) {
-                            if (!pastSlop && !pinching) {
-                                val frame = tl.frameAt(down.position.x)
-                                val clips = controller.song.track(track.id)?.clips.orEmpty()
-                                val hit = clips.lastOrNull { frame >= it.start && frame < it.end }
-                                controller.selectedClip = hit?.let { track.id to it.id }
-                                onSelectTrack(track.id)
-                                event.changes.forEach { it.consume() }
-                            } else {
-                                commit()
-                            }
-                            dragMode = null
-                            break
-                        }
-
-                        if (pressed.size >= 2) {
-                            val m = dragMode
-                            if (pinching || m == null || m is DragMode.Pan) {
-                                pinching = true
-                                pastSlop = true
-                                dragMode = null
-                                val zoomChange = event.calculateZoom()
-                                val panChange = event.calculatePan()
-                                val centroid = event.calculateCentroid()
-                                if (zoomChange != 1f) tl.zoom(zoomChange, centroid.x)
-                                if (panChange.x != 0f) tl.pan(panChange.x)
-                                if (zoomChange != 1f || panChange.x != 0f) {
-                                    releaseFollow(tl, controller)
-                                }
-                                event.changes.forEach { it.consume() }
-                                continue
-                            }
-                            // Clip edit in progress: ignore the extra finger.
-                        }
-
-                        val change = pressed.firstOrNull { it.id == down.id } ?: pressed.first()
-                        val delta = change.positionChange()
-
-                        if (!pastSlop) {
-                            acc += delta
-                            if (acc.getDistance() > slop) {
-                                if (kotlin.math.abs(acc.y) > kotlin.math.abs(acc.x)) {
-                                    // Vertical: the track list scroll owns it.
-                                    dragMode = null
-                                    return@awaitEachGesture
-                                }
-                                pastSlop = true
-                                val sel = controller.song.track(track.id)?.clips?.find {
-                                    controller.selectedClip == track.id to it.id
-                                }
-                                dragMode = hitTest(
-                                    sel, down.position.x, down.position.y,
-                                    size.height.toFloat(), edgeGrabPx, tl,
-                                ) ?: DragMode.Pan
-                                dragDeltaFrames = 0L
-                            }
-                        } else if (!pinching) {
-                            change.consume()
-                            if (dragMode is DragMode.Pan) {
-                                tl.pan(delta.x)
-                                if (delta.x != 0f) releaseFollow(tl, controller)
-                            } else {
-                                dragDeltaFrames += (delta.x * tl.framesPerPx).toLong()
-                            }
-                        }
-                    }
-                }
-            },
+            .then(if (trackSelected) Modifier.background(color.copy(alpha = 0.13f)) else Modifier),
     ) {
         // The lane list isn't lazy, so a scrolled-away lane would still run its
         // whole draw under the parent's clip.
@@ -866,107 +562,68 @@ fun ClipLane(
         }
         drawGrid(tl, controller.song, ui.clockAsTime)
 
-        for (clip in track.clips) {
-            // The in-flight drag previews through the same snap and clamp
-            // functions the commit uses, so what is drawn is what will land.
-            val m = dragMode
-            val preview = if (m == null || m is DragMode.Pan || m.clipId != clip.id) clip else {
-                val to = snappedTarget(m, dragDeltaFrames, controller.song, ui.snap)
-                when (m) {
-                    is DragMode.Move -> clip.movedTo(to)
-                    is DragMode.TrimL -> clip.trimmedLeft(to)
-                    is DragMode.TrimR -> clip.trimmedRight(to, controller.takeFramesCached(clip.take))
-                    is DragMode.FadeL -> clip.withFades(to, clip.fadeOut)
-                    is DragMode.FadeR -> clip.withFades(clip.fadeIn, to)
-                    DragMode.Pan -> clip
-                }
-            }
-            val start = preview.start
-            val srcStart = preview.srcStart
-            val length = preview.length
-            val fadeIn = preview.fadeIn
-            val fadeOut = preview.fadeOut
-
-            val x0 = tl.pxOf(start)
-            val x1 = tl.pxOf(start + length)
-            if (x1 < 0f || x0 > size.width) continue
-            val isSel = selected == track.id to clip.id
-            val top = 3f
-            val bot = size.height - 3f
-
-            drawRect(
-                when {
-                    isSel -> Colors.accent.copy(alpha = 0.12f)
-                    clip.isPattern -> Colors.green.copy(alpha = 0.10f)
-                    else -> Colors.clip
-                },
-                topLeft = Offset(x0, top),
-                size = Size(x1 - x0, bot - top),
-            )
+        // What a finger is doing to a clip is drawn from the same clip that
+        // will be committed, so nothing moves when it lifts.
+        val drag = ui.edit.drag
+        fun draw(clip: Clip, carried: Boolean) {
+            val x0 = tl.pxOf(clip.start)
+            val x1 = tl.pxOf(clip.end)
+            if (x1 < 0f || x0 > size.width) return
+            val isSel = carried || selected == track.id to clip.id
+            val top = 2.dp.toPx()
+            val bot = size.height - 2.dp.toPx()
+            val corner = CornerRadius(minOf(CLIP_CORNER.toPx(), (x1 - x0) / 3f))
+            val box = Offset(x0, top)
+            val boxSize = Size((x1 - x0).coerceAtLeast(1.5f), bot - top)
+            drawRoundRect(Colors.bg, box, boxSize, corner)
+            drawRoundRect(color.copy(alpha = if (isSel) 0.42f else 0.30f), box, boxSize, corner)
             if (clip.isPattern) {
-                drawPatternClip(controller.song, track, preview, tl, top, bot, labelPaint)
+                drawPatternClip(controller.song, track, clip, tl, top, bot, color, labelPaint)
             } else {
                 drawWaveform(
-                    waveCache, peaks[clip.take], clip.take, srcStart, length,
+                    waveCache, peaks[clip.take], clip.take, clip.srcStart, clip.length,
                     x0, x1, tl.framesPerPx, wavePaint, waveLines, clip.gain,
                 )
             }
 
-            // Shade the silent wedge under the ramp, so a fade reads as a
-            // region and not a stray diagonal.
-            val fxL = x0 + fadeIn / tl.framesPerPx
-            val fxR = x1 - fadeOut / tl.framesPerPx
-            val rampColor = if (isSel) Colors.green else Colors.dim.copy(alpha = 0.85f)
-            val wedge = (if (isSel) Colors.green else Colors.dim).copy(alpha = 0.16f)
-            if (fadeIn > 0) {
-                drawPath(
-                    Path().apply { moveTo(x0, top); lineTo(fxL, top); lineTo(x0, bot); close() },
-                    wedge,
-                )
-                drawLine(rampColor, Offset(x0, bot), Offset(fxL, top), strokeWidth = 2.5f)
-            }
-            if (fadeOut > 0) {
-                drawPath(
-                    Path().apply { moveTo(x1, top); lineTo(fxR, top); lineTo(x1, bot); close() },
-                    wedge,
-                )
-                drawLine(rampColor, Offset(fxR, top), Offset(x1, bot), strokeWidth = 2.5f)
-            }
-
-            drawRect(
-                if (isSel) Colors.accent else Colors.line,
-                topLeft = Offset(x0, top),
-                size = Size(x1 - x0, bot - top),
-                style = Stroke(if (isSel) 2.5f else 1.5f),
+            // The part a fade takes away is shaded, so it reads as a region
+            // and not a stray diagonal.
+            val fxL = x0 + clip.fadeIn / tl.framesPerPx
+            val fxR = x1 - clip.fadeOut / tl.framesPerPx
+            val shade = Colors.bg.copy(alpha = 0.5f)
+            if (clip.fadeIn > 0) drawPath(
+                Path().apply { moveTo(x0, top); lineTo(fxL, top); lineTo(x0, bot); close() }, shade,
             )
-            if (isSel) {
-                // Grip pills sit on the lower part of the clip, where the trim
-                // hit zone is.
-                val hw = 7.dp.toPx()
-                val hh = size.height * 0.2f
-                val cy = size.height * 0.68f
-                val gripInset = 2.5.dp.toPx()
-                for (x in floatArrayOf(x0, x1)) {
-                    drawRoundRect(
-                        Colors.accent,
-                        topLeft = Offset(x - hw, cy - hh),
-                        size = Size(2 * hw, 2 * hh),
-                        cornerRadius = CornerRadius(hw),
-                    )
-                    drawLine(Colors.bg, Offset(x - gripInset, cy - hh * 0.45f), Offset(x - gripInset, cy + hh * 0.45f), strokeWidth = 1.5.dp.toPx())
-                    drawLine(Colors.bg, Offset(x + gripInset, cy - hh * 0.45f), Offset(x + gripInset, cy + hh * 0.45f), strokeWidth = 1.5.dp.toPx())
-                }
-                // A ring at the top end of each ramp; drag it sideways to
-                // change the fade. Patterns have no fades.
-                val r = 8.dp.toPx()
-                val cyF = top + r + 3.dp.toPx()
-                for (x in if (clip.isPattern) floatArrayOf() else floatArrayOf(fxL, fxR)) {
-                    drawCircle(Colors.bg, r + 2.dp.toPx(), Offset(x, cyF))
-                    drawCircle(Colors.green, r, Offset(x, cyF))
-                    drawCircle(Colors.bg, r * 0.38f, Offset(x, cyF))
+            if (clip.fadeOut > 0) drawPath(
+                Path().apply { moveTo(x1, top); lineTo(fxR, top); lineTo(x1, bot); close() }, shade,
+            )
+            // A hairline where one clip meets the next: a cut has to show.
+            drawRoundRect(Colors.bg, box, boxSize, corner, style = Stroke(1.dp.toPx()))
+            if (!isSel) return
+            if (clip.fadeIn > 0) drawLine(Colors.text, Offset(x0, bot), Offset(fxL, top), strokeWidth = 1.5.dp.toPx())
+            if (clip.fadeOut > 0) drawLine(Colors.text, Offset(fxR, top), Offset(x1, bot), strokeWidth = 1.5.dp.toPx())
+            drawRoundRect(Colors.text, box, boxSize, corner, style = Stroke(2.dp.toPx()))
+            if (drag is ClipDrag.Move) return
+            val cy = (top + bot) / 2f
+            for (x in floatArrayOf(x0, x1)) drawCircle(Colors.text, GRIP_R.toPx(), Offset(x, cy))
+            // Handles on the ramps, while the fade page is open.
+            if (!clip.isPattern && ui.edit.toolFor(clip.id) == ClipTool.Fade) {
+                val r = 7.dp.toPx()
+                for (x in floatArrayOf(fxL, fxR)) {
+                    drawCircle(Colors.text, r, Offset(x, top + r))
+                    drawCircle(color, r * 0.55f, Offset(x, top + r))
                 }
             }
         }
+        for (clip in track.clips) {
+            when {
+                drag == null || drag.clip.id != clip.id || drag.fromTrack != track.id -> draw(clip, false)
+                drag is ClipDrag.Move -> Unit
+                else -> draw(drag.clip, false)
+            }
+        }
+        // A carried clip rides above everything, in whichever lane it is over.
+        if (drag is ClipDrag.Move && drag.toTrack == track.id) draw(drag.clip, true)
 
         // Live recording region on armed tracks. recFrames is read only inside
         // this branch, so an idle lane doesn't recompose with it.
@@ -978,26 +635,17 @@ fun ClipLane(
             val end = status.recStartFrame + controller.recFrames
             val around = s.loopEnabled && status.recStartFrame < s.loopEnd && end > s.loopEnd
             val x0 = tl.pxOf(if (around) s.loopStart else status.recStartFrame)
-            val x1 = tl.pxOf(if (around) controller.playheadFrame.coerceAtLeast(s.loopStart) else end)
+            val x1 = maxOf(tl.lineX, x0)
             if (x1 >= 0f && x0 <= size.width) {
-                drawRect(
-                    Colors.red.copy(alpha = 0.18f),
-                    topLeft = Offset(x0, 3f),
-                    size = Size(x1 - x0, size.height - 6f),
-                )
-                drawRect(
-                    Colors.red,
-                    topLeft = Offset(x0, 3f),
-                    size = Size(x1 - x0, size.height - 6f),
-                    style = Stroke(1.5f),
-                )
+                val corner = CornerRadius(CLIP_CORNER.toPx())
+                val box = Offset(x0, 2.dp.toPx())
+                val boxSize = Size(x1 - x0, size.height - 4.dp.toPx())
+                drawRoundRect(Colors.red.copy(alpha = 0.32f), box, boxSize, corner)
+                drawRoundRect(Colors.red, box, boxSize, corner, style = Stroke(1.5.dp.toPx()))
             }
         }
 
-        val px = tl.pxOf(controller.playheadFrame)
-        if (px in 0f..size.width) {
-            drawLine(Colors.accent, Offset(px, 0f), Offset(px, size.height), strokeWidth = 2f)
-        }
+        drawLine(Colors.text, Offset(tl.lineX, 0f), Offset(tl.lineX, size.height), strokeWidth = 1.5.dp.toPx())
     }
 }
 
@@ -1015,6 +663,7 @@ private fun DrawScope.drawPatternClip(
     tl: TimelineState,
     top: Float,
     bot: Float,
+    color: Color,
     labelPaint: android.graphics.Paint,
 ) {
     val p = song.pattern(clip.pattern) ?: return
@@ -1035,7 +684,7 @@ private fun DrawScope.drawPatternClip(
     if (rep == len) rep = 0
     while (rep < clip.length) {
         val x = tl.pxOf(clip.start + rep)
-        if (rep > 0 && x in 0f..size.width) drawLine(Colors.green.copy(alpha = 0.5f), Offset(x, top), Offset(x, bot))
+        if (rep > 0 && x in 0f..size.width) drawLine(color.copy(alpha = 0.5f), Offset(x, top), Offset(x, bot))
         rep += len
     }
 
@@ -1057,7 +706,7 @@ private fun DrawScope.drawPatternClip(
             if (f > visEnd) break
             if (f >= visStart - len) {
                 val x = tl.pxOf(f)
-                drawRect(Colors.accent.copy(alpha = 0.85f), Offset(x, y + 1f), Size(markW, (rowH - 2f).coerceAtLeast(1f)))
+                drawRect(color, Offset(x, y + 1f), Size(markW, (rowH - 2f).coerceAtLeast(1f)))
             }
             pos += len
         }
@@ -1111,10 +760,11 @@ private fun DrawScope.drawWaveform(
 ) {
     peaks ?: return
     if (peaks.data.size < 2 || x1 - x0 < 1f) return
+    val level = peaks.levelFor(framesPerPx)
     val cols = (x1 - x0).toInt()
     if (cols in 1..MAX_WAVE_COLS) {
         val arr = cache.get(WaveKey(take, srcStart, length, gain), framesPerPx, size.height) {
-            buildWaveLines(peaks, srcStart, length, x1 - x0, size.height, gain)
+            buildWaveLines(level, srcStart, length, x1 - x0, size.height, gain)
         }
         withTransform({ translate(left = kotlin.math.floor(x0)) }) {
             drawContext.canvas.nativeCanvas.drawLines(arr, 0, arr.size, paint)
@@ -1131,7 +781,7 @@ private fun DrawScope.drawWaveform(
     for (x in left until right) {
         val f0 = srcStart + ((x - x0) * perPx).toLong()
         val f1 = (srcStart + ((x + 1 - x0) * perPx).toLong()).coerceAtLeast(f0 + 1)
-        n = appendColumn(peaks, lines, n, x.toFloat(), f0, f1, midY, amp, gain)
+        n = appendColumn(level, lines, n, x.toFloat(), f0, f1, midY, amp, gain)
     }
     if (right > left) {
         // Centerline across the clip: true silence reads as a flat line, not

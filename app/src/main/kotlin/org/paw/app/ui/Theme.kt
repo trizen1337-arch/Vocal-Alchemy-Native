@@ -21,24 +21,36 @@ val COMPACT_WIDTH = 640.dp
 val SHORT_HEIGHT = 520.dp
 
 object Colors {
-    val bg = Color(0xFF121315)
-    val panel = Color(0xFF1A1C1F)
-    val raised = Color(0xFF24272B)
-    val line = Color(0xFF30343A)
+    val bg = Color(0xFF08090B)
+    val panel = Color(0xFF131518)
+    val raised = Color(0xFF1F2227)
+    val line = Color(0xFF2B2F35)
     val text = Color(0xFFECEAE4)
     val dim = Color(0xFF8F949B)
     val accent = Color(0xFFA496FF)
     val red = Color(0xFFE5484D)
     val green = Color(0xFF5DAF62)
     val warn = Color(0xFFE3C547)
-    val clip = Color(0xFF232830)
+
+    /** Waveforms where no track lends its colour: takes and the song list. */
+    val clip = Color(0xFF1B2026)
     val wave = Color(0xFFB9C0C7)
 }
+
+/** Each track's own colour: its name, its clips, its place in the tools. */
+private val TrackColors = listOf(
+    Color(0xFF9E8CFF), Color(0xFFFF6F61), Color(0xFF45A6F5), Color(0xFFF2B13C),
+    Color(0xFF3FC48F), Color(0xFFEE6BB0), Color(0xFFA5C84B), Color(0xFF38BCCB),
+)
+
+/** By id, so a track keeps its colour when others come and go. */
+fun trackColor(trackId: Int): Color =
+    if (trackId < 0) Colors.accent else TrackColors[Math.floorMod(trackId - 1, TrackColors.size)]
 
 object Dimens {
     val touch: Dp = 40.dp
     val touchBig: Dp = 52.dp
-    val corner: Dp = 6.dp
+    val corner: Dp = 10.dp
     val gap: Dp = 8.dp
     val pad: Dp = 12.dp
 }

@@ -200,6 +200,9 @@ data class Song(
     /** The level each boosted take was recorded to be heard at (take path to
      *  linear gain), so placing it again from the Takes panel sounds the same. */
     val takeGains: Map<String, Float> = emptyMap(),
+    /** What each edited copy of a recording was made from (copy's path to its
+     *  recipe), so an edit can be changed or taken back at any time. */
+    val renders: Map<String, Render> = emptyMap(),
     val uid: String = "",  // see Clip.uid
 ) {
     val endFrame: Long
@@ -255,6 +258,7 @@ data class Song(
             loopEnabled = current.loopEnabled && loopEnd - loopStart >= sampleRate,
             takeOrigins = current.takeOrigins,
             takeGains = current.takeGains,
+            renders = current.renders,
             lyrics = current.lyrics,
         )
     }
@@ -427,6 +431,8 @@ fun Song.toJson(): JSONObject = JSONObject().apply {
     put("takeOrigins", JSONObject().apply { for ((take, frame) in takeOrigins) put(take, frame) })
     if (takeGains.isNotEmpty())
         put("takeGains", JSONObject().apply { for ((take, gain) in takeGains) put(take, gain.toDouble()) })
+    if (renders.isNotEmpty())
+        put("renders", JSONObject().apply { for ((take, r) in renders) put(take, r.toJson()) })
     // Older manifests may carry a "trash" array. It is ignored on load, which
     // orphans those clip references but no audio.
 }
@@ -535,6 +541,7 @@ fun songFromJson(o: JSONObject, legacy: Song = Song(name = "")): Song {
     val patterns = o.optJSONArray("patterns")
     val origins = o.optJSONObject("takeOrigins")
     val gains = o.optJSONObject("takeGains")
+    val renders = o.optJSONObject("renders")
     val trackList = (0 until tracks.length()).map { trackFromJson(tracks.getJSONObject(it)) }
     return Song(
         name = o.getString("name"),
@@ -563,6 +570,7 @@ fun songFromJson(o: JSONObject, legacy: Song = Song(name = "")): Song {
         takeOrigins = origins?.keys()?.asSequence()?.associateWith { origins.getLong(it) } ?: emptyMap(),
         lyrics = o.optString("lyrics", ""),
         takeGains = gains?.keys()?.asSequence()?.associateWith { gains.getDouble(it).toFloat() } ?: emptyMap(),
+        renders = renders?.keys()?.asSequence()?.associateWith { renderFromJson(renders.getJSONObject(it)) } ?: emptyMap(),
         uid = o.optString("uid", ""),
     )
 }
