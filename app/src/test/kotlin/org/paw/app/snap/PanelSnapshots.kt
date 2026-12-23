@@ -14,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.robolectric.Shadows.shadowOf
 import org.junit.Test
 import org.paw.app.model.MASTER_TRACK_ID
+import org.paw.app.model.VocalRack
 import org.paw.app.ui.InspectorTab
 import org.paw.app.ui.SongMode
 import org.paw.app.ui.SongPanel
@@ -38,6 +39,16 @@ class PanelSnapshots : SnapshotBase() {
     @Test @Config(qualifiers = "+land")
     fun inspector_fx_landscape() {
         songWith(controller(), panel(SongPanel.Inspector(1, InspectorTab.Fx))); snap("inspector-fx-landscape")
+    }
+
+    @Test fun vocal_rack_shows_quick_tone_controls() {
+        val c = controller()
+        assertTrue(c.applyVocalRack(2, VocalRack.WarmLead))
+        songWith(c, panel(SongPanel.Inspector(2, InspectorTab.Fx)))
+        settle()
+        compose.onNodeWithText("Presence").assertIsDisplayed()
+        compose.onNodeWithText("Warmth").assertIsDisplayed()
+        compose.onNodeWithText("Space").assertIsDisplayed()
     }
 
     @Test fun inspector_fx_empty_portrait() {

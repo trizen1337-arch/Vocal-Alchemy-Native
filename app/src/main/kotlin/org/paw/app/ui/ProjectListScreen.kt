@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +62,7 @@ fun ProjectListScreen(
     onOpenSettings: () -> Unit,
     loading: Boolean = false,
     initialRow: Pair<String, SongRowMode>? = null,
+    onCreateVocal: () -> Unit = onCreate,
 ) {
     val empty = !loading && entries.isEmpty()
     BoxWithConstraints(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding()) {
@@ -85,8 +89,7 @@ fun ProjectListScreen(
                 // instead of taking a row of the list.
                 if (!empty && !compact) {
                     HSpace(8.dp)
-                    AppButton("+  New song", accent = Colors.accent, filled = true, height = 44.dp,
-                        enabled = !loading, onClick = onCreate)
+                    NewProjectButton(onCreate = onCreate, onCreateVocal = onCreateVocal, enabled = !loading)
                 }
             }
             VSpace(16.dp)
@@ -94,7 +97,7 @@ fun ProjectListScreen(
             val listState = rememberLazyListState()
             when {
                 loading -> Text("Moving songs to Documents/VocalAlchemyAlpha…", style = DimStyle)
-                empty -> FirstRun(onCreate, Modifier.weight(1f).fillMaxWidth(), compact)
+                empty -> FirstRun(onCreate, onCreateVocal, Modifier.weight(1f).fillMaxWidth(), compact)
                 else -> LazyColumn(
                     Modifier.weight(1f).scrollCues(listState, vertical = true),
                     state = listState,
@@ -110,10 +113,9 @@ fun ProjectListScreen(
             // On a phone held upright the one primary action sits under the
             // thumb.
             if (!empty && compact) {
-                AppButton(
-                    "+  New song", accent = Colors.accent, filled = true, height = Dimens.touchBig,
-                    fontSize = 15.sp, enabled = !loading, onClick = onCreate,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                NewProjectButton(
+                    onCreate = onCreate, onCreateVocal = onCreateVocal, enabled = !loading,
+                    expand = true, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 )
             }
         }
@@ -122,7 +124,7 @@ fun ProjectListScreen(
 
 /** No songs yet: an empty arrangement and the one thing to do about it. */
 @Composable
-private fun FirstRun(onCreate: () -> Unit, modifier: Modifier, compact: Boolean) {
+private fun FirstRun(onCreate: () -> Unit, onCreateVocal: () -> Unit, modifier: Modifier, compact: Boolean) {
     Column(
         modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -136,12 +138,37 @@ private fun FirstRun(onCreate: () -> Unit, modifier: Modifier, compact: Boolean)
         VSpace(8.dp)
         Text("No songs yet", style = TitleStyle.copy(fontSize = 18.sp))
         VSpace(20.dp)
-        AppButton(
-            "+  New song", accent = Colors.accent, filled = true, height = Dimens.touchBig,
-            fontSize = 15.sp, padding = 28.dp, onClick = onCreate,
-        )
+        NewProjectButton(onCreate = onCreate, onCreateVocal = onCreateVocal)
         // Keeps the group a little above centre, where the eye lands.
         VSpace(if (compact) 28.dp else 8.dp)
+    }
+}
+
+/** One primary action, with a small two-choice popup instead of more home-screen controls. */
+@Composable
+private fun NewProjectButton(
+    onCreate: () -> Unit,
+    onCreateVocal: () -> Unit,
+    enabled: Boolean = true,
+    expand: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        AppButton(
+            "+  New song", accent = Colors.accent, filled = true,
+            height = Dimens.touchBig, fontSize = 15.sp, enabled = enabled,
+            modifier = if (expand) Modifier.fillMaxWidth() else Modifier,
+            onClick = { open = true },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(text = { Column {
+                Text("Vocal session", style = NameStyle)
+                Text("Beat · Lead · Doubles · Ad-libs", style = DimStyle)
+            } }, onClick = { open = false; onCreateVocal() })
+            DropdownMenuItem(text = { Text("Blank project", style = NameStyle) },
+                onClick = { open = false; onCreate() })
+        }
     }
 }
 

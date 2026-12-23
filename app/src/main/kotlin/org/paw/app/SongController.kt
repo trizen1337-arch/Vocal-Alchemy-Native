@@ -51,6 +51,7 @@ import org.paw.app.model.ProjectStore
 import org.paw.app.model.SAMPLE_RATE
 import org.paw.app.model.Song
 import org.paw.app.model.Track
+import org.paw.app.model.VocalRack
 import org.paw.app.model.clampFades
 import org.paw.app.model.movedTo
 import org.paw.app.model.parseEffectCatalog
@@ -1225,6 +1226,23 @@ class SongController(
     }
 
     // ---- effects ----
+
+    /** Replace the selected channel's effects as one undoable edit. */
+    fun applyVocalRack(trackId: Int, rack: VocalRack): Boolean {
+        val track = song.track(trackId) ?: return false
+        if (track.id == MASTER_TRACK_ID || track.kind != TRACK_AUDIO) return false
+        val effects = rack.effects()
+        if (catalog.isNotEmpty() && effects.any { plugin(it.pluginId) == null }) {
+            message = "A bundled effect is unavailable; existing chain kept"
+            return false
+        }
+        if (track.effects == effects) return true
+        pushUndo()
+        val updated = track.copy(effects = effects)
+        saveSettings(song.withTrack(updated))
+        syncChain(updated)
+        return true
+    }
 
     fun addEffect(trackId: Int, plugin: PluginInfo) {
         val track = song.track(trackId) ?: return

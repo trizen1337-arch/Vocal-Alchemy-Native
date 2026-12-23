@@ -8,6 +8,11 @@ import org.paw.app.ui.ProjectListScreen
 import org.paw.app.ui.SongRowMode
 import org.robolectric.annotation.Config
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import org.junit.Assert.assertTrue
 
 // The screens outside a song: the song list and Settings.
 
@@ -113,6 +118,22 @@ class ListSnapshots : SnapshotBase() {
             )
         }
         snap("projects-empty-portrait")
+    }
+
+    @Test
+    fun vocalSessionIsAnExplicitNewProjectChoice() {
+        var selected = false
+        content {
+            ProjectListScreen(
+                entries = emptyList(), onOpen = {}, onCreate = {},
+                onCreateVocal = { selected = true },
+                onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {},
+            )
+        }
+        compose.onNodeWithText("+  New song").performTouchInput { click() }
+        compose.onNodeWithText("Vocal session").performClick()
+        compose.waitForIdle()
+        assertTrue(selected)
     }
 
     @Test

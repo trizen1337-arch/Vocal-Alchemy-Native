@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(paw-engine CXX)
+project(paw-engine C CXX)
 
 find_package(oboe REQUIRED CONFIG)
 
@@ -13,11 +13,15 @@ add_library(paw-engine SHARED
         Sampler.cpp
         Timeline.cpp
         WavFile.cpp
-        effects/BuiltinEffects.cpp)
+        effects/BuiltinEffects.cpp
+        effects/tap/TapDeEsserAdapter.c
+        effects/tap/TapTubeWarmthAdapter.c
+        effects/tap/VocalTapEffects.cpp)
 
-target_compile_features(paw-engine PRIVATE cxx_std_17)
+target_compile_features(paw-engine PRIVATE cxx_std_17 c_std_11)
+target_include_directories(paw-engine PRIVATE effects)
 # -O2 unconditionally: AGP's debug variant configures CMake with empty debug
 # flags, which leaves the whole engine (audio callback included) at -O0, and
 # real-time audio cannot afford that.
 target_compile_options(paw-engine PRIVATE -Wall -Wextra -O2)
-target_link_libraries(paw-engine PRIVATE oboe::oboe android log dl)
+target_link_libraries(paw-engine PRIVATE oboe::oboe android log dl m)

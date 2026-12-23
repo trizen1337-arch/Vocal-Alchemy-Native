@@ -27,7 +27,11 @@ import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.round
 import org.paw.app.SongController
+import org.paw.app.model.Track
 import org.paw.app.model.PluginInfo
+import org.paw.app.model.VocalRack
+import org.paw.app.model.TRACK_AUDIO
+import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.PluginPort
 
 // A track's effect chain, top to bottom in signal order. Each effect is a
@@ -38,13 +42,34 @@ import org.paw.app.model.PluginPort
 internal fun InspectorFxTab(controller: SongController, trackId: Int, modifier: Modifier) {
     val track = controller.song.track(trackId) ?: return
     var picking by remember(trackId) { mutableStateOf(false) }
+    var rackPicking by remember(trackId) { mutableStateOf(false) }
     PanelBody(modifier) {
+        if (rackPicking) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Vocal racks", style = NameStyle, modifier = Modifier.weight(1f))
+                AppButton("Cancel", accent = Colors.dim, onClick = { rackPicking = false })
+            }
+            Text(if (track.effects.isEmpty()) "Choose an editable starting chain." else "Applying replaces this track’s FX. Undo restores the previous chain.", style = DimStyle)
+            VSpace(8.dp)
+            VocalRack.entries.forEach { rack ->
+                AppButton(rack.title, onClick = { if (controller.applyVocalRack(trackId, rack)) rackPicking = false },
+                    accent = Colors.accent, modifier = Modifier.fillMaxWidth())
+                Text(rack.description, style = DimStyle, modifier = Modifier.padding(vertical = 6.dp))
+            }
+            return@PanelBody
+        }
         if (picking) {
             EffectPicker(controller, onPick = { plugin ->
                 controller.addEffect(trackId, plugin)
                 picking = false
             }, onCancel = { picking = false })
             return@PanelBody
+        }
+        if (track.kind == TRACK_AUDIO && track.id != MASTER_TRACK_ID) {
+            AppButton("Vocal rack", onClick = { rackPicking = true }, accent = Colors.accent,
+                modifier = Modifier.fillMaxWidth(), height = 40.dp)
+            VSpace(8.dp)
+            QuickVocalControls(controller, track)
         }
         track.effects.forEachIndexed { index, effect ->
             // Keyed so a card's slider state stays with its effect when the
@@ -63,6 +88,38 @@ internal fun InspectorFxTab(controller: SongController, trackId: Int, modifier: 
             height = 44.dp,
         )
     }
+}
+
+/** These are shortcuts to the existing parameter and wet/dry state, not a
+ * second processing layer. The detailed FX cards remain authoritative. */
+@Composable
+private fun QuickVocalControls(controller: SongController, track: Track) {
+    val presence = track.effects.indexOfFirst { it.pluginId == "builtin:paw_eq3" }
+    val warmth = track.effects.indexOfFirst { it.pluginId == "builtin:tap_tubewarmth" }
+    val space = track.effects.indexOfFirst { it.pluginId == "builtin:paw_reverb" }
+    if (presence == -1 && warmth == -1 && space == -1) return
+    SectionLabel("Quick tone")
+    Column(Modifier.fillMaxWidth().panel().padding(10.dp)) {
+        if (presence >= 0) {
+            val e = track.effects[presence]
+            controller.plugin(e.pluginId)?.ports?.getOrNull(1)?.let { port ->
+                PortRow(controller, track.id, presence, 1,
+                    port.copy(name = "Presence (dB)", min = -6f, max = 6f),
+                    e.values.getOrNull(1) ?: port.def)
+            }
+        }
+        if (warmth >= 0) {
+            val e = track.effects[warmth]
+            MixRow(controller, track.id, warmth, e.bypass, e.mix,
+                label = "Warmth", maxWet = 0.5f, resetWet = 0f)
+        }
+        if (space >= 0) {
+            val e = track.effects[space]
+            MixRow(controller, track.id, space, e.bypass, e.mix,
+                label = "Space", maxWet = 0.4f, resetWet = 0f)
+        }
+    }
+    VSpace(8.dp)
 }
 
 @Composable
@@ -222,20 +279,24 @@ private fun ControlRow(
 }
 
 @Composable
-private fun MixRow(controller: SongController, trackId: Int, index: Int, bypassed: Boolean, mix: Float) {
+private fun MixRow(
+    controller: SongController, trackId: Int, index: Int, bypassed: Boolean, mix: Float,
+    label: String = "Wet", maxWet: Float = 1f, resetWet: Float = 1f,
+) {
     // Wet/dry under the plugin's own controls; 100% = fully wet.
     var live by remember { mutableStateOf<Float?>(null) }
     val shown = live ?: mix
     ControlRow(
-        label = "Wet",
-        value = shown,
+        label = label,
+        value = (shown / maxWet).coerceIn(0f, 1f),
         readout = "%.0f%%".format(shown * 100),
         accent = Colors.green,
         // The drag only previews; the song takes the value on release, as
         // one undo step, and only when it moved.
         onChange = { pos ->
-            live = pos
-            controller.previewEffectMix(trackId, index, bypassed, pos)
+            val wet = pos * maxWet
+            live = wet
+            controller.previewEffectMix(trackId, index, bypassed, wet)
         },
         onCommit = {
             live?.let { if (it != mix) controller.setEffectState(trackId, index, bypassed, it) }
@@ -243,7 +304,7 @@ private fun MixRow(controller: SongController, trackId: Int, index: Int, bypasse
         },
         onReset = {
             live = null
-            if (mix != 1f) controller.setEffectState(trackId, index, bypassed, 1f)
+            if (mix != resetWet) controller.setEffectState(trackId, index, bypassed, resetWet)
         },
     )
 }

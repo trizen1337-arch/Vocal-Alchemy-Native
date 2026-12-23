@@ -15,6 +15,14 @@ The branded adaptive launcher icon uses the approved waveform emblem, centered w
 
 Normal Record arms only the selected audio track and begins capture immediately when its input is ready. In the absence of a selection, prefer a previously armed ready track, then an empty ready track, then create a new vocal track. Selecting the master or a beat track cannot record into it. A selected audio track with existing clips accepts a new take non-destructively; the usual take undo removes only the new clip reference. Explicit simultaneous multi-track capture remains available as **Record armed tracks** in the song overflow when multiple tracks are armed. The existing input-switch rule waits for successful opening of the selected input, with a cancelable four-second timeout. An unplugged explicitly configured device does not silently switch to the phone mic.
 
+## Alpha 5 — reusable vocal DSP and sessions
+
+Kotlin/Compose owns the UI, persistent state and non-real-time orchestration. C++ owns the single native Oboe engine, signal routing, playback, capture, and mixdown. Reusable DSP can be written in C, C++ or Rust; prefer proven source with a compatible license and expose a narrow stable real-time ABI (LADSPA or a small C adapter). The callback must not allocate, block, perform disk I/O or call Kotlin. A second transport or mixer would add latency and state duplication, so we do not graft a separate DAW engine into Vocal Alchemy.
+
+The original TAP DeEsser and TubeWarmth C modules are statically embedded through namespaced C-to-LADSPA entry points. Source provenance, licensing and safety changes are documented in `app/src/main/cpp/effects/tap/NOTICE.md`. Standard host chain, wet/dry, bypass, control smoothing and mono-to-stereo handling are reused. Local native tests verify frequency-selective de-essing, warmth processing, stereo isolation, bypass and finite output. No desktop VST binary or imported proprietary preset is included.
+
+New song offers Vocal session or Blank project. Vocal sessions have Beat, Lead, Doubles, Ad-libs and Master lanes; input monitoring defaults off. Original editable Clean lead, Warm lead, and Spacious ad-libs factory racks can be applied to an audio track as one undoable replacement. Presence, Warmth and Space are shortcuts to the actual EQ, saturation and reverb controls. They create no additional processing stage. Factory settings are conservative starting points, not finished mixes. The next preset milestone is naming/saving the user's own racks and importing/exporting presets, after the device proves these effects and quick controls reliable.
+
 ## Before expanding the mixer
 
 1. Phone test: install/update, import real MP3 and AAC M4A in portrait, place and play both, save/reopen, export WAV. Verify old projects still load.

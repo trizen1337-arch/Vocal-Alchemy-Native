@@ -248,6 +248,12 @@ class MainActivity : ComponentActivity() {
                             entries = store.list()
                             openSong(store.dirFor(song.name))
                         },
+                        onCreateVocal = {
+                            val input = usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) } ?: InputDevice.Mic
+                            val song = store.createVocalSession(input)
+                            entries = store.list()
+                            openSong(store.dirFor(song.name))
+                        },
                         onRename = { entry, newName ->
                             store.rename(entry.dir, newName).also { entries = store.list() }
                         },

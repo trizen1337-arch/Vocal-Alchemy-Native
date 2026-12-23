@@ -8,6 +8,7 @@
 #include <cstring>
 
 #include "effects/BuiltinEffects.h"
+#include "effects/tap/VocalTapEffects.h"
 
 namespace {
 
@@ -116,6 +117,10 @@ void EffectHost::scan(const std::string& dir) {
             if (!d) break;
             registerDescriptor(d, "builtin");
         }
+        // Separately compiled C DSP modules share our existing mono/stereo
+        // LADSPA host and stable project IDs; no new mixer or audio thread.
+        for (unsigned long i = 0; i < kVocalTapCount; ++i)
+            registerDescriptor(vaVocalTapDescriptor(i), "builtin");
         mBuiltinsDone = true;
     }
     if (dir.empty()) return;

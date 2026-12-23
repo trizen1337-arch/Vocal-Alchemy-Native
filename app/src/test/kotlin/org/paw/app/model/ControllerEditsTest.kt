@@ -87,6 +87,39 @@ class ControllerEditsTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
 
     @Test
+    fun vocalSessionTemplateIsIndependentAndSaved() {
+        val store = ProjectStore(context)
+        val session = store.createVocalSession(InputDevice.Mic)
+        val second = store.createVocalSession(InputDevice.Mic)
+        try {
+            assertNotEquals(session.name, second.name)
+            assertEquals(listOf("Beat", "Lead", "Doubles", "Ad-libs"), session.tracks.map { it.name })
+            assertEquals(InputDevice.None, session.track(1)?.inputDevice)
+            assertEquals(listOf(2), session.tracks.filter { it.armed }.map { it.id })
+            assertTrue(session.tracks.none { it.monitor || it.clips.isNotEmpty() })
+            assertEquals(VocalRack.CleanLead.effects(), session.track(2)?.effects)
+            assertEquals(VocalRack.SpaciousAdlibs.effects(), session.track(4)?.effects)
+            assertEquals("builtin:paw_limiter", session.master.effects.single().pluginId)
+            assertEquals(session, store.load(store.dirFor(session.name)))
+        } finally {
+            store.dirFor(session.name).deleteRecursively()
+            store.dirFor(second.name).deleteRecursively()
+        }
+    }
+
+    @Test
+    fun applyingVocalRackIsOneUndoStepAndDoesNotChangeLyricsOrClips() {
+        val old = c.song.track(2)!!
+        c.setLyrics("Keep these words")
+        assertTrue(c.applyVocalRack(2, VocalRack.WarmLead))
+        assertEquals(VocalRack.WarmLead.effects(), c.song.track(2)?.effects)
+        assertEquals(old.clips, c.song.track(2)?.clips)
+        c.undo()
+        assertEquals(old.effects, c.song.track(2)?.effects)
+        assertEquals("Keep these words", c.song.lyrics)
+    }
+
+    @Test
     fun undoLeavesArmMonitorAndLoopSwitchAlone() {
         c.setLoopRegion(0, 96000)
         c.renameTrack(1, "Lead")

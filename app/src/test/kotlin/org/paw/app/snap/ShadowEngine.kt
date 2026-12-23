@@ -355,15 +355,25 @@ private fun builtinCatalogJson(): String {
             .put("int", int)
             .put("toggle", false)
 
-    fun plugin(id: String, name: String, ports: List<JSONObject>) =
+    fun plugin(id: String, name: String, ports: List<JSONObject>, stereo: Boolean = true) =
         JSONObject()
             .put("id", "builtin:$id")
             .put("name", name)
-            .put("stereo", true)
+            .put("stereo", stereo)
             .put("ports", JSONArray(ports))
 
     return JSONArray(
         listOf(
+            plugin("tap_deesser", "TAP DeEsser", listOf(
+                port("Threshold Level [dB]", 0f, -50f, 10f),
+                port("Frequency [Hz]", 5500f, 2000f, 16000f),
+                port("Sidechain Filter", 0f, 0f, 1.01f, int = true),
+                port("Monitor", 0f, 0f, 1.01f, int = true),
+            ), stereo = false),
+            plugin("tap_tubewarmth", "TAP TubeWarmth", listOf(
+                port("Drive", 2.575f, 0.1f, 10f),
+                port("Tape--Tube Blend", 10f, -10f, 10f),
+            ), stereo = false),
             plugin(
                 "paw_eq3", "PAW 3-Band EQ",
                 listOf(

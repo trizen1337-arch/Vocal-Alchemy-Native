@@ -137,6 +137,22 @@ class ProjectStore(
         return song
     }
 
+    /** A one-tap vocal project: named lanes, original editable factory FX and
+     *  no imported audio. Default monitoring is off to avoid speaker feedback. */
+    fun createVocalSession(input: InputDevice): Song {
+        val base = "Vocal Session " + java.text.SimpleDateFormat("d MMM, HH.mm", java.util.Locale.getDefault())
+            .format(java.util.Date())
+        var name = base
+        var n = 2
+        while (dirFor(name).exists()) name = "$base ${n++}"
+        ensureRoot()
+        val dir = dirFor(name)
+        audioDir(dir)
+        val song = vocalSession(name, input)
+        save(dir, song)
+        return song
+    }
+
     /** Renames the song and its folder. False if the name is taken or invalid. */
     fun rename(dir: File, newName: String): Boolean {
         val song = load(dir) ?: return false
