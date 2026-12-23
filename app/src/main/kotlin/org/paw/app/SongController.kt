@@ -141,6 +141,12 @@ class SongController(
     /** The track the panels act on: a track id or MASTER_TRACK_ID. Selecting
      *  a clip selects its track too. */
     var selectedTrack: Int? by mutableStateOf(null)
+
+    // A one-tap Record may first need to open the selected track's input.
+    // Never start later after cancellation, timeout, or song closure.
+    private var pendingRecordTrack: Int? by mutableStateOf(null)
+    private var pendingRecordGeneration = 0L
+    val startingRecord: Boolean get() = pendingRecordTrack != null
     var exporting: Boolean by mutableStateOf(false)
     var lastExport: File? by mutableStateOf(null)
 
@@ -532,6 +538,7 @@ class SongController(
     }
 
     fun stop() {
+        cancelPendingRecord()
         // Kills every job this controller started (poll, saves, take sweep,
         // effects scan) so none of them can touch the engine or this instance's
         // state after the next song opens.
@@ -559,6 +566,7 @@ class SongController(
         val isMic = input == InputDevice.Mic
         val err = Engine.openStreams(inputDeviceId, outputDeviceId, SAMPLE_RATE, isMic)
         if (err.isNotEmpty()) {
+            cancelPendingRecord()
             message = err
             return
         }
@@ -567,6 +575,7 @@ class SongController(
         currentInput = input
         // Effective input modes depend on the open device; resync them all.
         for (t in song.tracks) syncParams(t)
+        startPendingRecordIfReady()
     }
 
     // ---- engine sync ----
@@ -707,32 +716,133 @@ class SongController(
         Engine.transportSeek(frame.coerceAtLeast(0))
     }
 
-    /** Record button: starts capture (from stop or as punch-in), or punches
-     *  out. Which one it is, is the engine's call. */
-    fun toggleRecord() {
+    /**
+     * Ordinary Record always targets the selected audio track, including an
+     * occupied one (takes are placed non-destructively). Explicitly recording
+     * several armed tracks is available from the advanced song menu.
+     * Stopping never changes arming, even if the selection changed mid-take.
+     */
+    fun toggleRecord(armedOnly: Boolean = false) {
         stopPreview()
-        // Model-side preconditions, and only when this can't be a punch-out: a
-        // track disarmed mid-take must not block stopping it. The engine
-        // enforces the real rule either way; these just word it better.
-        if (!status.recording && !status.recPending) {
-            val armed = song.tracks.filter { it.armed }
-            if (armed.isEmpty()) {
-                message = "Arm a track to record"
+        if (pendingRecordTrack != null) {
+            cancelPendingRecord()
+            message = "Recording start cancelled"
+            return
+        }
+        if (captureActiveNow()) {
+            toggleNativeRecord()
+            return
+        }
+        if (armedOnly) {
+            val armed = song.tracks.filter { it.kind == TRACK_AUDIO && it.armed }
+            if (armed.isEmpty() || armed.none { effectiveMode(it) != INPUT_NONE }) {
+                message = "Choose an armed track with a connected input"
                 return
             }
-            if (armed.none { effectiveMode(it) != INPUT_NONE }) {
-                message = "Armed track's input device isn't connected"
-                return
+            toggleNativeRecord(armed.joinToString(", ") { it.name })
+            return
+        }
+
+        if (currentInput == InputDevice.None) {
+            message = "Audio input isn't ready. Allow microphone access or reconnect your input, then try Record."
+            return
+        }
+        val target = chooseRecordTarget() ?: return
+        selectedTrack = target.id
+        if (selectedClip?.first != target.id) selectedClip = null
+        if (effectiveMode(target) == INPUT_NONE &&
+            inputOptions.none { sameInput(it.device, target.inputDevice) }) {
+            message = "${target.name}'s input isn't connected. Choose an available input in the track settings."
+            return
+        }
+        armOnlyRecordTarget(target)
+        val armed = song.track(target.id) ?: return
+        if (effectiveMode(armed) != INPUT_NONE) {
+            toggleNativeRecord(armed.name)
+            return
+        }
+        // MainActivity follows the armed track's input and calls openStreams.
+        // Wait for that *actual* successful open, with cancellation/timeout.
+        pendingRecordTrack = armed.id
+        val generation = ++pendingRecordGeneration
+        message = "Opening input for ${armed.name}… Tap Rec to cancel."
+        scope?.launch {
+            delay(4000)
+            if (pendingRecordTrack == armed.id && pendingRecordGeneration == generation) {
+                cancelPendingRecord()
+                message = "Input not ready. Check the connection and tap Record again."
             }
         }
-        // Prepared speculatively: the punch-out branch opens no file, since
-        // takes are created inside the locked decision that starts capture.
+    }
+
+    private fun chooseRecordTarget(): Track? {
+        val selected = song.tracks.firstOrNull { it.id == selectedTrack && it.kind == TRACK_AUDIO }
+        val existing = selected ?: song.tracks.firstOrNull {
+            it.kind == TRACK_AUDIO && it.armed && effectiveMode(it) != INPUT_NONE
+        } ?: song.tracks.firstOrNull {
+            it.kind == TRACK_AUDIO && it.clips.isEmpty() &&
+                (effectiveMode(it) != INPUT_NONE || !recordsFrom(it))
+        }
+        if (existing != null) {
+            // Empty/unconfigured tracks get the active input, but don't
+            // silently substitute the phone mic for a disconnected named USB.
+            return if (recordsFrom(existing)) existing
+            else existing.copy(inputDevice = currentInput, inputMode = INPUT_CH1)
+        }
+        // With no audio selection and no ready empty lane, a new vocal track
+        // is safer than unexpectedly recording over the instrumental.
+        if (currentInput == InputDevice.None) return null
+        val id = song.nextTrackId
+        val track = Track(id = id, name = "Vocal $id", inputDevice = currentInput, inputMode = INPUT_CH1)
+        pushUndo()
+        commit(song.copy(tracks = song.tracks + track, nextTrackId = id + 1), track)
+        return track
+    }
+
+    private fun armOnlyRecordTarget(target: Track) {
+        val previous = song.tracks
+        val updated = previous.map { t ->
+            if (t.id == target.id) target.copy(armed = true)
+            else if (t.armed) t.copy(armed = false) else t
+        }
+        if (updated == previous) return
+        // Arm/input switches are live routing changes, not a clip edit.
+        // Don't rebuild the running sampler or audio timeline just to arm.
+        saveSettings(song.copy(tracks = updated))
+        updated.zip(previous).filter { (after, before) -> after != before }.forEach { (after, _) -> syncParams(after) }
+    }
+
+    private fun cancelPendingRecord() {
+        pendingRecordTrack = null
+        pendingRecordGeneration++
+    }
+
+    private fun startPendingRecordIfReady() {
+        val id = pendingRecordTrack ?: return
+        val target = song.track(id)
+        if (target == null || !target.armed || song.tracks.any { it.armed && it.id != id }) {
+            cancelPendingRecord()
+            message = "Recording start cancelled: armed tracks changed"
+            return
+        }
+        if (effectiveMode(target) == INPUT_NONE) return
+        cancelPendingRecord()
+        if (!captureActiveNow()) toggleNativeRecord(target.name)
+    }
+
+    /** Check the actual engine immediately, not the previous 33 ms UI poll. */
+    private fun captureActiveNow(): Boolean {
+        Engine.engineState(stateBuf)
+        return stateBuf[ST_RECORDING] != 0L || stateBuf[ST_REC_PENDING] != 0L
+    }
+
+    /** The native engine owns the atomic punch-in/punch-out decision. */
+    private fun toggleNativeRecord(targetName: String? = null) {
         val base = "take_" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val countIn = if (countInBars > 0) countInBars * song.beatsPerBar * framesPerBeat else 0L
-        // Count-in applies only if the engine finds the transport stopped; a
-        // punch-in mid-play must not freeze the transport under the musician.
         val result = Engine.toggleRecordSession(gen, audioDir.absolutePath, base, countIn)
         if (result == REC_TOGGLE_ERROR) message = Engine.lastRecordError()
+        else if (result == REC_TOGGLE_STARTED && targetName != null) message = "Recording to $targetName"
     }
 
     /** Places a finished recording's takes on the timeline. The engine hands

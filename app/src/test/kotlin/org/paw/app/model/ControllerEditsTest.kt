@@ -138,6 +138,78 @@ class ControllerEditsTest {
     }
 
     @Test
+    fun ordinaryRecordUsesOnlySelectedAudioTrackAndUndoKeepsBacking() {
+        ShadowEngine.takeFrames["import_beat.wav"] = 96000
+        c.addTakeToTrack(2, "audio/import_beat.wav", 0)
+        c.selectedTrack = 2
+        c.setArmed(1, true)
+        c.toggleRecord()
+        assertFalse(c.song.track(1)!!.armed)
+        assertTrue(c.song.track(2)!!.armed)
+        assertEquals(setOf(2), ShadowEngine.recordRequests.single())
+        ShadowEngine.takeFrames["take_vocal_t2.wav"] = 96000
+        ShadowEngine.recordResult = longArrayOf(48000, 0, 1, 1, 2, 96000) to arrayOf("/any/audio/take_vocal_t2.wav")
+        idle()
+        assertEquals(listOf("audio/import_beat.wav", "audio/take_vocal_t2.wav"), c.song.track(2)!!.clips.map { it.take })
+        c.undo()
+        assertEquals(listOf("audio/import_beat.wav"), c.song.track(2)!!.clips.map { it.take })
+        assertNotNull(c.originalStartOf("audio/take_vocal_t2.wav"))
+    }
+
+    @Test
+    fun selectedMasterIsNeverARecordingDestination() {
+        c.selectedTrack = MASTER_TRACK_ID
+        c.toggleRecord()
+        assertEquals(1, c.selectedTrack)
+        assertEquals(setOf(1), ShadowEngine.recordRequests.single())
+    }
+
+    @Test
+    fun stopNeverRetargetsAnAlreadyActiveRecording() {
+        c.setArmed(1, true)
+        ShadowEngine.recording = true
+        // Deliberately do not wait for the UI poll; engine is already rolling.
+        c.selectedTrack = 2
+        c.toggleRecord()
+        assertTrue(c.song.track(1)!!.armed)
+        assertFalse(c.song.track(2)!!.armed)
+        assertEquals(setOf(1), ShadowEngine.recordRequests.single())
+    }
+
+    @Test
+    fun advancedRecordRetainsMultipleExplicitlyArmedTracks() {
+        c.setArmed(1, true)
+        c.setArmed(2, true)
+        c.selectedTrack = 3
+        c.toggleRecord(armedOnly = true)
+        assertEquals(setOf(1, 2), ShadowEngine.recordRequests.single())
+    }
+
+    @Test
+    fun recordWaitsForSelectedTracksActualInputBeforeStarting() {
+        c.selectedTrack = 3 // phone mic; currently USB
+        c.toggleRecord()
+        assertTrue(c.startingRecord)
+        assertTrue(ShadowEngine.recordRequests.isEmpty())
+        c.openStreams(9, 8, InputDevice.Mic, "usb:M-Track Duo")
+        assertFalse(c.startingRecord)
+        assertEquals(setOf(3), ShadowEngine.recordRequests.single())
+        c.openStreams(9, 8, InputDevice.Mic, "usb:M-Track Duo")
+        assertEquals(1, ShadowEngine.recordRequests.size)
+    }
+
+    @Test
+    fun cancelledInputSwitchCannotStartCaptureLater() {
+        c.selectedTrack = 3
+        c.toggleRecord()
+        assertTrue(c.startingRecord)
+        c.toggleRecord()
+        assertFalse(c.startingRecord)
+        c.openStreams(9, 8, InputDevice.Mic, "usb:M-Track Duo")
+        assertTrue(ShadowEngine.recordRequests.isEmpty())
+    }
+
+    @Test
     fun armingAnotherDeviceDisarmsTheOthers() {
         c.setArmed(1, true)
         c.setArmed(2, true)

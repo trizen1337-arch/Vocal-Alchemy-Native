@@ -11,6 +11,10 @@ The Android application has one project model and one native audio engine. Each 
 
 The branded adaptive launcher icon uses the approved waveform emblem, centered within Android's adaptive safe area; the project list shows the mark alongside the title and the empty-project screen shows the wordmark. No splash delay or redesigned recording screen.
 
+## Alpha 4 — one-tap recording
+
+Normal Record arms only the selected audio track and begins capture immediately when its input is ready. In the absence of a selection, prefer a previously armed ready track, then an empty ready track, then create a new vocal track. Selecting the master or a beat track cannot record into it. A selected audio track with existing clips accepts a new take non-destructively; the usual take undo removes only the new clip reference. Explicit simultaneous multi-track capture remains available as **Record armed tracks** in the song overflow when multiple tracks are armed. The existing input-switch rule waits for successful opening of the selected input, with a cancelable four-second timeout. An unplugged explicitly configured device does not silently switch to the phone mic.
+
 ## Before expanding the mixer
 
 1. Phone test: install/update, import real MP3 and AAC M4A in portrait, place and play both, save/reopen, export WAV. Verify old projects still load.

@@ -121,6 +121,15 @@ class PanelSnapshots : SnapshotBase() {
         assertEquals("Read while recording", c.song.lyrics)
     }
 
+    @Test fun record_from_lyrics_uses_selected_track() {
+        val c = emptyController(app)
+        c.selectedTrack = 1
+        songWith(c, panel(SongPanel.Lyrics))
+        compose.onNodeWithText("Rec").performTouchInput { click() }
+        assertEquals(setOf(1), ShadowEngine.recordRequests.single())
+        compose.onNodeWithTag("lyrics-reader").assertIsDisplayed()
+    }
+
     @Test fun lyrics_workspace_portrait() = verifyLyricsWorkspace()
 
     @Test @Config(qualifiers = "+land")

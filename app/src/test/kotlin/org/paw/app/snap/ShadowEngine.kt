@@ -39,6 +39,8 @@ class ShadowEngine {
         var inputOpen: Boolean = true
         var outputOpen: Boolean = true
         var inChannels: Int = 2
+        val captureInputs = mutableMapOf<Int, Boolean>()
+        val recordRequests = mutableListOf<Set<Int>>()
 
         /** trackId → meter peak (0..1); MASTER_TRACK_ID for the master bus. */
         var meters: Map<Int, Float> = emptyMap()
@@ -58,6 +60,8 @@ class ShadowEngine {
 
         fun reset() {
             bankSize = -1
+            captureInputs.clear()
+            recordRequests.clear()
             transport = 0
             playheadFrame = 0L
             recording = false
@@ -98,6 +102,7 @@ class ShadowEngine {
 
     @Implementation
     fun openSong(gen: Long) {
+        captureInputs.clear()
     }
 
     @Implementation
@@ -115,6 +120,7 @@ class ShadowEngine {
 
     @Implementation
     fun removeTrack(gen: Long, trackId: Int) {
+        captureInputs.remove(trackId)
     }
 
     @Implementation
@@ -129,6 +135,7 @@ class ShadowEngine {
         inputMode: Int,
         monitor: Boolean,
     ) {
+        captureInputs[trackId] = armed && inputMode != 0
     }
 
     // ---- transport ----
@@ -190,7 +197,10 @@ class ShadowEngine {
     // ---- record ----
 
     @Implementation
-    fun toggleRecordSession(gen: Long, dir: String, baseName: String, countInFramesIfStopped: Long): Int = 2
+    fun toggleRecordSession(gen: Long, dir: String, baseName: String, countInFramesIfStopped: Long): Int {
+        recordRequests += captureInputs.filterValues { it }.keys.toSet()
+        return 2
+    }
 
     @Implementation
     fun lastRecordError(): String = ""

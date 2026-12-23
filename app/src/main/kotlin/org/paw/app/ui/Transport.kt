@@ -78,9 +78,14 @@ internal fun TransportBar(
     val rec: @Composable (Modifier) -> Unit = { m ->
         TransportButton(
             ArmGlyph,
-            if (status.recording) "Recording" else "Rec",
+            when {
+                controller.startingRecord -> "Starting…"
+                status.recording -> "Recording"
+                status.recPending -> "Count-in"
+                else -> "Rec"
+            },
             Colors.red,
-            filled = status.recording,
+            filled = status.recording || status.recPending || controller.startingRecord,
             onClick = { controller.toggleRecord() },
             modifier = m,
         )

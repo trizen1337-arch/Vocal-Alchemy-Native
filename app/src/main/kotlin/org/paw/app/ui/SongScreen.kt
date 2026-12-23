@@ -74,6 +74,7 @@ import org.paw.app.model.INPUT_NONE
 import org.paw.app.model.INPUT_STEREO
 import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.MIN_CLIP_FRAMES
+import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.TRACK_BEAT
 import org.paw.app.model.InputDevice
 import org.paw.app.model.Track
@@ -389,6 +390,14 @@ private fun SongTopBar(
                         text = { Text("Import audio", style = BodyStyle) },
                         onClick = { menuOpen = false; ui.open(SongPanel.Takes) },
                     )
+                    // Expert simultaneous capture stays out of the main Record
+                    // control used for the selected audio track.
+                    if (song.tracks.count { it.kind == TRACK_AUDIO && it.armed } > 1) {
+                        DropdownMenuItem(
+                            text = { Text("Record armed tracks", style = BodyStyle) },
+                            onClick = { menuOpen = false; controller.toggleRecord(armedOnly = true) },
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text("Lyrics", style = BodyStyle) },
                         onClick = { menuOpen = false; ui.open(SongPanel.Lyrics) },
