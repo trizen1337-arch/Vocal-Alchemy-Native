@@ -104,6 +104,17 @@ jobs:
           yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
       - name: Build app and test
         run: ./gradlew --no-daemon --max-workers=2 -PvaPreview=true -PvaEmulator=true :app:assembleDebug :app:assembleDebugAndroidTest
+      # A null sink whose monitor is the default input: what the emulator plays
+      # comes back in through its microphone, like a phone on a desk.
+      - name: Virtual sound card, speaker wired to microphone
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pulseaudio pulseaudio-utils libpulse0 > /dev/null
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=room rate=48000
+          pactl set-default-sink room
+          pactl set-default-source room.monitor
+          pactl info | grep Default
       - name: Vocal session on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -112,4 +123,5 @@ jobs:
           arch: x86_64
           profile: pixel_7
           disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -audio pa -allow-host-audio
           script: bash tools/emulator_test.sh

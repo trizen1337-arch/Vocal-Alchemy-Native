@@ -225,7 +225,7 @@ private fun AddRow(controller: SongController, ui: SongUi, modifier: Modifier) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         AppButton("+ Audio track", accent = Colors.accent, padding = 10.dp, onClick = { controller.addTrack() })
-        AppButton("+ Beat track", accent = Colors.accent, padding = 10.dp, onClick = {
+        AppButton("+ Drum track", accent = Colors.accent, padding = 10.dp, onClick = {
             selectTrack(controller, ui, controller.addBeatTrack())
         })
         AppButton("Takes", padding = 10.dp, onClick = { ui.open(SongPanel.Takes) })

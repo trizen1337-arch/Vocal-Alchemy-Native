@@ -54,7 +54,7 @@ class RealSessionTest {
     private fun waitFor(what: String, ms: Long = 8_000, test: () -> Boolean) {
         val until = System.currentTimeMillis() + ms
         while (!ui(test)) {
-            if (System.currentTimeMillis() > until) throw AssertionError("Timed out: $what. ${ui { "${c.status} ${c.message}" }}")
+            if (System.currentTimeMillis() > until) throw AssertionError("Timed out: $what. ${ui { "playhead ${c.playheadFrame} meters ${c.meters.toMap()} ${c.status} ${c.message}" }}")
             Thread.sleep(20)
         }
     }
@@ -189,8 +189,8 @@ class RealSessionTest {
         ui { c.runLatencyTest() }
         waitFor("test started", 2_000) { c.latencyTesting }
         waitFor("test finished", 12_000) { !c.latencyTesting }
-        // With no sound path from speaker to mic there is nothing to measure,
-        // and it says so instead of inventing a number.
+        println("TIMING TEST: ${c.message}")
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("timing", c.message) })
         assertNotNull(c.message)
         record(400)
         waitFor("a take still records after it") { lead().clips.size == 1 }
