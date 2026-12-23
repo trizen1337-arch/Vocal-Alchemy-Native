@@ -7,9 +7,11 @@ import sys
 from PIL import Image
 
 SHEETS = {
-    "tracks": ["song-vocal-session-portrait", "song-clip-level-portrait", "song-clip-stacked-portrait", "song-recording-portrait"],
-    "panels": ["io-portrait", "takes-portrait", "mastering-portrait", "song-empty-portrait"],
-    "wide": ["song-clip-level-landscape", "song-recording-landscape", "song-vocal-session-landscape"],
+    "tracks": ["song-vocal-session-portrait", "song-portrait", "song-selected-portrait", "song-recording-portrait"],
+    "tools": ["song-clip-menu-portrait", "song-clip-level-portrait", "song-clip-pitch-portrait", "song-clip-takes-portrait"],
+    "more": ["song-crowded-portrait", "song-zoomed-in-portrait", "song-pattern-selected-portrait", "song-clip-fade-portrait"],
+    "panels": ["setup-portrait", "lyrics-portrait", "mix-portrait", "beats-portrait"],
+    "wide": ["song-landscape", "song-selected-landscape", "song-clip-level-landscape"],
 }
 root = pathlib.Path(sys.argv[1])
 for name, shots in SHEETS.items():
