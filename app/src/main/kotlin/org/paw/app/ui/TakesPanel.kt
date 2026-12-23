@@ -106,6 +106,7 @@ internal fun TakesPanel(controller: SongController, ui: SongUi, modifier: Modifi
     // Disk work stays off the UI thread; reloadKey re-lists after a delete.
     var takes by remember { mutableStateOf<List<TakeEntry>?>(null) }
     var reloadKey by remember { mutableIntStateOf(0) }
+    var trashed by remember { mutableIntStateOf(0) }
     LaunchedEffect(controller.song.tracks, reloadKey, controller.importing) {
         takes = withContext(Dispatchers.IO) { controller.allTakes() }
     }
@@ -123,7 +124,6 @@ internal fun TakesPanel(controller: SongController, ui: SongUi, modifier: Modifi
             player.release()
         }
     }
-    var trashed by remember { mutableIntStateOf(0) }
     fun toggleAudition(entry: TakeEntry) {
         if (auditioning == entry.rel) {
             player.reset()
