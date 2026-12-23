@@ -29,6 +29,9 @@ struct MixdownTrack {
 
 struct MixdownOptions {
     WavWriter::Format format = WavWriter::Format::I16;  // I16, I24Packed or Float32
+    // Exactly this many frames, silence or tail included, instead of stopping
+    // when the mix has rung out: stems have to line up at both ends. 0 = off.
+    int64_t exactFrames = 0;
     std::function<bool()> cancelled;
     std::function<void(float)> progress;  // 0..1, from the rendering thread
 };

@@ -15,6 +15,9 @@ import android.os.IBinder
  * in the same process. It is there because Android feeds silence to an app
  * that records out of sight without a microphone service, so switching apps or
  * turning the screen off would leave a take that looks fine and holds nothing.
+ *
+ * Android can refuse it. [state] says so, and SongController then warns, and
+ * ends the take if the app leaves the screen, while there is still sound in it.
  */
 class RecordingService : Service() {
 
@@ -38,24 +41,49 @@ class RecordingService : Service() {
             .setOngoing(true)
             .build()
         // The microphone type is refused when the permission went away in the
-        // meantime; the take then simply has to stay on screen.
+        // meantime, among other reasons.
         try {
             startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            state = State.Up
         } catch (e: RuntimeException) {
+            android.util.Log.e("RecordingService", "refused", e)
+            state = State.Refused
             stopSelf()
         }
         return START_NOT_STICKY
     }
 
+    override fun onDestroy() {
+        // Ended under a running take it protects nothing any more. After an
+        // ordinary stop nobody looks.
+        if (state == State.Up) state = State.Down
+        super.onDestroy()
+    }
+
+    /** Starting is short: Android calls back within a few hundred ms. */
+    enum class State { Down, Starting, Up, Refused }
+
     companion object {
+        /** Written on the main thread. */
+        @Volatile
+        var state = State.Down
+            internal set
+
         private const val CHANNEL = "recording"
 
         /** Call while the app is on screen: Android refuses it otherwise. */
         fun start(context: Context) {
-            runCatching { context.startForegroundService(Intent(context, RecordingService::class.java)) }
+            state = State.Starting
+            try {
+                context.startForegroundService(Intent(context, RecordingService::class.java))
+            } catch (e: RuntimeException) {
+                android.util.Log.e("RecordingService", "not started", e)
+                state = State.Refused
+            }
         }
 
         fun stop(context: Context) {
+            state = State.Down
             runCatching { context.stopService(Intent(context, RecordingService::class.java)) }
         }
     }

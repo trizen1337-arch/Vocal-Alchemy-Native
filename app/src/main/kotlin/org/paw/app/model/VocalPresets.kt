@@ -33,7 +33,7 @@ enum class VocalRack(val title: String, val description: String) {
 fun vocalSession(name: String, input: InputDevice): Song = Song(
     name = name,
     tracks = listOf(
-        Track(id = 1, name = "Beat", inputDevice = InputDevice.None, inputMode = INPUT_NONE, gain = 0.75f),
+        Track(id = 1, name = "Beat", inputDevice = InputDevice.None, inputMode = INPUT_NONE, gain = 0.75f, backing = true),
         Track(id = 2, name = "Lead", inputDevice = input, inputMode = INPUT_CH1,
             armed = true, effects = VocalRack.CleanLead.effects()),
         Track(id = 3, name = "Doubles", inputDevice = input, inputMode = INPUT_CH1,

@@ -167,11 +167,11 @@ data class Track(
     val clips: List<Clip> = emptyList(),
     val effects: List<Effect> = emptyList(),
     val uid: String = "",  // see Clip.uid
-) {
-    /** Holds audio brought in from a file: the beat, not a take of the singer.
-     *  Record never lands on it, because a take there would silence the beat. */
-    val isBacking: Boolean get() = kind == TRACK_AUDIO && clips.any { it.take.startsWith("audio/import_") }
-}
+    /** This track is what the singer sings to. Record never lands on it, because
+     *  the newest take is the one heard and would silence the beat. Set by Add
+     *  beat and by hand; where its audio came from has no say in it. */
+    val backing: Boolean = false,
+)
 
 data class Song(
     val name: String,
@@ -404,6 +404,7 @@ private fun Track.toJson() = JSONObject().apply {
     put("clips", JSONArray(clips.map { it.toJson() }))
     put("effects", JSONArray(effects.map { it.toJson() }))
     if (uid.isNotEmpty()) put("uid", uid)
+    if (kind == TRACK_AUDIO) put("backing", backing)
 }
 
 fun Song.toJson(): JSONObject = JSONObject().apply {
@@ -518,7 +519,17 @@ private fun trackFromJson(o: JSONObject): Track {
         clips = (0 until clips.length()).map { clipFromJson(clips.getJSONObject(it)) },
         effects = (0 until effects.length()).map { effectFromJson(effects.getJSONObject(it)) },
         uid = o.optString("uid", ""),
-    )
+    ).let { t ->
+        // Saved before tracks said so themselves: the beat was a track with an
+        // imported file and nothing to record from. Imported vocals sit on a
+        // track with an input, and stay recordable.
+        val nothingIn = t.inputMode == INPUT_NONE || t.inputDevice == InputDevice.None
+        t.copy(
+            backing = o.optBoolean(
+                "backing", t.kind == TRACK_AUDIO && nothingIn && t.clips.any { it.take.startsWith("audio/import_") },
+            ),
+        )
+    }
 }
 
 /**

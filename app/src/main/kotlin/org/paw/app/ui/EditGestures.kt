@@ -124,7 +124,7 @@ internal class TimelineMotion(
         tl.lineFrame = (tl.lineFrame - (dxPx * tl.framesPerPx).toLong()).coerceAtLeast(0)
     }
 
-    /** The finger is off; [velocity] is in pixels a second. */
+    /** The finger is off; [velocity] is in pixels a second, see [throwOf]. */
     fun release(velocity: Float) {
         if (!tl.held) return
         val throwAt = with(density) { 120.dp.toPx() }
@@ -179,6 +179,17 @@ internal fun magnetFrame(song: Song, trackId: Int?, at: Long, grid: SnapGrid, re
     val line = song.snapFrame(at, grid)
     return if (abs(line - at) <= reach) line else at
 }
+
+/** A finger this long still has stopped. */
+private const val STILL_MS = 60L
+
+/**
+ * How fast a finger was going when it lifted. Android reports nothing while a
+ * finger rests, so a drag that stops before it lifts still looks fast to the
+ * tracker; the time since the last movement is what tells them apart.
+ */
+internal fun throwOf(tracker: VelocityTracker, movedAt: Long, liftedAt: Long): Float =
+    if (liftedAt - movedAt > STILL_MS) 0f else tracker.calculateVelocity().x
 
 internal enum class ClipEdge { Left, Right }
 
@@ -277,6 +288,7 @@ internal fun Modifier.timelineGestures(
         var finger = down.position
         var pointer: PointerId = down.id
         var lastTime = down.uptimeMillis
+        var movedAt = down.uptimeMillis
         val grabbed = tl.frameAt(x0)
 
         fun follow() {
@@ -370,7 +382,7 @@ internal fun Modifier.timelineGestures(
                             controller.selectedClip = now.takeIf { it != controller.selectedClip }
                             track?.let { onSelectTrack(it.id) }
                         }
-                        Doing.Slide -> motion.release(tracker.calculateVelocity().x)
+                        Doing.Slide -> motion.release(throwOf(tracker, movedAt, lastTime))
                         Doing.Pinch, Doing.PinchLanes -> motion.settle(magnet = false)
                         Doing.Clip -> {
                             event.changes.forEach { it.consume() }
@@ -396,6 +408,7 @@ internal fun Modifier.timelineGestures(
                 val change = pressed.firstOrNull { it.id == pointer } ?: pressed.first().also { pointer = it.id }
                 val delta = change.positionChange()
                 finger = change.position
+                if (delta != Offset.Zero) movedAt = change.uptimeMillis
                 tracker.addPosition(change.uptimeMillis, change.position)
                 when (doing) {
                     Doing.Undecided -> {

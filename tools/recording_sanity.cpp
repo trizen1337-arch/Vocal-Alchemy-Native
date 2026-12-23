@@ -209,6 +209,23 @@ int main() {
         for (float v : end) peak = std::max(peak, std::fabs(v));
         std::printf("      echo tail: %.1f s, ends at %.5f\n", double(b.frames() - 48000) / kRate, peak);
         check(b.frames() > 48000 + 3 * kRate && b.frames() <= 48000 + 12 * kRate && peak < 0.001f, "an echo rings out instead of being cut at one second");
+        // A stem of the dry track beside the echo's: as long, and the same sound.
+        MixdownOptions same;
+        same.exactFrames = b.frames();
+        std::vector<float> dry(2 * 48000), stem(2 * 48000);
+        a.close();
+        render(t);
+        a.open(out, err);
+        a.readFrames(0, 48000, dry.data(), 2);
+        check(render(t, same).empty(), "a stem of a fixed length");
+        WavReader d;
+        d.open(out, err);
+        d.readFrames(0, 48000, stem.data(), 2);
+        d.readFrames(d.frames() - 2400, 2400, end.data(), 2);
+        check(d.frames() == same.exactFrames && dry == stem &&
+              std::all_of(end.begin(), end.end(), [](float v) { return v == 0.0f; }), "is exactly that long, unchanged, silent to the end");
+        same.exactFrames = 20000;
+        check(!render(t, same).empty(), "a length that would cut the song is refused");
     }
     {   // Gain effect.
         std::unique_ptr<EffectChain> c(EffectHost::instance().buildChain({"builtin:paw_gain"}, {{6.0206f}}, {0}, {1}, kRate, 512));

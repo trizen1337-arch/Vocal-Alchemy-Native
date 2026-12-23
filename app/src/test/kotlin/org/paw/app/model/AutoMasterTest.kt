@@ -52,6 +52,32 @@ class AutoMasterTest {
         assertTrue(limiter[1] - limiter[0] <= 14.01f)
     }
 
+    /** The last try is over the ceiling: an earlier one that was not is used. */
+    @Test
+    fun aLastTryOverTheCeilingIsNotReturned() = runBlocking {
+        var n = 0
+        val r = levelMaster(MasteringPreset.Balanced, MasteringStrength.Normal) { fx ->
+            val m = mix(-20.0)(fx)
+            // Never quite loud enough, and only the third try is clean.
+            if (fx.isEmpty()) m else { n++; m.copy(lufs = -12.0, truePeakDbtp = if (n == 3) -1.1 else -0.4) }
+        }
+        assertTrue(r.peakSafe)
+        assertEquals(-1.1, r.measured.truePeakDbtp!!, 0.0)
+        assertFalse(r.onTarget)
+    }
+
+    @Test
+    fun aMixThatNeverGetsUnderTheCeilingIsRefused() {
+        for (peak in listOf(-0.9, 0.7, null)) {
+            val e = runCatching {
+                runBlocking {
+                    levelMaster(MasteringPreset.Punch, MasteringStrength.Strong) { fx -> mix(-20.0)(fx).copy(truePeakDbtp = peak) }
+                }
+            }.exceptionOrNull()
+            assertTrue("$peak: $e", e is IllegalStateException && e.message!!.contains("peaks"))
+        }
+    }
+
     @Test
     fun silenceIsRefused() {
         val silent = MixMeasurement(null, null, null, 48_000, 0)

@@ -37,7 +37,8 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
                           const SampleBank& bank, const HitList& hits, int sampleRate,
                           const std::function<bool(const float*, int)>& sink,
                           const std::function<bool()>& cancelled = {},
-                          const std::function<void(float)>& progress = {}) {
+                          const std::function<void(float)>& progress = {},
+                          int64_t exactFrames = 0) {
     if (cancelled && cancelled()) return kMixdownCancelled;
     if (sampleRate < 8000 || sampleRate > 192000) return "invalid mixdown sample rate";
     int64_t endFrame = 0;
@@ -55,7 +56,11 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
             if (!addEnd(h.frame, bank.samples[h.sample].frames)) return "invalid sample duration";
     if (endFrame == 0) return "nothing to render";
     endFrame += sampleRate;  // the shortest effect tail
-    const int64_t lastFrame = endFrame + int64_t{sampleRate} * (kMaxTailSeconds - 1);
+    int64_t lastFrame = endFrame + int64_t{sampleRate} * (kMaxTailSeconds - 1);
+    if (exactFrames > 0) {
+        if (exactFrames < endFrame - sampleRate) return "the export is shorter than the song";
+        endFrame = lastFrame = exactFrames;
+    }
 
     const bool anySolo =
             std::any_of(tracks.begin(), tracks.end(), [](const MixdownTrack& t) { return t.solo; });
@@ -210,7 +215,7 @@ std::string renderMixdown(const std::vector<MixdownTrack>& tracks, const Mixdown
             writer.writeSamples(pcm.data(), static_cast<size_t>(frames) * 2 * bytes);
             written += frames;
             return true;
-        }, options.cancelled, options.progress);
+        }, options.cancelled, options.progress, options.exactFrames);
     if (err == "mixdown sink failed") err = "Can't create the export file";
     if (opened && !writer.finalize() && err.empty()) err = "Couldn't write the export. Is storage full?";
     if (err.empty()) {

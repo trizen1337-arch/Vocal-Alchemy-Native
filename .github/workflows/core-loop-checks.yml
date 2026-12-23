@@ -62,6 +62,10 @@ jobs:
             sleep $((attempt * 20))
           done
           exit 1
+      - name: Say why a test failed
+        if: failure()
+        shell: bash
+        run: grep -rhA3 "<failure" app/build/test-results --include=*.xml | cut -c1-400 | sed 's/^/WHY /' | head -80 || true
       - name: Print a few screens into the log
         if: always()
         shell: bash

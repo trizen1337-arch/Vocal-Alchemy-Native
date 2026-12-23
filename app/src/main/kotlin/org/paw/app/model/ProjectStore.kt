@@ -5,7 +5,6 @@ import android.os.Environment
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.util.concurrent.ConcurrentHashMap
@@ -230,8 +229,15 @@ class ProjectStore(
                     // disk first or a power loss can leave a well-named empty manifest.
                     out.fd.sync()
                 }
-                // A torn manifest never replaces a good backup.
-                if (looksWhole(real)) Files.move(real.toPath(), bak.toPath(), REPLACE_EXISTING)
+                // Read back as a song before it counts as one, so a full or
+                // failing disk is found out now and not on the next opening.
+                val back = readSong(tmp)
+                if (back == null || back.tracks.size != song.tracks.size ||
+                    back.tracks.sumOf { it.clips.size } != song.tracks.sumOf { it.clips.size }
+                ) throw IOException("The song didn't read back after saving")
+                // Only a manifest that opens may become the backup: one that is
+                // torn, or whole but not a song, would push out the last good one.
+                if (readSong(real) != null) Files.move(real.toPath(), bak.toPath(), REPLACE_EXISTING)
                 try {
                     Files.move(tmp.toPath(), real.toPath(), REPLACE_EXISTING)
                 } catch (e: IOException) {
@@ -244,14 +250,6 @@ class ProjectStore(
             slot.last = seq
             return true
         }
-    }
-
-    /** A manifest that was written to its end. */
-    private fun looksWhole(f: File): Boolean = f.length() > 2 && RandomAccessFile(f, "r").use { r ->
-        val tail = ByteArray(minOf(16, r.length().toInt()))
-        r.seek(r.length() - tail.size)
-        r.readFully(tail)
-        String(tail).trimEnd().endsWith("}")
     }
 
     // ---- deleted recordings ----

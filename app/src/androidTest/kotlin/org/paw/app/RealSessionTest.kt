@@ -165,6 +165,8 @@ class RealSessionTest {
                 ExportKind.M4a -> assertEquals("m4a", file.extension)
                 ExportKind.Stems -> ZipFile(file).use { z ->
                     assertEquals(listOf("01 Beat.wav", "02 Lead.wav"), z.entries().toList().map { it.name })
+                    // A four second beat and a shorter vocal, the same length.
+                    assertEquals(1, z.entries().toList().map { it.size }.toSet().size)
                 }
             }
         }
@@ -209,7 +211,7 @@ class RealSessionTest {
         edit("clean") { it.copy(cleaned = true) }
         ui { c.normalizeClip(1, id) }
         waitFor("normalize") { clip().gain != 1f }
-        assertTrue(c.song.track(1)!!.isBacking)
+        assertTrue(c.song.track(1)!!.backing)
         // It plays, and it exports, with the edited copy in place.
         ui { c.seek(100_000); c.playPause() }
         waitFor("playing") { c.playheadFrame > 130_000 }

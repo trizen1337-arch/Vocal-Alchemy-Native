@@ -102,6 +102,7 @@ class TracksSnapshots : SnapshotBase() {
     }
 
     private fun recordingController() = demoController(app) {
+        org.paw.app.RecordingService.state = org.paw.app.RecordingService.State.Up
         ShadowEngine.transport = org.paw.app.TRANSPORT_RECORDING
         ShadowEngine.recording = true
         ShadowEngine.recStartFrame = 48000L * 2

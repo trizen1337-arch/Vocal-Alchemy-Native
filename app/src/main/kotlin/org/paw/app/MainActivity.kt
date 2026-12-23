@@ -93,6 +93,11 @@ class MainActivity : ComponentActivity() {
                         controller = null
                     }
                 }
+                DisposableEffect(controller) {
+                    shown = controller
+                    controller?.hidden = hidden
+                    onDispose { shown = null }
+                }
                 val songUi = remember(controller) { org.paw.app.ui.SongUi() }
                 val songTimeline = remember(controller) { org.paw.app.ui.TimelineState() }
                 // Read after the list shows, so a slow card never holds it up.
@@ -384,8 +389,15 @@ class MainActivity : ComponentActivity() {
         this, Manifest.permission.RECORD_AUDIO,
     ) == PackageManager.PERMISSION_GRANTED
 
+    /** The open song, and whether this screen is out of sight: a take has to
+     *  know when Android is about to take the microphone away. */
+    private var shown: SongController? = null
+    private var hidden = false
+
     override fun onStart() {
         super.onStart()
+        hidden = false
+        shown?.hidden = false
         if (streamsReleased) {
             streamsReleased = false
             foregroundEpoch++
@@ -405,6 +417,8 @@ class MainActivity : ComponentActivity() {
      */
     override fun onStop() {
         super.onStop()
+        hidden = true
+        shown?.hidden = true
         Engine.engineState(lifecycleStateBuf)
         val open = lifecycleStateBuf[ST_OUTPUT_OPEN] != 0L
         val busy = lifecycleStateBuf[ST_TRANSPORT] != TRANSPORT_STOPPED.toLong() ||

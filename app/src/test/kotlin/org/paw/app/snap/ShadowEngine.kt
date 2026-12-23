@@ -60,6 +60,10 @@ class ShadowEngine {
         val clipGainsOf = mutableMapOf<Int, List<Float>>()
         var mixdownError = "snapshot harness: no mixdown"
         val mixdownBits = mutableListOf<Int>()
+
+        /** The fixed lengths asked of mixdownRun, and how far off they come out. */
+        val mixdownFrames = mutableListOf<Long>()
+        var mixdownShortBy = 0L
         var latencyResult = 1200
         var stops = 0
 
@@ -99,6 +103,8 @@ class ShadowEngine {
             clipGainsOf.clear()
             mixdownError = "snapshot harness: no mixdown"
             mixdownBits.clear()
+            mixdownFrames.clear()
+            mixdownShortBy = 0L
             latencyResult = 1200
             stops = 0
             metronome = null
@@ -395,8 +401,13 @@ class ShadowEngine {
     }
 
     @Implementation
-    fun mixdownRun(sampleRate: Int, outPath: String, bits: Int): String {
+    fun mixdownRun(sampleRate: Int, outPath: String, bits: Int, exactFrames: Long): String {
         mixdownBits += bits
+        if (exactFrames > 0) {
+            mixdownFrames += exactFrames
+            takeFrames[java.io.File(outPath).name] = exactFrames - mixdownShortBy
+            java.io.File(outPath).writeBytes(ByteArray(64))
+        }
         return mixdownError
     }
 

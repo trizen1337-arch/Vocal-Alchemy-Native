@@ -53,6 +53,7 @@ class ControllerEditsTest {
     @Before
     fun setUp() {
         ShadowEngine.reset()
+        org.paw.app.RecordingService.state = org.paw.app.RecordingService.State.Down
         val store = ProjectStore(context)
         val dir = store.dirFor("Edits")
         dir.deleteRecursively()
@@ -451,11 +452,132 @@ class ControllerEditsTest {
     fun recordNeverLandsOnTheBeat() {
         ShadowEngine.takeFrames["import_beat.wav"] = 96000
         c.addTakeToTrack(2, "audio/import_beat.wav", 0)
+        c.setBacking(2, true)
         c.selectedTrack = 2
         c.setArmed(1, true)
         c.toggleRecord()
         assertEquals(setOf(1), ShadowEngine.recordRequests.single())
         assertEquals(1, c.selectedTrack)
+    }
+
+    /** Where a clip's audio came from doesn't make its track the beat. */
+    @Test
+    fun anImportedVocalCanBeSungOver() {
+        ShadowEngine.takeFrames["import_guest_verse.wav"] = 96000
+        c.addTakeToTrack(2, "audio/import_guest_verse.wav", 0)
+        c.selectedTrack = 2
+        c.toggleRecord()
+        assertEquals(setOf(2), ShadowEngine.recordRequests.single())
+    }
+
+    @Test
+    fun songsFromBeforeTheRoleGetItRight() {
+        fun saved(t: Track): Track {
+            val o = Song(name = "s", tracks = listOf(t)).toJson()
+            o.getJSONArray("tracks").getJSONObject(0).remove("backing")
+            return songFromJson(o).tracks.single()
+        }
+        val file = Clip(id = 1, take = "audio/import_x.wav", srcStart = 0, length = 9_000, start = 0)
+        val beat = Track(id = 1, name = "Beat", inputDevice = InputDevice.None, inputMode = INPUT_NONE, clips = listOf(file))
+        assertTrue(saved(beat).backing)
+        assertFalse(saved(beat.copy(inputDevice = InputDevice.Mic, inputMode = INPUT_CH1)).backing)
+        assertFalse(saved(beat.copy(clips = listOf(file.copy(take = "audio/take_x_t1.wav")))).backing)
+        // Once said, it stays said, whatever is on the track.
+        val said = Song(name = "s", tracks = listOf(beat.copy(backing = false), beat.copy(id = 2, clips = emptyList(), backing = true)))
+        assertEquals(listOf(false, true), songFromJson(said.toJson()).tracks.map { it.backing })
+    }
+
+    // Robolectric notes that a service was asked for and never runs it, which
+    // is just what a phone that refuses it looks like.
+    @Test
+    fun aTakeWithoutItsServiceWarnsAndEndsWhenTheAppIsLeft() {
+        c.selectedTrack = 1
+        c.toggleRecord()
+        ShadowEngine.transport = 2
+        ShadowEngine.recording = true
+        idle()
+        assertFalse(c.takeNeedsScreen)
+        repeat(12) { idle() }
+        assertTrue(c.takeNeedsScreen)
+        assertEquals(0, ShadowEngine.stops)
+        c.hidden = true
+        idle()
+        assertEquals(1, ShadowEngine.stops)
+        assertTrue(c.message!!.contains("Recording stopped"))
+        idle()
+        assertFalse(c.takeNeedsScreen)
+    }
+
+    @Test
+    fun aProtectedTakeGoesOnOffScreen() {
+        c.selectedTrack = 1
+        c.toggleRecord()
+        org.paw.app.RecordingService.state = org.paw.app.RecordingService.State.Up
+        ShadowEngine.transport = 2
+        ShadowEngine.recording = true
+        c.hidden = true
+        repeat(15) { idle() }
+        assertFalse(c.takeNeedsScreen)
+        assertEquals(0, ShadowEngine.stops)
+        // Android takes the service away in the middle of it.
+        org.paw.app.RecordingService.state = org.paw.app.RecordingService.State.Down
+        idle()
+        assertEquals(1, ShadowEngine.stops)
+    }
+
+    @Test
+    fun stemsAreAllAsLongAsTheSongTogether() = runBlocking {
+        take("a.wav", 96_000)
+        c.addTakeToTrack(1, "audio/a.wav", 0)
+        c.addTakeToTrack(2, "audio/a.wav", 48_000)
+        ShadowEngine.mixdownError = ""
+        ShadowEngine.measureResponse = ShadowEngine.measureResponse.replace("48000", "211337")
+        val zip = c.exportMixdown(org.paw.app.ExportKind.Stems)
+        assertNotNull(c.message, zip)
+        assertEquals(listOf(211_337L, 211_337L, 211_337L), ShadowEngine.mixdownFrames)
+        java.util.zip.ZipFile(zip!!).use { z -> assertEquals(3, z.size()) }
+        // One that comes out short is an error, not a stem.
+        ShadowEngine.mixdownShortBy = 1
+        assertNull(c.exportMixdown(org.paw.app.ExportKind.Stems))
+        assertTrue(c.message!!.contains("wrong length"))
+    }
+
+    @Test
+    fun onlyASongThatOpensBecomesTheBackup() {
+        val store = ProjectStore(context)
+        val dir = store.dirFor("Backup")
+        try {
+            store.save(dir, song().copy(lyrics = "first"))
+            store.save(dir, song().copy(lyrics = "second"))
+            val main = java.io.File(dir, "project.json")
+            // Ends like a manifest, and even parses, but is no song.
+            for (bad in listOf("{ torn in the middle }", "{\"name\":\"x\"}", "", "{}")) {
+                main.writeText(bad)
+                assertEquals("first", store.load(dir)!!.lyrics)
+                store.save(dir, song().copy(lyrics = "third"))
+                assertEquals("third", store.load(dir)!!.lyrics)
+                main.writeText("gone")
+                assertEquals("after [$bad]", "first", store.load(dir)!!.lyrics)
+            }
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aMasterOverTheCeilingOrOfAnotherMixIsNeverApplied() = runBlocking {
+        ShadowEngine.mixdownError = ""
+        ShadowEngine.takeFrames["master-bus.wav"] = 48000
+        val l = c.levelMastering(MasteringPreset.Punch, MasteringStrength.Normal).getOrThrow().leveled
+        val before = c.song.master
+        assertFalse(c.applyLeveled(l.copy(measured = l.measured.copy(truePeakDbtp = -0.8))))
+        assertFalse(c.applyLeveled(l.copy(measured = l.measured.copy(truePeakDbtp = null))))
+        assertEquals(before, c.song.master)
+        c.updateTrack(1) { it.copy(gain = 2f) }
+        assertFalse(c.applyLeveled(l))
+        assertEquals(before, c.song.master)
+        c.undo()
+        assertTrue(c.applyLeveled(l))
     }
 
     @Test
@@ -862,7 +984,7 @@ class ControllerEditsTest {
         val track = c.song.tracks.first()
         c.renderClip(track.id, track.clips.single().id) { it.copy(semitones = -1f) }
         until("transposed") { c.renderingClip == null && c.song.tracks.first().clips.single().take != beat }
-        assertTrue(c.song.tracks.first().isBacking)
+        assertTrue(c.song.tracks.first().backing)
         assertTrue(isRenderedTake(c.song.tracks.first().clips.single().take))
     }
 

@@ -133,6 +133,7 @@ private fun InspectorTabs(controller: SongController, ui: SongUi, p: SongPanel.I
             })
         }
         if (!isMaster && track.kind != TRACK_BEAT) {
+            Toggle("", track.armed, Colors.red, icon = ArmGlyph, onClick = { controller.setArmed(track.id, !track.armed) })
             Toggle("", track.monitor, Colors.green, icon = HeadphonesGlyph, onClick = {
                 controller.setMonitor(track.id, !track.monitor)
             })
@@ -181,6 +182,18 @@ private fun InspectorTrackTab(
                 Divider()
                 Column(Modifier.bringIntoViewRequester(inputView)) {
                     InputList(controller, ui, track)
+                }
+                Divider()
+                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Backing track", style = BodyStyle)
+                        Text("Record passes over it", style = DimStyle)
+                    }
+                    Segmented(
+                        listOf("Off", "On"), selected = if (track.backing) 1 else 0,
+                        onSelect = { controller.setBacking(track.id, it == 1) },
+                        modifier = Modifier.width(120.dp),
+                    )
                 }
             }
         }

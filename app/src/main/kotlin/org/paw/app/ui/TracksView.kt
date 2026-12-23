@@ -171,7 +171,7 @@ internal fun TracksView(
                                 )
                                 // The song's first move, offered where the beat will sit.
                                 val lane = track.kind != TRACK_BEAT && track.clips.isEmpty()
-                                val backing = track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE
+                                val backing = track.backing || track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE
                                 if (lane && (backing || index == 0 && song.tracks.all { it.clips.isEmpty() })) {
                                     AppButton(
                                         if (controller.importing) "Importing…" else "+ Add beat",
@@ -298,7 +298,7 @@ private fun TrackHeader(track: Track, controller: SongController, ui: SongUi, se
                 val tint = if (armed) Colors.red else color
                 when {
                     beat -> PadsGlyph(tint)
-                    track.isBacking || track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE -> WaveGlyph(tint)
+                    track.backing || track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE -> WaveGlyph(tint)
                     else -> MicGlyph(tint)
                 }
             }

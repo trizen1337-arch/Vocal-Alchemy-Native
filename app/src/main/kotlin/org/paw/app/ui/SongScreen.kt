@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -420,6 +421,12 @@ private fun SongTopBar(
                 }
             }
         }
+    }
+    if (controller.takeNeedsScreen) {
+        Box(
+            Modifier.fillMaxWidth().height(40.dp).background(Colors.warn.copy(alpha = 0.22f)).testTag("take-needs-screen"),
+            contentAlignment = Alignment.Center,
+        ) { Text("Keep this screen open until the take is done", style = ButtonStyle.copy(color = Colors.warn, letterSpacing = 0.sp)) }
     }
     if (controller.saveError != null) {
         // Stays until the song is on disk again; a tap tries now.

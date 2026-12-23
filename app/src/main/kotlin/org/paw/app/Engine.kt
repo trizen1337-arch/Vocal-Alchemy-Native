@@ -294,9 +294,10 @@ object Engine {
     )
 
     /** Renders what the calls above described to [outPath]. Blocking. [bits] is
-     *  16, 24 or 32 (float, unclipped). "" on success, [MIXDOWN_CANCELLED], or
+     *  16, 24 or 32 (float, unclipped). [exactFrames] fixes the length; 0 lets
+     *  the mix ring out. "" on success, [MIXDOWN_CANCELLED], or
      *  a sentence for the user; on failure no file is left behind. */
-    external fun mixdownRun(sampleRate: Int, outPath: String, bits: Int): String
+    external fun mixdownRun(sampleRate: Int, outPath: String, bits: Int, exactFrames: Long): String
 
     /** From any thread: ends a running [mixdownRun]. */
     external fun mixdownCancel()

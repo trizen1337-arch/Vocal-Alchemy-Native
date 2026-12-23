@@ -190,6 +190,7 @@ internal fun Ruler(
                         motion.halt()
                         val tracker = VelocityTracker()
                         tracker.addPosition(down.uptimeMillis, down.position)
+                        var movedAt = down.uptimeMillis
                         val slop = viewConfiguration.touchSlop
                         val longPressMs = viewConfiguration.longPressTimeoutMillis
                         var acc = Offset.Zero
@@ -241,7 +242,9 @@ internal fun Ruler(
                                 val region = loopDrag?.let { (a, b) -> minOf(a, b) to maxOf(a, b) }
                                 when (mode) {
                                     is RulerMode.Undecided -> motion.jumpTo(tl.frameAt(down.position.x))
-                                    is RulerMode.Pan -> motion.release(tracker.calculateVelocity().x)
+                                    is RulerMode.Pan -> motion.release(
+                                        throwOf(tracker, movedAt, event.changes.maxOf { it.uptimeMillis }),
+                                    )
                                     is RulerMode.Mark -> region?.let { (lo, hi) ->
                                         // A hold without a drag marks nothing.
                                         if (hi > lo) controller.setLoopRegion(lo, hi)
@@ -271,6 +274,7 @@ internal fun Ruler(
                             val delta = change.positionChange()
                             val x = change.position.x
                             tracker.addPosition(change.uptimeMillis, change.position)
+                            if (delta != Offset.Zero) movedAt = change.uptimeMillis
                             when (val m = mode) {
                                 is RulerMode.Undecided -> {
                                     acc += delta
