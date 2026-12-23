@@ -1,10 +1,12 @@
 #pragma once
 
 #include <string>
+#include <functional>
 #include <vector>
 
 #include "Sampler.h"
 #include "Timeline.h"
+#include "MasteringMeter.h"
 
 // Offline render of the master bus: same clip render, gain/pan law and effect
 // hosting as live playback, pulled straight from the take files with no
@@ -30,3 +32,8 @@ struct MixdownTrack {
 std::string renderMixdown(const std::vector<MixdownTrack>& tracks, const MixdownTrack& master,
                           const SampleBank& bank, const HitList& hits, int sampleRate,
                           const std::string& outPath);
+
+// Same float signal as WAV export, *before* sample clipping/quantization.
+MasteringMeasurement measureMixdown(const std::vector<MixdownTrack>& tracks, const MixdownTrack& master,
+                                     const SampleBank& bank, const HitList& hits, int sampleRate,
+                                     const std::function<bool()>& cancelled = {});

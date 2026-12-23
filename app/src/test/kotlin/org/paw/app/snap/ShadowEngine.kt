@@ -42,6 +42,8 @@ class ShadowEngine {
         val captureInputs = mutableMapOf<Int, Boolean>()
         val recordRequests = mutableListOf<Set<Int>>()
         val chains = mutableMapOf<Int, List<org.paw.app.model.Effect>>()
+        var mixdownMasterIds: List<String> = emptyList()
+        var measureResponse = """{"lufs":-18.2,"samplePeakDbfs":-3.1,"truePeakDbtp":-2.8,"frames":48000,"clippedSamples":0}"""
 
         /** trackId → meter peak (0..1); MASTER_TRACK_ID for the master bus. */
         var meters: Map<Int, Float> = emptyMap()
@@ -64,6 +66,8 @@ class ShadowEngine {
             captureInputs.clear()
             recordRequests.clear()
             chains.clear()
+            mixdownMasterIds = emptyList()
+            measureResponse = """{"lufs":-18.2,"samplePeakDbfs":-3.1,"truePeakDbtp":-2.8,"frames":48000,"clippedSamples":0}"""
             transport = 0
             playheadFrame = 0L
             recording = false
@@ -341,10 +345,14 @@ class ShadowEngine {
         effectBypasses: BooleanArray,
         effectMixes: FloatArray,
     ) {
+        if (isMaster) mixdownMasterIds = effectIds.toList()
     }
 
     @Implementation
     fun mixdownRun(sampleRate: Int, outPath: String): String = "snapshot harness: no mixdown"
+
+    @Implementation
+    fun mixdownMeasure(sampleRate: Int, cancel: java.util.concurrent.atomic.AtomicBoolean): String = if (cancel.get()) "analysis cancelled" else measureResponse
 }
 
 /** Mirrors EffectHost::catalogJson() for the eight built-ins, ids and names

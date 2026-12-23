@@ -54,6 +54,7 @@ import org.paw.app.model.Track
 import org.paw.app.model.VocalRack
 import org.paw.app.model.MasteringPreset
 import org.paw.app.model.MasteringStrength
+import org.paw.app.model.MixMeasurement
 import org.paw.app.model.clampFades
 import org.paw.app.model.movedTo
 import org.paw.app.model.parseEffectCatalog
@@ -116,6 +117,10 @@ class SongController(
          *  never land after the hits that were computed for the next one. */
         @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
         val samplerIo = Dispatchers.IO.limitedParallelism(1)
+
+        // JNI offline builder is process-wide; serialize across projects,
+        // even when a closed project still has analysis finishing on IO.
+        val offlineRenderMutex = Mutex()
     }
 
     private val gen: Long = songGenerations.incrementAndGet()
@@ -541,6 +546,7 @@ class SongController(
     }
 
     fun stop() {
+        cancelMasteringMeasurement()
         clearMasteringPreview()
         cancelPendingRecord()
         // Kills every job this controller started (poll, saves, take sweep,
@@ -1235,7 +1241,7 @@ class SongController(
     private var masteringPreview: Track? = null
 
     private fun masteringTrack(preset: MasteringPreset, strength: MasteringStrength): Track? {
-        if (captureActiveNow() || exporting || startingRecord) {
+        if (captureActiveNow() || exporting || startingRecord || measuring) {
             message = "Finish the recording or export before mastering"
             return null
         }
@@ -1852,33 +1858,80 @@ class SongController(
 
     // ---- mixdown ----
 
+    var measuring: Boolean by mutableStateOf(false)
+        private set
+    private var measureCancel: java.util.concurrent.atomic.AtomicBoolean? = null
+
+    fun cancelMasteringMeasurement() { measureCancel?.set(true) }
+
+    /** Snapshot the actual project and selected master at button press.
+     * Offline rendering never touches running plugin state or creates a file. */
+    suspend fun measureMastering(audition: Boolean): Result<MixMeasurement> {
+        if (exporting || measuring || captureActiveNow() || startingRecord)
+            return Result.failure(IllegalStateException("Finish the recording or render first"))
+        val snapshot = song
+        val master = if (audition) {
+            masteringPreview ?: return Result.failure(IllegalStateException("Choose a preview first"))
+        } else snapshot.master
+        val cancel = java.util.concurrent.atomic.AtomicBoolean(false)
+        measureCancel = cancel
+        measuring = true
+        return try {
+            withContext(Dispatchers.IO) {
+                offlineRenderMutex.withLock {
+                    if (cancel.get()) return@withLock Result.failure(IllegalStateException("Analysis cancelled"))
+                    prepareMixdown(snapshot, master)
+                    val data = Engine.mixdownMeasure(snapshot.sampleRate, cancel)
+                    if (!data.startsWith("{")) Result.failure(IllegalStateException(data.ifBlank { "Analysis failed" }))
+                    else runCatching { MixMeasurement.parse(data) }
+                }
+            }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            cancel.set(true)
+            throw cancelled
+        } catch (e: Exception) {
+            Result.failure(e)
+        } finally {
+            measureCancel = null
+            measuring = false
+        }
+    }
+
+    private fun prepareMixdown(snapshot: Song, master: Track) {
+        Engine.mixdownBegin()
+        val bank = bankOf(snapshot)
+        val hits = hitsOf(snapshot, bank)
+        Engine.mixdownSetSampler(
+            IntArray(bank.size) { bank[it].first },
+            Array(bank.size) { absPath(bank[it].second.take) },
+            LongArray(bank.size) { bank[it].second.srcStart },
+            LongArray(bank.size) { bank[it].second.length },
+            hits.frames, hits.samples, hits.velocities,
+        )
+        for (t in snapshot.tracks) mixdownAdd(t, isMaster = false)
+        mixdownAdd(master, isMaster = true)
+    }
+
     suspend fun exportMixdown(): File? {
-        if (exporting) return null
+        if (exporting || measuring) return null
+        val snapshot = song
         exporting = true
         try {
-            return withContext(Dispatchers.IO) {
-                Engine.mixdownBegin()
-                val bank = bankOf(song)
-                val hits = hitsOf(song, bank)
-                Engine.mixdownSetSampler(
-                    IntArray(bank.size) { bank[it].first },
-                    Array(bank.size) { absPath(bank[it].second.take) },
-                    LongArray(bank.size) { bank[it].second.srcStart },
-                    LongArray(bank.size) { bank[it].second.length },
-                    hits.frames, hits.samples, hits.velocities,
-                )
-                for (t in song.tracks) mixdownAdd(t, isMaster = false)
-                mixdownAdd(song.master, isMaster = true)
-                val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-                val out = File(store.mixdownDir(projectDir), "${song.name}-$stamp.wav")
-                val err = Engine.mixdownRun(song.sampleRate, out.absolutePath)
-                if (err.isNotEmpty()) {
-                    withContext(Dispatchers.Main) { message = err }
-                    null
-                } else {
-                    withContext(Dispatchers.Main) { lastExport = out }
-                    out
+            val result = withContext(Dispatchers.IO) {
+                offlineRenderMutex.withLock {
+                    prepareMixdown(snapshot, snapshot.master)
+                    val stamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date()) +
+                        "-" + java.util.UUID.randomUUID().toString().take(8)
+                    val out = File(store.mixdownDir(projectDir), "${snapshot.name}-$stamp.wav")
+                    out to Engine.mixdownRun(snapshot.sampleRate, out.absolutePath)
                 }
+            }
+            if (result.second.isNotEmpty()) {
+                message = result.second
+                null
+            } else {
+                lastExport = result.first
+                result.first
             }
         } finally {
             exporting = false

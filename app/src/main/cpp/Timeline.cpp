@@ -42,10 +42,11 @@ bool coveredBelow(const std::vector<ClipRef>& clips, size_t top, int64_t edge) {
 
 }  // namespace
 
-void TimelineRenderer::render(const std::vector<ClipRef>& clips, int64_t startFrame,
+bool TimelineRenderer::render(const std::vector<ClipRef>& clips, int64_t startFrame,
                               int numFrames, float* dstStereo) {
     std::memset(dstStereo, 0, sizeof(float) * 2 * numFrames);
     const int64_t windowEnd = startFrame + numFrames;
+    bool complete = true;
 
     // Clips are composited in list order, each one over what the clips before
     // it left in dst: out = under * (1 - g) + clip * g, where g is the clip's
@@ -61,12 +62,13 @@ void TimelineRenderer::render(const std::vector<ClipRef>& clips, int64_t startFr
         // A missing or short take leaves its frames transparent, so the take
         // under it keeps playing.
         WavReader* reader = readerFor(clip.path);
-        if (!reader) continue;
+        if (!reader) { complete = false; continue; }
 
         const int64_t frames = e - s;
         const int64_t srcPos = clip.srcStart + (s - clip.timelineStart);
         mScratch.resize(static_cast<size_t>(frames) * 2);
         const int64_t got = reader->readFrames(srcPos, frames, mScratch.data(), 2);
+        if (got != frames) complete = false;
         float* out = dstStereo + (s - startFrame) * 2;
 
         // Edge ramps, linear over clip-relative positions. The gain is 0 at
@@ -105,4 +107,5 @@ void TimelineRenderer::render(const std::vector<ClipRef>& clips, int64_t startFr
             }
         }
     }
+    return complete;
 }

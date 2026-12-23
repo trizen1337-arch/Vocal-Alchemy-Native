@@ -1,0 +1,3 @@
+# libebur128
+
+Unmodified v1.2.6 measurement source, pinned upstream commit 67b33abe1558160ed76ada1322329b0e9e058b02: https://github.com/jiixyj/libebur128/tree/67b33abe1558160ed76ada1322329b0e9e058b02 . MIT and bundled BSD queue notices are preserved. No audio files or upstream test media are vendored. Build with the bundled queue include directory for Android and host parity. The surrounding C++ wrapper is separate and runs only on the offline renderer, never in the audio callback.

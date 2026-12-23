@@ -31,7 +31,11 @@ jobs:
           /tmp/tap_vocal_sanity
           g++ -std=c++17 -O2 -I"$c" tools/mastering_sanity.cpp "$c/EffectHost.cpp" "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o -ldl -lm -o /tmp/mastering_sanity
           /tmp/mastering_sanity
-          g++ -std=c++17 -O2 -I"$c" tools/engine_sanity.cpp "$c"/{WavFile,Timeline,Peaks,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o -ldl -lm -o /tmp/engine_sanity
+          ebu="$c/mastering/libebur128/ebur128"
+          gcc -std=gnu11 -O2 -I"$ebu/queue" -c "$ebu/ebur128.c" -o /tmp/va_ebur128.o
+          g++ -std=c++17 -O2 -I"$c" tools/loudness_sanity.cpp "$c"/{MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/loudness_sanity
+          /tmp/loudness_sanity
+          g++ -std=c++17 -O2 -I"$c" tools/engine_sanity.cpp "$c"/{MasteringMeter,WavFile,Timeline,Peaks,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/engine_sanity
           /tmp/engine_sanity
           g++ -std=c++17 -O2 -Iapp/src/main/cpp tools/effects_sanity.cpp app/src/main/cpp/effects/BuiltinEffects.cpp -o /tmp/effects_sanity
           /tmp/effects_sanity
@@ -94,13 +98,13 @@ jobs:
           unset VA_ALPHA_SIGNING_BUNDLE
           cp "$keydir/pass.txt" "$keydir/key-pass.txt"
           apk=app/build/outputs/apk/debug/app-debug.apk
-          signed="$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.6.apk"
+          signed="$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.7.apk"
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" sign --ks "$keydir/key.p12" --ks-type PKCS12 --ks-key-alias vocal-alchemy-alpha --ks-pass "file:$keydir/pass.txt" --key-pass "file:$keydir/key-pass.txt" --v4-signing-enabled false --out "$signed" "$apk"
           "$tools/apksigner" verify --print-certs "$signed" > "$RUNNER_TEMP/va-cert.txt"
           grep -F 'Signer #1 certificate SHA-256 digest: f133296c255f7dee79a067378a390007854f784d6b6695216215e6a9cb74a7e8' "$RUNNER_TEMP/va-cert.txt"
           "$tools/aapt2" dump badging "$signed" > "$RUNNER_TEMP/va-signed-badging.txt"
-          grep -F "package: name='com.vocalalchemy.nativealpha' versionCode='6' versionName='0.1.0-alpha.6'" "$RUNNER_TEMP/va-signed-badging.txt"
+          grep -F "package: name='com.vocalalchemy.nativealpha' versionCode='7' versionName='0.1.0-alpha.7'" "$RUNNER_TEMP/va-signed-badging.txt"
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/va-signed-badging.txt"
           # Verify compiled icon resources AND manifest references on the signed APK.
           "$tools/aapt2" dump resources "$signed" > "$RUNNER_TEMP/va-resources.txt"
@@ -111,8 +115,9 @@ jobs:
           grep -E "android:roundIcon.*$icon_id" "$RUNNER_TEMP/va-manifest.txt"
           grep -F 'drawable/va_app_icon_foreground' "$RUNNER_TEMP/va-resources.txt"
           python3 tools/verify_launcher_icon.py "$signed"
-          (cd "$RUNNER_TEMP" && sha256sum Vocal-Alchemy-Alpha-0.1.0-alpha.6.apk > Vocal-Alchemy-Alpha-0.1.0-alpha.6.apk.sha256)
-          cat "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.6.apk.sha256"
+          unzip -Z1 "$signed" | grep -Fx "assets/third-party-licenses/libebur128.txt"
+          (cd "$RUNNER_TEMP" && sha256sum Vocal-Alchemy-Alpha-0.1.0-alpha.7.apk > Vocal-Alchemy-Alpha-0.1.0-alpha.7.apk.sha256)
+          cat "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.7.apk.sha256"
       - name: Create unpublished private alpha draft
         if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
         shell: bash
@@ -120,14 +125,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=native-alpha-v0.1.0-alpha.6
+          tag=native-alpha-v0.1.0-alpha.7
           repo="$GITHUB_REPOSITORY"
           tags=$(gh api "repos/$repo/releases?per_page=100" --paginate --jq '.[].tag_name')
           if grep -Fxq "$tag" <<< "$tags"; then
             echo "A version with this tag exists; new build will not overwrite it."
             exit 0
           fi
-          gh release create "$tag" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.6.apk" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.6.apk.sha256" --repo "$repo" --target "$GITHUB_SHA" --draft --prerelease --title 'Vocal Alchemy Alpha 0.1.0-alpha.6 — private device test' --notes "Unpublished Android alpha for repository maintainers. Source: $GITHUB_SHA. Native and JVM validation passed. S23 Ultra physical device testing pending; not a production release."
+          gh release create "$tag" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.7.apk" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.7.apk.sha256" --repo "$repo" --target "$GITHUB_SHA" --draft --prerelease --title 'Vocal Alchemy Alpha 0.1.0-alpha.7 — private device test' --notes "Unpublished Android alpha for repository maintainers. Source: $GITHUB_SHA. Native and JVM validation passed. S23 Ultra physical device testing pending; not a production release."
           gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease,tagName,targetCommitish,assets,url > "$RUNNER_TEMP/va-draft.json"
-          jq -e '.isDraft == true and .isPrerelease == true and .tagName == "native-alpha-v0.1.0-alpha.6" and (.assets | map(.name) | index("Vocal-Alchemy-Alpha-0.1.0-alpha.6.apk") != null) and (.assets | map(.name) | index("Vocal-Alchemy-Alpha-0.1.0-alpha.6.apk.sha256") != null)' "$RUNNER_TEMP/va-draft.json"
+          jq -e '.isDraft == true and .isPrerelease == true and .tagName == "native-alpha-v0.1.0-alpha.7" and (.assets | map(.name) | index("Vocal-Alchemy-Alpha-0.1.0-alpha.7.apk") != null) and (.assets | map(.name) | index("Vocal-Alchemy-Alpha-0.1.0-alpha.7.apk.sha256") != null)' "$RUNNER_TEMP/va-draft.json"
           jq -r '.url' "$RUNNER_TEMP/va-draft.json"

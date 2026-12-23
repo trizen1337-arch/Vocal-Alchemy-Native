@@ -54,7 +54,9 @@ public:
     // [startFrame, startFrame + numFrames), each composited over the ones
     // before it in the list. The result depends only on the clip list and the
     // frame, never on how the timeline is cut into windows.
-    void render(const std::vector<ClipRef>& clips, int64_t startFrame, int numFrames,
+    // False if requested take frames were unavailable; live playback retains
+    // the transparent fallback, offline meters can refuse incomplete input.
+    bool render(const std::vector<ClipRef>& clips, int64_t startFrame, int numFrames,
                 float* dstStereo);
 
     // Distinct take paths that are referenced by the clips rendered so far and

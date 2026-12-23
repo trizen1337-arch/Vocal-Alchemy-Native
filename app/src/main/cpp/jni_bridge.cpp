@@ -432,4 +432,19 @@ JNIEXPORT jstring JNICALL Java_org_paw_app_Engine_mixdownRun(
     return env->NewStringUTF(err.c_str());
 }
 
+JNIEXPORT jstring JNICALL Java_org_paw_app_Engine_mixdownMeasure(
+        JNIEnv* env, jobject, jint sampleRate, jobject cancelFlag) {
+    jclass cls = env->GetObjectClass(cancelFlag);
+    jmethodID get = env->GetMethodID(cls, "get", "()Z");
+    // Called once per offline chunk, never from the real-time callback.
+    const auto measurement = measureMixdown(gMixTracks, gMixMaster, gMixBank, gMixHits, sampleRate,
+        [&]() { return !get || env->CallBooleanMethod(cancelFlag, get) == JNI_TRUE; });
+    env->DeleteLocalRef(cls);
+    gMixTracks.clear();
+    gMixMaster = MixdownTrack{};
+    gMixBank = SampleBank{};
+    gMixHits = HitList{};
+    return env->NewStringUTF(measurement.toJson().c_str());
+}
+
 }  // extern "C"

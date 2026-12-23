@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import java.time.Duration
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -105,6 +106,25 @@ class ControllerEditsTest {
             store.dirFor(session.name).deleteRecursively()
             store.dirFor(second.name).deleteRecursively()
         }
+    }
+
+    @Test
+    fun masteringMeasurementUsesAuditionSnapshotWithoutSavingOrExporting() = runBlocking {
+        val saved = c.song
+        assertTrue(c.previewMastering(MasteringPreset.Punch, MasteringStrength.Strong))
+        val measured = c.measureMastering(true).getOrThrow()
+        assertEquals(-18.2, measured.lufs!!, .001)
+        assertEquals(MasteringPreset.Punch.effects(MasteringStrength.Strong).map { it.pluginId }, ShadowEngine.mixdownMasterIds)
+        assertEquals(saved, c.song)
+        assertFalse(c.canUndo)
+        assertFalse(c.measuring)
+        assertTrue(c.measureMastering(false).isSuccess)
+        assertEquals(saved.master.effects.map { it.pluginId }, ShadowEngine.mixdownMasterIds)
+        ShadowEngine.measureResponse = "a take is missing"
+        val failed = c.measureMastering(false)
+        assertTrue(failed.isFailure)
+        assertEquals(saved, c.song)
+        assertFalse(c.measuring)
     }
 
     @Test

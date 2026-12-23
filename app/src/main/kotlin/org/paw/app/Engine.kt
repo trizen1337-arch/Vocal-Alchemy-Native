@@ -251,6 +251,9 @@ object Engine {
     )
 
     external fun mixdownRun(sampleRate: Int, outPath: String): String
+
+    /** Full-bus integrated loudness and pre-PCM peak analysis; JSON or error. */
+    external fun mixdownMeasure(sampleRate: Int, cancel: java.util.concurrent.atomic.AtomicBoolean): String
 }
 
 // ---- Recorder engine state ----
