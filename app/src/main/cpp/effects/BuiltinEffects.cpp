@@ -20,7 +20,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
+#include <iterator>
 #include <initializer_list>
 #include <new>
 #include <utility>
@@ -880,6 +882,131 @@ struct Limiter : EffectBase<7> {
     }
 };
 
+/*** True peak limiter *****************************************************/
+
+// The mastering limiter. A sample-peak limiter lets the waveform between two
+// samples rise past its ceiling, which a converter or an AAC encoder then
+// clips. This one measures that waveform (4x, 12 taps a phase, the BS.1770
+// layout) and looks ahead, so the gain is already down when the peak arrives
+// and moves smoothly instead of stepping. Same three controls as the peak
+// limiter. It delays its output by kDelay samples, 1.5 ms at 48 kHz.
+struct TruePeakLimiter : EffectBase<7> {
+    enum Port { kThreshDb, kCeilingDb, kReleaseMs, kInL, kInR, kOutL, kOutR };
+    static constexpr int kTaps = 12;
+    static constexpr int kPhases = 4;
+    static constexpr int kLook = 64;  // window the gain has to come down in
+    static constexpr int kDelay = kLook + kTaps / 2;
+    static constexpr int kLine = 128;  // power of two, above kDelay
+
+    float mFir[kPhases][kTaps];
+    float mL[kLine], mR[kLine];
+    // Minimum of the wanted gain over the look-ahead, as a monotonic queue.
+    float mQueueGain[kLine];
+    uint32_t mQueueAt[kLine];
+    uint32_t mHead = 0, mTail = 0;
+    float mBox[kLook];
+    double mBoxSum = 0.0;
+    float mHeld = 1.0f;
+    uint32_t mPos = 0;
+    Smooth mThresh, mCeiling;
+    float mSetRelease = -1.0f, mReleaseCoeff = 0.0f;
+
+    bool init(float rate) {
+        initBase(rate);
+        mThresh.configure(mSmoothCoeff);
+        mCeiling.configure(mSmoothCoeff);
+        for (int p = 0; p < kPhases; ++p) {
+            double sum = 0.0;
+            for (int t = 0; t < kTaps; ++t) {
+                const double x = t - (kTaps / 2 - 1) - static_cast<double>(p) / kPhases;
+                const double sinc = std::fabs(x) < 1e-9 ? 1.0 : std::sin(M_PI * x) / (M_PI * x);
+                const double w = 0.5 + 0.5 * std::cos(M_PI * x / (kTaps / 2 + 0.5));
+                mFir[p][t] = static_cast<float>(sinc * w);
+                sum += sinc * w;
+            }
+            for (float& c : mFir[p]) c = static_cast<float>(c / sum);
+        }
+        activate();
+        return true;
+    }
+
+    void activate() {
+        std::fill(std::begin(mL), std::end(mL), 0.0f);
+        std::fill(std::begin(mR), std::end(mR), 0.0f);
+        std::fill(std::begin(mBox), std::end(mBox), 1.0f);
+        mBoxSum = kLook;
+        mHead = mTail = 0;
+        mHeld = 1.0f;
+        mPos = 0;
+        mSetRelease = -1.0f;
+        mSnap = true;
+    }
+
+    // Loudest point of the waveform around the sample kTaps/2 back.
+    float truePeak(const float* line) const {
+        float peak = 0.0f;
+        for (int p = 0; p < kPhases; ++p) {
+            float v = 0.0f;
+            for (int t = 0; t < kTaps; ++t)
+                v += mFir[p][t] * line[(mPos + kLine - (kTaps - 1) + t) & (kLine - 1)];
+            peak = std::fmax(peak, std::fabs(v));
+        }
+        return peak;
+    }
+
+    void run(unsigned long count) {
+        const AudioPorts io = ports();
+        if (!io.connected()) return;
+        const float threshTarget = clampf(ctl(kThreshDb), -24.0f, 0.0f);
+        const float ceilTarget = clampf(ctl(kCeilingDb), -24.0f, 0.0f);
+        const float releaseMs = clampf(ctl(kReleaseMs), 1.0f, 1000.0f);
+        snapAll({{&mThresh, threshTarget}, {&mCeiling, ceilTarget}});
+        if (releaseMs != mSetRelease) {
+            mReleaseCoeff = ballistic(releaseMs);
+            mSetRelease = releaseMs;
+        }
+        for (unsigned long done = 0; done < count;) {
+            const unsigned long n = std::min<unsigned long>(kChunk, count - done);
+            const float makeup = 1.0f / dbToGain(mThresh.step(threshTarget));
+            const float ceiling = dbToGain(mCeiling.step(ceilTarget));
+            for (unsigned long i = done; i < done + n; ++i) {
+                // Scaled so that full scale is the ceiling. Garbage from an
+                // effect upstream must not stick in the gain.
+                const float l = io.inL[i] * makeup, r = io.inR[i] * makeup;
+                mL[mPos & (kLine - 1)] = std::isfinite(l) ? flush(l) : 0.0f;
+                mR[mPos & (kLine - 1)] = std::isfinite(r) ? flush(r) : 0.0f;
+                const float peak = std::fmax(truePeak(mL), truePeak(mR));
+                const float want = peak > 1.0f ? 1.0f / peak : 1.0f;
+
+                while (mTail != mHead && mQueueGain[(mTail - 1) & (kLine - 1)] >= want) --mTail;
+                mQueueGain[mTail & (kLine - 1)] = want;
+                mQueueAt[mTail & (kLine - 1)] = mPos;
+                ++mTail;
+                if (mPos - mQueueAt[mHead & (kLine - 1)] >= static_cast<uint32_t>(kLook)) ++mHead;
+                const float low = mQueueGain[mHead & (kLine - 1)];
+                // Down at once, up by the release; the box below turns the
+                // step down into a ramp that ends on the peak.
+                mHeld = low < mHeld ? low : low + mReleaseCoeff * (mHeld - low);
+                if (1.0f - mHeld < 1e-7f) mHeld = 1.0f;
+
+                const uint32_t at = mPos % kLook;
+                mBoxSum += static_cast<double>(mHeld) - mBox[at];
+                mBox[at] = mHeld;
+                if (at == kLook - 1) {  // drop the rounding the running sum collects
+                    mBoxSum = 0.0;
+                    for (float b : mBox) mBoxSum += b;
+                }
+                const float g = static_cast<float>(mBoxSum / kLook) * ceiling;
+                const uint32_t out = (mPos + kLine - kDelay) & (kLine - 1);
+                io.outL[i] = mL[out] * g;
+                io.outR[i] = mR[out] * g;
+                ++mPos;
+            }
+            done += n;
+        }
+    }
+};
+
 /*** Gain ******************************************************************/
 
 // Plain level, ahead of anything that reacts to level. Mastering uses it to
@@ -1102,6 +1229,8 @@ const LADSPA_PortRangeHint kFilterHints[Filter::kPortCount] = {
         {kBoundedLog | LADSPA_HINT_DEFAULT_MINIMUM, 0.707f, 16.0f},
         {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
 
+const LADSPA_PortDescriptor kTpPorts[TruePeakLimiter::kPortCount] = {
+        kCtlIn, kCtlIn, kCtlIn, kAudioIn, kAudioIn, kAudioOut, kAudioOut};
 const LADSPA_PortDescriptor kGainPorts[Gain::kPortCount] = {
         kCtlIn, kAudioIn, kAudioIn, kAudioOut, kAudioOut};
 const char* const kGainPortNames[Gain::kPortCount] = {
@@ -1194,6 +1323,9 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
     static const LADSPA_Descriptor kFilter = describe<Filter>(
             0xD0B08, "paw_filter", "PAW Filter",
             kFilterPorts, kFilterPortNames, kFilterHints);
+    static const LADSPA_Descriptor kTruePeak = describe<TruePeakLimiter>(
+            0xD0B0A, "paw_tplimiter", "PAW True Peak Limiter",
+            kTpPorts, kLimiterPortNames, kLimiterHints);
     static const LADSPA_Descriptor kGain = describe<Gain>(
             0xD0B09, "paw_gain", "PAW Gain",
             kGainPorts, kGainPortNames, kGainHints);
@@ -1208,6 +1340,7 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
         case 6: return &kLimiter;
         case 7: return &kFilter;
         case 8: return &kGain;
+        case 9: return &kTruePeak;
         default: return nullptr;
     }
 }
