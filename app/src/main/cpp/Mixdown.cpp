@@ -1,6 +1,7 @@
 #include "Mixdown.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -12,9 +13,13 @@
 #include "Mix.h"
 #include "WavFile.h"
 
+const char* const kMixdownCancelled = "analysis cancelled";
+
 namespace {
 
 constexpr int kChunk = 4096;
+constexpr int kMaxTailSeconds = 12;
+constexpr float kTailSilence = 0.0002f;  // -74 dBFS: under any song's noise floor
 
 // Same law the callback's fader stage uses (Mix.h), minus the smoothing: an
 // offline render has no zipper noise to avoid, and static faders are what the
@@ -30,9 +35,10 @@ void applyGainPan(float* stereo, int frames, float gain, float pan) {
 // Shared float render traversal. The writer and meter are just sinks.
 std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const MixdownTrack& master,
                           const SampleBank& bank, const HitList& hits, int sampleRate,
-                          const std::function<bool(const float*, int)>& sink, bool strict,
-                           const std::function<bool()>& cancelled = {}) {
-    if (cancelled && cancelled()) return "analysis cancelled";
+                          const std::function<bool(const float*, int)>& sink,
+                          const std::function<bool()>& cancelled = {},
+                          const std::function<void(float)>& progress = {}) {
+    if (cancelled && cancelled()) return kMixdownCancelled;
     if (sampleRate < 8000 || sampleRate > 192000) return "invalid mixdown sample rate";
     int64_t endFrame = 0;
     auto addEnd = [&](int64_t start, int64_t length) {
@@ -48,33 +54,38 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
         if (h.sample >= 0 && h.sample < static_cast<int>(bank.samples.size()))
             if (!addEnd(h.frame, bank.samples[h.sample].frames)) return "invalid sample duration";
     if (endFrame == 0) return "nothing to render";
-    endFrame += sampleRate;  // effect tail
+    endFrame += sampleRate;  // the shortest effect tail
+    const int64_t lastFrame = endFrame + int64_t{sampleRate} * (kMaxTailSeconds - 1);
 
     const bool anySolo =
             std::any_of(tracks.begin(), tracks.end(), [](const MixdownTrack& t) { return t.solo; });
 
-    // Analysis refuses incomplete inputs instead of mistaking missing data for quiet audio.
-    if (strict) {
-        for (const MixdownTrack& t : tracks) {
-            if (t.mute || (anySolo && !t.solo)) continue;
-            for (const ClipRef& c : t.clips) {
-                if (cancelled && cancelled()) return "analysis cancelled";
-                WavReader reader;
-                std::string error;
-                if (!reader.open(c.path, error) || reader.sampleRate() != sampleRate ||
-                    c.srcStart < 0 || c.length < 0 || c.srcStart > reader.frames() ||
-                    c.length > reader.frames() - c.srcStart)
-                    return "a take is missing, truncated or has the wrong sample rate";
-            }
+    // Refuse incomplete input up front instead of mistaking it for quiet audio.
+    auto onTrack = [](const MixdownTrack& t) {
+        return t.name.empty() ? std::string() : " on " + t.name;
+    };
+    for (const MixdownTrack& t : tracks) {
+        if (t.mute || (anySolo && !t.solo)) continue;
+        for (const ClipRef& c : t.clips) {
+            if (cancelled && cancelled()) return kMixdownCancelled;
+            WavReader reader;
+            std::string error;
+            if (!reader.open(c.path, error)) return "A recording is missing" + onTrack(t);
+            if (reader.sampleRate() != sampleRate)
+                return "A recording" + onTrack(t) + " has the wrong sample rate";
+            if (c.srcStart < 0 || c.length < 0 || c.srcStart > reader.frames() ||
+                c.length > reader.frames() - c.srcStart)
+                return "A clip" + onTrack(t) + " is longer than its recording. Trim its end";
         }
-        for (const SampleHit& h : hits.hits) {
-            if (h.sample < 0 || h.sample >= static_cast<int>(bank.samples.size()))
-                return "a beat sample is missing";
-            const auto& sample = bank.samples[h.sample];
-            auto t = std::find_if(tracks.begin(), tracks.end(), [&](const MixdownTrack& track) { return track.id == sample.trackId; });
-            if (t != tracks.end() && !t->mute && (!anySolo || t->solo) && sample.frames <= 0)
-                return "a beat sample is missing";
-        }
+    }
+    for (const SampleHit& h : hits.hits) {
+        if (h.sample < 0 || h.sample >= static_cast<int>(bank.samples.size()))
+            return "A beat sample is missing";
+        const auto& sample = bank.samples[h.sample];
+        auto t = std::find_if(tracks.begin(), tracks.end(),
+                              [&](const MixdownTrack& track) { return track.id == sample.trackId; });
+        if (t != tracks.end() && !t->mute && (!anySolo || t->solo) && sample.frames <= 0)
+            return "A beat sample is missing" + onTrack(*t);
     }
 
     // Fresh effect instances per render; live chains keep their state.
@@ -94,8 +105,8 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
             st.chain.reset(EffectHost::instance().buildChain(t.effectIds, t.effectValues,
                                                              t.effectBypasses, t.effectMixes,
                                                              sampleRate, kChunk));
-        if (strict && !t.mute && (!anySolo || t.solo) && !t.effectIds.empty() &&
-            (!st.chain || st.chain->unitCount() != t.effectIds.size())) return "a track effect is unavailable";
+        if (!t.mute && (!anySolo || t.solo) && !t.effectIds.empty() &&
+            (!st.chain || st.chain->unitCount() != t.effectIds.size())) return "An effect is missing" + onTrack(t);
         states.push_back(std::move(st));
     }
     std::unique_ptr<EffectChain> masterChain;
@@ -105,24 +116,30 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
                                                             master.effectMixes,
                                                             sampleRate, kChunk));
 
-    if (strict && !master.effectIds.empty() && (!masterChain || masterChain->unitCount() != master.effectIds.size()))
-        return "a master effect is unavailable";
+    if (!master.effectIds.empty() && (!masterChain || masterChain->unitCount() != master.effectIds.size()))
+        return "A master effect is missing";
 
     std::vector<float> mixBuf(kChunk * 2);
     VoicePool voices;
     voices.adopt(&bank);
 
-    for (int64_t pos = 0; pos < endFrame; pos += kChunk) {
-        if (cancelled && cancelled()) return "analysis cancelled";
-        const int frames = static_cast<int>(std::min<int64_t>(kChunk, endFrame - pos));
+    int64_t quiet = 0;  // frames since the mix last made a sound
+    for (int64_t pos = 0; pos < lastFrame; pos += kChunk) {
+        // Past the shortest tail, half a second of silence means it is over.
+        // The dry end is not enough on its own: a long delay is quiet between
+        // two repeats.
+        if (pos >= endFrame && quiet >= sampleRate / 2) break;
+        const int64_t until = pos < endFrame ? endFrame : lastFrame;
+        if (cancelled && cancelled()) return kMixdownCancelled;
+        const int frames = static_cast<int>(std::min<int64_t>(kChunk, until - pos));
         std::memset(mixBuf.data(), 0, sizeof(float) * 2 * frames);
 
         // Clips first, then the voices on top, then chains and faders: the
         // order the callback mixes in.
         for (TrackState& st : states) {
             const bool complete = st.renderer.render(st.model->clips, pos, frames, st.buf.data());
-            if (strict && !complete && !st.model->mute && (!anySolo || st.model->solo))
-                return "a take became unavailable during analysis";
+            if (!complete && !st.model->mute && (!anySolo || st.model->solo))
+                return "A recording" + onTrack(*st.model) + " could not be read";
         }
         voices.startHits(hits, pos, frames, 0);
         voices.render(frames, [&states](int trackId) -> float* {
@@ -145,7 +162,14 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
         // Master mute is applied here, on the samples, and nowhere else, so
         // there is only ever one mute rule.
         if (master.mute) std::fill_n(mixBuf.data(), frames * 2, 0.0f);
+        for (int i = 0; i < frames; ++i) {
+            const float l = mixBuf[2 * i], r = mixBuf[2 * i + 1];
+            if (!std::isfinite(l) || !std::isfinite(r)) return "An effect produced invalid audio";
+            quiet = std::max(std::fabs(l), std::fabs(r)) > kTailSilence ? 0 : quiet + 1;
+        }
         if (!sink(mixBuf.data(), frames)) return "mixdown sink failed";
+        if (progress) progress(std::min(1.0f, static_cast<float>(pos + frames) /
+                                                      static_cast<float>(endFrame)));
     }
     return "";
 }
@@ -153,25 +177,50 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
 
 std::string renderMixdown(const std::vector<MixdownTrack>& tracks, const MixdownTrack& master,
                           const SampleBank& bank, const HitList& hits, int sampleRate,
-                          const std::string& outPath) {
+                          const std::string& outPath, const MixdownOptions& options) {
+    const std::string part = outPath + ".part";
+    const bool wide = options.format == WavWriter::Format::I24Packed;
+    const size_t bytes = wide ? 3 : 2;
     WavWriter writer;
     bool opened = false;
-    std::vector<int16_t> pcm(kChunk * 2);
-    const auto err = renderFloatMix(tracks, master, bank, hits, sampleRate,
+    int64_t written = 0;
+    std::vector<uint8_t> pcm(static_cast<size_t>(kChunk) * 2 * bytes);
+    std::string err = renderFloatMix(tracks, master, bank, hits, sampleRate,
         [&](const float* buf, int frames) {
             if (!opened) {
-                opened = writer.open(outPath, sampleRate, WavWriter::Format::I16, 2);
+                opened = writer.open(part, sampleRate, wide ? options.format : WavWriter::Format::I16, 2);
                 if (!opened) return false;
             }
-            for (int i=0;i<frames*2;++i) {
-                const float v = std::isfinite(buf[i]) ? std::clamp(buf[i],-1.0f,1.0f) : 0.0f;
-                pcm[i] = static_cast<int16_t>(std::lround(v * 32767.0f));
+            uint8_t* p = pcm.data();
+            for (int i = 0; i < frames * 2; ++i, p += bytes) {
+                const float v = std::clamp(buf[i], -1.0f, 1.0f);
+                if (wide) {
+                    const auto n = static_cast<int32_t>(std::lround(v * 8388607.0f));
+                    p[0] = static_cast<uint8_t>(n);
+                    p[1] = static_cast<uint8_t>(n >> 8);
+                    p[2] = static_cast<uint8_t>(n >> 16);
+                } else {
+                    const auto n = static_cast<int16_t>(std::lround(v * 32767.0f));
+                    std::memcpy(p, &n, 2);
+                }
             }
-            writer.writeSamples(reinterpret_cast<const uint8_t*>(pcm.data()),static_cast<size_t>(frames)*4);
+            writer.writeSamples(pcm.data(), static_cast<size_t>(frames) * 2 * bytes);
+            written += frames;
             return true;
-        }, false);
-    if (!err.empty()) return err == "mixdown sink failed" && !opened ? "cannot create " + outPath : err;
-    return writer.finalize() ? "" : "failed writing " + outPath;
+        }, options.cancelled, options.progress);
+    if (err == "mixdown sink failed") err = "Can't create the export file";
+    if (opened && !writer.finalize() && err.empty()) err = "Couldn't write the export. Is storage full?";
+    if (err.empty()) {
+        // Read back what is on disk before calling it finished.
+        WavReader check;
+        std::string why;
+        if (!check.open(part, why) || check.frames() != written || check.channels() != 2)
+            err = "The export didn't verify. Is storage full?";
+    }
+    if (err.empty() && std::rename(part.c_str(), outPath.c_str()) != 0)
+        err = "Can't create the export file";
+    if (!err.empty()) std::remove(part.c_str());
+    return err;
 }
 
 MasteringMeasurement measureMixdown(const std::vector<MixdownTrack>& tracks, const MixdownTrack& master,
@@ -179,7 +228,7 @@ MasteringMeasurement measureMixdown(const std::vector<MixdownTrack>& tracks, con
                                      const std::function<bool()>& cancelled) {
     MasteringMeter meter(sampleRate);
     const auto err = renderFloatMix(tracks, master, bank, hits, sampleRate,
-        [&](const float* buf, int frames) { return meter.add(buf, frames); }, true, cancelled);
+        [&](const float* buf, int frames) { return meter.add(buf, frames); }, cancelled);
     auto out = meter.finish();
     if (!err.empty() && (out.error.empty() || err != "mixdown sink failed")) out.error = err;
     return out;

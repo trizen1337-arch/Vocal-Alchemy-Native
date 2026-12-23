@@ -1,0 +1,73 @@
+# Build and test for the core-loop work branch. Read-only: it never signs with
+# the owner key and never creates a release. The APK it uploads is a preview
+# with its own package name, so it installs beside the signed alpha and cannot
+# touch that app's songs.
+name: Core loop checks
+on:
+  push:
+    branches: ['claude/**']
+permissions:
+  contents: read
+concurrency:
+  group: core-loop-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Cache Robolectric runtime jars
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.15.1-sdk35
+      - name: Native host checks
+        run: tools/host_checks.sh
+      - name: Android SDK packages
+        shell: bash
+        run: |
+          set -eu
+          manager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
+          test -d "$ANDROID_HOME/ndk/28.2.13676358"
+      - name: Compile preview APK
+        run: ./gradlew --no-daemon --max-workers=2 -PvaPreview=true :app:assembleDebug
+      - name: Upload preview APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+      - name: JVM and Compose tests
+        shell: bash
+        run: |
+          # A failed download of the Robolectric runtime fails whole test
+          # classes before one test runs. Only that failure is retried; a real
+          # test failure ends the job at once.
+          for attempt in 1 2 3 4; do
+            set +e
+            ./gradlew --no-daemon --max-workers=2 -PvaPreview=true :app:testDebugUnitTest 2>&1 | tee /tmp/unit.log
+            code=${PIPESTATUS[0]}
+            set -e
+            [ "$code" = 0 ] && exit 0
+            grep -q "MavenArtifactFetcher" /tmp/unit.log || exit "$code"
+            echo "Runtime jar download failed (attempt $attempt); retrying"
+            sleep $((attempt * 20))
+          done
+          exit 1
+      - name: Upload test report and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: |
+            app/snapshots
+            app/build/reports/tests
+            app/build/test-results

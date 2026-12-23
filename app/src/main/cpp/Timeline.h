@@ -21,6 +21,10 @@ struct ClipRef {
     // depends on.
     int64_t fadeIn = 0;
     int64_t fadeOut = 0;
+    // Linear level of this clip alone, ahead of the track's effects. Takes
+    // from the phone mic carry their boost here, so the file on disk stays
+    // exactly what the mic delivered.
+    float gain = 1.0f;
 };
 
 // Renders windows of a clip list into interleaved stereo float buffers.

@@ -1,6 +1,7 @@
 #include <jni.h>
 
 #include <algorithm>
+#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -82,19 +83,20 @@ std::vector<float> toFloatVector(JNIEnv* env, jfloatArray arr) {
 // of the song's clip list.
 std::vector<ClipRef> toClips(JNIEnv* env, jobjectArray paths, jlongArray srcStarts,
                              jlongArray lengths, jlongArray timelineStarts,
-                             jlongArray fadeIns, jlongArray fadeOuts) {
+                             jlongArray fadeIns, jlongArray fadeOuts, jfloatArray gains) {
     const std::vector<std::string> p = toStringVector(env, paths);
     const std::vector<int64_t> ss = toLongVector(env, srcStarts);
     const std::vector<int64_t> ln = toLongVector(env, lengths);
     const std::vector<int64_t> ts = toLongVector(env, timelineStarts);
     const std::vector<int64_t> fi = toLongVector(env, fadeIns);
     const std::vector<int64_t> fo = toLongVector(env, fadeOuts);
+    const std::vector<float> g = toFloatVector(env, gains);
     std::vector<ClipRef> clips;
     const size_t n = std::min(std::min(p.size(), ss.size()), std::min(ln.size(), ts.size()));
     clips.reserve(n);
     for (size_t i = 0; i < n; ++i)
         clips.push_back({p[i], ss[i], ln[i], ts[i], i < fi.size() ? fi[i] : 0,
-                         i < fo.size() ? fo[i] : 0});
+                         i < fo.size() ? fo[i] : 0, i < g.size() ? g[i] : 1.0f});
     return clips;
 }
 
@@ -104,6 +106,8 @@ std::vector<MixdownTrack> gMixTracks;
 MixdownTrack gMixMaster;
 SampleBank gMixBank;
 HitList gMixHits;
+std::atomic<bool> gMixCancel{false};
+std::atomic<int> gMixPermille{0};
 
 std::unique_ptr<SampleBank> loadBank(JNIEnv* env, jintArray trackIds, jobjectArray paths,
                                      jlongArray srcStarts, jlongArray lengths, jint* loaded) {
@@ -179,10 +183,12 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_openSong(JNIEnv*, jobject, jlong 
 
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_syncClips(
         JNIEnv* env, jobject, jlong gen, jint trackId, jobjectArray paths, jlongArray srcStarts,
-        jlongArray lengths, jlongArray timelineStarts, jlongArray fadeIns, jlongArray fadeOuts) {
+        jlongArray lengths, jlongArray timelineStarts, jlongArray fadeIns, jlongArray fadeOuts,
+        jfloatArray clipGains) {
     AudioEngine::instance().syncTrackClips(
             gen, trackId,
-            toClips(env, paths, srcStarts, lengths, timelineStarts, fadeIns, fadeOuts));
+            toClips(env, paths, srcStarts, lengths, timelineStarts, fadeIns, fadeOuts,
+                    clipGains));
 }
 
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_setMetronome(
@@ -298,6 +304,31 @@ JNIEXPORT jobjectArray JNICALL Java_org_paw_app_Engine_recordResultPaths(JNIEnv*
     return out;
 }
 
+JNIEXPORT jlongArray JNICALL Java_org_paw_app_Engine_recordResultLoop(JNIEnv* env, jobject) {
+    const std::vector<int64_t> v = AudioEngine::instance().recordResultLoop();
+    jlongArray out = env->NewLongArray(2);
+    env->SetLongArrayRegion(out, 0, 2, reinterpret_cast<const jlong*>(v.data()));
+    return out;
+}
+
+// ---- Latency test ----
+
+JNIEXPORT jboolean JNICALL Java_org_paw_app_Engine_latencyTestStart(JNIEnv*, jobject) {
+    return AudioEngine::instance().latencyTestStart() ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jint JNICALL Java_org_paw_app_Engine_latencyTestState(JNIEnv*, jobject) {
+    return AudioEngine::instance().latencyTestState();
+}
+
+JNIEXPORT jint JNICALL Java_org_paw_app_Engine_latencyTestResult(JNIEnv*, jobject) {
+    return AudioEngine::instance().latencyTestResult();
+}
+
+JNIEXPORT void JNICALL Java_org_paw_app_Engine_latencyTestCancel(JNIEnv*, jobject) {
+    AudioEngine::instance().latencyTestCancel();
+}
+
 // Binary state seam: the poll fills caller-allocated arrays, so a tick costs
 // no allocation on either side and never touches the engine's control mutex.
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_engineState(JNIEnv* env, jobject,
@@ -386,6 +417,8 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_setEffectUnitState(
 // ---- Mixdown ----
 
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_mixdownBegin(JNIEnv*, jobject) {
+    gMixCancel.store(false, std::memory_order_relaxed);
+    gMixPermille.store(0, std::memory_order_relaxed);
     gMixTracks.clear();
     gMixMaster = MixdownTrack{};
     gMixBank = SampleBank{};
@@ -404,15 +437,16 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_mixdownAddTrack(
         JNIEnv* env, jobject, jint trackId, jboolean isMaster, jfloat gain, jfloat pan, jboolean mute,
         jboolean solo, jobjectArray paths, jlongArray srcStarts, jlongArray lengths,
         jlongArray timelineStarts, jlongArray fadeIns, jlongArray fadeOuts,
-        jobjectArray effectIds, jobjectArray controlValues,
-        jbooleanArray effectBypasses, jfloatArray effectMixes) {
+        jfloatArray clipGains, jobjectArray effectIds, jobjectArray controlValues,
+        jbooleanArray effectBypasses, jfloatArray effectMixes, jstring name) {
     MixdownTrack t;
     t.id = trackId;
     t.gain = gain;
     t.pan = pan;
     t.mute = mute;
     t.solo = solo;
-    t.clips = toClips(env, paths, srcStarts, lengths, timelineStarts, fadeIns, fadeOuts);
+    t.clips = toClips(env, paths, srcStarts, lengths, timelineStarts, fadeIns, fadeOuts, clipGains);
+    t.name = toStdString(env, name);
     t.effectIds = toStringVector(env, effectIds);
     t.effectValues = toFloatArrays(env, controlValues);
     t.effectBypasses = toBoolVector(env, effectBypasses);
@@ -422,14 +456,28 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_mixdownAddTrack(
 }
 
 JNIEXPORT jstring JNICALL Java_org_paw_app_Engine_mixdownRun(
-        JNIEnv* env, jobject, jint sampleRate, jstring outPath) {
-    const std::string err =
-            renderMixdown(gMixTracks, gMixMaster, gMixBank, gMixHits, sampleRate,
-                          toStdString(env, outPath));
+        JNIEnv* env, jobject, jint sampleRate, jstring outPath, jboolean wide) {
+    MixdownOptions options;
+    options.format = wide ? WavWriter::Format::I24Packed : WavWriter::Format::I16;
+    options.cancelled = [] { return gMixCancel.load(std::memory_order_relaxed); };
+    options.progress = [](float f) {
+        gMixPermille.store(static_cast<int>(f * 1000.0f), std::memory_order_relaxed);
+    };
+    const std::string err = renderMixdown(gMixTracks, gMixMaster, gMixBank, gMixHits, sampleRate,
+                                          toStdString(env, outPath), options);
     gMixTracks.clear();
     gMixBank = SampleBank{};
     gMixHits = HitList{};
     return env->NewStringUTF(err.c_str());
+}
+
+// Any thread, while mixdownRun is blocking another.
+JNIEXPORT void JNICALL Java_org_paw_app_Engine_mixdownCancel(JNIEnv*, jobject) {
+    gMixCancel.store(true, std::memory_order_relaxed);
+}
+
+JNIEXPORT jint JNICALL Java_org_paw_app_Engine_mixdownPermille(JNIEnv*, jobject) {
+    return gMixPermille.load(std::memory_order_relaxed);
 }
 
 JNIEXPORT jstring JNICALL Java_org_paw_app_Engine_mixdownMeasure(

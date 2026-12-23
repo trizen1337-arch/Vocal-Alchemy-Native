@@ -880,6 +880,42 @@ struct Limiter : EffectBase<7> {
     }
 };
 
+/*** Gain ******************************************************************/
+
+// Plain level, ahead of anything that reacts to level. Mastering uses it to
+// bring every mix to the same place before the compressor and limiter see it.
+struct Gain : EffectBase<5> {
+    enum Port { kGainDb, kInL, kInR, kOutL, kOutR };
+    Smooth mGain;
+
+    bool init(float rate) {
+        initBase(rate);
+        mGain.configure(mSmoothCoeff);
+        return true;
+    }
+
+    void activate() { mSnap = true; }
+
+    void run(unsigned long count) {
+        const AudioPorts io = ports();
+        if (!io.connected()) return;
+        const float target = clampf(ctl(kGainDb), -24.0f, 24.0f);
+        snapAll({{&mGain, target}});
+        for (unsigned long done = 0; done < count;) {
+            const unsigned long n = std::min<unsigned long>(kChunk, count - done);
+            const float from = dbToGain(mGain.value());
+            const float inc = (dbToGain(mGain.step(target)) - from) / static_cast<float>(n);
+            float g = from;
+            for (unsigned long i = done; i < done + n; ++i) {
+                io.outL[i] = io.inL[i] * g;
+                io.outR[i] = io.inR[i] * g;
+                g += inc;
+            }
+            done += n;
+        }
+    }
+};
+
 /*** Resonant filter *******************************************************/
 
 // Topology-preserving 2-pole state variable filter (Zavalishin / Simper),
@@ -1066,6 +1102,14 @@ const LADSPA_PortRangeHint kFilterHints[Filter::kPortCount] = {
         {kBoundedLog | LADSPA_HINT_DEFAULT_MINIMUM, 0.707f, 16.0f},
         {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
 
+const LADSPA_PortDescriptor kGainPorts[Gain::kPortCount] = {
+        kCtlIn, kAudioIn, kAudioIn, kAudioOut, kAudioOut};
+const char* const kGainPortNames[Gain::kPortCount] = {
+        "Gain (dB)", "Input L", "Input R", "Output L", "Output R"};
+const LADSPA_PortRangeHint kGainHints[Gain::kPortCount] = {
+        {kBounded | LADSPA_HINT_DEFAULT_0, -24.0f, 24.0f},
+        {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
+
 template <class T>
 LADSPA_Handle instantiateEffect(const LADSPA_Descriptor*, unsigned long rate) {
     T* self = new (std::nothrow) T();
@@ -1150,6 +1194,9 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
     static const LADSPA_Descriptor kFilter = describe<Filter>(
             0xD0B08, "paw_filter", "PAW Filter",
             kFilterPorts, kFilterPortNames, kFilterHints);
+    static const LADSPA_Descriptor kGain = describe<Gain>(
+            0xD0B09, "paw_gain", "PAW Gain",
+            kGainPorts, kGainPortNames, kGainHints);
 
     switch (index) {
         case 0: return &kEq3;
@@ -1160,6 +1207,7 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
         case 5: return &kGate;
         case 6: return &kLimiter;
         case 7: return &kFilter;
+        case 8: return &kGain;
         default: return nullptr;
     }
 }

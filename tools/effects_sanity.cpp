@@ -8,6 +8,7 @@
 // Exits nonzero if any check fails.
 
 #include <cmath>
+#include <iterator>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -836,7 +837,9 @@ void testInPlace() {
             {{0, 1.3f}, {1, 80.0f}, {2, 60.0f}},
             {{0, -30.0f}, {1, 2.0f}, {2, 50.0f}, {3, 120.0f}},
             {{0, -12.0f}, {1, -3.0f}, {2, 60.0f}},
-            {{0, 1.0f}, {1, 900.0f}, {2, 4.0f}}};
+            {{0, 1.0f}, {1, 900.0f}, {2, 4.0f}},
+            {{0, 7.0f}}};
+    check(std::size(params) == kPawBuiltinCount, "every built-in has in-place settings");
 
     for (unsigned long i = 0; i < kPawBuiltinCount; ++i) {
         const LADSPA_Descriptor* d = pawBuiltinDescriptor(i);

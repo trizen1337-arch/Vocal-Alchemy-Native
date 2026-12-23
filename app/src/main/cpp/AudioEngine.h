@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "LatencyProbe.h"
 #include "RingBuffer.h"
 #include "RtCheck.h"
 #include "Sampler.h"
@@ -148,10 +149,10 @@ public:
     // figure, so the loopback-measured constant cannot cover every route.
     int routeLatencyFrames();
 
-    // Linear gain applied to the input everywhere it goes: monitoring,
-    // meters, and the samples written into takes. Exactly 1.0 bypasses the
-    // sample rewrite, keeping interface takes bit-perfect; the phone mic
-    // needs boost (its Camcorder-preset level still runs low).
+    // Linear gain on what is heard and metered from the input. Takes are
+    // never touched by it: they land on disk exactly as the stream delivers
+    // them, and the controller puts the same boost on the clip instead, so a
+    // loud bar cannot be clipped into the recording.
     void setInputGain(float gain) {
         PAW_ASSERT_CONTROL();
         mInputGain.store(gain, std::memory_order_relaxed);
@@ -215,9 +216,12 @@ public:
 
     // Loop region. The disk thread renders across the wrap so playback loops
     // with no re-prime stall at the boundary; changing the region mid-play
-    // re-anchors (one normal seek stall). Recording always runs linear:
-    // starting a take disables the engine loop, and the controller re-syncs it
-    // when the take is collected.
+    // re-anchors (one normal seek stall). A take started with the loop on and
+    // the playhead before its end records in cycles: playback keeps wrapping
+    // while capture runs on as one continuous file, and recordResultLoop()
+    // tells the controller where to cut it into passes. The region is locked
+    // while any take is live, because moving it would break that arithmetic;
+    // the controller re-syncs it when the take is collected.
     void setLoop(int64_t gen, bool enabled, int64_t startFrame, int64_t endFrame);
 
     // Record button, punch-in and punch-out in one atomic decision: under
@@ -257,6 +261,19 @@ public:
     // in either order.
     std::vector<int64_t> recordResultLongs();
     std::vector<std::string> recordResultPaths();
+    // [loopStart, loopEnd) the last take was recorded over in cycles, or
+    // [-1, -1] for an ordinary linear take. Valid as long as the paths are.
+    std::vector<int64_t> recordResultLoop();
+
+    // Round-trip timing test: plays a few short chirps and finds them in the
+    // input. Needs open streams and a stopped transport.
+    // State: 0 idle, 1 running, 2 finished (result ready).
+    bool latencyTestStart();
+    int latencyTestState() const { return mProbe.state(); }
+    // Measured round trip in frames, or -1 when the chirps were not heard
+    // clearly. Heavy: call it off the UI thread.
+    int latencyTestResult() { return mProbe.analyze(); }
+    void latencyTestCancel() { mProbe.cancel(); }
 
     // Lock-free polls. stateSnapshot fills kStateSlots entries; meterSnapshot
     // fills up to cap (id, peak) pairs from the array the callback publishes
@@ -314,6 +331,9 @@ private:
         // Callback-owned.
         std::vector<float> scratch;
         float smoothL = 0.0f, smoothR = 0.0f;
+        // 1 normally, gliding to 0 while a take is being captured on this
+        // track, so the performer never hears the old take under the new one.
+        float ownGate = 1.0f;
         // Disk-thread-owned.
         int64_t renderPos = 0;
     };
@@ -341,6 +361,8 @@ private:
         int64_t startFrame = -1;
         int64_t dropped = 0;
         bool ioOk = true;
+        int64_t loopStart = -1;  // cycle recording region, -1 when linear
+        int64_t loopEnd = -1;
         std::vector<RecordedTakeInfo> takes;
     };
 
@@ -376,7 +398,7 @@ private:
     // applyFaderPanMeter is the fader/pan/meter tail both the tracks and the
     // master run: with accumulate it sums into the mix bus (tracks), otherwise
     // it overwrites (master). It returns the burst peak of what it wrote.
-    void captureInput(oboe::AudioStream* in, bool countInDone);
+    void captureInput(oboe::AudioStream* in, bool mayStart);
     uint64_t adoptSeek();
     void mixTracks(int frames, bool rolling, bool inputLive);
     float applyFaderPanMeter(TrackRT& tr, const float* in, float* out, int frames, float gain,
@@ -490,6 +512,8 @@ private:
     std::atomic<int64_t> mPreviewPosPub{-1};
     RingBuffer mTriggers{sizeof(SampleTrigger) * 256};
     VoicePool mVoices;
+
+    LatencyProbe mProbe;
 
     // Metronome / count-in / loop.
     std::atomic<bool> mClickEnabled{false};

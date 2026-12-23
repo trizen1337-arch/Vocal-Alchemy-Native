@@ -41,35 +41,6 @@ void enableFlushToZero() {
 #endif
 }
 
-void floatToPcm(float v, uint8_t* p, int bytesPerSample, bool isFloat) {
-    if (isFloat) {
-        std::memcpy(p, &v, 4);
-        return;
-    }
-    switch (bytesPerSample) {
-        case 2: {
-            const auto s = static_cast<int16_t>(
-                    std::lround(std::clamp(v, -1.0f, 1.0f) * 32767.0f));
-            std::memcpy(p, &s, 2);
-            break;
-        }
-        case 3: {
-            const auto s = static_cast<int32_t>(
-                    std::lround(std::clamp(v, -1.0f, 1.0f) * 8388607.0f));
-            p[0] = static_cast<uint8_t>(s);
-            p[1] = static_cast<uint8_t>(s >> 8);
-            p[2] = static_cast<uint8_t>(s >> 16);
-            break;
-        }
-        default: {
-            const auto s = static_cast<int32_t>(
-                    std::lround(std::clamp(v, -1.0f, 1.0f) * 2147483647.0));
-            std::memcpy(p, &s, 4);
-            break;
-        }
-    }
-}
-
 }  // namespace
 
 AudioEngine::TrackRT::TrackRT(int trackId, bool withRing) : id(trackId) {
@@ -361,7 +332,7 @@ int64_t AudioEngine::loopTimelineOf(int64_t virtualPos, int64_t genOrigin) const
 
 // Runs regardless of transport state, so a take can never be lost to a
 // playback stall.
-void AudioEngine::captureInput(oboe::AudioStream* in, bool countInDone) {
+void AudioEngine::captureInput(oboe::AudioStream* in, bool mayStart) {
     mInFramesThisBurst = 0;
     if (!in) {
         mInPeak[0].store(0.0f, std::memory_order_relaxed);
@@ -412,8 +383,13 @@ void AudioEngine::captureInput(oboe::AudioStream* in, bool countInDone) {
     mInPeak[0].store(pl, std::memory_order_relaxed);
     mInPeak[1].store(pr, std::memory_order_relaxed);
 
-    if (!mRecCapture.load(std::memory_order_acquire) || !countInDone) return;
+    if (!mRecCapture.load(std::memory_order_acquire)) return;
     if (mRecStartFrame.load(std::memory_order_relaxed) < 0) {
+        // The first frame waits for the count-in and for playback to be
+        // primed: capture that ran ahead of a playhead still standing still
+        // would land the whole take late. Once running it never stops for a
+        // playback stall.
+        if (!mayStart) return;
         mRecStartFrame.store(mPlayhead.load(std::memory_order_relaxed),
                              std::memory_order_release);
     }
@@ -469,6 +445,8 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool inputLive) {
     std::memset(mMixBuf.data(), 0, sizeof(float) * 2 * frames);
     TrackArray* arr = mTracksRT.load(std::memory_order_acquire);
     const bool anySolo = mSoloCount.load(std::memory_order_relaxed) > 0;
+    const bool capturing = mRecCapture.load(std::memory_order_relaxed) &&
+                           mRecStartFrame.load(std::memory_order_relaxed) >= 0;
 
     // Two passes: every track's dry input first (ring and monitored input),
     // then the sampler's voices on top, then each chain and fader. Voices
@@ -487,6 +465,16 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool inputLive) {
 
         const bool armed = tr->armed.load(std::memory_order_relaxed);
         const int mode = tr->inputMode.load(std::memory_order_relaxed);
+        const float gate = capturing && armed && mode != kInputNone ? 0.0f : 1.0f;
+        if (rolling && (gate != 1.0f || tr->ownGate != 1.0f)) {
+            float g = tr->ownGate;
+            for (int i = 0; i < frames; ++i) {
+                g += kSmooth * (gate - g);
+                tr->scratch[2 * i] *= g;
+                tr->scratch[2 * i + 1] *= g;
+            }
+            tr->ownGate = std::fabs(g - gate) < 1e-4f ? gate : g;
+        }
         float inPeak = 0.0f;
         if (armed && mode != kInputNone && inputLive) {
             inPeak = mode == kInputCh2   ? mInPeak[1].load(std::memory_order_relaxed)
@@ -613,7 +601,8 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream*, void* aud
     }
     float* out = static_cast<float*>(audioData);
     std::memset(out, 0, sizeof(float) * 2 * numFrames);
-    mTicks.fetch_add(1, std::memory_order_release);
+    const uint64_t tick = mTicks.fetch_add(1, std::memory_order_release);
+    mProbe.beginBurst(tick);
 
     // Count-in: while frames remain, capture and the playhead hold and only
     // the click sounds. A remainder smaller than this burst collapses to zero
@@ -624,12 +613,14 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream*, void* aud
         countdown = 0;
     }
 
-    oboe::AudioStream* in = mInRaw.load(std::memory_order_acquire);
-    captureInput(in, countdown == 0);
-
+    // The seek is adopted first, so a take started right after one begins at
+    // the new position and not at the one it left.
     const uint64_t gen = adoptSeek();
-    const int transport = mTransport.load(std::memory_order_relaxed);
     const bool primed = mPrimedGen.load(std::memory_order_acquire) == gen;
+    oboe::AudioStream* in = mInRaw.load(std::memory_order_acquire);
+    captureInput(in, countdown == 0 && primed);
+
+    const int transport = mTransport.load(std::memory_order_relaxed);
     const bool rolling = transport != kTransportStopped && primed && countdown == 0;
 
     const int frames = std::min(numFrames, static_cast<int32_t>(kMaxBurst));
@@ -657,6 +648,9 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream*, void* aud
             renderClickInto(out, frames, ph);
         }
     }
+
+    if (transport == kTransportStopped)
+        mProbe.process(out, frames, mInFloat.data(), mInFramesThisBurst);
 
     if (rolling) advancePlayhead(frames);
     return oboe::DataCallbackResult::Continue;
@@ -1007,7 +1001,8 @@ void AudioEngine::syncTrackClips(int64_t gen, int trackId, std::vector<ClipRef> 
                         [](const ClipRef& a, const ClipRef& b) {
                             return a.srcStart == b.srcStart && a.length == b.length &&
                                    a.timelineStart == b.timelineStart && a.fadeIn == b.fadeIn &&
-                                   a.fadeOut == b.fadeOut && a.path == b.path;
+                                   a.fadeOut == b.fadeOut && a.gain == b.gain &&
+                                   a.path == b.path;
                         });
     if (!changed) return;
     tr->clips = std::move(clips);
@@ -1134,6 +1129,8 @@ void AudioEngine::setLoop(int64_t gen, bool enabled, int64_t startFrame, int64_t
     PAW_ASSERT_CONTROL();
     std::lock_guard<std::mutex> lock(mControlMutex);
     if (!acceptGenLocked(gen, "setLoop")) return;
+    // Locked while a take is live; the controller re-syncs on collecting it.
+    if (mRecSessionOwned) return;
     const bool wasEnabled = mLoopEnabled.load(std::memory_order_relaxed);
     const bool changed = wasEnabled != enabled ||
                          mLoopStart.load(std::memory_order_relaxed) != startFrame ||
@@ -1208,6 +1205,7 @@ std::string AudioEngine::startRecordLocked(const std::string& dir, const std::st
         session->targets.push_back(std::move(target));
     }
     if (session->targets.empty()) return "no armed track";
+    mProbe.cancel();
 
     // The record thread is idle (no session), so the ring is safely ours.
     mRecRing->discardAll();
@@ -1216,8 +1214,20 @@ std::string AudioEngine::startRecordLocked(const std::string& dir, const std::st
     mRecStartFrame.store(-1, std::memory_order_relaxed);
     mRecFramesCaptured.store(0, std::memory_order_relaxed);
     mRecDropped.store(0, std::memory_order_relaxed);
-    // Capture is linear; the controller re-syncs the loop after collecting.
-    mLoopEnabled.store(false, std::memory_order_release);
+    // With the loop on and its end still ahead, the take records in cycles.
+    // Otherwise the loop is off for the take. (That includes a playhead past
+    // the end, which never wraps, so the rings hold the right audio.)
+    const int64_t from = mCbGenSeen.load(std::memory_order_acquire) ==
+                                         mSeekGen.load(std::memory_order_relaxed)
+                                 ? mPlayhead.load(std::memory_order_relaxed)
+                                 : mPendingSeek.load(std::memory_order_relaxed);
+    const int64_t le = mLoopEnd.load(std::memory_order_relaxed);
+    if (mLoopEnabled.load(std::memory_order_relaxed) && from < le) {
+        session->result.loopStart = mLoopStart.load(std::memory_order_relaxed);
+        session->result.loopEnd = le;
+    } else {
+        mLoopEnabled.store(false, std::memory_order_release);
+    }
     mCountdown.store(std::max<int64_t>(0, countInFrames), std::memory_order_release);
     mRecSessionGen = mSongGen.load(std::memory_order_relaxed);
     mRecSessionOwned = std::move(session);
@@ -1306,6 +1316,22 @@ std::vector<std::string> AudioEngine::recordResultPaths() {
     return out;
 }
 
+std::vector<int64_t> AudioEngine::recordResultLoop() {
+    PAW_ASSERT_CONTROL();
+    std::lock_guard<std::mutex> lock(mControlMutex);
+    return {mRecResult.loopStart, mRecResult.loopEnd};
+}
+
+bool AudioEngine::latencyTestStart() {
+    PAW_ASSERT_CONTROL();
+    std::lock_guard<std::mutex> lock(mControlMutex);
+    if (!mStreamsOpen.load(std::memory_order_relaxed) || !mInStream || mRecSessionOwned ||
+        mTransport.load(std::memory_order_relaxed) != kTransportStopped)
+        return false;
+    return mProbe.start(mSampleRate.load(std::memory_order_relaxed),
+                        mTicks.load(std::memory_order_acquire));
+}
+
 void AudioEngine::demuxAppend(RecordSession& s, const uint8_t* data, size_t bytes) {
     const size_t frames = bytes / mInBytesPerFrame;
     // With a mono source (phone mic) every mode falls back to channel 0.
@@ -1328,18 +1354,6 @@ void AudioEngine::demuxAppend(RecordSession& s, const uint8_t* data, size_t byte
             for (size_t f = 0; f < frames; ++f)
                 std::memcpy(dst + f * sampleBytes, data + f * frameBytes + srcOff, sampleBytes);
         }
-        // Input boost (phone mic). Exactly 1.0 leaves the bytes untouched so
-        // interface takes stay bit-perfect.
-        const float gain = mInputGain.load(std::memory_order_relaxed);
-        if (gain != 1.0f) {
-            const bool fl = mInFormat == oboe::AudioFormat::Float;
-            for (size_t off = 0; off + mInBytesPerSample <= target->staging.size();
-                 off += mInBytesPerSample) {
-                uint8_t* p = target->staging.data() + off;
-                floatToPcm(gain * pcmSampleToFloat(p, mInBytesPerSample, fl), p,
-                           mInBytesPerSample, fl);
-            }
-        }
         target->wav.writeSamples(target->staging.data(), target->staging.size());
         target->frames += static_cast<int64_t>(frames);
     }
@@ -1354,11 +1368,20 @@ void AudioEngine::finalizeRecordSession(RecordSession& s) {
     bool ok = true;
     for (auto& target : s.targets) {
         RecordTarget& t = *target;
-        ok = t.wav.finalize() && ok;
+        if (!t.wav.finalize()) {
+            ok = false;
+            // The disk filled up or went away. Offer what is really in the
+            // file, not what was captured, so the clip ends where the audio
+            // does.
+            WavReader reader;
+            std::string err;
+            t.frames = reader.open(t.path, err) ? std::min(t.frames, reader.frames()) : 0;
+        }
         // A take that never got a frame (count-in aborted, instant punch-out)
         // is a header-only file; deleting it can't lose audio, and keeping it
         // litters the take browser with 0:00 entries.
         if (t.frames == 0) {
+            if (mRecFramesCaptured.load(std::memory_order_relaxed) > 0) continue;
             std::remove(t.path.c_str());
             continue;
         }

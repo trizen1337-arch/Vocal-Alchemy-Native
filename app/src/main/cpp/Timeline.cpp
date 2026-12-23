@@ -69,6 +69,8 @@ bool TimelineRenderer::render(const std::vector<ClipRef>& clips, int64_t startFr
         mScratch.resize(static_cast<size_t>(frames) * 2);
         const int64_t got = reader->readFrames(srcPos, frames, mScratch.data(), 2);
         if (got != frames) complete = false;
+        if (clip.gain != 1.0f)
+            for (int64_t i = 0; i < got * 2; ++i) mScratch[i] *= clip.gain;
         float* out = dstStereo + (s - startFrame) * 2;
 
         // Edge ramps, linear over clip-relative positions. The gain is 0 at

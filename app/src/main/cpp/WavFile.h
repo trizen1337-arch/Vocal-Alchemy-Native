@@ -56,6 +56,10 @@ public:
     // instead of one whose header claims zero frames.
     bool flushHeader();
     bool finalize();  // patches RIFF sizes; returns false on any I/O error so far
+    // Whole frames that reached the file so far. After a failed write this can
+    // still count bytes the C library buffered and then lost, so a take that
+    // finalized with an error is measured with a WavReader instead.
+    int64_t framesWritten() const { return static_cast<int64_t>(mDataBytes) / mBytesPerFrame; }
     ~WavWriter();
 
 private:

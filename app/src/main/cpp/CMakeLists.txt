@@ -6,6 +6,7 @@ find_package(oboe REQUIRED CONFIG)
 add_library(paw-engine SHARED
         jni_bridge.cpp
         AudioEngine.cpp
+        LatencyProbe.cpp
         EffectHost.cpp
         Mixdown.cpp
         MasteringMeter.cpp
