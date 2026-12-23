@@ -202,7 +202,11 @@ fun SongScreen(
                     // A narrow window gives the panel the whole workspace;
                     // touches stop at it instead of reaching the mode below.
                     if (panel != null && compact) {
-                        PanelHost(controller, ui, tl, compact, Modifier.fillMaxSize().blockTouches())
+                        // The shield is a *sibling behind* the panel, not its ancestor.
+                        // It owns taps on the panel's empty space, while buttons, scrolling
+                        // and other gestures on the panel receive unconsumed pointer events.
+                        Box(Modifier.matchParentSize().blockTouches())
+                        PanelHost(controller, ui, tl, compact, Modifier.fillMaxSize())
                     }
                     MessageBanner(
                         controller,
@@ -238,11 +242,11 @@ private fun ExportSpinner() {
     }
 }
 
-/** Swallows whatever the content above it leaves, so nothing falls through. */
+/** A transparent sibling shield: only receives hits not owned by panel content. */
 private fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) {
-            awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final)
+            awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Main)
                 .changes.forEach { it.consume() }
         }
     }

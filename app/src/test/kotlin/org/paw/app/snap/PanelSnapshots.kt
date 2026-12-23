@@ -3,6 +3,12 @@ package org.paw.app.snap
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import android.content.Intent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.robolectric.Shadows.shadowOf
 import org.junit.Test
 import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.ui.InspectorTab
@@ -82,6 +88,20 @@ class PanelSnapshots : SnapshotBase() {
 
     @Test @Config(qualifiers = "+land")
     fun takes_landscape() { songWith(controller(), panel(SongPanel.Takes)); snap("takes-landscape") }
+
+    private fun assertImportTouchOpensPicker() {
+        songWith(emptyController(app), panel(SongPanel.Takes))
+        compose.onNodeWithText("Import").performTouchInput { click() }
+        val launched = shadowOf(composeRule.activity).nextStartedActivityForResult
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT, launched.intent.action)
+        assertEquals("*/*", launched.intent.type)
+        assertTrue(launched.intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE, false))
+    }
+
+    @Test fun takes_import_touch_portrait() = assertImportTouchOpensPicker()
+
+    @Test @Config(qualifiers = "+land")
+    fun takes_import_touch_landscape() = assertImportTouchOpensPicker()
 
     @Test fun takes_empty_portrait() { songWith(emptyController(app), panel(SongPanel.Takes)); snap("takes-empty-portrait") }
 

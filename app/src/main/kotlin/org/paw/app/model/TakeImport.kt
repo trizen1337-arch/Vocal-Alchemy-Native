@@ -12,6 +12,7 @@ import java.io.BufferedOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
@@ -37,16 +38,22 @@ class ImportException(message: String) : IOException(message)
 // Internal reason for rejecting a file; importTake adds the file name.
 private class Reject(val reason: String) : Exception(reason)
 
+// Codec-only failures can be retried using the default PCM encoding, with a
+// fresh extractor/decoder and clean output. File I/O and invalid media are
+// not retried.
+internal class DecodeRetry(val reason: String) : Exception(reason)
+
 /** Opens [uri] through the content resolver and imports it into [audioDir].
  *  Blocking; run it on Dispatchers.IO. */
 fun importTake(context: Context, uri: Uri, audioDir: File): File {
     val resolver = context.contentResolver
-    val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-        ?: uri.lastPathSegment
-        ?: "take"
+    val name = runCatching {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull() ?: uri.lastPathSegment ?: "take"
+    val mimeType = runCatching { resolver.getType(uri) }.getOrNull()
     val input = resolver.openInputStream(uri) ?: throw ImportException("Could not open $name")
-    return input.use { importTake(it, name, resolver.getType(uri), audioDir, context.cacheDir) }
+    return input.use { importTake(it, name, mimeType, audioDir, context.cacheDir) }
 }
 
 /** Imports the audio in [input] as a new take in [audioDir] and returns the
@@ -64,7 +71,7 @@ fun importTake(
     // Not a .wav, so the startup sweep and the recordings list never see it.
     val part = File(audioDir, target.name + ".part")
     try {
-        if (mimeType != null && (mimeType.startsWith("text/") || mimeType.startsWith("image/"))) {
+        if (mimeType != null && (mimeType.startsWith("text/") || mimeType.startsWith("image/")) && encodedAudioSuffix(displayName) == ".src") {
             throw Reject("not audio")
         }
         val stream = BufferedInputStream(input, 1 shl 16)
@@ -75,7 +82,7 @@ fun importTake(
         if (n == 12 && ascii(head, 0) == "RIFF" && ascii(head, 8) == "WAVE") {
             importWav(stream, part, scratchDir)
         } else {
-            importCompressed(stream, part, scratchDir)
+            importCompressed(stream, part, scratchDir, displayName)
         }
         if (!part.renameTo(target)) throw IOException("Could not save ${target.name}")
         return target
@@ -103,7 +110,7 @@ internal fun importTarget(audioDir: File, displayName: String): File {
 // WAV input
 
 /** Sample layout of the incoming audio. */
-private class Pcm(val float: Boolean, val bits: Int, val channels: Int, val rate: Int) {
+private data class Pcm(val float: Boolean, val bits: Int, val channels: Int, val rate: Int) {
     val frameBytes get() = bits / 8 * channels
 
     /** What WavReader::open accepts, so the bytes can be kept as they are. */
@@ -207,94 +214,158 @@ private fun convert(pcm: Pcm, input: InputStream, limit: Long, out: File) {
 
 // Compressed input
 
-private fun importCompressed(input: InputStream, out: File, scratchDir: File) {
+/** A provider may report .m4a as video/mp4 or generic binary. Its name is
+ * merely a hint; MediaExtractor still validates the contents. */
+internal fun encodedAudioSuffix(name: String): String = when (name.substringAfterLast('.', "").lowercase(java.util.Locale.ROOT)) {
+    "mp3" -> ".mp3"
+    "m4a" -> ".m4a"
+    "mp4" -> ".mp4"
+    "aac" -> ".aac"
+    "wav" -> ".wav"
+    "flac" -> ".flac"
+    "ogg" -> ".ogg"
+    "opus" -> ".opus"
+    else -> ".src"
+}
+
+internal fun importCompressed(
+    input: InputStream,
+    out: File,
+    scratchDir: File,
+    displayName: String,
+    decodeFile: (File, File, Boolean) -> Unit = ::decode,
+) {
     // MediaExtractor wants a seekable source, and a SAF stream is not one.
-    val src = File.createTempFile("import", ".src", scratchDir)
+    val src = File.createTempFile("import", encodedAudioSuffix(displayName), scratchDir)
     try {
         FileOutputStream(src).use { copyBytes(input, it, Long.MAX_VALUE) }
-        decode(src, out)
+        try {
+            decodeFile(src, out, true)
+        } catch (_: DecodeRetry) {
+            // Some device decoders accept a float request at configure time,
+            // but fail at start/drain or give a different PCM encoding.
+            // Restart the entire decode using the default PCM configuration.
+            out.delete()
+            try {
+                decodeFile(src, out, false)
+            } catch (e: DecodeRetry) {
+                throw Reject(e.reason)
+            }
+        }
     } finally {
         src.delete()
     }
 }
 
-private fun decode(src: File, out: File) {
+private const val DECODE_STALL_NANOS = 30_000_000_000L
+
+private fun decode(src: File, out: File, preferFloat: Boolean) {
     val extractor = try {
-        MediaExtractor().apply { setDataSource(src.path) }
-    } catch (e: Exception) {
+        MediaExtractor()
+    } catch (_: Exception) {
         throw Reject("not an audio file")
     }
     var codec: MediaCodec? = null
     var pipe: Pipeline? = null
+    var currentPcm: Pcm? = null
     try {
+        try {
+            // The app owns this seekable cache file. The descriptor can be
+            // closed after setDataSource; sniffing doesn't depend on MIME.
+            FileInputStream(src).use { extractor.setDataSource(it.fd, 0L, src.length()) }
+        } catch (_: Exception) {
+            throw Reject("not an audio file")
+        }
         val track = (0 until extractor.trackCount).firstOrNull {
             extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true
         } ?: throw Reject("no audio track")
         extractor.selectTrack(track)
         val format = extractor.getTrackFormat(track)
         val mime = format.getString(MediaFormat.KEY_MIME)!!
-        // Float output where the decoder offers it; otherwise its default 16-bit.
-        codec = try {
+        val decoder = try {
             val c = MediaCodec.createDecoderByType(mime)
-            try {
-                format.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)
-                c.configure(format, null, null, 0)
-                c
-            } catch (e: Exception) {
-                c.release()
-                format.removeKey(MediaFormat.KEY_PCM_ENCODING)
-                MediaCodec.createDecoderByType(mime).apply { configure(format, null, null, 0) }
-            }
-        } catch (e: IOException) {
-            throw Reject("no decoder for $mime")
+            codec = c  // release even if configure or start fails
+            if (preferFloat) format.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_FLOAT)
+            else format.removeKey(MediaFormat.KEY_PCM_ENCODING)
+            c.configure(format, null, null, 0)
+            c.start()
+            c
+        } catch (_: Exception) {
+            throw DecodeRetry("cannot start audio decoder for $mime")
         }
-        codec.start()
 
         val info = MediaCodec.BufferInfo()
         var bytes = ByteArray(1 shl 16)
         var inputDone = false
+        var lastProgress = System.nanoTime()
         while (true) {
             if (!inputDone) {
-                val i = codec.dequeueInputBuffer(10_000)
+                val i = decoder.dequeueInputBuffer(10_000)
                 if (i >= 0) {
-                    val n = extractor.readSampleData(codec.getInputBuffer(i)!!, 0)
+                    val buffer = decoder.getInputBuffer(i) ?: throw DecodeRetry("missing decoder input")
+                    buffer.clear()
+                    val n = extractor.readSampleData(buffer, 0)
                     if (n < 0) {
-                        codec.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        decoder.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                         inputDone = true
                     } else {
-                        codec.queueInputBuffer(i, 0, n, extractor.sampleTime, 0)
+                        decoder.queueInputBuffer(i, 0, n, extractor.sampleTime.coerceAtLeast(0L), 0)
                         extractor.advance()
                     }
+                    lastProgress = System.nanoTime()
                 }
             }
-            val o = codec.dequeueOutputBuffer(info, 10_000)
-            if (o < 0) continue
-            if (info.size > 0) {
-                val p = pipe ?: Pipeline(decodedPcm(codec.outputFormat), out).also { pipe = it }
-                if (bytes.size < info.size) bytes = ByteArray(info.size)
-                val buf = codec.getOutputBuffer(o)!!
-                buf.position(info.offset)
-                buf.get(bytes, 0, info.size)
-                p.write(bytes, 0, info.size)
+            val o = decoder.dequeueOutputBuffer(info, 10_000)
+            if (o >= 0) {
+                try {
+                    if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                        // Read the PCM layout actually reported for this
+                        // buffer, rather than assuming the requested float.
+                        val pcm = try {
+                            decodedPcm(decoder.getOutputFormat(o))
+                        } catch (e: Reject) {
+                            throw DecodeRetry(e.reason)
+                        }
+                        if (currentPcm != null && currentPcm != pcm) {
+                            throw DecodeRetry("audio format changed mid-file")
+                        }
+                        currentPcm = pcm
+                        val p = pipe ?: Pipeline(pcm, out).also { pipe = it }
+                        if (bytes.size < info.size) bytes = ByteArray(info.size)
+                        val buf = decoder.getOutputBuffer(o) ?: throw DecodeRetry("missing decoder output")
+                        buf.clear()
+                        buf.limit(info.offset + info.size)
+                        buf.position(info.offset)
+                        buf.get(bytes, 0, info.size)
+                        p.write(bytes, 0, info.size)
+                    }
+                } finally {
+                    decoder.releaseOutputBuffer(o, false)
+                }
+                if (info.size > 0) lastProgress = System.nanoTime()
+                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+            } else if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                lastProgress = System.nanoTime()
             }
-            codec.releaseOutputBuffer(o, false)
-            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
+            if (System.nanoTime() - lastProgress >= DECODE_STALL_NANOS) {
+                throw DecodeRetry("audio decoder stopped responding")
+            }
         }
-        val p = pipe ?: throw Reject("no audio")
-        if (p.finish() == 0L) throw Reject("no audio")
-    } catch (e: IllegalStateException) {
+        val p = pipe ?: throw DecodeRetry("no decoded audio")
+        if (p.finish() == 0L) throw DecodeRetry("no decoded audio")
+    } catch (_: IllegalStateException) {
         // MediaCodec.CodecException lands here too.
-        throw Reject("cannot decode")
-    } catch (e: IllegalArgumentException) {
-        throw Reject("cannot decode")
+        throw DecodeRetry("cannot decode audio")
+    } catch (_: IllegalArgumentException) {
+        throw DecodeRetry("cannot decode audio")
     } finally {
-        pipe?.close()
         try {
-            codec?.stop()
-        } catch (_: Exception) {
+            pipe?.close()
+        } finally {
+            try { codec?.stop() } catch (_: Exception) {}
+            try { codec?.release() } catch (_: Exception) {}
+            try { extractor.release() } catch (_: Exception) {}
         }
-        codec?.release()
-        extractor.release()
     }
 }
 
@@ -309,6 +380,8 @@ private fun decodedPcm(f: MediaFormat): Pcm {
     return when (enc) {
         AudioFormat.ENCODING_PCM_FLOAT -> Pcm(true, 32, channels, rate)
         AudioFormat.ENCODING_PCM_16BIT -> Pcm(false, 16, channels, rate)
+        AudioFormat.ENCODING_PCM_24BIT_PACKED -> Pcm(false, 24, channels, rate)
+        AudioFormat.ENCODING_PCM_32BIT -> Pcm(false, 32, channels, rate)
         else -> throw Reject("decoder output $enc")
     }.check()
 }

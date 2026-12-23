@@ -271,6 +271,43 @@ class TakeImportTest {
     }
 
     @Test
+    fun encodedNamesAreCaseInsensitiveAndKeepUsefulContainerHints() {
+        assertEquals(".mp3", encodedAudioSuffix("Beat.MP3"))
+        assertEquals(".m4a", encodedAudioSuffix("Voice memo.M4A"))
+        assertEquals(".mp4", encodedAudioSuffix("Audio.mp4"))
+        assertEquals(".src", encodedAudioSuffix("unknown.bin"))
+    }
+
+    @Test
+    fun mislabelledAudioFileStillUsesItsActualHeader() {
+        val data = pcm16(tone(4800, 48000, sine(440.0, 0.5)))
+        val take = readTake(import(riff(fmt(1, 1, 48000, 16), Chunk("data", data)),
+            "export.wav", "text/plain"))
+        assertArrayEquals(data, take.data)
+    }
+
+    @Test
+    fun compressedDecodeRetriesFromOriginalBytesWithoutKeepingPartialOutput() {
+        val input = byteArrayOf(4, 5, 6, 7)
+        val out = File(audio, "import_test.wav.part")
+        val flags = mutableListOf<Boolean>()
+        importCompressed(ByteArrayInputStream(input), out, scratch, "test.M4A") { src, target, preferFloat ->
+            flags += preferFloat
+            assertEquals("m4a", src.extension)
+            assertArrayEquals(input, src.readBytes())
+            if (preferFloat) {
+                target.writeBytes(byteArrayOf(99, 99))
+                throw DecodeRetry("float rejected")
+            }
+            assertFalse(target.exists())
+            target.writeBytes(byteArrayOf(1, 2, 3))
+        }
+        assertEquals(listOf(true, false), flags)
+        assertArrayEquals(byteArrayOf(1, 2, 3), out.readBytes())
+        assertTrue(scratch.list()!!.isEmpty())
+    }
+
+    @Test
     fun nonAudioThrowsAndLeavesNothing() {
         expectRejected { import("just some text".toByteArray(), "notes.txt", "text/plain") }
         // Not a WAV, so it goes to the platform decoder, which cannot make sense

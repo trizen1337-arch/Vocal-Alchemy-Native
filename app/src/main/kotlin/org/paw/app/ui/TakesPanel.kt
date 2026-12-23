@@ -134,8 +134,9 @@ internal fun TakesPanel(controller: SongController, ui: SongUi, modifier: Modifi
         }
     }
 
-    // Android's file picker: a recorder plugged in as USB storage shows up
-    // there as a drive.
+    // Browse all documents so providers which label MP3 or M4A as generic
+    // binary / MP4 do not hide them. The importer inspects the actual audio
+    // data and gives an error for non-audio files.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         controller.importRecordings(uris)
     }
@@ -158,7 +159,7 @@ internal fun TakesPanel(controller: SongController, ui: SongUi, modifier: Modifi
                 if (controller.importing) "Importing…" else "Import",
                 enabled = !controller.importing,
                 accent = Colors.accent,
-                onClick = { picker.launch(arrayOf("audio/*")) },
+                onClick = { picker.launch(arrayOf("*/*")) },
                 modifier = Modifier.padding(end = 4.dp),
             )
         }
