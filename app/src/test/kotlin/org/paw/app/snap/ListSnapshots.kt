@@ -74,7 +74,7 @@ class ListSnapshots : SnapshotBase() {
         content {
             OptionsScreen(
                 prefs = org.paw.app.AppPrefs.of(ApplicationProvider.getApplicationContext()),
-                songsPath = "Internal storage / Documents / PAW",
+                songsPath = "Internal storage / Documents / VocalAlchemyAlpha",
                 effectsPath = "/storage/emulated/0/Android/data/org.paw.app/files/effects",
                 onBack = {},
                 backLabel = "Song",
@@ -92,7 +92,7 @@ class ListSnapshots : SnapshotBase() {
         content {
             OptionsScreen(
                 prefs = org.paw.app.AppPrefs.of(ApplicationProvider.getApplicationContext()),
-                songsPath = "Internal storage / Documents / PAW",
+                songsPath = "Internal storage / Documents / VocalAlchemyAlpha",
                 effectsPath = "/storage/emulated/0/Android/data/org.paw.app/files/effects",
                 onBack = {},
                 backLabel = "Song",

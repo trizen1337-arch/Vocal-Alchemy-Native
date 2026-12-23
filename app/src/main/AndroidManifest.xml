@@ -6,7 +6,7 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application
-        android:label="PAW"
+        android:label="Vocal Alchemy Alpha"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
         <!-- Both orientations are supported; layouts adapt via BoxWithConstraints.
@@ -25,7 +25,7 @@
 
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="org.paw.app.fileprovider"
+            android:authorities="${applicationId}.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data

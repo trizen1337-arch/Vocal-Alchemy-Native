@@ -8,13 +8,14 @@ plugins {
 android {
     namespace = "org.paw.app"
     compileSdk = 36
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        applicationId = "org.paw.app"
+        applicationId = "com.vocalalchemy.nativealpha"
         minSdk = 31
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = 1
+        versionName = "0.1.0-alpha.1"
 
         // arm64-v8a only; widen before a wider release.
         ndk { abiFilters += "arm64-v8a" }
