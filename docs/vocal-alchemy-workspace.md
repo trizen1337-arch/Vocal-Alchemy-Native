@@ -1,0 +1,22 @@
+# Vocal Alchemy: vocalist workspace
+
+## Alpha 3
+
+The Android application has one project model and one native audio engine. Each workspace is a view of the same project; the transport stays pinned below the workspace.
+
+- **Tracks:** import/place takes, arrange beat and vocal tracks, trim, select, split and edit clips. Deep editing stays in the track/clip inspector.
+- **Mix:** existing native mixer, track gain/pan, mute/solo, master and per-track effects. Do not duplicate controls into the lyric sheet.
+- **Beats:** drum/sample/pattern tools are available, but outside the primary vocal workflow.
+- **Lyrics:** switch directly from the mode bar or song menu; portrait uses the whole workspace, landscape uses the side panel. Paste/edit text, read with adjustable font size, and scroll while record/play/stop remain visible. Lyrics are project metadata; changes save through the existing project store, do not touch engine or undo history, and existing manifests open with an empty sheet.
+
+The branded adaptive launcher icon uses the approved waveform emblem, centered within Android's adaptive safe area; the project list shows the mark alongside the title and the empty-project screen shows the wordmark. No splash delay or redesigned recording screen.
+
+## Before expanding the mixer
+
+1. Phone test: install/update, import real MP3 and AAC M4A in portrait, place and play both, save/reopen, export WAV. Verify old projects still load.
+2. Phone test: paste multiline lyrics, change reading size, record and scroll with the controls visible, switch back to Tracks/Mix during playback, and reopen the song. Check existing projects, in-place upgrade and recorded takes.
+3. Calibrate monitoring/overdub timing with headphones and stable input routing; add clear count-in and punch-in/out workflow without altering raw takes.
+4. Refine mixer with input/output metering, coherent gain staging and existing per-track FX editor. Curate vocal chain (EQ, de-esser, compressor, saturation, reverb/delay) using compatible native components, not proprietary BandLab code. Keep actual audio processing outside the UI thread.
+5. Add optional paced lyrics scrolling/cue points only after manual recording workflow is reliable. Add buses/sends and mastering/stem export after core recording and project integrity are validated.
+
+All private alpha builds use the same dedicated signing certificate and increasing versionCode. No public APK release or paid services without owner approval. Real codec and recording behavior require the S23 Ultra test, even when host/JVM regression suites pass.

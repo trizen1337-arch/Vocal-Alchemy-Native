@@ -7,6 +7,8 @@
 
     <application
         android:label="Vocal Alchemy Alpha"
+        android:icon="@mipmap/va_launcher"
+        android:roundIcon="@mipmap/va_launcher"
         android:theme="@android:style/Theme.Material.NoActionBar">
 
         <!-- Both orientations are supported; layouts adapt via BoxWithConstraints.

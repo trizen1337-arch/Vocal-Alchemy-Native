@@ -1,6 +1,7 @@
 package org.paw.app.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,12 +32,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import org.paw.app.model.ProjectStore
+import org.paw.app.R
 
 // The song list. Tap a song to open it; everything else about a song lives
 // behind its own menu. The one primary action on the screen is New song,
@@ -68,9 +71,13 @@ fun ProjectListScreen(
                 .padding(top = if (compact) 16.dp else 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(painterResource(R.drawable.va_brand_mark), contentDescription = null, modifier = Modifier.size(40.dp))
+                HSpace(6.dp)
                 Text(
                     "Vocal Alchemy",
-                    style = TitleStyle.copy(color = Colors.accent, fontSize = 26.sp),
+                    style = TitleStyle.copy(color = Colors.accent, fontSize = if (compact) 22.sp else 26.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 AppButton("Settings", accent = Colors.dim, height = 44.dp, onClick = onOpenSettings)
@@ -87,7 +94,7 @@ fun ProjectListScreen(
             val listState = rememberLazyListState()
             when {
                 loading -> Text("Moving songs to Documents/VocalAlchemyAlpha…", style = DimStyle)
-                empty -> FirstRun(onCreate, Modifier.weight(1f).fillMaxWidth())
+                empty -> FirstRun(onCreate, Modifier.weight(1f).fillMaxWidth(), compact)
                 else -> LazyColumn(
                     Modifier.weight(1f).scrollCues(listState, vertical = true),
                     state = listState,
@@ -115,20 +122,18 @@ fun ProjectListScreen(
 
 /** No songs yet: an empty arrangement and the one thing to do about it. */
 @Composable
-private fun FirstRun(onCreate: () -> Unit, modifier: Modifier) {
+private fun FirstRun(onCreate: () -> Unit, modifier: Modifier, compact: Boolean) {
     Column(
         modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        SongThumbnail(
-            ProjectStore.Summary(
-                clips = List(4) { emptyList() }, patternTracks = emptySet(),
-                lengthFrames = 0, sampleRate = 48_000, tempoBpm = 120f,
-            ),
-            Modifier.size(width = 168.dp, height = 96.dp),
+        Image(
+            painterResource(R.drawable.va_brand_wordmark),
+            contentDescription = "Vocal Alchemy wordmark",
+            modifier = Modifier.size(if (compact) 236.dp else 128.dp),
         )
-        VSpace(20.dp)
+        VSpace(8.dp)
         Text("No songs yet", style = TitleStyle.copy(fontSize = 18.sp))
         VSpace(20.dp)
         AppButton(
@@ -136,7 +141,7 @@ private fun FirstRun(onCreate: () -> Unit, modifier: Modifier) {
             fontSize = 15.sp, padding = 28.dp, onClick = onCreate,
         )
         // Keeps the group a little above centre, where the eye lands.
-        VSpace(64.dp)
+        VSpace(if (compact) 28.dp else 8.dp)
     }
 }
 

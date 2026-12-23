@@ -25,6 +25,9 @@ sealed interface SongPanel {
     /** Every recording in the song, with import. */
     data object Takes : SongPanel
 
+    /** Read or edit song lyrics while the transport remains available. */
+    data object Lyrics : SongPanel
+
     /** Tempo, meter, count-in and click. */
     data object Tempo : SongPanel
 
@@ -42,6 +45,10 @@ sealed interface SongPanel {
 class SongUi(initialMode: SongMode = SongMode.Tracks) {
     var mode: SongMode by mutableStateOf(initialMode)
     var panel: SongPanel? by mutableStateOf(null)
+
+    /** Read-mode display state, kept when switching back to Tracks or Mix. */
+    var lyricsFontSp: Int by mutableStateOf(22)
+    var lyricsScrollPosition: Int = 0
 
     /** The beat track Beats mode shows; null until one is chosen. */
     var beatsTrack: Int? by mutableStateOf(null)

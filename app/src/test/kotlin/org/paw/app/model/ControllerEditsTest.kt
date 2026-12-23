@@ -62,6 +62,25 @@ class ControllerEditsTest {
         c.openStreams(7, 8, duo, "usb:M-Track Duo")
     }
 
+    @Test fun lyricsSurviveAudioUndoAndProjectReopen() {
+        val lyrics = "[Verse 1]\nWords on a page — rhythm and soul.\n\n[Hook]\nKeep the original spacing."
+        c.renameTrack(1, "Lead")
+        c.setLyrics(lyrics)
+        c.undo()
+        assertEquals("Guitar", c.song.track(1)?.name)
+        assertEquals(lyrics, c.song.lyrics)
+        c.redo()
+        assertEquals("Lead", c.song.track(1)?.name)
+        assertEquals(lyrics, c.song.lyrics)
+        // Old manifests open with an empty lyric sheet; new ones keep all text.
+        val json = c.song.toJson()
+        assertEquals(lyrics, songFromJson(json).lyrics)
+        json.remove("lyrics")
+        assertEquals("", songFromJson(json).lyrics)
+        c.stop()
+        assertEquals(lyrics, ProjectStore(context).load(c.projectDir)?.lyrics)
+    }
+
     @After
     fun tearDown() = c.stop()
 

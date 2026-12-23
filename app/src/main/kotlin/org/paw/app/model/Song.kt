@@ -184,6 +184,8 @@ data class Song(
     // Where each take's first clip was placed (take path to timeline frame),
     // so a take can go back where it was recorded after its clips are gone.
     val takeOrigins: Map<String, Long> = emptyMap(),
+    /** Lyrics and performance notes, saved with the song and never sent to the audio engine. */
+    val lyrics: String = "",
 ) {
     val endFrame: Long
         get() = tracks.maxOfOrNull { t -> t.clips.maxOfOrNull { it.end } ?: 0L } ?: 0L
@@ -222,7 +224,7 @@ data class Song(
      * This snapshot with everything undo and redo must leave alone taken from
      * [current]. These are settings and live switches, not edits: the click,
      * the count-in, the mic boost, each track's arm and monitor switches,
-     * whether the loop plays, and the take origins (a record of history that
+     * whether the loop plays, lyrics, and the take origins (a record of history that
      * stays true whatever the timeline looks like). A loop left on over a
      * region too short to play is switched off.
      */
@@ -237,6 +239,7 @@ data class Song(
             master = master.keep(),
             loopEnabled = current.loopEnabled && loopEnd - loopStart >= sampleRate,
             takeOrigins = current.takeOrigins,
+            lyrics = current.lyrics,
         )
     }
 }
@@ -373,6 +376,7 @@ fun Song.toJson(): JSONObject = JSONObject().apply {
     put("clickEnabled", clickEnabled)
     put("countInBars", countInBars)
     put("micBoostDb", micBoostDb.toDouble())
+    put("lyrics", lyrics)
     put("takeOrigins", JSONObject().apply { for ((take, frame) in takeOrigins) put(take, frame) })
     // Older manifests may carry a "trash" array. It is ignored on load, which
     // orphans those clip references but no audio.
@@ -504,5 +508,6 @@ fun songFromJson(o: JSONObject, legacy: Song = Song(name = "")): Song {
         countInBars = o.optInt("countInBars", legacy.countInBars),
         micBoostDb = o.optDouble("micBoostDb", legacy.micBoostDb.toDouble()).toFloat(),
         takeOrigins = origins?.keys()?.asSequence()?.associateWith { origins.getLong(it) } ?: emptyMap(),
+        lyrics = o.optString("lyrics", ""),
     )
 }

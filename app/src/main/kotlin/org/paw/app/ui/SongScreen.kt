@@ -51,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -265,31 +266,42 @@ internal fun ModeBar(ui: SongUi, modifier: Modifier = Modifier, height: Dp = 44.
                 drawLine(Colors.line, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
             },
     ) {
+        val lyricsOpen = ui.panel == SongPanel.Lyrics
         for (m in SongMode.entries) {
-            val on = ui.mode == m
-            Box(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clickable { ui.panel = null; ui.mode = m },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    m.name,
-                    style = ButtonStyle.copy(color = if (on) Colors.accent else Colors.dim, fontSize = 14.sp),
-                )
-                // The lit mode carries a bar along its bottom edge, where the
-                // workspace it shows begins.
-                if (on) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .width(40.dp)
-                            .height(3.dp)
-                            .background(Colors.accent, RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)),
-                    )
-                }
+            WorkspaceTab(m.name, selected = !lyricsOpen && ui.mode == m) {
+                ui.close()
+                ui.mode = m
             }
+        }
+        WorkspaceTab("Lyrics", selected = lyricsOpen, tag = "lyrics-tab") {
+            if (lyricsOpen) ui.close() else ui.open(SongPanel.Lyrics)
+        }
+    }
+}
+
+/** Same navigation row in portrait and landscape. Lyrics is a panel, not
+ * another audio engine or a destructive workspace switch. */
+@Composable
+private fun RowScope.WorkspaceTab(
+    label: String,
+    selected: Boolean,
+    tag: String = "workspace-$label",
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier.weight(1f).fillMaxHeight().testTag(tag).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = ButtonStyle.copy(color = if (selected) Colors.accent else Colors.dim, fontSize = 13.sp),
+            maxLines = 1,
+        )
+        if (selected) {
+            Box(
+                Modifier.align(Alignment.BottomCenter).width(36.dp).height(3.dp)
+                    .background(Colors.accent, RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)),
+            )
         }
     }
 }
@@ -376,6 +388,10 @@ private fun SongTopBar(
                     DropdownMenuItem(
                         text = { Text("Import audio", style = BodyStyle) },
                         onClick = { menuOpen = false; ui.open(SongPanel.Takes) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Lyrics", style = BodyStyle) },
+                        onClick = { menuOpen = false; ui.open(SongPanel.Lyrics) },
                     )
                     DropdownMenuItem(
                         text = { Text("Settings", style = BodyStyle) },

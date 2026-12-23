@@ -2,6 +2,9 @@ package org.paw.app.snap
 
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -102,6 +105,26 @@ class PanelSnapshots : SnapshotBase() {
 
     @Test @Config(qualifiers = "+land")
     fun takes_import_touch_landscape() = assertImportTouchOpensPicker()
+
+    private fun verifyLyricsWorkspace() {
+        val c = emptyController(app)
+        c.setLyrics("")
+        songWith(c)
+        compose.onNodeWithTag("lyrics-tab").performTouchInput { click() }
+        compose.onNodeWithTag("lyrics-reader").assertIsDisplayed()
+        compose.onNodeWithText("Rec").assertIsDisplayed()
+        compose.onNodeWithTag("lyrics-edit-toggle").performTouchInput { click() }
+        compose.onNodeWithTag("lyrics-editor").performTextInput("Read while recording")
+        compose.onNodeWithTag("lyrics-edit-toggle").performTouchInput { click() }
+        compose.onNodeWithText("Read while recording").assertIsDisplayed()
+        compose.onNodeWithText("Rec").assertIsDisplayed()
+        assertEquals("Read while recording", c.song.lyrics)
+    }
+
+    @Test fun lyrics_workspace_portrait() = verifyLyricsWorkspace()
+
+    @Test @Config(qualifiers = "+land")
+    fun lyrics_workspace_landscape() = verifyLyricsWorkspace()
 
     @Test fun takes_empty_portrait() { songWith(emptyController(app), panel(SongPanel.Takes)); snap("takes-empty-portrait") }
 

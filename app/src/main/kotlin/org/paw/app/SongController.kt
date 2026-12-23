@@ -243,6 +243,11 @@ class SongController(
         saveFlow.value = s
     }
 
+    /** Text is project metadata, not a timeline edit; audio keeps running. */
+    fun setLyrics(text: String) {
+        if (song.lyrics != text) saveSettings(song.copy(lyrics = text))
+    }
+
     fun setClick(enabled: Boolean) {
         saveSettings(song.copy(clickEnabled = enabled))
         syncMetronome()

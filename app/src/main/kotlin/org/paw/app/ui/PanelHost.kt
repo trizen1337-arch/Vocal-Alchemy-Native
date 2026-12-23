@@ -22,6 +22,7 @@ internal fun PanelHost(
         when (val p = ui.panel) {
             is SongPanel.Inspector -> InspectorPanel(controller, ui, p, compact, fill)
             SongPanel.Takes -> TakesPanel(controller, ui, fill)
+            SongPanel.Lyrics -> LyricsPanel(controller, ui, fill)
             SongPanel.Tempo -> TempoPanel(controller, ui, compact, fill)
             SongPanel.Io -> IoPanel(controller, ui, fill)
             is SongPanel.SampleToKit -> SampleToKitPanel(controller, ui, p, fill)
