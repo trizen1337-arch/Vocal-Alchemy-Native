@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import java.io.File
 import java.util.regex.Pattern
@@ -57,7 +58,13 @@ class SongsBackTest {
             context.packageManager.getLaunchIntentForPackage(context.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK),
         )
         fun tap(what: String) {
-            val on = phone.wait(Until.findObject(By.text(Pattern.compile(what, Pattern.CASE_INSENSITIVE))), 20_000)
+            var on: UiObject2? = null
+            val end = System.currentTimeMillis() + 60_000
+            while (on == null && System.currentTimeMillis() < end) {
+                on = phone.wait(Until.findObject(By.text(Pattern.compile(what, Pattern.CASE_INSENSITIVE))), 2_000)
+                // A slow emulator puts "… isn't responding" over everything.
+                if (on == null) phone.findObject(By.text("Wait"))?.click()
+            }
             if (on == null) {
                 val seen = phone.findObjects(By.text(Pattern.compile(".+"))).mapNotNull { it.text }
                 throw AssertionError("No “$what” on ${phone.currentPackageName}: $seen")

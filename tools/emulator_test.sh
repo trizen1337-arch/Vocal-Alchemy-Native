@@ -21,6 +21,8 @@ if [ -d /tmp/va_instruments_android ]; then
     grep -q ALL-WELL /tmp/native.txt || { echo "NATIVE CHECK FAILED: $run"; native_failed=1; }
   done
 fi
+# The launcher of a busy emulator likes to say that it isn't responding.
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 app=com.vocalalchemy.nativealpha.preview
 runner=$app.test/androidx.test.runner.AndroidJUnitRunner
