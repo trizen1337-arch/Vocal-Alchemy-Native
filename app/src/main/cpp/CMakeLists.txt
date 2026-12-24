@@ -31,7 +31,7 @@ add_library(paw-engine SHARED
         effects/tap/VocalTapEffects.cpp)
 
 target_compile_features(paw-engine PRIVATE cxx_std_17 c_std_11)
-target_include_directories(paw-engine PRIVATE effects effects/signalsmith mastering/libebur128/ebur128/queue)
+target_include_directories(paw-engine PRIVATE . effects effects/signalsmith mastering/libebur128/ebur128/queue)
 # -O2 unconditionally: AGP's debug variant configures CMake with empty debug
 # flags, which leaves the whole engine (audio callback included) at -O0, and
 # real-time audio cannot afford that.
