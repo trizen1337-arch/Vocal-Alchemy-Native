@@ -464,7 +464,9 @@ class ShadowEngine {
     fun computePeaks(path: String, bucketFrames: Int): ShortArray {
         val frames = takeFrames[java.io.File(path).name] ?: return ShortArray(0)
         val buckets = ((frames + bucketFrames - 1) / bucketFrames).toInt()
-        val seed = java.io.File(path).name.hashCode().toFloat()
+        // Small: added to a hash in the billions a float has no room left for the
+        // time, and every waveform came out as a few flat blocks.
+        val seed = java.io.File(path).name.hashCode().mod(1000) / 10f
         val out = ShortArray(buckets * 2)
         // A phone's microphone from across the room peaks near -50 dBFS.
         val full = 32767f * if ("quiet" in path) 0.05f else 1f
