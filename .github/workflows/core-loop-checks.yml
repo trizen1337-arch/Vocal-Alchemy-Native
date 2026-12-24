@@ -59,6 +59,12 @@ jobs:
           test -d "$ANDROID_HOME/ndk/28.2.13676358"
       - name: Compile preview APK
         run: ./gradlew --no-daemon --max-workers=2 -PvaPreview=true :app:assembleDebug
+      - name: Name, icon and ID as packaged
+        run: |
+          "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E "^package|^application-label:|^application:|launchable" | sed 's/^/BADGE /'
+          "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -q "^application-label:'Deivox'"
+          "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -q "^package: name='com.vocalalchemy.nativealpha.preview'"
+          python3 tools/verify_launcher_icon.py app/build/outputs/apk/debug/app-debug.apk | sed 's/^/BADGE /'
       - name: Upload preview APK
         uses: actions/upload-artifact@v4
         with:

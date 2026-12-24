@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android draws the launcher icon on this while the app starts, and the
+         window behind the first frame is the app's own black instead of grey. -->
+    <style name="Theme.Deivox" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowSplashScreenBackground">@color/deivox_icon_background</item>
+        <item name="android:windowBackground">@color/deivox_window</item>
+    </style>
+    <color name="deivox_window">#08090B</color>
+</resources>

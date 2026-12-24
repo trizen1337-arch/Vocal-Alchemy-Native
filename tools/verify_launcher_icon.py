@@ -4,8 +4,8 @@ import sys
 import zipfile
 with zipfile.ZipFile(sys.argv[1]) as apk:
     names=apk.namelist()
-    icon_files=[name for name in names if "va_app_icon" in name and name.endswith(".png")]
-    assert len(icon_files) >= 6, icon_files
+    icon_files=[name for name in names if ("ic_deivox" in name or "deivox_foreground" in name or "deivox_monochrome" in name) and name.endswith(".png")]
+    assert len(icon_files) >= 15, icon_files  # five densities: whole icon, foreground, themed
     for name in icon_files:
         data=apk.read(name)
         assert data.startswith(b"\x89PNG\r\n\x1a\n"), name

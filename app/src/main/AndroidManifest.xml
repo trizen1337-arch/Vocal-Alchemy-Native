@@ -9,9 +9,9 @@
 
     <application
         android:label="${appLabel}"
-        android:icon="@mipmap/va_app_icon"
-        android:roundIcon="@mipmap/va_app_icon"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:icon="@mipmap/ic_deivox"
+        android:roundIcon="@mipmap/ic_deivox"
+        android:theme="@style/Theme.Deivox">
 
         <!-- Both orientations are supported; layouts adapt via BoxWithConstraints.
              configChanges keeps rotation from recreating the activity (and the

@@ -58,7 +58,7 @@ fun OptionsScreen(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Section("Vocal Alchemy") { ReadoutRow("Version", version) }
+            Section("Deivox") { ReadoutRow("Version", version) }
 
             Section("Screen") {
                 SettingRow("Keep awake") {

@@ -106,14 +106,15 @@ jobs:
           "$tools/aapt2" dump badging "$signed" > "$RUNNER_TEMP/va-signed-badging.txt"
           grep -F "package: name='com.vocalalchemy.nativealpha' versionCode='14' versionName='0.1.0-alpha.14'" "$RUNNER_TEMP/va-signed-badging.txt"
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/va-signed-badging.txt"
+          grep -F "application-label:'Deivox'" "$RUNNER_TEMP/va-signed-badging.txt"
           # Verify compiled icon resources AND manifest references on the signed APK.
           "$tools/aapt2" dump resources "$signed" > "$RUNNER_TEMP/va-resources.txt"
           "$tools/aapt2" dump xmltree --file AndroidManifest.xml "$signed" > "$RUNNER_TEMP/va-manifest.txt"
-          icon_id=$(sed -nE 's/.*resource (0x[0-9a-f]+) mipmap\/va_app_icon.*/\1/p' "$RUNNER_TEMP/va-resources.txt" | head -1)
+          icon_id=$(sed -nE 's/.*resource (0x[0-9a-f]+) mipmap\/ic_deivox.*/\1/p' "$RUNNER_TEMP/va-resources.txt" | head -1)
           test -n "$icon_id"
           grep -E "android:icon.*$icon_id" "$RUNNER_TEMP/va-manifest.txt"
           grep -E "android:roundIcon.*$icon_id" "$RUNNER_TEMP/va-manifest.txt"
-          grep -F 'drawable/va_app_icon_foreground' "$RUNNER_TEMP/va-resources.txt"
+          grep -F 'drawable/deivox_foreground' "$RUNNER_TEMP/va-resources.txt"
           python3 tools/verify_launcher_icon.py "$signed"
           unzip -Z1 "$signed" | grep -Fx "assets/third-party-licenses/libebur128.txt"
           (cd "$RUNNER_TEMP" && sha256sum Vocal-Alchemy-Alpha-0.1.0-alpha.14.apk > Vocal-Alchemy-Alpha-0.1.0-alpha.14.apk.sha256)
@@ -132,7 +133,7 @@ jobs:
             echo "A version with this tag exists; new build will not overwrite it."
             exit 0
           fi
-          gh release create "$tag" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.14.apk" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.14.apk.sha256" --repo "$repo" --target "$GITHUB_SHA" --draft --prerelease --title 'Vocal Alchemy Alpha 0.1.0-alpha.14 — private device test' --notes "Unpublished Android alpha for repository maintainers. Source: $GITHUB_SHA. Native and JVM validation passed. S23 Ultra physical device testing pending; not a production release."
+          gh release create "$tag" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.14.apk" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.14.apk.sha256" --repo "$repo" --target "$GITHUB_SHA" --draft --prerelease --title 'Deivox 0.1.0-alpha.14 — private device test' --notes "Unpublished Android alpha for repository maintainers. Source: $GITHUB_SHA. Native and JVM validation passed. S23 Ultra physical device testing pending; not a production release."
           gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease,tagName,targetCommitish,assets,url > "$RUNNER_TEMP/va-draft.json"
           jq -e '.isDraft == true and .isPrerelease == true and .tagName == "native-alpha-v0.1.0-alpha.14" and (.assets | map(.name) | index("Vocal-Alchemy-Alpha-0.1.0-alpha.14.apk") != null) and (.assets | map(.name) | index("Vocal-Alchemy-Alpha-0.1.0-alpha.14.apk.sha256") != null)' "$RUNNER_TEMP/va-draft.json"
           jq -r '.url' "$RUNNER_TEMP/va-draft.json"

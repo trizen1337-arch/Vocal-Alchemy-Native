@@ -15,7 +15,9 @@ android {
         // with its own name and its own songs folder (ProjectStore.folderName).
         val preview = providers.gradleProperty("vaPreview").orNull == "true"
         applicationId = "com.vocalalchemy.nativealpha" + if (preview) ".preview" else ""
-        manifestPlaceholders["appLabel"] = if (preview) "VA Preview" else "Vocal Alchemy Alpha"
+        // The name is Deivox. The IDs and the song folders keep their old names:
+        // with new ones Android would see another app, and the songs stay behind.
+        manifestPlaceholders["appLabel"] = "Deivox"
         minSdk = 31
         targetSdk = 36
         versionCode = 14

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Deivox-Wordmark.svg of the brand kit, stroke for stroke. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="110dp" android:height="18dp"
+    android:viewportWidth="440" android:viewportHeight="72">
+    <path android:strokeColor="#E1E7F5" android:strokeWidth="9" android:strokeLineCap="square" android:strokeLineJoin="miter"
+        android:pathData="M9,9 H31 C52,9 63,20 63,36 C63,52 52,63 31,63 H9 Z M139,9 H94 V63 H139 M94,36 H130 M177,9 V63 M212,9 L237,63 L262,9 M301,9 H321 C336,9 344,20 344,36 C344,52 336,63 321,63 H301 C286,63 278,52 278,36 C278,20 286,9 301,9 Z M378,9 L430,63 M430,9 L378,63" />
+</vector>

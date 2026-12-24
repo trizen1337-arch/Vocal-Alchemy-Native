@@ -1,6 +1,10 @@
-# Alpha 14: smooth waveforms, steady monitoring, takes that survive a device change
+# Alpha 14 (Deivox): the new name, smooth waveforms, steady monitoring, takes that survive a device change
 
 Branch `claude/alpha14-waves-and-takes`, on top of `claude/alpha13-instruments`. Not merged, not signed, not released.
+
+## The name
+
+The app is called Deivox, with the icon and artwork of the owner's brand kit (v1): adaptive, themed and fallback icons, the start-up colour, the head of the song list, the first-run screen and Settings. Unchanged on purpose: the application ID, the signing, the file provider and the folders `Documents/VocalAlchemyAlpha` and `Documents/VocalAlchemyPreview`. A new ID would make it another app to Android, and the songs would stay with the old one. PAW's notices stay as they are.
 
 ## Waveforms
 

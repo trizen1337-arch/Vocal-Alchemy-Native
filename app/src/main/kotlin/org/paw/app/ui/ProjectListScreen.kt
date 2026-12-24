@@ -17,6 +17,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -75,15 +78,10 @@ fun ProjectListScreen(
                 .padding(top = if (compact) 16.dp else 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(painterResource(R.drawable.va_brand_mark), contentDescription = null, modifier = Modifier.size(40.dp))
-                HSpace(6.dp)
-                Text(
-                    "Vocal Alchemy",
-                    style = TitleStyle.copy(color = Colors.accent, fontSize = if (compact) 22.sp else 26.sp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
+                Image(painterResource(R.drawable.deivox_mark), contentDescription = null, modifier = Modifier.size(48.dp))
+                HSpace(12.dp)
+                Image(painterResource(R.drawable.deivox_wordmark), contentDescription = "Deivox", modifier = Modifier.width(110.dp).height(18.dp))
+                Spacer(Modifier.weight(1f))
                 AppButton("Settings", accent = Colors.dim, height = 44.dp, onClick = onOpenSettings)
                 // A wide window is short: the action stays in the header
                 // instead of taking a row of the list.
@@ -131,11 +129,12 @@ private fun FirstRun(onCreate: () -> Unit, onCreateVocal: () -> Unit, modifier: 
         verticalArrangement = Arrangement.Center,
     ) {
         Image(
-            painterResource(R.drawable.va_brand_wordmark),
-            contentDescription = "Vocal Alchemy wordmark",
-            modifier = Modifier.size(if (compact) 236.dp else 128.dp),
+            painterResource(R.drawable.deivox_lockup),
+            contentDescription = "Deivox",
+            modifier = Modifier.width(if (compact) 300.dp else 220.dp),
+            contentScale = ContentScale.FillWidth,
         )
-        VSpace(8.dp)
+        VSpace(24.dp)
         Text("No songs yet", style = TitleStyle.copy(fontSize = 18.sp))
         VSpace(20.dp)
         NewProjectButton(onCreate = onCreate, onCreateVocal = onCreateVocal)
