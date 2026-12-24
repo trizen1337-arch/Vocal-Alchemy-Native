@@ -303,7 +303,7 @@ private fun TrackHeader(track: Track, controller: SongController, ui: SongUi, se
                 val tint = if (armed) Colors.red else color
                 when {
                     beat -> PadsGlyph(tint)
-                    track.backing || track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE -> WaveGlyph(tint)
+                    track.instrument || track.backing || track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE -> WaveGlyph(tint)
                     else -> MicGlyph(tint)
                 }
             }
@@ -316,6 +316,7 @@ private fun TrackHeader(track: Track, controller: SongController, ui: SongUi, se
                 overflow = TextOverflow.Ellipsis,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (track.instrument) Text("MIDI", style = DimStyle, maxLines = 1)
                 val fx = track.fxOn
                 Chip(if (track.effects.isEmpty()) "+FX" else "FX $fx", color, lit = fx > 0) {
                     selectTrack(controller, ui, track.id)

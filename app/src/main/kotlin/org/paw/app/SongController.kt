@@ -88,6 +88,10 @@ import org.paw.app.model.parseEffectCatalog
 import org.paw.app.model.trimmedLeft
 import org.paw.app.model.trimmedRight
 import org.paw.app.model.importTake
+import org.paw.app.model.protectedInstrument
+import org.paw.app.model.InstrumentRecipe
+import org.paw.app.model.prepareInstrument
+import java.util.concurrent.atomic.AtomicBoolean
 import org.paw.app.model.withFades
 
 /** Transport poll interval; also the reconciliation loop's cadence. */
@@ -372,7 +376,7 @@ class SongController(
 
     private fun restoreMissingTakes(s: Song) {
         val used = s.tracks.flatMapTo(HashSet()) { t -> t.clips.map { it.take } + t.samples.map { it.take } }
-        for (take in used) if (take.isNotEmpty() && !File(projectDir, take).exists()) store.restoreTake(projectDir, take)
+        for (take in used) if (take.startsWith("audio/") && !File(projectDir, take).exists()) store.restoreTake(projectDir, take)
     }
 
     /** Text is project metadata, not a timeline edit; audio keeps running. */
@@ -524,7 +528,7 @@ class SongController(
 
     /** The channel mode the engine should use for this track right now. */
     fun effectiveMode(track: Track): Int = when {
-        !deviceMatches(track) -> INPUT_NONE
+        track.instrument || !deviceMatches(track) -> INPUT_NONE
         track.inputDevice == InputDevice.Mic -> INPUT_CH1  // mic is one mono stream
         else -> track.inputMode
     }
@@ -563,6 +567,10 @@ class SongController(
         // can't take the poll down with it.
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         this.scope = scope
+        val missingInstrument = song.tracks.any { t -> t.clips.any { c ->
+            c.take.startsWith("instruments/") && !File(projectDir, c.take).isFile
+        } }
+        if (missingInstrument) message = "Instrument cache missing. Original MIDI and SF2 are retained if present; re-import to regenerate."
         // openSong emptied the engine's sample bank, so whatever was pushed
         // before (by an earlier start of this same song) is gone. The sampler
         // loads on this scope, so it has to exist first.
@@ -751,6 +759,7 @@ class SongController(
         // Kills every job this controller started (poll, saves, take sweep,
         // effects scan) so none of them can touch the engine or this instance's
         // state after the next song opens.
+        cancelInstrumentImport()
         scope?.cancel()
         scope = null
         // The one place that waits: the poll is gone, so the take has to be on
@@ -1033,11 +1042,11 @@ class SongController(
     private fun chooseRecordTarget(): Track? {
         // Never onto the beat: the newest clip is the one heard, so a take there
         // would play instead of it.
-        val selected = song.tracks.firstOrNull { it.id == selectedTrack && it.kind == TRACK_AUDIO && !it.backing }
+        val selected = song.tracks.firstOrNull { it.id == selectedTrack && it.kind == TRACK_AUDIO && !it.backing && !it.instrument }
         val existing = selected ?: song.tracks.firstOrNull {
-            it.kind == TRACK_AUDIO && it.armed && !it.backing && effectiveMode(it) != INPUT_NONE
+            it.kind == TRACK_AUDIO && it.armed && !it.backing && !it.instrument && effectiveMode(it) != INPUT_NONE
         } ?: song.tracks.firstOrNull {
-            it.kind == TRACK_AUDIO && it.clips.isEmpty() &&
+            it.kind == TRACK_AUDIO && !it.instrument && !it.backing && it.clips.isEmpty() &&
                 (effectiveMode(it) != INPUT_NONE || !recordsFrom(it))
         }
         if (existing != null) {
@@ -1329,7 +1338,8 @@ class SongController(
      */
     fun updateTrack(trackId: Int, undoable: Boolean = true, transform: (Track) -> Track) {
         val track = song.track(trackId) ?: return
-        val updated = transform(track)
+        val updated = transform(track).copy(instrument = track.instrument).protectedInstrument()
+        if (updated == track) return
         if (undoable) pushUndo()
         commit(song.withTrack(updated), updated)
     }
@@ -1345,7 +1355,7 @@ class SongController(
      */
     fun setInput(trackId: Int, device: InputDevice, mode: Int) {
         val track = song.track(trackId) ?: return
-        if (track.inputDevice == device && track.inputMode == mode) return
+        if (track.instrument || track.inputDevice == device && track.inputMode == mode) return
         updateTrack(trackId) { it.copy(inputDevice = device, inputMode = mode) }
         if (track.armed) {
             setArmed(trackId, false)
@@ -1356,7 +1366,8 @@ class SongController(
     /** Marks a track as the beat, which Record passes over, or as one to
      *  record on. */
     fun setBacking(trackId: Int, on: Boolean) {
-        updateTrack(trackId) { if (it.kind != TRACK_AUDIO) it else it.copy(backing = on, armed = it.armed && !on) }
+        if (song.track(trackId)?.instrument == true) return
+        updateTrack(trackId) { if (it.kind != TRACK_AUDIO || it.instrument) it else it.copy(backing = on, armed = it.armed && !on) }
     }
 
     /**
@@ -1367,7 +1378,7 @@ class SongController(
      */
     fun setArmed(trackId: Int, on: Boolean) {
         val track = song.track(trackId) ?: return
-        if (track.kind != TRACK_AUDIO || track.armed == on) return
+        if (track.instrument || track.kind != TRACK_AUDIO || track.armed == on) return
         val disarmed = if (!on || !recordsFrom(track)) emptyList() else song.tracks.filter {
             it.id != trackId && it.armed && recordsFrom(it) && !sameInput(it.inputDevice, track.inputDevice)
         }
@@ -1382,12 +1393,12 @@ class SongController(
     /** Software monitoring for an armed track. Not an undo step. */
     fun setMonitor(trackId: Int, on: Boolean) {
         val track = song.track(trackId) ?: return
-        if (track.kind != TRACK_AUDIO || track.monitor == on) return
+        if (track.instrument || track.kind != TRACK_AUDIO || track.monitor == on) return
         val updated = track.copy(monitor = on)
         commit(song.withTrack(updated), updated)
     }
 
-    private fun recordsFrom(t: Track) = t.inputMode != INPUT_NONE && t.inputDevice != InputDevice.None
+    private fun recordsFrom(t: Track) = !t.instrument && t.inputMode != INPUT_NONE && t.inputDevice != InputDevice.None
 
     /** "Any interface" is whichever interface is connected first, the same
      *  rule MainActivity uses to choose the device it opens. */
@@ -2865,6 +2876,51 @@ class SongController(
     var importing: Boolean by mutableStateOf(false)
         private set
 
+    private var instrumentCancellation: AtomicBoolean? = null
+    fun cancelInstrumentImport() { instrumentCancellation?.set(true) }
+    val instrumentImporting: Boolean get() = instrumentCancellation != null
+
+    /** A new frozen backing lane. Source MIDI timing is preserved; project
+     * tempo, existing clips and input selection are not changed. */
+    fun importInstrument(font: Uri, midi: Uri, bank: Int, program: Int) {
+        val active = scope ?: return
+        if (importing || status.recording || status.recPending || startingRecord || exporting) return
+        val cancel = AtomicBoolean(false)
+        instrumentCancellation = cancel
+        importing = true
+        active.launch {
+            var prepared: InstrumentRecipe? = null
+            var committed = false
+            try {
+                withContext(Dispatchers.IO) {
+                    prepared = prepareInstrument(context, projectDir, font, midi, bank, program, cancel)
+                }
+                val recipe = prepared ?: error("Missing instrument recipe")
+                if (cancel.get() || !isActive || status.recording || status.recPending || startingRecord || exporting)
+                    throw IllegalStateException("Instrument import interrupted")
+                val clip = Clip(song.nextClipId, recipe.cache, 0, recipe.frames, 0)
+                val track = Track(song.nextTrackId, "Instrument " + song.nextTrackId,
+                    instrument = true, gain = 0.75f, clips = listOf(clip)).protectedInstrument()
+                pushUndo()
+                committed = true // prefer an orphan to deleting a referenced cache on sync failure
+                commit(song.copy(tracks = song.tracks + track, nextTrackId = track.id + 1,
+                    nextClipId = clip.id + 1, instrumentRecipes = song.instrumentRecipes + (recipe.cache to recipe)), track)
+                selectedTrack = track.id
+                selectedClip = null
+                message = "Instrument added at bar 1. Original MIDI timing retained."
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = e.message ?: "Instrument import failed"
+            } finally {
+                // Only this unique, never-published directory can be deleted.
+                if (!committed) prepared?.let { File(projectDir, it.directory).deleteRecursively() }
+                instrumentCancellation = null
+                importing = false
+            }
+        }
+    }
+
     /**
      * Copies audio files the user picked (a recorder's card, Downloads, a
      * cloud drive) into the song as recordings. They land on the Recordings
@@ -2930,7 +2986,7 @@ class SongController(
         }
         pushUndo()
         val clip = Clip(id = song.nextClipId, take = takeRel, srcStart = 0, length = frames, start = 0)
-        val empty = song.tracks.firstOrNull { it.kind == TRACK_AUDIO && it.clips.isEmpty() && !recordsFrom(it) }
+        val empty = song.tracks.firstOrNull { it.kind == TRACK_AUDIO && !it.instrument && it.clips.isEmpty() && !recordsFrom(it) }
         val track = (empty ?: Track(
             id = song.nextTrackId, name = "Beat", gain = 0.75f,
             inputDevice = InputDevice.None, inputMode = INPUT_NONE,

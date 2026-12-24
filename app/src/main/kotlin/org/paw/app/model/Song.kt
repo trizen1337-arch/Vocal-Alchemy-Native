@@ -174,6 +174,13 @@ data class Track(
     /** The vocal rack this chain comes from. While there is one, [effects] is
      *  Rack.effects() of it, after the tuning if there is one ([tune]): change both with [withRack]. */
     val rack: Rack? = null,
+    val instrument: Boolean = false,
+)
+
+/** An instrument lane is always non-recordable, even when empty or restored by undo. */
+fun Track.protectedInstrument(): Track = if (!instrument) this else copy(
+    kind = TRACK_AUDIO, backing = true, inputDevice = InputDevice.None, inputMode = INPUT_NONE,
+    armed = false, monitor = false,
 )
 
 data class Song(
@@ -207,6 +214,7 @@ data class Song(
      *  recipe), so an edit can be changed or taken back at any time. */
     val renders: Map<String, Render> = emptyMap(),
     val uid: String = "",  // see Clip.uid
+    val instrumentRecipes: Map<String, InstrumentRecipe> = emptyMap(),
 ) {
     val endFrame: Long
         get() = tracks.maxOfOrNull { t -> t.clips.maxOfOrNull { it.end } ?: 0L } ?: 0L
@@ -251,7 +259,7 @@ data class Song(
      */
     fun keepingSettingsOf(current: Song): Song {
         val live = (current.tracks + current.master).associateBy { it.id }
-        fun Track.keep() = live[id]?.let { copy(armed = it.armed, monitor = it.monitor) } ?: this
+        fun Track.keep() = (live[id]?.let { copy(armed = it.armed, monitor = it.monitor) } ?: this).protectedInstrument()
         return copy(
             clickEnabled = current.clickEnabled,
             countInBars = current.countInBars,
@@ -262,6 +270,7 @@ data class Song(
             takeOrigins = current.takeOrigins,
             takeGains = current.takeGains,
             renders = current.renders,
+            instrumentRecipes = current.instrumentRecipes,
             lyrics = current.lyrics,
         )
     }
@@ -402,6 +411,7 @@ private fun Track.toJson() = JSONObject().apply {
     if (uid.isNotEmpty()) put("uid", uid)
     if (kind == TRACK_AUDIO) put("backing", backing)
     rack?.let { put("rack", it.toJson()) }
+    if (instrument) put("instrument", true)
 }
 
 fun Song.toJson(): JSONObject = JSONObject().apply {
@@ -431,6 +441,8 @@ fun Song.toJson(): JSONObject = JSONObject().apply {
         put("takeGains", JSONObject().apply { for ((take, gain) in takeGains) put(take, gain.toDouble()) })
     if (renders.isNotEmpty())
         put("renders", JSONObject().apply { for ((take, r) in renders) put(take, r.toJson()) })
+    if (instrumentRecipes.isNotEmpty())
+        put("instrumentRecipes", JSONObject().apply { for ((take, recipe) in instrumentRecipes) put(take, recipe.json()) })
     // Older manifests may carry a "trash" array. It is ignored on load, which
     // orphans those clip references but no audio.
 }
@@ -515,10 +527,11 @@ private fun trackFromJson(o: JSONObject): Track {
         val rack = o.optJSONObject("rack")?.let(::rackFromJson)?.takeIf { t.tuneSlot + it.effects() == t.effects }
         t.copy(
             rack = rack,
+            instrument = o.optBoolean("instrument", false),
             backing = o.optBoolean(
                 "backing", t.kind == TRACK_AUDIO && nothingIn && t.clips.any { it.take.startsWith("audio/import_") },
             ),
-        )
+        ).protectedInstrument()
     }
 }
 
@@ -543,6 +556,7 @@ fun songFromJson(o: JSONObject, legacy: Song = Song(name = "")): Song {
     val origins = o.optJSONObject("takeOrigins")
     val gains = o.optJSONObject("takeGains")
     val renders = o.optJSONObject("renders")
+    val instruments = o.optJSONObject("instrumentRecipes")
     val trackList = (0 until tracks.length()).map { trackFromJson(tracks.getJSONObject(it)) }
     return Song(
         name = o.getString("name"),
@@ -572,6 +586,9 @@ fun songFromJson(o: JSONObject, legacy: Song = Song(name = "")): Song {
         lyrics = o.optString("lyrics", ""),
         takeGains = gains?.keys()?.asSequence()?.associateWith { gains.getDouble(it).toFloat() } ?: emptyMap(),
         renders = renders?.keys()?.asSequence()?.associateWith { renderFromJson(renders.getJSONObject(it)) } ?: emptyMap(),
+        instrumentRecipes = instruments?.keys()?.asSequence()?.associateWith { key ->
+            InstrumentRecipe.fromJson(instruments.getJSONObject(key)).also { require(it.cache == key) }
+        } ?: emptyMap(),
         uid = o.optString("uid", ""),
     )
 }

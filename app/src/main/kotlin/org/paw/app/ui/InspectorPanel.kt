@@ -133,7 +133,7 @@ private fun InspectorTabs(controller: SongController, ui: SongUi, p: SongPanel.I
                 controller.updateTrack(track.id) { it.copy(solo = !it.solo) }
             })
         }
-        if (!isMaster && track.kind != TRACK_BEAT) {
+        if (!isMaster && track.kind != TRACK_BEAT && !track.instrument) {
             Toggle("", track.armed, Colors.red, icon = ArmGlyph, onClick = { controller.setArmed(track.id, !track.armed) })
             Toggle("", track.monitor, Colors.green, icon = HeadphonesGlyph, onClick = {
                 controller.setMonitor(track.id, !track.monitor)
@@ -178,6 +178,11 @@ private fun InspectorTrackTab(
                 Divider()
                 val n = track.samples.size
                 PanelLinkRow("Open in Beats", if (n == 1) "1 sound" else "$n sounds", onClick = { ui.openBeats(track.id) })
+            }
+            track.instrument -> {
+                Divider()
+                Text("Frozen MIDI instrument", style = BodyStyle)
+                Text("Original MIDI and SoundFont kept in the project. This lane has no microphone input.", style = DimStyle)
             }
             else -> {
                 Divider()

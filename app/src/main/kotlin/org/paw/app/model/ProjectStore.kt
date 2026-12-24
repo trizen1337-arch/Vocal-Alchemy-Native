@@ -331,7 +331,11 @@ class ProjectStore(
         /** Preview builds install beside the alpha and keep to a folder of
          *  their own, so neither can touch the other's songs. */
         fun folderName(context: Context): String =
-            if (context.packageName.endsWith(".preview")) "VocalAlchemyPreview" else "VocalAlchemyAlpha"
+            when {
+                context.packageName.endsWith(".instrumentpreview") -> "VocalAlchemyInstrumentPreview"
+                context.packageName.endsWith(".preview") -> "VocalAlchemyPreview"
+                else -> "VocalAlchemyAlpha"
+            }
     }
 
     /**

@@ -14,8 +14,10 @@ android {
         // -PvaPreview=true builds a copy that installs beside the signed alpha,
         // with its own name and its own songs folder (ProjectStore.folderName).
         val preview = providers.gradleProperty("vaPreview").orNull == "true"
-        applicationId = "com.vocalalchemy.nativealpha" + if (preview) ".preview" else ""
-        manifestPlaceholders["appLabel"] = if (preview) "VA Preview" else "Vocal Alchemy Alpha"
+        val instrumentPreview = providers.gradleProperty("vaInstrumentPreview").orNull == "true"
+        applicationId = "com.vocalalchemy.nativealpha" + if (instrumentPreview) ".instrumentpreview" else if (preview) ".preview" else ""
+        buildConfigField("boolean", "VA_INSTRUMENT_PREVIEW", instrumentPreview.toString())
+        manifestPlaceholders["appLabel"] = if (instrumentPreview) "VA Instrument Preview" else if (preview) "VA Preview" else "Vocal Alchemy Alpha"
         minSdk = 31
         targetSdk = 36
         versionCode = 12
@@ -29,7 +31,14 @@ android {
 
         externalNativeBuild {
             // Oboe's prefab AAR links against the shared STL.
-            cmake { arguments += "-DANDROID_STL=c++_shared" }
+            cmake {
+                arguments += "-DANDROID_STL=c++_shared"
+                if (instrumentPreview) {
+                    val root = providers.gradleProperty("vaInstrumentRoot").orNull
+                        ?: error("vaInstrumentRoot is required for the instrument preview")
+                    arguments += listOf("-DVA_INSTRUMENT_PREVIEW=ON", "-DVA_INSTRUMENT_ROOT=$root")
+                }
+            }
         }
     }
 
@@ -64,6 +73,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         compose = true
         prefab = true
     }

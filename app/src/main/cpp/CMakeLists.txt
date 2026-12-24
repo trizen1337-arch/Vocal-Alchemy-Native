@@ -5,6 +5,7 @@ find_package(oboe REQUIRED CONFIG)
 
 add_library(paw-engine SHARED
         jni_bridge.cpp
+        instruments/InstrumentJni.cpp
         AudioEngine.cpp
         BleedRemover.cpp
         ClipFx.cpp
@@ -35,3 +36,18 @@ target_compile_options(paw-engine PRIVATE -Wall -Wextra -O2)
 set_source_files_properties(BleedRemover.cpp PROPERTIES COMPILE_OPTIONS
         "-O3;-fassociative-math;-fno-signed-zeros;-fno-trapping-math;-fno-math-errno")
 target_link_libraries(paw-engine PRIVATE oboe::oboe android log dl m)
+
+
+# Preview only. The source-built library has no audio backend: PAW owns Oboe.
+if(VA_INSTRUMENT_PREVIEW)
+    if(NOT DEFINED VA_INSTRUMENT_ROOT)
+        message(FATAL_ERROR "Set VA_INSTRUMENT_ROOT to the qualified ABI build directory")
+    endif()
+    set(sfroot "${VA_INSTRUMENT_ROOT}/${ANDROID_ABI}")
+    add_library(va-fluidsynth SHARED IMPORTED)
+    set_target_properties(va-fluidsynth PROPERTIES IMPORTED_LOCATION "${sfroot}/run/libfluidsynth.so")
+    target_sources(paw-engine PRIVATE instruments/Instrument.cpp instruments/FrozenInstrument.cpp instruments/MidiImport.cpp)
+    target_include_directories(paw-engine PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${sfroot}/build/include" "${sfroot}/fluidsynth/include")
+    target_compile_definitions(paw-engine PRIVATE VA_INSTRUMENT_PREVIEW)
+    target_link_libraries(paw-engine PRIVATE va-fluidsynth)
+endif()

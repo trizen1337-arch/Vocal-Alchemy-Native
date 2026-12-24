@@ -352,6 +352,8 @@ private fun SongTopBar(
     val scope = rememberCoroutineScope()
     val hasAudio = remember(song) { song.endFrame > 0 }
     var menuOpen by remember { mutableStateOf(false) }
+    var instrumentDialog by remember { mutableStateOf(false) }
+    if (instrumentDialog) InstrumentImportDialog(controller) { instrumentDialog = false }
     var exportOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<String?>(null) }
 
@@ -418,6 +420,12 @@ private fun SongTopBar(
                     item("Rename song") { renaming = song.name }
                     item("Add beat", enabled = !controller.importing) { ui.pickBeat() }
                     item("Takes and import") { ui.open(SongPanel.Takes) }
+                    if (org.paw.app.BuildConfig.VA_INSTRUMENT_PREVIEW) {
+                        if (controller.importing && controller.instrumentImporting)
+                            item("Cancel instrument render") { controller.cancelInstrumentImport() }
+                        else item("Import MIDI instrument", enabled = !controller.importing && !controller.status.recording &&
+                            !controller.status.recPending && !controller.startingRecord && !controller.exporting) { instrumentDialog = true }
+                    }
                     item("Show whole song", enabled = hasAudio) {
                         ui.close()
                         ui.mode = SongMode.Tracks

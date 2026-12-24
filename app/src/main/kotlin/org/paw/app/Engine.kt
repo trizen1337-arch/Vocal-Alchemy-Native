@@ -7,6 +7,11 @@ object Engine {
         System.loadLibrary("paw-engine")
     }
 
+    // Frozen MIDI import is present only in the independently built preview.
+    external fun instrumentAvailable(): Boolean
+    external fun freezeMidiInstrument(font: String, midi: String, bank: Int, program: Int,
+                                      output: String, cancel: java.util.concurrent.atomic.AtomicBoolean): String
+
     // ---- Persistent recorder engine ----
 
     /**
