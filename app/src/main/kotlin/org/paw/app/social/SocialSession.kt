@@ -44,6 +44,7 @@ sealed interface Route {
     data class RoomInfo(val id: String) : Route
     data class NewRoom(val kind: String) : Route
     data object NewChat : Route
+    data object ChangePassword : Route
     data class Follows(val handle: String, val followers: Boolean) : Route
 }
 
@@ -148,11 +149,28 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     fun refreshMe() = call { if (signedIn) me = Profile.from(api.me().getJSONObject("user")) }
 
-    fun signup(handle: String, name: String, invite: String, ageOk: Boolean, done: () -> Unit) = call {
-        val r = api.signup(handle, name, invite, ageOk)
+    fun signup(handle: String, name: String, invite: String, ageOk: Boolean, password: String, done: () -> Unit) = call {
+        val r = api.signup(handle, name, invite, ageOk, password)
         keepToken(r.getString("token"))
-        freshRecoveryCode = r.optString("recoveryCode")
         me = Profile.from(r.getJSONObject("user"))
+        tab = Tab.Feed
+        done()
+    }
+
+    fun login(handle: String, password: String, done: () -> Unit) = call {
+        val r = api.login(handle, password)
+        keepToken(r.getString("token"))
+        me = Profile.from(r.getJSONObject("user"))
+        tab = Tab.Feed
+        done()
+    }
+
+    /** For an account made before passwords, inside a reset the Deivox team opened. */
+    fun claimPassword(handle: String, password: String, done: () -> Unit) = call {
+        val r = api.claimPassword(handle, password)
+        keepToken(r.getString("token"))
+        me = Profile.from(r.getJSONObject("user"))
+        tab = Tab.Feed
         done()
     }
 

@@ -45,6 +45,19 @@ android {
         }
     }
 
+    // Every preview build signs with the same debug key, kept in the repo, so
+    // a new preview installs over the last one and the phone keeps its data
+    // (songs, sign-in). It is a debug key only; release signing is below.
+    signingConfigs.getByName("debug") {
+        val shared = file("deivox-debug.keystore")
+        if (shared.exists()) {
+            storeFile = shared
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     // Release signing reads keystore.properties in the project root (storeFile,
     // storePassword, keyAlias, keyPassword). The file is untracked. Without it
     // the release build falls back to the debug key, which is fine for local

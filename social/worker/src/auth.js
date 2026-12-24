@@ -1,7 +1,8 @@
-// Accounts. No passwords and no email: an account is a handle plus a device
-// token, and a recovery code (shown once) moves it to a new phone. While
+// Accounts: a handle and a password, and a device token once signed in.
+// Older accounts made before passwords keep their recovery code. While
 // sign-ups are closed (crew stage) every new account needs an invite code.
 
+import { RULES } from './rules.js';
 import { fail, json, body, now, newId, randomToken, sha256, str, flag } from './util.js';
 import { moderationReady } from './moderation.js';
 
@@ -42,7 +43,46 @@ async function issueSession(env, userId) {
   return token;
 }
 
-/** POST /v1/signup {handle, displayName, inviteCode?, ageOk} */
+const PBKDF2_ROUNDS = 10_000; // low enough for the Workers free plan's CPU limit; failures are rate limited
+
+function hex(buf) {
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function unhex(text) {
+  const out = new Uint8Array(text.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(text.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+async function derive(password, salt, rounds) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: rounds }, key, 256));
+}
+
+export async function hashPassword(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return `pbkdf2$${PBKDF2_ROUNDS}$${hex(salt)}$${await derive(password, salt, PBKDF2_ROUNDS)}`;
+}
+
+export async function checkPassword(password, stored) {
+  if (!stored) return false;
+  const [kind, rounds, salt, want] = stored.split('$');
+  if (kind !== 'pbkdf2') return false;
+  const got = await derive(password, unhex(salt), Number(rounds));
+  // Compare every character, so timing says nothing.
+  let diff = got.length ^ want.length;
+  for (let i = 0; i < Math.min(got.length, want.length); i++) diff |= got.charCodeAt(i) ^ want.charCodeAt(i);
+  return diff === 0;
+}
+
+function newPassword(value) {
+  if (typeof value !== 'string' || value.length < 8) fail(400, 'weak_password', 'Use at least 8 characters');
+  if (value.length > 128) fail(400, 'long_password', 'Keep it under 128 characters');
+  return value;
+}
+
+/** POST /v1/signup {handle, password, displayName, inviteCode?, ageOk} */
 export async function signup(request, env) {
   const b = await body(request);
   const handle = str(b.handle, { min: 3, max: 20, name: 'handle' });
@@ -50,6 +90,7 @@ export async function signup(request, env) {
   // The app asks; the server refuses to make an account without the answer.
   if (b.ageOk !== true) fail(400, 'age_required', 'Deivox is for people 13 and up');
   const displayName = b.displayName ? str(b.displayName, { max: 40, name: 'name' }) : handle;
+  const password = newPassword(b.password);
 
   const open = flag(env, 'OPEN_SIGNUPS') && moderationReady(env);
   const t = now(env);
@@ -72,8 +113,8 @@ export async function signup(request, env) {
   const role = first ? 'admin' : 'user';
   const stmts = [
     env.DB.prepare(
-      `INSERT INTO users (id, handle, display_name, role, created_at, recovery_hash) VALUES (?, ?, ?, ?, ?, ?)`,
-    ).bind(id, handle, displayName, role, t, await sha256(recovery)),
+      `INSERT INTO users (id, handle, display_name, role, created_at, recovery_hash, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, handle, displayName, role, t, await sha256(recovery), await hashPassword(password)),
   ];
   if (invite) stmts.push(env.DB.prepare(`UPDATE invites SET uses_left = uses_left - 1 WHERE code = ?`).bind(invite.code));
   await env.DB.batch(stmts);
@@ -83,7 +124,62 @@ export async function signup(request, env) {
       .bind(invite.created_by.slice(5), id, t).run();
   }
   const token = await issueSession(env, id);
-  return json({ token, recoveryCode: recovery, user: await profileOf(env, id, id) }, 201);
+  return json({ token, user: await profileOf(env, id, id) }, 201);
+}
+
+/** POST /v1/login {handle, password} */
+export async function login(request, env) {
+  const b = await body(request);
+  const handle = str(b.handle, { min: 3, max: 21, name: 'handle' }).replace(/^@/, '');
+  const password = typeof b.password === 'string' ? b.password : '';
+  const t = now(env);
+  const recent = (await env.DB.prepare(`SELECT COUNT(*) n FROM login_failures WHERE handle = ? AND at > ?`)
+    .bind(handle, t - RULES.loginWindowMs).first()).n;
+  if (recent >= RULES.loginFailuresAllowed) fail(429, 'too_many_tries', 'Too many tries. Wait 15 minutes and try again');
+  const user = await env.DB.prepare(`SELECT * FROM users WHERE handle = ?`).bind(handle).first();
+  if (!user || !(await checkPassword(password, user.password_hash))) {
+    await env.DB.prepare(`INSERT INTO login_failures (handle, at) VALUES (?, ?)`).bind(handle, t).run();
+    if (user && !user.password_hash) fail(401, 'no_password', 'This account has no password yet');
+    fail(401, 'bad_login', "That handle and password don't match");
+  }
+  if (user.banned) fail(403, 'banned');
+  await env.DB.prepare(`DELETE FROM login_failures WHERE handle = ?`).bind(handle).run();
+  const token = await issueSession(env, user.id);
+  return json({ token, user: await profileOf(env, user.id, user.id) });
+}
+
+/** POST /v1/me/password {current, password}: set or change it while signed in. */
+export async function changePassword(request, env) {
+  const user = await requireUser(request, env);
+  const b = await body(request);
+  const password = newPassword(b.password);
+  if (user.password_hash && !(await checkPassword(String(b.current || ''), user.password_hash))) {
+    fail(401, 'bad_password', 'Your current password is wrong');
+  }
+  await env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).bind(await hashPassword(password), user.id).run();
+  return json({ ok: true });
+}
+
+/**
+ * POST /v1/password/claim {handle, password}: an account with no password
+ * sets one, but only inside a window the site's owner opened for it.
+ */
+export async function claimPassword(request, env) {
+  const b = await body(request);
+  const handle = str(b.handle, { min: 3, max: 21, name: 'handle' }).replace(/^@/, '');
+  const password = newPassword(b.password);
+  const t = now(env);
+  const user = await env.DB.prepare(`SELECT * FROM users WHERE handle = ?`).bind(handle).first();
+  const claim = user && await env.DB.prepare(`SELECT * FROM password_claims WHERE user_id = ? AND expires_at > ?`).bind(user.id, t).first();
+  if (!user || !claim || user.password_hash) fail(403, 'no_claim', 'This account has no reset open');
+  if (user.banned) fail(403, 'banned');
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).bind(await hashPassword(password), user.id),
+    env.DB.prepare(`DELETE FROM password_claims WHERE user_id = ?`).bind(user.id),
+    env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(user.id),
+  ]);
+  const token = await issueSession(env, user.id);
+  return json({ token, user: await profileOf(env, user.id, user.id) });
 }
 
 /** POST /v1/signin {handle, recoveryCode}: moves the account to this phone. */

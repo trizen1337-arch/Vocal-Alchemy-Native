@@ -44,7 +44,7 @@ export function world(vars = {}) {
         const inv = await w.call('POST', '/v1/invites', { token: w._admin.token, json: { uses: 1 } });
         code = inv.body.code;
       }
-      const r = await w.call('POST', '/v1/signup', { json: { handle, ageOk: true, inviteCode: code } });
+      const r = await w.call('POST', '/v1/signup', { json: { handle, password: 'test-pass-123', ageOk: true, inviteCode: code } });
       if (r.status !== 201) throw new Error(`signup ${handle}: ${r.status} ${JSON.stringify(r.body)}`);
       const u = { handle, token: r.body.token, id: r.body.user.id, recovery: r.body.recoveryCode };
       if (!w._admin) w._admin = u;

@@ -12,6 +12,10 @@ export const RULES = {
   // R2's free tier is 10 GB. Uploads stop for everyone past this, so the bill stays $0.
   siteStorageBytes: 9 * 1024 ** 3,
 
+  // Sign-in
+  loginFailuresAllowed: 8,            // per handle ...
+  loginWindowMs: 15 * 60_000,         // ... in 15 minutes
+
   // Stage 2
   autoHideReports: 3,                 // distinct reporters before content hides for review
   removedCommentWeightFactor: 0.8,

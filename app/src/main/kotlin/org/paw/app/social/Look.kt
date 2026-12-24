@@ -507,3 +507,42 @@ fun MoreMenu(items: List<Pair<String, () -> Unit>>) {
         }
     }
 }
+
+
+/** A password box: dots by default, with Show to check what you typed. */
+@Composable
+fun PasswordInput(label: String, value: String, onValueChange: (String) -> Unit, placeholder: String = "", hint: String? = null) {
+    var shown by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = Type.small.copy(color = Colors.text))
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(Colors.panel)
+                .border(1.dp, Colors.line, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                if (value.isEmpty()) Text(placeholder, style = Type.body.copy(color = Colors.dim))
+                BasicTextField(
+                    value = value,
+                    onValueChange = { onValueChange(it.take(128)) },
+                    singleLine = true,
+                    textStyle = Type.body,
+                    cursorBrush = SolidColor(Colors.accent),
+                    visualTransformation = if (shown) androidx.compose.ui.text.input.VisualTransformation.None
+                    else androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                        autoCorrectEnabled = false,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Text(
+                if (shown) "Hide" else "Show",
+                style = Type.title.copy(color = Colors.accent, fontSize = 13.sp),
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { shown = !shown }.padding(10.dp),
+            )
+        }
+        if (hint != null) Text(hint, style = Type.tiny)
+    }
+}

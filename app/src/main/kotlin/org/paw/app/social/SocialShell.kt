@@ -185,5 +185,6 @@ private fun RouteScreen(route: Route, session: SocialSession, mixdowns: () -> Li
         is Route.NewRoom -> NewRoomScreen(session, route.kind)
         Route.NewChat -> NewChatScreen(session)
         is Route.Follows -> FollowsScreen(session, route.handle, route.followers)
+        Route.ChangePassword -> ChangePasswordScreen(session)
     }
 }

@@ -19,14 +19,14 @@ test('first account is the admin; later ones need an invite while closed', async
   assert.equal(me.body.user.role, 'admin');
   assert.equal(me.body.open, false);
 
-  const noCode = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', ageOk: true } });
+  const noCode = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', password: 'test-pass-123', ageOk: true } });
   assert.equal(noCode.status, 403);
   assert.equal(noCode.body.error, 'invite_required');
 
   const inv = await w.call('POST', '/v1/invites', { token: owner.token, json: { uses: 1 } });
-  const ok = await w.call('POST', '/v1/signup', { json: { handle: 'crewmate', ageOk: true, inviteCode: inv.body.code } });
+  const ok = await w.call('POST', '/v1/signup', { json: { handle: 'crewmate', password: 'test-pass-123', ageOk: true, inviteCode: inv.body.code } });
   assert.equal(ok.status, 201);
-  const again = await w.call('POST', '/v1/signup', { json: { handle: 'another', ageOk: true, inviteCode: inv.body.code } });
+  const again = await w.call('POST', '/v1/signup', { json: { handle: 'another', password: 'test-pass-123', ageOk: true, inviteCode: inv.body.code } });
   assert.equal(again.body.error, 'bad_invite');
 });
 
@@ -39,22 +39,11 @@ test('sign-up needs the 13-and-up answer and a clean handle', async () => {
 test('open sign-ups stay shut until a takedown contact exists', async () => {
   const w = world({ OPEN_SIGNUPS: 'true', TAKEDOWN_CONTACT: '' });
   await w.user('owner');
-  const r = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', ageOk: true } });
+  const r = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', password: 'test-pass-123', ageOk: true } });
   assert.equal(r.body.error, 'invite_required');
   w.env.TAKEDOWN_CONTACT = 'takedown@example.com';
-  const r2 = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', ageOk: true } });
+  const r2 = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', password: 'test-pass-123', ageOk: true } });
   assert.equal(r2.status, 201);
-});
-
-test('recovery code moves the account and is spent', async () => {
-  const w = world();
-  const u = await w.user('sots');
-  const moved = await w.call('POST', '/v1/signin', { json: { handle: 'sots', recoveryCode: u.recovery } });
-  assert.equal(moved.status, 200);
-  assert.notEqual(moved.body.recoveryCode, u.recovery);
-  // Old phone is signed out.
-  assert.equal((await w.call('GET', '/v1/me', { token: u.token })).status, 401);
-  assert.equal((await w.call('POST', '/v1/signin', { json: { handle: 'sots', recoveryCode: u.recovery } })).status, 401);
 });
 
 test('upload, publish, play, like and comment', async () => {

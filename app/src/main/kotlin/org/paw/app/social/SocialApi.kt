@@ -87,8 +87,11 @@ class SocialApi(
     private fun obj(vararg pairs: Pair<String, Any?>) = JSONObject().apply { pairs.forEach { (k, v) -> put(k, v ?: JSONObject.NULL) } }
 
     // Stage 1 ------------------------------------------------------------------
-    suspend fun signup(handle: String, displayName: String, inviteCode: String, ageOk: Boolean) =
-        call("POST", "/v1/signup", obj("handle" to handle, "displayName" to displayName.ifBlank { null }, "inviteCode" to inviteCode.ifBlank { null }, "ageOk" to ageOk))
+    suspend fun signup(handle: String, displayName: String, inviteCode: String, ageOk: Boolean, password: String = "") =
+        call("POST", "/v1/signup", obj("handle" to handle, "displayName" to displayName.ifBlank { null }, "inviteCode" to inviteCode.ifBlank { null }, "ageOk" to ageOk, "password" to password))
+    suspend fun login(handle: String, password: String) = call("POST", "/v1/login", obj("handle" to handle, "password" to password))
+    suspend fun changePassword(current: String, password: String) = call("POST", "/v1/me/password", obj("current" to current, "password" to password))
+    suspend fun claimPassword(handle: String, password: String) = call("POST", "/v1/password/claim", obj("handle" to handle, "password" to password))
     suspend fun signin(handle: String, recoveryCode: String) = call("POST", "/v1/signin", obj("handle" to handle, "recoveryCode" to recoveryCode))
     suspend fun signout() = call("POST", "/v1/signout")
     suspend fun me() = call("GET", "/v1/me")
@@ -254,6 +257,10 @@ class SocialApi(
             "payments_disabled" -> "Purchases aren't open yet"
             "no_track" -> "That song isn't there any more"
             "no_room" -> "That room isn't there any more"
+            "bad_login" -> "That handle and password don't match"
+            "weak_password" -> "Use at least 8 characters"
+            "too_many_tries" -> "Too many tries. Wait 15 minutes and try again"
+            "no_password" -> "This account has no password yet"
             "join_first" -> "Join the room to post"
             "slow_down" -> "Slow down a little"
             "room_name_taken" -> "A public room already has that name"

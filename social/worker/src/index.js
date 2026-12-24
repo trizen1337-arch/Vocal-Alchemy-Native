@@ -23,6 +23,9 @@ const ROUTES = [
   // Stage 1
   ['POST', '/v1/signup', (r, env) => auth.signup(r, env)],
   ['POST', '/v1/signin', (r, env) => auth.signin(r, env)],
+  ['POST', '/v1/login', (r, env) => auth.login(r, env)],
+  ['POST', '/v1/me/password', (r, env) => auth.changePassword(r, env)],
+  ['POST', '/v1/password/claim', (r, env) => auth.claimPassword(r, env)],
   ['POST', '/v1/signout', (r, env) => auth.signout(r, env)],
   ['GET', '/v1/me', (r, env) => auth.me(r, env)],
   ['PATCH', '/v1/me', (r, env) => auth.updateMe(r, env)],

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -293,6 +294,7 @@ fun SettingsScreen(session: SocialSession) {
         TopBar("Settings", onBack = { session.back() })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             MenuRow("Edit profile", Glyph.Person) { session.open(Route.EditProfile) }
+            MenuRow("Change password", Glyph.Lock) { session.open(Route.ChangePassword) }
             MenuRow("Invite a friend", Glyph.Plus, detail = invite) { session.call { invite = session.api.createInvite() } }
             if (invite != null) Text("Codes work once. Deivox is invite-only for now.", style = Type.tiny, modifier = Modifier.padding(horizontal = 50.dp))
             MenuRow("Crews and contests", Glyph.Group) { session.open(Route.Crews) }
@@ -315,56 +317,93 @@ fun SettingsScreen(session: SocialSession) {
     }
 }
 
-/** Joining, or moving an account onto this phone. */
+/** Joining, or signing in with a handle and password. */
 @Composable
 fun AccountScreen(session: SocialSession, onDone: () -> Unit) {
+    var mode by remember { mutableStateOf(if (session.signedIn) "account" else "join") }
     var handle by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var invite by remember { mutableStateOf("") }
     var ageOk by remember { mutableStateOf(false) }
-    var moving by remember { mutableStateOf(false) }
-    var recovery by remember { mutableStateOf("") }
     if (session.signedIn) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             TopBar("Account", onBack = onDone)
-            session.freshRecoveryCode?.let { RecoveryCard(session, it) }
+            MenuRow("Change password", Glyph.Lock) { session.open(Route.ChangePassword) }
             MenuRow("Sign out", Glyph.Close, color = Colors.red) { session.signout(); onDone() }
         }
         return
     }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().height(200.dp).background(Brush.verticalGradient(listOf(Color(0xFF7C5CFF), Color(0xFFE5484D).copy(alpha = 0.6f), Colors.bg)))) {
+    val cleanHandle: (String) -> String = { it.removePrefix("@").filter { ch -> ch.isLetterOrDigit() || ch == '_' } }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth().height(190.dp).background(Brush.verticalGradient(listOf(Color(0xFF7C5CFF), Color(0xFFE5484D).copy(alpha = 0.6f), Colors.bg)))) {
             Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
                 Text("Deivox", style = Type.h1.copy(fontSize = 40.sp, color = Color.White))
                 Text("Post your songs. Get real listens. Find your crew.", style = Type.body.copy(color = Color.White.copy(alpha = 0.9f)))
             }
         }
+        Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+            Chips(listOf("Join", "Sign in"), if (mode == "join") 0 else 1, { mode = if (it == 0) "join" else "signin"; password = "" })
+        }
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (!moving) {
-                Text("Make your account", style = Type.h2)
-                LabeledInput("Handle", handle, { handle = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' } }, "yourname", 20, "3 to 20 letters, numbers or _")
-                LabeledInput("Name", name, { name = it }, "The name people see", 40)
-                LabeledInput("Invite code", invite, { invite = it.uppercase() }, "From someone on Deivox", 16)
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { ageOk = !ageOk }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(if (ageOk) Colors.accent else Colors.raised), contentAlignment = Alignment.Center) {
-                        if (ageOk) Text("✓", style = Type.title.copy(color = Colors.bg))
+            when (mode) {
+                "join" -> {
+                    LabeledInput("Handle", handle, { handle = cleanHandle(it) }, "yourname", 20, "3 to 20 letters, numbers or _")
+                    LabeledInput("Name", name, { name = it }, "The name people see", 40)
+                    PasswordInput("Password", password, { password = it }, "At least 8 characters")
+                    LabeledInput("Invite code", invite, { invite = it.uppercase() }, "From someone on Deivox", 16)
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { ageOk = !ageOk }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)).background(if (ageOk) Colors.accent else Colors.raised), contentAlignment = Alignment.Center) {
+                            if (ageOk) Text("✓", style = Type.title.copy(color = Colors.bg))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text("I'm 13 or older", style = Type.body)
                     }
-                    Spacer(Modifier.width(12.dp))
-                    Text("I'm 13 or older", style = Type.body)
+                    PrimaryButton("Join Deivox", { session.signup(handle, name, invite, ageOk, password, onDone) },
+                        modifier = Modifier.fillMaxWidth(), enabled = handle.length >= 3 && password.length >= 8 && ageOk)
                 }
-                PrimaryButton("Join Deivox", { session.signup(handle, name, invite, ageOk, onDone) },
-                    modifier = Modifier.fillMaxWidth(), enabled = handle.length >= 3 && ageOk)
-                SecondaryButton("I already have an account", { moving = true }, modifier = Modifier.fillMaxWidth())
-            } else {
-                Text("Move your account here", style = Type.h2)
-                Text("Use the recovery code you saved when you joined.", style = Type.small)
-                LabeledInput("Handle", handle, { handle = it.filter { ch -> ch.isLetterOrDigit() || ch == '_' } }, "yourname", 20)
-                LabeledInput("Recovery code", recovery, { recovery = it.trim() }, "", 64)
-                PrimaryButton("Sign in", { session.signin(handle, recovery, onDone) },
-                    modifier = Modifier.fillMaxWidth(), enabled = handle.length >= 3 && recovery.length >= 8)
-                SecondaryButton("Make a new account instead", { moving = false }, modifier = Modifier.fillMaxWidth())
+                "signin" -> {
+                    LabeledInput("Handle", handle, { handle = cleanHandle(it) }, "yourname", 21)
+                    PasswordInput("Password", password, { password = it })
+                    PrimaryButton("Sign in", { session.login(handle, password, onDone) },
+                        modifier = Modifier.fillMaxWidth(), enabled = handle.length >= 3 && password.isNotEmpty())
+                    Text(
+                        "My account has no password yet",
+                        style = Type.small.copy(color = Colors.accent),
+                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { mode = "claim"; password = "" }.padding(vertical = 6.dp),
+                    )
+                }
+                else -> {
+                    Text("Set a password", style = Type.h2)
+                    Text("For accounts made before Deivox had passwords. It works once the Deivox team has opened a reset for your account.", style = Type.small)
+                    LabeledInput("Handle", handle, { handle = cleanHandle(it) }, "yourname", 21)
+                    PasswordInput("New password", password, { password = it }, "At least 8 characters")
+                    PrimaryButton("Set password and sign in", { session.claimPassword(handle, password, onDone) },
+                        modifier = Modifier.fillMaxWidth(), enabled = handle.length >= 3 && password.length >= 8)
+                    SecondaryButton("Back to sign in", { mode = "signin"; password = "" }, modifier = Modifier.fillMaxWidth())
+                }
             }
             Text("The studio works the same with or without an account.", style = Type.tiny)
+        }
+    }
+}
+
+@Composable
+fun ChangePasswordScreen(session: SocialSession) {
+    var current by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+        TopBar("Change password", onBack = { session.back() })
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            PasswordInput("Current password", current, { current = it })
+            PasswordInput("New password", next, { next = it }, "At least 8 characters")
+            PrimaryButton("Save", {
+                session.call {
+                    session.api.changePassword(current, next)
+                    session.message = "Password changed"
+                    session.back()
+                }
+            }, modifier = Modifier.fillMaxWidth(), enabled = next.length >= 8)
         }
     }
 }

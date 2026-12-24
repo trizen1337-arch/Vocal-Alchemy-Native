@@ -31,7 +31,7 @@ test('a crew sign-up code makes the account and adds it to the crew', async () =
   const owner = await w.user('sots');
   await w.call('POST', '/v1/crews', { token: owner.token, json: { name: 'Crew', slug: 'crew' } });
   const inv = await w.call('POST', '/v1/crews/crew/invites', { token: owner.token });
-  const r = await w.call('POST', '/v1/signup', { json: { handle: 'newmate', ageOk: true, inviteCode: inv.body.code } });
+  const r = await w.call('POST', '/v1/signup', { json: { handle: 'newmate', password: 'test-pass-123', ageOk: true, inviteCode: inv.body.code } });
   assert.equal(r.status, 201);
   const mine = await w.call('GET', '/v1/crews', { token: r.body.token });
   assert.deepEqual(mine.body.crews.map((c) => c.slug), ['crew']);
