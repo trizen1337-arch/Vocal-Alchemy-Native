@@ -88,6 +88,7 @@ class PanelSnapshots : SnapshotBase() {
         }
         settle()
         assertTrue("${c.song.track(2)!!.tune}", c.song.track(2)!!.tune!!.speedMs < 6f)
+        assertEquals("a slider moves nothing but itself", "D# blues", c.song.track(2)!!.tune!!.keyName)
         snap("tune-hard-portrait")
     }
 

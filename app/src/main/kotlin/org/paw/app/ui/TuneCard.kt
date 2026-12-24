@@ -71,15 +71,17 @@ internal fun TuneCard(controller: SongController, track: Track) {
             controller.previewTune(track.id, t)
         }
         fun done() {
-            // Only what these two sliders own: the key may have moved meanwhile.
-            live?.let { l -> controller.setTune(track.id, tune.copy(speedMs = l.speedMs, amount = l.amount)) }
+            // Only what these two sliders own, onto the settings as they are by
+            // now: the key may have moved meanwhile.
+            val now = controller.song.track(track.id)?.tune
+            if (now != null) live?.let { l -> controller.setTune(track.id, now.copy(speedMs = l.speedMs, amount = l.amount)) }
             live = null
         }
         Knob("Speed", Tune.posOf(shown.speedMs), color, readout = speedWord(shown.speedMs), tag = "tune-Speed",
-            onChange = { move(shown.copy(speedMs = Tune.speedAt(it))) }, onCommit = ::done,
+            onChange = { move(shown.copy(speedMs = Tune.speedAt(it))) }, onCommit = { done() },
             onReset = { controller.setTune(track.id, tune.copy(speedMs = Tune().speedMs)) })
         Knob("Amount", shown.amount, color, tag = "tune-Amount",
-            onChange = { move(shown.copy(amount = it)) }, onCommit = ::done,
+            onChange = { move(shown.copy(amount = it)) }, onCommit = { done() },
             onReset = { controller.setTune(track.id, tune.copy(amount = 1f)) })
         Row(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
