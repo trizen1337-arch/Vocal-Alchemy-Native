@@ -1,0 +1,22 @@
+# The social backend's own tests: plain Node, no installs, no Cloudflare account.
+name: Social backend checks
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['social/**', '.github/workflows/social-worker.yml']
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Worker tests
+        working-directory: social/worker
+        run: npm test
