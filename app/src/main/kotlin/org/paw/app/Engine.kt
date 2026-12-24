@@ -408,7 +408,14 @@ const val ST_MONITOR_UNDERRUNS = 19
 const val ST_MONITOR_SKIPS = 20
 const val ST_MONITOR_CUSHION = 21
 const val ST_MONITOR_FILL = 22
-const val ENGINE_STATE_SLOTS = 23
+/** Why the last take stopped: REC_END_ASKED or REC_END_ROUTE. */
+const val ST_REC_END_REASON = 23
+const val ENGINE_STATE_SLOTS = 24
+
+/** The take stopped because it was asked to: punch-out, stop, a call. */
+const val REC_END_ASKED = 0
+/** The audio device changed under the take: plugged, unplugged, rerouted. */
+const val REC_END_ROUTE = 1
 
 /** What a cancelled mixdown or measurement comes back with. */
 const val MIXDOWN_CANCELLED = "analysis cancelled"

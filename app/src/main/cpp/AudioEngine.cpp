@@ -101,7 +101,13 @@ std::string AudioEngine::openStreams(int inputDeviceId, int outputDeviceId, int 
     PAW_ASSERT_CONTROL();
     std::lock_guard<std::mutex> lock(mControlMutex);
     mTransport.store(kTransportStopped, std::memory_order_relaxed);
-    mRecCapture.store(false, std::memory_order_release);
+    // Only a route change reopens streams under a live take: say so, so the
+    // controller can carry on recording on the new route instead of treating
+    // it as a stop the singer asked for.
+    if (mRecCapture.exchange(false, std::memory_order_acq_rel))
+        mRecEndReason.store(kRecEndRoute, std::memory_order_relaxed);
+    // A count-in cut short by the reopen must not resume as a frozen number.
+    mCountdown.store(0, std::memory_order_release);
     closeStreamsLocked();
 
     mSampleRate.store(sampleRate, std::memory_order_relaxed);
@@ -312,7 +318,8 @@ void AudioEngine::onErrorAfterClose(oboe::AudioStream*, oboe::Result error) {
     mStreamsOpen.store(false, std::memory_order_release);
     // Keep whatever was captured: stop capture so the record thread finalizes
     // the takes, flag the loss, and let Kotlin reopen streams.
-    mRecCapture.store(false, std::memory_order_release);
+    if (mRecCapture.exchange(false, std::memory_order_acq_rel))
+        mRecEndReason.store(kRecEndRoute, std::memory_order_relaxed);
     mRecStopTick.store(mTicks.load(std::memory_order_relaxed), std::memory_order_relaxed);
     mDeviceLost.store(true, std::memory_order_release);
     mTransport.store(kTransportStopped, std::memory_order_relaxed);
@@ -1353,6 +1360,7 @@ std::string AudioEngine::startRecordLocked(const std::string& dir, const std::st
     mRecSessionOwned = std::move(session);
     mRecSession.store(mRecSessionOwned.get(), std::memory_order_release);
     mRecPending.store(true, std::memory_order_release);
+    mRecEndReason.store(kRecEndAsked, std::memory_order_relaxed);
     mRecCapture.store(true, std::memory_order_release);
     mTransport.store(kTransportRecording, std::memory_order_release);
     wakeRecordLocked();
@@ -1719,6 +1727,7 @@ void AudioEngine::stateSnapshot(int64_t* out) {
     out[kStMonitorSkips] = inOpen ? mMonSkipsPub.load(std::memory_order_relaxed) : 0;
     out[kStMonitorCushion] = inOpen ? mMonCushionPub.load(std::memory_order_relaxed) : 0;
     out[kStMonitorFill] = inOpen ? mMonFillPub.load(std::memory_order_relaxed) : 0;
+    out[kStRecEndReason] = mRecEndReason.load(std::memory_order_relaxed);
 }
 
 int AudioEngine::meterSnapshot(int* ids, float* peaks, int cap) {

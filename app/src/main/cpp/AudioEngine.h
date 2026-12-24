@@ -133,7 +133,14 @@ public:
     static constexpr int kStMonitorSkips = 20;
     static constexpr int kStMonitorCushion = 21;
     static constexpr int kStMonitorFill = 22;
-    static constexpr int kStateSlots = 23;
+    // Why the last take stopped: kRecEndAsked (punch-out, stop, focus loss,
+    // teardown) or kRecEndRoute (the audio device changed under it: a route
+    // reopened, or the stream was lost). Reset when a take starts.
+    static constexpr int kStRecEndReason = 23;
+    static constexpr int kStateSlots = 24;
+
+    static constexpr int kRecEndAsked = 0;
+    static constexpr int kRecEndRoute = 1;
 
     // Meter slots the callback publishes each burst, plus one for the master.
     static constexpr int kMaxMeters = 64;
@@ -590,6 +597,7 @@ private:
     std::atomic<bool> mPlayedBroken{false};  // a gap: the file would be out of step
     std::string mPlayedDir;                  // under mControlMutex
     std::atomic<bool> mRecCapture{false};
+    std::atomic<int> mRecEndReason{kRecEndAsked};
     std::atomic<uint64_t> mRecStopTick{0};
     std::atomic<int64_t> mRecStartFrame{-1};
     std::atomic<int64_t> mRecFramesCaptured{0};

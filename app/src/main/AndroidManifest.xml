@@ -15,13 +15,19 @@
 
         <!-- Both orientations are supported; layouts adapt via BoxWithConstraints.
              configChanges keeps rotation from recreating the activity (and the
-             audio engine with it). -->
+             audio engine with it). The same goes for everything else a singer
+             can change mid-take without meaning to stop it: dark mode
+             (uiMode), split screen and pop-up windows (smallestScreenSize),
+             display size (density), font size, a keyboard coming or going.
+             A recreated activity closes the open song, and the take with it.
+             The app draws its own dark theme, so none of these need fresh
+             resources; Compose picks up the new configuration as it is. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:screenOrientation="fullUser"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden">
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|uiMode|density|fontScale|colorMode">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
