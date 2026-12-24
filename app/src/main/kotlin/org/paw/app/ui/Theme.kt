@@ -2,15 +2,19 @@ package org.paw.app.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.paw.app.R
 
-// The visual language is deliberately plain. Dark, flat, one lilac accent.
-// Controls are rounded so they read as pressable; the workspace (lanes, panels,
-// lists) stays square so it reads as surface. Every tappable thing is at least
+// The look of the logo: an obsidian navy field, cyan, violet and gold on it,
+// lettering that is nearly white. Surfaces are told apart by how light they
+// are and not by lines around them: the song lies deepest, panels over it,
+// cards on the panels, controls on the cards. Every tappable thing is at least
 // 40 dp tall.
 
 /** Below this the layouts stack instead of sitting side by side: portrait on
@@ -21,20 +25,30 @@ val COMPACT_WIDTH = 640.dp
 val SHORT_HEIGHT = 520.dp
 
 object Colors {
-    val bg = Color(0xFF08090B)
-    val panel = Color(0xFF131518)
-    val raised = Color(0xFF1F2227)
-    val line = Color(0xFF2B2F35)
-    val text = Color(0xFFECEAE4)
-    val dim = Color(0xFF8F949B)
+    /** Where the song lies. */
+    val bg = Color(0xFF090C15)
+    /** What is cut into a card: grooves, wells, empty meters. */
+    val well = Color(0xFF0C1120)
+    val panel = Color(0xFF101626)
+    /** Cards on a panel. */
+    val raised = Color(0xFF19213A)
+    /** Controls on a card. */
+    val up = Color(0xFF263052)
+    val line = Color(0xFF222B45)
+    val text = Color(0xFFE9EDF8)
+    val dim = Color(0xFF939DB9)
+    /** On anything bright. */
+    val ink = Color(0xFF0B1020)
     val accent = Color(0xFFA496FF)
-    val red = Color(0xFFE5484D)
-    val green = Color(0xFF5DAF62)
-    val warn = Color(0xFFE3C547)
+    /** Switched on. */
+    val on = Color(0xFF55D4E6)
+    val red = Color(0xFFF0474E)
+    val green = Color(0xFF5DBB74)
+    val warn = Color(0xFFEDBB5F)
 
     /** Waveforms where no track lends its colour: takes and the song list. */
-    val clip = Color(0xFF1B2026)
-    val wave = Color(0xFFB9C0C7)
+    val clip = Color(0xFF19213A)
+    val wave = Color(0xFFB4BEDA)
 }
 
 /** Each track's own colour: its name, its clips, its place in the tools. */
@@ -50,59 +64,65 @@ fun trackColor(trackId: Int): Color =
 object Dimens {
     val touch: Dp = 40.dp
     val touchBig: Dp = 52.dp
-    val corner: Dp = 10.dp
+    val corner: Dp = 12.dp
+    val card: Dp = 18.dp
     val gap: Dp = 8.dp
     val pad: Dp = 12.dp
 }
 
-// Sans for words, mono for numbers that change under the eye (clock, dB,
-// times): a moving number in a proportional face jitters sideways.
+// One face for everything: Onest (assets/third-party-licenses). Numbers
+// that change under the eye (clock, dB, times) have figures of one width: in
+// others a moving number jitters sideways.
+
+private fun face(weight: Int) = Font(R.font.onest, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
+val Face = FontFamily(face(400), face(500), face(600), face(700), face(800))
+private const val EVEN_FIGURES = "tnum"
 
 val TitleStyle = TextStyle(
+    fontFamily = Face,
     fontSize = 20.sp,
     fontWeight = FontWeight.Bold,
     color = Colors.text,
 )
 
 val NameStyle = TextStyle(
+    fontFamily = Face,
     fontSize = 15.sp,
     fontWeight = FontWeight.SemiBold,
     color = Colors.text,
 )
 
 val BodyStyle = TextStyle(
+    fontFamily = Face,
     fontSize = 14.sp,
     color = Colors.text,
     lineHeight = 20.sp,
 )
 
-val DimStyle = BodyStyle.copy(color = Colors.dim, fontSize = 13.sp)
+val DimStyle = BodyStyle.copy(color = Colors.dim, fontSize = 13.sp, lineHeight = 18.sp)
 
-/** Section headings inside panels: small caps, tracked out. */
+/** Headings inside panels, and the smallest words. */
 val LabelStyle = TextStyle(
-    fontSize = 11.sp,
-    letterSpacing = 1.5.sp,
+    fontFamily = Face,
+    fontSize = 13.sp,
     fontWeight = FontWeight.SemiBold,
     color = Colors.dim,
 )
 
 val ButtonStyle = TextStyle(
-    fontSize = 13.sp,
+    fontFamily = Face,
+    fontSize = 13.5.sp,
     fontWeight = FontWeight.SemiBold,
-    letterSpacing = 0.8.sp,
 )
 
-val MonoStyle = TextStyle(
-    fontFamily = FontFamily.Monospace,
+val NumberStyle = TextStyle(
+    fontFamily = Face,
     fontSize = 13.sp,
+    fontWeight = FontWeight.Medium,
+    fontFeatureSettings = EVEN_FIGURES,
     color = Colors.text,
 )
 
-val MonoDimStyle = MonoStyle.copy(color = Colors.dim, fontSize = 12.sp)
+val NumberDimStyle = NumberStyle.copy(color = Colors.dim, fontSize = 12.sp)
 
-val ClockStyle = TextStyle(
-    fontFamily = FontFamily.Monospace,
-    fontSize = 28.sp,
-    fontWeight = FontWeight.Bold,
-    color = Colors.text,
-)
+val ClockStyle = NumberStyle.copy(fontSize = 28.sp, fontWeight = FontWeight.Bold)

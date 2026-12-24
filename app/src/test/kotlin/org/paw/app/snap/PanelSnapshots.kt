@@ -14,12 +14,16 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
-import androidx.compose.ui.test.swipeRight
 import android.content.Intent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.robolectric.Shadows.shadowOf
 import org.junit.Test
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.unit.dp
+import com.github.takahirom.roborazzi.captureRoboImage
 import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.VocalRack
 import org.paw.app.ui.InspectorTab
@@ -48,6 +52,26 @@ class PanelSnapshots : SnapshotBase() {
         songWith(controller(), panel(SongPanel.Inspector(1, InspectorTab.Fx))); snap("inspector-fx-landscape")
     }
 
+    /** Turns a knob by so much of a finger's way, to the right for more. */
+    private fun turn(tag: String, by: Float) {
+        compose.onNodeWithTag(tag).performScrollTo().performTouchInput {
+            down(center); moveBy(Offset(viewConfiguration.touchSlop + 2f, 0f))
+            repeat(10) { moveBy(Offset(by.dp.toPx() / 10, 0f)) }
+            up()
+        }
+        settle()
+    }
+
+    private fun tap(tag: String) {
+        compose.onNodeWithTag(tag).performScrollTo().performClick()
+        settle()
+    }
+
+    private fun preset(name: String) {
+        compose.onNodeWithText(name).performScrollTo().performClick()
+        settle()
+    }
+
     private fun rackScreen(): org.paw.app.SongController {
         val c = controller()
         assertTrue(c.applyVocalRack(2, VocalRack.CleanLead))
@@ -60,21 +84,20 @@ class PanelSnapshots : SnapshotBase() {
     @Test fun compressor_at_work_portrait() {
         rackScreen()
         ShadowEngine.readouts = listOf(4.2f, 0f)
-        compose.onNodeWithTag("holding-2").performScrollTo()
-        settle()
+        tap("tile-2")
+        compose.onNodeWithTag("holding-2").assertIsDisplayed()
         compose.onAllNodesWithText("-4.2 dB").onFirst().assertExists()
         snap("compressor-portrait")
     }
 
     @Test fun rack_portrait() { rackScreen(); snap("rack-portrait") }
 
-    /** His own mix: the EQ's Level, the opto's knobs and its two-way switch. */
+    /** His own mix: the EQ's faders and Level, the opto's knobs and its two-way switch. */
     @Test fun south_wicked_portrait() {
         val c = rackScreen()
-        compose.onNodeWithText("Change").performClick()
-        compose.onNodeWithText("South Wicked").performScrollTo().performClick()
-        settle()
+        preset("South Wicked")
         ShadowEngine.readouts = listOf(0.4f, 0f)
+        tap("tile-1")
         compose.onNodeWithText("Squeeze").assertExists()
         compose.onNodeWithText("Limit").performScrollTo().performClick()
         settle()
@@ -83,25 +106,27 @@ class PanelSnapshots : SnapshotBase() {
         settle()
         assertEquals(0f, c.song.track(2)!!.shownEffects[1].values[2])
         assertEquals("South Wicked", c.song.track(2)!!.rack!!.name)
-        compose.onNodeWithText("Level").performScrollTo()
-        compose.onNodeWithText("Limit").performScrollTo()
-        settle()
+        snap("opto-portrait")
+        tap("tile-0")
+        compose.onNodeWithText("Level").assertExists()
         snap("south-wicked-portrait")
     }
 
-    /** Echo by notes: the slider goes from note to note, and back to ms. */
+    /** Echo by notes: the knob goes from note to note, and back to ms. */
     @Test fun echo_in_notes_portrait() {
         val c = rackScreen()
-        compose.onNodeWithText("Change").performClick()
-        compose.onNodeWithText("Cosmic vocals").performScrollTo().performClick()
-        settle()
-        fun echo() = c.song.track(2)!!.shownEffects.single { it.note != null || it.pluginId == org.paw.app.model.DELAY_ID }
-        compose.onNodeWithText("Bounce").performScrollTo()
-        compose.onNodeWithText("Counted in").performScrollTo()
+        preset("Cosmic vocals")
+        fun at() = c.song.track(2)!!.shownEffects.indexOfFirst { it.pluginId == org.paw.app.model.DELAY_ID }
+        fun echo() = c.song.track(2)!!.shownEffects[at()]
+        tap("tile-${at()}")
+        compose.onNodeWithText("Bounce").assertExists()
         compose.onNodeWithText("1/8").assertExists()
-        settle()
         snap("echo-in-notes-portrait")
-        compose.onNodeWithText("ms").performClick()
+        turn("knob-${at()}-0", 200f / 9)
+        assertEquals("one place further", org.paw.app.model.NoteLength.QuarterTriplet, echo().note)
+        c.undo()
+        settle()
+        compose.onNodeWithText("ms").performScrollTo().performClick()
         settle()
         assertEquals(null, echo().note)
         compose.onNodeWithText("Notes").performClick()
@@ -110,12 +135,10 @@ class PanelSnapshots : SnapshotBase() {
     }
 
     @Test fun slow_pan_portrait() {
-        rackScreen()
-        compose.onNodeWithText("Change").performClick()
-        compose.onNodeWithText("Slow pan").performScrollTo().performClick()
-        settle()
-        compose.onNodeWithText("0.25 Hz").performScrollTo()
-        settle()
+        val c = rackScreen()
+        preset("Slow pan")
+        tap("tile-${c.song.track(2)!!.shownEffects.indexOfFirst { it.pluginId == org.paw.app.model.TREMOLO_ID }}")
+        compose.onNodeWithText("0.25 Hz").assertExists()
         snap("slow-pan-portrait")
     }
 
@@ -124,59 +147,180 @@ class PanelSnapshots : SnapshotBase() {
 
     @Test fun rack_picker_portrait() {
         rackScreen()
-        compose.onNodeWithText("Change").performClick()
-        for (r in VocalRack.entries) compose.onNodeWithText(r.title).assertExists()
-        compose.onNodeWithText("Slow pan").performScrollTo()
+        compose.onNodeWithContentDescription("All presets").performClick()
+        for (r in VocalRack.entries) compose.onAllNodesWithText(r.title).onFirst().assertExists()
         snap("rack-picker-portrait")
+        compose.onNodeWithText("Cancel").performScrollTo().performClick()
+        compose.onNodeWithTag("rack-card").assertIsDisplayed()
     }
 
     @Test fun tune_portrait() {
         val c = rackScreen()
+        compose.onNodeWithContentDescription("Tune").performClick()
+        settle()
         compose.onNodeWithTag("tune-switch").performClick()
         c.setTune(2, c.song.track(2)!!.tune!!.copy(key = 9, scale = TuneScale.Minor))
         org.paw.app.snap.ShadowEngine.readouts = listOf(56.8f, 57f)
         settle()
-        compose.onNodeWithText("Key: A minor").performClick()
         snap("tune-portrait")
+        compose.onNodeWithText("Key: A minor").performClick()
         compose.onNodeWithContentDescription("Key D#").performClick()
         compose.onNodeWithContentDescription("Key Blues").performClick()
         settle()
         assertEquals(3, c.song.track(2)!!.tune!!.key)
         assertEquals(TuneScale.Blues, c.song.track(2)!!.tune!!.scale)
+        snap("tune-keys-portrait")
         compose.onNodeWithText("Key: D# blues").performClick()
-        compose.onNodeWithTag("tune-Speed").performScrollTo().performTouchInput {
-            down(center); moveBy(androidx.compose.ui.geometry.Offset(viewConfiguration.touchSlop + 2f, 0f))
-            repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(width * 0.05f, 0f)) }
-            up()
-        }
+        compose.onNodeWithContentDescription("Feel Tight").performScrollTo().performClick()
         settle()
+        assertEquals(18f, c.song.track(2)!!.tune!!.speedMs, 0.5f)
+        turn("tune-Speed", 140f)
         assertTrue("${c.song.track(2)!!.tune}", c.song.track(2)!!.tune!!.speedMs < 6f)
-        assertEquals("a slider moves nothing but itself", "D# blues", c.song.track(2)!!.tune!!.keyName)
-        snap("tune-hard-portrait")
+        assertEquals("a knob moves nothing but itself", "D# blues", c.song.track(2)!!.tune!!.keyName)
     }
 
     /** Depth by finger, Compare, saving and choosing, on the screen itself. */
     @Test fun rack_real_touch() {
         val c = rackScreen()
-        compose.onNodeWithTag("rack-Depth").performTouchInput {
-            down(center); moveBy(androidx.compose.ui.geometry.Offset(viewConfiguration.touchSlop + 2f, 0f))
-            repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(width * 0.03f, 0f)) }
-            up()
-        }
-        settle()
+        turn("rack-Depth", 60f)
         val depth = c.song.track(2)!!.rack!!.depth
-        assertTrue("$depth", depth > 0.75f && depth < 0.85f)
+        assertEquals(0.8f, depth, 0.02f)
+        compose.onNodeWithTag("rack-Depth").performTouchInput { doubleClick() }
+        settle()
+        assertEquals("a double tap puts it back", 0.5f, c.song.track(2)!!.rack!!.depth)
+        c.undo()
+        settle()
+        assertEquals("one turn is one step", depth, c.song.track(2)!!.rack!!.depth)
         compose.onNodeWithText("Compare dry").performClick()
         settle()
         assertEquals(2, c.comparing)
         compose.onNodeWithText("Hearing it dry").performClick()
         settle()
         assertEquals(null, c.comparing)
-        compose.onNodeWithText("Change").performClick()
-        compose.onNodeWithText("Doubles").performScrollTo().performClick()
-        settle()
+        preset("Doubles")
         assertEquals("Doubles", c.song.track(2)!!.rack!!.name)
         compose.onNodeWithTag("rack-card").assertIsDisplayed()
+    }
+
+    /** A big knob is turned by its rim like a real one, a quarter round. */
+    @Test fun the_rim_of_a_big_knob_turns() {
+        val c = effectScreen(org.paw.app.model.LibraryEffect.Brighter)
+        tap("tile-0")
+        compose.onNodeWithTag("one-knob-0").performTouchInput {
+            fun at(deg: Double) = center + Offset((width * 0.42 * kotlin.math.cos(Math.toRadians(deg))).toFloat(), (width * 0.42 * kotlin.math.sin(Math.toRadians(deg))).toFloat())
+            down(at(180.0))
+            for (d in 5..95 step 5) moveTo(at(180.0 + d))
+            up()
+        }
+        settle()
+        // 95 degrees less what it takes to tell a turn from a tap.
+        val v = c.song.track(2)!!.shownEffects[0].values[0]
+        assertTrue("$v", v in 50f + 60f / 2.7f..50f + 95f / 2.7f)
+        assertTrue(c.canUndo)
+        c.undo()
+        assertEquals(50f, c.song.track(2)!!.shownEffects[0].values[0])
+    }
+
+    /** One fader up, then a curve drawn across all of them; each is one step. */
+    @Test fun graphic_eq_faders() {
+        val c = effectScreen(org.paw.app.model.LibraryEffect.GraphicEq)
+        tap("tile-0")
+        fun bands() = c.song.track(2)!!.shownEffects[0].values.take(8)
+        compose.onNodeWithTag("bands-0").performTouchInput {
+            down(Offset(width * (2.5f / 8), height * 0.45f)); moveBy(Offset(0f, -viewConfiguration.touchSlop - 2f))
+            repeat(10) { moveBy(Offset(0f, -height * 0.02f)) }
+            up()
+        }
+        settle()
+        assertTrue("${bands()}", bands()[2] in 5f..10f && bands().filterIndexed { i, _ -> i != 2 }.all { it == 0f })
+        val one = bands()
+        compose.onNodeWithTag("bands-0").performTouchInput {
+            down(Offset(width * 0.02f, height * 0.7f))
+            repeat(48) { moveBy(Offset(width * 0.02f, -height * 0.012f)) }
+            up()
+        }
+        settle()
+        assertTrue("${bands()}", bands().zipWithNext().all { (a, b) -> b > a } && bands().first() < -5f && bands().last() > 5f)
+        snap("graphic-eq-portrait")
+        c.undo()
+        assertEquals(one, bands())
+        c.undo()
+        assertTrue(bands().all { it == 0f })
+    }
+
+    /** The sheet over the timeline: up, down and away, along to another
+     *  track, and closed by the button that opened it. */
+    @Test fun the_sheet_moves() {
+        val c = controller()
+        c.selectedTrack = 2
+        val ui = SongUi()
+        songWith(c, ui)
+        compose.onNodeWithContentDescription("Effects").performClick()
+        settle()
+        assertEquals(SongPanel.Inspector(2, InspectorTab.Fx), ui.panel)
+        compose.onNodeWithTag("track-2").assertIsDisplayed()
+        fun pull(dy: Float) {
+            compose.onNodeWithTag("sheet-handle").performTouchInput {
+                down(center); moveBy(Offset(0f, kotlin.math.sign(dy) * (viewConfiguration.touchSlop + 2f)))
+                repeat(12) { moveBy(Offset(0f, dy.dp.toPx() / 12)) }
+                up()
+            }
+            settle()
+        }
+        pull(-160f)
+        assertTrue(ui.sheetTall)
+        snap("sheet-tall-portrait")
+        pull(150f)
+        assertTrue(!ui.sheetTall && ui.panel != null)
+        compose.onNodeWithTag("track-2").assertIsDisplayed()
+        // Another track, from outside: the sheet goes along.
+        compose.runOnUiThread { c.selectedTrack = 5 }
+        settle()
+        assertEquals(5, (ui.panel as SongPanel.Inspector).trackId)
+        compose.runOnUiThread { c.selectedTrack = 2 }
+        settle()
+        compose.onNodeWithContentDescription("Effects").performClick()
+        settle()
+        assertEquals(null, ui.panel)
+        compose.onNodeWithContentDescription("Tune").performClick()
+        settle()
+        pull(300f)
+        assertEquals(null, ui.panel)
+    }
+
+    /** Every effect's card, to look at; none may lose a control. */
+    @Test @Config(qualifiers = "w360dp-h2200dp-xhdpi")
+    fun every_card() {
+        val c = effectScreen()
+        for (e in org.paw.app.model.LibraryEffect.entries) {
+            compose.runOnUiThread { c.addEffect(2, c.plugin(e.id)!!) }
+            settle()
+            compose.onNodeWithTag("tile-0").performClick()
+            settle()
+            val ports = c.plugin(e.id)!!.ports.size
+            val shown = (0 until ports).count { compose.onAllNodesWithTag("knob-0-$it").fetchSemanticsNodes().isNotEmpty() }
+            if (e.kind == org.paw.app.model.EffectKind.OneKnob) compose.onNodeWithTag("one-knob-0").assertExists()
+            else assertTrue("${e.title}: $shown of $ports", shown >= 1)
+            compose.onNodeWithTag("effect-card").captureRoboImage("snapshots/card-%02d.png".format(e.ordinal))
+            compose.runOnUiThread { c.removeEffect(2, 0) }
+            settle()
+        }
+    }
+
+    /** A smaller phone, with three buttons along its bottom. */
+    @Test @Config(qualifiers = "w360dp-h756dp-xxhdpi")
+    fun small_phone_portrait() {
+        rackScreen()
+        ShadowEngine.readouts = listOf(4.2f, 0f)
+        snap("small-rack-portrait")
+        tap("tile-2")
+        snap("small-compressor-portrait")
+        compose.onNodeWithContentDescription("Tune").performClick()
+        settle()
+        compose.onNodeWithTag("tune-switch").performClick()
+        snap("small-tune-portrait")
+        compose.onNodeWithContentDescription("Track").performClick()
+        snap("small-track-portrait")
     }
 
     private fun mastering(open: Boolean = true): org.paw.app.SongController {
@@ -212,12 +356,11 @@ class PanelSnapshots : SnapshotBase() {
     /** The intensity, the three bands and a song to match. */
     @Test fun mastering_eq_and_reference_portrait() {
         val c = mastering()
-        compose.onNodeWithTag("master-intensity").performTouchInput { swipeRight(startX = width * 0.5f, endX = width * 0.75f) }
-        settle()
+        turn("master-intensity", 40f)
         compose.onNodeWithText("70").assertExists()
         compose.onNodeWithText("EQ").performScrollTo().performClick()
         settle()
-        compose.onNodeWithTag("master-Highs").performScrollTo().performTouchInput { swipeRight(startX = width * 0.5f, endX = width * 0.8f) }
+        turn("master-Highs", 60f)
         compose.waitUntil(8_000) { compose.onAllNodesWithText("Apply").fetchSemanticsNodes().isNotEmpty() }
         settle()
         snap("mastering-eq-portrait")
@@ -244,7 +387,7 @@ class PanelSnapshots : SnapshotBase() {
         compose.onNodeWithText("Balanced · 50").assertIsDisplayed()
         compose.onNodeWithText("FX ${org.paw.app.model.Mastering.UNITS}").assertDoesNotExist()
         snap("mix-mastered-portrait")
-        compose.onNodeWithText("On").performClick()
+        compose.onNodeWithTag("mix-mastering").performClick()
         settle()
         assertEquals(false, c.song.master.mastering!!.on)
     }
@@ -255,7 +398,7 @@ class PanelSnapshots : SnapshotBase() {
 
     @Test fun inspector_fx_picker_portrait() {
         songWith(controller(), panel(SongPanel.Inspector(2, InspectorTab.Fx)))
-        compose.onNodeWithText("+ Add effect").performScrollTo().performClick()
+        compose.onNodeWithTag("add-effect").performScrollTo().performClick()
         settle()
         snap("inspector-fx-picker-portrait")
     }
@@ -264,7 +407,7 @@ class PanelSnapshots : SnapshotBase() {
     @Test fun effects_browser_portrait() {
         val c = controller()
         songWith(c, panel(SongPanel.Inspector(2, InspectorTab.Fx)))
-        compose.onNodeWithText("+ Add effect").performScrollTo().performClick()
+        compose.onNodeWithTag("add-effect").performScrollTo().performClick()
         settle()
         compose.onAllNodesWithText("Starred").onFirst().performClick()
         settle()
@@ -288,13 +431,13 @@ class PanelSnapshots : SnapshotBase() {
         compose.onNodeWithText("Delay").performClick()
         settle()
         assertEquals(org.paw.app.model.DELAY_ID, c.song.track(2)!!.shownEffects.last().pluginId)
-        compose.onNodeWithText("+ Add effect").assertExists()
+        compose.onNodeWithTag("effect-card").assertExists()
     }
 
     @Test @Config(qualifiers = "+land")
     fun effects_browser_landscape() {
         songWith(controller(), panel(SongPanel.Inspector(2, InspectorTab.Fx)))
-        compose.onNodeWithText("+ Add effect").performScrollTo().performClick()
+        compose.onNodeWithTag("add-effect").performScrollTo().performClick()
         settle()
         compose.onNodeWithText("One knob").performScrollTo().performClick()
         settle()
@@ -318,6 +461,7 @@ class PanelSnapshots : SnapshotBase() {
         c.setEffectValue(2, 0, 4, -5f)
         c.setEffectValue(2, 0, 13, 4f)
         settle()
+        tap("tile-0")
         compose.onNodeWithTag("picture-eq").performScrollTo()
         // The point at 1 kHz, up and to the right.
         val before = c.song.track(2)!!.shownEffects[0].values
@@ -333,7 +477,6 @@ class PanelSnapshots : SnapshotBase() {
         assertEquals(5.8f, after[7], 0.4f)
         assertEquals(before.filterIndexed { i, _ -> i != 6 && i != 7 }, after.filterIndexed { i, _ -> i != 6 && i != 7 })
         repeat(20) { compose.mainClock.advanceTimeBy(50) }
-        compose.onNodeWithText("Remove").performScrollTo()
         snap("picture-eq-portrait")
         c.undo()
         assertEquals("one drag is one step back", before, c.song.track(2)!!.shownEffects[0].values)
@@ -341,23 +484,36 @@ class PanelSnapshots : SnapshotBase() {
 
     @Test fun one_knob_and_harmony_portrait() {
         val c = effectScreen(org.paw.app.model.LibraryEffect.Brighter, org.paw.app.model.LibraryEffect.Harmony)
+        tap("tile-0")
+        turn("one-knob-0", 30f)
+        assertEquals(65f, c.song.track(2)!!.shownEffects[0].values[0], 1f)
+        snap("one-knob-portrait")
+        tap("tile-1")
         compose.onNodeWithText("3rd up").assertExists()
         compose.onNodeWithText("Major").assertExists()
-        compose.onNodeWithTag("one-knob-0").performScrollTo().performTouchInput { swipeRight(startX = width * 0.5f, endX = width * 0.7f) }
-        settle()
-        assertTrue(c.song.track(2)!!.shownEffects[0].values[0] > 55f)
-        compose.onNodeWithText("Second voice").performScrollTo()
         snap("harmony-portrait")
+        // Off, moved and gone again.
+        compose.onNodeWithTag("effect-switch-1").performClick()
+        settle()
+        assertTrue(c.song.track(2)!!.shownEffects[1].bypass)
+        compose.onNodeWithContentDescription("Move earlier").performScrollTo().performClick()
+        settle()
+        assertEquals(org.paw.app.model.HARMONY_ID, c.song.track(2)!!.shownEffects[0].pluginId)
+        compose.onNodeWithText("Remove").performScrollTo().performClick()
+        settle()
+        assertEquals(1, c.song.track(2)!!.shownEffects.size)
     }
 
     @Test fun amp_and_gater_portrait() {
         val c = effectScreen(org.paw.app.model.LibraryEffect.Amp, org.paw.app.model.LibraryEffect.Gater)
+        tap("tile-0")
         compose.onNodeWithText("Phone").performScrollTo().performClick()
         settle()
         assertEquals(3f, c.song.track(2)!!.shownEffects[0].values[4])
+        snap("amp-portrait")
+        tap("tile-1")
         compose.onNodeWithText("1/16").assertExists()
-        compose.onNodeWithText("Counted in").performScrollTo()
-        snap("amp-gater-portrait")
+        snap("gater-portrait")
     }
 
     @Test fun inspector_input_focus_portrait() {

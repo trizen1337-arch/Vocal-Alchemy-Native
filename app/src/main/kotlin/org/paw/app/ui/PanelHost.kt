@@ -17,7 +17,7 @@ internal fun PanelHost(
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.background(Colors.bg)) {
+    Box(modifier.background(Colors.panel)) {
         val fill = Modifier.fillMaxSize()
         when (val p = ui.panel) {
             is SongPanel.Inspector -> InspectorPanel(controller, ui, p, compact, fill)

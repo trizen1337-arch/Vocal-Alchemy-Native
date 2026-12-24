@@ -97,7 +97,7 @@ internal fun SoundsPanel(controller: SongController, ui: SongUi, trackId: Int, m
                     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(font.name, style = LabelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         if (!font.builtIn) {
-                            Text(sizeOf(font.file.length()), style = MonoDimStyle)
+                            Text(sizeOf(font.file.length()), style = NumberDimStyle)
                             IconButton(TrashGlyph, tint = Colors.dim, glyphSize = 18.dp, onClick = { asking = font.id },
                                 modifier = Modifier.semantics { contentDescription = "Delete ${font.name}" })
                         }
@@ -127,7 +127,7 @@ internal fun SoundsPanel(controller: SongController, ui: SongUi, trackId: Int, m
                         Box(Modifier.width(3.dp).fillMaxHeight().background(if (on) Colors.accent else Colors.panel))
                         Text(p.name, style = NameStyle.copy(color = if (on) Colors.accent else Colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).padding(horizontal = 13.dp))
-                        if (!font.builtIn) Text(if (p.bank == 128) "Drums" else "${p.bank}:${p.program}", style = MonoDimStyle, modifier = Modifier.padding(end = 14.dp))
+                        if (!font.builtIn) Text(if (p.bank == 128) "Drums" else "${p.bank}:${p.program}", style = NumberDimStyle, modifier = Modifier.padding(end = 14.dp))
                     }
                 }
             }

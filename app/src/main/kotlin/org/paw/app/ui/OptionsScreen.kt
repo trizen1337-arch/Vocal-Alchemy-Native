@@ -139,11 +139,11 @@ fun OptionsScreen(
             }
 
             Section("Songs folder") {
-                Text(songsPath, style = MonoDimStyle, modifier = Modifier.padding(vertical = 8.dp))
+                Text(songsPath, style = NumberDimStyle, modifier = Modifier.padding(vertical = 8.dp))
             }
 
             Section("Effects folder") {
-                Text(effectsPath, style = MonoDimStyle, modifier = Modifier.padding(vertical = 8.dp))
+                Text(effectsPath, style = NumberDimStyle, modifier = Modifier.padding(vertical = 8.dp))
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -156,7 +156,7 @@ internal fun Section(title: String, content: @Composable androidx.compose.founda
         SectionLabel(title)
         VSpace(6.dp)
         Column(
-            Modifier.fillMaxWidth().panel().padding(horizontal = 12.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().card().padding(horizontal = 12.dp, vertical = 4.dp),
             content = content,
         )
     }
@@ -165,6 +165,6 @@ internal fun Section(title: String, content: @Composable androidx.compose.founda
 @Composable
 private fun ReadoutRow(label: String, value: String) {
     SettingRow(label) {
-        Text(value, style = MonoStyle, modifier = Modifier.weight(1f), maxLines = 2)
+        Text(value, style = NumberStyle, modifier = Modifier.weight(1f), maxLines = 2)
     }
 }

@@ -1,5 +1,6 @@
 package org.paw.app.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,12 +18,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,7 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -59,11 +62,12 @@ import org.paw.app.model.fxOn
 // landscape) spend all the height on the fader: mute and solo sit beside it.
 
 private val GAP = 6.dp
-private val STRIP_PAD = 4.dp
+private val STRIP_PAD = 6.dp
 private val STRIP_MIN_TALL = 92.dp
 private val STRIP_MIN_SHORT = 112.dp
 private val INDEX_ROW_H = 52.dp
 private val READOUT_H = 28.dp
+private val PAN_H = 42.dp
 private val ADD_COLUMN_W = 76.dp
 private val ControlShape = RoundedCornerShape(Dimens.corner)
 
@@ -156,8 +160,8 @@ private fun MasteringRow(controller: SongController, onOpen: () -> Unit) {
             Text("Mastering", style = NameStyle)
             Text(if (m == null) "Give the song its final sound" else "${m.title} · ${m.step * 10}", style = DimStyle.copy(color = if (m?.on == true) Colors.accent else Colors.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (m != null) Toggle(if (m.on) "On" else "Off", m.on, Colors.green, onClick = { controller.switchMastering(!m.on) }, modifier = Modifier.width(56.dp))
-        else Text("›", style = TitleStyle.copy(color = Colors.dim))
+        if (m != null) Switch(m.on, "Mastering", Modifier.testTag("mix-mastering")) { controller.switchMastering(it) }
+        else Canvas(Modifier.size(18.dp)) { ChevronRightGlyph(Colors.dim) }
     }
 }
 
@@ -243,9 +247,8 @@ private fun IndexChip(name: String, outlined: Boolean, selected: Boolean, onClic
         Modifier
             .height(Dimens.touch)
             .widthIn(min = 48.dp, max = 108.dp)
-            .clip(ControlShape)
-            .background(if (outlined) Colors.raised else Colors.bg)
-            .border(1.dp, if (outlined) Colors.accent.copy(alpha = 0.7f) else Colors.line, ControlShape)
+            .clip(CircleShape)
+            .background(if (selected) Colors.text else if (outlined) Colors.up else Colors.raised)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
@@ -253,9 +256,8 @@ private fun IndexChip(name: String, outlined: Boolean, selected: Boolean, onClic
         Text(
             name,
             style = ButtonStyle.copy(
-                color = if (selected) Colors.accent else if (outlined) Colors.text else Colors.dim,
+                color = if (selected) Colors.ink else if (outlined) Colors.text else Colors.dim,
                 fontSize = 13.sp,
-                letterSpacing = 0.2.sp,
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -269,20 +271,18 @@ private fun IndexChip(name: String, outlined: Boolean, selected: Boolean, onClic
 private fun StripFrame(
     width: Dp,
     selected: Boolean,
+    color: Color,
     master: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val border = when {
-        selected -> Colors.accent
-        master -> Colors.accent.copy(alpha = 0.4f)
-        else -> Colors.line
-    }
+    val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier
             .width(width)
             .fillMaxHeight()
-            .background(Colors.panel)
-            .border(if (selected) 2.dp else 1.dp, border)
+            .clip(shape)
+            .background(if (master) Colors.raised else Colors.panel)
+            .then(if (selected) Modifier.border(1.5.dp, color, shape) else Modifier)
             .padding(STRIP_PAD),
         horizontalAlignment = Alignment.CenterHorizontally,
         content = content,
@@ -315,27 +315,15 @@ private fun StripName(
     }
 }
 
-/** Opens the FX tab. Shows how many effects are on the track, or offers one. */
+/** Opens the effects. Shows how many are on the track, or offers one. */
 @Composable
-private fun FxButton(count: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun FxButton(count: Int, color: Color, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val on = count > 0
     Box(
-        modifier
-            .height(Dimens.touch)
-            .clip(ControlShape)
-            .background(if (on) Colors.accent.copy(alpha = 0.14f) else Color.Transparent)
-            .border(1.dp, if (on) Colors.accent.copy(alpha = 0.7f) else Colors.line, ControlShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp),
+        modifier.height(36.dp).clip(ControlShape).background(if (on) color.copy(alpha = 0.24f) else Colors.up.copy(alpha = 0.55f))
+            .clickable(onClick = onClick).padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            if (on) "FX $count" else "+ FX",
-            style = LabelStyle.copy(color = if (on) Colors.accent else Colors.dim, fontSize = 12.sp, letterSpacing = 1.sp),
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
+    ) { Text(if (on) "FX $count" else "+ FX", style = ButtonStyle.copy(color = if (on) color else Colors.dim, fontSize = 12.5.sp), maxLines = 1, softWrap = false) }
 }
 
 /** Fader and meter side by side; the drag reports its live gain to [onLive]. */
@@ -347,9 +335,9 @@ private fun Fader(
     onLive: (Float?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        GainSlider(controller, trackId, gain, vertical = true, modifier = Modifier.fillMaxHeight(), onLive = onLive)
-        LiveMeter(controller, trackId, Modifier.fillMaxHeight(), vertical = true, thickness = 8.dp)
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        GainSlider(controller, trackId, gain, vertical = true, modifier = Modifier.fillMaxHeight(), accent = trackColor(trackId), onLive = onLive)
+        LiveMeter(controller, trackId, Modifier.fillMaxHeight().padding(vertical = 2.dp).clip(CircleShape), vertical = true, thickness = 7.dp)
     }
 }
 
@@ -371,28 +359,13 @@ private fun DbReadout(
     val reset = { controller.updateTrack(trackId) { it.copy(gain = 1f) } }
     if (stacked) {
         Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-            ValueReadout(dbNumber(gain), style = MonoStyle.copy(fontSize = 12.sp), onReset = reset)
-            Text("dB", style = LabelStyle.copy(fontSize = 10.sp, letterSpacing = 1.sp))
+            ValueReadout(dbNumber(gain), style = NumberStyle.copy(fontSize = 12.sp), onReset = reset)
+            Text("dB", style = LabelStyle.copy(fontSize = 10.sp))
         }
     } else {
         Box(modifier.height(READOUT_H), contentAlignment = Alignment.Center) {
-            ValueReadout(formatDb(gain), style = MonoStyle.copy(fontSize = 12.sp), onReset = reset)
+            ValueReadout(formatDb(gain), style = NumberStyle.copy(fontSize = 12.sp), onReset = reset)
         }
-    }
-}
-
-/** Pan slider with its value beside it; a double tap on either centres it. */
-@Composable
-private fun PanRow(track: Track, controller: SongController, modifier: Modifier = Modifier) {
-    var livePan by remember { mutableStateOf<Float?>(null) }
-    Row(modifier.height(Dimens.touch), verticalAlignment = Alignment.CenterVertically) {
-        PanSlider(controller, track.id, track.pan, Modifier.weight(1f), onLive = { livePan = it })
-        ValueReadout(
-            formatPan(livePan ?: track.pan),
-            style = MonoDimStyle.copy(fontSize = 11.sp, textAlign = TextAlign.End),
-            modifier = Modifier.width(26.dp),
-            onReset = { controller.updateTrack(track.id) { it.copy(pan = 0f) } },
-        )
     }
 }
 
@@ -405,7 +378,7 @@ private fun MuteToggle(track: Track, controller: SongController, modifier: Modif
 
 @Composable
 private fun SoloToggle(track: Track, controller: SongController, modifier: Modifier = Modifier) {
-    Toggle("S", track.solo, Colors.green, modifier = modifier, onClick = {
+    Toggle("S", track.solo, Colors.on, modifier = modifier, onClick = {
         controller.updateTrack(track.id) { it.copy(solo = !it.solo) }
     })
 }
@@ -422,12 +395,13 @@ private fun ChannelStrip(
 ) {
     var liveGain by remember { mutableStateOf<Float?>(null) }
     val gain = liveGain ?: track.gain
-    val nameColor = if (selected) Colors.accent else Colors.text
-    StripFrame(width, selected) {
+    val color = trackColor(track.id)
+    val nameColor = color
+    StripFrame(width, selected, color) {
         if (short) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 StripName(track.name, nameColor, 2, onOpen, Modifier.weight(1f))
-                FxButton(track.fxOn, onFx)
+                FxButton(track.fxOn, color, onFx)
             }
             Spacer(Modifier.height(4.dp))
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -440,16 +414,16 @@ private fun ChannelStrip(
                 }
             }
             Spacer(Modifier.height(4.dp))
-            PanRow(track, controller, Modifier.fillMaxWidth())
+            PanDial(controller, track, PAN_H, beside = true)
         } else {
             StripName(track.name, nameColor, 2, onOpen, Modifier.fillMaxWidth())
             Spacer(Modifier.height(4.dp))
-            FxButton(track.fxOn, onFx, Modifier.fillMaxWidth())
+            FxButton(track.fxOn, color, onFx, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            PanDial(controller, track, PAN_H, beside = true)
             Spacer(Modifier.height(8.dp))
             Fader(controller, track.id, track.gain, { liveGain = it }, Modifier.weight(1f))
             DbReadout(controller, track.id, gain, stacked = false, modifier = Modifier.fillMaxWidth())
-            PanRow(track, controller, Modifier.fillMaxWidth())
-            Spacer(Modifier.height(4.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 MuteToggle(track, controller, Modifier.weight(1f))
                 SoloToggle(track, controller, Modifier.weight(1f))
@@ -474,11 +448,11 @@ private fun MasterStrip(
     val master = controller.song.master
     var liveGain by remember { mutableStateOf<Float?>(null) }
     val gain = liveGain ?: master.gain
-    StripFrame(width, selected, master = true) {
+    StripFrame(width, selected, Colors.accent, master = true) {
         if (short) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 StripName("Master", Colors.accent, 1, onOpen, Modifier.weight(1f))
-                FxButton(master.fxOn, onFx)
+                FxButton(master.fxOn, Colors.accent, onFx)
             }
             Spacer(Modifier.height(4.dp))
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -489,16 +463,15 @@ private fun MasterStrip(
                     DbReadout(controller, MASTER_TRACK_ID, gain, stacked = true, modifier = Modifier.fillMaxWidth())
                 }
             }
-            Spacer(Modifier.height(4.dp + Dimens.touch))
+            Spacer(Modifier.height(4.dp + PAN_H))
         } else {
             StripName("Master", Colors.accent, 2, onOpen, Modifier.fillMaxWidth())
             Spacer(Modifier.height(4.dp))
-            FxButton(master.fxOn, onFx, Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
+            FxButton(master.fxOn, Colors.accent, onFx, Modifier.fillMaxWidth())
+            // The track strips' pan, so the faders stand level.
+            Spacer(Modifier.height(8.dp + PAN_H + 8.dp))
             Fader(controller, MASTER_TRACK_ID, master.gain, { liveGain = it }, Modifier.weight(1f))
             DbReadout(controller, MASTER_TRACK_ID, gain, stacked = false, modifier = Modifier.fillMaxWidth())
-            // The track strips' pan row, so the faders end level.
-            Spacer(Modifier.height(Dimens.touch + 4.dp))
             MuteToggle(master, controller, Modifier.fillMaxWidth())
         }
     }

@@ -3,11 +3,10 @@ package org.paw.app.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -23,11 +22,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -146,6 +147,15 @@ internal fun TracksView(
                 drawLine(Colors.text, Offset(tl.lineX, 0f), Offset(tl.lineX, size.height), strokeWidth = 1.5.dp.toPx())
             }
 
+            // Under a sheet there is room for one lane: the one it is about.
+            val about = (ui.panel as? SongPanel.Inspector)?.trackId.takeIf { compact }
+            LaunchedEffect(about, viewportPx, laneHPx) {
+                val i = song.tracks.indexOfFirst { it.id == about }
+                if (i < 0 || viewportPx <= 0) return@LaunchedEffect
+                val top = (i * laneHPx).toInt(); val end = (top + laneHPx).toInt()
+                if (top < laneScroll.value || end > laneScroll.value + viewportPx) laneScroll.animateScrollTo(minOf(top, laneScroll.maxValue))
+            }
+
             // The gesture outlives this composition, so it reads the height
             // through state rather than from the first values.
             val laneNow by rememberUpdatedState(laneHPx)
@@ -208,6 +218,7 @@ internal fun TracksView(
                 // Room to scroll the last track clear of the floating tools.
                 Spacer(Modifier.height(56.dp))
             }
+            if (about != null) return@BoxWithConstraints
             PasteChip(controller, ui, tl, laneScroll, laneHPx)
             // On its side a phone has no room for these and an open slider both.
             if (!short || ui.edit.toolFor(controller.selectedClip?.second) == null) {
@@ -288,7 +299,7 @@ private fun SnapButton(ui: SongUi) {
         Canvas(Modifier.size(16.dp)) { MagnetGlyph(color) }
         Text(
             when (ui.snap) { SnapGrid.Bar -> "Bar"; SnapGrid.Beat -> "Beat"; SnapGrid.Off -> "" },
-            style = LabelStyle.copy(color = color, fontSize = 9.sp, letterSpacing = 0.sp),
+            style = LabelStyle.copy(color = color, fontSize = 9.sp),
             maxLines = 1, softWrap = false,
         )
     }
@@ -336,12 +347,13 @@ private fun TrackHeader(track: Track, controller: SongController, ui: SongUi, se
             )
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val fx = track.fxOn
-                Chip(if (!track.hasFx) "+FX" else "FX $fx", color, lit = fx > 0) {
+                val rack = track.rack?.name?.removeSuffix(", changed")
+                Chip(if (!track.hasFx) "+ FX" else rack ?: "FX $fx", color, lit = fx > 0) {
                     selectTrack(controller, ui, track.id)
                     ui.open(SongPanel.Inspector(track.id, InspectorTab.Fx))
                 }
                 if (track.mute) Chip("M", Colors.warn, lit = true) { controller.updateTrack(track.id) { it.copy(mute = false) } }
-                if (track.solo) Chip("S", Colors.green, lit = true) { controller.updateTrack(track.id) { it.copy(solo = false) } }
+                if (track.solo) Chip("S", Colors.on, lit = true) { controller.updateTrack(track.id) { it.copy(solo = false) } }
             }
         }
         LiveMeter(controller, track.id, Modifier.fillMaxHeight().padding(vertical = 4.dp), vertical = true, thickness = 3.dp)
@@ -354,13 +366,14 @@ private fun Chip(label: String, color: Color, lit: Boolean, onClick: () -> Unit)
     Box(
         Modifier
             .height(26.dp)
+            .widthIn(max = 84.dp)
             .clip(RoundedCornerShape(13.dp))
             .background(if (lit) color.copy(alpha = 0.28f) else Colors.raised)
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = ButtonStyle.copy(fontSize = 11.sp, letterSpacing = 0.sp, color = if (lit) color else Colors.dim), maxLines = 1, softWrap = false)
+        Text(label, style = ButtonStyle.copy(fontSize = 11.sp, color = if (lit) color else Colors.dim), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -460,7 +473,7 @@ internal fun SungOpenBanner(controller: SongController, modifier: Modifier) {
     if (controller.status.recording || controller.status.recPending || controller.startingRecord) return
     val shape = RoundedCornerShape(16.dp)
     Column(
-        modifier.background(Colors.raised, shape).border(1.dp, Colors.line, shape).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 10.dp),
+        modifier.background(Colors.raised, shape).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Sung without headphones, so the beat is in this take", style = BodyStyle, maxLines = 2, modifier = Modifier.weight(1f))
@@ -481,7 +494,7 @@ internal fun BeatBanner(controller: SongController, modifier: Modifier) {
     val shape = RoundedCornerShape(16.dp)
     fun bpm(v: Float) = if (v == kotlin.math.round(v)) "%.0f".format(v) else "%.2f".format(v).trimEnd('0')
     Column(
-        modifier.background(Colors.raised, shape).border(1.dp, Colors.line, shape).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 10.dp),
+        modifier.background(Colors.raised, shape).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -507,8 +520,7 @@ internal fun MessageBanner(controller: SongController, modifier: Modifier) {
     val shape = RoundedCornerShape(Dimens.corner)
     Box(
         modifier
-            .background(Colors.raised, shape)
-            .border(1.dp, Colors.line, shape)
+            .background(Colors.up, shape)
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         // Neutral: the same line carries news, refusals and errors, and the

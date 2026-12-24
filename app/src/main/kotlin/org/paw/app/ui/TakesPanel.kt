@@ -275,7 +275,7 @@ private fun TakeRow(
         .flatMap { t -> t.clips.filter { it.take == entry.rel }.map { t.id to it } }
         .minByOrNull { it.second.start }
 
-    Column(Modifier.fillMaxWidth().panel().padding(8.dp)) {
+    Column(Modifier.fillMaxWidth().card().padding(8.dp)) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -299,7 +299,7 @@ private fun TakeRow(
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
                         formatShortTime(entry.frames, sr),
-                        style = MonoStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                        style = NumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
                     )
                     HSpace(8.dp)
                     Text(

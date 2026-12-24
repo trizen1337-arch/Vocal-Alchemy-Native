@@ -65,10 +65,10 @@ internal fun BeatsPatternList(
                         modifier = Modifier.weight(1f).padding(start = 13.dp),
                     )
                     if (uses > 0) {
-                        Text("×$uses", style = MonoDimStyle.copy(color = Colors.green))
+                        Text("×$uses", style = NumberDimStyle.copy(color = Colors.green))
                         HSpace(12.dp)
                     }
-                    Text(meterSummary(p), style = MonoDimStyle)
+                    Text(meterSummary(p), style = NumberDimStyle)
                 }
             }
         }

@@ -1,6 +1,7 @@
 package org.paw.app.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -29,7 +28,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -44,14 +45,11 @@ import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.TRACK_BEAT
 import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.model.Track
-import org.paw.app.model.fxOn
-import org.paw.app.model.hasFx
 
-// One track at a time: the strip on top names it and walks to the next one,
-// shows its meter and its mute, solo and monitor switches, so those stay in
-// reach on either tab. The Track tab holds level, input, name and removal;
-// the FX tab its effect chain. The master gets the same panel with its
-// output where an audio track has its input.
+// One track at a time, on the page that the row over the transport has chosen:
+// the track itself, its tuning or its effects. Its mute, solo and headphones
+// are in that same row and not here a second time. The master gets the same
+// panel with its output where an audio track has its input.
 
 @Composable
 internal fun InspectorPanel(
@@ -67,18 +65,21 @@ internal fun InspectorPanel(
         LaunchedEffect(p.trackId) { ui.close() }
         return
     }
+    val tab = if (p.tab == InspectorTab.Tune && track.kind != TRACK_AUDIO) InspectorTab.Track else p.tab
+    // Under the timeline the lit track says whose effects these are, and the
+    // presets take the line.
+    val named = !(compact && ui.mode == SongMode.Tracks && track.id != MASTER_TRACK_ID && tab == InspectorTab.Fx && track.kind == TRACK_AUDIO)
     Column(modifier) {
-        InspectorStrip(controller, ui, p, track)
-        InspectorTabs(controller, ui, p, track, compact)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Colors.line))
-        when (p.tab) {
+        if (named) InspectorStrip(controller, ui, p, track)
+        when (tab) {
             InspectorTab.Track -> InspectorTrackTab(controller, ui, p, track, Modifier.weight(1f))
-            InspectorTab.Fx -> InspectorFxTab(controller, track.id, Modifier.weight(1f), onMastering = { ui.masteringOpen = true })
+            InspectorTab.Tune -> PanelBody(Modifier.weight(1f)) { TunePage(controller, track) }
+            InspectorTab.Fx -> InspectorFxTab(controller, track.id, Modifier.weight(1f), onClose = if (named) null else ui::close, onMastering = { ui.masteringOpen = true })
         }
     }
 }
 
-/** ‹ name › and close, with the track's live meter along the bottom edge. */
+/** The name, the tracks before and after it, and close. */
 @Composable
 private fun InspectorStrip(controller: SongController, ui: SongUi, p: SongPanel.Inspector, track: Track) {
     val order = controller.song.tracks.map { it.id } + MASTER_TRACK_ID
@@ -86,63 +87,16 @@ private fun InspectorStrip(controller: SongController, ui: SongUi, p: SongPanel.
         val i = order.indexOf(track.id).coerceAtLeast(0)
         val next = order[(i + by + order.size) % order.size]
         ui.open(p.copy(trackId = next, focusInput = false))
+        if (next != MASTER_TRACK_ID) selectTrack(controller, ui, next)
     }
-    val isMaster = track.id == MASTER_TRACK_ID
-    Column(Modifier.fillMaxWidth().background(Colors.panel)) {
-        Row(
-            Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(ChevronLeftGlyph, onClick = { step(-1) }, enabled = order.size > 1)
-            Text(
-                track.name,
-                style = TitleStyle.copy(fontSize = 17.sp, color = if (isMaster) Colors.accent else Colors.text),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
-            )
-            IconButton(ChevronRightGlyph, onClick = { step(+1) }, enabled = order.size > 1)
-            HSpace(4.dp)
-            Box(Modifier.width(1.dp).height(28.dp).background(Colors.line))
-            HSpace(4.dp)
-            IconButton(CloseGlyph, onClick = ui::close)
-        }
-        val peak = if (isMaster) controller.masterPeak else controller.meters[track.id] ?: 0f
-        MeterBar(peak, Modifier.fillMaxWidth(), hold = controller.meterHold, thickness = 4.dp)
-    }
-}
-
-/** Track | FX n, and the track's switches beside them. */
-@Composable
-private fun InspectorTabs(controller: SongController, ui: SongUi, p: SongPanel.Inspector, track: Track, compact: Boolean) {
-    val isMaster = track.id == MASTER_TRACK_ID
-    Row(
-        Modifier.fillMaxWidth().background(Colors.panel).padding(horizontal = 12.dp, vertical = if (compact) 8.dp else 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Segmented(
-            listOf("Track", if (!track.hasFx) "FX" else "FX ${track.fxOn}"),
-            selected = if (p.tab == InspectorTab.Track) 0 else 1,
-            onSelect = { ui.open(p.copy(tab = if (it == 0) InspectorTab.Track else InspectorTab.Fx, focusInput = false)) },
-            modifier = Modifier.weight(1f),
+    Row(Modifier.fillMaxWidth().height(46.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            track.name, style = TitleStyle.copy(fontSize = 18.sp, color = trackColor(track.id)),
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
-        HSpace(6.dp)
-        Toggle("M", track.mute, Colors.red, onClick = {
-            controller.updateTrack(track.id) { it.copy(mute = !it.mute) }
-        })
-        if (!isMaster) {
-            Toggle("S", track.solo, Colors.green, onClick = {
-                controller.updateTrack(track.id) { it.copy(solo = !it.solo) }
-            })
-        }
-        if (!isMaster && track.kind == TRACK_AUDIO) {
-            Toggle("", track.armed, Colors.red, icon = ArmGlyph, onClick = { controller.setArmed(track.id, !track.armed) })
-            Toggle("", track.monitor, Colors.green, icon = HeadphonesGlyph, onClick = {
-                controller.setMonitor(track.id, !track.monitor)
-            })
-        }
+        IconButton(ChevronLeftGlyph, onClick = { step(-1) }, enabled = order.size > 1, tint = Colors.dim, size = 44.dp, modifier = Modifier.semantics { contentDescription = "Track before" })
+        IconButton(ChevronRightGlyph, onClick = { step(+1) }, enabled = order.size > 1, tint = Colors.dim, size = 44.dp, modifier = Modifier.semantics { contentDescription = "Next track" })
+        IconButton(CloseGlyph, onClick = ui::close, tint = Colors.dim, size = 44.dp, modifier = Modifier.semantics { contentDescription = "Close" })
     }
 }
 
@@ -170,82 +124,65 @@ private fun InspectorTrackTab(
             .verticalScroll(scroll)
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        LevelRows(controller, track, withPan = !isMaster)
+        LevelCard(controller, track, withPan = !isMaster)
+        VSpace(10.dp)
         when {
-            isMaster -> {
-                Divider()
+            isMaster -> Group {
                 val route = controller.outputOptions.find { it.key == controller.activeOutputRoute }?.label
                     ?: if (controller.outputDevice == "") "Automatic" else "Not connected"
                 PanelLinkRow("Output", route, onClick = { ui.open(SongPanel.Io) })
             }
-            track.kind == TRACK_BEAT -> {
-                Divider()
+            track.kind == TRACK_BEAT -> Group {
                 val n = track.samples.size
                 PanelLinkRow("Open in Beats", if (n == 1) "1 sound" else "$n sounds", onClick = { ui.openBeats(track.id) })
             }
-            track.kind == TRACK_INSTRUMENT -> {
-                Divider()
+            track.kind == TRACK_INSTRUMENT -> Group {
                 PanelLinkRow("Sound", track.sound?.name ?: "None", onClick = { ui.open(SongPanel.Sounds(track.id)) })
                 PanelLinkRow("Open the keys", "", onClick = { ui.openBeats(track.id) })
             }
             else -> {
-                Divider()
-                Column(Modifier.bringIntoViewRequester(inputView)) {
-                    InputList(controller, ui, track)
-                }
-                Divider()
-                Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Backing track", style = BodyStyle)
-                        Text("Record passes over it", style = DimStyle)
-                    }
-                    Segmented(
-                        listOf("Off", "On"), selected = if (track.backing) 1 else 0,
-                        onSelect = { controller.setBacking(track.id, it == 1) },
-                        modifier = Modifier.width(120.dp),
-                    )
+                Group(Modifier.bringIntoViewRequester(inputView)) { InputList(controller, ui, track) }
+                VSpace(10.dp)
+                Group {
+                    SwitchRow("Armed", "The red button records here", track.armed) { controller.setArmed(track.id, it) }
+                    SwitchRow("Backing track", "Record passes over it", track.backing) { controller.setBacking(track.id, it) }
                 }
             }
         }
         if (!isMaster) {
-            Divider()
-            RenameRow(controller, track)
-            Divider()
-            RemoveRow(controller, ui, track)
+            VSpace(10.dp)
+            Group {
+                RenameRow(controller, track)
+                RemoveRow(controller, ui, track)
+            }
         }
     }
 }
+
+@Composable
+private fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+    Column(modifier.fillMaxWidth().card().padding(horizontal = 14.dp, vertical = 6.dp), content = content)
 
 @Composable
 private fun Divider() {
     Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(Colors.line))
 }
 
-/** Volume and pan; each value resets on a double tap, like its slider. */
+/** How loud and where; each goes back to where it started on a double tap. */
 @Composable
-private fun LevelRows(controller: SongController, track: Track, withPan: Boolean) {
+private fun LevelCard(controller: SongController, track: Track, withPan: Boolean) {
     var liveGain by remember(track.id) { mutableStateOf<Float?>(null) }
-    var livePan by remember(track.id) { mutableStateOf<Float?>(null) }
-    SettingRow("Volume", labelWidth = 72.dp) {
-        GainSlider(controller, track.id, track.gain, Modifier.weight(1f), onLive = { liveGain = it })
-        HSpace(10.dp)
-        ValueReadout(
-            formatDb(liveGain ?: track.gain),
-            Modifier.width(72.dp),
-            style = MonoStyle.copy(textAlign = TextAlign.End),
-            onReset = { if (track.gain != 1f) controller.updateTrack(track.id) { it.copy(gain = 1f) } },
-        )
-    }
-    if (withPan) {
-        SettingRow("Pan", labelWidth = 72.dp) {
-            PanSlider(controller, track.id, track.pan, Modifier.weight(1f), onLive = { livePan = it })
-            HSpace(10.dp)
-            ValueReadout(
-                formatPan(livePan ?: track.pan),
-                Modifier.width(72.dp),
-                style = MonoStyle.copy(textAlign = TextAlign.End),
-                onReset = { if (track.pan != 0f) controller.updateTrack(track.id) { it.copy(pan = 0f) } },
-            )
+    Row(Modifier.fillMaxWidth().card().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Volume", style = NameStyle, modifier = Modifier.weight(1f))
+                ValueReadout(formatDb(liveGain ?: track.gain), onReset = { if (track.gain != 1f) controller.updateTrack(track.id) { it.copy(gain = 1f) } })
+            }
+            GainSlider(controller, track.id, track.gain, Modifier.fillMaxWidth(), accent = trackColor(track.id), onLive = { liveGain = it })
+        }
+        if (withPan) {
+            HSpace(18.dp)
+            PanDial(controller, track, 54.dp)
         }
     }
 }
@@ -261,10 +198,10 @@ internal fun PanelLinkRow(label: String, detail: String, onClick: () -> Unit, mo
             .padding(end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, style = BodyStyle, modifier = Modifier.weight(1f), maxLines = 1)
+        Text(label, style = BodyStyle.copy(fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f), maxLines = 1)
         Text(
             detail,
-            style = MonoDimStyle.copy(fontSize = 13.sp),
+            style = NumberDimStyle.copy(fontSize = 13.sp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = 200.dp),
@@ -281,7 +218,7 @@ private fun InputList(controller: SongController, ui: SongUi, track: Track) {
     val usbOptions = controller.inputOptions.filter { it.device.isUsb }
     // setInput skips the current choice, so a tap on it is no undo step.
     fun choose(device: InputDevice, mode: Int) = controller.setInput(track.id, device, mode)
-    SectionLabel("Input", Modifier.padding(top = 4.dp, bottom = 4.dp))
+    SectionLabel("Input", Modifier.padding(top = 6.dp, bottom = 2.dp))
     usbOptions.forEachIndexed { index, opt ->
         val onThis = track.inputDevice == opt.device ||
             (track.inputDevice == InputDevice.AnyUsb && index == 0)
@@ -333,7 +270,7 @@ private fun RenameRow(controller: SongController, track: Track) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (name == null) {
-            Text("Name", style = BodyStyle, modifier = Modifier.width(72.dp))
+            Text("Name", style = BodyStyle.copy(fontWeight = FontWeight.Medium), modifier = Modifier.width(64.dp))
             Text(
                 track.name,
                 style = BodyStyle.copy(color = Colors.dim),

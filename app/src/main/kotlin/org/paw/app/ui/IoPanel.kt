@@ -67,7 +67,7 @@ internal fun ColumnScope.IoSettings(controller: SongController) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(inputDetail, style = MonoDimStyle.copy(fontSize = 13.sp))
+        Text(inputDetail, style = NumberDimStyle.copy(fontSize = 13.sp))
     }
     if (micInUse) {
         SettingRow("Mic boost", labelWidth = 96.dp) {
@@ -109,7 +109,7 @@ internal fun ColumnScope.IoSettings(controller: SongController) {
     SectionLabel("Take timing", Modifier.padding(top = 4.dp, bottom = 4.dp))
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(if (measured) "Latency, tested" else "Latency, estimated", style = BodyStyle, modifier = Modifier.weight(1f))
-        Text("%.1f ms".format(latencyFrames * 1000f / SAMPLE_RATE), style = MonoStyle)
+        Text("%.1f ms".format(latencyFrames * 1000f / SAMPLE_RATE), style = NumberStyle)
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Move new takes earlier", style = BodyStyle, modifier = Modifier.weight(1f))

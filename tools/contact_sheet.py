@@ -11,15 +11,18 @@ SHEETS = {
     "tools": ["song-clip-menu-portrait", "song-clip-level-portrait", "song-clip-pitch-portrait", "song-clip-takes-portrait"],
     "more": ["song-crowded-portrait", "song-zoomed-in-portrait", "song-pattern-selected-portrait", "song-clip-fade-portrait"],
     "waves": ["song-quiet-take-portrait", "song-portrait", "song-zoomed-in-portrait", "takes-portrait"],
-    "racks": ["rack-portrait", "compressor-portrait", "tune-portrait", "beat-found-portrait", "sung-open-portrait"],
-    "his": ["rack-picker-portrait", "south-wicked-portrait", "slow-pan-portrait", "echo-in-notes-portrait"],
-    "fx": ["inspector-fx-picker-portrait", "effects-kind-portrait", "effects-search-portrait", "picture-eq-portrait", "harmony-portrait", "amp-gater-portrait"],
+    "racks": ["rack-portrait", "compressor-portrait", "tune-portrait", "tune-keys-portrait", "sung-open-portrait"],
+    "his": ["rack-picker-portrait", "south-wicked-portrait", "opto-portrait", "slow-pan-portrait", "echo-in-notes-portrait"],
+    "small": ["small-rack-portrait", "small-compressor-portrait", "small-tune-portrait", "small-track-portrait"],
+    "sheet": ["inspector-portrait", "inspector-master-portrait", "inspector-fx-empty-portrait", "sheet-tall-portrait", "graphic-eq-portrait"],
+    "fx": ["inspector-fx-picker-portrait", "effects-kind-portrait", "effects-search-portrait", "picture-eq-portrait", "one-knob-portrait", "harmony-portrait", "amp-portrait", "gater-portrait"],
     "master": ["mastering-portrait", "mastering-eq-portrait", "mix-mastered-portrait", "mastering-landscape"],
     "brand": ["projects-empty-portrait", "projects-portrait", "options-portrait"],
     "keys": ["keys-play-portrait", "keys-notes-portrait", "sounds-portrait", "song-instrument-portrait"],
     "keysmore": ["keys-recording-portrait", "keys-held-portrait", "keys-missing-sound-portrait", "keys-nothing-yet-portrait"],
     "keyswide": ["keys-play-landscape", "keys-notes-landscape"],
     "panels": ["setup-portrait", "lyrics-portrait", "mix-portrait", "beats-portrait"],
+    "mix": ["mix-portrait", "mix-mastered-portrait", "mix-crowded-portrait", "mix-landscape"],
     "wide": ["song-landscape", "rack-landscape", "song-selected-landscape", "effects-browser-landscape"],
 }
 root = pathlib.Path(sys.argv[1])
@@ -39,3 +42,24 @@ for name, shots in SHEETS.items():
     text = base64.b64encode(out.getvalue()).decode()
     for k in range(0, len(text), 4000):
         print(f"SHEET {name} {text[k:k + 4000]}")
+
+# Every effect's card on one page, in columns.
+cards = [Image.open(p).convert("RGB") for p in sorted(root.glob("card-*.png"))]
+if cards:
+    w = 330
+    cards = [i.resize((w, i.height * w // i.width)) for i in cards]
+    for part in range(0, len(cards), 24):
+        columns = [[] for _ in range(6)]
+        for i in cards[part:part + 24]:
+            min(columns, key=lambda c: sum(x.height + 10 for x in c)).append(i)
+        sheet = Image.new("RGB", (6 * (w + 10), max(sum(x.height + 10 for x in c) for c in columns)))
+        for n, c in enumerate(columns):
+            y = 0
+            for i in c:
+                sheet.paste(i, (n * (w + 10), y))
+                y += i.height + 10
+        out = io.BytesIO()
+        sheet.save(out, "JPEG", quality=70)
+        text = base64.b64encode(out.getvalue()).decode()
+        for k in range(0, len(text), 4000):
+            print(f"SHEET cards{part // 24} {text[k:k + 4000]}")

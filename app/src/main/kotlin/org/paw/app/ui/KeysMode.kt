@@ -237,7 +237,7 @@ private fun PlayTools(controller: SongController, track: Track, low: Int, onLow:
     ) {
         AppButton("−", fontSize = 18.sp, padding = 0.dp, enabled = low > 0, onClick = { onLow(low - 12) },
             modifier = Modifier.width(Dimens.touch).semantics { contentDescription = "Octave down" })
-        Text(noteName(low.coerceAtLeast(1).toFloat()).let { if (low == 0) "C-1" else it }, style = MonoStyle.copy(fontSize = 14.sp), textAlign = TextAlign.Center, modifier = Modifier.width(34.dp))
+        Text(noteName(low.coerceAtLeast(1).toFloat()).let { if (low == 0) "C-1" else it }, style = NumberStyle.copy(fontSize = 14.sp), textAlign = TextAlign.Center, modifier = Modifier.width(34.dp))
         AppButton("+", fontSize = 18.sp, padding = 0.dp, enabled = low < 96, onClick = { onLow(low + 12) },
             modifier = Modifier.width(Dimens.touch).semantics { contentDescription = "Octave up" })
         val taking = controller.recordingNotes == track.id
@@ -307,7 +307,7 @@ private fun NoteTools(controller: SongController, part: Pattern, roll: RollState
                 },
                 modifier = Modifier.weight(1f),
             )
-            Text("${((live ?: (top / 127f)) * 127).roundToInt().coerceAtLeast(1)}", style = MonoDimStyle, textAlign = TextAlign.End, modifier = Modifier.width(30.dp))
+            Text("${((live ?: (top / 127f)) * 127).roundToInt().coerceAtLeast(1)}", style = NumberDimStyle, textAlign = TextAlign.End, modifier = Modifier.width(30.dp))
             IconButton(TrashGlyph, tint = Colors.red, glyphSize = 20.dp, onClick = {
                 controller.editNotes(part.id) { all -> all.filterNot { it in chosen } }
                 roll.chosen = emptySet()

@@ -23,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -62,13 +61,13 @@ private fun xOf(hz: Float) = ln(hz / LOW_HZ) / ln(HIGH_HZ / LOW_HZ)
 private fun hzAt(x: Float) = LOW_HZ * (HIGH_HZ / LOW_HZ).pow(x)
 
 @Composable
-internal fun PictureEqBody(controller: SongController, trackId: Int, index: Int, plugin: PluginInfo, effect: Effect) {
+internal fun PictureEqBody(controller: SongController, trackId: Int, index: Int, plugin: PluginInfo, effect: Effect, turning: Turning, lit: Boolean) {
     val saved = remember(effect.values, plugin) { plugin.ports.mapIndexed { i, p -> effect.values.getOrElse(i) { p.def } } }
     // What a finger is doing right now; the song has it when the finger lifts.
     var live by remember(trackId, index) { mutableStateOf<List<Float>?>(null) }
     var picked by remember { mutableIntStateOf(EqPoint.Bell2.ordinal) }
     val values = live ?: saved
-    val color = trackColor(trackId)
+    val color = if (lit) trackColor(trackId) else Colors.dim
     val rate = controller.song.sampleRate.toFloat()
     val curve = remember(values, rate) { EqCurve(values, rate) }
     val sound = soundBehind(controller, trackId, index)
@@ -80,7 +79,7 @@ internal fun PictureEqBody(controller: SongController, trackId: Int, index: Int,
         Offset(xOf(v[p.hz]) * w, h * (0.5f - (if (p.db >= 0) v[p.db] else 0f) / (2 * SPAN_DB)))
 
     Canvas(
-        Modifier.fillMaxWidth().height(200.dp).padding(vertical = 4.dp).clip(RoundedCornerShape(10.dp)).background(Colors.bg).testTag("picture-eq")
+        Modifier.fillMaxWidth().height(176.dp).clip(RoundedCornerShape(14.dp)).background(Colors.well).testTag("picture-eq")
             .semantics { contentDescription = "EQ curve. Drag a point: sideways for the frequency, up and down for how much" }
             .pointerInput(trackId, index) {
                 awaitEachGesture {
@@ -91,6 +90,9 @@ internal fun PictureEqBody(controller: SongController, trackId: Int, index: Int,
                     if ((spot(p, now.value, w, h) - down.position).getDistance() > 32.dp.toPx()) return@awaitEachGesture
                     picked = p.ordinal
                     down.consume()
+                    fun say(v: List<Float>) {
+                        turning.now = p.title to formatPortValue(plugin.ports[p.hz], v[p.hz], "Hz") + if (p.db >= 0) "   %+.1f dB".format(v[p.db]) else ""
+                    }
                     val from = now.value
                     val start = spot(p, from, w, h)
                     var moved = false
@@ -110,6 +112,7 @@ internal fun PictureEqBody(controller: SongController, trackId: Int, index: Int,
                         put(p.hz, hzAt((start.x + far.x) / w))
                         if (p.db >= 0) put(p.db, (from[p.db] - far.y / h * 2 * SPAN_DB).let { if (kotlin.math.abs(it) < 0.35f) 0f else it })
                         live = next
+                        say(next)
                     }
                     val done = live
                     if (done != null && done != was.value) {
@@ -117,6 +120,7 @@ internal fun PictureEqBody(controller: SongController, trackId: Int, index: Int,
                         for (i in done.indices) if (done[i] != was.value[i]) controller.setEffectValue(trackId, index, i, done[i])
                     }
                     live = null
+                    turning.now = null
                 }
             },
     ) {
@@ -128,7 +132,7 @@ internal fun PictureEqBody(controller: SongController, trackId: Int, index: Int,
         for ((hz, name) in listOf(100f to "100", 1000f to "1k", 10_000f to "10k")) {
             val x = xOf(hz) * w
             drawLine(Colors.line.copy(alpha = 0.7f), Offset(x, 0f), Offset(x, h), 1.dp.toPx())
-            drawText(measurer, name, Offset(x + 4.dp.toPx(), h - 16.dp.toPx()), MonoDimStyle.copy(fontSize = 10.sp))
+            drawText(measurer, name, Offset(x + 4.dp.toPx(), h - 16.dp.toPx()), NumberDimStyle.copy(fontSize = 10.sp))
         }
         if (sound.any { it > QUIET }) {
             val shape = Path().apply {
@@ -150,21 +154,25 @@ internal fun PictureEqBody(controller: SongController, trackId: Int, index: Int,
         for (p in EqPoint.entries) {
             val c = spot(p, values, w, h).let { Offset(it.x.coerceIn(10.dp.toPx(), w - 10.dp.toPx()), it.y) }
             val on = p.ordinal == picked
-            drawCircle(Colors.bg, 10.dp.toPx(), c)
+            drawCircle(Colors.well, 10.dp.toPx(), c)
             drawCircle(if (on) color else color.copy(alpha = 0.35f), (if (on) 9 else 7).dp.toPx(), c)
             if (!on) drawCircle(color, 7.dp.toPx(), c, style = Stroke(1.5.dp.toPx()))
         }
     }
     val scroll = rememberScrollState()
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).scrollCues(scroll, vertical = false, color = Colors.panel).horizontalScroll(scroll),
+        Modifier.fillMaxWidth().padding(vertical = 10.dp).scrollCues(scroll, vertical = false, color = Colors.raised).horizontalScroll(scroll),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        for (p in EqPoint.entries) Toggle(p.title, p.ordinal == picked, color, onClick = { picked = p.ordinal })
+        for (p in EqPoint.entries) Toggle(p.title, p.ordinal == picked, color, onClick = { picked = p.ordinal }, size = 36.dp)
     }
     val p = EqPoint.entries[picked]
-    for (port in listOf(p.hz, p.db, p.q, PICTURE_EQ_LEVEL)) if (port >= 0)
-        androidx.compose.runtime.key(port) { PortRow(controller, trackId, index, port, plugin.ports[port], values[port], effect, eqLabel(port, p)) }
+    val ports = listOf(p.hz, p.db, p.q, PICTURE_EQ_LEVEL).filter { it >= 0 }
+    KnobRows(ports.size, rows = listOf(ports.size)) { n, m ->
+        val port = ports[n]
+        // Four of them always, or a knob would change its size with the point.
+        androidx.compose.runtime.key(port) { PortKnob(controller, trackId, index, port, plugin.ports[port], values[port], effect, color, lit, turning, m, 54.dp, eqLabel(port, p)) }
+    }
 }
 
 private fun eqLabel(port: Int, p: EqPoint): String = when (port) {

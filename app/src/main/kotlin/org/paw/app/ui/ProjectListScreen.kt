@@ -3,7 +3,6 @@ package org.paw.app.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -191,7 +190,7 @@ private fun SongRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .panel()
+            .card()
             .let { if (mode == SongRowMode.Idle) it.clickable { onOpen(entry) } else it }
             .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
     ) {
@@ -259,7 +258,7 @@ private fun SongRow(
                         Text(
                             listOfNotNull(summary?.let { songFacts(it) }, editedAt(entry.lastModified))
                                 .joinToString(" · "),
-                            style = MonoDimStyle.copy(fontSize = 11.sp),
+                            style = NumberDimStyle.copy(fontSize = 11.sp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -313,7 +312,7 @@ private fun editedAt(millis: Long): String {
  */
 @Composable
 private fun SongThumbnail(summary: ProjectStore.Summary?, modifier: Modifier) {
-    Canvas(modifier.background(Colors.bg).border(1.dp, Colors.line)) {
+    Canvas(modifier.background(Colors.well)) {
         val pad = 5.dp.toPx()
         val s = summary
         if (s == null || s.clips.isEmpty() || s.lengthFrames <= 0L) {

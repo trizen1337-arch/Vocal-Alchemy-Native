@@ -34,7 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.widthIn
@@ -49,9 +53,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.paw.app.AppPrefs
@@ -65,7 +69,9 @@ import org.paw.app.model.framesPerBar
 // The song workspace. Tabs in a pill at the top choose what fills the middle:
 // the tracks, the beats, the lyrics or the song's settings; the mixer is a tap
 // away at the bottom left. At most one panel opens over it: over the whole
-// workspace in portrait, as a column on the right when the window is wide. The
+// workspace in portrait, as a column on the right when the window is wide. A
+// track's own pages leave the timeline in sight: they come up from below as a
+// sheet that can be pulled to full height or down and away. The
 // transport stays at the bottom through all of it, so nothing a musician opens
 // stops the song.
 
@@ -165,6 +171,14 @@ fun SongScreen(
         }
     }
 
+    // An open sheet goes along to the track that is chosen on the timeline.
+    LaunchedEffect(controller, ui) {
+        snapshotFlow { controller.selectedTrack }.drop(1).collect { id ->
+            val p = ui.panel as? SongPanel.Inspector ?: return@collect
+            if (id != null && id != p.trackId && controller.song.track(id) != null) ui.open(p.copy(trackId = id, focusInput = false))
+        }
+    }
+
     // Back unwinds the screen one layer at a time before it leaves the song:
     // the panel, then the clip's tool and the clip itself, then back to Tracks. The top bar's
     // back button and the system back take the same steps.
@@ -191,20 +205,30 @@ fun SongScreen(
             SongTopBar(controller, ui, tl, stepBack, onOpenSettings, onRename, short = short)
 
             Row(Modifier.weight(1f).fillMaxWidth()) {
-                Box(Modifier.weight(1f).fillMaxHeight()) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                    val sheet = panel is SongPanel.Inspector && compact
+                    val low = sheetHeight(maxHeight)
                     // A narrow window gives the panel the whole workspace; the
                     // mode under it keeps its state for when the panel closes.
                     // The mode stays composed under a panel, so its scroll
                     // position, its choices and a looping pattern survive a
                     // visit to the inspector.
                     when (ui.mode) {
-                        SongMode.Tracks -> TracksView(controller, ui, tl, motion, peaks, compact, short)
+                        // Under a sheet the timeline ends where the sheet begins,
+                        // so that what is chosen can be scrolled into sight.
+                        SongMode.Tracks -> Box(Modifier.fillMaxSize().padding(bottom = if (sheet) low - SHEET_CORNER else 0.dp)) {
+                            TracksView(controller, ui, tl, motion, peaks, compact, short)
+                        }
                         SongMode.Mix -> MixerView(controller, ui, short)
                         SongMode.Beats -> BeatsMode(controller, ui, compact, short)
                     }
                     // A narrow window gives the panel the whole workspace;
                     // touches stop at it instead of reaching the mode below.
-                    if (panel != null && compact) {
+                    if (panel != null && sheet) {
+                        TrackSheet(ui, low, maxHeight, Modifier.align(Alignment.BottomCenter)) {
+                            PanelHost(controller, ui, compact, onOpenSettings, Modifier.fillMaxSize())
+                        }
+                    } else if (panel != null && compact) {
                         // The shield is a *sibling behind* the panel, not its ancestor.
                         // It owns taps on the panel's empty space, while buttons, scrolling
                         // and other gestures on the panel receive unconsumed pointer events.
@@ -284,6 +308,58 @@ private fun ExportSpinner() {
         drawArc(Colors.accent, angle, 100f, useCenter = false, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
     }
 }
+
+private val SHEET_CORNER = 22.dp
+/** What stays in sight over a sheet: the ruler and one lane. */
+private val OVER_SHEET = 126.dp
+
+private fun sheetHeight(room: Dp): Dp = (room - OVER_SHEET).coerceIn(minOf(300.dp, room), room)
+
+/**
+ * Comes up from below and stops at [low]; pulled by its handle it goes to
+ * [full], or down and away.
+ */
+@Composable
+private fun TrackSheet(ui: SongUi, low: Dp, full: Dp, modifier: Modifier, content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    fun px(d: Dp) = with(density) { d.toPx() }
+    val rest = px(if (ui.sheetTall) full else low)
+    val height = remember { Animatable(px(low) * 0.8f) }
+    LaunchedEffect(rest) { height.animateTo(rest, tween(200, easing = FastOutSlowInEasing)) }
+    val shape = RoundedCornerShape(topStart = SHEET_CORNER, topEnd = SHEET_CORNER)
+    Box(modifier.fillMaxWidth().height(with(density) { height.value.toDp() }).clip(shape).background(Colors.panel)) {
+        // The shield is a sibling behind the content and not around it: it
+        // takes what the content leaves, and nothing falls through to the song.
+        Box(Modifier.matchParentSize().blockTouches())
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                Modifier.fillMaxWidth().height(20.dp).testTag("sheet-handle").semantics { contentDescription = "Pull up for the whole screen, down to close" }
+                    .pointerInput(low, full) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                val at = height.value
+                                when {
+                                    at < px(low) * 0.72f -> { ui.close(); ui.sheetTall = false }
+                                    else -> {
+                                        ui.sheetTall = at > (px(low) + px(full)) / 2
+                                        scope.launch { height.animateTo(px(if (ui.sheetTall) full else low), tween(160)) }
+                                    }
+                                }
+                            },
+                        ) { change, dy ->
+                            change.consume()
+                            scope.launch { height.snapTo((height.value - dy).coerceIn(px(80.dp), px(full))) }
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) { Box(Modifier.size(38.dp, 4.dp).clip(CircleShape).background(HandleInk)) }
+            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+        }
+    }
+}
+
+private val HandleInk = Color(0xFF3B4665)
 
 /** A transparent sibling shield: only receives hits not owned by panel content. */
 private fun Modifier.blockTouches(): Modifier = pointerInput(Unit) {
@@ -444,7 +520,7 @@ private fun SongTopBar(
         Box(
             Modifier.fillMaxWidth().height(40.dp).background(Colors.warn.copy(alpha = 0.22f)).testTag("take-needs-screen"),
             contentAlignment = Alignment.Center,
-        ) { Text("Keep this screen open until the take is done", style = ButtonStyle.copy(color = Colors.warn, letterSpacing = 0.sp)) }
+        ) { Text("Keep this screen open until the take is done", style = ButtonStyle.copy(color = Colors.warn)) }
     }
     if (controller.saveError != null) {
         // Stays until the song is on disk again; a tap tries now.

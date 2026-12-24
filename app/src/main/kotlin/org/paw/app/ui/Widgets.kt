@@ -8,6 +8,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +53,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,9 +72,9 @@ import org.paw.app.SongController
 private val ButtonShape = RoundedCornerShape(Dimens.corner)
 
 /**
- * The app's button. Outlined by default; [filled] makes it the primary
- * action of its row (tinted background). [accent] colors both the border and
- * the label: red for destructive, accent for primary, text for neutral.
+ * The app's button: a quiet surface with a label in [accent] (red for what
+ * destroys, text for everything ordinary). [filled] makes it the one thing its
+ * row is about: solid colour.
  */
 @Composable
 fun AppButton(
@@ -80,14 +88,19 @@ fun AppButton(
     fontSize: androidx.compose.ui.unit.TextUnit = 13.sp,
     padding: Dp = 14.dp,
 ) {
-    val border = if (!enabled) Colors.line else if (filled) accent else accent.copy(alpha = 0.55f)
-    val tint = if (enabled) accent else Colors.dim.copy(alpha = 0.6f)
+    val plain = accent == Colors.text || accent == Colors.dim
+    val tint = if (!enabled) Colors.dim.copy(alpha = 0.55f) else if (filled) Colors.ink else accent
+    val back = when {
+        !enabled -> Colors.up.copy(alpha = 0.35f)
+        filled -> accent
+        plain -> Colors.up
+        else -> accent.copy(alpha = 0.16f)
+    }
     Box(
         modifier
             .heightIn(min = height)
             .clip(ButtonShape)
-            .background(if (filled && enabled) accent.copy(alpha = 0.18f) else Color.Transparent)
-            .border(1.dp, border, ButtonShape)
+            .background(back)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = padding),
         contentAlignment = Alignment.Center,
@@ -102,8 +115,7 @@ fun AppButton(
 }
 
 /**
- * A state button: lit when [on] (tinted fill, colored border and label),
- * quiet otherwise. Arm, mute, solo, click, loop, monitor, bypass. An [icon]
+ * A state button: solid in its [color] when [on], quiet otherwise. Arm, mute, solo, click, loop, monitor, bypass. An [icon]
  * replaces the label where a glyph reads better than a letter.
  */
 @Composable
@@ -117,14 +129,14 @@ fun Toggle(
     fontSize: androidx.compose.ui.unit.TextUnit = 13.sp,
     icon: (DrawScope.(Color) -> Unit)? = null,
 ) {
-    val tint = if (on) color else Colors.dim
+    val tint = if (on) Colors.ink else Colors.dim
     Box(
         modifier
             .defaultMinSize(minWidth = size, minHeight = size)
             .clip(ButtonShape)
-            .background(if (on) color.copy(alpha = 0.24f) else Colors.raised)
-            .border(1.dp, if (on) color else Colors.line, ButtonShape)
+            .background(if (on) color else Colors.up)
             .clickable(onClick = onClick)
+            .semantics { selected = on }
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -168,41 +180,82 @@ val HeadphonesGlyph: DrawScope.(Color) -> Unit = { color ->
     )
 }
 
-/** One-of-N choice drawn as connected segments; the chosen one is lit. */
+/** On or off. The whole of it is a finger tall, however small it looks. */
+@Composable
+fun Switch(on: Boolean, label: String, modifier: Modifier = Modifier, color: Color = Colors.on, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    val at by animateFloatAsState(if (on) 1f else 0f, label = "switch")
+    Canvas(
+        modifier.size(width = 58.dp, height = 44.dp)
+            .toggleable(on, interactionSource = null, indication = null, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .semantics { contentDescription = label },
+    ) {
+        val w = 48.dp.toPx(); val h = 28.dp.toPx(); val r = h / 2
+        val from = Offset(size.width - w, (size.height - h) / 2)
+        drawRoundRect(lerp(Colors.up, color, at), from, Size(w, h), androidx.compose.ui.geometry.CornerRadius(r))
+        val x = from.x + r + (w - h) * at
+        drawCircle(Color.Black.copy(alpha = 0.25f), r - 2.5.dp.toPx(), Offset(x, size.height / 2 + 1.dp.toPx()))
+        drawCircle(lerp(Colors.dim, Color.White, at), r - 3.dp.toPx(), Offset(x, size.height / 2))
+    }
+}
+
+/** One of a row of names, in a pill: presets, kinds of effects, points of an
+ *  EQ. The chosen one is as bright as the tab at the top of the screen. */
+@Composable
+fun NameChip(name: String, chosen: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.heightIn(min = Dimens.touch).clip(CircleShape).background(if (chosen) Colors.text else Colors.raised)
+            .clickable(onClick = onClick).padding(horizontal = 15.dp).semantics { selected = chosen },
+        contentAlignment = Alignment.Center,
+    ) { Text(name, style = ButtonStyle.copy(color = if (chosen) Colors.ink else Colors.text), maxLines = 1, softWrap = false) }
+}
+
+/** A row that says what it switches, with the switch at its end. */
+@Composable
+fun SwitchRow(title: String, line: String?, on: Boolean, modifier: Modifier = Modifier, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = BodyStyle.copy(fontWeight = FontWeight.Medium))
+            if (line != null) Text(line, style = DimStyle)
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(on, title, enabled = enabled, onChange = onChange)
+    }
+}
+
+/** One of a few, side by side in one groove; the chosen one stands out of it. */
 @Composable
 fun Segmented(
     options: List<String>,
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    accent: Color = Colors.accent,
 ) {
     Row(
         modifier
             .heightIn(min = Dimens.touch)
             .clip(ButtonShape)
-            .border(1.dp, Colors.line, ButtonShape),
+            .background(Colors.well)
+            .padding(3.dp),
     ) {
         options.forEachIndexed { i, label ->
             val on = i == selected
             Box(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = Dimens.touch)
-                    .background(if (on) accent.copy(alpha = 0.22f) else Color.Transparent)
-                    .clickable { onSelect(i) },
+                    .heightIn(min = Dimens.touch - 6.dp)
+                    .clip(RoundedCornerShape(Dimens.corner - 3.dp))
+                    .background(if (on) Colors.up else Color.Transparent)
+                    .clickable { onSelect(i) }
+                    .semantics { this.selected = on },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     label,
-                    style = ButtonStyle.copy(color = if (on) accent else Colors.dim),
+                    style = ButtonStyle.copy(color = if (on) Colors.text else Colors.dim),
                     maxLines = 1,
                     softWrap = false,
                     textAlign = TextAlign.Center,
                 )
-            }
-            if (i < options.lastIndex) {
-                Box(Modifier.width(1.dp).heightIn(min = Dimens.touch).background(Colors.line))
             }
         }
     }
@@ -245,14 +298,14 @@ fun RadioRow(
             overflow = TextOverflow.Ellipsis,
         )
         if (detail != null) {
-            Text(detail, style = MonoDimStyle, maxLines = 1)
+            Text(detail, style = NumberDimStyle, maxLines = 1)
         }
     }
 }
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), style = LabelStyle, modifier = modifier)
+    Text(text, style = LabelStyle, modifier = modifier)
 }
 
 /** A screen header: back control, title, and whatever actions the screen has. */
@@ -302,10 +355,10 @@ fun BackButton(label: String, onClick: () -> Unit) {
     }
 }
 
-/** Panel surface: the flat card every settings list sits on. */
-fun Modifier.panel(): Modifier = this
-    .background(Colors.panel)
-    .border(1.dp, Colors.line)
+val CardShape = RoundedCornerShape(Dimens.card)
+
+/** The card things on a panel sit in. */
+fun Modifier.card(): Modifier = this.clip(CardShape).background(Colors.raised)
 
 /** Inline confirmation that replaces the control that asked for it. */
 @Composable
@@ -351,8 +404,7 @@ fun NameField(
         modifier = modifier
             .heightIn(min = Dimens.touch)
             .clip(ButtonShape)
-            .background(Colors.raised)
-            .border(1.dp, Colors.accent, ButtonShape)
+            .background(Colors.well)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     )
 }
@@ -395,7 +447,7 @@ fun Stepper(
         AppButton("−", onClick = onDown, fontSize = 18.sp)
         Text(
             value,
-            style = MonoStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+            style = NumberStyle.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .width(84.dp)
@@ -442,7 +494,7 @@ fun MiniSlider(
     val commit = androidx.compose.runtime.rememberUpdatedState(onCommit)
     Canvas(
         modifier
-            .then(if (vertical) Modifier.width(36.dp) else Modifier.height(36.dp))
+            .then(if (vertical) Modifier.width(40.dp) else Modifier.height(36.dp))
             .pointerInput(vertical, onReset != null) {
                 if (onReset != null) detectTapGestures(onDoubleTap = { reset.value?.invoke() })
             }
@@ -457,7 +509,7 @@ fun MiniSlider(
                         onDragCancel = { commit.value?.invoke() },
                     ) { change, dy ->
                         change.consume()
-                        pos = (pos - dy / size.height).coerceIn(0f, 1f)
+                        pos = (pos - dy / (size.height - FADER_CAP_H.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
                         moved.value(pos)
                     }
                 } else {
@@ -467,45 +519,50 @@ fun MiniSlider(
                         onDragCancel = { commit.value?.invoke() },
                     ) { change, dx ->
                         change.consume()
-                        pos = (pos + dx / size.width).coerceIn(0f, 1f)
+                        pos = (pos + dx / (size.width - SLIDER_THUMB.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
                         moved.value(pos)
                     }
                 }
             },
     ) {
         val v = value.coerceIn(0f, 1f)
-        val trackW = 4.dp.toPx()
-        val thumbLong = 22.dp.toPx()
-        val thumbShort = 6.dp.toPx()
-        if (vertical) {
-            val midX = size.width / 2f
-            val y = (1f - v) * size.height
-            drawLine(Colors.line, Offset(midX, 0f), Offset(midX, size.height), strokeWidth = trackW)
-            drawLine(accent.copy(alpha = 0.55f), Offset(midX, y), Offset(midX, size.height), strokeWidth = trackW)
-            drawRoundRect(
-                accent,
-                topLeft = Offset(midX - thumbLong / 2f, y - thumbShort / 2f),
-                size = Size(thumbLong, thumbShort),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(thumbShort / 2f),
-            )
-        } else {
-            val midY = size.height / 2f
-            val x = v * size.width
-            drawLine(Colors.line, Offset(0f, midY), Offset(size.width, midY), strokeWidth = trackW)
+        if (vertical) drawFader(v, accent) else {
+            val r = SLIDER_THUMB.toPx() / 2; val groove = 6.dp.toPx(); val midY = size.height / 2f
+            val x = r + v * (size.width - 2 * r)
+            drawLine(Colors.well, Offset(groove / 2, midY), Offset(size.width - groove / 2, midY), groove, StrokeCap.Round)
             if (centerTick) {
                 val cx = size.width / 2f
-                drawLine(Colors.dim, Offset(cx, midY - 8.dp.toPx()), Offset(cx, midY + 8.dp.toPx()), strokeWidth = 2f)
-            }
-            drawLine(accent.copy(alpha = 0.55f), Offset(0f, midY), Offset(x, midY), strokeWidth = trackW)
-            drawRoundRect(
-                accent,
-                topLeft = Offset(x - thumbShort / 2f, midY - thumbLong / 2f),
-                size = Size(thumbShort, thumbLong),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(thumbShort / 2f),
-            )
+                drawLine(Colors.dim, Offset(cx, midY - 9.dp.toPx()), Offset(cx, midY + 9.dp.toPx()), 1.5.dp.toPx(), StrokeCap.Round)
+                drawLine(accent, Offset(cx, midY), Offset(x, midY), groove, StrokeCap.Round)
+            } else drawLine(accent, Offset(groove / 2, midY), Offset(maxOf(x, groove / 2), midY), groove, StrokeCap.Round)
+            drawCircle(Color.Black.copy(alpha = 0.35f), r, Offset(x, midY + 1.dp.toPx()))
+            drawCircle(Colors.text, r - 1.dp.toPx(), Offset(x, midY))
         }
     }
 }
+
+private val SLIDER_THUMB = 20.dp
+private val FADER_CAP_W = 30.dp
+private val FADER_CAP_H = 38.dp
+
+/** A console fader: a slot, lit up to the cap, and a cap with a white line. */
+private fun DrawScope.drawFader(v: Float, color: Color) {
+    val capH = FADER_CAP_H.toPx(); val capW = FADER_CAP_W.toPx(); val slot = 5.dp.toPx()
+    val x = size.width / 2f; val y = capH / 2 + (1f - v) * (size.height - capH)
+    drawLine(Colors.well, Offset(x, slot / 2), Offset(x, size.height - slot / 2), slot, StrokeCap.Round)
+    drawLine(color, Offset(x, y), Offset(x, size.height - slot / 2), slot, StrokeCap.Round)
+    val r = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx()); val at = Offset(x - capW / 2, y - capH / 2)
+    drawRoundRect(Color.Black.copy(alpha = 0.4f), at + Offset(0f, 2.dp.toPx()), Size(capW, capH), r)
+    drawRoundRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(CapTop, CapLow, CapTop), at.y, at.y + capH), at, Size(capW, capH), r)
+    for (d in floatArrayOf(-10f, -6f, 6f, 10f)) drawLine(
+        Color.Black.copy(alpha = 0.28f), Offset(at.x + 6.dp.toPx(), y + d.dp.toPx()), Offset(at.x + capW - 6.dp.toPx(), y + d.dp.toPx()), 1.dp.toPx(),
+    )
+    drawLine(Colors.text, Offset(at.x + 4.dp.toPx(), y), Offset(at.x + capW - 4.dp.toPx(), y), 2.5.dp.toPx(), StrokeCap.Round)
+}
+
+/** The metal of knobs and fader caps, where the light falls and where not. */
+internal val CapTop = Color(0xFF465377)
+internal val CapLow = Color(0xFF27304E)
 
 /**
  * A slider's value, which a double tap resets: the visible place for the
@@ -515,7 +572,7 @@ fun MiniSlider(
 fun ValueReadout(
     text: String,
     modifier: Modifier = Modifier,
-    style: androidx.compose.ui.text.TextStyle = MonoStyle,
+    style: androidx.compose.ui.text.TextStyle = NumberStyle,
     onReset: (() -> Unit)? = null,
 ) {
     val reset = androidx.compose.runtime.rememberUpdatedState(onReset)
@@ -700,7 +757,7 @@ fun MicBoostSlider(controller: SongController, modifier: Modifier = Modifier) {
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(10.dp))
-        Text("+%.0f dB".format(db), style = MonoStyle, modifier = Modifier.width(56.dp))
+        Text("+%.0f dB".format(db), style = NumberStyle, modifier = Modifier.width(56.dp))
     }
 }
 
@@ -743,8 +800,8 @@ fun formatDb(gain: Float): String =
     if (gain <= 0f) "-inf" else "%+.1f dB".format(20f * log10(gain))
 
 fun formatPan(pan: Float): String = when {
-    pan < -0.02f -> "L%2.0f".format(-pan * 100)
-    pan > 0.02f -> "R%2.0f".format(pan * 100)
+    pan < -0.02f -> "L%.0f".format(-pan * 100)
+    pan > 0.02f -> "R%.0f".format(pan * 100)
     else -> "C"
 }
 
@@ -773,12 +830,14 @@ fun GainSlider(
     gain: Float,
     modifier: Modifier = Modifier,
     vertical: Boolean = false,
+    accent: Color = Colors.accent,
     onLive: ((Float?) -> Unit)? = null,
 ) {
     var liveGain by remember { mutableStateOf<Float?>(null) }
     MiniSlider(
         value = liveGain ?: gainToPos(gain),
         vertical = vertical,
+        accent = accent,
         onStart = { controller.beginGesture() },
         onChange = { pos ->
             liveGain = pos
@@ -801,38 +860,31 @@ fun GainSlider(
     )
 }
 
+/** From left to right, with its value under it or, in a narrow strip, beside. */
 @Composable
-fun PanSlider(
-    controller: SongController,
-    trackId: Int,
-    pan: Float,
-    modifier: Modifier = Modifier,
-    onLive: ((Float?) -> Unit)? = null,
-) {
-    var livePan by remember { mutableStateOf<Float?>(null) }
-    MiniSlider(
-        value = livePan ?: (pan + 1f) / 2f,
-        centerTick = true,
-        onStart = { controller.beginGesture() },
-        onChange = { pos ->
-            livePan = pos
-            onLive?.invoke(pos * 2f - 1f)
-            controller.previewTrackPan(trackId, pos * 2f - 1f)
-        },
-        onCommit = {
-            livePan?.let { pos ->
-                controller.updateTrack(trackId, undoable = false) { it.copy(pan = pos * 2f - 1f) }
-            }
-            livePan = null
-            onLive?.invoke(null)
-        },
-        onReset = {
-            livePan = null
-            onLive?.invoke(null)
-            controller.updateTrack(trackId) { it.copy(pan = 0f) }
-        },
-        modifier = modifier,
-    )
+fun PanDial(controller: SongController, track: org.paw.app.model.Track, size: Dp, modifier: Modifier = Modifier, beside: Boolean = false) {
+    var live by remember(track.id) { mutableStateOf<Float?>(null) }
+    val pos = live ?: ((track.pan + 1f) / 2f)
+    val word = formatPan(pos * 2f - 1f)
+    val dial: @Composable () -> Unit = {
+        Dial(
+            pos, "Pan", word, middle = 0.5f, size = size, color = trackColor(track.id), modifier = Modifier.testTag("pan-${track.id}"),
+            onStart = { controller.beginGesture() },
+            onChange = { live = it; controller.previewTrackPan(track.id, it * 2f - 1f) },
+            onCommit = {
+                live?.let { p -> controller.updateTrack(track.id, undoable = false) { it.copy(pan = p * 2f - 1f) } }
+                live = null
+            },
+            onReset = { live = null; if (track.pan != 0f) controller.updateTrack(track.id) { it.copy(pan = 0f) } },
+        )
+    }
+    if (beside) Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        dial()
+        Text(word, style = NumberDimStyle, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.width(34.dp))
+    } else Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        dial()
+        Text("Pan $word", style = NumberDimStyle, maxLines = 1, softWrap = false)
+    }
 }
 
 // -------------------------------------------------------------------- icons --

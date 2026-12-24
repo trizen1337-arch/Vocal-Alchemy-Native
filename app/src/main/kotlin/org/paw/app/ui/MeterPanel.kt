@@ -67,7 +67,7 @@ internal fun MeterPanel(controller: SongController, ui: SongUi, patternId: Int, 
                 HSpace(14.dp)
                 Text(
                     "${p.steps} steps",
-                    style = MonoDimStyle.copy(fontSize = 13.sp),
+                    style = NumberDimStyle.copy(fontSize = 13.sp),
                     modifier = Modifier.padding(bottom = 7.dp),
                 )
             }

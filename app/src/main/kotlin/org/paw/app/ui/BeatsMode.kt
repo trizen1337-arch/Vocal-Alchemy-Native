@@ -32,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -384,15 +383,15 @@ internal fun BeatsChip(
         modifier
             .heightIn(min = Dimens.touch)
             .clip(BeatsShape)
-            .background(if (open) Colors.accent.copy(alpha = 0.18f) else Colors.raised)
-            .border(1.dp, if (open) Colors.accent else if (warn) Colors.warn else Colors.line, BeatsShape)
+            .background(if (open) Colors.up else Colors.raised)
+            .then(if (warn) Modifier.border(1.5.dp, Colors.warn, BeatsShape) else Modifier)
             .clickable(onClick = onClick)
             .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             label,
-            style = if (mono) MonoStyle.copy(fontSize = 13.sp) else NameStyle.copy(fontSize = 14.sp),
+            style = if (mono) NumberStyle.copy(fontSize = 13.sp) else NameStyle.copy(fontSize = 14.sp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = maxText),
@@ -412,12 +411,11 @@ internal fun PreviewButton(playing: Boolean, onClick: () -> Unit) {
         Modifier
             .size(width = 48.dp, height = Dimens.touch)
             .clip(BeatsShape)
-            .background(if (playing) Colors.green.copy(alpha = 0.24f) else Color.Transparent)
-            .border(1.dp, Colors.green, BeatsShape)
+            .background(if (playing) Colors.green else Colors.green.copy(alpha = 0.18f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(18.dp)) { (if (playing) StopGlyph else PlayGlyph)(Colors.green) }
+        Canvas(Modifier.size(18.dp)) { (if (playing) StopGlyph else PlayGlyph)(if (playing) Colors.ink else Colors.green) }
     }
 }
 

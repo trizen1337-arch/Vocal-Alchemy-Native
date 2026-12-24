@@ -426,8 +426,8 @@ private fun clearLoopX(xr: Float, widthPx: Float, buttonPx: Float, tabPx: Float)
     else -> xr - tabPx - buttonPx
 }
 
-private val RulerLabelStyle = MonoDimStyle.copy(fontSize = 10.sp)
-private val RulerBarStyle = MonoStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold)
+private val RulerLabelStyle = NumberDimStyle.copy(fontSize = 10.sp)
+private val RulerBarStyle = NumberStyle.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold)
 private val GridSteps = floatArrayOf(0.1f, 0.25f, 0.5f, 1f, 2f, 5f, 10f, 15f, 30f, 60f, 120f, 300f)
 
 fun gridStepFrames(framesPerPx: Float, sampleRate: Int): Long {

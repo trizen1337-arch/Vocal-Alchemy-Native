@@ -2,7 +2,6 @@ package org.paw.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -161,7 +160,7 @@ private fun BeatNumbers(p: Pattern, cellW: Dp) {
             val label = if (beat == 0 && p.bars > 1) "${bar + 1}." else "${beat + 1}"
             Text(
                 label,
-                style = MonoDimStyle.copy(
+                style = NumberDimStyle.copy(
                     fontSize = 11.sp,
                     color = when {
                         beat == 0 -> Colors.text
@@ -296,7 +295,7 @@ private fun KitRow(controller: SongController, trackId: Int, s: Sample, rowH: Dp
                         .width(BeatsLabelW + 8.dp)
                         .height(Dimens.touch)
                         .clip(LabelShape)
-                        .border(1.dp, Colors.line, LabelShape)
+                        .background(Colors.well)
                         .clickable { renaming = s.name }
                         .padding(horizontal = 8.dp),
                     contentAlignment = Alignment.CenterStart,
@@ -324,7 +323,7 @@ private fun KitRow(controller: SongController, trackId: Int, s: Sample, rowH: Dp
                 val shown = live?.let { posToGain(it) } ?: s.gain
                 ValueReadout(
                     formatDb(shown),
-                    style = MonoStyle.copy(fontSize = 12.sp, color = if (shown == 1f) Colors.dim else Colors.text),
+                    style = NumberStyle.copy(fontSize = 12.sp, color = if (shown == 1f) Colors.dim else Colors.text),
                     modifier = Modifier.width(62.dp),
                     onReset = reset,
                 )

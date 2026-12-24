@@ -1,5 +1,6 @@
 package org.paw.app.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,11 +59,11 @@ internal fun EffectBrowser(controller: SongController, modifier: Modifier, onPic
         val chips = rememberScrollState()
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).scrollCues(chips, vertical = false, color = Colors.panel).horizontalScroll(chips),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Toggle("All", kind == null && !starredOnly, Colors.accent, onClick = { kind = null; starredOnly = false })
-            Toggle("Starred", starredOnly, Colors.warn, onClick = { starredOnly = !starredOnly; kind = null })
-            for (k in EffectKind.entries) Toggle(k.title, kind == k, Colors.accent, onClick = { kind = k.takeIf { kind != k }; starredOnly = false })
+            NameChip("All", kind == null && !starredOnly) { kind = null; starredOnly = false }
+            NameChip("Starred", starredOnly) { starredOnly = !starredOnly; kind = null }
+            for (k in EffectKind.entries) NameChip(k.title, kind == k) { kind = k.takeIf { kind != k }; starredOnly = false }
         }
 
         // Another word or kind is another list, from its top.
@@ -85,10 +87,10 @@ private fun EffectList(controller: SongController, words: String, kind: EffectKi
     fun group(title: String?, some: List<LibraryEffect>) {
         if (some.isEmpty()) return
         if (title != null) SectionLabel(title, Modifier.padding(top = 10.dp, bottom = 6.dp))
-        Column(Modifier.fillMaxWidth().panel()) {
+        Column(Modifier.fillMaxWidth().card()) {
             some.forEachIndexed { i, e ->
-                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Colors.line))
-                PickRow(e.title, e.line, e.id in starred, { controller.starEffect(e.id, it) }) { onPick(here.getValue(e.id)) }
+                if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 52.dp).height(1.dp).background(Colors.up.copy(alpha = 0.7f)))
+                PickRow(e.title, e.line, fxGlyph(e.id), e.id in starred, { controller.starEffect(e.id, it) }) { onPick(here.getValue(e.id)) }
             }
         }
     }
@@ -109,21 +111,22 @@ private fun EffectList(controller: SongController, words: String, kind: EffectKi
     )
     if (external.isNotEmpty() && kind == null && !starredOnly) {
         SectionLabel("Effects folder", Modifier.padding(top = 16.dp, bottom = 6.dp))
-        Column(Modifier.fillMaxWidth().panel()) {
+        Column(Modifier.fillMaxWidth().card()) {
             external.forEachIndexed { i, it ->
-                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Colors.line))
-                PickRow(it.name, "${it.ports.size} controls", null, {}) { onPick(it) }
+                if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 52.dp).height(1.dp).background(Colors.up.copy(alpha = 0.7f)))
+                PickRow(it.name, "${it.ports.size} controls", fxGlyph(it.id), null, {}) { onPick(it) }
             }
         }
     }
 }
 
 @Composable
-private fun PickRow(title: String, line: String, star: Boolean?, onStar: (Boolean) -> Unit, onPick: () -> Unit) {
+private fun PickRow(title: String, line: String, glyph: Glyph, star: Boolean?, onStar: (Boolean) -> Unit, onPick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClick = onPick).padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(onClick = onPick).padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Canvas(Modifier.padding(end = 14.dp).size(22.dp)) { glyph(Colors.accent) }
         Column(Modifier.weight(1f)) {
             Text(title, style = NameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(line, style = DimStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)

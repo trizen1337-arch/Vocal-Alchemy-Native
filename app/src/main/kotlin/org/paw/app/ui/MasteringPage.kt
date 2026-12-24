@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -37,11 +38,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,7 +57,6 @@ import org.paw.app.model.Mastering
 // and the song to listen to while choosing. Everything is heard at once and
 // nothing is on the song until Apply.
 
-private val CardShape = RoundedCornerShape(16.dp)
 
 @Composable
 internal fun MasteringPage(controller: SongController, onClose: () -> Unit) {
@@ -104,20 +104,22 @@ private fun Sounds(controller: SongController, desk: MasterDesk, eq: Boolean, on
     val scroll = rememberScrollState()
     Column(modifier.fillMaxWidth().verticalScrollbar(scroll).verticalScroll(scroll).padding(horizontal = 12.dp)) {
         References(controller, desk)
-        Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp).clip(CardShape).background(Colors.panel).border(1.dp, Colors.line, CardShape).padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp).card().padding(12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Toggle(if (m.on) "On" else "Off", m.on, Colors.green, onClick = { desk.choose(m.copy(on = !m.on)) }, modifier = Modifier.width(56.dp).testTag("mastering-switch"))
-                Text(if (m.on) "Mastering" else "Hearing the mix", style = NameStyle, modifier = Modifier.weight(1f).padding(horizontal = 10.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Switch(m.on, "Mastering", Modifier.testTag("mastering-switch")) { desk.choose(m.copy(on = it)) }
+                Text(if (m.on) "Mastering" else "Hearing the mix", style = NameStyle, modifier = Modifier.weight(1f).padding(horizontal = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val plain = Mastering(on = m.on)
                 AppButton("Reset", enabled = !m.sameChoices(plain), accent = Colors.dim, onClick = { desk.choose(plain); onEq(false) }, padding = 10.dp)
                 HSpace(6.dp)
                 Toggle("EQ", eq, Colors.accent, onClick = { onEq(!eq) }, modifier = Modifier.width(52.dp))
             }
             if (eq) {
-                VSpace(6.dp)
-                EqRow("Lows", m.low) { desk.choose(desk.choice.copy(low = it, on = true)) }
-                EqRow("Mids", m.mid) { desk.choose(desk.choice.copy(mid = it, on = true)) }
-                EqRow("Highs", m.high) { desk.choose(desk.choice.copy(high = it, on = true)) }
+                VSpace(12.dp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    EqKnob("Lows", m.low) { desk.choose(desk.choice.copy(low = it, on = true)) }
+                    EqKnob("Mids", m.mid) { desk.choose(desk.choice.copy(mid = it, on = true)) }
+                    EqKnob("Highs", m.high) { desk.choose(desk.choice.copy(high = it, on = true)) }
+                }
             }
             VSpace(10.dp)
             for (row in MasterStyle.entries.chunked(columns)) {
@@ -140,7 +142,7 @@ private fun References(controller: SongController, desk: MasterDesk) {
         uri?.let { controller.addReference(it) { ref -> desk.choose(desk.choice.copy(reference = ref, on = true)) } }
     }
     var deleting by remember { mutableStateOf<String?>(null) }
-    Column(Modifier.fillMaxWidth().clip(CardShape).background(Colors.panel).border(1.dp, Colors.line, CardShape).padding(12.dp)) {
+    Column(Modifier.fillMaxWidth().card().padding(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Sound like another song", style = NameStyle)
@@ -162,7 +164,7 @@ private fun References(controller: SongController, desk: MasterDesk) {
             val all = controller.masterReferences.let { l -> m.reference?.takeIf { r -> l.none { it.name == r.name } }?.let { listOf(it) + l } ?: l }
             val chips = rememberScrollState()
             Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp).scrollCues(chips, vertical = false, color = Colors.panel).horizontalScroll(chips),
+                Modifier.fillMaxWidth().padding(top = 8.dp).scrollCues(chips, vertical = false, color = Colors.raised).horizontalScroll(chips),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
             ) {
                 for (r in all) {
@@ -178,34 +180,30 @@ private fun References(controller: SongController, desk: MasterDesk) {
 @Composable
 private fun StyleCard(style: MasterStyle, chosen: Boolean, on: Boolean, modifier: Modifier, onPick: () -> Unit) {
     val color = StyleColors[style.ordinal]
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
     Column(
-        modifier.height(92.dp).clip(shape).background(if (chosen && on) color.copy(alpha = 0.16f) else Colors.raised)
-            .border(if (chosen) 2.dp else 1.dp, if (chosen) color.copy(alpha = if (on) 1f else 0.4f) else Colors.line, shape)
+        modifier.height(88.dp).clip(shape).background(if (chosen && on) color.copy(alpha = 0.22f).compositeOver(Colors.up) else Colors.up.copy(alpha = 0.6f))
+            .then(if (chosen) Modifier.border(1.5.dp, color.copy(alpha = if (on) 1f else 0.4f), shape) else Modifier)
             .clickable(onClick = onPick).semantics { selected = chosen }.padding(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Canvas(Modifier.size(34.dp)) { StyleGlyphs[style.ordinal](if (on) color else Colors.dim) }
         VSpace(8.dp)
-        Text(style.title, style = NameStyle.copy(fontSize = 14.sp, color = if (chosen) Colors.text else Colors.dim), maxLines = 1)
+        Text(style.title, style = NameStyle.copy(fontSize = 14.sp, color = if (on) Colors.text else Colors.dim), maxLines = 1)
     }
 }
 
 /** From -6 to +6 dB in half steps; the choice is made when the finger lifts. */
 @Composable
-private fun EqRow(label: String, db: Float, onSet: (Float) -> Unit) {
+private fun EqKnob(label: String, db: Float, onSet: (Float) -> Unit) {
     var live by remember { mutableStateOf<Float?>(null) }
     val shown = live ?: db
     val most = Mastering.EQ_MOST
-    Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = BodyStyle, modifier = Modifier.width(56.dp))
-        MiniSlider(
-            (shown + most) / (2 * most), { live = ((it * 2 * most - most) * 2).roundToInt() / 2f }, Modifier.weight(1f).testTag("master-$label"), centerTick = true,
-            onCommit = { live?.let(onSet); live = null }, onReset = { live = null; onSet(0f) },
-        )
-        HSpace(8.dp)
-        ValueReadout(if (shown == 0f) "0 dB" else "%+.1f dB".format(shown), Modifier.width(72.dp), style = MonoStyle.copy(textAlign = TextAlign.End), onReset = { onSet(0f) })
-    }
+    KnobCell(
+        (shown + most) / (2 * most), label, if (shown == 0f) "0 dB" else "%+.1f dB".format(shown), Colors.accent, size = 66.dp, middle = 0.5f,
+        dial = Modifier.testTag("master-$label"), onChange = { live = ((it * 2 * most - most) * 2).roundToInt() / 2f },
+        onCommit = { live?.let(onSet); live = null }, onReset = { live = null; onSet(0f) },
+    )
 }
 
 /** How much, how it stands, the song, and the way out. */
@@ -216,37 +214,29 @@ private fun Listen(controller: SongController, desk: MasterDesk, onClose: () -> 
     val shown = step ?: m.step
     val color = if (m.reference != null) Colors.accent else StyleColors[m.style.ordinal]
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Intensity", style = NameStyle, modifier = Modifier.weight(1f))
-        Text(Mastering.stepName(shown), style = MonoStyle)
-    }
-    MiniSlider(
-        shown / Mastering.STEPS.toFloat(), { step = (it * Mastering.STEPS).roundToInt() }, Modifier.fillMaxWidth().testTag("master-intensity"), accent = color,
-        onCommit = { step?.let { desk.choose(desk.choice.copy(step = it, on = true)) }; step = null },
-        onReset = { step = null; desk.choose(desk.choice.copy(step = Mastering.NORMAL, on = true)) },
-    )
-    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
-        for (i in 0..Mastering.STEPS) {
-            val x = size.width * i / Mastering.STEPS
-            drawLine(if (i == shown) color else Colors.dim.copy(alpha = 0.6f), Offset(x, 0f), Offset(x, if (i % 5 == 0) size.height else size.height * 0.6f), 1.5.dp.toPx())
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            BigDial(
+                shown / Mastering.STEPS.toFloat(), "Intensity", "${shown * 10}", color, Modifier.testTag("master-intensity"), size = 108.dp, steps = Mastering.STEPS, lit = m.on,
+                onChange = { step = (it * Mastering.STEPS).roundToInt() },
+                onCommit = { step?.let { desk.choose(desk.choice.copy(step = it, on = true)) }; step = null },
+                onReset = { step = null; desk.choose(desk.choice.copy(step = Mastering.NORMAL, on = true)) },
+            )
+            Text(if (shown == 0) "Light" else if (shown == Mastering.NORMAL) "Normal" else if (shown == Mastering.STEPS) "Heavy" else "Intensity", style = ButtonStyle)
+        }
+        HSpace(14.dp)
+        Column(Modifier.weight(1f)) {
+            Standing(controller, desk)
+            Player(controller)
         }
     }
-    Row(Modifier.fillMaxWidth()) {
-        Text("Light", style = DimStyle.copy(fontSize = 11.sp), modifier = Modifier.weight(1f))
-        Text("Normal", style = DimStyle.copy(fontSize = 11.sp), modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-        Text("Heavy", style = DimStyle.copy(fontSize = 11.sp), modifier = Modifier.weight(1f), textAlign = TextAlign.End)
-    }
-    VSpace(8.dp)
-    Standing(controller, desk)
-    VSpace(4.dp)
-    Player(controller)
-    VSpace(8.dp)
+    VSpace(10.dp)
     AppButton(
         when {
             desk.working -> "Finding the right loudness…"
             !desk.changed -> "This is on your song"
             else -> "Apply"
         },
-        enabled = desk.ready, accent = Colors.accent, filled = true, modifier = Modifier.fillMaxWidth().testTag("master-apply"), height = 50.dp, fontSize = 15.sp,
+        enabled = desk.ready, accent = Colors.accent, filled = true, modifier = Modifier.fillMaxWidth().testTag("master-apply"), height = 48.dp, fontSize = 15.sp,
         onClick = { if (desk.apply()) onClose() },
     )
 }
@@ -269,7 +259,7 @@ private fun Standing(controller: SongController, desk: MasterDesk) {
             else -> {
                 Text(
                     (mix?.let { "%.1f to ".format(it + desk.faderDb) } ?: "") + "%.1f LUFS, peaks at %.1f dB".format(f.mastering.lufs!! + desk.faderDb, f.mastering.peakDb!! + desk.faderDb),
-                    style = MonoStyle.copy(color = Colors.text),
+                    style = NumberStyle.copy(color = Colors.text),
                 )
                 if (!f.onTarget) Text("As loud as this mix goes cleanly. Turn down its loudest sound for more", style = DimStyle)
             }
@@ -285,15 +275,21 @@ private fun Player(controller: SongController) {
     val at = live ?: (controller.playheadFrame / end.toFloat()).coerceIn(0f, 1f)
     val playing = controller.status.transport != TRANSPORT_STOPPED
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(if (playing) PauseGlyph else PlayGlyph, onClick = { controller.playPause() }, size = 48.dp, glyphSize = 24.dp, modifier = Modifier.semantics { contentDescription = if (playing) "Pause" else "Play" })
-        HSpace(4.dp)
-        Text(formatTime((at * end).toLong(), rate), style = MonoDimStyle)
-        HSpace(8.dp)
-        MiniSlider(at, { live = it }, Modifier.weight(1f).testTag("master-seek"), onCommit = { live?.let { controller.seek((it * end).toLong()) }; live = null })
-        HSpace(8.dp)
-        Text(formatTime(end, rate), style = MonoDimStyle)
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).background(Colors.up).clickable { controller.playPause() }.semantics { contentDescription = if (playing) "Pause" else "Play" },
+            contentAlignment = Alignment.Center,
+        ) { Canvas(Modifier.size(22.dp)) { (if (playing) PauseGlyph else PlayGlyph)(Colors.text) } }
+        HSpace(10.dp)
+        Column(Modifier.weight(1f)) {
+            MiniSlider(at, { live = it }, Modifier.fillMaxWidth().testTag("master-seek"), onCommit = { live?.let { controller.seek((it * end).toLong()) }; live = null })
+            Row(Modifier.fillMaxWidth()) {
+                Text(formatShortTime((at * end).toLong(), rate), style = NumberDimStyle, modifier = Modifier.weight(1f))
+                Text(formatShortTime(end, rate), style = NumberDimStyle)
+            }
+        }
     }
-    MeterBar(controller.masterPeak, Modifier.fillMaxWidth(), hold = controller.meterHold, thickness = 4.dp)
+    VSpace(8.dp)
+    MeterBar(controller.masterPeak, Modifier.fillMaxWidth().clip(CircleShape), hold = controller.meterHold, thickness = 5.dp)
 }
 
 private val StyleColors = listOf(

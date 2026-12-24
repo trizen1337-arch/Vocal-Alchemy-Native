@@ -12,7 +12,7 @@ import org.paw.app.model.SnapGrid
 
 enum class SongMode { Tracks, Mix, Beats }
 
-enum class InspectorTab { Track, Fx }
+enum class InspectorTab { Track, Tune, Fx }
 
 sealed interface SongPanel {
     /** A track's level, input and effects; [focusInput] scrolls to the input list. */
@@ -52,6 +52,10 @@ class SongUi(initialMode: SongMode = SongMode.Tracks) {
     var mode: SongMode by mutableStateOf(initialMode)
     var panel: SongPanel? by mutableStateOf(null)
     var masteringOpen: Boolean by mutableStateOf(false)
+
+    /** A track's sheet pulled up over the whole workspace. Lasts, so the next
+     *  one opens as tall. */
+    var sheetTall: Boolean by mutableStateOf(false)
 
     /** Opens the phone's file picker for the beat; set by the song screen. */
     var pickBeat: () -> Unit = {}

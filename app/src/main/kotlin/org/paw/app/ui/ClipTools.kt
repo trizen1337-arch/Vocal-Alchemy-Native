@@ -2,7 +2,6 @@ package org.paw.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -56,7 +55,7 @@ private val PILL_H = 48.dp
 
 private fun Modifier.floating(): Modifier {
     val shape = RoundedCornerShape(PILL_H / 2)
-    return this.shadow(8.dp, shape).background(Colors.raised, shape).border(1.dp, Colors.line, shape).clip(shape)
+    return this.shadow(8.dp, shape).background(Colors.up, shape).clip(shape)
 }
 
 /**
@@ -125,7 +124,7 @@ private fun ClipMenu(controller: SongController, ui: SongUi, track: Track, clip:
         @Composable
         fun row(label: String, detail: String? = null, enabled: Boolean = true, onClick: () -> Unit) = DropdownMenuItem(
             text = { Text(label, style = BodyStyle.copy(fontSize = 16.sp, color = if (enabled) Colors.text else Colors.dim)) },
-            trailingIcon = detail?.let { { Text(it, style = MonoDimStyle) } },
+            trailingIcon = detail?.let { { Text(it, style = NumberDimStyle) } },
             enabled = enabled,
             onClick = { close(); onClick() },
         )
@@ -225,7 +224,7 @@ internal fun ToolPage(
             Text(title, style = NameStyle, maxLines = 1)
             Text(
                 value,
-                style = MonoStyle.copy(color = Colors.dim, fontSize = 14.sp, textAlign = TextAlign.End),
+                style = NumberStyle.copy(color = Colors.dim, fontSize = 14.sp, textAlign = TextAlign.End),
                 maxLines = 1,
                 modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
             )

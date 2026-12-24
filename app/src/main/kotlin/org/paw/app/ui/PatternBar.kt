@@ -80,7 +80,7 @@ private fun RowScope.PatternMain(
             modifier = Modifier.width(Dimens.touch), fontSize = 16.sp, padding = 0.dp)
         Text(
             "×$n",
-            style = MonoStyle.copy(fontSize = 13.sp),
+            style = NumberStyle.copy(fontSize = 13.sp),
             maxLines = 1,
             modifier = Modifier.widthIn(min = 30.dp).padding(horizontal = 3.dp),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -141,7 +141,7 @@ internal fun TakesPage(controller: SongController, ui: SongUi, track: Track, cli
             for (c in under) Row(Modifier.fillMaxWidth().height(ROW_H), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(takeLabel(c.take), style = NameStyle.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text("${at(c.start)} to ${at(c.end)}", style = MonoDimStyle.copy(fontSize = 11.sp), maxLines = 1)
+                    Text("${at(c.start)} to ${at(c.end)}", style = NumberDimStyle.copy(fontSize = 11.sp), maxLines = 1)
                 }
                 AppButton("Bring to top", accent = Colors.accent, fontSize = 12.sp, padding = 12.dp, onClick = {
                     controller.bringClipToTop(track.id, c.id)

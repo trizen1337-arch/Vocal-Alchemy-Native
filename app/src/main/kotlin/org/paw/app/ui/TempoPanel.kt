@@ -2,7 +2,6 @@ package org.paw.app.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -151,7 +150,6 @@ private fun RepeatButton(label: String, onClick: () -> Unit, onLongClick: () -> 
             .size(size)
             .clip(shape)
             .background(Colors.raised)
-            .border(1.dp, Colors.line, shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -187,8 +185,7 @@ private fun TapButton(controller: SongController, onLive: (Float?) -> Unit, onDo
             .fillMaxWidth()
             .height(56.dp)
             .clip(shape)
-            .background(if (taps.isEmpty()) Colors.raised else Colors.accent.copy(alpha = 0.18f))
-            .border(1.dp, if (taps.isEmpty()) Colors.line else Colors.accent, shape)
+            .background(if (taps.isEmpty()) Colors.raised else Colors.accent.copy(alpha = 0.3f))
             .pointerTapDown {
                 val now = System.currentTimeMillis()
                 if (taps.isNotEmpty() && now - taps.last() > TAP_RESET_MS) taps.clear()

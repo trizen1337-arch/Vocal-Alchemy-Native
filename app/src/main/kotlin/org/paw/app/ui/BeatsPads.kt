@@ -2,8 +2,6 @@ package org.paw.app.ui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -92,7 +90,6 @@ private fun playingStep(controller: SongController, p: Pattern?): Int {
 private fun Pad(name: String, sequencedAt: Int, modifier: Modifier, onHit: () -> Unit) {
     val flash = remember { Animatable(0f) }
     val pulse = remember { Animatable(0f) }
-    var down by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val hit by rememberUpdatedState(onHit)
     LaunchedEffect(sequencedAt) {
@@ -110,12 +107,10 @@ private fun Pad(name: String, sequencedAt: Int, modifier: Modifier, onHit: () ->
                 val base = lerp(Colors.raised, Colors.accent.copy(alpha = 0.35f), pulse.value * 0.6f)
                 drawRect(lerp(base, Colors.accent, flash.value))
             }
-            .border(1.dp, if (down) Colors.accent else Colors.line, PadShape)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
                     hit()
-                    down = true
                     scope.launch { flash.snapTo(1f) }
                     // A second finger on the same pad strikes it again, so
                     // two fingers can roll on one sound.
@@ -126,7 +121,6 @@ private fun Pad(name: String, sequencedAt: Int, modifier: Modifier, onHit: () ->
                             scope.launch { flash.snapTo(1f) }
                         }
                     } while (event.changes.any { it.pressed })
-                    down = false
                     scope.launch { flash.animateTo(0f, tween(220)) }
                 }
             }

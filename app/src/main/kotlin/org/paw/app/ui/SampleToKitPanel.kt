@@ -62,7 +62,7 @@ internal fun SampleToKitPanel(controller: SongController, ui: SongUi, p: SongPan
                 )
                 Text(
                     "%.2f s".format(kept.toFloat() / song.sampleRate),
-                    style = MonoStyle,
+                    style = NumberStyle,
                 )
             }
             if (tooLong) {

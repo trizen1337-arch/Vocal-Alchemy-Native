@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,8 +49,8 @@ import org.paw.app.model.TRACK_BEAT
 import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.model.Track
 import org.paw.app.model.barBeatAt
-import org.paw.app.model.fxOn
-import org.paw.app.model.hasFx
+import org.paw.app.model.shownEffects
+import org.paw.app.model.tune
 
 // Under the thumb: the chosen track's own controls, and below them the
 // transport with Record in the middle.
@@ -132,9 +133,10 @@ private fun RecordButton(controller: SongController, ui: SongUi, size: Dp) {
     Box(
         Modifier
             .size(size)
+            .border(2.5.dp, if (active) Colors.red else RingAround, CircleShape)
+            .padding(5.dp)
             .clip(CircleShape)
             .background(if (active) Colors.red.copy(alpha = 0.25f) else Colors.red)
-            .then(if (active) Modifier.border(3.dp, Colors.red, CircleShape) else Modifier)
             .clickable {
                 // An instrument is recorded by playing it: bring the keys.
                 val track = controller.song.track(controller.selectedTrack ?: 0)
@@ -152,6 +154,8 @@ private fun RecordButton(controller: SongController, ui: SongUi, size: Dp) {
         }
     }
 }
+
+private val RingAround = Color(0xFF3B4665)
 
 /** Beats left of the count-in, or null when none is running. */
 private fun countInBeats(controller: SongController): Int? {
@@ -171,90 +175,86 @@ internal fun currentTrack(controller: SongController): Track? {
 }
 
 /**
- * Input, effects, mute and solo of the chosen track in one pill, with Retake
- * and the headphones beside it.
+ * The chosen track's pages, which open over the song and close again with a
+ * second tap, and its mute, solo and headphones. While the master's page is
+ * open the row is about the master.
  */
 @Composable
 private fun TrackTools(controller: SongController, ui: SongUi, modifier: Modifier) {
-    val track = currentTrack(controller) ?: return
+    val panel = ui.panel as? SongPanel.Inspector
+    val track = panel?.let { controller.song.track(it.trackId) } ?: currentTrack(controller) ?: return
+    val master = track.id == MASTER_TRACK_ID
     val beat = track.kind == TRACK_BEAT
     val keys = track.kind == TRACK_INSTRUMENT
+    val voice = !master && !beat && !keys
     val color = trackColor(track.id)
-    Row(modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(Colors.raised),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (beat) {
-                PillPart("Open the pads", { ui.openBeats(track.id) }) { Canvas(Modifier.size(20.dp)) { PadsGlyph(color) } }
-            } else if (keys) {
-                PillPart("Open the keys", { ui.openBeats(track.id) }) { Canvas(Modifier.size(20.dp)) { KeysGlyph(color) } }
-            } else {
-                val lost = controller.status.deviceLost
-                val off = track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE
-                val tint = when {
-                    lost -> Colors.red
-                    off -> Colors.dim
-                    track.armed -> Colors.red
-                    else -> color
-                }
-                PillPart("Input", {
-                    selectTrack(controller, ui, track.id)
-                    ui.open(SongPanel.Inspector(track.id, focusInput = true))
-                }) {
-                    Canvas(Modifier.size(20.dp)) { MicGlyph(tint) }
-                    HSpace(5.dp)
-                    Text(if (lost) "LOST" else inputBadge(track), style = LabelStyle.copy(color = tint, letterSpacing = 0.sp), maxLines = 1)
-                }
-            }
-            val fx = track.fxOn
-            PillPart("Effects", {
-                selectTrack(controller, ui, track.id)
-                ui.open(SongPanel.Inspector(track.id, InspectorTab.Fx))
-            }) {
-                Text(
-                    if (!track.hasFx) "+FX" else "FX $fx",
-                    style = ButtonStyle.copy(color = if (fx > 0) color else Colors.text, fontSize = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                )
-            }
-            PillSwitch("Mute", "M", track.mute, Colors.warn) { controller.updateTrack(track.id) { it.copy(mute = !it.mute) } }
-            PillSwitch("Solo", "S", track.solo, Colors.green) { controller.updateTrack(track.id) { it.copy(solo = !it.solo) } }
+    fun toggle(tab: InspectorTab, focusInput: Boolean = false) {
+        if (panel?.trackId == track.id && panel.tab == tab) return ui.close()
+        if (!master) selectTrack(controller, ui, track.id)
+        ui.open(SongPanel.Inspector(track.id, tab, focusInput))
+    }
+    fun open(tab: InspectorTab) = panel?.trackId == track.id && panel.tab == tab
+    Row(modifier.height(54.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (voice) {
+            val lost = controller.status.deviceLost
+            val off = track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE
+            val badge = if (lost) "Lost" else if (off) null else inputBadge(track).let { if (it == "MIC") null else it }
+            ToolTab(
+                "Track", if (off && track.backing) WaveGlyph else MicGlyph, open(InspectorTab.Track), color, badge = badge,
+                tint = if (lost || track.armed && !off) Colors.red else null,
+            ) { toggle(InspectorTab.Track) }
+            ToolTab("Tune", TuneGlyph, open(InspectorTab.Tune), color, lit = track.tune?.on == true) { toggle(InspectorTab.Tune) }
+        } else {
+            ToolTab("Track", FadersGlyph, open(InspectorTab.Track), color) { toggle(InspectorTab.Track) }
+            if (beat) ToolTab("Pads", PadsGlyph, ui.panel == null && ui.mode == SongMode.Beats, color) { ui.openBeats(track.id) }
+            if (keys) ToolTab("Keys", KeysGlyph, ui.panel == null && ui.mode == SongMode.Beats, color) { ui.openBeats(track.id) }
         }
-        Spacer(Modifier.weight(1f))
+        val fx = track.shownEffects.count { !it.bypass }
+        ToolTab("Effects", RackGlyph, open(InspectorTab.Fx), color, badge = fx.takeIf { it > 0 }?.toString(), lit = fx > 0) { toggle(InspectorTab.Fx) }
         // There as soon as there is a take to do over, also while it runs.
-        if (controller.canRetake) Box(
-            Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(Colors.red.copy(alpha = 0.2f))
-                .clickable { controller.retake() }.padding(horizontal = 14.dp),
-            contentAlignment = Alignment.Center,
-        ) { Text("Retake", style = ButtonStyle.copy(color = Colors.red, letterSpacing = 0.sp), maxLines = 1) }
-        if (!beat && !keys) Box(
-            Modifier.size(44.dp).clip(CircleShape)
-                .background(if (track.monitor) Colors.green.copy(alpha = 0.25f) else Colors.raised)
+        if (controller.canRetake) ToolTab("Retake", RetakeGlyph, false, Colors.red, tint = Colors.red) { controller.retake() }
+        ToolSwitch("Mute", "M", track.mute, Colors.warn) { controller.updateTrack(track.id) { it.copy(mute = !it.mute) } }
+        if (!master) ToolSwitch("Solo", "S", track.solo, Colors.on) { controller.updateTrack(track.id) { it.copy(solo = !it.solo) } }
+        if (voice) Box(
+            Modifier.size(40.dp).clip(CircleShape).background(if (track.monitor) Colors.on else Colors.raised)
                 .clickable { controller.setMonitor(track.id, !track.monitor) }
                 .semantics { contentDescription = if (track.monitor) "Hear yourself, on" else "Hear yourself, off" },
             contentAlignment = Alignment.Center,
-        ) { Canvas(Modifier.size(22.dp)) { HeadphonesGlyph(if (track.monitor) Colors.green else Colors.text) } }
+        ) { Canvas(Modifier.size(20.dp)) { HeadphonesGlyph(if (track.monitor) Colors.ink else Colors.text) } }
+    }
+}
+
+/** A page of the track: a picture with its name under it. [lit] when there is
+ *  something on it, [badge] says what. */
+@Composable
+private fun RowScope.ToolTab(
+    name: String, glyph: Glyph, open: Boolean, color: Color, badge: String? = null, lit: Boolean = false, tint: Color? = null, onClick: () -> Unit,
+) {
+    val c = if (open) color else Colors.dim
+    Column(
+        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(Dimens.corner)).clickable(onClick = onClick)
+            .semantics { contentDescription = name; selected = open },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(22.dp)) { glyph(tint ?: if (lit) color else c) }
+            if (badge != null) Text(
+                badge, style = NumberStyle.copy(fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, color = tint ?: if (lit) color else c), maxLines = 1, softWrap = false,
+                modifier = Modifier.align(Alignment.TopStart).offset(x = 24.dp, y = (-1).dp),
+            )
+        }
+        Text(name, style = ButtonStyle.copy(fontSize = 11.sp, color = if (tint == Colors.red && name == "Retake") Colors.red else c), maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
 @Composable
-private fun PillPart(name: String, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) {
-    Row(
-        Modifier.fillMaxHeight().clickable(onClick = onClick).padding(horizontal = 13.dp).semantics { contentDescription = name },
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
-}
-
-@Composable
-private fun PillSwitch(name: String, letter: String, on: Boolean, color: Color, onClick: () -> Unit) {
+private fun ToolSwitch(name: String, letter: String, on: Boolean, color: Color, onClick: () -> Unit) {
     Box(
-        Modifier.width(42.dp).fillMaxHeight().background(if (on) color.copy(alpha = 0.28f) else Color.Transparent)
+        Modifier.size(38.dp).clip(RoundedCornerShape(Dimens.corner)).background(if (on) color else Colors.raised)
             .clickable(onClick = onClick).semantics { contentDescription = if (on) "$name, on" else "$name, off" },
         contentAlignment = Alignment.Center,
     ) {
-        Text(letter, style = ButtonStyle.copy(color = if (on) color else Colors.dim, fontSize = 14.sp, fontWeight = FontWeight.Bold))
+        Text(letter, style = ButtonStyle.copy(color = if (on) Colors.ink else Colors.dim, fontSize = 14.sp, fontWeight = FontWeight.Bold))
     }
 }
 
@@ -298,7 +298,7 @@ internal fun Clock(controller: SongController, ui: SongUi, tl: TimelineState, mo
     ) {
         Text(
             text,
-            style = MonoStyle.copy(fontSize = 15.sp, color = if (controller.status.recording) Colors.red else Colors.text),
+            style = NumberStyle.copy(fontSize = 15.sp, color = if (controller.status.recording) Colors.red else Colors.text),
             maxLines = 1, overflow = TextOverflow.Clip, softWrap = false,
         )
     }
