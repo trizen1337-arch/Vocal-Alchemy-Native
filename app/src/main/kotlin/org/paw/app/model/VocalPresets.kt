@@ -35,6 +35,8 @@ enum class VocalRack(val title: String, val description: String, val his: Boolea
         fun hold(ratio: Float) = Effect("builtin:paw_comp", listOf(-26f, ratio, 6f, 90f, 0f))
         // 2:1 above the threshold; the mix is how much of that is heard.
         fun deEss(mix: Float) = Effect("builtin:tap_deesser", listOf(-30f, 6300f, 0f, 0f), mix = mix)
+        // All wet inside; how much is heard is the slot's own mix.
+        fun room(size: Float, damp: Float, pre: Float, mix: Float) = Effect("builtin:paw_reverb", listOf(size, damp, pre, 100f), mix = mix)
         fun gate(db: Float, open: Float, close: Float) = Effect("builtin:paw_gate", listOf(db, open, 0f, close))
         fun squeeze(db: Float, ratio: Float, attack: Float, release: Float, gain: Float = 0f) =
             Effect("builtin:paw_comp", listOf(db, ratio, attack, release, gain))
@@ -46,8 +48,6 @@ enum class VocalRack(val title: String, val description: String, val his: Boolea
             Effect(DELAY_ID, listOf(note?.ms(120f) ?: ms, again, 100f, low, high, spread, bounce), mix = 2 * mix, note = note)
         fun tone(low: Float, mid: Float, hz: Float, high: Float) = Effect("builtin:paw_eq3", listOf(low, mid, hz, high))
         fun warmth(drive: Float, mix: Float) = Effect("builtin:tap_tubewarmth", listOf(drive, 2f), mix = mix)
-        // All wet inside; how much is heard is the slot's own mix.
-        fun room(size: Float, damp: Float, pre: Float, mix: Float) = Effect("builtin:paw_reverb", listOf(size, damp, pre, 100f), mix = mix)
         fun echo(ms: Float, again: Float, mix: Float) = Effect(DELAY_ID, listOf(ms, again, 100f), mix = mix)
         return when (this) {
             CleanLead -> listOf(
