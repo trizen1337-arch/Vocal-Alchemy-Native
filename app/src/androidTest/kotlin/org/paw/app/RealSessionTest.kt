@@ -297,6 +297,63 @@ class RealSessionTest {
         assertNotNull(c.message, c.exportMixdown(ExportKind.DryStems))
     }
 
+    /** A take over the phone's speaker keeps what was played, as long as it is
+     *  and with the beat in it; and that goes back out of a voice it reached. */
+    @Test
+    fun sungWithoutHeadphones() {
+        val beat = writeBeat(store.audioDir(c.projectDir))
+        ui { c.placeBeat(beat) }
+        record(2_500)
+        waitFor("take") { lead().clips.size == 1 }
+        val take = lead().clips.single()
+        waitFor("offer") { c.sungOpen == 2 to take.id }
+        val file = File(c.projectDir, "played").listFiles()!!.single()
+        val played = Engine.wavInfo(file.path)
+        val sung = Engine.wavInfo(File(c.projectDir, take.take).path)
+        assertEquals(2L, played[1])
+        assertEquals(sung[0].toDouble(), played[0].toDouble(), 9_600.0)
+        assertTrue(Engine.clipPeak(file.path, 0, played[0]) > 0.05f)
+
+        // The emulator's microphone may hear nothing of its speaker, so the
+        // mixing is done here: a voice, and the drums 30 ms late.
+        val voice = writeVoice("voice.wav", -20.0)
+        val n = 8 * 48_000
+        fun pcm(f: File, channels: Int) = java.nio.ByteBuffer.wrap(f.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN).let { b -> ShortArray(n * channels) { i -> b.getShort(44 + 2 * i) } }
+        fun save(f: File, channels: Int, x: (Int) -> Double) {
+            val b = java.nio.ByteBuffer.allocate(44 + n * channels * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            b.put("RIFF".toByteArray()).putInt(36 + n * channels * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(channels.toShort())
+                .putInt(48_000).putInt(96_000 * channels).putShort((2 * channels).toShort()).putShort(16).put("data".toByteArray()).putInt(n * channels * 2)
+            for (i in 0 until n * channels) b.putShort((x(i) * 32_767).toInt().coerceIn(-32_768, 32_767).toShort())
+            f.writeBytes(b.array())
+        }
+        val rnd = java.util.Random(4)
+        val drums = DoubleArray(n) { i -> 0.25 * rnd.nextGaussian() * Math.exp(-(i % 17_760) / 2_400.0) }
+        val clean = pcm(File(c.projectDir, voice), 1)
+        val ref = File(c.projectDir, "played/mixed.wav")
+        val mic = File(c.projectDir, "audio/mixed.wav")
+        save(ref, 2) { drums[it / 2] }
+        save(mic, 1) { i -> clean[i] / 32_767.0 + if (i >= 1_440) 0.4 * drums[i - 1_440] else 0.0 }
+        val out = File(c.projectDir, "audio/unmixed.wav")
+        val t0 = System.currentTimeMillis()
+        assertEquals("", Engine.renderClip(mic.path, 0, n.toLong(), out.path, 0f, 1f, false, false, false, ref.path))
+        val took = System.currentTimeMillis() - t0
+        // Out is 32-bit float, whatever its header is long.
+        val bytes = java.nio.ByteBuffer.wrap(out.readBytes()).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val at = out.length().toInt() - n * 4
+        val before = pcm(mic, 1)
+        var was = 0.0
+        var left = 0.0
+        for (i in 0 until n) {
+            val v = clean[i] / 32_767.0
+            was += (before[i] / 32_767.0 - v).let { it * it }
+            left += (bytes.getFloat(at + 4 * i) - v).let { it * it }
+        }
+        val down = 10 * kotlin.math.log10(was / left)
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("timing", "BEAT OUT %.1f dB, 8 s in $took ms".format(down)) })
+        assertTrue("$down dB", down > 18)
+        assertTrue(Engine.renderClip(File(c.projectDir, voice).path, 0, n.toLong(), out.path, 0f, 1f, false, false, false, ref.path).isNotEmpty())
+    }
+
     /** Pitch correction in the running engine: it hears the note, says where it
      *  takes it, and lands in the file that is exported. */
     @Test

@@ -148,10 +148,10 @@ bool solve(std::vector<CD>& r, std::vector<CD>& p, int n) {
 // Runs [work] for every bin, on a few cores.
 template <class Work>
 void everyBin(const Work& work) {
-    std::atomic<int> next{1};
+    std::atomic<int> next{0};
     auto run = [&] {
         auto mine = work();
-        for (int b; (b = next.fetch_add(1)) < kBins - 1;) mine(b);
+        for (int b; (b = next.fetch_add(1)) < kBins;) mine(b);
     };
     std::vector<std::thread> others;
     const int cores = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 2, 1, 4);
