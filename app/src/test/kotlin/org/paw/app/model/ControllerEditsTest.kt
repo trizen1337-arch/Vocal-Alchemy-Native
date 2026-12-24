@@ -885,6 +885,7 @@ class ControllerEditsTest {
 
     @Test
     fun anEditByHandIsTheRacksNewFullStrength() {
+        until("effects scanned") { c.catalog.isNotEmpty() }
         c.applyVocalRack(2, VocalRack.CleanLead)
         val shown = c.song.track(2)!!.shownEffects
         c.setEffectState(2, 1, bypass = true, mix = shown[1].mix)
@@ -1010,6 +1011,7 @@ class ControllerEditsTest {
 
     @Test
     fun depthWorksOnAChainFromAnOlderSong() {
+        until("effects scanned") { c.catalog.isNotEmpty() }
         c.addEffect(2, c.plugin("builtin:paw_comp")!!)
         assertNull(c.song.track(2)!!.rack)
         val comp = c.song.track(2)!!.effects.single()

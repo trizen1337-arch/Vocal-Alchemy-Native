@@ -586,8 +586,11 @@ class SongController(
                     for (s in t.samples) add(s.take)
                 }
             }
+            // Nothing recent either: a take or an import that starts the moment
+            // the song opens is an empty file for an instant too.
+            val opened = System.currentTimeMillis()
             audioDir.listFiles { f -> f.isFile && f.name.endsWith(".wav") }?.forEach { f ->
-                if ("audio/" + f.name !in used && f.length() <= 128 &&
+                if ("audio/" + f.name !in used && f.length() <= 128 && f.lastModified() < opened - 60_000 &&
                     Engine.wavInfo(f.absolutePath)[0] == 0L
                 ) f.delete()
             }
@@ -595,7 +598,6 @@ class SongController(
             // Edited copies that undo or another edit left behind. Nothing can
             // bring them back once the song is closed, and each can be made
             // again from its recording.
-            val opened = System.currentTimeMillis()
             audioDir.listFiles { f -> isRenderedTake(f.name) }?.forEach { f ->
                 if ("audio/" + f.name !in used && f.lastModified() < opened - 60_000) store.trashTake(projectDir, f)
             }
