@@ -38,9 +38,9 @@ struct ResultWithValue {
 };
 
 struct FakeAir {
-    static inline int delay = 1000;                 // frames, speaker to mic
-    static inline float level = 0.5f;               // what the mic picks up of it
-    static inline float voice = 0.0f;               // a 440 Hz singer
+    static inline std::atomic<int> delay{1000};     // frames, speaker to mic
+    static inline std::atomic<float> level{0.5f};   // what the mic picks up of it
+    static inline std::atomic<float> voice{0.0f};   // a 440 Hz singer
     static inline std::vector<float> played;        // mono, everything output
     static inline std::vector<float> stereo;        // the same, as it went out
     static inline std::atomic<int64_t> outFrames{0};
