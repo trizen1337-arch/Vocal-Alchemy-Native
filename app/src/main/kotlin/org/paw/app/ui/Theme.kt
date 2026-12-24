@@ -112,6 +112,7 @@ val LabelStyle = TextStyle(
 
 val ButtonStyle = TextStyle(
     fontFamily = Face,
+    color = Colors.text,
     fontSize = 13.5.sp,
     fontWeight = FontWeight.SemiBold,
 )

@@ -47,7 +47,8 @@ internal fun ColumnScope.IoSettings(controller: SongController) {
     val route = controller.outputDevice.ifEmpty { controller.activeOutputRoute }
     val bluetooth = route.startsWith("bt:")
 
-    SectionLabel("Input", Modifier.padding(top = 4.dp, bottom = 4.dp))
+    PanelGroup {
+    SectionLabel("Input", Modifier.padding(top = 6.dp, bottom = 2.dp))
     val (inputName, inputDetail, inputColor) = when {
         st.deviceLost -> Triple("Device lost", "", Colors.red)
         !st.inputOpen -> Triple("No input open", "", Colors.dim)
@@ -74,8 +75,10 @@ internal fun ColumnScope.IoSettings(controller: SongController) {
             MicBoostSlider(controller, Modifier.weight(1f))
         }
     }
-    PanelDivider()
-    SectionLabel("Output", Modifier.padding(top = 4.dp, bottom = 4.dp))
+    }
+    VSpace(10.dp)
+    PanelGroup {
+    SectionLabel("Output", Modifier.padding(top = 6.dp, bottom = 2.dp))
     val auto = controller.outputOptions.find { it.key == controller.activeOutputRoute }?.label
     RadioRow(
         "Automatic",
@@ -92,7 +95,8 @@ internal fun ColumnScope.IoSettings(controller: SongController) {
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
         )
     }
-    PanelDivider()
+    }
+    VSpace(10.dp)
     val context = LocalContext.current
     // A JNI call that takes the engine's control lock: once per route,
     // and again when the stream reopens on it.
@@ -106,7 +110,8 @@ internal fun ColumnScope.IoSettings(controller: SongController) {
     val measured = remember(controller.activeOutputRoute, input, controller.latencyVersion) {
         Latency.isMeasured(context, controller.activeOutputRoute, input)
     }
-    SectionLabel("Take timing", Modifier.padding(top = 4.dp, bottom = 4.dp))
+    PanelGroup {
+    SectionLabel("Take timing", Modifier.padding(top = 6.dp, bottom = 2.dp))
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(if (measured) "Latency, tested" else "Latency, estimated", style = BodyStyle, modifier = Modifier.weight(1f))
         Text("%.1f ms".format(latencyFrames * 1000f / SAMPLE_RATE), style = NumberStyle)

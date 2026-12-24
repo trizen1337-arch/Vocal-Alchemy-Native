@@ -54,7 +54,9 @@ class PanelSnapshots : SnapshotBase() {
 
     /** Turns a knob by so much of a finger's way, to the right for more. */
     private fun turn(tag: String, by: Float) {
-        compose.onNodeWithTag(tag).performScrollTo().performTouchInput {
+        val knob = compose.onNodeWithTag(tag)
+        runCatching { knob.performScrollTo() }  // some stand where nothing scrolls
+        knob.performTouchInput {
             down(center); moveBy(Offset(viewConfiguration.touchSlop + 2f, 0f))
             repeat(10) { moveBy(Offset(by.dp.toPx() / 10, 0f)) }
             up()
@@ -74,6 +76,7 @@ class PanelSnapshots : SnapshotBase() {
 
     private fun rackScreen(): org.paw.app.SongController {
         val c = controller()
+        c.selectedTrack = 2
         assertTrue(c.applyVocalRack(2, VocalRack.CleanLead))
         songWith(c, panel(SongPanel.Inspector(2, InspectorTab.Fx)))
         settle()
@@ -439,7 +442,7 @@ class PanelSnapshots : SnapshotBase() {
         songWith(controller(), panel(SongPanel.Inspector(2, InspectorTab.Fx)))
         compose.onNodeWithTag("add-effect").performScrollTo().performClick()
         settle()
-        compose.onNodeWithText("One knob").performScrollTo().performClick()
+        compose.onAllNodesWithText("One knob").onFirst().performScrollTo().performClick()
         settle()
         compose.onNodeWithText("Brighter").assertIsDisplayed()
         snap("effects-browser-landscape")
@@ -612,6 +615,15 @@ class PanelSnapshots : SnapshotBase() {
     }
 
     @Test fun tempo_portrait() { songWith(controller(), panel(SongPanel.Tempo)); snap("tempo-portrait") }
+
+    @Test fun tempo_dial() {
+        val c = controller()
+        songWith(c, panel(SongPanel.Tempo))
+        turn("tempo-dial", 20f)
+        assertEquals(112f + 27f, c.song.tempoBpm, 1f)
+        c.undo()
+        assertEquals(112f, c.song.tempoBpm)
+    }
 
     @Test fun tempo_click_on_portrait() {
         val c = controller()

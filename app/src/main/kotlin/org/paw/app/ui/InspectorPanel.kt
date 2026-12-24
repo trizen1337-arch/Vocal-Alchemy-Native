@@ -66,9 +66,9 @@ internal fun InspectorPanel(
         return
     }
     val tab = if (p.tab == InspectorTab.Tune && track.kind != TRACK_AUDIO) InspectorTab.Track else p.tab
-    // Under the timeline the lit track says whose effects these are, and the
+    // Next to the timeline the lit track says whose effects these are, and the
     // presets take the line.
-    val named = !(compact && ui.mode == SongMode.Tracks && track.id != MASTER_TRACK_ID && tab == InspectorTab.Fx && track.kind == TRACK_AUDIO)
+    val named = !(ui.mode == SongMode.Tracks && track.id != MASTER_TRACK_ID && tab == InspectorTab.Fx && track.kind == TRACK_AUDIO)
     Column(modifier) {
         if (named) InspectorStrip(controller, ui, p, track)
         when (tab) {
@@ -127,23 +127,23 @@ private fun InspectorTrackTab(
         LevelCard(controller, track, withPan = !isMaster)
         VSpace(10.dp)
         when {
-            isMaster -> Group {
+            isMaster -> PanelGroup {
                 val route = controller.outputOptions.find { it.key == controller.activeOutputRoute }?.label
                     ?: if (controller.outputDevice == "") "Automatic" else "Not connected"
                 PanelLinkRow("Output", route, onClick = { ui.open(SongPanel.Io) })
             }
-            track.kind == TRACK_BEAT -> Group {
+            track.kind == TRACK_BEAT -> PanelGroup {
                 val n = track.samples.size
                 PanelLinkRow("Open in Beats", if (n == 1) "1 sound" else "$n sounds", onClick = { ui.openBeats(track.id) })
             }
-            track.kind == TRACK_INSTRUMENT -> Group {
+            track.kind == TRACK_INSTRUMENT -> PanelGroup {
                 PanelLinkRow("Sound", track.sound?.name ?: "None", onClick = { ui.open(SongPanel.Sounds(track.id)) })
                 PanelLinkRow("Open the keys", "", onClick = { ui.openBeats(track.id) })
             }
             else -> {
-                Group(Modifier.bringIntoViewRequester(inputView)) { InputList(controller, ui, track) }
+                PanelGroup(Modifier.bringIntoViewRequester(inputView)) { InputList(controller, ui, track) }
                 VSpace(10.dp)
-                Group {
+                PanelGroup {
                     SwitchRow("Armed", "The red button records here", track.armed) { controller.setArmed(track.id, it) }
                     SwitchRow("Backing track", "Record passes over it", track.backing) { controller.setBacking(track.id, it) }
                 }
@@ -151,7 +151,7 @@ private fun InspectorTrackTab(
         }
         if (!isMaster) {
             VSpace(10.dp)
-            Group {
+            PanelGroup {
                 RenameRow(controller, track)
                 RemoveRow(controller, ui, track)
             }
@@ -159,8 +159,9 @@ private fun InspectorTrackTab(
     }
 }
 
+/** Settings that belong together. */
 @Composable
-private fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
+internal fun PanelGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) =
     Column(modifier.fillMaxWidth().card().padding(horizontal = 14.dp, vertical = 6.dp), content = content)
 
 @Composable

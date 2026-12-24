@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -68,67 +69,56 @@ internal fun ColumnScope.TempoSettings(controller: SongController, compact: Bool
         controller.setTempo(v.roundToInt().toFloat().coerceIn(TEMPO_MIN, TEMPO_MAX))
     }
 
-    Row(
-        Modifier.fillMaxWidth().padding(top = if (compact) 12.dp else 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        RepeatButton("−", { set(bpm - 1f) }, { set(bpm - 5f) }, if (compact) 64.dp else 52.dp)
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                "%.0f".format(bpm),
-                style = ClockStyle.copy(fontSize = if (compact) 56.sp else 40.sp, textAlign = TextAlign.Center),
-                maxLines = 1,
-            )
-            Text(
+    PanelGroup {
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            RepeatButton("−", { set(bpm - 1f) }, { set(bpm - 5f) }, 56.dp)
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                BigDial(
+                    (bpm - TEMPO_MIN) / (TEMPO_MAX - TEMPO_MIN), "Tempo", "%.0f".format(bpm), Colors.accent, Modifier.testTag("tempo-dial"), size = if (compact) 140.dp else 108.dp,
+                    onChange = { pos ->
+                        val v = (TEMPO_MIN + pos * (TEMPO_MAX - TEMPO_MIN)).roundToInt().toFloat()
+                        live = v
+                        controller.previewTempo(v)
+                    },
+                    onCommit = { live?.let { set(it) } }, onReset = { set(120f) },
+                )
                 // In /8 the number still counts quarters; say so.
-            (if (song.beatUnit == 8) "BPM (♩) · " else "BPM · ") + "${song.beatsPerBar}/${song.beatUnit}",
-                style = LabelStyle.copy(fontSize = 12.sp),
+                Text((if (song.beatUnit == 8) "BPM (♩) · " else "BPM · ") + "${song.beatsPerBar}/${song.beatUnit}", style = LabelStyle)
+            }
+            RepeatButton("+", { set(bpm + 1f) }, { set(bpm + 5f) }, 56.dp)
+        }
+        VSpace(12.dp)
+        TapButton(controller, onLive = { live = it }, onDone = { set(it) })
+        VSpace(8.dp)
+    }
+    VSpace(10.dp)
+    PanelGroup {
+        SettingRow("Beats per bar", labelWidth = 120.dp) {
+            Box(Modifier.weight(1f))
+            Stepper(
+                "${song.beatsPerBar}",
+                onDown = { controller.setMeter((song.beatsPerBar - 1).coerceAtLeast(1), song.beatUnit) },
+                onUp = { controller.setMeter((song.beatsPerBar + 1).coerceAtMost(12), song.beatUnit) },
             )
         }
-        RepeatButton("+", { set(bpm + 1f) }, { set(bpm + 5f) }, if (compact) 64.dp else 52.dp)
+        SettingRow("Beat unit", labelWidth = 120.dp) {
+            Segmented(
+                listOf("4", "8"),
+                selected = if (song.beatUnit == 8) 1 else 0,
+                onSelect = { controller.setMeter(song.beatsPerBar, if (it == 1) 8 else 4) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        SettingRow("Count-in", labelWidth = 120.dp) {
+            Segmented(
+                listOf("Off", "1 bar", "2 bars"),
+                selected = controller.countInBars.coerceIn(0, 2),
+                onSelect = { controller.setCountIn(it) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        SwitchRow("Click", null, controller.clickEnabled) { controller.setClick(it) }
     }
-    VSpace(if (compact) 12.dp else 4.dp)
-    MiniSlider(
-        value = (bpm - TEMPO_MIN) / (TEMPO_MAX - TEMPO_MIN),
-        onChange = { pos ->
-            val v = TEMPO_MIN + pos * (TEMPO_MAX - TEMPO_MIN)
-            live = v
-            controller.previewTempo(v)
-        },
-        onCommit = { live?.let { set(it) } },
-        onReset = { set(120f) },
-        modifier = Modifier.fillMaxWidth(),
-    )
-    VSpace(if (compact) 12.dp else 6.dp)
-    TapButton(controller, onLive = { live = it }, onDone = { set(it) })
-    VSpace(if (compact) 16.dp else 8.dp)
-    PanelDivider()
-    SettingRow("Beats per bar", labelWidth = 120.dp) {
-        Box(Modifier.weight(1f))
-        Stepper(
-            "${song.beatsPerBar}",
-            onDown = { controller.setMeter((song.beatsPerBar - 1).coerceAtLeast(1), song.beatUnit) },
-            onUp = { controller.setMeter((song.beatsPerBar + 1).coerceAtMost(12), song.beatUnit) },
-        )
-    }
-    SettingRow("Beat unit", labelWidth = 120.dp) {
-        Segmented(
-            listOf("4", "8"),
-            selected = if (song.beatUnit == 8) 1 else 0,
-            onSelect = { controller.setMeter(song.beatsPerBar, if (it == 1) 8 else 4) },
-            modifier = Modifier.weight(1f),
-        )
-    }
-    PanelDivider()
-    SettingRow("Count-in", labelWidth = 120.dp) {
-        Segmented(
-            listOf("Off", "1 bar", "2 bars"),
-            selected = controller.countInBars.coerceIn(0, 2),
-            onSelect = { controller.setCountIn(it) },
-            modifier = Modifier.weight(1f),
-        )
-    }
-    SwitchRow("Click", null, controller.clickEnabled) { controller.setClick(it) }
 }
 
 /** − or +: a tap steps by one, a long press by five. */
@@ -140,7 +130,7 @@ private fun RepeatButton(label: String, onClick: () -> Unit, onLongClick: () -> 
         Modifier
             .size(size)
             .clip(shape)
-            .background(Colors.raised)
+            .background(Colors.up)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -176,7 +166,7 @@ private fun TapButton(controller: SongController, onLive: (Float?) -> Unit, onDo
             .fillMaxWidth()
             .height(56.dp)
             .clip(shape)
-            .background(if (taps.isEmpty()) Colors.raised else Colors.accent.copy(alpha = 0.3f))
+            .background(if (taps.isEmpty()) Colors.up else Colors.accent.copy(alpha = 0.3f))
             .pointerTapDown {
                 val now = System.currentTimeMillis()
                 if (taps.isNotEmpty() && now - taps.last() > TAP_RESET_MS) taps.clear()

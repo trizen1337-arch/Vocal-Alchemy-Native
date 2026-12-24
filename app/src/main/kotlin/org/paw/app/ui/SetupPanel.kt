@@ -14,12 +14,11 @@ internal fun SetupPanel(controller: SongController, ui: SongUi, compact: Boolean
     Column(modifier) {
         PanelHeader("Song settings", onClose = ui::close)
         PanelBody(Modifier.weight(1f)) {
-            SectionLabel("Tempo", Modifier.padding(top = 4.dp))
             TempoSettings(controller, compact)
-            PanelDivider()
+            VSpace(10.dp)
             IoSettings(controller)
-            PanelDivider()
-            PanelLinkRow("App settings", "", onClick = onOpenSettings)
+            VSpace(10.dp)
+            PanelGroup { PanelLinkRow("App settings", "", onClick = onOpenSettings) }
         }
     }
 }

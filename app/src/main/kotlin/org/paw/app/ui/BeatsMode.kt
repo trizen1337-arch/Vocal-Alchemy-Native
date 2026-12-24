@@ -322,7 +322,7 @@ private fun TrackChips(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for ((id, name) in tracks) {
-            Toggle(name, id == selected, Colors.accent, onClick = { onSelect(id) })
+            NameChip(name, id == selected) { onSelect(id) }
         }
         AppButton("+ Beat track", onClick = onAdd, accent = Colors.dim, padding = 12.dp)
         AppButton("+ Instrument", onClick = onAddInstrument, accent = Colors.dim, padding = 12.dp)

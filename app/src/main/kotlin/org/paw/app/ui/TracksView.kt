@@ -366,11 +366,11 @@ private fun Chip(label: String, color: Color, lit: Boolean, onClick: () -> Unit)
     Box(
         Modifier
             .height(26.dp)
-            .widthIn(max = 84.dp)
+            .widthIn(max = 88.dp)
             .clip(RoundedCornerShape(13.dp))
             .background(if (lit) color.copy(alpha = 0.28f) else Colors.raised)
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp),
+            .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = ButtonStyle.copy(fontSize = 11.sp, color = if (lit) color else Colors.dim), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)

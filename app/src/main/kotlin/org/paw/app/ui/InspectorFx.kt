@@ -8,9 +8,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -32,8 +34,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -45,6 +49,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -108,7 +113,7 @@ internal fun InspectorFxTab(
             page = FxPage.Chain
         }, onCancel = { page = FxPage.Chain })
         FxPage.Racks -> PanelBody(modifier) { RackPicker(controller, track) { page = FxPage.Chain; picked = WHOLE } }
-        FxPage.Chain -> Column(modifier) {
+        FxPage.Chain -> BoxWithConstraints(modifier) { val low = maxHeight < 300.dp; Column(Modifier.fillMaxSize()) {
             val chain = track.shownEffects
             val voice = track.kind == TRACK_AUDIO && track.id != MASTER_TRACK_ID
             val open = picked.coerceIn(if (voice) WHOLE else 0, maxOf(chain.lastIndex, 0))
@@ -117,7 +122,7 @@ internal fun InspectorFxTab(
                 else Text(if (track.id == MASTER_TRACK_ID) "Effects on the whole song" else track.name, style = NameStyle, modifier = Modifier.weight(1f).padding(start = 14.dp))
                 if (onClose != null) IconButton(CloseGlyph, onClick = onClose, tint = Colors.dim, size = 44.dp, modifier = Modifier.padding(end = 4.dp).semantics { contentDescription = "Close" })
             }
-            ChainRow(controller, track, voice && chain.isNotEmpty(), open, trackColor(track.id), onPick = { picked = it }) { page = FxPage.Add }
+            if (chain.isNotEmpty()) ChainRow(controller, track, voice, open, trackColor(track.id), if (low) 50.dp else TILE_H, onPick = { picked = it }) { page = FxPage.Add }
             PanelBody(Modifier.weight(1f)) {
                 if (track.id == MASTER_TRACK_ID) {
                     AppButton("Mastering", onClick = onMastering,
@@ -135,7 +140,7 @@ internal fun InspectorFxTab(
                     }
                 }
             }
-        }
+        } }
     }
 }
 
@@ -148,9 +153,12 @@ private fun RackChips(controller: SongController, track: Track, modifier: Modifi
     val now = track.rack?.name?.removeSuffix(CHANGED)
     val scroll = rememberScrollState()
     val here = remember(track.id) { BringIntoViewRequester() }
-    LaunchedEffect(track.id) { here.bringIntoView() }
+    LaunchedEffect(track.id, now) {
+        repeat(2) { withFrameNanos { } }  // it has a place by then
+        here.bringIntoView()
+    }
     Row(
-        modifier.scrollCues(scroll, vertical = false, color = Colors.panel).horizontalScroll(scroll).padding(start = 12.dp, end = 12.dp).testTag("rack-chips"),
+        modifier.scrollCues(scroll, vertical = false, color = Colors.panel).horizontalScroll(scroll).padding(start = 12.dp, end = 30.dp).testTag("rack-chips"),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -233,7 +241,7 @@ private val LINK_W = 10.dp
 /** What the sound goes through, from left to right. One that is off is faded
  *  and the line runs past it. */
 @Composable
-private fun ChainRow(controller: SongController, track: Track, whole: Boolean, open: Int, color: Color, onPick: (Int) -> Unit, onAdd: () -> Unit) {
+private fun ChainRow(controller: SongController, track: Track, whole: Boolean, open: Int, color: Color, tall: Dp, onPick: (Int) -> Unit, onAdd: () -> Unit) {
     val chain = track.shownEffects
     val scroll = rememberScrollState()
     val density = LocalDensity.current
@@ -249,16 +257,16 @@ private fun ChainRow(controller: SongController, track: Track, whole: Boolean, o
         @Composable
         fun link() = Box(Modifier.width(LINK_W).height(2.dp).background(Colors.up))
         if (whole) {
-            Tile("Rack", RackGlyph, open == WHOLE, true, color, "rack-tile") { onPick(WHOLE) }
+            Tile("Rack", RackGlyph, open == WHOLE, true, color, tall, "rack-tile") { onPick(WHOLE) }
             link()
         }
         chain.forEachIndexed { i, e ->
             val name = controller.plugin(e.pluginId)?.let { effectTitle(it) } ?: "Missing"
-            Tile(name, fxGlyph(e.pluginId), i == open, !e.bypass, color, "tile-$i") { onPick(i) }
+            Tile(name, fxGlyph(e.pluginId), i == open, !e.bypass, color, tall, "tile-$i") { onPick(i) }
             link()
         }
         Column(
-            Modifier.size(TILE_W, TILE_H).clip(TileShape).border(1.5.dp, Colors.up, TileShape).clickable(onClick = onAdd)
+            Modifier.size(TILE_W, tall).clip(TileShape).border(1.5.dp, Colors.up, TileShape).clickable(onClick = onAdd)
                 .testTag("add-effect").semantics { contentDescription = "Add effect" },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
         ) {
@@ -271,18 +279,18 @@ private fun ChainRow(controller: SongController, track: Track, whole: Boolean, o
 private val TileShape = RoundedCornerShape(16.dp)
 
 @Composable
-private fun Tile(name: String, glyph: Glyph, chosen: Boolean, on: Boolean, color: Color, tag: String, onClick: () -> Unit) {
+private fun Tile(name: String, glyph: Glyph, chosen: Boolean, on: Boolean, color: Color, tall: Dp, tag: String, onClick: () -> Unit) {
     val back = if (chosen) color.copy(alpha = 0.26f).compositeOver(Colors.raised) else Colors.raised
     Column(
-        Modifier.size(TILE_W, TILE_H).clip(TileShape).background(back).then(if (chosen) Modifier.border(1.5.dp, color, TileShape) else Modifier)
+        Modifier.size(TILE_W, tall).clip(TileShape).background(back).then(if (chosen) Modifier.border(1.5.dp, color, TileShape) else Modifier)
             .clickable(onClick = onClick).padding(horizontal = 4.dp).testTag(tag).semantics { selected = chosen; contentDescription = if (on) name else "$name, off" },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (tall < TILE_H) 2.dp else 5.dp, Alignment.CenterVertically),
     ) {
         val fade = if (on) 1f else 0.4f
         Canvas(Modifier.size(20.dp)) { glyph((if (chosen) color else Colors.text).copy(alpha = fade)) }
         Text(
             name, style = ButtonStyle.copy(fontSize = 11.5.sp, lineHeight = 13.sp, color = Colors.text.copy(alpha = fade), textAlign = TextAlign.Center),
-            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            maxLines = if (tall < TILE_H) 1 else 2, overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -308,9 +316,13 @@ private fun CardTitle(title: String, line: String, turning: Turning, color: Colo
     Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = TitleStyle.copy(fontSize = 17.sp, color = if (lit) Colors.text else Colors.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val now = turning.now
-            if (now == null) Text(line, style = DimStyle.copy(fontSize = 12.5.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            else Text("${now.first}  ${now.second}", style = NumberStyle.copy(color = color, lineHeight = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), maxLines = 1)
+            // Over the line and not in its place: a card that changes its
+            // height would slip away under the finger.
+            Box {
+                val now = turning.now
+                Text(line, style = DimStyle.copy(fontSize = 12.5.sp, lineHeight = 16.sp), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.alpha(if (now == null) 1f else 0f))
+                if (now != null) Text("${now.first}  ${now.second}", style = NumberStyle.copy(color = color, lineHeight = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            }
         }
         end()
     }
@@ -372,7 +384,7 @@ private fun RackCard(controller: SongController, track: Track) {
 }
 
 private fun lineOf(rack: Rack): String =
-    VocalRack.entries.find { it.title == rack.name }?.description ?: if (rack.name.endsWith(CHANGED)) "Tap its name above to put it back" else "Everything below, together"
+    VocalRack.entries.find { it.title == rack.name }?.description ?: if (rack.name.endsWith(CHANGED)) "Tap its name above to put it back" else "All of its effects together"
 
 @Composable
 private fun WholeDial(label: String, value: Float, color: Color, onChange: (Float) -> Unit, onCommit: () -> Unit, onReset: () -> Unit) =
@@ -439,6 +451,7 @@ private val OWN_NAMES: Map<String, List<String?>> = mapOf(
     "builtin:paw_eq3" to listOf(null, null, "Mid at (Hz)", null),
     "builtin:paw_width" to listOf(null, null, "Mono below (Hz)"),
     "builtin:paw_crusher" to listOf(null, "Rate (Hz)"),
+    HARMONY_ID to listOf(null, null, "Voice 1", "Voice 2"),
     "builtin:paw_filter" to listOf("Lets through (0=Lows 1=Highs)", null, null),
 )
 
@@ -631,7 +644,7 @@ internal fun PortKnob(
         value = live ?: portToPos(port, value), label = called ?: own,
         readout = wordFor(effect, portIndex, now) ?: formatPortValue(port, now, unit),
         color = color, lit = lit, turning = turning, modifier = modifier, size = size, dial = Modifier.testTag("knob-$index-$portIndex"),
-        middle = (MIDDLE[effect.pluginId to portIndex] ?: 0f.takeIf { port.min < 0f && port.max > 0f })?.let { portToPos(port, it) } ?: 0f,
+        middle = (MIDDLE[effect.pluginId to portIndex] ?: 0f.takeIf { port.min < 0f && port.max > 0f && own != "Threshold" })?.let { portToPos(port, it) } ?: 0f,
         steps = if (port.integer) (port.max - port.min).toInt() else 0,
         onChange = { p ->
             live = p
@@ -739,7 +752,7 @@ internal fun formatPortValue(port: PluginPort, value: Float, unit: String): Stri
     return when {
         unit == "Hz" && a >= 1000f -> if (a >= 9950f) "%.0f kHz".format(value / 1000) else "%.1f kHz".format(value / 1000)
         port.integer || unit == "%" || unit == "deg" || a >= 100f || unit == "ms" && a >= 10f || unit == "Hz" && a >= 10f -> "%.0f".format(value) + tail(unit)
-        a < 10f && (unit == "Hz" || unit == "Q" || unit == "ms" && a < 1f) -> "%.2f".format(value) + tail(unit)
+        a < 10f && (unit == "Hz" || unit == "ms" && a < 1f) -> "%.2f".format(value) + tail(unit)
         else -> "%.1f".format(value) + tail(unit)
     }.let { if (it.startsWith("-0") && it.drop(1).none { c -> c in '1'..'9' }) it.drop(1) else it }
 }
@@ -747,5 +760,6 @@ internal fun formatPortValue(port: PluginPort, value: Float, unit: String): Stri
 private fun tail(unit: String) = when {
     unit.isEmpty() || unit == "%" || unit.startsWith(":") -> unit
     unit == "deg" -> "°"
+    unit == "Q" -> ""
     else -> " $unit"
 }

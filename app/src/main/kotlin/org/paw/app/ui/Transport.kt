@@ -198,14 +198,13 @@ private fun TrackTools(controller: SongController, ui: SongUi, modifier: Modifie
         if (voice) {
             val lost = controller.status.deviceLost
             val off = track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE
-            val badge = if (lost) "Lost" else if (off) null else inputBadge(track).let { if (it == "MIC") null else it }
             ToolTab(
-                "Track", if (off && track.backing) WaveGlyph else MicGlyph, open(InspectorTab.Track), color, badge = badge,
+                if (lost) "Lost" else "Track", if (off && track.backing) WaveGlyph else MicGlyph, open(InspectorTab.Track), color,
                 tint = if (lost || track.armed && !off) Colors.red else null,
             ) { toggle(InspectorTab.Track) }
             ToolTab("Tune", TuneGlyph, open(InspectorTab.Tune), color, lit = track.tune?.on == true) { toggle(InspectorTab.Tune) }
         } else {
-            ToolTab("Track", FadersGlyph, open(InspectorTab.Track), color) { toggle(InspectorTab.Track) }
+            ToolTab(if (master) "Level" else "Track", FadersGlyph, open(InspectorTab.Track), color) { toggle(InspectorTab.Track) }
             if (beat) ToolTab("Pads", PadsGlyph, ui.panel == null && ui.mode == SongMode.Beats, color) { ui.openBeats(track.id) }
             if (keys) ToolTab("Keys", KeysGlyph, ui.panel == null && ui.mode == SongMode.Beats, color) { ui.openBeats(track.id) }
         }
@@ -224,8 +223,9 @@ private fun TrackTools(controller: SongController, ui: SongUi, modifier: Modifie
     }
 }
 
-/** A page of the track: a picture with its name under it. [lit] when there is
- *  something on it, [badge] says what. */
+/** A page of the track: a picture with its name under it, in the track's
+ *  colour while it is open. [lit] when there is something on it, [badge] says
+ *  how much. */
 @Composable
 private fun RowScope.ToolTab(
     name: String, glyph: Glyph, open: Boolean, color: Color, badge: String? = null, lit: Boolean = false, tint: Color? = null, onClick: () -> Unit,
@@ -237,13 +237,13 @@ private fun RowScope.ToolTab(
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(22.dp)) { glyph(tint ?: if (lit) color else c) }
+            Canvas(Modifier.size(22.dp)) { glyph(tint ?: if (lit && !open) Colors.text else c) }
             if (badge != null) Text(
-                badge, style = NumberStyle.copy(fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, color = tint ?: if (lit) color else c), maxLines = 1, softWrap = false,
+                badge, style = NumberStyle.copy(fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold, color = tint ?: if (lit && !open) Colors.text else c), maxLines = 1, softWrap = false,
                 modifier = Modifier.align(Alignment.TopStart).offset(x = 24.dp, y = (-1).dp),
             )
         }
-        Text(name, style = ButtonStyle.copy(fontSize = 11.sp, color = if (tint == Colors.red && name == "Retake") Colors.red else c), maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp))
+        Text(name, style = ButtonStyle.copy(fontSize = 11.sp, color = if (tint != null && !open && (name == "Retake" || name == "Lost")) tint else if (lit && !open) Colors.text else c), maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
