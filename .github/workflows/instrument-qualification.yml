@@ -1,0 +1,47 @@
+name: Isolated instrument qualification
+on:
+  push:
+    branches: ['experiment/soundfont-instruments']
+    paths:
+      - 'experiments/soundfont-instruments/**'
+      - '.github/workflows/instrument-qualification.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: instrument-qualification-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ndk:
+    if: github.ref == 'refs/heads/experiment/soundfont-instruments'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Android SDK packages
+        shell: bash
+        run: |
+          set -eu
+          manager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$manager" "ndk;28.2.13676358" > /dev/null || true
+          test -d "$ANDROID_HOME/ndk/28.2.13676358"
+      - name: Cross-compile ARM64 and x86_64 native instrument and real mixdown
+        run: |
+          bash experiments/soundfont-instruments/build_android_qualification.sh "$ANDROID_HOME/ndk/28.2.13676358" "$RUNNER_TEMP/va-instrument"
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Native instrument and actual mixer on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim
+          script: bash experiments/soundfont-instruments/android_emulator_test.sh "$RUNNER_TEMP/va-instrument/x86_64"
