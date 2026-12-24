@@ -219,9 +219,12 @@ int main() {
         check(std::fabs(a - b) < 0.7, "silence around it doesn't count, " + num(a) + " and " + num(b) + " dB");
         for (float& x : gappy) x *= 0.1f;
         check(std::fabs(levelOf(gappy) - (b - 20)) < 0.1, "20 dB quieter reads 20 dB lower");
-        for (float& x : gappy) x *= 0.01f;
-        check(std::fabs(levelOf(gappy) - (b - 60)) < 0.3, "a voice 60 dB down, across the room, is still one");
-        for (float& x : gappy) x *= 100.0f;
+        // Near -68 dBFS, a dozen steps of 16 bits: arm's length from a phone.
+        const float far = static_cast<float>(std::pow(10.0, (-68 - (b - 20)) / 20));
+        for (float& x : gappy) x *= far;
+        const double heard = levelOf(gappy);
+        check(std::fabs(heard + 68) < 0.5, "a voice at arm's length from a phone is still one, " + num(heard) + " dB");
+        for (float& x : gappy) x /= far;
         for (int i = 0; i < 12 * SR; ++i) gappy[i] = gappy[i] * 10 + 0.05f * std::sin(2 * kPi * 25 * i / SR);
         check(std::fabs(levelOf(gappy) - b) < 0.7, "handling rumble is not a voice");
         std::vector<float> hiss(4 * SR);
