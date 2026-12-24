@@ -120,3 +120,15 @@ test('follows and profiles', async () => {
   const s = await w.call('GET', '/v1/users?q=art', { token: b.token });
   assert.deepEqual(s.body.users.map((u) => u.handle), ['artist']);
 });
+
+test('uploads stop for everyone before the free 10 GB runs out', async () => {
+  const w = world({ SITE_STORAGE_CAP_BYTES: '10000' });
+  const a = await w.user('artist');
+  const b = await w.user('other');
+  await w.track(a); // 3000 bytes
+  await w.track(b); // 6000 total
+  const c = await w.call('POST', '/v1/tracks', { token: b.token, json: { title: 'big', durationMs: 60000 } });
+  const r = await w.call('PUT', `/v1/tracks/${c.body.id}/audio`, { token: b.token, bytes: oggOpus(5000) });
+  assert.equal(r.status, 507);
+  assert.equal(r.body.error, 'site_full');
+});

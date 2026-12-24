@@ -27,7 +27,7 @@ fixed per test, so every rule below is checked at its edges.
 | 6. Collab and messages | `/v1/collabs...`, `/v1/messages...` | Only between mutual follows or crew members; a block stops both. One turn at a time: only whoever holds the turn adds beats, stems or takes, then passes it. 50 MB a file, counted in storage. |
 | 7. Money | `/v1/store`, `/v1/purchases`, `/v1/reviews/...`, `/v1/admin/roles` | All behind `PAYMENTS_ENABLED=false`. Even with it on, every purchase is refused until a Google Play service account is set up (`verifyWithPlay`). A purchase token grants once. Boost = 24 h / 72 h / 7 d in labeled slots. Pro review goes to a reviewer, due in 7 days, 200+ characters, never in charts. |
 
-All the numbers live in `src/rules.js`.
+All the numbers live in `src/rules.js`. Uploads stop for everyone once the site stores 9 GB (`siteStorageBytes`, or `SITE_STORAGE_CAP_BYTES`), so R2 stays inside its free 10 GB.
 
 ## Trying it locally later
 

@@ -110,3 +110,17 @@ export function bucket(env) {
   if (!env.MEDIA) fail(503, 'storage_not_ready', 'Song storage is not set up yet');
   return env.MEDIA;
 }
+
+/** Everything stored across the site, songs and collab files. */
+export async function siteBytes(env) {
+  return (await env.DB.prepare(
+    `SELECT (SELECT COALESCE(SUM(bytes), 0) FROM tracks WHERE status != 'removed')
+          + (SELECT COALESCE(SUM(bytes), 0) FROM collab_files) b`,
+  ).first()).b;
+}
+
+/** Refuses a write that would take the site past its storage cap (SITE_STORAGE_CAP_BYTES overrides). */
+export async function checkSiteRoom(env, adding, capDefault) {
+  const cap = num(env, 'SITE_STORAGE_CAP_BYTES', capDefault);
+  if ((await siteBytes(env)) + adding > cap) fail(507, 'site_full', 'Deivox is out of free song space for now');
+}

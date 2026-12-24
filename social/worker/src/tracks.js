@@ -2,7 +2,7 @@
 // A song goes up as Ogg Opus at 128 kbps with a 30-second preview at 96 kbps.
 // The full-quality master never leaves the phone.
 
-import { fail, json, body, now, newId, str, int, dayOf, weekOf, HOUR, bucket } from './util.js';
+import { fail, json, body, now, newId, str, int, dayOf, weekOf, HOUR, bucket, checkSiteRoom } from './util.js';
 import { requireUser, userFromRequest } from './auth.js';
 import { RULES } from './rules.js';
 import { hiddenFromSql } from './graph.js';
@@ -67,6 +67,7 @@ export async function uploadPart(request, env, id, part) {
   const old = part === 'audio' ? track.bytes : 0;
   const used = await storageUsed(env, user.id);
   if (used - old + bytes.length > (await storageLimit(env, user))) fail(413, 'storage_full');
+  await checkSiteRoom(env, bytes.length - old, RULES.siteStorageBytes);
   const key = `tracks/${id}/${part}.opus`;
   await bucket(env).put(key, bytes, { httpMetadata: { contentType: 'audio/ogg' } });
   if (part === 'audio') {

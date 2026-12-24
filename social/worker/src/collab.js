@@ -2,7 +2,7 @@
 // a time) and direct messages. Both start only between mutual follows or
 // crew members, and a block ends both.
 
-import { fail, json, body, now, newId, str, bucket } from './util.js';
+import { fail, json, body, now, newId, str, bucket, checkSiteRoom } from './util.js';
 import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
 import { canReach, blockedEither } from './graph.js';
@@ -91,6 +91,7 @@ export async function addFile(request, env, id, url) {
           + (SELECT COALESCE(SUM(bytes), 0) FROM collab_files WHERE user_id = ?1) b`,
   ).bind(user.id).first()).b;
   if (used + bytes.length > (await storageLimit(env, user))) fail(413, 'storage_full');
+  await checkSiteRoom(env, bytes.length, RULES.siteStorageBytes);
   const fid = newId('f_');
   const key = `collabs/${c.id}/${fid}`;
   await bucket(env).put(key, bytes, { httpMetadata: { contentType: request.headers.get('content-type') || 'application/octet-stream' } });

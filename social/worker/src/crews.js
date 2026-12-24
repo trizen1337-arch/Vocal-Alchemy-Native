@@ -1,6 +1,6 @@
 // Stage 5: crew pages, crew pushes, and the weekly contest over a set beat.
 
-import { fail, json, body, now, newId, randomToken, str, weekOf, HOUR, bucket } from './util.js';
+import { fail, json, body, now, newId, randomToken, str, weekOf, HOUR, bucket, checkSiteRoom } from './util.js';
 import { requireUser, requireAdmin } from './auth.js';
 import { RULES } from './rules.js';
 import { trackView, serveObject } from './tracks.js';
@@ -173,6 +173,7 @@ export async function uploadBeat(request, env, id) {
   if (!c) fail(404, 'no_contest');
   const bytes = new Uint8Array(await request.arrayBuffer());
   if (!bytes.length || bytes.length > RULES.maxCollabFileBytes) fail(413, 'bad_size');
+  await checkSiteRoom(env, bytes.length, RULES.siteStorageBytes);
   await bucket(env).put(c.beat_key, bytes, { httpMetadata: { contentType: request.headers.get('content-type') || 'audio/ogg' } });
   return json({ ok: true });
 }
