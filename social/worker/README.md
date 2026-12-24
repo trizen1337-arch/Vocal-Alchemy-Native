@@ -1,47 +1,94 @@
 # Deivox social backend
 
-One Cloudflare Worker, a D1 database and an R2 bucket.
+One Cloudflare Worker (plain JavaScript modules), a D1 database and an R2 bucket.
 
-**Deployed Dec 24, 2026** as `deivox-social` at https://deivox-social.risingsunresell.workers.dev with D1
-`deivox-social` (tables from `0001_social.sql`) and R2 bucket `deivox-media` bound as `MEDIA`
-(bucket made and bound the same day, with the 9 GB site cap live).
+The first version went live on Dec 24, 2026 as `deivox-social` at
+https://deivox-social.risingsunresell.workers.dev, with D1 `deivox-social` (migrations 0001 to 0004)
+and R2 `deivox-media`. What is described here (alpha 21, migrations 0005 and 0006) goes live only with
+the owner's yes; see "Putting it live".
 
-## Tests (offline, nothing to install)
+## Tests and the demo (offline, nothing to install)
 
     cd social/worker
-    npm test          # Node 22.5 or newer
+    npm test                        # Node 22.5 or newer
+    node --no-warnings demo/serve.js 8787   # the whole server on this machine, with a small town in it
 
-`test/fakes.js` stands in for D1 (SQLite through `node:sqlite`, the same
-engine D1 runs) and R2 (in memory). The clock and the random numbers are
-fixed per test, so every rule below is checked at its edges.
+`test/fakes.js` stands in for D1 (SQLite through `node:sqlite`, the engine D1 runs) and R2 (memory).
+Clock and random numbers are fixed per test, so every rule is checked at its edges, and requests can be
+made to cross each other. `demo/` builds invented artists, songs, battles, crews and chats through the
+server's own calls and paints their pictures; the app's screen tests run against it.
 
-## What each stage does
+## What is where
 
-| Stage | Routes | Rules the server enforces |
-| --- | --- | --- |
-| 1. Share with the crew | `/v1/signup`, `/v1/signin`, `/v1/me`, `/v1/users/...`, `/v1/tracks/...`, `/v1/media/...` | Handle plus device token, recovery code to move phones. First account is the owner (admin). Invite codes while closed. 13+ answer required. Ogg Opus only, 25 MB a song, 1 GB each (5 GB Premium), 10 uploads a day. One counted play per listener per track per day. |
-| 2. Safe to open up | `/v1/reports`, `/v1/users/:h/block`, `/v1/admin/reports`, `/v1/admin/actions`, `/takedown`, `/v1/legal` | Three separate reports hide content until reviewed. Blocks hide both ways everywhere. Ban signs out. **Open sign-ups stay refused until `TAKEDOWN_CONTACT` is set.** |
-| 3. Judge sessions | `/v1/judge/next`, `/ping`, `/skip`, `/rate`, `/v1/judge/stats`, `/v1/tracks/:id/listens`, `/v1/admin/calibration` | Server picks the track, randomly among the front of the line. New tracks first until 10 judged listens or 72 h. Double-blind: no title, artist or track id until rated; judge comments never name the judge. Never your own track, never the same artist twice in 30 days. 60% or 90 s heard, and heard time can't run ahead of the clock. 3 skips a session, skips earn nothing. 1 credit a judgment, 30 a day. Weight: new accounts ×0.25 (7 days or 20 judgments), pair discount ×0.25, flat scores ×0.5, heavy skipping ×0.5, calibration tracks (about 1 in 20) set the base, removed judge comments ×0.8. |
-| 4. Feeds and charts | `/v1/feed/new`, `/following`, `/hot`, `/v1/tracks/:id/push`, `/v1/push`, `/v1/charts` | Hot = organic slots, every 4th slot a pushed track, every 5th at most a labeled boost; boosts never fill empty organic slots. Free push: 1 a week (Monday UTC), 24 h, doesn't stack. Charts: weighted judged ratings and organic plays only, weekly. |
-| 5. Crews and contests | `/v1/crews...`, `/v1/contests...`, `/v1/admin/contests` | Crew page, join code, crew sign-up codes, one crew push a week for a member's track. Contests need the beat marked cleared, take one entry each made during the contest, free to enter, ranked by judged rating given while it ran. |
-| 6. Collab and messages | `/v1/collabs...`, `/v1/messages...` | Only between mutual follows or crew members; a block stops both. One turn at a time: only whoever holds the turn adds beats, stems or takes, then passes it. 50 MB a file, counted in storage. |
-| 7. Money | `/v1/store`, `/v1/purchases`, `/v1/reviews/...`, `/v1/admin/roles` | All behind `PAYMENTS_ENABLED=false`. Even with it on, every purchase is refused until a Google Play service account is set up (`verifyWithPlay`). A purchase token grants once. Boost = 24 h / 72 h / 7 d in labeled slots. Pro review goes to a reviewer, due in 7 days, 200+ characters, never in charts. |
+| File | What it does |
+| --- | --- |
+| `index.js` | Every route, one line each |
+| `rules.js` | Every number: caps, waits, credits, crowns |
+| `auth.js` | Joining, signing in, two-step codes, recovery, devices, invites |
+| `profile.js`, `graph.js`, `media.js` | People's pages, follows and blocks, pictures |
+| `storage.js` | Counts every stored file, reserves space, clears what was cut off |
+| `tracks.js`, `share.js`, `views.js` | Songs and photos, comments, reactions, public song links |
+| `feeds.js`, `top.js`, `discover.js`, `playlists.js` | Hot, Recent, Following, charts, search, playlists, news |
+| `judge.js` | Judge for judge, blind both ways |
+| `battles.js`, `beats.js`, `contests.js`, `settle.js` | Battles, the beat library, beat of the day, contests, and paying out what ended |
+| `crews.js`, `rooms.js`, `messages.js`, `collab.js`, `attach.js` | Crews, chats, songs passed back and forth |
+| `notices.js`, `career.js`, `rewards.js` | Activity, daily and weekly steps, credits and crowns |
+| `moderation.js`, `money.js` | Reports, roles, readiness; the closed payment seam |
 
-All the numbers live in `src/rules.js`. Uploads stop for everyone once the site stores 9 GB (`siteStorageBytes`, or `SITE_STORAGE_CAP_BYTES`), so R2 stays inside its free 10 GB.
+## Rules worth knowing
 
-## Trying it locally later
+**Judging.** The server picks the song. New songs get ten listens within 72 hours whoever made them. No
+title, artist or song id until it is rated; the artist never learns who judged. 60% or 90 seconds must be
+heard, and heard time can't run ahead of the clock. Three marks (bars, delivery, impression), weighted by how
+the judge has been judging. A credit a judgment, 30 a day, or a listen for a song of your own.
 
-With Wrangler installed (`npm i -D wrangler`, not done here), `npx wrangler dev`
-runs it on the laptop with local D1 and R2, and
-`npx wrangler d1 migrations apply deivox-social --local` makes the tables.
+**Battles.** Someone is called out by name (72 hours to answer) or anyone (14 days). Both verses must be heard
+before a vote counts, the score is hidden until you vote, and voting lasts 48 hours. Votes from the crew of
+one side count half. Fewer than three votes pay no crowns.
 
-## Deploying (waits for the owner's yes)
+**Hot.** Organic places, every fourth one a pushed song, at most every fifth a marked boost. One free push a
+week for everyone; more cost credits earned by judging. Boosted plays never count for charts.
 
-1. `npx wrangler d1 create deivox-social`, put its id in `wrangler.toml`.
-2. `npx wrangler r2 bucket create deivox-media`.
-3. `npx wrangler d1 migrations apply deivox-social --remote`.
-4. `npx wrangler deploy`.
-5. Sign up first from the app: the first account becomes the admin.
-6. Set `TAKEDOWN_CONTACT` before turning on `OPEN_SIGNUPS`.
+**Reports.** Three separate reports hide something until a person looks. Blocks hide both ways everywhere.
 
-Costs at crew size are $0 on the free plans (see the social plan).
+## Storage
+
+- Every object in R2 has a row in `files`: songs, previews, beats, pictures, collab files, contest beats. A
+  person's total and the site's total are kept in `usage` by the same statements that add or drop a row.
+- Space is reserved in one statement before the bytes are written, so uploads at the same moment can't pass
+  a cap together. Caps: 1 GB a person (5 GB with Premium) and 9 GB for the site, inside R2's free 10 GB.
+- An upload that was cut off keeps its reservation for an hour and is then deleted. Songs taken down by a
+  moderator keep their files for 30 days, finished collabs for 30.
+- `GET /v1/admin/stats` says how much is used, and the app shows it under Run Deivox.
+
+## Accounts
+
+- The app never sends a password. It sends a key made from it with 600,000 rounds of PBKDF2-SHA256 salted with
+  the handle; the server hashes that again with a random salt and mixes in `AUTH_PEPPER`, a secret that is not
+  in the database. Losing `AUTH_PEPPER` makes every password unusable, so keep a copy.
+- Two-step codes (TOTP) for anyone who turns them on. Wrong tries are counted per handle and per address.
+- A recovery code, shown once, works once, and signs every other phone out. Session tokens are stored hashed,
+  end after 90 days unused or a year, and can be seen and ended one by one.
+- Risky changes ask for the password again (`confirm_first`): new password, two-step, recovery code, deleting
+  the account, bans, roles, reset codes.
+- The first account is the owner. Nobody can ban, reset or demote the owner, and only the owner makes admins.
+  On an empty database the first sign-up needs `OWNER_CODE`.
+- `OPEN_SIGNUPS` and `PAYMENTS_ENABLED` stay without effect until there is a takedown contact and the owner has
+  a password and two-step sign-in.
+
+## Putting it live (waits for the owner's yes)
+
+With Wrangler, from this folder:
+
+1. `npx wrangler d1 migrations apply deivox-social --remote` (0005 and 0006 keep everything that is there).
+2. `openssl rand -hex 32 | npx wrangler secret put AUTH_PEPPER`, and keep a copy somewhere safe.
+3. `npx wrangler deploy`.
+4. The owner signs in with a one-time code, sets a password and turns on two-step sign-in.
+5. Later, to open sign-ups: set `TAKEDOWN_CONTACT`, then `OPEN_SIGNUPS = "true"`.
+
+Old app versions can't sign in to the new server; they are told to update.
+
+On a new Cloudflare account, first `npx wrangler d1 create deivox-social` and
+`npx wrangler r2 bucket create deivox-media`, put the database id in `wrangler.toml`, and set `OWNER_CODE`.
+
+At crew size this costs nothing on Cloudflare's free plans.

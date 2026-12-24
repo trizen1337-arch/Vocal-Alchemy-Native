@@ -1,5 +1,9 @@
 import { handle } from '../src/index.js';
+import { createHash } from 'node:crypto';
 import { FakeD1, FakeR2, oggOpus } from './fakes.js';
+
+/** Stands in for what the app makes of a password: 32 bytes, base64url. */
+export const keyOf = (password) => createHash('sha256').update(`app:${password}`).digest('base64url');
 
 export const T0 = Date.UTC(2026, 11, 21, 12, 0, 0); // Monday 21 Dec 2026, noon UTC
 
@@ -10,6 +14,7 @@ export function world(vars = {}) {
     DB: new FakeD1(),
     MEDIA: new FakeR2(),
     TAKEDOWN_CONTACT: 'takedown@example.com',
+    OWNER_CODE: 'open-sesame-owner',
     clock: () => clock,
     // Deterministic randomness: a queued value, else 0.5.
     random: () => (seq.length ? seq.shift() : 0.5),
@@ -37,22 +42,35 @@ export function world(vars = {}) {
       const out = type.includes('json') ? await res.json() : new Uint8Array(await res.arrayBuffer());
       return { status: res.status, body: out, headers: res.headers };
     },
-    /** Signs up [handle]; the first account is the admin and needs no invite. */
+    /** Signs up [handle]; the first account is the owner's and needs the owner code. */
     async user(handle, { invite } = {}) {
-      let code = invite;
+      let code = invite ?? (w._admin ? undefined : env.OWNER_CODE);
       if (!code && w._admin) {
         const inv = await w.call('POST', '/v1/invites', { token: w._admin.token, json: { uses: 1 } });
         code = inv.body.code;
       }
-      const r = await w.call('POST', '/v1/signup', { json: { handle, password: 'test-pass-123', ageOk: true, inviteCode: code } });
+      const r = await w.call('POST', '/v1/signup', { json: { handle, key: keyOf('test-pass-123'), ageOk: true, inviteCode: code } });
       if (r.status !== 201) throw new Error(`signup ${handle}: ${r.status} ${JSON.stringify(r.body)}`);
       const u = { handle, token: r.body.token, id: r.body.user.id, recovery: r.body.recoveryCode };
       if (!w._admin) w._admin = u;
       return u;
     },
+    /** The owner has a password and two-step sign-in, which opening up asks for. */
+    lockOwner() { env.DB.db.exec(`UPDATE users SET totp_on = 1 WHERE owner = 1`); },
+    get: (path, u) => w.call('GET', path, { token: u?.token }),
+    post: (path, u, payload = {}) => w.call('POST', path, { token: u?.token, json: payload }),
+    put: (path, u, payload) => w.call('PUT', path, { token: u?.token, json: payload }),
+    patch: (path, u, payload) => w.call('PATCH', path, { token: u?.token, json: payload }),
+    del: (path, u) => w.call('DELETE', path, { token: u?.token }),
+    /** Makes two people follow each other. */
+    async mutual(a, b) {
+      await w.put(`/v1/users/${b.handle}/follow`, a);
+      await w.put(`/v1/users/${a.handle}/follow`, b);
+    },
+    sql: (text, ...p) => env.DB.db.prepare(text).get(...p),
     /** Uploads and publishes a track for [u]. */
-    async track(u, title = 'Song', durationMs = 180_000) {
-      const c = await w.call('POST', '/v1/tracks', { token: u.token, json: { title, durationMs } });
+    async track(u, title = 'Song', durationMs = 180_000, more = {}) {
+      const c = await w.call('POST', '/v1/tracks', { token: u.token, json: { title, durationMs, ...more } });
       if (c.status !== 201) throw new Error(`track: ${c.status} ${JSON.stringify(c.body)}`);
       const up = await w.call('PUT', `/v1/tracks/${c.body.id}/audio`, { token: u.token, bytes: oggOpus(3000), headers: { 'content-type': 'audio/ogg' } });
       if (up.status !== 200) throw new Error(`upload: ${up.status} ${JSON.stringify(up.body)}`);

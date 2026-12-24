@@ -1,10 +1,14 @@
 // Stage 7: Premium, labeled Hot feed boosts and paid professional reviews.
-// All of it sits behind PAYMENTS_ENABLED, which is off. Purchases are
+// All of it sits behind PAYMENTS_ENABLED, which is off, and stays shut even
+// then until moderation is ready (moderation.js). Purchases are
 // checked against Google Play on the server; until Play credentials exist
 // the checker refuses everything, so nothing can be bought for real.
 
-import { fail, json, body, now, newId, str, flag, HOUR, DAY } from './util.js';
+import { fail, json, body, now, newId, str, HOUR, DAY, forget } from './util.js';
 import { requireUser } from './auth.js';
+import { paymentsOpen } from './moderation.js';
+import { person, personCols } from './views.js';
+import { notice, runAll } from './notices.js';
 import { RULES, PRODUCTS } from './rules.js';
 
 // Shown in the app as suggestions only; Play Console sets the real prices.
@@ -16,9 +20,9 @@ const SUGGESTED = {
   pro_review: '$9.99',
 };
 
-export function store(request, env) {
+export async function store(request, env) {
   return json({
-    enabled: flag(env, 'PAYMENTS_ENABLED'),
+    enabled: await paymentsOpen(env),
     products: Object.keys(PRODUCTS).map((id) => ({ id, kind: PRODUCTS[id].kind, suggestedPrice: SUGGESTED[id] })),
   });
 }
@@ -45,7 +49,7 @@ async function pickReviewer(env, artistId) {
 
 /** POST /v1/purchases {productId, purchaseToken, trackId?} */
 export async function purchase(request, env) {
-  if (!flag(env, 'PAYMENTS_ENABLED')) fail(403, 'payments_disabled', 'Purchases are not open yet');
+  if (!(await paymentsOpen(env))) fail(403, 'payments_disabled', 'Purchases are not open yet');
   const user = await requireUser(request, env);
   const b = await body(request);
   const productId = String(b.productId || '');
@@ -79,6 +83,7 @@ export async function purchase(request, env) {
     const ends = t + RULES.boostHours[productId] * HOUR;
     stmts.push(env.DB.prepare(`INSERT INTO boosts (id, user_id, track_id, purchase_id, starts_at, ends_at) VALUES (?, ?, ?, ?, ?, ?)`)
       .bind(newId('o_'), user.id, track.id, pid, t, ends));
+    stmts.push(forget(env, 'hot'));
     grant.boostEndsAt = ends;
   } else {
     const reviewer = await pickReviewer(env, user.id);
@@ -111,32 +116,24 @@ export async function deliverReview(request, env, id) {
   if (r.status !== 'waiting') fail(409, 'already_delivered');
   const b = await body(request);
   const text = str(b.body, { min: 200, max: 5000, name: 'review' });
-  await env.DB.prepare(`UPDATE reviews SET body = ?, status = 'delivered', delivered_at = ? WHERE id = ?`)
-    .bind(text, now(env), id).run();
+  await runAll(env, [
+    env.DB.prepare(`UPDATE reviews SET body = ?, status = 'delivered', delivered_at = ? WHERE id = ?`).bind(text, now(env), id),
+    notice(env, { to: r.user_id, key: `review:${id}`, kind: 'review', actor: user.id, track: r.track_id, body: text }),
+  ]);
   return json({ ok: true });
 }
 
 export async function myReviews(request, env, trackId) {
   const user = await requireUser(request, env);
   const rows = (await env.DB.prepare(
-    `SELECT r.*, u.handle, u.display_name FROM reviews r LEFT JOIN users u ON u.id = r.reviewer_id
+    `SELECT r.*, ${personCols('u', 'u')} FROM reviews r LEFT JOIN users u ON u.id = r.reviewer_id
       WHERE r.track_id = ? AND r.user_id = ? ORDER BY r.created_at DESC`,
   ).bind(trackId, user.id).all()).results;
   return json({
     reviews: rows.map((r) => ({
       id: r.id, status: r.status, dueAt: r.due_at, body: r.body, deliveredAt: r.delivered_at,
       // Paid reviewers are named; they're verified, not anonymous judges.
-      reviewer: r.handle ? { handle: r.handle, displayName: r.display_name } : null,
+      reviewer: person(r, 'u'),
     })),
   });
-}
-
-export async function setRole(request, env) {
-  const admin = await requireUser(request, env);
-  if (admin.role !== 'admin') fail(403, 'admins_only');
-  const b = await body(request);
-  if (!['user', 'reviewer', 'admin'].includes(b.role)) fail(400, 'bad_role');
-  const r = await env.DB.prepare(`UPDATE users SET role = ? WHERE handle = ?`).bind(b.role, String(b.handle || '')).run();
-  if (!r.meta.changes) fail(404, 'no_user');
-  return json({ ok: true });
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { world } from './harness.js';
+import { world, keyOf } from './harness.js';
 import { oggOpus } from './fakes.js';
 import { weekOf } from '../src/util.js';
 
@@ -19,14 +19,14 @@ test('first account is the admin; later ones need an invite while closed', async
   assert.equal(me.body.user.role, 'admin');
   assert.equal(me.body.open, false);
 
-  const noCode = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', password: 'test-pass-123', ageOk: true } });
+  const noCode = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', key: keyOf('test-pass-123'), ageOk: true } });
   assert.equal(noCode.status, 403);
   assert.equal(noCode.body.error, 'invite_required');
 
   const inv = await w.call('POST', '/v1/invites', { token: owner.token, json: { uses: 1 } });
-  const ok = await w.call('POST', '/v1/signup', { json: { handle: 'crewmate', password: 'test-pass-123', ageOk: true, inviteCode: inv.body.code } });
+  const ok = await w.call('POST', '/v1/signup', { json: { handle: 'crewmate', key: keyOf('test-pass-123'), ageOk: true, inviteCode: inv.body.code } });
   assert.equal(ok.status, 201);
-  const again = await w.call('POST', '/v1/signup', { json: { handle: 'another', password: 'test-pass-123', ageOk: true, inviteCode: inv.body.code } });
+  const again = await w.call('POST', '/v1/signup', { json: { handle: 'another', key: keyOf('test-pass-123'), ageOk: true, inviteCode: inv.body.code } });
   assert.equal(again.body.error, 'bad_invite');
 });
 
@@ -36,13 +36,15 @@ test('sign-up needs the 13-and-up answer and a clean handle', async () => {
   assert.equal((await w.call('POST', '/v1/signup', { json: { handle: 'bad handle!', ageOk: true } })).body.error, 'bad_handle');
 });
 
-test('open sign-ups stay shut until a takedown contact exists', async () => {
+test('open sign-ups stay shut until a takedown contact exists and the owner is locked down', async () => {
   const w = world({ OPEN_SIGNUPS: 'true', TAKEDOWN_CONTACT: '' });
   await w.user('owner');
-  const r = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', password: 'test-pass-123', ageOk: true } });
+  const r = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', key: keyOf('test-pass-123'), ageOk: true } });
   assert.equal(r.body.error, 'invite_required');
   w.env.TAKEDOWN_CONTACT = 'takedown@example.com';
-  const r2 = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', password: 'test-pass-123', ageOk: true } });
+  assert.equal((await w.call('POST', '/v1/signup', { json: { handle: 'stranger', key: keyOf('test-pass-123'), ageOk: true } })).body.error, 'invite_required');
+  w.lockOwner();
+  const r2 = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', key: keyOf('test-pass-123'), ageOk: true } });
   assert.equal(r2.status, 201);
 });
 
@@ -82,8 +84,7 @@ test('uploads must be Ogg Opus and fit the storage limit', async () => {
   assert.equal((await w.call('PUT', `/v1/tracks/${c.body.id}/audio`, { token: a.token, bytes: wav })).status, 415);
   assert.equal((await w.call('POST', `/v1/tracks/${c.body.id}/publish`, { token: a.token })).body.error, 'no_audio');
   // Pretend the account is nearly full.
-  await w.env.DB.prepare(`INSERT INTO tracks (id, user_id, title, duration_ms, status, bytes, created_at) VALUES ('t_full', ?, 'big', 1000, 'live', ?, 0)`)
-    .bind(a.id, 1024 ** 3 - 100).run();
+  w.env.DB.db.exec(`INSERT INTO usage (who, bytes) VALUES ('${a.id}', ${1024 ** 3 - 100}) ON CONFLICT (who) DO UPDATE SET bytes = excluded.bytes`);
   assert.equal((await w.call('PUT', `/v1/tracks/${c.body.id}/audio`, { token: a.token, bytes: oggOpus(5000) })).body.error, 'storage_full');
 });
 

@@ -1,6 +1,7 @@
-# Deivox social backend. NOT DEPLOYED. Nothing here exists on Cloudflare yet:
-# the D1 database and R2 bucket get created, and database_id filled in, only
-# when the owner says to deploy (see README.md, "Deploying").
+# Deivox social backend. Live on Cloudflare since Dec 24, 2026; new versions go up only
+# when the owner says so (see README.md, "Putting it live").
+# Secrets, set with `wrangler secret put` and never in this file: AUTH_PEPPER, and
+# OWNER_CODE while there is no account yet.
 name = "deivox-social"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
@@ -8,7 +9,7 @@ compatibility_date = "2026-12-01"
 [vars]
 OPEN_SIGNUPS = "false"       # crew stage: invite codes only
 PAYMENTS_ENABLED = "false"   # stage 7 stays off until Play Billing is set up
-TAKEDOWN_CONTACT = ""        # an email; open sign-ups stay refused until this is set
+TAKEDOWN_CONTACT = ""        # an email; sign-ups and payments can't open without it
 COPYRIGHT_AGENT = ""
 
 [[d1_databases]]

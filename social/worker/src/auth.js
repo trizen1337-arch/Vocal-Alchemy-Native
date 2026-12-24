@@ -1,26 +1,40 @@
 // Accounts: a handle and a password, and a device token once signed in.
-// Older accounts made before passwords keep their recovery code. While
-// sign-ups are closed (crew stage) every new account needs an invite code.
+//
+// The password never leaves the phone. The app stretches it (600,000 rounds
+// of PBKDF2, salted with the handle) and sends the result; the server salts
+// and hashes that again, and with AUTH_PEPPER set mixes in a secret that
+// isn't in the database. A stolen database is slow to guess from, and the
+// server's own share fits the free plan's few milliseconds per request.
 
 import { RULES } from './rules.js';
-import { fail, json, body, now, newId, randomToken, sha256, str, flag } from './util.js';
-import { moderationReady } from './moderation.js';
+import { fail, json, body, now, newId, randomToken, sha256, str, bump, HOUR, DAY } from './util.js';
+import { signupsOpen } from './moderation.js';
+import { profileOf } from './profile.js';
+import { notice, runAll } from './notices.js';
 
 const HANDLE = /^[a-z0-9_]{3,20}$/i;
 
+// Sessions -----------------------------------------------------------------
+
 export async function userFromRequest(request, env) {
-  const auth = request.headers.get('authorization') || '';
-  const m = /^Bearer\s+(\S+)$/.exec(auth);
+  const m = /^Bearer\s+(\S+)$/.exec(request.headers.get('authorization') || '');
   if (!m) return null;
   const hash = await sha256(m[1]);
   const row = await env.DB.prepare(
-    `SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
+    `SELECT u.*, s.id session_id, s.last_seen, s.created_at session_at, s.confirmed_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
   ).bind(hash).first();
   if (!row) return null;
   const t = now(env);
-  // Touch at most once an hour so reads stay reads.
-  await env.DB.prepare(`UPDATE sessions SET last_seen = ? WHERE token_hash = ? AND last_seen < ?`)
-    .bind(t, hash, t - 3600_000).run();
+  if (row.last_seen < t - RULES.sessionIdleDays * DAY || row.session_at < t - RULES.sessionMaxDays * DAY) {
+    await env.DB.prepare(`DELETE FROM sessions WHERE token_hash = ?`).bind(hash).run();
+    return null;
+  }
+  // Written down now and then, so reads stay reads: the session once an
+  // hour, being online every few minutes.
+  await runAll(env, [
+    row.last_seen < t - HOUR && env.DB.prepare(`UPDATE sessions SET last_seen = ? WHERE token_hash = ?`).bind(t, hash),
+    row.last_active < t - RULES.onlineMs / 2 && env.DB.prepare(`UPDATE users SET last_active = ? WHERE id = ?`).bind(t, row.id),
+  ]);
   return row;
 }
 
@@ -35,54 +49,209 @@ export function requireAdmin(user) {
   if (user.role !== 'admin') fail(403, 'admins_only');
 }
 
-async function issueSession(env, userId) {
+/** For changes that matter: the password was typed on this phone in the last few minutes. */
+export function requireFresh(env, user) {
+  if (user.confirmed_at < now(env) - RULES.confirmMs) fail(403, 'confirm_first', 'Type your password to go on');
+}
+
+const deviceName = (v) => (typeof v === 'string' ? v.replace(/[^\p{L}\p{N} ._()-]/gu, '').trim().slice(0, 40) : '');
+
+async function issueSession(env, userId, device) {
   const token = randomToken();
   const t = now(env);
-  await env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, created_at, last_seen) VALUES (?, ?, ?, ?)`)
-    .bind(await sha256(token), userId, t, t).run();
-  return token;
+  const id = newId();
+  await env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, created_at, last_seen, id, device, confirmed_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .bind(await sha256(token), userId, t, t, id, deviceName(device), t).run();
+  return { token, id };
 }
 
-const PBKDF2_ROUNDS = 10_000; // low enough for the Workers free plan's CPU limit; failures are rate limited
-
-function hex(buf) {
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+/** GET /v1/me/devices: where this account is signed in. */
+export async function devices(request, env) {
+  const user = await requireUser(request, env);
+  const rows = (await env.DB.prepare(`SELECT id, device, created_at, last_seen FROM sessions WHERE user_id = ? ORDER BY last_seen DESC`).bind(user.id).all()).results;
+  return json({ devices: rows.map((r) => ({ id: r.id, device: r.device, since: r.created_at, seen: r.last_seen, here: r.id === user.session_id })) });
 }
 
-function unhex(text) {
-  const out = new Uint8Array(text.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(text.slice(i * 2, i * 2 + 2), 16);
-  return out;
+/** DELETE /v1/me/devices/:id, or every one but this without an id. */
+export async function dropDevices(request, env, id = null) {
+  const user = await requireUser(request, env);
+  await (id
+    ? env.DB.prepare(`DELETE FROM sessions WHERE user_id = ? AND id = ?`).bind(user.id, id)
+    : env.DB.prepare(`DELETE FROM sessions WHERE user_id = ? AND id != ?`).bind(user.id, user.session_id)).run();
+  return json({ ok: true });
 }
 
-async function derive(password, salt, rounds) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: rounds }, key, 256));
+export async function signout(request, env) {
+  const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/, '');
+  await env.DB.prepare(`DELETE FROM sessions WHERE token_hash = ?`).bind(await sha256(token)).run();
+  return json({ ok: true });
 }
 
-export async function hashPassword(password) {
+// Passwords ----------------------------------------------------------------
+
+const ROUNDS = 10_000; // on top of the phone's 600,000
+
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const unhex = (text) => Uint8Array.from(text.match(/../g) || [], (x) => parseInt(x, 16));
+const utf8 = (text) => new TextEncoder().encode(text);
+
+async function hmac(hash, key, data) {
+  const k = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', k, data));
+}
+
+async function derive(env, key, salt, rounds, peppered) {
+  const base = await crypto.subtle.importKey('raw', utf8(key), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: rounds }, base, 256));
+  if (!peppered) return hex(bits);
+  if (!env.AUTH_PEPPER) fail(503, 'setup_needed', 'Sign-in is not set up right now');
+  return hex(await hmac('SHA-256', utf8(env.AUTH_PEPPER), bits));
+}
+
+async function hashKey(env, key) {
   const salt = crypto.getRandomValues(new Uint8Array(16));
-  return `pbkdf2$${PBKDF2_ROUNDS}$${hex(salt)}$${await derive(password, salt, PBKDF2_ROUNDS)}`;
+  const peppered = !!env.AUTH_PEPPER;
+  return `${peppered ? 'k2p' : 'k2'}$${ROUNDS}$${hex(salt)}$${await derive(env, key, salt, ROUNDS, peppered)}`;
 }
 
-export async function checkPassword(password, stored) {
-  if (!stored) return false;
-  const [kind, rounds, salt, want] = stored.split('$');
-  if (kind !== 'pbkdf2') return false;
-  const got = await derive(password, unhex(salt), Number(rounds));
-  // Compare every character, so timing says nothing.
-  let diff = got.length ^ want.length;
-  for (let i = 0; i < Math.min(got.length, want.length); i++) diff |= got.charCodeAt(i) ^ want.charCodeAt(i);
+/** Compares every character, so the time it takes says nothing. */
+function same(a, b) {
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < Math.min(a.length, b.length); i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
 
-function newPassword(value) {
-  if (typeof value !== 'string' || value.length < 8) fail(400, 'weak_password', 'Use at least 8 characters');
-  if (value.length > 128) fail(400, 'long_password', 'Keep it under 128 characters');
-  return value;
+async function checkKey(env, key, stored) {
+  const [kind, rounds, salt, want] = (stored || '').split('$');
+  if (kind !== 'k2' && kind !== 'k2p') return false;
+  return same(await derive(env, key, unhex(salt), Number(rounds), kind === 'k2p'), want);
 }
 
-/** POST /v1/signup {handle, password, displayName, inviteCode?, ageOk} */
+/** What the app made of the password: 32 bytes, base64url. The first apps sent the password itself, which is no longer taken. */
+function keyFrom(value, b) {
+  if (typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value)) return value;
+  if (b?.password !== undefined) fail(426, 'update_app', 'Update Deivox to sign in');
+  fail(400, 'bad_key', 'Type your password again');
+}
+
+const DIGITS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I
+const code = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => DIGITS[b & 31]).join('');
+const cleanCode = (v) => (typeof v === 'string' ? v.toUpperCase().replace(/[^A-Z0-9]/g, '') : '');
+
+/** A recovery code to write down: 16 letters in fours, 80 bits. */
+const newRecovery = () => code(16).match(/.{4}/g).join('-');
+
+// Guessing -----------------------------------------------------------------
+
+async function sources(request, handle) {
+  const ip = request.headers.get('cf-connecting-ip');
+  return [[handle, RULES.loginFailuresAllowed], ...(ip ? [[`ip:${(await sha256(ip)).slice(0, 20)}`, RULES.addressFailuresAllowed]] : [])];
+}
+
+/** Refuses when this handle, or this internet address, has missed too often lately. */
+async function checkTries(request, env, handle) {
+  const from = await sources(request, handle);
+  const counts = await env.DB.batch(from.map(([who]) =>
+    env.DB.prepare(`SELECT COUNT(*) n FROM login_failures WHERE handle = ? AND at > ?`).bind(who, now(env) - RULES.loginWindowMs)));
+  if (from.some(([, most], i) => counts[i].results[0].n >= most)) fail(429, 'too_many_tries', 'Too many tries. Wait 15 minutes and try again');
+}
+
+async function missed(request, env, handle) {
+  await env.DB.batch((await sources(request, handle)).map(([who]) => env.DB.prepare(`INSERT INTO login_failures (handle, at) VALUES (?, ?)`).bind(who, now(env))));
+}
+
+const handleFrom = (b) => str(b.handle, { min: 3, max: 21, name: 'handle' }).replace(/^@/, '');
+const byHandle = (env, handle) => env.DB.prepare(`SELECT * FROM users WHERE handle = ?`).bind(handle).first();
+
+// Two-step sign-in ---------------------------------------------------------
+
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+function unbase32(text) {
+  const out = [];
+  let bits = 0;
+  let value = 0;
+  for (const c of text) {
+    value = (value << 5) | BASE32.indexOf(c);
+    bits += 5;
+    if (bits >= 8) { bits -= 8; out.push((value >> bits) & 255); }
+  }
+  return new Uint8Array(out);
+}
+
+/** The six digits an authenticator app shows in the 30 seconds numbered [step] (RFC 6238). */
+export async function sixDigits(secret, step) {
+  const message = new Uint8Array(8);
+  new DataView(message.buffer).setBigUint64(0, BigInt(step));
+  const h = await hmac('SHA-1', unbase32(secret), message);
+  const at = h[19] & 15;
+  const n = ((h[at] & 127) << 24) | (h[at + 1] << 16) | (h[at + 2] << 8) | h[at + 3];
+  return String(n % 1_000_000).padStart(6, '0');
+}
+
+/** The secret is kept sealed when there is a pepper, so the database alone can't make codes. */
+async function sealer(env) {
+  return crypto.subtle.importKey('raw', await hmac('SHA-256', utf8(env.AUTH_PEPPER), utf8('two-step')), 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+async function seal(env, text) {
+  if (!env.AUTH_PEPPER) return text;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return `sealed$${hex(iv)}$${hex(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await sealer(env), utf8(text)))}`;
+}
+async function unseal(env, stored) {
+  if (!stored?.startsWith('sealed$')) return stored;
+  const [, iv, data] = stored.split('$');
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unhex(iv) }, await sealer(env), unhex(data)));
+}
+
+/** Whether [digits] is right now, allowing for a clock half a minute off. A code works once. */
+async function checkDigits(env, user, digits) {
+  const want = String(digits || '').replace(/\D/g, '');
+  if (want.length !== 6 || !user.totp_secret) return false;
+  const secret = await unseal(env, user.totp_secret);
+  const step = Math.floor(now(env) / 30_000);
+  for (const s of [step, step - 1, step + 1]) {
+    if (s <= user.totp_step || !same(await sixDigits(secret, s), want)) continue;
+    const r = await env.DB.prepare(`UPDATE users SET totp_step = ? WHERE id = ? AND totp_step < ?`).bind(s, user.id, s).run();
+    return r.meta.changes > 0;
+  }
+  return false;
+}
+
+/** POST /v1/me/two-step: a new secret for the authenticator app. Nothing changes until a code from it comes back. */
+export async function startTwoStep(request, env) {
+  const user = await requireUser(request, env);
+  requireFresh(env, user);
+  if (user.totp_on) fail(409, 'already_on', 'Two-step sign-in is already on');
+  const secret = [...crypto.getRandomValues(new Uint8Array(32))].map((b) => BASE32[b & 31]).join('');
+  await env.DB.prepare(`UPDATE users SET totp_secret = ?, totp_step = 0 WHERE id = ?`).bind(await seal(env, secret), user.id).run();
+  return json({ secret, link: `otpauth://totp/Deivox:${encodeURIComponent(user.handle)}?secret=${secret}&issuer=Deivox` });
+}
+
+/** PUT /v1/me/two-step {code} turns it on; DELETE turns it off. */
+export async function setTwoStep(request, env, on) {
+  const user = await requireUser(request, env);
+  requireFresh(env, user);
+  if (on) {
+    await checkTries(request, env, user.handle);
+    const b = await body(request);
+    if (!(await checkDigits(env, user, b.code))) {
+      await missed(request, env, user.handle);
+      fail(400, 'bad_code', "That code isn't right. Check the app and try the next one");
+    }
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE users SET totp_on = 1 WHERE id = ?`).bind(user.id),
+      env.DB.prepare(`DELETE FROM sessions WHERE user_id = ? AND id != ?`).bind(user.id, user.session_id),
+    ]);
+  } else {
+    await env.DB.prepare(`UPDATE users SET totp_on = 0, totp_secret = NULL WHERE id = ?`).bind(user.id).run();
+  }
+  return json({ twoStep: on });
+}
+
+// Joining and signing in ---------------------------------------------------
+
+/** POST /v1/signup {handle, key, displayName, inviteCode?, ageOk, device?} */
 export async function signup(request, env) {
   const b = await body(request);
   const handle = str(b.handle, { min: 3, max: 20, name: 'handle' });
@@ -90,217 +259,208 @@ export async function signup(request, env) {
   // The app asks; the server refuses to make an account without the answer.
   if (b.ageOk !== true) fail(400, 'age_required', 'Deivox is for people 13 and up');
   const displayName = b.displayName ? str(b.displayName, { max: 40, name: 'name' }) : handle;
-  const password = newPassword(b.password);
+  const key = keyFrom(b.key, b);
 
-  const open = flag(env, 'OPEN_SIGNUPS') && moderationReady(env);
   const t = now(env);
-  const userCount = (await env.DB.prepare(`SELECT COUNT(*) n FROM users`).first()).n;
-  const first = userCount === 0;
+  const first = !(await env.DB.prepare(`SELECT 1 FROM users LIMIT 1`).first());
+  const given = cleanCode(b.inviteCode);
   let invite = null;
-  if (!open && !first) {
-    const code = typeof b.inviteCode === 'string' ? b.inviteCode.trim().toUpperCase() : '';
-    if (!code) fail(403, 'invite_required', 'Deivox is invite-only for now');
-    invite = await env.DB.prepare(`SELECT * FROM invites WHERE code = ? AND uses_left > 0`).bind(code).first();
-    if (!invite) fail(403, 'bad_invite', 'That invite code is used up or wrong');
+  if (first) {
+    // The first account owns the place, so it isn't for whoever knocks first.
+    if (!env.OWNER_CODE || !same(given, cleanCode(env.OWNER_CODE))) fail(403, 'setup_needed', 'Deivox is not open yet');
+  } else if (given || !(await signupsOpen(env))) {
+    if (!given) fail(403, 'invite_required', 'Deivox is invite-only for now');
+    await checkTries(request, env, 'invite');
+    invite = await env.DB.prepare(`SELECT * FROM invites WHERE code = ? AND uses_left > 0 AND created_at > ?`).bind(given, t - RULES.inviteDays * DAY).first();
+    if (!invite) {
+      await missed(request, env, `invite`);
+      fail(403, 'bad_invite', 'That invite code is used up or wrong');
+    }
   }
-  if (await env.DB.prepare(`SELECT 1 FROM users WHERE handle = ?`).bind(handle).first()) {
-    fail(409, 'handle_taken');
-  }
+  if (await byHandle(env, handle)) fail(409, 'handle_taken', 'Someone has that handle');
 
   const id = newId('u_');
-  const recovery = randomToken(18);
-  // The first account is the owner's, and runs the review queue.
-  const role = first ? 'admin' : 'user';
-  const stmts = [
-    env.DB.prepare(
-      `INSERT INTO users (id, handle, display_name, role, created_at, recovery_hash, password_hash) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, handle, displayName, role, t, await sha256(recovery), await hashPassword(password)),
-  ];
-  if (invite) stmts.push(env.DB.prepare(`UPDATE invites SET uses_left = uses_left - 1 WHERE code = ?`).bind(invite.code));
-  await env.DB.batch(stmts);
-  // An invite from a crew owner puts the new account in that crew.
-  if (invite && invite.created_by && invite.created_by.startsWith('crew:')) {
-    await env.DB.prepare(`INSERT OR IGNORE INTO crew_members (crew_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`)
-      .bind(invite.created_by.slice(5), id, t).run();
+  const recovery = newRecovery();
+  // An invite from a crew puts the new account in that crew.
+  const crewId = invite?.created_by?.startsWith('crew:') ? invite.created_by.slice(5) : null;
+  const crew = crewId ? await env.DB.prepare(`SELECT * FROM crews WHERE id = ? AND status = 'live'`).bind(crewId).first() : null;
+  const joins = crew && crew.members_n < RULES.crewMax;
+  const inviter = crew ? crew.owner_id : invite && !crewId ? invite.created_by : null;
+  if (invite) {
+    const r = await env.DB.prepare(`UPDATE invites SET uses_left = uses_left - 1 WHERE code = ? AND uses_left > 0`).bind(invite.code).run();
+    if (!r.meta.changes) fail(403, 'bad_invite', 'That invite code is used up or wrong');
   }
-  const token = await issueSession(env, id);
-  return json({ token, user: await profileOf(env, id, id) }, 201);
+  const make = [
+    env.DB.prepare(
+      `INSERT INTO users (id, handle, display_name, role, owner, created_at, recovery_hash, password_hash, invited_by, notices_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, handle, displayName, first ? 'admin' : 'user', first ? 1 : 0, t, await sha256(cleanCode(recovery)), await hashKey(env, key), inviter, t),
+    joins && env.DB.prepare(`INSERT OR IGNORE INTO crew_members (crew_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`).bind(crew.id, id, t),
+    joins && bump(env, 'crews', 'members_n', crew.id),
+    joins && env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at) SELECT id, ?, 'member', ?, 0 FROM rooms WHERE crew_id = ?`).bind(id, t, crew.id),
+    notice(env, { to: inviter, key: `joined:${id}`, kind: 'friend_joined', actor: id, ref: crew?.slug ?? null }),
+    // Two rooms to walk into from the first day, run by the owner.
+    ...(first ? [['m_public', 'Public chat', 'Talk about anything'], ['m_collabs', 'Collabs', 'Find someone to make a song with']].flatMap(([room, name, topic]) => [
+      env.DB.prepare(`INSERT OR IGNORE INTO rooms (id, kind, name, topic, owner_id, status, created_at, last_at, members_n, official) VALUES (?, 'public', ?, ?, ?, 'live', ?, ?, 1, 1)`).bind(room, name, topic, id, t, t),
+      env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at) VALUES (?, ?, 'owner', ?, ?)`).bind(room, id, t, t),
+    ]) : []),
+  ];
+  try {
+    await runAll(env, make);
+  } catch (e) {
+    // Two people taking the same handle in the same moment.
+    if (await byHandle(env, handle)) fail(409, 'handle_taken', 'Someone has that handle');
+    throw e;
+  }
+  const { token } = await issueSession(env, id, b.device);
+  return json({ token, recoveryCode: recovery, user: await profileOf(env, id, id) }, 201);
 }
 
-/** POST /v1/login {handle, password} */
+/** POST /v1/login {handle, key, code?, device?} */
 export async function login(request, env) {
   const b = await body(request);
-  const handle = str(b.handle, { min: 3, max: 21, name: 'handle' }).replace(/^@/, '');
-  const password = typeof b.password === 'string' ? b.password : '';
-  const t = now(env);
-  const recent = (await env.DB.prepare(`SELECT COUNT(*) n FROM login_failures WHERE handle = ? AND at > ?`)
-    .bind(handle, t - RULES.loginWindowMs).first()).n;
-  if (recent >= RULES.loginFailuresAllowed) fail(429, 'too_many_tries', 'Too many tries. Wait 15 minutes and try again');
-  const user = await env.DB.prepare(`SELECT * FROM users WHERE handle = ?`).bind(handle).first();
-  if (!user || !(await checkPassword(password, user.password_hash))) {
-    await env.DB.prepare(`INSERT INTO login_failures (handle, at) VALUES (?, ?)`).bind(handle, t).run();
+  const handle = handleFrom(b);
+  const key = keyFrom(b.key, b);
+  await checkTries(request, env, handle);
+  const user = await byHandle(env, handle);
+  if (!user || !(await checkKey(env, key, user.password_hash))) {
+    await missed(request, env, handle);
     if (user && !user.password_hash) fail(401, 'no_password', 'This account has no password yet');
     fail(401, 'bad_login', "That handle and password don't match");
   }
   if (user.banned) fail(403, 'banned');
-  await env.DB.prepare(`DELETE FROM login_failures WHERE handle = ?`).bind(handle).run();
-  const token = await issueSession(env, user.id);
+  if (user.totp_on && !b.code) fail(401, 'code_needed', 'Type the 6 digits from your authenticator app');
+  if (user.totp_on && !(await checkDigits(env, user, b.code))) {
+    await missed(request, env, handle);
+    fail(401, 'bad_code', "That code isn't right. Check the app and try the next one");
+  }
+  const others = await env.DB.prepare(`SELECT 1 FROM sessions WHERE user_id = ? LIMIT 1`).bind(user.id).first();
+  const { token, id } = await issueSession(env, user.id, b.device);
+  await runAll(env, [
+    env.DB.prepare(`DELETE FROM login_failures WHERE handle = ?`).bind(handle),
+    // A pepper set since this password was made is mixed in now.
+    env.AUTH_PEPPER && user.password_hash.startsWith('k2$') && env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).bind(await hashKey(env, key), user.id),
+    others && notice(env, { to: user.id, key: `signin:${id}`, kind: 'signed_in', body: deviceName(b.device) }),
+  ]);
   return json({ token, user: await profileOf(env, user.id, user.id) });
 }
 
-/** POST /v1/me/password {current, password}: set or change it while signed in. */
-export async function changePassword(request, env) {
+/** POST /v1/me/confirm {key}: the password again, before something that matters. */
+export async function confirm(request, env) {
   const user = await requireUser(request, env);
   const b = await body(request);
-  const password = newPassword(b.password);
-  if (user.password_hash && !(await checkPassword(String(b.current || ''), user.password_hash))) {
-    fail(401, 'bad_password', 'Your current password is wrong');
+  await checkTries(request, env, user.handle);
+  if (!user.password_hash) fail(409, 'no_password', 'Set a password first');
+  if (!(await checkKey(env, keyFrom(b.key, b), user.password_hash))) {
+    await missed(request, env, user.handle);
+    fail(401, 'bad_password', 'That password is wrong');
   }
-  await env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).bind(await hashPassword(password), user.id).run();
+  await env.DB.prepare(`UPDATE sessions SET confirmed_at = ? WHERE id = ? AND user_id = ?`).bind(now(env), user.session_id, user.id).run();
   return json({ ok: true });
-}
-
-const RESET_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I
-
-function resetCode() {
-  const bytes = crypto.getRandomValues(new Uint8Array(8));
-  return [...bytes].map((b) => RESET_LETTERS[b % RESET_LETTERS.length]).join('');
-}
-
-/** POST /v1/admin/password-reset {handle}: an admin makes a one-time reset code, good for 24 hours. */
-export async function adminReset(request, env) {
-  const admin = await requireUser(request, env);
-  requireAdmin(admin);
-  const b = await body(request);
-  const handle = str(b.handle, { min: 3, max: 21, name: 'handle' }).replace(/^@/, '');
-  const user = await env.DB.prepare(`SELECT * FROM users WHERE handle = ?`).bind(handle).first();
-  if (!user) fail(404, 'no_user');
-  const code = resetCode();
-  const expiresAt = now(env) + RULES.resetCodeMs;
-  await env.DB.prepare(`INSERT OR REPLACE INTO password_claims (user_id, expires_at, code_hash) VALUES (?, ?, ?)`)
-    .bind(user.id, expiresAt, await sha256(code)).run();
-  return json({ handle: user.handle, code, expiresAt }, 201);
 }
 
 /**
- * POST /v1/password/claim {handle, password, code?}: sets a new password
- * inside a reset window. A window an admin opened needs its code; one the
- * site's owner opened from Cloudflare for an account with no password
- * doesn't. Either way it works once, and wrong codes count as failed sign-ins.
+ * POST /v1/me/password {key}: set or change it. Every other phone is signed
+ * out. The first password of an account made without one comes with a
+ * recovery code, the way joining does.
  */
-export async function claimPassword(request, env) {
+export async function changePassword(request, env) {
+  const user = await requireUser(request, env);
   const b = await body(request);
-  const handle = str(b.handle, { min: 3, max: 21, name: 'handle' }).replace(/^@/, '');
-  const password = newPassword(b.password);
-  const code = typeof b.code === 'string' ? b.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
-  const t = now(env);
-  const recent = (await env.DB.prepare(`SELECT COUNT(*) n FROM login_failures WHERE handle = ? AND at > ?`)
-    .bind(handle, t - RULES.loginWindowMs).first()).n;
-  if (recent >= RULES.loginFailuresAllowed) fail(429, 'too_many_tries', 'Too many tries. Wait 15 minutes and try again');
-  const user = await env.DB.prepare(`SELECT * FROM users WHERE handle = ?`).bind(handle).first();
-  const claim = user && await env.DB.prepare(`SELECT * FROM password_claims WHERE user_id = ? AND expires_at > ?`).bind(user.id, t).first();
-  let ok = !!claim;
-  if (ok && claim.code_hash) ok = !!code && (await sha256(code)) === claim.code_hash;
-  if (ok && !claim.code_hash && user.password_hash) ok = false; // an open window is only for accounts with no password
-  if (!ok) {
-    await env.DB.prepare(`INSERT INTO login_failures (handle, at) VALUES (?, ?)`).bind(handle, t).run();
-    fail(403, 'no_claim', 'That reset code is wrong or used up');
-  }
-  if (user.banned) fail(403, 'banned');
+  const key = keyFrom(b.key, b);
+  if (user.password_hash) requireFresh(env, user);
+  const recovery = user.password_hash ? null : newRecovery();
   await env.DB.batch([
-    env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).bind(await hashPassword(password), user.id),
+    env.DB.prepare(`UPDATE users SET password_hash = ?, recovery_hash = ? WHERE id = ?`)
+      .bind(await hashKey(env, key), recovery ? await sha256(cleanCode(recovery)) : user.recovery_hash, user.id),
+    env.DB.prepare(`DELETE FROM sessions WHERE user_id = ? AND id != ?`).bind(user.id, user.session_id),
+    env.DB.prepare(`UPDATE sessions SET confirmed_at = ? WHERE id = ?`).bind(now(env), user.session_id),
     env.DB.prepare(`DELETE FROM password_claims WHERE user_id = ?`).bind(user.id),
-    env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(user.id),
-    env.DB.prepare(`DELETE FROM login_failures WHERE handle = ?`).bind(handle),
   ]);
-  const token = await issueSession(env, user.id);
-  return json({ token, user: await profileOf(env, user.id, user.id) });
+  return json(recovery ? { ok: true, recoveryCode: recovery } : { ok: true });
 }
 
-/** POST /v1/signin {handle, recoveryCode}: moves the account to this phone. */
-export async function signin(request, env) {
-  const b = await body(request);
-  const handle = str(b.handle, { min: 3, max: 20, name: 'handle' });
-  const code = str(b.recoveryCode, { min: 8, max: 64, name: 'recovery code' });
-  const user = await env.DB.prepare(`SELECT * FROM users WHERE handle = ?`).bind(handle).first();
-  if (!user || user.recovery_hash !== (await sha256(code))) fail(401, 'bad_recovery');
-  if (user.banned) fail(403, 'banned');
-  // A used recovery code is spent: hand back a new one.
-  const recovery = randomToken(18);
+// Getting back in ----------------------------------------------------------
+
+/** A new password after proof of who it is: everything that was signed in is out, and the old codes are spent. */
+async function takeBack(env, user, key, device) {
+  const recovery = newRecovery();
   await env.DB.batch([
+    env.DB.prepare(`UPDATE users SET password_hash = ?, recovery_hash = ?, totp_on = 0, totp_secret = NULL WHERE id = ?`)
+      .bind(await hashKey(env, key), await sha256(cleanCode(recovery)), user.id),
+    env.DB.prepare(`DELETE FROM password_claims WHERE user_id = ?`).bind(user.id),
     env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(user.id),
-    env.DB.prepare(`UPDATE users SET recovery_hash = ? WHERE id = ?`).bind(await sha256(recovery), user.id),
+    env.DB.prepare(`DELETE FROM login_failures WHERE handle = ?`).bind(user.handle),
   ]);
-  const token = await issueSession(env, user.id);
+  const { token } = await issueSession(env, user.id, device);
   return json({ token, recoveryCode: recovery, user: await profileOf(env, user.id, user.id) });
 }
 
-export async function signout(request, env) {
-  const auth = request.headers.get('authorization') || '';
-  const token = auth.replace(/^Bearer\s+/, '');
-  await env.DB.prepare(`DELETE FROM sessions WHERE token_hash = ?`).bind(await sha256(token)).run();
-  return json({ ok: true });
-}
-
-export async function profileOf(env, id, viewerId) {
-  const u = await env.DB.prepare(`SELECT * FROM users WHERE id = ?`).bind(id).first();
-  if (!u) return null;
-  const counts = await env.DB.prepare(
-    `SELECT (SELECT COUNT(*) FROM follows WHERE followee_id = ?1) followers,
-            (SELECT COUNT(*) FROM follows WHERE follower_id = ?1) following,
-            (SELECT COUNT(*) FROM tracks WHERE user_id = ?1 AND status = 'live') tracks`,
-  ).bind(id).first();
-  const out = {
-    id: u.id,
-    handle: u.handle,
-    displayName: u.display_name,
-    bio: u.bio,
-    followers: counts.followers,
-    following: counts.following,
-    tracks: counts.tracks,
-    premium: u.premium_until > now(env),
-  };
-  if (viewerId === id) {
-    out.role = u.role;
-    out.credits = u.credits;
-    out.storageUsed = (await env.DB.prepare(
-      `SELECT COALESCE(SUM(bytes), 0) b FROM tracks WHERE user_id = ? AND status != 'removed'`,
-    ).bind(id).first()).b;
-  } else if (viewerId) {
-    const rel = await env.DB.prepare(
-      `SELECT EXISTS(SELECT 1 FROM follows WHERE follower_id = ?1 AND followee_id = ?2) following,
-              EXISTS(SELECT 1 FROM follows WHERE follower_id = ?2 AND followee_id = ?1) followsYou,
-              EXISTS(SELECT 1 FROM blocks WHERE blocker_id = ?1 AND blocked_id = ?2) blocked`,
-    ).bind(viewerId, id).first();
-    out.youFollow = !!rel.following;
-    out.followsYou = !!rel.followsYou;
-    out.youBlocked = !!rel.blocked;
-  }
-  return out;
-}
-
-export async function me(request, env) {
-  const user = await requireUser(request, env);
-  return json({ user: await profileOf(env, user.id, user.id), open: flag(env, 'OPEN_SIGNUPS') && moderationReady(env) });
-}
-
-/** PATCH /v1/me {displayName?, bio?} */
-export async function updateMe(request, env) {
-  const user = await requireUser(request, env);
+/**
+ * POST /v1/password/claim {handle, key, code, device?}: a new password with
+ * the recovery code, or with a reset code from an admin. Either works once;
+ * wrong ones count as failed sign-ins.
+ */
+export async function claimPassword(request, env) {
   const b = await body(request);
-  const name = b.displayName !== undefined ? str(b.displayName, { min: 1, max: 40, name: 'name' }) : user.display_name;
-  const bio = b.bio !== undefined ? str(b.bio, { max: 300, name: 'bio' }) : user.bio;
-  await env.DB.prepare(`UPDATE users SET display_name = ?, bio = ? WHERE id = ?`).bind(name, bio, user.id).run();
-  return json({ user: await profileOf(env, user.id, user.id) });
+  const handle = handleFrom(b);
+  const key = keyFrom(b.key, b);
+  const given = cleanCode(b.code);
+  await checkTries(request, env, handle);
+  const user = await byHandle(env, handle);
+  let ok = false;
+  if (user && given) {
+    const hash = await sha256(given);
+    const claim = await env.DB.prepare(`SELECT code_hash FROM password_claims WHERE user_id = ? AND expires_at > ?`).bind(user.id, now(env)).first();
+    ok = same(hash, user.recovery_hash) || (!!claim?.code_hash && same(hash, claim.code_hash));
+  }
+  if (!ok) {
+    await missed(request, env, handle);
+    fail(403, 'no_claim', 'That code is wrong or used up');
+  }
+  if (user.banned) fail(403, 'banned');
+  return takeBack(env, user, key, b.device);
 }
 
-/** POST /v1/invites {uses}: any member can bring people in while closed. */
+/** POST /v1/me/recovery-code: a new one to write down; the old one stops working. */
+export async function renewRecovery(request, env) {
+  const user = await requireUser(request, env);
+  requireFresh(env, user);
+  const recovery = newRecovery();
+  await env.DB.prepare(`UPDATE users SET recovery_hash = ? WHERE id = ?`).bind(await sha256(cleanCode(recovery)), user.id).run();
+  return json({ recoveryCode: recovery });
+}
+
+/** POST /v1/admin/password-reset {handle}: a one-time code for someone who lost everything, good for a day. */
+export async function adminReset(request, env) {
+  const admin = await requireUser(request, env);
+  requireAdmin(admin);
+  requireFresh(env, admin);
+  const user = await byHandle(env, handleFrom(await body(request)));
+  if (!user || user.deleted) fail(404, 'no_user', 'Nobody has that handle');
+  if (user.owner || (user.role === 'admin' && !admin.owner)) fail(403, 'owner_only', "An admin's password can't be reset this way");
+  const reset = code(8);
+  const expiresAt = now(env) + RULES.resetCodeMs;
+  await env.DB.batch([
+    env.DB.prepare(`INSERT OR REPLACE INTO password_claims (user_id, expires_at, code_hash) VALUES (?, ?, ?)`).bind(user.id, expiresAt, await sha256(reset)),
+    env.DB.prepare(`INSERT INTO mod_actions (id, admin_id, action, target_type, target_id, created_at) VALUES (?, ?, 'reset_password', 'user', ?, ?)`)
+      .bind(newId('m_'), admin.id, user.id, now(env)),
+  ]);
+  return json({ handle: user.handle, code: reset, expiresAt }, 201);
+}
+
+/** POST /v1/invites {uses} */
 export async function createInvite(request, env) {
   const user = await requireUser(request, env);
   const b = await body(request);
-  const uses = Math.max(1, Math.min(user.role === 'admin' ? 100 : 5, Number(b.uses) || 1));
-  const code = randomToken(6).replace(/[-_]/g, 'X').toUpperCase().slice(0, 8);
-  await env.DB.prepare(`INSERT INTO invites (code, created_by, uses_left, created_at) VALUES (?, ?, ?, ?)`)
-    .bind(code, user.id, uses, now(env)).run();
-  return json({ code, uses }, 201);
+  const admin = user.role === 'admin';
+  const t = now(env);
+  const open = (await env.DB.prepare(`SELECT COUNT(*) n FROM invites WHERE created_by = ? AND uses_left > 0 AND created_at > ?`)
+    .bind(user.id, t - RULES.inviteDays * DAY).first()).n;
+  if (!admin && open >= RULES.invitesOpen) fail(429, 'invite_limit', `You have ${RULES.invitesOpen} invites out that nobody has used yet`);
+  const uses = Math.max(1, Math.min(admin ? 100 : 5, Number(b.uses) || 1));
+  const made = code(8);
+  await env.DB.prepare(`INSERT INTO invites (code, created_by, uses_left, created_at) VALUES (?, ?, ?, ?)`).bind(made, user.id, uses, t).run();
+  return json({ code: made, uses, endsAt: t + RULES.inviteDays * DAY }, 201);
 }
+
+export { code as shortCode };

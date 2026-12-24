@@ -114,7 +114,7 @@ test('three skips a session, and skips earn nothing', async () => {
   }
   const n = await w.call('POST', '/v1/judge/next', { token: judge.token });
   assert.equal((await w.call('POST', `/v1/judge/${n.body.assignment.id}/skip`, { token: judge.token })).status, 429);
-  assert.equal((await w.call('GET', '/v1/judge/stats', { token: judge.token })).body.credits, 0);
+  assert.equal((await w.call('GET', '/v1/judge/stats', { token: judge.token })).body.creditsToday, 0);
 });
 
 test('credits stop at 30 a day', async () => {

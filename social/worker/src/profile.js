@@ -1,0 +1,215 @@
+// Someone's page, what they can change about it, and taking an account away.
+
+import { fail, json, body, now, str, bump, DAY } from './util.js';
+import { requireUser, requireFresh } from './auth.js';
+import { RULES } from './rules.js';
+import { signupsOpen } from './moderation.js';
+import { imagePath, trackView, person, personCols } from './views.js';
+import { runAll } from './notices.js';
+import { setPicture } from './media.js';
+import { drop, userBytes, storageLimit } from './storage.js';
+
+const LINKS = { instagram: 'instagram.com', youtube: 'youtube.com', spotify: 'spotify.com', soundcloud: 'soundcloud.com', tiktok: 'tiktok.com', apple: 'music.apple.com', site: null };
+
+const linksOf = (u) => { try { return JSON.parse(u.links); } catch { return []; } };
+
+/** The links on a profile: https only, and each on the site it says it is. */
+function cleanLinks(list) {
+  if (!Array.isArray(list)) fail(400, 'bad_links');
+  if (list.length > 6) fail(400, 'too_many_links', 'Up to 6 links');
+  return list.map((l) => {
+    const kind = String(l?.kind || '');
+    if (!(kind in LINKS)) fail(400, 'bad_links');
+    let text = str(l.url, { min: 3, max: 200, name: 'link' });
+    if (!/^https?:\/\//i.test(text)) text = `https://${text}`;
+    let url;
+    try { url = new URL(text); } catch { fail(400, 'bad_links', "That link doesn't work"); }
+    url.protocol = 'https:';
+    const host = url.hostname.toLowerCase();
+    const want = LINKS[kind];
+    if (want && host !== want && !host.endsWith(`.${want}`) && !(kind === 'youtube' && host === 'youtu.be')) {
+      fail(400, 'bad_links', `That isn't a ${kind} link`);
+    }
+    return { kind, url: url.toString() };
+  });
+}
+
+/** Someone's page: who they are, their numbers, their crew and their battles. */
+export async function profileOf(env, id, viewerId) {
+  const own = viewerId === id;
+  const t = now(env);
+  const [user, sums, battles, crew, rel] = await env.DB.batch([
+    env.DB.prepare(`SELECT * FROM users WHERE id = ?`).bind(id),
+    env.DB.prepare(
+      `SELECT COUNT(*) tracks, COALESCE(SUM(plays_n), 0) plays, COALESCE(SUM(likes_n), 0) likes, COALESCE(SUM(featured_at IS NOT NULL), 0) featured
+         FROM tracks WHERE user_id = ? AND status = 'live' AND is_calibration = 0 AND battle_only = 0`,
+    ).bind(id),
+    env.DB.prepare(
+      `SELECT COUNT(*) n, COALESCE(SUM(winner_id = ?1), 0) wins, COALESCE(SUM(winner_id IS NOT NULL AND winner_id != ?1), 0) losses
+         FROM battles WHERE (by_id = ?1 OR to_id = ?1) AND status = 'done'`,
+    ).bind(id),
+    env.DB.prepare(
+      `SELECT c.name, c.slug, c.picture, c.hiring, m.role FROM crew_members m JOIN crews c ON c.id = m.crew_id AND c.status = 'live'
+        WHERE m.user_id = ? ORDER BY m.joined_at LIMIT 1`,
+    ).bind(id),
+    env.DB.prepare(
+      `SELECT EXISTS(SELECT 1 FROM follows WHERE follower_id = ?1 AND followee_id = ?2) following,
+              EXISTS(SELECT 1 FROM follows WHERE follower_id = ?2 AND followee_id = ?1) followsYou,
+              EXISTS(SELECT 1 FROM blocks WHERE blocker_id = ?1 AND blocked_id = ?2) blocked,
+              (SELECT COUNT(*) FROM contest_results WHERE user_id = ?2 AND place = 1) contests`,
+    ).bind(viewerId || '', id),
+  ]);
+  const u = user.results[0];
+  if (!u) return null;
+  const n = sums.results[0];
+  const c = crew.results[0];
+  const r = rel.results[0];
+  const out = {
+    id: u.id,
+    handle: u.handle,
+    displayName: u.display_name,
+    bio: u.bio,
+    avatar: imagePath(u.avatar),
+    banner: imagePath(u.banner),
+    city: u.city,
+    links: linksOf(u),
+    verified: !!u.verified,
+    rookie: t - u.created_at < RULES.rookieDays * DAY,
+    since: u.created_at,
+    online: !u.hide_online && u.last_active > t - RULES.onlineMs,
+    followers: u.followers_n,
+    following: u.following_n,
+    tracks: n.tracks,
+    plays: n.plays,
+    likes: n.likes,
+    featured: n.featured,
+    crowns: u.crowns,
+    respect: u.props,
+    judged: u.judgments,
+    battles: { n: battles.results[0].n, wins: battles.results[0].wins, losses: battles.results[0].losses },
+    contestWins: r.contests,
+    crew: c ? { name: c.name, slug: c.slug, picture: imagePath(c.picture), hiring: !!c.hiring, role: c.role } : null,
+    premium: u.premium_until > t,
+  };
+  if (u.pinned_track) out.pinned = await trackView(env, u.pinned_track, viewerId);
+  if (out.pinned && out.pinned.status !== 'live') out.pinned = null;
+  if (own) {
+    out.role = u.role;
+    out.credits = u.credits;
+    out.hideOnline = !!u.hide_online;
+    out.messagesFrom = u.dm_from;
+    out.storageUsed = await userBytes(env, id);
+    out.storageLimit = storageLimit(env, u);
+    out.hasPassword = !!u.password_hash;
+    out.twoStep = !!u.totp_on;
+    out.owner = !!u.owner;
+    out.judgeFor = u.judge_for;
+  } else if (viewerId) {
+    out.youFollow = !!r.following;
+    out.followsYou = !!r.followsYou;
+    out.youBlocked = !!r.blocked;
+  }
+  return out;
+}
+
+export async function me(request, env) {
+  const user = await requireUser(request, env);
+  return json({ user: await profileOf(env, user.id, user.id), open: await signupsOpen(env) });
+}
+
+/** PATCH /v1/me {displayName?, bio?, city?, links?, pinnedTrackId?, hideOnline?, messagesFrom?} */
+export async function updateMe(request, env) {
+  const user = await requireUser(request, env);
+  const b = await body(request);
+  const name = b.displayName !== undefined ? str(b.displayName, { min: 1, max: 40, name: 'name' }) : user.display_name;
+  const bio = b.bio !== undefined ? str(b.bio, { max: 300, name: 'bio' }) : user.bio;
+  const city = b.city !== undefined ? str(b.city, { max: 40, name: 'place' }) : user.city;
+  const links = b.links !== undefined ? JSON.stringify(cleanLinks(b.links)) : user.links;
+  const hide = b.hideOnline !== undefined ? (b.hideOnline === true ? 1 : 0) : user.hide_online;
+  const from = b.messagesFrom !== undefined ? (['requests', 'connected'].includes(b.messagesFrom) ? b.messagesFrom : fail(400, 'bad_field')) : user.dm_from;
+  let pinned = user.pinned_track;
+  if (b.pinnedTrackId !== undefined) {
+    pinned = b.pinnedTrackId === null ? null
+      : (await env.DB.prepare(`SELECT id FROM tracks WHERE id = ? AND user_id = ? AND status = 'live'`).bind(String(b.pinnedTrackId), user.id).first())?.id;
+    if (pinned === undefined) fail(404, 'no_track');
+  }
+  await env.DB.prepare(`UPDATE users SET display_name = ?, bio = ?, city = ?, links = ?, hide_online = ?, dm_from = ?, pinned_track = ? WHERE id = ?`)
+    .bind(name, bio, city, links, hide, from, pinned, user.id).run();
+  return json({ user: await profileOf(env, user.id, user.id) });
+}
+
+/** PUT or DELETE /v1/me/avatar and /v1/me/banner */
+export async function myPicture(request, env, which, on) {
+  const user = await requireUser(request, env);
+  await setPicture(request, env, user, { kind: which, table: 'users', column: which, id: user.id, old: user[which], on });
+  return json({ user: await profileOf(env, user.id, user.id) });
+}
+
+/** GET /v1/me/blocks */
+export async function myBlocks(request, env) {
+  const user = await requireUser(request, env);
+  const rows = (await env.DB.prepare(
+    `SELECT ${personCols('u', 'u')} FROM blocks b JOIN users u ON u.id = b.blocked_id WHERE b.blocker_id = ? AND u.deleted = 0 ORDER BY b.created_at DESC LIMIT 200`,
+  ).bind(user.id).all()).results;
+  return json({ users: rows.map((r) => person(r, 'u')) });
+}
+
+/**
+ * DELETE /v1/me: the account and everything it put here. Songs, beats,
+ * pictures and files leave storage; what others wrote stays, and the handle
+ * is free again.
+ */
+export async function deleteMe(request, env) {
+  const user = await requireUser(request, env);
+  if (user.password_hash) requireFresh(env, user);
+  if (user.owner && (await env.DB.prepare(`SELECT 1 FROM users WHERE id != ? AND deleted = 0 LIMIT 1`).bind(user.id).first())) {
+    fail(409, 'owner_stays', "The owner's account stays as long as others use Deivox");
+  }
+  const id = user.id;
+  const [files, crews, rooms, follows, followers, member] = (await env.DB.batch([
+    // The ledger knows everything they stored; a contest's beat stays with the contest.
+    env.DB.prepare(`SELECT key FROM files WHERE user_id = ? AND kind != 'contest'`).bind(id),
+    env.DB.prepare(`SELECT c.id, (SELECT m.user_id FROM crew_members m WHERE m.crew_id = c.id AND m.user_id != ?1 ORDER BY m.role = 'mod' DESC, m.joined_at LIMIT 1) heir
+                      FROM crews c WHERE c.owner_id = ?1 AND c.status = 'live'`).bind(id),
+    env.DB.prepare(`SELECT r.id, (SELECT m.user_id FROM room_members m WHERE m.room_id = r.id AND m.user_id != ?1 ORDER BY m.role = 'mod' DESC, m.joined_at LIMIT 1) heir
+                      FROM rooms r WHERE r.owner_id = ?1 AND r.kind != 'crew' AND r.status = 'live'`).bind(id),
+    env.DB.prepare(`SELECT followee_id x FROM follows WHERE follower_id = ?`).bind(id),
+    env.DB.prepare(`SELECT follower_id x FROM follows WHERE followee_id = ?`).bind(id),
+    env.DB.prepare(`SELECT crew_id x FROM crew_members WHERE user_id = ?`).bind(id),
+  ])).map((r) => r.results);
+  await drop(env, files.map((r) => r.key));
+  const q = (sql, ...p) => env.DB.prepare(sql).bind(...p);
+  await runAll(env, [
+    q(`UPDATE tracks SET status = 'removed', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, lyrics = '', description = '', shared = 0 WHERE user_id = ?`, id),
+    q(`UPDATE beats SET status = 'removed', bytes = 0, audio_key = NULL, cover = NULL WHERE user_id = ?`, id),
+    q(`UPDATE battles SET status = 'cancelled' WHERE status IN ('open', 'voting') AND (by_id = ?1 OR to_id = ?1)`, id),
+    q(`UPDATE comments SET status = 'removed', body = '' WHERE user_id = ?`, id),
+    q(`UPDATE messages SET status = 'removed', body = '' WHERE from_id = ?`, id),
+    q(`UPDATE room_messages SET status = 'removed', body = '', touched_at = ? WHERE user_id = ?`, now(env), id),
+    q(`UPDATE rooms SET last_body = '', last_by = NULL WHERE last_by = ?`, id),
+    q(`UPDATE playlists SET status = 'removed' WHERE user_id = ?`, id),
+    ...['crews.picture', 'crews.banner', 'rooms.picture', 'contests.banner', 'news.picture'].map((x) => x.split('.')).map(([table, col]) =>
+      q(`UPDATE ${table} SET ${col} = NULL WHERE ${col} IN (SELECT id FROM images WHERE user_id = ?)`, id)),
+    ...['DELETE FROM images WHERE user_id = ?', 'DELETE FROM collab_files WHERE user_id = ?', 'DELETE FROM track_feats WHERE user_id = ?',
+      'DELETE FROM notices WHERE user_id = ?', 'DELETE FROM notices WHERE actor_id = ?', 'DELETE FROM follows WHERE follower_id = ?',
+      'DELETE FROM follows WHERE followee_id = ?', 'DELETE FROM likes WHERE user_id = ?', 'DELETE FROM reactions WHERE user_id = ?',
+      'DELETE FROM beat_saves WHERE user_id = ?', 'DELETE FROM dm_threads WHERE user_id = ?', 'DELETE FROM dm_threads WHERE other_id = ?',
+      'DELETE FROM room_members WHERE user_id = ?', 'DELETE FROM crew_members WHERE user_id = ?', 'DELETE FROM crew_requests WHERE user_id = ?',
+      'DELETE FROM career_claims WHERE user_id = ?', 'DELETE FROM checkins WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
+      'DELETE FROM password_claims WHERE user_id = ?', 'DELETE FROM blocks WHERE blocker_id = ?'].map((sql) => q(sql, id)),
+    ...follows.map((r) => bump(env, 'users', 'followers_n', r.x, -1)),
+    ...followers.map((r) => bump(env, 'users', 'following_n', r.x, -1)),
+    ...member.map((r) => bump(env, 'crews', 'members_n', r.x, -1)),
+    // What they ran goes to whoever has been there longest, or closes.
+    ...crews.flatMap((c) => (c.heir
+      ? [q(`UPDATE crews SET owner_id = ? WHERE id = ?`, c.heir, c.id), q(`UPDATE crew_members SET role = 'owner' WHERE crew_id = ? AND user_id = ?`, c.id, c.heir)]
+      : [q(`UPDATE crews SET status = 'removed' WHERE id = ?`, c.id)])),
+    ...rooms.flatMap((r) => (r.heir
+      ? [q(`UPDATE rooms SET owner_id = ? WHERE id = ?`, r.heir, r.id), q(`UPDATE room_members SET role = 'owner' WHERE room_id = ? AND user_id = ?`, r.id, r.heir), bump(env, 'rooms', 'members_n', r.id, -1)]
+      : [q(`UPDATE rooms SET status = 'removed' WHERE id = ?`, r.id)])),
+    q(`UPDATE users SET handle = ?, display_name = 'Deleted account', bio = '', city = '', links = '[]', avatar = NULL, banner = NULL, pinned_track = NULL,
+         password_hash = NULL, recovery_hash = '', totp_secret = NULL, totp_on = 0, role = 'user', owner = 0, banned = 1, deleted = 1, followers_n = 0, following_n = 0 WHERE id = ?`, `gone_${id.slice(2)}`, id),
+    q(`DELETE FROM cache WHERE key = 'hot'`),
+  ]);
+  return json({ ok: true });
+}

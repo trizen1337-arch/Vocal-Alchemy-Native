@@ -111,16 +111,23 @@ export function bucket(env) {
   return env.MEDIA;
 }
 
-/** Everything stored across the site, songs and collab files. */
-export async function siteBytes(env) {
-  return (await env.DB.prepare(
-    `SELECT (SELECT COALESCE(SUM(bytes), 0) FROM tracks WHERE status != 'removed')
-          + (SELECT COALESCE(SUM(bytes), 0) FROM collab_files) b`,
-  ).first()).b;
+/** Adds to a counter kept beside what it counts; never below zero. */
+export const bump = (env, table, column, id, by = 1, key = 'id') =>
+  env.DB.prepare(`UPDATE ${table} SET ${column} = MAX(0, ${column} + ?) WHERE ${key} = ?`).bind(by, id);
+
+/** "?, ?, ?" for a list of ids. */
+export const marks = (list) => list.map(() => '?').join(', ');
+
+/** Work whose answer is the same for everyone, kept for [ttlMs] in the database. */
+export async function cached(env, key, ttlMs, make) {
+  const t = now(env);
+  const hit = await env.DB.prepare(`SELECT value FROM cache WHERE key = ? AND until > ?`).bind(key, t).first();
+  if (hit) return JSON.parse(hit.value);
+  const value = await make();
+  await env.DB.prepare(`INSERT OR REPLACE INTO cache (key, value, until) VALUES (?, ?, ?)`)
+    .bind(key, JSON.stringify(value), t + ttlMs).run();
+  return value;
 }
 
-/** Refuses a write that would take the site past its storage cap (SITE_STORAGE_CAP_BYTES overrides). */
-export async function checkSiteRoom(env, adding, capDefault) {
-  const cap = num(env, 'SITE_STORAGE_CAP_BYTES', capDefault);
-  if ((await siteBytes(env)) + adding > cap) fail(507, 'site_full', 'Deivox is out of free song space for now');
-}
+/** For after a change people expect to see at once. */
+export const forget = (env, key) => env.DB.prepare(`DELETE FROM cache WHERE key = ?`).bind(key);

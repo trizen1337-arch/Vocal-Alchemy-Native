@@ -1,50 +1,92 @@
-// Stage 4: New, Following and Hot feeds, the free weekly push, weekly charts.
+// Stage 4: the Hot, Recent and Following feeds, tags, and the ways into Hot:
+// a free push a week, a crew push, and one paid with credits from judging.
 // Boosted tracks sit only in boost slots (at most 1 in 5) and are labeled.
 // Boosts buy exposure, never rating or chart points.
 
-import { fail, json, now, weekOf, weekStart, HOUR, DAY } from './util.js';
+import { fail, json, body, now, newId, weekOf, weekStart, cached, forget, HOUR, DAY } from './util.js';
 import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
-import { trackView } from './tracks.js';
-import { hiddenFromSql } from './graph.js';
+import { trackViews } from './views.js';
+import { hiddenFromSql, hiddenIds } from './graph.js';
+import { visibleBattles } from './battles.js';
+import { spend } from './judge.js';
 
-const LIVE = `t.status = 'live' AND t.is_calibration = 0 AND u.banned = 0`;
-
-async function views(env, ids, viewerId, slot) {
-  const out = [];
-  for (const id of ids) out.push(await trackView(env, id, viewerId, slot ? { slot } : {}));
-  return out;
-}
+const LIVE = `t.status = 'live' AND t.is_calibration = 0 AND t.battle_only = 0 AND u.banned = 0`;
+const PAGE = 20;
 
 function cursor(url) {
   const before = Number(url.searchParams.get('before'));
   return Number.isFinite(before) && before > 0 ? before : Number.MAX_SAFE_INTEGER;
 }
 
+// The first app doesn't know posts that are only a picture.
+const kinds = (url) => (url.searchParams.get('photos') === '1' ? '' : `AND t.kind = 'song'`);
+
+/** A page of songs newest first, and the battles that went on in the same stretch of time. */
+async function page(env, viewer, url, rows, battlesWhere = '', battleBinds = []) {
+  const before = cursor(url);
+  const next = rows.length === PAGE ? rows[PAGE - 1].live_at : null;
+  const out = { tracks: await trackViews(env, rows.map((r) => r.id), viewer.id), next };
+  if (url.searchParams.get('battles') === '1') {
+    const b = (await env.DB.prepare(
+      `SELECT * FROM battles WHERE status IN ('voting', 'done') AND answered_at < ? AND answered_at >= ? ${battlesWhere} ORDER BY answered_at DESC LIMIT 10`,
+    ).bind(before, next ?? 0, ...battleBinds).all()).results;
+    const at = new Map(b.map((r) => [r.id, r.answered_at]));
+    out.battles = (await visibleBattles(env, b, viewer)).map((x) => ({ ...x, at: at.get(x.id) }));
+  }
+  return json(out);
+}
+
 export async function feedNew(request, env, url) {
   const viewer = await requireUser(request, env);
   const rows = (await env.DB.prepare(
     `SELECT t.id, t.live_at FROM tracks t JOIN users u ON u.id = t.user_id
-      WHERE ${LIVE} AND t.live_at < ? ${hiddenFromSql('t.user_id')}
-      ORDER BY t.live_at DESC LIMIT 30`,
+      WHERE ${LIVE} ${kinds(url)} AND t.live_at < ? ${hiddenFromSql('t.user_id')}
+      ORDER BY t.live_at DESC LIMIT ${PAGE}`,
   ).bind(cursor(url), viewer.id, viewer.id).all()).results;
-  return json({ tracks: await views(env, rows.map((r) => r.id), viewer.id), next: rows.length ? rows[rows.length - 1].live_at : null });
+  return page(env, viewer, url, rows);
 }
 
+/** What the people you follow posted, what your crews posted, and songs they are on. */
 export async function feedFollowing(request, env, url) {
   const viewer = await requireUser(request, env);
+  const mine = `(SELECT followee_id FROM follows WHERE follower_id = ?1
+      UNION SELECT y.user_id FROM crew_members x JOIN crew_members y ON y.crew_id = x.crew_id WHERE x.user_id = ?1 AND y.user_id != ?1)`;
   const rows = (await env.DB.prepare(
     `SELECT t.id, t.live_at FROM tracks t JOIN users u ON u.id = t.user_id
-       JOIN follows f ON f.followee_id = t.user_id AND f.follower_id = ?
-      WHERE ${LIVE} AND t.live_at < ? ORDER BY t.live_at DESC LIMIT 30`,
+      WHERE ${LIVE} ${kinds(url)} AND t.live_at < ?2 AND t.user_id != ?1
+        AND (t.user_id IN ${mine} OR t.id IN (SELECT track_id FROM track_feats WHERE user_id IN ${mine}))
+        AND t.user_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1) AND t.user_id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?1)
+      ORDER BY t.live_at DESC LIMIT ${PAGE}`,
   ).bind(viewer.id, cursor(url)).all()).results;
-  return json({ tracks: await views(env, rows.map((r) => r.id), viewer.id), next: rows.length ? rows[rows.length - 1].live_at : null });
+  const follows = `(SELECT followee_id FROM follows WHERE follower_id = ?)`;
+  return page(env, viewer, url, rows, `AND (by_id IN ${follows} OR to_id IN ${follows})`, [viewer.id, viewer.id]);
 }
 
-/** How hot an organic track is: judged rating, judged reach, organic plays, cooling with age. */
-export function hotScore({ rating, judged, plays, ageHours }) {
+/** GET /v1/feed/tag/:tag */
+export async function feedTag(request, env, tag, url) {
+  const viewer = await requireUser(request, env);
+  const rows = (await env.DB.prepare(
+    `SELECT t.id, t.live_at FROM track_tags g JOIN tracks t ON t.id = g.track_id JOIN users u ON u.id = t.user_id
+      WHERE g.tag = ? AND ${LIVE} ${kinds(url)} AND t.live_at < ? ${hiddenFromSql('t.user_id')} ORDER BY t.live_at DESC LIMIT ${PAGE}`,
+  ).bind(tag.toLowerCase().replace(/^#/, ''), cursor(url), viewer.id, viewer.id).all()).results;
+  return json({ tracks: await trackViews(env, rows.map((r) => r.id), viewer.id), next: rows.length === PAGE ? rows[PAGE - 1].live_at : null });
+}
+
+/** GET /v1/feed/featured: what the team picked, newest pick first. */
+export async function feedFeatured(request, env, url) {
+  const viewer = await requireUser(request, env);
+  const rows = (await env.DB.prepare(
+    `SELECT t.id, t.featured_at live_at FROM tracks t JOIN users u ON u.id = t.user_id
+      WHERE ${LIVE} AND t.featured_at IS NOT NULL AND t.featured_at < ? ${hiddenFromSql('t.user_id')} ORDER BY t.featured_at DESC LIMIT ${PAGE}`,
+  ).bind(cursor(url), viewer.id, viewer.id).all()).results;
+  return json({ tracks: await trackViews(env, rows.map((r) => r.id), viewer.id), next: rows.length === PAGE ? rows[PAGE - 1].live_at : null });
+}
+
+/** How hot an organic track is: judged rating, judged reach, organic plays and likes, cooling with age. */
+export function hotScore({ rating, judged, plays, likes = 0, ageHours }) {
   const r = rating ?? 5;
-  return (r * Math.log2(2 + judged) + 0.5 * Math.log2(1 + plays)) / (1 + ageHours / 48);
+  return (r * Math.log2(2 + judged) + 0.5 * Math.log2(1 + plays) + 0.5 * Math.log2(1 + likes)) / (1 + ageHours / 48);
 }
 
 /** The slot layout: every 5th slot may be a boost, every 4th a fresh pushed track. */
@@ -79,101 +121,113 @@ export function interleave(organic, pushed, boosted, length) {
   return out;
 }
 
-export async function feedHot(request, env) {
-  const viewer = await requireUser(request, env);
-  const t = now(env);
-  const hide = hiddenFromSql('t.user_id');
-  const candidates = (await env.DB.prepare(
-    `SELECT t.id, t.live_at,
-            (SELECT SUM(score * weight) FROM judgments j WHERE j.track_id = t.id AND j.calibration = 0) sw,
-            (SELECT SUM(weight) FROM judgments j WHERE j.track_id = t.id AND j.calibration = 0) w,
-            t.judged_count,
-            (SELECT COUNT(*) FROM plays p WHERE p.track_id = t.id AND p.source != 'boost' AND p.created_at >= ?) plays
-       FROM tracks t JOIN users u ON u.id = t.user_id
-      WHERE ${LIVE} AND t.live_at >= ? ${hide} LIMIT 300`,
-  ).bind(t - 7 * DAY, t - RULES.hotWindowDays * DAY, viewer.id, viewer.id).all()).results;
-  const organic = candidates
-    .map((c) => ({ id: c.id, s: hotScore({ rating: c.w ? c.sw / c.w : null, judged: c.judged_count, plays: c.plays, ageHours: (t - c.live_at) / HOUR }) }))
-    .sort((a, b) => b.s - a.s)
-    .map((c) => c.id);
-  const activeIds = async (sql) => (await env.DB.prepare(sql).bind(t, t, viewer.id, viewer.id).all()).results.map((r) => r.id);
-  const pushed = await activeIds(
-    `SELECT t.id FROM (SELECT track_id, starts_at FROM pushes WHERE starts_at <= ?1 AND ends_at > ?2
-                       UNION ALL SELECT track_id, starts_at FROM crew_pushes WHERE starts_at <= ?1 AND ends_at > ?2) p
-       JOIN tracks t ON t.id = p.track_id JOIN users u ON u.id = t.user_id
-      WHERE ${LIVE}
-        AND t.user_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?3)
-        AND t.user_id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?4)
-      ORDER BY p.starts_at DESC`,
-  );
-  const boosted = await activeIds(
-    `SELECT t.id FROM boosts b JOIN tracks t ON t.id = b.track_id JOIN users u ON u.id = t.user_id
-      WHERE b.starts_at <= ?1 AND b.ends_at > ?2 AND ${LIVE}
-        AND t.user_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?3)
-        AND t.user_id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?4)
-      ORDER BY b.starts_at ASC`,
-  );
-  const crewPushed = new Set((await env.DB.prepare(`SELECT track_id FROM crew_pushes WHERE starts_at <= ? AND ends_at > ?`).bind(t, t).all()).results.map((r) => r.track_id));
-  const slots = interleave(organic, pushed, boosted, 40);
-  const tracks = [];
-  for (const s of slots) {
-    const slot = s.slot === 'push' && crewPushed.has(s.id) ? 'crew' : s.slot;
-    tracks.push(await trackView(env, s.id, viewer.id, { slot }));
-  }
-  return json({ tracks });
+/** Everything that could be in Hot right now, ranked for everyone and kept two minutes. */
+async function hotLine(env) {
+  return cached(env, 'hot', RULES.hotCacheMs, async () => {
+    const t = now(env);
+    const [songs, pushed, boosted] = (await env.DB.batch([
+      env.DB.prepare(
+        `SELECT t.id, t.user_id, t.live_at, t.rate_sw sw, t.rate_w w, t.judged_count, t.plays_n - t.boost_plays_n plays, t.likes_n FROM tracks t JOIN users u ON u.id = t.user_id
+          WHERE ${LIVE} AND t.kind = 'song' AND t.live_at >= ? ORDER BY t.live_at DESC LIMIT 500`,
+      ).bind(t - RULES.hotWindowDays * DAY),
+      env.DB.prepare(
+        `SELECT t.id, t.user_id, MAX(p.crew) crew FROM (
+            SELECT track_id, starts_at, 0 crew FROM pushes WHERE starts_at <= ?1 AND ends_at > ?1
+            UNION ALL SELECT track_id, starts_at, 1 FROM crew_pushes WHERE starts_at <= ?1 AND ends_at > ?1
+            UNION ALL SELECT track_id, starts_at, 0 FROM credit_pushes WHERE starts_at <= ?1 AND ends_at > ?1
+          ) p JOIN tracks t ON t.id = p.track_id JOIN users u ON u.id = t.user_id WHERE ${LIVE} GROUP BY t.id ORDER BY MAX(p.starts_at) DESC`,
+      ).bind(t),
+      env.DB.prepare(
+        `SELECT t.id, t.user_id FROM boosts b JOIN tracks t ON t.id = b.track_id JOIN users u ON u.id = t.user_id
+          WHERE b.starts_at <= ?1 AND b.ends_at > ?1 AND ${LIVE} ORDER BY b.starts_at ASC`,
+      ).bind(t),
+    ])).map((r) => r.results);
+    return {
+      organic: songs
+        .map((c) => ({ id: c.id, by: c.user_id, s: hotScore({ rating: c.w ? c.sw / c.w : null, judged: c.judged_count, plays: c.plays, likes: c.likes_n, ageHours: (t - c.live_at) / HOUR }) }))
+        .sort((a, b) => b.s - a.s)
+        .slice(0, 300)
+        .map((c) => [c.id, c.by]),
+      pushed: pushed.map((c) => [c.id, c.user_id, c.crew]),
+      boosted: boosted.map((c) => [c.id, c.user_id]),
+    };
+  });
 }
 
-/** POST /v1/tracks/:id/push: one free push a week, 24 hours in the fresh slots. Doesn't stack. */
+/** GET /v1/feed/hot?from=0. With battles=1 the first page brings the busiest live ones too. */
+export async function feedHot(request, env, url) {
+  const viewer = await requireUser(request, env);
+  const line = await hotLine(env);
+  const hidden = await hiddenIds(env, viewer.id);
+  const ids = (list) => list.filter((e) => !hidden.has(e[1])).map((e) => e[0]);
+  const from = Math.max(0, Math.min(400, Number(url.searchParams.get('from')) || 0));
+  const crew = new Set(line.pushed.filter((e) => e[2]).map((e) => e[0]));
+  const slots = interleave(ids(line.organic), ids(line.pushed), ids(line.boosted), from + 2 * PAGE + 1).slice(from);
+  const shown = slots.slice(0, 2 * PAGE);
+  const out = {
+    tracks: await trackViews(env, shown.map((s) => s.id), viewer.id, {
+      slots: Object.fromEntries(shown.map((s) => [s.id, s.slot === 'push' && crew.has(s.id) ? 'crew' : s.slot])),
+    }),
+    next: slots.length > 2 * PAGE ? from + 2 * PAGE : null,
+  };
+  if (!from && url.searchParams.get('battles') === '1') {
+    const rows = (await env.DB.prepare(`SELECT * FROM battles WHERE status = 'voting' ORDER BY votes_n DESC, answered_at DESC LIMIT 5`).all()).results;
+    out.battles = (await visibleBattles(env, rows, viewer)).slice(0, 3);
+  }
+  return json(out);
+}
+
+/** POST /v1/tracks/:id/push {with?: 'credits'}: a day in Hot's fresh slots, free once a week or for credits. */
 export async function push(request, env, trackId) {
   const user = await requireUser(request, env);
+  const b = await body(request);
   const track = await env.DB.prepare(`SELECT * FROM tracks WHERE id = ?`).bind(trackId).first();
-  if (!track || track.user_id !== user.id || track.status !== 'live') fail(404, 'no_track');
+  if (!track || track.user_id !== user.id || track.status !== 'live' || track.kind !== 'song' || track.battle_only) fail(404, 'no_track');
   const t = now(env);
+  const ends = t + RULES.pushHours * HOUR;
+  const running = await env.DB.prepare(
+    `SELECT 1 FROM pushes WHERE track_id = ?1 AND ends_at > ?2 UNION ALL SELECT 1 FROM credit_pushes WHERE track_id = ?1 AND ends_at > ?2`,
+  ).bind(trackId, t).first();
+  if (running) fail(409, 'already_pushed', 'This song is in Hot right now');
+  if (b.with === 'credits') {
+    const used = (await env.DB.prepare(`SELECT COUNT(*) n FROM credit_pushes WHERE user_id = ? AND starts_at >= ?`).bind(user.id, weekStart(t)).first()).n;
+    if (used >= RULES.creditPushesPerWeek) fail(409, 'push_used', `Up to ${RULES.creditPushesPerWeek} pushes with credits a week`);
+    await spend(env, user, RULES.creditPushCost, 'spent_push');
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO credit_pushes (id, user_id, track_id, starts_at, ends_at) VALUES (?, ?, ?, ?, ?)`).bind(newId('h_'), user.id, trackId, t, ends),
+      forget(env, 'hot'),
+    ]);
+    return json({ endsAt: ends, credits: user.credits - RULES.creditPushCost }, 201);
+  }
   const week = weekOf(t);
   const r = await env.DB.prepare(
     `INSERT OR IGNORE INTO pushes (user_id, week, track_id, starts_at, ends_at) VALUES (?, ?, ?, ?, ?)`,
-  ).bind(user.id, week, trackId, t, t + RULES.pushHours * HOUR).run();
+  ).bind(user.id, week, trackId, t, ends).run();
   if (!r.meta.changes) fail(409, 'push_used', 'Your free push for this week is used; a new one comes Monday');
-  return json({ week, endsAt: t + RULES.pushHours * HOUR }, 201);
+  await forget(env, 'hot').run();
+  return json({ week, endsAt: ends }, 201);
 }
 
 export async function pushStatus(request, env) {
   const user = await requireUser(request, env);
   const t = now(env);
-  const p = await env.DB.prepare(`SELECT * FROM pushes WHERE user_id = ? AND week = ?`).bind(user.id, weekOf(t)).first();
-  return json({ available: !p, trackId: p?.track_id ?? null, endsAt: p?.ends_at ?? null, nextAt: weekStart(t) + 7 * DAY });
-}
-
-/** Bayesian average: few ratings pull toward 5, so one 10 can't top the chart. */
-export function chartScore(sw, w, plays) {
-  const rating = (sw + 5 * 3) / (w + 3);
-  return rating * 10 + 5 * Math.log(1 + plays);
-}
-
-/** GET /v1/charts?week=2026-W52. Judged ratings and organic plays only. */
-export async function charts(request, env, url) {
-  const viewer = await requireUser(request, env);
-  const week = url.searchParams.get('week') || weekOf(now(env));
-  if (!/^\d{4}-W\d{2}$/.test(week)) fail(400, 'bad_week');
-  const rows = (await env.DB.prepare(
-    `SELECT t.id,
-            COALESCE((SELECT SUM(score * weight) FROM judgments j WHERE j.track_id = t.id AND j.week = ?1 AND j.calibration = 0), 0) sw,
-            COALESCE((SELECT SUM(weight) FROM judgments j WHERE j.track_id = t.id AND j.week = ?1 AND j.calibration = 0), 0) w,
-            (SELECT COUNT(*) FROM plays p WHERE p.track_id = t.id AND p.week = ?1 AND p.source != 'boost') plays
-       FROM tracks t JOIN users u ON u.id = t.user_id
-      WHERE ${LIVE}
-        AND (EXISTS (SELECT 1 FROM judgments j WHERE j.track_id = t.id AND j.week = ?1)
-          OR EXISTS (SELECT 1 FROM plays p WHERE p.track_id = t.id AND p.week = ?1 AND p.source != 'boost'))
-        AND t.user_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?2)
-        AND t.user_id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?2)`,
-  ).bind(week, viewer.id).all()).results;
-  const ranked = rows
-    .map((r) => ({ id: r.id, score: chartScore(r.sw, r.w, r.plays) }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 50);
-  const entries = [];
-  for (let i = 0; i < ranked.length; i++) {
-    entries.push({ rank: i + 1, score: Math.round(ranked[i].score * 10) / 10, track: await trackView(env, ranked[i].id, viewer.id) });
-  }
-  return json({ week, entries });
+  const [free, paid, running] = (await env.DB.batch([
+    env.DB.prepare(`SELECT * FROM pushes WHERE user_id = ? AND week = ?`).bind(user.id, weekOf(t)),
+    env.DB.prepare(`SELECT COUNT(*) n FROM credit_pushes WHERE user_id = ? AND starts_at >= ?`).bind(user.id, weekStart(t)),
+    env.DB.prepare(
+      `SELECT track_id, ends_at FROM pushes WHERE user_id = ?1 AND ends_at > ?2 UNION ALL SELECT track_id, ends_at FROM credit_pushes WHERE user_id = ?1 AND ends_at > ?2`,
+    ).bind(user.id, t),
+  ])).map((r) => r.results);
+  const p = free[0];
+  return json({
+    available: !p,
+    trackId: p?.track_id ?? null,
+    endsAt: p?.ends_at ?? null,
+    nextAt: weekStart(t) + 7 * DAY,
+    hours: RULES.pushHours,
+    credits: user.credits,
+    creditCost: RULES.creditPushCost,
+    creditPushesLeft: Math.max(0, RULES.creditPushesPerWeek - paid[0].n),
+    running: running.map((r) => ({ trackId: r.track_id, endsAt: r.ends_at })),
+  });
 }

@@ -1,0 +1,23 @@
+// What falls due by itself: battle results, contests, last week's charts,
+// yesterday's beat, and uploads that were cut off. There is no timer; whoever's phone asks next sets it
+// going, at most every few minutes, and doing it twice changes nothing.
+
+import { cached, now, DAY } from './util.js';
+import { RULES } from './rules.js';
+import { settleBattles } from './battles.js';
+import { settleContests } from './contests.js';
+import { settleWeek } from './top.js';
+import { settleBeatDays } from './beats.js';
+import { sweepStorage } from './storage.js';
+
+export async function housekeeping(env) {
+  await cached(env, 'settled', RULES.settleEveryMs, async () => {
+    await settleBattles(env);
+    await settleContests(env);
+    await settleWeek(env);
+    await settleBeatDays(env);
+    await sweepStorage(env);
+    await env.DB.prepare(`DELETE FROM login_failures WHERE at < ?`).bind(now(env) - DAY).run();
+    return true;
+  });
+}

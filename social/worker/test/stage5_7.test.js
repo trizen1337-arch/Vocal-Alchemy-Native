@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { world } from './harness.js';
+import { world, keyOf } from './harness.js';
 import { oggOpus } from './fakes.js';
 import { DAY } from '../src/util.js';
 
@@ -31,7 +31,7 @@ test('a crew sign-up code makes the account and adds it to the crew', async () =
   const owner = await w.user('sots');
   await w.call('POST', '/v1/crews', { token: owner.token, json: { name: 'Crew', slug: 'crew' } });
   const inv = await w.call('POST', '/v1/crews/crew/invites', { token: owner.token });
-  const r = await w.call('POST', '/v1/signup', { json: { handle: 'newmate', password: 'test-pass-123', ageOk: true, inviteCode: inv.body.code } });
+  const r = await w.call('POST', '/v1/signup', { json: { handle: 'newmate', key: keyOf('test-pass-123'), ageOk: true, inviteCode: inv.body.code } });
   assert.equal(r.status, 201);
   const mine = await w.call('GET', '/v1/crews', { token: r.body.token });
   assert.deepEqual(mine.body.crews.map((c) => c.slug), ['crew']);
@@ -72,7 +72,12 @@ test('collab: only connected people, one turn at a time', async () => {
   const prod = await w.user('producer');
   const rapper = await w.user('rapper');
   const stranger = await w.user('stranger');
-  assert.equal((await w.call('POST', '/v1/collabs', { token: prod.token, json: { partner: 'rapper', title: 'Beat 1' } })).body.error, 'not_connected');
+  // Someone you don't know has to say yes first, and nothing is sent before that.
+  const ask = await w.call('POST', '/v1/collabs', { token: prod.token, json: { partner: 'rapper', title: 'Cold ask' } });
+  assert.equal(ask.body.collab.status, 'asked');
+  assert.equal((await w.call('PUT', `/v1/collabs/${ask.body.collab.id}/files?kind=beat&name=b.wav`, { token: prod.token, bytes: new Uint8Array(10) })).body.error, 'collab_done');
+  assert.equal((await w.call('POST', `/v1/collabs/${ask.body.collab.id}/answer`, { token: prod.token, json: { yes: true } })).status, 409);
+  assert.equal((await w.call('POST', `/v1/collabs/${ask.body.collab.id}/answer`, { token: rapper.token, json: { yes: true } })).body.collab.status, 'open');
   await w.call('PUT', '/v1/users/rapper/follow', { token: prod.token });
   await w.call('PUT', '/v1/users/producer/follow', { token: rapper.token });
   const c = await w.call('POST', '/v1/collabs', { token: prod.token, json: { partner: 'rapper', title: 'Beat 1' } });
@@ -90,12 +95,13 @@ test('collab: only connected people, one turn at a time', async () => {
   assert.equal((await w.call('GET', `/v1/collabs/${id}`, { token: stranger.token })).status, 404);
 });
 
-test('messages: mutual follows or crew only; a block stops them', async () => {
+test('messages: crew members just write; a block stops them', async () => {
   const w = world();
   const a = await w.user('alpha');
   const b = await w.user('bravo');
   const s = await w.user('stranger');
-  assert.equal((await w.call('POST', '/v1/messages/alpha', { token: s.token, json: { body: 'yo' } })).status, 403);
+  await w.call('PATCH', '/v1/me', { token: a.token, json: { messagesFrom: 'connected' } });
+  assert.equal((await w.call('POST', '/v1/messages/alpha', { token: s.token, json: { body: 'yo' } })).body.error, 'not_connected');
   const crew = await w.call('POST', '/v1/crews', { token: a.token, json: { name: 'Crew', slug: 'crew' } });
   await w.call('POST', '/v1/crews/join', { token: b.token, json: { code: crew.body.crew.inviteCode } });
   assert.equal((await w.call('POST', '/v1/messages/alpha', { token: b.token, json: { body: 'session tonight?' } })).status, 201);
@@ -118,10 +124,15 @@ test('money is off: no purchase goes through', async () => {
   assert.equal(r.body.error, 'payments_disabled');
 });
 
-test('with the flag on but no Play credentials, purchases are still refused', async () => {
-  const w = world({ PAYMENTS_ENABLED: 'true' });
+test('with the flag on, nothing is sold until moderation is ready, nor without Play credentials', async () => {
+  const w = world({ PAYMENTS_ENABLED: 'true', TAKEDOWN_CONTACT: '' });
   const a = await w.user('artist');
   const id = await w.track(a);
+  const buy = () => w.call('POST', '/v1/purchases', { token: a.token, json: { productId: 'boost_24h', purchaseToken: 'tok-12345678', trackId: id } });
+  assert.equal((await buy()).body.error, 'payments_disabled');
+  w.env.TAKEDOWN_CONTACT = 'takedown@example.com';
+  assert.equal((await buy()).body.error, 'payments_disabled'); // the owner has no two-step sign-in yet
+  w.lockOwner();
   const r = await w.call('POST', '/v1/purchases', { token: a.token, json: { productId: 'boost_24h', purchaseToken: 'tok-12345678', trackId: id } });
   assert.equal(r.status, 402);
   assert.equal(r.body.error, 'play_not_configured');
@@ -130,6 +141,7 @@ test('with the flag on but no Play credentials, purchases are still refused', as
 test('verified purchases (test verifier): boost, premium, pro review; a token grants once', async () => {
   const w = world({ PAYMENTS_ENABLED: 'true', PLAY_VERIFIER: async () => ({ ok: true }) });
   const admin = await w.user('owner');
+  w.lockOwner();
   const a = await w.user('artist');
   const id = await w.track(a);
   const boost = await w.call('POST', '/v1/purchases', { token: a.token, json: { productId: 'boost_72h', purchaseToken: 'tok-boost-1', trackId: id } });
@@ -157,7 +169,7 @@ test('verified purchases (test verifier): boost, premium, pro review; a token gr
 test('unknown routes and methods', async () => {
   const w = world();
   assert.equal((await w.call('GET', '/v1/nope')).status, 404);
-  assert.equal((await w.call('DELETE', '/v1/me')).status, 405);
+  assert.equal((await w.call('DELETE', '/v1/health')).status, 405);
   assert.equal((await w.call('GET', '/v1/me')).status, 401);
 });
 

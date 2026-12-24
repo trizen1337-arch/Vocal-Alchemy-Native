@@ -1,116 +1,241 @@
-// Deivox social backend: one Worker, D1 for data, R2 for audio.
+// Deivox social backend: one Worker, D1 for data, R2 for sound and pictures.
 // Bindings (wrangler.toml): DB (D1), MEDIA (R2).
 // Vars: OPEN_SIGNUPS, PAYMENTS_ENABLED, TAKEDOWN_CONTACT, COPYRIGHT_AGENT.
+// Secrets: AUTH_PEPPER, and OWNER_CODE while there is no account yet.
 
 import { HttpError, json } from './util.js';
 import * as auth from './auth.js';
+import * as profile from './profile.js';
 import * as tracks from './tracks.js';
 import * as graph from './graph.js';
 import * as mod from './moderation.js';
 import * as judge from './judge.js';
 import * as feeds from './feeds.js';
+import * as top from './top.js';
+import * as battles from './battles.js';
+import * as beats from './beats.js';
+import * as contests from './contests.js';
 import * as crews from './crews.js';
+import * as career from './career.js';
+import * as playlists from './playlists.js';
+import * as discover from './discover.js';
+import * as notices from './notices.js';
+import * as messages from './messages.js';
+import * as rooms from './rooms.js';
 import * as collab from './collab.js';
 import * as money from './money.js';
-import * as rooms from './rooms.js';
+import * as share from './share.js';
+import { picture } from './media.js';
 
 // [method, pattern, handler(request, env, url, ...params)]
 const ROUTES = [
-  ['GET', '/v1/health', (r, env) => json({ ok: true })],
+  ['GET', '/v1/health', () => json({ ok: true })],
   ['GET', '/v1/legal', (r, env) => mod.legal(env)],
   ['GET', '/takedown', (r, env) => mod.takedownPage(env)],
+  ['GET', '/i/:id', (r, env, u, id) => picture(r, env, id)],
+  ['GET', '/s/:id', (r, env, u, id) => share.sharePage(env, u, id)],
+  ['GET', '/s/:id/audio', (r, env, u, id) => share.shareAudio(r, env, id)],
 
-  // Stage 1
+  // Accounts
   ['POST', '/v1/signup', (r, env) => auth.signup(r, env)],
-  ['POST', '/v1/signin', (r, env) => auth.signin(r, env)],
   ['POST', '/v1/login', (r, env) => auth.login(r, env)],
-  ['POST', '/v1/me/password', (r, env) => auth.changePassword(r, env)],
-  ['POST', '/v1/admin/password-reset', (r, env) => auth.adminReset(r, env)],
   ['POST', '/v1/password/claim', (r, env) => auth.claimPassword(r, env)],
   ['POST', '/v1/signout', (r, env) => auth.signout(r, env)],
-  ['GET', '/v1/me', (r, env) => auth.me(r, env)],
-  ['PATCH', '/v1/me', (r, env) => auth.updateMe(r, env)],
+  ['POST', '/v1/me/confirm', (r, env) => auth.confirm(r, env)],
+  ['POST', '/v1/me/password', (r, env) => auth.changePassword(r, env)],
+  ['POST', '/v1/me/recovery-code', (r, env) => auth.renewRecovery(r, env)],
+  ['POST', '/v1/me/two-step', (r, env) => auth.startTwoStep(r, env)],
+  ['PUT', '/v1/me/two-step', (r, env) => auth.setTwoStep(r, env, true)],
+  ['DELETE', '/v1/me/two-step', (r, env) => auth.setTwoStep(r, env, false)],
+  ['GET', '/v1/me/devices', (r, env) => auth.devices(r, env)],
+  ['DELETE', '/v1/me/devices', (r, env) => auth.dropDevices(r, env)],
+  ['DELETE', '/v1/me/devices/:id', (r, env, u, id) => auth.dropDevices(r, env, id)],
   ['POST', '/v1/invites', (r, env) => auth.createInvite(r, env)],
-  ['GET', '/v1/users', (r, env, u) => graph.searchUsers(r, env, u)],
+
+  // Profiles and people
+  ['GET', '/v1/me', (r, env) => profile.me(r, env)],
+  ['PATCH', '/v1/me', (r, env) => profile.updateMe(r, env)],
+  ['DELETE', '/v1/me', (r, env) => profile.deleteMe(r, env)],
+  ['PUT', '/v1/me/avatar', (r, env) => profile.myPicture(r, env, 'avatar', true)],
+  ['DELETE', '/v1/me/avatar', (r, env) => profile.myPicture(r, env, 'avatar', false)],
+  ['PUT', '/v1/me/banner', (r, env) => profile.myPicture(r, env, 'banner', true)],
+  ['DELETE', '/v1/me/banner', (r, env) => profile.myPicture(r, env, 'banner', false)],
+  ['GET', '/v1/me/blocks', (r, env) => profile.myBlocks(r, env)],
+  ['GET', '/v1/me/playlists', (r, env, u) => playlists.myPlaylists(r, env, u)],
+  ['GET', '/v1/users', (r, env, u) => discover.searchUsers(r, env, u)],
   ['GET', '/v1/users/:handle', (r, env, u, h) => graph.getProfile(r, env, h)],
   ['GET', '/v1/users/:handle/tracks', (r, env, u, h) => tracks.userTracks(r, env, h)],
+  ['GET', '/v1/users/:handle/battles', (r, env, u, h) => battles.userBattles(r, env, h)],
+  ['GET', '/v1/users/:handle/playlists', (r, env, u, h) => playlists.userPlaylists(r, env, h)],
   ['GET', '/v1/users/:handle/followers', (r, env, u, h) => graph.listFollows(r, env, h, 'followers')],
   ['GET', '/v1/users/:handle/following', (r, env, u, h) => graph.listFollows(r, env, h, 'following')],
   ['PUT', '/v1/users/:handle/follow', (r, env, u, h) => graph.follow(r, env, h, true)],
   ['DELETE', '/v1/users/:handle/follow', (r, env, u, h) => graph.follow(r, env, h, false)],
+  ['PUT', '/v1/users/:handle/block', (r, env, u, h) => graph.block(r, env, h, true)],
+  ['DELETE', '/v1/users/:handle/block', (r, env, u, h) => graph.block(r, env, h, false)],
+  ['GET', '/v1/activity', (r, env, u) => notices.activity(r, env, u)],
+  ['POST', '/v1/activity/seen', (r, env) => notices.seen(r, env)],
+  ['GET', '/v1/pulse', (r, env, u) => notices.pulse(r, env, u)],
+
+  // Songs
   ['POST', '/v1/tracks', (r, env) => tracks.createTrack(r, env)],
   ['GET', '/v1/tracks/:id', (r, env, u, id) => tracks.getTrack(r, env, id)],
+  ['PATCH', '/v1/tracks/:id', (r, env, u, id) => tracks.editTrack(r, env, id)],
   ['DELETE', '/v1/tracks/:id', (r, env, u, id) => tracks.deleteTrack(r, env, id)],
   ['PUT', '/v1/tracks/:id/audio', (r, env, u, id) => tracks.uploadPart(r, env, id, 'audio')],
   ['PUT', '/v1/tracks/:id/preview', (r, env, u, id) => tracks.uploadPart(r, env, id, 'preview')],
+  ['PUT', '/v1/tracks/:id/cover', (r, env, u, id) => tracks.cover(r, env, id, true)],
+  ['DELETE', '/v1/tracks/:id/cover', (r, env, u, id) => tracks.cover(r, env, id, false)],
   ['POST', '/v1/tracks/:id/publish', (r, env, u, id) => tracks.publish(r, env, id)],
   ['POST', '/v1/tracks/:id/play', (r, env, u, id) => tracks.play(r, env, id)],
   ['PUT', '/v1/tracks/:id/like', (r, env, u, id) => tracks.like(r, env, id, true)],
   ['DELETE', '/v1/tracks/:id/like', (r, env, u, id) => tracks.like(r, env, id, false)],
+  ['GET', '/v1/tracks/:id/likes', (r, env, u, id) => tracks.likers(r, env, id)],
+  ['PUT', '/v1/tracks/:id/react/:kind', (r, env, u, id, k) => tracks.react(r, env, id, k, true)],
+  ['DELETE', '/v1/tracks/:id/react/:kind', (r, env, u, id, k) => tracks.react(r, env, id, k, false)],
+  ['GET', '/v1/tracks/:id/stats', (r, env, u, id) => tracks.stats(r, env, id)],
+  ['DELETE', '/v1/tracks/:id/feat', (r, env, u, id) => tracks.leaveFeat(r, env, id)],
+  ['PUT', '/v1/tracks/:id/share', (r, env, u, id) => share.setShared(r, env, id, true)],
+  ['DELETE', '/v1/tracks/:id/share', (r, env, u, id) => share.setShared(r, env, id, false)],
   ['GET', '/v1/tracks/:id/comments', (r, env, u, id) => tracks.listComments(r, env, id)],
   ['POST', '/v1/tracks/:id/comments', (r, env, u, id) => tracks.postComment(r, env, id)],
   ['DELETE', '/v1/comments/:id', (r, env, u, id) => tracks.deleteComment(r, env, id)],
+  ['PUT', '/v1/comments/:id/like', (r, env, u, id) => tracks.likeComment(r, env, id, true)],
+  ['DELETE', '/v1/comments/:id/like', (r, env, u, id) => tracks.likeComment(r, env, id, false)],
+  ['PUT', '/v1/comments/:id/pin', (r, env, u, id) => tracks.pinComment(r, env, id, true)],
+  ['DELETE', '/v1/comments/:id/pin', (r, env, u, id) => tracks.pinComment(r, env, id, false)],
+  ['POST', '/v1/comments/:id/mark', (r, env, u, id) => judge.markFeedback(r, env, id)],
   ['GET', '/v1/media/:id/audio', (r, env, u, id) => tracks.media(r, env, id, 'audio')],
   ['GET', '/v1/media/:id/preview', (r, env, u, id) => tracks.media(r, env, id, 'preview')],
 
-  // Stage 2
-  ['PUT', '/v1/users/:handle/block', (r, env, u, h) => graph.block(r, env, h, true)],
-  ['DELETE', '/v1/users/:handle/block', (r, env, u, h) => graph.block(r, env, h, false)],
-  ['POST', '/v1/reports', (r, env) => mod.report(r, env)],
-  ['GET', '/v1/admin/reports', (r, env) => mod.queue(r, env)],
-  ['POST', '/v1/admin/actions', (r, env) => mod.act(r, env)],
-
-  // Stage 3
+  // Judging
   ['POST', '/v1/judge/next', (r, env) => judge.next(r, env)],
   ['GET', '/v1/judge/stats', (r, env) => judge.stats(r, env)],
+  ['PUT', '/v1/judge/for', (r, env) => judge.judgeFor(r, env)],
+  ['GET', '/v1/judge/feedback', (r, env, u) => judge.feedback(r, env, u)],
   ['GET', '/v1/judge/:id/audio', (r, env, u, id) => judge.audio(r, env, id)],
   ['POST', '/v1/judge/:id/ping', (r, env, u, id) => judge.ping(r, env, id)],
   ['POST', '/v1/judge/:id/skip', (r, env, u, id) => judge.skip(r, env, id)],
   ['POST', '/v1/judge/:id/rate', (r, env, u, id) => judge.rate(r, env, id)],
   ['POST', '/v1/tracks/:id/listens', (r, env, u, id) => judge.buyListens(r, env, id)],
-  ['POST', '/v1/admin/calibration', (r, env) => judge.setCalibration(r, env)],
 
-  // Stage 4
+  // Feeds, charts, Discover
   ['GET', '/v1/feed/new', (r, env, u) => feeds.feedNew(r, env, u)],
   ['GET', '/v1/feed/following', (r, env, u) => feeds.feedFollowing(r, env, u)],
-  ['GET', '/v1/feed/hot', (r, env) => feeds.feedHot(r, env)],
+  ['GET', '/v1/feed/hot', (r, env, u) => feeds.feedHot(r, env, u)],
+  ['GET', '/v1/feed/featured', (r, env, u) => feeds.feedFeatured(r, env, u)],
+  ['GET', '/v1/feed/tag/:tag', (r, env, u, t) => feeds.feedTag(r, env, t, u)],
   ['POST', '/v1/tracks/:id/push', (r, env, u, id) => feeds.push(r, env, id)],
   ['GET', '/v1/push', (r, env) => feeds.pushStatus(r, env)],
-  ['GET', '/v1/charts', (r, env, u) => feeds.charts(r, env, u)],
+  ['GET', '/v1/charts', (r, env, u) => top.charts(r, env, u)],
+  ['GET', '/v1/top/:kind', (r, env, u, k) => top.top(r, env, k, u)],
+  ['GET', '/v1/discover', (r, env) => discover.discover(r, env)],
+  ['GET', '/v1/search', (r, env, u) => discover.search(r, env, u)],
+  ['GET', '/v1/suggest', (r, env, u) => discover.suggest(r, env, u)],
+  ['GET', '/v1/news', (r, env, u) => discover.news(r, env, u)],
+  ['GET', '/v1/career', (r, env) => career.career(r, env)],
+  ['POST', '/v1/career/checkin', (r, env) => career.checkin(r, env)],
+  ['POST', '/v1/career/claim', (r, env) => career.claim(r, env)],
 
-  // Stage 5
+  // Battles
+  ['POST', '/v1/battles', (r, env) => battles.createBattle(r, env)],
+  ['GET', '/v1/battles', (r, env, u) => battles.listBattles(r, env, u)],
+  ['GET', '/v1/battles/:id', (r, env, u, id) => battles.getBattle(r, env, id)],
+  ['DELETE', '/v1/battles/:id', (r, env, u, id) => battles.endBattle(r, env, id, false)],
+  ['POST', '/v1/battles/:id/answer', (r, env, u, id) => battles.answerBattle(r, env, id)],
+  ['POST', '/v1/battles/:id/decline', (r, env, u, id) => battles.endBattle(r, env, id, true)],
+  ['POST', '/v1/battles/:id/heard', (r, env, u, id) => battles.heard(r, env, id)],
+  ['POST', '/v1/battles/:id/vote', (r, env, u, id) => battles.vote(r, env, id)],
+  ['GET', '/v1/battles/:id/comments', (r, env, u, id) => battles.battleComments(r, env, id)],
+  ['POST', '/v1/battles/:id/comments', (r, env, u, id) => battles.commentOnBattle(r, env, id)],
+
+  // Beats
+  ['POST', '/v1/beats', (r, env) => beats.createBeat(r, env)],
+  ['GET', '/v1/beats', (r, env, u) => beats.listBeats(r, env, u)],
+  ['GET', '/v1/beatday', (r, env) => beats.getBeatDay(r, env)],
+  ['GET', '/v1/beats/:id', (r, env, u, id) => beats.getBeat(r, env, id)],
+  ['PATCH', '/v1/beats/:id', (r, env, u, id) => beats.editBeat(r, env, id)],
+  ['DELETE', '/v1/beats/:id', (r, env, u, id) => beats.deleteBeat(r, env, id)],
+  ['PUT', '/v1/beats/:id/audio', (r, env, u, id) => beats.uploadBeatAudio(r, env, id)],
+  ['GET', '/v1/beats/:id/audio', (r, env, u, id) => beats.beatAudio(r, env, id)],
+  ['PUT', '/v1/beats/:id/cover', (r, env, u, id) => beats.beatCover(r, env, id, true)],
+  ['DELETE', '/v1/beats/:id/cover', (r, env, u, id) => beats.beatCover(r, env, id, false)],
+  ['POST', '/v1/beats/:id/publish', (r, env, u, id) => beats.publishBeat(r, env, id)],
+  ['PUT', '/v1/beats/:id/save', (r, env, u, id) => beats.saveBeat(r, env, id, true)],
+  ['DELETE', '/v1/beats/:id/save', (r, env, u, id) => beats.saveBeat(r, env, id, false)],
+  ['POST', '/v1/beats/:id/take', (r, env, u, id) => beats.takeBeat(r, env, id)],
+
+  // Playlists
+  ['POST', '/v1/playlists', (r, env) => playlists.createPlaylist(r, env)],
+  ['GET', '/v1/playlists', (r, env, u) => playlists.listPlaylists(r, env, u)],
+  ['GET', '/v1/playlists/:id', (r, env, u, id) => playlists.getPlaylist(r, env, id)],
+  ['PATCH', '/v1/playlists/:id', (r, env, u, id) => playlists.editPlaylist(r, env, id)],
+  ['DELETE', '/v1/playlists/:id', (r, env, u, id) => playlists.deletePlaylist(r, env, id)],
+  ['PUT', '/v1/playlists/:id/cover', (r, env, u, id) => playlists.playlistCover(r, env, id, true)],
+  ['DELETE', '/v1/playlists/:id/cover', (r, env, u, id) => playlists.playlistCover(r, env, id, false)],
+  ['PUT', '/v1/playlists/:id/tracks/:track', (r, env, u, id, t) => playlists.playlistTrack(r, env, id, t, true)],
+  ['DELETE', '/v1/playlists/:id/tracks/:track', (r, env, u, id, t) => playlists.playlistTrack(r, env, id, t, false)],
+  ['POST', '/v1/playlists/:id/order', (r, env, u, id) => playlists.orderPlaylist(r, env, id)],
+
+  // Crews
   ['POST', '/v1/crews', (r, env) => crews.createCrew(r, env)],
   ['GET', '/v1/crews', (r, env) => crews.myCrews(r, env)],
+  ['GET', '/v1/crew-list', (r, env, u) => crews.listCrews(r, env, u)],
   ['POST', '/v1/crews/join', (r, env) => crews.joinCrew(r, env)],
   ['GET', '/v1/crews/:slug', (r, env, u, s) => crews.getCrew(r, env, s)],
+  ['PATCH', '/v1/crews/:slug', (r, env, u, s) => crews.editCrew(r, env, s)],
+  ['DELETE', '/v1/crews/:slug', (r, env, u, s) => crews.closeCrew(r, env, s)],
+  ['PUT', '/v1/crews/:slug/picture', (r, env, u, s) => crews.crewPicture(r, env, s, 'picture', true)],
+  ['DELETE', '/v1/crews/:slug/picture', (r, env, u, s) => crews.crewPicture(r, env, s, 'picture', false)],
+  ['PUT', '/v1/crews/:slug/banner', (r, env, u, s) => crews.crewPicture(r, env, s, 'banner', true)],
+  ['DELETE', '/v1/crews/:slug/banner', (r, env, u, s) => crews.crewPicture(r, env, s, 'banner', false)],
+  ['POST', '/v1/crews/:slug/request', (r, env, u, s) => crews.requestCrew(r, env, s)],
+  ['DELETE', '/v1/crews/:slug/request', (r, env, u, s) => crews.dropRequest(r, env, s)],
+  ['GET', '/v1/crews/:slug/requests', (r, env, u, s) => crews.listRequests(r, env, s)],
+  ['POST', '/v1/crews/:slug/requests/:handle', (r, env, u, s, h) => crews.answerRequest(r, env, s, h)],
   ['POST', '/v1/crews/:slug/leave', (r, env, u, s) => crews.leaveCrew(r, env, s)],
+  ['POST', '/v1/crews/:slug/members/:handle', (r, env, u, s, h) => crews.editMember(r, env, s, h)],
   ['DELETE', '/v1/crews/:slug/members/:handle', (r, env, u, s, h) => crews.removeMember(r, env, s, h)],
   ['POST', '/v1/crews/:slug/invites', (r, env, u, s) => crews.crewSignupInvite(r, env, s)],
   ['POST', '/v1/crews/:slug/push', (r, env, u, s) => crews.crewPush(r, env, s)],
-  ['GET', '/v1/contests', (r, env) => crews.listContests(r, env)],
-  ['GET', '/v1/contests/:id', (r, env, u, id) => crews.getContest(r, env, id)],
-  ['GET', '/v1/contests/:id/beat', (r, env, u, id) => crews.contestBeat(r, env, id)],
-  ['POST', '/v1/contests/:id/enter', (r, env, u, id) => crews.enterContest(r, env, id)],
-  ['POST', '/v1/admin/contests', (r, env) => crews.createContest(r, env)],
-  ['PUT', '/v1/admin/contests/:id/beat', (r, env, u, id) => crews.uploadBeat(r, env, id)],
+  ['GET', '/v1/crews/:slug/room', (r, env, u, s) => rooms.crewRoom(r, env, s)],
 
-  // Stage 6
+  // Contests
+  ['GET', '/v1/contests', (r, env, u) => contests.listContests(r, env, u)],
+  ['GET', '/v1/contests/:id', (r, env, u, id) => contests.getContest(r, env, id)],
+  ['GET', '/v1/contests/:id/beat', (r, env, u, id) => contests.contestBeat(r, env, id)],
+  ['POST', '/v1/contests/:id/enter', (r, env, u, id) => contests.enterContest(r, env, id)],
+
+  // Making a song together
   ['POST', '/v1/collabs', (r, env) => collab.createCollab(r, env)],
   ['GET', '/v1/collabs', (r, env) => collab.listCollabs(r, env)],
   ['GET', '/v1/collabs/:id', (r, env, u, id) => collab.getCollab(r, env, id)],
+  ['POST', '/v1/collabs/:id/answer', (r, env, u, id) => collab.answerCollab(r, env, id)],
   ['PUT', '/v1/collabs/:id/files', (r, env, u, id) => collab.addFile(r, env, id, u)],
   ['GET', '/v1/collabs/:id/files/:file', (r, env, u, id, f) => collab.getFile(r, env, id, f)],
+  ['DELETE', '/v1/collabs/:id/files/:file', (r, env, u, id, f) => collab.removeFile(r, env, id, f)],
   ['POST', '/v1/collabs/:id/pass', (r, env, u, id) => collab.passTurn(r, env, id)],
   ['POST', '/v1/collabs/:id/done', (r, env, u, id) => collab.finishCollab(r, env, id)],
-  ['GET', '/v1/messages', (r, env) => collab.inbox(r, env)],
-  ['GET', '/v1/messages/:handle', (r, env, u, h) => collab.thread(r, env, h)],
-  ['POST', '/v1/messages/:handle', (r, env, u, h) => collab.send(r, env, h)],
 
-  // Chat rooms
-  ['GET', '/v1/chats', (r, env) => rooms.chats(r, env)],
+  // Chat
+  ['GET', '/v1/chats', (r, env, u) => messages.chats(r, env, u)],
+  ['GET', '/v1/messages', (r, env) => messages.inbox(r, env)],
+  ['GET', '/v1/messages/:handle', (r, env, u, h) => messages.thread(r, env, h, u)],
+  ['POST', '/v1/messages/:handle', (r, env, u, h) => messages.send(r, env, h)],
+  ['POST', '/v1/messages/:handle/answer', (r, env, u, h) => messages.answerRequest(r, env, h)],
+  ['PUT', '/v1/messages/:handle/mute', (r, env, u, h) => messages.muteThread(r, env, h, true)],
+  ['DELETE', '/v1/messages/:handle/mute', (r, env, u, h) => messages.muteThread(r, env, h, false)],
+  ['PUT', '/v1/dm/:id/like', (r, env, u, id) => messages.likeMessage(r, env, id, true)],
+  ['DELETE', '/v1/dm/:id/like', (r, env, u, id) => messages.likeMessage(r, env, id, false)],
+  ['DELETE', '/v1/dm/:id', (r, env, u, id) => messages.removeMessage(r, env, id)],
   ['GET', '/v1/rooms', (r, env, u) => rooms.listRooms(r, env, u)],
   ['POST', '/v1/rooms', (r, env) => rooms.createRoom(r, env)],
   ['GET', '/v1/rooms/:id', (r, env, u, id) => rooms.getRoom(r, env, id)],
+  ['PATCH', '/v1/rooms/:id', (r, env, u, id) => rooms.editRoom(r, env, id)],
+  ['PUT', '/v1/rooms/:id/picture', (r, env, u, id) => rooms.roomPicture(r, env, id, true)],
+  ['DELETE', '/v1/rooms/:id/picture', (r, env, u, id) => rooms.roomPicture(r, env, id, false)],
+  ['PUT', '/v1/rooms/:id/mute', (r, env, u, id) => rooms.muteRoom(r, env, id, true)],
+  ['DELETE', '/v1/rooms/:id/mute', (r, env, u, id) => rooms.muteRoom(r, env, id, false)],
   ['POST', '/v1/rooms/:id/join', (r, env, u, id) => rooms.joinRoom(r, env, id)],
   ['POST', '/v1/rooms/:id/leave', (r, env, u, id) => rooms.leaveRoom(r, env, id)],
   ['POST', '/v1/rooms/:id/members', (r, env, u, id) => rooms.addMember(r, env, id)],
@@ -118,30 +243,48 @@ const ROUTES = [
   ['POST', '/v1/rooms/:id/mods', (r, env, u, id) => rooms.setMod(r, env, id)],
   ['GET', '/v1/rooms/:id/messages', (r, env, u, id) => rooms.roomMessages(r, env, id, u)],
   ['POST', '/v1/rooms/:id/messages', (r, env, u, id) => rooms.sendRoomMessage(r, env, id)],
+  ['PUT', '/v1/rooms/:id/messages/:mid/like', (r, env, u, id, m) => rooms.likeRoomMessage(r, env, id, m, true)],
+  ['DELETE', '/v1/rooms/:id/messages/:mid/like', (r, env, u, id, m) => rooms.likeRoomMessage(r, env, id, m, false)],
   ['DELETE', '/v1/rooms/:id/messages/:mid', (r, env, u, id, m) => rooms.removeRoomMessage(r, env, id, m)],
-  ['GET', '/v1/crews/:slug/room', (r, env, u, s) => rooms.crewRoom(r, env, s)],
 
-  // Stage 7
+  // Money, shut for now
   ['GET', '/v1/store', (r, env) => money.store(r, env)],
   ['POST', '/v1/purchases', (r, env) => money.purchase(r, env)],
   ['GET', '/v1/reviews/queue', (r, env) => money.reviewQueue(r, env)],
   ['POST', '/v1/reviews/:id', (r, env, u, id) => money.deliverReview(r, env, id)],
   ['GET', '/v1/tracks/:id/reviews', (r, env, u, id) => money.myReviews(r, env, id)],
-  ['POST', '/v1/admin/roles', (r, env) => money.setRole(r, env)],
-].map(([method, pattern, handler]) => {
-  const names = [];
-  const re = new RegExp('^' + pattern.replace(/:[a-z]+/g, (m) => { names.push(m); return '([^/]+)'; }) + '$');
-  return { method, re, handler };
-});
+
+  // Reports, and the team's tools
+  ['POST', '/v1/reports', (r, env) => mod.report(r, env)],
+  ['GET', '/v1/admin/reports', (r, env) => mod.queue(r, env)],
+  ['POST', '/v1/admin/actions', (r, env) => mod.act(r, env)],
+  ['GET', '/v1/admin/stats', (r, env) => mod.stats(r, env)],
+  ['POST', '/v1/admin/roles', (r, env) => mod.setRole(r, env)],
+  ['POST', '/v1/admin/feature', (r, env) => mod.feature(r, env)],
+  ['POST', '/v1/admin/verify', (r, env) => mod.verify(r, env)],
+  ['POST', '/v1/admin/password-reset', (r, env) => auth.adminReset(r, env)],
+  ['POST', '/v1/admin/calibration', (r, env) => judge.setCalibration(r, env)],
+  ['POST', '/v1/admin/beatday', (r, env) => beats.setBeatDay(r, env)],
+  ['POST', '/v1/admin/contests', (r, env) => contests.createContest(r, env)],
+  ['PATCH', '/v1/admin/contests/:id', (r, env, u, id) => contests.editContest(r, env, id)],
+  ['DELETE', '/v1/admin/contests/:id', (r, env, u, id) => contests.deleteContest(r, env, id)],
+  ['PUT', '/v1/admin/contests/:id/beat', (r, env, u, id) => contests.uploadBeat(r, env, id)],
+  ['PUT', '/v1/admin/contests/:id/banner', (r, env, u, id) => contests.contestBanner(r, env, id)],
+  ['POST', '/v1/admin/news', (r, env) => discover.postNews(r, env)],
+  ['PUT', '/v1/admin/news/:id/picture', (r, env, u, id) => discover.newsPicture(r, env, id)],
+  ['DELETE', '/v1/admin/news/:id', (r, env, u, id) => discover.deleteNews(r, env, id)],
+].map(([method, pattern, handler]) => ({ method, re: new RegExp(`^${pattern.replace(/:[a-z]+/g, '([^/]+)')}$`), handler }));
 
 export async function handle(request, env) {
   const url = new URL(request.url);
+  // Some clients can't say PATCH; they POST and say it in a header.
+  const method = request.method === 'POST' && request.headers.get('x-http-method-override') === 'PATCH' ? 'PATCH' : request.method;
   let pathMatched = false;
   for (const route of ROUTES) {
     const m = route.re.exec(url.pathname);
     if (!m) continue;
     pathMatched = true;
-    if (route.method !== request.method) continue;
+    if (route.method !== method) continue;
     try {
       return await route.handler(request, env, url, ...m.slice(1).map(decodeURIComponent));
     } catch (e) {

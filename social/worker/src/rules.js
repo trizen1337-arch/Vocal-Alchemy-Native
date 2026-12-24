@@ -10,12 +10,30 @@ export const RULES = {
   uploadsPerDay: 10,
   maxTrackMs: 15 * 60_000,
   // R2's free tier is 10 GB. Uploads stop for everyone past this, so the bill stays $0.
-  siteStorageBytes: 9 * 1024 ** 3,
+  siteStorageBytes: 9 * 1000 ** 3,
+  heldUploadMs: 3600_000,             // an upload not finished by then was cut off
+  keepRemovedDays: 30,                // files of songs a moderator took down, in case it was a mistake
+  keepCollabDays: 30,                 // files of a collab after it is marked done
+
+  maxPictureBytes: 700 * 1024,        // the app sends 1080 px JPEGs of 100-300 KB
+  maxBeatBytes: 30 * 1024 ** 2,
+  lyricsMax: 6000,
+  tagsPerTrack: 10,
+  featsPerTrack: 9,                   // ten artists on a song, the poster included
+  commentsPerMinute: 12,
+  rookieDays: 30,
+  playMilestones: [10, 50, 100, 250, 500, 1000, 2500, 5000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000],
 
   // Sign-in
   loginFailuresAllowed: 8,            // per handle ...
   loginWindowMs: 15 * 60_000,         // ... in 15 minutes
+  addressFailuresAllowed: 40,         // from one internet address, whatever the handles
   resetCodeMs: 24 * 3600_000,         // an admin's reset code lasts a day
+  sessionIdleDays: 90,                // a phone not used this long is signed out ...
+  sessionMaxDays: 365,                // ... and every phone signs in again once a year
+  confirmMs: 10 * 60_000,             // how long a typed password covers risky changes
+  invitesOpen: 5,                     // unused invites one person can have out
+  inviteDays: 30,
 
   // Stage 2
   autoHideReports: 3,                 // distinct reporters before content hides for review
@@ -43,22 +61,60 @@ export const RULES = {
   flatScoresWindow: 15,               // last N ratings checked for "rates everything the same"
   flatScoresFactor: 0.5,
   minJudgeWeight: 0.1,
+  creditPerHelpful: 1,                // when the artist marks a judge's words as helpful
+  helpfulPerDay: 10,
 
   // Stage 4
   pushHours: 24,
   hotWindowDays: 14,
   boostEvery: 5,                      // at most 1 in 5 Hot feed slots is a boost slot
   pushEvery: 4,                       // every 4th organic slot is a fresh (pushed) slot
+  creditPushCost: 20,                 // a day in Hot for credits earned by judging
+  creditPushesPerWeek: 2,
+  hotCacheMs: 2 * 60_000,
+  chartCacheMs: 10 * 60_000,
+  settleEveryMs: 3 * 60_000,          // how often results that fell due are looked for
+
+  // Battles
+  battleAnswerHours: 72,              // someone called out by name
+  battleOpenDays: 14,                 // a call open to anyone
+  battleVoteHours: 48,
+  battleHearFraction: 0.5,            // of each verse, before a vote counts ...
+  battleHearCapMs: 40_000,            // ... or this much, whichever is less
+  battleCrewFactor: 0.5,              // a vote from the crew of one side only
+  battleCrownVotes: 3,                // fewer votes than this and a win pays no crowns
+  battlesOpenPerUser: 3,
+  crowns: { battle: 3, contest: [10, 6, 3], chart: [5, 3, 2], beatday: [3, 2, 1], clash: [5] },
+
+  // Beats
+  beatsPerDay: 10,
+  beatRestDays: 21,                   // before the same beat is beat of the day again
 
   // Stage 6
   maxCollabFileBytes: 50 * 1024 ** 2,
   messageMax: 2000,
+  messagesPerMinute: 30,
+  requestsPerDay: 10,                 // first messages to people you aren't connected to
+  collabsAsked: 5,                    // collab invites waiting for a yes
 
   // Chat rooms
   publicRoomsPerUser: 2,              // admins have no limit
   privateRoomsPerUser: 20,
   privateRoomMax: 100,
   roomMessagesPerMinute: 20,
+  onlineMs: 6 * 60_000,               // seen this recently counts as online
+
+  // Career: credits paid once for each first, and a little for coming back.
+  career: { picture: 2, follow3: 1, judge: 1, song: 3, crew: 2, battle: 3, beat: 2, contest: 3, tenListens: 3, friend: 5 },
+  checkin: [1, 1, 1, 2, 2, 2, 5],     // day 1..7 of a streak, then around again
+  weekly: { judge: 5, song: 1, vote: 1, comment: 3 },
+  weeklyCredits: 10,
+
+  crewMax: 50,
+  crewsOwned: 3,
+
+  playlistsPerUser: 30,
+  playlistMax: 200,
 
   // Stage 7
   boostHours: { boost_24h: 24, boost_72h: 72, boost_7d: 168 },
@@ -72,3 +128,8 @@ export const PRODUCTS = {
   boost_7d: { kind: 'boost' },
   pro_review: { kind: 'review' },
 };
+
+/** One-tap reactions. The app has the words and pictures for each. */
+export const REACTIONS = ['fire', 'dope', 'bars', 'goat', 'smooth', 'cold'];
+
+export const GENRES = ['boom-bap', 'trap', 'drill', 'melodic', 'lo-fi', 'conscious', 'storytelling', 'freestyle', 'gospel', 'r-and-b', 'rock', 'electronic', 'other'];

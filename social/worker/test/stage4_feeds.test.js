@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { world } from './harness.js';
-import { interleave, chartScore } from '../src/feeds.js';
+import { interleave } from '../src/feeds.js';
+import { chartScore } from '../src/top.js';
 import { DAY, HOUR } from '../src/util.js';
 
 test('slot layout: boosts at most 1 in 5, pushes in fresh slots, never fill with boosts', () => {
@@ -85,6 +86,7 @@ test('charts count weighted judged ratings for the week', async () => {
     `INSERT INTO judgments (id, assignment_id, judge_id, track_id, artist_id, score, weight, week, created_at) VALUES (?, ?, 'j', ?, ?, ?, 1, ?, ?)`,
   ).bind(`j${track}${i}`, `a${track}${i}`, track, artist, score, week, w.now()).run();
   for (let i = 0; i < 6; i++) { await ins(gid, good.id, 9, i); await ins(oid, ok.id, 6, i); }
+  w.advance(11 * 60_000); // the chart is worked out every ten minutes
   const ch = await w.call('GET', '/v1/charts', { token: good.token });
   assert.deepEqual(ch.body.entries.map((e) => e.track.title), ['good song', 'ok song']);
   assert.equal(ch.body.entries[0].rank, 1);

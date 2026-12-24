@@ -1,12 +1,16 @@
-// Chat: public rooms anyone signed in can find and join, private rooms that
-// their owner invites people into, one room per crew, and one list that puts
-// rooms and direct messages together. The app polls; at crew size that stays
-// well inside D1's free reads.
+// Chat rooms: public ones anyone signed in can find and join, private ones
+// their owner invites people into, and one per crew. An open room asks only
+// for what changed since it last looked, so a busy room stays cheap.
 
-import { fail, json, body, now, newId, str } from './util.js';
+import { fail, json, body, now, newId, str, bump } from './util.js';
 import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
-import { blockedEither, canReach, hiddenFromSql } from './graph.js';
+import { canReach, hiddenFromSql, hiddenIds, userByHandle, withFollowing } from './graph.js';
+import { person, personCols, imagePath } from './views.js';
+import { runAll } from './notices.js';
+import { setPicture } from './media.js';
+import { attachment, attachViews, lineFor } from './attach.js';
+import { mentions } from './tracks.js';
 
 async function roomById(env, id) {
   const r = await env.DB.prepare(`SELECT * FROM rooms WHERE id = ? AND status = 'live'`).bind(id).first();
@@ -14,31 +18,14 @@ async function roomById(env, id) {
   return r;
 }
 
-async function memberRow(env, roomId, userId) {
-  return env.DB.prepare(`SELECT * FROM room_members WHERE room_id = ? AND user_id = ?`).bind(roomId, userId).first();
-}
-
-async function inCrew(env, crewId, userId) {
-  return !!(await env.DB.prepare(`SELECT 1 FROM crew_members WHERE crew_id = ? AND user_id = ?`).bind(crewId, userId).first());
-}
-
-/** Crew members are in their crew's room without joining; what came before counts as unread. */
-async function ensureCrewMember(env, room, userId) {
-  await env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at) VALUES (?, ?, 'member', ?, 0)`)
-    .bind(room.id, userId, now(env)).run();
-  return memberRow(env, room.id, userId);
-}
+const memberRow = (env, roomId, userId) =>
+  env.DB.prepare(`SELECT * FROM room_members WHERE room_id = ? AND user_id = ?`).bind(roomId, userId).first();
 
 /** Who may read a room, and who may post in it. */
 async function access(env, room, user) {
-  let m = await memberRow(env, room.id, user.id);
-  if (room.kind === 'crew') {
-    const ok = await inCrew(env, room.crew_id, user.id);
-    if (!ok) fail(404, 'no_room');
-    if (!m) m = await ensureCrewMember(env, room, user.id);
-    return { member: m, canPost: true };
-  }
-  if (room.kind === 'private' && !m) fail(404, 'no_room'); // a private room you aren't in looks like no room
+  const m = await memberRow(env, room.id, user.id);
+  // A private room or a crew's that you aren't in looks like no room.
+  if (room.kind !== 'public' && !m) fail(404, 'no_room');
   return { member: m, canPost: !!m };
 }
 
@@ -47,46 +34,45 @@ function canManage(user, member, room) {
   return !!member && (member.role === 'owner' || member.role === 'mod');
 }
 
-async function memberCount(env, room) {
-  if (room.kind === 'crew') {
-    return (await env.DB.prepare(`SELECT COUNT(*) n FROM crew_members WHERE crew_id = ?`).bind(room.crew_id).first()).n;
-  }
-  return (await env.DB.prepare(`SELECT COUNT(*) n FROM room_members WHERE room_id = ?`).bind(room.id).first()).n;
-}
+// A room as a list shows it, read together with the viewer's own row in it.
+const LIST = `r.*, m.role my_role, m.last_read_at, m.muted, ${personCols('u', 'l')},
+  CASE WHEN m.room_id IS NULL OR r.last_at <= m.last_read_at THEN 0 ELSE
+    (SELECT COUNT(*) FROM (SELECT 1 FROM room_messages x WHERE x.room_id = r.id AND x.created_at > m.last_read_at AND x.user_id != ?1 AND x.status = 'live' LIMIT 100)) END unread`;
+const LIST_FROM = `FROM rooms r LEFT JOIN room_members m ON m.room_id = r.id AND m.user_id = ?1 LEFT JOIN users u ON u.id = r.last_by`;
 
-async function lastMessage(env, roomId, viewerId) {
-  return env.DB.prepare(
-    `SELECT m.body, m.created_at, u.handle FROM room_messages m JOIN users u ON u.id = m.user_id
-      WHERE m.room_id = ? AND m.status = 'live' ${hiddenFromSql('m.user_id')}
-      ORDER BY m.created_at DESC LIMIT 1`,
-  ).bind(roomId, viewerId, viewerId).first();
-}
-
-async function unreadIn(env, roomId, viewerId, since) {
-  return (await env.DB.prepare(
-    `SELECT COUNT(*) n FROM room_messages m WHERE m.room_id = ? AND m.status = 'live' AND m.created_at > ? AND m.user_id != ?
-      ${hiddenFromSql('m.user_id')}`,
-  ).bind(roomId, since, viewerId, viewerId, viewerId).first()).n;
-}
-
-async function roomView(env, room, viewer, member) {
-  const last = await lastMessage(env, room.id, viewer.id);
+function roomJson(r, viewer, hidden = new Set()) {
+  const shown = r.last_by && !hidden.has(r.last_by) && r.l_handle;
   return {
-    id: room.id,
-    kind: room.kind,
-    name: room.name,
-    topic: room.topic,
-    members: await memberCount(env, room),
-    joined: !!member,
-    role: member?.role || null,
-    canManage: canManage(viewer, member, room),
-    lastAt: last?.created_at ?? room.last_at,
-    last: last ? { handle: last.handle, body: last.body.slice(0, 120) } : null,
-    unread: member ? await unreadIn(env, room.id, viewer.id, member.last_read_at) : 0,
+    id: r.id,
+    kind: r.kind,
+    name: r.name,
+    topic: r.topic,
+    picture: imagePath(r.picture),
+    official: !!r.official,
+    members: r.members_n,
+    joined: !!r.my_role,
+    role: r.my_role ?? null,
+    muted: !!r.muted,
+    canManage: canManage(viewer, r.my_role ? { role: r.my_role } : null, r),
+    lastAt: r.last_at,
+    last: shown ? { handle: r.l_handle, name: r.l_name, body: r.last_body } : null,
+    unread: r.unread,
   };
 }
 
-/** POST /v1/rooms {name, topic?, kind: public|private} */
+async function roomView(env, id, viewer) {
+  const r = await env.DB.prepare(`SELECT ${LIST} ${LIST_FROM} WHERE r.id = ?2`).bind(viewer.id, id).first();
+  return roomJson(r, viewer, await hiddenIds(env, viewer.id));
+}
+
+/** The rooms [viewer] is in, for the list of conversations. */
+export async function myRooms(env, viewer, hidden) {
+  const rows = (await env.DB.prepare(`SELECT ${LIST} ${LIST_FROM} WHERE r.status = 'live' AND m.room_id IS NOT NULL ORDER BY r.last_at DESC LIMIT 100`)
+    .bind(viewer.id).all()).results;
+  return rows.map((r) => roomJson(r, viewer, hidden));
+}
+
+/** POST /v1/rooms {name, topic?, kind: public|private, people?: [handles]} */
 export async function createRoom(request, env) {
   const user = await requireUser(request, env);
   const b = await body(request);
@@ -101,49 +87,87 @@ export async function createRoom(request, env) {
     const clash = await env.DB.prepare(`SELECT 1 FROM rooms WHERE kind = 'public' AND status = 'live' AND lower(name) = lower(?)`).bind(name).first();
     if (clash) fail(409, 'room_name_taken', 'A public room already has that name');
   }
+  const people = [];
+  for (const h of (kind === 'private' && Array.isArray(b.people) ? b.people : []).slice(0, 30)) {
+    const u = await userByHandle(env, h);
+    if (!(await canReach(env, user.id, u.id))) fail(403, 'not_connected', `You can add @${u.handle} once you follow each other or share a crew`);
+    if (!people.includes(u.id)) people.push(u.id);
+  }
   const id = newId('m_');
   const t = now(env);
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO rooms (id, kind, name, topic, owner_id, created_at, last_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .bind(id, kind, name, topic, user.id, t, t),
+    env.DB.prepare(`INSERT INTO rooms (id, kind, name, topic, owner_id, created_at, last_at, members_n) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, kind, name, topic, user.id, t, t, people.length + 1),
     env.DB.prepare(`INSERT INTO room_members (room_id, user_id, role, joined_at, last_read_at) VALUES (?, ?, 'owner', ?, ?)`)
       .bind(id, user.id, t, t),
+    ...people.map((p) => env.DB.prepare(`INSERT INTO room_members (room_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`).bind(id, p, t)),
   ]);
-  const room = await roomById(env, id);
-  return json({ room: await roomView(env, room, user, await memberRow(env, id, user.id)) }, 201);
+  return json({ room: await roomView(env, id, user) }, 201);
 }
 
-/** GET /v1/rooms?q= : the public room directory, busiest first. */
+/** GET /v1/rooms?q= : the public room directory, the team's own first, then the busiest. */
 export async function listRooms(request, env, url) {
   const user = await requireUser(request, env);
-  const q = (url.searchParams.get('q') || '').trim().toLowerCase();
+  const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 60);
   const rows = (await env.DB.prepare(
-    `SELECT * FROM rooms WHERE kind = 'public' AND status = 'live' AND (? = '' OR lower(name) LIKE ? OR lower(topic) LIKE ?)
-      ORDER BY last_at DESC LIMIT 50`,
-  ).bind(q, `%${q}%`, `%${q}%`).all()).results;
-  const out = [];
-  for (const r of rows) out.push(await roomView(env, r, user, await memberRow(env, r.id, user.id)));
-  return json({ rooms: out });
+    `SELECT ${LIST} ${LIST_FROM} WHERE r.kind = 'public' AND r.status = 'live' AND (?2 = '' OR instr(lower(r.name), ?2) > 0 OR instr(lower(r.topic), ?2) > 0)
+      ORDER BY r.official DESC, r.last_at DESC LIMIT 60`,
+  ).bind(user.id, q).all()).results;
+  const hidden = await hiddenIds(env, user.id);
+  return json({ rooms: rows.map((r) => roomJson(r, user, hidden)) });
 }
+
+const ONLINE = `FROM users u JOIN room_members m ON m.user_id = u.id AND m.room_id = ? WHERE u.last_active > ? AND u.hide_online = 0`;
 
 /** GET /v1/rooms/:id : the room and its people. */
 export async function getRoom(request, env, id) {
   const user = await requireUser(request, env);
   const room = await roomById(env, id);
-  const { member } = await access(env, room, user);
-  const people = room.kind === 'crew'
-    ? (await env.DB.prepare(
-      `SELECT u.handle, u.display_name, m.role FROM crew_members m JOIN users u ON u.id = m.user_id WHERE m.crew_id = ? AND u.banned = 0
-        ORDER BY m.joined_at LIMIT 200`,
-    ).bind(room.crew_id).all()).results
-    : (await env.DB.prepare(
-      `SELECT u.handle, u.display_name, m.role FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? AND u.banned = 0
-        ORDER BY m.role = 'owner' DESC, m.role = 'mod' DESC, m.joined_at LIMIT 200`,
-    ).bind(room.id).all()).results;
+  await access(env, room, user);
+  const [people, online] = (await env.DB.batch([
+    env.DB.prepare(
+      `SELECT ${personCols('u', 'u')}, m.role, u.last_active, u.hide_online FROM room_members m JOIN users u ON u.id = m.user_id WHERE m.room_id = ? AND u.banned = 0
+        ORDER BY m.role = 'owner' DESC, m.role = 'mod' DESC, u.last_active DESC LIMIT 200`,
+    ).bind(room.id),
+    env.DB.prepare(`SELECT COUNT(*) n ${ONLINE}`).bind(room.id, now(env) - RULES.onlineMs),
+  ])).map((r) => r.results);
+  const faces = await withFollowing(env, people, user.id);
+  const fresh = now(env) - RULES.onlineMs;
   return json({
-    room: await roomView(env, room, user, member),
-    people: people.map((p) => ({ handle: p.handle, displayName: p.display_name, role: p.role })),
+    room: await roomView(env, id, user),
+    online: online[0].n,
+    people: people.map((p, i) => ({ ...faces[i], role: p.role, online: !p.hide_online && p.last_active > fresh })),
   });
+}
+
+/** PATCH /v1/rooms/:id {name?, topic?} */
+export async function editRoom(request, env, id) {
+  const user = await requireUser(request, env);
+  const room = await roomById(env, id);
+  const { member } = await access(env, room, user);
+  if (!canManage(user, member, room) || room.kind === 'crew') fail(403, 'not_manager');
+  const b = await body(request);
+  await env.DB.prepare(`UPDATE rooms SET name = ?, topic = ? WHERE id = ?`).bind(
+    b.name !== undefined ? str(b.name, { min: 2, max: 40, name: 'room name' }) : room.name,
+    b.topic !== undefined ? str(b.topic, { max: 200, name: 'topic' }) : room.topic, id,
+  ).run();
+  return json({ room: await roomView(env, id, user) });
+}
+
+export async function roomPicture(request, env, id, on) {
+  const user = await requireUser(request, env);
+  const room = await roomById(env, id);
+  const { member } = await access(env, room, user);
+  if (!canManage(user, member, room) || room.kind === 'crew') fail(403, 'not_manager');
+  await setPicture(request, env, user, { kind: 'room', table: 'rooms', column: 'picture', id, old: room.picture, on });
+  return json({ room: await roomView(env, id, user) });
+}
+
+/** PUT or DELETE /v1/rooms/:id/mute: a muted room stays quiet and out of the badge. */
+export async function muteRoom(request, env, id, on) {
+  const user = await requireUser(request, env);
+  await env.DB.prepare(`UPDATE room_members SET muted = ? WHERE room_id = ? AND user_id = ?`).bind(on ? 1 : 0, id, user.id).run();
+  return json({ ok: true });
 }
 
 /** POST /v1/rooms/:id/join : public rooms only. */
@@ -152,9 +176,10 @@ export async function joinRoom(request, env, id) {
   const room = await roomById(env, id);
   if (room.kind !== 'public') fail(404, 'no_room');
   const t = now(env);
-  await env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at) VALUES (?, ?, 'member', ?, ?)`)
+  const r = await env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at) VALUES (?, ?, 'member', ?, ?)`)
     .bind(room.id, user.id, t, t).run();
-  return json({ room: await roomView(env, room, user, await memberRow(env, room.id, user.id)) });
+  if (r.meta.changes) await bump(env, 'rooms', 'members_n', room.id).run();
+  return json({ room: await roomView(env, id, user) });
 }
 
 /** POST /v1/rooms/:id/leave. An owner leaving a private room closes it. */
@@ -164,6 +189,10 @@ export async function leaveRoom(request, env, id) {
   if (room.kind === 'crew') fail(409, 'crew_room', 'Leave the crew to leave its room');
   const m = await memberRow(env, room.id, user.id);
   if (!m) return json({ ok: true });
+  const stmts = [
+    env.DB.prepare(`DELETE FROM room_members WHERE room_id = ? AND user_id = ?`).bind(room.id, user.id),
+    bump(env, 'rooms', 'members_n', room.id, -1),
+  ];
   if (m.role === 'owner') {
     // Hand a public room to its longest-standing member; a private one closes.
     const next = room.kind === 'public'
@@ -171,22 +200,18 @@ export async function leaveRoom(request, env, id) {
         .bind(room.id, user.id).first()
       : null;
     if (next) {
-      await env.DB.batch([
+      stmts.push(
         env.DB.prepare(`UPDATE room_members SET role = 'owner' WHERE room_id = ? AND user_id = ?`).bind(room.id, next.user_id),
         env.DB.prepare(`UPDATE rooms SET owner_id = ? WHERE id = ?`).bind(next.user_id, room.id),
-      ]);
+      );
+    } else if (room.official) {
+      fail(409, 'official', 'The team’s own rooms stay open');
     } else {
-      await env.DB.prepare(`UPDATE rooms SET status = 'removed' WHERE id = ?`).bind(room.id).run();
+      stmts.push(env.DB.prepare(`UPDATE rooms SET status = 'removed' WHERE id = ?`).bind(room.id));
     }
   }
-  await env.DB.prepare(`DELETE FROM room_members WHERE room_id = ? AND user_id = ?`).bind(room.id, user.id).run();
+  await env.DB.batch(stmts);
   return json({ ok: true });
-}
-
-async function userByHandle(env, handle) {
-  const u = await env.DB.prepare(`SELECT * FROM users WHERE handle = ?`).bind(handle).first();
-  if (!u || u.banned) fail(404, 'no_user');
-  return u;
 }
 
 /** POST /v1/rooms/:id/members {handle}: owners and mods add people to a private room. */
@@ -196,14 +221,13 @@ export async function addMember(request, env, id) {
   if (room.kind !== 'private') fail(409, 'not_private', 'People join public rooms themselves');
   const { member } = await access(env, room, user);
   if (!canManage(user, member, room)) fail(403, 'not_manager');
-  const b = await body(request);
-  const other = await userByHandle(env, String(b.handle || '').replace(/^@/, ''));
-  // Same rule as direct messages: no adding strangers.
+  const other = await userByHandle(env, (await body(request)).handle || '');
+  // Same rule as starting a chat: no adding strangers.
   if (!(await canReach(env, user.id, other.id))) fail(403, 'not_connected', 'You can add mutual follows and crew members');
-  const n = (await env.DB.prepare(`SELECT COUNT(*) n FROM room_members WHERE room_id = ?`).bind(room.id).first()).n;
-  if (n >= RULES.privateRoomMax) fail(409, 'room_full');
-  await env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`)
+  if (room.members_n >= RULES.privateRoomMax) fail(409, 'room_full');
+  const r = await env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`)
     .bind(room.id, other.id, now(env)).run();
+  if (r.meta.changes) await bump(env, 'rooms', 'members_n', room.id).run();
   return json({ ok: true }, 201);
 }
 
@@ -219,7 +243,10 @@ export async function removeMember(request, env, id, handle) {
   if (!om) return json({ ok: true });
   if (om.role === 'owner') fail(403, 'owner');
   if (om.role === 'mod' && member?.role !== 'owner' && user.role !== 'admin') fail(403, 'not_owner');
-  await env.DB.prepare(`DELETE FROM room_members WHERE room_id = ? AND user_id = ?`).bind(room.id, other.id).run();
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM room_members WHERE room_id = ? AND user_id = ?`).bind(room.id, other.id),
+    bump(env, 'rooms', 'members_n', room.id, -1),
+  ]);
   return json({ ok: true });
 }
 
@@ -230,7 +257,7 @@ export async function setMod(request, env, id) {
   const m = await memberRow(env, room.id, user.id);
   if (m?.role !== 'owner' && user.role !== 'admin') fail(403, 'not_owner');
   const b = await body(request);
-  const other = await userByHandle(env, String(b.handle || '').replace(/^@/, ''));
+  const other = await userByHandle(env, b.handle || '');
   const om = await memberRow(env, room.id, other.id);
   if (!om || om.role === 'owner') fail(404, 'not_member');
   await env.DB.prepare(`UPDATE room_members SET role = ? WHERE room_id = ? AND user_id = ?`)
@@ -238,54 +265,111 @@ export async function setMod(request, env, id) {
   return json({ ok: true });
 }
 
-/** GET /v1/rooms/:id/messages?after=ms : newest 100, or what came after [after]. */
+// Messages -----------------------------------------------------------------
+
+const PAGE = 60;
+
+/**
+ * GET /v1/rooms/:id/messages: the newest, or ?before=ms for older ones, or
+ * ?since=ms for everything written, liked or taken down since. [cursor] is
+ * the next since.
+ */
 export async function roomMessages(request, env, id, url) {
   const user = await requireUser(request, env);
   const room = await roomById(env, id);
   const { member, canPost } = await access(env, room, user);
-  const after = Number(url.searchParams.get('after') || 0);
-  const rows = (await env.DB.prepare(
-    `SELECT m.id, m.body, m.created_at, m.user_id, u.handle, u.display_name FROM room_messages m JOIN users u ON u.id = m.user_id
-      WHERE m.room_id = ? AND m.status = 'live' AND m.created_at > ? ${hiddenFromSql('m.user_id')}
-      ORDER BY m.created_at DESC LIMIT 100`,
-  ).bind(room.id, after, user.id, user.id).all()).results.reverse();
-  if (member) {
-    await env.DB.prepare(`UPDATE room_members SET last_read_at = ? WHERE room_id = ? AND user_id = ?`).bind(now(env), room.id, user.id).run();
+  const p = url.searchParams;
+  const since = Number(p.get('since')) || 0;
+  const before = Number(p.get('before')) || 0;
+  const after = Number(p.get('after')) || 0;
+  // Two servers' clocks can differ a little, so a line written a moment
+  // "before" the last look is asked for again; the app knows lines by id.
+  const [where, bind, order] = since ? ['m.touched_at > ?2', since - 3000, 'm.touched_at'] : before ? [`m.status = 'live' AND m.created_at < ?2`, before, 'm.created_at'] : [`m.status = 'live' AND m.created_at > ?2`, after, 'm.created_at'];
+  const [rows, likes] = (await env.DB.batch([
+    env.DB.prepare(
+      `SELECT m.id, m.body, m.status, m.created_at, m.touched_at, m.user_id, m.attach, m.reply_to, m.likes_n, rm.role, ${personCols('u', 'u')},
+              q.body q_body, q.status q_status, qu.handle q_handle, qu.display_name q_name
+         FROM room_messages m JOIN users u ON u.id = m.user_id LEFT JOIN room_members rm ON rm.room_id = m.room_id AND rm.user_id = m.user_id
+         LEFT JOIN room_messages q ON q.id = m.reply_to LEFT JOIN users qu ON qu.id = q.user_id
+        WHERE m.room_id = ?1 AND ${where} ${hiddenFromSql('m.user_id').replaceAll('?', '?3')} ORDER BY ${order} DESC LIMIT ${since ? 200 : PAGE}`,
+    ).bind(room.id, bind, user.id),
+    env.DB.prepare(
+      `SELECT l.message_id FROM room_message_likes l JOIN room_messages m ON m.id = l.message_id WHERE l.user_id = ?3 AND m.room_id = ?1 AND ${where} ORDER BY ${order} DESC LIMIT 200`,
+    ).bind(room.id, bind, user.id),
+  ])).map((r) => r.results);
+  rows.sort((a, b) => a.created_at - b.created_at);
+  if (member && !before && room.last_at > member.last_read_at) {
+    await env.DB.prepare(`UPDATE room_members SET last_read_at = ? WHERE room_id = ? AND user_id = ?`).bind(Math.max(now(env), room.last_at), room.id, user.id).run();
   }
+  const mine = new Set(likes.map((r) => r.message_id));
+  const sent = await attachViews(env, rows.map((r) => r.attach));
   const manage = canManage(user, member, room);
+  const t = now(env);
   return json({
     canPost,
-    messages: rows.map((m) => ({
+    cursor: rows.reduce((a, r) => Math.max(a, r.touched_at), since || t - 3000),
+    more: !since && rows.length === PAGE,
+    messages: rows.map((m) => (m.status !== 'live' ? { id: m.id, gone: true } : {
       id: m.id,
       body: m.body,
       at: m.created_at,
       mine: m.user_id === user.id,
       canRemove: m.user_id === user.id || manage,
-      from: { handle: m.handle, displayName: m.display_name },
+      from: person(m, 'u', t),
+      role: m.role ?? null,
+      likes: m.likes_n,
+      youLiked: mine.has(m.id),
+      attach: sent.get(m.attach) ?? null,
+      replyTo: m.reply_to && m.q_handle ? { id: m.reply_to, handle: m.q_handle, name: m.q_name, body: m.q_status === 'live' ? m.q_body.slice(0, 120) : '' } : null,
     })),
   });
 }
 
-/** POST /v1/rooms/:id/messages {body} */
+/** POST /v1/rooms/:id/messages {body, attach?, replyTo?} */
 export async function sendRoomMessage(request, env, id) {
   const user = await requireUser(request, env);
   const room = await roomById(env, id);
   const { canPost } = await access(env, room, user);
   if (!canPost) fail(403, 'join_first', 'Join the room to post');
   const b = await body(request);
-  const text = str(b.body, { min: 1, max: RULES.messageMax, name: 'message' }).trim();
-  if (!text) fail(400, 'empty');
+  const attach = await attachment(env, b.attach);
+  const text = str(b.body ?? '', { min: attach ? 0 : 1, max: RULES.messageMax, name: 'message' });
   const t = now(env);
   const recent = (await env.DB.prepare(`SELECT COUNT(*) n FROM room_messages WHERE user_id = ? AND created_at > ?`)
     .bind(user.id, t - 60_000).first()).n;
   if (recent >= RULES.roomMessagesPerMinute) fail(429, 'slow_down', 'Slow down a little');
+  const reply = b.replyTo ? await env.DB.prepare(`SELECT id FROM room_messages WHERE id = ? AND room_id = ? AND status = 'live'`).bind(String(b.replyTo), room.id).first() : null;
   const mid = newId('n_');
-  await env.DB.batch([
-    env.DB.prepare(`INSERT INTO room_messages (id, room_id, user_id, body, created_at) VALUES (?, ?, ?, ?, ?)`).bind(mid, room.id, user.id, text, t),
-    env.DB.prepare(`UPDATE rooms SET last_at = ? WHERE id = ?`).bind(t, room.id),
+  await runAll(env, [
+    env.DB.prepare(`INSERT INTO room_messages (id, room_id, user_id, body, created_at, touched_at, attach, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(mid, room.id, user.id, text, t, t, attach, reply?.id ?? null),
+    env.DB.prepare(`UPDATE rooms SET last_at = ?, last_by = ?, last_body = ? WHERE id = ?`).bind(t, user.id, lineFor(text, attach).slice(0, 120), room.id),
     env.DB.prepare(`UPDATE room_members SET last_read_at = ? WHERE room_id = ? AND user_id = ?`).bind(t, room.id, user.id),
+    ...(text.includes('@') ? await mentions(env, text, user, { key: mid, ref: room.id, among: room.id }) : []),
   ]);
   return json({ id: mid, at: t }, 201);
+}
+
+async function messageIn(env, room, mid) {
+  const m = await env.DB.prepare(`SELECT * FROM room_messages WHERE id = ? AND room_id = ? AND status = 'live'`).bind(mid, room.id).first();
+  if (!m) fail(404, 'no_message');
+  return m;
+}
+
+/** PUT or DELETE /v1/rooms/:id/messages/:mid/like */
+export async function likeRoomMessage(request, env, id, mid, on) {
+  const user = await requireUser(request, env);
+  const room = await roomById(env, id);
+  const { canPost } = await access(env, room, user);
+  if (!canPost) fail(403, 'join_first', 'Join the room first');
+  await messageIn(env, room, mid);
+  const r = on
+    ? await env.DB.prepare(`INSERT OR IGNORE INTO room_message_likes (message_id, user_id, created_at) VALUES (?, ?, ?)`).bind(mid, user.id, now(env)).run()
+    : await env.DB.prepare(`DELETE FROM room_message_likes WHERE message_id = ? AND user_id = ?`).bind(mid, user.id).run();
+  if (r.meta.changes) {
+    await env.DB.prepare(`UPDATE room_messages SET likes_n = MAX(0, likes_n + ?), touched_at = ? WHERE id = ?`).bind(on ? 1 : -1, now(env), mid).run();
+  }
+  return json({ ok: true });
 }
 
 /** DELETE /v1/rooms/:id/messages/:mid : the writer, a room owner or mod, or an admin. */
@@ -293,78 +377,45 @@ export async function removeRoomMessage(request, env, id, mid) {
   const user = await requireUser(request, env);
   const room = await roomById(env, id);
   const { member } = await access(env, room, user);
-  const m = await env.DB.prepare(`SELECT * FROM room_messages WHERE id = ? AND room_id = ?`).bind(mid, room.id).first();
-  if (!m) fail(404, 'no_message');
+  const m = await messageIn(env, room, mid);
   if (m.user_id !== user.id && !canManage(user, member, room)) fail(403, 'not_yours');
-  await env.DB.prepare(`UPDATE room_messages SET status = 'removed' WHERE id = ?`).bind(mid).run();
+  await runAll(env, [
+    env.DB.prepare(`UPDATE room_messages SET status = 'removed', body = '', attach = NULL, touched_at = ? WHERE id = ?`).bind(now(env), mid),
+    room.last_at === m.created_at && env.DB.prepare(`UPDATE rooms SET last_body = 'Message deleted' WHERE id = ?`).bind(room.id),
+    env.DB.prepare(`DELETE FROM notices WHERE key = ?`).bind(`mention:${mid}`),
+  ]);
   return json({ ok: true });
 }
 
-/** GET /v1/crews/:slug/room : the crew's own room, made the first time someone opens it. */
+/** GET /v1/crews/:slug/room : the crew's own room, made with everyone in it the first time someone opens it. */
 export async function crewRoom(request, env, slug) {
   const user = await requireUser(request, env);
-  const crew = await env.DB.prepare(`SELECT * FROM crews WHERE slug = ?`).bind(slug).first();
-  if (!crew || !(await inCrew(env, crew.id, user.id))) fail(404, 'no_room');
-  let room = await env.DB.prepare(`SELECT * FROM rooms WHERE crew_id = ?`).bind(crew.id).first();
+  const crew = await env.DB.prepare(
+    `SELECT c.* FROM crews c JOIN crew_members m ON m.crew_id = c.id AND m.user_id = ? WHERE c.slug = ? AND c.status = 'live'`,
+  ).bind(user.id, slug).first();
+  if (!crew) fail(404, 'no_room');
+  let room = await env.DB.prepare(`SELECT id FROM rooms WHERE crew_id = ?`).bind(crew.id).first();
   if (!room) {
     const t = now(env);
-    await env.DB.prepare(
-      `INSERT OR IGNORE INTO rooms (id, kind, name, topic, owner_id, crew_id, created_at, last_at) VALUES (?, 'crew', ?, '', ?, ?, ?, ?)`,
-    ).bind(newId('m_'), crew.name, crew.owner_id, crew.id, t, t).run();
-    room = await env.DB.prepare(`SELECT * FROM rooms WHERE crew_id = ?`).bind(crew.id).first();
+    room = { id: newId('m_') };
+    await env.DB.batch([
+      env.DB.prepare(`INSERT OR IGNORE INTO rooms (id, kind, name, topic, owner_id, crew_id, created_at, last_at, picture) VALUES (?, 'crew', ?, '', ?, ?, ?, ?, ?)`)
+        .bind(room.id, crew.name, crew.owner_id, crew.id, t, t, crew.picture),
+      env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at) SELECT ?, user_id, role, ?, 0 FROM crew_members WHERE crew_id = ?`)
+        .bind(room.id, t, crew.id),
+      env.DB.prepare(`UPDATE rooms SET members_n = (SELECT COUNT(*) FROM room_members WHERE room_id = rooms.id) WHERE crew_id = ?`).bind(crew.id),
+    ]);
   }
-  const { member } = await access(env, room, user);
-  return json({ room: await roomView(env, room, user, member) });
+  return json({ room: await roomView(env, room.id, user) });
 }
 
-/**
- * GET /v1/chats : rooms you're in and your direct messages in one list,
- * newest activity first. Crew rooms show up once someone has opened them.
- */
-export async function chats(request, env) {
-  const user = await requireUser(request, env);
-  const out = [];
-  const mine = (await env.DB.prepare(
-    `SELECT r.* FROM rooms r JOIN room_members m ON m.room_id = r.id WHERE m.user_id = ? AND r.status = 'live'`,
-  ).bind(user.id).all()).results;
-  const crewRooms = (await env.DB.prepare(
-    `SELECT r.* FROM rooms r JOIN crew_members c ON c.crew_id = r.crew_id WHERE c.user_id = ? AND r.status = 'live'`,
-  ).bind(user.id).all()).results;
-  const seen = new Set();
-  for (const r of [...mine, ...crewRooms]) {
-    if (seen.has(r.id)) continue;
-    seen.add(r.id);
-    let m = await memberRow(env, r.id, user.id);
-    if (!m && r.kind === 'crew') m = await ensureCrewMember(env, r, user.id);
-    const v = await roomView(env, r, user, m);
-    out.push({ type: 'room', at: v.lastAt, room: v });
-  }
-  const dms = (await env.DB.prepare(
-    `SELECT other, MAX(created_at) last_at, SUM(unread) unread FROM (
-        SELECT to_id other, created_at, 0 unread FROM messages WHERE from_id = ?1 AND status = 'live'
-        UNION ALL
-        SELECT from_id other, created_at, (read_at IS NULL) unread FROM messages WHERE to_id = ?1 AND status = 'live'
-     ) GROUP BY other ORDER BY last_at DESC LIMIT 50`,
-  ).bind(user.id).all()).results;
-  for (const d of dms) {
-    if (await blockedEither(env, user.id, d.other)) continue;
-    const u = await env.DB.prepare(`SELECT handle, display_name FROM users WHERE id = ?`).bind(d.other).first();
-    if (!u) continue;
-    const last = await env.DB.prepare(
-      `SELECT body, from_id FROM messages WHERE status = 'live' AND ((from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1))
-        ORDER BY created_at DESC LIMIT 1`,
-    ).bind(user.id, d.other).first();
-    out.push({
-      type: 'dm',
-      at: d.last_at,
-      dm: {
-        handle: u.handle,
-        displayName: u.display_name,
-        unread: d.unread,
-        last: last ? { mine: last.from_id === user.id, body: last.body.slice(0, 120) } : null,
-      },
-    });
-  }
-  out.sort((a, b) => b.at - a.at);
-  return json({ chats: out });
-}
+/** Statements that keep a crew's room in step with the crew. */
+export const crewRoomJoin = (env, crewId, userId, t) => [
+  env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at) SELECT id, ?, 'member', ?, ? FROM rooms WHERE crew_id = ?`).bind(userId, t, t, crewId),
+  env.DB.prepare(`UPDATE rooms SET members_n = (SELECT COUNT(*) FROM room_members WHERE room_id = rooms.id) WHERE crew_id = ?`).bind(crewId),
+];
+export const crewRoomLeave = (env, crewId, userId) => [
+  env.DB.prepare(`DELETE FROM room_members WHERE user_id = ? AND room_id IN (SELECT id FROM rooms WHERE crew_id = ?)`).bind(userId, crewId),
+  env.DB.prepare(`UPDATE rooms SET members_n = (SELECT COUNT(*) FROM room_members WHERE room_id = rooms.id) WHERE crew_id = ?`).bind(crewId),
+];
+
