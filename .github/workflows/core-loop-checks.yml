@@ -127,6 +127,12 @@ jobs:
           yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
       - name: Build app and test
         run: ./gradlew --no-daemon --max-workers=2 -PvaPreview=true -PvaEmulator=true :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Instrument checks for this Android
+        run: |
+          cmake -S tools/instrument_checks -B /tmp/va_instruments_android \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/28.2.13676358/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-31 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release > /dev/null
+          cmake --build /tmp/va_instruments_android -j 4 2>&1 | tail -5
       # A null sink whose monitor is the default input: what the emulator plays
       # comes back in through its microphone, like a phone on a desk.
       - name: Virtual sound card, speaker wired to microphone

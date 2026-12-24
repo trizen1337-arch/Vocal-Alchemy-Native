@@ -1,0 +1,139 @@
+package org.paw.app.ui
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.paw.app.SongController
+import org.paw.app.model.Patch
+import org.paw.app.model.Sound
+import org.paw.app.model.SoundFont
+
+/** A font with what is in it, or why it can't be read. */
+internal class FontList(val font: SoundFont, val patches: List<Patch>, val problem: String? = null)
+
+/**
+ * Every sound an instrument track can have: the ones that come with the app
+ * and the musician's own SoundFonts. A tap gives the track the sound and lets
+ * it be heard; the panel stays, to try the next one.
+ */
+@Composable
+internal fun SoundsPanel(controller: SongController, ui: SongUi, trackId: Int, modifier: Modifier) {
+    val track = controller.song.track(trackId)
+    if (track == null) {
+        LaunchedEffect(Unit) { ui.close() }
+        return
+    }
+    val lists = remember { mutableStateOf<List<FontList>?>(null) }
+    var find by remember { mutableStateOf("") }
+    var asking by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(controller.fontsVersion) {
+        lists.value = withContext(Dispatchers.IO) {
+            controller.sounds.fonts().map { f ->
+                runCatching { FontList(f, controller.sounds.patches(f.id)) }.getOrElse { FontList(f, emptyList(), it.message ?: "Can't be read") }
+            }
+        }
+    }
+    // Every document: hardly any phone knows what an SF2 is.
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { controller.importFont(it) } }
+
+    Column(modifier.background(Colors.panel)) {
+        PanelHeader("Sound of ${track.name}", onClose = ui::close)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppButton(
+                if (controller.importingFont) "Adding…" else "+ Add a SoundFont", enabled = !controller.importingFont, accent = Colors.accent, filled = true,
+                onClick = { picker.launch(arrayOf("*/*")) },
+            )
+            HSpace(10.dp)
+            Text("Any .sf2 file you have", style = DimStyle, maxLines = 2, modifier = Modifier.weight(1f))
+        }
+        val all = lists.value
+        if (all == null) {
+            Text("Reading the sounds…", style = DimStyle, modifier = Modifier.padding(16.dp))
+            return@Column
+        }
+        if (all.sumOf { it.patches.size } > 24) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Find", style = DimStyle)
+                HSpace(10.dp)
+                NameField(find, { find = it }, Modifier.weight(1f), maxLength = 40)
+                if (find.isNotEmpty()) IconButton(CloseGlyph, onClick = { find = "" }, tint = Colors.dim, glyphSize = 16.dp)
+            }
+        }
+        val words = find.trim().lowercase().split(' ').filter { it.isNotEmpty() }
+        LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("sounds")) {
+            for (list in all) {
+                val font = list.font
+                val shown = if (words.isEmpty()) list.patches else list.patches.filter { p -> words.all { it in p.name.lowercase() || it in font.name.lowercase() } }
+                if (words.isNotEmpty() && shown.isEmpty()) continue
+                item(key = "font ${font.id}") {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(font.name, style = LabelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (!font.builtIn) {
+                            Text(sizeOf(font.file.length()), style = MonoDimStyle)
+                            IconButton(TrashGlyph, tint = Colors.dim, glyphSize = 18.dp, onClick = { asking = font.id },
+                                modifier = Modifier.semantics { contentDescription = "Delete ${font.name}" })
+                        }
+                    }
+                    if (asking == font.id) {
+                        // Songs keep the name of the sound, and play again when it is back.
+                        val uses = controller.song.tracks.count { it.sound?.font == font.id }
+                        ConfirmRow(
+                            if (uses > 0) "This song plays it. Delete anyway?" else "Songs that use it go silent. Delete?",
+                            confirmLabel = "Delete", onConfirm = { controller.deleteFont(font); asking = null }, onCancel = { asking = null },
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                    }
+                    list.problem?.let { Text(it, style = DimStyle.copy(color = Colors.warn), modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) }
+                }
+                items(shown, key = { "${font.id} ${it.bank} ${it.program}" }) { p ->
+                    val sound = Sound(font.id, p.bank, p.program, p.name)
+                    val on = track.sound?.let { it.font == font.id && it.bank == p.bank && it.program == p.program } == true
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp).background(if (on) Colors.accent.copy(alpha = 0.12f) else Colors.panel)
+                            .clickable {
+                                controller.setSound(trackId, sound)
+                                controller.auditionSound(trackId, sound)
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.width(3.dp).fillMaxHeight().background(if (on) Colors.accent else Colors.panel))
+                        Text(p.name, style = NameStyle.copy(color = if (on) Colors.accent else Colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(horizontal = 13.dp))
+                        if (!font.builtIn) Text(if (p.bank == 128) "Drums" else "${p.bank}:${p.program}", style = MonoDimStyle, modifier = Modifier.padding(end = 14.dp))
+                    }
+                }
+            }
+            item { Box(Modifier.height(24.dp)) }
+        }
+    }
+}
+
+private fun sizeOf(bytes: Long): String = if (bytes < 1_048_576) "${(bytes + 1023) / 1024} KB" else "%.0f MB".format(bytes / 1_048_576.0)

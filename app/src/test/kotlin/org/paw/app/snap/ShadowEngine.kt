@@ -88,6 +88,23 @@ class ShadowEngine {
         /** Where the engine was told to keep what is played, or "". */
         @Volatile var playedDir = ""
 
+        /** The file and patch the keyboard has, and what it was played. */
+        @Volatile var keyboard = ""
+        val played = java.util.concurrent.CopyOnWriteArrayList<Pair<Int, Int>>()
+
+        /** Every freeze asked for: "bank:program events frames". */
+        val freezes = java.util.concurrent.CopyOnWriteArrayList<String>()
+        @Volatile var freezeError = ""
+        var fontPatches = """[[0,0,"Piano"],[0,1,"Soft keys"],[0,2,"808"]]"""
+
+        val mixdownClips = java.util.concurrent.ConcurrentHashMap<String, List<Triple<String, Long, Long>>>()
+
+        /** The clips each track was last given: file, start and length. */
+        val clipsOf = java.util.concurrent.ConcurrentHashMap<Int, List<Triple<String, Long, Long>>>()
+        var countIn = 0L
+        var countdown = 0L
+        var outputLatency = 0
+
         /** What toggleRecordSession answers: a REC_TOGGLE_* code. */
         var recordToggle = 2
 
@@ -104,6 +121,16 @@ class ShadowEngine {
 
         fun reset() {
             recordToggle = 2
+            keyboard = ""
+            played.clear()
+            freezes.clear()
+            freezeError = ""
+            fontPatches = """[[0,0,"Piano"],[0,1,"Soft keys"],[0,2,"808"]]"""
+            clipsOf.clear()
+            mixdownClips.clear()
+            countIn = 0L
+            countdown = 0L
+            outputLatency = 0
             playedDir = ""
             mixdownTracks.clear()
             measureQueue.clear()
@@ -184,6 +211,7 @@ class ShadowEngine {
         clipGains: FloatArray,
     ) {
         clipGainsOf[trackId] = clipGains.toList()
+        clipsOf[trackId] = paths.indices.map { Triple(java.io.File(paths[it]).name, timelineStarts[it], lengths[it]) }
     }
 
     @Implementation
@@ -205,6 +233,60 @@ class ShadowEngine {
     ) {
         captureInputs[trackId] = armed && inputMode != 0
     }
+
+    // ---- instruments ----
+
+    @Implementation
+    fun soundPatches(path: String): String = fontPatches
+
+    @Implementation
+    fun freezeNotes(
+        font: String, bank: Int, program: Int, gain: Float, frames: LongArray, pitches: IntArray, velocities: IntArray,
+        length: Long, outPath: String, cancellable: Boolean,
+    ): String {
+        freezes += "$bank:$program ${frames.size} $length"
+        if (freezeError.isNotEmpty()) return "!$freezeError"
+        // One piece, from the first note to the last one's end.
+        val at = frames.first()
+        val n = frames.last() - at
+        takeFrames[java.io.File(outPath).name] = n
+        java.io.File(outPath).writeBytes(ByteArray(64))
+        return "0,$at,$n;"
+    }
+
+    @Implementation
+    fun freezeCancel() {
+    }
+
+    @Implementation
+    fun keysSelect(trackId: Int, font: String, bank: Int, program: Int, gain: Float) {
+        keyboard = if (font.isEmpty()) "" else "$trackId ${java.io.File(font).name} $bank:$program"
+    }
+
+    @Implementation
+    fun keysReady(): Boolean = keyboard.isNotEmpty()
+
+    @Implementation
+    fun keysError(): String = ""
+
+    @Implementation
+    fun keysNote(pitch: Int, velocity: Int) {
+        played += pitch to velocity
+    }
+
+    @Implementation
+    fun keysOff() {
+    }
+
+    @Implementation
+    fun transportPlayAfter(countInFrames: Long): Boolean {
+        countIn = countInFrames
+        transport = 1
+        return true
+    }
+
+    @Implementation
+    fun outputLatencyFrames(): Int = outputLatency
 
     // ---- transport ----
 
@@ -302,6 +384,7 @@ class ShadowEngine {
         java.util.Arrays.fill(dst, 0, ENGINE_STATE_SLOTS, 0L)
         dst[ST_TRANSPORT] = transport.toLong()
         dst[ST_PLAYHEAD] = playheadFrame
+        dst[org.paw.app.ST_COUNTDOWN] = countdown
         dst[ST_REC_START_FRAME] = recStartFrame
         dst[ST_REC_FRAMES] = recFrames
         dst[ST_RECORDING] = if (recording) 1L else 0L
@@ -454,7 +537,10 @@ class ShadowEngine {
         name: String,
     ) {
         if (isMaster) mixdownMasterIds = effectIds.toList()
-        else mixdownTracks += "$name fx=${effectIds.size} gain=$gain pan=$pan"
+        else {
+            mixdownTracks += "$name fx=${effectIds.size} gain=$gain pan=$pan"
+            mixdownClips[name] = paths.indices.map { Triple(java.io.File(paths[it]).name, timelineStarts[it], lengths[it]) }
+        }
     }
 
     @Implementation

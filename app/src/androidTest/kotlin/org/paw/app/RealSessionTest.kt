@@ -28,7 +28,10 @@ import org.junit.runner.RunWith
 import org.paw.app.model.InputDevice
 import org.paw.app.model.MasteringPreset
 import org.paw.app.model.MasteringStrength
+import org.paw.app.model.Note
 import org.paw.app.model.ProjectStore
+import org.paw.app.model.STARTER_FONT
+import org.paw.app.model.Sound
 
 /**
  * A vocal session on a running Android with the real engine, streams, files,
@@ -388,6 +391,80 @@ class RealSessionTest {
     /** Closing the app's screen and opening it again in the same process used
      *  to leave an engine that could not play or record. Both tests here open
      *  their own screen, and this one opens a second. */
+    /** SoundFont, synth, keyboard, frozen notes and export, as shipped. */
+    @Test
+    fun instrumentsOnTheRealEngine() = runBlocking {
+        val id = ui { c.addInstrumentTrack() }
+        val patches = c.sounds.patches(STARTER_FONT)
+        assertEquals(15, patches.size)
+        fun level() = c.meters[id] ?: 0f
+
+        // Played by hand, through its own track, and quiet again after.
+        ui { c.openKeys(id) }
+        waitFor("sound loaded") { !c.keysLoading && Engine.keysReady() }
+        ui { c.keyDown(id, 60, 110) }
+        waitFor("a key is heard") { level() > 0.02f }
+        ui { c.keyUp(60) }
+        waitFor("and ends") { level() < 0.001f }
+
+        // Written down and played from the timeline.
+        val part = ui { c.newPart(id, 2) }
+        val tune = List(16) { i -> Note(i * 480, 420, 48 + listOf(0, 7, 12, 16)[i % 4], 70 + 3 * i) }
+        val t0 = System.nanoTime()
+        ui { c.editNotes(part) { tune } }
+        waitFor("frozen", 30_000) { id !in c.renderingNotes }
+        android.util.Log.i("paw", "TEST FREEZE two bars in ${(System.nanoTime() - t0) / 1_000_000} ms")
+        assertEquals(null, ui { c.soundProblems[id] })
+        fun files() = File(c.projectDir, "notes").listFiles().orEmpty().filter { it.name.endsWith(".wav") }
+        assertEquals(1, files().size)
+        ui { c.seek(0); c.playPause() }
+        waitFor("heard from the timeline") { c.playheadFrame > 4_000 && level() > 0.02f }
+        ui { c.playPause() }
+        waitFor("stopped") { c.status.transport == TRANSPORT_STOPPED }
+
+        // The file that is exported is as loud as the one that is measured.
+        val lufs = c.measureMastering(false).getOrThrow().lufs!!
+        assertTrue("$lufs LUFS", lufs > -40)
+        val stems = c.exportMixdown(ExportKind.Stems)
+        assertNotNull(ui { c.message }, stems)
+        ZipFile(stems!!).use { z ->
+            val name = ui { c.song.track(id)!!.name }
+            val e = z.entries().toList().single { it.name.endsWith("$name.wav") }
+            val bytes = z.getInputStream(e).readBytes()
+            assertTrue("a silent stem", (44 until bytes.size).any { bytes[it].toInt() != 0 })
+        }
+
+        // Every sound that comes with the app makes one.
+        for (p in patches) {
+            ui { c.setSound(id, Sound(STARTER_FONT, p.bank, p.program, p.name)) }
+            waitFor("${p.name} frozen", 30_000) { id !in c.renderingNotes }
+            val wav = files().maxBy { it.lastModified() }
+            val peak = Engine.clipPeak(wav.absolutePath, 0, Engine.wavInfo(wav.absolutePath)[0])
+            assertTrue("${p.name} peaks at $peak", peak > 0.02f && peak < 1f)
+        }
+
+        // Record on the instrument: notes, and no microphone.
+        ui { c.selectedTrack = id; c.seek(0); c.toggleRecord() }
+        waitFor("rolling", 15_000) { c.playheadFrame > 24_000 }
+        assertFalse(ui { c.status.recording })
+        ui { c.keyDown(id, 64, 100) }
+        Thread.sleep(300)
+        ui { c.keyUp(64) }
+        ui { c.toggleRecord() }
+        waitFor("written down") { c.recordingNotes == null }
+        assertEquals(tune.size + 1, ui { c.song.pattern(part)!!.notes.size })
+
+        // A font of one's own: copied, opened, gone again.
+        val own = c.sounds.import(context.assets.open("starter.sf2"), "My keys.sf2")
+        assertEquals(15, c.sounds.patches(own.id).size)
+        ui { c.setSound(id, Sound(own.id, 0, 3, "808 hard")) }
+        waitFor("own font frozen", 30_000) { id !in c.renderingNotes }
+        assertEquals(null, ui { c.soundProblems[id] })
+        assertTrue(c.sounds.delete(own.id))
+        val bad = runCatching { c.sounds.import("RIFF is not enough".byteInputStream(), "bad.sf2") }
+        assertTrue("${bad.exceptionOrNull()}", bad.isFailure)
+    }
+
     @Test
     fun theEngineOutlivesTheScreen() {
         ui { c.stop() }

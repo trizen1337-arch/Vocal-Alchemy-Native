@@ -39,7 +39,9 @@ import org.paw.app.model.INPUT_NONE
 import org.paw.app.model.INPUT_STEREO
 import org.paw.app.model.InputDevice
 import org.paw.app.model.MASTER_TRACK_ID
+import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.TRACK_BEAT
+import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.model.Track
 import org.paw.app.model.fxOn
 
@@ -133,7 +135,7 @@ private fun InspectorTabs(controller: SongController, ui: SongUi, p: SongPanel.I
                 controller.updateTrack(track.id) { it.copy(solo = !it.solo) }
             })
         }
-        if (!isMaster && track.kind != TRACK_BEAT) {
+        if (!isMaster && track.kind == TRACK_AUDIO) {
             Toggle("", track.armed, Colors.red, icon = ArmGlyph, onClick = { controller.setArmed(track.id, !track.armed) })
             Toggle("", track.monitor, Colors.green, icon = HeadphonesGlyph, onClick = {
                 controller.setMonitor(track.id, !track.monitor)
@@ -178,6 +180,11 @@ private fun InspectorTrackTab(
                 Divider()
                 val n = track.samples.size
                 PanelLinkRow("Open in Beats", if (n == 1) "1 sound" else "$n sounds", onClick = { ui.openBeats(track.id) })
+            }
+            track.kind == TRACK_INSTRUMENT -> {
+                Divider()
+                PanelLinkRow("Sound", track.sound?.name ?: "None", onClick = { ui.open(SongPanel.Sounds(track.id)) })
+                PanelLinkRow("Open the keys", "", onClick = { ui.openBeats(track.id) })
             }
             else -> {
                 Divider()

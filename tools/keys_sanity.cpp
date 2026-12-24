@@ -162,6 +162,19 @@ int main(int argc, char** argv) {
         check(e.playhead() >= 4800, "and then runs", double(e.playhead()));
         check(!e.transportPlayAfter(0), "only from stopped");
         e.transportStopAll();
+        // Whenever in a burst the start falls, nothing plays before the count.
+        int early = 0;
+        int64_t state[AudioEngine::kStateSlots];
+        for (int i = 0; i < 400; ++i) {
+            e.seek(0);
+            nap(1);
+            e.transportPlayAfter(2400000);
+            nap(1);
+            e.stateSnapshot(state);
+            if (e.playhead() != 0) ++early;
+            e.transportStopAll();
+        }
+        check(early == 0, "of 400 starts, ran before the count-in", early);
         e.shutdown();
     }
     std::printf(failures ? "%d FAILED\n" : "all keyboard checks passed\n", failures);

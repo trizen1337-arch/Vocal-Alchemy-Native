@@ -11,6 +11,9 @@ SHEETS = {
     "tools": ["song-clip-menu-portrait", "song-clip-level-portrait", "song-clip-pitch-portrait", "song-clip-takes-portrait"],
     "more": ["song-crowded-portrait", "song-zoomed-in-portrait", "song-pattern-selected-portrait", "song-clip-fade-portrait"],
     "racks": ["rack-portrait", "tune-portrait", "beat-found-portrait", "sung-open-portrait"],
+    "keys": ["keys-play-portrait", "keys-notes-portrait", "sounds-portrait", "song-instrument-portrait"],
+    "keysmore": ["keys-recording-portrait", "keys-held-portrait", "keys-missing-sound-portrait", "keys-nothing-yet-portrait"],
+    "keyswide": ["keys-play-landscape", "keys-notes-landscape"],
     "panels": ["setup-portrait", "lyrics-portrait", "mix-portrait", "beats-portrait"],
     "wide": ["song-landscape", "rack-landscape", "song-selected-landscape", "song-clip-level-landscape"],
 }

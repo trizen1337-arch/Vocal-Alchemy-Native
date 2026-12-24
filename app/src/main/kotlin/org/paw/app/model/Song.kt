@@ -84,6 +84,8 @@ data class Effect(
 
 const val TRACK_AUDIO = 0
 const val TRACK_BEAT = 1
+/** Plays the notes of its patterns on [Track.sound]. */
+const val TRACK_INSTRUMENT = 2
 
 /** A slice of a take that a beat track plays from memory. */
 data class Sample(
@@ -121,6 +123,8 @@ data class Pattern(
     val bars: Int = 1,
     val stepsPerBeat: Int = 4,
     val hits: List<Hit> = emptyList(),
+    /** On an instrument track, instead of hits. */
+    val notes: List<Note> = emptyList(),
 ) {
     val ticksPerBeat: Int get() = TICKS_PER_QUARTER * 4 / unit
     val ticksPerBar: Int get() = ticksPerBeat * beats
@@ -174,6 +178,8 @@ data class Track(
     /** The vocal rack this chain comes from. While there is one, [effects] is
      *  Rack.effects() of it, after the tuning if there is one ([tune]): change both with [withRack]. */
     val rack: Rack? = null,
+    /** Instrument tracks only: what plays the notes. */
+    val sound: Sound? = null,
 )
 
 data class Song(
@@ -382,6 +388,7 @@ private fun Pattern.toJson() = JSONObject().apply {
             put("velocity", it.velocity.toDouble())
         }
     }))
+    if (notes.isNotEmpty()) put("notes", notesToJson(notes))
 }
 
 private fun Track.toJson() = JSONObject().apply {
@@ -402,6 +409,7 @@ private fun Track.toJson() = JSONObject().apply {
     if (uid.isNotEmpty()) put("uid", uid)
     if (kind == TRACK_AUDIO) put("backing", backing)
     rack?.let { put("rack", it.toJson()) }
+    sound?.let { put("sound", it.toJson()) }
 }
 
 fun Song.toJson(): JSONObject = JSONObject().apply {
@@ -475,6 +483,7 @@ private fun patternFromJson(o: JSONObject): Pattern {
             val h = hits.getJSONObject(it)
             Hit(h.getInt("sample"), h.getInt("tick"), h.optDouble("velocity", 1.0).toFloat())
         },
+        notes = o.optJSONArray("notes")?.let(::notesFromJson) ?: emptyList(),
     )
 }
 
@@ -515,6 +524,7 @@ private fun trackFromJson(o: JSONObject): Track {
         val rack = o.optJSONObject("rack")?.let(::rackFromJson)?.takeIf { t.tuneSlot + it.effects() == t.effects }
         t.copy(
             rack = rack,
+            sound = o.optJSONObject("sound")?.let(::soundFromJson),
             backing = o.optBoolean(
                 "backing", t.kind == TRACK_AUDIO && nothingIn && t.clips.any { it.take.startsWith("audio/import_") },
             ),

@@ -40,6 +40,9 @@ sealed interface SongPanel {
     /** Turns the selected audio clip into a sample on a beat track. */
     data class SampleToKit(val trackId: Int, val clipId: Int) : SongPanel
 
+    /** Which sound an instrument track plays, and the SoundFonts they come from. */
+    data class Sounds(val trackId: Int) : SongPanel
+
     /** A pattern's time signature, grouping, length and grid. */
     data class Meter(val patternId: Int) : SongPanel
 }
@@ -60,7 +63,7 @@ class SongUi(initialMode: SongMode = SongMode.Tracks) {
     var lyricsFontSp: Int by mutableStateOf(22)
     var lyricsScrollPosition: Int = 0
 
-    /** The beat track Beats mode shows; null until one is chosen. */
+    /** The beat or instrument track Beats mode shows; null until one is chosen. */
     var beatsTrack: Int? by mutableStateOf(null)
 
     /** The pattern Beats mode edits; null picks the track's first. */

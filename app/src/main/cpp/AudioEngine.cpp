@@ -248,6 +248,15 @@ int AudioEngine::routeLatencyFrames() {
     return static_cast<int>(ms * rate / 1000.0 + 0.5);
 }
 
+int AudioEngine::outputLatencyFrames() {
+    PAW_ASSERT_CONTROL();
+    std::lock_guard<std::mutex> lock(mControlMutex);
+    if (!mOutStream) return -1;
+    const auto ms = mOutStream->calculateLatencyMillis();
+    if (!ms || ms.value() <= 0.0) return -1;
+    return static_cast<int>(ms.value() * mOutStream->getSampleRate() / 1000.0 + 0.5);
+}
+
 void AudioEngine::closeStreams() {
     PAW_ASSERT_CONTROL();
     std::lock_guard<std::mutex> lock(mControlMutex);
@@ -617,6 +626,12 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream*, void* aud
     // Count-in: while frames remain, capture and the playhead hold and only
     // the click sounds. A remainder smaller than this burst collapses to zero
     // (the count-in shortens by <1 burst rather than splitting the burst).
+    //
+    // The transport is read before it: whoever starts the song sets the
+    // count-in first and the transport last. The other way round, a start
+    // that fell between the two reads would roll, or capture, for a burst
+    // before the count-in was seen.
+    const int transport = mTransport.load(std::memory_order_acquire);
     int64_t countdown = mCountdown.load(std::memory_order_acquire);
     if (countdown > 0 && countdown < numFrames) {
         mCountdown.store(0, std::memory_order_relaxed);
@@ -628,9 +643,8 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream*, void* aud
     const uint64_t gen = adoptSeek();
     const bool primed = mPrimedGen.load(std::memory_order_acquire) == gen;
     oboe::AudioStream* in = mInRaw.load(std::memory_order_acquire);
-    captureInput(in, countdown == 0 && primed);
+    captureInput(in, countdown == 0 && primed && transport == kTransportRecording);
 
-    const int transport = mTransport.load(std::memory_order_relaxed);
     const bool rolling = transport != kTransportStopped && primed && countdown == 0;
 
     const int frames = std::min(numFrames, static_cast<int32_t>(kMaxBurst));
@@ -1106,8 +1120,13 @@ void AudioEngine::stopAllLocked() {
 int AudioEngine::transportPlayPause() {
     PAW_ASSERT_CONTROL();
     std::lock_guard<std::mutex> lock(mControlMutex);
-    if (mTransport.load(std::memory_order_relaxed) == kTransportStopped) playLocked();
-    else stopAllLocked();
+    if (mTransport.load(std::memory_order_relaxed) == kTransportStopped) {
+        // A stop in the middle of a count-in can leave a rest of it behind.
+        mCountdown.store(0, std::memory_order_release);
+        playLocked();
+    } else {
+        stopAllLocked();
+    }
     return mTransport.load(std::memory_order_relaxed);
 }
 

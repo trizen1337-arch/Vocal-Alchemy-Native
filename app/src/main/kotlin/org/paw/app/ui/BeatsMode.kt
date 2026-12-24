@@ -40,7 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.paw.app.SongController
 import org.paw.app.model.Pattern
+import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.TRACK_BEAT
+import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.model.barStartFrame
 import org.paw.app.model.framesPerBar
 
@@ -64,14 +66,38 @@ private val PADS_MIN = 160.dp
 internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean, short: Boolean) {
     val song = controller.song
     val beatTracks = song.tracks.filter { it.kind == TRACK_BEAT }
+    val played = song.tracks.filter { it.kind != TRACK_AUDIO }
     // A preview is this mode's sound; leaving the mode ends it.
     DisposableEffect(Unit) { onDispose { controller.stopPreview() } }
 
+    val instrument = played.firstOrNull { it.id == ui.beatsTrack && it.kind == TRACK_INSTRUMENT }
+        ?: played.firstOrNull().takeIf { beatTracks.isEmpty() }
+    if (instrument != null) {
+        KeysMode(controller, ui, instrument, short) { m ->
+            TrackChips(
+                played.map { it.id to it.name }, instrument.id,
+                onSelect = { ui.beatsTrack = it; ui.beatsPattern = null },
+                onAdd = { ui.beatsTrack = controller.addBeatTrack(); ui.beatsPattern = null },
+                onAddInstrument = { ui.beatsTrack = controller.addInstrumentTrack(); ui.beatsPattern = null },
+                m,
+            )
+        }
+        return
+    }
     if (beatTracks.isEmpty()) {
-        Box(Modifier.fillMaxSize().background(Colors.bg), contentAlignment = Alignment.Center) {
+        Column(Modifier.fillMaxSize().background(Colors.bg), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
             AppButton(
                 "+ Beat track",
                 onClick = { ui.beatsTrack = controller.addBeatTrack(); ui.beatsPattern = null },
+                accent = Colors.accent,
+                filled = true,
+                height = Dimens.touchBig,
+                fontSize = 15.sp,
+                padding = 28.dp,
+            )
+            AppButton(
+                "+ Instrument",
+                onClick = { ui.beatsTrack = controller.addInstrumentTrack(); ui.beatsPattern = null },
                 accent = Colors.accent,
                 filled = true,
                 height = Dimens.touchBig,
@@ -108,6 +134,12 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
         ui.beatsPattern = null
         listOpen = false
     }
+    val addInstrument = {
+        controller.stopPreview()
+        ui.beatsTrack = controller.addInstrumentTrack()
+        ui.beatsPattern = null
+        listOpen = false
+    }
     // Picking a pattern while one previews keeps the music going on the new one.
     val selectPattern: (Int?) -> Unit = { id ->
         ui.beatsPattern = id
@@ -117,7 +149,7 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
     }
 
     val trackChips: @Composable (Modifier) -> Unit = { m ->
-        TrackChips(beatTracks.map { it.id to it.name }, track.id, selectTrack, addTrack, m)
+        TrackChips(played.map { it.id to it.name }, track.id, selectTrack, addTrack, addInstrument, m)
     }
     val patternRow: @Composable () -> Unit = {
         PatternControls(controller, ui, track.id, pattern, listOpen, onToggleList = { listOpen = !listOpen }, selectPattern)
@@ -274,13 +306,14 @@ private fun Divider() = Box(Modifier.fillMaxWidth().height(1.dp).background(Colo
 @Composable
 private fun RowDivider() = Box(Modifier.padding(horizontal = 2.dp).width(1.dp).height(28.dp).background(Colors.line))
 
-/** The song's beat tracks, one chip each, and the way to add another. */
+/** The tracks that are played by hand, one chip each, and the way to add another. */
 @Composable
 private fun TrackChips(
     tracks: List<Pair<Int, String>>,
     selected: Int,
     onSelect: (Int) -> Unit,
     onAdd: () -> Unit,
+    onAddInstrument: () -> Unit,
     modifier: Modifier,
 ) {
     val scroll = rememberScrollState()
@@ -293,6 +326,7 @@ private fun TrackChips(
             Toggle(name, id == selected, Colors.accent, onClick = { onSelect(id) })
         }
         AppButton("+ Beat track", onClick = onAdd, accent = Colors.dim, padding = 12.dp)
+        AppButton("+ Instrument", onClick = onAddInstrument, accent = Colors.dim, padding = 12.dp)
     }
 }
 
@@ -337,20 +371,21 @@ internal fun meterSummary(p: Pattern): String = buildString {
 
 /** A chip that opens something: a list below it, or a panel. */
 @Composable
-private fun BeatsChip(
+internal fun BeatsChip(
     label: String,
     open: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     mono: Boolean = false,
     maxText: Dp = Dp.Unspecified,
+    warn: Boolean = false,
 ) {
     Row(
         modifier
             .heightIn(min = Dimens.touch)
             .clip(BeatsShape)
             .background(if (open) Colors.accent.copy(alpha = 0.18f) else Colors.raised)
-            .border(1.dp, if (open) Colors.accent else Colors.line, BeatsShape)
+            .border(1.dp, if (open) Colors.accent else if (warn) Colors.warn else Colors.line, BeatsShape)
             .clickable(onClick = onClick)
             .padding(start = 12.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -372,7 +407,7 @@ private fun BeatsChip(
 
 /** Plays the pattern alone, looped; green, so it never reads as the song's Play. */
 @Composable
-private fun PreviewButton(playing: Boolean, onClick: () -> Unit) {
+internal fun PreviewButton(playing: Boolean, onClick: () -> Unit) {
     Box(
         Modifier
             .size(width = 48.dp, height = Dimens.touch)
@@ -389,7 +424,7 @@ private fun PreviewButton(playing: Boolean, onClick: () -> Unit) {
 /** Puts one clip of the pattern on the track at the first free bar from
  *  the playhead on. Its own composable: the label follows the playhead. */
 @Composable
-private fun PlaceButton(controller: SongController, trackId: Int, pattern: Pattern, modifier: Modifier = Modifier) {
+internal fun PlaceButton(controller: SongController, trackId: Int, pattern: Pattern, modifier: Modifier = Modifier) {
     val bar = controller.freeBarFor(trackId, pattern.id)
     AppButton(
         "Place at bar ${bar + 1}",

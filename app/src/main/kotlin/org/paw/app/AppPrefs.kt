@@ -63,6 +63,11 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
         }
     }
 
+    /** Notes played on the keyboard are moved onto the grid when they land. */
+    var tidyNotes: Boolean
+        get() = prefs.getBoolean(KEY_TIDY_NOTES, true)
+        set(value) = prefs.edit().putBoolean(KEY_TIDY_NOTES, value).apply()
+
     /** Timeline zoom (frames per pixel), remembered per song. */
     fun zoomFor(songKey: String): Float? =
         "$KEY_ZOOM:$songKey".let { k ->
@@ -148,6 +153,7 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
         private const val KEY_MIC_BOOST_DB = "micBoostDb"
         private const val KEY_CLICK_ENABLED = "clickEnabled"
         private const val KEY_COUNT_IN_BARS = "countInBars"
+        private const val KEY_TIDY_NOTES = "tidyNotes"
         private const val KEY_METER_HOLD_SECS = "meterHoldSecs"
         private const val KEY_KEEP_AWAKE = "keepAwake"  // older boolean, read-only
         private const val KEY_KEEP_AWAKE_MODE = "keepAwakeMode"

@@ -41,6 +41,17 @@ import org.paw.app.model.Pattern
 import org.paw.app.model.Sample
 import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.TRACK_BEAT
+import org.paw.app.model.TRACK_INSTRUMENT
+import org.paw.app.model.TICKS_PER_QUARTER
+import org.paw.app.model.STARTER_FONT
+import org.paw.app.model.Sound
+import org.paw.app.model.SoundFont
+import org.paw.app.model.SoundStore
+import org.paw.app.model.Note
+import org.paw.app.model.NoteGrid
+import org.paw.app.model.MIN_NOTE_TICKS
+import org.paw.app.model.MAX_PART_BARS
+import org.paw.app.model.tidied
 import org.paw.app.model.barStartFrame
 import org.paw.app.model.framesPerBar
 import org.paw.app.model.framesPerSongBeat
@@ -176,6 +187,9 @@ class SongController(
         /** Process-wide monotonic song generation; 0 is "no song open". */
         val songGenerations = AtomicLong(0)
 
+        /** Until the output says better: 20 ms. */
+        const val DEFAULT_OUTPUT_LATENCY = 960
+
         /** Longest slice a sample holds in memory: 10 s, about 3.8 MB. */
         const val MAX_SAMPLE_FRAMES = 10L * SAMPLE_RATE
 
@@ -308,6 +322,7 @@ class SongController(
         syncMetronome()
         syncLoop()
         syncSampler()
+        syncInstruments()
         selectedClip = selectedClip?.takeIf { (tid, cid) ->
             s.track(tid)?.clips?.any { it.id == cid } == true
         }
@@ -420,6 +435,7 @@ class SongController(
         saveSettings(song.copy(tempoBpm = tempo, beatsPerBar = bpb, tracks = tracks))
         syncMetronome()
         syncSampler()
+        syncInstruments()
     }
 
     /** The song's time signature: [beatsPerBar] (1 to 12) beats of [beatUnit]
@@ -569,6 +585,9 @@ class SongController(
         syncedBank = null
         syncedHitsKey = null
         syncSampler()
+        syncedNotes.clear()
+        frozen = emptyMap()
+        syncInstruments()
         loadRacks()
         scope.launch {
             while (isActive) {
@@ -727,7 +746,11 @@ class SongController(
         if (next != status) status = next
         guardCapture(next.recording || next.recPending)
         if (wasRecording && !next.recording && !next.recPending) RecordingService.stop(context)
-        if (wasRolling && next.transport == TRANSPORT_STOPPED) abandonFocus()
+        if (next.transport != TRANSPORT_STOPPED) noteTake?.seen = playheadFrame
+        if (wasRolling && next.transport == TRANSPORT_STOPPED) {
+            abandonFocus()
+            finishNotes()
+        }
 
         val n = Engine.engineMeters(meterIds, meterPeaks)
         for (i in 0 until n) {
@@ -757,6 +780,11 @@ class SongController(
         // the timeline before the final save below. Idempotent, and the engine
         // bounds the wait so a lost device can't hang teardown.
         if (Engine.finishRecordSync(false)) placeRecordedTakes()
+        finishNotes()
+        freezer.cancel()
+        Engine.keysOff()
+        if (keysOn != null) Engine.keysSelect(0, "", 0, 0, 1f)
+        keysOn = null
         Engine.transportStopAll()
         // Flush any pending edit synchronously. The first try can lose to a
         // passing problem; a second failure is the user's to know about,
@@ -798,6 +826,7 @@ class SongController(
     private fun absPath(rel: String) = (if (rel.startsWith("/")) File(rel) else File(projectDir, rel)).absolutePath
 
     private fun syncClips(track: Track) {
+        if (track.kind == TRACK_INSTRUMENT) return syncFrozen(track.id, frozen[track.id] ?: Frozen.Nothing)
         // Pattern clips play through the sampler, not the disk thread.
         val clips = track.clips.filterNot { it.isPattern }
         Engine.syncClips(
@@ -810,6 +839,15 @@ class SongController(
             clips.map { it.fadeIn }.toLongArray(),
             clips.map { it.fadeOut }.toLongArray(),
             clips.map { it.gain }.toFloatArray(),
+        )
+    }
+
+    /** An instrument track plays what its notes were frozen to. */
+    private fun syncFrozen(trackId: Int, f: Frozen) {
+        val n = f.at.size
+        Engine.syncClips(
+            gen, trackId, Array(n) { f.path }, f.inFile, f.frames, f.at,
+            LongArray(n), LongArray(n), FloatArray(n) { 1f },
         )
     }
 
@@ -863,10 +901,11 @@ class SongController(
         song = updated.withUids()
         queueSave(song)
         syncSampler()
+        syncInstruments()
         for (t in resync) {
             // Every clip sync while playing is an audible ring re-prime, so
             // push clips only when they changed.
-            if (t.id != MASTER_TRACK_ID && prev.track(t.id)?.clips != t.clips) syncClips(t)
+            if (t.id != MASTER_TRACK_ID && t.kind != TRACK_INSTRUMENT && prev.track(t.id)?.clips != t.clips) syncClips(t)
             syncParams(t)
         }
     }
@@ -986,6 +1025,15 @@ class SongController(
         }
         if (captureActiveNow()) {
             toggleNativeRecord()
+            return
+        }
+        if (noteTake != null) {
+            stopAll()
+            finishNotes()
+            return
+        }
+        if (!armedOnly) song.track(selectedTrack ?: 0)?.takeIf { it.kind == TRACK_INSTRUMENT }?.let {
+            startNotes(it)
             return
         }
         if (armedOnly) {
@@ -1756,8 +1804,8 @@ class SongController(
 
     fun addTakeToTrack(trackId: Int, takeRel: String, atFrame: Long) {
         val track = song.track(trackId) ?: return
-        if (track.kind == TRACK_BEAT) {
-            message = "Beat tracks hold patterns"
+        if (track.kind != TRACK_AUDIO) {
+            message = if (track.kind == TRACK_BEAT) "Beat tracks hold patterns" else "Instrument tracks hold notes"
             return
         }
         val frames = takeFrames(takeRel)
@@ -2657,6 +2705,436 @@ class SongController(
         commit(song.withTrack(t.copy(samples = t.samples.map { if (it.id == sampleId) it.copy(gain = gain) else it })))
     }
 
+    // ---- instruments ----
+    //
+    // An instrument track holds patterns of notes, placed like any pattern.
+    // What the engine plays is a file those notes were frozen to; it is made
+    // again, off the main thread, whenever the notes, their place, the tempo
+    // or the sound changed, and the old one plays until the new one is there.
+
+    val sounds = SoundStore(context, store.root)
+    private val freezer = NoteFreezer(projectDir, sounds)
+    private val freezeIo = Dispatchers.IO.limitedParallelism(1)
+    private val syncedNotes = HashMap<Int, List<Any?>>()
+    private var frozen: Map<Int, Frozen> = emptyMap()
+    private var freezing: kotlinx.coroutines.Job? = null
+
+    /** The instrument tracks whose sound is being made. */
+    var renderingNotes: Set<Int> by mutableStateOf(emptySet())
+        private set
+
+    /** Why an instrument track is silent, by track. */
+    var soundProblems: Map<Int, String> by mutableStateOf(emptyMap())
+        private set
+
+    private fun syncInstruments() {
+        val scope = scope ?: return
+        val s = song
+        val mine = s.tracks.filter { it.kind == TRACK_INSTRUMENT }
+        if (mine.isEmpty() && syncedNotes.isEmpty()) return
+        val gone = syncedNotes.keys - mine.mapTo(HashSet()) { it.id }
+        for (id in gone) {
+            syncedNotes.remove(id)
+            frozen = frozen - id
+            renderingNotes = renderingNotes - id
+            soundProblems = soundProblems - id
+        }
+        val changed = mine.filter { t -> notesOf(s, t) != syncedNotes[t.id] }
+        if (changed.isEmpty()) return
+        for (t in changed) syncedNotes[t.id] = notesOf(s, t)
+        renderingNotes = renderingNotes + changed.map { it.id }
+        // What was under way is out of date for one of these tracks, and picks
+        // up again where the others are concerned.
+        freezer.cancel()
+        freezing?.cancel()
+        freezing = scope.launch {
+            delay(60)  // a drag commits once, but taps come in runs
+            for (id in renderingNotes.toList()) {
+                val t = song.track(id) ?: continue
+                val now = song
+                val result = withContext(freezeIo) { runCatching { freezer.freeze(now, t, cancellable = true) } }
+                if (!isActive) return@launch
+                renderingNotes = renderingNotes - id
+                result.onSuccess { f ->
+                    soundProblems = soundProblems - id
+                    if (frozen[id] != f) {
+                        frozen = frozen + (id to f)
+                        syncFrozen(id, f)
+                    }
+                }.onFailure { e ->
+                    soundProblems = soundProblems + (id to (e.message ?: "Couldn't play the notes"))
+                    frozen = frozen + (id to Frozen.Nothing)
+                    syncFrozen(id, Frozen.Nothing)
+                    message = e.message
+                }
+            }
+            val live = frozen.values.mapTo(HashSet()) { it.key }
+            withContext(freezeIo) { runCatching { freezer.prune(live, recent = 4) } }
+        }
+    }
+
+    /** Everything about a track that decides what its notes sound like. */
+    private fun notesOf(s: Song, t: Track): List<Any?> {
+        val used = t.clips.mapNotNullTo(HashSet()) { it.pattern }
+        return listOf(t.sound, s.tempoBpm, t.clips.map { listOf(it.pattern, it.srcStart, it.length, it.start) }, s.patterns.filter { it.id in used }.map { listOf(it.id, it.lengthTicks, it.notes) })
+    }
+
+    fun addInstrumentTrack(sound: Sound? = null): Int {
+        pushUndo()
+        val id = song.nextTrackId
+        val with = sound ?: Sound(STARTER_FONT, 0, 1, "Soft keys")
+        val track = Track(
+            id = id, name = freeTrackName(with.name), kind = TRACK_INSTRUMENT, sound = with, gain = 0.8f,
+            inputDevice = InputDevice.None, inputMode = INPUT_NONE,
+        )
+        commit(song.copy(tracks = song.tracks + track, nextTrackId = id + 1), track)
+        return id
+    }
+
+    private fun freeTrackName(base: String): String {
+        val names = song.tracks.mapTo(HashSet()) { it.name }
+        if (base !in names) return base
+        return generateSequence(2) { it + 1 }.map { "$base $it" }.first { it !in names }
+    }
+
+    /** Gives a track another sound. Its name follows while it is the sound's. */
+    fun setSound(trackId: Int, sound: Sound) {
+        val t = song.track(trackId) ?: return
+        if (t.kind != TRACK_INSTRUMENT || t.sound == sound) return
+        pushUndo()
+        val named = t.sound?.name?.let { was -> Regex(Regex.escape(was) + "( \\d+)?").matches(t.name) } == true
+        val updated = t.copy(sound = sound, name = if (named) freeTrackName(sound.name) else t.name)
+        commit(song.withTrack(updated), updated)
+        // The keyboard takes it with the next key.
+    }
+
+    /** Lets go of every key, for when the keyboard goes off the screen. */
+    fun quietKeys() {
+        touching?.cancel()
+        touched = -1
+        Engine.keysOff()
+    }
+
+    /** Plays the song from where a part comes in; stops it when it runs. */
+    fun playPart(trackId: Int, patternId: Int) {
+        if (status.transport != TRANSPORT_STOPPED) {
+            playPause()
+            return
+        }
+        val clip = song.track(trackId)?.clips?.filter { it.pattern == patternId }?.minByOrNull { it.start }
+        if (clip == null) {
+            message = "This part isn't on the timeline yet"
+            return
+        }
+        seek(clip.start)
+        playPause()
+    }
+
+    // ---- the keyboard ----
+
+    /** The track the keyboard plays, and the sound it has loaded. */
+    private var keysOn: Pair<Int, Sound?>? = null
+
+    /** Loads the track's sound for playing by hand. Cheap when it is there. */
+    fun openKeys(trackId: Int) {
+        val sound = song.track(trackId)?.sound ?: return
+        if (keysOn == trackId to sound) return
+        keysOn = trackId to sound
+        loadKeys(trackId, sound)
+    }
+
+    /** The sound for the keyboard is on its way. */
+    var keysLoading: Boolean by mutableStateOf(false)
+        private set
+    private var loadingKeys: kotlinx.coroutines.Job? = null
+
+    private fun loadKeys(trackId: Int, sound: Sound, thenPlay: List<Int> = emptyList()) {
+        loadingKeys?.cancel()
+        keysLoading = true
+        loadingKeys = scope?.launch {
+            val file = withContext(Dispatchers.IO) { runCatching { sounds.file(sound.font) }.getOrNull() }
+            if (file == null) {
+                Engine.keysSelect(trackId, "", 0, 0, 1f)
+                keysLoading = false
+                message = "The SoundFont of this track isn't on this phone. Choose another sound"
+                return@launch
+            }
+            Engine.keysSelect(trackId, file.absolutePath, sound.bank, sound.program, NoteFreezer.gainOf(sound))
+            // The first time a big font is read it takes a while.
+            for (i in 0 until 1500) { if (Engine.keysReady() || Engine.keysError().isNotEmpty()) break; delay(20) }
+            keysLoading = false
+            Engine.keysError().takeIf { it.isNotEmpty() }?.let { message = it; return@launch }
+            for (p in thenPlay) Engine.keysNote(p, 96)
+            delay(700)
+            for (p in thenPlay) Engine.keysNote(p, 0)
+        }
+    }
+
+    /** Lets a sound be heard before it is chosen, through the track it is for. */
+    fun auditionSound(trackId: Int, sound: Sound) {
+        // The keyboard needs its own sound back, unless this is it now.
+        keysOn = (trackId to sound).takeIf { song.track(trackId)?.sound == sound }
+        val low = Regex("bass|808", RegexOption.IGNORE_CASE).containsMatchIn(sound.name)
+        loadKeys(trackId, sound, thenPlay = if (low) listOf(36) else listOf(60, 64, 67))
+    }
+
+    /** [atMs] is when the finger landed, on the clock of uptimeMillis. */
+    fun keyDown(trackId: Int, pitch: Int, velocity: Int, atMs: Long = android.os.SystemClock.uptimeMillis()) {
+        openKeys(trackId)
+        Engine.keysNote(pitch, velocity)
+        noteTake?.takeIf { it.track == trackId }?.let { take ->
+            val at = takeFrame(atMs)
+            take.up(pitch, at)
+            // A shade early counts for the start, or for the top of the loop
+            // once it is going round. Earlier than that is the count-in.
+            val early = song.framesPerTick * 480
+            val counting = liveBuf[ST_COUNTDOWN] > 0
+            if (at >= take.from - early) take.down(pitch, velocity, at.coerceAtLeast(take.from))
+            else if (!counting && song.loopEnabled && at >= song.loopStart - early) take.down(pitch, velocity, at.coerceAtLeast(song.loopStart))
+            noteCount = take.count
+        }
+    }
+
+    fun keyUp(pitch: Int, atMs: Long = android.os.SystemClock.uptimeMillis()) {
+        Engine.keysNote(pitch, 0)
+        noteTake?.up(pitch, takeFrame(atMs))
+    }
+
+    private var touching: kotlinx.coroutines.Job? = null
+    private var touched = -1
+
+    /** A note sounds for a moment while it is drawn or moved. */
+    fun touchNote(trackId: Int, pitch: Int, velocity: Int) {
+        // Over a running song it would only be in the way.
+        if (status.transport != TRANSPORT_STOPPED) return
+        openKeys(trackId)
+        touching?.cancel()
+        if (touched >= 0) Engine.keysNote(touched, 0)
+        touched = pitch
+        Engine.keysNote(pitch, velocity)
+        touching = scope?.launch {
+            delay(260)
+            Engine.keysNote(pitch, 0)
+            touched = -1
+        }
+    }
+
+    /** Where in the song the ear was at [atMs]: what is heard left the engine
+     *  a moment ago. In a count-in, before the start. */
+    private fun takeFrame(atMs: Long): Long {
+        Engine.engineState(liveBuf)
+        val late = Engine.outputLatencyFrames().let { if (it > 0) it else DEFAULT_OUTPUT_LATENCY }
+        val ago = (android.os.SystemClock.uptimeMillis() - atMs).coerceIn(0, 200) * song.sampleRate / 1000
+        return liveBuf[ST_PLAYHEAD] - liveBuf[ST_COUNTDOWN] - late - ago
+    }
+
+    // ---- playing notes in ----
+
+    private class NoteTake(val track: Int, val from: Long) {
+        class Played(var on: Long, val pitch: Int, val velocity: Int, var off: Long = -1)
+        val played = ArrayList<Played>()
+        val count: Int get() = played.size
+        /** The playhead while it ran: stopping may take it back. */
+        var seen = from
+        fun down(pitch: Int, velocity: Int, frame: Long) { played += Played(frame, pitch, velocity) }
+        fun up(pitch: Int, frame: Long) { played.lastOrNull { it.pitch == pitch && it.off < 0 }?.off = frame }
+    }
+
+    private var noteTake: NoteTake? = null
+
+    /** The instrument track that is being played in, or null. */
+    var recordingNotes: Int? by mutableStateOf(null)
+        private set
+
+    /** How many notes the running take has. */
+    var noteCount: Int by mutableStateOf(0)
+        private set
+
+    /** Notes played in are moved onto the sixteenths, as a step of its own:
+     *  one undo has them back as they were played. */
+    var tidyNotes: Boolean by PrefState(prefs.tidyNotes) { prefs.tidyNotes = it }
+
+    private fun startNotes(track: Track) {
+        openKeys(track.id)
+        stopComparing()
+        requestFocus()
+        val rolling = status.transport != TRANSPORT_STOPPED
+        val from = livePlayhead()
+        val countIn = if (countInBars > 0) countInBars * song.beatsPerBar * framesPerBeat else 0L
+        if (!rolling && !Engine.transportPlayAfter(countIn)) {
+            message = "Couldn't start. Try again"
+            return
+        }
+        if (!rolling) status = status.copy(transport = TRANSPORT_PLAYING)
+        noteTake = NoteTake(track.id, from)
+        recordingNotes = track.id
+        noteCount = 0
+        message = "Play. ${track.name} is listening"
+    }
+
+    /** Ends a note take and puts what was played on the timeline. */
+    private fun finishNotes() {
+        val take = noteTake ?: return
+        noteTake = null
+        recordingNotes = null
+        val track = song.track(take.track) ?: return
+        val end = maxOf(livePlayhead(), take.seen)
+        if (take.played.isEmpty()) {
+            message = "Nothing was played"
+            return
+        }
+        val s = song
+        val loopEnd = if (s.loopEnabled && s.loopEnd > take.from) s.loopEnd else Long.MAX_VALUE
+        // Fingers run ahead of the beat: this close before a bar means the bar.
+        val near = s.framesOf(120)
+        for (p in take.played) {
+            if (p.off < 0) p.off = end  // still down when it stopped
+            val round = p.off <= p.on && loopEnd != Long.MAX_VALUE  // held over the end of the loop
+            if (loopEnd != Long.MAX_VALUE && p.on >= loopEnd - near) {
+                p.on = s.loopStart
+                p.off = maxOf(if (round) p.off else 0L, p.on + s.sampleRate / 20)
+            } else if (round) {
+                p.off = loopEnd
+            } else if (p.off <= p.on) {
+                p.off = p.on + s.sampleRate / 20
+            }
+        }
+        val first = take.played.minOf { it.on }
+        val last = take.played.maxOf { it.off }
+        val tick = s.framesPerTick
+        fun notesFrom(start: Long) = take.played.map {
+            Note(((it.on - start) / tick).toInt().coerceAtLeast(0), ((it.off - it.on) / tick).toInt().coerceAtLeast(MIN_NOTE_TICKS), it.pitch, it.velocity)
+        }.sortedWith(compareBy({ it.tick }, { it.pitch }))
+
+        pushUndo()
+        // Played over a part that is there once, the notes join it.
+        val home = track.clips.lastOrNull { c ->
+            val p = s.pattern(c.pattern)
+            p != null && first + near >= c.start && take.played.all { it.on < c.end } && c.srcStart == 0L && c.length <= s.framesOf(p.lengthTicks) + 1 &&
+                last <= c.end + s.framesOf(TICKS_PER_QUARTER) && s.tracks.sumOf { t -> t.clips.count { it.pattern == p.id } } == 1
+        }
+        val patternId: Int
+        if (home != null) {
+            patternId = home.pattern!!
+            commit(s.copy(patterns = s.patterns.map { p -> if (p.id == patternId) p.copy(notes = (p.notes + notesFrom(home.start)).sortedWith(compareBy({ it.tick }, { it.pitch }))) else p }))
+        } else {
+            val bar = Math.floor((first + near) / s.framesPerBar + 1e-6).toInt()
+            val start = s.barStartFrame(bar)
+            // To the end of the bar the last note starts in, at least.
+            val lastOn = take.played.maxOf { it.on }
+            val bars = (Math.floor((lastOn + near - start) / s.framesPerBar + 1e-6).toInt() + 1).coerceIn(1, MAX_PART_BARS)
+            patternId = s.nextPatternId
+            val p = Pattern(
+                id = patternId, name = partName(track.id), track = track.id, beats = s.beatsPerBar, unit = s.beatUnit,
+                grouping = org.paw.app.model.defaultGrouping(s.beatsPerBar), bars = bars, notes = notesFrom(start),
+            )
+            val clip = Clip(id = s.nextClipId, take = "", srcStart = 0, length = s.framesOf(p.lengthTicks), start = start, pattern = patternId)
+            commit(s.withTrack(track.copy(clips = track.clips + clip)).copy(patterns = s.patterns + p, nextPatternId = patternId + 1, nextClipId = s.nextClipId + 1))
+        }
+        partToShow = patternId
+        val n = take.played.size
+        if (tidyNotes) tidyPart(patternId, NoteGrid.Sixteenth)
+        message = if (n == 1) "1 note" else "$n notes"
+        if (tidyNotes) message += ", timing tidied. Undo has it as you played it"
+    }
+
+    /** The part a take just went into, for the screen to open. */
+    var partToShow: Int? by mutableStateOf(null)
+
+    private fun partName(trackId: Int): String {
+        val names = patternsFor(trackId).mapTo(HashSet()) { it.name }
+        return generateSequence(1) { it + 1 }.map { "Part $it" }.first { it !in names }
+    }
+
+    // ---- parts ----
+
+    /** An empty part of [bars] bars, on the timeline at the first free bar
+     *  from the playhead on. One undo step. Returns its pattern. */
+    fun newPart(trackId: Int, bars: Int = 4): Int {
+        val track = song.track(trackId) ?: return -1
+        pushUndo()
+        val id = song.nextPatternId
+        val p = Pattern(
+            id = id, name = partName(trackId), track = trackId, beats = song.beatsPerBar, unit = song.beatUnit,
+            grouping = org.paw.app.model.defaultGrouping(song.beatsPerBar), bars = bars.coerceIn(1, MAX_PART_BARS),
+        )
+        commit(song.copy(patterns = song.patterns + p, nextPatternId = id + 1))
+        placePatternAt(track.id, id, freeBarFor(track.id, id), undoable = false)
+        return id
+    }
+
+    /** Changes the notes of a part, one undo step. */
+    fun editNotes(patternId: Int, undoable: Boolean = true, change: (List<Note>) -> List<Note>) =
+        editPattern(patternId, undoable) { p -> p.copy(notes = change(p.notes).sortedWith(compareBy({ it.tick }, { it.pitch }))) }
+
+    fun tidyPart(patternId: Int, grid: NoteGrid) {
+        val p = song.pattern(patternId) ?: return
+        editNotes(patternId) { it.tidied(grid, p.lengthTicks) }
+    }
+
+    /** Makes a part [bars] long. Clips that play it once grow or shrink with
+     *  it, as far as the next clip lets them. */
+    fun setPartBars(patternId: Int, bars: Int) {
+        val p = song.pattern(patternId) ?: return
+        val to = bars.coerceIn(1, MAX_PART_BARS)
+        if (to == p.bars) return
+        pushUndo()
+        val was = song.framesOf(p.lengthTicks)
+        val next = p.copy(bars = to)
+        val len = song.framesOf(next.lengthTicks)
+        val tracks = song.tracks.map { t ->
+            if (t.id != p.track) t
+            else t.copy(clips = t.clips.map { c ->
+                if (c.pattern != patternId || c.srcStart != 0L || Math.abs(c.length - was) > 2) c
+                else {
+                    val room = t.clips.filter { it.id != c.id && it.start >= c.end }.minOfOrNull { it.start - c.start } ?: Long.MAX_VALUE
+                    c.copy(length = minOf(len, maxOf(room, was))).clampFades()
+                }
+            })
+        }
+        commit(song.copy(patterns = song.patterns.map { if (it.id == patternId) next else it }, tracks = tracks))
+    }
+
+    // ---- SoundFonts ----
+
+    var importingFont: Boolean by mutableStateOf(false)
+        private set
+
+    /** Bumped when a font came or went, so what lists them reads again. */
+    var fontsVersion: Int by mutableStateOf(0)
+        private set
+
+    fun importFont(uri: Uri, done: (SoundFont) -> Unit = {}) {
+        val scope = scope ?: return
+        if (importingFont) return
+        importingFont = true
+        scope.launch {
+            try {
+                val font = withContext(Dispatchers.IO) { sounds.import(uri) }
+                fontsVersion++
+                message = "${font.name} is in your sounds"
+                // A track that was missing it plays again.
+                for (t in song.tracks) if (t.sound?.font == font.id) syncedNotes.remove(t.id)
+                syncInstruments()
+                done(font)
+            } catch (e: Exception) {
+                message = e.message ?: "Import failed"
+            } finally {
+                importingFont = false
+            }
+        }
+    }
+
+    fun deleteFont(font: SoundFont) {
+        if (font.builtIn) return
+        val scope = scope ?: return
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { sounds.delete(font.id) }
+            fontsVersion++
+            message = if (ok) "${font.name} deleted" else "Couldn't delete ${font.name}"
+        }
+    }
+
     // ---- patterns ----
 
     /** The patterns owned by [trackId], in creation order. */
@@ -2667,7 +3145,7 @@ class SongController(
     fun newPattern(trackId: Int, from: Pattern? = null): Int {
         pushUndo()
         val id = song.nextPatternId
-        val p = (from ?: Pattern(id = id, name = "")).copy(id = id, name = "Pattern $id", track = trackId)
+        val p = (from ?: Pattern(id = id, name = "")).copy(id = id, name = if (song.track(trackId)?.kind == TRACK_INSTRUMENT) partName(trackId) else "Pattern $id", track = trackId)
         commit(song.copy(patterns = song.patterns + p, nextPatternId = id + 1))
         return id
     }
@@ -2732,7 +3210,7 @@ class SongController(
         val t = song.track(trackId) ?: return
         val p = song.pattern(patternId) ?: return
         if (p.track != trackId) {
-            message = "${p.name} belongs to another beat track"
+            message = "${p.name} belongs to another track"
             return
         }
         if (undoable) pushUndo()
@@ -2756,7 +3234,7 @@ class SongController(
     fun setClipPattern(trackId: Int, clipId: Int, patternId: Int) {
         val p = song.pattern(patternId) ?: return
         if (p.track != trackId) {
-            message = "${p.name} belongs to another beat track"
+            message = "${p.name} belongs to another track"
             return
         }
         editClip(trackId, clipId) { if (it.isPattern) it.copy(pattern = patternId) else it }
@@ -3072,7 +3550,7 @@ class SongController(
             LongArray(bank.size) { bank[it].second.length },
             hits.frames, hits.samples, hits.velocities,
         )
-        for (t in tracks) mixdownAdd(t, isMaster = false)
+        for (t in tracks) mixdownAdd(t, isMaster = false, if (t.kind != TRACK_INSTRUMENT) null else if (t.mute) Frozen.Nothing else freezer.freeze(snapshot, t))
         mixdownAdd(master, isMaster = true)
     }
 
@@ -3201,8 +3679,9 @@ class SongController(
         }
     }
 
-    private fun mixdownAdd(track: Track, isMaster: Boolean) {
-        val clips = track.clips.filterNot { it.isPattern }
+    private fun mixdownAdd(track: Track, isMaster: Boolean, notes: Frozen? = null) {
+        val clips = notes?.let { f -> f.at.indices.map { Clip(id = it, take = f.path, srcStart = f.inFile[it], length = f.frames[it], start = f.at[it]) } }
+            ?: track.clips.filterNot { it.isPattern }
         Engine.mixdownAddTrack(
             track.id,
             isMaster,

@@ -28,3 +28,13 @@ g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/recording_sanity.cpp "$c"/{Latency
 /tmp/recording_sanity
 g++ -std=c++17 -O2 -pthread -Itools/fakes -I"$c" tools/session_sanity.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/session_sanity
 timeout 120 /tmp/session_sanity
+# FluidSynth as the app builds it, and everything that plays through it.
+cmake -S tools/instrument_checks -B /tmp/va_instruments -DCMAKE_BUILD_TYPE=Release > /dev/null
+cmake --build /tmp/va_instruments -j "$(nproc)" > /tmp/va_instruments.log 2>&1 || { tail -40 /tmp/va_instruments.log; exit 1; }
+python3 tools/diagnostic_sf2.py /tmp/va_diagnostic.sf2
+/tmp/va_instruments/instrument_sanity /tmp/va_diagnostic.sf2
+rm -rf /tmp/va_instruments_out && mkdir -p /tmp/va_instruments_out
+/tmp/va_instruments/instrument_mix_sanity /tmp/va_diagnostic.sf2 /tmp/va_instruments_out
+timeout 120 /tmp/va_instruments/keys_sanity /tmp/va_diagnostic.sf2
+# The sounds that come with the app: there, in tune and level with each other.
+/tmp/va_instruments/starter_levels app/src/main/assets/starter.sf2

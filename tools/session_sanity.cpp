@@ -173,6 +173,18 @@ int main() {
     check(loudest(false) > 0.3f, "and plays again after");
     std::remove(r.path.c_str());
 
+    // Wherever in a burst Record is pressed, no take runs before its count-in.
+    int early = 0;
+    for (int i = 0; i < 200; ++i) {
+        E.seek(0);
+        if (E.toggleRecordSession(gen, "/tmp", "va_session_count", 48000 * 60) != AudioEngine::kRecToggleStarted) { early = -1; break; }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        if (st(AudioEngine::kStRecStartFrame) >= 0 || E.playhead() != 0) ++early;
+        E.transportStopAll();
+        collect();
+    }
+    check(early == 0, "of 200 takes, begun before the count-in was over: " + std::to_string(early));
+
     // The latency test finds the same delay the takes had.
     E.syncTrackClips(gen, 2, {});
     oboe::FakeAir::level = 0.3f;

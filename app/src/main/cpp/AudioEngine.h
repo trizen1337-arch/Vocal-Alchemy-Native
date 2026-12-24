@@ -149,6 +149,7 @@ public:
     // the streams cannot report one. Bluetooth output runs 15-30x the USB
     // figure, so the loopback-measured constant cannot cover every route.
     int routeLatencyFrames();
+    int outputLatencyFrames();  // the output half of it alone
 
     // Linear gain on what is heard and metered from the input. Takes are
     // never touched by it: they land on disk exactly as the stream delivers

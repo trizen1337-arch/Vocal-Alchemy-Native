@@ -58,6 +58,7 @@ import org.paw.app.model.barStartFrame
 import org.paw.app.model.framesPerBar
 import org.paw.app.model.framesPerSongBeat
 import org.paw.app.model.snapFrame
+import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.model.Track
 
 // The timeline: view window, ruler, clip lanes, waveform drawing.
@@ -692,6 +693,8 @@ private fun DrawScope.drawPatternClip(
         rep += len
     }
 
+    if (track.kind == TRACK_INSTRUMENT) return drawNotes(song, clip, p, tl, top + labelH, bot - 4f, color)
+
     val rows = track.samples.size
     if (rows == 0) return
     val rowH = (bot - top - labelH - 4f) / rows
@@ -711,6 +714,37 @@ private fun DrawScope.drawPatternClip(
             if (f >= visStart - len) {
                 val x = tl.pxOf(f)
                 drawRect(color, Offset(x, y + 1f), Size(markW, (rowH - 2f).coerceAtLeast(1f)))
+            }
+            pos += len
+        }
+    }
+}
+
+/** The notes of a part, high ones on top, in the room between [top] and [bot]. */
+private fun DrawScope.drawNotes(song: Song, clip: Clip, p: org.paw.app.model.Pattern, tl: TimelineState, top: Float, bot: Float, color: Color) {
+    if (p.notes.isEmpty()) return
+    val len = song.framesOf(p.lengthTicks)
+    // An octave at least, so two notes a step apart look like that.
+    val highest = p.notes.maxOf { it.pitch }
+    val lowest = p.notes.minOf { it.pitch }
+    val span = maxOf(highest - lowest + 1, 12)
+    val from = highest + (span - (highest - lowest + 1)) / 2
+    val rowH = (bot - top) / span
+    val barH = (rowH * 0.85f).coerceIn(2f, 8.dp.toPx())
+    val visStart = tl.frameAt(0f)
+    val visEnd = tl.frameAt(size.width)
+    for (n in p.notes) {
+        if (n.tick >= p.lengthTicks) continue
+        val y = top + (from - n.pitch) * rowH + (rowH - barH) / 2
+        val long = song.framesOf(n.length)
+        var pos = Math.floorMod(song.framesOf(n.tick) - clip.srcStart, len)
+        while (pos < clip.length) {
+            val f = clip.start + pos
+            if (f > visEnd) break
+            if (f + long >= visStart) {
+                val x = tl.pxOf(f)
+                val end = tl.pxOf(minOf(f + long, clip.end))
+                drawRect(color.copy(alpha = 0.45f + 0.55f * n.velocity / 127f), Offset(x, y), Size((end - x - 1f).coerceAtLeast(1.5f), barH))
             }
             pos += len
         }

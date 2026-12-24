@@ -87,7 +87,7 @@ Instrument::Instrument():p(std::make_unique<Impl>()){}
 Instrument::~Instrument()=default;
 bool Instrument::open(const std::string& path,Config c,std::string& err){
     err.clear(); stop(); p=std::make_unique<Impl>();
-    if(c.sampleRate!=48000||!in(c.polyphony,8,128)||!std::isfinite(c.gain)||c.gain<0||c.gain>1){err="Unsupported configuration";return false;}
+    if(c.sampleRate!=48000||!in(c.polyphony,8,128)||!std::isfinite(c.gain)||c.gain<0||c.gain>4){err="Unsupported configuration";return false;}
     std::error_code ec; const auto size=std::filesystem::file_size(path,ec);
     if(ec||size<12||size>kMaxFont){err="Missing or oversized SoundFont";return false;}
     std::ifstream f(path,std::ios::binary); char magic[12]{};

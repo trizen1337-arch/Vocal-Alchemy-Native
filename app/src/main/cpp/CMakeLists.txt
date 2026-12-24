@@ -2,9 +2,11 @@ cmake_minimum_required(VERSION 3.22)
 project(paw-engine C CXX)
 
 find_package(oboe REQUIRED CONFIG)
+add_subdirectory(instruments/fluidsynth)
 
 add_library(paw-engine SHARED
         jni_bridge.cpp
+        instruments_jni.cpp
         AudioEngine.cpp
         BleedRemover.cpp
         ClipFx.cpp
@@ -21,6 +23,9 @@ add_library(paw-engine SHARED
         Timeline.cpp
         WavFile.cpp
         effects/BuiltinEffects.cpp
+        instruments/FrozenInstrument.cpp
+        instruments/Instrument.cpp
+        instruments/LiveKeys.cpp
         effects/tap/TapDeEsserAdapter.c
         effects/tap/TapTubeWarmthAdapter.c
         effects/tap/VocalTapEffects.cpp)
@@ -34,4 +39,4 @@ target_compile_options(paw-engine PRIVATE -Wall -Wextra -O2)
 # Sums over whole takes: worth reordering so that they run four at a time.
 set_source_files_properties(BleedRemover.cpp PROPERTIES COMPILE_OPTIONS
         "-O3;-fassociative-math;-fno-signed-zeros;-fno-trapping-math;-fno-math-errno")
-target_link_libraries(paw-engine PRIVATE oboe::oboe android log dl m)
+target_link_libraries(paw-engine PRIVATE oboe::oboe va-fluidsynth android log dl m)

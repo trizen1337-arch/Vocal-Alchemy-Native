@@ -973,7 +973,21 @@ val WaveGlyph: Glyph = { c ->
     }
 }
 
-/** The beats tab: a pad grid with one lit. */
+/** Three white keys and two black ones. */
+val KeysGlyph: Glyph = { c ->
+    val l = size.width * 0.12f
+    val t = size.height * 0.18f
+    val w = size.width * 0.76f
+    val h = size.height * 0.64f
+    drawRoundRect(c, Offset(l, t), Size(w, h), androidx.compose.ui.geometry.CornerRadius(size.width * 0.08f), style = Stroke(size.width * 0.08f))
+    for (i in 1..2) {
+        val x = l + w * i / 3f
+        drawLine(c, Offset(x, t + h * 0.5f), Offset(x, t + h), size.width * 0.06f)
+        drawRect(c, Offset(x - size.width * 0.075f, t), Size(size.width * 0.15f, h * 0.58f))
+    }
+}
+
+/** Four pads, one hit. */
 val PadsGlyph: Glyph = { c ->
     for (y in 0..1) for (x in 0..1) {
         val at = Offset(size.width * (0.14f + x * 0.4f), size.height * (0.14f + y * 0.4f))

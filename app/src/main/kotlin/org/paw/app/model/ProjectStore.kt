@@ -44,7 +44,7 @@ class ProjectStore(
     fun summary(dir: File): Summary? = load(dir)?.let { song ->
         Summary(
             clips = song.tracks.map { t -> t.clips.map { it.start to it.end } },
-            patternTracks = song.tracks.indices.filterTo(mutableSetOf()) { song.tracks[it].kind == TRACK_BEAT },
+            patternTracks = song.tracks.indices.filterTo(mutableSetOf()) { song.tracks[it].kind != TRACK_AUDIO },
             lengthFrames = song.endFrame,
             sampleRate = song.sampleRate,
             tempoBpm = song.tempoBpm,

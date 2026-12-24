@@ -90,6 +90,11 @@ fun MixerView(
         scope.launch { strips.animateScrollToItem(controller.song.tracks.lastIndex) }
         Unit
     }
+    val addInstrument = {
+        val id = controller.addInstrumentTrack()
+        selectTrack(controller, ui, id)
+        ui.openBeats(id)
+    }
     val addBeat = {
         selectTrack(controller, ui, controller.addBeatTrack())
         scope.launch { strips.animateScrollToItem(controller.song.tracks.lastIndex) }
@@ -123,7 +128,7 @@ fun MixerView(
                             onFx = { openFx(track.id) },
                         )
                     }
-                    item(key = "add") { AddColumn(addAudio, addBeat) }
+                    item(key = "add") { AddColumn(addAudio, addBeat, addInstrument) }
                 }
                 Box(Modifier.padding(top = GAP, bottom = GAP, end = GAP)) {
                     MasterStrip(
@@ -481,16 +486,17 @@ private fun MasterStrip(
     }
 }
 
-/** After the last strip in a short window: a new audio or beat track, in
+/** After the last strip in a short window: a new track of each kind, in
  *  less width than a strip, since the chip row that adds them in a tall
  *  window is not there. */
 @Composable
-private fun AddColumn(onAddAudio: () -> Unit, onAddBeat: () -> Unit) {
+private fun AddColumn(onAddAudio: () -> Unit, onAddBeat: () -> Unit, onAddInstrument: () -> Unit) {
     Column(
         Modifier.width(ADD_COLUMN_W).fillMaxHeight(),
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
     ) {
         AppButton("+ Audio", accent = Colors.accent, onClick = onAddAudio, padding = 4.dp, fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
         AppButton("+ Beat", accent = Colors.accent, onClick = onAddBeat, padding = 4.dp, fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
+        AppButton("+ Keys", accent = Colors.accent, onClick = onAddInstrument, padding = 4.dp, fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
     }
 }

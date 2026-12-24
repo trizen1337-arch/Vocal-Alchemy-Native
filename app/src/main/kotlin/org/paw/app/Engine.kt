@@ -277,6 +277,42 @@ object Engine {
         mix: Float,
     )
 
+    // ---- Instruments ----
+
+    /** The patches of a SoundFont as [[bank, program, name], ...], or "!" and
+     *  why it can't be opened. */
+    external fun soundPatches(path: String): String
+
+    /** Plays notes on a patch into a new WAV at [outPath], leaving silence
+     *  out. Events are sorted by frame; velocity 0 ends a note. Returns which
+     *  pieces belong where as "inFile,at,frames;...", or "!" and why not. */
+    external fun freezeNotes(
+        font: String, bank: Int, program: Int, gain: Float,
+        frames: LongArray, pitches: IntArray, velocities: IntArray,
+        length: Long, outPath: String, cancellable: Boolean,
+    ): String
+
+    /** Ends every cancellable freeze that is running. */
+    external fun freezeCancel()
+
+    /** The keyboard plays this patch through [trackId] from now on; an empty
+     *  [font] for none. Returns at once, see [keysReady]. */
+    external fun keysSelect(trackId: Int, font: String, bank: Int, program: Int, gain: Float)
+    external fun keysReady(): Boolean
+
+    /** Why the last [keysSelect] didn't work, or "". */
+    external fun keysError(): String
+
+    /** Velocity 0 lets the key go. */
+    external fun keysNote(pitch: Int, velocity: Int)
+    external fun keysOff()
+
+    /** Plays after [countInFrames] of clicks. False when it wasn't stopped. */
+    external fun transportPlayAfter(countInFrames: Long): Boolean
+
+    /** From the engine to the ear, or -1 while that isn't known. */
+    external fun outputLatencyFrames(): Int
+
     // ---- Mixdown ----
 
     external fun mixdownBegin()

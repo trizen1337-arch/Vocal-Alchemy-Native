@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -64,7 +65,9 @@ import org.paw.app.model.INPUT_STEREO
 import org.paw.app.model.InputDevice
 import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.SnapGrid
+import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.TRACK_BEAT
+import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.model.Track
 import org.paw.app.model.barStartFrame
 import org.paw.app.model.fxOn
@@ -86,10 +89,11 @@ private val LANE_H_FEW = 104.dp
 private val ADD_ROW_H = 60.dp
 
 /** Makes [trackId] the one the panels act on, and the one Beats opens on
- *  when it is a beat track. */
+ *  when it is one that is played there. */
 internal fun selectTrack(controller: SongController, ui: SongUi, trackId: Int) {
     controller.selectedTrack = trackId
-    if (controller.song.track(trackId)?.kind == TRACK_BEAT && ui.beatsTrack != trackId) {
+    val kind = controller.song.track(trackId)?.kind ?: return
+    if (kind != TRACK_AUDIO && ui.beatsTrack != trackId) {
         ui.beatsTrack = trackId
         if (controller.song.pattern(ui.beatsPattern)?.track != trackId) ui.beatsPattern = null
     }
@@ -171,7 +175,7 @@ internal fun TracksView(
                                     modifier = Modifier.fillMaxSize(),
                                 )
                                 // The song's first move, offered where the beat will sit.
-                                val lane = track.kind != TRACK_BEAT && track.clips.isEmpty()
+                                val lane = track.kind == TRACK_AUDIO && track.clips.isEmpty()
                                 val backing = track.backing || track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE
                                 if (lane && (backing || index == 0 && song.tracks.all { it.clips.isEmpty() })) {
                                     AppButton(
@@ -183,9 +187,16 @@ internal fun TracksView(
                                         modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).background(Colors.bg),
                                     )
                                 }
+                                if (track.kind == TRACK_INSTRUMENT && track.clips.isEmpty()) {
+                                    AppButton(
+                                        "Play it in", accent = Colors.accent, filled = true, height = 44.dp,
+                                        onClick = { selectTrack(controller, ui, track.id); ui.openBeats(track.id) },
+                                        modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).background(Colors.bg),
+                                    )
+                                }
                                 // Not while a clip here is selected: the ghost would sit on
                                 // its grips.
-                                if (selected && track.kind == TRACK_BEAT && controller.selectedClip?.first != track.id) {
+                                if (selected && track.kind != TRACK_AUDIO && controller.selectedClip?.first != track.id) {
                                     PatternGhost(controller, ui, tl, track)
                                 }
                             }
@@ -211,18 +222,24 @@ private fun AddRow(controller: SongController, ui: SongUi, modifier: Modifier) {
     // Opaque, so the grid and the line stop at it instead of running through
     // the buttons.
     Row(
-        modifier.background(Colors.bg).padding(horizontal = 8.dp),
+        modifier.background(Colors.bg).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        AppButton("+ Audio track", accent = Colors.text, padding = 12.dp, height = 44.dp, onClick = {
+        AppButton("+ Audio", accent = Colors.text, padding = 11.dp, height = 44.dp, onClick = {
             controller.addTrack()
             controller.song.tracks.lastOrNull()?.let { selectTrack(controller, ui, it.id) }
         })
-        AppButton("+ Drum track", accent = Colors.text, padding = 12.dp, height = 44.dp, onClick = {
+        AppButton("+ Drums", accent = Colors.text, padding = 11.dp, height = 44.dp, onClick = {
             selectTrack(controller, ui, controller.addBeatTrack())
         })
-        AppButton("Takes", accent = Colors.dim, padding = 12.dp, height = 44.dp, onClick = { ui.open(SongPanel.Takes) })
+        // Straight to the keys: an instrument is there to be played.
+        AppButton("+ Instrument", accent = Colors.text, padding = 11.dp, height = 44.dp, onClick = {
+            val id = controller.addInstrumentTrack()
+            selectTrack(controller, ui, id)
+            ui.openBeats(id)
+        })
+        AppButton("Takes", accent = Colors.dim, padding = 11.dp, height = 44.dp, onClick = { ui.open(SongPanel.Takes) })
     }
 }
 
@@ -287,7 +304,7 @@ private fun SnapButton(ui: SongUi) {
 private fun TrackHeader(track: Track, controller: SongController, ui: SongUi, selected: Boolean, modifier: Modifier) {
     val color = trackColor(track.id)
     val beat = track.kind == TRACK_BEAT
-    val armed = track.armed && !beat
+    val armed = track.armed && track.kind == TRACK_AUDIO
     Row(
         modifier
             .background(Colors.bg)
@@ -303,6 +320,7 @@ private fun TrackHeader(track: Track, controller: SongController, ui: SongUi, se
                 val tint = if (armed) Colors.red else color
                 when {
                     beat -> PadsGlyph(tint)
+                    track.kind == TRACK_INSTRUMENT -> KeysGlyph(if (track.id in controller.soundProblems) Colors.warn else tint)
                     track.backing || track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE -> WaveGlyph(tint)
                     else -> MicGlyph(tint)
                 }

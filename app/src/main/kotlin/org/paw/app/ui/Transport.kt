@@ -45,6 +45,7 @@ import org.paw.app.model.INPUT_NONE
 import org.paw.app.model.InputDevice
 import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.TRACK_BEAT
+import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.model.Track
 import org.paw.app.model.barBeatAt
 import org.paw.app.model.fxOn
@@ -67,7 +68,7 @@ internal fun TransportBar(
         }
         Control("Undo", UndoGlyph, enabled = controller.canUndo) { controller.undo() }
         Control("Back to the start", ToStartGlyph) { motion.jumpTo(0) }
-        RecordButton(controller, if (short) 48.dp else 60.dp)
+        RecordButton(controller, ui, if (short) 48.dp else 60.dp)
         val rolling = controller.status.transport != TRANSPORT_STOPPED
         Control(if (rolling) "Pause" else "Play", if (rolling) PauseGlyph else PlayGlyph, tag = "play") {
             motion.halt()
@@ -118,11 +119,11 @@ private fun Control(
 
 /** The round red one. A square while it runs, the beats left while it counts. */
 @Composable
-private fun RecordButton(controller: SongController, size: Dp) {
+private fun RecordButton(controller: SongController, ui: SongUi, size: Dp) {
     val st = controller.status
-    val active = st.recording || st.recPending || controller.startingRecord
+    val active = st.recording || st.recPending || controller.startingRecord || controller.recordingNotes != null
     val name = when {
-        st.recording -> "Stop recording"
+        st.recording || controller.recordingNotes != null -> "Stop recording"
         st.recPending -> "Counting in"
         controller.startingRecord -> "Starting"
         else -> "Record"
@@ -133,7 +134,12 @@ private fun RecordButton(controller: SongController, size: Dp) {
             .clip(CircleShape)
             .background(if (active) Colors.red.copy(alpha = 0.25f) else Colors.red)
             .then(if (active) Modifier.border(3.dp, Colors.red, CircleShape) else Modifier)
-            .clickable { controller.toggleRecord() }
+            .clickable {
+                // An instrument is recorded by playing it: bring the keys.
+                val track = controller.song.track(controller.selectedTrack ?: 0)
+                if (!active && track?.kind == TRACK_INSTRUMENT && (ui.mode != SongMode.Beats || ui.panel != null)) ui.openBeats(track.id)
+                controller.toggleRecord()
+            }
             .testTag("record")
             .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
@@ -149,7 +155,7 @@ private fun RecordButton(controller: SongController, size: Dp) {
 /** Beats left of the count-in, or null when none is running. */
 private fun countInBeats(controller: SongController): Int? {
     val st = controller.status
-    if (st.countdown <= 0 || st.transport != TRANSPORT_RECORDING) return null
+    if (st.countdown <= 0 || st.transport != TRANSPORT_RECORDING && controller.recordingNotes == null) return null
     val fpb = controller.framesPerBeat
     return ((st.countdown + fpb - 1) / fpb).toInt()
 }
@@ -171,6 +177,7 @@ internal fun currentTrack(controller: SongController): Track? {
 private fun TrackTools(controller: SongController, ui: SongUi, modifier: Modifier) {
     val track = currentTrack(controller) ?: return
     val beat = track.kind == TRACK_BEAT
+    val keys = track.kind == TRACK_INSTRUMENT
     val color = trackColor(track.id)
     Row(modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -179,6 +186,8 @@ private fun TrackTools(controller: SongController, ui: SongUi, modifier: Modifie
         ) {
             if (beat) {
                 PillPart("Open the pads", { ui.openBeats(track.id) }) { Canvas(Modifier.size(20.dp)) { PadsGlyph(color) } }
+            } else if (keys) {
+                PillPart("Open the keys", { ui.openBeats(track.id) }) { Canvas(Modifier.size(20.dp)) { KeysGlyph(color) } }
             } else {
                 val lost = controller.status.deviceLost
                 val off = track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE
@@ -218,7 +227,7 @@ private fun TrackTools(controller: SongController, ui: SongUi, modifier: Modifie
                 .clickable { controller.retake() }.padding(horizontal = 14.dp),
             contentAlignment = Alignment.Center,
         ) { Text("Retake", style = ButtonStyle.copy(color = Colors.red, letterSpacing = 0.sp), maxLines = 1) }
-        if (!beat) Box(
+        if (!beat && !keys) Box(
             Modifier.size(44.dp).clip(CircleShape)
                 .background(if (track.monitor) Colors.green.copy(alpha = 0.25f) else Colors.raised)
                 .clickable { controller.setMonitor(track.id, !track.monitor) }

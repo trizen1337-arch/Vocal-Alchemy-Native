@@ -18,8 +18,8 @@ android {
         manifestPlaceholders["appLabel"] = if (preview) "VA Preview" else "Vocal Alchemy Alpha"
         minSdk = 31
         targetSdk = 36
-        versionCode = 12
-        versionName = "0.1.0-alpha.12"
+        versionCode = 13
+        versionName = "0.1.0-alpha.13"
 
         // arm64-v8a only; widen before a wider release.
         ndk { abiFilters += "arm64-v8a" }
@@ -32,6 +32,9 @@ android {
             cmake { arguments += "-DANDROID_STL=c++_shared" }
         }
     }
+
+    // The starter sounds: 16-bit audio, which hardly packs and is read by size.
+    androidResources { noCompress += "sf2" }
 
     externalNativeBuild {
         cmake {

@@ -89,7 +89,7 @@ internal fun BeatsPatternList(
             } else {
                 // A new pattern keeps this one's meter and starts empty.
                 AppButton("New", onClick = {
-                    onSelect(controller.newPattern(trackId, from = current.copy(hits = emptyList())))
+                    onSelect(controller.newPattern(trackId, from = current.copy(hits = emptyList(), notes = emptyList())))
                 }, modifier = Modifier.weight(1f), padding = 8.dp)
                 AppButton("Copy", onClick = {
                     onSelect(controller.newPattern(trackId, from = current))

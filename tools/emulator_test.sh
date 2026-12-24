@@ -5,9 +5,26 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 adb install -r -t app/build/outputs/apk/debug/app-debug.apk
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+# FluidSynth and the instrument code by themselves on this Android, built by
+# tools/instrument_checks. The first two are what the experiment was judged by.
+if [ -d /tmp/va_instruments_android ]; then
+  python3 tools/diagnostic_sf2.py /tmp/va_diagnostic.sf2
+  adb shell mkdir -p /data/local/tmp/va/out
+  adb push /tmp/va_diagnostic.sf2 app/src/main/assets/starter.sf2 /data/local/tmp/va/ > /dev/null
+  adb push /tmp/va_instruments_android/{instrument_sanity,instrument_mix_sanity,keys_sanity,starter_levels} /data/local/tmp/va/ > /dev/null
+  adb shell "chmod 755 /data/local/tmp/va/*_*" || true
+  for run in "instrument_sanity va_diagnostic.sf2" "instrument_mix_sanity va_diagnostic.sf2 out" "keys_sanity va_diagnostic.sf2" "starter_levels starter.sf2"; do
+    echo "---- $run"
+    if ! adb shell "cd /data/local/tmp/va && ./$run && echo ALL-WELL" > /tmp/native.txt 2>&1; then echo "adb said no"; fi
+    grep -vE "PASS" /tmp/native.txt | tail -40
+    echo "PASS lines: $(grep -c PASS /tmp/native.txt)"
+    grep -q ALL-WELL /tmp/native.txt || { echo "NATIVE CHECK FAILED: $run"; native_failed=1; }
+  done
+fi
 adb logcat -c
 adb shell am instrument -w -r com.vocalalchemy.nativealpha.preview.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/instrument.txt
-if grep -q "^OK (" /tmp/instrument.txt; then exit 0; fi
+grep -h "TEST" <(adb logcat -d) | tail -20
+if grep -q "^OK (" /tmp/instrument.txt; then exit "${native_failed:-0}"; fi
 echo "---- app log ----"
 adb logcat -d | grep -E "paw|AndroidRuntime|FATAL|DEBUG  |libc |vocalalchemy" | tail -150
 exit 1
