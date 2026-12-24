@@ -239,9 +239,11 @@ class InstrumentTest {
     @Test
     fun theFolderKeepsWhatPlaysAndAFewForUndo() {
         val (id, part) = keys()
+        // On a slow machine the empty part can have been made before its notes.
+        val before = ShadowEngine.freezes.size
         repeat(9) { i ->
             c.editNotes(part) { n -> n.map { if (it.tick == 0) it.copy(velocity = 20 + i) else it } }
-            until("frozen $i") { id !in c.renderingNotes && ShadowEngine.freezes.size == i + 2 }
+            until("frozen $i") { id !in c.renderingNotes && ShadowEngine.freezes.size == before + i + 1 }
         }
         val dir = File(c.projectDir, "notes")
         until("pruned") { dir.listFiles()!!.count { it.name.endsWith(".wav") } <= 5 }

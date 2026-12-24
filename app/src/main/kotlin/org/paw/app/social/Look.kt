@@ -221,18 +221,28 @@ fun Badge(count: Int, modifier: Modifier = Modifier) {
 
 /** The top of a screen: a big title on a tab, a back arrow and title on a pushed screen. */
 @Composable
-fun TopBar(title: String, onBack: (() -> Unit)? = null, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
+fun TopBar(title: String, onBack: (() -> Unit)? = null, subtitle: String? = null, wordmark: Boolean = false, actions: @Composable RowScope.() -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().height(60.dp).background(Colors.bg).padding(horizontal = if (onBack != null) 4.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) IconButton(Glyph.Back, onBack)
         Column(Modifier.weight(1f).padding(start = if (onBack != null) 4.dp else 0.dp)) {
-            Text(title, style = if (onBack != null) Type.h2 else Type.h1, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (wordmark) Wordmark(title, 120.dp)
+            else Text(title, style = if (onBack != null) Type.h2 else Type.h1, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle != null) Text(subtitle, style = Type.tiny, maxLines = 1)
         }
         actions()
     }
+}
+
+/** The name as the studio's song list writes it. */
+@Composable
+fun Wordmark(name: String, width: androidx.compose.ui.unit.Dp) {
+    androidx.compose.foundation.Image(
+        androidx.compose.ui.res.painterResource(org.paw.app.R.drawable.deivox_wordmark), contentDescription = name,
+        contentScale = androidx.compose.ui.layout.ContentScale.FillWidth, modifier = Modifier.width(width),
+    )
 }
 
 private val PillShape = RoundedCornerShape(50)
@@ -256,7 +266,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = Colors.text, icon: Glyph? = null) {
     Row(
-        modifier.heightIn(min = 42.dp).clip(PillShape).background(if (!enabled || color == Colors.text || color == Colors.dim) Colors.up else color.copy(alpha = 0.18f).compositeOver(Colors.raised))
+        modifier.heightIn(min = 46.dp).clip(PillShape).background(if (!enabled || color == Colors.text || color == Colors.dim) Colors.up else color.copy(alpha = 0.18f).compositeOver(Colors.raised))
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,

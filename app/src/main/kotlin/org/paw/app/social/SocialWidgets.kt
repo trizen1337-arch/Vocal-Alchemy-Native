@@ -164,13 +164,15 @@ fun TrackCard(
     onArtist: () -> Unit,
     source: String = track.slot ?: "organic",
     rank: Int? = null,
+    /** Room at the sides; none inside a page that has its own. */
+    inset: androidx.compose.ui.unit.Dp = 16.dp,
 ) {
     val player = session.player
     val isCurrent = player.current == track.id
     var liked by remember(track.id) { mutableStateOf(track.youLiked) }
     var likes by remember(track.id) { mutableIntStateOf(track.likes) }
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = inset, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (rank != null) {

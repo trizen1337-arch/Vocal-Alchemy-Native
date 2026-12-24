@@ -2,7 +2,7 @@
 
 Branch `claude/alpha19-drums`, on top of `claude/alpha18-knobs`. Not merged, not signed, not released.
 
-First of three builds for making beats. Next: a chopper for samples and a turntable to scratch on (20), then swing, rolls, 808 slides and arranging (21).
+First of three builds for making beats. Next: a chopper for samples and a turntable to scratch on, then swing, rolls, 808 slides and arranging. Alpha 20 joined the app with the social side in between.
 
 ## Kits
 

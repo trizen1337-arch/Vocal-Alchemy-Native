@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,7 +47,10 @@ fun SongRescueCard(leftBehind: List<String>, state: RescueState?, onBring: () ->
                     "Android locked them when the app was reinstalled. On the next screen, tap Use this folder, then Allow.",
                     style = BodyStyle.copy(fontSize = 13.sp),
                 )
-                AppButton("Bring them back", accent = Colors.accent, filled = true, modifier = Modifier.fillMaxWidth(), onClick = onBring)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppButton("Bring them back", accent = Colors.accent, filled = true, modifier = Modifier.weight(1f), onClick = onBring)
+                    AppButton("Not now", accent = Colors.dim, onClick = onSeen)
+                }
             }
             is RescueState.Working -> {
                 Text(if (state.of == 0) "Looking for songs…" else "Copying ${minOf(state.done + 1, state.of)} of ${state.of}", style = title)
@@ -71,7 +75,7 @@ fun SongRescueCard(leftBehind: List<String>, state: RescueState?, onBring: () ->
                 }
                 if (r.asideBytes > 0) {
                     Text(
-                        "The files from before are in the songs folder under ${SongRescue.ASIDE} and take ${SongRescue.size(r.asideBytes)}. " +
+                        "The files from before are in the songs folder under “${SongRescue.ASIDE}” and take ${SongRescue.size(r.asideBytes)}. " +
                             "Once you've checked your songs, you can delete that folder in Files.",
                         style = BodyStyle.copy(fontSize = 13.sp),
                     )

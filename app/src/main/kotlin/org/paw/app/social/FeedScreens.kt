@@ -64,7 +64,7 @@ fun FeedScreen(session: SocialSession) {
     }
     LaunchedEffect(reload) { session.call { contests = session.api.contests().filter { it.open } } }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar("Deivox") {
+        TopBar("Deivox", wordmark = true) {
             IconButton(Glyph.Search, { session.open(Route.Search) })
             IconButton(Glyph.Upload, { session.open(Route.Post(null, "")) })
         }

@@ -154,9 +154,14 @@ beside an `audio/` directory of takes.
 
 Songs live in `Documents/PAW` so the Files app and a computer can reach them. The app
 creates them without a storage permission, which Android allows for files an app owns.
-The catch: after an uninstall, a reinstalled app no longer owns those files and cannot
-read the manifests, so songs would need to be brought back by hand. `adb install -r`
-and in-place updates are fine. Older installs kept songs in the app's private folder;
+The catch: after an uninstall, a reinstalled app no longer owns those files. It sees the
+folders, `exists()` says yes to the manifests, and opening one is refused.
+`ProjectStore.leftBehind()` finds such songs and `model/SongRescue.kt` brings them back
+through the system's folder picker: each is copied and checked, the old folder is moved
+to `Old copies`, and nothing is deleted. `SongsBackTest` does this for real on the
+emulator, uninstall included. In-place updates need none of it, which takes the same
+signature every time: previews are signed with `app/deivox-debug.keystore`, and CI checks
+the certificate. That key is public and only for previews. Older installs kept songs in the app's private folder;
 `ProjectStore.migrate()` copies each song over, checks every file's size, and only
 then removes the old copy. A song that fails stays where it was and is still listed.
 A `.nomedia` file keeps music players from listing takes. Imported files go through

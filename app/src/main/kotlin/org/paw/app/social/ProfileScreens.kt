@@ -38,6 +38,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import org.paw.app.ui.Colors
 
 /** The top of a profile, Rap Fame style: banner, big face, name, stats, then buttons. */
@@ -338,14 +343,16 @@ fun AccountScreen(session: SocialSession, onDone: () -> Unit) {
         return
     }
     val cleanHandle: (String) -> String = { it.removePrefix("@").filter { ch -> ch.isLetterOrDigit() || ch == '_' } }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState())) {
-        Box(Modifier.fillMaxWidth().height(190.dp).background(Brush.verticalGradient(listOf(Color(0xFF7C5CFF), Color(0xFFE5484D).copy(alpha = 0.6f), Colors.bg)))) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)).verticalScroll(rememberScrollState())) {
+        // The colour runs up behind the clock.
+        Box(Modifier.fillMaxWidth().height(220.dp).background(Brush.verticalGradient(listOf(Color(0xFF7C5CFF), Color(0xFFE5484D).copy(alpha = 0.6f), Colors.bg)))) {
             Column(Modifier.align(Alignment.BottomStart).padding(20.dp)) {
-                Text("Deivox", style = Type.h1.copy(fontSize = 40.sp, color = Color.White))
+                Wordmark("Deivox", 200.dp)
+                Spacer(Modifier.height(10.dp))
                 Text("Post your songs. Get real listens. Find your crew.", style = Type.body.copy(color = Color.White.copy(alpha = 0.9f)))
             }
         }
-        Box(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Box(Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
             Chips(listOf("Join", "Sign in"), if (mode == "join") 0 else 1, { mode = if (it == 0) "join" else "signin"; password = "" })
         }
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

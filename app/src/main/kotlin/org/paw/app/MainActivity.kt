@@ -125,6 +125,8 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(entries, songsReady) {
                     if (songsReady) leftBehind = withContext(Dispatchers.IO) { store.leftBehind() }
                 }
+                // "Not now" is for this visit; Settings has the button as well.
+                var rescueLater by remember { mutableStateOf(false) }
                 // Copying goes on whatever becomes of this screen; it only looks.
                 val rescue = RescueDesk.state
                 LaunchedEffect(rescue) {
@@ -362,10 +364,10 @@ class MainActivity : ComponentActivity() {
                             entries = store.list()
                         },
                         onOpenSettings = { nav = Nav.Options(fromSong = false) },
-                        leftBehind = leftBehind,
+                        leftBehind = if (rescueLater) emptyList() else leftBehind,
                         rescue = rescue,
                         onBringSongs = { bringSongs() },
-                        onRescueSeen = { RescueDesk.seen() },
+                        onRescueSeen = { if (rescue == null) rescueLater = true else RescueDesk.seen() },
                     ) }
 
                     Nav.Song -> {

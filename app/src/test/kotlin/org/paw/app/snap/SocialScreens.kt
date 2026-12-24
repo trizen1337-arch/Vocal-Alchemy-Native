@@ -30,6 +30,7 @@ import org.paw.app.social.Tab
 import org.paw.app.ui.ExportChoiceCard
 import org.paw.app.ui.ProjectListScreen
 import org.paw.app.ui.RescueState
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowMediaPlayer
 
 /** The social side signed in, against a stand-in server with a week of life in it. */
@@ -142,7 +143,12 @@ class SocialScreens : SnapshotBase() {
         waitFor("Night Shift")
         // One song playing, so the bar over the tabs shows as well.
         compose.runOnUiThread { s.playTrack(org.paw.app.social.Track.from(org.json.JSONObject(track("t2", "Night Shift", "verse", "Verse")))) }
-        compose.waitUntil(10_000) { s.player.playing }
+        val end = System.currentTimeMillis() + 10_000
+        while (!s.player.playing && System.currentTimeMillis() < end) {
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+            Thread.sleep(10)
+        }
+        assertTrue("plays: ${s.player.error}", s.player.playing)
         snap("social-home")
         s.stopPlaying()
     }

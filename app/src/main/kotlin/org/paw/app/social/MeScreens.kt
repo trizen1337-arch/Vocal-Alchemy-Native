@@ -49,7 +49,7 @@ fun CollabsScreen(session: SocialSession) {
     LaunchedEffect(Unit) { session.call { list = session.api.collabs() } }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         TopBar(title = "Collabs", onBack = { session.back() })
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Card {
                 Text("Start one", style = LabelStyle)
                 Note("Send a beat and stems, get takes back, one turn at a time. With mutual follows and crew members.")
@@ -105,7 +105,7 @@ fun CollabPage(session: SocialSession, id: String) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         TopBar(title = collab?.title ?: "Collab", onBack = { session.back() })
         val c = collab ?: return@Column Loading()
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Note("${c.owner?.label} and ${c.partner?.label}")
             if (c.status == "done") {
                 Note("Finished.")
@@ -129,7 +129,7 @@ fun CollabPage(session: SocialSession, id: String) {
                 Card {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(f.name, style = NameStyle, modifier = Modifier.weight(1f))
-                        Tag(f.kind, Colors.accent)
+                        Tag(f.kind.replaceFirstChar { it.uppercase() }, Colors.accent)
                     }
                     Note("Turn ${f.turn} · from ${f.from?.label} · %.1f MB".format(f.bytes / 1e6))
                     AppButton("Save to Downloads", onClick = {
@@ -158,7 +158,7 @@ fun ReviewQueueScreen(session: SocialSession) {
     LaunchedEffect(reload) { session.call { items = session.api.reportQueue() } }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         TopBar(title = "Reports", onBack = { session.back() })
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val l = items
             when {
                 l == null -> Loading()
@@ -198,7 +198,7 @@ fun StoreScreen(session: SocialSession, billing: Billing = DisabledBilling) {
     LaunchedEffect(Unit) { session.call { store = session.api.store() } }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         TopBar(title = "Premium and boosts", onBack = { session.back() })
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Note("Money buys reach and expert ears, never a better score. Boosted songs are always labeled, and boosts never count toward charts.")
             val s = store ?: return@Column Loading()
             if (!s.enabled || !billing.available) Note("Not open yet. Everything on Deivox works without paying.", Colors.warn)

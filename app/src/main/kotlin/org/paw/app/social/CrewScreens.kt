@@ -50,7 +50,7 @@ fun CrewsScreen(session: SocialSession) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
     TopBar("Crews and contests", onBack = { session.back() })
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Heading("Your crews")
@@ -117,7 +117,7 @@ fun CrewPage(session: SocialSession, slug: String) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         TopBar(title = crew?.name ?: "Crew", onBack = { session.back() })
         val c = crew ?: return@Column Loading()
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Members", style = LabelStyle)
             for ((p, role) in c.members) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -146,7 +146,7 @@ fun CrewPage(session: SocialSession, slug: String) {
             Text("Songs", style = LabelStyle)
             if (c.tracks.isEmpty()) Note("No songs yet.")
             for (t in c.tracks) {
-                TrackCard(t, session, onOpen = { session.open(Route.TrackPage(t.id)) }, onArtist = { session.open(Route.ProfilePage(t.artist.handle)) }, source = "crew")
+                TrackCard(t, session, onOpen = { session.open(Route.TrackPage(t.id)) }, onArtist = { session.open(Route.ProfilePage(t.artist.handle)) }, source = "crew", inset = 0.dp)
                 if (c.youAreMember && c.pushAvailable) {
                     AppButton("Push “${t.title}” for the crew", accent = Colors.green, onClick = {
                         session.call { session.api.crewPush(slug, t.id); reload++; session.message = "Crew push is on for 24 hours" }
@@ -175,7 +175,7 @@ fun ContestPage(session: SocialSession, id: String) {
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         TopBar(title = data?.first?.title ?: "Contest", onBack = { session.back() })
         val (c, entries) = data ?: return@Column Loading()
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Note("${day(c.startsAt)} to ${day(c.endsAt)} · free to enter" + if (c.prize.isNotBlank()) " · prize: ${c.prize}" else "")
             if (c.rules.isNotBlank()) Text(c.rules, style = org.paw.app.ui.BodyStyle)
             AppButton("Download the beat", accent = Colors.accent, onClick = {
@@ -203,7 +203,7 @@ fun ContestPage(session: SocialSession, id: String) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("#${e.rank}", style = NumberStyle, modifier = Modifier.padding(end = 8.dp))
                     Column(Modifier.weight(1f)) {
-                        TrackCard(e.track, session, onOpen = { session.open(Route.TrackPage(e.track.id)) }, onArtist = { session.open(Route.ProfilePage(e.track.artist.handle)) })
+                        TrackCard(e.track, session, onOpen = { session.open(Route.TrackPage(e.track.id)) }, onArtist = { session.open(Route.ProfilePage(e.track.artist.handle)) }, inset = 0.dp)
                     }
                 }
             }
