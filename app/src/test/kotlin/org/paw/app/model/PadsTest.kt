@@ -74,6 +74,19 @@ class PadsTest {
         assertFalse(c.kits.file("kit/../../databases/x").exists())
     }
 
+    /** Every instrument that comes with the app stands in the list, once. */
+    @Test fun everyInstrumentHasItsKind() {
+        val font = context.assets.open("starter.sf2").use { it.readBytes() }
+        val tag = "phdr".toByteArray()
+        val at = (0 until font.size - 8).first { i -> tag.indices.all { font[i + it] == tag[it] } }
+        val size = (0 until 4).sumOf { (font[at + 4 + it].toInt() and 0xff) shl (8 * it) }
+        val names = (0 until size / 38 - 1).map { font.decodeToString(at + 8 + 38 * it, at + 28 + 38 * it).substringBefore('\u0000') }
+        assertEquals(54, names.size)
+        assertEquals(names.sorted(), org.paw.app.ui.InstrumentKind.entries.flatMap { it.sounds.toList() }.sorted())
+        // Songs name a sound by its number.
+        assertEquals(listOf("Piano", "Soft keys", "808", "808 hard", "Sub bass", "Pluck", "Nylon guitar", "Bells", "Music box", "Strings", "Choir pad", "Brass", "Organ", "Lead", "Flute"), names.take(15))
+    }
+
     @Test fun aNewBeatTrackIsReadyToPlay() {
         val before = c.song
         val id = c.addBeatTrack()

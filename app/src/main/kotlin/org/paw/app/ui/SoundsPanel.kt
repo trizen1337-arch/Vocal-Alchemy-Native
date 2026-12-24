@@ -41,7 +41,7 @@ import org.paw.app.model.SoundFont
 
 /** The sounds that come with the app by what they are, each kind in the order
  *  it is shown. */
-private enum class InstrumentKind(val title: String, vararg val sounds: String) {
+internal enum class InstrumentKind(val title: String, vararg val sounds: String) {
     Keys("Keys", "Piano", "Dusty piano", "Soft keys", "Electric keys", "Clav", "Harpsichord", "Organ", "Church organ"),
     Bass("Bass", "808", "808 hard", "Sub bass", "Synth bass", "Reese bass", "Finger bass", "Upright bass"),
     Bells("Bells", "Bells", "Music box", "Kalimba", "Glockenspiel", "Marimba", "Vibes", "Steel drum"),

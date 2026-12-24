@@ -1,12 +1,19 @@
 package org.paw.app.snap
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.paw.app.SongController
+import org.paw.app.ui.BeatsTab
 import org.paw.app.ui.MeterPanel
 import org.paw.app.ui.SongMode
 import org.paw.app.ui.SongPanel
@@ -44,7 +51,7 @@ class BeatsSnapshots : SnapshotBase() {
     }
 
     @Test fun beats_kit_portrait() {
-        songWith(controller(), beatsUi()); click("Kit"); snap("beats-kit-portrait")
+        songWith(controller(), beatsUi()); click("Sound"); snap("beats-kit-portrait")
     }
 
     @Test fun beats_eight_portrait() { songWith(eightSoundController(), beatsUi()); snap("beats-eight-portrait") }
@@ -107,7 +114,7 @@ class BeatsSnapshots : SnapshotBase() {
 
     @Test fun beats_empty_kit_portrait() {
         val c = controller()
-        val id = c.addBeatTrack()
+        val id = c.addBeatTrack(kit = null)
         songWith(c, SongUi().apply { openBeats(id) }); snap("beats-empty-kit-portrait")
     }
 
@@ -127,7 +134,7 @@ class BeatsSnapshots : SnapshotBase() {
 
     @Test @Config(qualifiers = "+land")
     fun beats_kit_landscape() {
-        songWith(controller(), beatsUi()); click("Kit"); snap("beats-kit-landscape")
+        songWith(controller(), beatsUi()); click("Sound"); snap("beats-kit-landscape")
     }
 
     @Test fun meter_panel_portrait() {
@@ -158,5 +165,142 @@ class BeatsSnapshots : SnapshotBase() {
             ) { MeterPanel(c, SongUi(SongMode.Beats), 1) }
         }
         snap("beats-meter-direct-landscape")
+    }
+
+    // ---- a whole kit ----
+
+    private lateinit var ui: SongUi
+    private var track = 0
+
+    /** A new beat track with a kit on it and a beat to go with it. */
+    private fun drums(tab: BeatsTab, kit: String = "trap-1"): SongController {
+        val c = controller()
+        for (i in 0 until 16) ShadowEngine.takeFrames["%02d.wav".format(i)] = 24000
+        track = c.addBeatTrack(kit)
+        val pads = c.song.track(track)!!.samples
+        val p = c.newPattern(track)
+        for ((pad, steps) in mapOf(0 to listOf(0, 7, 10), 1 to listOf(4, 12), 3 to listOf(0, 2, 4, 6, 8, 10, 12, 14), 7 to listOf(14), 8 to listOf(0, 10)))
+            for (step in steps) c.setStep(p, pads[pad].id, step, true)
+        c.message = null
+        ui = SongUi().apply { openBeats(track, p); beatsTab = tab }
+        songWith(c, ui)
+        settle()
+        return c
+    }
+
+    private fun pad(c: SongController, i: Int) = c.song.track(track)!!.samples[i]
+
+    private fun turn(tag: String, dp: Float) {
+        val knob = compose.onNodeWithTag(tag)
+        runCatching { knob.performScrollTo() }
+        knob.performTouchInput {
+            down(center); moveBy(Offset(viewConfiguration.touchSlop + 2f, 0f))
+            repeat(10) { moveBy(Offset(dp.dp.toPx() / 10, 0f)) }
+            up()
+        }
+        settle()
+    }
+
+    @Test fun drums_steps_portrait() { drums(BeatsTab.Steps); snap("drums-steps-portrait") }
+
+    @Test fun drums_pads_portrait() {
+        val c = drums(BeatsTab.Pads)
+        ShadowEngine.triggers.clear()
+        val index = c.song.tracks.filter { it.id < track }.sumOf { it.samples.size }
+        compose.onNodeWithTag("pad-${pad(c, 5).id}").performTouchInput { down(center) }
+        compose.waitForIdle()
+        assertEquals(listOf(index + 5 to 1f), ShadowEngine.triggers.toList())
+        snap("drums-pads-portrait")
+        compose.onNodeWithTag("pad-${pad(c, 5).id}").performTouchInput { up() }
+        assertEquals(1, ShadowEngine.triggers.size)
+        assertEquals(pad(c, 5).id, ui.beatsPad)
+    }
+
+    /** Record on the transport takes down what the fingers do. */
+    @Test fun drums_recording_portrait() {
+        val c = drums(BeatsTab.Steps)
+        val p = c.patternsFor(track).single().id
+        val before = c.song
+        compose.onNodeWithTag("record").performClick()
+        settle()
+        assertEquals(track, c.recordingPads)
+        assertEquals(BeatsTab.Pads, ui.beatsTab)
+        ShadowEngine.previewPos = c.song.framesOf(4 * 240)
+        settle()
+        compose.onNodeWithTag("pad-${pad(c, 2).id}").performTouchInput { down(center); up() }
+        settle()
+        assertEquals(before.pattern(p)!!.hits.size + 1, c.song.pattern(p)!!.hits.size)
+        snap("drums-recording-portrait")
+        compose.onNodeWithTag("record").performClick()
+        settle()
+        assertEquals(null, c.recordingPads)
+        c.undo()
+        assertEquals(before.patterns, c.song.patterns)
+    }
+
+    @Test fun drums_sound_portrait() {
+        val c = drums(BeatsTab.Sound)
+        compose.onNodeWithTag("chip-${pad(c, 8).id}").performScrollTo().performClick()
+        settle()
+        val before = c.song
+        turn("pad-Pitch", -25f)
+        assertEquals(-6f, pad(c, 8).pitch, 1f)
+        c.undo()
+        assertEquals(before, c.song)
+        turn("pad-Pitch", -25f)
+        turn("pad-Out", 100f)
+        assertTrue(pad(c, 8).fadeOut in 600f..900f)
+        // The left end follows the finger that begins on its side.
+        compose.onNodeWithTag("pad-wave").performScrollTo().performTouchInput {
+            down(Offset(width * 0.1f, height / 2f)); moveBy(Offset(viewConfiguration.touchSlop + 1f, 0f))
+            repeat(10) { moveBy(Offset(width * 0.02f, 0f)) }
+            up()
+        }
+        settle()
+        assertEquals(0.2f, pad(c, 8).from, 0.03f)
+        compose.onNodeWithText("Reverse").performScrollTo().performClick()
+        settle()
+        assertTrue(pad(c, 8).reverse)
+        c.message = null
+        snap("drums-sound-portrait")
+        // The sound as it was is a few steps back, one for each thing done.
+        repeat(4) { c.undo() }
+        assertEquals(before, c.song)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h756dp-xxhdpi")
+    fun drums_sound_small() { drums(BeatsTab.Sound); snap("drums-sound-small") }
+
+    @Test @Config(qualifiers = "w360dp-h756dp-xxhdpi")
+    fun drums_pads_small() { drums(BeatsTab.Pads); snap("drums-pads-small") }
+
+    @Test @Config(qualifiers = "+land")
+    fun drums_landscape() { drums(BeatsTab.Steps); snap("drums-landscape") }
+
+    @Test @Config(qualifiers = "+land")
+    fun drums_sound_landscape() { drums(BeatsTab.Sound); snap("drums-sound-landscape") }
+
+    @Test fun kits_portrait() {
+        val c = drums(BeatsTab.Pads)
+        val steps = c.song.patterns
+        compose.onNodeWithTag("kit").performClick()
+        settle()
+        compose.onNodeWithTag("kit-boom-bap-1").performClick()
+        settle()
+        assertEquals("kit/boom-bap-1/00.wav", pad(c, 0).take)
+        assertEquals(steps, c.song.patterns)
+        snap("kits-portrait")
+    }
+
+    @Test fun pad_sounds_portrait() {
+        val c = drums(BeatsTab.Sound)
+        compose.onNodeWithTag("chip-${pad(c, 1).id}").performClick()
+        settle()
+        compose.onNodeWithText("Change").performClick()
+        settle()
+        compose.onNodeWithTag("sound-drill-1-1").performScrollTo().performClick()
+        settle()
+        assertEquals("kit/drill-1/01.wav", pad(c, 1).take)
+        snap("pad-sounds-portrait")
     }
 }
