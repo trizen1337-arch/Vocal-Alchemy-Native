@@ -112,6 +112,9 @@ internal fun Effect.scaled(k: Float): Effect {
 val Track.shownEffects: List<Effect>
     get() = effects.drop(tuneSlot.size).let { if (mastering != null) it.dropLast(Mastering.UNITS) else if (rack == null) it else it.dropLast(1) }
 
+/** Whether there is anything to see under FX, on or off. */
+val Track.hasFx: Boolean get() = shownEffects.isNotEmpty() || tune != null
+
 /** How many things on this track change its sound. */
 val Track.fxOn: Int get() = shownEffects.count { !it.bypass } + if (tune?.on == true) 1 else 0
 

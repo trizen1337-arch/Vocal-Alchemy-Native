@@ -478,7 +478,7 @@ private fun MasterStrip(
         if (short) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 StripName("Master", Colors.accent, 1, onOpen, Modifier.weight(1f))
-                FxButton(master.effects.size, onFx)
+                FxButton(master.fxOn, onFx)
             }
             Spacer(Modifier.height(4.dp))
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -493,7 +493,7 @@ private fun MasterStrip(
         } else {
             StripName("Master", Colors.accent, 2, onOpen, Modifier.fillMaxWidth())
             Spacer(Modifier.height(4.dp))
-            FxButton(master.effects.size, onFx, Modifier.fillMaxWidth())
+            FxButton(master.fxOn, onFx, Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             Fader(controller, MASTER_TRACK_ID, master.gain, { liveGain = it }, Modifier.weight(1f))
             DbReadout(controller, MASTER_TRACK_ID, gain, stacked = false, modifier = Modifier.fillMaxWidth())

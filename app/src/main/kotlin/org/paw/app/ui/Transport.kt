@@ -49,6 +49,7 @@ import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.model.Track
 import org.paw.app.model.barBeatAt
 import org.paw.app.model.fxOn
+import org.paw.app.model.hasFx
 
 // Under the thumb: the chosen track's own controls, and below them the
 // transport with Record in the middle.
@@ -212,7 +213,7 @@ private fun TrackTools(controller: SongController, ui: SongUi, modifier: Modifie
                 ui.open(SongPanel.Inspector(track.id, InspectorTab.Fx))
             }) {
                 Text(
-                    if (track.effects.isEmpty()) "+FX" else "FX $fx",
+                    if (!track.hasFx) "+FX" else "FX $fx",
                     style = ButtonStyle.copy(color = if (fx > 0) color else Colors.text, fontSize = 14.sp, letterSpacing = 0.sp, fontWeight = FontWeight.Bold),
                     maxLines = 1,
                 )

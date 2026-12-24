@@ -242,6 +242,7 @@ class PanelSnapshots : SnapshotBase() {
         compose.onNodeWithText("Apply").performClick()
         settle()
         compose.onNodeWithText("Balanced · 50").assertIsDisplayed()
+        compose.onNodeWithText("FX ${org.paw.app.model.Mastering.UNITS}").assertDoesNotExist()
         snap("mix-mastered-portrait")
         compose.onNodeWithText("On").performClick()
         settle()
