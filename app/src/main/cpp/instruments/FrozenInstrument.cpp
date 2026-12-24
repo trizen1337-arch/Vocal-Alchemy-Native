@@ -25,10 +25,20 @@ int publishNoReplace(const char* part,const char* out) {
     const int cause=errno;
     if(cause!=ENOSYS&&cause!=EINVAL&&cause!=EOPNOTSUPP)return cause;
 #endif
-    // Some host filesystems lack renameat2. A hard link has equivalent
-    // no-overwrite semantics; if that is denied, fail without publication.
-    if(::link(part,out)==0)return 0;
-    return errno;
+    // Some filesystems lack renameat2's flag. A hard link has equivalent
+    // no-overwrite semantics.
+    if(::link(part,out)==0){::unlink(part);return 0;}
+    if(errno==EEXIST)return EEXIST;
+    // Android's shared storage, where songs live, has neither. Claim the name
+    // with an exclusive create, which fails if anyone has it, and then rename
+    // over the empty file that is ours.
+    const int claim=::open(out,O_CREAT|O_EXCL|O_WRONLY|O_CLOEXEC,0660);
+    if(claim<0)return errno;
+    ::close(claim);
+    if(::rename(part,out)==0)return 0;
+    const int cause2=errno;
+    ::unlink(out);
+    return cause2;
 }
 }
 bool freeze(const std::string& soundFont,Config config,int bank,int program,const std::vector<Event>& events,
@@ -46,8 +56,8 @@ bool freeze(const std::string& soundFont,Config config,int bank,int program,cons
     if(std::filesystem::exists(out,ec)||ec){err="Choose a new cache path";return false;}
     // Reserve a private, recognizable file in the same directory. mkstemp
     // avoids colliding with another job. Atomic no-replace publication
-    // uses a same-directory rename (or an atomic hard link on older hosts).
-    // If neither primitive is permitted, fail without touching the target.
+    // uses a same-directory rename, an atomic hard link, or a name claimed
+    // first: whichever the filesystem has. None touches a file that is there.
     const auto pattern=out.string()+".part-XXXXXX";
     std::vector<char> name(pattern.begin(),pattern.end());name.push_back('\0');
     const int fd=::mkstemp(name.data());

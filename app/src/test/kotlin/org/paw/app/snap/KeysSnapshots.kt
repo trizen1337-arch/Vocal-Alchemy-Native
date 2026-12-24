@@ -36,11 +36,11 @@ class KeysSnapshots : SnapshotBase() {
     }
 
     private fun open(notes: List<Note>? = song, bars: Int = 4, prepare: () -> Unit = {}) {
+        c = demoController(app) { ShadowEngine.transport = 0; ShadowEngine.playheadFrame = 0 }
         ShadowEngine.fontPatches = org.json.JSONArray(
             listOf("Piano", "Soft keys", "808", "808 hard", "Sub bass", "Pluck", "Nylon guitar", "Bells", "Music box", "Strings", "Choir pad", "Brass", "Organ", "Lead", "Flute")
                 .mapIndexed { i, n -> org.json.JSONArray(listOf(0, i, n)) },
         ).toString()
-        c = demoController(app) { ShadowEngine.transport = 0; ShadowEngine.playheadFrame = 0 }
         c.clearLoop()
         id = c.addInstrumentTrack(Sound(STARTER_FONT, 0, 1, "Soft keys"))
         if (notes != null) {

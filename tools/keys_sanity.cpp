@@ -58,8 +58,9 @@ struct Callback {
 }  // namespace
 
 int main(int argc, char** argv) {
-    if (argc != 2) return 2;
-    const std::string font = argv[1];
+    if (argc < 2) return 2;
+    const std::string font = argv[1], dir = argc > 2 ? argv[2] : "/tmp";
+    const std::string wholeFile = dir + "/va_whole.wav", shortFile = dir + "/va_short.wav", noneFile = dir + "/va_none.wav";
 
     // Freezing: a note at the start, one eight seconds on, nothing between.
     {
@@ -67,16 +68,16 @@ int main(int argc, char** argv) {
                                           {400000, EventType::NoteOn, 0, 67, 90}, {430000, EventType::NoteOff, 0, 67, 0}};
         std::string e;
         std::vector<Span> spans;
-        for (const char* p : {"/tmp/va_whole.wav", "/tmp/va_short.wav", "/tmp/va_none.wav"}) std::remove(p);
-        check(freeze(font, {}, 0, 0, notes, 600000, "/tmp/va_whole.wav", e), "freeze whole");
-        check(freeze(font, {}, 0, 0, notes, 600000, "/tmp/va_short.wav", e, {}, {}, &spans), "freeze without the silence");
-        const auto whole = readAll("/tmp/va_whole.wav"), part = readAll("/tmp/va_short.wav");
+        for (const auto& p : {wholeFile, shortFile, noneFile}) std::remove(p.c_str());
+        check(freeze(font, {}, 0, 0, notes, 600000, wholeFile, e), "freeze whole");
+        check(freeze(font, {}, 0, 0, notes, 600000, shortFile, e, {}, {}, &spans), "freeze without the silence");
+        const auto whole = readAll(wholeFile), part = readAll(shortFile);
         std::vector<float> back(whole.size(), 0.0f);
         for (const Span& s : spans) std::copy_n(part.begin() + 2 * s.inFile, 2 * s.frames, back.begin() + 2 * s.at);
         check(spans.size() == 2 && spans[1].at <= 400000 && spans[1].at > 390000, "two pieces, the second at its note", spans.size() > 1 ? double(spans[1].at) : 0);
         check(back == whole, "put together they are the whole, to the bit");
         check(part.size() < whole.size() / 5, "and take a fraction of the room", double(part.size()) / whole.size());
-        check(freeze(font, {}, 0, 0, {}, 48000, "/tmp/va_none.wav", e, {}, {}, &spans) && spans.empty() && !std::filesystem::exists("/tmp/va_none.wav"),
+        check(freeze(font, {}, 0, 0, {}, 48000, noneFile, e, {}, {}, &spans) && spans.empty() && !std::filesystem::exists(noneFile),
               "no notes, no file, no error");
     }
 

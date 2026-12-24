@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -53,7 +54,9 @@ internal class RollState {
     fun fit(p: Pattern, laneW: Float, laneH: Float, row: Float, home: Int) {
         if (fitted == p.id || laneW <= 0f || laneH <= 0f) return
         fitted = p.id
-        rowPx = row
+        // The whole part from low to high, while a finger still finds a row.
+        val span = if (p.notes.isEmpty()) 0 else p.notes.maxOf { it.pitch } - p.notes.minOf { it.pitch } + 4
+        rowPx = if (span == 0) row else (laneH / span).coerceIn(row * 0.67f, row)
         pxPerTick = laneW / (p.ticksPerBar * if (laneW > laneH * 1.6f) 2f else 1f).coerceAtMost(p.lengthTicks.toFloat())
         val rows = laneH / rowPx
         val middle = if (p.notes.isEmpty()) home.toFloat() else (p.notes.minOf { it.pitch } + p.notes.maxOf { it.pitch }) / 2f
@@ -107,8 +110,10 @@ internal fun NoteEditor(
         length = (n.length + by.third).coerceIn(MIN_NOTE_TICKS, p.lengthTicks),
     )
 
+    var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    remember(pattern.id, box) { state.fit(pattern, box.width - gutter, box.height - ruler, row, home) }
     Canvas(
-        modifier.fillMaxSize().pointerInput(pattern.id, trackId) {
+        modifier.fillMaxSize().onSizeChanged { box = it }.pointerInput(pattern.id, trackId) {
             fun laneW() = size.width - gutter
             fun laneH() = size.height - ruler
             fun tickAt(x: Float) = state.left + (x - gutter) / state.pxPerTick
@@ -252,7 +257,6 @@ internal fun NoteEditor(
     ) {
         val laneW = size.width - gutter
         val laneH = size.height - ruler
-        state.fit(pattern, laneW, laneH, row, home)
         val px = state.pxPerTick
         fun xOf(tick: Float) = gutter + (tick - state.left) * px
         fun yOf(pitch: Int) = ruler + (state.top - pitch - 1) * state.rowPx

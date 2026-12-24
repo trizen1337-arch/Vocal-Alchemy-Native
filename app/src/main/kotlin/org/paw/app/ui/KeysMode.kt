@@ -137,7 +137,7 @@ internal fun KeysMode(
                 switch(Modifier.width(140.dp))
                 soundChip(Modifier)
                 partChips()
-                trackChips(Modifier)
+                trackChips(Modifier.widthIn(max = 280.dp))
             }
         } else {
             Row(

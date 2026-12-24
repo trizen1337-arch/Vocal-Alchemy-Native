@@ -747,10 +747,9 @@ class SongController(
         guardCapture(next.recording || next.recPending)
         if (wasRecording && !next.recording && !next.recPending) RecordingService.stop(context)
         if (next.transport != TRANSPORT_STOPPED) noteTake?.seen = playheadFrame
-        if (wasRolling && next.transport == TRANSPORT_STOPPED) {
-            abandonFocus()
-            finishNotes()
-        }
+        if (wasRolling && next.transport == TRANSPORT_STOPPED) abandonFocus()
+        // Not only then: a tap on Pause is known here before the poll sees it.
+        if (next.transport == TRANSPORT_STOPPED) finishNotes()
 
         val n = Engine.engineMeters(meterIds, meterPeaks)
         for (i in 0 until n) {
@@ -962,6 +961,7 @@ class SongController(
         // the button a poll interval of looking wrong.
         val transport = Engine.transportPlayPause()
         if (transport != status.transport) status = status.copy(transport = transport)
+        if (transport == TRANSPORT_STOPPED) abandonFocus()
     }
 
     // ---- audio focus ----
@@ -2765,7 +2765,6 @@ class SongController(
                     soundProblems = soundProblems + (id to (e.message ?: "Couldn't play the notes"))
                     frozen = frozen + (id to Frozen.Nothing)
                     syncFrozen(id, Frozen.Nothing)
-                    message = e.message
                 }
             }
             val live = frozen.values.mapTo(HashSet()) { it.key }
@@ -2969,7 +2968,6 @@ class SongController(
         noteTake = NoteTake(track.id, from)
         recordingNotes = track.id
         noteCount = 0
-        message = "Play. ${track.name} is listening"
     }
 
     /** Ends a note take and puts what was played on the timeline. */

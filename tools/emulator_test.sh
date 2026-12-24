@@ -13,7 +13,7 @@ if [ -d /tmp/va_instruments_android ]; then
   adb push /tmp/va_diagnostic.sf2 app/src/main/assets/starter.sf2 /data/local/tmp/va/ > /dev/null
   adb push /tmp/va_instruments_android/{instrument_sanity,instrument_mix_sanity,keys_sanity,starter_levels} /data/local/tmp/va/ > /dev/null
   adb shell "chmod 755 /data/local/tmp/va/*_*" || true
-  for run in "instrument_sanity va_diagnostic.sf2" "instrument_mix_sanity va_diagnostic.sf2 out" "keys_sanity va_diagnostic.sf2" "starter_levels starter.sf2"; do
+  for run in "instrument_sanity va_diagnostic.sf2" "instrument_mix_sanity va_diagnostic.sf2 out" "keys_sanity va_diagnostic.sf2 out" "starter_levels starter.sf2"; do
     echo "---- $run"
     if ! adb shell "cd /data/local/tmp/va && ./$run && echo ALL-WELL" > /tmp/native.txt 2>&1; then echo "adb said no"; fi
     grep -vE "PASS" /tmp/native.txt | tail -40

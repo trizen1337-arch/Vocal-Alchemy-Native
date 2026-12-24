@@ -15,6 +15,7 @@ namespace va::instruments {
 namespace {
 constexpr int kFrameBytes = 2 * sizeof(float);
 constexpr int kLeast = 256;           // frames kept ready, at least: 5 ms
+constexpr int kMost = 960;             // and at most this much more on a phone that falls behind
 constexpr int kTail = 48000 / 4;      // quiet for this long, and the thread rests
 constexpr float kQuiet = 1e-5f;
 }
@@ -77,6 +78,8 @@ void LiveKeys::run() {
     std::array<float, 128> block{};  // one quantum
     int quiet = 0;
     bool sounding = false;
+    int64_t seenLate = 0;
+    int extra = 0;
     while (!mQuit.load(std::memory_order_acquire)) {
         if (sounding) {
             // The callback posts after every burst; the time limit is for when
@@ -101,6 +104,7 @@ void LiveKeys::run() {
         for (const Command& c : todo) switch (c.kind) {
             case Command::Select: {
                 mReady.store(false, std::memory_order_release);
+                extra = 0;
                 std::string why;
                 bool ok = !c.font.empty();
                 if (ok && (c.font != font || c.gain != gain)) {
@@ -130,7 +134,13 @@ void LiveKeys::run() {
         }
         if (!sounding) continue;
         // Two bursts, so that the callback never waits for this thread's turn.
-        const size_t ahead = static_cast<size_t>(std::max(kLeast, 2 * mBurst.load(std::memory_order_relaxed))) * kFrameBytes;
+        // Each time it did run dry, a little more from now on: a click now and
+        // then is worse than two milliseconds.
+        if (const int64_t late = mLate.load(std::memory_order_relaxed); late != seenLate) {
+            seenLate = late;
+            extra = std::min(extra + 96, kMost);
+        }
+        const size_t ahead = static_cast<size_t>(std::max(kLeast, 2 * mBurst.load(std::memory_order_relaxed)) + extra) * kFrameBytes;
         while (mRing.availableToRead() < ahead) {
             std::string why;
             if (!synth.render(block.data(), static_cast<int>(block.size() / 2), why)) block.fill(0.0f);
