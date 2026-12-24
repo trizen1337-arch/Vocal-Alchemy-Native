@@ -253,6 +253,8 @@ class PanelSnapshots : SnapshotBase() {
         songWith(controller(), panel(SongPanel.Inspector(2, InspectorTab.Fx)))
         compose.onNodeWithText("+ Add effect").performScrollTo().performClick()
         settle()
+        compose.onNodeWithText("One knob").performScrollTo().performClick()
+        settle()
         compose.onNodeWithText("Brighter").assertIsDisplayed()
         snap("effects-browser-landscape")
     }
