@@ -397,6 +397,13 @@ private:
         // Null unless setPlayedDir asked for it.
         std::unique_ptr<WavWriter> played;
         std::string playedPath;
+        // The input's frame layout when the take started. The record thread
+        // demuxes with these, never with the engine's live copies: a device
+        // change reopens the streams (possibly on an input with another
+        // layout) while this session's tail is still being drained.
+        int bytesPerFrame = 0;
+        int bytesPerSample = 0;
+        int inChannels = 1;
         std::atomic<bool> finalizing{false};  // claims the finalize, once
         std::atomic<bool> done{false};
         RecordResultData result;

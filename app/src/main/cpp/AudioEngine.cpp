@@ -1270,6 +1270,9 @@ std::string AudioEngine::startRecordLocked(const std::string& dir, const std::st
     const int inCh = mInChannels.load(std::memory_order_relaxed);
     const int rate = mSampleRate.load(std::memory_order_relaxed);
     auto session = std::make_unique<RecordSession>();
+    session->bytesPerFrame = mInBytesPerFrame;
+    session->bytesPerSample = mInBytesPerSample;
+    session->inChannels = inCh;
     for (auto& [id, tr] : mRegistry) {
         if (!tr->armed.load(std::memory_order_relaxed)) continue;
         const int mode = tr->inputMode.load(std::memory_order_relaxed);
@@ -1424,18 +1427,18 @@ bool AudioEngine::latencyTestStart() {
 }
 
 void AudioEngine::demuxAppend(RecordSession& s, const uint8_t* data, size_t bytes) {
-    const size_t frames = bytes / mInBytesPerFrame;
+    const size_t frames = bytes / static_cast<size_t>(s.bytesPerFrame);
     // With a mono source (phone mic) every mode falls back to channel 0.
-    const int inCh = mInChannels.load(std::memory_order_relaxed);
-    const size_t frameBytes = static_cast<size_t>(mInBytesPerFrame);
-    const size_t ch2Off = static_cast<size_t>(std::min(1, inCh - 1)) * mInBytesPerSample;
+    const int inCh = s.inChannels;
+    const size_t frameBytes = static_cast<size_t>(s.bytesPerFrame);
+    const size_t ch2Off = static_cast<size_t>(std::min(1, inCh - 1)) * s.bytesPerSample;
     for (auto& target : s.targets) {
         // A stereo target keeps the whole input frame; a mono one keeps one
         // sample of it. Either way: size the staging buffer once and copy with
         // a stride, rather than a vector::insert per frame.
         const bool stereo = target->mode != kInputCh1 && target->mode != kInputCh2;
         const size_t sampleBytes = stereo ? frameBytes
-                                          : static_cast<size_t>(mInBytesPerSample);
+                                          : static_cast<size_t>(s.bytesPerSample);
         const size_t srcOff = target->mode == kInputCh2 ? ch2Off : 0;
         target->staging.resize(frames * sampleBytes);
         uint8_t* dst = target->staging.data();
@@ -1519,7 +1522,7 @@ void AudioEngine::recordLoop() {
     // per-iteration drain and the final tail drain before finalize.
     auto drainRing = [&](RecordSession& session) {
         const size_t maxBytes =
-                mInBytesPerFrame > 0 ? buf.size() - (buf.size() % mInBytesPerFrame) : buf.size();
+                session.bytesPerFrame > 0 ? buf.size() - (buf.size() % session.bytesPerFrame) : buf.size();
         for (;;) {
             const size_t n = mRecRing->read(buf.data(), maxBytes);
             if (n == 0) break;
