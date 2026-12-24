@@ -321,7 +321,7 @@ class RealSessionTest {
         waitFor("off") { c.tuneReadout(2) == 0f to 0f }
         ui { c.stopAll(); c.undo() }
         assertTrue(tune().on)
-        val file = c.exportMixdown(ExportKind.Wav)
+        val file = c.exportMixdown(ExportKind.Wav24)
         assertNotNull(c.message, file)
         // The finders answer; this buzz has neither a tempo nor chords to be sure of.
         assertTrue(Engine.findTempo(file!!.path, 0, 8 * 48_000L).size in listOf(0, 2))

@@ -1163,7 +1163,7 @@ class ControllerEditsTest {
         // One that keeps no tempo and no key says nothing.
         take("hum.wav", 960_000)
         c.placeBeat("audio/hum.wav")
-        for (i in 0..5) { Thread.sleep(20); Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
+        for (i in 0..5) { Thread.sleep(20); org.robolectric.Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
         assertNull(c.beatFound)
     }
 
