@@ -91,7 +91,10 @@ class SocialApi(
         call("POST", "/v1/signup", obj("handle" to handle, "displayName" to displayName.ifBlank { null }, "inviteCode" to inviteCode.ifBlank { null }, "ageOk" to ageOk, "password" to password))
     suspend fun login(handle: String, password: String) = call("POST", "/v1/login", obj("handle" to handle, "password" to password))
     suspend fun changePassword(current: String, password: String) = call("POST", "/v1/me/password", obj("current" to current, "password" to password))
-    suspend fun claimPassword(handle: String, password: String) = call("POST", "/v1/password/claim", obj("handle" to handle, "password" to password))
+    suspend fun claimPassword(handle: String, password: String, code: String = "") =
+        call("POST", "/v1/password/claim", obj("handle" to handle, "password" to password, "code" to code.ifBlank { null }))
+    /** Admins only: a one-time reset code for [handle], good for a day. */
+    suspend fun adminReset(handle: String) = call("POST", "/v1/admin/password-reset", obj("handle" to handle)).optString("code")
     suspend fun signin(handle: String, recoveryCode: String) = call("POST", "/v1/signin", obj("handle" to handle, "recoveryCode" to recoveryCode))
     suspend fun signout() = call("POST", "/v1/signout")
     suspend fun me() = call("GET", "/v1/me")
@@ -260,7 +263,8 @@ class SocialApi(
             "bad_login" -> "That handle and password don't match"
             "weak_password" -> "Use at least 8 characters"
             "too_many_tries" -> "Too many tries. Wait 15 minutes and try again"
-            "no_password" -> "This account has no password yet"
+            "no_password" -> "This account has no password yet. Tap Forgot password"
+            "no_claim" -> "That reset code is wrong or used up"
             "join_first" -> "Join the room to post"
             "slow_down" -> "Slow down a little"
             "room_name_taken" -> "A public room already has that name"

@@ -45,6 +45,7 @@ sealed interface Route {
     data class NewRoom(val kind: String) : Route
     data object NewChat : Route
     data object ChangePassword : Route
+    data object AdminReset : Route
     data class Follows(val handle: String, val followers: Boolean) : Route
 }
 
@@ -166,8 +167,8 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     }
 
     /** For an account made before passwords, inside a reset the Deivox team opened. */
-    fun claimPassword(handle: String, password: String, done: () -> Unit) = call {
-        val r = api.claimPassword(handle, password)
+    fun claimPassword(handle: String, password: String, code: String, done: () -> Unit) = call {
+        val r = api.claimPassword(handle, password, code)
         keepToken(r.getString("token"))
         me = Profile.from(r.getJSONObject("user"))
         tab = Tab.Feed

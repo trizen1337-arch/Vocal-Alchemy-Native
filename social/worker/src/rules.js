@@ -15,6 +15,7 @@ export const RULES = {
   // Sign-in
   loginFailuresAllowed: 8,            // per handle ...
   loginWindowMs: 15 * 60_000,         // ... in 15 minutes
+  resetCodeMs: 24 * 3600_000,         // an admin's reset code lasts a day
 
   // Stage 2
   autoHideReports: 3,                 // distinct reporters before content hides for review

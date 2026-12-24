@@ -52,3 +52,29 @@ test('an account without a password can set one only inside an opened window', a
   assert.equal((await w.call('GET', '/v1/me', { token: u.token })).status, 401);
   assert.equal((await w.call('POST', '/v1/login', { json: { handle: 'oldtimer', password: 'fresh-pass-1' } })).status, 200);
 });
+
+test('an admin reset code sets a new password once, even over an old one', async () => {
+  const w = world();
+  const admin = await w.user('boss');
+  const u = await w.user('forgetful');
+  assert.equal((await w.call('POST', '/v1/admin/password-reset', { token: u.token, json: { handle: 'boss' } })).body.error, 'admins_only');
+  const r = await w.call('POST', '/v1/admin/password-reset', { token: admin.token, json: { handle: 'forgetful' } });
+  assert.equal(r.status, 201);
+  assert.match(r.body.code, /^[A-Z2-9]{8}$/);
+  // No code, or a wrong one, doesn't work; the right one does, once.
+  assert.equal((await w.call('POST', '/v1/password/claim', { json: { handle: 'forgetful', password: 'new-pass-789' } })).body.error, 'no_claim');
+  assert.equal((await w.call('POST', '/v1/password/claim', { json: { handle: 'forgetful', password: 'new-pass-789', code: 'WRONG234' } })).body.error, 'no_claim');
+  const ok = await w.call('POST', '/v1/password/claim', { json: { handle: 'forgetful', password: 'new-pass-789', code: r.body.code.toLowerCase() } });
+  assert.equal(ok.status, 200);
+  assert.equal((await w.call('POST', '/v1/password/claim', { json: { handle: 'forgetful', password: 'again-pass-1', code: r.body.code } })).body.error, 'no_claim');
+  assert.equal((await w.call('POST', '/v1/login', { json: { handle: 'forgetful', password: 'new-pass-789' } })).status, 200);
+});
+
+test('reset codes run out after a day', async () => {
+  const w = world();
+  const admin = await w.user('boss');
+  await w.user('late');
+  const r = await w.call('POST', '/v1/admin/password-reset', { token: admin.token, json: { handle: 'late' } });
+  w.advance(25 * 3600_000);
+  assert.equal((await w.call('POST', '/v1/password/claim', { json: { handle: 'late', password: 'new-pass-789', code: r.body.code } })).body.error, 'no_claim');
+});

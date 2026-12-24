@@ -160,23 +160,58 @@ export async function changePassword(request, env) {
   return json({ ok: true });
 }
 
+const RESET_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O or 1/I
+
+function resetCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return [...bytes].map((b) => RESET_LETTERS[b % RESET_LETTERS.length]).join('');
+}
+
+/** POST /v1/admin/password-reset {handle}: an admin makes a one-time reset code, good for 24 hours. */
+export async function adminReset(request, env) {
+  const admin = await requireUser(request, env);
+  requireAdmin(admin);
+  const b = await body(request);
+  const handle = str(b.handle, { min: 3, max: 21, name: 'handle' }).replace(/^@/, '');
+  const user = await env.DB.prepare(`SELECT * FROM users WHERE handle = ?`).bind(handle).first();
+  if (!user) fail(404, 'no_user');
+  const code = resetCode();
+  const expiresAt = now(env) + RULES.resetCodeMs;
+  await env.DB.prepare(`INSERT OR REPLACE INTO password_claims (user_id, expires_at, code_hash) VALUES (?, ?, ?)`)
+    .bind(user.id, expiresAt, await sha256(code)).run();
+  return json({ handle: user.handle, code, expiresAt }, 201);
+}
+
 /**
- * POST /v1/password/claim {handle, password}: an account with no password
- * sets one, but only inside a window the site's owner opened for it.
+ * POST /v1/password/claim {handle, password, code?}: sets a new password
+ * inside a reset window. A window an admin opened needs its code; one the
+ * site's owner opened from Cloudflare for an account with no password
+ * doesn't. Either way it works once, and wrong codes count as failed sign-ins.
  */
 export async function claimPassword(request, env) {
   const b = await body(request);
   const handle = str(b.handle, { min: 3, max: 21, name: 'handle' }).replace(/^@/, '');
   const password = newPassword(b.password);
+  const code = typeof b.code === 'string' ? b.code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
   const t = now(env);
+  const recent = (await env.DB.prepare(`SELECT COUNT(*) n FROM login_failures WHERE handle = ? AND at > ?`)
+    .bind(handle, t - RULES.loginWindowMs).first()).n;
+  if (recent >= RULES.loginFailuresAllowed) fail(429, 'too_many_tries', 'Too many tries. Wait 15 minutes and try again');
   const user = await env.DB.prepare(`SELECT * FROM users WHERE handle = ?`).bind(handle).first();
   const claim = user && await env.DB.prepare(`SELECT * FROM password_claims WHERE user_id = ? AND expires_at > ?`).bind(user.id, t).first();
-  if (!user || !claim || user.password_hash) fail(403, 'no_claim', 'This account has no reset open');
+  let ok = !!claim;
+  if (ok && claim.code_hash) ok = !!code && (await sha256(code)) === claim.code_hash;
+  if (ok && !claim.code_hash && user.password_hash) ok = false; // an open window is only for accounts with no password
+  if (!ok) {
+    await env.DB.prepare(`INSERT INTO login_failures (handle, at) VALUES (?, ?)`).bind(handle, t).run();
+    fail(403, 'no_claim', 'That reset code is wrong or used up');
+  }
   if (user.banned) fail(403, 'banned');
   await env.DB.batch([
     env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).bind(await hashPassword(password), user.id),
     env.DB.prepare(`DELETE FROM password_claims WHERE user_id = ?`).bind(user.id),
     env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(user.id),
+    env.DB.prepare(`DELETE FROM login_failures WHERE handle = ?`).bind(handle),
   ]);
   const token = await issueSession(env, user.id);
   return json({ token, user: await profileOf(env, user.id, user.id) });

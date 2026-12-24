@@ -301,6 +301,7 @@ fun SettingsScreen(session: SocialSession) {
             MenuRow("Collabs", Glyph.Music) { session.open(Route.Collabs) }
             MenuRow("Premium and boosts", Glyph.Fire) { session.open(Route.StorePage) }
             if (me?.isAdmin == true) MenuRow("Reports to review", Glyph.Judge, color = Colors.warn) { session.open(Route.ReviewQueue) }
+            if (me?.isAdmin == true) MenuRow("Reset someone's password", Glyph.Lock, color = Colors.warn) { session.open(Route.AdminReset) }
             if (me != null) {
                 val used = me.storageUsed ?: 0L
                 val limit = if (me.premium) 5L shl 30 else 1L shl 30
@@ -326,6 +327,7 @@ fun AccountScreen(session: SocialSession, onDone: () -> Unit) {
     var password by remember { mutableStateOf("") }
     var invite by remember { mutableStateOf("") }
     var ageOk by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
     if (session.signedIn) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             TopBar("Account", onBack = onDone)
@@ -368,17 +370,18 @@ fun AccountScreen(session: SocialSession, onDone: () -> Unit) {
                     PrimaryButton("Sign in", { session.login(handle, password, onDone) },
                         modifier = Modifier.fillMaxWidth(), enabled = handle.length >= 3 && password.isNotEmpty())
                     Text(
-                        "My account has no password yet",
+                        "Forgot password?",
                         style = Type.small.copy(color = Colors.accent),
                         modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { mode = "claim"; password = "" }.padding(vertical = 6.dp),
                     )
                 }
                 else -> {
-                    Text("Set a password", style = Type.h2)
-                    Text("For accounts made before Deivox had passwords. It works once the Deivox team has opened a reset for your account.", style = Type.small)
+                    Text("Reset your password", style = Type.h2)
+                    Text("Ask a Deivox admin for a reset code. It works once, for a day. If the Deivox team opened a reset on an account with no password, leave the code empty.", style = Type.small)
                     LabeledInput("Handle", handle, { handle = cleanHandle(it) }, "yourname", 21)
+                    LabeledInput("Reset code", code, { code = it.uppercase().filter { ch -> ch.isLetterOrDigit() } }, "8 letters and numbers", 8)
                     PasswordInput("New password", password, { password = it }, "At least 8 characters")
-                    PrimaryButton("Set password and sign in", { session.claimPassword(handle, password, onDone) },
+                    PrimaryButton("Set password and sign in", { session.claimPassword(handle, password, code, onDone) },
                         modifier = Modifier.fillMaxWidth(), enabled = handle.length >= 3 && password.length >= 8)
                     SecondaryButton("Back to sign in", { mode = "signin"; password = "" }, modifier = Modifier.fillMaxWidth())
                 }
@@ -404,6 +407,31 @@ fun ChangePasswordScreen(session: SocialSession) {
                     session.back()
                 }
             }, modifier = Modifier.fillMaxWidth(), enabled = next.length >= 8)
+        }
+    }
+}
+
+/** Admins: make a one-time reset code for someone who forgot their password. */
+@Composable
+fun AdminResetScreen(session: SocialSession) {
+    var handle by remember { mutableStateOf("") }
+    var made by remember { mutableStateOf<Pair<String, String>?>(null) }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+        TopBar("Reset a password", onBack = { session.back() })
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Make a code for someone who forgot their password. They enter it under Sign in, Forgot password. It works once, for 24 hours.", style = Type.small)
+            LabeledInput("Their handle", handle, { handle = it.removePrefix("@").filter { ch -> ch.isLetterOrDigit() || ch == '_' } }, "theirname", 21)
+            PrimaryButton("Make reset code", {
+                val h = handle
+                session.call { made = h to session.api.adminReset(h) }
+            }, modifier = Modifier.fillMaxWidth(), enabled = handle.length >= 3)
+            made?.let { (h, c) ->
+                Card {
+                    Text("Reset code for @$h", style = Type.title)
+                    Text(c, style = Type.h1.copy(letterSpacing = 4.sp))
+                    Text("Give it to them yourself, in person or in a private message. Anyone with the code can set the password.", style = Type.tiny)
+                }
+            }
         }
     }
 }
