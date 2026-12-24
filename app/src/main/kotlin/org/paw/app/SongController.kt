@@ -234,10 +234,10 @@ class SongController(
         private set
     val meters: SnapshotStateMap<Int, Float> = mutableStateMapOf()
     var status: EngineStatus by mutableStateOf(EngineStatus())
+        private set
 
     /** Dropouts, speaker buffer and how hearing yourself is doing. */
     var audioHealth: AudioHealth by mutableStateOf(AudioHealth())
-        private set
         private set
     var message: String? by mutableStateOf(null)
     var selectedClip: Pair<Int, Int>? by mutableStateOf(null)  // trackId to clipId
