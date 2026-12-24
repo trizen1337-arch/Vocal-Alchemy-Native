@@ -92,7 +92,7 @@ fun JudgeScreen(session: SocialSession) {
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Heading("Judge")
+        Text("Judge", style = Type.h1)
         Note("$credits credits · $today of $cap earned today. One credit for each song you rate; spend them on judged listens for your own songs.")
         val r = reveal
         val a = assignment

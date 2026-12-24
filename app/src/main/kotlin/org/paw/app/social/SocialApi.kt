@@ -9,7 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/** A refusal from the server, with its short code ("push_used") and its words. */
+/** A refusal from Deivox, with its short code ("push_used") and its words. */
 class ApiException(val status: Int, val code: String, message: String) : IOException(message)
 
 /**
@@ -33,7 +33,7 @@ class SocialApi(
         contentType: String? = null,
     ): JSONObject = withContext(Dispatchers.IO) {
         val base = baseUrl()
-        if (base.isBlank()) throw ApiException(0, "no_server", "No server address yet")
+        if (base.isBlank()) throw ApiException(0, "no_server", "Can't reach Deivox right now")
         val conn = URL(url(path)).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
@@ -97,6 +97,8 @@ class SocialApi(
     suspend fun profile(handle: String) = Profile.from(call("GET", "/v1/users/${q(handle)}").getJSONObject("user"))
     suspend fun userTracks(handle: String) = tracks(call("GET", "/v1/users/${q(handle)}/tracks"))
     suspend fun search(text: String) = call("GET", "/v1/users?q=${q(text)}").optJSONArray("users").objects().map { Person.from(it)!! }
+    suspend fun follows(handle: String, followers: Boolean) =
+        call("GET", "/v1/users/${q(handle)}/${if (followers) "followers" else "following"}").optJSONArray("users").objects().map { Person.from(it)!! }
     suspend fun follow(handle: String, on: Boolean) = call(if (on) "PUT" else "DELETE", "/v1/users/${q(handle)}/follow")
     suspend fun createTrack(title: String, description: String, durationMs: Long) =
         call("POST", "/v1/tracks", obj("title" to title, "description" to description, "durationMs" to durationMs)).getString("id")
@@ -186,6 +188,33 @@ class SocialApi(
     }
     suspend fun send(handle: String, body: String) = call("POST", "/v1/messages/${q(handle)}", obj("body" to body))
 
+    // Chat rooms ---------------------------------------------------------------
+    suspend fun chats() = call("GET", "/v1/chats").optJSONArray("chats").objects().mapNotNull(ChatRow::from)
+    suspend fun rooms(query: String = "") = call("GET", "/v1/rooms?q=${q(query)}").optJSONArray("rooms").objects().map(Room::from)
+    suspend fun createRoom(kind: String, name: String, topic: String) =
+        Room.from(call("POST", "/v1/rooms", obj("kind" to kind, "name" to name, "topic" to topic)).getJSONObject("room"))
+    suspend fun room(id: String): Pair<Room, List<RoomPerson>> {
+        val r = call("GET", "/v1/rooms/${q(id)}")
+        return Room.from(r.getJSONObject("room")) to r.optJSONArray("people").objects().map {
+            RoomPerson(Person.from(it)!!, it.optString("role"))
+        }
+    }
+    suspend fun joinRoom(id: String) = Room.from(call("POST", "/v1/rooms/${q(id)}/join").getJSONObject("room"))
+    suspend fun leaveRoom(id: String) = call("POST", "/v1/rooms/${q(id)}/leave")
+    suspend fun addToRoom(id: String, handle: String) = call("POST", "/v1/rooms/${q(id)}/members", obj("handle" to handle))
+    suspend fun removeFromRoom(id: String, handle: String) = call("DELETE", "/v1/rooms/${q(id)}/members/${q(handle)}")
+    suspend fun crewRoom(slug: String) = Room.from(call("GET", "/v1/crews/${q(slug)}/room").getJSONObject("room"))
+    /** Lines in a room, all of the newest 100 or only those after [after]; and whether you can post. */
+    suspend fun roomLines(id: String, after: Long = 0): Pair<Boolean, List<RoomLine>> {
+        val r = call("GET", "/v1/rooms/${q(id)}/messages?after=$after")
+        return r.optBoolean("canPost") to r.optJSONArray("messages").objects().map {
+            RoomLine(it.optString("id"), it.optString("body"), it.optLong("at"), it.optBoolean("mine"), it.optBoolean("canRemove"),
+                Person.from(it.optJSONObject("from")) ?: Person("", ""))
+        }
+    }
+    suspend fun sayInRoom(id: String, body: String) = call("POST", "/v1/rooms/${q(id)}/messages", obj("body" to body))
+    suspend fun removeLine(id: String, lineId: String) = call("DELETE", "/v1/rooms/${q(id)}/messages/${q(lineId)}")
+
     // Stage 7 ------------------------------------------------------------------
     suspend fun store(): Store {
         val r = call("GET", "/v1/store")
@@ -224,7 +253,11 @@ class SocialApi(
             "not_connected" -> "You can only reach mutual follows and crew members"
             "payments_disabled" -> "Purchases aren't open yet"
             "no_track" -> "That song isn't there any more"
-            else -> if (status == 0) "Can't reach the server" else "Something went wrong ($status)"
+            "no_room" -> "That room isn't there any more"
+            "join_first" -> "Join the room to post"
+            "slow_down" -> "Slow down a little"
+            "room_name_taken" -> "A public room already has that name"
+            else -> if (status == 0) "Can't reach Deivox right now" else "Something went wrong ($status)"
         }
     }
 }

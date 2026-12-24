@@ -13,8 +13,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The bottom tabs of the app's frame. Studio is the middle one. */
-enum class Tab(val label: String) { Feed("Feed"), Judge("Judge"), Studio("Studio"), Crews("Crews"), Me("Me") }
+/** The bottom tabs of the app's frame, Rap Fame style. Studio is the middle one. */
+enum class Tab(val label: String, val glyph: Glyph) {
+    Feed("Home", Glyph.Home),
+    Judge("Judge", Glyph.Judge),
+    Studio("Studio", Glyph.Mic),
+    Chat("Chat", Glyph.Chat),
+    Me("Me", Glyph.Person),
+}
 
 /** Screens pushed over a tab, newest last. */
 sealed interface Route {
@@ -30,6 +36,15 @@ sealed interface Route {
     data object ReviewQueue : Route
     data object StorePage : Route
     data object Account : Route
+    data object Settings : Route
+    data object EditProfile : Route
+    data object Crews : Route
+    data object Search : Route
+    data class RoomPage(val id: String) : Route
+    data class RoomInfo(val id: String) : Route
+    data class NewRoom(val kind: String) : Route
+    data object NewChat : Route
+    data class Follows(val handle: String, val followers: Boolean) : Route
 }
 
 /**
@@ -42,8 +57,13 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     private val prefs: SharedPreferences = prefs ?: context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
     private val appContext = context.applicationContext
 
-    var serverUrl: String by mutableStateOf(this.prefs.getString(KEY_SERVER, BuildDefaults.SERVER) ?: "")
-        private set
+    init {
+        // Earlier previews let people type an address; forget it.
+        this.prefs.edit().remove("server").apply()
+    }
+
+    /** Where Deivox lives. Built in, never shown: people only ever see "Deivox". */
+    val serverUrl: String = BuildDefaults.SERVER
     var token: String? by mutableStateOf(this.prefs.getString(KEY_TOKEN, null))
         private set
     var me: Profile? by mutableStateOf(null)
@@ -62,6 +82,28 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     val signedIn: Boolean get() = token != null
 
+    /** The song in the player, for the now-playing bar. */
+    var nowPlaying: Track? by mutableStateOf(null)
+        private set
+    /** Unread chats, for the Chat tab's badge. */
+    var unreadChats: Int by mutableStateOf(0)
+
+    /** Plays [track] (or pauses it if it's the one playing) and counts the play. */
+    fun playTrack(track: Track, source: String = track.slot ?: "organic") {
+        if (player.current == track.id) { player.toggle(); return }
+        val path = track.audio ?: return
+        nowPlaying = track
+        player.play(track.id, api.url(path), api.authHeaders())
+        call { api.play(track.id, source) }
+    }
+
+    fun stopPlaying() {
+        player.release()
+        nowPlaying = null
+    }
+
+    fun refreshUnread() = call { if (signedIn) unreadChats = api.chats().sumOf { it.unread } }
+
     fun open(route: Route) { stack = stack + route }
     fun back(): Boolean {
         if (stack.isEmpty()) return false
@@ -71,11 +113,6 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun select(t: Tab) {
         tab = t
         stack = emptyList()
-    }
-
-    fun setServer(url: String) {
-        serverUrl = url.trim()
-        prefs.edit().putString(KEY_SERVER, serverUrl).apply()
     }
 
     private fun keepToken(t: String?) {
@@ -98,6 +135,17 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         }
     }
 
+    /** For polling: runs [block] in the caller's coroutine and returns null on any failure, without a message. */
+    suspend fun <T> quietly(block: suspend () -> T): T? = try {
+        block().also { offline = false }
+    } catch (e: ApiException) {
+        if (e.code == "signed_out") { keepToken(null); me = null }
+        null
+    } catch (e: java.io.IOException) {
+        offline = true
+        null
+    }
+
     fun refreshMe() = call { if (signedIn) me = Profile.from(api.me().getJSONObject("user")) }
 
     fun signup(handle: String, name: String, invite: String, ageOk: Boolean, done: () -> Unit) = call {
@@ -118,7 +166,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     fun signout() = call {
         runCatching { api.signout() }
-        player.release()
+        stopPlaying()
         keepToken(null)
         me = null
         select(Tab.Studio)
@@ -143,8 +191,15 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         uploadJob = call {
             try {
                 val work = File(appContext.cacheDir, "social-upload")
-                val made = withContext(Dispatchers.IO) {
-                    OpusExport.make(mixdown, work) { p -> uploadProgress = p * 0.7f; true }
+                val made = try {
+                    withContext(Dispatchers.IO) {
+                        OpusExport.make(mixdown, work) { p -> uploadProgress = p * 0.7f; true }
+                    }
+                } catch (e: java.io.IOException) {
+                    // A file problem, not a connection problem: say so.
+                    throw ApiException(-1, "bad_audio", e.message?.let { "Couldn't read that song: $it" } ?: "Couldn't read that song")
+                } catch (e: IllegalStateException) {
+                    throw ApiException(-1, "bad_audio", "Couldn't read that song. Try a WAV or MP3")
                 }
                 val id = api.createTrack(title, description, made.durationMs)
                 api.uploadAudio(id, made.song)
@@ -168,12 +223,11 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     companion object {
         const val FILE = "social"
-        private const val KEY_SERVER = "server"
         private const val KEY_TOKEN = "token"
     }
 }
 
-/** The deployed social backend. It can be changed in Me > Account. */
+/** The deployed social backend. Built into the app; there is no setting for it. */
 object BuildDefaults {
     const val SERVER = "https://deivox-social.risingsunresell.workers.dev"
 }

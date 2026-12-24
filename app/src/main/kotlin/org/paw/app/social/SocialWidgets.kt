@@ -35,13 +35,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.paw.app.ui.AppButton
 import org.paw.app.ui.BodyStyle
 import org.paw.app.ui.Colors
 import org.paw.app.ui.DimStyle
 import org.paw.app.ui.Dimens
 import org.paw.app.ui.LabelStyle
-import org.paw.app.ui.MonoDimStyle
 import org.paw.app.ui.NameStyle
 import org.paw.app.ui.TitleStyle
 
@@ -159,7 +157,7 @@ fun clock(ms: Long): String {
 }
 
 /**
- * One song in a list: who made it, what it is, a play button and a like.
+ * One song in a list: its cover (tap to play), who made it, and its numbers.
  * A boost is always labeled as one; so are pushed and crew-pushed songs.
  */
 @Composable
@@ -169,53 +167,64 @@ fun TrackCard(
     onOpen: () -> Unit,
     onArtist: () -> Unit,
     source: String = track.slot ?: "organic",
+    rank: Int? = null,
 ) {
     val player = session.player
     val isCurrent = player.current == track.id
-    Card(onClick = onOpen) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Avatar(track.artist, onClick = onArtist)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(track.title, style = NameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("@${track.artist.handle} · ${clock(track.durationMs)}", style = DimStyle, maxLines = 1)
-            }
-            when (track.slot) {
-                "boost" -> Tag("Boosted", Colors.warn)
-                "push" -> Tag("Fresh", Colors.green)
-                "crew" -> Tag("Crew push", Colors.accent)
+    var liked by remember(track.id) { mutableStateOf(track.youLiked) }
+    var likes by remember(track.id) { mutableIntStateOf(track.likes) }
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onOpen).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (rank != null) {
+            Text("$rank", style = Type.h2.copy(color = if (rank <= 3) Colors.warn else Colors.dim), modifier = Modifier.width(30.dp))
+        }
+        Cover(track.id, 64.dp, modifier = Modifier.clickable { session.playTrack(track, source) }) {
+            Box(Modifier.size(30.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
+                Icon(if (isCurrent && player.playing) Glyph.Pause else Glyph.Play, Color.White, 16.dp)
             }
         }
-        if (isCurrent) {
-            Bar(if (player.durationMs > 0) player.positionMs.toFloat() / player.durationMs else 0f)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(track.title, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                when (track.slot) {
+                    "boost" -> { Spacer(Modifier.width(6.dp)); Tag("Boosted", Colors.warn) }
+                    "push" -> { Spacer(Modifier.width(6.dp)); Tag("Fresh", Colors.green) }
+                    "crew" -> { Spacer(Modifier.width(6.dp)); Tag("Crew", Colors.accent) }
+                }
+            }
+            Text(
+                track.artist.label,
+                style = Type.small,
+                maxLines = 1,
+                modifier = Modifier.clickable(onClick = onArtist),
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Glyph.Play, Colors.dim, 12.dp)
+                Text(" ${compact(track.plays)}", style = Type.tiny)
+                Spacer(Modifier.width(12.dp))
+                Icon(Glyph.Comment, Colors.dim, 13.dp)
+                Text(" ${compact(track.comments)}", style = Type.tiny)
+                Spacer(Modifier.width(12.dp))
+                Text(clock(track.durationMs), style = Type.tiny)
+            }
+            if (isCurrent) Bar(if (player.durationMs > 0) player.positionMs.toFloat() / player.durationMs else 0f)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppButton(
-                if (isCurrent && player.playing) "Pause" else "Play",
-                accent = Colors.accent,
-                filled = true,
-                onClick = {
-                    if (isCurrent) player.toggle() else track.audio?.let { path ->
-                        player.play(track.id, session.api.url(path), session.api.authHeaders())
-                        session.call { session.api.play(track.id, source) }
-                    }
-                },
-            )
-            var liked by remember(track.id) { mutableStateOf(track.youLiked) }
-            var likes by remember(track.id) { mutableIntStateOf(track.likes) }
-            AppButton(
-                if (liked) "♥ $likes" else "♡ $likes",
-                accent = if (liked) Colors.red else Colors.dim,
-                onClick = {
-                    val want = !liked
-                    session.call {
-                        session.api.like(track.id, want)
-                        liked = want
-                        likes += if (want) 1 else -1
-                    }
-                },
-            )
-            Text("${track.plays} plays · ${track.comments} comments", style = MonoDimStyle, modifier = Modifier.weight(1f), maxLines = 1)
+        Column(
+            Modifier.clip(CircleShape).clickable {
+                val want = !liked
+                session.call {
+                    session.api.like(track.id, want)
+                    liked = want
+                    likes += if (want) 1 else -1
+                }
+            }.padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(if (liked) Glyph.HeartFilled else Glyph.Heart, if (liked) Colors.red else Colors.dim, 22.dp)
+            Text(compact(likes), style = Type.tiny)
         }
     }
 }

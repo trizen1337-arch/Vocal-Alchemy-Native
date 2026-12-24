@@ -48,11 +48,13 @@ fun CrewsScreen(session: SocialSession) {
             contests = session.api.contests()
         }
     }
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+    TopBar("Crews and contests", onBack = { session.back() })
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(12.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Heading("Crews")
+        Heading("Your crews")
         val list = crews
         when {
             list == null -> Loading()
@@ -105,6 +107,7 @@ fun CrewsScreen(session: SocialSession) {
         }
     }
 }
+}
 
 @Composable
 fun CrewPage(session: SocialSession, slug: String) {
@@ -125,6 +128,9 @@ fun CrewPage(session: SocialSession, slug: String) {
                 }
             }
             if (c.youAreMember) {
+                PrimaryButton("Crew chat", {
+                    session.call { val r = session.api.crewRoom(slug); session.open(Route.RoomPage(r.id)) }
+                }, modifier = Modifier.fillMaxWidth(), icon = Glyph.Chat)
                 Card {
                     Text("BRING PEOPLE IN", style = LabelStyle)
                     Text("Crew code: ${c.inviteCode}", style = MonoStyle)

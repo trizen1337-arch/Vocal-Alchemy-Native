@@ -200,6 +200,69 @@ data class Conversation(val person: Person, val lastAt: Long, val unread: Int)
 
 data class Message(val id: String, val mine: Boolean, val body: String, val at: Long)
 
+/** A chat room: public, private or a crew's own. */
+data class Room(
+    val id: String,
+    val kind: String,
+    val name: String,
+    val topic: String,
+    val members: Int,
+    val joined: Boolean,
+    val role: String?,
+    val canManage: Boolean,
+    val lastAt: Long,
+    val lastFrom: String?,
+    val lastBody: String?,
+    val unread: Int,
+) {
+    companion object {
+        fun from(o: JSONObject): Room {
+            val last = o.optJSONObject("last")
+            return Room(
+                id = o.optString("id"),
+                kind = o.optString("kind"),
+                name = o.optString("name"),
+                topic = o.optString("topic"),
+                members = o.optInt("members"),
+                joined = o.optBoolean("joined"),
+                role = o.optStringOrNull("role"),
+                canManage = o.optBoolean("canManage"),
+                lastAt = o.optLong("lastAt"),
+                lastFrom = last?.optStringOrNull("handle"),
+                lastBody = last?.optStringOrNull("body"),
+                unread = o.optInt("unread"),
+            )
+        }
+    }
+}
+
+/** One line of the chat list: a room, or a direct conversation. */
+sealed interface ChatRow {
+    val at: Long
+    val unread: Int
+    data class RoomRow(val room: Room) : ChatRow {
+        override val at get() = room.lastAt
+        override val unread get() = room.unread
+    }
+    data class DmRow(val person: Person, override val at: Long, override val unread: Int, val lastMine: Boolean, val lastBody: String?) : ChatRow
+
+    companion object {
+        fun from(o: JSONObject): ChatRow? = when (o.optString("type")) {
+            "room" -> o.optJSONObject("room")?.let { RoomRow(Room.from(it)) }
+            "dm" -> o.optJSONObject("dm")?.let { d ->
+                val last = d.optJSONObject("last")
+                DmRow(Person(d.optString("handle"), d.optString("displayName")), o.optLong("at"), d.optInt("unread"),
+                    last?.optBoolean("mine") ?: false, last?.optStringOrNull("body"))
+            }
+            else -> null
+        }
+    }
+}
+
+data class RoomLine(val id: String, val body: String, val at: Long, val mine: Boolean, val canRemove: Boolean, val from: Person)
+
+data class RoomPerson(val person: Person, val role: String)
+
 data class ReportItem(
     val targetType: String,
     val targetId: String,
