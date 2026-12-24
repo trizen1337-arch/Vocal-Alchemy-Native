@@ -268,6 +268,10 @@ object Engine {
      *  note heard and 1 the note it is taken to, as MIDI numbers; 0f for none. */
     external fun effectReadout(trackId: Int, unitIdx: Int, which: Int): Float
 
+    /** Fills [out] with the last frames that came out of an effect with a
+     *  picture (the Picture EQ); false for any other. */
+    external fun effectScope(trackId: Int, unitIdx: Int, out: FloatArray): Boolean
+
     /** Live bypass / wet-dry for one chain slot, no rebuild. */
     external fun setEffectUnitState(
         gen: Long,

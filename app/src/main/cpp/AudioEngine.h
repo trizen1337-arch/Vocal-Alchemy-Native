@@ -211,6 +211,8 @@ public:
     bool transportPlayAfter(int64_t countInFrames);
     // What an effect on a track says back (EffectChain::readout).
     float chainReadout(int trackId, int unitIdx, int which);
+    // The last frames out of one, for a picture (EffectChain::scope).
+    bool chainScope(int trackId, int unitIdx, float* out, unsigned n);
     void setChainUnitState(int64_t gen, int trackId, int unitIdx, bool bypass, float mix);
 
     // Sampler. setSamples installs the song's samples, already read into

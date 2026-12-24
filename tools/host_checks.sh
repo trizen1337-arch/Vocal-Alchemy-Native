@@ -20,6 +20,8 @@ g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/library_sanity.cpp "$c/effects/Bui
 /tmp/library_sanity
 g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/effect_audit.cpp "$c/EffectHost.cpp" "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o -ldl -lm -o /tmp/effect_audit
 /tmp/effect_audit
+g++ -std=c++17 -O1 -I"$c" tools/effect_catalog.cpp "$c/EffectHost.cpp" "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o -ldl -lm -o /tmp/effect_catalog
+/tmp/effect_catalog | diff - app/src/test/resources/effects.json || { echo "FAIL  the tests have another catalogue: /tmp/effect_catalog > app/src/test/resources/effects.json"; exit 1; }
 /tmp/effects_sanity
 g++ -std=c++17 -O2 -Iapp/src/main/cpp tools/sampler_sanity.cpp app/src/main/cpp/{WavFile,Sampler}.cpp -o /tmp/sampler_sanity
 /tmp/sampler_sanity

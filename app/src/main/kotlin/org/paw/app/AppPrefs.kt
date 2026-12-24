@@ -68,6 +68,12 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_TIDY_NOTES, true)
         set(value) = prefs.edit().putBoolean(KEY_TIDY_NOTES, value).apply()
 
+    /** Effects with a star, by plugin id. Until one is set, the one he had
+     *  starred in BandLab. */
+    var starredEffects: Set<String>
+        get() = prefs.getStringSet(KEY_STARRED, null)?.toSet() ?: setOf("builtin:tap_deesser")
+        set(value) = prefs.edit().putStringSet(KEY_STARRED, value).apply()
+
     /** Timeline zoom (frames per pixel), remembered per song. */
     fun zoomFor(songKey: String): Float? =
         "$KEY_ZOOM:$songKey".let { k ->
@@ -154,6 +160,7 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
         private const val KEY_CLICK_ENABLED = "clickEnabled"
         private const val KEY_COUNT_IN_BARS = "countInBars"
         private const val KEY_TIDY_NOTES = "tidyNotes"
+        private const val KEY_STARRED = "starredEffects"
         private const val KEY_METER_HOLD_SECS = "meterHoldSecs"
         private const val KEY_KEEP_AWAKE = "keepAwake"  // older boolean, read-only
         private const val KEY_KEEP_AWAKE_MODE = "keepAwakeMode"

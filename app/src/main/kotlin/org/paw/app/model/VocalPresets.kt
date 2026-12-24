@@ -40,6 +40,8 @@ enum class VocalRack(val title: String, val description: String, val his: Boolea
         fun gate(db: Float, open: Float, close: Float) = Effect("builtin:paw_gate", listOf(db, open, 0f, close))
         fun squeeze(db: Float, ratio: Float, attack: Float, release: Float, gain: Float = 0f) =
             Effect("builtin:paw_comp", listOf(db, ratio, attack, release, gain))
+        // As far down again after as it was pushed in: the trim does the rest.
+        fun fast(push: Float, ratio: Float) = Effect(FET_ID, listOf(push, -10f, 1f, 250f, ratio))
         fun essAt(hz: Float, db: Float) = Effect("builtin:tap_deesser", listOf(db, hz, 0f, 0f))
         // His screens' Tone is how bright, Damping how dark. [mix] is what he
         // had, which is where half Space puts it.
@@ -88,7 +90,7 @@ enum class VocalRack(val title: String, val description: String, val his: Boolea
             PunchyRap -> listOf(squeeze(-20f, 5.7f, 18f, 751f, 6f), gate(-40.6f, 30f, 490f))
             // Dry 50 and Wet 25 is a third of the mix.
             Slapback -> listOf(
-                gate(-37.5f, 1f, 250f), squeeze(-20f, 8f, 1f, 250f),
+                gate(-37.5f, 1f, 250f), fast(10f, 8f),
                 echoes(25f / 75f, 1f, 450f, 10_052f, 30f, ms = 145f),
                 tone(-4.4f, 9.6f, 1584f, 4.2f),
             )
@@ -96,9 +98,9 @@ enum class VocalRack(val title: String, val description: String, val his: Boolea
                 echoes(20f / 90f, 45f, 277f, 1500f, 80f, ms = 309f),
                 Effect(TREMOLO_ID, listOf(0.25f, 180f, 89f)),
             )
-            // Its Input is 1.1 dB over Slapback's: as much further down.
+            // Its Input is 1.1 dB over Slapback's.
             EchoDoubler -> listOf(
-                tone(-4f, 0f, 2000f, 1f), squeeze(-21.1f, 8f, 1f, 250f, 1.1f),
+                tone(-4f, 0f, 2000f, 1f), fast(11.1f, 8f),
                 echoes(0.3f, 12f, 20f, 16_000f, 0f, ms = 60f),
                 studio(0.2f, 45f, 88f),
             )

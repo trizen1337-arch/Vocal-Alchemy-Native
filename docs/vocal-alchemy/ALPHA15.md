@@ -35,7 +35,7 @@ South Wicked was a stand-in until now: the bands above 1.6 kHz stood at zero, th
 BandLab publishes no scale for these, so the numbers are the owner's and what they do is ours:
 
 - Opto: a step of Squeeze is half a dB of threshold, a step of Gain 0.4 dB.
-- The fast compressor in Slapback and Echo doubler: Input drives a threshold no screen shows (-20 dB here at 10 dB), Attack and Release have no unit (1 ms and 250 ms here).
+- The fast compressor in Slapback and Echo doubler: Input drives a threshold no screen shows (-20 dB here at 10 dB), Attack and Release have no unit (1 ms and 250 ms here). Since alpha 16 it is the library's own fast compressor, with Input and Output as on his screens.
 - Punchy rap's Threshold 3.9 has no unit (-20 dB here). Clean rap's compander has no ratio on its screen (3:1 here); its Expand stands at -86.5 dB, under anything a phone hears, and is left out.
 - Fuzz: Drive 1.8 has no unit (3.5 here, so that it is a fuzz).
 - Speed 0% of the auto-pan is 0.25 Hz here, once around in four seconds, and so is Speed 2.5 of the phaser. The two choruses are the app's own at a matching strength.

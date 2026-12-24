@@ -1063,6 +1063,18 @@ val TrashGlyph: Glyph = { c ->
     stroke(c, 0.23f, 0.24f, 0.28f, 0.9f, 0.72f, 0.9f, 0.77f, 0.24f)
 }
 
+private fun DrawScope.star(): androidx.compose.ui.graphics.Path = androidx.compose.ui.graphics.Path().apply {
+    for (i in 0 until 10) {
+        val r = size.width * if (i % 2 == 0) 0.46f else 0.2f
+        val a = Math.PI * (i / 5.0 - 0.5)
+        val x = size.width / 2 + r * kotlin.math.cos(a).toFloat(); val y = size.height * 0.53f + r * kotlin.math.sin(a).toFloat()
+        if (i == 0) moveTo(x, y) else lineTo(x, y)
+    }
+    close()
+}
+val StarGlyph: Glyph = { c -> drawPath(star(), c) }
+val StarOutlineGlyph: Glyph = { c -> drawPath(star(), c, style = Stroke(size.width * 0.085f, join = androidx.compose.ui.graphics.StrokeJoin.Round)) }
+
 val CopyGlyph: Glyph = { c ->
     val r = androidx.compose.ui.geometry.CornerRadius(size.width * 0.1f)
     drawRoundRect(c, Offset(size.width * 0.34f, size.height * 0.34f), Size(size.width * 0.52f, size.height * 0.52f), r, style = Stroke(size.width * 0.085f))

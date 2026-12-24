@@ -36,7 +36,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.paw.app.model.Clip
-import org.paw.app.model.DELAY_ID
+import org.paw.app.model.HARMONY_ID
+import org.paw.app.model.LibraryEffect
+import org.paw.app.model.TIMED
+import org.paw.app.model.harmoniesIn
 import org.paw.app.model.NoteLength
 import org.paw.app.model.inTime
 import org.paw.app.model.Hit
@@ -2430,6 +2433,7 @@ class SongController(
                 syncChain(updated)
             }
         }
+        putHarmonies(tune)
     }
 
     /** On the first time, the key comes from another tuned track, or from the
@@ -2534,6 +2538,10 @@ class SongController(
      *  moment, in dB. [index] is its place in what the screen lists. */
     fun holding(trackId: Int, index: Int): Float = Engine.effectReadout(trackId, slot(trackId, index), 0).coerceIn(0f, 60f)
 
+    /** The last frames that came out of an effect with a picture, into [out];
+     *  false while there is none. */
+    fun scope(trackId: Int, index: Int, out: FloatArray): Boolean = Engine.effectScope(trackId, slot(trackId, index), out)
+
     /** The note a tuned track hears now and the one it takes it to, as MIDI
      *  numbers; zeros while nobody sings. */
     fun tuneReadout(trackId: Int): Pair<Float, Float> =
@@ -2557,7 +2565,37 @@ class SongController(
     }
 
     fun addEffect(trackId: Int, plugin: PluginInfo) =
-        editEffects(trackId) { it + Effect(plugin.id, plugin.ports.map { p -> p.def }) }
+        editEffects(trackId) { chain ->
+            val fresh = LibraryEffect.of(plugin.id)?.fresh(plugin.ports, song.tempoBpm) ?: Effect(plugin.id, plugin.ports.map { p -> p.def })
+            chain + if (plugin.id == HARMONY_ID) songKey()?.let { fresh.sungIn(it) } ?: fresh else fresh
+        }.also { if (plugin.id == HARMONY_ID && songKey() == null) keyForHarmonies() }
+
+    private fun Effect.sungIn(key: Tune) = copy(values = listOf(key.key.toFloat(), key.scale.ordinal.toFloat()) + values.drop(2))
+
+    /** The key somebody has set or the beat was found to have. */
+    private fun songKey(): Tune? = song.tracks.firstNotNullOfOrNull { t -> t.tune?.takeIf { it.scale != TuneScale.All } }
+
+    /** Nobody has said what key the song is in: harmonies ask the beat. */
+    private fun keyForHarmonies() {
+        val clip = beatClip() ?: return
+        scope?.launch {
+            val key = keyIn(clip).asKey() ?: return@launch
+            if (songKey() != null) return@launch
+            putHarmonies(key)
+            message = "Harmony in ${key.keyName}, from the beat"
+        }
+    }
+
+    private fun putHarmonies(key: Tune) {
+        for (t in song.tracks) {
+            val updated = t.harmoniesIn(key)
+            if (updated == t) continue
+            saveSettings(song.withTrack(updated))
+            updated.effects.forEachIndexed { i, e ->
+                if (e.pluginId == HARMONY_ID) for (p in 0..1) Engine.setEffectParam(gen, t.id, i, p, e.values[p])
+            }
+        }
+    }
 
     fun removeEffect(trackId: Int, index: Int) =
         editEffects(trackId) { it.filterIndexed { i, _ -> i != index } }
@@ -2600,7 +2638,7 @@ class SongController(
         if (portIndex !in values.indices) return
         val changed = effect.copy(
             values = values.toMutableList().also { it[portIndex] = value },
-            note = if (effect.pluginId == DELAY_ID && portIndex == 0) note else effect.note,
+            note = if (effect.pluginId in TIMED && portIndex == 0) note else effect.note,
         )
         val updated = track.withShownEffects(track.shownEffects.mapIndexed { i, e -> if (i == effectIndex) changed else e })
         song = song.withTrack(updated)
@@ -3104,6 +3142,14 @@ class SongController(
     /** Notes played in are moved onto the sixteenths, as a step of its own:
      *  one undo has them back as they were played. */
     var tidyNotes: Boolean by PrefState(prefs.tidyNotes) { prefs.tidyNotes = it }
+
+    /** The effects that stand first in the list, by plugin id. */
+    var starredEffects: Set<String> by PrefState(prefs.starredEffects) { prefs.starredEffects = it }
+        private set
+
+    fun starEffect(id: String, on: Boolean) {
+        starredEffects = if (on) starredEffects + id else starredEffects - id
+    }
 
     private fun startNotes(track: Track) {
         openKeys(track.id)

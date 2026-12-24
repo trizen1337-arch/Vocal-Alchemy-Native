@@ -109,6 +109,8 @@ public:
     // The latest value of a unit's output control 0 or 1; 0 when it has none
     // or isn't running.
     float readout(size_t unitIdx, int which) const;
+    // The last n frames out of a unit that keeps them for a picture.
+    bool scope(size_t unitIdx, float* out, unsigned n) const;
 
 private:
     friend class EffectHost;

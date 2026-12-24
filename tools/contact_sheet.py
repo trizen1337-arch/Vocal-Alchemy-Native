@@ -13,6 +13,7 @@ SHEETS = {
     "waves": ["song-quiet-take-portrait", "song-portrait", "song-zoomed-in-portrait", "takes-portrait"],
     "racks": ["rack-portrait", "compressor-portrait", "tune-portrait", "beat-found-portrait", "sung-open-portrait"],
     "his": ["rack-picker-portrait", "south-wicked-portrait", "slow-pan-portrait", "echo-in-notes-portrait"],
+    "fx": ["inspector-fx-picker-portrait", "effects-kind-portrait", "effects-search-portrait", "picture-eq-portrait", "harmony-portrait", "amp-gater-portrait"],
     "brand": ["projects-empty-portrait", "projects-portrait", "options-portrait"],
     "keys": ["keys-play-portrait", "keys-notes-portrait", "sounds-portrait", "song-instrument-portrait"],
     "keysmore": ["keys-recording-portrait", "keys-held-portrait", "keys-missing-sound-portrait", "keys-nothing-yet-portrait"],

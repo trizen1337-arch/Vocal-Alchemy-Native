@@ -40,7 +40,6 @@ import kotlin.math.pow
 import kotlin.math.round
 import org.paw.app.SongController
 import org.paw.app.model.Track
-import org.paw.app.model.PluginInfo
 import org.paw.app.model.VocalRack
 import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.MASTER_TRACK_ID
@@ -48,6 +47,16 @@ import org.paw.app.model.PluginPort
 import org.paw.app.model.asRack
 import org.paw.app.model.shownEffects
 import org.paw.app.model.DELAY_ID
+import org.paw.app.model.EffectKind
+import org.paw.app.model.FET_ID
+import org.paw.app.model.HARMONY_ID
+import org.paw.app.model.LibraryEffect
+import org.paw.app.model.NOTE_NAMES
+import org.paw.app.model.PICTURE_EQ_ID
+import org.paw.app.model.PICTURE_EQ_LEVEL
+import org.paw.app.model.TIMED
+import org.paw.app.model.TuneScale
+import org.paw.app.model.stepName
 import org.paw.app.model.Effect
 import org.paw.app.model.NoteLength
 import org.paw.app.model.OPTO_ID
@@ -68,7 +77,7 @@ internal fun InspectorFxTab(controller: SongController, trackId: Int, modifier: 
     PanelBody(modifier) {
         when (page) {
             FxPage.Racks -> RackPicker(controller, track) { page = FxPage.Chain }
-            FxPage.Add -> EffectPicker(controller, onPick = { plugin ->
+            FxPage.Add -> EffectBrowser(controller, onPick = { plugin ->
                 controller.addEffect(trackId, plugin)
                 page = FxPage.Chain
             }, onCancel = { page = FxPage.Chain })
@@ -250,68 +259,6 @@ private fun RackRow(name: String, detail: String, current: Boolean, color: Color
 }
 
 @Composable
-private fun EffectPicker(controller: SongController, onPick: (PluginInfo) -> Unit, onCancel: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Add effect", style = NameStyle, modifier = Modifier.weight(1f))
-        AppButton("Cancel", accent = Colors.dim, onClick = onCancel)
-    }
-    val catalog = controller.catalog
-    if (catalog.isEmpty()) {
-        Text("Scanning effects…", style = DimStyle, modifier = Modifier.padding(vertical = 12.dp))
-        return
-    }
-    val (builtins, external) = catalog.filterNot { it.id == TUNE_ID }.partition { it.isBuiltin }
-    Column(Modifier.fillMaxWidth().panel()) {
-        builtins.forEachIndexed { i, it ->
-            if (i > 0) RowLine()
-            PickRow(it, onPick)
-        }
-    }
-    if (external.isNotEmpty()) {
-        SectionLabel("Effects folder", Modifier.padding(top = 16.dp, bottom = 6.dp))
-        Column(Modifier.fillMaxWidth().panel()) {
-            external.forEachIndexed { i, it ->
-                if (i > 0) RowLine()
-                PickRow(it, onPick)
-            }
-        }
-    }
-}
-
-@Composable
-private fun RowLine() = androidx.compose.foundation.layout.Box(
-    Modifier.fillMaxWidth().height(1.dp).background(Colors.line),
-)
-
-@Composable
-private fun PickRow(plugin: PluginInfo, onPick: (PluginInfo) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(48.dp)
-            .clickable { onPick(plugin) }
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            effectName(plugin.name),
-            style = BodyStyle,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            "${plugin.ports.size} controls · ${if (plugin.stereo) "stereo" else "mono"}",
-            style = MonoDimStyle,
-        )
-        HSpace(12.dp)
-        Text("+", style = TitleStyle.copy(color = Colors.accent))
-    }
-}
-
-private fun effectName(name: String) = name.removePrefix("PAW ").removePrefix("paw ")
-
-@Composable
 private fun EffectCard(controller: SongController, trackId: Int, index: Int) {
     val track = controller.song.track(trackId) ?: return
     val effect = track.shownEffects.getOrNull(index) ?: return
@@ -327,7 +274,7 @@ private fun EffectCard(controller: SongController, trackId: Int, index: Int) {
                 modifier = Modifier.width(18.dp),
             )
             Text(
-                plugin?.let { effectName(it.name) } ?: (effect.pluginId.substringAfterLast(':') + " (missing)"),
+                plugin?.let { effectTitle(it) } ?: (effect.pluginId.substringAfterLast(':') + " (missing)"),
                 style = NameStyle.copy(color = if (plugin == null || bypassed) Colors.dim else Colors.text),
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
@@ -342,12 +289,18 @@ private fun EffectCard(controller: SongController, trackId: Int, index: Int) {
         if (plugin == null) {
             Text("Plugin file missing, kept but not running", style = DimStyle, modifier = Modifier.padding(vertical = 6.dp))
         } else {
-            plugin.ports.forEachIndexed { portIndex, port ->
-                if (effect.pluginId == DELAY_ID && portIndex == 0) EchoTime(controller, trackId, index, port, effect)
-                else PortRow(controller, trackId, index, portIndex, port, effect.values.getOrNull(portIndex) ?: port.def)
+            val oneKnob = LibraryEffect.of(effect.pluginId)?.kind == EffectKind.OneKnob
+            if (oneKnob) OneKnobRow(controller, trackId, index, plugin.ports[0], effect)
+            else if (effect.pluginId == PICTURE_EQ_ID && plugin.ports.size > PICTURE_EQ_LEVEL) PictureEqBody(controller, trackId, index, plugin, effect)
+            else plugin.ports.forEachIndexed { portIndex, port ->
+                if (effect.pluginId in TIMED && portIndex == 0) EchoTime(controller, trackId, index, port, effect)
+                else PortRow(controller, trackId, index, portIndex, port, effect.values.getOrNull(portIndex) ?: port.def, effect)
             }
             if (!bypassed && effect.pluginId in HOLDS_DOWN) HoldingRow(controller, trackId, index)
-            MixRow(controller, trackId, index, bypassed, effect.mix)
+            // One that has a Mix of its own needs no second one, unless a rack
+            // or an older song has set it.
+            val second = remember(trackId, index, effect.pluginId) { effect.mix != 1f }
+            if (second || !oneKnob && plugin.ports.none { it.name == "Mix (%)" }) MixRow(controller, trackId, index, bypassed, effect.mix)
         }
         Row(
             Modifier.fillMaxWidth().padding(top = 2.dp),
@@ -369,11 +322,52 @@ private fun EffectCard(controller: SongController, trackId: Int, index: Int) {
     }
 }
 
-/** The effects that say how far they are turning the voice down. */
-/** A port that is one thing or the other says so in its name: "Mode (0=LP 1=HP)". */
-private val CHOICES = Regex("^0=(\\S+) 1=(\\S+)$")
+/** A port that is one of a few things says so in its name: "Mode (0=LP 1=HP)",
+ *  with a dash for a space. */
+private val CHOICES = Regex("^0=\\S+( \\d=\\S+)+$")
+private fun choicesOf(unit: String): List<String>? =
+    if (CHOICES.matches(unit)) unit.split(' ').map { it.substringAfter('=').replace('-', ' ') } else null
 
-private val HOLDS_DOWN = setOf("builtin:paw_comp", OPTO_ID, "builtin:tap_deesser")
+/** The two effects from elsewhere have names from elsewhere. */
+private val OWN_NAMES = mapOf(
+    "builtin:tap_deesser" to listOf("Threshold (dB)", "From (Hz)", "Hears (0=All-above 1=Only-there)", "Listen to (0=Voice 1=What-it-hears)"),
+    "builtin:tap_tubewarmth" to listOf("Drive", "Tape to tube"),
+)
+
+/** The effects that say how far they are turning the voice down. */
+private val HOLDS_DOWN = setOf("builtin:paw_comp", OPTO_ID, FET_ID, "builtin:paw_multiband", "builtin:tap_deesser")
+
+/** Values that are names. */
+private fun wordFor(effect: Effect, port: Int, value: Float): String? {
+    if (effect.pluginId != HARMONY_ID) return null
+    val n = round(value).toInt()
+    return when (port) {
+        0 -> NOTE_NAMES[n.coerceIn(0, 11)]
+        1 -> listOf("All", "Major", "Minor", "Major 5", "Minor 5", "Blues", "Harmonic").getOrNull(n)
+        // A step is a second only where the scale has seven notes.
+        2, 3 -> if (n == 0 || round(effect.values.getOrElse(1) { 1f }).toInt() in SEVEN) stepName(n) else "%+d notes".format(n)
+        else -> null
+    }
+}
+private val SEVEN = setOf(TuneScale.Major.ordinal, TuneScale.Minor.ordinal, TuneScale.Harmonic.ordinal)
+
+/** The one knob of an effect that has no other. */
+@Composable
+private fun OneKnobRow(controller: SongController, trackId: Int, index: Int, port: PluginPort, effect: Effect) {
+    var live by remember(trackId, index) { mutableStateOf<Float?>(null) }
+    val value = effect.values.getOrNull(0) ?: port.def
+    fun set(v: Float) {
+        if (v == value) return
+        controller.beginGesture()
+        controller.setEffectValue(trackId, index, 0, v)
+    }
+    Knob(
+        "Amount", (live ?: value) / 100f, trackColor(trackId), tag = "one-knob-$index",
+        onChange = { live = it * 100f; controller.previewEffectValue(trackId, index, 0, it * 100f) },
+        onCommit = { live?.let(::set); live = null },
+        onReset = { live = null; set(LibraryEffect.of(effect.pluginId)?.start?.firstOrNull() ?: port.def) },
+    )
+}
 
 /** What it is doing right now: nothing, or so many dB. A threshold can only
  *  be set by ear and by this. */
@@ -468,22 +462,30 @@ private fun MixRow(
 }
 
 @Composable
-private fun PortRow(
+internal fun PortRow(
     controller: SongController,
     trackId: Int,
     index: Int,
     portIndex: Int,
     port: PluginPort,
     value: Float,
+    effect: Effect,
+    called: String? = null,
 ) {
     var live by remember { mutableStateOf<Float?>(null) }
-    val (label, unit) = splitPortName(port.name)
-    val choices = if (port.integer) CHOICES.find(unit)?.destructured?.toList() else null
+    val (own, unit) = splitPortName(OWN_NAMES[effect.pluginId]?.getOrNull(portIndex) ?: port.name)
+    val label = called ?: own
+    val start = LibraryEffect.of(effect.pluginId)?.start?.getOrNull(portIndex) ?: port.def
+    val choices = if (port.integer) choicesOf(unit) else null
     if (choices != null) {
+        val chosen = round(value).toInt().coerceIn(choices.indices)
+        // Several, or long ones, get the width to themselves.
+        val roomy = choices.size > 2 || choices.sumOf { it.length } > 16
+        if (roomy) Text(label, style = DimStyle, modifier = Modifier.padding(top = 6.dp, bottom = 4.dp))
         Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, style = DimStyle, modifier = Modifier.width(88.dp), maxLines = 1)
-            Segmented(choices, if (value >= 0.5f) 1 else 0, {
-                if (it != if (value >= 0.5f) 1 else 0) {
+            if (!roomy) Text(label, style = DimStyle, modifier = Modifier.width(88.dp), maxLines = 1)
+            Segmented(choices, chosen, {
+                if (it != chosen) {
                     controller.beginGesture()
                     controller.setEffectValue(trackId, index, portIndex, it.toFloat())
                     // An echo that bounces needs somewhere to go.
@@ -498,7 +500,7 @@ private fun PortRow(
     ControlRow(
         label = label,
         value = live ?: portToPos(port, value),
-        readout = formatPortValue(port, live?.let { posToPort(port, it) } ?: value, unit),
+        readout = (live?.let { posToPort(port, it) } ?: value).let { wordFor(effect, portIndex, it) ?: formatPortValue(port, it, unit) },
         onChange = { p ->
             live = p
             controller.previewEffectValue(trackId, index, portIndex, posToPort(port, p))
@@ -513,9 +515,9 @@ private fun PortRow(
         },
         onReset = {
             live = null
-            if (value != port.def) {
+            if (value != start) {
                 controller.beginGesture()
-                controller.setEffectValue(trackId, index, portIndex, port.def)
+                controller.setEffectValue(trackId, index, portIndex, start)
             }
         },
     )
@@ -523,7 +525,7 @@ private fun PortRow(
 
 private const val ECHO_SPREAD = 5
 
-/** An echo's time: in ms, or as a note that stays one when the tempo moves. */
+/** The time of an echo or a beat effect: in ms, or as a note that stays one when the tempo moves. */
 @Composable
 private fun EchoTime(controller: SongController, trackId: Int, index: Int, port: PluginPort, effect: Effect) {
     var live by remember { mutableStateOf<NoteLength?>(null) }
@@ -534,8 +536,9 @@ private fun EchoTime(controller: SongController, trackId: Int, index: Int, port:
         controller.beginGesture()
         controller.setEffectValue(trackId, index, 0, ms, to)
     }
-    if (note == null) PortRow(controller, trackId, index, 0, port, ms) else {
+    if (note == null) PortRow(controller, trackId, index, 0, port, ms, effect) else {
         val all = NoteLength.entries
+        val first = LibraryEffect.of(effect.pluginId)?.note ?: NoteLength.Quarter
         val shown = live ?: note
         ControlRow(
             label = "Time",
@@ -554,7 +557,7 @@ private fun EchoTime(controller: SongController, trackId: Int, index: Int, port:
             },
             onReset = {
                 live = null
-                if (note != NoteLength.Quarter) set(NoteLength.Quarter.ms(bpm), NoteLength.Quarter)
+                if (note != first) set(first.ms(bpm), first)
             },
         )
     }

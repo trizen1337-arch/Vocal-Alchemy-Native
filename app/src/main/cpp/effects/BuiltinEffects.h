@@ -45,3 +45,7 @@ void pawSongPosition(const LADSPA_Descriptor* d, LADSPA_Handle handle, int64_t f
 // The last n frames that came out of an effect that keeps them for a picture;
 // false for the others. From any thread.
 bool pawScope(const LADSPA_Descriptor* d, LADSPA_Handle handle, float* out, unsigned n);
+
+// True for a control the effect moves over to by itself, however far it jumps:
+// smoothing it on the way there would only pass through times nobody asked for.
+bool pawTakesAtOnce(const LADSPA_Descriptor* d, unsigned long port);

@@ -10,7 +10,8 @@ const val TREMOLO_ID = "builtin:paw_tremolo"
 private const val EDITED = ", changed"
 
 /** Effects that put the voice in a place: Space turns these, Depth the rest. */
-private val SPACE = setOf("builtin:paw_reverb", "builtin:paw_delay", "builtin:paw_chorus")
+private val SPACE = setOf("builtin:paw_reverb", "builtin:paw_delay", "builtin:paw_chorus", "builtin:paw_plate", "builtin:paw_shimmer",
+    "builtin:paw_spring", "builtin:paw_roomy")
 
 /** The voice's level a rack is set for, in dBFS while it sounds. */
 const val RACK_VOICE_DB = -20f
@@ -77,7 +78,29 @@ internal fun Effect.scaled(k: Float): Effect {
         OPTO_ID -> if (values.size < 3) this else copy(values = listOf(lin(50f, v(0), k), v(1) * k, v(2)))
         "builtin:paw_limiter", "builtin:paw_tplimiter" -> if (values.size < 3) this else
             copy(values = listOf(lin(0f, v(0), k), lin(0f, v(1), k), v(2)))
-        TUNE_ID -> this  // never part of a rack
+        // The push into it is the squeeze; Output only makes up for it.
+        FET_ID -> if (values.size < 5) this else copy(values = listOf(v(0) * k, v(1) * k, v(2), v(3), lin(1f, v(4), k)))
+        "builtin:paw_multiband" -> if (values.size < 9) this else
+            copy(values = values.take(2) + (2..4).map { lin(0f, v(it), k) } + (5..7).map { v(it) * k } + lin(1f, v(8), k))
+        PICTURE_EQ_ID -> if (values.size < 16) this else copy(values = values.mapIndexed { i, x ->
+            when (i) {
+                0 -> geo(20f, x, k)
+                14 -> geo(20_000f, x, k)
+                2, 4, 7, 10, 13, 15 -> x * k
+                else -> x
+            }
+        })
+        "builtin:paw_shaper", "builtin:paw_brighter", "builtin:paw_bassy", "builtin:paw_clearer", "builtin:paw_punchy",
+        "builtin:paw_leveller", "builtin:paw_roomy", "builtin:paw_dirty", "builtin:paw_toasty" -> copy(values = values.map { it * k })
+        "builtin:paw_exciter" -> if (values.size < 3) this else copy(values = listOf(v(0), v(1) * k, v(2)))
+        "builtin:paw_width" -> if (values.size < 3) this else copy(values = listOf(lin(100f, v(0), k), v(1) * k, v(2)))
+        "builtin:paw_vibrato" -> if (values.size < 2) this else copy(values = listOf(v(0), v(1) * k))
+        "builtin:paw_crusher" -> if (values.size < 2) this else copy(values = listOf(lin(16f, v(0), k), geo(48_000f, v(1), k)))
+        GATER_ID -> if (values.size < 4) this else copy(values = listOf(v(0), v(1), v(2) * k, v(3)))
+        PUMPER_ID -> if (values.size < 3) this else copy(values = listOf(v(0), v(1) * k, v(2)))
+        // Another note or another singer is one or not: half of it blended in
+        // would be two people.
+        TUNE_ID, "builtin:paw_voice" -> this
         // De-esser, warmth, reverb, delay and anything from the effects folder.
         else -> copy(mix = mix * k)
     }

@@ -30,6 +30,7 @@ class RackTest {
             "builtin:paw_comp" -> assertEquals(1f, e.values[1])
             TREMOLO_ID -> assertEquals(0f, e.values[2])
             OPTO_ID -> assertEquals(listOf(50f, 0f), e.values.take(2))
+            FET_ID -> assertEquals(listOf(0f, 0f, 1f), e.values.take(2) + e.values[4])
             "builtin:paw_limiter" -> assertEquals(listOf(0f, 0f), e.values.take(2))
             "builtin:paw_filter" -> assertEquals(if (e.values[0] == 1f) 40f else 20_000f, e.values[1], 0.5f)
             else -> assertEquals(0f, e.mix)

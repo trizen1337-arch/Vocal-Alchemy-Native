@@ -1690,6 +1690,18 @@ float AudioEngine::chainReadout(int trackId, int unitIdx, int which) {
     return 0.0f;
 }
 
+bool AudioEngine::chainScope(int trackId, int unitIdx, float* out, unsigned n) {
+    PAW_ASSERT_CONTROL();
+    std::lock_guard<std::mutex> lock(mControlMutex);
+    const TrackArray* arr = mTracksRT.load(std::memory_order_acquire);
+    if (arr && unitIdx >= 0)
+        for (const TrackRT* tr : arr->tracks)
+            if (tr->id == trackId)
+                if (const EffectChain* chain = tr->chain.load(std::memory_order_acquire))
+                    return chain->scope(static_cast<size_t>(unitIdx), out, n);
+    return false;
+}
+
 void AudioEngine::setChainUnitState(int64_t gen, int trackId, int unitIdx, bool bypass,
                                     float mix) {
     PAW_ASSERT_CONTROL();

@@ -1145,6 +1145,46 @@ class ControllerEditsTest {
         assertInStep()
     }
 
+    /** From the list an effect comes set to be heard, and in the song's time. */
+    @Test
+    fun anAddedEffectStartsWhereItCanBeHeard() {
+        until("effects scanned") { c.catalog.isNotEmpty() }
+        c.setTempo(90f)
+        for (e in LibraryEffect.entries) c.addEffect(3, c.plugin(e.id)!!)
+        assertInStep()
+        val chain = c.song.track(3)!!.shownEffects
+        assertEquals(LibraryEffect.entries.map { it.id }, chain.takeLast(LibraryEffect.entries.size).map { it.pluginId })
+        fun one(e: LibraryEffect) = c.song.track(3)!!.shownEffects.last { it.pluginId == e.id }
+        assertEquals(listOf(10f, -3f), one(LibraryEffect.Fast).values.take(2))
+        assertEquals(166.67f, one(LibraryEffect.Gater).values[0], 0.01f)
+        c.setTempo(120f)
+        assertEquals(125f, one(LibraryEffect.Gater).values[0], 0.01f)
+        assertEquals(500f, one(LibraryEffect.Pumper).values[0], 0.01f)
+        assertEquals(500f, one(LibraryEffect.Reverser).values[0], 0.01f)
+        assertInStep()
+        assertEquals(c.song, songFromJson(c.song.toJson()))
+    }
+
+    /** Harmonies sing in the key the song is tuned to, whoever sets it. */
+    @Test
+    fun harmoniesFollowTheSongsKey() {
+        until("effects scanned") { c.catalog.isNotEmpty() }
+        c.switchTune(2, true)
+        c.setTune(2, c.song.track(2)!!.tune!!.copy(key = 5, scale = TuneScale.Minor))
+        c.addEffect(3, c.plugin(HARMONY_ID)!!)
+        fun key() = c.song.track(3)!!.shownEffects.single { it.pluginId == HARMONY_ID }.values.take(2)
+        assertEquals(listOf(5f, TuneScale.Minor.ordinal.toFloat()), key())
+        c.setTune(2, c.song.track(2)!!.tune!!.copy(key = 9))
+        assertEquals(listOf(9f, TuneScale.Minor.ordinal.toFloat()), key())
+        assertInStep()
+        c.setTune(2, c.song.track(2)!!.tune!!.copy(scale = TuneScale.All))
+        assertEquals("every note is no key", listOf(9f, TuneScale.Minor.ordinal.toFloat()), key())
+        c.undo()
+        c.undo()
+        assertEquals(listOf(5f, TuneScale.Minor.ordinal.toFloat()), key())
+        assertInStep()
+    }
+
     @Test
     fun depthWorksOnAChainFromAnOlderSong() {
         until("effects scanned") { c.catalog.isNotEmpty() }

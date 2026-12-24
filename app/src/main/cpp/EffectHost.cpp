@@ -162,6 +162,10 @@ const EffectInfo* EffectHost::find(const std::string& id) {
     return findLocked(id);
 }
 
+bool EffectChain::scope(size_t unitIdx, float* out, unsigned n) const {
+    return unitIdx < mUnits.size() && pawScope(mUnits[unitIdx]->info->descriptor, mUnits[unitIdx]->handleL, out, n);
+}
+
 std::string EffectHost::catalogJson() {
     std::lock_guard<std::mutex> lock(mMutex);
     std::string s = "[";
@@ -223,7 +227,7 @@ EffectChain* EffectHost::buildChain(const std::vector<std::string>& ids,
                             : info->controls[p].def;
             unit->controlTargets[p].store(unit->controlValues[p], std::memory_order_relaxed);
             unit->controlSnap[p] =
-                    (info->controls[p].integer || info->controls[p].toggled) ? 1 : 0;
+                    (info->controls[p].integer || info->controls[p].toggled || pawTakesAtOnce(d, info->controls[p].portIndex)) ? 1 : 0;
         }
         const bool bypass = i < bypasses.size() && bypasses[i] != 0;
         const float mix = i < mixes.size() ? std::min(std::max(mixes[i], 0.0f), 1.0f) : 1.0f;

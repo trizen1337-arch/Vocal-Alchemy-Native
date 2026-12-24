@@ -20,8 +20,8 @@ android {
         manifestPlaceholders["appLabel"] = "Deivox"
         minSdk = 31
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.1.0-alpha.15"
+        versionCode = 16
+        versionName = "0.1.0-alpha.16"
 
         // arm64-v8a only; widen before a wider release.
         ndk { abiFilters += "arm64-v8a" }

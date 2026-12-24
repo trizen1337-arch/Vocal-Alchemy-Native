@@ -3,8 +3,6 @@ package org.paw.app.snap
 import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.sqrt
-import org.json.JSONArray
-import org.json.JSONObject
 import org.paw.app.ENGINE_STATE_SLOTS
 import org.paw.app.Engine
 import org.paw.app.ST_IN_CHANNELS
@@ -85,6 +83,9 @@ class ShadowEngine {
         /** The note heard and the one it is taken to. */
         @Volatile var readouts: List<Float> = emptyList()
 
+        /** Whether an effect with a picture has something to show. */
+        @Volatile var scopeOn = false
+
         /** Where the engine was told to keep what is played, or "". */
         @Volatile var playedDir = ""
 
@@ -144,6 +145,7 @@ class ShadowEngine {
             keys.clear()
             tempos.clear()
             readouts = emptyList()
+            scopeOn = false
             renders.clear()
             renderError = ""
             renderGate = null
@@ -449,6 +451,14 @@ class ShadowEngine {
     @Implementation
     fun findTempo(path: String, srcStart: Long, length: Long): FloatArray = tempos[java.io.File(path).name] ?: FloatArray(0)
 
+    /** A voice of sorts, for the Picture EQ's background. */
+    @Implementation
+    fun effectScope(trackId: Int, unitIdx: Int, out: FloatArray): Boolean {
+        if (!scopeOn) return false
+        for (i in out.indices) out[i] = (1..40).sumOf { h -> kotlin.math.sin(2 * Math.PI * 130.0 * h * i / 48000 + h * h) * 0.2 / h }.toFloat()
+        return true
+    }
+
     @Implementation
     fun effectReadout(trackId: Int, unitIdx: Int, which: Int): Float = readouts.getOrElse(which) { 0f }
 
@@ -596,143 +606,7 @@ class ShadowEngine {
         else measureQueue.poll()?.let { measureResponse.replace("-18.2", "$it") } ?: measureResponse
 }
 
-/** Mirrors EffectHost::catalogJson() for the eight built-ins, ids and names
- *  matching BuiltinEffects.cpp so saved chains resolve. */
-private fun builtinCatalogJson(): String {
-    fun port(name: String, def: Float, min: Float, max: Float, log: Boolean = false, int: Boolean = false) =
-        JSONObject()
-            .put("name", name)
-            .put("def", def.toDouble())
-            .put("min", min.toDouble())
-            .put("max", max.toDouble())
-            .put("log", log)
-            .put("int", int)
-            .put("toggle", false)
-
-    fun plugin(id: String, name: String, ports: List<JSONObject>, stereo: Boolean = true) =
-        JSONObject()
-            .put("id", "builtin:$id")
-            .put("name", name)
-            .put("stereo", stereo)
-            .put("ports", JSONArray(ports))
-
-    return JSONArray(
-        listOf(
-            plugin("tap_deesser", "TAP DeEsser", listOf(
-                port("Threshold Level [dB]", 0f, -50f, 10f),
-                port("Frequency [Hz]", 5500f, 2000f, 16000f),
-                port("Sidechain Filter", 0f, 0f, 1.01f, int = true),
-                port("Monitor", 0f, 0f, 1.01f, int = true),
-            ), stereo = false),
-            plugin("tap_tubewarmth", "TAP TubeWarmth", listOf(
-                port("Drive", 2.575f, 0.1f, 10f),
-                port("Tape--Tube Blend", 10f, -10f, 10f),
-            ), stereo = false),
-            plugin(
-                "paw_eq3", "PAW 3-Band EQ",
-                listOf(
-                    port("Low (dB)", 0f, -24f, 24f),
-                    port("Mid (dB)", 0f, -24f, 24f),
-                    port("Mid Freq (Hz)", 1000f, 125f, 8000f, log = true),
-                    port("High (dB)", 0f, -24f, 24f),
-                ),
-            ),
-            plugin(
-                "paw_comp", "PAW Compressor",
-                listOf(
-                    port("Threshold (dB)", -15f, -60f, 0f),
-                    port("Ratio (:1)", 4f, 1f, 16f, log = true),
-                    port("Attack (ms)", 10f, 1f, 100f, log = true),
-                    port("Release (ms)", 100f, 10f, 1000f, log = true),
-                    port("Makeup (dB)", 0f, 0f, 24f),
-                ),
-            ),
-            plugin(
-                "paw_delay", "PAW Delay",
-                listOf(
-                    port("Time (ms)", 200f, 20f, 2000f, log = true),
-                    port("Feedback (%)", 23.75f, 0f, 95f),
-                    port("Mix (%)", 25f, 0f, 100f),
-                    port("Low cut (Hz)", 20f, 20f, 2000f, log = true),
-                    port("High cut (Hz)", 20_000f, 500f, 20_000f, log = true),
-                    port("Spread (%)", 0f, 0f, 100f),
-                    port("Bounce (0=Off 1=On)", 0f, 0f, 1f, int = true),
-                ),
-            ),
-            plugin(
-                "paw_reverb", "PAW Reverb",
-                listOf(
-                    port("Size (%)", 50f, 0f, 100f),
-                    port("Damping (%)", 50f, 0f, 100f),
-                    port("Pre-delay (ms)", 0f, 0f, 200f),
-                    port("Mix (%)", 25f, 0f, 100f),
-                ),
-            ),
-            plugin(
-                "paw_chorus", "PAW Chorus",
-                listOf(
-                    port("Rate (Hz)", 0.7f, 0.05f, 10f, log = true),
-                    port("Depth (%)", 50f, 0f, 100f),
-                    port("Mix (%)", 25f, 0f, 100f),
-                ),
-            ),
-            plugin(
-                "paw_gate", "PAW Noise Gate",
-                listOf(
-                    port("Threshold (dB)", -60f, -80f, 0f),
-                    port("Attack (ms)", 0.6f, 0.1f, 100f, log = true),
-                    port("Hold (ms)", 125f, 0f, 500f),
-                    port("Release (ms)", 100f, 10f, 1000f, log = true),
-                ),
-            ),
-            plugin(
-                "paw_limiter", "PAW Limiter",
-                listOf(
-                    port("Threshold (dB)", 0f, -24f, 0f),
-                    port("Ceiling (dB)", 0f, -24f, 0f),
-                    port("Release (ms)", 31.6f, 1f, 1000f, log = true),
-                ),
-            ),
-            plugin(
-                "paw_tplimiter", "PAW True Peak Limiter",
-                listOf(
-                    port("Threshold (dB)", 0f, -24f, 0f),
-                    port("Ceiling (dB)", 0f, -24f, 0f),
-                    port("Release (ms)", 31.6f, 1f, 1000f, log = true),
-                ),
-            ),
-            plugin("paw_tune", "PAW Pitch Correction", listOf(
-                port("Key", 0f, 0f, 11f), port("Scale", 0f, 0f, 6f), port("Speed (ms)", 40f, 4f, 400f, log = true),
-                port("Amount (%)", 100f, 0f, 100f), port("Tuning (Hz)", 440f, 415f, 466f),
-            )),
-            plugin("paw_mud", "PAW Mud Guard", listOf(
-                port("Frequency (Hz)", 346f, 150f, 800f, log = true),
-                port("Most cut (dB)", 3f, 0f, 12f),
-            )),
-            plugin("paw_eq8", "PAW Graphic EQ", listOf("100 Hz", "200 Hz", "400 Hz", "800 Hz", "1.6 kHz", "3.2 kHz", "6.4 kHz", "12.8 kHz", "Level")
-                .map { port("$it (dB)", 0f, -15f, 15f) }),
-            plugin("paw_tremolo", "PAW Tremolo and Pan", listOf(
-                port("Speed (Hz)", 0.87f, 0.05f, 15f, log = true), port("Spread (deg)", 180f, 0f, 180f), port("Depth (%)", 50f, 0f, 100f),
-            )),
-            plugin("paw_drive", "PAW Drive", listOf(
-                port("Drive", 2.5f, 0f, 10f), port("Tone (Hz)", 3162f, 500f, 20_000f, log = true), port("Level (dB)", 0f, -24f, 24f),
-            )),
-            plugin("paw_doubler", "PAW Doubler", listOf(port("Depth (%)", 25f, 0f, 100f), port("Spread (%)", 100f, 0f, 100f))),
-            plugin("paw_phaser", "PAW Phaser", listOf(
-                port("Speed (Hz)", 0.18f, 0.05f, 8f, log = true), port("Resonance (0=Low 1=High)", 0f, 0f, 1f, int = true),
-            )),
-            plugin("paw_opto", "PAW Opto Compressor", listOf(
-                port("Gain", 50f, 0f, 100f), port("Squeeze", 25f, 0f, 100f), port("Mode (0=Compress 1=Limit)", 0f, 0f, 1f, int = true),
-            )),
-            plugin("paw_gain", "PAW Gain", listOf(port("Gain (dB)", 0f, -24f, 24f))),
-            plugin(
-                "paw_filter", "PAW Filter",
-                listOf(
-                    port("Mode (0=LP 1=HP)", 0f, 0f, 1f, int = true),
-                    port("Cutoff (Hz)", 20000f, 20f, 20000f, log = true),
-                    port("Resonance (Q)", 0.707f, 0.707f, 16f, log = true),
-                ),
-            ),
-        ),
-    ).toString()
-}
+/** The engine's own list: tools/effect_catalog.cpp writes the file, and
+ *  tools/host_checks.sh fails when the two differ. */
+private fun builtinCatalogJson(): String =
+    ShadowEngine::class.java.classLoader!!.getResource("effects.json")!!.readText()

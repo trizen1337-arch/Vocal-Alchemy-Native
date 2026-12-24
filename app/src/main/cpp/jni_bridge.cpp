@@ -477,6 +477,15 @@ JNIEXPORT jfloat JNICALL Java_org_paw_app_Engine_effectReadout(JNIEnv*, jobject,
     return AudioEngine::instance().chainReadout(trackId, unitIdx, which);
 }
 
+JNIEXPORT jboolean JNICALL Java_org_paw_app_Engine_effectScope(JNIEnv* env, jobject, jint trackId,
+                                                               jint unitIdx, jfloatArray out) {
+    const jsize n = env->GetArrayLength(out);
+    std::vector<float> seen(static_cast<size_t>(n));
+    if (!AudioEngine::instance().chainScope(trackId, unitIdx, seen.data(), static_cast<unsigned>(n))) return JNI_FALSE;
+    env->SetFloatArrayRegion(out, 0, n, seen.data());
+    return JNI_TRUE;
+}
+
 // ---- Mixdown ----
 
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_mixdownBegin(JNIEnv*, jobject) {

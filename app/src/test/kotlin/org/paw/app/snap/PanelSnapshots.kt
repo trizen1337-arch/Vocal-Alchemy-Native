@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipeRight
 import android.content.Intent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -212,7 +213,96 @@ class PanelSnapshots : SnapshotBase() {
     @Test fun inspector_fx_picker_portrait() {
         songWith(controller(), panel(SongPanel.Inspector(2, InspectorTab.Fx)))
         compose.onNodeWithText("+ Add effect").performClick()
+        settle()
         snap("inspector-fx-picker-portrait")
+    }
+
+    /** The list by kind, by a word and by star; a tap puts it in the chain. */
+    @Test fun effects_browser_portrait() {
+        val c = controller()
+        songWith(c, panel(SongPanel.Inspector(2, InspectorTab.Fx)))
+        compose.onNodeWithText("+ Add effect").performScrollTo().performClick()
+        settle()
+        compose.onAllNodesWithText("Starred").onFirst().performClick()
+        settle()
+        compose.onNodeWithText("De-esser").assertExists()
+        compose.onNodeWithText("Drive").assertDoesNotExist()
+        compose.onNodeWithText("All").performClick()
+        settle()
+        compose.onNodeWithContentDescription("Star Plate reverb").performScrollTo().performClick()
+        settle()
+        assertTrue("builtin:paw_plate" in c.starredEffects)
+        compose.onAllNodesWithText("Grit").onFirst().performScrollTo().performClick()
+        settle()
+        compose.onNodeWithText("Crusher").assertExists()
+        compose.onNodeWithText("Plate reverb").assertDoesNotExist()
+        snap("effects-kind-portrait")
+        compose.onNodeWithText("Grit").performClick()
+        compose.onNodeWithTag("effect-search").performTextInput("echo")
+        settle()
+        compose.onNodeWithText("Delay").assertExists()
+        snap("effects-search-portrait")
+        compose.onNodeWithText("Delay").performClick()
+        settle()
+        assertEquals(org.paw.app.model.DELAY_ID, c.song.track(2)!!.shownEffects.last().pluginId)
+        compose.onNodeWithText("+ Add effect").assertExists()
+    }
+
+    private fun effectScreen(vararg which: org.paw.app.model.LibraryEffect): org.paw.app.SongController {
+        val c = controller()
+        songWith(c, panel(SongPanel.Inspector(2, InspectorTab.Fx)))
+        settle()
+        c.song.track(2)!!.shownEffects.indices.forEach { _ -> c.removeEffect(2, 0) }
+        for (e in which) c.addEffect(2, c.plugin(e.id)!!)
+        settle()
+        return c
+    }
+
+    @Test fun picture_eq_portrait() {
+        val c = effectScreen(org.paw.app.model.LibraryEffect.PictureEq)
+        ShadowEngine.scopeOn = true
+        c.setEffectValue(2, 0, 4, -5f)
+        c.setEffectValue(2, 0, 13, 4f)
+        settle()
+        compose.onNodeWithTag("picture-eq").performScrollTo()
+        // The point at 1 kHz, up and to the right.
+        val before = c.song.track(2)!!.shownEffects[0].values
+        compose.onNodeWithTag("picture-eq").performTouchInput {
+            val x = width * (kotlin.math.ln(1000f / 20f) / kotlin.math.ln(1000f)); val y = height / 2f
+            down(androidx.compose.ui.geometry.Offset(x, y))
+            repeat(8) { moveBy(androidx.compose.ui.geometry.Offset(width * 0.02f, -height * 0.02f)) }
+            up()
+        }
+        settle()
+        val after = c.song.track(2)!!.shownEffects[0].values
+        assertEquals(1000f * Math.pow(1000.0, 0.16).toFloat(), after[6], 60f)
+        assertEquals(5.8f, after[7], 0.4f)
+        assertEquals(before.filterIndexed { i, _ -> i != 6 && i != 7 }, after.filterIndexed { i, _ -> i != 6 && i != 7 })
+        repeat(20) { compose.mainClock.advanceTimeBy(50) }
+        snap("picture-eq-portrait")
+        c.undo()
+        assertEquals("one drag is one step back", before, c.song.track(2)!!.shownEffects[0].values)
+    }
+
+    @Test fun one_knob_and_harmony_portrait() {
+        val c = effectScreen(org.paw.app.model.LibraryEffect.Brighter, org.paw.app.model.LibraryEffect.Harmony)
+        compose.onNodeWithText("3rd up").assertExists()
+        compose.onNodeWithText("Major").assertExists()
+        compose.onNodeWithTag("one-knob-0").performScrollTo().performTouchInput { swipeRight(startX = width * 0.5f, endX = width * 0.7f) }
+        settle()
+        assertTrue(c.song.track(2)!!.shownEffects[0].values[0] > 55f)
+        compose.onNodeWithText("Second voice").performScrollTo()
+        snap("harmony-portrait")
+    }
+
+    @Test fun amp_and_gater_portrait() {
+        val c = effectScreen(org.paw.app.model.LibraryEffect.Amp, org.paw.app.model.LibraryEffect.Gater)
+        compose.onNodeWithText("Phone").performScrollTo().performClick()
+        settle()
+        assertEquals(3f, c.song.track(2)!!.shownEffects[0].values[4])
+        compose.onNodeWithText("1/16").assertExists()
+        compose.onNodeWithText("Counted in").performScrollTo()
+        snap("amp-gater-portrait")
     }
 
     @Test fun inspector_input_focus_portrait() {

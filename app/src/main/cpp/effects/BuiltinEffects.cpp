@@ -2338,6 +2338,10 @@ void pawSongPosition(const LADSPA_Descriptor* d, LADSPA_Handle handle, int64_t f
     if (int64_t* place = placeIn(d, handle)) *place = frame;
 }
 
+bool pawTakesAtOnce(const LADSPA_Descriptor* d, unsigned long port) {
+    return port == 0 && (d->run == &runEffect<Delay> || d->run == &runEffect<Gater> || d->run == &runEffect<Pumper> || d->run == &runEffect<Reverser>);
+}
+
 bool pawScope(const LADSPA_Descriptor* d, LADSPA_Handle handle, float* out, unsigned n) {
     if (d->run != &runEffect<PictureEq> || n > PictureEq::kScope / 2) return false;
     static_cast<const PictureEq*>(handle)->look(out, n);
