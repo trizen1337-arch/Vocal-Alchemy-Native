@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -59,7 +60,8 @@ import org.paw.app.ui.BodyStyle
 import org.paw.app.ui.Colors
 
 // The social side's look: big clear titles, pill buttons, cover tiles and
-// line icons, on the studio's dark palette. Phone first.
+// line icons, on the studio's dark palette. Like in the studio, surfaces are
+// told apart by their lightness and not by outlines. Phone first.
 
 object Type {
     val h1 = BodyStyle.copy(color = Colors.text, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.sp)
@@ -244,17 +246,17 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val ink = if (enabled) Color(0xFF0B0B0E) else Colors.dim
+        val ink = if (enabled) Colors.ink else Colors.dim
         if (icon != null) { Icon(icon, ink, 18.dp); Spacer(Modifier.width(8.dp)) }
         Text(text, style = Type.title.copy(color = ink), maxLines = 1)
     }
 }
 
-/** A quieter pill: outlined. */
+/** A quieter pill: a tone lighter than what it stands on. */
 @Composable
 fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, color: Color = Colors.text, icon: Glyph? = null) {
     Row(
-        modifier.heightIn(min = 42.dp).clip(PillShape).border(1.dp, if (enabled) color.copy(alpha = 0.45f) else Colors.line, PillShape)
+        modifier.heightIn(min = 42.dp).clip(PillShape).background(if (!enabled || color == Colors.text || color == Colors.dim) Colors.up else color.copy(alpha = 0.18f).compositeOver(Colors.raised))
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -272,11 +274,11 @@ fun Chips(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifie
         options.forEachIndexed { i, label ->
             val on = i == selected
             Box(
-                Modifier.height(34.dp).clip(PillShape).background(if (on) Colors.text else Colors.panel)
-                    .border(1.dp, if (on) Colors.text else Colors.line, PillShape).clickable { onSelect(i) }.padding(horizontal = 14.dp),
+                Modifier.height(40.dp).clip(PillShape).background(if (on) Colors.text else Colors.raised)
+                    .clickable { onSelect(i) }.padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(label, style = Type.title.copy(fontSize = 13.sp, color = if (on) Colors.bg else Colors.text))
+                Text(label, style = Type.title.copy(fontSize = 13.sp, color = if (on) Colors.ink else Colors.text))
             }
         }
     }
@@ -375,7 +377,7 @@ fun Stat(value: String, label: String, modifier: Modifier = Modifier, onClick: (
 @Composable
 fun Empty(g: Glyph, title: String, body: String, action: String? = null, onAction: () -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 40.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.size(64.dp).clip(CircleShape).background(Colors.panel), contentAlignment = Alignment.Center) { Icon(g, Colors.dim, 30.dp) }
+        Box(Modifier.size(64.dp).clip(CircleShape).background(Colors.raised), contentAlignment = Alignment.Center) { Icon(g, Colors.dim, 30.dp) }
         Spacer(Modifier.height(14.dp))
         Text(title, style = Type.h2, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
@@ -395,8 +397,8 @@ fun InputBar(value: String, onValueChange: (String) -> Unit, placeholder: String
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.weight(1f).heightIn(min = 44.dp, max = 140.dp).clip(RoundedCornerShape(22.dp)).background(Colors.panel)
-                .border(1.dp, Colors.line, RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 11.dp),
+            Modifier.weight(1f).heightIn(min = 44.dp, max = 140.dp).clip(RoundedCornerShape(22.dp)).background(Colors.raised)
+                .padding(horizontal = 16.dp, vertical = 11.dp),
         ) {
             if (value.isEmpty()) Text(placeholder, style = Type.body.copy(color = Colors.dim))
             BasicTextField(
@@ -411,9 +413,9 @@ fun InputBar(value: String, onValueChange: (String) -> Unit, placeholder: String
         Spacer(Modifier.width(8.dp))
         val ready = enabled && value.isNotBlank()
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(if (ready) Colors.accent else Colors.panel).clickable(enabled = ready, onClick = onSend),
+            Modifier.size(44.dp).clip(CircleShape).background(if (ready) Colors.accent else Colors.raised).clickable(enabled = ready, onClick = onSend),
             contentAlignment = Alignment.Center,
-        ) { Icon(Glyph.Send, if (ready) Color(0xFF0B0B0E) else Colors.dim, 20.dp) }
+        ) { Icon(Glyph.Send, if (ready) Colors.ink else Colors.dim, 20.dp) }
     }
 }
 
@@ -421,8 +423,8 @@ fun InputBar(value: String, onValueChange: (String) -> Unit, placeholder: String
 @Composable
 fun Input(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, maxLength: Int = 60, lead: Glyph? = null) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(Colors.panel)
-            .border(1.dp, Colors.line, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp),
+        modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(Colors.raised)
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (lead != null) { Icon(lead, Colors.dim, 18.dp); Spacer(Modifier.width(10.dp)) }
@@ -516,8 +518,8 @@ fun PasswordInput(label: String, value: String, onValueChange: (String) -> Unit,
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = Type.small.copy(color = Colors.text))
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(Colors.panel)
-                .border(1.dp, Colors.line, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 6.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(Colors.raised)
+                .padding(start = 14.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) {

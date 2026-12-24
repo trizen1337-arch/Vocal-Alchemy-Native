@@ -64,6 +64,11 @@ jobs:
           "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E "^package|^application-label:|^application:|launchable" | sed 's/^/BADGE /'
           "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -q "^application-label:'Deivox'"
           "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -q "^package: name='com.vocalalchemy.nativealpha.preview'"
+          # Every preview has to carry the same signature, or a new one can't be
+          # installed over the last and the songs are locked by a reinstall.
+          "$ANDROID_HOME"/build-tools/36.0.0/apksigner verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep "SHA-256" | head -1 | tee /tmp/signer.txt | sed 's/^/BADGE /'
+          want=$(keytool -list -v -keystore app/deivox-debug.keystore -storepass android 2>/dev/null | grep "SHA256:" | head -1 | sed 's/.*SHA256: *//; s/://g' | tr 'A-F' 'a-f')
+          test -n "$want" && grep -q "$want" /tmp/signer.txt
           python3 tools/verify_launcher_icon.py app/build/outputs/apk/debug/app-debug.apk | sed 's/^/BADGE /'
       - name: Upload preview APK
         uses: actions/upload-artifact@v4

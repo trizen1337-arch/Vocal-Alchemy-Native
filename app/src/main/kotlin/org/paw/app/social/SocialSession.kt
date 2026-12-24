@@ -55,7 +55,7 @@ sealed interface Route {
  * long as the activity. Its own preferences file, so the studio's settings
  * are never touched by it.
  */
-class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPreferences? = null) {
+class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPreferences? = null, server: String = BuildDefaults.SERVER) {
     private val prefs: SharedPreferences = prefs ?: context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
     private val appContext = context.applicationContext
 
@@ -65,7 +65,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     }
 
     /** Where Deivox lives. Built in, never shown: people only ever see "Deivox". */
-    val serverUrl: String = BuildDefaults.SERVER
+    val serverUrl: String = server
     var token: String? by mutableStateOf(this.prefs.getString(KEY_TOKEN, null))
         private set
     var me: Profile? by mutableStateOf(null)
@@ -83,6 +83,9 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     val player = SocialPlayer(appContext, scope)
 
     val signedIn: Boolean get() = token != null
+
+    /** Opens the studio's own settings, from the ones on this side. */
+    var studioSettings: (() -> Unit)? = null
 
     /** The song in the player, for the now-playing bar. */
     var nowPlaying: Track? by mutableStateOf(null)

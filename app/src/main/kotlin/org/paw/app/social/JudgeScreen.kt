@@ -26,7 +26,7 @@ import kotlinx.coroutines.isActive
 import org.paw.app.ui.AppButton
 import org.paw.app.ui.Colors
 import org.paw.app.ui.LabelStyle
-import org.paw.app.ui.MonoStyle
+import org.paw.app.ui.NumberStyle
 import org.paw.app.ui.NameStyle
 
 /**
@@ -88,17 +88,18 @@ fun JudgeScreen(session: SocialSession) {
         }
     }
 
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+    TopBar("Judge")
     Column(
-        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(12.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Judge", style = Type.h1)
         Note("$credits credits · $today of $cap earned today. One credit for each song you rate; spend them on judged listens for your own songs.")
         val r = reveal
         val a = assignment
         when {
             r != null -> Card {
-                Text("THAT WAS", style = LabelStyle)
+                Text("That was", style = LabelStyle)
                 Text(r.title, style = org.paw.app.ui.TitleStyle)
                 Text("by @${r.artist.handle}", style = NameStyle)
                 Note(if (r.capReached) "You've reached today's credit limit; ratings still help the artist." else "+${r.creditsEarned} credit")
@@ -118,13 +119,13 @@ fun JudgeScreen(session: SocialSession) {
             else -> {
                 val ready = heard >= a.needMs
                 Card {
-                    Text("NEW SONG", style = LabelStyle)
+                    Text("New song", style = LabelStyle)
                     val mine = player.current == key
                     Bar(if (mine && player.durationMs > 0) player.positionMs.toFloat() / player.durationMs else 0f,
                         mark = a.needMs.toFloat() / a.durationMs.coerceAtLeast(1))
                     Row {
-                        Text("${clock(if (mine) player.positionMs else 0)} / ${clock(a.durationMs)}", style = MonoStyle, modifier = Modifier.weight(1f))
-                        Text(if (ready) "Ready to rate" else "Rate after ${clock(a.needMs)}", style = MonoStyle.copy(color = if (ready) Colors.green else Colors.dim))
+                        Text("${clock(if (mine) player.positionMs else 0)} / ${clock(a.durationMs)}", style = NumberStyle, modifier = Modifier.weight(1f))
+                        Text(if (ready) "Ready to rate" else "Rate after ${clock(a.needMs)}", style = NumberStyle.copy(color = if (ready) Colors.green else Colors.dim))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AppButton(if (mine && player.playing) "Pause" else "Play", accent = Colors.accent, filled = true, onClick = {
@@ -135,7 +136,7 @@ fun JudgeScreen(session: SocialSession) {
                         })
                     }
                 }
-                Text("YOUR RATING", style = LabelStyle)
+                Text("Your rating", style = LabelStyle)
                 ScoreRow(score) { score = it }
                 TextArea(comment, { comment = it }, "What works, what doesn't (optional, anonymous)", 500)
                 AppButton(
@@ -162,4 +163,5 @@ fun JudgeScreen(session: SocialSession) {
             }
         }
     }
+}
 }

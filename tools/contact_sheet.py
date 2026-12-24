@@ -27,6 +27,10 @@ SHEETS = {
     "drumswide": ["drums-landscape", "drums-sound-landscape", "beats-landscape"],
     "beats": ["beats-portrait", "beats-pads-portrait", "beats-kit-portrait", "beats-eight-pads-portrait", "beats-empty-kit-portrait"],
     "mix": ["mix-portrait", "mix-mastered-portrait", "mix-crowded-portrait", "mix-landscape"],
+    "social": ["social-home", "social-my-song", "social-song", "social-me", "social-someone"],
+    "socialtalk": ["social-judge", "social-judge-song", "social-chats", "social-room", "social-post"],
+    "socialmore": ["social-crew", "social-crews", "social-contest", "social-collab", "social-settings", "social-store"],
+    "join": ["social-frame-studio", "social-join", "rescue-offer", "rescue-working", "rescue-done", "export-choice"],
     "wide": ["song-landscape", "rack-landscape", "song-selected-landscape", "effects-browser-landscape"],
 }
 root = pathlib.Path(sys.argv[1])

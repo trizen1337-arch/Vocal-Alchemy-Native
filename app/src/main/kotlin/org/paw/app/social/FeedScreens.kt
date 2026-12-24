@@ -121,7 +121,7 @@ private fun ContestBanner(c: Contest, onOpen: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("WEEKLY CONTEST", style = Type.tiny.copy(color = Color.White.copy(alpha = 0.85f)))
+            Text("Weekly contest", style = Type.tiny.copy(color = Color.White.copy(alpha = 0.85f)))
             Text(c.title, style = Type.h2.copy(color = Color.White))
             if (c.prize.isNotBlank()) Text(c.prize, style = Type.small.copy(color = Color.White.copy(alpha = 0.85f)))
         }

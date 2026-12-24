@@ -65,6 +65,11 @@ fun ProjectListScreen(
     loading: Boolean = false,
     initialRow: Pair<String, SongRowMode>? = null,
     onCreateVocal: () -> Unit = onCreate,
+    /** Songs an earlier install left here, and how bringing them in is going. */
+    leftBehind: List<String> = emptyList(),
+    rescue: RescueState? = null,
+    onBringSongs: () -> Unit = {},
+    onRescueSeen: () -> Unit = {},
 ) {
     val empty = !loading && entries.isEmpty()
     BoxWithConstraints(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding()) {
@@ -90,6 +95,10 @@ fun ProjectListScreen(
                 }
             }
             VSpace(16.dp)
+            if (rescue != null || (leftBehind.isNotEmpty() && !loading)) {
+                SongRescueCard(leftBehind, rescue, onBringSongs, onRescueSeen)
+                VSpace(12.dp)
+            }
 
             val listState = rememberLazyListState()
             when {

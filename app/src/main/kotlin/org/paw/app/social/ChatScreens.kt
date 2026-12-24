@@ -178,12 +178,12 @@ private fun Bubble(body: String, at: Long, mine: Boolean, from: Person?, showNam
             Column(
                 Modifier.widthIn(max = 280.dp)
                     .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 4.dp, bottomEnd = if (mine) 4.dp else 18.dp))
-                    .background(if (mine) Colors.accent else Colors.panel)
+                    .background(if (mine) Colors.accent else Colors.raised)
                     .then(if (onTap != null) Modifier.clickable(onClick = onTap) else Modifier)
                     .padding(horizontal = 14.dp, vertical = 9.dp),
             ) {
-                Text(body, style = Type.body.copy(color = if (mine) Color(0xFF0B0B0E) else Colors.text))
-                Text(ago(at), style = Type.tiny.copy(color = if (mine) Color(0xFF0B0B0E).copy(alpha = 0.6f) else Colors.dim))
+                Text(body, style = Type.body.copy(color = if (mine) Colors.ink else Colors.text))
+                Text(ago(at), style = Type.tiny.copy(color = if (mine) Colors.ink.copy(alpha = 0.6f) else Colors.dim))
             }
         }
     }
@@ -315,7 +315,7 @@ fun RoomScreen(session: SocialSession, id: String) {
             }
         }
         picked?.let { l ->
-            Column(Modifier.fillMaxWidth().background(Colors.raised).padding(vertical = 4.dp)) {
+            Column(Modifier.fillMaxWidth().background(Colors.panel).padding(vertical = 4.dp)) {
                 if (!l.mine) MenuRow("Open @${l.from.handle}", Glyph.Person) { picked = null; session.open(Route.ProfilePage(l.from.handle)) }
                 if (!l.mine) MenuRow("Report this message", Glyph.Judge) { picked = null; reporting = l.id }
                 if (l.canRemove) MenuRow("Remove this message", Glyph.Close, color = Colors.red) {

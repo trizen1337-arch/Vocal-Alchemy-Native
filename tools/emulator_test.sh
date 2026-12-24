@@ -22,9 +22,22 @@ if [ -d /tmp/va_instruments_android ]; then
   done
 fi
 adb logcat -c
-adb shell am instrument -w -r com.vocalalchemy.nativealpha.preview.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/instrument.txt
+app=com.vocalalchemy.nativealpha.preview
+runner=$app.test/androidx.test.runner.AndroidJUnitRunner
+back=org.paw.app.SongsBackTest
+adb shell am instrument -w -r -e notClass $back $runner | tee /tmp/instrument.txt
 grep -h "TEST" <(adb logcat -d) | tail -20
-if grep -q "^OK (" /tmp/instrument.txt; then exit "${native_failed:-0}"; fi
+# The app removed and put back: its songs stay on the phone, and Android locks
+# them. The second half brings them back through the system's folder picker.
+echo "---- songs after a reinstall ----"
+adb shell am instrument -w -r -e class "$back#leavesSongsBehind" $runner | tee /tmp/leave.txt
+adb uninstall $app
+adb install -t app/build/outputs/apk/debug/app-debug.apk
+adb shell ls -laR "/sdcard/Documents/VocalAlchemyPreview/South\ Wicked" | head -20
+adb shell am instrument -w -r -e class "$back#bringsThemBack" $runner | tee /tmp/back.txt
+grep -h "SongsBack" <(adb logcat -d) | tail -30
+adb shell ls -R /sdcard/Documents/VocalAlchemyPreview | head -60
+if grep -q "^OK (" /tmp/instrument.txt && grep -q "^OK (" /tmp/leave.txt && grep -q "^OK (" /tmp/back.txt; then exit "${native_failed:-0}"; fi
 echo "---- app log ----"
 adb logcat -d | grep -E "paw|AndroidRuntime|FATAL|DEBUG  |libc |vocalalchemy" | tail -150
 exit 1

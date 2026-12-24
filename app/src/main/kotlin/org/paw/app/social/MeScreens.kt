@@ -38,9 +38,8 @@ import org.paw.app.ui.AppButton
 import org.paw.app.ui.BodyStyle
 import org.paw.app.ui.Colors
 import org.paw.app.ui.LabelStyle
-import org.paw.app.ui.MonoStyle
+import org.paw.app.ui.NumberStyle
 import org.paw.app.ui.NameStyle
-import org.paw.app.ui.ScreenTopBar
 
 @Composable
 fun CollabsScreen(session: SocialSession) {
@@ -49,10 +48,10 @@ fun CollabsScreen(session: SocialSession) {
     var title by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { session.call { list = session.api.collabs() } }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        ScreenTopBar(title = "Collabs", onBack = { session.back() })
+        TopBar(title = "Collabs", onBack = { session.back() })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Card {
-                Text("START ONE", style = LabelStyle)
+                Text("Start one", style = LabelStyle)
                 Note("Send a beat and stems, get takes back, one turn at a time. With mutual follows and crew members.")
                 Field("With (handle)", partner, { partner = it.trim().removePrefix("@") }, 20)
                 Field("Title", title, { title = it }, 80)
@@ -104,7 +103,7 @@ fun CollabPage(session: SocialSession, id: String) {
         }
     }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        ScreenTopBar(title = collab?.title ?: "Collab", onBack = { session.back() })
+        TopBar(title = collab?.title ?: "Collab", onBack = { session.back() })
         val c = collab ?: return@Column Loading()
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Note("${c.owner?.label} and ${c.partner?.label}")
@@ -112,7 +111,7 @@ fun CollabPage(session: SocialSession, id: String) {
                 Note("Finished.")
             } else if (c.yourTurn) {
                 Card {
-                    Text("YOUR TURN", style = LabelStyle.copy(color = Colors.green))
+                    Text("Your turn", style = LabelStyle.copy(color = Colors.green))
                     org.paw.app.ui.Segmented(listOf("Beat", "Stem", "Take"), listOf("beat", "stem", "take").indexOf(kind), {
                         kind = listOf("beat", "stem", "take")[it]
                     }, Modifier.fillMaxWidth())
@@ -124,7 +123,7 @@ fun CollabPage(session: SocialSession, id: String) {
             } else {
                 Note("Waiting for the other side to hand it back.")
             }
-            Text("FILES", style = LabelStyle)
+            Text("Files", style = LabelStyle)
             if (c.files.isEmpty()) Note("Nothing yet.")
             for (f in c.files) {
                 Card {
@@ -158,7 +157,7 @@ fun ReviewQueueScreen(session: SocialSession) {
     var reload by remember { mutableIntStateOf(0) }
     LaunchedEffect(reload) { session.call { items = session.api.reportQueue() } }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        ScreenTopBar(title = "Reports", onBack = { session.back() })
+        TopBar(title = "Reports", onBack = { session.back() })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val l = items
             when {
@@ -198,7 +197,7 @@ fun StoreScreen(session: SocialSession, billing: Billing = DisabledBilling) {
     var store by remember { mutableStateOf<Store?>(null) }
     LaunchedEffect(Unit) { session.call { store = session.api.store() } }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        ScreenTopBar(title = "Premium and boosts", onBack = { session.back() })
+        TopBar(title = "Premium and boosts", onBack = { session.back() })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Note("Money buys reach and expert ears, never a better score. Boosted songs are always labeled, and boosts never count toward charts.")
             val s = store ?: return@Column Loading()

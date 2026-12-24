@@ -59,9 +59,31 @@ class ProjectStore(
                 (File(f, "project.json").exists() || File(f, "project.json.bak").exists())
         } ?: emptyArray()
 
+    /** Files this app has opened before stay its own. */
+    private val opened: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Whether the app may read [f]. After the app has been removed and put
+     *  back, files from before are still there and Android won't open them. */
+    fun reads(f: File): Boolean = f.path in opened && f.exists() ||
+        runCatching { java.io.FileInputStream(f).close() }.isSuccess.also { if (it) opened += f.path }
+
+    /** Whether the song in [dir] is this install's to open. */
+    fun opens(dir: File): Boolean = reads(File(dir, "project.json")) || reads(File(dir, "project.json.bak"))
+
+    /**
+     * Songs an earlier install left in the songs folder, which this one can
+     * see and can't open; [SongRescue] brings them back. A folder that only
+     * holds the recordings of a deleted song isn't one: its audio is ours.
+     */
+    fun leftBehind(): List<String> = (root.listFiles { f -> f.isDirectory } ?: emptyArray())
+        .filter { d ->
+            !opens(d) && (File(d, "project.json").exists() || File(d, "project.json.bak").exists())
+        }
+        .map { it.name }.sorted()
+
     fun list(): List<Entry> {
         // A song that failed to migrate is still listed from where it is.
-        val dirs = songDirs(root) + songDirs(legacyRoot)
+        val dirs = songDirs(root).filter(::opens) + songDirs(legacyRoot)
         return dirs
             .map {
                 val main = File(it, "project.json")

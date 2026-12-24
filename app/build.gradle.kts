@@ -20,8 +20,8 @@ android {
         manifestPlaceholders["appLabel"] = "Deivox"
         minSdk = 31
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.1.0-alpha.19"
+        versionCode = 20
+        versionName = "0.1.0-alpha.20"
 
         // arm64-v8a only; widen before a wider release.
         ndk { abiFilters += "arm64-v8a" }
@@ -118,6 +118,7 @@ dependencies {
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:rules:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 
     // JVM screen snapshots (app/src/test/kotlin/org/paw/app/snap/).
     testImplementation(platform("androidx.compose:compose-bom:2026.06.01"))

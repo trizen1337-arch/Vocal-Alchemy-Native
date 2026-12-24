@@ -27,17 +27,22 @@ import androidx.core.content.FileProvider
 import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import org.paw.app.model.InputDevice
 import org.paw.app.model.InputOption
+import org.paw.app.model.PickedDoc
 import org.paw.app.model.ProjectStore
+import org.paw.app.model.SongRescue
 import org.paw.app.social.Mixdown
 import org.paw.app.social.Route as SocialRoute
 import org.paw.app.social.SocialSession
 import org.paw.app.social.SocialShell
+import org.paw.app.ui.ExportChoice
 import org.paw.app.ui.OptionsScreen
 import org.paw.app.ui.ProjectListScreen
+import org.paw.app.ui.RescueState
 import org.paw.app.ui.SongScreen
 
 private sealed interface Nav {
@@ -80,7 +85,9 @@ class MainActivity : ComponentActivity() {
                 // The social frame around the song list: feed, judging,
                 // crews, profile. It keeps its own settings and its own player.
                 val socialScope = rememberCoroutineScope()
-                val social = remember { SocialSession(applicationContext, socialScope) }
+                val social = remember {
+                    SocialSession(applicationContext, socialScope).also { it.studioSettings = { nav = Nav.Options(fromSong = false) } }
+                }
                 // An export waiting for its answer: post it, or send it off the app.
                 var exportChoice by remember { mutableStateOf<File?>(null) }
                 var controller by remember { mutableStateOf<SongController?>(null) }
@@ -113,6 +120,29 @@ class MainActivity : ComponentActivity() {
                 val songTimeline = remember(controller) { org.paw.app.ui.TimelineState() }
                 // Read after the list shows, so a slow card never holds it up.
                 var summaries by remember { mutableStateOf(emptyMap<File, ProjectStore.Summary>()) }
+                // Songs an earlier install left in the folder; see SongRescue.
+                var leftBehind by remember { mutableStateOf(emptyList<String>()) }
+                LaunchedEffect(entries, songsReady) {
+                    if (songsReady) leftBehind = withContext(Dispatchers.IO) { store.leftBehind() }
+                }
+                // Copying goes on whatever becomes of this screen; it only looks.
+                val rescue = RescueDesk.state
+                LaunchedEffect(rescue) {
+                    if (rescue is RescueState.Done || rescue is RescueState.Working) entries = store.list()
+                }
+                val songsFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+                    if (tree != null) RescueDesk.bring(store) { PickedDoc.of(contentResolver, tree) }
+                }
+                fun bringSongs() {
+                    // Where its progress shows.
+                    nav = Nav.Projects
+                    social.select(org.paw.app.social.Tab.Studio)
+                    try {
+                        songsFolder.launch(PickedDoc.startAt(ProjectStore.folderName(this)))
+                    } catch (e: android.content.ActivityNotFoundException) {
+                        Toast.makeText(this, "This phone has no folder picker", Toast.LENGTH_LONG).show()
+                    }
+                }
                 LaunchedEffect(entries) {
                     summaries = withContext(Dispatchers.IO) {
                         entries.mapNotNull { e -> store.summary(e.dir)?.let { e.dir to it } }.toMap()
@@ -270,29 +300,24 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 exportChoice?.let { file ->
-                    androidx.compose.material3.AlertDialog(
-                        onDismissRequest = { exportChoice = null },
-                        title = { androidx.compose.material3.Text("Your mix is ready") },
-                        text = { androidx.compose.material3.Text(file.name) },
-                        confirmButton = {
-                            androidx.compose.material3.TextButton(onClick = {
-                                exportChoice = null
-                                // Close the song the way Back does, then post from the frame.
-                                val songName = controller?.song?.name ?: file.nameWithoutExtension
-                                controller?.stop()
-                                Engine.closeStreams()
-                                controller = null
-                                entries = store.list()
-                                nav = Nav.Projects
-                                social.open(SocialRoute.Post(file, songName))
-                            }) { androidx.compose.material3.Text("Post to Deivox") }
+                    ExportChoice(
+                        fileName = file.name,
+                        onPost = {
+                            exportChoice = null
+                            // Close the song the way Back does, then post from the frame.
+                            val songName = controller?.song?.name ?: file.nameWithoutExtension
+                            controller?.stop()
+                            Engine.closeStreams()
+                            controller = null
+                            entries = store.list()
+                            nav = Nav.Projects
+                            social.open(SocialRoute.Post(file, songName))
                         },
-                        dismissButton = {
-                            androidx.compose.material3.TextButton(onClick = {
-                                exportChoice = null
-                                shareExport(file)
-                            }) { androidx.compose.material3.Text("Send off the app") }
+                        onSend = {
+                            exportChoice = null
+                            shareExport(file)
                         },
+                        onDismiss = { exportChoice = null },
                     )
                 }
 
@@ -337,6 +362,10 @@ class MainActivity : ComponentActivity() {
                             entries = store.list()
                         },
                         onOpenSettings = { nav = Nav.Options(fromSong = false) },
+                        leftBehind = leftBehind,
+                        rescue = rescue,
+                        onBringSongs = { bringSongs() },
+                        onRescueSeen = { RescueDesk.seen() },
                     ) }
 
                     Nav.Song -> {
@@ -405,6 +434,7 @@ class MainActivity : ComponentActivity() {
                             backLabel = if (c != null) "Song" else "Songs",
                             controller = c,
                             latencyMs = latencyFrames * 1000f / org.paw.app.model.SAMPLE_RATE,
+                            onBringSongs = if (c == null) ({ bringSongs() }) else null,
                         )
                     }
                 }
@@ -491,5 +521,31 @@ class MainActivity : ComponentActivity() {
     private companion object {
         /** Activities between onCreate and onDestroy. */
         var alive = 0
+    }
+}
+
+/**
+ * Bringing songs in, held by the process: copying a few gigabytes outlasts a
+ * visit to another app, and only one can run at a time.
+ */
+object RescueDesk {
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    var state: RescueState? by mutableStateOf(null)
+        private set
+
+    fun bring(store: ProjectStore, open: () -> org.paw.app.model.Doc) {
+        if (state is RescueState.Working) return
+        state = RescueState.Working(0, 0, "")
+        scope.launch {
+            state = try {
+                RescueState.Done(SongRescue(store).bring(open()) { done, of, name -> state = RescueState.Working(done, of, name) })
+            } catch (e: Exception) {
+                RescueState.Failed(e.message ?: "Can't read that folder")
+            }
+        }
+    }
+
+    fun seen() {
+        if (state !is RescueState.Working) state = null
     }
 }

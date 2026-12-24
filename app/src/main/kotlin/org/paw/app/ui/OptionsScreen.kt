@@ -40,6 +40,7 @@ fun OptionsScreen(
     backLabel: String,
     controller: SongController? = null,
     latencyMs: Float = 0f,
+    onBringSongs: (() -> Unit)? = null,
 ) {
     val scroll = rememberScrollState()
     val context = LocalContext.current
@@ -140,6 +141,15 @@ fun OptionsScreen(
 
             Section("Songs folder") {
                 Text(songsPath, style = NumberDimStyle, modifier = Modifier.padding(vertical = 8.dp))
+                if (onBringSongs != null) {
+                    Text(
+                        "Songs from an earlier install, another phone or a backup can be copied in from their folder.",
+                        style = DimStyle,
+                    )
+                    VSpace(8.dp)
+                    AppButton("Bring in songs…", onClick = onBringSongs)
+                    VSpace(8.dp)
+                }
             }
 
             Section("Effects folder") {

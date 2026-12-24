@@ -7,6 +7,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,7 +70,12 @@ fun SocialShell(
     }
 
     Column(Modifier.fillMaxSize().background(Colors.bg)) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        // The tabs stand on the phone's own bar, so a screen above them has
+        // nothing left to keep clear of but the keyboard, less their height.
+        Box(
+            Modifier.weight(1f).fillMaxWidth()
+                .consumeWindowInsets(WindowInsets.navigationBars).consumeWindowInsets(PaddingValues(bottom = TAB_BAR)),
+        ) {
             val top = session.stack.lastOrNull()
             when {
                 top != null -> RouteScreen(top, session, mixdowns)
@@ -85,7 +94,7 @@ fun SocialShell(
                     msg,
                     style = Type.body,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp)).background(Colors.raised)
+                        .clip(RoundedCornerShape(14.dp)).background(Colors.up)
                         .padding(horizontal = 16.dp, vertical = 12.dp)
                         .clickable { session.message = null },
                 )
@@ -96,13 +105,15 @@ fun SocialShell(
     }
 }
 
+private val TAB_BAR = 64.dp
+
 /** What's playing, above the tabs, so a song keeps going while you look around. */
 @Composable
 private fun NowPlayingBar(session: SocialSession) {
     val t = session.nowPlaying ?: return
     val player = session.player
     if (player.current != t.id) return
-    Column(Modifier.fillMaxWidth().background(Colors.panel)) {
+    Column(Modifier.fillMaxWidth().background(Colors.raised)) {
         val f = if (player.durationMs > 0) player.positionMs.toFloat() / player.durationMs else 0f
         Box(Modifier.fillMaxWidth().height(2.dp).background(Colors.line)) {
             Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).height(2.dp).background(Colors.accent))
@@ -125,10 +136,9 @@ private fun NowPlayingBar(session: SocialSession) {
 
 @Composable
 private fun TabBar(session: SocialSession) {
-    Column(Modifier.fillMaxWidth().background(Colors.bg)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Colors.line))
+    Column(Modifier.fillMaxWidth().background(Colors.panel)) {
         Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().height(64.dp),
+            Modifier.fillMaxWidth().navigationBarsPadding().height(TAB_BAR),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             for (t in Tab.entries) {

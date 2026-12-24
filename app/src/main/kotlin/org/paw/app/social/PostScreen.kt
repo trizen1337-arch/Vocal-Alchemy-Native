@@ -105,10 +105,10 @@ fun PostScreen(session: SocialSession, file: File?, title: String, mixdowns: () 
                     if (copying) "Opening the file…" else "From your phone",
                     "An MP3, WAV, M4A, FLAC or OGG from any app or DAW",
                 ) { if (!copying) picker.launch(arrayOf("audio/*")) }
-                SourceCard(Glyph.Mic, "From Deivox studio", "Songs you exported in the studio") {}
-                if (list.isEmpty()) {
-                    Text("Nothing exported yet. Open a song in the studio and tap Export; the mix shows up here.", style = Type.small)
-                }
+                SourceCard(
+                    Glyph.Mic, "From the studio",
+                    if (list.isEmpty()) "Nothing exported yet. Open a song, export it, and the mix shows up here" else "Mixes you exported, newest first",
+                ) { if (list.isEmpty()) session.select(Tab.Studio) }
                 for (m in list.take(30)) {
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable {
@@ -167,7 +167,7 @@ fun PostScreen(session: SocialSession, file: File?, title: String, mixdowns: () 
 @Composable
 private fun SourceCard(g: Glyph, title: String, body: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Colors.panel).border(1.dp, Colors.line, RoundedCornerShape(16.dp))
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Colors.raised)
             .clickable(onClick = onClick).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

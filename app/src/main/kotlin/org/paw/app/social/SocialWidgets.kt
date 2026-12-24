@@ -57,7 +57,6 @@ fun Avatar(person: Person, size: Dp = 40.dp, onClick: (() -> Unit)? = null) {
             .size(size)
             .clip(CircleShape)
             .background(hue.copy(alpha = 0.25f))
-            .border(1.dp, hue, CircleShape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
@@ -70,12 +69,11 @@ fun Avatar(person: Person, size: Dp = 40.dp, onClick: (() -> Unit)? = null) {
 fun Tag(text: String, color: Color) {
     Box(
         Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(CircleShape)
             .background(color.copy(alpha = 0.18f))
-            .border(1.dp, color.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = 9.dp, vertical = 3.dp),
     ) {
-        Text(text.uppercase(), style = LabelStyle.copy(color = color, fontSize = 10.sp, letterSpacing = 1.sp))
+        Text(text, style = LabelStyle.copy(color = color, fontSize = 11.sp, letterSpacing = 0.sp), maxLines = 1)
     }
 }
 
@@ -87,8 +85,7 @@ fun TextArea(value: String, onValueChange: (String) -> Unit, placeholder: String
             .fillMaxWidth()
             .heightIn(min = minHeight)
             .clip(Shape)
-            .background(Colors.raised)
-            .border(1.dp, Colors.line, Shape)
+            .background(Colors.well)
             .padding(12.dp),
     ) {
         if (value.isEmpty()) Text(placeholder, style = DimStyle)
@@ -106,7 +103,7 @@ fun TextArea(value: String, onValueChange: (String) -> Unit, placeholder: String
 @Composable
 fun Field(label: String, value: String, onValueChange: (String) -> Unit, maxLength: Int = 40, hint: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label.uppercase(), style = LabelStyle)
+        Text(label, style = LabelStyle)
         org.paw.app.ui.NameField(value, onValueChange, Modifier.fillMaxWidth(), maxLength)
         if (hint != null) Text(hint, style = DimStyle)
     }
@@ -117,12 +114,11 @@ fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: 
     Column(
         modifier
             .fillMaxWidth()
-            .clip(Shape)
-            .background(Colors.panel)
-            .border(1.dp, Colors.line, Shape)
+            .clip(org.paw.app.ui.CardShape)
+            .background(Colors.raised)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
         content = content,
     )
 }
@@ -139,7 +135,7 @@ fun Loading() = Note("Loading…")
 /** A thin progress bar: heard against needed, upload done against total. */
 @Composable
 fun Bar(fraction: Float, color: Color = Colors.accent, mark: Float? = null) {
-    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Colors.raised)) {
+    Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(Colors.up)) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(6.dp).background(color))
         if (mark != null) {
             Row(Modifier.fillMaxWidth()) {
@@ -239,12 +235,11 @@ fun ScoreRow(selected: Int?, onPick: (Int) -> Unit) {
                     .weight(1f)
                     .heightIn(min = 44.dp)
                     .clip(Shape)
-                    .background(if (on) Colors.accent.copy(alpha = 0.3f) else Colors.raised)
-                    .border(1.dp, if (on) Colors.accent else Colors.line, Shape)
+                    .background(if (on) Colors.accent else Colors.up)
                     .clickable { onPick(n) },
                 contentAlignment = Alignment.Center,
             ) {
-                Text("$n", style = NameStyle.copy(color = if (on) Colors.accent else Colors.text, fontWeight = FontWeight.Bold))
+                Text("$n", style = NameStyle.copy(color = if (on) Colors.ink else Colors.text, fontWeight = FontWeight.Bold))
             }
         }
     }

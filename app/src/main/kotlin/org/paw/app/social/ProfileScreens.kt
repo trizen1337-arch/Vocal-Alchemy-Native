@@ -180,7 +180,7 @@ private fun RecoveryCard(session: SocialSession, code: String) {
     Box(Modifier.padding(16.dp)) {
         Card {
             Text("Your recovery code", style = Type.title.copy(color = Colors.warn))
-            Text(code, style = org.paw.app.ui.MonoStyle)
+            Text(code, style = org.paw.app.ui.NumberStyle)
             Text("Write this down. It's the only way to move your account to a new phone, and it's shown once.", style = Type.small)
             PrimaryButton("I wrote it down", { session.freshRecoveryCode = null }, color = Colors.warn)
         }
@@ -294,6 +294,7 @@ fun SettingsScreen(session: SocialSession) {
         TopBar("Settings", onBack = { session.back() })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             MenuRow("Edit profile", Glyph.Person) { session.open(Route.EditProfile) }
+            session.studioSettings?.let { open -> MenuRow("Studio settings", Glyph.Mic, onClick = open) }
             MenuRow("Change password", Glyph.Lock) { session.open(Route.ChangePassword) }
             MenuRow("Invite a friend", Glyph.Plus, detail = invite) { session.call { invite = session.api.createInvite() } }
             if (invite != null) Text("Codes work once. Deivox is invite-only for now.", style = Type.tiny, modifier = Modifier.padding(horizontal = 50.dp))
