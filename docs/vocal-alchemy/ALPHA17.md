@@ -55,4 +55,4 @@ An older song that has one of these effects on it plays with its tracks closer t
 
 ## Not checked
 
-Nothing here has run on a phone, and no master has been judged by ear. The songs of the tests are made up: a beat, a bass and a voice of buzz and noise. How long the search takes on the phone is not known; on the test emulator it is 2 to 7 seconds for a 48 second song.
+Nothing here has run on a phone, and no master has been judged by ear. The songs of the tests are made up: a beat, a bass and a voice of buzz and noise. How long the search takes on the phone is not known; on the test emulator it is 2 to 8 seconds for a 48 second song.
