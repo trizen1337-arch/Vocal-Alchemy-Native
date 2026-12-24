@@ -14,6 +14,7 @@
 
 #include "LatencyProbe.h"
 #include "LiveSource.h"
+#include "MonitorFifo.h"
 #include "RingBuffer.h"
 #include "RtCheck.h"
 #include "Sampler.h"
@@ -120,7 +121,19 @@ public:
     static constexpr int kStMissingTakes = 15;
     // Where a pattern preview is, in frames into its loop; -1 when none plays.
     static constexpr int kStPreviewPos = 16;
-    static constexpr int kStateSlots = 17;
+    // Audio health since the streams last opened. kStXRuns counts the dropouts
+    // the device itself reports (output and input together); kStOutputBuffer is
+    // the speaker buffer in frames, which grows a burst after each dropout. The
+    // monitor slots say how hearing yourself is doing: times the cushion ran
+    // dry, times excess delay was skipped, the cushion in frames, and the
+    // frames waiting in it right now (the monitor's own share of the delay).
+    static constexpr int kStXRuns = 17;
+    static constexpr int kStOutputBuffer = 18;
+    static constexpr int kStMonitorUnderruns = 19;
+    static constexpr int kStMonitorSkips = 20;
+    static constexpr int kStMonitorCushion = 21;
+    static constexpr int kStMonitorFill = 22;
+    static constexpr int kStateSlots = 23;
 
     // Meter slots the callback publishes each burst, plus one for the master.
     static constexpr int kMaxMeters = 64;
@@ -417,6 +430,7 @@ private:
     // master run: with accumulate it sums into the mix bus (tracks), otherwise
     // it overwrites (master). It returns the burst peak of what it wrote.
     void captureInput(oboe::AudioStream* in, bool mayStart);
+    void tuneOutput(oboe::AudioStream* out, oboe::AudioStream* in);
     uint64_t adoptSeek();
     void mixTracks(int frames, bool rolling, bool inputLive);
     float applyFaderPanMeter(TrackRT& tr, const float* in, float* out, int frames, float gain,
@@ -478,6 +492,21 @@ private:
     std::array<uint8_t, static_cast<size_t>(kInBufFrames) * kMaxInFrameBytes> mInBuf{};
     std::array<float, static_cast<size_t>(kInBufFrames) * 2> mInFloat{};  // stereo float, callback
     int32_t mInFramesThisBurst = 0;               // callback thread only
+    // Hearing yourself: the input paced to the output (see MonitorFifo.h), and
+    // this burst's share of it. Callback-owned; reset with the streams down.
+    MonitorFifo mMonitor;
+    std::array<float, static_cast<size_t>(kMaxBurst) * 2> mMonFloat{};
+    std::atomic<int64_t> mMonUnderrunsPub{0}, mMonSkipsPub{0};
+    std::atomic<int> mMonCushionPub{0}, mMonFillPub{0};
+    // Speaker buffer. Opened at two bursts; the callback adds one burst each
+    // time the device reports a dropout, up to the stream's capacity.
+    int32_t mOutBurst = 0;            // set at open, streams down
+    int32_t mOutBufferFrames = 0;     // callback-owned once open
+    int32_t mOutBufferCap = 0;        // set at open
+    int32_t mXRunsSeen = 0;           // callback only: last count acted on
+    int mTuneCountdown = 0;           // callback only
+    std::atomic<int64_t> mXRunsPub{0};
+    std::atomic<int> mOutBufferPub{0};
     int mInDrainReadsLeft = kMaxDrainReads;       // callback thread only
     std::atomic<float> mInPeak[2] = {{0.0f}, {0.0f}};
     std::atomic<float> mInputGain{1.0f};

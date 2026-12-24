@@ -38,3 +38,5 @@ rm -rf /tmp/va_instruments_out && mkdir -p /tmp/va_instruments_out
 timeout 120 /tmp/va_instruments/keys_sanity /tmp/va_diagnostic.sf2
 # The sounds that come with the app: there, in tune and level with each other.
 /tmp/va_instruments/starter_levels app/src/main/assets/starter.sf2
+g++ -std=c++17 -O2 -pthread -Itools/fakes -I"$c" tools/monitor_sanity.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/monitor_sanity
+timeout 120 /tmp/monitor_sanity

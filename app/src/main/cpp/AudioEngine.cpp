@@ -179,6 +179,38 @@ std::string AudioEngine::openStreams(int inputDeviceId, int outputDeviceId, int 
         mInFloat.fill(0.0f);
     }
 
+    // Hearing yourself starts over on every route: a new cushion for the new
+    // input's bursts, nothing of the old one's.
+    mMonitor.reset();
+    mMonFloat.fill(0.0f);
+    mMonUnderrunsPub.store(0, std::memory_order_relaxed);
+    mMonSkipsPub.store(0, std::memory_order_relaxed);
+    mMonCushionPub.store(0, std::memory_order_relaxed);
+    mMonFillPub.store(0, std::memory_order_relaxed);
+    // The speaker buffer starts at two bursts, the usual floor for a stream
+    // that is never late, and grows only on a reported dropout (tuneOutput).
+    // Left at the platform's choice it can sit anywhere up to the capacity,
+    // which is delay in everything the singer hears; and nothing counted the
+    // dropouts at all. A stream that can't be resized keeps what it has.
+    mOutBurst = mOutStream->getFramesPerBurst();
+    mOutBufferCap = mOutStream->getBufferCapacityInFrames();
+    if (mOutBurst > 0) {
+        auto set = mOutStream->setBufferSizeInFrames(2 * mOutBurst);
+        (void)set;
+    }
+    mOutBufferFrames = mOutStream->getBufferSizeInFrames();
+    {
+        auto x = mOutStream->getXRunCount();
+        mXRunsSeen = x ? x.value() : 0;
+        if (mInStream) {
+            auto xi = mInStream->getXRunCount();
+            if (xi) mXRunsSeen += xi.value();
+        }
+    }
+    mTuneCountdown = 0;
+    mXRunsPub.store(0, std::memory_order_relaxed);
+    mOutBufferPub.store(mOutBufferFrames, std::memory_order_relaxed);
+
     mInDrainReadsLeft = kMaxDrainReads;
     // A reopen gets a fresh callback thread with a default FPU mode, and both
     // flags are callback-owned with the callback stopped right now. The debug
@@ -392,6 +424,7 @@ void AudioEngine::captureInput(oboe::AudioStream* in, bool mayStart) {
     }
     mInPeak[0].store(pl, std::memory_order_relaxed);
     mInPeak[1].store(pr, std::memory_order_relaxed);
+    mMonitor.push(mInFloat.data(), got);
 
     if (!mRecCapture.load(std::memory_order_acquire)) return;
     if (mRecStartFrame.load(std::memory_order_relaxed) < 0) {
@@ -492,12 +525,13 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool inputLive) {
                                          : std::max(mInPeak[0].load(std::memory_order_relaxed),
                                                     mInPeak[1].load(std::memory_order_relaxed));
             if (tr->monitor.load(std::memory_order_relaxed)) {
-                const int n = std::min(frames, static_cast<int>(mInFramesThisBurst));
-                for (int i = 0; i < n; ++i) {
+                // The paced copy, exactly `frames` long: what the mic handed
+                // over this burst (mInFloat) can be none of it or twice it.
+                for (int i = 0; i < frames; ++i) {
                     // Ch1 and stereo both take the left sample; ch2 takes the
                     // right. Mirror image for the right output.
-                    const float l = mode == kInputCh2 ? mInFloat[2 * i + 1] : mInFloat[2 * i];
-                    const float r = mode == kInputCh1 ? mInFloat[2 * i] : mInFloat[2 * i + 1];
+                    const float l = mode == kInputCh2 ? mMonFloat[2 * i + 1] : mMonFloat[2 * i];
+                    const float r = mode == kInputCh1 ? mMonFloat[2 * i] : mMonFloat[2 * i + 1];
                     tr->scratch[2 * i] += l;
                     tr->scratch[2 * i + 1] += r;
                 }
@@ -607,7 +641,30 @@ void AudioEngine::advancePlayhead(int frames) {
     mPlayhead.store(ph, std::memory_order_release);
 }
 
-oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream*, void* audioData,
+// Every 8 bursts: if the device reports a dropout since the last look, give
+// the speaker buffer one more burst. Both calls read the stream's shared
+// state; neither blocks or allocates.
+void AudioEngine::tuneOutput(oboe::AudioStream* out, oboe::AudioStream* in) {
+    if (!out || --mTuneCountdown > 0) return;
+    mTuneCountdown = 8;
+    auto x = out->getXRunCount();
+    if (!x) return;
+    int32_t total = x.value();
+    if (in) {
+        auto xi = in->getXRunCount();
+        if (xi) total += xi.value();
+    }
+    if (total == mXRunsSeen) return;
+    mXRunsPub.fetch_add(std::max<int64_t>(0, total - mXRunsSeen), std::memory_order_relaxed);
+    mXRunsSeen = total;
+    if (mOutBurst > 0 && mOutBufferFrames + mOutBurst <= mOutBufferCap) {
+        auto set = out->setBufferSizeInFrames(mOutBufferFrames + mOutBurst);
+        if (set) mOutBufferFrames = set.value();
+        mOutBufferPub.store(mOutBufferFrames, std::memory_order_relaxed);
+    }
+}
+
+oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream, void* audioData,
                                                    int32_t numFrames) {
     // Claims this thread as the real-time one on the first burst, and makes any
     // allocation or free reached from here an abort, the helpers below included,
@@ -648,6 +705,14 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream*, void* aud
     const bool rolling = transport != kTransportStopped && primed && countdown == 0;
 
     const int frames = std::min(numFrames, static_cast<int32_t>(kMaxBurst));
+    if (in) {
+        mMonitor.pull(mMonFloat.data(), frames);
+        const MonitorFifo::Stats& ms = mMonitor.stats();
+        mMonUnderrunsPub.store(ms.underruns, std::memory_order_relaxed);
+        mMonSkipsPub.store(ms.skips, std::memory_order_relaxed);
+        mMonCushionPub.store(ms.cushion, std::memory_order_relaxed);
+        mMonFillPub.store(ms.fill, std::memory_order_relaxed);
+    }
     mixTracks(frames, rolling, in != nullptr);
 
     // Master bus: its own chain and control surface.
@@ -684,6 +749,7 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream*, void* aud
         mPlayedBroken.store(true, std::memory_order_relaxed);
 
     if (rolling) advancePlayhead(frames);
+    tuneOutput(stream, in);
     return oboe::DataCallbackResult::Continue;
 }
 
@@ -1647,6 +1713,12 @@ void AudioEngine::stateSnapshot(int64_t* out) {
     out[kStDroppedCalls] = mDroppedCalls.load(std::memory_order_relaxed);
     out[kStMissingTakes] = mMissingTakes.load(std::memory_order_relaxed);
     out[kStPreviewPos] = mPreviewPosPub.load(std::memory_order_relaxed);
+    out[kStXRuns] = open ? mXRunsPub.load(std::memory_order_relaxed) : 0;
+    out[kStOutputBuffer] = open ? mOutBufferPub.load(std::memory_order_relaxed) : 0;
+    out[kStMonitorUnderruns] = inOpen ? mMonUnderrunsPub.load(std::memory_order_relaxed) : 0;
+    out[kStMonitorSkips] = inOpen ? mMonSkipsPub.load(std::memory_order_relaxed) : 0;
+    out[kStMonitorCushion] = inOpen ? mMonCushionPub.load(std::memory_order_relaxed) : 0;
+    out[kStMonitorFill] = inOpen ? mMonFillPub.load(std::memory_order_relaxed) : 0;
 }
 
 int AudioEngine::meterSnapshot(int* ids, float* peaks, int cap) {

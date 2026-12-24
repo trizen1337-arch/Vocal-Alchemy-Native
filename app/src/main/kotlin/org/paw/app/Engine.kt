@@ -398,7 +398,17 @@ const val ST_DROPPED_CALLS = 14
 const val ST_MISSING_TAKES = 15
 /** Frames into the looping pattern preview; -1 when none plays. */
 const val ST_PREVIEW_POS = 16
-const val ENGINE_STATE_SLOTS = 17
+/** Dropouts the device reported since the streams opened, output and input. */
+const val ST_XRUNS = 17
+/** The speaker buffer in frames; grows a burst after each dropout. */
+const val ST_OUTPUT_BUFFER = 18
+/** Hearing yourself: times the cushion ran dry, times extra delay was
+ *  skipped, the cushion in frames, and the frames waiting in it now. */
+const val ST_MONITOR_UNDERRUNS = 19
+const val ST_MONITOR_SKIPS = 20
+const val ST_MONITOR_CUSHION = 21
+const val ST_MONITOR_FILL = 22
+const val ENGINE_STATE_SLOTS = 23
 
 /** What a cancelled mixdown or measurement comes back with. */
 const val MIXDOWN_CANCELLED = "analysis cancelled"
