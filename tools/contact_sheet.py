@@ -19,7 +19,7 @@ SHEETS = {
     "keysmore": ["keys-recording-portrait", "keys-held-portrait", "keys-missing-sound-portrait", "keys-nothing-yet-portrait"],
     "keyswide": ["keys-play-landscape", "keys-notes-landscape"],
     "panels": ["setup-portrait", "lyrics-portrait", "mix-portrait", "beats-portrait"],
-    "wide": ["song-landscape", "rack-landscape", "song-selected-landscape", "song-clip-level-landscape"],
+    "wide": ["song-landscape", "rack-landscape", "song-selected-landscape", "effects-browser-landscape"],
 }
 root = pathlib.Path(sys.argv[1])
 for name, shots in SHEETS.items():

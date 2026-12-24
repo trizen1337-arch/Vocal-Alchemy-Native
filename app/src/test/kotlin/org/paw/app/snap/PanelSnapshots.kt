@@ -212,7 +212,7 @@ class PanelSnapshots : SnapshotBase() {
 
     @Test fun inspector_fx_picker_portrait() {
         songWith(controller(), panel(SongPanel.Inspector(2, InspectorTab.Fx)))
-        compose.onNodeWithText("+ Add effect").performClick()
+        compose.onNodeWithText("+ Add effect").performScrollTo().performClick()
         settle()
         snap("inspector-fx-picker-portrait")
     }
@@ -248,6 +248,15 @@ class PanelSnapshots : SnapshotBase() {
         compose.onNodeWithText("+ Add effect").assertExists()
     }
 
+    @Test @Config(qualifiers = "+land")
+    fun effects_browser_landscape() {
+        songWith(controller(), panel(SongPanel.Inspector(2, InspectorTab.Fx)))
+        compose.onNodeWithText("+ Add effect").performScrollTo().performClick()
+        settle()
+        compose.onNodeWithText("Brighter").assertIsDisplayed()
+        snap("effects-browser-landscape")
+    }
+
     private fun effectScreen(vararg which: org.paw.app.model.LibraryEffect): org.paw.app.SongController {
         val c = controller()
         songWith(c, panel(SongPanel.Inspector(2, InspectorTab.Fx)))
@@ -279,6 +288,7 @@ class PanelSnapshots : SnapshotBase() {
         assertEquals(5.8f, after[7], 0.4f)
         assertEquals(before.filterIndexed { i, _ -> i != 6 && i != 7 }, after.filterIndexed { i, _ -> i != 6 && i != 7 })
         repeat(20) { compose.mainClock.advanceTimeBy(50) }
+        compose.onNodeWithText("Remove").performScrollTo()
         snap("picture-eq-portrait")
         c.undo()
         assertEquals("one drag is one step back", before, c.song.track(2)!!.shownEffects[0].values)

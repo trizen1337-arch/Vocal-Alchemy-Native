@@ -87,15 +87,18 @@ internal fun InspectorFxTab(controller: SongController, trackId: Int, modifier: 
         chain.animateScrollTo(chain.maxValue)
         added = false
     }
+    if (page == FxPage.Add) {
+        EffectBrowser(controller, modifier, onPick = { plugin ->
+            controller.addEffect(trackId, plugin)
+            added = true
+            page = FxPage.Chain
+        }, onCancel = { page = FxPage.Chain })
+        return
+    }
     androidx.compose.runtime.key(page) { PanelBody(modifier, if (page == FxPage.Chain) chain else rememberScrollState()) {
         when (page) {
             FxPage.Racks -> RackPicker(controller, track) { page = FxPage.Chain }
-            FxPage.Add -> EffectBrowser(controller, onPick = { plugin ->
-                controller.addEffect(trackId, plugin)
-                added = true
-                page = FxPage.Chain
-            }, onCancel = { page = FxPage.Chain })
-            FxPage.Chain -> {
+            else -> {
                 if (track.id == MASTER_TRACK_ID) {
                     AppButton("Mastering", onClick = onMastering,
                         enabled = !controller.status.recording && !controller.status.recPending && !controller.startingRecord && !controller.exporting,

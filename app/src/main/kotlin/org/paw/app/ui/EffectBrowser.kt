@@ -40,37 +40,46 @@ internal fun effectTitle(plugin: PluginInfo): String =
  * adds one, set so that it can be heard.
  */
 @Composable
-internal fun EffectBrowser(controller: SongController, onPick: (PluginInfo) -> Unit, onCancel: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Add effect", style = NameStyle, modifier = Modifier.weight(1f))
-        AppButton("Cancel", accent = Colors.dim, onClick = onCancel)
+internal fun EffectBrowser(controller: SongController, modifier: Modifier, onPick: (PluginInfo) -> Unit, onCancel: () -> Unit) {
+    var words by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf<EffectKind?>(null) }
+    var starredOnly by remember { mutableStateOf(false) }
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                NameField(words, { words = it }, Modifier.fillMaxWidth().testTag("effect-search"))
+                if (words.isEmpty()) Text("Search effects: echo, warm…", style = DimStyle, maxLines = 1, modifier = Modifier.padding(horizontal = 13.dp))
+                else IconButton(CloseGlyph, onClick = { words = "" }, tint = Colors.dim, modifier = Modifier.align(Alignment.CenterEnd).semantics { contentDescription = "Clear search" })
+            }
+            HSpace(8.dp)
+            AppButton("Cancel", accent = Colors.dim, onClick = onCancel)
+        }
+        val chips = rememberScrollState()
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).scrollCues(chips, vertical = false, color = Colors.panel).horizontalScroll(chips),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Toggle("All", kind == null && !starredOnly, Colors.accent, onClick = { kind = null; starredOnly = false })
+            Toggle("Starred", starredOnly, Colors.warn, onClick = { starredOnly = !starredOnly; kind = null })
+            for (k in EffectKind.entries) Toggle(k.title, kind == k, Colors.accent, onClick = { kind = k.takeIf { kind != k }; starredOnly = false })
+        }
+
+        // Another word or kind is another list, from its top.
+        androidx.compose.runtime.key(words, kind, starredOnly) {
+            PanelBody(Modifier.weight(1f)) { EffectList(controller, words, kind, starredOnly, onPick) }
+        }
     }
+}
+
+@Composable
+private fun EffectList(controller: SongController, words: String, kind: EffectKind?, starredOnly: Boolean, onPick: (PluginInfo) -> Unit) {
     val catalog = controller.catalog
     if (catalog.isEmpty()) {
         Text("Scanning effects…", style = DimStyle, modifier = Modifier.padding(vertical = 12.dp))
         return
     }
-    var words by remember { mutableStateOf("") }
-    var kind by remember { mutableStateOf<EffectKind?>(null) }
-    var starredOnly by remember { mutableStateOf(false) }
     val starred = controller.starredEffects
     val here = remember(catalog) { catalog.associateBy { it.id } }
-
-    Box(contentAlignment = Alignment.CenterStart) {
-        NameField(words, { words = it }, Modifier.fillMaxWidth().testTag("effect-search"))
-        if (words.isEmpty()) Text("Search: echo, warm, wide…", style = DimStyle, modifier = Modifier.padding(horizontal = 13.dp))
-        else IconButton(CloseGlyph, onClick = { words = "" }, tint = Colors.dim, modifier = Modifier.align(Alignment.CenterEnd).semantics { contentDescription = "Clear search" })
-    }
-    val chips = rememberScrollState()
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp).scrollCues(chips, vertical = false, color = Colors.panel).horizontalScroll(chips),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Toggle("All", kind == null && !starredOnly, Colors.accent, onClick = { kind = null; starredOnly = false })
-        Toggle("Starred", starredOnly, Colors.warn, onClick = { starredOnly = !starredOnly; kind = null })
-        for (k in EffectKind.entries) Toggle(k.title, kind == k, Colors.accent, onClick = { kind = k.takeIf { kind != k }; starredOnly = false })
-    }
-
     val all = LibraryEffect.entries.filter { it.id in here && it.matches(words) }
     @Composable
     fun group(title: String?, some: List<LibraryEffect>) {
