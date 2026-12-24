@@ -89,6 +89,7 @@ typedef struct {
 	unsigned long pos;
 	LADSPA_Data sum;
 	LADSPA_Data old_freq;
+	LADSPA_Data listen;	/* Vocal Alchemy: 0..1, fades Monitor in and out */
 
 	unsigned long sample_rate;
 	LADSPA_Data run_adding_gain;
@@ -149,6 +150,7 @@ instantiate_DeEsser(const LADSPA_Descriptor * Descriptor,
 		((DeEsser *)ptr)->pos = 0;
 		((DeEsser *)ptr)->sum = 0.0f;
 		((DeEsser *)ptr)->old_freq = 0;
+		((DeEsser *)ptr)->listen = -1.0f;
 
 		return ptr;
 	}
@@ -167,6 +169,7 @@ activate_DeEsser(LADSPA_Handle Instance) {
     ptr->pos = 0;
     ptr->sum = 0.0f;
     ptr->old_freq = 0;
+    ptr->listen = -1.0f;
     biquad_init(&ptr->sidech_lo_filter);
     biquad_init(&ptr->sidech_hi_filter);
 }
@@ -223,6 +226,8 @@ run_DeEsser(LADSPA_Handle Instance,
 	LADSPA_Data freq = LIMIT(isfinite(*(ptr->freq)) ? *(ptr->freq) : 6000.0f, 2000.0f, fminf(16000.0f, 0.45f * ptr->sample_rate));
 	LADSPA_Data sidechain = LIMIT(*(ptr->sidechain),0.0f,1.0f);
 	LADSPA_Data monitor = LIMIT(*(ptr->monitor),0.0f,1.0f);
+	LADSPA_Data to_listen = monitor > 0.1f ? 1.0f : 0.0f;
+	LADSPA_Data listen_step = 100.0f / ptr->sample_rate;	/* 10 ms */
 	unsigned long sample_index;
 
 	LADSPA_Data in = 0;
@@ -238,6 +243,9 @@ run_DeEsser(LADSPA_Handle Instance,
 		hp_set_params(&ptr->sidech_hi_filter, freq, SIDECH_BW, ptr->sample_rate);
 		ptr->old_freq = freq;
 	}
+
+	if (ptr->listen < 0.0f)
+		ptr->listen = to_listen;
 
 	for (sample_index = 0; sample_index < SampleCount; sample_index++) {
 
@@ -267,10 +275,8 @@ run_DeEsser(LADSPA_Handle Instance,
 
 
 		/* output selector */
-		if (monitor > 0.1f)
-			out = sidech;
-		else
-			out = in;
+		ptr->listen += LIMIT(to_listen - ptr->listen, -listen_step, listen_step);
+		out = in + ptr->listen * (sidech - in);
 
 		*(output++) = out;
 		*(ptr->attenuat) = LIMIT(max_attn,0,40);
@@ -300,6 +306,8 @@ run_adding_DeEsser(LADSPA_Handle Instance,
 	LADSPA_Data freq = LIMIT(isfinite(*(ptr->freq)) ? *(ptr->freq) : 6000.0f, 2000.0f, fminf(16000.0f, 0.45f * ptr->sample_rate));
 	LADSPA_Data sidechain = LIMIT(*(ptr->sidechain),0.0f,1.0f);
 	LADSPA_Data monitor = LIMIT(*(ptr->monitor),0.0f,1.0f);
+	LADSPA_Data to_listen = monitor > 0.1f ? 1.0f : 0.0f;
+	LADSPA_Data listen_step = 100.0f / ptr->sample_rate;	/* 10 ms */
 	unsigned long sample_index;
 
 	LADSPA_Data in = 0;
@@ -315,6 +323,9 @@ run_adding_DeEsser(LADSPA_Handle Instance,
 		hp_set_params(&ptr->sidech_hi_filter, freq, SIDECH_BW, ptr->sample_rate);
 		ptr->old_freq = freq;
 	}
+
+	if (ptr->listen < 0.0f)
+		ptr->listen = to_listen;
 
 	for (sample_index = 0; sample_index < SampleCount; sample_index++) {
 
@@ -344,10 +355,8 @@ run_adding_DeEsser(LADSPA_Handle Instance,
 
 
 		/* output selector */
-		if (monitor > 0.1f)
-			out = sidech;
-		else
-			out = in;
+		ptr->listen += LIMIT(to_listen - ptr->listen, -listen_step, listen_step);
+		out = in + ptr->listen * (sidech - in);
 
 		*(output++) += ptr->run_adding_gain * out;
 		*(ptr->attenuat) = LIMIT(max_attn,0,40);

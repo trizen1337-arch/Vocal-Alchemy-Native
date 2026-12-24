@@ -53,6 +53,7 @@ typedef struct {
 
 	LADSPA_Data prev_med;
 	LADSPA_Data prev_out;
+	LADSPA_Data prev_in;	/* Vocal Alchemy: see run */
 
 	LADSPA_Data rdrive;
 	LADSPA_Data rbdr;
@@ -91,6 +92,7 @@ instantiate_TubeWarmth(const LADSPA_Descriptor * Descriptor,
 
 		((TubeWarmth *)ptr)->prev_med = 0.0f;
 		((TubeWarmth *)ptr)->prev_out = 0.0f;
+		((TubeWarmth *)ptr)->prev_in = 0.0f;
 
 		((TubeWarmth *)ptr)->rdrive = 0.0f;
 		((TubeWarmth *)ptr)->rbdr = 0.0f;
@@ -117,6 +119,20 @@ instantiate_TubeWarmth(const LADSPA_Descriptor * Descriptor,
 
 
 
+
+
+/* Vocal Alchemy: starts from silence every time, so that two exports match. */
+void
+activate_TubeWarmth(LADSPA_Handle Instance) {
+
+	TubeWarmth * ptr = (TubeWarmth *)Instance;
+
+	ptr->prev_med = 0.0f;
+	ptr->prev_out = 0.0f;
+	ptr->prev_in = 0.0f;
+	ptr->prev_drive = -1.0f;
+	ptr->prev_blend = -11.0f;
+}
 
 
 /* Connect a port to a data location. */
@@ -219,12 +235,24 @@ run_TubeWarmth(LADSPA_Handle Instance,
 
 		ptr->prev_drive = drive;
 		ptr->prev_blend = blend;
+
+		/* Vocal Alchemy: the output adds up steps along the curve, so when
+		   the curve changes the last point moves over to the new one. Left
+		   on the old one, turning a control clicked. */
+		in = ptr->prev_in;
+		if (in >= 0.0f) {
+			med = (D(ap + in * (kpa - in)) + kpb) * pwrq;
+		} else {
+			med = (D(an - in * (kna + in)) + knb) * pwrq * -1.0f;
+		}
+		ptr->prev_med = M(med);
 	}
 
 	for (sample_index = 0; sample_index < sample_count; sample_index++) {
 
 		in = *(input++);
         in = isfinite(in) ? LIMIT(in,-16.0f,16.0f) : 0.0f;
+		ptr->prev_in = in;
 		prev_med = ptr->prev_med;
 		prev_out = ptr->prev_out;
 
@@ -325,12 +353,24 @@ run_adding_TubeWarmth(LADSPA_Handle Instance,
 
 		ptr->prev_drive = drive;
 		ptr->prev_blend = blend;
+
+		/* Vocal Alchemy: the output adds up steps along the curve, so when
+		   the curve changes the last point moves over to the new one. Left
+		   on the old one, turning a control clicked. */
+		in = ptr->prev_in;
+		if (in >= 0.0f) {
+			med = (D(ap + in * (kpa - in)) + kpb) * pwrq;
+		} else {
+			med = (D(an - in * (kna + in)) + knb) * pwrq * -1.0f;
+		}
+		ptr->prev_med = M(med);
 	}
 
 	for (sample_index = 0; sample_index < sample_count; sample_index++) {
 
 		in = *(input++);
         in = isfinite(in) ? LIMIT(in,-16.0f,16.0f) : 0.0f;
+		ptr->prev_in = in;
 		prev_med = ptr->prev_med;
 		prev_out = ptr->prev_out;
 
@@ -434,7 +474,7 @@ mono_descriptor->PortRangeHints	= (const LADSPA_PortRangeHint *)port_range_hints
 	port_range_hints[OUTPUT].HintDescriptor = 0;
 	mono_descriptor->instantiate = instantiate_TubeWarmth;
 	mono_descriptor->connect_port = connect_port_TubeWarmth;
-	mono_descriptor->activate = NULL;
+	mono_descriptor->activate = activate_TubeWarmth;
 	mono_descriptor->run = run_TubeWarmth;
 	mono_descriptor->run_adding = run_adding_TubeWarmth;
 	mono_descriptor->set_run_adding_gain = set_run_adding_gain_TubeWarmth;

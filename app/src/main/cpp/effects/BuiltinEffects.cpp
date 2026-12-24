@@ -18,11 +18,15 @@
 
 #include "BuiltinEffects.h"
 #include "PitchTune.h"
+#include "VoiceGrains.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <type_traits>
+#include <vector>
 #include <iterator>
 #include <initializer_list>
 #include <new>
@@ -90,17 +94,48 @@ private:
     float mCoeff = 0.0f;
 };
 
+// One smoother's way through a chunk, a sample at a time. Standing still it adds
+// nothing, so a setting nobody touches stays exact.
+struct Slide {
+    float at, by;
+    Slide(Smooth& s, float target, unsigned long n) : at(s.value()) { by = (s.step(target) - at) / static_cast<float>(n); }
+    // The same for a setting in dB, as the gain it stands for.
+    static Slide gain(Smooth& s, float target, unsigned long n) {
+        Slide out(s, target, n);
+        const float from = dbToGain(out.at);
+        out.by = (dbToGain(s.value()) - from) / static_cast<float>(n);
+        out.at = from;
+        return out;
+    }
+    float next() { return at += by; }
+};
+
 // RBJ cookbook biquad, transposed direct form II, state for two channels.
 // Coefficients are normalised by division so a 0 dB setting yields b == a and
-// therefore bit-exact unity gain.
+// therefore bit-exact unity gain. New coefficients are reached in a straight
+// line over a chunk, since a filter switched between two settings ticks: all the
+// way between two stable filters is stable too. The first ones after reset()
+// count at once.
 struct Biquad {
     float mB0 = 1.0f, mB1 = 0.0f, mB2 = 0.0f, mA1 = 0.0f, mA2 = 0.0f;
     float mZ1[2] = {0.0f, 0.0f};
     float mZ2[2] = {0.0f, 0.0f};
+    float mTo[5] = {}, mBy[5] = {};
+    unsigned mLeft = 0;
+    bool mFresh = true;
 
-    void reset() { mZ1[0] = mZ1[1] = mZ2[0] = mZ2[1] = 0.0f; }
+    void reset() {
+        mZ1[0] = mZ1[1] = mZ2[0] = mZ2[1] = 0.0f;
+        if (mLeft > 0) land();
+        mFresh = true;
+    }
 
+    // Both channels share the coefficients; the first one moves them on.
     inline float process(int ch, float x) {
+        if (mLeft > 0 && ch == 0) glide();
+        // A cut at 20 Hz keeps two large numbers that nearly cancel, and rounding
+        // them down one at a time can leave it humming at -400 dB for good.
+        if (x == 0.0f && std::fabs(mZ1[ch]) < 1e-15f && std::fabs(mZ2[ch]) < 1e-15f) mZ1[ch] = mZ2[ch] = 0.0f;
         const float y = mB0 * x + mZ1[ch];
         mZ1[ch] = flush(mB1 * x - mA1 * y + mZ2[ch]);
         mZ2[ch] = flush(mB2 * x - mA2 * y);
@@ -155,12 +190,52 @@ struct Biquad {
     }
 
 private:
+    void land() {
+        mB0 = mTo[0]; mB1 = mTo[1]; mB2 = mTo[2]; mA1 = mTo[3]; mA2 = mTo[4];
+        mLeft = 0;
+    }
+    void glide() {
+        if (--mLeft == 0) { land(); return; }
+        mB0 += mBy[0]; mB1 += mBy[1]; mB2 += mBy[2]; mA1 += mBy[3]; mA2 += mBy[4];
+    }
     void normalise(float b0, float b1, float b2, float a0, float a1, float a2) {
-        mB0 = b0 / a0;
-        mB1 = b1 / a0;
-        mB2 = b2 / a0;
-        mA1 = a1 / a0;
-        mA2 = a2 / a0;
+        const float to[5] = {b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0};
+        const float at[5] = {mB0, mB1, mB2, mA1, mA2};
+        for (int i = 0; i < 5; ++i) {
+            mTo[i] = to[i];
+            mBy[i] = (to[i] - at[i]) / static_cast<float>(kChunk);
+        }
+        mLeft = kChunk;
+        if (mFresh) { land(); mFresh = false; }
+    }
+};
+
+// Two-pole cut that can be off altogether, at the end of its control's range.
+// It comes and goes over a few milliseconds.
+struct Cut {
+    Biquad f;
+    float mix = 0.0f, by = 0.0f;
+    bool on = false, fresh = true;
+
+    void reset() { f.reset(); mix = 0.0f; on = false; fresh = true; }
+    // Off, the last frequency stays, for the fade.
+    void set(bool wanted, bool high, float hz, float rate) {
+        if (wanted) {
+            if (!on && mix == 0.0f) f.reset();
+            f.setCut(high, hz, rate);
+        }
+        turn(wanted, rate);
+    }
+    void turn(bool wanted, float rate) {
+        on = wanted;
+        by = 1.0f / (kSmoothSec * rate);
+        if (fresh) { mix = on ? 1.0f : 0.0f; fresh = false; }
+    }
+    inline float process(int ch, float x) {
+        if (ch == 0 && mix != (on ? 1.0f : 0.0f)) mix = clampf(mix + (on ? by : -by), 0.0f, 1.0f);
+        if (mix == 0.0f) return x;
+        const float y = f.process(ch, x);
+        return mix == 1.0f ? y : x + mix * (y - x);
     }
 };
 
@@ -351,14 +426,8 @@ struct Comp : EffectBase<10> {
 
         for (unsigned long done = 0; done < count;) {
             const unsigned long n = std::min<unsigned long>(kChunk, count - done);
-            const float threshLin = dbToGain(mThresh.step(threshTarget));
-            const float slope = 1.0f - 1.0f / mRatioS.step(ratioTarget);
-            // Makeup is a straight gain, so ramp it per sample. The envelope
-            // ballistics already keep the compression gain itself smooth.
-            const float makeupFrom = dbToGain(mMakeup.value());
-            const float makeupTo = dbToGain(mMakeup.step(makeupTarget));
-            const float makeupInc = (makeupTo - makeupFrom) / static_cast<float>(n);
-            float makeup = makeupFrom;
+            Slide thresh = Slide::gain(mThresh, threshTarget, n), ratio(mRatioS, ratioTarget, n);
+            Slide makeup = Slide::gain(mMakeup, makeupTarget, n);
 
             for (unsigned long i = done; i < done + n; ++i) {
                 const float l = io.inL[i];
@@ -369,15 +438,15 @@ struct Comp : EffectBase<10> {
 
                 // At ratio 1:1 slope is 0 and pow(x, -0) is exactly 1, so the
                 // straight-wire case stays bit-exact.
-                float g = makeup;
-                if (mEnv > threshLin) {
-                    const float held = std::pow(mEnv / threshLin, -slope);
+                const float from = thresh.next(), slope = 1.0f - 1.0f / ratio.next();
+                float g = makeup.next();
+                if (mEnv > from) {
+                    const float held = std::pow(mEnv / from, -slope);
                     least = std::fmin(least, held);
                     g *= held;
                 }
                 io.outL[i] = l * g;
                 io.outR[i] = r * g;
-                makeup += makeupInc;
             }
             done += n;
         }
@@ -403,6 +472,7 @@ constexpr float kMaxFeedback = 0.95f;  // guarantees the tail decays
 constexpr float kDelayLowCutHz = 20.0f;     // as low as the control goes: off
 constexpr float kDelayHighCutHz = 20000.0f;  // as high as it goes: off
 constexpr float kDelaySpreadSec = 0.011f;
+constexpr float kDelayFadeSec = 0.03f;
 
 struct Delay : EffectBase<11> {
     enum Port { kTimeMs, kFeedbackPct, kMixPct, kLowCutHz, kHighCutHz, kSpreadPct, kBounce, kInL, kInR, kOutL, kOutR };
@@ -410,18 +480,21 @@ struct Delay : EffectBase<11> {
     float* mBuf = nullptr;  // two channels, mLen frames each, laid end to end
     unsigned long mLen = 0;
     unsigned long mWrite = 0;
-    Smooth mDelay, mFb, mMix, mSpread;
-    Biquad mLowCut, mHighCut;
+    Smooth mFb, mMix, mSpread, mBounce;
+    // Another time is another place to read from: the echoes fade over to it.
+    // Sliding there would play them faster or slower on the way.
+    float mTap = 1.0f, mNext = 1.0f, mOver = 0.0f;  // mOver runs 0..1 while it changes
+    Cut mLowCut, mHighCut;
     float mSetLow = -1.0f, mSetHigh = -1.0f;
 
     ~Delay() { delete[] mBuf; }
 
     bool init(float rate) {
         initBase(rate);
-        mDelay.configure(mSmoothCoeff);
         mFb.configure(mSmoothCoeff);
         mMix.configure(mSmoothCoeff);
         mSpread.configure(mSmoothCoeff);
+        mBounce.configure(mSmoothCoeff);
         mLen = static_cast<unsigned long>(kMaxDelaySec * rate) + 8;
         mBuf = new (std::nothrow) float[mLen * 2];
         if (!mBuf) return false;
@@ -432,18 +505,17 @@ struct Delay : EffectBase<11> {
     void activate() {
         std::memset(mBuf, 0, sizeof(float) * mLen * 2);
         mWrite = 0;
+        mOver = 0.0f;
+        mLowCut.reset();
+        mHighCut.reset();
+        mSetLow = mSetHigh = -1.0f;
         mSnap = true;
     }
 
-    // Coefficients for a cut that is on; one just switched on starts empty.
-    bool cut(Biquad& f, float& set, bool high, float hz) {
-        const bool on = high ? hz < kDelayHighCutHz : hz > kDelayLowCutHz;
-        if (!on) { set = -1.0f; return false; }
-        if (set == hz) return true;
-        if (set < 0.0f) f.reset();
-        f.setCut(high, std::min(hz, 0.45f * mRate), mRate);
+    void cut(Cut& f, float& set, bool high, float hz) {
+        if (set == hz) return;
+        f.set(high ? hz < kDelayHighCutHz : hz > kDelayLowCutHz, high, std::min(hz, 0.45f * mRate), mRate);
         set = hz;
-        return true;
     }
 
     inline float tap(const float* buf, float d) const {
@@ -460,59 +532,73 @@ struct Delay : EffectBase<11> {
         const float fbTarget = clampf(ctl(kFeedbackPct) * 0.01f, 0.0f, kMaxFeedback);
         const float mixTarget = clampf(ctl(kMixPct) * 0.01f, 0.0f, 1.0f);
         const float spreadTarget = clampf(ctl(kSpreadPct) * 0.01f, 0.0f, 1.0f);
-        snapAll({{&mDelay, delayTarget}, {&mFb, fbTarget}, {&mMix, mixTarget}, {&mSpread, spreadTarget}});
-        const bool bounce = ctl(kBounce) >= 0.5f;
-        const bool lowCut = cut(mLowCut, mSetLow, false, clampf(ctl(kLowCutHz), kDelayLowCutHz, 2000.0f));
-        const bool highCut = cut(mHighCut, mSetHigh, true, clampf(ctl(kHighCutHz), 500.0f, kDelayHighCutHz));
+        const float bounceTarget = ctl(kBounce) >= 0.5f ? 1.0f : 0.0f;
+        if (mSnap) mTap = mNext = delayTarget;
+        snapAll({{&mFb, fbTarget}, {&mMix, mixTarget}, {&mSpread, spreadTarget}, {&mBounce, bounceTarget}});
+        cut(mLowCut, mSetLow, false, clampf(ctl(kLowCutHz), kDelayLowCutHz, 2000.0f));
+        cut(mHighCut, mSetHigh, true, clampf(ctl(kHighCutHz), 500.0f, kDelayHighCutHz));
+        const float overInc = 1.0f / (kDelayFadeSec * mRate);
 
         float* bufL = mBuf;
         float* bufR = mBuf + mLen;
 
         for (unsigned long done = 0; done < count;) {
             const unsigned long n = std::min<unsigned long>(kChunk, count - done);
-            const float fn = static_cast<float>(n);
-            // Everything ramps per sample: a stepped delay time clicks, and a
-            // stepped mix or feedback zippers.
-            float d = mDelay.value();
-            float fb = mFb.value();
-            float mix = mMix.value();
-            const float dInc = (mDelay.step(delayTarget) - d) / fn;
-            const float fbInc = (mFb.step(fbTarget) - fb) / fn;
-            const float mixInc = (mMix.step(mixTarget) - mix) / fn;
-            const float spread = mSpread.step(spreadTarget);
-            const float even = bounce ? std::sqrt(2.0f / (1.0f + (1.0f - spread) * (1.0f - spread)))
-                                      : 1.0f / std::sqrt(1.0f + spread * spread);  // as loud as without
+            // Everything ramps per sample: a stepped mix or feedback zippers.
+            Slide back(mFb, fbTarget, n), wet(mMix, mixTarget, n), wide(mSpread, spreadTarget, n), turns(mBounce, bounceTarget, n);
 
             for (unsigned long i = done; i < done + n; ++i) {
-                d += dInc;
-                fb += fbInc;
-                mix += mixInc;
-                const float dc = clampf(d, 1.0f, maxDelay);
+                const float fb = back.next(), mix = wet.next(), spread = wide.next();
+                float bounce = turns.next();
+                if (std::fabs(bounce - bounceTarget) < 1e-4f) bounce = bounceTarget;
+                if (mOver == 0.0f && mTap != delayTarget) { mNext = delayTarget; mOver = overInc; }
 
                 const float l = io.inL[i];
                 const float r = io.inR[i];
-                float wl = tap(bufL, dc);
-                float wr = tap(bufR, dc);
-                if (bounce) {
-                    bufL[mWrite] = flush(0.5f * (l + r) + wr * fb);
-                    bufR[mWrite] = flush(wl * fb);
-                    const float onL = wl;
-                    wl = even * (wl + (1.0f - spread) * wr);
-                    wr = even * (wr + (1.0f - spread) * onL);
-                } else {
-                    bufL[mWrite] = flush(l + wl * fb);
-                    bufR[mWrite] = flush(r + wr * fb);
-                    if (spread > 1e-4f) {
-                        const float later = std::min(dc + kDelaySpreadSec * mRate, maxDelay);
-                        const float side = 0.5f * spread * (tap(bufL, later) + tap(bufR, later));
-                        wl = even * (wl + side);
-                        wr = even * (wr - side);
+                float wl = tap(bufL, mTap);
+                float wr = tap(bufR, mTap);
+                float ol = 0.0f, orr = 0.0f;  // the second, later pair for Spread
+                const bool side = spread > 1e-4f && bounce < 1.0f;
+                const float later = kDelaySpreadSec * mRate;
+                if (side) { ol = tap(bufL, std::min(mTap + later, maxDelay)); orr = tap(bufR, std::min(mTap + later, maxDelay)); }
+                if (mOver > 0.0f) {
+                    const float w = mOver * mOver * (3.0f - 2.0f * mOver);
+                    wl += w * (tap(bufL, mNext) - wl);
+                    wr += w * (tap(bufR, mNext) - wr);
+                    if (side) {
+                        ol += w * (tap(bufL, std::min(mNext + later, maxDelay)) - ol);
+                        orr += w * (tap(bufR, std::min(mNext + later, maxDelay)) - orr);
+                    }
+                    mOver += overInc;
+                    if (mOver >= 1.0f) { mTap = mNext; mOver = 0.0f; }
+                }
+
+                float outL = 0.0f, outR = 0.0f, inL = 0.0f, inR = 0.0f;
+                if (bounce < 1.0f) {
+                    inL = l + wl * fb;
+                    inR = r + wr * fb;
+                    outL = wl;
+                    outR = wr;
+                    if (side) {
+                        const float even = 1.0f / std::sqrt(1.0f + spread * spread);  // as loud as without
+                        const float add = 0.5f * spread * (ol + orr);
+                        outL = even * (wl + add);
+                        outR = even * (wr - add);
                     }
                 }
-                if (lowCut) { wl = mLowCut.process(0, wl); wr = mLowCut.process(1, wr); }
-                if (highCut) { wl = mHighCut.process(0, wl); wr = mHighCut.process(1, wr); }
-                io.outL[i] = l + (wl - l) * mix;
-                io.outR[i] = r + (wr - r) * mix;
+                if (bounce > 0.0f) {
+                    const float even = std::sqrt(2.0f / (1.0f + (1.0f - spread) * (1.0f - spread)));
+                    inL += bounce * (0.5f * (l + r) + wr * fb - inL);
+                    inR += bounce * (wl * fb - inR);
+                    outL += bounce * (even * (wl + (1.0f - spread) * wr) - outL);
+                    outR += bounce * (even * (wr + (1.0f - spread) * wl) - outR);
+                }
+                bufL[mWrite] = flush(inL);
+                bufR[mWrite] = flush(inR);
+                outL = mHighCut.process(0, mLowCut.process(0, outL));
+                outR = mHighCut.process(1, mLowCut.process(1, outR));
+                io.outL[i] = l + (outL - l) * mix;
+                io.outR[i] = r + (outR - r) * mix;
                 mWrite = wrapInc(mWrite, mLen);
             }
             done += n;
@@ -531,6 +617,12 @@ constexpr int kAllpassCount = 4;
 constexpr int kCombTuning[kCombCount] = {1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617};
 constexpr int kAllpassTuning[kAllpassCount] = {556, 441, 341, 225};
 constexpr int kStereoSpread = 23;
+// Freeverb stops there, and a word's hard end is heard ticking through its
+// combs. Four short allpasses more smear every tick into its neighbours; being
+// true ones, they change neither the level nor the length of the tail.
+constexpr int kSmearCount = 4;
+constexpr int kSmearTuning[kSmearCount] = {179, 107, 61, 31};
+constexpr float kSmear = 0.6f;
 constexpr float kTuningRate = 44100.0f;
 
 constexpr float kReverbInGain = 0.015f;   // freeverb's fixed send level
@@ -554,6 +646,9 @@ struct Reverb : EffectBase<8> {
     float* mAllpass[2][kAllpassCount] = {};
     unsigned long mAllpassLen[2][kAllpassCount] = {};
     unsigned long mAllpassIdx[2][kAllpassCount] = {};
+    float* mSmear[2][kSmearCount] = {};
+    unsigned long mSmearLen[2][kSmearCount] = {};
+    unsigned long mSmearIdx[2][kSmearCount] = {};
     float* mPre[2] = {};
     unsigned long mPreLen = 0;
     unsigned long mPreWrite = 0;
@@ -588,6 +683,10 @@ struct Reverb : EffectBase<8> {
                 mAllpassLen[c][k] = scaled(kAllpassTuning[k], c, spread);
                 mTotal += mAllpassLen[c][k];
             }
+            for (int k = 0; k < kSmearCount; ++k) {
+                mSmearLen[c][k] = scaled(kSmearTuning[k], c, spread / 2);
+                mTotal += mSmearLen[c][k];
+            }
         }
         mPreLen = static_cast<unsigned long>(kMaxPredelaySec * rate) + 8;
         mTotal += 2 * mPreLen;
@@ -606,6 +705,10 @@ struct Reverb : EffectBase<8> {
                 mAllpass[c][k] = p;
                 p += mAllpassLen[c][k];
             }
+            for (int k = 0; k < kSmearCount; ++k) {
+                mSmear[c][k] = p;
+                p += mSmearLen[c][k];
+            }
         }
         mPre[0] = p;
         p += mPreLen;
@@ -621,6 +724,7 @@ struct Reverb : EffectBase<8> {
                 mCombStore[c][k] = 0.0f;
             }
             for (int k = 0; k < kAllpassCount; ++k) mAllpassIdx[c][k] = 0;
+            for (int k = 0; k < kSmearCount; ++k) mSmearIdx[c][k] = 0;
         }
         mPreWrite = 0;
         mSnap = true;
@@ -645,6 +749,13 @@ struct Reverb : EffectBase<8> {
             b[idx] = flush(acc + stored * kAllpassFeedback);
             acc = stored - acc;
             mAllpassIdx[c][k] = wrapInc(idx, mAllpassLen[c][k]);
+        }
+        for (int k = 0; k < kSmearCount; ++k) {
+            const unsigned long idx = mSmearIdx[c][k];
+            const float stored = mSmear[c][k][idx], v = acc - kSmear * stored;
+            mSmear[c][k][idx] = flush(v);
+            acc = stored + kSmear * v;
+            mSmearIdx[c][k] = wrapInc(idx, mSmearLen[c][k]);
         }
         return acc;
     }
@@ -849,8 +960,7 @@ struct Gate : EffectBase<8> {
 
         for (unsigned long done = 0; done < count;) {
             const unsigned long n = std::min<unsigned long>(kChunk, count - done);
-            const float openAt = dbToGain(mThresh.step(threshTarget));
-            const float closeAt = openAt * kGateHysteresis;
+            Slide thresh = Slide::gain(mThresh, threshTarget, n);
 
             for (unsigned long i = done; i < done + n; ++i) {
                 const float l = io.inL[i];
@@ -858,6 +968,7 @@ struct Gate : EffectBase<8> {
                 const float det = std::fmax(std::fabs(l), std::fabs(r));
                 mEnv = det > mEnv ? det : flush(det + mDetectCoeff * (mEnv - det));
 
+                const float openAt = thresh.next(), closeAt = openAt * kGateHysteresis;
                 if (mEnv >= openAt) {
                     mOpen = true;
                     mHold = holdSamples;
@@ -921,13 +1032,9 @@ struct Limiter : EffectBase<7> {
 
         for (unsigned long done = 0; done < count;) {
             const unsigned long n = std::min<unsigned long>(kChunk, count - done);
-            const float threshLin = dbToGain(mThresh.step(threshTarget));
             // Threshold maps to ceiling, so lowering the threshold makes the
             // whole signal louder rather than just squashing the top off.
-            const float ceilFrom = dbToGain(mCeiling.value());
-            const float ceilTo = dbToGain(mCeiling.step(ceilTarget));
-            const float ceilInc = (ceilTo - ceilFrom) / static_cast<float>(n);
-            float ceiling = ceilFrom;
+            Slide thresh = Slide::gain(mThresh, threshTarget, n), top = Slide::gain(mCeiling, ceilTarget, n);
 
             for (unsigned long i = done; i < done + n; ++i) {
                 const float l = io.inL[i];
@@ -935,13 +1042,12 @@ struct Limiter : EffectBase<7> {
                 const float det = std::fmax(std::fabs(l), std::fabs(r));
                 mEnv = det > mEnv ? det : flush(det + mReleaseCoeff * (mEnv - det));
 
+                const float threshLin = thresh.next(), ceiling = top.next();
                 float g = ceiling / threshLin;
                 if (mEnv > threshLin) g *= threshLin / mEnv;
-                // Exact by construction; the clamp only catches a control
-                // value that moved mid-chunk.
+                // Exact by construction; the clamp only catches rounding.
                 io.outL[i] = clampf(l * g, -ceiling, ceiling);
                 io.outR[i] = clampf(r * g, -ceiling, ceiling);
-                ceiling += ceilInc;
             }
             done += n;
         }
@@ -1033,11 +1139,11 @@ struct TruePeakLimiter : EffectBase<7> {
         }
         for (unsigned long done = 0; done < count;) {
             const unsigned long n = std::min<unsigned long>(kChunk, count - done);
-            const float makeup = 1.0f / dbToGain(mThresh.step(threshTarget));
-            const float ceiling = dbToGain(mCeiling.step(ceilTarget));
+            Slide thresh = Slide::gain(mThresh, threshTarget, n), top = Slide::gain(mCeiling, ceilTarget, n);
             for (unsigned long i = done; i < done + n; ++i) {
                 // Scaled so that full scale is the ceiling. Garbage from an
                 // effect upstream must not stick in the gain.
+                const float makeup = 1.0f / thresh.next(), ceiling = top.next();
                 const float l = io.inL[i] * makeup, r = io.inR[i] * makeup;
                 mL[mPos & (kLine - 1)] = std::isfinite(l) ? flush(l) : 0.0f;
                 mR[mPos & (kLine - 1)] = std::isfinite(r) ? flush(r) : 0.0f;
@@ -1304,10 +1410,11 @@ struct Phaser : EffectBase<6> {
             const float from = first && done == 0 ? to : mBend;
             mBend = from + (first && done == 0 ? 1.0f : mGlide) * (to - from);
             const float inc = (mBend - from) / static_cast<float>(n);
-            const float back = mBack.step(backTarget);
+            Slide resonance(mBack, backTarget, n);
             float a = from;
             for (unsigned long i = done; i < done + n; ++i) {
                 a += inc;
+                const float back = resonance.next();
                 const float in[2] = {io.inL[i], io.inR[i]};
                 float out[2];
                 for (int c = 0; c < 2; ++c) {
@@ -1393,10 +1500,13 @@ struct Doubler : EffectBase<6> {
                 inc[v] = (at(now) - d[v]) / static_cast<float>(n);
             }
             // A copy in the middle is on both sides, at half the power each.
-            const float s = mSpread.step(spreadTarget);
-            const float near = kDoublerLevel * std::sqrt(0.5f + 0.5f * s);
-            const float far = kDoublerLevel * std::sqrt(0.5f - 0.5f * s);
+            const float s0 = mSpread.value(), s1 = mSpread.step(spreadTarget);
+            auto side = [](float s) { return kDoublerLevel * std::sqrt(std::fmax(0.0f, 0.5f + 0.5f * s)); };
+            float near = side(s0), far = side(-s0);
+            const float nearInc = (side(s1) - near) / static_cast<float>(n), farInc = (side(-s1) - far) / static_cast<float>(n);
             for (unsigned long i = done; i < done + n; ++i) {
+                near += nearInc;
+                far += farInc;
                 d[0] += inc[0];
                 d[1] += inc[1];
                 const float l = io.inL[i], r = io.inR[i];
@@ -1414,6 +1524,14 @@ struct Doubler : EffectBase<6> {
 
 /*** Drive *****************************************************************/
 
+// A curve taken between the samples is their average on the way, which costs
+// 2 dB at 10 kHz and 6 at 16. This puts them back, to within half a dB up to
+// 18 kHz, and the half sample of delay with them.
+struct TopUp {
+    float last = 0.0f;
+    float run(float y) { return last = flush(1.7f * y - 0.7f * last); }
+};
+
 // Distortion that starts as an edge and ends as fuzz: the wave is pushed into
 // a curve that rounds off its tops, a little earlier on one side than on the
 // other. The curve is followed between the samples and not only at them
@@ -1430,6 +1548,7 @@ struct Drive : EffectBase<7> {
     Smooth mInto, mLevel, mTone;
     double mWas[2] = {kLean, kLean}, mArea[2] = {area(kLean), area(kLean)};
     float mDcIn[2] = {}, mDcOut[2] = {}, mLow[2] = {};
+    TopUp mTop[2];
     float mDcKeep = 0.0f;
 
     static double area(double u) {  // log(cosh(u)), whose slope is tanh(u)
@@ -1448,7 +1567,7 @@ struct Drive : EffectBase<7> {
         for (int c = 0; c < 2; ++c) {
             mWas[c] = kLean;
             mArea[c] = area(kLean);
-            mDcIn[c] = mDcOut[c] = mLow[c] = 0.0f;
+            mDcIn[c] = mDcOut[c] = mLow[c] = mTop[c].last = 0.0f;
         }
         mSnap = true;
     }
@@ -1487,7 +1606,7 @@ struct Drive : EffectBase<7> {
                     const double bent = std::fabs(step) > 1e-5 ? (a - mArea[c]) / step : std::tanh(0.5 * (u + mWas[c]));
                     mWas[c] = u;
                     mArea[c] = a;
-                    const float x = static_cast<float>(bent) - still;
+                    const float x = mTop[c].run(static_cast<float>(bent) - still);
                     mDcOut[c] = flush(x - mDcIn[c] + mDcKeep * mDcOut[c]);
                     mDcIn[c] = x;
                     mLow[c] = flush(mDcOut[c] + keep * (mLow[c] - mDcOut[c]));
@@ -1698,38 +1817,39 @@ struct Filter : EffectBase<7> {
 
     float mIc1[2] = {0.0f, 0.0f};
     float mIc2[2] = {0.0f, 0.0f};
-    Smooth mCutoff, mRes;
-    float mSetCutoff = -1.0f, mSetRes = -1.0f;
-    float mA1 = 0.0f, mA2 = 0.0f, mA3 = 0.0f, mK = 0.0f;
+    Smooth mCutoff, mRes, mHigh;
+    float mG = 0.0f, mA1 = 0.0f, mA2 = 0.0f, mA3 = 0.0f, mK = 0.0f;
 
     bool init(float rate) {
         initBase(rate);
         mCutoff.configure(mSmoothCoeff);
         mRes.configure(mSmoothCoeff);
+        mHigh.configure(mSmoothCoeff);
         return true;
     }
 
     void activate() {
         mIc1[0] = mIc1[1] = mIc2[0] = mIc2[1] = 0.0f;
-        mSetCutoff = mSetRes = -1.0f;
         mSnap = true;
     }
 
-    void setCoeffs(float hz, float q) {
-        const float g = std::tan(kPi * hz / mRate);
-        mK = 1.0f / q;
+    void setCoeffs(float g, float k) {
+        mG = g;
+        mK = k;
         mA1 = 1.0f / (1.0f + g * (g + mK));
         mA2 = g * mA1;
         mA3 = g * mA2;
     }
 
-    inline float process(int ch, float x, bool highPass) {
+    // `high` is how much of what comes out is the high-pass, 0 or 1 but while
+    // the switch moves.
+    inline float process(int ch, float x, float high) {
         const float v3 = x - mIc2[ch];
         const float v1 = mA1 * mIc1[ch] + mA2 * v3;
         const float v2 = mIc2[ch] + mA2 * mIc1[ch] + mA3 * v3;
         mIc1[ch] = flush(2.0f * v1 - mIc1[ch]);
         mIc2[ch] = flush(2.0f * v2 - mIc2[ch]);
-        return highPass ? x - mK * v1 - v2 : v2;
+        return high <= 0.0f ? v2 : high >= 1.0f ? x - mK * v1 - v2 : v2 + high * (x - mK * v1 - 2.0f * v2);
     }
 
     void run(unsigned long count) {
@@ -1738,26 +1858,27 @@ struct Filter : EffectBase<7> {
 
         // 0.49 * rate keeps tan() well short of its pole at Nyquist.
         const float maxHz = 0.49f * mRate;
-        const bool highPass = ctl(kMode) >= 0.5f;
+        const float highTarget = ctl(kMode) >= 0.5f ? 1.0f : 0.0f;
         const float cutoffTarget = clampf(ctl(kCutoffHz), 10.0f, maxHz);
         const float resTarget = clampf(ctl(kResonance), 0.5f, 16.0f);
-        snapAll({{&mCutoff, cutoffTarget}, {&mRes, resTarget}});
+        const bool first = mSnap;
+        snapAll({{&mCutoff, cutoffTarget}, {&mRes, resTarget}, {&mHigh, highTarget}});
+        if (first) setCoeffs(std::tan(kPi * cutoffTarget / mRate), 1.0f / resTarget);
 
         for (unsigned long done = 0; done < count;) {
             const unsigned long n = std::min<unsigned long>(kChunk, count - done);
-            const float hz = mCutoff.step(cutoffTarget);
-            const float q = mRes.step(resTarget);
-            if (hz != mSetCutoff || q != mSetRes) {
-                setCoeffs(hz, q);
-                mSetCutoff = hz;
-                mSetRes = q;
-            }
+            const float g = std::tan(kPi * mCutoff.step(cutoffTarget) / mRate), k = 1.0f / mRes.step(resTarget);
+            const bool moves = g != mG || k != mK;
+            const float gInc = (g - mG) / static_cast<float>(n), kInc = (k - mK) / static_cast<float>(n);
+            Slide highPart(mHigh, highTarget, n);
 
             for (unsigned long i = done; i < done + n; ++i) {
+                if (moves) i + 1 == done + n ? setCoeffs(g, k) : setCoeffs(mG + gInc, mK + kInc);
+                const float high = std::fabs(highPart.next() - highTarget) < 1e-4f ? highTarget : highPart.at;
                 const float l = io.inL[i];
                 const float r = io.inR[i];
-                io.outL[i] = process(0, l, highPass);
-                io.outR[i] = process(1, r, highPass);
+                io.outL[i] = process(0, l, high);
+                io.outR[i] = process(1, r, high);
             }
             done += n;
         }
@@ -2067,6 +2188,8 @@ LADSPA_Descriptor describe(unsigned long id, const char* label, const char* name
     return d;
 }
 
+#include "LibraryEffects.h"
+
 }  // namespace
 
 const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
@@ -2128,6 +2251,41 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
             0xD0B12, "paw_phaser", "PAW Phaser",
             kPhaserPorts, kPhaserPortNames, kPhaserHints);
 
+    // The library, in LibraryEffects.h.
+    static const LADSPA_Descriptor kLibrary[] = {
+            describeKnobs<Fet>(0xD0B13, "paw_fet", "PAW Fast Compressor"),
+            describeKnobs<MultiBand>(0xD0B14, "paw_multiband", "PAW Multiband Compressor"),
+            describeKnobs<Shaper>(0xD0B15, "paw_shaper", "PAW Shaper"),
+            describeKnobs<PictureEq>(0xD0B16, "paw_picture_eq", "PAW Picture EQ"),
+            describeKnobs<Plate>(0xD0B17, "paw_plate", "PAW Plate Reverb"),
+            describeKnobs<Shimmer>(0xD0B18, "paw_shimmer", "PAW Shimmer"),
+            describeKnobs<Spring>(0xD0B19, "paw_spring", "PAW Spring Reverb"),
+            describeKnobs<Flanger>(0xD0B1A, "paw_flanger", "PAW Flanger"),
+            describeKnobs<Vibrato>(0xD0B1B, "paw_vibrato", "PAW Vibrato"),
+            describeKnobs<MovingFilter>(0xD0B1C, "paw_moving_filter", "PAW Moving Filter"),
+            describeKnobs<Gater>(0xD0B1D, "paw_gater", "PAW Gater"),
+            describeKnobs<Pumper>(0xD0B1E, "paw_pumper", "PAW Pumper"),
+            describeKnobs<Reverser>(0xD0B1F, "paw_reverser", "PAW Reverser"),
+            describeKnobs<Crusher>(0xD0B20, "paw_crusher", "PAW Crusher"),
+            describeKnobs<Tape>(0xD0B21, "paw_tape", "PAW Tape"),
+            describeKnobs<Exciter>(0xD0B22, "paw_exciter", "PAW Exciter"),
+            describeKnobs<Amp>(0xD0B23, "paw_amp", "PAW Amp and Speaker"),
+            describeKnobs<Width>(0xD0B24, "paw_width", "PAW Width"),
+            describeKnobs<VoiceShift>(0xD0B25, "paw_voice", "PAW Voice Shifter"),
+            describeKnobs<Harmony>(0xD0B26, "paw_harmony", "PAW Harmony"),
+            describeKnobs<Brighter>(0xD0B27, "paw_brighter", "PAW Brighter"),
+            describeKnobs<Bassy>(0xD0B28, "paw_bassy", "PAW Bassy"),
+            describeKnobs<Clearer>(0xD0B29, "paw_clearer", "PAW Clearer"),
+            describeKnobs<Punchy>(0xD0B2A, "paw_punchy", "PAW Punchy"),
+            describeKnobs<Leveller>(0xD0B2B, "paw_leveller", "PAW Leveller"),
+            describeKnobs<Roomy>(0xD0B2C, "paw_roomy", "PAW Roomy"),
+            describeKnobs<Dirty>(0xD0B2D, "paw_dirty", "PAW Dirty"),
+            describeKnobs<Toasty>(0xD0B2E, "paw_toasty", "PAW Toasty"),
+    };
+    constexpr unsigned long kFirst = 18;
+    static_assert(kFirst + std::size(kLibrary) == kPawBuiltinCount, "count them in BuiltinEffects.h");
+    if (index >= kFirst) return index < kPawBuiltinCount ? &kLibrary[index - kFirst] : nullptr;
+
     switch (index) {
         case 0: return &kEq3;
         case 1: return &kComp;
@@ -2151,11 +2309,37 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
     }
 }
 
+namespace {
+// Where an effect keeps the song's position, for those that have a place for it.
+template <class T, class = void>
+struct SongPlace { static int64_t* of(LADSPA_Handle) { return nullptr; } };
+template <class T>
+struct SongPlace<T, std::void_t<decltype(&T::mWave)>> { static int64_t* of(LADSPA_Handle h) { return &static_cast<T*>(h)->mWave.songFrame; } };
+template <class T>
+struct SongPlace<T, std::void_t<decltype(&T::mGrid)>> { static int64_t* of(LADSPA_Handle h) { return &static_cast<T*>(h)->mGrid.songFrame; } };
+
+template <class... T>
+int64_t* songPlace(const LADSPA_Descriptor* d, LADSPA_Handle h) {
+    int64_t* found = nullptr;
+    ((d->run == &runEffect<T> ? (found = SongPlace<T>::of(h), 0) : 0), ...);
+    return found;
+}
+int64_t* placeIn(const LADSPA_Descriptor* d, LADSPA_Handle h) {
+    return songPlace<Tremolo, Phaser, Flanger, Vibrato, MovingFilter, Gater, Pumper, Reverser>(d, h);
+}
+}  // namespace
+
 bool pawFollowsSong(const LADSPA_Descriptor* d) {
-    return d->run == &runEffect<Tremolo> || d->run == &runEffect<Phaser>;
+    return d->run == &runEffect<Tremolo> || d->run == &runEffect<Phaser> || d->run == &runEffect<Flanger> || d->run == &runEffect<Vibrato> ||
+           d->run == &runEffect<MovingFilter> || d->run == &runEffect<Gater> || d->run == &runEffect<Pumper> || d->run == &runEffect<Reverser>;
 }
 
 void pawSongPosition(const LADSPA_Descriptor* d, LADSPA_Handle handle, int64_t frame) {
-    if (d->run == &runEffect<Tremolo>) static_cast<Tremolo*>(handle)->mWave.songFrame = frame;
-    if (d->run == &runEffect<Phaser>) static_cast<Phaser*>(handle)->mWave.songFrame = frame;
+    if (int64_t* place = placeIn(d, handle)) *place = frame;
+}
+
+bool pawScope(const LADSPA_Descriptor* d, LADSPA_Handle handle, float* out, unsigned n) {
+    if (d->run != &runEffect<PictureEq> || n > PictureEq::kScope / 2) return false;
+    static_cast<const PictureEq*>(handle)->look(out, n);
+    return true;
 }

@@ -16,6 +16,10 @@ g++ -std=c++17 -O2 -I"$c" tools/loudness_sanity.cpp "$c"/{MasteringMeter,WavFile
 g++ -std=c++17 -O2 -I"$c" tools/engine_sanity.cpp "$c"/{MasteringMeter,WavFile,Timeline,Peaks,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/engine_sanity
 /tmp/engine_sanity
 g++ -std=c++17 -O2 -Iapp/src/main/cpp tools/effects_sanity.cpp app/src/main/cpp/effects/BuiltinEffects.cpp -o /tmp/effects_sanity
+g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/library_sanity.cpp "$c/effects/BuiltinEffects.cpp" -o /tmp/library_sanity
+/tmp/library_sanity
+g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/effect_audit.cpp "$c/EffectHost.cpp" "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o -ldl -lm -o /tmp/effect_audit
+/tmp/effect_audit
 /tmp/effects_sanity
 g++ -std=c++17 -O2 -Iapp/src/main/cpp tools/sampler_sanity.cpp app/src/main/cpp/{WavFile,Sampler}.cpp -o /tmp/sampler_sanity
 /tmp/sampler_sanity

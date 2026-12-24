@@ -801,12 +801,14 @@ void testFilter() {
 void testDenormalFlush() {
     const unsigned long rate = 48000;
     const size_t burst = rate / 10;
-    const size_t silence = rate * 12;  // the reverb's tail is the long pole
-    std::vector<float> in = noiseBuf(burst, 0.5f, 59);
-    in.resize(burst + silence, 0.0f);
-
     for (unsigned long i = 0; i < kPawBuiltinCount; ++i) {
         const LADSPA_Descriptor* d = pawBuiltinDescriptor(i);
+        // The library's long tails take a while: 6 s for every 60 dB, and
+        // nothing is 400 dB down.
+        const bool lingers = !std::strcmp(d->Label, "paw_shimmer") || !std::strcmp(d->Label, "paw_plate");
+        const size_t silence = rate * (lingers ? 60 : 12);
+        std::vector<float> in = noiseBuf(burst, 0.5f, 59);
+        in.resize(burst + silence, 0.0f);
         std::vector<float> outL(in.size(), 0.0f), outR(in.size(), 0.0f);
         Fx fx(d, rate);  // default control values
         fx.activate();
@@ -892,7 +894,7 @@ void testInPlace() {
     }
 
     // Non-default settings so every code path is doing something.
-    const std::vector<std::vector<std::pair<unsigned long, float>>> params = {
+    std::vector<std::vector<std::pair<unsigned long, float>>> params = {
             {{0, 9.0f}, {1, -6.0f}, {2, 2500.0f}, {3, 6.0f}},
             {{0, -24.0f}, {1, 6.0f}, {2, 3.0f}, {3, 150.0f}, {4, 6.0f}},
             {{0, 123.0f}, {1, 55.0f}, {2, 40.0f}, {3, 277.0f}, {4, 1500.0f}, {5, 80.0f}},
@@ -911,7 +913,17 @@ void testInPlace() {
             {{0, 4.0f}, {1, 3261.0f}, {2, -3.0f}},
             {{0, 60.0f}, {1, 70.0f}},
             {{0, 2.0f}, {1, 1.0f}}};
-    check(std::size(params) == kPawBuiltinCount, "every built-in has in-place settings");
+    // The library's: somewhere in the middle of every control, off its default.
+    while (params.size() < kPawBuiltinCount) {
+        const LADSPA_Descriptor* d = pawBuiltinDescriptor(params.size());
+        params.emplace_back();
+        for (unsigned long p = 0; p < d->PortCount; ++p) {
+            if (!isControlIn(d, p)) continue;
+            const LADSPA_PortRangeHint& h = d->PortRangeHints[p];
+            const float t = std::uniform_real_distribution<float>(0.3f, 0.7f)(rng), v = h.LowerBound + t * (h.UpperBound - h.LowerBound);
+            params.back().push_back({p, LADSPA_IS_HINT_INTEGER(h.HintDescriptor) ? std::round(v) : v});
+        }
+    }
 
     for (unsigned long i = 0; i < kPawBuiltinCount; ++i) {
         const LADSPA_Descriptor* d = pawBuiltinDescriptor(i);

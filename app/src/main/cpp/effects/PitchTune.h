@@ -115,25 +115,29 @@ public:
     // In place or not. Both sides move as one: a voice in the middle stays there.
     void process(const float* inL, const float* inR, float* outL, float* outR, int n, const Settings& s) {
         for (int i = 0; i < n; ++i) {
-            const float l = inL[i], r = inR[i];
-            mLine[0][mWrite & mMask] = l;
-            mLine[1][mWrite & mMask] = r;
-            const float f = mLp2.run(mLp1.run(mHp.run(0.5f * (l + r))));
-            mFull[mWrite & mMask] = f;
-            // Leaning on the low end: a vowel that rings on the voice's second
-            // harmonic must not pass for a voice an octave up.
-            mTilt += (f - mTilt) * mTiltCoef;
-            if (mWrite % mDec == 0) mLow[mLowWrite++ & mLowMask] = mTilt;
-            if (++mSinceHop >= mHop) {
-                mSinceHop = 0;
-                hop(s);
-            }
+            listen(inL[i], inR[i], s);
             read(outL[i], outR[i]);
             ++mWrite;
         }
     }
 
-private:
+protected:
+    // Takes in one sample and, every so often, a new look at the pitch.
+    void listen(float l, float r, const Settings& s) {
+        mLine[0][mWrite & mMask] = l;
+        mLine[1][mWrite & mMask] = r;
+        const float f = mLp2.run(mLp1.run(mHp.run(0.5f * (l + r))));
+        mFull[mWrite & mMask] = f;
+        // Leaning on the low end: a vowel that rings on the voice's second
+        // harmonic must not pass for a voice an octave up.
+        mTilt += (f - mTilt) * mTiltCoef;
+        if (mWrite % mDec == 0) mLow[mLowWrite++ & mLowMask] = mTilt;
+        if (++mSinceHop >= mHop) {
+            mSinceHop = 0;
+            hop(s);
+        }
+    }
+
     static constexpr int kTaps = 16, kPhases = 1024, kRecent = 5;
     static constexpr float kMaxShift = 3.0f;  // semitones
     static constexpr float kPi = 3.14159265358979f;
