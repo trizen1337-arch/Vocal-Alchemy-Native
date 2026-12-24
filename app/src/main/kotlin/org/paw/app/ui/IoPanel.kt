@@ -48,53 +48,53 @@ internal fun ColumnScope.IoSettings(controller: SongController) {
     val bluetooth = route.startsWith("bt:")
 
     PanelGroup {
-    SectionLabel("Input", Modifier.padding(top = 6.dp, bottom = 2.dp))
-    val (inputName, inputDetail, inputColor) = when {
-        st.deviceLost -> Triple("Device lost", "", Colors.red)
-        !st.inputOpen -> Triple("No input open", "", Colors.dim)
-        controller.currentInput == InputDevice.Mic -> Triple("Phone microphone", "${st.inChannels} ch", Colors.text)
-        else -> Triple(
-            controller.inputOptions.find { it.device == controller.currentInput }?.label
-                ?: (controller.currentInput as? InputDevice.Usb)?.name ?: "USB interface",
-            "${st.inChannels} ch",
-            Colors.text,
-        )
-    }
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            inputName,
-            style = NameStyle.copy(color = inputColor),
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(inputDetail, style = NumberDimStyle.copy(fontSize = 13.sp))
-    }
-    if (micInUse) {
-        SettingRow("Mic boost", labelWidth = 96.dp) {
-            MicBoostSlider(controller, Modifier.weight(1f))
+        SectionLabel("Input", Modifier.padding(top = 6.dp, bottom = 2.dp))
+        val (inputName, inputDetail, inputColor) = when {
+            st.deviceLost -> Triple("Device lost", "", Colors.red)
+            !st.inputOpen -> Triple("No input open", "", Colors.dim)
+            controller.currentInput == InputDevice.Mic -> Triple("Phone microphone", "${st.inChannels} ch", Colors.text)
+            else -> Triple(
+                controller.inputOptions.find { it.device == controller.currentInput }?.label
+                    ?: (controller.currentInput as? InputDevice.Usb)?.name ?: "USB interface",
+                "${st.inChannels} ch",
+                Colors.text,
+            )
         }
-    }
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                inputName,
+                style = NameStyle.copy(color = inputColor),
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(inputDetail, style = NumberDimStyle.copy(fontSize = 13.sp))
+        }
+        if (micInUse) {
+            SettingRow("Mic boost", labelWidth = 96.dp) {
+                MicBoostSlider(controller, Modifier.weight(1f))
+            }
+        }
     }
     VSpace(10.dp)
     PanelGroup {
-    SectionLabel("Output", Modifier.padding(top = 6.dp, bottom = 2.dp))
-    val auto = controller.outputOptions.find { it.key == controller.activeOutputRoute }?.label
-    RadioRow(
-        "Automatic",
-        controller.outputDevice == "",
-        detail = if (controller.outputDevice == "" && auto != null) auto else null,
-    ) { controller.setOutputRoute("") }
-    controller.outputOptions.forEach { opt ->
-        RadioRow(opt.label, controller.outputDevice == opt.key) { controller.setOutputRoute(opt.key) }
-    }
-    if (bluetooth) {
-        Text(
-            "Bluetooth output lags. Record with wired headphones.",
-            style = BodyStyle.copy(color = Colors.warn),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-        )
-    }
+        SectionLabel("Output", Modifier.padding(top = 6.dp, bottom = 2.dp))
+        val auto = controller.outputOptions.find { it.key == controller.activeOutputRoute }?.label
+        RadioRow(
+            "Automatic",
+            controller.outputDevice == "",
+            detail = if (controller.outputDevice == "" && auto != null) auto else null,
+        ) { controller.setOutputRoute("") }
+        controller.outputOptions.forEach { opt ->
+            RadioRow(opt.label, controller.outputDevice == opt.key) { controller.setOutputRoute(opt.key) }
+        }
+        if (bluetooth) {
+            Text(
+                "Bluetooth output lags. Record with wired headphones.",
+                style = BodyStyle.copy(color = Colors.warn),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            )
+        }
     }
     VSpace(10.dp)
     val context = LocalContext.current
@@ -111,31 +111,32 @@ internal fun ColumnScope.IoSettings(controller: SongController) {
         Latency.isMeasured(context, controller.activeOutputRoute, input)
     }
     PanelGroup {
-    SectionLabel("Take timing", Modifier.padding(top = 6.dp, bottom = 2.dp))
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (measured) "Latency, tested" else "Latency, estimated", style = BodyStyle, modifier = Modifier.weight(1f))
-        Text("%.1f ms".format(latencyFrames * 1000f / SAMPLE_RATE), style = NumberStyle)
-    }
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("Move new takes earlier", style = BodyStyle, modifier = Modifier.weight(1f))
-        Stepper(
-            "%+d ms".format(trim),
-            onDown = { controller.setLatencyTrim(trim - 5) },
-            onUp = { controller.setLatencyTrim(trim + 5) },
-            onTapValue = { controller.setLatencyTrim(0) },
+        SectionLabel("Take timing", Modifier.padding(top = 6.dp, bottom = 2.dp))
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (measured) "Latency, tested" else "Latency, estimated", style = BodyStyle, modifier = Modifier.weight(1f))
+            Text("%.1f ms".format(latencyFrames * 1000f / SAMPLE_RATE), style = NumberStyle)
+        }
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Move new takes earlier", style = BodyStyle, modifier = Modifier.weight(1f))
+            Stepper(
+                "%+d ms".format(trim),
+                onDown = { controller.setLatencyTrim(trim - 5) },
+                onUp = { controller.setLatencyTrim(trim + 5) },
+                onTapValue = { controller.setLatencyTrim(0) },
+            )
+        }
+        AppButton(
+            if (controller.latencyTesting) "Listening…" else "Test timing",
+            enabled = !controller.latencyTesting && st.inputOpen && !st.recording,
+            accent = Colors.accent,
+            onClick = { controller.runLatencyTest() },
+            modifier = Modifier.fillMaxWidth(),
+            height = 48.dp,
+        )
+        Text(
+            "Turn the volume up. On headphones, hold one against the mic.",
+            style = DimStyle,
+            modifier = Modifier.padding(vertical = 8.dp),
         )
     }
-    AppButton(
-        if (controller.latencyTesting) "Listening…" else "Test timing",
-        enabled = !controller.latencyTesting && st.inputOpen && !st.recording,
-        accent = Colors.accent,
-        onClick = { controller.runLatencyTest() },
-        modifier = Modifier.fillMaxWidth(),
-        height = 48.dp,
-    )
-    Text(
-        "Turn the volume up. On headphones, hold one against the mic.",
-        style = DimStyle,
-        modifier = Modifier.padding(vertical = 8.dp),
-    )
 }
