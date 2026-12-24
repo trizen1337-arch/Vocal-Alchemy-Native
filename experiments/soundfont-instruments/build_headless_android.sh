@@ -42,6 +42,18 @@ git -C "$dest/fluidsynth" sparse-checkout set --no-cone '/*' '!/sf2/' '!/test/' 
 git -C "$dest/fluidsynth" fetch --depth 1 --filter=blob:none origin "$fref"
 git -C "$dest/fluidsynth" checkout --detach FETCH_HEAD
 test "$(git -C "$dest/fluidsynth" rev-parse HEAD)" = "$fref"
+# v2.4.4 unconditionally includes upstream tests even with BUILD_TESTING=OFF.
+# We deliberately omit upstream media fixtures. Patch only that configure
+# entry; our independent instrument and mixer checks below still run.
+python3 - "$dest/fluidsynth/CMakeLists.txt" <<'PY'
+from pathlib import Path
+import sys
+p = Path(sys.argv[1])
+s = p.read_text()
+old = "add_subdirectory ( test )"
+assert s.count(old) == 1, "Upstream test target changed"
+p.write_text(s.replace(old, "# Upstream fixture tests excluded from this media-free qualification"))
+PY
 cmake -S "$dest/fluidsynth" -B "$dest/build" -G Ninja \
  -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
  -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
