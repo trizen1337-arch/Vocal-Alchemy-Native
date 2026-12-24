@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -376,8 +377,7 @@ private fun RemoveRow(controller: SongController, ui: SongUi, track: Track) {
 /** Column body helper for the other panels: the scrolling content area
  *  under a header, padded like the inspector's. */
 @Composable
-internal fun PanelBody(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val scroll = rememberScrollState()
+internal fun PanelBody(modifier: Modifier = Modifier, scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
             .fillMaxWidth()

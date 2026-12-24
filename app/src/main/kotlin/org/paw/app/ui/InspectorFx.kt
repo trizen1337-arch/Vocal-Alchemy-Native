@@ -19,6 +19,9 @@ import androidx.compose.runtime.getValue
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,11 +77,22 @@ internal fun InspectorFxTab(controller: SongController, trackId: Int, modifier: 
     var page by remember(trackId) { mutableStateOf(FxPage.Chain) }
     // The bare voice is for listening here; leaving brings the rack back.
     DisposableEffect(controller, trackId) { onDispose { controller.stopComparing() } }
-    PanelBody(modifier) {
+    // The lists open at their top; the chain is found where it was left, or at
+    // the effect that was just added.
+    val chain = remember(trackId) { ScrollState(0) }
+    var added by remember(trackId) { mutableStateOf(false) }
+    LaunchedEffect(page, added) {
+        if (page != FxPage.Chain || !added) return@LaunchedEffect
+        repeat(2) { withFrameNanos { } }  // its card has a height by then
+        chain.animateScrollTo(chain.maxValue)
+        added = false
+    }
+    androidx.compose.runtime.key(page) { PanelBody(modifier, if (page == FxPage.Chain) chain else rememberScrollState()) {
         when (page) {
             FxPage.Racks -> RackPicker(controller, track) { page = FxPage.Chain }
             FxPage.Add -> EffectBrowser(controller, onPick = { plugin ->
                 controller.addEffect(trackId, plugin)
+                added = true
                 page = FxPage.Chain
             }, onCancel = { page = FxPage.Chain })
             FxPage.Chain -> {
@@ -110,7 +124,7 @@ internal fun InspectorFxTab(controller: SongController, trackId: Int, modifier: 
                 )
             }
         }
-    }
+    } }
 }
 
 /**

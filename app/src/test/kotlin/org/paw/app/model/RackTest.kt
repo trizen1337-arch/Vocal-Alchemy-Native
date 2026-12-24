@@ -30,7 +30,7 @@ class RackTest {
             "builtin:paw_comp" -> assertEquals(1f, e.values[1])
             TREMOLO_ID -> assertEquals(0f, e.values[2])
             OPTO_ID -> assertEquals(listOf(50f, 0f), e.values.take(2))
-            FET_ID -> assertEquals(listOf(0f, 0f, 1f), e.values.take(2) + e.values[4])
+            FET_ID -> assertTrue(e.values[0] == 0f && e.values[1] == 0f && e.values[4] == 1f)
             "builtin:paw_limiter" -> assertEquals(listOf(0f, 0f), e.values.take(2))
             "builtin:paw_filter" -> assertEquals(if (e.values[0] == 1f) 40f else 20_000f, e.values[1], 0.5f)
             else -> assertEquals(0f, e.mix)
@@ -80,7 +80,7 @@ class RackTest {
     @Test fun hisAdlibPicksAreAsOnHisScreens() {
         val (gate, squeeze, slap, tone) = VocalRack.Slapback.rack().effects().dropLast(1)
         assertEquals("builtin:paw_gate" to listOf(-37.5f, 1f, 0f, 250f), gate.pluginId to gate.values)
-        assertEquals("builtin:paw_comp" to 8f, squeeze.pluginId to squeeze.values[1])
+        assertEquals(FET_ID to listOf(10f, 8f), squeeze.pluginId to listOf(squeeze.values[0], squeeze.values[4]))
         assertEquals(DELAY_ID to listOf(145f, 1f, 100f, 450f, 10_052f, 30f, 0f), slap.pluginId to slap.values)
         assertEquals(25f / (50f + 25f), slap.mix, 1e-4f)
         assertEquals("builtin:paw_eq3" to listOf(-4.4f, 9.6f, 1584f, 4.2f), tone.pluginId to tone.values)

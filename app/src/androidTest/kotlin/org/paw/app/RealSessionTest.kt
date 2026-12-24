@@ -335,7 +335,7 @@ class RealSessionTest {
             }
             waitFor("${e.title} plays") { c.playheadFrame > 4_800 }
             ui { c.stopAll(); c.removeEffect(2, 0) }
-            waitFor("stopped") { !c.status.playing }
+            waitFor("stopped") { c.status.transport == TRANSPORT_STOPPED }
             assertTrue(lead().effects.isEmpty())
         }
         said.chunked(900).forEach { part ->
