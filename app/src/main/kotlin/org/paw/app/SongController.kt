@@ -2206,6 +2206,52 @@ class SongController(
     private fun beatClip(): Clip? = song.tracks.filter { it.kind == TRACK_AUDIO && it.backing }
         .flatMap { it.clips }.filterNot { it.isPattern }.maxByOrNull { it.length }
 
+    private val keys = HashMap<Triple<String, Long, Long>, FloatArray>()
+
+    private suspend fun keyIn(clip: Clip): FloatArray {
+        val what = Triple(clip.take, clip.srcStart, clip.length)
+        return keys[what] ?: withContext(Dispatchers.IO) { Engine.findKey(absPath(clip.take), clip.srcStart, clip.length) }
+            .also { keys[what] = it }
+    }
+
+    private fun FloatArray.asKey(): Tune? = if (size < 4) null else Tune(
+        key = this[0].toInt().coerceIn(0, 11),
+        scale = if (this[1] > 0.5f) TuneScale.Minor else TuneScale.Major,
+        a4 = this[2].coerceIn(415f, 466f),
+    )
+
+    /** What a beat that just came in sounds like. An offer, never applied by
+     *  itself: half or double the tempo can be as right. */
+    data class BeatFound(val take: String, val bpm: Float?, val key: Tune?)
+
+    var beatFound: BeatFound? by mutableStateOf(null)
+        private set
+
+    private fun listenToBeat(clip: Clip) {
+        val scope = scope ?: return
+        beatFound = null
+        scope.launch {
+            // Not while the phone has a take to look after.
+            while (captureActiveNow() || startingRecord) delay(300)
+            val tempo = withContext(Dispatchers.IO) { Engine.findTempo(absPath(clip.take), clip.srcStart, clip.length) }
+            val key = keyIn(clip).takeIf { it.size >= 4 && it[3] >= 0.15f }?.asKey()
+            // Undone or replaced while this listened.
+            if (song.tracks.none { t -> t.clips.any { it.take == clip.take } }) return@launch
+            val bpm = tempo.getOrNull(0)?.takeIf { kotlin.math.abs(it - song.tempoBpm) > 0.02f }
+            if (bpm != null || key != null) beatFound = BeatFound(clip.take, bpm, key)
+        }
+    }
+
+    /** Takes the tempo the beat was found to have. One step to undo. */
+    fun useBeatTempo(bpm: Float) {
+        beatFound = null
+        setTempo(bpm)
+    }
+
+    fun forgetBeatFound() {
+        beatFound = null
+    }
+
     /** Listens to the beat, or to the voice itself when there is none, and
      *  sets the song's key to what it hears. */
     fun findKey(trackId: Int, undoable: Boolean = true) {
@@ -2220,18 +2266,18 @@ class SongController(
         findingKey = true
         scope.launch {
             val found = try {
-                withContext(Dispatchers.IO) { Engine.findKey(absPath(clip.take), clip.srcStart, clip.length) }
+                keyIn(clip)
             } finally {
                 findingKey = false
             }
             val now = song.track(trackId)?.tune ?: return@launch
             val from = if (beat != null) "the beat" else "your voice"
-            if (found.size < 4) {
+            val key = found.asKey()
+            if (key == null) {
                 message = "No clear key in $from. Choose it by hand"
                 return@launch
             }
-            val minor = found[1] > 0.5f
-            val next = now.copy(key = found[0].toInt().coerceIn(0, 11), scale = if (minor) TuneScale.Minor else TuneScale.Major, a4 = found[2].coerceIn(415f, 466f))
+            val next = now.inKeyOf(key)
             if (next != now) {
                 if (undoable) pushUndo()
                 putTune(trackId, next)
@@ -2856,6 +2902,7 @@ class SongController(
         selectedTrack = voice?.id
         seek(0)
         message = "Beat is at bar 1." + (voice?.let { " Rec goes to ${it.name}" } ?: "")
+        listenToBeat(clip)
     }
 
     // ---- latency test ----

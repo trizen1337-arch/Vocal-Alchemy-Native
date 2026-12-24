@@ -434,6 +434,35 @@ private fun BoxScope.PatternGhost(controller: SongController, ui: SongUi, tl: Ti
 
 // ------------------------------------------------------------ overlays -------
 
+/** What the beat that was just added sounds like, with one tap to take its
+ *  tempo. Goes away with a tap on the cross, or when a take starts. */
+@Composable
+internal fun BeatBanner(controller: SongController, modifier: Modifier) {
+    val found = controller.beatFound ?: return
+    if (controller.status.recording || controller.status.recPending || controller.startingRecord) return
+    val shape = RoundedCornerShape(16.dp)
+    fun bpm(v: Float) = if (v == kotlin.math.round(v)) "%.0f".format(v) else "%.2f".format(v).trimEnd('0')
+    Column(
+        modifier.background(Colors.raised, shape).border(1.dp, Colors.line, shape).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 10.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "This beat sounds like " + listOfNotNull(found.bpm?.let { "${bpm(it)} BPM" }, found.key?.keyName).joinToString(", "),
+                style = BodyStyle, maxLines = 2, modifier = Modifier.weight(1f),
+            )
+            IconButton(CloseGlyph, onClick = { controller.forgetBeatFound() }, tint = Colors.dim)
+        }
+        found.bpm?.let { tempo ->
+            Row(Modifier.fillMaxWidth().padding(end = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppButton("Use ${bpm(tempo)}", modifier = Modifier.weight(1.4f), padding = 6.dp, accent = Colors.accent, filled = true, onClick = { controller.useBeatTempo(tempo) })
+                AppButton(bpm(tempo / 2), modifier = Modifier.weight(1f), padding = 6.dp, enabled = tempo / 2 >= 30f, onClick = { controller.useBeatTempo(tempo / 2) })
+                AppButton(bpm(tempo * 2), modifier = Modifier.weight(1f), padding = 6.dp, enabled = tempo * 2 <= 300f, onClick = { controller.useBeatTempo(tempo * 2) })
+            }
+        }
+        if (found.key != null) Text("Pitch correction takes this key when you switch it on", style = DimStyle, modifier = Modifier.padding(top = 6.dp, end = 10.dp))
+    }
+}
+
 @Composable
 internal fun MessageBanner(controller: SongController, modifier: Modifier) {
     val msg = controller.message ?: return

@@ -257,4 +257,22 @@ class TracksSnapshots : SnapshotBase() {
         c.addTakeToTrack(1, take, 48000L)
         return c
     }
+
+    @Test fun beat_found_portrait() {
+        val c = controller()
+        java.io.File(c.projectDir, "audio").mkdirs()
+        java.io.File(c.projectDir, "audio/new_beat.wav").writeBytes(ByteArray(200))
+        ShadowEngine.takeFrames["new_beat.wav"] = 960_000
+        ShadowEngine.tempos["new_beat.wav"] = floatArrayOf(92.5f, 0.8f)
+        ShadowEngine.keys["new_beat.wav"] = floatArrayOf(9f, 1f, 440f, 0.9f)
+        songWith(c)
+        settle()
+        compose.runOnUiThread { c.placeBeat("audio/new_beat.wav") }
+        for (i in 0 until 100) { Thread.sleep(20); settle(); if (c.beatFound != null) break }
+        settle()
+        snap("beat-found-portrait")
+        compose.onNodeWithText("Use 92.5").performClick()
+        settle()
+        org.junit.Assert.assertEquals(92.5f, c.song.tempoBpm)
+    }
 }

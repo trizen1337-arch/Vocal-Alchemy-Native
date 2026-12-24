@@ -23,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.paw.app.model.tune
 import org.junit.runner.RunWith
 import org.paw.app.model.InputDevice
 import org.paw.app.model.MasteringPreset
@@ -294,6 +295,37 @@ class RealSessionTest {
         waitFor("playing") { c.playheadFrame > 48_000 }
         ui { c.stopAll() }
         assertNotNull(c.message, c.exportMixdown(ExportKind.DryStems))
+    }
+
+    /** Pitch correction in the running engine: it hears the note, says where it
+     *  takes it, and lands in the file that is exported. */
+    @Test
+    fun tuningOnTheRealEngine() = runBlocking {
+        val take = writeVoice("take_low_t2.wav", -18.0)  // 130 Hz, a hair under C3
+        ui { c.addTakeToTrack(2, take, 0); c.switchTune(2, true) }
+        fun tune() = c.song.track(2)!!.tune!!
+        // Only D and its fifths may be sung: C3 has to go somewhere else.
+        ui { c.setTune(2, tune().copy(key = 2, scale = org.paw.app.model.TuneScale.MajorFive, speedMs = 4f)) }
+        ui { c.seek(0); c.playPause() }
+        var heard = 0f
+        var target = 0f
+        waitFor("a note", 8_000) {
+            val (h, t) = c.tuneReadout(2)
+            if (h > 0f) { heard = h; target = t }
+            h > 0f && t > 0f
+        }
+        assertEquals(48f, heard, 0.3f)
+        assertEquals(47f, target, 0.05f)
+        for (i in 0..30) { ui { c.previewTune(2, tune().copy(amount = i / 30f)) }; Thread.sleep(15) }
+        ui { c.switchTune(2, false) }
+        waitFor("off") { c.tuneReadout(2) == 0f to 0f }
+        ui { c.stopAll(); c.undo() }
+        assertTrue(tune().on)
+        val file = c.exportMixdown(ExportKind.Wav)
+        assertNotNull(c.message, file)
+        // The finders answer; this buzz has neither a tempo nor chords to be sure of.
+        assertTrue(Engine.findTempo(file!!.path, 0, 8 * 48_000L).size in listOf(0, 2))
+        assertTrue(Engine.findKey(file.path, 0, 8 * 48_000L).size in listOf(0, 4))
     }
 
     /** Closing the app's screen and opening it again in the same process used

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "KeyFinder.h"
+#include "TempoFinder.h"
 #include "WavFile.h"
 #include "effects/PitchTune.h"
 
@@ -181,6 +182,8 @@ void correction(int rate) {
     check(load < 10, "percent of one desktop core", load);
 }
 
+int tempoRight = 0;
+
 // A small beat: bass, chords, a line on top, drums. Every note [cents] off.
 KeyGuess beat(int root, bool minor, const int (&chords)[4], double cents) {
     const int rate = 44100, n = 12 * rate;
@@ -215,6 +218,8 @@ KeyGuess beat(int root, bool minor, const int (&chords)[4], double cents) {
     w.open(path, rate, WavWriter::Format::Float32, 1);
     w.writeSamples(reinterpret_cast<const uint8_t*>(x.data()), x.size() * 4);
     w.finalize();
+    const TempoGuess t = findTempo(path, 0, n);
+    tempoRight += t.found && std::fabs(t.bpm - 120) < 0.05;
     return findKey(path, 0, n);
 }
 }  // namespace
@@ -237,6 +242,7 @@ int main() {
         off = std::max(off, std::fabs(1200 * std::log2(k.a4 / 440.0) - cents));
     }
     check(right >= all - 1, "beats with the right seven notes, of 24", right);
+    check(tempoRight == all, "and the right tempo", tempoRight);
     check(off < 3, "their tuning, cents off at most", off);
     V hiss(44100 * 8);
     std::mt19937 g(2);
@@ -247,6 +253,7 @@ int main() {
     w.writeSamples(reinterpret_cast<const uint8_t*>(hiss.data()), hiss.size() * 4);
     w.finalize();
     check(!findKey("/tmp/va_key.wav", 0, 44100 * 8).found, "noise has no key", 0);
+    check(!findTempo("/tmp/va_key.wav", 0, 44100 * 8).found, "and no tempo", 0);
     check(!findKey("/tmp/nowhere.wav", 0, 1000).found, "a missing file has none either", 0);
     std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
     return failures ? 1 : 0;

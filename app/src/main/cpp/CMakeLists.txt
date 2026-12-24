@@ -8,6 +8,7 @@ add_library(paw-engine SHARED
         AudioEngine.cpp
         ClipFx.cpp
         KeyFinder.cpp
+        TempoFinder.cpp
         LatencyProbe.cpp
         EffectHost.cpp
         Mixdown.cpp

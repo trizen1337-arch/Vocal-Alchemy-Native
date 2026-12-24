@@ -8,6 +8,7 @@
 
 #include "ClipFx.h"
 #include "KeyFinder.h"
+#include "TempoFinder.h"
 #include "AudioEngine.h"
 #include "EffectHost.h"
 #include "Mixdown.h"
@@ -416,6 +417,18 @@ JNIEXPORT jfloatArray JNICALL Java_org_paw_app_Engine_findKey(JNIEnv* env, jobje
     if (out && g.found) {
         const float v[4] = {static_cast<float>(g.root), g.minor ? 1.0f : 0.0f, g.a4, g.clear};
         env->SetFloatArrayRegion(out, 0, 4, v);
+    }
+    return out;
+}
+
+// {BPM, how clear 0..1}; empty when there is no steady tempo.
+JNIEXPORT jfloatArray JNICALL Java_org_paw_app_Engine_findTempo(JNIEnv* env, jobject, jstring path,
+                                                                jlong srcStart, jlong length) {
+    const TempoGuess g = findTempo(toStdString(env, path), srcStart, length);
+    jfloatArray out = env->NewFloatArray(g.found ? 2 : 0);
+    if (out && g.found) {
+        const float v[2] = {g.bpm, g.clear};
+        env->SetFloatArrayRegion(out, 0, 2, v);
     }
     return out;
 }

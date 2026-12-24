@@ -79,6 +79,9 @@ class ShadowEngine {
         /** What the key finder hears in a file, by name. */
         val keys = java.util.concurrent.ConcurrentHashMap<String, FloatArray>()
 
+        /** The tempo found in a file, by name. */
+        val tempos = java.util.concurrent.ConcurrentHashMap<String, FloatArray>()
+
         /** The note heard and the one it is taken to. */
         @Volatile var readouts: List<Float> = emptyList()
 
@@ -102,6 +105,7 @@ class ShadowEngine {
             measureQueue.clear()
             voiceLevels.clear()
             keys.clear()
+            tempos.clear()
             readouts = emptyList()
             renders.clear()
             renderError = ""
@@ -340,6 +344,9 @@ class ShadowEngine {
 
     @Implementation
     fun findKey(path: String, srcStart: Long, length: Long): FloatArray = keys[java.io.File(path).name] ?: FloatArray(0)
+
+    @Implementation
+    fun findTempo(path: String, srcStart: Long, length: Long): FloatArray = tempos[java.io.File(path).name] ?: FloatArray(0)
 
     @Implementation
     fun effectReadout(trackId: Int, unitIdx: Int, which: Int): Float = readouts.getOrElse(which) { 0f }

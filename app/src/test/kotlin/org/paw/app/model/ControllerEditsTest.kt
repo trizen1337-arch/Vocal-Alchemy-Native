@@ -1143,6 +1143,30 @@ class ControllerEditsTest {
         assertTrue(ShadowEngine.mixdownTracks.none { it.startsWith("Vox fx=1") })
     }
 
+    @Test
+    fun aBeatsTempoIsOfferedAndNeverTaken() {
+        take("new_beat.wav", 960_000)
+        ShadowEngine.tempos["new_beat.wav"] = floatArrayOf(92.5f, 0.8f)
+        ShadowEngine.keys["new_beat.wav"] = floatArrayOf(9f, 1f, 440f, 0.9f)
+        val was = c.song.tempoBpm
+        c.placeBeat("audio/new_beat.wav")
+        until("listened") { c.beatFound != null }
+        assertEquals(92.5f, c.beatFound!!.bpm)
+        assertEquals("A minor", c.beatFound!!.key!!.keyName)
+        assertEquals(was, c.song.tempoBpm)
+        val before = c.song
+        c.useBeatTempo(92.5f)
+        assertEquals(92.5f, c.song.tempoBpm)
+        assertNull(c.beatFound)
+        c.undo()
+        assertEquals(before, c.song)
+        // One that keeps no tempo and no key says nothing.
+        take("hum.wav", 960_000)
+        c.placeBeat("audio/hum.wav")
+        for (i in 0..5) { Thread.sleep(20); Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
+        assertNull(c.beatFound)
+    }
+
     // ---- clip editing ----
 
     private fun take(name: String, frames: Long): String {

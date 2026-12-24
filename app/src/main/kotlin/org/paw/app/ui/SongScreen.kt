@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -211,10 +212,13 @@ fun SongScreen(
                         Box(Modifier.matchParentSize().blockTouches())
                         PanelHost(controller, ui, compact, onOpenSettings, Modifier.fillMaxSize())
                     }
-                    MessageBanner(
-                        controller,
+                    Column(
                         Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                    )
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MessageBanner(controller, Modifier)
+                        if (ui.mode == SongMode.Tracks && panel == null) BeatBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                    }
                 }
                 if (panel != null && !compact) {
                     Box(Modifier.width(1.dp).fillMaxHeight().background(Colors.line))

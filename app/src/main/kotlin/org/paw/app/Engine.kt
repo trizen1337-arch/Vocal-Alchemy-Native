@@ -232,6 +232,10 @@ object Engine {
      *  Reads the file and takes a second or so. */
     external fun findKey(path: String, srcStart: Long, length: Long): FloatArray
 
+    /** The tempo a piece of music keeps, in BPM, and how clear it was, 0..1.
+     *  Half or double may be as right. Empty when it keeps none. */
+    external fun findTempo(path: String, srcStart: Long, length: Long): FloatArray
+
     // ---- Effects ----
 
     /** Scans built-ins plus a folder of LADSPA .so files; returns the catalog JSON. */
