@@ -62,6 +62,28 @@ int main() {
     float lowRatio=rms(low,0)/lowBefore, highRatio=rms(high,0)/highBefore;
     std::printf("de-esser low ratio %.3f high ratio %.3f\n",lowRatio,highRatio);
     check(lowRatio > .9f && highRatio < .8f, "de-esser targets high frequencies and preserves low tone");
+    // 2:1 over a threshold that is a level: this much over, half of it off.
+    for (float over : {-6.0f, 4.0f, 8.0f, 16.0f}) {
+        auto s = tone(10000, std::pow(10.0f, (-30.0f + over) / 20.0f));
+        const float before = rms(s, 0);
+        process(host, "builtin:tap_deesser", s, {-30.0f, 6300.0f, 0.0f, 0.0f});
+        const float off = -20.0f * std::log10(rms(s, 0) / before), want = std::max(0.0f, over / 2);
+        std::printf("de-esser %+.0f dB over: %.1f dB off\n", over, off);
+        check(std::fabs(off - want) < 1.0f, "de-esser takes off half of what is over");
+    }
+    // What the screen shows is what is done.
+    {
+        std::unique_ptr<EffectChain> chain(host.buildChain({"builtin:paw_comp", "builtin:tap_deesser"},
+            {{-30.0f, 4.0f, 5.0f, 100.0f, 0.0f}, {-30.0f, 6300.0f, 0.0f, 0.0f}}, {0, 0}, {1.0f, 1.0f}, rate, 512));
+        auto s = tone(440, 0.1f);
+        for (int off = 0; off < rate / 2; off += 128) chain->process(s.data() + 2 * off, 128);
+        std::printf("holding: comp %.2f, de-esser %.2f\n", chain->readout(0, 0), chain->readout(1, 0));
+        check(std::fabs(chain->readout(0, 0) - 7.5f) < 0.6f, "the compressor says how far it turns down");
+        check(chain->readout(1, 0) < 0.05f, "the de-esser says it is leaving a low note alone");
+        auto quiet = tone(440, 0.001f);
+        for (int off = 0; off < rate; off += 128) chain->process(quiet.data() + 2 * (off % (rate - 128)), 128);
+        check(chain->readout(0, 0) < 0.05f, "and nothing for a quiet one");
+    }
     check(rms(high,1) < 1e-6f, "dual mono de-esser preserves silent right channel");
 
     auto dry=tone(440,.45f,true), wet=dry;

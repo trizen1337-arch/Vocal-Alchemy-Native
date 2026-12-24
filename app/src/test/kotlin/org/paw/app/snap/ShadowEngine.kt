@@ -469,7 +469,7 @@ class ShadowEngine {
         val seed = java.io.File(path).name.hashCode().mod(1000) / 10f
         val out = ShortArray(buckets * 2)
         // A phone's microphone from across the room peaks near -50 dBFS.
-        val full = 32767f * if ("quiet" in path) 0.05f else 1f
+        val full = 32767f * if ("quiet" in path) 0.05f else if ("hot" in path) 1f else 0.97f
         for (i in 0 until buckets) {
             val t = i.toFloat()
             val phrase = 0.55f + 0.45f * sin(t * 0.011f + seed)

@@ -12,6 +12,16 @@ A phone take can peak below -50 dBFS and be turned up by the 36 dB a clip allows
 - Closer in than 64 frames a pixel, the edge slopes from one measurement to the next instead of making stairs.
 - The timeline, Takes and Sample to kit share this code. Tiles of 512 columns are worked out once and then only moved.
 
+## Effects
+
+Every effect was measured against its own settings. The equalizers, filter, gate, delay, limiters and mud guard were right. So was the compressor: 2:1 to 16:1 land within 0.5 dB of the textbook curve and the attack is within a quarter of what it says (now checked in `tools/effects_sanity.cpp`). Three things were not:
+
+- **Quiet takes never reached the compressors.** A phone hears a voice at arm's length near -65 dBFS. The racks are set for one at -20, and a take was turned up by 36 dB at most. On such a take every compressor took off exactly 0 dB. The limit is 54 dB now, and the app says when it had to turn a take up by more than 36, because the hiss comes up with it.
+- **The de-esser was about five times too strong.** Its gain reduction was a sum divided by the wrong number, so a loud S came out softer than a soft one; in the racks only the mix held it back. It is 2:1 above its threshold now, and the racks' settings were set again to take off about as much of a normal S as before. Songs that already have a rack keep their old de-esser settings, which now do less: choose the rack again for the new ones.
+- **Nothing showed whether a compressor was working.** Its card, and the de-esser's, now say how far they are turning the voice down.
+
+South Wicked is still a stand-in in two places: its compressor, and the three bands above 1.6 kHz, which weren't on the screenshots.
+
 ## From `claude/monitoring-and-takes`
 
 Its five commits (`1c23bb4` to `be9f952`) are taken over: the paced monitor, the speaker buffer that grows on dropouts, the readouts in Settings, screen changes that no longer close the song, and takes that carry on after a device change.
@@ -24,4 +34,4 @@ An instrument take that a device change interrupts keeps its notes. It does not 
 
 ## Not checked
 
-Nothing here has run on a phone: not the delay of hearing yourself, not real headphones going in and out, and not how smoothly the new waveforms scroll.
+Nothing here has run on a phone, and no effect has been judged by ear: not the delay of hearing yourself, not real headphones going in and out, and not how smoothly the new waveforms scroll.

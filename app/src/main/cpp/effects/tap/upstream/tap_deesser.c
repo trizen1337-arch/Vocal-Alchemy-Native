@@ -51,8 +51,15 @@
 #define PORTCOUNT_MONO   7
 
 
-/* Bandwidth of sidechain lowpass/highpass filters */
-#define SIDECH_BW       0.3f
+/* Bandwidth of sidechain lowpass/highpass filters.
+   Vocal Alchemy: 1.9 octaves, which is a plain Butterworth corner. The 0.3 of
+   the original rings by 13 dB at the corner, so the threshold meant something
+   else at every pitch. */
+#define SIDECH_BW       1.9f
+
+/* Vocal Alchemy: the level of a wave, averaged in dB over its cycle, lies this
+   far under its peak. Added back, the threshold is a peak level in dBFS. */
+#define CYCLE_DB        6.02f
 
 /* Used to hold 10 ms gain data, enough for sample rates up to 192 kHz */
 #define RINGBUF_SIZE    2000
@@ -243,18 +250,20 @@ run_DeEsser(LADSPA_Handle Instance,
 			sidech = biquad_run(&ptr->sidech_lo_filter, sidech);
 
 		ampl_db = fast_lin2db(sidech);
-		if (ampl_db <= threshold)
+		if (ampl_db + CYCLE_DB <= threshold)
 			attn = 0.0f;
 		else
-			attn = -0.5f * (ampl_db - threshold);
+			attn = -0.5f * (ampl_db + CYCLE_DB - threshold);
 
 		ptr->sum += attn;
 		ptr->sum -= push_buffer(attn, ptr->ringbuffer, ptr->buflen, &ptr->pos);
 
-		if (-1.0f * ptr->sum > max_attn)
-			max_attn = -0.01f * ptr->sum;
+		/* Vocal Alchemy: the mean over the window. Divided by 100, whatever its
+		   length, 2:1 came out near 10:1 and a loud S softer than a soft one. */
+		if (-1.0f * ptr->sum / ptr->buflen > max_attn)
+			max_attn = -1.0f * ptr->sum / ptr->buflen;
 
-		in *= db2lin(ptr->sum / 100.0f);
+		in *= db2lin(ptr->sum / ptr->buflen);
 
 
 		/* output selector */
@@ -264,7 +273,7 @@ run_DeEsser(LADSPA_Handle Instance,
 			out = in;
 
 		*(output++) = out;
-		*(ptr->attenuat) = LIMIT(max_attn,0,10);
+		*(ptr->attenuat) = LIMIT(max_attn,0,40);
 	}
 }
 
@@ -318,18 +327,20 @@ run_adding_DeEsser(LADSPA_Handle Instance,
 			sidech = biquad_run(&ptr->sidech_lo_filter, sidech);
 
 		ampl_db = fast_lin2db(sidech);
-		if (ampl_db <= threshold)
+		if (ampl_db + CYCLE_DB <= threshold)
 			attn = 0.0f;
 		else
-			attn = -0.5f * (ampl_db - threshold);
+			attn = -0.5f * (ampl_db + CYCLE_DB - threshold);
 
 		ptr->sum += attn;
 		ptr->sum -= push_buffer(attn, ptr->ringbuffer, ptr->buflen, &ptr->pos);
 
-		if (-1.0f * ptr->sum > max_attn)
-			max_attn = -0.01f * ptr->sum;
+		/* Vocal Alchemy: the mean over the window. Divided by 100, whatever its
+		   length, 2:1 came out near 10:1 and a loud S softer than a soft one. */
+		if (-1.0f * ptr->sum / ptr->buflen > max_attn)
+			max_attn = -1.0f * ptr->sum / ptr->buflen;
 
-		in *= db2lin(ptr->sum / 100.0f);
+		in *= db2lin(ptr->sum / ptr->buflen);
 
 
 		/* output selector */
@@ -339,7 +350,7 @@ run_adding_DeEsser(LADSPA_Handle Instance,
 			out = in;
 
 		*(output++) += ptr->run_adding_gain * out;
-		*(ptr->attenuat) = LIMIT(max_attn,0,10);
+		*(ptr->attenuat) = LIMIT(max_attn,0,40);
 	}
 }
 
@@ -436,7 +447,7 @@ mono_descriptor->PortRangeHints	= (const LADSPA_PortRangeHint *)port_range_hints
 	port_range_hints[MONITOR].LowerBound = 0.0f;
 	port_range_hints[MONITOR].UpperBound = 1.01f;
 	port_range_hints[ATTENUAT].LowerBound = 0.0f;
-	port_range_hints[ATTENUAT].UpperBound = 10.0f;
+	port_range_hints[ATTENUAT].UpperBound = 40.0f;
 	port_range_hints[INPUT].HintDescriptor = 0;
 	port_range_hints[OUTPUT].HintDescriptor = 0;
 	mono_descriptor->instantiate = instantiate_DeEsser;

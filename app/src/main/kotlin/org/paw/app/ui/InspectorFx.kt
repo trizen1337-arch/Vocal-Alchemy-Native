@@ -16,6 +16,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -335,6 +339,7 @@ private fun EffectCard(controller: SongController, trackId: Int, index: Int) {
             plugin.ports.forEachIndexed { portIndex, port ->
                 PortRow(controller, trackId, index, portIndex, port, effect.values.getOrNull(portIndex) ?: port.def)
             }
+            if (!bypassed && effect.pluginId in HOLDS_DOWN) HoldingRow(controller, trackId, index)
             MixRow(controller, trackId, index, bypassed, effect.mix)
         }
         Row(
@@ -354,6 +359,34 @@ private fun EffectCard(controller: SongController, trackId: Int, index: Int) {
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             AppButton("Remove", accent = Colors.dim, onClick = { controller.removeEffect(trackId, index) })
         }
+    }
+}
+
+/** The effects that say how far they are turning the voice down. */
+private val HOLDS_DOWN = setOf("builtin:paw_comp", "builtin:tap_deesser")
+
+/** What it is doing right now: nothing, or so many dB. A threshold can only
+ *  be set by ear and by this. */
+@Composable
+private fun HoldingRow(controller: SongController, trackId: Int, index: Int) {
+    var db by remember(trackId, index) { mutableFloatStateOf(0f) }
+    LaunchedEffect(trackId, index) {
+        while (true) {
+            // Up at once, down slowly enough to read.
+            db = maxOf(controller.holding(trackId, index), db - 0.4f)
+            delay(50)
+        }
+    }
+    Row(Modifier.fillMaxWidth().height(32.dp).testTag("holding-$index"), verticalAlignment = Alignment.CenterVertically) {
+        Text("Turning down", style = DimStyle, modifier = Modifier.width(88.dp), maxLines = 1)
+        Canvas(Modifier.weight(1f).height(6.dp)) {
+            val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
+            drawRoundRect(Colors.raised, cornerRadius = r)
+            val w = size.width * (db / 18f).coerceIn(0f, 1f)
+            if (w > 1f) drawRoundRect(Colors.warn, size = androidx.compose.ui.geometry.Size(w, size.height), cornerRadius = r)
+        }
+        HSpace(8.dp)
+        Text(if (db < 0.1f) "0 dB" else "-%.1f dB".format(db), style = MonoStyle.copy(textAlign = TextAlign.End, color = if (db < 0.1f) Colors.dim else Colors.warn), modifier = Modifier.width(72.dp))
     }
 }
 

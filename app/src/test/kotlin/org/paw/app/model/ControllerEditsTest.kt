@@ -802,6 +802,22 @@ class ControllerEditsTest {
         }
     }
 
+    /** Two pieces of news about one take: neither wipes out the other. */
+    @Test
+    fun aHotTakeThatCarriesOnSaysBoth() {
+        ShadowEngine.recordToggle = org.paw.app.REC_TOGGLE_STARTED
+        c.selectedTrack = 1
+        c.toggleRecord()
+        ShadowEngine.recording = true
+        idle()
+        c.openStreams(7, 9, duo, "bt:Buds")
+        ShadowEngine.recording = false
+        ShadowEngine.recEndReason = org.paw.app.REC_END_ROUTE
+        ShadowEngine.takeFrames["take_hot_t1.wav"] = 96000
+        ShadowEngine.recordResult = longArrayOf(48000, 0, 1, 1, 1, 96000) to arrayOf("/any/audio/take_hot_t1.wav")
+        until("both said") { c.message.orEmpty().let { "carries on as a new take" in it && "limit of the input" in it } }
+    }
+
     @Test
     fun aTakeTheUserStoppedDoesNotCarryOn() {
         ShadowEngine.recordToggle = org.paw.app.REC_TOGGLE_STARTED
@@ -966,6 +982,23 @@ class ControllerEditsTest {
         assertEquals("builtin:paw_gain", c.song.track(2)!!.effects.last().pluginId)
         assertEquals("builtin:paw_chorus", c.song.track(2)!!.shownEffects.last().pluginId)
         assertEquals("Clean lead, changed", rack().name)
+    }
+
+    /** At arm's length a phone hears a voice near -65: brought only part of the
+     *  way to the level the racks are set for, no compressor ever acted. */
+    @Test
+    fun aVeryQuietTakeStillReachesTheCompressors() {
+        take("far_t2.wav", 480_000)
+        ShadowEngine.voiceLevels["far_t2.wav"] = -66f
+        ShadowEngine.peak = 0.0022f
+        c.applyVocalRack(2, VocalRack.CleanLead)
+        c.addTakeToTrack(2, "audio/far_t2.wav", 0)
+        until("matched") { c.song.track(2)!!.clips.single().gain > 2f }
+        assertEquals(46.0, 20 * kotlin.math.log10(c.song.track(2)!!.clips.single().gain.toDouble()), 0.05)
+        assertTrue(c.message, c.message!!.contains("turned up by 46 dB"))
+        // And the slider can hold such a level without letting it drop.
+        c.setClipGain(2, c.song.track(2)!!.clips.single().id, 400f)
+        assertEquals(400f, c.song.track(2)!!.clips.single().gain)
     }
 
     @Test

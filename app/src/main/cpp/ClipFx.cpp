@@ -282,7 +282,8 @@ float voiceLevel(const std::string& path, int64_t srcStart, int64_t length) {
     std::sort(sorted.begin(), sorted.end());
     const float loud = sorted[static_cast<size_t>((sorted.size() - 1) * 0.95)];
     const float quiet = sorted[static_cast<size_t>((sorted.size() - 1) * 0.05)];
-    if (loud < -65.0f || loud - quiet < 4.0f) return kNone;
+    // A phone across the table hears a voice near -65; hiss alone is even.
+    if (loud < -75.0f || loud - quiet < 4.0f) return kNone;
     double sum = 0;
     int n = 0;
     for (float l : levels)

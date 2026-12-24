@@ -297,9 +297,9 @@ struct Eq3 : EffectBase<8> {
 
 /*** Compressor ************************************************************/
 
-struct Comp : EffectBase<9> {
+struct Comp : EffectBase<10> {
     enum Port {
-        kThreshDb, kRatio, kAttackMs, kReleaseMs, kMakeupDb, kInL, kInR, kOutL, kOutR
+        kThreshDb, kRatio, kAttackMs, kReleaseMs, kMakeupDb, kHolding, kInL, kInR, kOutL, kOutR
     };
 
     float mEnv = 0.0f;  // linear peak envelope of the stereo max
@@ -339,6 +339,7 @@ struct Comp : EffectBase<9> {
             mReleaseCoeff = ballistic(releaseMs);
             mSetRelease = releaseMs;
         }
+        float least = 1.0f;  // the most it turned down, without the makeup
 
         for (unsigned long done = 0; done < count;) {
             const unsigned long n = std::min<unsigned long>(kChunk, count - done);
@@ -361,13 +362,18 @@ struct Comp : EffectBase<9> {
                 // At ratio 1:1 slope is 0 and pow(x, -0) is exactly 1, so the
                 // straight-wire case stays bit-exact.
                 float g = makeup;
-                if (mEnv > threshLin) g *= std::pow(mEnv / threshLin, -slope);
+                if (mEnv > threshLin) {
+                    const float held = std::pow(mEnv / threshLin, -slope);
+                    least = std::fmin(least, held);
+                    g *= held;
+                }
                 io.outL[i] = l * g;
                 io.outR[i] = r * g;
                 makeup += makeupInc;
             }
             done += n;
         }
+        if (mPort[kHolding]) *mPort[kHolding] = -20.0f * std::log10(least);
     }
 };
 
@@ -1304,6 +1310,7 @@ struct Tune : EffectBase<11> {
 /*** Descriptors ***********************************************************/
 
 constexpr LADSPA_PortDescriptor kCtlIn = LADSPA_PORT_INPUT | LADSPA_PORT_CONTROL;
+constexpr LADSPA_PortDescriptor kCtlOut = LADSPA_PORT_OUTPUT | LADSPA_PORT_CONTROL;
 constexpr LADSPA_PortDescriptor kAudioIn = LADSPA_PORT_INPUT | LADSPA_PORT_AUDIO;
 constexpr LADSPA_PortDescriptor kAudioOut = LADSPA_PORT_OUTPUT | LADSPA_PORT_AUDIO;
 
@@ -1326,10 +1333,10 @@ const LADSPA_PortRangeHint kEq3Hints[Eq3::kPortCount] = {
         {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
 
 const LADSPA_PortDescriptor kCompPorts[Comp::kPortCount] = {
-        kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn,
+        kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlOut,
         kAudioIn, kAudioIn, kAudioOut, kAudioOut};
 const char* const kCompPortNames[Comp::kPortCount] = {
-        "Threshold (dB)", "Ratio (:1)", "Attack (ms)", "Release (ms)", "Makeup (dB)",
+        "Threshold (dB)", "Ratio (:1)", "Attack (ms)", "Release (ms)", "Makeup (dB)", "Holding (dB)",
         "Input L", "Input R", "Output L", "Output R"};
 const LADSPA_PortRangeHint kCompHints[Comp::kPortCount] = {
         {kBounded | LADSPA_HINT_DEFAULT_HIGH, -60.0f, 0.0f},
@@ -1337,6 +1344,7 @@ const LADSPA_PortRangeHint kCompHints[Comp::kPortCount] = {
         {kBoundedLog | LADSPA_HINT_DEFAULT_MIDDLE, 1.0f, 100.0f},
         {kBoundedLog | LADSPA_HINT_DEFAULT_MIDDLE, 10.0f, 1000.0f},
         {kBounded | LADSPA_HINT_DEFAULT_0, 0.0f, 24.0f},
+        {0, 0.0f, 0.0f},
         {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
 
 const LADSPA_PortDescriptor kDelayPorts[Delay::kPortCount] = {
@@ -1442,7 +1450,6 @@ const LADSPA_PortRangeHint kMudHints[MudGuard::kPortCount] = {
         {kBounded | LADSPA_HINT_DEFAULT_LOW, 0.0f, 12.0f},
         {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
 
-constexpr LADSPA_PortDescriptor kCtlOut = LADSPA_PORT_OUTPUT | LADSPA_PORT_CONTROL;
 const LADSPA_PortDescriptor kTunePorts[Tune::kPortCount] = {
         kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlOut, kCtlOut,
         kAudioIn, kAudioIn, kAudioOut, kAudioOut};

@@ -925,9 +925,45 @@ void testInPlace() {
     }
 }
 
+// The compressor against its own settings: level, ratio and timing.
+void testCompressorIsExact() {
+    const LADSPA_Descriptor* d = pawBuiltinDescriptor(1);
+    const float rate = 48000.0f;
+    float worst = 0.0f;
+    for (const float ratio : {2.0f, 4.0f, 8.0f, 16.0f})
+        for (const float level : {-36.0f, -24.0f, -12.0f, -3.0f}) {
+            const auto in = sine(96000, 1000.0f, rate, std::pow(10.0f, level / 20.0f));
+            std::vector<float> l(in.size()), r(in.size());
+            Fx fx(d, 48000);
+            fx.set(0, -30.0f); fx.set(1, ratio); fx.set(2, 5.0f); fx.set(3, 200.0f); fx.set(4, 0.0f);
+            fx.activate();
+            fx.process(in.data(), in.data(), l.data(), r.data(), in.size(), 192);
+            const float got = 20.0f * std::log10(rms(l, 72000, 96000) * std::sqrt(2.0f));
+            const float want = level <= -30.0f ? level : -30.0f + (level + 30.0f) / ratio;
+            worst = std::fmax(worst, std::fabs(got - want));
+        }
+    check(worst < 0.5f, "comp: 2:1 to 16:1 land within %.2f dB of the textbook curve", worst);
+    for (const float attack : {6.0f, 30.0f}) {
+        auto in = sine(144000, 2000.0f, rate, 1.0f);
+        for (size_t i = 0; i < in.size(); ++i) in[i] *= i < 48000 ? 0.01f : 0.3162f;
+        std::vector<float> l(in.size()), r(in.size());
+        Fx fx(d, 48000);
+        fx.set(0, -30.0f); fx.set(1, 8.0f); fx.set(2, attack); fx.set(3, 250.0f); fx.set(4, 0.0f);
+        fx.activate();
+        fx.process(in.data(), in.data(), l.data(), r.data(), in.size(), 192);
+        auto held = [&](size_t at) { return 20.0f * std::log10(peak(l, at, at + 24) / peak(in, at, at + 24)); };
+        const float whole = held(140000);
+        size_t at = 48000;
+        while (at < 140000 && held(at) > 0.63f * whole) at += 12;
+        const float ms = static_cast<float>(at - 48000) / 48.0f;
+        check(std::fabs(ms - attack) < 0.25f * attack, "comp: a %.0f ms attack takes %.1f ms", attack, ms);
+    }
+}
+
 }  // namespace
 
 int main() {
+    testCompressorIsExact();
     printPortTable();
     testDescriptors();
     testRobustness();

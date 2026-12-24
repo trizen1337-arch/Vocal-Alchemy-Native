@@ -226,8 +226,12 @@ class SongController(
         val offlineRenderMutex = Mutex()
     }
 
-    /** +36 dB: the highest mic boost with some room above it. */
-    private val MAX_CLIP_GAIN = 63f
+    /** +54 dB. A phone hears a voice at arm's length near -65 dBFS, and the
+     *  racks are set for one at -20: with less, their compressors never act. */
+    private val MAX_CLIP_GAIN = 501f
+
+    /** Turned up by more than this, a take brings the room's hiss along. */
+    private val HISSY_GAIN = 63f
 
     private val gen: Long = songGenerations.incrementAndGet()
     private var scope: CoroutineScope? = null
@@ -736,7 +740,7 @@ class SongController(
                 "Recording stopped: the headphones went, and hearing yourself on the speaker would howl. What you sang is saved"
             else -> {
                 if (toggleNativeRecord(countIn = false)) {
-                    "Sound moved to ${routeName(activeOutputRoute)}. Recording carries on as a new take"
+                    "Sound moved to ${routeName(activeOutputRoute)}. Recording carries on as a new take".let { m -> levelNews?.let { "$m. $it" } ?: m }.also { carriesOn = it }
                 } else {
                     "Recording stopped when the audio device changed. What you sang is saved"
                 }
@@ -1294,6 +1298,8 @@ class SongController(
         // the wrong one to ask.
         val started = takeRoute
         takeRoute = null
+        levelNews = null
+        carriesOn = null
         val sameRoute = started == null || (started.route == activeOutputRoute && started.input == currentInput)
         val latency = if (sameRoute && !endedByRoute) Latency.frames(context, activeOutputRoute, reported, currentInput)
         else started?.latency ?: Latency.frames(context, activeOutputRoute, reported, currentInput)
@@ -1402,12 +1408,12 @@ class SongController(
             val data = peaksFor(clip.take)?.data ?: return@launch
             val peak = data.maxOfOrNull { abs(it.toInt()) }?.let { (it / PeakData.FULL) * (it / PeakData.FULL) } ?: return@launch
             if (peak == 0f) {
-                message = "That take is silent. Check that the microphone isn't blocked or in use by another app"
+                say("That take is silent. Check that the microphone isn't blocked or in use by another app")
             } else if (peak >= 0.99f) {
-                message = "That take hit the limit of the input. Back off the mic a little"
+                say("That take hit the limit of the input. Back off the mic a little")
             } else if (!matched && peak * clip.gain > 1.12f) {
-                message = "The boost puts that take %.0f dB over. The recording is clean: lower Mic boost or the clip's volume"
-                    .format(20f * log10(peak * clip.gain))
+                say("The boost puts that take %.0f dB over. The recording is clean: lower Mic boost or the clip's volume"
+                    .format(20f * log10(peak * clip.gain)))
             }
         }
     }
@@ -2254,8 +2260,23 @@ class SongController(
             val g = gains[c.take]
             if (g == null || c.isPattern || c.gain != defaultGainOf(c)) c else c.copy(gain = g)
         })
-        if (updated.clips != now.clips) commit(song.withTrack(updated), updated)
+        if (updated.clips != now.clips) {
+            commit(song.withTrack(updated), updated)
+            gains[updated.clips.last().take]?.takeIf { it > HISSY_GAIN }?.let {
+                say("That take was very quiet, so it is turned up by %.0f dB. Closer to the mic there is less hiss".format(20f * log10(it)))
+            }
+        }
     }
+
+    /** News about the level of the take that just landed. When recording is
+     *  carrying on after a device change that is news too, and whichever comes
+     *  second is added to the first. */
+    private fun say(text: String) {
+        levelNews = text
+        message = message?.takeIf { it == carriesOn }?.let { "$it. $text" } ?: text
+    }
+    private var levelNews: String? = null
+    private var carriesOn: String? = null
 
     private suspend fun measureTrim(trackId: Int) {
         // Not while the phone has a take to look after.
@@ -2493,6 +2514,10 @@ class SongController(
             message = "From $from: ${next.keyName}$sure"
         }
     }
+
+    /** How far a compressor or de-esser is turning its track down at this
+     *  moment, in dB. [index] is its place in what the screen lists. */
+    fun holding(trackId: Int, index: Int): Float = Engine.effectReadout(trackId, slot(trackId, index), 0).coerceIn(0f, 60f)
 
     /** The note a tuned track hears now and the one it takes it to, as MIDI
      *  numbers; zeros while nobody sings. */

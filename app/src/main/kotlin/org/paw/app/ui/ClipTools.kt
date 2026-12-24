@@ -238,9 +238,9 @@ internal fun ToolPage(
 
 @Composable
 private fun VolumePage(controller: SongController, ui: SongUi, track: Track, clip: Clip, modifier: Modifier) {
-    // -30 to +36 dB: what a phone mic's boost needs, and quiet enough to tuck.
-    fun posOf(gain: Float) = ((20f * kotlin.math.log10(gain.coerceAtLeast(1e-3f)) + 30f) / 66f).coerceIn(0f, 1f)
-    fun gainOf(pos: Float) = Math.pow(10.0, (pos * 66f - 30f) / 20.0).toFloat()
+    // -30 to +54 dB: what a phone mic's boost needs, and quiet enough to tuck.
+    fun posOf(gain: Float) = ((20f * kotlin.math.log10(gain.coerceAtLeast(1e-3f)) + 30f) / 84f).coerceIn(0f, 1f)
+    fun gainOf(pos: Float) = Math.pow(10.0, (pos * 84f - 30f) / 20.0).toFloat()
     var live by remember(clip.id) { mutableStateOf<Float?>(null) }
     ToolPage("Volume", formatDb(live?.let(::gainOf) ?: clip.gain), ui, modifier) {
         MiniSlider(

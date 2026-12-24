@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import org.paw.app.model.TuneScale
 import org.paw.app.model.tune
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import android.content.Intent
@@ -53,6 +54,16 @@ class PanelSnapshots : SnapshotBase() {
         songWith(c, panel(SongPanel.Inspector(2, InspectorTab.Fx)))
         settle()
         return c
+    }
+
+    /** The compressor says how far it is turning the voice down right now. */
+    @Test fun compressor_at_work_portrait() {
+        rackScreen()
+        ShadowEngine.readouts = listOf(4.2f, 0f)
+        compose.onNodeWithTag("holding-2").performScrollTo()
+        settle()
+        compose.onAllNodesWithText("-4.2 dB").onFirst().assertExists()
+        snap("compressor-portrait")
     }
 
     @Test fun rack_portrait() { rackScreen(); snap("rack-portrait") }

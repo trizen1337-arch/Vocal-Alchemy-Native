@@ -21,8 +21,8 @@ enum class VocalRack(val title: String, val description: String, val space: Floa
         // Slow: evens out phrases. Then quick: holds down what sticks out.
         fun leveler(ratio: Float) = Effect("builtin:paw_comp", listOf(-24f, ratio, 30f, 500f, 0f))
         fun hold(ratio: Float) = Effect("builtin:paw_comp", listOf(-26f, ratio, 6f, 90f, 0f))
-        // TAP's detector is strong at 48 kHz; the mix bounds what it can take.
-        fun deEss(mix: Float) = Effect("builtin:tap_deesser", listOf(-18f, 6300f, 0f, 0f), mix = mix)
+        // 2:1 above the threshold; the mix is how much of that is heard.
+        fun deEss(mix: Float) = Effect("builtin:tap_deesser", listOf(-30f, 6300f, 0f, 0f), mix = mix)
         fun tone(low: Float, mid: Float, hz: Float, high: Float) = Effect("builtin:paw_eq3", listOf(low, mid, hz, high))
         fun warmth(drive: Float, mix: Float) = Effect("builtin:tap_tubewarmth", listOf(drive, 2f), mix = mix)
         // All wet inside; how much is heard is the slot's own mix.
@@ -30,19 +30,19 @@ enum class VocalRack(val title: String, val description: String, val space: Floa
         fun echo(ms: Float, again: Float, mix: Float) = Effect("builtin:paw_delay", listOf(ms, again, 100f), mix = mix)
         return when (this) {
             CleanLead -> listOf(
-                lowCut(130f), mud(6f), leveler(2f), deEss(0.5f), hold(4f),
+                lowCut(130f), mud(6f), leveler(2f), deEss(0.8f), hold(4f),
                 tone(0f, 3f, 3000f, 0f), warmth(1.2f, 0.14f), room(28f, 55f, 22f, 0.14f),
             )
             WarmLead -> listOf(
-                lowCut(110f), mud(4f), leveler(2.2f), deEss(0.6f), hold(3.5f),
+                lowCut(110f), mud(4f), leveler(2.2f), deEss(0.9f), hold(3.5f),
                 tone(2.5f, 1.5f, 2500f, -3f), warmth(1.8f, 0.4f), room(36f, 65f, 18f, 0.2f),
             )
             Doubles -> listOf(
-                lowCut(240f), highCut(7000f), mud(8f), leveler(3f), deEss(0.8f), hold(5f),
+                lowCut(240f), highCut(7000f), mud(8f), leveler(3f), deEss(1f), hold(5f),
                 tone(0f, -3f, 2800f, 0f), warmth(1.8f, 0.3f), room(30f, 60f, 10f, 0.22f),
             )
             SpaciousAdlibs -> listOf(
-                lowCut(300f), highCut(6500f), mud(6f), leveler(2.5f), deEss(0.7f), hold(4.5f),
+                lowCut(300f), highCut(6500f), mud(6f), leveler(2.5f), deEss(1f), hold(4.5f),
                 tone(0f, 2f, 1800f, 0f), warmth(1.8f, 0.2f), echo(250f, 28f, 0.36f), room(60f, 55f, 30f, 0.44f),
             )
             // From the settings on his own screens. The three bands above
@@ -51,7 +51,7 @@ enum class VocalRack(val title: String, val description: String, val space: Floa
                 Effect("builtin:paw_eq8", listOf(4.9f, 2.5f, 0.2f, -0.8f, 1.9f, 0f, 0f, 0f)),
                 Effect("builtin:paw_comp", listOf(-16f, 2.2f, 12f, 250f, 0f)),
                 room(18f, 70f, 8f, 0.22f),
-                Effect("builtin:tap_deesser", listOf(-24f, 6788f, 0f, 0f), mix = 0.4f),
+                Effect("builtin:tap_deesser", listOf(-24f, 6788f, 0f, 0f)),
             )
         }
     }
