@@ -236,10 +236,10 @@ class PanelSnapshots : SnapshotBase() {
     }
 
     @Test fun mix_mastered_portrait() {
-        val c = mastering()
+        val c = mastering(open = false)
+        songWith(c, SongUi(SongMode.Mix).apply { masteringOpen = true })
+        compose.waitUntil(8_000) { compose.onAllNodesWithText("Apply").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Apply").performClick()
-        settle()
-        songWith(c, SongUi(SongMode.Mix))
         settle()
         compose.onNodeWithText("Balanced · 50").assertIsDisplayed()
         snap("mix-mastered-portrait")
