@@ -173,7 +173,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     }
 }
 
-/** Filled in when the backend is deployed; until then the address is typed in Me > Account. */
+/** The deployed social backend. It can be changed in Me > Account. */
 object BuildDefaults {
-    const val SERVER = ""
+    const val SERVER = "https://deivox-social.risingsunresell.workers.dev"
 }

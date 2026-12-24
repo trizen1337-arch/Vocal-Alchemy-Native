@@ -1,7 +1,10 @@
 # Deivox social backend
 
-One Cloudflare Worker, a D1 database and an R2 bucket. It is **not deployed**:
-no Cloudflare resources exist for it yet.
+One Cloudflare Worker, a D1 database and an R2 bucket.
+
+**Deployed Dec 24, 2026** as `deivox-social` at https://deivox-social.risingsunresell.workers.dev with D1
+`deivox-social` (tables from `0001_social.sql`). R2 isn't switched on in the account yet, so the
+`MEDIA` binding is missing and audio routes answer `storage_not_ready` until the bucket is made and bound.
 
 ## Tests (offline, nothing to install)
 

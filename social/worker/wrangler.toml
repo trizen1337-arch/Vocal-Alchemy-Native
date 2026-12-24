@@ -14,7 +14,7 @@ COPYRIGHT_AGENT = ""
 [[d1_databases]]
 binding = "DB"
 database_name = "deivox-social"
-database_id = "REPLACE_AT_DEPLOY"
+database_id = "e2b10f15-d21e-42e4-ac58-0aee6e0722d9"
 migrations_dir = "migrations"
 
 [[r2_buckets]]

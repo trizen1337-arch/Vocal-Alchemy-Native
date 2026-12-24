@@ -5,7 +5,7 @@ The whole social plan, built on top of alpha 16 (`claude/alpha16-effects-library
 ## Shape
 
 - **Backend:** `social/worker/`, one Cloudflare Worker with D1 and R2. All seven stages, offline
-  tests (`npm test`, no installs). Not deployed. See its README for routes, rules and deploy steps.
+  tests (`npm test`, no installs). Deployed Dec 24 without R2 yet. See its README for routes, rules and deploy steps.
 - **App:** `app/src/main/kotlin/org/paw/app/social/`. Social is the app's frame, the way Rap Fame
   does it: Feed, Judge, Studio, Crews and Me along the bottom. Studio, the middle tab with the record
   dot, is the song list exactly as before, and songs still open full screen with no tab bar.
@@ -32,6 +32,6 @@ Everything else is new files: `social/`, `app/.../social/`, `OpusExportTest.kt`,
 
 ## Not proven yet
 
-- Nothing has run against a deployed server: the backend isn't deployed.
+- The backend is deployed (Dec 24) without song storage: R2 needs switching on in the Cloudflare account first.
 - Opus encoding is checked on the CI emulator (`OpusExportTest`), not on a phone.
 - Streaming playback (MediaPlayer with the account's token) needs a server to try.
