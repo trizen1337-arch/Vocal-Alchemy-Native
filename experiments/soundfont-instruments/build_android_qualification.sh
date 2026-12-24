@@ -14,7 +14,10 @@ asset=https://github.com/FluidSynth/fluidsynth/releases/download/v2.4.4/fluidsyn
 # The official 2.4.4 asset predates GitHub's reported SHA256 digests; record
 # the downloaded checksum for this test run, do NOT assert a pre-known digest.
 curl --fail --location --retry 3 --retry-all-errors --max-time 180 "$asset" -o "$dest/upstream.zip"
-sha256sum "$dest/upstream.zip"
+# Compare against the observed first qualification-run SHA-256; upstream
+# metadata had no published digest, so this pins reproducibility, not upstream
+# signature verification.
+echo 'ceb6e508b30757d3058013677e540555ecec858c495480e4e26e911a72240147  '"$dest/upstream.zip" | sha256sum -c
 "$here/fetch-headers.sh" "$dest/headers"
 # Extract ONLY native shared libraries and print their archive paths.
 python3 - "$dest" <<'PY'
@@ -44,6 +47,15 @@ for abi in arm64-v8a x86_64; do
     # Use the NDK runtime matching our compiled code; any archive runtime is
     # superseded here, only for test. Final app must audit all shipped libraries.
     cp "$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$triple/libc++_shared.so" "$out/"
+    # Official FluidSynth binary also has a dynamic OpenMP dependency which
+    # is not in its release ZIP. Match architecture against NDK runtime.
+    omp=""
+    while IFS= read -r candidate; do
+        if "$tool/llvm-readelf" -h "$candidate" | grep -Fq "$machine"; then omp="$candidate"; break; fi
+    done < <(find "$ndk/toolchains/llvm/prebuilt/linux-x86_64/lib" -name libomp.so -type f)
+    test -n "$omp"
+    cp "$omp" "$out/libomp.so"
+    "$tool/llvm-readelf" -h "$out/libomp.so" | grep -F "$machine"
     "$cc" -std=gnu11 -O2 -I"$c/effects" -c "$c/effects/tap/TapDeEsserAdapter.c" -o "$out/deess.o"
     "$cc" -std=gnu11 -O2 -I"$c/effects" -c "$c/effects/tap/TapTubeWarmthAdapter.c" -o "$out/warm.o"
     ebu="$c/mastering/libebur128/ebur128"

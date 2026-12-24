@@ -77,3 +77,12 @@ The next step is an instrument track + instrument browser/keyboard input;
 piano roll, raw MIDI I/O and real-time jam mode are subsequent verified
 features. No live synth processing on the audio callback until a separate
 worker/bounded ring and device test proves it can meet deadlines.
+
+First Android run: both target architectures linked; emulator load refused
+missing `libomp.so`. Added exact-ABI OpenMP runtime from the same NDK for
+follow-up validation. The official release ZIP also depends on its own
+`liboboe.so`, GLib and multiple codec/DLS libraries. It is acceptable for
+this isolated command-line qualification only; **do not copy the binary
+pack into the PAW APK** (existing Oboe is from its own pinned prefab).
+Production integration requires a minimal driver-free FluidSynth source
+build with a complete dependency/license/16 KiB page-size audit.
