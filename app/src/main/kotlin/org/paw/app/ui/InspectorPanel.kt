@@ -41,7 +41,7 @@ import org.paw.app.model.InputDevice
 import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.TRACK_BEAT
 import org.paw.app.model.Track
-import org.paw.app.model.shownEffects
+import org.paw.app.model.fxOn
 
 // One track at a time: the strip on top names it and walks to the next one,
 // shows its meter and its mute, solo and monitor switches, so those stay in
@@ -119,7 +119,7 @@ private fun InspectorTabs(controller: SongController, ui: SongUi, p: SongPanel.I
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Segmented(
-            listOf("Track", if (track.effects.isEmpty()) "FX" else "FX ${track.shownEffects.size}"),
+            listOf("Track", if (track.effects.isEmpty()) "FX" else "FX ${track.fxOn}"),
             selected = if (p.tab == InspectorTab.Track) 0 else 1,
             onSelect = { ui.open(p.copy(tab = if (it == 0) InspectorTab.Track else InspectorTab.Fx, focusInput = false)) },
             modifier = Modifier.weight(1f),

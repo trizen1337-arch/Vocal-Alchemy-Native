@@ -270,6 +270,7 @@ EffectChain* EffectHost::buildChain(const std::vector<std::string>& ids,
                     }
                 } else {
                     d->connect_port(h, p, &unit->controlOutputs[p]);
+                    if (h == unit->handleL && unit->readoutCount < 2) unit->readoutPort[unit->readoutCount++] = p;
                 }
             }
             if (d->activate) d->activate(h);
@@ -295,6 +296,11 @@ void EffectChain::setUnitState(size_t unitIdx, bool bypass, float mix) {
     unit.bypass.store(bypass, std::memory_order_relaxed);
     unit.mix.store(clamped, std::memory_order_relaxed);
     unit.wetTarget.store(bypass ? 0.0f : clamped, std::memory_order_relaxed);
+}
+
+float EffectChain::readout(size_t unitIdx, int which) const {
+    if (unitIdx >= mUnits.size() || which < 0 || which >= mUnits[unitIdx]->readoutCount) return 0.0f;
+    return mUnits[unitIdx]->readouts[which].load(std::memory_order_relaxed);
 }
 
 bool EffectChain::settled(const EffectUnit& unit) {
@@ -356,6 +362,7 @@ void EffectChain::process(float* stereoInterleaved, int frames) {
         // Its state freezes while bypassed, so tails resume stale on re-enable.
         if (unit.wetTarget.load(std::memory_order_relaxed) <= 0.0f && unit.wet < 1e-3f) {
             unit.wet = 0.0f;
+            for (int k = 0; k < unit.readoutCount; ++k) unit.readouts[k].store(0.0f, std::memory_order_relaxed);
             continue;
         }
 
@@ -395,6 +402,8 @@ void EffectChain::process(float* stereoInterleaved, int frames) {
                 }
             }
         }
+        for (int k = 0; k < unit.readoutCount; ++k)
+            unit.readouts[k].store(unit.controlOutputs[unit.readoutPort[k]], std::memory_order_relaxed);
         std::swap(src[0], dst[0]);
         std::swap(src[1], dst[1]);
     }

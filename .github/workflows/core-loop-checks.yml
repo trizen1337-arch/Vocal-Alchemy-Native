@@ -24,11 +24,30 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - name: Cache Robolectric runtime jars
-        uses: actions/cache@v4
+      - name: Look for the test runtime from an earlier run
+        id: runtime
+        uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository/org/robolectric
-          key: robolectric-4.15.1-sdk35
+          key: robolectric-4.15.1-sdk35-v2
+      - name: Fetch and check the test runtime
+        if: steps.runtime.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -eu
+          v=15-robolectric-12650502-i7
+          p=org/robolectric/android-all-instrumented/$v
+          mkdir -p ~/.m2/repository/$p && cd ~/.m2/repository/$p
+          for f in android-all-instrumented-$v.pom android-all-instrumented-$v.jar; do for e in .sha512 ""; do
+            curl -fsSL --retry 10 --retry-all-errors --retry-delay 15 -o "$f$e" "https://repo1.maven.org/maven2/$p/$f$e" \
+              || curl -fsSL --retry 10 --retry-all-errors --retry-delay 15 -o "$f$e" "https://repo.maven.apache.org/maven2/$p/$f$e"
+          done; echo "$(cut -d' ' -f1 "$f.sha512")  $f" | sha512sum -c -; done
+      - name: Keep it, however the tests end
+        if: steps.runtime.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.15.1-sdk35-v2
       - name: Native host checks
         run: tools/host_checks.sh
       - name: Android SDK packages

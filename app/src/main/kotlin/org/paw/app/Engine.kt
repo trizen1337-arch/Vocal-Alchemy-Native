@@ -227,6 +227,11 @@ object Engine {
     /** The loudest sample in that part of a recording, linear. Reads the file. */
     external fun clipPeak(path: String, srcStart: Long, length: Long): Float
 
+    /** The key a piece of music is in: root (0 = C), 1 for minor, the A it is
+     *  tuned to in Hz, and how clear that was, 0..1. Empty when none is heard.
+     *  Reads the file and takes a second or so. */
+    external fun findKey(path: String, srcStart: Long, length: Long): FloatArray
+
     // ---- Effects ----
 
     /** Scans built-ins plus a folder of LADSPA .so files; returns the catalog JSON. */
@@ -249,6 +254,10 @@ object Engine {
         controlIdx: Int,
         value: Float,
     )
+
+    /** What an effect says back while it runs: for pitch correction, 0 is the
+     *  note heard and 1 the note it is taken to, as MIDI numbers; 0f for none. */
+    external fun effectReadout(trackId: Int, unitIdx: Int, which: Int): Float
 
     /** Live bypass / wet-dry for one chain slot, no rebuild. */
     external fun setEffectUnitState(

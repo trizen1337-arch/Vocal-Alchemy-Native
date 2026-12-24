@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "ClipFx.h"
+#include "KeyFinder.h"
 #include "AudioEngine.h"
 #include "EffectHost.h"
 #include "Mixdown.h"
@@ -407,6 +408,18 @@ JNIEXPORT jfloat JNICALL Java_org_paw_app_Engine_voiceLevel(JNIEnv* env, jobject
     return voiceLevel(toStdString(env, path), srcStart, length);
 }
 
+// {root 0..11, 1 = minor, A4 in Hz, how clear 0..1}; empty when no key is heard.
+JNIEXPORT jfloatArray JNICALL Java_org_paw_app_Engine_findKey(JNIEnv* env, jobject, jstring path,
+                                                              jlong srcStart, jlong length) {
+    const KeyGuess g = findKey(toStdString(env, path), srcStart, length);
+    jfloatArray out = env->NewFloatArray(g.found ? 4 : 0);
+    if (out && g.found) {
+        const float v[4] = {static_cast<float>(g.root), g.minor ? 1.0f : 0.0f, g.a4, g.clear};
+        env->SetFloatArrayRegion(out, 0, 4, v);
+    }
+    return out;
+}
+
 // ---- Effects ----
 
 JNIEXPORT jstring JNICALL Java_org_paw_app_Engine_scanEffects(JNIEnv* env, jobject,
@@ -438,6 +451,11 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_setEffectParam(
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_setEffectUnitState(
         JNIEnv*, jobject, jlong gen, jint trackId, jint unitIdx, jboolean bypass, jfloat mix) {
     AudioEngine::instance().setChainUnitState(gen, trackId, unitIdx, bypass, mix);
+}
+
+JNIEXPORT jfloat JNICALL Java_org_paw_app_Engine_effectReadout(JNIEnv*, jobject, jint trackId,
+                                                               jint unitIdx, jint which) {
+    return AudioEngine::instance().chainReadout(trackId, unitIdx, which);
 }
 
 // ---- Mixdown ----

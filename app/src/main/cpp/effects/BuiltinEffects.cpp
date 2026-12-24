@@ -17,6 +17,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "BuiltinEffects.h"
+#include "PitchTune.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1268,6 +1269,38 @@ struct Filter : EffectBase<7> {
     }
 };
 
+/*** Pitch correction *****************************************************/
+
+// The voice brought onto a key; the work is in PitchTune.h. The two controls
+// that point outwards say what is heard and where it is taken, for the screen.
+struct Tune : EffectBase<11> {
+    enum Port { kKey, kScale, kSpeedMs, kAmount, kA4, kHeard, kTarget, kInL, kInR, kOutL, kOutR };
+
+    PitchTune mTune;
+
+    bool init(float rate) {
+        initBase(rate);
+        mTune.init(rate);
+        return true;
+    }
+
+    void activate() { mTune.reset(); }
+
+    void run(unsigned long count) {
+        const AudioPorts io = ports();
+        if (!io.connected()) return;
+        PitchTune::Settings s;
+        s.key = static_cast<int>(clampf(ctl(kKey), 0.0f, 11.0f) + 0.5f);
+        s.scale = static_cast<int>(clampf(ctl(kScale), 0.0f, PitchTune::kScales - 1.0f) + 0.5f);
+        s.speedMs = clampf(ctl(kSpeedMs), 1.0f, 1000.0f);
+        s.amount = clampf(ctl(kAmount) * 0.01f, 0.0f, 1.0f);
+        s.a4 = clampf(ctl(kA4), 400.0f, 480.0f);
+        mTune.process(io.inL, io.inR, io.outL, io.outR, static_cast<int>(count), s);
+        if (mPort[kHeard]) *mPort[kHeard] = mTune.heard();
+        if (mPort[kTarget]) *mPort[kTarget] = mTune.target();
+    }
+};
+
 /*** Descriptors ***********************************************************/
 
 constexpr LADSPA_PortDescriptor kCtlIn = LADSPA_PORT_INPUT | LADSPA_PORT_CONTROL;
@@ -1409,6 +1442,22 @@ const LADSPA_PortRangeHint kMudHints[MudGuard::kPortCount] = {
         {kBounded | LADSPA_HINT_DEFAULT_LOW, 0.0f, 12.0f},
         {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
 
+constexpr LADSPA_PortDescriptor kCtlOut = LADSPA_PORT_OUTPUT | LADSPA_PORT_CONTROL;
+const LADSPA_PortDescriptor kTunePorts[Tune::kPortCount] = {
+        kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlOut, kCtlOut,
+        kAudioIn, kAudioIn, kAudioOut, kAudioOut};
+const char* const kTunePortNames[Tune::kPortCount] = {
+        "Key", "Scale", "Speed (ms)", "Amount (%)", "Tuning (Hz)", "Heard", "Target",
+        "Input L", "Input R", "Output L", "Output R"};
+const LADSPA_PortRangeHint kTuneHints[Tune::kPortCount] = {
+        {kBounded | LADSPA_HINT_INTEGER | LADSPA_HINT_DEFAULT_0, 0.0f, 11.0f},
+        {kBounded | LADSPA_HINT_INTEGER | LADSPA_HINT_DEFAULT_0, 0.0f, PitchTune::kScales - 1.0f},
+        {kBoundedLog | LADSPA_HINT_DEFAULT_MIDDLE, 4.0f, 400.0f},
+        {kBounded | LADSPA_HINT_DEFAULT_MAXIMUM, 0.0f, 100.0f},
+        {kBounded | LADSPA_HINT_DEFAULT_440, 415.0f, 466.0f},
+        {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f},
+        {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
+
 template <class T>
 LADSPA_Handle instantiateEffect(const LADSPA_Descriptor*, unsigned long rate) {
     T* self = new (std::nothrow) T();
@@ -1506,6 +1555,10 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
             0xD0B0C, "paw_mud", "PAW Mud Guard",
             kMudPorts, kMudPortNames, kMudHints);
 
+    static const LADSPA_Descriptor kTune = describe<Tune>(
+            0xD0B0D, "paw_tune", "PAW Pitch Correction",
+            kTunePorts, kTunePortNames, kTuneHints);
+
     switch (index) {
         case 0: return &kEq3;
         case 1: return &kComp;
@@ -1519,6 +1572,7 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
         case 9: return &kTruePeak;
         case 10: return &kEq8;
         case 11: return &kMud;
+        case 12: return &kTune;
         default: return nullptr;
     }
 }

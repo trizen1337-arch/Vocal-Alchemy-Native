@@ -43,6 +43,7 @@ import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.PluginPort
 import org.paw.app.model.asRack
 import org.paw.app.model.shownEffects
+import org.paw.app.model.TUNE_ID
 
 // A track's effect chain, top to bottom in signal order. Each effect is a
 // card of its own controls; removing one is an undo step, so it does not ask.
@@ -70,6 +71,8 @@ internal fun InspectorFxTab(controller: SongController, trackId: Int, modifier: 
                         accent = Colors.accent, modifier = Modifier.fillMaxWidth(), height = 44.dp)
                     VSpace(8.dp)
                 } else if (track.kind == TRACK_AUDIO) {
+                    TuneCard(controller, track)
+                    VSpace(12.dp)
                     RackCard(controller, track) { page = FxPage.Racks }
                     VSpace(12.dp)
                     if (track.shownEffects.isNotEmpty()) SectionLabel("The effects in it, in order", Modifier.padding(bottom = 6.dp))
@@ -100,7 +103,7 @@ internal fun InspectorFxTab(controller: SongController, trackId: Int, modifier: 
  */
 @Composable
 private fun RackCard(controller: SongController, track: Track, onChange: () -> Unit) {
-    if (track.effects.isEmpty()) {
+    if (track.shownEffects.isEmpty()) {
         AppButton("Choose a vocal rack", onClick = onChange, accent = Colors.accent, filled = true,
             modifier = Modifier.fillMaxWidth(), height = 52.dp, fontSize = 15.sp)
         return
@@ -170,18 +173,18 @@ private fun RackCard(controller: SongController, track: Track, onChange: () -> U
     }
 }
 
-/** A big slider with its name and its percent over it. */
+/** A big slider with its name and its value over it. */
 @Composable
-private fun Knob(
-    label: String, value: Float, color: Color,
+internal fun Knob(
+    label: String, value: Float, color: Color, readout: String = "%.0f%%".format(value * 100), tag: String = "rack-$label",
     onChange: (Float) -> Unit, onCommit: () -> Unit, onReset: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
         Row(Modifier.fillMaxWidth()) {
             Text(label, style = NameStyle, modifier = Modifier.weight(1f))
-            ValueReadout("%.0f%%".format(value * 100), style = MonoStyle.copy(fontSize = 15.sp), onReset = onReset)
+            ValueReadout(readout, style = MonoStyle.copy(fontSize = 15.sp), onReset = onReset)
         }
-        MiniSlider(value, onChange, Modifier.fillMaxWidth().testTag("rack-$label"), accent = color, onCommit = onCommit, onReset = onReset)
+        MiniSlider(value, onChange, Modifier.fillMaxWidth().testTag(tag), accent = color, onCommit = onCommit, onReset = onReset)
     }
 }
 
@@ -191,7 +194,7 @@ private fun RackPicker(controller: SongController, track: Track, done: () -> Uni
         Text("Vocal racks", style = NameStyle, modifier = Modifier.weight(1f))
         AppButton("Cancel", accent = Colors.dim, onClick = done)
     }
-    if (track.effects.isNotEmpty()) {
+    if (track.shownEffects.isNotEmpty()) {
         Text("This replaces the track's effects. Undo brings them back.", style = DimStyle)
         VSpace(6.dp)
     }
@@ -247,7 +250,7 @@ private fun EffectPicker(controller: SongController, onPick: (PluginInfo) -> Uni
         Text("Scanning effects…", style = DimStyle, modifier = Modifier.padding(vertical = 12.dp))
         return
     }
-    val (builtins, external) = catalog.partition { it.isBuiltin }
+    val (builtins, external) = catalog.filterNot { it.id == TUNE_ID }.partition { it.isBuiltin }
     Column(Modifier.fillMaxWidth().panel()) {
         builtins.forEachIndexed { i, it ->
             if (i > 0) RowLine()

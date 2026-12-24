@@ -62,6 +62,12 @@ import org.paw.app.model.asRack
 import org.paw.app.model.scaled
 import org.paw.app.model.shownEffects
 import org.paw.app.model.withRack
+import org.paw.app.model.withTune
+import org.paw.app.model.tune
+import org.paw.app.model.tuneSlot
+import org.paw.app.model.Tune
+import org.paw.app.model.TuneScale
+import org.paw.app.model.TUNE_ID
 import org.paw.app.model.withShownEffects
 import org.paw.app.model.isRenderedTake
 import org.paw.app.model.SAMPLE_RATE
@@ -874,11 +880,14 @@ class SongController(
     }
 
     fun previewEffectValue(trackId: Int, effectIndex: Int, portIndex: Int, value: Float) {
-        Engine.setEffectParam(gen, trackId, effectIndex, portIndex, value)
+        Engine.setEffectParam(gen, trackId, slot(trackId, effectIndex), portIndex, value)
     }
 
+    /** Where a visible effect sits in the running chain: tuning comes first. */
+    private fun slot(trackId: Int, index: Int) = index + (song.track(trackId)?.tuneSlot?.size ?: 0)
+
     fun previewEffectMix(trackId: Int, index: Int, bypass: Boolean, mix: Float) {
-        Engine.setEffectUnitState(gen, trackId, index, bypass, mix)
+        Engine.setEffectUnitState(gen, trackId, slot(trackId, index), bypass, mix)
     }
 
     fun previewTempo(bpm: Float) {
@@ -1978,7 +1987,7 @@ class SongController(
         saveSettings(song.withTrack(updated))
         val sameShape = track.effects.map { it.pluginId } == updated.effects.map { it.pluginId }
         // A preview may have left the chain anywhere, so every setting is sent.
-        if (sameShape) pushDifference(track.id, null, updated.effects) else syncChain(updated)
+        if (sameShape) pushDifference(track.id, null, rack.effects()) else syncChain(updated)
     }
 
     private fun pushDifference(trackId: Int, from: List<Effect>?, to: List<Effect>) {
@@ -1987,8 +1996,9 @@ class SongController(
             // A preview compares with the song, not with the last preview: send
             // whatever this rack moves at all.
             if (was != null && was.values == e.values && was.mix == e.mix && e.scaled(0.37f) == e) return@forEachIndexed
-            e.values.forEachIndexed { p, v -> Engine.setEffectParam(gen, trackId, i, p, v) }
-            Engine.setEffectUnitState(gen, trackId, i, e.bypass || comparing == trackId, e.mix)
+            val at = slot(trackId, i)
+            e.values.forEachIndexed { p, v -> Engine.setEffectParam(gen, trackId, at, p, v) }
+            Engine.setEffectUnitState(gen, trackId, at, e.bypass || comparing == trackId, e.mix)
         }
     }
 
@@ -2079,12 +2089,15 @@ class SongController(
     var comparing: Int? by mutableStateOf(null)
         private set
 
-    /** The bare voice, as loud as the rack makes it. Changes nothing saved. */
+    /** The voice without the rack, as loud as the rack makes it. Tuning has a
+     *  switch of its own and stays as it is. Changes nothing saved. */
     fun compare(trackId: Int) {
         stopComparing()
         val track = song.track(trackId) ?: return
         comparing = trackId
-        track.effects.forEachIndexed { i, e -> Engine.setEffectUnitState(gen, trackId, i, true, e.mix) }
+        track.effects.forEachIndexed { i, e ->
+            Engine.setEffectUnitState(gen, trackId, i, e.bypass || i >= track.tuneSlot.size, e.mix)
+        }
     }
 
     fun stopComparing() {
@@ -2134,6 +2147,106 @@ class SongController(
         }
     }
 
+    // ---- pitch correction ----
+
+    /** Running while the key of a beat is worked out. */
+    var findingKey by mutableStateOf(false)
+        private set
+
+    /** While a finger is on a slider: the running voice only. */
+    fun previewTune(trackId: Int, tune: Tune) {
+        if (song.track(trackId)?.tune != null) pushTune(trackId, tune)
+    }
+
+    private fun pushTune(trackId: Int, tune: Tune) {
+        val e = tune.toEffect()
+        e.values.forEachIndexed { p, v -> Engine.setEffectParam(gen, trackId, 0, p, v) }
+        Engine.setEffectUnitState(gen, trackId, 0, e.bypass, 1f)
+    }
+
+    /** One step to undo. A change of key goes to every tuned track. */
+    fun setTune(trackId: Int, tune: Tune) {
+        val track = song.track(trackId) ?: return
+        if (track.kind != TRACK_AUDIO || trackId == MASTER_TRACK_ID || track.tune == tune) return
+        pushUndo()
+        putTune(trackId, tune)
+    }
+
+    private fun putTune(trackId: Int, tune: Tune) {
+        for (t in song.tracks) {
+            val was = t.tune
+            val next = if (t.id == trackId) tune else was?.inKeyOf(tune) ?: continue
+            if (next == was) {
+                pushTune(t.id, next)  // a preview may have left it elsewhere
+                continue
+            }
+            val updated = t.withTune(next)
+            saveSettings(song.withTrack(updated))
+            if (was != null) pushTune(t.id, next) else {
+                stopComparing()
+                syncChain(updated)
+            }
+        }
+    }
+
+    /** On the first time, the key comes from another tuned track, or from the
+     *  beat when there is one. */
+    fun switchTune(trackId: Int, on: Boolean) {
+        val track = song.track(trackId) ?: return
+        val had = track.tune
+        if (had != null) return setTune(trackId, had.copy(on = on))
+        if (!on) return
+        if (catalog.isNotEmpty() && plugin(TUNE_ID) == null) return
+        val other = song.tracks.firstNotNullOfOrNull { it.tune }
+        setTune(trackId, other?.let { Tune().inKeyOf(it) } ?: Tune())
+        if (other == null && beatClip() != null) findKey(trackId, undoable = false)
+    }
+
+    /** The longest piece of the beat, as audio. */
+    private fun beatClip(): Clip? = song.tracks.filter { it.kind == TRACK_AUDIO && it.backing }
+        .flatMap { it.clips }.filterNot { it.isPattern }.maxByOrNull { it.length }
+
+    /** Listens to the beat, or to the voice itself when there is none, and
+     *  sets the song's key to what it hears. */
+    fun findKey(trackId: Int, undoable: Boolean = true) {
+        val scope = scope ?: return
+        if (findingKey) return
+        val beat = beatClip()
+        val clip = beat ?: song.track(trackId)?.clips?.filterNot { it.isPattern }?.maxByOrNull { it.length }
+        if (clip == null) {
+            message = "Add a beat first, or choose the key by hand"
+            return
+        }
+        findingKey = true
+        scope.launch {
+            val found = try {
+                withContext(Dispatchers.IO) { Engine.findKey(absPath(clip.take), clip.srcStart, clip.length) }
+            } finally {
+                findingKey = false
+            }
+            val now = song.track(trackId)?.tune ?: return@launch
+            val from = if (beat != null) "the beat" else "your voice"
+            if (found.size < 4) {
+                message = "No clear key in $from. Choose it by hand"
+                return@launch
+            }
+            val minor = found[1] > 0.5f
+            val next = now.copy(key = found[0].toInt().coerceIn(0, 11), scale = if (minor) TuneScale.Minor else TuneScale.Major, a4 = found[2].coerceIn(415f, 466f))
+            if (next != now) {
+                if (undoable) pushUndo()
+                putTune(trackId, next)
+            }
+            val sure = if (found[3] < 0.3f) ". Not certain, so check it by ear" else ""
+            message = "From $from: ${next.keyName}$sure"
+        }
+    }
+
+    /** The note a tuned track hears now and the one it takes it to, as MIDI
+     *  numbers; zeros while nobody sings. */
+    fun tuneReadout(trackId: Int): Pair<Float, Float> =
+        if (song.track(trackId)?.tune?.on != true) 0f to 0f
+        else Engine.effectReadout(trackId, 0, 0) to Engine.effectReadout(trackId, 0, 1)
+
     // ---- one effect at a time ----
     // These work on the visible chain (Track.shownEffects). Changing a rack by
     // hand makes what is there now its new 100%.
@@ -2180,7 +2293,7 @@ class SongController(
         }
         song = song.withTrack(updated)
         queueSave(song)
-        Engine.setEffectUnitState(gen, trackId, index, bypass, mix)
+        Engine.setEffectUnitState(gen, trackId, slot(trackId, index), bypass, mix)
         if (rack != null) tuneRack(trackId)
     }
 
@@ -2193,7 +2306,7 @@ class SongController(
         val updated = track.withShownEffects(track.shownEffects.mapIndexed { i, e -> if (i == effectIndex) changed else e })
         song = song.withTrack(updated)
         queueSave(song)
-        Engine.setEffectParam(gen, trackId, effectIndex, portIndex, value)
+        Engine.setEffectParam(gen, trackId, slot(trackId, effectIndex), portIndex, value)
         if (updated.rack != null) tuneRack(trackId)
     }
 

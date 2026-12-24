@@ -76,6 +76,12 @@ class ShadowEngine {
         /** How loud the voice in a take is, by file name. */
         val voiceLevels = java.util.concurrent.ConcurrentHashMap<String, Float>()
 
+        /** What the key finder hears in a file, by name. */
+        val keys = java.util.concurrent.ConcurrentHashMap<String, FloatArray>()
+
+        /** The note heard and the one it is taken to. */
+        @Volatile var readouts: List<Float> = emptyList()
+
         /** What toggleRecordSession answers: a REC_TOGGLE_* code. */
         var recordToggle = 2
 
@@ -95,6 +101,8 @@ class ShadowEngine {
             mixdownTracks.clear()
             measureQueue.clear()
             voiceLevels.clear()
+            keys.clear()
+            readouts = emptyList()
             renders.clear()
             renderError = ""
             peak = 0.5f
@@ -329,6 +337,12 @@ class ShadowEngine {
 
     @Implementation
     fun voiceLevel(path: String, srcStart: Long, length: Long): Float = voiceLevels[java.io.File(path).name] ?: -120f
+
+    @Implementation
+    fun findKey(path: String, srcStart: Long, length: Long): FloatArray = keys[java.io.File(path).name] ?: FloatArray(0)
+
+    @Implementation
+    fun effectReadout(trackId: Int, unitIdx: Int, which: Int): Float = readouts.getOrElse(which) { 0f }
 
     @Implementation
     fun clipPeak(path: String, srcStart: Long, length: Long): Float = peak
@@ -568,6 +582,10 @@ private fun builtinCatalogJson(): String {
                     port("Release (ms)", 31.6f, 1f, 1000f, log = true),
                 ),
             ),
+            plugin("paw_tune", "PAW Pitch Correction", listOf(
+                port("Key", 0f, 0f, 11f), port("Scale", 0f, 0f, 6f), port("Speed (ms)", 40f, 4f, 400f, log = true),
+                port("Amount (%)", 100f, 0f, 100f), port("Tuning (Hz)", 440f, 415f, 466f),
+            )),
             plugin("paw_mud", "PAW Mud Guard", listOf(
                 port("Frequency (Hz)", 346f, 150f, 800f, log = true),
                 port("Most cut (dB)", 3f, 0f, 12f),

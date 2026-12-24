@@ -72,22 +72,27 @@ internal fun Effect.scaled(k: Float): Effect {
             copy(values = listOf(lin(maxOf(-10f, v(0)), v(0), k), lin(1f, v(1), k), v(2), v(3), v(4) * k))
         "builtin:paw_limiter", "builtin:paw_tplimiter" -> if (values.size < 3) this else
             copy(values = listOf(lin(0f, v(0), k), lin(0f, v(1), k), v(2)))
+        TUNE_ID -> this  // never part of a rack
         // De-esser, warmth, reverb, delay and anything from the effects folder.
         else -> copy(mix = mix * k)
     }
 }
 
-/** A chain without its rack's trim: what the musician sees and edits. */
-val Track.shownEffects: List<Effect> get() = if (rack == null) effects else effects.dropLast(1)
+/** The chain without the tuning before it and the rack's trim after it: what
+ *  the musician sees and edits as effects. */
+val Track.shownEffects: List<Effect> get() = effects.drop(tuneSlot.size).let { if (rack == null) it else it.dropLast(1) }
 
-fun Track.withRack(r: Rack?): Track = if (r == null) copy(rack = null) else copy(rack = r, effects = r.effects())
+/** How many things on this track change its sound. */
+val Track.fxOn: Int get() = shownEffects.count { !it.bypass } + if (tune?.on == true) 1 else 0
+
+fun Track.withRack(r: Rack?): Track = if (r == null) copy(rack = null) else copy(rack = r, effects = tuneSlot + r.effects())
 
 /** This track after a change by hand to its visible chain. */
 fun Track.withShownEffects(next: List<Effect>): Track =
-    rack?.let { withRack(it.edited(next)) } ?: copy(effects = next)
+    rack?.let { withRack(it.edited(next)) } ?: copy(effects = tuneSlot + next)
 
 /** The rack a track is on, or its chain as one: Depth works on any chain. */
-fun Track.asRack(): Rack = rack ?: Rack("Your chain", effects, depth = 1f, space = 1f, matchTakes = false)
+fun Track.asRack(): Rack = rack ?: Rack("Your chain", shownEffects, depth = 1f, space = 1f, matchTakes = false)
 
 internal fun Effect.toJson() = JSONObject().apply {
     put("plugin", pluginId)

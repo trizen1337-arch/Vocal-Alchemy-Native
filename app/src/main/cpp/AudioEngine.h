@@ -177,6 +177,8 @@ public:
     // deleted rather than installed.
     void setTrackChain(int64_t gen, int trackId, EffectChain* chain);
     void setChainControl(int64_t gen, int trackId, int unitIdx, int controlIdx, float value);
+    // What an effect on a track says back (EffectChain::readout).
+    float chainReadout(int trackId, int unitIdx, int which);
     void setChainUnitState(int64_t gen, int trackId, int unitIdx, bool bypass, float mix);
 
     // Sampler. setSamples installs the song's samples, already read into

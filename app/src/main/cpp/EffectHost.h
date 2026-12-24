@@ -72,7 +72,11 @@ public:
     // Written by the control thread, read by the callback.
     std::vector<std::atomic<float>> controlTargets;
     std::vector<uint8_t> controlSnap;   // 1 = integer/toggled: no smoothing
-    std::vector<float> controlOutputs;  // dummy storage for output controls
+    std::vector<float> controlOutputs;  // what the plugin says back, by port; callback-owned
+    // The first two of those, published after each burst for the screen.
+    unsigned long readoutPort[2] = {0, 0};
+    int readoutCount = 0;
+    std::atomic<float> readouts[2] = {};
     // Audio port indices resolved at build time. Stereo units use both
     // entries; mono units use [0] only and run the pair of handles through it.
     unsigned long audioIn[2] = {0, 0};
@@ -100,6 +104,9 @@ public:
     // Live bypass / wet-dry, no rebuild. mix is clamped to [0, 1].
     void setUnitState(size_t unitIdx, bool bypass, float mix);
     size_t unitCount() const { return mUnits.size(); }
+    // The latest value of a unit's output control 0 or 1; 0 when it has none
+    // or isn't running.
+    float readout(size_t unitIdx, int which) const;
 
 private:
     friend class EffectHost;

@@ -87,4 +87,13 @@ class RackTest {
         assertNotNull(t.rack)
         assertFalse(back.effects == t.effects)
     }
+
+    @Test fun notesReadLikeNotes() {
+        assertEquals("A4", noteName(69f)); assertEquals("C4 -20", noteName(59.8f, cents = true)); assertEquals("", noteName(0f))
+        assertEquals("F#3", noteName(54.2f))
+        for (ms in listOf(4f, 40f, 400f)) assertEquals(ms, Tune.speedAt(Tune.posOf(ms)), 0.01f)
+        assertEquals(0.5f, Tune.posOf(Tune().speedMs), 1e-4f)
+        val t = Tune(on = false, key = 11, scale = TuneScale.Harmonic, speedMs = 7f, amount = 0.4f, a4 = 432f)
+        assertEquals(t, Track(id = 1, name = "V").withTune(t).tune)
+    }
 }

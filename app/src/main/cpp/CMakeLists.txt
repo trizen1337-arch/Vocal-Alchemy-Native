@@ -7,6 +7,7 @@ add_library(paw-engine SHARED
         jni_bridge.cpp
         AudioEngine.cpp
         ClipFx.cpp
+        KeyFinder.cpp
         LatencyProbe.cpp
         EffectHost.cpp
         Mixdown.cpp

@@ -6,6 +6,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithContentDescription
+import org.paw.app.model.TuneScale
+import org.paw.app.model.tune
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -62,6 +65,30 @@ class PanelSnapshots : SnapshotBase() {
         compose.onNodeWithText("Change").performClick()
         for (r in VocalRack.entries) compose.onNodeWithText(r.title).assertExists()
         snap("rack-picker-portrait")
+    }
+
+    @Test fun tune_portrait() {
+        val c = rackScreen()
+        compose.onNodeWithTag("tune-switch").performClick()
+        c.setTune(2, c.song.track(2)!!.tune!!.copy(key = 9, scale = TuneScale.Minor))
+        org.paw.app.snap.ShadowEngine.readouts = listOf(56.8f, 57f)
+        settle()
+        compose.onNodeWithText("Key: A minor").performClick()
+        snap("tune-portrait")
+        compose.onNodeWithContentDescription("Key D#").performClick()
+        compose.onNodeWithContentDescription("Key Blues").performClick()
+        settle()
+        assertEquals(3, c.song.track(2)!!.tune!!.key)
+        assertEquals(TuneScale.Blues, c.song.track(2)!!.tune!!.scale)
+        compose.onNodeWithText("Key: D# blues").performClick()
+        compose.onNodeWithTag("tune-Speed").performScrollTo().performTouchInput {
+            down(center); moveBy(androidx.compose.ui.geometry.Offset(viewConfiguration.touchSlop + 2f, 0f))
+            repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(width * 0.05f, 0f)) }
+            up()
+        }
+        settle()
+        assertTrue("${c.song.track(2)!!.tune}", c.song.track(2)!!.tune!!.speedMs < 6f)
+        snap("tune-hard-portrait")
     }
 
     /** Depth by finger, Compare, saving and choosing, on the screen itself. */

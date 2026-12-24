@@ -901,7 +901,8 @@ void testInPlace() {
             {{0, 7.0f}},
             {{0, -9.0f}, {1, -1.0f}, {2, 80.0f}},
             {{0, 5.0f}, {1, -4.0f}, {4, 3.0f}, {7, -6.0f}},
-            {{0, 300.0f}, {1, 9.0f}}};
+            {{0, 300.0f}, {1, 9.0f}},
+            {{0, 2.0f}, {1, 1.0f}, {2, 5.0f}, {4, 443.0f}}};
     check(std::size(params) == kPawBuiltinCount, "every built-in has in-place settings");
 
     for (unsigned long i = 0; i < kPawBuiltinCount; ++i) {

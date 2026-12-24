@@ -1039,6 +1039,110 @@ class ControllerEditsTest {
         assertTrue(ShadowEngine.mixdownTracks.toList().filter { it.startsWith("Vox") }.let { v -> v.isNotEmpty() && v.all { it == "Vox fx=0 gain=1.0 pan=0.0" } })
     }
 
+    // ---- pitch correction ----
+
+    private fun tune(track: Int = 2) = c.song.track(track)!!.tune!!
+
+    private fun beat(vararg key: Float) {
+        take("import_beat.wav", 960_000)
+        ShadowEngine.keys["import_beat.wav"] = key
+        c.updateTrack(1) { it.copy(backing = true) }
+        c.addTakeToTrack(1, "audio/import_beat.wav", 0)
+    }
+
+    @Test
+    fun switchingTuningOnTakesTheKeyOfTheBeat() {
+        beat(9f, 1f, 438f, 0.9f)
+        c.switchTune(2, true)
+        assertInStep()
+        until("key found") { tune().key == 9 }
+        assertEquals(TuneScale.Minor, tune().scale)
+        assertEquals(438f, tune().a4)
+        assertInStep()
+        assertTrue(c.message!!, c.message!!.contains("A minor"))
+        // Off keeps the settings; one step takes the whole thing away again.
+        c.switchTune(2, false)
+        assertTrue(ShadowEngine.chains[2]!!.first().bypass)
+        assertEquals(9, tune().key)
+        c.undo()
+        assertTrue(tune().on)
+        c.undo()
+        assertNull(c.song.track(2)!!.tune)
+        assertInStep()
+    }
+
+    @Test
+    fun noClearKeyLeavesEveryNoteAndSaysSo() {
+        beat()
+        c.switchTune(2, true)
+        until("listened") { c.message?.startsWith("No clear key") == true }
+        assertEquals(TuneScale.All, tune().scale)
+        assertFalse(c.findingKey)
+    }
+
+    @Test
+    fun theKeyIsTheSongsAndTheSpeedIsTheTracks() {
+        c.updateTrack(1) { it.copy(backing = false) }
+        c.switchTune(1, true)
+        c.setTune(1, tune(1).copy(key = 4, scale = TuneScale.MinorFive, speedMs = 4f))
+        c.switchTune(2, true)
+        assertEquals(4, tune(2).key)
+        assertEquals(40f, tune(2).speedMs)
+        val before = c.song
+        c.setTune(2, tune(2).copy(key = 7))
+        assertEquals(7, tune(1).key)
+        assertEquals(4f, tune(1).speedMs)
+        assertInStep(1); assertInStep(2)
+        c.undo()
+        assertEquals(before, c.song)
+        assertInStep(1); assertInStep(2)
+    }
+
+    @Test
+    fun tuningAndRackKeepOutOfEachOthersWay() {
+        until("effects scanned") { c.catalog.isNotEmpty() }
+        c.applyVocalRack(2, VocalRack.CleanLead)
+        val rackOnly = c.song.track(2)!!
+        c.switchTune(2, true)
+        assertEquals(rackOnly.rack, rack())
+        assertEquals(rackOnly.shownEffects, c.song.track(2)!!.shownEffects)
+        assertInStep()
+        val t = tune()
+        // Every way of touching the rack finds the right slot of the chain.
+        c.previewRack(2, 0.9f, 0.1f); c.setRack(2, 0.8f, 0.4f); assertInStep()
+        c.previewEffectValue(2, 0, 1, 300f); c.beginGesture(); c.setEffectValue(2, 0, 1, 95f); assertInStep()
+        c.setEffectState(2, 1, bypass = true, mix = 1f); assertInStep()
+        c.moveEffect(2, 0, 1); c.removeEffect(2, 2); assertInStep()
+        c.compare(2)
+        assertFalse("tuning has its own switch", ShadowEngine.chains[2]!!.first().bypass)
+        assertTrue(ShadowEngine.chains[2]!!.drop(1).all { it.bypass })
+        c.stopComparing(); assertInStep()
+        c.applyVocalRack(2, VocalRack.Doubles)
+        assertInStep()
+        assertEquals(t, tune())
+        // A slider let go where it started brings the voice back with it.
+        c.previewTune(2, t.copy(speedMs = 4f))
+        c.setTune(2, t.copy(speedMs = 200f)); assertInStep()
+        assertEquals("Doubles", rack().name)
+        assertEquals(c.song, songFromJson(c.song.toJson()))
+        // What "mine" keeps is the rack.
+        assertTrue(c.song.track(2)!!.asRack().base.none { it.pluginId == TUNE_ID })
+    }
+
+    @Test
+    fun tuningGoesIntoTheMixAndNotIntoDryStems() = runBlocking {
+        take("a.wav", 96_000)
+        c.addTakeToTrack(2, "audio/a.wav", 0)
+        c.switchTune(2, true)
+        ShadowEngine.mixdownError = ""
+        ShadowEngine.mixdownTracks.clear()
+        assertNotNull(c.message, c.exportMixdown(org.paw.app.ExportKind.Stems))
+        assertTrue(ShadowEngine.mixdownTracks.any { it.startsWith("Vox fx=1") })
+        ShadowEngine.mixdownTracks.clear()
+        assertNotNull(c.message, c.exportMixdown(org.paw.app.ExportKind.DryStems))
+        assertTrue(ShadowEngine.mixdownTracks.none { it.startsWith("Vox fx=1") })
+    }
+
     // ---- clip editing ----
 
     private fun take(name: String, frames: Long): String {

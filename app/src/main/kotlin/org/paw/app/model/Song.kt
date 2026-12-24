@@ -172,7 +172,7 @@ data class Track(
      *  beat and by hand; where its audio came from has no say in it. */
     val backing: Boolean = false,
     /** The vocal rack this chain comes from. While there is one, [effects] is
-     *  Rack.effects() of it: change both with [withRack]. */
+     *  Rack.effects() of it, after the tuning if there is one ([tune]): change both with [withRack]. */
     val rack: Rack? = null,
 )
 
@@ -512,7 +512,7 @@ private fun trackFromJson(o: JSONObject): Track {
         // track with an input, and stay recordable.
         val nothingIn = t.inputMode == INPUT_NONE || t.inputDevice == InputDevice.None
         // A chain changed by an app that doesn't know racks goes its own way.
-        val rack = o.optJSONObject("rack")?.let(::rackFromJson)?.takeIf { it.effects() == t.effects }
+        val rack = o.optJSONObject("rack")?.let(::rackFromJson)?.takeIf { t.tuneSlot + it.effects() == t.effects }
         t.copy(
             rack = rack,
             backing = o.optBoolean(
