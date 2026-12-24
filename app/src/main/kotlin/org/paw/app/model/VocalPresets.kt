@@ -6,13 +6,19 @@ package org.paw.app.model
  * low end is cleaned before anything reacts to it, two gentle stages of
  * compression do the work of one hard one, and none lifts the top octave,
  * where a phone's hiss lives. The recording itself is never touched.
+ *
+ * The last three are the exception: the musician's own mix and two favourites
+ * of his for ad-libs, with the numbers on his BandLab screens. They start at
+ * full Depth, and at half Space sit where he had them, with room for more.
  */
 enum class VocalRack(val title: String, val description: String, val space: Float = 0.5f, val depth: Float = 0.5f) {
     CleanLead("Clean lead", "Up front and dry. Tidy lows, even level, a little presence"),
     WarmLead("Warm lead", "Fuller and softer on top, with tube colour"),
     Doubles("Doubles", "Thinner and tighter, to sit under a lead. Pan one left, one right"),
     SpaciousAdlibs("Ad-libs", "Small and far back, with echo and room"),
-    SouthWicked("South Wicked", "Your BandLab mix: weight at 100 Hz, light squeeze, short room", depth = 1f);
+    SouthWicked("South Wicked", "Your BandLab mix, all five effects: weight below, bright on top, light squeeze, short room", depth = 1f),
+    Slapback("Slapback", "Your ad-lib pick: one quick echo, squeezed hard, mids forward", depth = 1f),
+    SlowPan("Slow pan", "Your ad-lib pick: a dark echo that drifts from side to side", depth = 1f);
 
     private fun base(): List<Effect> {
         fun lowCut(hz: Float) = Effect("builtin:paw_filter", listOf(1f, hz, 0.707f))
@@ -45,13 +51,31 @@ enum class VocalRack(val title: String, val description: String, val space: Floa
                 lowCut(300f), highCut(6500f), mud(6f), leveler(2.5f), deEss(1f), hold(4.5f),
                 tone(0f, 2f, 1800f, 0f), warmth(1.8f, 0.2f), echo(250f, 28f, 0.36f), room(60f, 55f, 30f, 0.44f),
             )
-            // From the settings on his own screens. The three bands above
-            // 1.6 kHz weren't on them and stand at zero.
+            // The numbers on his own screens, in his order. BandLab's EQ ends
+            // at 6.4 kHz, so the last band stays at zero; the room is 11% of
+            // the mix at half Space, and Tone 18 is a dark one. The limiter's
+            // -4.3 dB is where its output stops, with nothing added after.
             SouthWicked -> listOf(
-                Effect("builtin:paw_eq8", listOf(4.9f, 2.5f, 0.2f, -0.8f, 1.9f, 0f, 0f, 0f)),
-                Effect("builtin:paw_comp", listOf(-16f, 2.2f, 12f, 250f, 0f)),
-                room(18f, 70f, 8f, 0.22f),
-                Effect("builtin:tap_deesser", listOf(-24f, 6788f, 0f, 0f)),
+                Effect("builtin:paw_eq8", listOf(4.9f, 2.5f, 0.2f, -0.8f, 1.9f, 5.3f, 6.4f, 0f, 1.7f)),
+                Effect(OPTO_ID, listOf(56f, 8f, 0f)),
+                room(18f, 82f, 8f, 0.22f),
+                Effect("builtin:tap_deesser", listOf(-29.9f, 6788f, 0f, 0f)),
+                Effect("builtin:paw_limiter", listOf(-4.3f, -4.3f, 300f)),
+            )
+            // Dry 50 and Wet 25 is a third of the mix. His compressor's Input
+            // of 10 dB drives a fixed threshold no screen shows, and its
+            // Attack 0.9 and Release 2.8 have no unit: these are stand-ins.
+            Slapback -> listOf(
+                Effect("builtin:paw_gate", listOf(-37.5f, 1f, 0f, 250f)),
+                Effect("builtin:paw_comp", listOf(-20f, 8f, 1f, 250f, 0f)),
+                Effect("builtin:paw_delay", listOf(145f, 1f, 100f, 450f, 10_052f, 30f), mix = 2f / 3f),
+                tone(-4.4f, 9.6f, 1584f, 4.2f),
+            )
+            // Dry 70 and Wet 20 is two ninths. Speed 0% is as slow as his
+            // goes, in Hz unknown: here once around in four seconds.
+            SlowPan -> listOf(
+                Effect("builtin:paw_delay", listOf(309f, 45f, 100f, 277f, 1500f, 80f), mix = 4f / 9f),
+                Effect(TREMOLO_ID, listOf(0.25f, 180f, 89f)),
             )
         }
     }

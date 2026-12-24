@@ -28,6 +28,9 @@ class RackTest {
             "builtin:paw_eq8" -> assertTrue(e.values.all { it == 0f })
             "builtin:paw_mud" -> assertEquals(0f, e.values[1])
             "builtin:paw_comp" -> assertEquals(1f, e.values[1])
+            TREMOLO_ID -> assertEquals(0f, e.values[2])
+            OPTO_ID -> assertEquals(listOf(50f, 0f), e.values.take(2))
+            "builtin:paw_limiter" -> assertEquals(listOf(0f, 0f), e.values.take(2))
             "builtin:paw_filter" -> assertEquals(if (e.values[0] == 1f) 40f else 20_000f, e.values[1], 0.5f)
             else -> assertEquals(0f, e.mix)
         }
@@ -48,7 +51,7 @@ class RackTest {
     /** What the racks promise: lows cleaned first, two gentle stages, no lift
      *  of the top, doubles thinner than a lead. */
     @Test fun theRacksKeepTheirPromises() {
-        for (r in VocalRack.entries.filter { it != VocalRack.SouthWicked }) {
+        for (r in VocalRack.entries - setOf(VocalRack.SouthWicked, VocalRack.Slapback, VocalRack.SlowPan)) {
             val chain = r.rack().effects()
             assertEquals("builtin:paw_filter", chain[0].pluginId)
             assertEquals(2, chain.count { it.pluginId == "builtin:paw_comp" })
@@ -59,9 +62,35 @@ class RackTest {
         assertTrue(lowCut(VocalRack.Doubles) > lowCut(VocalRack.CleanLead))
         fun room(r: VocalRack) = r.rack().effects().single { it.pluginId == "builtin:paw_reverb" }.mix
         assertTrue(room(VocalRack.CleanLead) < room(VocalRack.Doubles) && room(VocalRack.Doubles) < room(VocalRack.SpaciousAdlibs))
-        // As on his screen: EQ and an 11% room.
-        assertEquals(0.11f, room(VocalRack.SouthWicked), 1e-4f)
-        assertEquals(4.9f, VocalRack.SouthWicked.rack().effects()[0].values[0])
+    }
+
+    /** The numbers on his BandLab screens, in his order. */
+    @Test fun southWickedIsHisMix() {
+        val (eq, opto, room, deEss, limit) = VocalRack.SouthWicked.rack().effects().dropLast(1)
+        assertEquals("builtin:paw_eq8" to listOf(4.9f, 2.5f, 0.2f, -0.8f, 1.9f, 5.3f, 6.4f, 0f, 1.7f), eq.pluginId to eq.values)
+        assertEquals(OPTO_ID to listOf(56f, 8f, 0f), opto.pluginId to opto.values)
+        assertEquals("builtin:paw_reverb" to 18f, room.pluginId to room.values[0])
+        assertEquals(0.11f, room.mix, 1e-4f)
+        assertEquals("builtin:tap_deesser" to listOf(-29.9f, 6788f), deEss.pluginId to deEss.values.take(2))
+        assertEquals("builtin:paw_limiter" to listOf(-4.3f, -4.3f), limit.pluginId to limit.values.take(2))
+        assertEquals(5, VocalRack.SouthWicked.rack().base.size)
+    }
+
+    @Test fun hisAdlibPicksAreAsOnHisScreens() {
+        val (gate, squeeze, slap, tone) = VocalRack.Slapback.rack().effects().dropLast(1)
+        assertEquals("builtin:paw_gate" to listOf(-37.5f, 1f, 0f, 250f), gate.pluginId to gate.values)
+        assertEquals("builtin:paw_comp" to 8f, squeeze.pluginId to squeeze.values[1])
+        assertEquals("builtin:paw_delay" to listOf(145f, 1f, 100f, 450f, 10_052f, 30f), slap.pluginId to slap.values)
+        assertEquals(25f / (50f + 25f), slap.mix, 1e-4f)
+        assertEquals("builtin:paw_eq3" to listOf(-4.4f, 9.6f, 1584f, 4.2f), tone.pluginId to tone.values)
+        val (echo, pan) = VocalRack.SlowPan.rack().effects().dropLast(1)
+        assertEquals("builtin:paw_delay" to listOf(309f, 45f, 100f, 277f, 1500f, 80f), echo.pluginId to echo.values)
+        assertEquals(20f / (70f + 20f), echo.mix, 1e-4f)
+        assertEquals(TREMOLO_ID to listOf(180f, 89f), pan.pluginId to pan.values.drop(1))
+        // Depth is how far it swings, Space how much echo there is.
+        val less = VocalRack.SlowPan.rack().copy(depth = 0.5f).effects()
+        assertEquals(44.5f, less[1].values[2], 1e-3f)
+        assertEquals(echo, less[0])
     }
 
     @Test fun racksSurviveSaving() {

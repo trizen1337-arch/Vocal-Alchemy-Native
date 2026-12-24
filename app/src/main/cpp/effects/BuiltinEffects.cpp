@@ -146,6 +146,14 @@ struct Biquad {
                   1.0f + alpha / A, -2.0f * cw, 1.0f - alpha / A);
     }
 
+    void setCut(bool high, float freq, float rate) {  // Butterworth, 12 dB an octave
+        const float w0 = 2.0f * kPi * freq / rate;
+        const float cw = std::cos(w0);
+        const float alpha = std::sin(w0) * 0.5f * kSqrt2;
+        const float one = high ? 1.0f - cw : 1.0f + cw;  // high cut, or low cut
+        normalise(0.5f * one, high ? one : -one, 0.5f * one, 1.0f + alpha, -2.0f * cw, 1.0f - alpha);
+    }
+
 private:
     void normalise(float b0, float b1, float b2, float a0, float a1, float a2) {
         mB0 = b0 / a0;
@@ -382,13 +390,26 @@ struct Comp : EffectBase<10> {
 constexpr float kMaxDelaySec = 2.0f;
 constexpr float kMaxFeedback = 0.95f;  // guarantees the tail decays
 
-struct Delay : EffectBase<7> {
-    enum Port { kTimeMs, kFeedbackPct, kMixPct, kInL, kInR, kOutL, kOutR };
+// The last three came later, after the ones old songs have saved: at their
+// defaults they aren't there. The cuts shape what is heard of the echoes and
+// not what goes round again, so each repeat has the colour of the first.
+//
+// Spread makes the echoes wide without leaning to a side or thinning out in
+// mono: a second, slightly later tap is added on the left and taken off on
+// the right, so it is gone when the two are summed.
+constexpr float kDelayLowCutHz = 20.0f;     // as low as the control goes: off
+constexpr float kDelayHighCutHz = 20000.0f;  // as high as it goes: off
+constexpr float kDelaySpreadSec = 0.011f;
+
+struct Delay : EffectBase<10> {
+    enum Port { kTimeMs, kFeedbackPct, kMixPct, kLowCutHz, kHighCutHz, kSpreadPct, kInL, kInR, kOutL, kOutR };
 
     float* mBuf = nullptr;  // two channels, mLen frames each, laid end to end
     unsigned long mLen = 0;
     unsigned long mWrite = 0;
-    Smooth mDelay, mFb, mMix;
+    Smooth mDelay, mFb, mMix, mSpread;
+    Biquad mLowCut, mHighCut;
+    float mSetLow = -1.0f, mSetHigh = -1.0f;
 
     ~Delay() { delete[] mBuf; }
 
@@ -397,6 +418,7 @@ struct Delay : EffectBase<7> {
         mDelay.configure(mSmoothCoeff);
         mFb.configure(mSmoothCoeff);
         mMix.configure(mSmoothCoeff);
+        mSpread.configure(mSmoothCoeff);
         mLen = static_cast<unsigned long>(kMaxDelaySec * rate) + 8;
         mBuf = new (std::nothrow) float[mLen * 2];
         if (!mBuf) return false;
@@ -408,6 +430,17 @@ struct Delay : EffectBase<7> {
         std::memset(mBuf, 0, sizeof(float) * mLen * 2);
         mWrite = 0;
         mSnap = true;
+    }
+
+    // Coefficients for a cut that is on; one just switched on starts empty.
+    bool cut(Biquad& f, float& set, bool high, float hz) {
+        const bool on = high ? hz < kDelayHighCutHz : hz > kDelayLowCutHz;
+        if (!on) { set = -1.0f; return false; }
+        if (set == hz) return true;
+        if (set < 0.0f) f.reset();
+        f.setCut(high, std::min(hz, 0.45f * mRate), mRate);
+        set = hz;
+        return true;
     }
 
     inline float tap(const float* buf, float d) const {
@@ -423,7 +456,10 @@ struct Delay : EffectBase<7> {
                 clampf(ctl(kTimeMs) * 0.001f * mRate, 1.0f, maxDelay);
         const float fbTarget = clampf(ctl(kFeedbackPct) * 0.01f, 0.0f, kMaxFeedback);
         const float mixTarget = clampf(ctl(kMixPct) * 0.01f, 0.0f, 1.0f);
-        snapAll({{&mDelay, delayTarget}, {&mFb, fbTarget}, {&mMix, mixTarget}});
+        const float spreadTarget = clampf(ctl(kSpreadPct) * 0.01f, 0.0f, 1.0f);
+        snapAll({{&mDelay, delayTarget}, {&mFb, fbTarget}, {&mMix, mixTarget}, {&mSpread, spreadTarget}});
+        const bool lowCut = cut(mLowCut, mSetLow, false, clampf(ctl(kLowCutHz), kDelayLowCutHz, 2000.0f));
+        const bool highCut = cut(mHighCut, mSetHigh, true, clampf(ctl(kHighCutHz), 500.0f, kDelayHighCutHz));
 
         float* bufL = mBuf;
         float* bufR = mBuf + mLen;
@@ -439,6 +475,8 @@ struct Delay : EffectBase<7> {
             const float dInc = (mDelay.step(delayTarget) - d) / fn;
             const float fbInc = (mFb.step(fbTarget) - fb) / fn;
             const float mixInc = (mMix.step(mixTarget) - mix) / fn;
+            const float spread = mSpread.step(spreadTarget);
+            const float even = 1.0f / std::sqrt(1.0f + spread * spread);  // as loud as without
 
             for (unsigned long i = done; i < done + n; ++i) {
                 d += dInc;
@@ -448,10 +486,21 @@ struct Delay : EffectBase<7> {
 
                 const float l = io.inL[i];
                 const float r = io.inR[i];
-                const float wl = tap(bufL, dc);
-                const float wr = tap(bufR, dc);
+                float wl = tap(bufL, dc);
+                float wr = tap(bufR, dc);
+                float side = 0.0f;
+                if (spread > 1e-4f) {
+                    const float later = std::min(dc + kDelaySpreadSec * mRate, maxDelay);
+                    side = 0.5f * spread * (tap(bufL, later) + tap(bufR, later));
+                }
                 bufL[mWrite] = flush(l + wl * fb);
                 bufR[mWrite] = flush(r + wr * fb);
+                if (spread > 1e-4f) {
+                    wl = even * (wl + side);
+                    wr = even * (wr - side);
+                }
+                if (lowCut) { wl = mLowCut.process(0, wl); wr = mLowCut.process(1, wr); }
+                if (highCut) { wl = mHighCut.process(0, wl); wr = mHighCut.process(1, wr); }
                 io.outL[i] = l + (wl - l) * mix;
                 io.outR[i] = r + (wr - r) * mix;
                 mWrite = wrapInc(mWrite, mLen);
@@ -1057,14 +1106,17 @@ struct Gain : EffectBase<5> {
 constexpr int kEqBands = 8;
 constexpr float kEqBandHz[kEqBands] = {100.0f, 200.0f, 400.0f, 800.0f, 1600.0f, 3200.0f, 6400.0f, 12800.0f};
 
-struct GraphicEq : EffectBase<kEqBands + 4> {
+struct GraphicEq : EffectBase<kEqBands + 5> {
+    static constexpr unsigned long kLevelDb = kEqBands;  // after the bands: songs saved without it read 0
+
     Biquad mBand[kEqBands];
-    Smooth mDb[kEqBands];
+    Smooth mDb[kEqBands], mLevel;
     float mSet[kEqBands];
 
     bool init(float rate) {
         initBase(rate);
         for (Smooth& s : mDb) s.configure(mSmoothCoeff);
+        mLevel.configure(mSmoothCoeff);
         return true;
     }
 
@@ -1082,6 +1134,8 @@ struct GraphicEq : EffectBase<kEqBands + 4> {
             target[b] = clampf(ctl(b), -15.0f, 15.0f);
             if (mSnap) mDb[b].snap(target[b]);
         }
+        const float levelTarget = clampf(ctl(kLevelDb), -15.0f, 15.0f);
+        if (mSnap) mLevel.snap(levelTarget);
         mSnap = false;
         for (unsigned long done = 0; done < count;) {
             const unsigned long n = std::min<unsigned long>(kChunk, count - done);
@@ -1091,17 +1145,185 @@ struct GraphicEq : EffectBase<kEqBands + 4> {
                 mBand[b].setPeaking(std::min(kEqBandHz[b], 0.45f * mRate), db, kSqrt2, mRate);
                 mSet[b] = db;
             }
+            float level = dbToGain(mLevel.value());
+            const float levelInc = (dbToGain(mLevel.step(levelTarget)) - level) / static_cast<float>(n);
             for (unsigned long i = done; i < done + n; ++i) {
                 float l = io.inL[i], r = io.inR[i];
                 for (Biquad& b : mBand) {
                     l = b.process(0, l);
                     r = b.process(1, r);
                 }
-                io.outL[i] = l;
-                io.outR[i] = r;
+                io.outL[i] = l * level;
+                io.outR[i] = r * level;
+                level += levelInc;
             }
             done += n;
         }
+    }
+};
+
+/*** Tremolo and auto-pan **************************************************/
+
+// One slow wave on the volume. Spread is how far the right side's wave runs
+// from the left's: at 0 both swell together, at 180 one comes up as the other
+// goes down and the voice crosses over. Depth is what is taken off at the
+// bottom. The power moves in a straight line, so a voice crossing over is as
+// loud in the middle as at the sides.
+//
+// The wave hangs on the song's own time (songFrame, from the host) and not on
+// when the effect was switched on: a word is on the same side every time, and
+// in the export.
+struct Tremolo : EffectBase<7> {
+    enum Port { kHz, kSpread, kDepth, kInL, kInR, kOutL, kOutR };
+
+    int64_t mSongFrame = -1;  // of the next run; -1 while the song stands still
+    double mPhase = 0.0;      // cycles, 0 to 1
+    float mSetHz = -1.0f;
+    unsigned long mSteady = 0;  // frames since the speed last moved
+    float mL = 1.0f, mR = 1.0f, mGlide = 0.0f;
+
+    bool init(float rate) {
+        initBase(rate);
+        mGlide = 1.0f - ballistic(5.0f);  // so a jump in the song is no click
+        return true;
+    }
+
+    void activate() {
+        mPhase = 0.0;
+        mSongFrame = -1;
+        mSetHz = -1.0f;
+        mSnap = true;
+    }
+
+    void run(unsigned long count) {
+        const AudioPorts io = ports();
+        if (!io.connected()) return;
+        const float hz = clampf(ctl(kHz), 0.01f, 20.0f);
+        const double apart = clampf(ctl(kSpread), 0.0f, 180.0f) / 360.0;
+        const float least = 1.0f - clampf(ctl(kDepth) * 0.01f, 0.0f, 1.0f);
+        const float taken = 1.0f - least * least;
+        // While the speed is being turned the wave runs on from where it is:
+        // minutes into a song the smallest step would throw it around.
+        mSteady = mSetHz < 0.0f ? static_cast<unsigned long>(mRate) : hz == mSetHz ? mSteady + count : 0;
+        mSetHz = hz;
+        if (mSongFrame >= 0 && mSteady > 0.1f * mRate) {
+            const double cycles = static_cast<double>(mSongFrame) * hz / mRate;
+            mPhase = cycles - std::floor(cycles);
+        }
+        mSongFrame = -1;
+        const double step = hz / mRate;
+
+        for (unsigned long done = 0; done < count;) {
+            const unsigned long n = std::min<unsigned long>(kChunk, count - done);
+            auto at = [&](double cycles) {
+                return std::sqrt(1.0f - taken * (0.5f - 0.5f * static_cast<float>(std::sin(2.0 * 3.14159265358979 * cycles))));
+            };
+            const float toL = at(mPhase), toR = at(mPhase + apart);
+            if (mSnap) { mL = toL; mR = toR; mSnap = false; }
+            for (unsigned long i = done; i < done + n; ++i) {
+                mL += mGlide * (toL - mL);
+                mR += mGlide * (toR - mR);
+                const float l = io.inL[i], r = io.inR[i];
+                io.outL[i] = l * mL;
+                io.outR[i] = r * mR;
+            }
+            mPhase += step * static_cast<double>(n);
+            mPhase -= std::floor(mPhase);
+            done += n;
+        }
+    }
+};
+
+/*** Opto compressor *******************************************************/
+
+// The kind with a light and a photocell in it, worked by two knobs: Squeeze
+// moves the threshold down into the voice, Gain is what comes after. What is
+// known of the classic is kept: about 10 ms to take hold, half of it let go
+// within some 60 ms and the rest over 0.5 to 5 s, slower the longer and deeper
+// it was held; near 3:1 in Compress and as good as a limit in Limit, both with
+// a soft knee. Its tubes' colour is not here.
+//
+// The knobs run 0 to 100 as they do on every one of these, and no maker says
+// what a step is in dB. Here a step of Squeeze is half a dB of threshold and
+// a step of Gain 0.4 dB, with 50 leaving the level as it was.
+constexpr float kOptoAttackMs = 10.0f;
+constexpr float kOptoQuickMs = 20.0f;     // the first half: 95% of it gone in 60 ms
+constexpr float kOptoSlowestMs = 1700.0f;  // the rest: 95% gone in three of these
+constexpr float kOptoSlowMs = 170.0f;
+constexpr float kOptoLearnMs = 2000.0f;    // how the cell remembers being lit
+constexpr float kOptoForgetMs = 5000.0f;
+constexpr float kOptoLitDb = 10.0f;        // held this far down counts as fully lit
+
+struct Opto : EffectBase<8> {
+    enum Port { kGain, kSqueeze, kMode, kHolding, kInL, kInR, kOutL, kOutR };
+
+    float mPeak = 0.0f;                 // the louder side, falling over 10 ms
+    float mQuick = 0.0f, mSlow = 0.0f;  // dB, each half of what is held
+    float mLit = 0.0f;                  // 0 to 1
+    Smooth mGainDb, mSqueeze, mSlope;
+    float mFall = 0.0f, mAttack = 0.0f, mQuickOff = 0.0f;
+
+    bool init(float rate) {
+        initBase(rate);
+        for (Smooth* s : {&mGainDb, &mSqueeze, &mSlope}) s->configure(mSmoothCoeff);
+        mFall = ballistic(10.0f);
+        mAttack = ballistic(kOptoAttackMs);
+        mQuickOff = ballistic(kOptoQuickMs);
+        return true;
+    }
+
+    void activate() {
+        mPeak = mQuick = mSlow = mLit = 0.0f;
+        mSnap = true;
+    }
+
+    void run(unsigned long count) {
+        const AudioPorts io = ports();
+        if (!io.connected()) return;
+        const float gainTarget = 0.4f * (clampf(ctl(kGain), 0.0f, 100.0f) - 50.0f);
+        const float squeezeTarget = clampf(ctl(kSqueeze), 0.0f, 100.0f);
+        const float slopeTarget = ctl(kMode) >= 0.5f ? 0.99f : 2.0f / 3.0f;
+        snapAll({{&mGainDb, gainTarget}, {&mSqueeze, squeezeTarget}, {&mSlope, slopeTarget}});
+        float most = 0.0f;
+
+        for (unsigned long done = 0; done < count;) {
+            const unsigned long n = std::min<unsigned long>(kChunk, count - done);
+            const float squeeze = mSqueeze.step(squeezeTarget);
+            const float thresh = -0.5f * squeeze;
+            const float half = 0.5f * std::min(10.0f, squeeze);  // half the knee
+            // The last few steps down to 0 fade it out: at 0 nothing is held.
+            const float slope = mSlope.step(slopeTarget) * std::min(1.0f, 0.2f * squeeze);
+            const float from = dbToGain(thresh - half);  // nothing to do below this
+            float gain = dbToGain(mGainDb.value());
+            const float gainInc = (dbToGain(mGainDb.step(gainTarget)) - gain) / static_cast<float>(n);
+            const float held = mQuick + mSlow;
+            mLit = flush(mLit + (std::min(1.0f, held / kOptoLitDb) - mLit) *
+                                        (1.0f - std::exp(-1000.0f * static_cast<float>(n) /
+                                                         ((held > mLit * kOptoLitDb ? kOptoLearnMs : kOptoForgetMs) * mRate))));
+            const float slowOff = ballistic(kOptoSlowMs + (kOptoSlowestMs - kOptoSlowMs) * mLit);
+
+            for (unsigned long i = done; i < done + n; ++i) {
+                const float l = io.inL[i];
+                const float r = io.inR[i];
+                const float det = std::fmax(std::fabs(l), std::fabs(r));
+                mPeak = det > mPeak ? det : flush(mPeak * mFall);
+                float want = 0.0f;  // dB, for each half
+                if (mPeak > from && slope > 0.0f) {
+                    const float over = 20.0f * std::log10(mPeak) - thresh;
+                    want = 0.5f * slope * (over >= half ? over : (over + half) * (over + half) / (4.0f * half));
+                }
+                mQuick = flush(want + (want > mQuick ? mAttack : mQuickOff) * (mQuick - want));
+                mSlow = flush(want + (want > mSlow ? mAttack : slowOff) * (mSlow - want));
+                const float down = mQuick + mSlow;
+                most = std::fmax(most, down);
+                const float g = down > 0.0f ? gain * dbToGain(-down) : gain;
+                io.outL[i] = l * g;
+                io.outR[i] = r * g;
+                gain += gainInc;
+            }
+            done += n;
+        }
+        if (mPort[kHolding]) *mPort[kHolding] = most;
     }
 };
 
@@ -1348,14 +1570,17 @@ const LADSPA_PortRangeHint kCompHints[Comp::kPortCount] = {
         {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
 
 const LADSPA_PortDescriptor kDelayPorts[Delay::kPortCount] = {
-        kCtlIn, kCtlIn, kCtlIn, kAudioIn, kAudioIn, kAudioOut, kAudioOut};
+        kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn, kAudioIn, kAudioIn, kAudioOut, kAudioOut};
 const char* const kDelayPortNames[Delay::kPortCount] = {
-        "Time (ms)", "Feedback (%)", "Mix (%)",
+        "Time (ms)", "Feedback (%)", "Mix (%)", "Low cut (Hz)", "High cut (Hz)", "Spread (%)",
         "Input L", "Input R", "Output L", "Output R"};
 const LADSPA_PortRangeHint kDelayHints[Delay::kPortCount] = {
         {kBoundedLog | LADSPA_HINT_DEFAULT_MIDDLE, 20.0f, 2000.0f},
         {kBounded | LADSPA_HINT_DEFAULT_LOW, 0.0f, 95.0f},
         {kBounded | LADSPA_HINT_DEFAULT_LOW, 0.0f, 100.0f},
+        {kBoundedLog | LADSPA_HINT_DEFAULT_MINIMUM, kDelayLowCutHz, 2000.0f},
+        {kBoundedLog | LADSPA_HINT_DEFAULT_MAXIMUM, 500.0f, kDelayHighCutHz},
+        {kBounded | LADSPA_HINT_DEFAULT_0, 0.0f, 100.0f},
         {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
 
 const LADSPA_PortDescriptor kReverbPorts[Reverb::kPortCount] = {
@@ -1430,15 +1655,15 @@ const LADSPA_PortRangeHint kGainHints[Gain::kPortCount] = {
         {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
 
 const LADSPA_PortDescriptor kEq8Ports[GraphicEq::kPortCount] = {
-        kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn,
+        kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn,
         kAudioIn, kAudioIn, kAudioOut, kAudioOut};
 const char* const kEq8PortNames[GraphicEq::kPortCount] = {
         "100 Hz (dB)", "200 Hz (dB)", "400 Hz (dB)", "800 Hz (dB)",
-        "1.6 kHz (dB)", "3.2 kHz (dB)", "6.4 kHz (dB)", "12.8 kHz (dB)",
+        "1.6 kHz (dB)", "3.2 kHz (dB)", "6.4 kHz (dB)", "12.8 kHz (dB)", "Level (dB)",
         "Input L", "Input R", "Output L", "Output R"};
 constexpr LADSPA_PortRangeHint kEq8Band = {kBounded | LADSPA_HINT_DEFAULT_0, -15.0f, 15.0f};
 const LADSPA_PortRangeHint kEq8Hints[GraphicEq::kPortCount] = {
-        kEq8Band, kEq8Band, kEq8Band, kEq8Band, kEq8Band, kEq8Band, kEq8Band, kEq8Band,
+        kEq8Band, kEq8Band, kEq8Band, kEq8Band, kEq8Band, kEq8Band, kEq8Band, kEq8Band, kEq8Band,
         {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
 
 const LADSPA_PortDescriptor kMudPorts[MudGuard::kPortCount] = {
@@ -1448,6 +1673,29 @@ const char* const kMudPortNames[MudGuard::kPortCount] = {
 const LADSPA_PortRangeHint kMudHints[MudGuard::kPortCount] = {
         {kBoundedLog | LADSPA_HINT_DEFAULT_MIDDLE, 150.0f, 800.0f},
         {kBounded | LADSPA_HINT_DEFAULT_LOW, 0.0f, 12.0f},
+        {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
+
+const LADSPA_PortDescriptor kTremoloPorts[Tremolo::kPortCount] = {
+        kCtlIn, kCtlIn, kCtlIn, kAudioIn, kAudioIn, kAudioOut, kAudioOut};
+const char* const kTremoloPortNames[Tremolo::kPortCount] = {
+        "Speed (Hz)", "Spread (deg)", "Depth (%)",
+        "Input L", "Input R", "Output L", "Output R"};
+const LADSPA_PortRangeHint kTremoloHints[Tremolo::kPortCount] = {
+        {kBoundedLog | LADSPA_HINT_DEFAULT_MIDDLE, 0.05f, 15.0f},
+        {kBounded | LADSPA_HINT_DEFAULT_MAXIMUM, 0.0f, 180.0f},
+        {kBounded | LADSPA_HINT_DEFAULT_MIDDLE, 0.0f, 100.0f},
+        {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
+
+const LADSPA_PortDescriptor kOptoPorts[Opto::kPortCount] = {
+        kCtlIn, kCtlIn, kCtlIn, kCtlOut, kAudioIn, kAudioIn, kAudioOut, kAudioOut};
+const char* const kOptoPortNames[Opto::kPortCount] = {
+        "Gain", "Squeeze", "Mode (0=Compress 1=Limit)", "Holding (dB)",
+        "Input L", "Input R", "Output L", "Output R"};
+const LADSPA_PortRangeHint kOptoHints[Opto::kPortCount] = {
+        {kBounded | LADSPA_HINT_DEFAULT_MIDDLE, 0.0f, 100.0f},
+        {kBounded | LADSPA_HINT_DEFAULT_LOW, 0.0f, 100.0f},
+        {kBounded | LADSPA_HINT_INTEGER | LADSPA_HINT_DEFAULT_0, 0.0f, 1.0f},
+        {0, 0.0f, 0.0f},
         {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
 
 const LADSPA_PortDescriptor kTunePorts[Tune::kPortCount] = {
@@ -1565,6 +1813,12 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
     static const LADSPA_Descriptor kTune = describe<Tune>(
             0xD0B0D, "paw_tune", "PAW Pitch Correction",
             kTunePorts, kTunePortNames, kTuneHints);
+    static const LADSPA_Descriptor kOpto = describe<Opto>(
+            0xD0B0E, "paw_opto", "PAW Opto Compressor",
+            kOptoPorts, kOptoPortNames, kOptoHints);
+    static const LADSPA_Descriptor kTremolo = describe<Tremolo>(
+            0xD0B0F, "paw_tremolo", "PAW Tremolo and Pan",
+            kTremoloPorts, kTremoloPortNames, kTremoloHints);
 
     switch (index) {
         case 0: return &kEq3;
@@ -1580,6 +1834,16 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
         case 10: return &kEq8;
         case 11: return &kMud;
         case 12: return &kTune;
+        case 13: return &kOpto;
+        case 14: return &kTremolo;
         default: return nullptr;
     }
+}
+
+bool pawFollowsSong(const LADSPA_Descriptor* d) {
+    return d->run == &runEffect<Tremolo>;
+}
+
+void pawSongPosition(LADSPA_Handle handle, int64_t frame) {
+    static_cast<Tremolo*>(handle)->mSongFrame = frame;
 }

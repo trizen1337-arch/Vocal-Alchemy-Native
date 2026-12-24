@@ -2579,8 +2579,11 @@ class SongController(
     fun setEffectValue(trackId: Int, effectIndex: Int, portIndex: Int, value: Float) {
         val track = song.track(trackId) ?: return
         val effect = track.shownEffects.getOrNull(effectIndex) ?: return
-        if (portIndex !in effect.values.indices) return
-        val changed = effect.copy(values = effect.values.toMutableList().also { it[portIndex] = value })
+        // An effect saved before it had this setting stands at its default.
+        val ports = plugin(effect.pluginId)?.ports.orEmpty()
+        val values = effect.values + ports.drop(effect.values.size).map { it.def }
+        if (portIndex !in values.indices) return
+        val changed = effect.copy(values = values.toMutableList().also { it[portIndex] = value })
         val updated = track.withShownEffects(track.shownEffects.mapIndexed { i, e -> if (i == effectIndex) changed else e })
         song = song.withTrack(updated)
         queueSave(song)

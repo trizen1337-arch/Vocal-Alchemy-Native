@@ -47,6 +47,7 @@ import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.PluginPort
 import org.paw.app.model.asRack
 import org.paw.app.model.shownEffects
+import org.paw.app.model.OPTO_ID
 import org.paw.app.model.TUNE_ID
 
 // A track's effect chain, top to bottom in signal order. Each effect is a
@@ -363,7 +364,10 @@ private fun EffectCard(controller: SongController, trackId: Int, index: Int) {
 }
 
 /** The effects that say how far they are turning the voice down. */
-private val HOLDS_DOWN = setOf("builtin:paw_comp", "builtin:tap_deesser")
+/** A port that is one thing or the other says so in its name: "Mode (0=LP 1=HP)". */
+private val CHOICES = Regex("^0=(\\S+) 1=(\\S+)$")
+
+private val HOLDS_DOWN = setOf("builtin:paw_comp", OPTO_ID, "builtin:tap_deesser")
 
 /** What it is doing right now: nothing, or so many dB. A threshold can only
  *  be set by ear and by this. */
@@ -468,6 +472,19 @@ private fun PortRow(
 ) {
     var live by remember { mutableStateOf<Float?>(null) }
     val (label, unit) = splitPortName(port.name)
+    val choices = if (port.integer) CHOICES.find(unit)?.destructured?.toList() else null
+    if (choices != null) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = DimStyle, modifier = Modifier.width(88.dp), maxLines = 1)
+            Segmented(choices, if (value >= 0.5f) 1 else 0, {
+                if (it != if (value >= 0.5f) 1 else 0) {
+                    controller.beginGesture()
+                    controller.setEffectValue(trackId, index, portIndex, it.toFloat())
+                }
+            }, Modifier.weight(1f))
+        }
+        return
+    }
     ControlRow(
         label = label,
         value = live ?: portToPos(port, value),
@@ -527,6 +544,7 @@ private fun formatPortValue(port: PluginPort, value: Float, unit: String): Strin
         port.toggled -> return if (value > 0.5f) "On" else "Off"
         port.integer -> "%.0f".format(value)
         abs(value) >= 100f -> "%.0f".format(value)
+        unit == "Hz" && abs(value) < 10f -> "%.2f".format(value)
         else -> "%.1f".format(value)
     }
     return when {

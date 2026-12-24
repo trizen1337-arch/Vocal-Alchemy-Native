@@ -1103,6 +1103,20 @@ class ControllerEditsTest {
         }
     }
 
+    /** An EQ saved before it had a Level, an echo before it had cuts. */
+    @Test
+    fun aSettingAnOlderSongDoesntHaveCanBeTurned() {
+        until("effects scanned") { c.catalog.isNotEmpty() }
+        val bands = listOf(1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f)
+        c.updateTrack(2) { it.copy(effects = listOf(Effect("builtin:paw_eq8", bands), Effect("builtin:paw_delay", listOf(250f, 30f, 20f)))) }
+        c.setEffectValue(2, 0, 8, 1.7f)
+        c.setEffectValue(2, 1, 4, 1500f)
+        assertInStep()
+        val (eq, echo) = c.song.track(2)!!.effects
+        assertEquals(bands + 1.7f, eq.values)
+        assertEquals(listOf(250f, 30f, 20f, 20f, 1500f, 0f), echo.values)
+    }
+
     @Test
     fun depthWorksOnAChainFromAnOlderSong() {
         until("effects scanned") { c.catalog.isNotEmpty() }

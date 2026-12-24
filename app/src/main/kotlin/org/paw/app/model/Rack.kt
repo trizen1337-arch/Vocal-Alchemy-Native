@@ -5,6 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private const val GAIN = "builtin:paw_gain"
+const val OPTO_ID = "builtin:paw_opto"
+const val TREMOLO_ID = "builtin:paw_tremolo"
 private const val EDITED = ", changed"
 
 /** Effects that put the voice in a place: Space turns these, Depth the rest. */
@@ -70,6 +72,9 @@ internal fun Effect.scaled(k: Float): Effect {
         }
         "builtin:paw_comp" -> if (values.size < 5) this else
             copy(values = listOf(lin(maxOf(-10f, v(0)), v(0), k), lin(1f, v(1), k), v(2), v(3), v(4) * k))
+        TREMOLO_ID -> if (values.size < 3) this else copy(values = listOf(v(0), v(1), v(2) * k))
+        // Gain 50 leaves the level as it was; the mode is one or the other.
+        OPTO_ID -> if (values.size < 3) this else copy(values = listOf(lin(50f, v(0), k), v(1) * k, v(2)))
         "builtin:paw_limiter", "builtin:paw_tplimiter" -> if (values.size < 3) this else
             copy(values = listOf(lin(0f, v(0), k), lin(0f, v(1), k), v(2)))
         TUNE_ID -> this  // never part of a rack

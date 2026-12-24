@@ -156,12 +156,12 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
         for (TrackState& st : states) {
             const MixdownTrack& t = *st.model;
             if (t.mute || (anySolo && !t.solo)) continue;
-            if (st.chain) st.chain->process(st.buf.data(), frames);
+            if (st.chain) st.chain->process(st.buf.data(), frames, pos);
             applyGainPan(st.buf.data(), frames, t.gain, t.pan);
             for (int i = 0; i < frames * 2; ++i) mixBuf[i] += st.buf[i];
         }
 
-        if (masterChain) masterChain->process(mixBuf.data(), frames);
+        if (masterChain) masterChain->process(mixBuf.data(), frames, pos);
         applyGainPan(mixBuf.data(), frames, master.gain, master.pan);
 
         // Master mute is applied here, on the samples, and nowhere else, so

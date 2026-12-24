@@ -66,6 +66,7 @@ public:
     // Mono plugins: two handles (L, R). Stereo: one handle, second null.
     LADSPA_Handle handleL = nullptr;
     LADSPA_Handle handleR = nullptr;
+    bool followsSong = false;
     // Callback-owned once the chain is published: the storage the plugin's
     // control ports are connected to, stepped toward controlTargets.
     std::vector<float> controlValues;
@@ -98,7 +99,8 @@ public:
 
     // Real-time safe. stereoInterleaved holds frames*2 floats, processed in
     // place. frames must be <= the maxFrames the chain was built with.
-    void process(float* stereoInterleaved, int frames);
+    // songFrame is where in the song they are, -1 while it isn't playing.
+    void process(float* stereoInterleaved, int frames, int64_t songFrame = -1);
 
     void setControl(size_t unitIdx, size_t controlIdx, float value);
     // Live bypass / wet-dry, no rebuild. mix is clamped to [0, 1].

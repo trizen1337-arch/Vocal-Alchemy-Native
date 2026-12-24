@@ -569,10 +569,11 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool inputLive) {
         live->mixInto(into, frames);
     }
 
+    const int64_t songFrame = rolling ? mPlayhead.load(std::memory_order_relaxed) : -1;
     int meterCount = 0;
     for (TrackRT* tr : arr->tracks) {
         EffectChain* chain = tr->chain.load(std::memory_order_acquire);
-        if (chain) chain->process(tr->scratch.data(), frames);
+        if (chain) chain->process(tr->scratch.data(), frames, songFrame);
 
         const bool silent = tr->mute.load(std::memory_order_relaxed) ||
                             (anySolo && !tr->solo.load(std::memory_order_relaxed));
@@ -724,7 +725,9 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream, vo
 
     // Master bus: its own chain and control surface.
     EffectChain* masterChain = mMaster.chain.load(std::memory_order_acquire);
-    if (masterChain) masterChain->process(mMixBuf.data(), frames);
+    if (masterChain)
+        masterChain->process(mMixBuf.data(), frames,
+                             rolling ? mPlayhead.load(std::memory_order_relaxed) : -1);
     const float masterGain = mMaster.mute.load(std::memory_order_relaxed)
                                      ? 0.0f
                                      : mMaster.gain.load(std::memory_order_relaxed);

@@ -246,6 +246,7 @@ EffectChain* EffectHost::buildChain(const std::vector<std::string>& ids,
             }
         }
 
+        unit->followsSong = pawFollowsSong(d);
         unit->handleL = d->instantiate(d, static_cast<unsigned long>(sampleRate));
         if (!unit->handleL) continue;
         if (!info->stereo) {
@@ -345,7 +346,7 @@ void EffectChain::runUnit(const EffectUnit& unit, float* const src[2], float* co
     }
 }
 
-void EffectChain::process(float* stereoInterleaved, int frames) {
+void EffectChain::process(float* stereoInterleaved, int frames, int64_t songFrame) {
     if (mUnits.empty() || frames > mMaxFrames) return;
 
     float* src[2] = {mBufA[0].data(), mBufA[1].data()};
@@ -385,6 +386,7 @@ void EffectChain::process(float* stereoInterleaved, int frames) {
                 unit.wet = w1;
             }
 
+            if (unit.followsSong && songFrame >= 0) pawSongPosition(unit.handleL, songFrame + off);
             runUnit(unit, src, dst, off, n);
 
             // Fully wet must stay bit-exact. A settled blend has w0 == w1, so

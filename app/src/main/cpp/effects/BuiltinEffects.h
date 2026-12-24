@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 #include "ladspa.h"
 
 // The built-ins are plain LADSPA descriptors compiled into the engine, with
@@ -27,9 +29,15 @@
 // All of them are stereo (2 audio in, 2 audio out), in-place safe and hard
 // real-time capable. Control ports come first; see BuiltinEffects.cpp for the
 // port tables, which are the authority the UI renders from.
-constexpr unsigned long kPawBuiltinCount = 13;
+constexpr unsigned long kPawBuiltinCount = 15;
 
 // Descriptor for built-in `index`; nullptr at or past kPawBuiltinCount.
 // Mirrors the LADSPA `ladspa_descriptor` entry point so callers can walk it
 // the same way.
 const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index);
+
+// The built-ins that move with the song (LADSPA has no word for that): their
+// handle is told where the song is before each run, or not at all while it
+// stands still, and then they run on by themselves.
+bool pawFollowsSong(const LADSPA_Descriptor* d);
+void pawSongPosition(LADSPA_Handle handle, int64_t frame);

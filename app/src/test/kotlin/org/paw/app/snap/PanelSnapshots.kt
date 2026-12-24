@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import org.paw.app.model.TuneScale
+import org.paw.app.model.shownEffects
 import org.paw.app.model.tune
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onFirst
@@ -68,6 +69,37 @@ class PanelSnapshots : SnapshotBase() {
 
     @Test fun rack_portrait() { rackScreen(); snap("rack-portrait") }
 
+    /** His own mix: the EQ's Level, the opto's knobs and its two-way switch. */
+    @Test fun south_wicked_portrait() {
+        val c = rackScreen()
+        compose.onNodeWithText("Change").performClick()
+        compose.onNodeWithText("South Wicked").performScrollTo().performClick()
+        settle()
+        ShadowEngine.readouts = listOf(0.4f, 0f)
+        compose.onNodeWithText("Squeeze").assertExists()
+        compose.onNodeWithText("Limit").performScrollTo().performClick()
+        settle()
+        assertEquals(1f, c.song.track(2)!!.shownEffects[1].values[2])
+        c.undo()
+        settle()
+        assertEquals(0f, c.song.track(2)!!.shownEffects[1].values[2])
+        assertEquals("South Wicked", c.song.track(2)!!.rack!!.name)
+        compose.onNodeWithText("Level").performScrollTo()
+        compose.onNodeWithText("Limit").performScrollTo()
+        settle()
+        snap("south-wicked-portrait")
+    }
+
+    @Test fun slow_pan_portrait() {
+        rackScreen()
+        compose.onNodeWithText("Change").performClick()
+        compose.onNodeWithText("Slow pan").performScrollTo().performClick()
+        settle()
+        compose.onNodeWithText("0.25 Hz").performScrollTo()
+        settle()
+        snap("slow-pan-portrait")
+    }
+
     @Test @Config(qualifiers = "+land")
     fun rack_landscape() { rackScreen(); snap("rack-landscape") }
 
@@ -75,6 +107,7 @@ class PanelSnapshots : SnapshotBase() {
         rackScreen()
         compose.onNodeWithText("Change").performClick()
         for (r in VocalRack.entries) compose.onNodeWithText(r.title).assertExists()
+        compose.onNodeWithText("Slow pan").performScrollTo()
         snap("rack-picker-portrait")
     }
 

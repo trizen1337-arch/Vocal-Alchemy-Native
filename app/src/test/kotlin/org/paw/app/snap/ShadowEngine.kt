@@ -649,6 +649,9 @@ private fun builtinCatalogJson(): String {
                     port("Time (ms)", 200f, 20f, 2000f, log = true),
                     port("Feedback (%)", 23.75f, 0f, 95f),
                     port("Mix (%)", 25f, 0f, 100f),
+                    port("Low cut (Hz)", 20f, 20f, 2000f, log = true),
+                    port("High cut (Hz)", 20_000f, 500f, 20_000f, log = true),
+                    port("Spread (%)", 0f, 0f, 100f),
                 ),
             ),
             plugin(
@@ -701,8 +704,14 @@ private fun builtinCatalogJson(): String {
                 port("Frequency (Hz)", 346f, 150f, 800f, log = true),
                 port("Most cut (dB)", 3f, 0f, 12f),
             )),
-            plugin("paw_eq8", "PAW Graphic EQ", listOf("100 Hz", "200 Hz", "400 Hz", "800 Hz", "1.6 kHz", "3.2 kHz", "6.4 kHz", "12.8 kHz")
+            plugin("paw_eq8", "PAW Graphic EQ", listOf("100 Hz", "200 Hz", "400 Hz", "800 Hz", "1.6 kHz", "3.2 kHz", "6.4 kHz", "12.8 kHz", "Level")
                 .map { port("$it (dB)", 0f, -15f, 15f) }),
+            plugin("paw_tremolo", "PAW Tremolo and Pan", listOf(
+                port("Speed (Hz)", 0.87f, 0.05f, 15f, log = true), port("Spread (deg)", 180f, 0f, 180f), port("Depth (%)", 50f, 0f, 100f),
+            )),
+            plugin("paw_opto", "PAW Opto Compressor", listOf(
+                port("Gain", 50f, 0f, 100f), port("Squeeze", 25f, 0f, 100f), port("Mode (0=Compress 1=Limit)", 0f, 0f, 1f, int = true),
+            )),
             plugin("paw_gain", "PAW Gain", listOf(port("Gain (dB)", 0f, -24f, 24f))),
             plugin(
                 "paw_filter", "PAW Filter",

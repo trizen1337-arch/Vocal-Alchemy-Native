@@ -7,6 +7,7 @@
 //
 // Exits nonzero if any check fails.
 
+#include <array>
 #include <cmath>
 #include <iterator>
 #include <cstdarg>
@@ -829,6 +830,8 @@ void testGraphicEq() {
     }
     const float flat = toneGainDb(d, 48000, {}, 1000.0f);
     check(flat == 0.0f, "EQ8 flat is a straight wire (%+.4f dB)", flat);
+    const float level = toneGainDb(d, 48000, {{8, 1.7f}}, 1000.0f);
+    check(std::fabs(level - 1.7f) < 0.01f, "EQ8 level +1.7: %+.3f dB", level);
 }
 
 // A buzz of harmonics with a resonance at `boxHz` that is `box` strong.
@@ -892,7 +895,7 @@ void testInPlace() {
     const std::vector<std::vector<std::pair<unsigned long, float>>> params = {
             {{0, 9.0f}, {1, -6.0f}, {2, 2500.0f}, {3, 6.0f}},
             {{0, -24.0f}, {1, 6.0f}, {2, 3.0f}, {3, 150.0f}, {4, 6.0f}},
-            {{0, 123.0f}, {1, 55.0f}, {2, 40.0f}},
+            {{0, 123.0f}, {1, 55.0f}, {2, 40.0f}, {3, 277.0f}, {4, 1500.0f}, {5, 80.0f}},
             {{0, 70.0f}, {1, 35.0f}, {2, 27.0f}, {3, 65.0f}},
             {{0, 1.3f}, {1, 80.0f}, {2, 60.0f}},
             {{0, -30.0f}, {1, 2.0f}, {2, 50.0f}, {3, 120.0f}},
@@ -900,9 +903,11 @@ void testInPlace() {
             {{0, 1.0f}, {1, 900.0f}, {2, 4.0f}},
             {{0, 7.0f}},
             {{0, -9.0f}, {1, -1.0f}, {2, 80.0f}},
-            {{0, 5.0f}, {1, -4.0f}, {4, 3.0f}, {7, -6.0f}},
+            {{0, 5.0f}, {1, -4.0f}, {4, 3.0f}, {7, -6.0f}, {8, 1.7f}},
             {{0, 300.0f}, {1, 9.0f}},
-            {{0, 2.0f}, {1, 1.0f}, {2, 5.0f}, {4, 443.0f}}};
+            {{0, 2.0f}, {1, 1.0f}, {2, 5.0f}, {4, 443.0f}},
+            {{0, 62.0f}, {1, 55.0f}, {2, 1.0f}},
+            {{0, 3.0f}, {1, 120.0f}, {2, 80.0f}}};
     check(std::size(params) == kPawBuiltinCount, "every built-in has in-place settings");
 
     for (unsigned long i = 0; i < kPawBuiltinCount; ++i) {
@@ -960,9 +965,170 @@ void testCompressorIsExact() {
     }
 }
 
+// The echo's cuts and its spread.
+void testDelayColour() {
+    const LADSPA_Descriptor* d = pawBuiltinDescriptor(2);
+    auto run = [&](const std::vector<float>& in, float low, float high, float spread, std::vector<float>* right) {
+        std::vector<float> l(in.size()), r(in.size());
+        Fx fx(d, 48000);
+        fx.set(0, 145.0f); fx.set(1, 45.0f); fx.set(2, 100.0f);
+        fx.set(3, low); fx.set(4, high); fx.set(5, spread);
+        fx.activate();
+        fx.process(in.data(), in.data(), l.data(), r.data(), in.size(), 192);
+        if (right) *right = r;
+        return l;
+    };
+    auto through = [&](float hz, float low, float high) {
+        const auto in = sine(96000, hz, 48000, 0.3f);
+        return 20.0f * std::log10(rms(run(in, low, high, 0, nullptr), 48000, 96000) / rms(run(in, 20, 20000, 0, nullptr), 48000, 96000));
+    };
+    check(std::fabs(through(277, 277, 20000) + 3) < 0.3f && std::fabs(through(1500, 20, 1500) + 3) < 0.3f,
+          "delay: the cuts are 3 dB down where they stand (%.2f and %.2f dB)", through(277, 277, 20000), through(1500, 20, 1500));
+    check(through(69, 277, 20000) < -22 && through(6000, 20, 1500) < -22 && std::fabs(through(640, 277, 1500)) < 0.6f,
+          "delay: and 12 dB an octave from there (%.1f, %.1f and %.2f dB between)",
+          through(69, 277, 20000), through(6000, 20, 1500), through(640, 277, 1500));
+    const auto in = noiseBuf(96000, 0.2f, 5);
+    std::vector<float> r;
+    const auto plain = run(in, 20, 20000, 0, nullptr);
+    const auto l = run(in, 20, 20000, 80, &r);
+    const float a = rms(l, 24000, 96000), b = rms(r, 24000, 96000), c = rms(plain, 24000, 96000);
+    check(std::fabs(20 * std::log10(a / b)) < 0.5f && std::fabs(20 * std::log10(a / c)) < 0.5f,
+          "delay: spread leans to no side (%+.2f dB) and is as loud (%+.2f dB)", 20 * std::log10(a / b), 20 * std::log10(a / c));
+    float worst = 0;
+    const float even = 1.0f / std::sqrt(1.64f);
+    for (size_t i = 0; i < l.size(); ++i) worst = std::fmax(worst, std::fabs(0.5f * (l[i] + r[i]) - even * plain[i]));
+    check(worst < 1e-5f, "delay: in mono the spread is gone (%.1e)", worst);
+}
+
+void testTremolo() {
+    const LADSPA_Descriptor* d = pawBuiltinDescriptor(14);
+    check(pawFollowsSong(d) && !pawFollowsSong(pawBuiltinDescriptor(2)), "tremolo: the one that follows the song");
+    const std::vector<float> flat(48000 * 8, 0.5f);
+    std::vector<float> l(flat.size()), r(flat.size());
+    Fx fx(d, 48000);
+    fx.set(0, 0.25f); fx.set(1, 180.0f); fx.set(2, 89.0f);
+    fx.activate();
+    fx.process(flat.data(), flat.data(), l.data(), r.data(), flat.size(), 192);
+    // A quarter wave in, the voice is all the way left; at three, right.
+    check(std::fabs(l[48000] / 0.5f - 1.0f) < 0.01f && std::fabs(r[48000] / 0.5f - 0.11f) < 0.01f &&
+          std::fabs(r[144000] / 0.5f - 1.0f) < 0.01f && std::fabs(l[144000] / 0.5f - 0.11f) < 0.01f,
+          "tremolo: at 0.25 Hz it is left at 1 s (%.2f/%.2f) and right at 3 s (%.2f/%.2f)",
+          l[48000] / 0.5f, r[48000] / 0.5f, l[144000] / 0.5f, r[144000] / 0.5f);
+    float least = 9, most = 0, jump = 0;
+    for (size_t i = 0; i < l.size(); ++i) {
+        const float p = l[i] * l[i] + r[i] * r[i];
+        least = std::fmin(least, p); most = std::fmax(most, p);
+        if (i) jump = std::fmax(jump, std::fabs(l[i] - l[i - 1]));
+    }
+    check(10 * std::log10(most / least) < 0.1f, "tremolo: as loud in the middle as at the sides (%.3f dB)", 10 * std::log10(most / least));
+    check(jump < 1e-3f, "tremolo: no steps (%.1e)", jump);
+
+    // Started anywhere in the song, it is where the export has it.
+    auto from = [&](int64_t frame, unsigned long block) {
+        LADSPA_Handle h = d->instantiate(d, 48000);
+        LADSPA_Data hz = 0.25f, apart = 180, depth = 89;
+        std::vector<float> a(48000), b(48000);
+        d->connect_port(h, 0, &hz); d->connect_port(h, 1, &apart); d->connect_port(h, 2, &depth);
+        d->activate(h);
+        for (size_t at = 0; at < a.size(); at += block) {
+            const unsigned long n = std::min<unsigned long>(block, a.size() - at);
+            d->connect_port(h, 3, const_cast<float*>(flat.data()) + at); d->connect_port(h, 4, const_cast<float*>(flat.data()) + at);
+            d->connect_port(h, 5, a.data() + at); d->connect_port(h, 6, b.data() + at);
+            pawSongPosition(h, frame + static_cast<int64_t>(at));
+            d->run(h, n);
+        }
+        d->cleanup(h);
+        return a;
+    };
+    const auto there = from(48000 * 5 + 1234, 192), again = from(48000 * 5 + 1234, 1024);
+    float off = 0;
+    for (size_t i = 0; i < there.size(); ++i)
+        off = std::fmax(off, std::fmax(std::fabs(there[i] - again[i]), std::fabs(there[i] - l[48000 * 5 + 1234 + i])));
+    check(off < 0.002f, "tremolo: played from 0:05 it is where the whole song has it (%.4f apart)", off);
+
+    const auto any = noiseBuf(48000, 0.4f, 7);
+    std::vector<float> w(any.size()), w2(any.size());
+    Fx none(d, 48000);
+    none.set(0, 5.0f); none.set(1, 0.0f); none.set(2, 0.0f);
+    none.activate();
+    none.process(any.data(), any.data(), w.data(), w2.data(), any.size(), 192);
+    check(maxDiff(any, w) == 0.0f, "tremolo: no depth is a straight wire");
+}
+
+// The opto against what is known of the classic: the curve, 10 ms to take
+// hold, half of it let go in some 60 ms and the rest in 0.5 to 5 s.
+void testOpto() {
+    const LADSPA_Descriptor* d = pawBuiltinDescriptor(13);
+    const float rate = 48000.0f;
+    enum { kGain, kSqueeze, kMode };
+    auto run = [&](const std::vector<float>& in, float gain, float squeeze, float mode) {
+        std::vector<float> l(in.size()), r(in.size());
+        Fx fx(d, 48000);
+        fx.set(kGain, gain); fx.set(kSqueeze, squeeze); fx.set(kMode, mode);
+        fx.activate();
+        fx.process(in.data(), in.data(), l.data(), r.data(), in.size(), 192);
+        return l;
+    };
+    const std::vector<float> any = noiseBuf(48000, 0.4f, 7);
+    check(maxDiff(any, run(any, 50.0f, 0.0f, 0.0f)) == 0.0f, "opto: Gain 50 and Squeeze 0 are a straight wire");
+    check(maxDiff(any, run(any, 50.0f, 0.0f, 1.0f)) == 0.0f, "opto: in Limit too");
+    const float up = rms(run(any, 56.0f, 0.0f, 0.0f), 24000, 48000) / rms(any, 24000, 48000);
+    check(std::fabs(20.0f * std::log10(up) - 2.4f) < 0.01f, "opto: Gain 56 is %+.2f dB", 20.0f * std::log10(up));
+
+    // Squeeze 40 puts the threshold at -20 dB.
+    float worst = 0.0f;
+    for (const float mode : {0.0f, 1.0f})
+        for (const float level : {-40.0f, -30.0f, -20.0f, -10.0f, -3.0f}) {
+            const auto in = sine(240000, 1000.0f, rate, std::pow(10.0f, level / 20.0f));
+            const float got = 20.0f * std::log10(rms(run(in, 50.0f, 40.0f, mode), 216000, 240000) * std::sqrt(2.0f));
+            const float over = level + 20.0f, slope = mode > 0.5f ? 0.99f : 2.0f / 3.0f;
+            const float want = level - slope * (over <= -5.0f ? 0.0f : over >= 5.0f ? over : (over + 5.0f) * (over + 5.0f) / 20.0f);
+            worst = std::fmax(worst, std::fabs(got - want));
+        }
+    check(worst < 0.4f, "opto: 3:1 and limit land within %.2f dB of the curve", worst);
+
+    // Quiet, loud for `loudMs`, quiet again; the gain read off the quiet tone.
+    auto letGo = [&](int loudMs, float* attackMs) {
+        const size_t on = 48000, off = on + 48 * loudMs;
+        auto in = sine(off + 48000 * 8, 2000.0f, rate, 1.0f);
+        for (size_t i = 0; i < in.size(); ++i) in[i] *= i >= on && i < off ? 0.5f : 0.003f;
+        const auto l = run(in, 50.0f, 60.0f, 0.0f);
+        auto held = [&](size_t at) { return -20.0f * std::log10(peak(l, at, at + 24) / peak(in, at, at + 24)); };
+        const float whole = held(off - 48);
+        size_t at = on;
+        while (at < off && held(at) < 0.63f * whole) at += 12;
+        *attackMs = static_cast<float>(at - on) / 48.0f;
+        size_t halfAt = off + 48, rest = off + 48;
+        while (held(halfAt) > 0.5f * whole) halfAt += 24;
+        while (rest < l.size() - 24 && held(rest) > 0.05f * whole) rest += 48;
+        return std::array<float, 3>{whole, static_cast<float>(halfAt - off) / 48.0f, static_cast<float>(rest - off) / 48000.0f};
+    };
+    float a1, a2;
+    const auto brief = letGo(150, &a1), lasting = letGo(6000, &a2);
+    check(std::fabs(a2 - 10.0f) < 2.5f, "opto: takes hold in %.1f ms", a2);
+    check(brief[1] > 35.0f && brief[1] < 110.0f && lasting[1] > 35.0f && lasting[1] < 130.0f,
+          "opto: half let go in %.0f ms after a word, %.0f ms after a held note", brief[1], lasting[1]);
+    check(brief[2] > 0.35f && brief[2] < 1.5f && lasting[2] > 2.0f && lasting[2] < 5.5f,
+          "opto: the rest in %.1f s after a word, %.1f s after a held note (%.1f and %.1f dB held)",
+          brief[2], lasting[2], brief[0], lasting[0]);
+
+    // Held on a low note it must not chew the wave: harmonics stay down.
+    const auto low = run(sine(240000, 100.0f, rate, 0.5f), 50.0f, 50.0f, 0.0f);
+    auto part = [&](double hz) {
+        double c = 0, q = 0;
+        for (size_t i = 192000; i < 240000; ++i) { const double w = 2 * 3.14159265358979 * hz * i / 48000; c += low[i] * std::cos(w); q += low[i] * std::sin(w); }
+        return std::hypot(c, q);
+    };
+    const double thd = 100 * std::hypot(part(200), part(300), part(500)) / part(100);
+    check(thd < 1.5, "opto: %.2f%% harmonics on a held 100 Hz", thd);
+}
+
 }  // namespace
 
 int main() {
+    testDelayColour();
+    testTremolo();
+    testOpto();
     testCompressorIsExact();
     printPortTable();
     testDescriptors();
