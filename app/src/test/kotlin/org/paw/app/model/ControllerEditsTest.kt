@@ -771,6 +771,67 @@ class ControllerEditsTest {
     }
 
     @Test
+    fun headphonesMidTakeCarryOnAsANewTakeInTime() {
+        val prefs = org.paw.app.AppPrefs.of(context)
+        prefs.setMeasuredLatency("usb:M-Track Duo|${duo.serialize()}", 480)
+        prefs.setMeasuredLatency("bt:Buds|${duo.serialize()}", 9600)
+        try {
+            ShadowEngine.recordToggle = org.paw.app.REC_TOGGLE_STARTED
+            c.selectedTrack = 1
+            c.toggleRecord()
+            assertEquals(1, ShadowEngine.recordRequests.size)
+            ShadowEngine.recording = true
+            idle()
+            // Bluetooth headphones connect: the activity reopens on them, the
+            // engine ends the take as a route change, the poll collects it.
+            c.openStreams(7, 9, duo, "bt:Buds")
+            ShadowEngine.recording = false
+            ShadowEngine.recEndReason = org.paw.app.REC_END_ROUTE
+            ShadowEngine.takeFrames["take_a_t1.wav"] = 96000
+            ShadowEngine.recordResult = longArrayOf(48000, 0, 1, 1, 1, 96000) to arrayOf("/any/audio/take_a_t1.wav")
+            idle()
+            // Placed with the delay of the route it was sung through, not the
+            // Bluetooth one that is open now.
+            assertEquals(48000L - 480, c.song.track(1)!!.clips.single().start)
+            // And the singer carries on, as a new take from the same spot.
+            assertEquals(2, ShadowEngine.recordRequests.size)
+            assertEquals(setOf(1), ShadowEngine.recordRequests.last())
+            assertTrue(c.message.orEmpty().contains("carries on as a new take"))
+        } finally {
+            prefs.setMeasuredLatency("usb:M-Track Duo|${duo.serialize()}", 480)
+        }
+    }
+
+    @Test
+    fun aTakeTheUserStoppedDoesNotCarryOn() {
+        ShadowEngine.recordToggle = org.paw.app.REC_TOGGLE_STARTED
+        c.selectedTrack = 1
+        c.toggleRecord()
+        ShadowEngine.takeFrames["take_b_t1.wav"] = 96000
+        ShadowEngine.recEndReason = org.paw.app.REC_END_ASKED
+        ShadowEngine.recordResult = longArrayOf(48000, 0, 1, 1, 1, 96000) to arrayOf("/any/audio/take_b_t1.wav")
+        idle()
+        assertEquals(1, c.song.track(1)!!.clips.size)
+        assertEquals(1, ShadowEngine.recordRequests.size)
+    }
+
+    @Test
+    fun unpluggedHeadphonesWithHearYourselfStopRatherThanHowl() {
+        ShadowEngine.recordToggle = org.paw.app.REC_TOGGLE_STARTED
+        c.selectedTrack = 1
+        c.setMonitor(1, true)
+        c.toggleRecord()
+        c.openStreams(7, 1, duo, org.paw.app.PHONE_SPEAKER)
+        ShadowEngine.takeFrames["take_c_t1.wav"] = 96000
+        ShadowEngine.recEndReason = org.paw.app.REC_END_ROUTE
+        ShadowEngine.recordResult = longArrayOf(48000, 0, 1, 1, 1, 96000) to arrayOf("/any/audio/take_c_t1.wav")
+        idle()
+        assertEquals(1, c.song.track(1)!!.clips.size)
+        assertEquals(1, ShadowEngine.recordRequests.size)
+        assertTrue(c.message.orEmpty().contains("howl"))
+    }
+
+    @Test
     fun aTimingTestMovesTheTakesAfterIt() {
         ShadowEngine.latencyResult = 2400
         c.runLatencyTest()

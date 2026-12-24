@@ -153,6 +153,11 @@ data class TakeEntry(
 /** The output route's key when nothing is plugged in or paired. */
 const val PHONE_SPEAKER = "phone"
 
+/** How long a take ended by a device change waits for the new route before
+ *  the singer is told it stopped. Reopening takes a few hundred ms; Bluetooth
+ *  can take seconds to settle. */
+private const val RESUME_WAIT_MS = 5_000L
+
 /** What the share button can make. */
 enum class ExportKind(val title: String) {
     Wav16("WAV, 16-bit"),
@@ -229,6 +234,10 @@ class SongController(
         private set
     val meters: SnapshotStateMap<Int, Float> = mutableStateMapOf()
     var status: EngineStatus by mutableStateOf(EngineStatus())
+
+    /** Dropouts, speaker buffer and how hearing yourself is doing. */
+    var audioHealth: AudioHealth by mutableStateOf(AudioHealth())
+        private set
         private set
     var message: String? by mutableStateOf(null)
     var selectedClip: Pair<Int, Int>? by mutableStateOf(null)  // trackId to clipId
@@ -663,6 +672,63 @@ class SongController(
     /** The app is not on screen; set by the activity. */
     var hidden = false
 
+    // ---- takes across a device change ----
+
+    /** The route and input a running take started on, and the delay it is
+     *  placed with. Plugging in headphones mid-take reopens the streams on
+     *  them, so by the time the take is collected the open route is another
+     *  one, and its delay (Bluetooth: hundreds of ms) would land the take late. */
+    private data class TakeRoute(val route: String, val input: InputDevice, val latency: Long)
+    private var takeRoute: TakeRoute? = null
+
+    /** A take a device change ended, waiting for the streams to come back on
+     *  the new route so the singer can carry on as a new take from the same
+     *  spot. Given up at [deadline] (uptime ms). */
+    private data class ResumeTake(val fromRoute: String, val deadline: Long)
+    private var resumeTake: ResumeTake? = null
+
+    private fun routeName(route: String): String =
+        outputOptions.firstOrNull { it.key == route }?.label ?: if (route == PHONE_SPEAKER) "the phone speaker" else "the new output"
+
+    /** Drops a pending carry-on; true when there was one. */
+    private fun cancelResume(): Boolean {
+        if (resumeTake == null) return false
+        resumeTake = null
+        return true
+    }
+
+    /**
+     * Called each poll. Once the streams are open again on the new route and
+     * the old take has landed, recording carries on from where the playhead
+     * waited, as a new take with no count-in. Not on to the phone speaker
+     * while hearing yourself is on (it would howl), not with the input gone,
+     * and not off screen (Android may refuse the microphone there).
+     */
+    private fun resumeTakeIfReady(next: EngineStatus) {
+        val r = resumeTake ?: return
+        if (android.os.SystemClock.uptimeMillis() > r.deadline) {
+            resumeTake = null
+            message = "Recording stopped when the audio device changed. What you sang is saved"
+            return
+        }
+        if (!next.outputOpen || !next.inputOpen || next.deviceLost || next.recording || next.recPending) return
+        resumeTake = null
+        val armed = song.tracks.filter { it.kind == TRACK_AUDIO && it.armed && effectiveMode(it) != INPUT_NONE }
+        message = when {
+            hidden -> "Recording stopped when the audio device changed. What you sang is saved"
+            armed.isEmpty() -> "Recording stopped: the input was disconnected. What you sang is saved"
+            activeOutputRoute == PHONE_SPEAKER && r.fromRoute != PHONE_SPEAKER && armed.any { it.monitor } ->
+                "Recording stopped: the headphones went, and hearing yourself on the speaker would howl. What you sang is saved"
+            else -> {
+                if (toggleNativeRecord(countIn = false)) {
+                    "Sound moved to ${routeName(activeOutputRoute)}. Recording carries on as a new take"
+                } else {
+                    "Recording stopped when the audio device changed. What you sang is saved"
+                }
+            }
+        }
+    }
+
     /** Since when a running take has had no service to protect it. */
     private var unprotectedSince = 0L
 
@@ -733,6 +799,14 @@ class SongController(
         val wasRolling = status.transport != TRANSPORT_STOPPED
         val wasRecording = status.recording || status.recPending
         if (next != status) status = next
+        val health = AudioHealth(
+            dropouts = stateBuf[ST_XRUNS],
+            bufferFrames = stateBuf[ST_OUTPUT_BUFFER],
+            monitorDips = stateBuf[ST_MONITOR_UNDERRUNS] + stateBuf[ST_MONITOR_SKIPS],
+            monitorCushion = stateBuf[ST_MONITOR_CUSHION],
+        )
+        if (health != audioHealth) audioHealth = health
+        resumeTakeIfReady(next)
         guardCapture(next.recording || next.recPending)
         if (wasRecording && !next.recording && !next.recPending) RecordingService.stop(context)
         if (wasRolling && next.transport == TRANSPORT_STOPPED) abandonFocus()
@@ -753,6 +827,7 @@ class SongController(
         cancelMasteringMeasurement()
         clearMasteringPreview()
         cancelPendingRecord()
+        cancelResume()
         retakeWhenPlaced = false
         if (latencyTesting) Engine.latencyTestCancel()
         Engine.mixdownCancel()
@@ -970,6 +1045,7 @@ class SongController(
     }
 
     fun stopAll() {
+        cancelResume()
         // Non-blocking: the engine punches out a live take and the poll places
         // it a few tens of ms later, once the record thread has finalized it.
         Engine.transportStopAll()
@@ -988,6 +1064,11 @@ class SongController(
      */
     fun toggleRecord(armedOnly: Boolean = false) {
         stopPreview()
+        // Mid device change, Record means "that's enough".
+        if (cancelResume()) {
+            message = "Recording stopped. What you sang is saved"
+            return
+        }
         if (pendingRecordTrack != null) {
             cancelPendingRecord()
             message = "Recording start cancelled"
@@ -1102,12 +1183,13 @@ class SongController(
         return stateBuf[ST_RECORDING] != 0L || stateBuf[ST_REC_PENDING] != 0L
     }
 
-    /** The native engine owns the atomic punch-in/punch-out decision. */
-    private fun toggleNativeRecord(targetName: String? = null) {
+    /** The native engine owns the atomic punch-in/punch-out decision.
+     *  Returns true when a take started. */
+    private fun toggleNativeRecord(targetName: String? = null, countIn: Boolean = true): Boolean {
         val starting = !captureActiveNow()
         if (starting && !requestFocus()) {
             message = "Can't record while a call or another app holds the audio"
-            return
+            return false
         }
         // Down to the millisecond and with a random part: two takes started
         // within a second must not share a file, nor two phones a name.
@@ -1123,10 +1205,15 @@ class SongController(
         val howls = open && song.tracks.any { it.armed && it.monitor && effectiveMode(it) != INPUT_NONE }
         Engine.setPlayedDir(if (open && !howls) playedDir.apply { mkdirs() }.absolutePath else "")
         sungOpen = null
-        val countIn = if (countInBars > 0) countInBars * song.beatsPerBar * framesPerBeat else 0L
-        val result = Engine.toggleRecordSession(gen, audioDir.absolutePath, base, countIn)
+        val countInFrames = if (countIn && countInBars > 0) countInBars * song.beatsPerBar * framesPerBeat else 0L
+        val result = Engine.toggleRecordSession(gen, audioDir.absolutePath, base, countInFrames)
         if (result == REC_TOGGLE_ERROR) message = Engine.lastRecordError()
         else if (result == REC_TOGGLE_STARTED) {
+            // Read now, while the route the take is sung through is the open one.
+            takeRoute = TakeRoute(
+                activeOutputRoute, currentInput,
+                Latency.frames(context, activeOutputRoute, Engine.routeLatencyFrames(), currentInput),
+            )
             lastTake = null
             RecordingService.start(context)
             if (targetName != null) {
@@ -1135,6 +1222,7 @@ class SongController(
                 else if (over) "Recording takes to $targetName, a new one each time around" else "Recording to $targetName"
             }
         }
+        return result == REC_TOGGLE_STARTED
     }
 
     /** Places a finished recording's takes on the timeline. The engine hands
@@ -1155,7 +1243,22 @@ class SongController(
         // over Bluetooth arrives hundreds of ms late, not the interface's ten.
         val reported = Engine.routeLatencyFrames()
         Latency.learn(context, activeOutputRoute, reported)
-        val latency = Latency.frames(context, activeOutputRoute, reported, currentInput)
+        // Why it stopped: a device change under it, or not.
+        Engine.engineState(stateBuf)
+        val endedByRoute = stateBuf[ST_REC_END_REASON] == REC_END_ROUTE.toLong()
+        // A take is placed with the delay of the route it was sung through.
+        // Once a device change has moved the streams on, the open route is
+        // the wrong one to ask.
+        val started = takeRoute
+        takeRoute = null
+        val sameRoute = started == null || (started.route == activeOutputRoute && started.input == currentInput)
+        val latency = if (sameRoute && !endedByRoute) Latency.frames(context, activeOutputRoute, reported, currentInput)
+        else started?.latency ?: Latency.frames(context, activeOutputRoute, reported, currentInput)
+        if (endedByRoute && started != null && result[RR_COUNT] > 0 && scope != null) {
+            // Carried on by resumeTakeIfReady once the streams are back.
+            resumeTake = ResumeTake(started.route, android.os.SystemClock.uptimeMillis() + RESUME_WAIT_MS)
+            message = "The audio device changed. Recording carries on in a moment"
+        }
         val before = song
         var s = song
         val touched = mutableListOf<Track>()

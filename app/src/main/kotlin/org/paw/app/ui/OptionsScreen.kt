@@ -128,6 +128,13 @@ fun OptionsScreen(
                     ReadoutRow("Input", input)
                     ReadoutRow("Output", output)
                     ReadoutRow("Latency", "%.1f ms compensated".format(latencyMs))
+                    // Dropouts are what the device itself reports; dips are
+                    // the times hearing yourself ran dry and faded out instead
+                    // of crackling. Both count from when the streams opened.
+                    val h = controller.audioHealth
+                    fun ms(frames: Long) = frames * 1000f / org.paw.app.model.SAMPLE_RATE
+                    ReadoutRow("Dropouts", "${h.dropouts} since connected · speaker buffer %.1f ms".format(ms(h.bufferFrames)))
+                    ReadoutRow("Hear yourself", "adds about %.1f ms · ${h.monitorDips} dips".format(ms(h.monitorCushion)))
                 }
             }
 
