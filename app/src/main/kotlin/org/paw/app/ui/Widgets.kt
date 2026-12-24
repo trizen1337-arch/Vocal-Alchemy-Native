@@ -1,5 +1,8 @@
 package org.paw.app.ui
 
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -207,6 +210,27 @@ fun NameChip(name: String, chosen: Boolean, modifier: Modifier = Modifier, onCli
             .clickable(onClick = onClick).padding(horizontal = 15.dp).semantics { selected = chosen },
         contentAlignment = Alignment.Center,
     ) { Text(name, style = ButtonStyle.copy(color = if (chosen) Colors.ink else Colors.text), maxLines = 1, softWrap = false) }
+}
+
+/**
+ * For the chosen one in a row of chips that scrolls: brings it clear of the
+ * faded ends whenever another is chosen, with a piece of its neighbour in
+ * sight. [what] is which one that is.
+ */
+@Composable
+fun keepInSight(scroll: ScrollState, what: Any?): Modifier {
+    val density = LocalDensity.current
+    // Where it stands in the row, from edge to edge.
+    var here by remember(what) { mutableStateOf<IntRange?>(null) }
+    LaunchedEffect(here, scroll.maxValue, scroll.viewportSize) {
+        val chip = here ?: return@LaunchedEffect
+        if (scroll.viewportSize == 0) return@LaunchedEffect
+        val room = with(density) { 40.dp.roundToPx() }.coerceAtMost(((scroll.viewportSize - (chip.last - chip.first)) / 2).coerceAtLeast(0))
+        val first = (chip.last + room - scroll.viewportSize).coerceIn(0, scroll.maxValue)
+        val last = (chip.first - room).coerceIn(0, scroll.maxValue)
+        if (scroll.value > last) scroll.animateScrollTo(last) else if (scroll.value < first) scroll.animateScrollTo(first)
+    }
+    return Modifier.onPlaced { c -> c.positionInParent().x.toInt().let { here = it..it + c.size.width } }
 }
 
 /** A row that says what it switches, with the switch at its end. */

@@ -40,8 +40,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -150,18 +148,7 @@ internal fun InspectorFxTab(
 private fun RackChips(controller: SongController, track: Track, modifier: Modifier, onAll: () -> Unit, onPicked: () -> Unit) {
     val now = track.rack?.name?.removeSuffix(CHANGED)
     val scroll = rememberScrollState()
-    val density = LocalDensity.current
-    // Where the chosen one stands in the row, from edge to edge.
-    var here by remember(track.id, now) { mutableStateOf<IntRange?>(null) }
-    LaunchedEffect(here, scroll.maxValue, scroll.viewportSize) {
-        val chip = here ?: return@LaunchedEffect
-        if (scroll.viewportSize == 0) return@LaunchedEffect
-        // Clear of the faded ends, with a piece of the next one in sight.
-        val room = with(density) { 40.dp.roundToPx() }
-        val first = (chip.last + room - scroll.viewportSize).coerceIn(0, scroll.maxValue)
-        val last = (chip.first - room).coerceIn(0, scroll.maxValue)
-        if (scroll.value > last) scroll.animateScrollTo(last) else if (scroll.value < first) scroll.animateScrollTo(first)
-    }
+    val chosen = keepInSight(scroll, track.id to now)
     Row(modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(Dimens.touch).clip(RoundedCornerShape(20.dp)).background(Colors.raised).clickable(onClick = onAll).semantics { contentDescription = "All presets" },
@@ -172,7 +159,6 @@ private fun RackChips(controller: SongController, track: Track, modifier: Modifi
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val names = controller.savedRacks.map { it.name } + VocalRack.entries.map { it.title }
-            val chosen = Modifier.onPlaced { c -> c.positionInParent().x.toInt().let { here = it..it + c.size.width } }
             HSpace(8.dp)
             if (track.shownEffects.isNotEmpty() && now !in names) { NameChip("Your chain", true, chosen) { onPicked() }; HSpace(8.dp) }
             @Composable

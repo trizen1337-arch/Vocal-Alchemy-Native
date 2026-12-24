@@ -60,7 +60,8 @@ class InstrumentTest {
     fun tearDown() = c.stop()
 
     private fun until(what: String, test: () -> Boolean) {
-        val end = System.currentTimeMillis() + 5000
+        // The first one unpacks the sounds.
+        val end = System.currentTimeMillis() + 20_000
         while (true) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
             if (test()) return

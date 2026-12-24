@@ -1,6 +1,8 @@
 package org.paw.app.snap
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -40,7 +42,8 @@ class BeatsSnapshots : SnapshotBase() {
     }
 
     private fun click(text: String) {
-        compose.onNodeWithText(text).performClick()
+        // The tabs come before the tools, which have a Pads of their own.
+        compose.onAllNodesWithText(text).onFirst().performClick()
         compose.waitForIdle()
     }
 
@@ -175,8 +178,8 @@ class BeatsSnapshots : SnapshotBase() {
     /** A new beat track with a kit on it and a beat to go with it. */
     private fun drums(tab: BeatsTab, kit: String = "trap-1"): SongController {
         val c = controller()
-        for (i in 0 until 16) ShadowEngine.takeFrames["%02d.wav".format(i)] = 24000
         track = c.addBeatTrack(kit)
+        c.kits.kit(kit)!!.frames.forEachIndexed { i, n -> ShadowEngine.takeFrames["%02d.wav".format(i)] = n }
         val pads = c.song.track(track)!!.samples
         val p = c.newPattern(track)
         for ((pad, steps) in mapOf(0 to listOf(0, 7, 10), 1 to listOf(4, 12), 3 to listOf(0, 2, 4, 6, 8, 10, 12, 14), 7 to listOf(14), 8 to listOf(0, 10)))

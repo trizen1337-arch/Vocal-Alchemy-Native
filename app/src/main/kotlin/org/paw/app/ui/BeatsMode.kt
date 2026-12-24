@@ -369,13 +369,14 @@ private fun TrackChips(
     modifier: Modifier,
 ) {
     val scroll = rememberScrollState()
+    val chosen = keepInSight(scroll, selected)
     Row(
         modifier.scrollCues(scroll, vertical = false, color = Colors.panel).horizontalScroll(scroll),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for ((id, name) in tracks) {
-            NameChip(name, id == selected) { onSelect(id) }
+            NameChip(name, id == selected, if (id == selected) chosen else Modifier) { onSelect(id) }
         }
         AppButton("+ Beat track", onClick = onAdd, accent = Colors.dim, padding = 12.dp)
         AppButton("+ Instrument", onClick = onAddInstrument, accent = Colors.dim, padding = 12.dp)

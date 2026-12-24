@@ -91,11 +91,12 @@ internal fun PadSound(controller: SongController, ui: SongUi, track: Track, stri
     Column(modifier) {
         if (strip) {
             val scroll = rememberScrollState()
+            val chosen = keepInSight(scroll, pad.id)
             Row(
                 Modifier.fillMaxWidth().padding(top = 8.dp).scrollCues(scroll, vertical = false).horizontalScroll(scroll).padding(horizontal = 12.dp).testTag("pad-strip"),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                for (p in pads) NameChip(p.name, p.id == pad.id, Modifier.testTag("chip-${p.id}")) {
+                for (p in pads) NameChip(p.name, p.id == pad.id, (if (p.id == pad.id) chosen else Modifier).testTag("chip-${p.id}")) {
                     ui.beatsPad = p.id
                     controller.triggerSample(track.id, p.id)
                 }

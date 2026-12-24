@@ -475,7 +475,7 @@ class RealSessionTest {
     fun instrumentsOnTheRealEngine() = runBlocking {
         val id = ui { c.addInstrumentTrack() }
         val patches = c.sounds.patches(STARTER_FONT)
-        assertEquals(15, patches.size)
+        assertEquals(54, patches.size)
         fun level() = c.meters[id] ?: 0f
 
         // Played by hand, through its own track, and quiet again after.
@@ -535,13 +535,77 @@ class RealSessionTest {
 
         // A font of one's own: copied, opened, gone again.
         val own = c.sounds.import(context.assets.open("starter.sf2"), "My keys.sf2")
-        assertEquals(15, c.sounds.patches(own.id).size)
+        assertEquals(54, c.sounds.patches(own.id).size)
         ui { c.setSound(id, Sound(own.id, 0, 3, "808 hard")) }
         waitFor("own font frozen", 30_000) { id !in c.renderingNotes }
         assertEquals(null, ui { c.soundProblems[id] })
         assertTrue(c.sounds.delete(own.id))
         val bad = runCatching { c.sounds.import("RIFF is not enough".byteInputStream(), "bad.sf2") }
         assertTrue("${bad.exceptionOrNull()}", bad.isFailure)
+    }
+
+    /** Every kit on the real engine: loaded, played by hand and by the grid,
+     *  turned with its knobs, played in and exported. */
+    @Test
+    fun drumsOnTheRealEngine() = runBlocking {
+        val id = ui { c.addBeatTrack() }
+        fun level() = c.meters[id] ?: 0f
+        fun pad(i: Int) = c.song.track(id)!!.samples[i]
+        for (kit in c.kits.kits) {
+            ui { c.message = null; c.setKit(id, kit.id) }
+            waitFor("${kit.name} heard") { level() > 0.1f }
+            waitFor("${kit.name} over", 10_000) { level() < 0.001f }
+            Thread.sleep(700)  // its little tune
+            for (i in 0 until 16) {
+                val file = c.kits.file(pad(i).take)
+                assertEquals(kit.frames[i], Engine.wavInfo(file.absolutePath)[0])
+                val peak = Engine.clipPeak(file.absolutePath, 0, kit.frames[i])
+                assertTrue("${kit.name} ${pad(i).name} peaks at $peak", peak > 0.1f && peak < 0.99f)
+            }
+            assertEquals(null, ui { c.message })
+        }
+        // A held pad sounds until it is let go of.
+        ui { c.setKit(id, "trap-1"); c.changePad(id, pad(8).copy(hold = true, pitch = 7f, fadeOut = 50f)) }
+        waitFor("quiet", 10_000) { level() < 0.001f }
+        Thread.sleep(1_200)
+        waitFor("quiet again", 10_000) { level() < 0.001f }
+        ui { c.padDown(id, pad(8).id) }
+        waitFor("held") { level() > 0.1f }
+        Thread.sleep(300)
+        assertTrue("still there", level() > 0.05f)
+        ui { c.padUp(id, pad(8).id) }
+        waitFor("let go", 1_500) { level() < 0.001f }
+
+        // Played in: four on the floor, by hand, against the clock of the loop.
+        ui { c.setCountIn(1); c.padsOpen = id to null; c.toggleRecord() }
+        val pattern = ui { c.partToShow!! }
+        val beat = ui { c.song.framesOf(c.song.pattern(pattern)!!.ticksPerBeat) }
+        waitFor("counting in") { c.padCountIn > 0 }
+        waitFor("going round", 15_000) { c.previewFrame >= 0 }
+        for (n in 1..4) {
+            waitFor("beat $n", 15_000) { c.previewFrame in n * beat until n * beat + beat / 2 }
+            ui { c.padDown(id, pad(0).id) }
+        }
+        ui { c.toggleRecord() }
+        val hits = ui { c.song.pattern(pattern)!!.hits }
+        // Within a sixteenth of where they were meant: the emulator is no drummer.
+        assertEquals(4, hits.size)
+        hits.sortedBy { it.tick }.forEachIndexed { i, h -> assertTrue("$hits", kotlin.math.abs(h.tick - (i + 1) * 960) <= 480) }
+        waitFor("the loop plays them") { level() > 0.1f }
+        ui { c.stopPreview(); c.placePatternAt(id, pattern, 0) }
+
+        // In the song, and in the file that comes out of it.
+        ui { c.seek(0); c.playPause() }
+        waitFor("heard from the timeline", 15_000) { c.playheadFrame > beat && level() > 0.1f }
+        ui { c.playPause() }
+        waitFor("stopped") { c.status.transport == TRANSPORT_STOPPED }
+        val stems = c.exportMixdown(ExportKind.Stems)
+        assertNotNull(ui { c.message }, stems)
+        ZipFile(stems!!).use { z ->
+            val name = ui { c.song.track(id)!!.name }
+            val bytes = z.getInputStream(z.entries().toList().single { it.name.endsWith("$name.wav") }).readBytes()
+            assertTrue("a silent stem", (44 until bytes.size).any { bytes[it].toInt() != 0 })
+        }
     }
 
     @Test

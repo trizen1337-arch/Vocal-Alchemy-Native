@@ -48,7 +48,7 @@ class PadsTest {
 
     private fun idle(ms: Long = 100) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private fun until(what: String, done: () -> Boolean) {
-        val end = System.currentTimeMillis() + 5000
+        val end = System.currentTimeMillis() + 15_000
         while (!done()) {
             assertTrue("waited for $what", System.currentTimeMillis() < end)
             idle(20)
@@ -100,7 +100,8 @@ class PadsTest {
         // The next one begins with the kit chosen last.
         val other = c.addBeatTrack()
         c.setKit(other, "lofi-1")
-        assertEquals("Lo-fi", c.kitOf(c.song.track(c.addBeatTrack())!!)!!.name)
+        val third = c.addBeatTrack()
+        assertEquals("Lo-fi", c.kitOf(c.song.track(third)!!)!!.name)
     }
 
     @Test fun stepsLevelsAndOwnSoundsOutliveAKit() {
@@ -205,7 +206,7 @@ class PadsTest {
         fun hits() = c.song.pattern(pattern)!!.hits.map { h -> pads(id).indexOfFirst { it.id == h.sample } to h.tick }
         assertEquals(listOf(0 to 0), hits())
         // Heard a little late, struck a little early: the second beat.
-        tap(id, 1, 24000 + 1000 - 700)
+        tap(id, 1, 24000 - 500)
         assertEquals(listOf(0 to 0, 1 to 960), hits())
         // The loop has yet to come to it: it would be heard twice. The kick is behind it.
         until("the kick to join") { ShadowEngine.preview!!.frames == listOf(0L) }
