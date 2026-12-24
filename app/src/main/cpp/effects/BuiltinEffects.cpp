@@ -2311,17 +2311,15 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
 
 namespace {
 // Where an effect keeps the song's position, for those that have a place for it.
-template <class T, class = void>
-struct SongPlace { static int64_t* of(LADSPA_Handle) { return nullptr; } };
 template <class T>
-struct SongPlace<T, std::void_t<decltype(&T::mWave)>> { static int64_t* of(LADSPA_Handle h) { return &static_cast<T*>(h)->mWave.songFrame; } };
+auto songPlaceOf(T* fx, int) -> decltype(&fx->mWave.songFrame) { return &fx->mWave.songFrame; }
 template <class T>
-struct SongPlace<T, std::void_t<decltype(&T::mGrid)>> { static int64_t* of(LADSPA_Handle h) { return &static_cast<T*>(h)->mGrid.songFrame; } };
+auto songPlaceOf(T* fx, long) -> decltype(&fx->mGrid.songFrame) { return &fx->mGrid.songFrame; }
 
 template <class... T>
 int64_t* songPlace(const LADSPA_Descriptor* d, LADSPA_Handle h) {
     int64_t* found = nullptr;
-    ((d->run == &runEffect<T> ? (found = SongPlace<T>::of(h), 0) : 0), ...);
+    ((d->run == &runEffect<T> ? (found = songPlaceOf(static_cast<T*>(h), 0), 0) : 0), ...);
     return found;
 }
 int64_t* placeIn(const LADSPA_Descriptor* d, LADSPA_Handle h) {

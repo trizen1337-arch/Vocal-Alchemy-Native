@@ -300,6 +300,49 @@ class RealSessionTest {
         assertNotNull(c.message, c.exportMixdown(ExportKind.DryStems))
     }
 
+    /** Every effect in the list, as it comes out of it: rendered, and played
+     *  while each of its controls goes from end to end. */
+    @Test
+    fun everyEffectOnTheRealEngine() = runBlocking {
+        val library = org.paw.app.model.LibraryEffect.entries
+        waitFor("effects scanned") { c.catalog.isNotEmpty() }
+        assertEquals(library.map { it.id }.toSet(), c.catalog.map { it.id }.toSet() - org.paw.app.model.TUNE_ID)
+        val take = writeVoice("take_effects_t2.wav", -20.0)
+        ui {
+            c.addTakeToTrack(2, take, 0)
+            c.updateTrack(2) { it.copy(rack = null, effects = emptyList()) }
+            c.updateTrack(org.paw.app.model.MASTER_TRACK_ID) { it.copy(effects = emptyList()) }
+        }
+        suspend fun loudness() = c.measureMastering(false).getOrThrow().lufs!!
+        val dry = loudness()
+        val said = StringBuilder()
+        for (e in library) {
+            val plugin = c.plugin(e.id)!!
+            ui { c.addEffect(2, plugin) }
+            val began = System.nanoTime()
+            val wet = loudness()
+            val ms = (System.nanoTime() - began) / 1_000_000
+            said.append("%s %+.1f dB %d ms; ".format(e.plugin, wet - dry, ms))
+            assertEquals("${e.title} is about as loud as nothing", dry, wet, 5.0)
+            ui { c.seek(0); c.playPause() }
+            for ((i, port) in plugin.ports.withIndex()) for (v in listOf(port.min, port.max, e.start[i])) {
+                ui { c.previewEffectValue(2, 0, i, v) }
+                Thread.sleep(12)
+            }
+            if (e == org.paw.app.model.LibraryEffect.PictureEq) {
+                val seen = FloatArray(2048)
+                waitFor("a picture") { c.scope(2, 0, seen) && seen.any { it != 0f } }
+            }
+            waitFor("${e.title} plays") { c.playheadFrame > 4_800 }
+            ui { c.stopAll(); c.removeEffect(2, 0) }
+            waitFor("stopped") { !c.status.playing }
+            assertTrue(lead().effects.isEmpty())
+        }
+        said.chunked(900).forEach { part ->
+            InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("timing", "EFFECTS $part") })
+        }
+    }
+
     /** A take over the phone's speaker keeps what was played, as long as it is
      *  and with the beat in it; and that goes back out of a voice it reached. */
     @Test
