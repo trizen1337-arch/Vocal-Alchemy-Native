@@ -373,6 +373,7 @@ class RealSessionTest {
         val tone = MasterDesk.toneOf(File(c.projectDir, beat), java.util.concurrent.atomic.AtomicBoolean(false)).first
         ui { desk.choose(desk.choice.copy(step = 5, reference = org.paw.app.model.MasterReference("Beat", tone))) }
         look("reference")
+        desk.found!!.mastering.let { assertTrue("$it", abs(it.lufs!! - it.targetLufs) <= 0.5f) }
         said.chunked(900).forEach { part -> InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("timing", "MASTER $part") }) }
         ui { c.stopAll(); desk.close() }
         assertEquals(null, c.song.master.mastering)

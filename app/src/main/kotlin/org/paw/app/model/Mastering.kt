@@ -167,6 +167,17 @@ fun matchCurve(mix: SongTone, ref: SongTone, amount: Float): List<Float> {
 
 private const val FINE_EQ_Q = 1.9f
 
+/** What a loudness meter makes of each band, in dB (BS.1770's weighting). */
+private val EAR_DB = floatArrayOf(-10.4f, -5.6f, -2.7f, -1.2f, -0.5f, -0.2f, 0f, 0.2f, 0.7f, 2f, 3.2f, 3.8f, 4f, 4f, 4f)
+
+/** How much louder [curve] makes a mix, about: what the matching adds before
+ *  the compressor has to be taken off again. */
+internal fun liftOf(mix: SongTone, curve: List<Float>): Float {
+    val hz = SongTone.BANDS_HZ
+    fun loud(more: (Int) -> Double) = hz.indices.sumOf { 10.0.pow((mix.bandDb[it] + EAR_DB[it] + more(it)) / 10) }
+    return (10 * log10(loud { i -> hz.indices.sumOf { j -> bellDb(hz[j], curve[j], FINE_EQ_Q, hz[i]) } } / loud { 0.0 })).toFloat()
+}
+
 /** How far to open or close the sides for [ref]'s width. */
 fun matchWidth(mix: SongTone, ref: SongTone, amount: Float): Float {
     // A mix with nothing at the sides has nothing there to turn up.
@@ -219,13 +230,25 @@ private val MixMeasurement.peakSafe: Boolean
  *  guess at the limiter. Good enough to start hearing a style at once. */
 fun Mastering.roughFor(tone: SongTone): Mastering {
     val ref = reference
+    val curve = if (ref == null) List(SongTone.BANDS_HZ.size) { 0f } else matchCurve(tone, ref.tone, closeness)
     return copy(
-        inputDb = (MASTER_INPUT_LUFS - tone.lufs).coerceIn(-24f, 24f),
+        inputDb = inputFor(tone, curve),
         driveDb = (targetLufs - MASTER_INPUT_LUFS + 1f).coerceIn(0f, MAX_DRIVE_DB), ceilingDb = CEILING_START,
-        curve = if (ref == null) List(SongTone.BANDS_HZ.size) { 0f } else matchCurve(tone, ref.tone, closeness),
+        curve = curve,
         widthPct = if (ref == null) 100f else matchWidth(tone, ref.tone, closeness),
         lufs = null, peakDb = null,
     )
+}
+
+/** What brings the mix, through [curve], to the loudness the styles are made for. */
+private fun inputFor(tone: SongTone, curve: List<Float>): Float =
+    (MASTER_INPUT_LUFS - tone.lufs - if (curve.all { it == 0f }) 0f else liftOf(tone, curve)).coerceIn(-24f, 24f)
+
+/** Louder or softer by [miss] dB: with the limiter as far as it goes back, and
+ *  below that with less of everything. */
+private fun Mastering.closer(miss: Double, input: Float): Mastering {
+    val push = driveDb + (inputDb - input) + miss.toFloat()
+    return copy(driveDb = push.coerceIn(0f, MAX_DRIVE_DB), inputDb = (input + push.coerceAtMost(0f)).coerceAtLeast(-24f))
 }
 
 /**
@@ -240,11 +263,13 @@ fun Mastering.roughFor(tone: SongTone): Mastering {
 suspend fun levelMaster(want: Mastering, bench: MasterBench, onGuess: suspend (Mastering) -> Unit = {}): LeveledMaster {
     var now = want.roughFor(bench.tone)
     val target = now.targetLufs.toDouble()
-    fun closer(miss: Double) = now.copy(driveDb = (now.driveDb + miss * 1.2).toFloat().coerceIn(0f, MAX_DRIVE_DB))
+    var input = now.inputDb
+    // The limiter gives back less than it is pushed, so it is pushed more.
+    fun closer(miss: Double) = now.closer(if (now.driveDb > 0f) miss * 1.2 else miss, input)
 
     bench.quick?.let { measure ->
         // How the excerpt's loudness compares with the song's, by itself.
-        val bare = measure(listOf(Effect(GAIN_ID, listOf(now.inputDb)))).lufs ?: return@let
+        val bare = measure(listOf(Effect(GAIN_ID, listOf(MASTER_INPUT_LUFS - bench.tone.lufs)))).lufs ?: return@let
         val offset = MASTER_INPUT_LUFS - bare
         for (pass in 0 until 4) {
             val miss = target - ((measure(now.copy(on = true).effects()).lufs ?: break) + offset)
@@ -267,10 +292,13 @@ suspend fun levelMaster(want: Mastering, bench: MasterBench, onGuess: suspend (M
             val got = SongTone(after.lufs, after.sideDb + bench.tone.sideDb - before.sideDb, List(more.size) { after.bandDb[it] - before.bandDb[it] + bench.tone.bandDb[it] })
             val left = matchCurve(got, SongTone(0f, 0f, List(more.size) { aim(it) }), 1f)
             more = FloatArray(more.size) { more[it] + left[it] }
+            val next = List(more.size) { (curve[it] + more[it].coerceIn(-5f, 5f)).coerceIn(-12f, 12f) }
+            val level = inputFor(bench.tone, next)
             now = now.copy(
-                curve = List(more.size) { (curve[it] + more[it].coerceIn(-5f, 5f)).coerceIn(-12f, 12f) },
+                curve = next, inputDb = now.inputDb + level - input,
                 widthPct = (now.widthPct * matchWidth(got, ref.tone, want.closeness) / 100f).coerceIn(60f, 160f).takeIf { width != 100f } ?: width,
             )
+            input = level
         }
         onGuess(now)
     }
@@ -283,7 +311,7 @@ suspend fun levelMaster(want: Mastering, bench: MasterBench, onGuess: suspend (M
         val over = m.truePeakDbtp?.minus(MASTER_CEILING_DBTP) ?: 1.0
         val tried = LeveledMaster(now.copy(lufs = lufs.toFloat(), peakDb = m.truePeakDbtp?.toFloat()), m, abs(miss) <= 0.5)
         if (tried.peakSafe && best.let { it == null || abs(miss) < abs(target - it.measured.lufs!!) }) best = tried
-        if (tried.peakSafe && (abs(miss) <= 0.3 || now.driveDb >= MAX_DRIVE_DB && miss > 0 || now.driveDb <= 0f && miss < 0)) break
+        if (tried.peakSafe && (abs(miss) <= 0.3 || now.driveDb >= MAX_DRIVE_DB && miss > 0)) break
         now = closer(if (abs(miss) <= 0.3) 0.0 else miss)
         if (over > PEAK_TOLERANCE_DB) now = now.copy(ceilingDb = (now.ceilingDb - over.toFloat() - 0.05f).coerceAtLeast(-4f))
     }

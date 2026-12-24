@@ -58,6 +58,23 @@ class MasteringTest {
         assertTrue(r.mastering.ceilingDb < -1.8f)
     }
 
+    /** Matching a soft song turns the mix down, not the limiter below nothing. */
+    @Test
+    fun aSoftReferenceIsMatchedSoftly() = runBlocking {
+        val mix = SongTone(-14f, -12f, flat)
+        val soft = MasterReference("Soft", SongTone(-24f, -12f, List(15) { -30f + if (it < 4) 8f else 0f }))
+        for (step in listOf(0, 5, 10)) {
+            val r = levelMaster(Mastering(step = step, reference = soft), bench(-14.0, tone = mix))
+            assertEquals(-16f, r.mastering.targetLufs)
+            assertTrue("$step ${r.mastering}", r.onTarget && r.mastering.driveDb >= 0f)
+            assertEquals(-16f, r.mastering.lufs!!, 0.31f)
+        }
+        // Lows count for little to a meter, highs for more than they show.
+        assertTrue(liftOf(mix, List(15) { if (it == 1) 6f else 0f }) < 0.4f)
+        assertEquals(0f, liftOf(mix, List(15) { 0f }), 1e-3f)
+        assertTrue(liftOf(mix, List(15) { if (it == 12) 6f else 0f }) in 0.8f..2f)
+    }
+
     @Test
     fun aMixThatCannotGetThereSaysSo() = runBlocking {
         val r = levelMaster(Mastering(MasterStyle.Loud, 10), bench(-20.0, cap = -13.0))
@@ -165,8 +182,9 @@ class MasteringTest {
             val t = master.withMastering(m)
             assertEquals(listOf(own), t.shownEffects)
             assertEquals(listOf(own) + m.effects(), t.effects)
-            val song = Song(name = "S", master = t)
-            assertEquals(song, songFromJson(org.json.JSONObject(song.toJson().toString())))
+            val back = songFromJson(org.json.JSONObject(Song(name = "S", master = t).toJson().toString())).master
+            assertEquals(m, back.mastering)
+            assertEquals(t, back)
             // Its own effects can change under it, and it can go again.
             assertEquals(m.effects(), t.withShownEffects(emptyList()).effects)
             assertEquals(master, t.withMastering(null))

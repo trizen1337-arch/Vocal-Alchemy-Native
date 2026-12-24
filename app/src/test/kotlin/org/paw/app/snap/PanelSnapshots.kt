@@ -180,10 +180,10 @@ class PanelSnapshots : SnapshotBase() {
     }
 
     private fun mastering(open: Boolean = true): org.paw.app.SongController {
+        val c = controller()  // which starts the engine's stand-in afresh
         ShadowEngine.mixdownError = ""
         ShadowEngine.mixLufs = -21.4
         ShadowEngine.takeFrames["master-bus.wav"] = 60L * 48_000
-        val c = controller()
         if (open) {
             songWith(c, SongUi().apply { masteringOpen = true })
             compose.waitUntil(8_000) { compose.onAllNodesWithText("Apply").fetchSemanticsNodes().isNotEmpty() }

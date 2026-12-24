@@ -144,7 +144,7 @@ private fun References(controller: SongController, desk: MasterDesk) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Sound like another song", style = NameStyle)
-                Text(if (controller.addingReference) "Listening to it…" else "Pick any song on your phone. Only its sound is kept", style = DimStyle)
+                Text(if (controller.addingReference) "Listening to it…" else "Pick one. Only its sound is kept", style = DimStyle)
             }
             HSpace(8.dp)
             AppButton("+ Song", enabled = !controller.addingReference, accent = Colors.accent, onClick = { picker.launch(arrayOf("*/*")) })
