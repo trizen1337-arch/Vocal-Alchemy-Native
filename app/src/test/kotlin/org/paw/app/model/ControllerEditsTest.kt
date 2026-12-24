@@ -249,6 +249,7 @@ class ControllerEditsTest {
      *  what counts is how late the song was when the take began. */
     @Test
     fun aTakeIsPlacedByTheSongItWasSungTo() {
+        ShadowEngine.recordToggle = org.paw.app.REC_TOGGLE_STARTED
         fun placed(late: Int, then: Int = late): Long {
             ShadowEngine.takeFrames["take_s_t1.wav"] = 96000
             ShadowEngine.songLate = late

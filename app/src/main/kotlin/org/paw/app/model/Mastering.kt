@@ -129,7 +129,7 @@ data class Mastering(
             Effect("builtin:paw_width", if (matching) listOf(widthPct, 0f, 120f) else listOf(100f + (s.width - 100f) * k, s.fill * k, 120f)),
             Effect(PICTURE_EQ_ID, listOf(20f, 110f, low, 300f, 0f, 1f, 1000f, mid, 0.5f, 3500f, 0f, 1f, 6500f, high, 20_000f, 0f)),
             Effect(MAXIMIZER_ID, listOf(driveDb, ceilingDb, if (matching) 45f else (s.clip * (0.7f + 0.06f * step)).coerceAtMost(100f))),
-        ).map { it.copy(bypass = !on) }
+        ).map { e -> e.copy(values = e.values.map { it + 0f }, bypass = !on) }  // no minus zero: a file gives back a plain one
     }
 
     companion object {
