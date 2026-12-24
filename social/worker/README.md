@@ -3,8 +3,8 @@
 One Cloudflare Worker, a D1 database and an R2 bucket.
 
 **Deployed Dec 24, 2026** as `deivox-social` at https://deivox-social.risingsunresell.workers.dev with D1
-`deivox-social` (tables from `0001_social.sql`). R2 isn't switched on in the account yet, so the
-`MEDIA` binding is missing and audio routes answer `storage_not_ready` until the bucket is made and bound.
+`deivox-social` (tables from `0001_social.sql`) and R2 bucket `deivox-media` bound as `MEDIA`
+(bucket made and bound the same day, with the 9 GB site cap live).
 
 ## Tests (offline, nothing to install)
 
