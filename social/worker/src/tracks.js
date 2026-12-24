@@ -2,7 +2,7 @@
 // A song goes up as Ogg Opus at 128 kbps with a 30-second preview at 96 kbps.
 // The full-quality master never leaves the phone.
 
-import { fail, json, body, now, newId, str, int, dayOf, weekOf, HOUR } from './util.js';
+import { fail, json, body, now, newId, str, int, dayOf, weekOf, HOUR, bucket } from './util.js';
 import { requireUser, userFromRequest } from './auth.js';
 import { RULES } from './rules.js';
 import { hiddenFromSql } from './graph.js';
@@ -68,7 +68,7 @@ export async function uploadPart(request, env, id, part) {
   const used = await storageUsed(env, user.id);
   if (used - old + bytes.length > (await storageLimit(env, user))) fail(413, 'storage_full');
   const key = `tracks/${id}/${part}.opus`;
-  await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: 'audio/ogg' } });
+  await bucket(env).put(key, bytes, { httpMetadata: { contentType: 'audio/ogg' } });
   if (part === 'audio') {
     await env.DB.prepare(`UPDATE tracks SET audio_key = ?, bytes = ? WHERE id = ?`).bind(key, bytes.length, id).run();
   } else {
@@ -156,7 +156,7 @@ export async function getTrack(request, env, id) {
 export async function deleteTrack(request, env, id) {
   const user = await requireUser(request, env);
   const track = await ownTrack(env, user, id);
-  for (const key of [track.audio_key, track.preview_key]) if (key) await env.MEDIA.delete(key);
+  for (const key of [track.audio_key, track.preview_key]) if (key) await bucket(env).delete(key);
   await env.DB.prepare(`UPDATE tracks SET status = 'removed', bytes = 0, audio_key = NULL, preview_key = NULL WHERE id = ?`).bind(track.id).run();
   return json({ ok: true });
 }
@@ -172,7 +172,7 @@ export async function media(request, env, id, part) {
 
 export async function serveObject(request, env, key) {
   const range = parseRange(request.headers.get('range'));
-  const obj = await env.MEDIA.get(key, range ? { range } : undefined);
+  const obj = await bucket(env).get(key, range ? { range } : undefined);
   if (!obj) fail(404, 'no_audio');
   const headers = new Headers({
     'content-type': obj.httpMetadata?.contentType || 'application/octet-stream',

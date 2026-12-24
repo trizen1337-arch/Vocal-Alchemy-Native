@@ -104,3 +104,9 @@ export function num(env, name, fallback) {
   const v = Number(env[name]);
   return Number.isFinite(v) && env[name] !== undefined && env[name] !== '' ? v : fallback;
 }
+
+/** The song store (R2). Until the bucket is bound, audio routes say so instead of failing. */
+export function bucket(env) {
+  if (!env.MEDIA) fail(503, 'storage_not_ready', 'Song storage is not set up yet');
+  return env.MEDIA;
+}

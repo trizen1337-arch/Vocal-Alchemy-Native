@@ -160,3 +160,13 @@ test('unknown routes and methods', async () => {
   assert.equal((await w.call('DELETE', '/v1/me')).status, 405);
   assert.equal((await w.call('GET', '/v1/me')).status, 401);
 });
+
+test('without the song bucket, audio routes say storage is not ready', async () => {
+  const w = world({ MEDIA: undefined });
+  const a = await w.user('artist');
+  const c = await w.call('POST', '/v1/tracks', { token: a.token, json: { title: 'x', durationMs: 60000 } });
+  const up = await w.call('PUT', `/v1/tracks/${c.body.id}/audio`, { token: a.token, bytes: oggOpus(2000) });
+  assert.equal(up.status, 503);
+  assert.equal(up.body.error, 'storage_not_ready');
+  assert.equal((await w.call('GET', '/v1/me', { token: a.token })).status, 200);
+});
