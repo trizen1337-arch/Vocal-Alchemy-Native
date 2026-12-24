@@ -32,13 +32,15 @@ Slapback and Echo doubler use the fast compressor now.
 
 `tools/effect_audit.cpp` puts all 48 (the 47 and the pitch correction) through the same questions: whole at every end of every control and in 40 mixtures, with a loud voice, noise, a tick and an offset; silent after sound, exactly; the same on every start, in every block size, in place; as loud at 44.1, 48 and 96 kHz; no memory asked for while playing; what it costs; and no click when a control jumps from one end to the other. `tools/library_sanity.cpp` holds each new one against what it says it does, in numbers. Both run with `tools/host_checks.sh`.
 
-Of the 1068 questions, 54 went wrong the first time. In the effects that were already there:
+Of the 1068 questions, 54 went wrong the first time. Five of those were the question: it called an EQ with every band at its most too loud, and the limit was raised from 46 to 60 dB. What counts as a click is anything over -50 dBFS above 6 kHz when a control jumps its whole range (first set at -54). The rest were real. In the effects that were already there:
 
 - **Clicks when a control moves fast**, in both older EQs, the compressor, the limiters, the filter's mode switch, the delay and the de-esser's monitor switch, as loud as -24 dBFS. All of them slide now, and the worst that is left is -55.
 - **The delay slid to a new time** like a tape changing speed. It fades over now, so a tempo change is no longer a howl.
 - **The reverb ticked**: a hard end of a word was heard as separate echoes. Four more smearing stages and its tail is as even as noise. Same length, same level.
 - **Drive lost its top**, 2 dB at 10 kHz and 6 dB at 16. It is back.
 - **Tube warmth** sounded slightly different on every start, so two exports of one song differed.
+
+So a song that has the reverb, the delay or the drive on it sounds a little different from alpha 15: smoother, and brighter for the drive.
 
 In the new ones, before anybody heard them: the plate's tail was a third too short, a long shimmer could grow without end, the spring had no drip, the amp had false tones at -19 dB (now -49, at twice the sample rate), the voices got up to 5 dB louder or softer from note to note (now 0.7), and the multiband held 1.5 dB less than it said.
 
