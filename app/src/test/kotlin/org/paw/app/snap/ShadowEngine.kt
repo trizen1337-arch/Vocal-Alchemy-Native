@@ -67,6 +67,9 @@ class ShadowEngine {
         var latencyResult = 1200
         var stops = 0
 
+        /** What toggleRecordSession answers: a REC_TOGGLE_* code. */
+        var recordToggle = 2
+
         /** Every renderClip call: the frames asked for and what to do. */
         val renders = mutableListOf<String>()
         var renderError = ""
@@ -79,6 +82,7 @@ class ShadowEngine {
         @Volatile var bankSize: Int = -1
 
         fun reset() {
+            recordToggle = 2
             renders.clear()
             renderError = ""
             peak = 0.5f
@@ -238,7 +242,7 @@ class ShadowEngine {
     @Implementation
     fun toggleRecordSession(gen: Long, dir: String, baseName: String, countInFramesIfStopped: Long): Int {
         recordRequests += captureInputs.filterValues { it }.keys.toSet()
-        return 2
+        return recordToggle
     }
 
     @Implementation

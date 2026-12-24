@@ -413,7 +413,9 @@ internal fun Modifier.timelineGestures(
                 when (doing) {
                     Doing.Undecided -> {
                         moved += delta
-                        if (moved.getDistance() > viewConfiguration.touchSlop) {
+                        val slop = viewConfiguration.touchSlop
+                        val far = moved.getDistance()
+                        if (far > slop) {
                             doing = when {
                                 handle != null && abs(moved.x) >= abs(moved.y) * 0.6f -> {
                                     edit.drag = handle
@@ -425,6 +427,9 @@ internal fun Modifier.timelineGestures(
                                 else -> Doing.Nothing
                             }
                             if (doing == Doing.Clip || doing == Doing.Slide) change.consume()
+                            // Past the threshold already: a quick first move
+                            // must not leave the song behind the finger.
+                            if (doing == Doing.Slide) motion.drag(moved.x * (1 - slop / far))
                         }
                     }
                     Doing.Slide -> {

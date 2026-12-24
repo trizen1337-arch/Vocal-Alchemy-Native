@@ -491,6 +491,7 @@ class ControllerEditsTest {
     // is just what a phone that refuses it looks like.
     @Test
     fun aTakeWithoutItsServiceWarnsAndEndsWhenTheAppIsLeft() {
+        ShadowEngine.recordToggle = 1
         c.selectedTrack = 1
         c.toggleRecord()
         ShadowEngine.transport = 2
@@ -510,6 +511,7 @@ class ControllerEditsTest {
 
     @Test
     fun aProtectedTakeGoesOnOffScreen() {
+        ShadowEngine.recordToggle = 1
         c.selectedTrack = 1
         c.toggleRecord()
         org.paw.app.RecordingService.state = org.paw.app.RecordingService.State.Up

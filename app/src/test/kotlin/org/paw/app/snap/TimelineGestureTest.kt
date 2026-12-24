@@ -49,6 +49,8 @@ class TimelineGestureTest : SnapshotBase() {
         assertEquals((at * sr).toLong(), tl.lineFrame)
     }
 
+    /** How far a finger goes before it counts as dragging. */
+    private val slop get() = android.view.ViewConfiguration.get(composeRule.activity).scaledTouchSlop.toFloat()
     private val headerPx get() = 128 * 2.625f
     private val laneHPx get() = 82 * 2.625f
 
@@ -103,12 +105,12 @@ class TimelineGestureTest : SnapshotBase() {
         open()
         touch { drag(Offset(900f, y(3)), Offset(600f, y(3))) }
         // 300 px at 100 px a second, less what it takes to tell a drag from a tap.
-        assertNear(8.0, seconds(tl.lineFrame), 0.35)
+        assertNear(8.0 - slop / 100, seconds(tl.lineFrame))
         assertEquals(tl.lineFrame, ShadowEngine.playheadFrame)
         // It works over a clip too, and moves none of them.
         val clips = c.song.tracks
         touch { drag(Offset(600f, y(0)), Offset(900f, y(0))) }
-        assertNear(5.0, seconds(tl.lineFrame), 0.5)
+        assertNear(5.0, seconds(tl.lineFrame), 0.05)
         assertEquals(clips, c.song.tracks)
     }
 
@@ -137,9 +139,8 @@ class TimelineGestureTest : SnapshotBase() {
         // Aim a few pixels beside a beat line.
         val target = beat * 12
         val from = 700f
-        touch { drag(Offset(from, y(3)), Offset(from - ((target - 5.0) * 100).toFloat() - 21f, y(3))) }
-        val off = seconds(tl.lineFrame) / beat
-        assertTrue("$off beats", abs(off - Math.round(off)) < 0.001)
+        touch { drag(Offset(from, y(3)), Offset(from - ((target - 5.0) * 100).toFloat() - slop + 5f, y(3))) }
+        assertEquals(12.0, seconds(tl.lineFrame) / beat, 0.001)
     }
 
     @Test fun tapSelectsShowsTheToolsAndTapsAgainToLetGo() {
