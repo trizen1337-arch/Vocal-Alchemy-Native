@@ -7,7 +7,7 @@
 #include <vector>
 
 namespace va::instruments {
-// Worker-owned prototype. No FluidSynth audio driver, MIDI driver, filesystem IO
+// Worker-owned. No FluidSynth audio driver, MIDI driver, filesystem IO
 // during rendering, or Oboe engine changes. FluidSynth RT behavior not certified.
 struct Patch { int bank=0, program=0; std::string name; };
 enum class EventType { NoteOn, NoteOff, Control, PitchBend, Program, AllSoundsOff };
@@ -36,7 +36,16 @@ public:
     // Replays schedule from frame zero on worker to rebuild held-note state.
     bool seek(uint64_t frame, std::string& error, const std::function<bool()>& cancelled = {});
     void stop() noexcept; // discard buffered sound and future events
+    // From here until the next event nothing sounds and nothing will: how many
+    // frames that lasts (UINT64_MAX when no event is left), or 0.
+    uint64_t silence() const noexcept;
+    // Moves on through that much silence without rendering it. Whole quanta.
+    void skip(uint64_t frames) noexcept;
     uint64_t position() const noexcept;
+    // Playing by hand, outside any schedule (LiveKeys). Same thread as render.
+    bool playLive(int bank, int program, std::string& error);
+    void noteLive(int note, int velocity) noexcept;  // velocity 0 lets go
+    void sustainLive(bool down) noexcept;
 private:
     struct Impl;
     std::unique_ptr<Impl> p;

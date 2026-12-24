@@ -12,7 +12,7 @@ namespace va::instruments {
 namespace {
 constexpr uint64_t kMaxFrames=48000ull*60*60*4; // bounded prototype timeline, 4h @ 48 kHz
 constexpr size_t kMaxEvents=250000;
-constexpr uintmax_t kMaxFont=128ull*1024*1024;
+constexpr uintmax_t kMaxFont=1024ull*1024*1024; // only the chosen patch is held in memory
 bool in(int n,int lo,int hi){return n>=lo&&n<=hi;}
 struct SettingsDelete { void operator()(fluid_settings_t* s)const{if(s)delete_fluid_settings(s);} };
 struct SynthDelete { void operator()(fluid_synth_t* s)const{if(s)delete_fluid_synth(s);} };
@@ -103,6 +103,7 @@ bool Instrument::open(const std::string& path,Config c,std::string& err){
        fluid_settings_setint(st,"synth.midi-channels",16)!=FLUID_OK||
        fluid_settings_setint(st,"synth.reverb.active",0)!=FLUID_OK||
        fluid_settings_setint(st,"synth.chorus.active",0)!=FLUID_OK||
+       fluid_settings_setint(st,"synth.dynamic-sample-loading",1)!=FLUID_OK||
        fluid_settings_setint(st,"synth.cpu-cores",1)!=FLUID_OK){err="Cannot configure synth";return false;}
     n->synth.reset(new_fluid_synth(st));
     if(!n->synth){err="Cannot create synth";return false;}
@@ -180,4 +181,26 @@ void Instrument::stop()noexcept{
     p->running=false;p->events.clear();p->held={};p->used=p->q;p->played=p->rendered=0;p->next=0;
 }
 uint64_t Instrument::position()const noexcept{return p->played;}
+uint64_t Instrument::silence()const noexcept{
+    if(!p->running||p->used!=p->q||p->played!=p->rendered)return 0;
+    if(fluid_synth_get_active_voice_count(p->synth.get())>0)return 0;
+    if(p->next>=p->events.size())return UINT64_MAX;
+    const uint64_t at=p->events[p->next].frame;
+    return at>p->rendered?at-p->rendered:0;
+}
+void Instrument::skip(uint64_t frames)noexcept{
+    const uint64_t can=silence();
+    frames=std::min(frames,can)/p->q*p->q;
+    p->played+=frames;p->rendered+=frames;
+}
+bool Instrument::playLive(int bank,int program,std::string& err){
+    return start(bank,program,{},err);
+}
+void Instrument::noteLive(int note,int velocity)noexcept{
+    if(!p->running||!in(note,0,127))return;
+    (void)p->apply({p->rendered,velocity>0?EventType::NoteOn:EventType::NoteOff,0,note,std::clamp(velocity,0,127)});
+}
+void Instrument::sustainLive(bool down)noexcept{
+    if(p->running)(void)fluid_synth_cc(p->synth.get(),0,64,down?127:0);
+}
 }

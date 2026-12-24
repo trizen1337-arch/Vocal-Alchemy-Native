@@ -510,6 +510,15 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool inputLive) {
         return nullptr;
     });
 
+    if (LiveSource* live = mLive.load(std::memory_order_acquire); live && live->active()) {
+        const int id = mLiveTrack.load(std::memory_order_relaxed);
+        // Its track gone, it still has to be emptied: straight to the mix.
+        float* into = mMixBuf.data();
+        for (TrackRT* tr : arr->tracks)
+            if (tr->id == id) { into = tr->scratch.data(); break; }
+        live->mixInto(into, frames);
+    }
+
     int meterCount = 0;
     for (TrackRT* tr : arr->tracks) {
         EffectChain* chain = tr->chain.load(std::memory_order_acquire);
@@ -1100,6 +1109,15 @@ int AudioEngine::transportPlayPause() {
     if (mTransport.load(std::memory_order_relaxed) == kTransportStopped) playLocked();
     else stopAllLocked();
     return mTransport.load(std::memory_order_relaxed);
+}
+
+bool AudioEngine::transportPlayAfter(int64_t countInFrames) {
+    PAW_ASSERT_CONTROL();
+    std::lock_guard<std::mutex> lock(mControlMutex);
+    if (mTransport.load(std::memory_order_relaxed) != kTransportStopped) return false;
+    mCountdown.store(std::max<int64_t>(0, countInFrames), std::memory_order_release);
+    playLocked();
+    return mTransport.load(std::memory_order_relaxed) != kTransportStopped;
 }
 
 void AudioEngine::transportStopAll() {

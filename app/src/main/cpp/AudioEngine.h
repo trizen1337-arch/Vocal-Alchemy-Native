@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "LatencyProbe.h"
+#include "LiveSource.h"
 #include "RingBuffer.h"
 #include "RtCheck.h"
 #include "Sampler.h"
@@ -180,6 +181,13 @@ public:
     // Where takes started from now on also keep what was played during them, as
     // "<base>.wav"; "" for nowhere. It runs from the take's first frame.
     void setPlayedDir(const std::string& dir);
+    // A source that is mixed into [trackId] from now on, for the life of the
+    // process: it must outlive the engine. The track may change at any time.
+    void setLiveSource(LiveSource* source) { mLive.store(source, std::memory_order_release); }
+    void setLiveTrack(int trackId) { mLiveTrack.store(trackId, std::memory_order_relaxed); }
+    // Plays from stopped after [countInFrames] of clicks. False when it wasn't
+    // stopped.
+    bool transportPlayAfter(int64_t countInFrames);
     // What an effect on a track says back (EffectChain::readout).
     float chainReadout(int trackId, int unitIdx, int which);
     void setChainUnitState(int64_t gen, int trackId, int unitIdx, bool bypass, float mix);
@@ -521,6 +529,8 @@ private:
     std::atomic<int64_t> mPreviewPosPub{-1};
     RingBuffer mTriggers{sizeof(SampleTrigger) * 256};
     VoicePool mVoices;
+    std::atomic<LiveSource*> mLive{nullptr};
+    std::atomic<int> mLiveTrack{0};
 
     LatencyProbe mProbe;
 
