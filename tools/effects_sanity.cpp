@@ -907,7 +907,10 @@ void testInPlace() {
             {{0, 300.0f}, {1, 9.0f}},
             {{0, 2.0f}, {1, 1.0f}, {2, 5.0f}, {4, 443.0f}},
             {{0, 62.0f}, {1, 55.0f}, {2, 1.0f}},
-            {{0, 3.0f}, {1, 120.0f}, {2, 80.0f}}};
+            {{0, 3.0f}, {1, 120.0f}, {2, 80.0f}},
+            {{0, 4.0f}, {1, 3261.0f}, {2, -3.0f}},
+            {{0, 60.0f}, {1, 70.0f}},
+            {{0, 2.0f}, {1, 1.0f}}};
     check(std::size(params) == kPawBuiltinCount, "every built-in has in-place settings");
 
     for (unsigned long i = 0; i < kPawBuiltinCount; ++i) {
@@ -1000,6 +1003,142 @@ void testDelayColour() {
     check(worst < 1e-5f, "delay: in mono the spread is gone (%.1e)", worst);
 }
 
+// Left, right, left, each a feedback quieter, and as far out as Spread says.
+void testBounce() {
+    std::vector<float> in(48000, 0.0f), l(in.size()), r(in.size());
+    in[0] = 1.0f;
+    auto run = [&](float spread) {
+        Fx fx(pawBuiltinDescriptor(2), 48000);
+        fx.set(0, 100.0f); fx.set(1, 50.0f); fx.set(2, 100.0f); fx.set(5, spread); fx.set(6, 1.0f);
+        fx.activate();
+        fx.process(in.data(), in.data(), l.data(), r.data(), in.size(), 192);
+    };
+    auto at = [](const std::vector<float>& v, int n) { return peak(v, 4800 * n - 48, 4800 * n + 48); };
+    run(100.0f);
+    const float one = at(l, 1);
+    check(one > 1.3f && at(r, 1) == 0.0f && at(l, 2) == 0.0f && std::fabs(at(r, 2) / one - 0.5f) < 0.01f &&
+          std::fabs(at(l, 3) / one - 0.25f) < 0.01f && at(r, 3) == 0.0f,
+          "delay: bounces left %.2f, right %.2f, left %.2f", at(l, 1), at(r, 2), at(l, 3));
+    run(0.0f);
+    check(std::fabs(at(l, 1) - at(r, 1)) < 1e-6f && std::fabs(at(l, 1) - 1.0f) < 0.01f, "delay: with no spread it stays in the middle");
+}
+
+void testPhaserAndDoubler() {
+    const LADSPA_Descriptor* d = pawBuiltinDescriptor(17);
+    check(pawFollowsSong(d), "phaser: follows the song");
+    // Where its deepest notch is, in white noise around `at` frames.
+    const auto noise = noiseBuf(48000 * 5, 0.2f, 11);
+    std::vector<float> l(noise.size()), r(noise.size());
+    Fx fx(d, 48000);
+    fx.set(0, 0.25f); fx.set(1, 0.0f);
+    fx.activate();
+    fx.process(noise.data(), noise.data(), l.data(), r.data(), noise.size(), 192);
+    auto notch = [&](size_t at) {
+        double least = 1e9, where = 0;
+        for (double hz = 80; hz < 4000; hz *= 1.06) {
+            double a = 0, b = 0;
+            for (int k = -4; k <= 4; ++k) {  // nine bins around it
+                double c = 0, q = 0, ci = 0, qi = 0;
+                for (size_t i = at; i < at + 9600; ++i) {
+                    const double w = 2 * 3.14159265358979 * (hz + 5 * k) * i / 48000;
+                    c += l[i] * std::cos(w); q += l[i] * std::sin(w); ci += noise[i] * std::cos(w); qi += noise[i] * std::sin(w);
+                }
+                a += c * c + q * q; b += ci * ci + qi * qi;
+            }
+            if (a / b < least) { least = a / b; where = hz; }
+        }
+        return std::pair<double, double>(where, 10 * std::log10(least));
+    };
+    const auto low = notch(0), high = notch(96000 - 4800);
+    // Four allpasses with their corner at f cancel the voice at 0.414 f and
+    // 2.414 f: 603 Hz at the bottom of the sweep, 1160 Hz at the top.
+    check(std::fabs(low.first / 603 - 1) < 0.08 && std::fabs(high.first / 1160 - 1) < 0.08 && low.second < -9 && high.second < -9,
+          "phaser: notches at %.0f Hz (%.0f dB), and at %.0f Hz (%.0f dB) two seconds on", low.first, low.second, high.first, high.second);
+    check(peak(l, 0, l.size()) < 1.5f, "phaser: stays bounded (%.2f)", peak(l, 0, l.size()));
+
+    const LADSPA_Descriptor* two = pawBuiltinDescriptor(16);
+    std::vector<float> tick(48000, 0.0f), tl(48000), tr(48000);
+    tick[0] = 1.0f;
+    auto run = [&](float depth, float spread) {
+        Fx f(two, 48000);
+        f.set(0, depth); f.set(1, spread);
+        f.activate();
+        f.process(tick.data(), tick.data(), tl.data(), tr.data(), tick.size(), 192);
+    };
+    run(0, 100);
+    check(tl[0] == 1.0f && tr[0] == 1.0f && std::fabs(tl[816] - 0.6f) < 0.01f && std::fabs(tr[1248] - 0.6f) < 0.01f &&
+          tr[816] == 0.0f && tl[1248] == 0.0f, "doubler: the voice in the middle, a copy at 17 ms left (%.2f) and 26 ms right (%.2f)", tl[816], tr[1248]);
+    run(0, 0);
+    check(std::fabs(tl[816] - tr[816]) < 1e-6f && std::fabs(tl[816] - 0.424f) < 0.01f, "doubler: with no spread the copies stand in the middle too");
+    // How far a copy strays: zero crossings of a held 1 kHz against the input.
+    const auto held = sine(48000 * 10, 1000.0f, 48000, 0.3f);
+    std::vector<float> hl(held.size()), hr(held.size());
+    Fx f(two, 48000);
+    f.set(0, 100.0f); f.set(1, 100.0f);
+    f.activate();
+    f.process(held.data(), held.data(), hl.data(), hr.data(), held.size(), 192);
+    double most = 0;
+    for (size_t i = 4800; i + 4800 < held.size(); i += 2400) {
+        auto angle = [&](size_t at) {
+            double c = 0, q = 0;
+            for (size_t k = at; k < at + 480; ++k) { const double w = 2 * 3.14159265358979 * k / 48; const double v = hl[k] - held[k]; c += v * std::cos(w); q += v * std::sin(w); }
+            return std::atan2(c, q);
+        };
+        const double turned = std::remainder(angle(i + 960) - angle(i), 2 * 3.14159265358979) / (2 * 3.14159265358979);
+        most = std::fmax(most, std::fabs(1200 * std::log2(1 + turned / 20)));  // cycles over the 20 of 960 frames
+    }
+    check(most > 6 && most < 16, "doubler: at full Depth a copy strays %.0f cents at most", most);
+}
+
+void testDrive() {
+    const LADSPA_Descriptor* d = pawBuiltinDescriptor(15);
+    auto run = [&](const std::vector<float>& in, float drive, float tone) {
+        std::vector<float> l(in.size()), r(in.size());
+        Fx fx(d, 48000);
+        fx.set(0, drive); fx.set(1, tone); fx.set(2, 0.0f);
+        fx.activate();
+        fx.process(in.data(), in.data(), l.data(), r.data(), in.size(), 192);
+        return l;
+    };
+    auto part = [](const std::vector<float>& v, double hz) {
+        double c = 0, q = 0;
+        for (size_t i = 48000; i < 96000; ++i) { const double w = 2 * 3.14159265358979 * hz * i / 48000; c += v[i] * std::cos(w); q += v[i] * std::sin(w); }
+        return std::hypot(c, q) / 24000;
+    };
+    auto dirt = [&](float drive) {
+        const auto o = run(sine(96000, 220.0f, 48000, 0.25f), drive, 20000.0f);
+        double sum = 0;
+        for (int h = 2; h < 40; ++h) sum += std::pow(part(o, 220.0 * h), 2);
+        return 100 * std::sqrt(sum) / part(o, 220);
+    };
+    const double none = dirt(0), some = dirt(1.8f), lots = dirt(5), all = dirt(10);
+    check(none < 3 && some > 4 && lots > some && all > 30, "drive: 0 is %.1f%% harmonics, 1.8 %.0f%%, 5 %.0f%%, 10 %.0f%%", none, some, lots, all);
+    float loudest = -99, softest = 99;
+    for (const float drive : {0.0f, 2.0f, 5.0f, 10.0f}) {
+        const float db = 20 * std::log10(rms(run(sine(96000, 220.0f, 48000, 0.25f), drive, 20000.0f), 48000, 96000) / rms(sine(96000, 220.0f, 48000, 0.25f), 48000, 96000));
+        loudest = std::fmax(loudest, db); softest = std::fmin(softest, db);
+    }
+    check(softest > -1.5f && loudest < 4.0f, "drive: from 0 to 10 the level stays within %+.1f and %+.1f dB", softest, loudest);
+    // 4999 Hz, loud: what folds back must stay far under the tone.
+    auto folded = [&](float drive) {
+        const auto high = run(sine(96000, 4999.0f, 48000, 0.25f), drive, 20000.0f);
+        double most = 0;
+        for (int h = 5; h < 30; ++h) {
+            const double f = std::fabs(std::remainder(4999.0 * h, 48000.0));
+            if (f < 15000 && std::fabs(std::remainder(f, 4999.0)) > 1) most = std::fmax(most, part(high, f));
+        }
+        return 20 * std::log10(most / part(high, 4999));
+    };
+    const double usual = folded(1.8f), hard = folded(6.0f);
+    check(usual < -45 && hard < -25, "drive: false tones under a loud 5 kHz: %.0f dB at 1.8, %.0f dB at 6", usual, hard);
+    double dc = 0;
+    const auto o = run(sine(96000, 220.0f, 48000, 0.25f), 5.0f, 20000.0f);
+    for (size_t i = 48000; i < 96000; ++i) dc += o[i];
+    check(std::fabs(dc / 48000) < 1e-3, "drive: leaves no offset (%.1e)", dc / 48000);
+    const auto dull = run(noiseBuf(96000, 0.1f, 3), 2.0f, 1000.0f), bright = run(noiseBuf(96000, 0.1f, 3), 2.0f, 20000.0f);
+    check(20 * std::log10(rms(dull, 48000, 96000) / rms(bright, 48000, 96000)) < -6, "drive: Tone takes the top off");
+}
+
 void testTremolo() {
     const LADSPA_Descriptor* d = pawBuiltinDescriptor(14);
     check(pawFollowsSong(d) && !pawFollowsSong(pawBuiltinDescriptor(2)), "tremolo: the one that follows the song");
@@ -1034,7 +1173,7 @@ void testTremolo() {
             const unsigned long n = std::min<unsigned long>(block, a.size() - at);
             d->connect_port(h, 3, const_cast<float*>(flat.data()) + at); d->connect_port(h, 4, const_cast<float*>(flat.data()) + at);
             d->connect_port(h, 5, a.data() + at); d->connect_port(h, 6, b.data() + at);
-            pawSongPosition(h, frame + static_cast<int64_t>(at));
+            pawSongPosition(d, h, frame + static_cast<int64_t>(at));
             d->run(h, n);
         }
         d->cleanup(h);
@@ -1127,6 +1266,9 @@ void testOpto() {
 
 int main() {
     testDelayColour();
+    testBounce();
+    testPhaserAndDoubler();
+    testDrive();
     testTremolo();
     testOpto();
     testCompressorIsExact();

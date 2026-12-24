@@ -104,6 +104,7 @@ internal fun Effect.toJson() = JSONObject().apply {
     put("values", JSONArray(values.map { it.toDouble() }))
     put("bypass", bypass)
     put("mix", mix.toDouble())
+    note?.let { put("note", it.name) }
 }
 
 internal fun effectFromJson(o: JSONObject): Effect {
@@ -113,6 +114,7 @@ internal fun effectFromJson(o: JSONObject): Effect {
         values = (0 until values.length()).map { values.getDouble(it).toFloat() },
         bypass = o.optBoolean("bypass", false),      // may be absent
         mix = o.optDouble("mix", 1.0).toFloat(),
+        note = NoteLength.entries.find { it.name == o.optString("note") },
     )
 }
 

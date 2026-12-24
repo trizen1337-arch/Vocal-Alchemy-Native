@@ -386,7 +386,8 @@ void EffectChain::process(float* stereoInterleaved, int frames, int64_t songFram
                 unit.wet = w1;
             }
 
-            if (unit.followsSong && songFrame >= 0) pawSongPosition(unit.handleL, songFrame + off);
+            if (unit.followsSong && songFrame >= 0) 
+                pawSongPosition(unit.info->descriptor, unit.handleL, songFrame + off);
             runUnit(unit, src, dst, off, n);
 
             // Fully wet must stay bit-exact. A settled blend has w0 == w1, so

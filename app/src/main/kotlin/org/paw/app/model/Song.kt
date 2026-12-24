@@ -80,6 +80,8 @@ data class Effect(
     val values: List<Float>,
     val bypass: Boolean = false,
     val mix: Float = 1f,       // wet/dry: 1 = fully wet
+    /** An echo that goes by the song's tempo; its ms are then worked out. */
+    val note: NoteLength? = null,
 )
 
 const val TRACK_AUDIO = 0

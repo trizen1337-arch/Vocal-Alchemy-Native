@@ -114,6 +114,8 @@ class ShadowEngine {
         /** Every renderClip call: the frames asked for and what to do. */
         val renders = mutableListOf<String>()
         var renderError = ""
+        /** Held shut, an edit stays under way until the test lets it end. */
+        var renderGate: java.util.concurrent.CountDownLatch? = null
         var peak = 0.5f
 
         /** The last setMetronome call's (bpm, beatsPerBar). */
@@ -144,6 +146,7 @@ class ShadowEngine {
             readouts = emptyList()
             renders.clear()
             renderError = ""
+            renderGate = null
             peak = 0.5f
             bankSize = -1
             captureInputs.clear()
@@ -429,6 +432,7 @@ class ShadowEngine {
         renders += "${java.io.File(inPath).name} $srcStart+$length semis=$semitones x$stretch" +
             (if (natural) " natural" else "") + (if (reversed) " reversed" else "") + (if (cleaned) " cleaned" else "") +
             (if (played.isNotEmpty()) " without ${java.io.File(played).name}" else "")
+        renderGate?.await(5, java.util.concurrent.TimeUnit.SECONDS)
         if (renderError.isEmpty()) {
             takeFrames[java.io.File(outPath).name] = Math.round(length * stretch.toDouble())
             java.io.File(outPath).writeBytes(ByteArray(1024))
@@ -652,6 +656,7 @@ private fun builtinCatalogJson(): String {
                     port("Low cut (Hz)", 20f, 20f, 2000f, log = true),
                     port("High cut (Hz)", 20_000f, 500f, 20_000f, log = true),
                     port("Spread (%)", 0f, 0f, 100f),
+                    port("Bounce (0=Off 1=On)", 0f, 0f, 1f, int = true),
                 ),
             ),
             plugin(
@@ -708,6 +713,13 @@ private fun builtinCatalogJson(): String {
                 .map { port("$it (dB)", 0f, -15f, 15f) }),
             plugin("paw_tremolo", "PAW Tremolo and Pan", listOf(
                 port("Speed (Hz)", 0.87f, 0.05f, 15f, log = true), port("Spread (deg)", 180f, 0f, 180f), port("Depth (%)", 50f, 0f, 100f),
+            )),
+            plugin("paw_drive", "PAW Drive", listOf(
+                port("Drive", 2.5f, 0f, 10f), port("Tone (Hz)", 3162f, 500f, 20_000f, log = true), port("Level (dB)", 0f, -24f, 24f),
+            )),
+            plugin("paw_doubler", "PAW Doubler", listOf(port("Depth (%)", 25f, 0f, 100f), port("Spread (%)", 100f, 0f, 100f))),
+            plugin("paw_phaser", "PAW Phaser", listOf(
+                port("Speed (Hz)", 0.18f, 0.05f, 8f, log = true), port("Resonance (0=Low 1=High)", 0f, 0f, 1f, int = true),
             )),
             plugin("paw_opto", "PAW Opto Compressor", listOf(
                 port("Gain", 50f, 0f, 100f), port("Squeeze", 25f, 0f, 100f), port("Mode (0=Compress 1=Limit)", 0f, 0f, 1f, int = true),

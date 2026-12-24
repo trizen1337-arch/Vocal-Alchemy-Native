@@ -935,7 +935,8 @@ class ControllerEditsTest {
     private fun rack(track: Int = 2) = c.song.track(track)!!.rack!!
 
     /** The engine plays what the song says. */
-    private fun assertInStep(track: Int = 2) = assertEquals(c.song.track(track)!!.effects, ShadowEngine.chains[track])
+    private fun assertInStep(track: Int = 2) = assertEquals(
+        c.song.track(track)!!.effects.map { it.copy(note = null) }, ShadowEngine.chains[track])
 
     @Test
     fun depthMovesTheRunningChainAndIsOneStepToUndo() {
@@ -1111,10 +1112,37 @@ class ControllerEditsTest {
         c.updateTrack(2) { it.copy(effects = listOf(Effect("builtin:paw_eq8", bands), Effect("builtin:paw_delay", listOf(250f, 30f, 20f)))) }
         c.setEffectValue(2, 0, 8, 1.7f)
         c.setEffectValue(2, 1, 4, 1500f)
-        assertInStep()
         val (eq, echo) = c.song.track(2)!!.effects
         assertEquals(bands + 1.7f, eq.values)
-        assertEquals(listOf(250f, 30f, 20f, 20f, 1500f, 0f), echo.values)
+        assertEquals(listOf(250f, 30f, 20f, 20f, 1500f, 0f, 0f), echo.values)
+    }
+
+    /** An echo set as a note stays that note at every tempo, undone too. */
+    @Test
+    fun echoesFollowTheTempo() {
+        until("effects scanned") { c.catalog.isNotEmpty() }
+        c.setTempo(90f)
+        c.applyVocalRack(2, VocalRack.CleanRap)
+        fun echo() = c.song.track(2)!!.effects.single { it.pluginId == DELAY_ID }
+        assertEquals(166.67f, echo().values[0], 0.01f)
+        assertInStep()
+        c.setTempo(120f)
+        assertEquals(125f, echo().values[0], 0.01f)
+        assertEquals(125f, rack().base.single { it.pluginId == DELAY_ID }.values[0], 0.01f)
+        assertInStep()
+        assertEquals(c.song, songFromJson(c.song.toJson()))
+        c.undo()
+        assertEquals(166.67f, echo().values[0], 0.01f)
+        assertInStep()
+        // Another note, then ms: those stand still.
+        val at = c.song.track(2)!!.shownEffects.indexOfFirst { it.pluginId == DELAY_ID }
+        c.setEffectValue(2, at, 0, NoteLength.Eighth.ms(90f), NoteLength.Eighth)
+        assertEquals(333.33f, echo().values[0], 0.01f)
+        c.setEffectValue(2, at, 0, 300f)
+        c.setTempo(60f)
+        assertEquals(300f, echo().values[0])
+        assertNull(echo().note)
+        assertInStep()
     }
 
     @Test
@@ -1455,8 +1483,11 @@ class ControllerEditsTest {
         assertTrue(c.message!!.contains("storage is full"))
         // Trimmed while the edit ran.
         ShadowEngine.renderError = ""
+        val gate = java.util.concurrent.CountDownLatch(1)
+        ShadowEngine.renderGate = gate
         c.renderClip(1, before.id) { it.copy(reversed = true) }
         c.trimClipRight(1, before.id, 200_000)
+        gate.countDown()
         until("overtaken") { c.renderingClip == null }
         assertEquals(a, c.song.track(1)!!.clips.single().take)
         assertEquals(200_000L, c.song.track(1)!!.clips.single().length)

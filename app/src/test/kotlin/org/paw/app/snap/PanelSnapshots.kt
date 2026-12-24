@@ -90,6 +90,26 @@ class PanelSnapshots : SnapshotBase() {
         snap("south-wicked-portrait")
     }
 
+    /** Echo by notes: the slider goes from note to note, and back to ms. */
+    @Test fun echo_in_notes_portrait() {
+        val c = rackScreen()
+        compose.onNodeWithText("Change").performClick()
+        compose.onNodeWithText("Cosmic vocals").performScrollTo().performClick()
+        settle()
+        fun echo() = c.song.track(2)!!.shownEffects.single { it.note != null || it.pluginId == org.paw.app.model.DELAY_ID }
+        compose.onNodeWithText("Bounce").performScrollTo()
+        compose.onNodeWithText("Counted in").performScrollTo()
+        compose.onNodeWithText("1/8").assertExists()
+        settle()
+        snap("echo-in-notes-portrait")
+        compose.onNodeWithText("ms").performClick()
+        settle()
+        assertEquals(null, echo().note)
+        compose.onNodeWithText("Notes").performClick()
+        settle()
+        assertEquals(org.paw.app.model.NoteLength.Eighth, echo().note)
+    }
+
     @Test fun slow_pan_portrait() {
         rackScreen()
         compose.onNodeWithText("Change").performClick()

@@ -47,6 +47,9 @@ import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.PluginPort
 import org.paw.app.model.asRack
 import org.paw.app.model.shownEffects
+import org.paw.app.model.DELAY_ID
+import org.paw.app.model.Effect
+import org.paw.app.model.NoteLength
 import org.paw.app.model.OPTO_ID
 import org.paw.app.model.TUNE_ID
 
@@ -216,12 +219,14 @@ private fun RackPicker(controller: SongController, track: Track, done: () -> Uni
             VSpace(6.dp)
         }
     }
-    SectionLabel("Ready made", Modifier.padding(vertical = 6.dp))
-    for (r in VocalRack.entries) {
-        RackRow(r.title, r.description, track.rack?.name == r.title, color, onDelete = null) {
-            if (controller.applyVocalRack(track.id, r)) done()
+    for ((title, racks) in listOf("From your BandLab presets" to VocalRack.entries.filter { it.his }, "Ready made" to VocalRack.entries.filterNot { it.his })) {
+        SectionLabel(title, Modifier.padding(vertical = 6.dp))
+        for (r in racks) {
+            RackRow(r.title, r.description, track.rack?.name == r.title, color, onDelete = null) {
+                if (controller.applyVocalRack(track.id, r)) done()
+            }
+            VSpace(6.dp)
         }
-        VSpace(6.dp)
     }
 }
 
@@ -338,7 +343,8 @@ private fun EffectCard(controller: SongController, trackId: Int, index: Int) {
             Text("Plugin file missing, kept but not running", style = DimStyle, modifier = Modifier.padding(vertical = 6.dp))
         } else {
             plugin.ports.forEachIndexed { portIndex, port ->
-                PortRow(controller, trackId, index, portIndex, port, effect.values.getOrNull(portIndex) ?: port.def)
+                if (effect.pluginId == DELAY_ID && portIndex == 0) EchoTime(controller, trackId, index, port, effect)
+                else PortRow(controller, trackId, index, portIndex, port, effect.values.getOrNull(portIndex) ?: port.def)
             }
             if (!bypassed && effect.pluginId in HOLDS_DOWN) HoldingRow(controller, trackId, index)
             MixRow(controller, trackId, index, bypassed, effect.mix)
@@ -480,6 +486,10 @@ private fun PortRow(
                 if (it != if (value >= 0.5f) 1 else 0) {
                     controller.beginGesture()
                     controller.setEffectValue(trackId, index, portIndex, it.toFloat())
+                    // An echo that bounces needs somewhere to go.
+                    val e = controller.song.track(trackId)?.shownEffects?.getOrNull(index)
+                    if (e?.pluginId == DELAY_ID && it == 1 && e.values.getOrNull(ECHO_SPREAD) == 0f)
+                        controller.setEffectValue(trackId, index, ECHO_SPREAD, 100f)
                 }
             }, Modifier.weight(1f))
         }
@@ -509,6 +519,52 @@ private fun PortRow(
             }
         },
     )
+}
+
+private const val ECHO_SPREAD = 5
+
+/** An echo's time: in ms, or as a note that stays one when the tempo moves. */
+@Composable
+private fun EchoTime(controller: SongController, trackId: Int, index: Int, port: PluginPort, effect: Effect) {
+    var live by remember { mutableStateOf<NoteLength?>(null) }
+    val bpm = controller.song.tempoBpm
+    val note = effect.note
+    val ms = effect.values.getOrNull(0) ?: port.def
+    fun set(ms: Float, to: NoteLength?) {
+        controller.beginGesture()
+        controller.setEffectValue(trackId, index, 0, ms, to)
+    }
+    if (note == null) PortRow(controller, trackId, index, 0, port, ms) else {
+        val all = NoteLength.entries
+        val shown = live ?: note
+        ControlRow(
+            label = "Time",
+            value = shown.ordinal / all.lastIndex.toFloat(),
+            readout = shown.title,
+            onChange = { p ->
+                val n = all[round(p * all.lastIndex).toInt().coerceIn(all.indices)]
+                if (n != shown) {
+                    live = n
+                    controller.previewEffectValue(trackId, index, 0, n.ms(bpm))
+                }
+            },
+            onCommit = {
+                live?.takeIf { it != note }?.let { set(it.ms(bpm), it) }
+                live = null
+            },
+            onReset = {
+                live = null
+                if (note != NoteLength.Quarter) set(NoteLength.Quarter.ms(bpm), NoteLength.Quarter)
+            },
+        )
+    }
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Counted in", style = DimStyle, modifier = Modifier.width(88.dp), maxLines = 1)
+        Segmented(listOf("ms", "Notes"), if (note == null) 0 else 1, {
+            if (it == 1 && note == null) NoteLength.nearest(ms, bpm).let { n -> set(n.ms(bpm), n) }
+            if (it == 0 && note != null) set(ms, null)
+        }, Modifier.weight(1f))
+    }
 }
 
 /** "Threshold (dB)" -> "Threshold" and "dB": the unit rides with the value. */

@@ -29,7 +29,7 @@
 // All of them are stereo (2 audio in, 2 audio out), in-place safe and hard
 // real-time capable. Control ports come first; see BuiltinEffects.cpp for the
 // port tables, which are the authority the UI renders from.
-constexpr unsigned long kPawBuiltinCount = 15;
+constexpr unsigned long kPawBuiltinCount = 18;
 
 // Descriptor for built-in `index`; nullptr at or past kPawBuiltinCount.
 // Mirrors the LADSPA `ladspa_descriptor` entry point so callers can walk it
@@ -40,4 +40,4 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index);
 // handle is told where the song is before each run, or not at all while it
 // stands still, and then they run on by themselves.
 bool pawFollowsSong(const LADSPA_Descriptor* d);
-void pawSongPosition(LADSPA_Handle handle, int64_t frame);
+void pawSongPosition(const LADSPA_Descriptor* d, LADSPA_Handle handle, int64_t frame);

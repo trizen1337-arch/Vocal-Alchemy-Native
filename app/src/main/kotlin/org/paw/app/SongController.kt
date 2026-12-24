@@ -36,6 +36,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.paw.app.model.Clip
+import org.paw.app.model.DELAY_ID
+import org.paw.app.model.NoteLength
+import org.paw.app.model.inTime
 import org.paw.app.model.Hit
 import org.paw.app.model.Pattern
 import org.paw.app.model.Sample
@@ -449,10 +452,22 @@ class SongController(
                 else it.copy(start = it.start.scaled(), srcStart = it.srcStart.scaled(), length = it.length.scaled())
             })
         }
-        saveSettings(song.copy(tempoBpm = tempo, beatsPerBar = bpb, tracks = tracks))
+        val before = song
+        saveSettings(song.copy(tempoBpm = tempo, beatsPerBar = bpb, tracks = tracks).inTime())
+        pushEchoTimes(before)
         syncMetronome()
         syncSampler()
         syncInstruments()
+    }
+
+    /** After a new tempo: the echoes that go by it, to the running chains. */
+    private fun pushEchoTimes(before: Song) {
+        for (t in song.tracks + song.master) {
+            val was = (before.tracks + before.master).find { it.id == t.id }?.effects ?: continue
+            t.effects.forEachIndexed { i, e ->
+                if (e.note != null && e.values != was.getOrNull(i)?.values) Engine.setEffectParam(gen, t.id, i, 0, e.values[0])
+            }
+        }
     }
 
     /** The song's time signature: [beatsPerBar] (1 to 12) beats of [beatUnit]
@@ -2154,10 +2169,10 @@ class SongController(
             message = "An effect in that rack is missing. The old chain is kept"
             return false
         }
-        if (rack.sameSound(track.rack) && rack.name == track.rack?.name) return true
+        if (rack.inTime(song.tempoBpm).sameSound(track.rack) && rack.name == track.rack?.name) return true
         stopComparing()
         pushUndo()
-        val updated = track.withRack(rack.copy(trimDb = null))
+        val updated = track.withRack(rack.copy(trimDb = null).inTime(song.tempoBpm))
         saveSettings(song.withTrack(updated))
         syncChain(updated)
         tuneRack(trackId)
@@ -2576,14 +2591,17 @@ class SongController(
     }
 
     /** Live tweak: writes the running chain's control directly, no rebuild. */
-    fun setEffectValue(trackId: Int, effectIndex: Int, portIndex: Int, value: Float) {
+    fun setEffectValue(trackId: Int, effectIndex: Int, portIndex: Int, value: Float, note: NoteLength? = null) {
         val track = song.track(trackId) ?: return
         val effect = track.shownEffects.getOrNull(effectIndex) ?: return
         // An effect saved before it had this setting stands at its default.
         val ports = plugin(effect.pluginId)?.ports.orEmpty()
         val values = effect.values + ports.drop(effect.values.size).map { it.def }
         if (portIndex !in values.indices) return
-        val changed = effect.copy(values = values.toMutableList().also { it[portIndex] = value })
+        val changed = effect.copy(
+            values = values.toMutableList().also { it[portIndex] = value },
+            note = if (effect.pluginId == DELAY_ID && portIndex == 0) note else effect.note,
+        )
         val updated = track.withShownEffects(track.shownEffects.mapIndexed { i, e -> if (i == effectIndex) changed else e })
         song = song.withTrack(updated)
         queueSave(song)
@@ -3550,14 +3568,16 @@ class SongController(
         val fresh = song.tracks.all { it.clips.isEmpty() } && song.tempoBpm == Song(name = "").tempoBpm
         val s = if (empty != null) song.withTrack(track)
         else song.copy(tracks = listOf(track) + song.tracks, nextTrackId = song.nextTrackId + 1)
+        val before = song
         commit(
             s.copy(
                 nextClipId = song.nextClipId + 1,
                 takeOrigins = song.takeOrigins + (takeRel to 0L),
                 tempoBpm = if (fresh && bpm != null) bpm else song.tempoBpm,
-            ),
+            ).inTime(),
             track,
         )
+        pushEchoTimes(before)
         syncMetronome()
         val voice = song.tracks.filter { it.kind == TRACK_AUDIO && !it.backing && recordsFrom(it) }
             .let { all -> all.firstOrNull { it.armed } ?: all.firstOrNull() }
