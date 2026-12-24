@@ -134,7 +134,6 @@ internal fun ColumnScope.TempoSettings(controller: SongController, compact: Bool
             selected = if (controller.clickEnabled) 1 else 0,
             onSelect = { controller.setClick(it == 1) },
             // Green says the click is running; a lit Off is only the choice.
-            accent = if (controller.clickEnabled) Colors.green else Colors.accent,
             modifier = Modifier.weight(1f),
         )
     }

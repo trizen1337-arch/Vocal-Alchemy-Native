@@ -74,6 +74,7 @@ object Dimens {
 // that change under the eye (clock, dB, times) have figures of one width: in
 // others a moving number jitters sideways.
 
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun face(weight: Int) = Font(R.font.onest, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
 val Face = FontFamily(face(400), face(500), face(600), face(700), face(800))
 private const val EVEN_FIGURES = "tnum"
