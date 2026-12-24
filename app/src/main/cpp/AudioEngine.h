@@ -457,7 +457,7 @@ private:
     void captureInput(oboe::AudioStream* in, bool mayStart);
     void tuneOutput(oboe::AudioStream* out, oboe::AudioStream* in);
     uint64_t adoptSeek();
-    void mixTracks(int frames, bool rolling, bool inputLive);
+    void mixTracks(int frames, bool rolling, bool taking, bool inputLive);
     float applyFaderPanMeter(TrackRT& tr, const float* in, float* out, int frames, float gain,
                              float pan, bool accumulate);
     void advancePlayhead(int frames);

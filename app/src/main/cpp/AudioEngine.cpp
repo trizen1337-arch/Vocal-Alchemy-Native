@@ -507,12 +507,15 @@ float AudioEngine::applyFaderPanMeter(TrackRT& tr, const float* in, float* out, 
 
 // Runs even when stopped, because armed tracks meter their input and (with
 // monitor on) pass it through to the output.
-void AudioEngine::mixTracks(int frames, bool rolling, bool inputLive) {
+void AudioEngine::mixTracks(int frames, bool rolling, bool taking, bool inputLive) {
     std::memset(mMixBuf.data(), 0, sizeof(float) * 2 * frames);
     TrackArray* arr = mTracksRT.load(std::memory_order_acquire);
     const bool anySolo = mSoloCount.load(std::memory_order_relaxed) > 0;
-    const bool capturing = mRecCapture.load(std::memory_order_relaxed) &&
-                           mRecStartFrame.load(std::memory_order_relaxed) >= 0;
+    // By the transport this burst began with, too: the end of a take switches
+    // the capture off a moment before the transport, and the old take under it
+    // must not come up for that moment.
+    const bool capturing = taking || (mRecCapture.load(std::memory_order_relaxed) &&
+                                      mRecStartFrame.load(std::memory_order_relaxed) >= 0);
 
     // Everything lands ahead of the chain, so that a sample or a voice plays
     // through its track's effects: first what the song plays, clips and hits,
@@ -754,7 +757,7 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream, vo
         mMonCushionPub.store(ms.cushion, std::memory_order_relaxed);
         mMonFillPub.store(ms.fill, std::memory_order_relaxed);
     }
-    mixTracks(frames, rolling, in != nullptr);
+    mixTracks(frames, rolling, transport == kTransportRecording, in != nullptr);
 
     // Master bus: its own chain and control surface.
     EffectChain* masterChain = mMaster.chain.load(std::memory_order_acquire);

@@ -128,15 +128,7 @@ internal fun ColumnScope.TempoSettings(controller: SongController, compact: Bool
             modifier = Modifier.weight(1f),
         )
     }
-    SettingRow("Click", labelWidth = 120.dp) {
-        Segmented(
-            listOf("Off", "On"),
-            selected = if (controller.clickEnabled) 1 else 0,
-            onSelect = { controller.setClick(it == 1) },
-            // Green says the click is running; a lit Off is only the choice.
-            modifier = Modifier.weight(1f),
-        )
-    }
+    SwitchRow("Click", null, controller.clickEnabled) { controller.setClick(it) }
 }
 
 /** − or +: a tap steps by one, a long press by five. */
