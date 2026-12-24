@@ -57,7 +57,7 @@ enum class LibraryEffect(
     Limiter("paw_limiter", "Limiter", EffectKind.Dynamics, "Louder, up to a ceiling", listOf(-4f, -1f, 80f), also = "loud"),
     CleanLimiter("paw_tplimiter", "Clean limiter", EffectKind.Dynamics, "A ceiling that also holds after MP3. For the end of a mix", listOf(-3f, -1f, 80f), also = "true peak master loud"),
 
-    Echo("paw_delay", "Delay", EffectKind.Space, "Echoes, in ms or notes, that can bounce from side to side", listOf(250f, 25f, 20f, 200f, 5000f, 30f, 0f),
+    Echo("paw_delay", "Delay", EffectKind.Space, "Echoes that can bounce from side to side", listOf(250f, 25f, 20f, 200f, 5000f, 30f, 0f),
         note = NoteLength.Eighth, also = "echo ping pong filter"),
     Room("paw_reverb", "Reverb", EffectKind.Space, "From a small room to a hall", listOf(40f, 50f, 15f, 18f), also = "studio room hall"),
     Plate("paw_plate", "Plate reverb", EffectKind.Space, "The classic one for voices: smooth and dense", listOf(1.8f, 20f, 200f, 7000f, 100f, 20f), also = "vocal verb"),

@@ -616,6 +616,26 @@ class PanelSnapshots : SnapshotBase() {
 
     @Test fun tempo_portrait() { songWith(controller(), panel(SongPanel.Tempo)); snap("tempo-portrait") }
 
+    /** A drag upwards on a small knob turns it, though the card can scroll. */
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun a_knob_beats_the_scrolling() {
+        val c = rackScreen()
+        val i = c.song.track(2)!!.shownEffects.indexOfFirst { it.pluginId == "builtin:paw_comp" }
+        tap("tile-$i")
+        fun ratio() = c.song.track(2)!!.shownEffects[i].values[1]
+        val before = ratio()
+        val knob = compose.onNodeWithTag("knob-$i-1").performScrollTo()
+        val at = knob.fetchSemanticsNode().positionInRoot
+        knob.performTouchInput {
+            down(center); moveBy(Offset(0f, -viewConfiguration.touchSlop - 2f))
+            repeat(10) { moveBy(Offset(0f, -4.dp.toPx())) }
+            up()
+        }
+        settle()
+        assertTrue("$before to ${ratio()}", ratio() > before * 1.2f)
+        assertEquals(at, compose.onNodeWithTag("knob-$i-1").fetchSemanticsNode().positionInRoot)
+    }
+
     @Test fun tempo_dial() {
         val c = controller()
         songWith(c, panel(SongPanel.Tempo))

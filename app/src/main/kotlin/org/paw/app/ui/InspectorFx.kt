@@ -1,7 +1,6 @@
 package org.paw.app.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,8 +18,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -34,7 +31,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -44,6 +40,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -146,31 +144,45 @@ internal fun InspectorFxTab(
 
 // ------------------------------------------------------------------ presets --
 
-/** Every rack by name. A tap puts it on the track; undo takes it off again. */
-@OptIn(ExperimentalFoundationApi::class)
+/** Every rack by name, after the button for the list of them. A tap puts it
+ *  on the track; undo takes it off again. */
 @Composable
 private fun RackChips(controller: SongController, track: Track, modifier: Modifier, onAll: () -> Unit, onPicked: () -> Unit) {
     val now = track.rack?.name?.removeSuffix(CHANGED)
     val scroll = rememberScrollState()
-    val here = remember(track.id) { BringIntoViewRequester() }
-    LaunchedEffect(track.id, now) {
-        repeat(2) { withFrameNanos { } }  // it has a place by then
-        here.bringIntoView()
+    val density = LocalDensity.current
+    // Where the chosen one stands in the row, from edge to edge.
+    var here by remember(track.id, now) { mutableStateOf<IntRange?>(null) }
+    LaunchedEffect(here, scroll.maxValue, scroll.viewportSize) {
+        val chip = here ?: return@LaunchedEffect
+        if (scroll.viewportSize == 0) return@LaunchedEffect
+        // Clear of the faded ends, with a piece of the next one in sight.
+        val room = with(density) { 40.dp.roundToPx() }
+        val first = (chip.last + room - scroll.viewportSize).coerceIn(0, scroll.maxValue)
+        val last = (chip.first - room).coerceIn(0, scroll.maxValue)
+        if (scroll.value > last) scroll.animateScrollTo(last) else if (scroll.value < first) scroll.animateScrollTo(first)
     }
-    Row(
-        modifier.scrollCues(scroll, vertical = false, color = Colors.panel).horizontalScroll(scroll).padding(start = 12.dp, end = 30.dp).testTag("rack-chips"),
-        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(Dimens.touch).clip(RoundedCornerShape(20.dp)).background(Colors.raised).clickable(onClick = onAll).semantics { contentDescription = "All presets" },
             contentAlignment = Alignment.Center,
         ) { Canvas(Modifier.size(18.dp)) { LinesGlyph(Colors.text) } }
-        val names = controller.savedRacks.map { it.name } + VocalRack.entries.map { it.title }
-        if (track.shownEffects.isNotEmpty() && now !in names) NameChip("Your chain", true, Modifier.bringIntoViewRequester(here)) { onPicked() }
-        @Composable
-        fun chip(name: String, put: () -> Boolean) = NameChip(name, now == name, if (now == name) Modifier.bringIntoViewRequester(here) else Modifier) { if (put()) onPicked() }
-        for (r in controller.savedRacks) chip(r.name) { controller.applyRack(track.id, r) }
-        for (r in VocalRack.entries.sortedByDescending { it.his }) if (controller.savedRacks.none { it.name == r.title }) chip(r.title) { controller.applyVocalRack(track.id, r) }
+        Row(
+            Modifier.weight(1f).scrollCues(scroll, vertical = false, color = Colors.panel).horizontalScroll(scroll).testTag("rack-chips"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val names = controller.savedRacks.map { it.name } + VocalRack.entries.map { it.title }
+            val chosen = Modifier.onPlaced { c -> c.positionInParent().x.toInt().let { here = it..it + c.size.width } }
+            HSpace(8.dp)
+            if (track.shownEffects.isNotEmpty() && now !in names) { NameChip("Your chain", true, chosen) { onPicked() }; HSpace(8.dp) }
+            @Composable
+            fun chip(name: String, put: () -> Boolean) {
+                NameChip(name, now == name, if (now == name) chosen else Modifier) { if (put()) onPicked() }
+                HSpace(8.dp)
+            }
+            for (r in controller.savedRacks) chip(r.name) { controller.applyRack(track.id, r) }
+            for (r in VocalRack.entries.sortedByDescending { it.his }) if (controller.savedRacks.none { it.name == r.title }) chip(r.title) { controller.applyVocalRack(track.id, r) }
+        }
     }
 }
 
