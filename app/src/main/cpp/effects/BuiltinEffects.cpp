@@ -1062,8 +1062,9 @@ struct Limiter : EffectBase<7> {
 // layout) and looks ahead, so the gain is already down when the peak arrives
 // and moves smoothly instead of stepping. Same three controls as the peak
 // limiter. It delays its output by kDelay samples, 1.5 ms at 48 kHz.
-struct TruePeakLimiter : EffectBase<7> {
-    enum Port { kThreshDb, kCeilingDb, kReleaseMs, kInL, kInR, kOutL, kOutR };
+// Keeps the waveform itself, and not only its samples, under 1: looks a little
+// ahead, and has the gain down in time.
+struct PeakGuard {
     static constexpr int kTaps = 12;
     static constexpr int kPhases = 4;
     static constexpr int kLook = 64;  // window the gain has to come down in
@@ -1080,13 +1081,8 @@ struct TruePeakLimiter : EffectBase<7> {
     double mBoxSum = 0.0;
     float mHeld = 1.0f;
     uint32_t mPos = 0;
-    Smooth mThresh, mCeiling;
-    float mSetRelease = -1.0f, mReleaseCoeff = 0.0f;
 
-    bool init(float rate) {
-        initBase(rate);
-        mThresh.configure(mSmoothCoeff);
-        mCeiling.configure(mSmoothCoeff);
+    void init() {
         for (int p = 0; p < kPhases; ++p) {
             double sum = 0.0;
             for (int t = 0; t < kTaps; ++t) {
@@ -1098,11 +1094,10 @@ struct TruePeakLimiter : EffectBase<7> {
             }
             for (float& c : mFir[p]) c = static_cast<float>(c / sum);
         }
-        activate();
-        return true;
+        rest();
     }
 
-    void activate() {
+    void rest() {
         std::fill(std::begin(mL), std::end(mL), 0.0f);
         std::fill(std::begin(mR), std::end(mR), 0.0f);
         std::fill(std::begin(mBox), std::end(mBox), 1.0f);
@@ -1110,8 +1105,6 @@ struct TruePeakLimiter : EffectBase<7> {
         mHead = mTail = 0;
         mHeld = 1.0f;
         mPos = 0;
-        mSetRelease = -1.0f;
-        mSnap = true;
     }
 
     // Loudest point of the waveform around the sample kTaps/2 back.
@@ -1124,6 +1117,63 @@ struct TruePeakLimiter : EffectBase<7> {
             peak = std::fmax(peak, std::fabs(v));
         }
         return peak;
+    }
+
+    // Takes a pair in and gives back the gain for the one that comes out,
+    // kDelay later. `release` brings the gain up again.
+    float step(float l, float r, float release, float& outL, float& outR) {
+        // Garbage from an effect upstream must not stick in the gain.
+        mL[mPos & (kLine - 1)] = std::isfinite(l) ? flush(l) : 0.0f;
+        mR[mPos & (kLine - 1)] = std::isfinite(r) ? flush(r) : 0.0f;
+        const float peak = std::fmax(truePeak(mL), truePeak(mR));
+        const float want = peak > 1.0f ? 1.0f / peak : 1.0f;
+
+        while (mTail != mHead && mQueueGain[(mTail - 1) & (kLine - 1)] >= want) --mTail;
+        mQueueGain[mTail & (kLine - 1)] = want;
+        mQueueAt[mTail & (kLine - 1)] = mPos;
+        ++mTail;
+        if (mPos - mQueueAt[mHead & (kLine - 1)] >= static_cast<uint32_t>(kLook)) ++mHead;
+        const float low = mQueueGain[mHead & (kLine - 1)];
+        // Down at once, up by the release; the box below turns the
+        // step down into a ramp that ends on the peak.
+        mHeld = low < mHeld ? low : low + release * (mHeld - low);
+        if (1.0f - mHeld < 1e-7f) mHeld = 1.0f;
+
+        const uint32_t at = mPos % kLook;
+        mBoxSum += static_cast<double>(mHeld) - mBox[at];
+        mBox[at] = mHeld;
+        if (at == kLook - 1) {  // drop the rounding the running sum collects
+            mBoxSum = 0.0;
+            for (float b : mBox) mBoxSum += b;
+        }
+        const uint32_t out = (mPos + kLine - kDelay) & (kLine - 1);
+        outL = mL[out];
+        outR = mR[out];
+        ++mPos;
+        return static_cast<float>(mBoxSum / kLook);
+    }
+};
+
+struct TruePeakLimiter : EffectBase<7> {
+    enum Port { kThreshDb, kCeilingDb, kReleaseMs, kInL, kInR, kOutL, kOutR };
+
+    PeakGuard mGuard;
+    Smooth mThresh, mCeiling;
+    float mSetRelease = -1.0f, mReleaseCoeff = 0.0f;
+
+    bool init(float rate) {
+        initBase(rate);
+        mThresh.configure(mSmoothCoeff);
+        mCeiling.configure(mSmoothCoeff);
+        mGuard.init();
+        activate();
+        return true;
+    }
+
+    void activate() {
+        mGuard.rest();
+        mSetRelease = -1.0f;
+        mSnap = true;
     }
 
     void run(unsigned long count) {
@@ -1141,38 +1191,12 @@ struct TruePeakLimiter : EffectBase<7> {
             const unsigned long n = std::min<unsigned long>(kChunk, count - done);
             Slide thresh = Slide::gain(mThresh, threshTarget, n), top = Slide::gain(mCeiling, ceilTarget, n);
             for (unsigned long i = done; i < done + n; ++i) {
-                // Scaled so that full scale is the ceiling. Garbage from an
-                // effect upstream must not stick in the gain.
+                // Scaled so that full scale is the ceiling.
                 const float makeup = 1.0f / thresh.next(), ceiling = top.next();
-                const float l = io.inL[i] * makeup, r = io.inR[i] * makeup;
-                mL[mPos & (kLine - 1)] = std::isfinite(l) ? flush(l) : 0.0f;
-                mR[mPos & (kLine - 1)] = std::isfinite(r) ? flush(r) : 0.0f;
-                const float peak = std::fmax(truePeak(mL), truePeak(mR));
-                const float want = peak > 1.0f ? 1.0f / peak : 1.0f;
-
-                while (mTail != mHead && mQueueGain[(mTail - 1) & (kLine - 1)] >= want) --mTail;
-                mQueueGain[mTail & (kLine - 1)] = want;
-                mQueueAt[mTail & (kLine - 1)] = mPos;
-                ++mTail;
-                if (mPos - mQueueAt[mHead & (kLine - 1)] >= static_cast<uint32_t>(kLook)) ++mHead;
-                const float low = mQueueGain[mHead & (kLine - 1)];
-                // Down at once, up by the release; the box below turns the
-                // step down into a ramp that ends on the peak.
-                mHeld = low < mHeld ? low : low + mReleaseCoeff * (mHeld - low);
-                if (1.0f - mHeld < 1e-7f) mHeld = 1.0f;
-
-                const uint32_t at = mPos % kLook;
-                mBoxSum += static_cast<double>(mHeld) - mBox[at];
-                mBox[at] = mHeld;
-                if (at == kLook - 1) {  // drop the rounding the running sum collects
-                    mBoxSum = 0.0;
-                    for (float b : mBox) mBoxSum += b;
-                }
-                const float g = static_cast<float>(mBoxSum / kLook) * ceiling;
-                const uint32_t out = (mPos + kLine - kDelay) & (kLine - 1);
-                io.outL[i] = mL[out] * g;
-                io.outR[i] = mR[out] * g;
-                ++mPos;
+                float l, r;
+                const float g = mGuard.step(io.inL[i] * makeup, io.inR[i] * makeup, mReleaseCoeff, l, r) * ceiling;
+                io.outL[i] = l * g;
+                io.outR[i] = r * g;
             }
             done += n;
         }
@@ -2281,6 +2305,8 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
             describeKnobs<Roomy>(0xD0B2C, "paw_roomy", "PAW Roomy"),
             describeKnobs<Dirty>(0xD0B2D, "paw_dirty", "PAW Dirty"),
             describeKnobs<Toasty>(0xD0B2E, "paw_toasty", "PAW Toasty"),
+            describeKnobs<FineEq>(0xD0B2F, "paw_eq15", "PAW Fine EQ"),
+            describeKnobs<Maximizer>(0xD0B30, "paw_maximizer", "PAW Maximizer"),
     };
     constexpr unsigned long kFirst = 18;
     static_assert(kFirst + std::size(kLibrary) == kPawBuiltinCount, "count them in BuiltinEffects.h");

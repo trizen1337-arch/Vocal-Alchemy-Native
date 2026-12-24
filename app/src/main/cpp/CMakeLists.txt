@@ -11,6 +11,7 @@ add_library(paw-engine SHARED
         BleedRemover.cpp
         ClipFx.cpp
         KeyFinder.cpp
+        MixTone.cpp
         TempoFinder.cpp
         LatencyProbe.cpp
         EffectHost.cpp

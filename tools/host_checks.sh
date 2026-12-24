@@ -9,7 +9,7 @@ g++ -std=c++17 -O2 -I"$c" tools/tap_vocal_sanity.cpp "$c/EffectHost.cpp" "$c/eff
 /tmp/tap_vocal_sanity
 ebu="$c/mastering/libebur128/ebur128"
 gcc -std=gnu11 -O2 -I"$ebu/queue" -c "$ebu/ebur128.c" -o /tmp/va_ebur128.o
-g++ -std=c++17 -O2 -I"$c" tools/mastering_sanity.cpp "$c/MasteringMeter.cpp" "$c/EffectHost.cpp" "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/mastering_sanity
+g++ -std=c++17 -O2 -I"$c" tools/mastering_sanity.cpp "$c"/{MasteringMeter,MixTone,WavFile}.cpp "$c/EffectHost.cpp" "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/mastering_sanity
 /tmp/mastering_sanity
 g++ -std=c++17 -O2 -I"$c" tools/loudness_sanity.cpp "$c"/{MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/loudness_sanity
 /tmp/loudness_sanity

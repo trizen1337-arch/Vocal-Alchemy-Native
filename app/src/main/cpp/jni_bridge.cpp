@@ -8,6 +8,7 @@
 
 #include "ClipFx.h"
 #include "KeyFinder.h"
+#include "MixTone.h"
 #include "TempoFinder.h"
 #include "AudioEngine.h"
 #include "EffectHost.h"
@@ -413,6 +414,24 @@ JNIEXPORT jfloat JNICALL Java_org_paw_app_Engine_clipPeak(JNIEnv* env, jobject, 
 JNIEXPORT jfloat JNICALL Java_org_paw_app_Engine_voiceLevel(JNIEnv* env, jobject, jstring path,
                                                             jlong srcStart, jlong length) {
     return voiceLevel(toStdString(env, path), srcStart, length);
+}
+
+// A song as a whole (MixTone.h): {LUFS, sample peak dB, sides against the
+// middle dB, 15 bands dB, then loudness and peak of every three seconds}.
+// Empty when it can't be read or there is nothing in it to go by.
+JNIEXPORT jfloatArray JNICALL Java_org_paw_app_Engine_listenTo(JNIEnv* env, jobject, jstring path, jobject cancel) {
+    const jclass cls = env->GetObjectClass(cancel);
+    const jmethodID get = env->GetMethodID(cls, "get", "()Z");
+    const MixTone t = listenTo(toStdString(env, path), [&] { return env->CallBooleanMethod(cancel, get) == JNI_TRUE; });
+    std::vector<float> v;
+    if (t.error.empty()) {
+        v = {t.lufs, t.peakDb, t.sideDb};
+        v.insert(v.end(), t.bandDb.begin(), t.bandDb.end());
+        for (const auto& s : t.stretches) { v.push_back(s.lufs); v.push_back(s.peakDb); }
+    }
+    jfloatArray out = env->NewFloatArray(static_cast<jsize>(v.size()));
+    if (out && !v.empty()) env->SetFloatArrayRegion(out, 0, static_cast<jsize>(v.size()), v.data());
+    return out;
 }
 
 // {root 0..11, 1 = minor, A4 in Hz, how clear 0..1}; empty when no key is heard.

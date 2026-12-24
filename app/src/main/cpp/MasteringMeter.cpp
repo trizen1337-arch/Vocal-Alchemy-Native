@@ -2,18 +2,19 @@
 #include <algorithm>
 #include <iomanip>
 #include <locale>
-#include <mutex>
 #include <sstream>
 
 namespace {
-// libebur128 v1.2.6 rebuilds global lookup tables on init. Serialize wrapper
-// calls to avoid data races even if a future caller scans in parallel.
-std::mutex meterMutex;
 double db(double p) { return p > 0 ? 20.0 * std::log10(p) : -std::numeric_limits<double>::infinity(); }
 void jsonNumber(std::ostringstream& o, double v) {
     if (std::isfinite(v)) o << v; else o << "null";
 }
 }
+std::mutex& ebur128Mutex() {
+    static std::mutex m;
+    return m;
+}
+
 std::string MasteringMeasurement::toJson() const {
     if (!error.empty()) return error; // errors use the existing mixdown string contract
     std::ostringstream o;
@@ -28,13 +29,13 @@ std::string MasteringMeasurement::toJson() const {
 MasteringMeter::MasteringMeter(int rate) {
     // PAW projects are 48 kHz; support common import rates for host fixtures.
     if (rate < 8000 || rate > 192000) { result_.error = "unsupported measurement sample rate"; return; }
-    std::lock_guard<std::mutex> lock(meterMutex);
+    std::lock_guard<std::mutex> lock(ebur128Mutex());
     state_ = ebur128_init(2, static_cast<unsigned long>(rate),
         EBUR128_MODE_I | EBUR128_MODE_TRUE_PEAK | EBUR128_MODE_HISTOGRAM);
     if (!state_) result_.error = "could not initialize loudness meter";
 }
 MasteringMeter::~MasteringMeter() {
-    std::lock_guard<std::mutex> lock(meterMutex);
+    std::lock_guard<std::mutex> lock(ebur128Mutex());
     if (state_) ebur128_destroy(&state_);
 }
 bool MasteringMeter::add(const float* stereo, size_t frames) {
@@ -48,7 +49,7 @@ bool MasteringMeter::add(const float* stereo, size_t frames) {
         }
         if (std::fabs(stereo[i]) > 1.0f) ++result_.clippedSamples;
     }
-    std::lock_guard<std::mutex> lock(meterMutex);
+    std::lock_guard<std::mutex> lock(ebur128Mutex());
     if (ebur128_add_frames_float(state_, stereo, frames) != EBUR128_SUCCESS) {
         result_.error = "loudness measurement failed"; return false;
     }
@@ -60,7 +61,7 @@ MasteringMeasurement MasteringMeter::finish() {
     finished_ = true;
     if (!state_ || !result_.error.empty()) return result_;
     if (!result_.frames) { result_.error = "nothing to measure"; return result_; }
-    std::lock_guard<std::mutex> lock(meterMutex);
+    std::lock_guard<std::mutex> lock(ebur128Mutex());
     double sample[2] = {}, peak[2] = {};
     if (ebur128_loudness_global(state_, &result_.integratedLufs) != EBUR128_SUCCESS ||
         ebur128_sample_peak(state_, 0, &sample[0]) != EBUR128_SUCCESS ||

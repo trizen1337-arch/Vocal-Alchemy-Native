@@ -2,8 +2,13 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <mutex>
 #include <string>
 #include "mastering/libebur128/ebur128/ebur128.h"
+
+// libebur128 v1.2.6 rebuilds tables of its own on init, shared by every meter:
+// whoever touches one holds this.
+std::mutex& ebur128Mutex();
 
 // Full-song measured audio, before quantization/clipping. Negative infinity
 // represents silence/no gated blocks, not 0 LUFS or a made-up gain target.

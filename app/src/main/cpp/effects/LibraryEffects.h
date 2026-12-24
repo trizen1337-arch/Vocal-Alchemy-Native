@@ -422,6 +422,72 @@ struct PictureEq : EffectBase<20> {
     }
 };
 
+// Fifteen fixed bands, two to an octave and a half: fine enough to make one
+// song's tone into another's. MixTone.h listens in the same bands.
+struct FineEq : EffectBase<20> {
+    static constexpr int kBands = 15;
+    static constexpr float kHz[kBands] = {25, 40, 63, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 16000};
+    static constexpr float kQ = 1.9f;
+    static constexpr LADSPA_PortRangeHintDescriptor kDb = kLin | kAt0;
+    static constexpr Knob kKnobs[] = {
+            {"25 Hz (dB)", kDb, -12.0f, 12.0f}, {"40 Hz (dB)", kDb, -12.0f, 12.0f}, {"63 Hz (dB)", kDb, -12.0f, 12.0f}, {"100 Hz (dB)", kDb, -12.0f, 12.0f},
+            {"160 Hz (dB)", kDb, -12.0f, 12.0f}, {"250 Hz (dB)", kDb, -12.0f, 12.0f}, {"400 Hz (dB)", kDb, -12.0f, 12.0f}, {"630 Hz (dB)", kDb, -12.0f, 12.0f},
+            {"1 kHz (dB)", kDb, -12.0f, 12.0f}, {"1.6 kHz (dB)", kDb, -12.0f, 12.0f}, {"2.5 kHz (dB)", kDb, -12.0f, 12.0f}, {"4 kHz (dB)", kDb, -12.0f, 12.0f},
+            {"6.3 kHz (dB)", kDb, -12.0f, 12.0f}, {"10 kHz (dB)", kDb, -12.0f, 12.0f}, {"16 kHz (dB)", kDb, -12.0f, 12.0f}, {"Level (dB)", kDb, -12.0f, 12.0f}};
+
+    Biquad mBand[kBands];
+    Smooth mDb[kBands], mLevel;
+    float mSet[kBands];
+
+    bool init(float rate) {
+        initBase(rate);
+        for (Smooth& s : mDb) s.configure(mSmoothCoeff);
+        mLevel.configure(mSmoothCoeff);
+        activate();
+        return true;
+    }
+    void activate() {
+        for (Biquad& b : mBand) b.reset();
+        std::fill(std::begin(mSet), std::end(mSet), 1e30f);
+        mSnap = true;
+    }
+
+    void run(unsigned long count) {
+        const AudioPorts io = ports();
+        if (!io.connected()) return;
+        float to[kBands];
+        for (int b = 0; b < kBands; ++b) {
+            to[b] = clampf(ctl(b), -12.0f, 12.0f);
+            if (mSnap) mDb[b].snap(to[b]);
+        }
+        const float lv = clampf(ctl(kBands), -12.0f, 12.0f);
+        snapAll({{&mLevel, lv}});
+        for (unsigned long done = 0; done < count;) {
+            const unsigned long n = std::min<unsigned long>(kChunk, count - done);
+            int used[kBands], uses = 0;
+            for (int b = 0; b < kBands; ++b) {
+                const float db = mDb[b].step(to[b]);
+                if (db != mSet[b]) { mBand[b].setPeaking(std::min(kHz[b], 0.45f * mRate), db, kQ, mRate); mSet[b] = db; }
+                used[uses] = b;
+                // One that stands at nothing, and has landed there, is nothing.
+                if (db != 0.0f || mBand[b].mLeft > 0 || mBand[b].mZ1[0] != 0.0f || mBand[b].mZ1[1] != 0.0f || mBand[b].mZ2[0] != 0.0f || mBand[b].mZ2[1] != 0.0f) ++uses;
+            }
+            Slide level = Slide::gain(mLevel, lv, n);
+            for (unsigned long i = done; i < done + n; ++i) {
+                float l = io.inL[i], r = io.inR[i];
+                for (int u = 0; u < uses; ++u) {
+                    l = mBand[used[u]].process(0, l);
+                    r = mBand[used[u]].process(1, r);
+                }
+                const float g = level.next();
+                io.outL[i] = l * g;
+                io.outR[i] = r * g;
+            }
+            done += n;
+        }
+    }
+};
+
 // ---- reverbs -------------------------------------------------------------
 
 // The plate after J. Dattorro, "Effect Design, Part 1" (JAES 1997): a smeared
@@ -1074,6 +1140,70 @@ struct Twice {
     float run(float x, F bend) {
         const float a = bend(path(kPath[0], up[0], x)), b = bend(path(kPath[1], up[1], x));
         return 0.5f * (path(kPath[0], down[0], b) + path(kPath[1], down[1], a));
+    }
+};
+
+// The last stage of a loud song, in three steps that each do what they are
+// good at. A passage that is loud all through is turned down slowly, which
+// nobody hears. What still sticks out, a drum mostly, is rounded off at twice
+// the rate, faster than any gain could move. What is left after that is caught
+// by the limiter that looks ahead. Clip is how much of a drum is rounded.
+struct Maximizer : EffectBase<8> {
+    enum Port { kDrive, kCeilingDb, kClip, kHolding, kInL, kInR, kOutL, kOutR };
+    static constexpr Knob kKnobs[] = {
+            {"Drive (dB)", kLin | kAtLow, 0.0f, 18.0f}, {"Ceiling (dB)", kLin | kAtMax, -12.0f, 0.0f}, {"Clip (%)", kLin | kAtMid, 0.0f, 100.0f}, {"Holding (dB)", kSays, 0, 0}};
+    static constexpr float kMostClipDb = 5.0f, kKneeDb = 0.5f;
+
+    PeakGuard mGuard;
+    Twice mTwice[2];
+    float mPeak = 0.0f, mSlow = 0.0f;
+    Smooth mDrive, mCeiling, mClip;
+
+    bool init(float rate) {
+        initBase(rate);
+        for (Smooth* s : {&mDrive, &mCeiling, &mClip}) s->configure(mSmoothCoeff);
+        mGuard.init();
+        return true;
+    }
+    void activate() { mGuard.rest(); for (Twice& t : mTwice) t.rest(); mPeak = mSlow = 0.0f; mSnap = true; }
+
+    // The part `clip` of what is over 1, in dB, with a soft start.
+    static float round(float x, float clip) {
+        const float a = std::fabs(x);
+        if (a < 0.6f || clip <= 0.0f) return x;
+        const float knee = kKneeDb * std::log1p(std::exp(toDb(a) / kKneeDb));
+        return x * dbToGain(-kMostClipDb * (1.0f - std::exp(-clip * knee / kMostClipDb)));
+    }
+
+    void run(unsigned long count) {
+        const AudioPorts io = ports();
+        if (!io.connected()) return;
+        const float drive = clampf(ctl(kDrive), 0.0f, 24.0f), top = clampf(ctl(kCeilingDb), -24.0f, 0.0f), clip = clampf(ctl(kClip) * 0.01f, 0.0f, 1.0f);
+        snapAll({{&mDrive, drive}, {&mCeiling, top}, {&mClip, clip}});
+        const float release = ballistic(30.0f), bridge = ballistic(60.0f), settle = ballistic(400.0f), lift = ballistic(300.0f);
+        float most = 0.0f;
+        for (unsigned long done = 0; done < count;) {
+            const unsigned long n = std::min<unsigned long>(kChunk, count - done);
+            Slide into = Slide::gain(mDrive, drive, n), ceiling = Slide::gain(mCeiling, top, n), share(mClip, clip, n);
+            for (unsigned long i = done; i < done + n; ++i) {
+                const float c = ceiling.next(), g = into.next() / c, k = share.next();
+                float x[2] = {io.inL[i] * g, io.inR[i] * g};
+                for (float& v : x) if (!std::isfinite(v)) v = 0.0f;
+                const float p = peakOf(x[0], x[1]);
+                mPeak = p > mPeak ? p : flush(p + bridge * (mPeak - p));
+                const float over = mPeak > 1.0f ? toDb(mPeak) : 0.0f;
+                mSlow = flush(over + (over > mSlow ? settle : lift) * (mSlow - over));
+                const float down = mSlow > 1e-4f ? dbToGain(-mSlow) : 1.0f;
+                float y[2], l, r;
+                for (int s = 0; s < 2; ++s) y[s] = mTwice[s].run(x[s] * down, [k](float v) { return round(v, k); });
+                const float held = mGuard.step(y[0], y[1], release, l, r);
+                most = std::fmax(most, mSlow - 20.0f * std::log10(held));
+                io.outL[i] = l * held * c;
+                io.outR[i] = r * held * c;
+            }
+            done += n;
+        }
+        if (mPort[kHolding]) *mPort[kHolding] = most;
     }
 };
 

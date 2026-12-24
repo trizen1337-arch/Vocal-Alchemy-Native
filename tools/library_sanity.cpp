@@ -192,6 +192,44 @@ void picture() {
     check(dif < 1e-6, "picture EQ: the picture is of what comes out");
 }
 
+void fine() {
+    const V x = voice(48000, 1, -20);
+    check(apart(through("paw_eq15", {}, x), x) == 0, "fine EQ: flat, it is not there");
+    const float hz[15] = {25, 40, 63, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 16000};
+    double off = 0, next = 0;
+    for (unsigned long b = 0; b < 15; ++b) { off = std::max(off, std::fabs(at("paw_eq15", {{b, 6}}, hz[b]) - 6)); if (b) next = std::max(next, at("paw_eq15", {{b, 6}}, hz[b - 1])); }
+    check(off < 0.05 && next < 2.5, "fine EQ: every band has its height (%.2f dB off) and leaves the next one at %.1f of 6", off, next);
+}
+
+void loudest() {
+    enum { kDrive, kCeiling, kClip, kHolding };
+    // Quiet, it is the gain it says, a millisecond and a half later.
+    const V soft = voice(48000, 1, -40);
+    const V y = through("paw_maximizer", {{kDrive, 12}, {kCeiling, -1}, {kClip, 50}}, soft);
+    check(std::fabs(db(rms(y, 0, y.size())) + 28) < 0.05, "maximizer: a quiet voice comes out 12 dB up (%.2f)", db(rms(y, 0, y.size())) + 40);
+    // Nothing over the ceiling, between the samples either: eight times finer.
+    // Noise is held to the standard's own meter, in mastering_sanity.cpp.
+    double most = 0;
+    for (float clip : {0.0f, 50.0f, 100.0f}) for (int kind = 1; kind < 3; ++kind) {
+        const V in = kind == 1 ? voice(48000, 1, -9) : sine(11025.0 / 1.01, 0, 1);
+        const V z = through("paw_maximizer", {{kDrive, 12}, {kCeiling, -2}, {kClip, clip}}, in);
+        for (size_t i = 2000; i + 32 < z.size(); ++i) for (int p = 0; p < 8; ++p) {
+            double v = 0; for (int t = -15; t <= 16; ++t) { const double u = t - p / 8.0; v += z[i + t] * (std::fabs(u) < 1e-9 ? 1 : std::sin(M_PI * u) / (M_PI * u)) * (0.5 + 0.5 * std::cos(M_PI * u / 16.5)); }
+            most = std::max(most, std::fabs(v));
+        }
+    }
+    check(db(most) < -2 + 0.15, "maximizer: a voice and a high tone pushed 12 dB stay under -2 dB, at %.2f", db(most));
+    // A held bass note is turned down and not bent, and what lies over it stays clean.
+    V bass(192000); for (size_t i = 0; i < bass.size(); ++i) bass[i] = static_cast<float>(0.75 * std::sin(2 * M_PI * 50 * i / kR) + 0.06 * std::sin(2 * M_PI * 1510 * i / kR));
+    auto dirt = [&](const char* fx, const Set& set) { const V z = through(fx, set, bass); double h = 0, s = 0; for (int k = 2; k < 12; ++k) h += std::pow(part(z, 50 * k, 96000, 192000), 2); for (int k : {50, 100, 150}) for (int w : {-1, 1}) s = std::max(s, part(z, 1510 + w * k, 96000, 192000)); return std::make_pair(db(std::sqrt(h) / part(z, 50, 96000, 192000)), db(s / part(z, 1510, 96000, 192000))); };
+    const auto none = dirt("paw_maximizer", {{kDrive, 8}, {kCeiling, -1}, {kClip, 0}}), half = dirt("paw_maximizer", {{kDrive, 8}, {kCeiling, -1}, {kClip, 50}}), old = dirt("paw_tplimiter", {{0, -9}, {1, -1}, {2, 100}});
+    check(none.first < -50 && none.second < -50 && half.first < -40, "maximizer: pushed 8 dB a held bass has overtones at %.0f dB, %.0f with Clip at 50 (the clean limiter: %.0f)", none.first, half.first, old.first);
+    float says = 0;
+    const V loud = sine(1000, -1, 2);
+    through("paw_maximizer", {{kDrive, 6}, {kCeiling, -1}, {kClip, 0}}, loud, loud, -1, &says, kHolding);
+    check(std::fabs(says - 6) < 0.7, "maximizer: says it holds %.1f dB, and holds 6", says);
+}
+
 // ---- reverbs ----------------------------------------------------------------
 void tails() {
     enum { kDecay, kPre, kLowCut, kHighCut, kWidth, kMix };
@@ -447,7 +485,7 @@ void knobs() {
 
 int main(int argc, char** argv) {
     gVerbose = true;
-    const std::vector<std::pair<const char*, void (*)()>> all = {{"fast", fast}, {"bands", bands}, {"shape", shape}, {"picture", picture}, {"tails", tails}, {"moves", moves}, {"beats", beats}, {"grit", grit}, {"wide", wide}, {"voices", voices}, {"knobs", knobs}};
+    const std::vector<std::pair<const char*, void (*)()>> all = {{"fast", fast}, {"bands", bands}, {"shape", shape}, {"picture", picture}, {"fine", fine}, {"loudest", loudest}, {"tails", tails}, {"moves", moves}, {"beats", beats}, {"grit", grit}, {"wide", wide}, {"voices", voices}, {"knobs", knobs}};
     for (auto& [name, test] : all) if (argc < 2 || !std::strcmp(argv[1], name)) test();
     printf("\n%d checks, %d failed\n", gChecks, gFailures);
     return gFailures ? 1 : 0;
