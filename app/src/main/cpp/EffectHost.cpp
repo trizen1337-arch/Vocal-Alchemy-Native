@@ -9,6 +9,7 @@
 
 #include "effects/BuiltinEffects.h"
 #include "effects/tap/VocalTapEffects.h"
+#include "effects/autotune/AutoTune.h"
 
 namespace {
 
@@ -121,6 +122,8 @@ void EffectHost::scan(const std::string& dir) {
         // LADSPA host and stable project IDs; no new mixer or audio thread.
         for (unsigned long i = 0; i < kVocalTapCount; ++i)
             registerDescriptor(vaVocalTapDescriptor(i), "builtin");
+        // Pitch correction from fat1 / zita-at1 (effects/autotune/NOTICE.md).
+        registerDescriptor(vaAutoTuneDescriptor(), "builtin");
         mBuiltinsDone = true;
     }
     if (dir.empty()) return;

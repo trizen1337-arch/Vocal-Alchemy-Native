@@ -20,7 +20,11 @@ add_library(paw-engine SHARED
         effects/BuiltinEffects.cpp
         effects/tap/TapDeEsserAdapter.c
         effects/tap/TapTubeWarmthAdapter.c
-        effects/tap/VocalTapEffects.cpp)
+        effects/tap/VocalTapEffects.cpp
+        effects/autotune/AutoTune.cpp
+        effects/autotune/upstream/retuner.cc
+        effects/autotune/upstream/resampler.cc
+        effects/autotune/upstream/resampler-table.cc)
 
 target_compile_features(paw-engine PRIVATE cxx_std_17 c_std_11)
 target_include_directories(paw-engine PRIVATE effects effects/signalsmith mastering/libebur128/ebur128/queue)
