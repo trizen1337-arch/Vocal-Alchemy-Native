@@ -28,7 +28,7 @@ import org.paw.app.model.TRACK_BEAT
 
 /** The longest sample the controller keeps; it cuts the rest. Must match
  *  SongController's own limit, which is private to it. */
-private const val MAX_SAMPLE_SECONDS = 10L
+private const val MAX_SAMPLE_SECONDS = 30L
 
 @Composable
 internal fun SampleToKitPanel(controller: SongController, ui: SongUi, p: SongPanel.SampleToKit, modifier: Modifier) {

@@ -595,7 +595,8 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool taking, bool inputLiv
 
     SampleTrigger trig;
     while (mTriggers.read(reinterpret_cast<uint8_t*>(&trig), sizeof trig) == sizeof trig)
-        mVoices.start(trig.index, trig.velocity, 0, true);
+        if (trig.velocity < 0.0f) mVoices.release(trig.index);
+        else mVoices.start(trig.index, trig.velocity, 0, true);
     mVoices.render(frames, into, VoicePool::Which::Live);
 
     if (LiveSource* live = mLive.load(std::memory_order_acquire); live && live->active()) {
@@ -652,7 +653,7 @@ void AudioEngine::scheduleHits(int frames, bool rolling) {
     const HitList* pv = mPreviewRT.load(std::memory_order_acquire);
     if (pv != mCbPreview) {
         // A replacement keeps the running position; a fresh start begins at 0.
-        if (!mCbPreview || !pv) mPreviewPos = 0;
+        if (!mCbPreview || !pv) mPreviewPos = pv ? -std::max<int64_t>(0, pv->lead) : 0;
         mCbPreview = pv;
     }
     if (!pv || pv->loopFrames <= 0 ||
@@ -660,8 +661,13 @@ void AudioEngine::scheduleHits(int frames, bool rolling) {
         mPreviewPosPub.store(-1, std::memory_order_relaxed);
         return;
     }
-    int64_t pos = mPreviewPos % pv->loopFrames;
+    int64_t pos = mPreviewPos < 0 ? mPreviewPos : mPreviewPos % pv->loopFrames;
+    mPreviewFrom = pos;
     int done = 0;
+    if (pos < 0) {
+        done = static_cast<int>(std::min<int64_t>(frames, -pos));
+        pos += done;
+    }
     while (done < frames) {
         const int n = static_cast<int>(std::min<int64_t>(frames - done, pv->loopFrames - pos));
         mVoices.startHits(*pv, pos, n, done);
@@ -669,7 +675,28 @@ void AudioEngine::scheduleHits(int frames, bool rolling) {
         pos = (pos + n) % pv->loopFrames;
     }
     mPreviewPos = pos;
-    mPreviewPosPub.store(pos, std::memory_order_relaxed);
+    // -1 is no preview; what is left of the lead-in counts up to it from below.
+    mPreviewPosPub.store(pos < 0 ? pos - 1 : pos, std::memory_order_relaxed);
+}
+
+// The click of a pattern that is being played in: on its own beats and bars,
+// which need not be the song's.
+void AudioEngine::renderPreviewClick(float* stereoOut, int frames) {
+    const HitList* pv = mCbPreview;
+    const auto clickLen = static_cast<int64_t>(mClickFrames.load(std::memory_order_acquire));
+    if (!pv || pv->clickFrames < 1.0 || pv->loopFrames <= 0 || clickLen == 0) return;
+    const int bar = std::max(1, pv->clicksPerBar);
+    int64_t pos = mPreviewFrom;
+    for (int i = 0; i < frames; ++i) {
+        const auto beat = static_cast<int64_t>(std::floor((static_cast<double>(pos) + 0.5) / pv->clickFrames));
+        const int64_t rel = pos - std::llround(static_cast<double>(beat) * pv->clickFrames);
+        if (rel >= 0 && rel < clickLen && (pos < 0 || pv->clickAlong)) {
+            const float s = (((beat % bar) + bar) % bar == 0 ? mClickAccent : mClickNormal)[rel];
+            stereoOut[2 * i] += s;
+            stereoOut[2 * i + 1] += s;
+        }
+        if (++pos >= pv->loopFrames) pos = 0;
+    }
 }
 
 void AudioEngine::advancePlayhead(int frames) {
@@ -783,6 +810,8 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream, vo
         } else if (rolling && mClickEnabled.load(std::memory_order_relaxed)) {
             renderClickInto(mClickBuf.data(), frames, ph);
         }
+    } else {
+        renderPreviewClick(mClickBuf.data(), frames);
     }
     mClickHold.run(mClickBuf.data(), frames, mSlowest + (masterChain ? masterChain->lateness() : 0));
     for (int i = 0; i < 2 * frames; ++i) out[i] += mClickBuf[i];

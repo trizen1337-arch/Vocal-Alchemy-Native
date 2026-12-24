@@ -14,6 +14,9 @@ enum class SongMode { Tracks, Mix, Beats }
 
 enum class InspectorTab { Track, Tune, Fx }
 
+/** What Beats mode shows of a beat track: its grid, its pads, or one pad's sound. */
+enum class BeatsTab { Steps, Pads, Sound }
+
 sealed interface SongPanel {
     /** A track's level, input and effects; [focusInput] scrolls to the input list. */
     data class Inspector(
@@ -42,6 +45,12 @@ sealed interface SongPanel {
 
     /** Which sound an instrument track plays, and the SoundFonts they come from. */
     data class Sounds(val trackId: Int) : SongPanel
+
+    /** The drum kits, for a beat track. */
+    data class Kits(val trackId: Int) : SongPanel
+
+    /** Every single drum sound, for one pad, or for a new one when it is null. */
+    data class PadSounds(val trackId: Int, val padId: Int?) : SongPanel
 
     /** A pattern's time signature, grouping, length and grid. */
     data class Meter(val patternId: Int) : SongPanel
@@ -72,6 +81,11 @@ class SongUi(initialMode: SongMode = SongMode.Tracks) {
 
     /** The pattern Beats mode edits; null picks the track's first. */
     var beatsPattern: Int? by mutableStateOf(null)
+
+    var beatsTab: BeatsTab by mutableStateOf(BeatsTab.Steps)
+
+    /** The pad whose sound is on the screen: the last one touched. */
+    var beatsPad: Int? by mutableStateOf(null)
 
     /** What clip edits, loop edges and placement snap to. */
     var snap: SnapGrid by mutableStateOf(SnapGrid.Beat)

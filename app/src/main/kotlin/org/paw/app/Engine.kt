@@ -88,6 +88,8 @@ object Engine {
     /** Reads each take slice into memory and installs them as the song's
      *  samples, replacing the previous set. Blocks on file I/O: call it off
      *  the main thread. A slice that fails stays silent so indices line up.
+     *  [shapes] says how each is played, Sample.shape() one after the other.
+     *  Sounds that are in both sets are not read again and play on.
      *  Returns how many loaded. */
     external fun setSamples(
         gen: Long,
@@ -95,25 +97,36 @@ object Engine {
         paths: Array<String>,
         srcStarts: LongArray,
         lengths: LongArray,
+        shapes: FloatArray,
     ): Int
 
-    /** Plays sample [index] on the next audio burst. Main thread only: the
-     *  engine's trigger queue has a single producer. */
+    /** Plays sample [index] on the next audio burst; a [velocity] below 0 lets
+     *  go of one that is held. Main thread only: the engine's trigger queue has
+     *  a single producer. */
     external fun triggerSample(index: Int, velocity: Float)
 
     /** The song's programmed hits, in timeline frames, as indices into the
-     *  samples last passed to [setSamples]. Replaces the previous set. */
-    external fun setHits(gen: Long, frames: LongArray, samples: IntArray, velocities: FloatArray)
+     *  samples last passed to [setSamples]. [held] is how many frames a sound
+     *  that is held is held for. Replaces the previous set. */
+    external fun setHits(gen: Long, frames: LongArray, samples: IntArray, velocities: FloatArray, held: IntArray)
 
     /** Loops hits at frame offsets in [0, loopFrames) while the transport is
      *  stopped; loopFrames 0 stops it. Replacing a running preview keeps its
-     *  place. ST_PREVIEW_POS reports where it is. */
+     *  place. ST_PREVIEW_POS reports where it is: -1 when there is none, and
+     *  below that, while [lead] frames go by before the first pass, how many
+     *  are left and one. The lead clicks every [clickFrames] frames (0 = never)
+     *  with an accent every [clicksPerBar]; [clickAlong] goes on with it. */
     external fun setPreview(
         gen: Long,
         frames: LongArray,
         samples: IntArray,
         velocities: FloatArray,
+        held: IntArray,
         loopFrames: Long,
+        lead: Long,
+        clickFrames: Double,
+        clicksPerBar: Int,
+        clickAlong: Boolean,
     )
 
     // ---- transport ----
@@ -336,9 +349,11 @@ object Engine {
         paths: Array<String>,
         srcStarts: LongArray,
         lengths: LongArray,
+        shapes: FloatArray,
         hitFrames: LongArray,
         hitSamples: IntArray,
         hitVelocities: FloatArray,
+        hitHeld: IntArray,
     )
 
     /** Clips in song list order, stacked as in [syncClips]. */

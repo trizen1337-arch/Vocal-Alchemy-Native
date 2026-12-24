@@ -68,6 +68,11 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
         get() = prefs.getBoolean(KEY_TIDY_NOTES, true)
         set(value) = prefs.edit().putBoolean(KEY_TIDY_NOTES, value).apply()
 
+    /** The drum kit new beat tracks begin with. */
+    var lastKit: String
+        get() = prefs.getString(KEY_LAST_KIT, null) ?: org.paw.app.model.FIRST_KIT
+        set(value) = prefs.edit().putString(KEY_LAST_KIT, value).apply()
+
     /** Effects with a star, by plugin id. Until one is set, the one he had
      *  starred in BandLab. */
     var starredEffects: Set<String>
@@ -160,6 +165,7 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
         private const val KEY_CLICK_ENABLED = "clickEnabled"
         private const val KEY_COUNT_IN_BARS = "countInBars"
         private const val KEY_TIDY_NOTES = "tidyNotes"
+        private const val KEY_LAST_KIT = "lastKit"
         private const val KEY_STARRED = "starredEffects"
         private const val KEY_METER_HOLD_SECS = "meterHoldSecs"
         private const val KEY_KEEP_AWAKE = "keepAwake"  // older boolean, read-only

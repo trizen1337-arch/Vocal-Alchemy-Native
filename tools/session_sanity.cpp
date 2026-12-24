@@ -221,6 +221,62 @@ int main() {
     }
     check(early == 0, "of 200 takes, begun before the count-in was over: " + std::to_string(early));
 
+    // A pattern that is played in: it counts in with clicks, then goes round.
+    oboe::FakeAir::level = 0.0f;
+    E.syncTrackClips(gen, 1, {});
+    E.syncTrackClips(gen, 2, {});
+    E.setTrackParams(gen, 5, 1, 0, false, false, false, AudioEngine::kInputNone, false);
+    {
+        auto bank = std::make_unique<SampleBank>();
+        Sample pad;
+        pad.trackId = 5;
+        pad.own(std::vector<float>(2 * 100, 0.9f));
+        bank->samples = {pad};
+        E.setSamples(gen, std::move(bank));
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        for (bool along : {false, true}) {
+            const size_t mark = [] { std::lock_guard<std::mutex> l(oboe::FakeAir::lock); return oboe::FakeAir::played.size(); }();
+            auto go = [&](std::vector<SampleHit> hits) {
+                auto list = std::make_unique<HitList>();
+                list->hits = std::move(hits);
+                list->loopFrames = 20000;
+                list->lead = 10000;
+                list->clickFrames = 5000;
+                list->clicksPerBar = 2;
+                list->clickAlong = along;
+                E.setPreview(gen, std::move(list));
+            };
+            const size_t clicksFrom = mark;
+            go({{3000, 0, 1.0f}});
+            check(waitFor([] { return st(AudioEngine::kStPreviewPos) < -1; }), "it counts in");
+            check(waitFor([] { return st(AudioEngine::kStPreviewPos) >= 12000; }), "and begins");
+            go({{3000, 0, 1.0f}, {15000, 0, 1.0f}});  // one more, while it runs
+            const size_t need = mark + 10000 + 4 * 20000;
+            waitFor([&] { std::lock_guard<std::mutex> l(oboe::FakeAir::lock); return oboe::FakeAir::played.size() > need; });
+            E.setPreview(gen, nullptr);
+            check(waitFor([] { return st(AudioEngine::kStPreviewPos) == -1; }), "and stops");
+            std::vector<float> out;
+            { std::lock_guard<std::mutex> l(oboe::FakeAir::lock); out.assign(oboe::FakeAir::played.begin() + static_cast<std::ptrdiff_t>(clicksFrom), oboe::FakeAir::played.begin() + static_cast<std::ptrdiff_t>(need)); }
+            int64_t begin = -1;
+            for (int64_t i = 0; i < (int64_t)out.size() && begin < 0; ++i) if (std::fabs(out[i]) > 0.02f) begin = i - 1;
+            int hits = 0, clicks = 0, wrong = 0;
+            int64_t last = -1000;
+            for (int64_t i = begin; i < (int64_t)out.size(); ++i) {
+                if (std::fabs(out[i]) < 0.02f) continue;
+                if (i - last > 300) {
+                    const int64_t at = i - begin - 10000, in = ((at % 20000) + 20000) % 20000;
+                    if (out[i] > 0.8f) { ++hits; if (at < 0 || (std::llabs(in - 3000) > 1 && std::llabs(in - 15000) > 1)) ++wrong; }
+                    else { ++clicks; if ((in + 2) % 5000 > 4 || (at > 10 && !along)) ++wrong; }
+                }
+                last = i;
+            }
+            // 15000 falls onto a click, which its hit hides.
+            check(wrong == 0 && hits >= 7 && clicks >= (along ? 10 : 2) && (along || clicks == 2),
+                  std::string("every hit and click in its place, ") + (along ? "with" : "without") + " the click along (" + std::to_string(hits) + " hits, " + std::to_string(clicks) + " clicks, " + std::to_string(wrong) + " wrong)");
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+    }
+
     // The latency test finds the same delay the takes had.
     E.syncTrackClips(gen, 2, {});
     oboe::FakeAir::level = 0.3f;

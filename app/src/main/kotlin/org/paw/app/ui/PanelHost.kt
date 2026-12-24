@@ -28,6 +28,8 @@ internal fun PanelHost(
             SongPanel.Io -> IoPanel(controller, ui, fill)
             is SongPanel.SampleToKit -> SampleToKitPanel(controller, ui, p, fill)
             is SongPanel.Sounds -> SoundsPanel(controller, ui, p.trackId, fill)
+            is SongPanel.Kits -> KitsPanel(controller, ui, p.trackId, fill)
+            is SongPanel.PadSounds -> PadSoundsPanel(controller, ui, p.trackId, p.padId, fill)
             is SongPanel.Meter -> MeterPanel(controller, ui, p.patternId, fill)
             null -> {}
         }

@@ -228,6 +228,7 @@ public:
     // Starts sample index on the next burst, with or without the transport.
     // Lock-free; one producer only, which is the UI thread. A full queue
     // drops the touch rather than block.
+    // velocity below 0 lets go of a sound that is held.
     void triggerSample(int index, float velocity);
     // The song's programmed hits in timeline frames, played while the
     // transport rolls. Replaces the previous list; nullptr clears it.
@@ -584,7 +585,9 @@ private:
     std::atomic<HitList*> mHitsRT{nullptr};
     std::atomic<HitList*> mPreviewRT{nullptr};
     const HitList* mCbPreview = nullptr;  // callback only: the list mPreviewPos belongs to
-    int64_t mPreviewPos = 0;              // callback only
+    int64_t mPreviewPos = 0;              // callback only; below 0 before the first pass
+    int64_t mPreviewFrom = 0;             // callback only: where this burst found it
+    void renderPreviewClick(float* stereoOut, int frames);
     std::atomic<int64_t> mPreviewPosPub{-1};
     RingBuffer mTriggers{sizeof(SampleTrigger) * 256};
     VoicePool mVoices;

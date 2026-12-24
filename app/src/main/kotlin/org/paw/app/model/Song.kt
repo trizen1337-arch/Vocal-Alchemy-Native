@@ -89,7 +89,8 @@ const val TRACK_BEAT = 1
 /** Plays the notes of its patterns on [Track.sound]. */
 const val TRACK_INSTRUMENT = 2
 
-/** A slice of a take that a beat track plays from memory. */
+/** A sound a beat track plays from memory, one of its pads: a slice of a take,
+ *  or a sound of a kit that comes with the app, and how it is played. */
 data class Sample(
     val id: Int,
     val name: String,
@@ -97,7 +98,35 @@ data class Sample(
     val srcStart: Long,
     val length: Long,
     val gain: Float = 1f,  // linear
-)
+    val pitch: Float = 0f,  // semitones; an octave up plays twice as fast
+    val from: Float = 0f,   // the part of it that plays, as shares of its length
+    val to: Float = 1f,
+    val fadeIn: Float = 0f,  // ms
+    val fadeOut: Float = 0f,
+    val pan: Float = 0f,
+    val reverse: Boolean = false,
+    /** A new hit ends the one before instead of ringing on top of it. */
+    val cutsItself: Boolean = false,
+    /** Plays for as long as the pad is held. */
+    val hold: Boolean = false,
+    /** Pads of one group end each other, like an open and a closed hat; 0 = none. */
+    val group: Int = 0,
+    /** Which of a kit's places it has, so that another kit can take over; -1 = none. */
+    val place: Int = -1,
+) {
+    val rate: Float get() = 2f.pow(pitch / 12f)
+    /** How long it sounds, in frames. */
+    val sounds: Long get() = ((to - from) * length / rate).toLong()
+
+    /** The way it is played as the engine takes it, [SHAPE_STRIDE] numbers. */
+    fun shape(): FloatArray {
+        fun frames(ms: Float) = ms * SAMPLE_RATE / 1000f
+        fun on(b: Boolean) = if (b) 1f else 0f
+        return floatArrayOf(gain, pan, rate, from * length, if (to >= 1f) -1f else to * length, frames(fadeIn), frames(fadeOut), on(reverse), on(cutsItself), on(hold), group.toFloat())
+    }
+}
+
+const val SHAPE_STRIDE = 11
 
 /** Quarter-note resolution of pattern positions. */
 const val TICKS_PER_QUARTER = 960
@@ -106,6 +135,8 @@ data class Hit(
     val sample: Int,  // Sample.id on the track the pattern plays on
     val tick: Int,    // from the pattern start
     val velocity: Float = 1f,
+    /** In ticks, for a pad that sounds while it is held; 0 = one step. */
+    val length: Int = 0,
 )
 
 /**
@@ -133,6 +164,10 @@ data class Pattern(
     val lengthTicks: Int get() = ticksPerBar * bars
     val ticksPerStep: Int get() = ticksPerBeat / stepsPerBeat
     val steps: Int get() = lengthTicks / ticksPerStep
+
+    /** The step a hit belongs to: the nearest, as one played by hand is a
+     *  little early as often as it is late. */
+    fun stepOf(tick: Int): Int = ((tick + ticksPerStep / 2) / ticksPerStep) % steps.coerceAtLeast(1)
 }
 
 /** The default grouping for a beat count: twos and threes, threes last. */
@@ -375,6 +410,18 @@ private fun Sample.toJson() = JSONObject().apply {
     put("srcStart", srcStart)
     put("length", length)
     put("gain", gain.toDouble())
+    // Only what was changed: most pads just play.
+    if (pitch != 0f) put("pitch", pitch.toDouble())
+    if (from != 0f) put("from", from.toDouble())
+    if (to != 1f) put("to", to.toDouble())
+    if (fadeIn != 0f) put("fadeIn", fadeIn.toDouble())
+    if (fadeOut != 0f) put("fadeOut", fadeOut.toDouble())
+    if (pan != 0f) put("pan", pan.toDouble())
+    if (reverse) put("reverse", true)
+    if (cutsItself) put("cutsItself", true)
+    if (hold) put("hold", true)
+    if (group != 0) put("group", group)
+    if (place >= 0) put("place", place)
 }
 
 private fun Pattern.toJson() = JSONObject().apply {
@@ -391,6 +438,7 @@ private fun Pattern.toJson() = JSONObject().apply {
             put("sample", it.sample)
             put("tick", it.tick)
             put("velocity", it.velocity.toDouble())
+            if (it.length > 0) put("length", it.length)
         }
     }))
     if (notes.isNotEmpty()) put("notes", notesToJson(notes))
@@ -469,6 +517,17 @@ private fun sampleFromJson(o: JSONObject) = Sample(
     srcStart = o.getLong("srcStart"),
     length = o.getLong("length"),
     gain = o.optDouble("gain", 1.0).toFloat(),
+    pitch = o.optDouble("pitch", 0.0).toFloat(),
+    from = o.optDouble("from", 0.0).toFloat(),
+    to = o.optDouble("to", 1.0).toFloat(),
+    fadeIn = o.optDouble("fadeIn", 0.0).toFloat(),
+    fadeOut = o.optDouble("fadeOut", 0.0).toFloat(),
+    pan = o.optDouble("pan", 0.0).toFloat(),
+    reverse = o.optBoolean("reverse", false),
+    cutsItself = o.optBoolean("cutsItself", false),
+    hold = o.optBoolean("hold", false),
+    group = o.optInt("group", 0),
+    place = o.optInt("place", -1),
 )
 
 /** [track] is -1 when the manifest predates pattern owners; songFromJson
@@ -487,7 +546,7 @@ private fun patternFromJson(o: JSONObject): Pattern {
         stepsPerBeat = o.getInt("stepsPerBeat"),
         hits = (0 until hits.length()).map {
             val h = hits.getJSONObject(it)
-            Hit(h.getInt("sample"), h.getInt("tick"), h.optDouble("velocity", 1.0).toFloat())
+            Hit(h.getInt("sample"), h.getInt("tick"), h.optDouble("velocity", 1.0).toFloat(), h.optInt("length", 0))
         },
         notes = o.optJSONArray("notes")?.let(::notesFromJson) ?: emptyList(),
     )

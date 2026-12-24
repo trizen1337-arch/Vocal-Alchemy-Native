@@ -132,6 +132,16 @@ class ShadowEngine {
         /** Samples in the last bank pushed, or -1 when none was. Written
          *  from the sampler's thread. */
         @Volatile var bankSize: Int = -1
+        @Volatile var bankPaths: List<String> = emptyList()
+        @Volatile var bankShapes: FloatArray = FloatArray(0)
+        class Preview(
+            val frames: List<Long>, val samples: List<Int>, val held: List<Int>, val loop: Long,
+            val lead: Long, val clickFrames: Double, val clicksPerBar: Int, val clickAlong: Boolean,
+        )
+        @Volatile var preview: Preview? = null
+        /** What ST_PREVIEW_POS says. */
+        @Volatile var previewPos: Long = -1L
+        val triggers = java.util.Collections.synchronizedList(ArrayList<Pair<Int, Float>>())
 
         fun reset() {
             recordToggle = 2
@@ -160,6 +170,9 @@ class ShadowEngine {
             renderGate = null
             peak = 0.5f
             bankSize = -1
+            preview = null
+            previewPos = -1L
+            triggers.clear()
             captureInputs.clear()
             recordRequests.clear()
             chains.clear()
@@ -336,21 +349,28 @@ class ShadowEngine {
     }
 
     @Implementation
-    fun setSamples(gen: Long, trackIds: IntArray, paths: Array<String>, srcStarts: LongArray, lengths: LongArray): Int {
+    fun setSamples(gen: Long, trackIds: IntArray, paths: Array<String>, srcStarts: LongArray, lengths: LongArray, shapes: FloatArray): Int {
         bankSize = paths.size
+        bankPaths = paths.toList()
+        bankShapes = shapes
         return paths.size
     }
 
     @Implementation
     fun triggerSample(index: Int, velocity: Float) {
+        triggers += index to velocity
     }
 
     @Implementation
-    fun setHits(gen: Long, frames: LongArray, samples: IntArray, velocities: FloatArray) {
+    fun setHits(gen: Long, frames: LongArray, samples: IntArray, velocities: FloatArray, held: IntArray) {
     }
 
     @Implementation
-    fun setPreview(gen: Long, frames: LongArray, samples: IntArray, velocities: FloatArray, loopFrames: Long) {
+    fun setPreview(
+        gen: Long, frames: LongArray, samples: IntArray, velocities: FloatArray, held: IntArray, loopFrames: Long,
+        lead: Long, clickFrames: Double, clicksPerBar: Int, clickAlong: Boolean,
+    ) {
+        preview = Preview(frames.toList(), samples.toList(), held.toList(), loopFrames, lead, clickFrames, clicksPerBar, clickAlong)
     }
 
     @Implementation
@@ -359,9 +379,11 @@ class ShadowEngine {
         paths: Array<String>,
         srcStarts: LongArray,
         lengths: LongArray,
+        shapes: FloatArray,
         hitFrames: LongArray,
         hitSamples: IntArray,
         hitVelocities: FloatArray,
+        hitHeld: IntArray,
     ) {
     }
 
@@ -415,7 +437,7 @@ class ShadowEngine {
         dst[ST_IN_CHANNELS] = inChannels.toLong()
         dst[ST_IN_DEVICE_ID] = 42L
         dst[ST_SAMPLE_RATE] = 48000L
-        dst[ST_PREVIEW_POS] = -1L
+        dst[ST_PREVIEW_POS] = previewPos
         dst[ST_REC_RESULT_READY] = if (recordResult != null) 1L else 0L
         dst[org.paw.app.ST_REC_END_REASON] = recEndReason.toLong()
     }

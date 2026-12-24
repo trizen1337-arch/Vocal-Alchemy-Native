@@ -87,7 +87,13 @@ import org.paw.app.model.TuneScale
 import org.paw.app.model.TUNE_ID
 import org.paw.app.model.withShownEffects
 import org.paw.app.model.isRenderedTake
+import org.paw.app.model.FIRST_KIT
+import org.paw.app.model.KIT_PREFIX
+import org.paw.app.model.Kit
+import org.paw.app.model.KitStore
 import org.paw.app.model.SAMPLE_RATE
+import org.paw.app.model.SHAPE_STRIDE
+import org.paw.app.model.tapTick
 import org.paw.app.model.Song
 import org.paw.app.model.Track
 import org.paw.app.model.VocalRack
@@ -209,8 +215,11 @@ class SongController(
         /** Songs to match to that are kept. */
         const val MAX_REFERENCES = 12
 
-        /** Longest slice a sample holds in memory: 10 s, about 3.8 MB. */
-        const val MAX_SAMPLE_FRAMES = 10L * SAMPLE_RATE
+        /** Longest slice a pad holds in memory: 30 s, about 11.5 MB. */
+        const val MAX_SAMPLE_FRAMES = 30L * SAMPLE_RATE
+
+        /** Pads a finger can still tell apart on a phone. */
+        const val MAX_PADS = 32
 
         /** Bank and hit pushes run one at a time, so a slow bank load can
          *  never land after the hits that were computed for the next one. */
@@ -414,7 +423,7 @@ class SongController(
 
     private fun restoreMissingTakes(s: Song) {
         val used = s.tracks.flatMapTo(HashSet()) { t -> t.clips.map { it.take } + t.samples.map { it.take } }
-        for (take in used) if (take.isNotEmpty() && !File(projectDir, take).exists()) store.restoreTake(projectDir, take)
+        for (take in used) if (take.isNotEmpty() && !take.startsWith(KIT_PREFIX) && !File(projectDir, take).exists()) store.restoreTake(projectDir, take)
     }
 
     /** Text is project metadata, not a timeline edit; audio keeps running. */
@@ -425,6 +434,7 @@ class SongController(
     fun setClick(enabled: Boolean) {
         saveSettings(song.copy(clickEnabled = enabled))
         syncMetronome()
+        if (padTake != null) syncSampler()
     }
 
     /** 0 (off), 1 or 2 bars of click before a take from stop. */
@@ -852,6 +862,7 @@ class SongController(
         guardCapture(next.recording || next.recPending)
         if (wasRecording && !next.recording && !next.recPending) RecordingService.stop(context)
         if (next.transport != TRANSPORT_STOPPED) noteTake?.seen = playheadFrame
+        followPads()
         if (wasRolling && next.transport == TRANSPORT_STOPPED) abandonFocus()
         // Not only then: a tap on Pause is known here before the poll sees it.
         if (next.transport == TRANSPORT_STOPPED) finishNotes()
@@ -926,7 +937,7 @@ class SongController(
 
     // ---- engine sync ----
 
-    private fun absPath(rel: String) = (if (rel.startsWith("/")) File(rel) else File(projectDir, rel)).absolutePath
+    private fun absPath(rel: String) = (if (rel.startsWith("/")) File(rel) else if (rel.startsWith(KIT_PREFIX)) kits.file(rel) else File(projectDir, rel)).absolutePath
 
     private fun syncClips(track: Track) {
         if (track.kind == TRACK_INSTRUMENT) return syncFrozen(track.id, frozen[track.id] ?: Frozen.Nothing)
@@ -1122,6 +1133,15 @@ class SongController(
      * Stopping never changes arming, even if the selection changed mid-take.
      */
     fun toggleRecord(armedOnly: Boolean = false) {
+        if (padTake != null) {
+            finishPads()
+            return
+        }
+        val pads = padsOpen
+        if (!armedOnly && pads != null && !captureActiveNow() && noteTake == null && pendingRecordTrack == null) {
+            startPads(pads.first, pads.second)
+            return
+        }
         stopPreview()
         // Mid device change, Record means "that's enough".
         if (cancelResume()) {
@@ -2680,14 +2700,41 @@ class SongController(
         private set
     private var previewTrack: Int = 0
 
-    private class HitArrays(val frames: LongArray, val samples: IntArray, val velocities: FloatArray)
+    private class HitArrays(val frames: LongArray, val samples: IntArray, val velocities: FloatArray, val held: IntArray)
+
+    private class HitCollector {
+        val frames = ArrayList<Long>()
+        val samples = ArrayList<Int>()
+        val vels = ArrayList<Float>()
+        val held = ArrayList<Int>()
+        fun add(frame: Long, index: Int, velocity: Float, hold: Int) {
+            frames += frame
+            samples += index
+            vels += velocity
+            held += hold
+        }
+        fun arrays() = HitArrays(frames.toLongArray(), samples.toIntArray(), vels.toFloatArray(), held.toIntArray())
+    }
+
+    val kits = KitStore(context)
 
     /** Every beat track's samples in bank order, as (trackId, sample). */
     private fun bankOf(s: Song): List<Pair<Int, Sample>> =
         s.tracks.filter { it.kind == TRACK_BEAT }.flatMap { t -> t.samples.map { t.id to it } }
 
+    /** The same with the pad whose knob is being turned as it is now. */
+    private fun liveBank(s: Song): List<Pair<Int, Sample>> = shaping.let { live ->
+        if (live == null) bankOf(s) else bankOf(s).map { if (it.first == live.first && it.second.id == live.second.id) live else it }
+    }
+
     private fun bankIndex(bank: List<Pair<Int, Sample>>, trackId: Int, sampleId: Int): Int =
         bank.indexOfFirst { it.first == trackId && it.second.id == sampleId }
+
+    private fun shapesOf(bank: List<Pair<Int, Sample>>): FloatArray {
+        val out = FloatArray(bank.size * SHAPE_STRIDE)
+        bank.forEachIndexed { i, (_, smp) -> smp.shape().copyInto(out, i * SHAPE_STRIDE) }
+        return out
+    }
 
     /** The pattern's hits at frame offsets from its start, inside its length. */
     private fun patternHits(
@@ -2695,46 +2742,43 @@ class SongController(
         p: Pattern,
         trackId: Int,
         bank: List<Pair<Int, Sample>>,
-        out: (offset: Long, index: Int, velocity: Float) -> Unit,
+        out: (offset: Long, index: Int, velocity: Float, held: Int) -> Unit,
     ) {
         for (h in p.hits) {
             if (h.tick >= p.lengthTicks) continue
             val idx = bankIndex(bank, trackId, h.sample)
             if (idx < 0) continue
-            out(s.framesOf(h.tick), idx, h.velocity * bank[idx].second.gain)
+            val held = if (bank[idx].second.hold) s.framesOf(if (h.length > 0) h.length else p.ticksPerStep).toInt() else 0
+            out(s.framesOf(h.tick), idx, h.velocity, held)
         }
     }
 
     /** Every pattern clip, repeated over its length, as timeline hits. */
     private fun hitsOf(s: Song, bank: List<Pair<Int, Sample>>): HitArrays {
-        val frames = ArrayList<Long>()
-        val samples = ArrayList<Int>()
-        val vels = ArrayList<Float>()
+        val all = HitCollector()
         for (t in s.tracks) {
             if (t.kind != TRACK_BEAT) continue
             for (c in t.clips) {
                 val p = s.pattern(c.pattern) ?: continue
                 val len = s.framesOf(p.lengthTicks)
                 if (len <= 0) continue
-                patternHits(s, p, t.id, bank) { off, idx, vel ->
+                patternHits(s, p, t.id, bank) { off, idx, vel, held ->
                     var pos = Math.floorMod(off - c.srcStart, len)
                     while (pos < c.length) {
-                        frames += c.start + pos
-                        samples += idx
-                        vels += vel
+                        all.add(c.start + pos, idx, vel, held)
                         pos += len
                     }
                 }
             }
         }
-        return HitArrays(frames.toLongArray(), samples.toIntArray(), vels.toFloatArray())
+        return all.arrays()
     }
 
-    private var syncedBank: List<Triple<Int, String, Pair<Long, Long>>>? = null
+    private var syncedBank: List<Any>? = null
     private var syncedHitsKey: Any? = null
 
-    /** Pushes the bank when the set of slices changed, then the hits and the
-     *  preview when anything they depend on changed. */
+    /** Pushes the bank when the set of slices or the way one is played changed,
+     *  then the hits and the preview when anything they depend on changed. */
     private fun syncSampler() {
         // Nothing is pushed without a scope, so nothing may be marked pushed:
         // start() syncs again once it has one.
@@ -2742,16 +2786,16 @@ class SongController(
         val s = song
         // An undo can take away the pattern that is looping.
         previewing?.let { if (s.pattern(it) == null) stopPreview() }
-        val bank = bankOf(s)
-        val bankKey = bank.map { (tid, smp) -> Triple(tid, smp.take, smp.srcStart to smp.length) }
-        val hitsKey = listOf(s.tempoBpm, s.patterns, s.tracks.filter { it.kind == TRACK_BEAT }.map { it.clips to it.samples })
+        val bank = liveBank(s)
+        val bankKey = bank.map { (tid, smp) -> tid to smp.copy(id = 0, name = "") }
+        val hitsKey = listOf(s.tempoBpm, s.patterns, s.tracks.filter { it.kind == TRACK_BEAT }.map { t -> t.clips to t.samples.map { it.id to it.hold } }, ahead, recordingPads, previewing, clickEnabled)
         val loadBank = bankKey != syncedBank
-        if (!loadBank && hitsKey == syncedHitsKey) return
+        val pushHits = hitsKey != syncedHitsKey
+        if (!loadBank && !pushHits) return
         syncedBank = bankKey
         syncedHitsKey = hitsKey
-        val hits = hitsOf(s, bank)
-        val preview = previewing?.let { previewArrays(s, it, previewTrack, bank) }
-        val previewLen = previewing?.let { id -> s.pattern(id)?.let { s.framesOf(it.lengthTicks) } } ?: 0L
+        val hits = if (pushHits) hitsOf(s, bank) else null
+        val preview = if (pushHits) previewArgs(s, bank) else null
         scope.launch(samplerIo) {
             if (loadBank) {
                 val loaded = Engine.setSamples(
@@ -2760,29 +2804,36 @@ class SongController(
                     Array(bank.size) { absPath(bank[it].second.take) },
                     LongArray(bank.size) { bank[it].second.srcStart },
                     LongArray(bank.size) { bank[it].second.length },
+                    shapesOf(bank),
                 )
                 if (loaded < bank.size) withContext(Dispatchers.Main) {
                     message = "${bank.size - loaded} sample(s) could not be read"
                 }
             }
-            Engine.setHits(gen, hits.frames, hits.samples, hits.velocities)
-            if (preview != null) {
-                Engine.setPreview(gen, preview.frames, preview.samples, preview.velocities, previewLen)
-            }
+            if (hits != null) Engine.setHits(gen, hits.frames, hits.samples, hits.velocities, hits.held)
+            preview?.push()
         }
     }
 
-    private fun previewArrays(s: Song, patternId: Int, trackId: Int, bank: List<Pair<Int, Sample>>): HitArrays? {
-        val p = s.pattern(patternId) ?: return null
-        val frames = ArrayList<Long>()
-        val samples = ArrayList<Int>()
-        val vels = ArrayList<Float>()
-        patternHits(s, p, trackId, bank) { off, idx, vel ->
-            frames += off
-            samples += idx
-            vels += vel
-        }
-        return HitArrays(frames.toLongArray(), samples.toIntArray(), vels.toFloatArray())
+    private inner class PreviewArgs(val hits: HitArrays, val loop: Long, val lead: Long, val clickFrames: Double, val clicksPerBar: Int, val clickAlong: Boolean) {
+        fun push() = Engine.setPreview(gen, hits.frames, hits.samples, hits.velocities, hits.held, loop, lead, clickFrames, clicksPerBar, clickAlong)
+    }
+
+    /** What loops while the transport stands still, or null. */
+    private fun previewArgs(s: Song, bank: List<Pair<Int, Sample>>): PreviewArgs? {
+        val p = s.pattern(previewing) ?: return null
+        val all = HitCollector()
+        // A hit just played in was heard when it was played: where it was put
+        // a little later than the finger, it waits for the next time round.
+        val now = if (ahead.isEmpty()) p else p.copy(hits = p.hits.filterNot { (it.sample to it.tick) in ahead })
+        patternHits(s, now, previewTrack, bank) { off, idx, vel, held -> all.add(off, idx, vel, held) }
+        val take = padTake
+        return PreviewArgs(
+            all.arrays(), s.framesOf(p.lengthTicks),
+            lead = if (take != null) countInBars * s.framesOf(p.ticksPerBar) else 0L,
+            clickFrames = if (take != null) p.ticksPerBeat * s.framesPerTick else 0.0,
+            clicksPerBar = p.beats, clickAlong = clickEnabled || take?.empty == true,
+        )
     }
 
     /** Loops [patternId] through [trackId]'s kit with the transport stopped. */
@@ -2793,42 +2844,319 @@ class SongController(
             return
         }
         if (status.transport != TRANSPORT_STOPPED) stopAll()
-        previewing = patternId
+        if (previewing != patternId) finishPads(unless = patternId)
         previewTrack = trackId
-        val s = song
-        val p = s.pattern(patternId) ?: return
-        val a = previewArrays(s, patternId, trackId, bankOf(s)) ?: return
-        val len = s.framesOf(p.lengthTicks)
-        val scope = scope ?: return
-        scope.launch(samplerIo) { Engine.setPreview(gen, a.frames, a.samples, a.velocities, len) }
+        previewing = patternId
+        syncSampler()
     }
 
     fun stopPreview() {
         if (previewing == null) return
+        finishPads()
         previewing = null
+        syncedHitsKey = null
         val scope = scope ?: return
-        scope.launch(samplerIo) { Engine.setPreview(gen, LongArray(0), IntArray(0), FloatArray(0), 0) }
+        scope.launch(samplerIo) { Engine.setPreview(gen, LongArray(0), IntArray(0), FloatArray(0), IntArray(0), 0, 0, 0.0, 4, false) }
     }
 
     /** Plays one of [trackId]'s samples now; the finger-drumming path. */
     fun triggerSample(trackId: Int, sampleId: Int, velocity: Float = 1f) {
-        val bank = bankOf(song)
-        val idx = bankIndex(bank, trackId, sampleId)
-        if (idx >= 0) Engine.triggerSample(idx, velocity * bank[idx].second.gain)
+        val idx = bankIndex(bankOf(song), trackId, sampleId)
+        if (idx >= 0) Engine.triggerSample(idx, velocity)
     }
 
-    fun addBeatTrack(): Int {
+    private var auditioning: kotlinx.coroutines.Job? = null
+
+    /** Plays some pads one after the other, once what was just put on them is
+     *  loaded. */
+    private fun audition(trackId: Int, sampleIds: List<Int>, gapMs: Long = 230) {
+        auditioning?.cancel()
+        // Over a beat that runs they would only be in the way.
+        if (previewing != null || status.transport != TRANSPORT_STOPPED) return
+        auditioning = scope?.launch {
+            withContext(samplerIo) { }  // behind the bank that is on its way
+            for (id in sampleIds) {
+                triggerSample(trackId, id)
+                delay(gapMs)
+            }
+        }
+    }
+
+    // ---- playing pads in ----
+    //
+    // The pattern goes round and what is tapped joins it, as often as it takes:
+    // the kick on the first pass, the hats on the next. The song stands still.
+
+    /** The beat track on the screen and its pattern: what Record is about. */
+    var padsOpen: Pair<Int, Int?>? = null
+
+    private class PadTake(val track: Int, val pattern: Int, val empty: Boolean, var undoable: Boolean) {
+        var count = 0
+        /** Pads that are down: the tick they were put on, and when. */
+        val down = HashMap<Int, Pair<Int, Long>>()
+    }
+
+    private var padTake: PadTake? = null
+
+    /** The beat track that is being played in, or null. */
+    var recordingPads: Int? by mutableStateOf(null)
+        private set
+
+    /** How many hits the running take has. */
+    var padCount: Int by mutableIntStateOf(0)
+        private set
+
+    /** Hits played in that the loop has yet to come to, by sample and tick. */
+    private var ahead: Set<Pair<Int, Int>> = emptySet()
+
+    /** Beats left of the count-in to a pattern, or 0. */
+    val padCountIn: Int get() {
+        val p = song.pattern(previewing) ?: return 0
+        val left = -(previewFrame + 1)
+        return if (left <= 0) 0 else Math.ceil(left / (p.ticksPerBeat * song.framesPerTick)).toInt()
+    }
+
+    private fun startPads(trackId: Int, patternId: Int?) {
+        val track = song.track(trackId) ?: return
+        if (track.samples.isEmpty()) {
+            message = "Choose a kit first"
+            return
+        }
+        stopComparing()
+        requestFocus()
+        val id = patternId ?: newPattern(trackId).also { new ->
+            // As the song counts, and long enough to get going.
+            editPattern(new, undoable = false) { it.copy(beats = song.beatsPerBar, unit = song.beatUnit, grouping = defaultGrouping(song.beatsPerBar), bars = 2) }
+        }
+        padTake = PadTake(trackId, id, song.pattern(id)?.hits.isNullOrEmpty(), undoable = patternId != null)
+        recordingPads = trackId
+        padCount = 0
+        partToShow = id
+        startPreview(trackId, id)
+        syncSampler()
+    }
+
+    /** Ends the take. The pattern goes on, so that it can be heard and added to. */
+    private fun finishPads(unless: Int? = null) {
+        val take = padTake ?: return
+        if (take.pattern == unless) return
+        padTake = null
+        recordingPads = null
+        ahead = emptySet()
+        val name = song.pattern(take.pattern)?.name
+        message = when {
+            take.count == 0 || name == null -> "Nothing was played"
+            take.count == 1 -> "1 hit in $name"
+            else -> "${take.count} hits in $name"
+        }
+        if (previewing != null) syncSampler()
+    }
+
+    /** Where in the loop the ear was at [atMs], and where the engine is; null
+     *  when nothing goes round, or it is still counting in. */
+    private fun loopFrames(p: Pattern, atMs: Long): Pair<Long, Long>? {
+        Engine.engineState(liveBuf)
+        val state = liveBuf[ST_PREVIEW_POS]
+        if (state == -1L) return null
+        val engine = if (state < 0) state + 1 else state
+        val late = Engine.outputLatencyFrames().let { if (it > 0) it else DEFAULT_OUTPUT_LATENCY } + Engine.songLateFrames()
+        val ago = (android.os.SystemClock.uptimeMillis() - atMs).coerceIn(0, 200) * song.sampleRate / 1000
+        val ear = engine - late - ago
+        return when {
+            ear >= 0 -> ear
+            // Heard at the end of the last round, while this one has begun.
+            engine >= 0 -> ear + song.framesOf(p.lengthTicks)
+            // In the count-in, a shade early counts for the start.
+            ear >= -song.framesOf(p.ticksPerBeat / 2) -> 0L
+            else -> return null
+        } to engine
+    }
+
+    /** A finger lands on a pad. [atMs] is when, on the clock of uptimeMillis. */
+    fun padDown(trackId: Int, sampleId: Int, atMs: Long = android.os.SystemClock.uptimeMillis()) {
+        triggerSample(trackId, sampleId)
+        val take = padTake?.takeIf { it.track == trackId } ?: return
+        val p = song.pattern(take.pattern) ?: return
+        val (at, engine) = loopFrames(p, atMs) ?: return
+        val tick = p.tapTick(at, song.framesPerTick, tidyNotes)
+        val loop = song.framesOf(p.lengthTicks)
+        if (engine < 0 || Math.floorMod(engine - song.framesOf(tick), loop) >= loop / 2) ahead = ahead + (sampleId to tick)
+        if (take.undoable) {
+            pushUndo()
+            take.undoable = false
+        }
+        take.down[sampleId] = tick to at
+        padCount = ++take.count
+        editPattern(take.pattern, undoable = false) { it.copy(hits = it.hits.filterNot { h -> h.sample == sampleId && h.tick == tick } + Hit(sampleId, tick)) }
+    }
+
+    fun padUp(trackId: Int, sampleId: Int, atMs: Long = android.os.SystemClock.uptimeMillis()) {
+        if (song.track(trackId)?.samples?.find { it.id == sampleId }?.hold != true) return
+        triggerSample(trackId, sampleId, -1f)
+        val take = padTake?.takeIf { it.track == trackId } ?: return
+        val (tick, on) = take.down.remove(sampleId) ?: return
+        val p = song.pattern(take.pattern) ?: return
+        val (off, _) = loopFrames(p, atMs) ?: return
+        val ticks = (Math.floorMod(off - on, song.framesOf(p.lengthTicks)) / song.framesPerTick).toInt()
+        val step = p.ticksPerStep
+        val length = if (tidyNotes) ((ticks + step / 2) / step).coerceAtLeast(1) * step else ticks.coerceAtLeast(MIN_NOTE_TICKS)
+        editPattern(take.pattern, undoable = false) { it.copy(hits = it.hits.map { h -> if (h.sample == sampleId && h.tick == tick) h.copy(length = length) else h }) }
+    }
+
+    /** With every poll: hits the loop has come past sound from now on. */
+    private fun followPads() {
+        if (padTake != null && status.transport != TRANSPORT_STOPPED) finishPads()
+        if (ahead.isEmpty() || previewFrame < 0) return
+        val p = song.pattern(previewing) ?: return
+        val loop = song.framesOf(p.lengthTicks)
+        val left = ahead.filterTo(HashSet()) { (_, tick) -> Math.floorMod(previewFrame - song.framesOf(tick), loop) >= loop / 2 }
+        if (left.size == ahead.size) return
+        ahead = left
+        syncSampler()
+    }
+
+    // ---- pads and kits ----
+
+    /** A new beat track, with the kit that was chosen last unless [kit] is null. */
+    fun addBeatTrack(kit: String? = lastKit): Int {
         pushUndo()
         val id = song.nextTrackId
         val names = song.tracks.mapTo(HashSet()) { it.name }
         val n = generateSequence(song.tracks.count { it.kind == TRACK_BEAT } + 1) { it + 1 }
             .first { "Beats $it" !in names }
+        val from = song.nextSampleId
+        val pads = (kits.kit(kit ?: "") ?: kits.kit(FIRST_KIT).takeIf { kit != null })?.let { k -> k.sounds.indices.map { k.pad(from + it, it) } }.orEmpty()
         val track = Track(
-            id = id, name = "Beats $n", kind = TRACK_BEAT,
+            id = id, name = "Beats $n", kind = TRACK_BEAT, samples = pads,
             inputDevice = InputDevice.None, inputMode = INPUT_NONE,
         )
-        commit(song.copy(tracks = song.tracks + track, nextTrackId = id + 1), track)
+        commit(song.copy(tracks = song.tracks + track, nextTrackId = id + 1, nextSampleId = from + pads.size), track)
         return id
+    }
+
+    /** The kit new beat tracks begin with: the one chosen last. */
+    private var lastKit: String by PrefState(prefs.lastKit) { prefs.lastKit = it }
+
+    /** The kit a track plays: the one most of its pads come from. */
+    fun kitOf(track: Track): Kit? = track.samples.filter { it.place >= 0 }
+        .groupingBy { it.take.removePrefix(KIT_PREFIX).substringBefore('/') }.eachCount().maxByOrNull { it.value }?.let { kits.kit(it.key) }
+
+    /**
+     * Puts a whole kit on a track. Each place gets the kit's sound for it, so
+     * the patterns go on as they are; levels and sides stay, the rest of a
+     * pad's settings was about the old sound. Pads of the musician's own stay.
+     */
+    fun setKit(trackId: Int, kitId: String) {
+        val t = song.track(trackId)?.takeIf { it.kind == TRACK_BEAT } ?: return
+        val kit = kits.kit(kitId) ?: return
+        lastKit = kitId
+        var next = song.nextSampleId
+        val pads = kit.sounds.indices.map { place ->
+            val was = t.samples.find { it.place == place }
+            kit.pad(was?.id ?: next++, place).copy(gain = was?.gain ?: 1f, pan = was?.pan ?: 0f)
+        }
+        val all = pads + t.samples.filter { it.place < 0 }
+        if (all != t.samples) {
+            pushUndo()
+            commit(song.withTrack(t.copy(samples = all)).copy(nextSampleId = next))
+        }
+        audition(trackId, listOf(0, 3, 1, 3).map { pads[it].id })
+    }
+
+    /** Gives a pad a sound out of a kit. It keeps its place, its steps, its
+     *  level and its side. */
+    fun swapSound(trackId: Int, sampleId: Int, kit: Kit, place: Int) {
+        val was = song.track(trackId)?.samples?.find { it.id == sampleId } ?: return
+        val now = kit.pad(sampleId, place).copy(place = was.place, gain = was.gain, pan = was.pan)
+        if (now != was) changePad(trackId, now)
+        audition(trackId, listOf(sampleId))
+    }
+
+    /** Another pad with a sound out of a kit. It stays when the kit changes. */
+    fun addSound(trackId: Int, kit: Kit, place: Int): Int? {
+        val t = song.track(trackId)?.takeIf { it.kind == TRACK_BEAT } ?: return null
+        if (t.samples.size >= MAX_PADS) {
+            message = "A track has room for $MAX_PADS pads"
+            return null
+        }
+        pushUndo()
+        val id = song.nextSampleId
+        commit(song.withTrack(t.copy(samples = t.samples + kit.pad(id, place).copy(place = -1))).copy(nextSampleId = id + 1))
+        audition(trackId, listOf(id))
+        return id
+    }
+
+    /** Sounds from the phone: onto pads of their own, or, when there is one and
+     *  [into] says so, onto a pad that is there. */
+    fun importPads(trackId: Int, uris: List<Uri>, into: Int? = null, done: (Int) -> Unit = {}) {
+        val scope = scope ?: return
+        if (importing || uris.isEmpty()) return
+        importing = true
+        scope.launch {
+            val sounds = ArrayList<Sample>()
+            var problem: String? = null
+            for (uri in uris) try {
+                val file = withContext(Dispatchers.IO) { importTake(context, uri, audioDir) }
+                val rel = "audio/" + file.name
+                val frames = withContext(Dispatchers.IO) { takeFrames(rel) }
+                if (frames <= 0) throw java.io.IOException("Can't read that file")
+                if (frames > MAX_SAMPLE_FRAMES) problem = "A pad holds ${MAX_SAMPLE_FRAMES / SAMPLE_RATE} seconds. Pick the part with Start and End"
+                val name = withContext(Dispatchers.IO) { songTitle(context, uri) }.take(24)
+                sounds += Sample(0, name, rel, 0, frames.coerceAtMost(MAX_SAMPLE_FRAMES))
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                problem = e.message ?: "Import failed"
+            }
+            importing = false
+            val ids = placePads(trackId, sounds, into)
+            ids.firstOrNull()?.let(done)
+            message = problem ?: when (ids.size) {
+                0 -> null
+                1 -> "${sounds[0].name} is on a pad"
+                else -> "${ids.size} new pads"
+            }
+        }
+    }
+
+    internal fun placePads(trackId: Int, sounds: List<Sample>, into: Int?): List<Int> {
+        val t = song.track(trackId)?.takeIf { it.kind == TRACK_BEAT } ?: return emptyList()
+        val was = t.samples.find { it.id == into }
+        if (was != null && sounds.size == 1) {
+            // Its own from now on: another kit leaves it alone.
+            changePad(trackId, sounds[0].copy(id = was.id, gain = was.gain, pan = was.pan, group = was.group))
+            audition(trackId, listOf(was.id))
+            return listOf(was.id)
+        }
+        val fit = sounds.take(MAX_PADS - t.samples.size)
+        if (fit.isEmpty()) return emptyList()
+        pushUndo()
+        val from = song.nextSampleId
+        val pads = fit.mapIndexed { i, smp -> smp.copy(id = from + i) }
+        commit(song.withTrack(t.copy(samples = t.samples + pads)).copy(nextSampleId = from + pads.size))
+        audition(trackId, pads.take(4).map { it.id }, gapMs = 400)
+        return pads.map { it.id }
+    }
+
+    /** The pad whose knob is being turned, as it is now. */
+    private var shaping: Pair<Int, Sample>? = null
+
+    /** Lets a pad be heard with settings the song doesn't have yet. */
+    fun previewPad(trackId: Int, pad: Sample) {
+        shaping = trackId to pad
+        syncSampler()
+    }
+
+    /** Takes over the settings of a pad, one undo step. */
+    fun changePad(trackId: Int, pad: Sample) {
+        shaping = null
+        val t = song.track(trackId) ?: return
+        if (t.samples.none { it.id == pad.id }) return
+        if (pad in t.samples) {
+            syncSampler()
+            return
+        }
+        pushUndo()
+        commit(song.withTrack(t.copy(samples = t.samples.map { if (it.id == pad.id) pad else it })))
     }
 
     /** The first beat track, or null when the song has none. */
@@ -2848,7 +3176,7 @@ class SongController(
             message = "Samples go on beat tracks"
             return null
         }
-        val beatId = targetTrackId ?: addBeatTrack()
+        val beatId = targetTrackId ?: addBeatTrack(kit = null)
         // addBeatTrack already pushed this step's undo entry.
         if (targetTrackId != null) pushUndo()
         val beat = song.track(beatId) ?: return null
@@ -2881,18 +3209,6 @@ class SongController(
         // Its hits stay in the patterns and come back with an undo; with the
         // sample gone they are silent.
         commit(song.withTrack(t.copy(samples = t.samples.filterNot { it.id == sampleId })))
-    }
-
-    /**
-     * The engine has no live per-sample gain: a sample's level is folded
-     * into its hits' velocities. So a level drag calls beginGesture() once,
-     * then this with undoable=false for every move (each one re-pushes the
-     * hit list), and the gesture is one undo step.
-     */
-    fun setSampleGain(trackId: Int, sampleId: Int, gain: Float, undoable: Boolean = true) {
-        val t = song.track(trackId) ?: return
-        if (undoable) pushUndo()
-        commit(song.withTrack(t.copy(samples = t.samples.map { if (it.id == sampleId) it.copy(gain = gain) else it })))
     }
 
     // ---- instruments ----
@@ -3497,7 +3813,7 @@ class SongController(
         editPattern(patternId, undoable) { p ->
             // Anything inside the step counts, so a hit left between steps by
             // a change of resolution can still be cleared.
-            val rest = p.hits.filterNot { it.sample == sampleId && it.tick / p.ticksPerStep == step }
+            val rest = p.hits.filterNot { it.sample == sampleId && p.stepOf(it.tick) == step }
             p.copy(hits = if (on) rest + Hit(sampleId, step * p.ticksPerStep) else rest)
         }
     }
@@ -3732,7 +4048,8 @@ class SongController(
             Array(bank.size) { absPath(bank[it].second.take) },
             LongArray(bank.size) { bank[it].second.srcStart },
             LongArray(bank.size) { bank[it].second.length },
-            hits.frames, hits.samples, hits.velocities,
+            shapesOf(bank),
+            hits.frames, hits.samples, hits.velocities, hits.held,
         )
         for (t in tracks) mixdownAdd(t, isMaster = false, if (t.kind != TRACK_INSTRUMENT) null else if (t.mute) Frozen.Nothing else freezer.freeze(snapshot, t))
         mixdownAdd(master, isMaster = true)

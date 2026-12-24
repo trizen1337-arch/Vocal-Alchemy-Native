@@ -246,8 +246,9 @@ void exports() {
     check(std::fabs(first) < 1, "from its very first moment (%.2f dB)", first);
     // Drums, too.
     V hit(200); for (size_t i = 0; i < hit.size(); ++i) hit[i] = 0.5f * (1 - i / 200.0f);
-    SampleBank bank; Sample s; s.trackId = 3; s.frames = 200; s.stereo.resize(400);
-    for (size_t i = 0; i < 200; ++i) s.stereo[2 * i] = s.stereo[2 * i + 1] = hit[i];
+    SampleBank bank; Sample s; s.trackId = 3; V both2(400);
+    for (size_t i = 0; i < 200; ++i) both2[2 * i] = both2[2 * i + 1] = hit[i];
+    s.own(both2);
     bank.samples = {s};
     HitList hits; hits.hits = {{9000, 0, 1.0f}, {40000, 0, 1.0f}};
     MixdownTrack kit; kit.id = 3; kit.name = "Kit";

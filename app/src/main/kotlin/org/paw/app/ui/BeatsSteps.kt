@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -43,19 +44,16 @@ import org.paw.app.SongController
 import org.paw.app.model.Pattern
 import org.paw.app.model.Sample
 
-// The step grid of Beats mode, and the same rows turned into the kit: each
-// sound's name, level, audition and removal on the row of its steps.
+// The step grid of Beats mode: a row for each sound, its name in front.
 
 private val LabelShape = RoundedCornerShape(Dimens.corner)
-/** The beat numbers over the grid; the kit view keeps the space empty so
- *  its rows sit where the grid's do. */
+/** The beat numbers over the grid. */
 internal val BeatsHeadH = 20.dp
 private const val FIT_STEPS = 16
 private val CELL_MAX = 64.dp
 
 /**
- * The grid of [pattern] over [samples], or their kit rows when [kit], on
- * the same row height so switching keeps every sound in its place. Rows
+ * The grid of [pattern] over [samples]. Rows
  * grow from [rowMin] to [rowMax] to fill the height and scroll past it. With
  * no pattern the grid is an empty bar of 4/4 and the first tap on it makes the
  * pattern, through [onFirstStep].
@@ -66,28 +64,16 @@ internal fun BeatsSteps(
     trackId: Int,
     samples: List<Sample>,
     pattern: Pattern?,
-    kit: Boolean,
     rowMin: Dp,
     rowMax: Dp,
     onFirstStep: (sampleId: Int, step: Int) -> Unit,
     modifier: Modifier = Modifier,
+    onTouch: (Int) -> Unit = {},
 ) {
+    val color = trackColor(trackId)
     BoxWithConstraints(modifier) {
         val n = samples.size.coerceAtLeast(1)
         val rowH = ((maxHeight - BeatsHeadH - Dimens.gap) / n).coerceIn(rowMin, rowMax)
-        if (kit) {
-            val kitScroll = rememberScrollState()
-            Column(
-                Modifier.fillMaxWidth().scrollCues(kitScroll, vertical = true)
-                    .verticalScroll(kitScroll).padding(top = BeatsHeadH),
-            ) {
-                for (s in samples) {
-                    androidx.compose.runtime.key(s.id) { KitRow(controller, trackId, s, rowH) }
-                }
-            }
-            return@BoxWithConstraints
-        }
-
         val p = pattern ?: Pattern(id = -1, name = "")
         val gridW = maxWidth - BeatsLabelW - Dimens.gap * 2
         val cellW = (gridW / p.steps.coerceIn(1, FIT_STEPS)).coerceAtMost(CELL_MAX)
@@ -101,14 +87,14 @@ internal fun BeatsSteps(
             Row(Modifier.fillMaxWidth().scrollCues(vScroll, vertical = true).verticalScroll(vScroll)) {
                 Column(Modifier.padding(start = Dimens.gap, end = Dimens.gap / 2)) {
                     for (s in samples) {
-                        AuditionLabel(s.name, rowH) { controller.triggerSample(trackId, s.id) }
+                        AuditionLabel(s.name, rowH, color) { onTouch(s.id); controller.padDown(trackId, s.id) }
                     }
                 }
                 Box(
                     Modifier.weight(1f).scrollCues(hScroll, vertical = false)
                         .horizontalScroll(hScroll).padding(end = Dimens.gap),
                 ) {
-                    StepCells(controller, samples, p, real = pattern != null, cellW, rowH, onFirstStep)
+                    StepCells(controller, samples, p, real = pattern != null, cellW, rowH, color, onFirstStep)
                 }
             }
         }
@@ -117,7 +103,7 @@ internal fun BeatsSteps(
 
 /** A sound's name at the head of its row; touching it plays the sound. */
 @Composable
-private fun AuditionLabel(name: String, rowH: Dp, onHit: () -> Unit) {
+private fun AuditionLabel(name: String, rowH: Dp, color: Color, onHit: () -> Unit) {
     var down by remember { mutableStateOf(false) }
     val hit by rememberUpdatedState(onHit)
     Box(
@@ -126,7 +112,7 @@ private fun AuditionLabel(name: String, rowH: Dp, onHit: () -> Unit) {
             .width(BeatsLabelW)
             .height(rowH - 6.dp)
             .clip(LabelShape)
-            .background(if (down) Colors.accent else Colors.raised)
+            .background(if (down) color else Colors.raised)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -184,11 +170,12 @@ private fun StepCells(
     real: Boolean,
     cellW: Dp,
     rowH: Dp,
+    color: Color,
     onFirstStep: (Int, Int) -> Unit,
 ) {
     val steps = p.steps
     val on = remember(p.hits, p.ticksPerStep, samples) {
-        samples.map { s -> p.hits.filter { it.sample == s.id }.map { it.tick / p.ticksPerStep }.toSet() }
+        samples.map { s -> p.hits.filter { it.sample == s.id }.map { p.stepOf(it.tick) }.toSet() }
     }
     val groups = groupStarts(p)
     val bounds = p.grouping.runningFold(0) { a, g -> a + g }
@@ -228,107 +215,31 @@ private fun StepCells(
                 drawRect(Colors.panel, Offset(col * cw, 0f), Size(cw, size.height))
             }
             if (col == playStep) {
-                drawRect(Colors.accent.copy(alpha = 0.16f), Offset(col * cw, 0f), Size(cw, size.height))
+                drawRect(color.copy(alpha = 0.16f), Offset(col * cw, 0f), Size(cw, size.height))
             }
             if (beatStart && col > 0) {
                 val barStart = beatInBar == 0
-                val color = when {
+                val ink = when {
                     barStart -> Colors.dim
                     beatInBar in groups -> Colors.line
                     else -> Colors.line.copy(alpha = 0.5f)
                 }
-                drawLine(color, Offset(col * cw, 0f), Offset(col * cw, size.height), strokeWidth = if (barStart) 2.dp.toPx() else 1f)
+                drawLine(ink, Offset(col * cw, 0f), Offset(col * cw, size.height), strokeWidth = if (barStart) 2.dp.toPx() else 1f)
             }
             for (row in samples.indices) {
                 val hit = col in on[row]
-                val color = when {
+                val ink = when {
                     hit && col == playStep -> Colors.text
-                    hit -> Colors.accent
+                    hit -> color
                     beatStart -> Colors.raised
                     else -> Colors.raised.copy(alpha = 0.7f)
                 }
                 drawRoundRect(
-                    color,
+                    ink,
                     topLeft = Offset(col * cw + inset, row * rh + inset),
                     size = Size(cw - 2 * inset, rh - 2 * inset),
                     cornerRadius = radius,
                 )
-            }
-        }
-    }
-}
-
-/**
- * One sound of the kit on its grid row: name (tap to rename), level, play
- * and remove. A level drag is one undo step, and the sound plays when the
- * finger lifts so the new level is heard.
- */
-@Composable
-private fun KitRow(controller: SongController, trackId: Int, s: Sample, rowH: Dp) {
-    var renaming by remember { mutableStateOf<String?>(null) }
-    var confirming by remember { mutableStateOf(false) }
-    var live by remember { mutableStateOf<Float?>(null) }
-    Row(
-        Modifier.fillMaxWidth().height(rowH).padding(horizontal = Dimens.gap),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        val name = renaming
-        when {
-            confirming -> ConfirmRow(
-                "Remove ${s.name}?", "Remove",
-                onConfirm = { confirming = false; controller.removeSample(trackId, s.id) },
-                onCancel = { confirming = false },
-            )
-            name != null -> {
-                NameField(name, { renaming = it }, Modifier.weight(1f), maxLength = 24)
-                AppButton("Save", accent = Colors.accent, filled = true, enabled = name.isNotBlank(), onClick = {
-                    controller.renameSample(trackId, s.id, name)
-                    renaming = null
-                })
-                IconButton(CloseGlyph, onClick = { renaming = null })
-            }
-            else -> {
-                // Drawn as a field, not a pad: here the name is for editing.
-                Box(
-                    Modifier
-                        .width(BeatsLabelW + 8.dp)
-                        .height(Dimens.touch)
-                        .clip(LabelShape)
-                        .background(Colors.well)
-                        .clickable { renaming = s.name }
-                        .padding(horizontal = 8.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(s.name, style = NameStyle.copy(fontSize = 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                // The engine folds a sample's level into its hits, so a drag
-                // only moves the readout and the song takes the level once,
-                // on release: one push of the hits and one undo step.
-                val reset = { if (s.gain != 1f) controller.setSampleGain(trackId, s.id, 1f) }
-                MiniSlider(
-                    value = live ?: gainToPos(s.gain),
-                    onChange = { live = it },
-                    onCommit = {
-                        live?.let { pos ->
-                            val gain = posToGain(pos)
-                            if (gain != s.gain) controller.setSampleGain(trackId, s.id, gain)
-                        }
-                        live = null
-                        controller.triggerSample(trackId, s.id)
-                    },
-                    onReset = { live = null; reset() },
-                    modifier = Modifier.weight(1f),
-                )
-                val shown = live?.let { posToGain(it) } ?: s.gain
-                ValueReadout(
-                    formatDb(shown),
-                    style = NumberStyle.copy(fontSize = 12.sp, color = if (shown == 1f) Colors.dim else Colors.text),
-                    modifier = Modifier.width(62.dp),
-                    onReset = reset,
-                )
-                IconButton(PlayGlyph, onClick = { controller.triggerSample(trackId, s.id) }, tint = Colors.green, glyphSize = 16.dp)
-                IconButton(CloseGlyph, onClick = { confirming = true }, tint = Colors.dim, glyphSize = 16.dp)
             }
         }
     }

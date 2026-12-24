@@ -2,8 +2,12 @@
 
 #include <algorithm>
 #include <atomic>
+#include <iterator>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "ClipFx.h"
@@ -113,11 +117,59 @@ HitList gMixHits;
 std::atomic<bool> gMixCancel{false};
 std::atomic<int> gMixPermille{0};
 
+// Sounds that are in use, by where they come from: a bank that only plays them
+// another way, or has one more, reads nothing twice. A take never changes.
+std::mutex gSoundsMutex;
+std::map<std::string, std::pair<std::weak_ptr<const std::vector<float>>, uint64_t>> gSounds;
+
+bool loadSound(const std::string& path, int64_t start, int64_t length, Sample& out) {
+    const std::string key = path + '|' + std::to_string(start) + '|' + std::to_string(length);
+    {
+        std::lock_guard<std::mutex> lock(gSoundsMutex);
+        auto it = gSounds.find(key);
+        if (it != gSounds.end()) {
+            if (SampleAudio audio = it->second.first.lock()) {
+                out.frames = static_cast<int64_t>(audio->size() / 2);
+                out.audio = std::move(audio);
+                out.id = it->second.second;
+                return true;
+            }
+        }
+        for (auto i = gSounds.begin(); i != gSounds.end();) i = i->second.first.expired() ? gSounds.erase(i) : std::next(i);
+    }
+    std::string err;
+    if (!loadSampleSlice(path, start, length, out, err)) return false;
+    std::lock_guard<std::mutex> lock(gSoundsMutex);
+    gSounds[key] = {out.audio, out.id};
+    return true;
+}
+
+// How each sample is played, kShapeStride numbers for each in the order of
+// Engine.SHAPE_*. Times are in frames.
+constexpr size_t kShapeStride = 11;
+
+SampleShape shapeOf(const float* v) {
+    SampleShape s;
+    s.gain = std::max(0.0f, v[0]);
+    s.pan = std::clamp(v[1], -1.0f, 1.0f);
+    s.rate = std::clamp(static_cast<double>(v[2]), 0.05, 8.0);
+    s.from = static_cast<int64_t>(v[3]);
+    s.to = v[4] < 0.0f ? -1 : static_cast<int64_t>(v[4]);
+    s.fadeIn = static_cast<int>(std::max(0.0f, v[5]));
+    s.fadeOut = static_cast<int>(std::max(0.0f, v[6]));
+    s.reverse = v[7] > 0.5f;
+    s.cutsItself = v[8] > 0.5f;
+    s.hold = v[9] > 0.5f;
+    s.group = static_cast<int>(v[10]);
+    return s;
+}
+
 std::unique_ptr<SampleBank> loadBank(JNIEnv* env, jintArray trackIds, jobjectArray paths,
-                                     jlongArray srcStarts, jlongArray lengths, jint* loaded) {
+                                     jlongArray srcStarts, jlongArray lengths, jfloatArray shapes, jint* loaded) {
     const std::vector<std::string> p = toStringVector(env, paths);
     const std::vector<int64_t> ss = toLongVector(env, srcStarts);
     const std::vector<int64_t> ln = toLongVector(env, lengths);
+    const std::vector<float> sh = toFloatVector(env, shapes);
     std::vector<jint> ids(trackIds ? env->GetArrayLength(trackIds) : 0);
     if (!ids.empty()) env->GetIntArrayRegion(trackIds, 0, ids.size(), ids.data());
     const size_t n = std::min(std::min(p.size(), ids.size()), std::min(ss.size(), ln.size()));
@@ -127,23 +179,25 @@ std::unique_ptr<SampleBank> loadBank(JNIEnv* env, jintArray trackIds, jobjectArr
     *loaded = 0;
     for (size_t i = 0; i < n; ++i) {
         bank->samples[i].trackId = ids[i];
-        std::string err;
-        if (loadSampleSlice(p[i], ss[i], ln[i], bank->samples[i], err)) ++*loaded;
+        if (loadSound(p[i], ss[i], ln[i], bank->samples[i])) ++*loaded;
+        if (sh.size() >= (i + 1) * kShapeStride) bank->samples[i].shape = shapeOf(sh.data() + i * kShapeStride);
     }
     return bank;
 }
 
 // Hits sorted by frame, as the voice pool's search needs.
 std::unique_ptr<HitList> toHits(JNIEnv* env, jlongArray frames, jintArray samples,
-                                jfloatArray velocities, jlong loopFrames) {
+                                jfloatArray velocities, jintArray held, jlong loopFrames) {
     const std::vector<int64_t> f = toLongVector(env, frames);
     const std::vector<float> v = toFloatVector(env, velocities);
     std::vector<jint> s(samples ? env->GetArrayLength(samples) : 0);
     if (!s.empty()) env->GetIntArrayRegion(samples, 0, s.size(), s.data());
+    std::vector<jint> h(held ? env->GetArrayLength(held) : 0);
+    if (!h.empty()) env->GetIntArrayRegion(held, 0, h.size(), h.data());
     auto list = std::make_unique<HitList>();
     const size_t n = std::min(std::min(f.size(), s.size()), v.size());
     list->hits.reserve(n);
-    for (size_t i = 0; i < n; ++i) list->hits.push_back({f[i], s[i], v[i]});
+    for (size_t i = 0; i < n; ++i) list->hits.push_back({f[i], s[i], v[i], i < h.size() ? h[i] : 0});
     std::stable_sort(list->hits.begin(), list->hits.end(),
                      [](const SampleHit& a, const SampleHit& b) { return a.frame < b.frame; });
     list->loopFrames = loopFrames;
@@ -214,26 +268,35 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_setLoop(
 // indices the UI triggers by still line up. Returns how many loaded.
 JNIEXPORT jint JNICALL Java_org_paw_app_Engine_setSamples(
         JNIEnv* env, jobject, jlong gen, jintArray trackIds, jobjectArray paths,
-        jlongArray srcStarts, jlongArray lengths) {
+        jlongArray srcStarts, jlongArray lengths, jfloatArray shapes) {
     jint loaded = 0;
     AudioEngine::instance().setSamples(
-            gen, loadBank(env, trackIds, paths, srcStarts, lengths, &loaded));
+            gen, loadBank(env, trackIds, paths, srcStarts, lengths, shapes, &loaded));
     return loaded;
 }
 
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_setHits(JNIEnv* env, jobject, jlong gen,
                                                            jlongArray frames, jintArray samples,
-                                                           jfloatArray velocities) {
-    AudioEngine::instance().setHits(gen, toHits(env, frames, samples, velocities, 0));
+                                                           jfloatArray velocities, jintArray held) {
+    AudioEngine::instance().setHits(gen, toHits(env, frames, samples, velocities, held, 0));
 }
 
 // loopFrames 0 stops the preview.
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_setPreview(JNIEnv* env, jobject, jlong gen,
                                                               jlongArray frames, jintArray samples,
-                                                              jfloatArray velocities,
-                                                              jlong loopFrames) {
-    AudioEngine::instance().setPreview(
-            gen, loopFrames > 0 ? toHits(env, frames, samples, velocities, loopFrames) : nullptr);
+                                                              jfloatArray velocities, jintArray held,
+                                                              jlong loopFrames, jlong lead,
+                                                              jdouble clickFrames, jint clicksPerBar,
+                                                              jboolean clickAlong) {
+    std::unique_ptr<HitList> list;
+    if (loopFrames > 0) {
+        list = toHits(env, frames, samples, velocities, held, loopFrames);
+        list->lead = lead;
+        list->clickFrames = clickFrames;
+        list->clicksPerBar = clicksPerBar;
+        list->clickAlong = clickAlong;
+    }
+    AudioEngine::instance().setPreview(gen, std::move(list));
 }
 
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_triggerSample(JNIEnv*, jobject, jint index,
@@ -522,10 +585,10 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_mixdownBegin(JNIEnv*, jobject) {
 
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_mixdownSetSampler(
         JNIEnv* env, jobject, jintArray trackIds, jobjectArray paths, jlongArray srcStarts,
-        jlongArray lengths, jlongArray hitFrames, jintArray hitSamples, jfloatArray hitVelocities) {
+        jlongArray lengths, jfloatArray shapes, jlongArray hitFrames, jintArray hitSamples, jfloatArray hitVelocities, jintArray hitHeld) {
     jint loaded = 0;
-    gMixBank = std::move(*loadBank(env, trackIds, paths, srcStarts, lengths, &loaded));
-    gMixHits = std::move(*toHits(env, hitFrames, hitSamples, hitVelocities, 0));
+    gMixBank = std::move(*loadBank(env, trackIds, paths, srcStarts, lengths, shapes, &loaded));
+    gMixHits = std::move(*toHits(env, hitFrames, hitSamples, hitVelocities, hitHeld, 0));
 }
 
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_mixdownAddTrack(

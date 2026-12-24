@@ -70,10 +70,10 @@ int main(int argc, char** argv) {
         if (off > 9 || spread > 14) ++bad;
     }
     if (json) {
-        // As loud as the quietest is allowed to be with nothing taken off.
-        double low = 0; for (auto& [n, l] : level) low = std::min(low, l);
+        // Next to a sound nothing is taken off.
+        const double low = level["Pluck"];
         bool first = true;
-        for (auto& [n, l] : level) { char b[96]; std::snprintf(b, sizeof b, "%s\"%s\": %d", first ? "" : ", ", n.c_str(), static_cast<int>(std::lround((l - low) * 10 / 0.4))); out += b; first = false; }
+        for (auto& [n, l] : level) { char b[96]; std::snprintf(b, sizeof b, "%s\"%s\": %d", first ? "" : ", ", n.c_str(), std::max(0, static_cast<int>(std::lround((l - low) * 10 / 0.4)))); out += b; first = false; }
         std::printf("%s}\n", out.c_str());
     }
     return bad;

@@ -1,5 +1,7 @@
 package org.paw.app.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -46,10 +51,11 @@ import org.paw.app.model.barStartFrame
 import org.paw.app.model.framesPerBar
 
 // Beats mode: one beat track's patterns, its step grid, its kit and its pads,
-// with the song's transport still underneath. Portrait has room for either
-// the grid or the pads at a size a finger can use, so it switches between
-// them; landscape is wide enough to put them side by side. Pads and grid
-// rows share one order, the kit's.
+// with the song's transport still underneath. Portrait has room for one of
+// the grid, the pads and a pad's own settings at a size a finger can use, so
+// it switches between them; landscape is wide enough to keep the pads beside
+// either. Pads and grid rows share one order, the kit's. Record on the
+// transport writes down what is played on the pads, round after round.
 
 private val BeatsShape = RoundedCornerShape(Dimens.corner)
 private val ROW_H = 52.dp
@@ -113,8 +119,20 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
     val pattern = patterns.firstOrNull { it.id == ui.beatsPattern } ?: patterns.firstOrNull()
     val samples = track.samples
 
-    var pads by rememberSaveable { mutableStateOf(false) }
-    var kit by rememberSaveable { mutableStateOf(false) }
+    // Record is about these pads, and the tools below about this track.
+    LaunchedEffect(track.id) { controller.selectedTrack = track.id }
+    DisposableEffect(track.id, pattern?.id) {
+        controller.padsOpen = track.id to pattern?.id
+        onDispose { controller.padsOpen = null }
+    }
+    LaunchedEffect(controller.partToShow) {
+        controller.partToShow?.let { if (song.pattern(it)?.track == track.id) ui.beatsPattern = it }
+        controller.partToShow = null
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        controller.importPads(track.id, uris) { ui.beatsPad = it }
+    }
+    val touch: (Int) -> Unit = { ui.beatsPad = it }
     var listOpen by rememberSaveable { mutableStateOf(false) }
     // With no pattern left (the last one deleted or undone) there is no list.
     LaunchedEffect(pattern == null) { if (pattern == null) listOpen = false }
@@ -165,14 +183,22 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
     val emptyKit: @Composable (Modifier) -> Unit = { m ->
         Column(m, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text("No sounds in ${track.name}", style = NameStyle.copy(fontSize = 17.sp), textAlign = TextAlign.Center)
-            VSpace(8.dp)
-            Text(
-                "In Tracks, tap a clip, then Sample to kit",
-                style = DimStyle,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 340.dp),
-            )
+            VSpace(16.dp)
+            AppButton("Choose a kit", accent = Colors.accent, filled = true, height = Dimens.touchBig, fontSize = 15.sp, padding = 28.dp,
+                onClick = { ui.open(SongPanel.Kits(track.id)) })
+            VSpace(10.dp)
+            AppButton(if (controller.importing) "Adding…" else "+ Your own sounds", enabled = !controller.importing, height = Dimens.touchBig, fontSize = 15.sp, padding = 28.dp,
+                onClick = { picker.launch(arrayOf("audio/*")) })
         }
+    }
+    val kitChip: @Composable () -> Unit = {
+        BeatsChip(controller.kitOf(track)?.name ?: "Kit", open = false, onClick = { ui.open(SongPanel.Kits(track.id)) }, modifier = Modifier.testTag("kit"), maxText = 96.dp)
+    }
+    val tabs: @Composable (List<BeatsTab>, Modifier) -> Unit = { shown, m ->
+        Segmented(
+            shown.map { it.name }, selected = shown.indexOf(ui.beatsTab).coerceAtLeast(0),
+            onSelect = { ui.beatsTab = shown[it] }, modifier = m,
+        )
     }
     val newPatternFromStep: (Int, Int) -> Unit = { sampleId, step ->
         // The empty grid stands for the pattern a first tap creates.
@@ -195,10 +221,9 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
             ) {
                 trackChips(Modifier.widthIn(max = 240.dp))
                 if (samples.isNotEmpty()) {
-                    RowDivider()
+                    tabs(listOf(BeatsTab.Steps, BeatsTab.Sound), Modifier.width(150.dp))
+                    kitChip()
                     patternRow()
-                    RowDivider()
-                    Toggle("Kit", kit, Colors.accent, onClick = { kit = !kit }, modifier = Modifier.width(56.dp))
                     if (pattern != null) PlaceButton(controller, track.id, pattern)
                 }
             }
@@ -208,17 +233,20 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
                 emptyKit(Modifier.weight(1f).fillMaxWidth())
             } else {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                    val padsW = (maxWidth * 0.3f).coerceIn(176.dp, 260.dp)
+                    val columns = if (samples.size >= 9) 4 else 2
+                    val padsW = if (columns == 4) (maxWidth * 0.42f).coerceIn(240.dp, 380.dp) else (maxWidth * 0.3f).coerceIn(176.dp, 260.dp)
                     Row(Modifier.fillMaxSize()) {
                         BeatsPads(
-                            controller, track.id, samples, pattern, columns = 2,
+                            controller, track.id, samples, pattern, columns,
                             modifier = Modifier.width(padsW).fillMaxHeight(),
+                            chosen = ui.beatsPad.takeIf { ui.beatsTab == BeatsTab.Sound }, onTouch = touch,
                         )
                         Box(Modifier.width(1.dp).fillMaxHeight().background(Colors.line))
-                        BeatsSteps(
-                            controller, track.id, samples, pattern, kit,
+                        if (ui.beatsTab == BeatsTab.Sound) PadSound(controller, ui, track, strip = false, Modifier.weight(1f).fillMaxHeight())
+                        else BeatsSteps(
+                            controller, track.id, samples, pattern,
                             rowMin = 40.dp, rowMax = 56.dp,
-                            onFirstStep = newPatternFromStep,
+                            onFirstStep = newPatternFromStep, onTouch = touch,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
@@ -235,12 +263,7 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
             trackChips(Modifier.weight(1f))
             if (samples.isNotEmpty()) {
                 HSpace(Dimens.gap)
-                Segmented(
-                    listOf("Steps", "Pads"),
-                    selected = if (pads) 1 else 0,
-                    onSelect = { pads = it == 1 },
-                    modifier = Modifier.width(140.dp),
-                )
+                tabs(BeatsTab.entries, Modifier.width(196.dp))
             }
         }
         if (samples.isEmpty()) {
@@ -248,18 +271,29 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
             emptyKit(Modifier.weight(1f).fillMaxWidth().padding(24.dp))
             return@Column
         }
+        if (ui.beatsTab == BeatsTab.Sound) {
+            Divider()
+            PadSound(controller, ui, track, strip = true, Modifier.weight(1f).fillMaxWidth())
+            return@Column
+        }
+        val rowScroll = rememberScrollState()
         Row(
-            Modifier.fillMaxWidth().height(ROW_H).background(Colors.panel).padding(horizontal = Dimens.gap),
+            Modifier.fillMaxWidth().height(ROW_H).background(Colors.panel)
+                .scrollCues(rowScroll, vertical = false, color = Colors.panel).horizontalScroll(rowScroll).padding(horizontal = Dimens.gap),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
-        ) { patternRow() }
+        ) {
+            kitChip()
+            patternRow()
+        }
         Divider()
         patternList()
-        if (pads) {
+        if (ui.beatsTab == BeatsTab.Pads) {
+            PadTools(controller, track.id)
             BeatsPads(
                 controller, track.id, samples, pattern,
-                columns = if (samples.size >= 7) 3 else 2,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                columns = if (samples.size >= 9) 4 else if (samples.size >= 7) 3 else 2,
+                modifier = Modifier.weight(1f).fillMaxWidth(), onTouch = touch,
             )
         } else {
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -271,9 +305,9 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
                 val padsBelow = n <= 4 && rowH >= STEP_ROW_MIN_WITH_PADS
                 Column(Modifier.fillMaxSize()) {
                     BeatsSteps(
-                        controller, track.id, samples, pattern, kit,
+                        controller, track.id, samples, pattern,
                         rowMin = 48.dp, rowMax = STEP_ROW_MAX,
-                        onFirstStep = newPatternFromStep,
+                        onFirstStep = newPatternFromStep, onTouch = touch,
                         modifier = if (padsBelow) Modifier.fillMaxWidth().height(BeatsHeadH + Dimens.gap + rowH * n)
                         else Modifier.weight(1f).fillMaxWidth(),
                     )
@@ -281,20 +315,15 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
                         Divider()
                         BeatsPads(
                             controller, track.id, samples, pattern, columns = n,
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            modifier = Modifier.weight(1f).fillMaxWidth(), onTouch = touch,
                         )
                     }
                 }
             }
         }
-        Divider()
-        Row(
-            Modifier.fillMaxWidth().background(Colors.panel).padding(Dimens.gap),
-            horizontalArrangement = Arrangement.spacedBy(Dimens.gap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (!pads) Toggle("Kit", kit, Colors.accent, onClick = { kit = !kit }, modifier = Modifier.width(64.dp))
-            if (pattern != null) PlaceButton(controller, track.id, pattern, Modifier.weight(1f))
+        if (pattern != null) {
+            Divider()
+            Box(Modifier.fillMaxWidth().background(Colors.panel).padding(Dimens.gap)) { PlaceButton(controller, track.id, pattern, Modifier.fillMaxWidth()) }
         }
     }
 }
@@ -302,8 +331,32 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
 @Composable
 private fun Divider() = Box(Modifier.fillMaxWidth().height(1.dp).background(Colors.line))
 
+/** What Record does here, how the take is going, and whether it is tidied. */
 @Composable
-private fun RowDivider() = Box(Modifier.padding(horizontal = 2.dp).width(1.dp).height(28.dp).background(Colors.line))
+private fun PadTools(controller: SongController, trackId: Int) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).background(Colors.panel).padding(horizontal = Dimens.gap),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val taking = controller.recordingPads == trackId
+        Text(
+            when {
+                !taking -> "Press Record and play. The pattern goes round, so add a sound at a time"
+                controller.padCountIn > 0 -> "Counting in"
+                controller.padCount == 0 -> "Play the pads"
+                controller.padCount == 1 -> "1 hit"
+                else -> "${controller.padCount} hits"
+            },
+            style = DimStyle.copy(color = if (taking) Colors.red else Colors.dim, fontSize = 12.sp, lineHeight = 15.sp),
+            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
+        )
+        Toggle("Tidy", controller.tidyNotes, Colors.accent, onClick = {
+            controller.tidyNotes = !controller.tidyNotes
+            controller.message = if (controller.tidyNotes) "What you record is moved onto the steps" else "What you record stays as you play it"
+        }, modifier = Modifier.semantics { contentDescription = "Tidy the timing" })
+    }
+    Divider()
+}
 
 /** The tracks that are played by hand, one chip each, and the way to add another. */
 @Composable

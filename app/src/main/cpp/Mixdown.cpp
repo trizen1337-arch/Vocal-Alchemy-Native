@@ -54,7 +54,7 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
             if (!addEnd(c.timelineStart, c.length)) return "invalid clip duration";
     for (const SampleHit& h : hits.hits)
         if (h.sample >= 0 && h.sample < static_cast<int>(bank.samples.size()))
-            if (!addEnd(h.frame, bank.samples[h.sample].frames)) return "invalid sample duration";
+            if (!addEnd(h.frame, bank.samples[h.sample].lasts())) return "invalid sample duration";
     if (endFrame == 0) return "nothing to render";
     endFrame += sampleRate;  // the shortest effect tail
     int64_t lastFrame = endFrame + int64_t{sampleRate} * (kMaxTailSeconds - 1);

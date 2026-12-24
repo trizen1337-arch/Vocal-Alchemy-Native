@@ -123,9 +123,9 @@ private fun Control(
 @Composable
 private fun RecordButton(controller: SongController, ui: SongUi, size: Dp) {
     val st = controller.status
-    val active = st.recording || st.recPending || controller.startingRecord || controller.recordingNotes != null
+    val active = st.recording || st.recPending || controller.startingRecord || controller.recordingNotes != null || controller.recordingPads != null
     val name = when {
-        st.recording || controller.recordingNotes != null -> "Stop recording"
+        st.recording || controller.recordingNotes != null || controller.recordingPads != null -> "Stop recording"
         st.recPending -> "Counting in"
         controller.startingRecord -> "Starting"
         else -> "Record"
@@ -141,6 +141,8 @@ private fun RecordButton(controller: SongController, ui: SongUi, size: Dp) {
                 // An instrument is recorded by playing it: bring the keys.
                 val track = controller.song.track(controller.selectedTrack ?: 0)
                 if (!active && track?.kind == TRACK_INSTRUMENT && (ui.mode != SongMode.Beats || ui.panel != null)) ui.openBeats(track.id)
+                // Pads are recorded by playing them.
+                if (!active && controller.padsOpen != null) ui.beatsTab = BeatsTab.Pads
                 controller.toggleRecord()
             }
             .testTag("record")
@@ -159,6 +161,7 @@ private val RingAround = Color(0xFF3B4665)
 
 /** Beats left of the count-in, or null when none is running. */
 private fun countInBeats(controller: SongController): Int? {
+    if (controller.recordingPads != null) return controller.padCountIn.takeIf { it > 0 }
     val st = controller.status
     if (st.countdown <= 0 || st.transport != TRANSPORT_RECORDING && controller.recordingNotes == null) return null
     val fpb = controller.framesPerBeat

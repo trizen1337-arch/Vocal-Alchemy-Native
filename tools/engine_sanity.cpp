@@ -515,8 +515,7 @@ static void testMixdownHits() {
     SampleBank bank;
     Sample s;
     s.trackId = 7;
-    s.frames = 100;
-    s.stereo.assign(200, 0.25f);
+    s.own(std::vector<float>(200, 0.25f));
     bank.samples.push_back(s);
     HitList hits;
     hits.hits = {{1000, 0, 1.0f}, {5000, 0, 0.5f}};

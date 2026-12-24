@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +39,19 @@ import org.paw.app.model.Patch
 import org.paw.app.model.Sound
 import org.paw.app.model.SoundFont
 
+/** The sounds that come with the app by what they are, each kind in the order
+ *  it is shown. */
+private enum class InstrumentKind(val title: String, vararg val sounds: String) {
+    Keys("Keys", "Piano", "Dusty piano", "Soft keys", "Electric keys", "Clav", "Harpsichord", "Organ", "Church organ"),
+    Bass("Bass", "808", "808 hard", "Sub bass", "Synth bass", "Reese bass", "Finger bass", "Upright bass"),
+    Bells("Bells", "Bells", "Music box", "Kalimba", "Glockenspiel", "Marimba", "Vibes", "Steel drum"),
+    Plucked("Guitars and plucks", "Pluck", "Nylon guitar", "Steel guitar", "Clean guitar", "Muted guitar", "Harp", "Koto", "Sitar"),
+    Strings("Strings and voices", "Strings", "Short strings", "Tremolo strings", "Pizzicato", "Violin", "Cello", "Choir pad", "Voices ooh"),
+    Winds("Brass and winds", "Brass", "Low brass", "Trumpet", "Synth brass", "Flute", "Pan flute", "Clarinet"),
+    Leads("Leads", "Lead", "Whistle lead", "Square lead", "Saw lead", "Super saw"),
+    Pads("Pads", "Warm pad", "Glass pad", "Dark pad", "Sweep pad"),
+}
+
 /** A font with what is in it, or why it can't be read. */
 internal class FontList(val font: SoundFont, val patches: List<Patch>, val problem: String? = null)
 
@@ -54,6 +70,7 @@ internal fun SoundsPanel(controller: SongController, ui: SongUi, trackId: Int, m
     val lists = remember { mutableStateOf<List<FontList>?>(null) }
     var find by remember { mutableStateOf("") }
     var asking by remember { mutableStateOf<String?>(null) }
+    var kind by remember { mutableStateOf<InstrumentKind?>(null) }
     LaunchedEffect(controller.fontsVersion) {
         lists.value = withContext(Dispatchers.IO) {
             controller.sounds.fonts().map { f ->
@@ -87,14 +104,23 @@ internal fun SoundsPanel(controller: SongController, ui: SongUi, trackId: Int, m
                 if (find.isNotEmpty()) IconButton(CloseGlyph, onClick = { find = "" }, tint = Colors.dim, glyphSize = 16.dp)
             }
         }
+        val chips = rememberScrollState()
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 6.dp).scrollCues(chips, vertical = false, color = Colors.panel).horizontalScroll(chips).padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            NameChip("All", kind == null) { kind = null }
+            for (k in InstrumentKind.entries) NameChip(k.title, k == kind) { kind = k.takeIf { kind != k } }
+        }
         val words = find.trim().lowercase().split(' ').filter { it.isNotEmpty() }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("sounds")) {
             for (list in all) {
                 val font = list.font
+                if (kind != null && !font.builtIn) continue
                 val shown = if (words.isEmpty()) list.patches else list.patches.filter { p -> words.all { it in p.name.lowercase() || it in font.name.lowercase() } }
                 if (words.isNotEmpty() && shown.isEmpty()) continue
                 item(key = "font ${font.id}") {
-                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (!font.builtIn) Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 14.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(font.name, style = LabelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                         if (!font.builtIn) {
                             Text(sizeOf(font.file.length()), style = NumberDimStyle)
@@ -113,21 +139,31 @@ internal fun SoundsPanel(controller: SongController, ui: SongUi, trackId: Int, m
                     }
                     list.problem?.let { Text(it, style = DimStyle.copy(color = Colors.warn), modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) }
                 }
-                items(shown, key = { "${font.id} ${it.bank} ${it.program}" }) { p ->
-                    val sound = Sound(font.id, p.bank, p.program, p.name)
-                    val on = track.sound?.let { it.font == font.id && it.bank == p.bank && it.program == p.program } == true
-                    Row(
-                        Modifier.fillMaxWidth().height(48.dp).background(if (on) Colors.accent.copy(alpha = 0.12f) else Colors.panel)
-                            .clickable {
-                                controller.setSound(trackId, sound)
-                                controller.auditionSound(trackId, sound)
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.width(3.dp).fillMaxHeight().background(if (on) Colors.accent else Colors.panel))
-                        Text(p.name, style = NameStyle.copy(color = if (on) Colors.accent else Colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f).padding(horizontal = 13.dp))
-                        if (!font.builtIn) Text(if (p.bank == 128) "Drums" else "${p.bank}:${p.program}", style = NumberDimStyle, modifier = Modifier.padding(end = 14.dp))
+                // Ours are sorted; what a SoundFont has in it only its maker knows.
+                val sorted: List<Pair<InstrumentKind?, List<Patch>>> = if (!font.builtIn) listOf(null to shown) else {
+                    val named = shown.associateBy { it.name }
+                    val kinds: List<Pair<InstrumentKind?, List<Patch>>> = InstrumentKind.entries.filter { kind == null || it == kind }.map { k -> k to k.sounds.mapNotNull { named[it] } }
+                    kinds + (null to shown.filter { p -> kind == null && InstrumentKind.entries.none { p.name in it.sounds } })
+                }
+                for ((of, some) in sorted) {
+                    if (some.isEmpty()) continue
+                    if (of != null) item(key = "kind ${of.name}") { SectionLabel(of.title, Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp)) }
+                    items(some, key = { "${font.id} ${it.bank} ${it.program}" }) { p ->
+                        val sound = Sound(font.id, p.bank, p.program, p.name)
+                        val on = track.sound?.let { it.font == font.id && it.bank == p.bank && it.program == p.program } == true
+                        Row(
+                            Modifier.fillMaxWidth().height(48.dp).background(if (on) Colors.accent.copy(alpha = 0.12f) else Colors.panel)
+                                .clickable {
+                                    controller.setSound(trackId, sound)
+                                    controller.auditionSound(trackId, sound)
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.width(3.dp).fillMaxHeight().background(if (on) Colors.accent else Colors.panel))
+                            Text(p.name, style = NameStyle.copy(color = if (on) Colors.accent else Colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(horizontal = 13.dp))
+                            if (!font.builtIn) Text(if (p.bank == 128) "Drums" else "${p.bank}:${p.program}", style = NumberDimStyle, modifier = Modifier.padding(end = 14.dp))
+                        }
                     }
                 }
             }
