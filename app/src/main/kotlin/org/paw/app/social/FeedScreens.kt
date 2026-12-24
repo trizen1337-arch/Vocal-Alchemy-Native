@@ -1,104 +1,179 @@
 package org.paw.app.social
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.io.IOException
+import kotlinx.coroutines.launch
 import org.paw.app.ui.Colors
 
-private val FEEDS = listOf("For you", "New", "Following", "Charts")
-private val FEED_KEYS = listOf("hot", "new", "following", "charts")
+// The feed, a song's own page with its comments, and its numbers.
 
-/** Home: the feeds, with search and upload at the top, the way Rap Fame opens. */
+/** What the feed is made of. */
+sealed interface Item {
+    val key: String
+    data class Song(val track: Track) : Item { override val key get() = track.id }
+    data class Bout(val battle: Battle) : Item { override val key get() = battle.id }
+}
+
+/** Battles between the songs: by time where the feed goes by time, else one after every few songs. */
+private fun mix(f: Feed, kind: String): List<Item> {
+    val songs = f.tracks.map { Item.Song(it) }
+    val bouts = f.battles.map { Item.Bout(it) }
+    if (kind != "hot") return (songs + bouts).sortedByDescending { if (it is Item.Song) it.track.at else (it as Item.Bout).battle.at }
+    val out = ArrayList<Item>()
+    val left = bouts.toMutableList()
+    songs.forEachIndexed { i, s -> out += s; if (i % 5 == 1 && left.isNotEmpty()) out += left.removeAt(0) }
+    return out + left
+}
+
+/** Fetches the next page as the end comes near. */
+@Composable
+fun MoreNearEnd(list: LazyListState, pages: Pages<*>) {
+    val near by remember(list) { derivedStateOf { val l = list.layoutInfo; l.totalItemsCount > 0 && (l.visibleItemsInfo.lastOrNull()?.index ?: 0) >= l.totalItemsCount - 4 } }
+    LaunchedEffect(near, pages.items?.size) { if (near && pages.failed == null) pages.more() }
+}
+
+/** A list pulled down to look for what's new. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun Pull(busy: Boolean, again: () -> Unit, content: @Composable () -> Unit) {
+    var pulled by remember { mutableStateOf(false) }
+    if (!busy) pulled = false
+    PullToRefreshBox(isRefreshing = pulled && busy, onRefresh = { pulled = true; again() }, modifier = Modifier.fillMaxSize()) { content() }
+}
+
+@Composable
 fun FeedScreen(session: SocialSession) {
-    var which by remember { mutableIntStateOf(0) }
-    var tracks by remember(which) { mutableStateOf<List<Track>?>(null) }
-    var chart by remember(which) { mutableStateOf<List<ChartEntry>?>(null) }
-    var contests by remember { mutableStateOf<List<Contest>>(emptyList()) }
-    var reload by remember { mutableIntStateOf(0) }
-    var refreshing by remember { mutableStateOf(false) }
-    LaunchedEffect(which, reload) {
-        session.call {
-            try {
-                if (which == 3) chart = session.api.charts() else tracks = session.api.feed(FEED_KEYS[which])
-            } finally {
-                refreshing = false
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Push("Judge now", { session.open(Route.Judge) }, look = Look.Fame, icon = Glyph.Gem, height = 40.dp)
+            Spacer(Modifier.weight(1f))
+            IconButton(Glyph.Bell, "Activity", { session.open(Route.Activity) }, badge = session.unreadActivity, icon = 24.dp)
+            IconButton(Glyph.Chat, "Chats", { session.open(Route.Chats) }, badge = session.unreadChats, icon = 23.dp)
+        }
+        Tabs(listOf("Hot", "Recent", "Following", "News"), tab, { tab = it })
+        // Accounts from the first day have none, and hang on this one phone.
+        if (session.me?.hasPassword == false) Row(Modifier.fillMaxWidth().background(Colors.raised).clickable { session.open(Route.NewPassword) }.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Glyph.Key, Colors.warn, 20.dp)
+            Text("Set a password so you can't get locked out", style = Type.title.copy(fontSize = 14.sp), modifier = Modifier.weight(1f).padding(horizontal = 11.dp))
+            Icon(Glyph.Right, Colors.dim, 17.dp)
+        }
+        if (tab != 3) Pinned(session) { tab = 3 }
+        when (tab) {
+            3 -> NewsList(session)
+            else -> {
+                val kind = listOf("hot", "new", "following")[tab]
+                val pages = session.pages("feed-$kind") { next -> session.api.feed(kind, next).let { mix(it, kind) to it.next } }
+                FeedList(session, pages, kind) {
+                    if (kind == "following") Empty(Glyph.Follow, "Nobody here yet", "Follow a few artists and what they post shows up here.", "Find artists") { session.select(Tab.Discover) }
+                    else Empty(Glyph.Music, "It's quiet in here", "Be the first. Post a song, and it's up for judging right away.", "Post a song") { session.open(Route.Post()) }
+                }
             }
         }
     }
-    LaunchedEffect(reload) { session.call { contests = session.api.contests().filter { it.open } } }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar("Deivox", wordmark = true) {
-            IconButton(Glyph.Search, { session.open(Route.Search) })
-            IconButton(Glyph.Upload, { session.open(Route.Post(null, "")) })
+}
+
+/** The one news item kept at the top, until it is closed. */
+@Composable
+private fun Pinned(session: SocialSession, read: () -> Unit) {
+    val news = session.load("pinned") { listOfNotNull(session.api.pinnedNews()) }.value?.firstOrNull() ?: return
+    var closed by remember(news.id) { mutableStateOf(session.flag("news_${news.id}")) }
+    if (closed) return
+    Row(Modifier.fillMaxWidth().background(Gold).clickable { if (news.target.isNotEmpty()) session.follow(news.target) else read() }.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(news.title, style = Type.title.copy(color = Colors.ink, fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        IconButton(Glyph.Close, "Close", { closed = true; session.flag("news_${news.id}", true) }, tint = Colors.ink, size = 42.dp, icon = 17.dp)
+    }
+}
+
+@Composable
+private fun FeedList(session: SocialSession, pages: Pages<Item>, name: String, empty: @Composable () -> Unit) {
+    val list = rememberSaveable(name, saver = LazyListState.Saver) { LazyListState() }
+    MoreNearEnd(list, pages)
+    val items = pages.items?.filter { it.key !in session.gone }
+    Pull(pages.busy, { pages.again() }) {
+        LazyColumn(Modifier.fillMaxSize(), state = list, verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+            if (items == null) item { if (pages.failed != null && !pages.busy) Empty(Glyph.Refresh, "Didn't load", pages.failed ?: "", "Try again", Look.Quiet) { pages.again() } else Waiting(big = true) }
+            else if (items.isEmpty()) item { empty() }
+            else {
+                val songs = items.mapNotNull { (it as? Item.Song)?.track }
+                items(items, key = { it.key }) { if (it is Item.Song) SongCard(it.track, session, songs) else BattleCard((it as Item.Bout).battle, session) }
+            }
         }
-        Chips(FEEDS, which, { which = it })
-        Spacer(Modifier.height(6.dp))
-        PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; reload++ }, modifier = Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
-                contests.firstOrNull()?.let { c -> item(key = "contest") { ContestBanner(c) { session.open(Route.ContestPage(c.id)) } } }
-                if (which == 3) {
-                    val c = chart
-                    when {
-                        c == null -> item { Spinner() }
-                        c.isEmpty() -> item { Empty(Glyph.Fire, "No chart yet this week", "Charts count judged ratings and plays, and start over every Monday.") }
-                        else -> items(c, key = { it.track.id }) { e ->
-                            TrackCard(e.track, session, onOpen = { session.open(Route.TrackPage(e.track.id)) },
-                                onArtist = { session.open(Route.ProfilePage(e.track.artist.handle)) }, source = "charts", rank = e.rank)
-                        }
-                    }
-                } else {
-                    val t = tracks
-                    when {
-                        t == null -> item { Spinner() }
-                        t.isEmpty() && which == 2 -> item {
-                            Empty(Glyph.Group, "Nobody followed yet", "Follow artists you like and their new songs land here.", "Find people") { session.open(Route.Search) }
-                        }
-                        t.isEmpty() -> item {
-                            Empty(Glyph.Music, "No songs yet", "Be the first. Upload a song from Deivox's studio or from any other app.", "Upload a song") {
-                                session.open(Route.Post(null, ""))
-                            }
-                        }
-                        else -> items(t, key = { it.id }) { track ->
-                            TrackCard(track, session, onOpen = { session.open(Route.TrackPage(track.id)) },
-                                onArtist = { session.open(Route.ProfilePage(track.artist.handle)) })
-                        }
+    }
+}
+
+@Composable
+private fun NewsList(session: SocialSession) {
+    val news = session.load("news") { session.api.news() }
+    Pull(news.busy, { news.again() }) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val list = news.value
+            if (list == null) item { Ready(news) {} }
+            else if (list.isEmpty()) item { Empty(Glyph.News, "No news yet", "Contests, winners and what's new in Deivox will be here.") }
+            else items(list, key = { it.id }) { n ->
+                Panel(onClick = if (n.target.isEmpty()) null else ({ session.follow(n.target) })) {
+                    if (n.picture != null) Picture(n.picture, Modifier.fillMaxWidth().aspectRatio(2.4f).clip(RoundedCornerShape(12.dp)).background(Colors.raised))
+                    Text(n.title, style = Type.h2)
+                    if (n.body.isNotBlank()) Words(n.body, session, style = Type.body.copy(color = Colors.dim))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(day(n.at), style = Type.tiny, modifier = Modifier.weight(1f))
+                        if (n.target.isNotEmpty()) Text("Take a look", style = Type.title.copy(color = Colors.accent, fontSize = 14.sp))
+                        if (session.me?.isAdmin == true) MoreMenu(listOf("!Delete" to { session.call { session.api.delete("/v1/admin/news/${n.id}"); news.again() } }), Glyph.Dots, Colors.dim, 36.dp)
                     }
                 }
             }
@@ -107,268 +182,329 @@ fun FeedScreen(session: SocialSession) {
 }
 
 @Composable
-fun Spinner() {
-    Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-        androidx.compose.material3.CircularProgressIndicator(color = Colors.accent, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
+fun TagScreen(session: SocialSession, tag: String) {
+    val pages = session.pages<Item>("tag-$tag") { next ->
+        val r = session.api.get("/v1/feed/tag/${SocialApi.q(tag)}" + (next?.let { "?before=$it" } ?: ""))
+        r.list("tracks") { Item.Song(Track.from(it)) } to if (r.isNull("next")) null else r.optLong("next")
     }
+    Page("#$tag", session) { FeedList(session, pages, "tag-$tag") { Empty(Glyph.Tag, "Nothing with #$tag yet", "Write it in a song's description and it shows up here.") } }
 }
 
 @Composable
-private fun ContestBanner(c: Contest, onOpen: () -> Unit) {
-    Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFFE5484D), Color(0xFF7C5CFF)))).clickable(onClick = onOpen).padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("Weekly contest", style = Type.tiny.copy(color = Color.White.copy(alpha = 0.85f)))
-            Text(c.title, style = Type.h2.copy(color = Color.White))
-            if (c.prize.isNotBlank()) Text(c.prize, style = Type.small.copy(color = Color.White.copy(alpha = 0.85f)))
-        }
-        Icon(Glyph.Fire, Color.White, 32.dp)
+fun FeaturedPage(session: SocialSession) {
+    val pages = session.pages<Item>("featured") { next ->
+        val r = session.api.get("/v1/feed/featured" + (next?.let { "?before=$it" } ?: ""))
+        r.list("tracks") { Item.Song(Track.from(it)) } to if (r.isNull("next")) null else r.optLong("next")
     }
+    Page("Featured", session, "Picked by the team") { FeedList(session, pages, "featured") { Empty(Glyph.Award, "Nothing featured yet", "The team picks songs worth everyone's time. They'll be here.") } }
 }
 
-/** One song: big cover and play, the artist, likes, comments, and for its artist the judging results and the free push. */
+// A song's page --------------------------------------------------------------
+
 @Composable
 fun TrackPage(session: SocialSession, id: String) {
-    var track by remember(id) { mutableStateOf<Track?>(null) }
-    var comments by remember(id) { mutableStateOf<List<Comment>>(emptyList()) }
-    var artist by remember(id) { mutableStateOf<Profile?>(null) }
-    var draft by remember(id) { mutableStateOf("") }
-    var reload by remember { mutableIntStateOf(0) }
-    var pushFree by remember { mutableStateOf<Boolean?>(null) }
-    var reporting by remember { mutableStateOf<Pair<String, String>?>(null) }
-    LaunchedEffect(id, reload) {
-        session.call {
-            val t = session.api.track(id)
-            track = t
-            comments = session.api.comments(id)
-            if (t.artist.handle == session.me?.handle) pushFree = session.api.pushStatus().optBoolean("available")
-            else artist = session.api.profile(t.artist.handle)
+    val load = session.load("track-$id") { session.fresh(session.api.track(id)) }
+    val talk = rememberComments(session, "/v1/tracks/$id/comments")
+    val t = load.value
+    Page(if (t?.isPhoto == true) "Photo" else "Song", session, actions = { if (t != null) IconButton(Glyph.Share, "Share", { session.share(t) }) }) {
+        if (t == null) Ready(load, big = true) {}
+        else {
+            val mine = session.isMe(t.artist)
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = talk.list) {
+                if (t.status != "live") item { Notice(if (t.status == "hidden") "Hidden while someone looks at a report about it" else "This one isn't out yet") }
+                item { SongCard(t, session, whole = true) }
+                if (t.battleId != null) item { Lead(Glyph.Battle, "Hear the battle it's from") { session.open(Route.BattlePage(t.battleId)) } }
+                if (t.contestId != null) item { Lead(Glyph.Trophy, "See the contest it's in") { session.open(Route.ContestPage(t.contestId)) } }
+                if (mine && t.judged != null && !t.isPhoto && !t.battleOnly) item { JudgedCard(session, t) }
+                if (t.lyrics.isNotBlank()) item { LyricsCard(t.lyrics) }
+                comments(talk, session, artist = t.artist, pinned = t.pinnedComment)
+            }
+            CommentBar(talk, session, if (mine) "Say something to your listeners" else "Write to ${t.artist.label}") { session.commented(t, 1) }
         }
     }
-    val t = track
-    val mine = t != null && t.artist.handle == session.me?.handle
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        TopBar("", onBack = { session.back() }) {
-            if (t != null) MoreMenu(
-                if (mine) listOf("!Delete from Deivox" to {
-                    session.call { session.api.deleteTrack(t.id); session.back(); session.message = "Deleted. It's still in your studio" }
-                    Unit
-                })
-                else listOf("Report song" to { reporting = "track" to t.id }),
+}
+
+@Composable
+private fun Notice(text: String) = Text(text, style = Type.small.copy(color = Colors.ink), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().background(Colors.warn).padding(10.dp))
+
+@Composable
+private fun Lead(g: Glyph, text: String, onClick: () -> Unit) {
+    Box(Modifier.padding(top = 10.dp)) { Panel(onClick = onClick) { Row(verticalAlignment = Alignment.CenterVertically) { Icon(g, Colors.warn, 20.dp); Spacer(Modifier.width(12.dp)); Text(text, style = Type.title, modifier = Modifier.weight(1f)); Icon(Glyph.Right, Colors.dim, 18.dp) } } }
+}
+
+/** For the artist alone: how far judging has come. */
+@Composable
+private fun JudgedCard(session: SocialSession, t: Track) {
+    val j = t.judged ?: return
+    Box(Modifier.padding(top = 10.dp)) {
+        Panel(onClick = { session.open(Route.FeedbackPage(t.id)) }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Glyph.Gem, Colors.on, 22.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (j.count == 0) "Judges are on their way" else "${count(j.count, "judge")} heard it", style = Type.title)
+                    Text(
+                        if (j.count < j.guaranteed) "The first ${j.guaranteed} come by themselves. Judging others brings more" else if (j.bonusLeft > 0) "${j.bonusLeft} more on the way" else "Only you see this. Judges stay hidden.",
+                        style = Type.small,
+                    )
+                }
+                if (j.rating != null) Text("%.1f".format(j.rating), style = Type.h1.copy(color = Colors.warn))
+            }
+            if (j.count < j.guaranteed) Bar(j.count.toFloat() / j.guaranteed, color = Colors.on)
+        }
+    }
+}
+
+@Composable
+private fun LyricsCard(lyrics: String) {
+    var all by rememberSaveable { mutableStateOf(false) }
+    Box(Modifier.padding(top = 10.dp)) {
+        Panel(onClick = { all = !all }) {
+            Row(verticalAlignment = Alignment.CenterVertically) { Icon(Glyph.Lyrics, Colors.dim, 18.dp); Spacer(Modifier.width(9.dp)); Text("Lyrics", style = Type.title, modifier = Modifier.weight(1f)); Icon(if (all) Glyph.Up else Glyph.Down, Colors.dim, 18.dp) }
+            Text(lyrics, style = Type.body.copy(lineHeight = 24.sp), maxLines = if (all) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+// Comments -------------------------------------------------------------------
+
+/** Comments under a song or a battle, and what is being written. */
+class Comments(val path: String, val load: Load<List<Comment>>, val list: LazyListState) {
+    var text by mutableStateOf("")
+    var replyTo by mutableStateOf<Comment?>(null)
+    var sending by mutableStateOf(false)
+}
+
+@Composable
+fun rememberComments(session: SocialSession, path: String): Comments {
+    val load = session.load(path) { session.api.comments(path) }
+    val list = rememberLazyListState()
+    return remember(path) { Comments(path, load, list) }
+}
+
+fun LazyListScope.comments(c: Comments, session: SocialSession, artist: Person?, pinned: String?) {
+    val all = c.load.value
+    item { Section(if (all.isNullOrEmpty()) "Comments" else "Comments  ${all.size}") }
+    if (all == null) { item { Ready(c.load) {} }; return }
+    if (all.isEmpty()) { item { Text("Nobody has said anything yet.", style = Type.small, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) }; return }
+    val roots = all.filter { it.parentId == null || all.none { p -> p.id == it.parentId } }.sortedByDescending { if (it.id == pinned) Long.MAX_VALUE else it.at }
+    for (root in roots) {
+        item(key = root.id) { CommentRow(root, c, session, artist, root.id == pinned) }
+        items(all.filter { it.parentId == root.id }.sortedBy { it.at }, key = { it.id }) { Row { Spacer(Modifier.width(44.dp)); CommentRow(it, c, session, artist, false) } }
+    }
+    item { Spacer(Modifier.height(20.dp)) }
+}
+
+@Composable
+private fun CommentRow(x: Comment, c: Comments, session: SocialSession, artist: Person?, pinned: Boolean) {
+    var liked by remember(x.id, x.youLiked) { mutableStateOf(x.youLiked) }
+    val likes = x.likes + (if (liked) 1 else 0) - (if (x.youLiked) 1 else 0)
+    val yours = session.isMe(artist)
+    val reload = { c.load.again() }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp)) {
+        if (x.author != null) Face(x.author, 38.dp) { session.open(Route.ProfilePage(x.author.handle)) }
+        else Box(Modifier.size(38.dp).clip(CircleShape).background(Gold), contentAlignment = Alignment.Center) { Icon(Glyph.Gem, Colors.ink, 19.dp) }
+        Spacer(Modifier.width(11.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (x.author != null && artist != null && x.author.handle == artist.handle) Text(x.author.label, style = Type.small.copy(color = Colors.ink, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).clip(PillShape).background(Colors.accent).padding(horizontal = 9.dp, vertical = 1.dp))
+                else if (x.author != null) Name(x.author, Modifier.weight(1f, fill = false), Type.small.copy(color = Colors.text, fontWeight = FontWeight.SemiBold))
+                else Text("A judge", style = Type.small.copy(color = Colors.warn, fontWeight = FontWeight.SemiBold))
+                Text("  ${ago(x.at)}", style = Type.tiny)
+                if (pinned) { Spacer(Modifier.width(6.dp)); Icon(Glyph.Pin, Colors.dim, 13.dp) }
+            }
+            if (x.bars != null && x.delivery != null && x.impression != null) Text("Bars ${word(x.bars)}  ·  Delivery ${word(x.delivery)}  ·  Impression ${word(x.impression)}", style = Type.tiny.copy(color = Colors.warn), modifier = Modifier.padding(top = 2.dp))
+            if (x.body.isNotBlank()) Words(x.body, session, Modifier.padding(top = 2.dp))
+            if (session.signedIn) Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Reply", style = Type.small.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.clip(PillShape).clickable { c.replyTo = x }.padding(vertical = 8.dp).padding(end = 16.dp))
+                if (x.artistLiked && artist != null) { Face(artist, 18.dp); Icon(Glyph.HeartFilled, Colors.red, 11.dp); Spacer(Modifier.width(10.dp)) }
+                if (yours && x.fromJudge && x.mark == 0) {
+                    TextAction("Helpful", { session.mark(x.id, true, reload) }, color = Colors.on)
+                    TextAction("Generic", { session.mark(x.id, false, reload) }, color = Colors.dim)
+                } else if (yours && x.fromJudge) Text(if (x.mark > 0) "You found it helpful" else "You found it generic", style = Type.tiny)
+            }
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(
+                Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = session.signedIn) { liked = !liked; session.call { session.api.set("/v1/comments/${x.id}/like", liked) } }.padding(horizontal = 9.dp, vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(if (liked) Glyph.HeartFilled else Glyph.Heart, if (liked) Colors.red else Colors.dim, 18.dp)
+                if (likes > 0) Text(compact(likes), style = Type.tiny)
+            }
+            if (session.signedIn) MoreMenu(buildList {
+                if (yours && x.parentId == null) add((if (pinned) "Unpin" else "Pin to the top") to { session.call { session.api.set("/v1/comments/${x.id}/pin", !pinned); reload(); session.message = if (pinned) "Unpinned" else "Pinned" } })
+                if (!session.isMe(x.author)) add("Report" to { session.report("comment", x.id) })
+                if (yours || session.isMe(x.author) || session.me?.isAdmin == true) add("!Delete" to { session.call { session.api.delete("/v1/comments/${x.id}"); reload() } })
+            }, Glyph.Dots, Colors.dim, 34.dp)
+        }
+    }
+}
+
+/** Whether a judge's words were worth something. The judge earns a credit for helping. */
+fun SocialSession.mark(comment: String, helpful: Boolean, then: () -> Unit) = call { api.post("/v1/comments/$comment/mark", "helpful" to helpful); then() }
+
+@Composable
+fun CommentBar(c: Comments, session: SocialSession, placeholder: String, sent: () -> Unit) {
+    if (!session.signedIn) return
+    c.replyTo?.let { r ->
+        Row(Modifier.fillMaxWidth().background(Colors.panel).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Glyph.Reply, Colors.dim, 16.dp)
+            Text("  Replying to ${r.author?.label ?: "a judge"}", style = Type.small, modifier = Modifier.weight(1f))
+            IconButton(Glyph.Close, "Not a reply", { c.replyTo = null }, tint = Colors.dim, size = 40.dp, icon = 16.dp)
+        }
+    }
+    InputBar(c.text, { c.text = it }, placeholder, {
+        val body = c.text.trim()
+        val parent = c.replyTo
+        c.sending = true
+        session.scope.launch {
+            try {
+                session.api.post(c.path, "body" to body, "parentId" to (parent?.parentId ?: parent?.id))
+                c.text = ""
+                c.replyTo = null
+                sent()
+                c.load.again()
+            } catch (e: IOException) { session.message = e.message } finally { c.sending = false }
+        }
+    }, enabled = !c.sending, maxLength = 1000)
+}
+
+@Composable
+fun LikersPage(session: SocialSession, id: String) {
+    val people = session.load("likers-$id") { session.api.get("/v1/tracks/$id/likes").list("users") { Person.from(it) } }
+    Page("Likes", session) {
+        LazyColumn(Modifier.fillMaxSize()) {
+            val list = people.value
+            if (list == null) item { Ready(people) {} } else if (list.isEmpty()) item { Empty(Glyph.Like, "No likes yet", "They'll show up here.") } else items(list, key = { it.handle }) { PersonRow(it, session) }
+        }
+    }
+}
+
+// A song's numbers -----------------------------------------------------------
+
+private val SOURCES = listOf("organic" to "Feed, charts and pages", "push" to "While it was in Hot", "crew" to "Crew push", "boost" to "Boosts")
+
+@Composable
+fun StatsPage(session: SocialSession, id: String) {
+    val load = session.load("stats-$id") { session.api.stats(id) }
+    Page("Numbers", session, load.value?.track?.title) {
+        Ready(load) { s ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((n, label) in listOf(s.track.plays to "plays", s.listeners to "listeners", s.track.likes to "likes", s.track.comments to "comments")) Column(
+                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Colors.panel).padding(vertical = 13.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                    ) { Text(compact(n), style = Type.h2); Text(label, style = Type.tiny) }
+                }
+                Panel { PlaysByDay(s.days) }
+                if (s.nextMilestone != null) Panel {
+                    Text("${compact(s.nextMilestone - s.track.plays)} to ${"%,d".format(s.nextMilestone)} plays", style = Type.title)
+                    Bar(s.track.plays.toFloat() / s.nextMilestone, color = Colors.warn, height = 7.dp)
+                }
+                val from = SOURCES.mapNotNull { (k, label) -> s.sources[k]?.takeIf { it > 0 }?.let { label to it } }.sortedByDescending { it.second }
+                if (from.isNotEmpty()) Panel {
+                    Text("Where people heard it", style = Type.title)
+                    val most = from.maxOf { it.second }
+                    for ((label, n) in from) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row { Text(label, style = Type.small.copy(color = Colors.text), modifier = Modifier.weight(1f)); Text(compact(n), style = Type.small.copy(color = Colors.text, fontFeatureSettings = "tnum")) }
+                        Bar(n.toFloat() / most, height = 7.dp)
+                    }
+                }
+                if (s.judged > 0) Panel(onClick = { session.open(Route.FeedbackPage(id)) }) {
+                    Text("What ${count(s.judged, "judge")} thought", style = Type.title)
+                    for ((label, v) in listOf("Bars" to s.bars, "Delivery" to s.delivery, "Impression" to s.impression)) if (v != null) Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row { Text(label, style = Type.small.copy(color = Colors.text), modifier = Modifier.weight(1f)); Text("${word(Math.round(v).toInt())}  %.1f".format(v), style = Type.small.copy(color = Colors.text, fontFeatureSettings = "tnum")) }
+                        Bar(v.toFloat() / 10, color = Colors.warn, height = 7.dp)
+                    }
+                    Text("Read what they said", style = Type.title.copy(color = Colors.accent, fontSize = 14.sp))
+                }
+            }
+        }
+    }
+}
+
+/** Plays a day for the last two weeks. A tap on a day says its number; without one it is the best day's. */
+@Composable
+private fun PlaysByDay(days: List<Pair<String, Int>>) {
+    val best = days.maxByOrNull { it.second }
+    if (best == null || best.second == 0) { Text("Plays by day", style = Type.title); Text("Nothing in the last two weeks.", style = Type.small); return }
+    var picked by remember { mutableStateOf<Int?>(null) }
+    val shown = picked?.let { days.getOrNull(it) } ?: best
+    fun name(d: String) = runCatching { java.time.LocalDate.parse(d).format(java.time.format.DateTimeFormatter.ofPattern("d MMM")) }.getOrDefault(d)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Plays by day", style = Type.title, modifier = Modifier.weight(1f))
+        Text((if (picked == null) "Best: " else "") + "${name(shown.first)}, ${count(shown.second, "play")}", style = Type.small.copy(color = Colors.text))
+    }
+    Canvas(
+        Modifier.fillMaxWidth().height(120.dp).pointerInput(days) { detectTapGestures { p -> picked = (p.x / size.width * days.size).toInt().coerceIn(0, days.size - 1).takeIf { it != picked } } }
+            .semantics { contentDescription = "Plays by day. Best day ${name(best.first)} with ${best.second}" },
+    ) {
+        val step = size.width / days.size
+        val gap = 2.dp.toPx()
+        val round = CornerRadius(minOf(4.dp.toPx(), (step - gap) / 2))
+        days.forEachIndexed { i, (_, n) ->
+            val h = (size.height - 1.dp.toPx()) * n / best.second
+            if (n > 0) drawPath(
+                Path().apply { addRoundRect(RoundRect(Rect(i * step + gap / 2, size.height - 1.dp.toPx() - h.coerceAtLeast(3f), (i + 1) * step - gap / 2, size.height - 1.dp.toPx()), topLeft = round, topRight = round)) },
+                if (picked == null || picked == i) Colors.accent else Colors.accent.copy(alpha = 0.4f),
             )
         }
-        if (t == null) return@Column Spinner()
-        LazyColumn(Modifier.weight(1f)) {
-            item {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    val playing = session.player.current == t.id && session.player.playing
-                    Cover(t.id, 240.dp, corner = 20.dp, modifier = Modifier.clickable { session.playTrack(t) }) {
-                        Box(Modifier.size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
-                            Icon(if (playing) Glyph.Pause else Glyph.Play, Color.White, 28.dp)
-                        }
-                    }
-                    if (session.player.current == t.id) {
-                        Spacer(Modifier.height(12.dp))
-                        Bar(if (session.player.durationMs > 0) session.player.positionMs.toFloat() / session.player.durationMs else 0f)
-                        Row(Modifier.fillMaxWidth()) {
-                            Text(clock(session.player.positionMs), style = Type.tiny)
-                            Spacer(Modifier.weight(1f))
-                            Text(clock(t.durationMs), style = Type.tiny)
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Text(t.title, style = Type.h1, textAlign = TextAlign.Center)
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { session.open(Route.ProfilePage(t.artist.handle)) }) {
-                        Face(t.artist, 24.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(t.artist.label, style = Type.body.copy(color = Colors.dim))
-                    }
-                    val a = artist
-                    if (!mine && a != null) {
-                        Spacer(Modifier.height(10.dp))
-                        if (a.youFollow) SecondaryButton("Following", { session.call { session.api.follow(a.handle, false); reload++ } })
-                        else PrimaryButton("Follow", { session.call { session.api.follow(a.handle, true); reload++ } })
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        var liked by remember(t.id, t.youLiked) { mutableStateOf(t.youLiked) }
-                        var likes by remember(t.id, t.likes) { mutableIntStateOf(t.likes) }
-                        Column(
-                            Modifier.clip(RoundedCornerShape(12.dp)).clickable {
-                                val want = !liked
-                                session.call { session.api.like(t.id, want); liked = want; likes += if (want) 1 else -1 }
-                            }.padding(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(if (liked) Glyph.HeartFilled else Glyph.Heart, if (liked) Colors.red else Colors.text, 26.dp)
-                            Text(compact(likes), style = Type.small)
-                        }
-                        Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Glyph.Comment, Colors.text, 26.dp)
-                            Text(compact(t.comments), style = Type.small)
-                        }
-                        Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Glyph.Play, Colors.text, 24.dp)
-                            Text(compact(t.plays), style = Type.small)
-                        }
-                    }
-                    if (t.description.isNotBlank()) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(t.description, style = Type.body, modifier = Modifier.fillMaxWidth())
-                    }
+        drawLine(Colors.up, Offset(0f, size.height), Offset(size.width, size.height), 1.dp.toPx())
+    }
+    Row { Text(name(days.first().first), style = Type.tiny, modifier = Modifier.weight(1f)); Text(name(days.last().first), style = Type.tiny) }
+}
+
+@Composable
+fun EditTrackPage(session: SocialSession, id: String) {
+    val load = session.load("edit-$id") { session.api.track(id) }
+    Page("Edit", session, close = true) {
+        Ready(load) { t ->
+            var title by rememberSaveable { mutableStateOf(t.title) }
+            var about by rememberSaveable { mutableStateOf(t.description) }
+            var lyrics by rememberSaveable { mutableStateOf(t.lyrics) }
+            var genre by rememberSaveable { mutableStateOf(t.genre) }
+            var explicit by rememberSaveable { mutableStateOf(t.explicit) }
+            var cover by remember { mutableStateOf<ByteArray?>(null) }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (!t.isPhoto) {
+                    PicturePick(session, Frame.Cover, cover, now = t.cover, seed = t.id, label = "Change the cover", modifier = Modifier.align(Alignment.CenterHorizontally).size(200.dp)) { cover = it }
+                    Labeled("Name", title, { title = it }, maxLength = 80, capitals = true)
                 }
-            }
-            val r = reporting
-            if (r != null) item {
-                Box(Modifier.padding(16.dp)) {
-                    ReportPicker(onPick = { reason ->
-                        session.call { session.api.report(r.first, r.second, reason); session.message = "Reported. Thanks for telling us" }
-                        reporting = null
-                    }, onCancel = { reporting = null })
+                Labeled("About it", about, { about = it }, "#tags and @names work here", maxLength = 1000, lines = 3)
+                if (!t.isPhoto) {
+                    Labeled("Lyrics", lyrics, { lyrics = it }, maxLength = 6000, lines = 5)
+                    GenrePick(genre) { genre = it }
+                    SwitchRow("Rough words in it", explicit, about = "Marks it with an E") { explicit = it }
                 }
-            }
-            if (mine) item { OwnerCards(session, t, pushFree, onPushed = { pushFree = false }, onChanged = { reload++ }) }
-            item { Section("Comments (${comments.size})") }
-            if (comments.isEmpty()) item { Text("No comments yet. Say what you think.", style = Type.small, modifier = Modifier.padding(horizontal = 16.dp)) }
-            items(comments, key = { it.id }) { c ->
-                CommentRow(session, c, canRemove = mine || c.author?.handle == session.me?.handle,
-                    onRemoved = { reload++ }, onReport = { reporting = "comment" to c.id })
-            }
-        }
-        InputBar(draft, { draft = it }, "Add a comment", onSend = {
-            val text = draft
-            session.call { session.api.comment(t.id, text); draft = ""; reload++ }
-        }, maxLength = 500)
-    }
-}
-
-@Composable
-private fun CommentRow(session: SocialSession, c: Comment, canRemove: Boolean, onRemoved: () -> Unit, onReport: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        val who = c.author
-        if (c.fromJudge || who == null) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(Colors.accent.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-                Icon(Glyph.Judge, Colors.accent, 18.dp)
-            }
-        } else {
-            Face(who, 36.dp, onClick = { session.open(Route.ProfilePage(who.handle)) })
-        }
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (c.fromJudge) "A judge" else who?.label ?: "", style = Type.title)
-                Spacer(Modifier.width(6.dp))
-                Text(ago(c.at), style = Type.tiny)
-            }
-            Text(c.body, style = Type.body)
-        }
-        val mineComment = c.author?.handle == session.me?.handle
-        MoreMenu(buildList<Pair<String, () -> Unit>> {
-            if (canRemove) add("!Remove" to { session.call { session.api.deleteComment(c.id); onRemoved() }; Unit })
-            if (!mineComment) add("Report" to onReport)
-        })
-    }
-}
-
-/** For the song's own artist: judging so far, extra listens, and the free weekly push. */
-@Composable
-private fun OwnerCards(session: SocialSession, t: Track, pushFree: Boolean?, onPushed: () -> Unit, onChanged: () -> Unit) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        val j = t.judged
-        Card {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Glyph.Judge, Colors.accent, 20.dp)
-                Spacer(Modifier.width(8.dp))
-                Text("Judging", style = Type.title, modifier = Modifier.weight(1f))
-                if (j?.rating != null) Text("%.1f".format(j.rating), style = Type.h2.copy(color = Colors.accent))
-            }
-            if (j != null) {
-                Text(
-                    if (j.rating != null) "From ${j.count} judged listens" else "${j.count} of ${j.guaranteed} judged listens so far",
-                    style = Type.small,
-                )
-                Bar(j.count / j.guaranteed.toFloat().coerceAtLeast(1f))
-                if (j.bonusLeft > 0) Text("${j.bonusLeft} extra listens still coming", style = Type.small)
-            }
-            Text("Every new song gets 10 judged listens within 72 hours. Judges don't see who you are, and you don't see who judged.", style = Type.tiny)
-            SecondaryButton("Get 5 more listens · 5 credits", {
-                session.call { session.api.buyListens(t.id, 5); session.message = "5 more judged listens on the way"; onChanged() }
-            }, color = Colors.accent)
-            Text("You have ${session.me?.credits ?: 0} credits. Judge songs to earn more.", style = Type.tiny)
-        }
-        Card {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Glyph.Fire, Colors.green, 20.dp)
-                Spacer(Modifier.width(8.dp))
-                Text("Free weekly push", style = Type.title)
-            }
-            if (pushFree == true) {
-                Text("Puts this song in For you's fresh spots for 24 hours. One a week.", style = Type.small)
-                PrimaryButton("Push this song", {
-                    session.call { session.api.push(t.id); onPushed(); session.message = "Pushed for 24 hours" }
-                }, color = Colors.green)
-            } else {
-                Text("Used this week. A new one comes Monday.", style = Type.small)
+                Push("Save", {
+                    session.call {
+                        session.fresh(Track.from(session.api.patch("/v1/tracks/$id", "title" to if (t.isPhoto) null else title.trim(), "description" to about.trim(), "lyrics" to if (t.isPhoto) null else lyrics, "genre" to genre.ifBlank { null }, "explicit" to explicit).getJSONObject("track")))
+                        cover?.let { session.api.picture("/v1/tracks/$id/cover", it) }
+                        session.back()
+                        session.message = "Saved"
+                    }
+                }, Modifier.fillMaxWidth(), enabled = t.isPhoto || title.isNotBlank())
             }
         }
     }
 }
 
-private val REASONS = listOf(
-    "spam" to "Spam", "harassment" to "Harassment", "hate" to "Hate", "sexual" to "Sexual content",
-    "violence" to "Violence", "copyright" to "Uses my work", "self_harm" to "Self-harm", "other" to "Something else",
-)
-
 @Composable
-fun ReportPicker(onPick: (String) -> Unit, onCancel: () -> Unit) {
-    Card {
-        Text("What's wrong?", style = Type.title)
-        for (row in REASONS.chunked(2)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                for ((code, label) in row) SecondaryButton(label, { onPick(code) }, modifier = Modifier.weight(1f))
-            }
-        }
-        SecondaryButton("Cancel", onCancel, color = Colors.dim)
+fun GenrePick(value: String, onPick: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Kind of rap", style = Type.small.copy(color = Colors.text, fontWeight = FontWeight.Medium))
+        Chips(GENRES.map { it.second }, GENRES.indexOfFirst { it.first == value }, { onPick(if (GENRES[it].first == value) "" else GENRES[it].first) }, inset = 0.dp)
     }
 }
 
-/** Find people by name. */
-@Composable
-fun SearchScreen(session: SocialSession) {
-    var text by remember { mutableStateOf("") }
-    var people by remember { mutableStateOf<List<Person>>(emptyList()) }
-    LaunchedEffect(text) {
-        if (text.length >= 2) {
-            kotlinx.coroutines.delay(300)
-            session.call { people = session.api.search(text) }
-        } else {
-            people = emptyList()
-        }
-    }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        TopBar("Search", onBack = { session.back() })
-        Box(Modifier.padding(horizontal = 16.dp)) { Input(text, { text = it.trim().removePrefix("@") }, "Artists by name", lead = Glyph.Search, maxLength = 30) }
-        Spacer(Modifier.height(8.dp))
-        LazyColumn {
-            items(people, key = { it.handle }) { p -> PersonRow(p) { session.open(Route.ProfilePage(p.handle)) } }
-            if (text.length >= 2 && people.isEmpty()) item { Text("Nobody by that name yet.", style = Type.small, modifier = Modifier.padding(16.dp)) }
-        }
-    }
-}
-
-@Composable
-fun PersonRow(p: Person, detail: String? = null, trailing: @Composable () -> Unit = {}, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Face(p, 44.dp)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(p.label, style = Type.title)
-            Text(detail ?: "@${p.handle}", style = Type.small)
-        }
-        trailing()
-    }
+/** What a mark out of ten says in words. */
+fun word(n: Int): String = when {
+    n <= 2 -> "Weak"
+    n <= 4 -> "Rough"
+    n == 5 -> "Okay"
+    n == 6 -> "Decent"
+    n == 7 -> "Solid"
+    n == 8 -> "Strong"
+    n == 9 -> "Fire"
+    else -> "Perfect"
 }

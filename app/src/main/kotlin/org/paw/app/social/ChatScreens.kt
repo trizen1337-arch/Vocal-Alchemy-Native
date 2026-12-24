@@ -1,7 +1,9 @@
 package org.paw.app.social
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,451 +12,477 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.io.IOException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import org.paw.app.ui.Colors
 
-private const val POLL_MS = 3_000L
-private const val LIST_POLL_MS = 10_000L
+// Talking: with one person, in a group, or with everyone at once.
 
-/** The Chat tab: your rooms and direct messages in one list, and public rooms to find. */
 @Composable
-fun ChatListScreen(session: SocialSession, pushed: Boolean = false) {
-    var which by remember { mutableIntStateOf(0) }
-    var chats by remember { mutableStateOf<List<ChatRow>?>(null) }
-    var rooms by remember { mutableStateOf<List<Room>?>(null) }
-    var query by remember { mutableStateOf("") }
-    LaunchedEffect(which) {
-        while (which == 0) {
-            session.quietly { session.api.chats() }?.let { list ->
-                chats = list
-                session.unreadChats = list.sumOf { it.unread }
-            }
-            delay(LIST_POLL_MS)
-        }
-    }
-    LaunchedEffect(which, query) {
-        if (which == 1) {
-            delay(250)
-            session.call { rooms = session.api.rooms(query) }
-        }
-    }
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        TopBar("Chat", onBack = if (pushed) ({ session.back() }) else null) {
-            IconButton(Glyph.Plus, { session.open(Route.NewChat) })
-        }
-        Chips(listOf("Chats", "Public rooms"), which, { which = it })
-        Spacer(Modifier.height(8.dp))
-        if (which == 0) {
-            val l = chats
-            when {
-                l == null -> Spinner()
-                l.isEmpty() -> Empty(
-                    Glyph.Chat, "No chats yet",
-                    "Message a mutual follow or crew mate, start a private room for your people, or join a public room.",
-                    "Find a room",
-                ) { which = 1 }
-                else -> LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-                    items(l, key = { row -> if (row is ChatRow.RoomRow) "r" + row.room.id else "d" + (row as ChatRow.DmRow).person.handle }) { row ->
-                        when (row) {
-                            is ChatRow.RoomRow -> ChatLine(
-                                face = { RoomFace(row.room.kind, row.room.id) },
-                                title = row.room.name,
-                                line = row.room.lastBody?.let { "${row.room.lastFrom}: $it" } ?: roomKindLabel(row.room),
-                                at = row.at,
-                                unread = row.unread,
-                            ) { session.open(Route.RoomPage(row.room.id)) }
-                            is ChatRow.DmRow -> ChatLine(
-                                face = { Face(row.person, 48.dp) },
-                                title = row.person.label,
-                                line = row.lastBody?.let { if (row.lastMine) "You: $it" else it } ?: "",
-                                at = row.at,
-                                unread = row.unread,
-                            ) { session.open(Route.Chat(row.person.handle)) }
+fun ChatsPage(session: SocialSession) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var asking by rememberSaveable { mutableStateOf(false) }
+    var text by rememberSaveable { mutableStateOf("") }
+    val chats = session.load("chats-$asking") { session.api.chats(asking) }
+    val rooms = session.load("rooms") { session.api.rooms() }
+    LaunchedEffect(session.unreadChats) { if (chats.value != null) chats.again() }
+    Page("Chats", session, actions = { IconButton(Glyph.Compose, "New chat", { session.show { close -> NewChatChoice(session, close) } }, tint = Colors.warn) }) {
+        Tabs(listOf("Private", "Public"), tab, { tab = it }, color = Colors.warn)
+        val busy = if (tab == 0) chats.busy else rooms.busy
+        Pull(busy, { if (tab == 0) chats.again() else rooms.again() }) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 30.dp)) {
+                item { Input(text, { text = it }, "Search chats", Modifier.padding(horizontal = 16.dp, vertical = 10.dp), lead = Glyph.Search) }
+                if (tab == 0) {
+                    val list = chats.value
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (asking) "Asking to write to you" else "Messages", style = Type.title, modifier = Modifier.weight(1f))
+                            TextAction(if (asking) "Back to messages" else if ((list?.requests ?: 0) > 0) "Requests (${list!!.requests})" else "Requests", { asking = !asking }, color = Colors.warn)
                         }
                     }
-                }
-            }
-        } else {
-            Box(Modifier.padding(horizontal = 16.dp)) { Input(query, { query = it }, "Search rooms", lead = Glyph.Search, maxLength = 40) }
-            Spacer(Modifier.height(8.dp))
-            val r = rooms
-            when {
-                r == null -> Spinner()
-                r.isEmpty() -> Empty(Glyph.Globe, "No public rooms yet", "Start one for your city, your sound or your crew's fans.", "Start a public room") {
-                    session.open(Route.NewRoom("public"))
-                }
-                else -> LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-                    items(r, key = { it.id }) { room ->
-                        Row(
-                            Modifier.fillMaxWidth().clickable { session.open(Route.RoomPage(room.id)) }.padding(horizontal = 16.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RoomFace(room.kind, room.id, 48.dp)
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(room.name, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    room.topic.ifBlank { "${room.members} members" }.let { if (room.topic.isNotBlank()) "${room.members} members · $it" else it },
-                                    style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (room.joined) Tag("Joined", Colors.green)
-                            else SecondaryButton("Join", {
-                                session.call { session.api.joinRoom(room.id); session.open(Route.RoomPage(room.id)) }
-                            }, color = Colors.accent)
-                        }
+                    if (list == null) item { Ready(chats) {} }
+                    else {
+                        val rows = list.rows.filter { text.isBlank() || (it.room?.name ?: it.person?.label ?: "").contains(text.trim(), ignoreCase = true) || it.person?.handle?.contains(text.trim(), ignoreCase = true) == true }
+                        if (rows.isEmpty()) item { if (asking) Empty(Glyph.Chat, "No requests", "First messages from people you don't know wait here.") else if (text.isNotBlank()) Empty(Glyph.Search, "No chat like that", "Try a name or a @handle.") else Empty(Glyph.Chat, "No chats yet", "Write to someone from their page, or join a public chat.", "See public chats") { tab = 1 } }
+                        items(rows, key = { it.key }) { ChatLine(session, it) }
                     }
-                    item { Box(Modifier.padding(16.dp)) { SecondaryButton("Start a public room", { session.open(Route.NewRoom("public")) }, icon = Glyph.Plus) } }
+                } else {
+                    val list = rooms.value?.filter { text.isBlank() || it.name.contains(text.trim(), ignoreCase = true) || it.topic.contains(text.trim(), ignoreCase = true) }
+                    if (list == null) item { Ready(rooms) {} }
+                    else if (list.isEmpty()) item { Empty(Glyph.Globe, "No room like that", "Open one, and anyone can walk in.", "Open a public chat") { session.open(Route.NewRoom("public")) } }
+                    else items(list, key = { it.id }) { r -> RoomLine(session, r) }
                 }
             }
         }
     }
 }
 
-private fun roomKindLabel(r: Room) = when (r.kind) {
-    "public" -> "Public room · ${r.members} members"
-    "crew" -> "Crew room · ${r.members} members"
-    else -> "Private room · ${r.members} members"
+@Composable
+private fun ChatLine(session: SocialSession, row: ChatRow) {
+    val r = row.room
+    if (r != null) return RoomLine(session, r)
+    val p = row.person ?: return
+    TalkRow({ Face(p, 54.dp) }, p.label, p.verified, false, row.at, (if (row.lastMine) "You: " else "") + row.lastBody.ifBlank { "Sent something" }, row.unread, row.muted) { session.open(Route.Chat(p.handle)) }
 }
 
 @Composable
-private fun ChatLine(face: @Composable () -> Unit, title: String, line: String, at: Long, unread: Int, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun RoomLine(session: SocialSession, r: Room) {
+    val said = r.lastBody?.let { "${r.lastFrom ?: ""}: ${it.ifBlank { "sent something" }}" } ?: r.topic.ifBlank { "Nothing said yet" }
+    TalkRow({ Emblem(r.picture, r.name, 54.dp, glyph = if (r.kind == "public") Glyph.Globe else null) }, r.name, r.official, r.kind != "public", r.lastAt, said, r.unread, r.muted, if (r.kind == "public" && !r.joined) count(r.members, "person", "people") else null) { session.open(Route.RoomPage(r.id)) }
+}
+
+@Composable
+private fun TalkRow(face: @Composable () -> Unit, name: String, tick: Boolean, group: Boolean, at: Long, said: String, unread: Int, muted: Boolean, about: String? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         face()
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(line, style = Type.small.copy(color = if (unread > 0) Colors.text else Colors.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.width(8.dp))
-        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (at > 0) Text(ago(at), style = Type.tiny)
-            if (unread > 0) Badge(unread)
-        }
-    }
-}
-
-/** A chat bubble. Others' lines carry their face and name when the speaker changes. */
-@Composable
-private fun Bubble(body: String, at: Long, mine: Boolean, from: Person?, showName: Boolean, onTap: (() -> Unit)?) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-        horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start,
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        if (!mine && from != null) {
-            if (showName) Face(from, 28.dp) else Spacer(Modifier.width(28.dp))
-            Spacer(Modifier.width(8.dp))
-        }
-        Column(horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-            if (!mine && from != null && showName) Text(from.label, style = Type.tiny.copy(color = coverColors(from.handle).first), modifier = Modifier.padding(start = 4.dp, bottom = 2.dp))
-            Column(
-                Modifier.widthIn(max = 280.dp)
-                    .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = if (mine) 18.dp else 4.dp, bottomEnd = if (mine) 4.dp else 18.dp))
-                    .background(if (mine) Colors.accent else Colors.raised)
-                    .then(if (onTap != null) Modifier.clickable(onClick = onTap) else Modifier)
-                    .padding(horizontal = 14.dp, vertical = 9.dp),
-            ) {
-                Text(body, style = Type.body.copy(color = if (mine) Colors.ink else Colors.text))
-                Text(ago(at), style = Type.tiny.copy(color = if (mine) Colors.ink.copy(alpha = 0.6f) else Colors.dim))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (group) { Icon(Glyph.Group, Colors.dim, 14.dp); Spacer(Modifier.width(5.dp)) }
+                Text(name, style = Type.title.copy(fontWeight = if (unread > 0) FontWeight.Bold else FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (tick) { Spacer(Modifier.width(4.dp)); Tick(15.dp) }
+                if (muted) { Spacer(Modifier.width(6.dp)); Icon(Glyph.BellOff, Colors.dim, 13.dp) }
             }
+            Text(said, style = Type.small.copy(color = if (unread > 0) Colors.text else Colors.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text(about ?: if (at > 0) ago(at) else "", style = Type.tiny)
+            if (unread > 0) Badge(unread, color = if (muted) Colors.up else Colors.accent)
         }
     }
 }
 
-/** A direct conversation. */
 @Composable
-fun ChatScreen(session: SocialSession, handle: String) {
-    var canSend by remember { mutableStateOf(true) }
-    var messages by remember { mutableStateOf<List<Message>?>(null) }
-    var person by remember { mutableStateOf(Person(handle, "")) }
-    var draft by remember { mutableStateOf("") }
-    var poke by remember { mutableIntStateOf(0) }
-    var reporting by remember { mutableStateOf<String?>(null) }
-    val listState = rememberLazyListState()
-    LaunchedEffect(handle) { session.quietly { session.api.profile(handle) }?.let { person = Person(it.handle, it.displayName) } }
-    LaunchedEffect(handle, poke) {
+private fun NewChatChoice(session: SocialSession, close: () -> Unit) {
+    SheetBody("New chat") {
+        MenuRow("Write to someone", Glyph.Person, about = "Just the two of you") { session.open(Route.NewChat) }
+        MenuRow("Private group", Glyph.Group, about = "Only the people you add") { session.open(Route.NewRoom("private")) }
+        MenuRow("Public chat", Glyph.Globe, about = "Anyone can find it and walk in") { session.open(Route.NewRoom("public")) }
+    }
+}
+
+@Composable
+fun NewChatPage(session: SocialSession) {
+    var text by rememberSaveable { mutableStateOf("") }
+    val q = text.trim().removePrefix("@")
+    val following = session.load("follows-${session.me?.handle}-false") { session.api.follows(session.me?.handle ?: "", false) }
+    val found = if (q.length >= 2) session.load("search-artists-$q") { session.api.search(q, "artists") }.value?.artists else following.value
+    Page("Write to", session, close = true) {
+        Input(text, { text = it }, "A name or a @handle", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), lead = Glyph.Search)
+        LazyColumn(Modifier.fillMaxSize()) {
+            if (found == null) item { Waiting() }
+            else if (found.isEmpty()) item { Empty(Glyph.Person, if (q.length >= 2) "Nobody by that name" else "Who's it for?", if (q.length >= 2) "Check the spelling, or try their @handle." else "Search for an artist to write to.") }
+            else items(found.filter { !session.isMe(it) }, key = { it.handle }) { p -> PersonRow(p, session, follow = false, onClick = { session.swap(Route.Chat(p.handle)) }) }
+        }
+    }
+}
+
+// A conversation -------------------------------------------------------------
+
+/** What was said, kept up to date while it is open. */
+private class Said(val path: String) {
+    var lines by mutableStateOf<List<Line>?>(null)
+    var talk by mutableStateOf<Talk?>(null)
+    var failed by mutableStateOf<String?>(null)
+    var text by mutableStateOf("")
+    var replyTo by mutableStateOf<Line?>(null)
+    var attach by mutableStateOf<Pair<String, String>?>(null)
+    var sending by mutableStateOf(false)
+    var older by mutableStateOf(false)
+    var turn by mutableIntStateOf(0)
+
+    fun take(t: Talk) {
+        val byId = LinkedHashMap<String, Line>()
+        lines.orEmpty().forEach { byId[it.id] = it }
+        t.lines.forEach { if (it.gone) byId.remove(it.id) else byId[it.id] = it }
+        lines = byId.values.sortedBy { it.at }
+        talk = t
+    }
+}
+
+@Composable
+private fun rememberSaid(session: SocialSession, path: String): Said {
+    val s = remember(path) { Said(path) }
+    Work(path, s.turn) {
         while (true) {
-            session.quietly { session.api.thread(handle) }?.let { (ok, list) ->
-                canSend = ok
-                if (list.size != messages?.size) {
-                    messages = list
-                    if (list.isNotEmpty()) listState.animateScrollToItem(list.size - 1)
-                }
-            }
-            delay(POLL_MS)
+            try {
+                val t = session.api.talk(path, since = if (s.lines == null) 0 else s.talk?.cursor ?: 0)
+                if (s.lines == null) s.older = t.more
+                s.take(t)
+                s.failed = null
+                session.offline = false
+            } catch (e: IOException) { if (s.lines == null) s.failed = e.message }
+            delay(3_000)
         }
     }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(Glyph.Back, { session.back() })
-            Row(Modifier.weight(1f).clickable { session.open(Route.ProfilePage(handle)) }, verticalAlignment = Alignment.CenterVertically) {
-                Face(person, 36.dp)
-                Spacer(Modifier.width(10.dp))
+    return s
+}
+
+private val NAMES = listOf(Color(0xFF7FC4FF), Color(0xFFFF9E94), Color(0xFFC1B5FF), Color(0xFFF2C76B), Color(0xFF6BD8A8), Color(0xFFF59ACB), Color(0xFFBCD96A), Color(0xFF63D2DF))
+private fun nameColor(handle: String) = NAMES[Math.floorMod(handle.hashCode(), NAMES.size)]
+
+@Composable
+fun ChatPage(session: SocialSession, handle: String) {
+    val s = rememberSaid(session, "/v1/messages/${SocialApi.q(handle)}")
+    val with = s.talk?.with
+    Column(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding()) {
+        Row(Modifier.fillMaxWidth().background(Colors.panel).padding(horizontal = 4.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(Glyph.Back, "Back", { session.back() })
+            Row(Modifier.weight(1f).clip(PillShape).clickable { session.open(Route.ProfilePage(handle)) }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Face(with ?: Person(handle), 42.dp)
+                Spacer(Modifier.width(11.dp))
                 Column {
-                    Text(person.label, style = Type.title)
-                    Text("@$handle", style = Type.tiny)
+                    Name(with ?: Person(handle))
+                    Text(if (with?.online == true) "Online" else s.talk?.seenAt?.takeIf { it > 0 }?.let { "Seen ${ago(it)}" + if (ago(it) == "now") "" else " ago" } ?: "@$handle", style = Type.tiny.copy(color = if (with?.online == true) Colors.green else Colors.dim))
                 }
             }
+            val muted = s.talk?.muted == true
+            MoreMenu(listOf(
+                "See their page" to { session.open(Route.ProfilePage(handle)) },
+                "Call to battle" to { session.open(Route.GetVerse(Goal.CallOut(handle))) },
+                "Work on a song together" to { session.open(Route.NewCollab(handle)) },
+                (if (muted) "Unmute" else "Mute") to { session.call { session.api.set("/v1/messages/${SocialApi.q(handle)}/mute", !muted); session.message = if (muted) "You'll hear about new messages" else "Muted"; s.turn++ } },
+                "!Block" to { session.ask("Block @$handle?", "You won't see or hear each other anywhere on Deivox. They aren't told.", "Block") { session.block(handle, true); session.back() } },
+            ))
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Colors.line))
-        val m = messages
-        Box(Modifier.weight(1f)) {
-            when {
-                m == null -> Spinner()
-                m.isEmpty() -> Empty(Glyph.Chat, "Say hi", if (canSend) "This is the start of your chat with ${person.label}." else "You can message @$handle once you follow each other or share a crew.")
-                else -> LazyColumn(state = listState, contentPadding = PaddingValues(vertical = 8.dp)) {
-                    items(m, key = { it.id }) { msg ->
-                        Bubble(msg.body, msg.at, msg.mine, null, false, if (msg.mine) null else ({ reporting = msg.id }))
-                    }
+        Talking(session, s, handle, room = null, Modifier.weight(1f))
+        val t = s.talk
+        when {
+            t == null -> {}
+            t.request -> Column(Modifier.background(Colors.panel).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("${with?.label ?: "@$handle"} wants to write to you. They won't know you've read this until you say yes.", style = Type.small)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val answer = { yes: Boolean -> session.call { session.api.post("/v1/messages/${SocialApi.q(handle)}/answer", "yes" to yes); if (yes) s.turn++ else session.back() }; Unit }
+                    Push("Not now", { answer(false) }, Modifier.weight(1f), look = Look.Quiet)
+                    Push("Yes, write", { answer(true) }, Modifier.weight(1f))
                 }
             }
-        }
-        reporting?.let { r ->
-            Box(Modifier.padding(12.dp)) {
-                ReportPicker(onPick = { reason ->
-                    session.call { session.api.report("message", r, reason); session.message = "Reported" }
-                    reporting = null
-                }, onCancel = { reporting = null })
-            }
-        }
-        if (canSend) {
-            InputBar(draft, { draft = it }, "Message", onSend = {
-                val text = draft.trim()
-                draft = ""
-                session.call { session.api.send(handle, text); poke++ }
-            })
-        } else {
-            Text("You can message @$handle once you follow each other or share a crew.", style = Type.small, modifier = Modifier.padding(16.dp))
+            t.canPost -> { if (t.how == "request") Text("You can send one message. They'll see it as a request.", style = Type.tiny, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().background(Colors.panel).padding(top = 8.dp)); Typing(session, s, "Message") }
+            else -> Text(if (t.how == "waiting") "Sent. You can write more once they answer." else "They only take messages from people they follow back.", style = Type.small, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().background(Colors.panel).padding(18.dp))
         }
     }
 }
 
-/** A room: public, private or a crew's. New lines arrive every few seconds. */
 @Composable
 fun RoomScreen(session: SocialSession, id: String) {
-    var room by remember(id) { mutableStateOf<Room?>(null) }
-    var lines by remember(id) { mutableStateOf<List<RoomLine>>(emptyList()) }
-    var loaded by remember(id) { mutableStateOf(false) }
-    var canPost by remember(id) { mutableStateOf(false) }
-    var draft by remember(id) { mutableStateOf("") }
-    var poke by remember { mutableIntStateOf(0) }
-    var picked by remember { mutableStateOf<RoomLine?>(null) }
-    var reporting by remember { mutableStateOf<String?>(null) }
-    val listState = rememberLazyListState()
-    LaunchedEffect(id, poke) { session.quietly { session.api.room(id) }?.let { room = it.first } }
-    LaunchedEffect(id) {
-        while (true) {
-            val after = lines.lastOrNull()?.at ?: 0L
-            session.quietly { session.api.roomLines(id, after) }?.let { (ok, fresh) ->
-                canPost = ok
-                loaded = true
-                if (fresh.isNotEmpty()) {
-                    val known = lines.map { it.id }.toHashSet()
-                    lines = (lines + fresh.filter { it.id !in known }).takeLast(500)
-                    listState.animateScrollToItem((lines.size - 1).coerceAtLeast(0))
-                }
-            }
-            delay(POLL_MS)
-        }
-    }
-    val r = room
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(Glyph.Back, { session.back() })
-            Row(Modifier.weight(1f).clickable { session.open(Route.RoomInfo(id)) }, verticalAlignment = Alignment.CenterVertically) {
-                RoomFace(r?.kind ?: "private", id, 36.dp)
-                Spacer(Modifier.width(10.dp))
+    val page = session.load("room-$id") { session.api.room(id) }
+    val s = rememberSaid(session, "/v1/rooms/$id/messages")
+    val r = page.value?.room
+    LaunchedEffect(id) { while (true) { delay(60_000); page.again() } }
+    Column(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding()) {
+        Row(Modifier.fillMaxWidth().background(Colors.panel).padding(horizontal = 4.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(Glyph.Back, "Back", { session.back() })
+            Row(Modifier.weight(1f).clip(PillShape).clickable { session.open(Route.RoomInfo(id)) }.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Emblem(r?.picture, r?.name ?: "", 42.dp, glyph = if (r?.kind == "public") Glyph.Globe else null)
+                Spacer(Modifier.width(11.dp))
                 Column {
-                    Text(r?.name ?: "Room", style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (r != null) Text(roomKindLabel(r), style = Type.tiny)
+                    Row(verticalAlignment = Alignment.CenterVertically) { Text(r?.name ?: "", style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false)); if (r?.official == true) { Spacer(Modifier.width(4.dp)); Tick(15.dp) } }
+                    page.value?.let { Text(if (it.online > 0) "${it.online} online" else count(it.room.members, "person", "people"), style = Type.tiny) }
                 }
             }
-            IconButton(Glyph.Group, { session.open(Route.RoomInfo(id)) })
+            if (r?.joined == true) IconButton(if (r.muted) Glyph.BellOff else Glyph.Bell, if (r.muted) "Unmute" else "Mute", { session.call { session.api.set("/v1/rooms/$id/mute", !r.muted); page.again(); session.message = if (r.muted) "You'll hear about new messages" else "Muted" } }, tint = Colors.dim, icon = 20.dp)
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Colors.line))
-        Box(Modifier.weight(1f)) {
-            when {
-                !loaded -> Spinner()
-                lines.isEmpty() -> Empty(Glyph.Chat, "Nothing said yet", r?.topic?.ifBlank { null } ?: "Start it off.")
-                else -> LazyColumn(state = listState, contentPadding = PaddingValues(vertical = 8.dp)) {
-                    items(lines.size, key = { lines[it].id }) { i ->
-                        val l = lines[i]
-                        val first = i == 0 || lines[i - 1].from.handle != l.from.handle || l.at - lines[i - 1].at > 5 * 60_000
-                        if (first && i > 0) Spacer(Modifier.height(6.dp))
-                        Bubble(l.body, l.at, l.mine, l.from, first, { picked = l })
+        Talking(session, s, null, r, Modifier.weight(1f))
+        if (r != null && !r.joined && r.kind == "public") Push("Join the chat", { session.call { session.api.post("/v1/rooms/$id/join"); page.again(); s.turn++ } }, Modifier.fillMaxWidth().background(Colors.panel).padding(12.dp), look = Look.Fame)
+        else if (s.talk?.canPost == true) Typing(session, s, "Message")
+    }
+}
+
+/** The lines themselves, newest at the bottom, older ones fetched on the way up. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Talking(session: SocialSession, s: Said, handle: String?, room: Room?, modifier: Modifier) {
+    val lines = s.lines
+    if (lines == null) { Box(modifier.fillMaxWidth()) { if (s.failed != null) Empty(Glyph.Refresh, "Didn't load", s.failed ?: "", "Try again", Look.Quiet) { s.failed = null; s.turn++ } else Waiting() }; return }
+    if (lines.isEmpty()) { Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { Empty(Glyph.Chat, "Nothing here yet", if (room != null) room.topic.ifBlank { "Say the first word." } else "Say what's up.") }; return }
+    val list = rememberLazyListState()
+    val shown = lines.asReversed()
+    val top by remember { derivedStateOf { (list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= list.layoutInfo.totalItemsCount - 5 } }
+    Work(top, s.older) {
+        if (top && s.older) session.quietly { session.api.talk(s.path, before = s.lines!!.first().at) }?.let { t -> val keep = s.talk; s.older = t.more; s.take(t); s.talk = keep }
+    }
+    LaunchedEffect(lines.last().id) { if (list.firstVisibleItemIndex < 3 || lines.last().mine) list.animateScrollToItem(0) }
+    LazyColumn(modifier.fillMaxWidth(), state = list, reverseLayout = true, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)) {
+        itemsIndexed(shown, key = { _, l -> l.id }) { i, l ->
+            val before = shown.getOrNull(i + 1)
+            val first = before == null || before.from?.handle != l.from?.handle || before.mine != l.mine || l.at - before.at > 5 * 60_000
+            Column {
+                if (before == null || day(before.at) != day(l.at)) Text(day(l.at, "EEEE, d MMMM"), style = Type.tiny, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp))
+                Bubble(session, s, l, first, handle, room)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Bubble(session: SocialSession, s: Said, l: Line, first: Boolean, handle: String?, room: Room?) {
+    val context = LocalContext.current
+    val base = if (room != null) "/v1/rooms/${room.id}/messages/${l.id}" else "/v1/dm/${l.id}"
+    val like = {
+        s.lines = s.lines?.map { if (it.id == l.id) it.copy(youLiked = !l.youLiked, likes = (l.likes + if (l.youLiked) -1 else 1).coerceAtLeast(0)) else it }
+        session.call { session.api.set("$base/like", !l.youLiked) }
+        Unit
+    }
+    val menu = {
+        session.show { close ->
+            SheetBody(null) {
+                if (room != null && s.talk?.canPost == true) MenuRow("Reply", Glyph.Reply) { close(); s.replyTo = l }
+                if (l.body.isNotBlank()) MenuRow("Copy", Glyph.Copy) { close(); copy(context, l.body) }
+                if (l.from != null && !l.mine) MenuRow("See ${l.from.label}'s page", Glyph.Person) { session.open(Route.ProfilePage(l.from.handle)) }
+                if (!l.mine) MenuRow("Report", Glyph.Flag) { close(); session.report(if (room != null) "room_message" else "message", l.id) }
+                if (l.canRemove) MenuRow("Delete", Glyph.Trash, color = Color(0xFFFF8A8F)) { close(); session.call { session.api.delete(base); s.lines = s.lines?.filter { it.id != l.id } } }
+            }
+        }
+    }
+    Row(Modifier.fillMaxWidth().padding(top = if (first) 9.dp else 3.dp), horizontalArrangement = if (l.mine) Arrangement.End else Arrangement.Start, verticalAlignment = Alignment.Bottom) {
+        if (!l.mine && room != null) { if (first) Face(l.from ?: Person("?"), 34.dp, Modifier.align(Alignment.Top)) { l.from?.let { session.open(Route.ProfilePage(it.handle)) } } else Spacer(Modifier.width(34.dp)); Spacer(Modifier.width(8.dp)) }
+        if (l.mine) Spacer(Modifier.width(56.dp))
+        Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (l.mine) Alignment.End else Alignment.Start) {
+            Column(
+                Modifier.widthIn(max = 420.dp).clip(RoundedCornerShape(topStart = if (l.mine || !first) 18.dp else 5.dp, topEnd = if (l.mine && first) 5.dp else 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp))
+                    .background(if (l.mine) Colors.accent.copy(alpha = 0.3f).compositeOver(Colors.raised) else Colors.raised).combinedClickable(onLongClick = menu, onDoubleClick = { if (!l.mine || room != null) like() }) {}.padding(horizontal = 13.dp, vertical = 8.dp),
+            ) {
+                if (!l.mine && room != null && first && l.from != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(l.from.label, style = Type.small.copy(color = nameColor(l.from.handle), fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (l.role == "owner" || l.role == "mod") { Spacer(Modifier.width(6.dp)); Tag(if (l.role == "owner") "Host" else "Mod", Colors.warn) }
+                }
+                l.replyTo?.let { q ->
+                    Column(Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.22f)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text(q.name, style = Type.tiny.copy(color = Colors.on, fontWeight = FontWeight.SemiBold)); Text(q.body.ifBlank { "Deleted" }, style = Type.tiny, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
-            }
-        }
-        picked?.let { l ->
-            Column(Modifier.fillMaxWidth().background(Colors.panel).padding(vertical = 4.dp)) {
-                if (!l.mine) MenuRow("Open @${l.from.handle}", Glyph.Person) { picked = null; session.open(Route.ProfilePage(l.from.handle)) }
-                if (!l.mine) MenuRow("Report this message", Glyph.Judge) { picked = null; reporting = l.id }
-                if (l.canRemove) MenuRow("Remove this message", Glyph.Close, color = Colors.red) {
-                    picked = null
-                    session.call { session.api.removeLine(id, l.id); lines = lines.filter { it.id != l.id } }
+                l.attach?.let { SentCard(session, it) }
+                if (l.body.isNotBlank()) Words(l.body, session)
+                Row(Modifier.align(Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                    Text(day(l.at, "HH:mm"), style = Type.tiny.copy(fontSize = 10.5.sp))
+                    if (l.mine && l.read != null) { Spacer(Modifier.width(4.dp)); Icon(Glyph.Check, if (l.read) Colors.on else Colors.dim, 12.dp) }
                 }
-                MenuRow("Cancel", color = Colors.dim) { picked = null }
+            }
+            if (l.likes > 0) Row(Modifier.offset(y = (-5).dp).clip(PillShape).background(Colors.panel).clickable(onClick = like).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Glyph.HeartFilled, Colors.red, 12.dp); if (l.likes > 1) Text(" ${l.likes}", style = Type.tiny)
             }
         }
-        reporting?.let { rid ->
-            Box(Modifier.padding(12.dp)) {
-                ReportPicker(onPick = { reason ->
-                    session.call { session.api.report("room_message", rid, reason); session.message = "Reported" }
-                    reporting = null
-                }, onCancel = { reporting = null })
-            }
+        if (!l.mine) IconButton(if (l.youLiked) Glyph.HeartFilled else Glyph.Heart, if (l.youLiked) "Liked" else "Like", like, size = 38.dp, icon = 17.dp, tint = if (l.youLiked) Colors.red else Colors.dim)
+    }
+}
+
+/** A song, beat, battle or playlist inside a message. */
+@Composable
+private fun SentCard(session: SocialSession, a: Attachment) {
+    val here = session.player.current == (if (a.kind == "beat") "beat:${a.id}" else a.id)
+    Row(Modifier.padding(vertical = 5.dp).widthIn(min = 210.dp).clip(RoundedCornerShape(12.dp)).background(Color.Black.copy(alpha = 0.25f)).clickable { session.follow("${a.kind}:${a.id}") }.padding(7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Cover(a.cover, a.id, Modifier.size(48.dp).clickable { if (a.audio != null) session.play(a) else session.follow("${a.kind}:${a.id}") }, corner = 8.dp) {
+            if (a.audio != null) PlayDisc(here && session.player.playing, 28.dp) else if (a.kind == "battle") Icon(Glyph.Battle, Color.White, 22.dp)
         }
-        when {
-            canPost -> InputBar(draft, { draft = it }, "Message ${r?.name ?: ""}".trim(), onSend = {
-                val text = draft.trim()
-                draft = ""
-                session.call { session.api.sayInRoom(id, text); poke++ }
-            })
-            r?.kind == "public" -> Box(Modifier.padding(12.dp)) {
-                PrimaryButton("Join this room", { session.call { session.api.joinRoom(id); canPost = true; poke++ } }, modifier = Modifier.fillMaxWidth())
-            }
-            else -> {}
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(a.title.ifBlank { "Battle" }, style = Type.title.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(when (a.kind) { "beat" -> "Beat"; "battle" -> "Battle"; "playlist" -> "Playlist"; else -> null }, a.by?.label).joinToString("  ·  "), style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
-/** Who's in a room; owners and mods add and remove people here. */
 @Composable
-fun RoomInfoScreen(session: SocialSession, id: String) {
-    var data by remember(id) { mutableStateOf<Pair<Room, List<RoomPerson>>?>(null) }
-    var reload by remember { mutableIntStateOf(0) }
-    var adding by remember { mutableStateOf("") }
-    LaunchedEffect(id, reload) { session.call { data = session.api.room(id) } }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        TopBar(data?.first?.name ?: "Room", onBack = { session.back() })
-        val d = data ?: return@Column Spinner()
-        val (room, people) = d
-        LazyColumn {
-            item {
-                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    RoomFace(room.kind, room.id, 80.dp)
-                    Spacer(Modifier.height(10.dp))
-                    Text(room.name, style = Type.h2)
-                    Text(roomKindLabel(room), style = Type.small)
-                    if (room.topic.isNotBlank()) Text(room.topic, style = Type.body, modifier = Modifier.padding(top = 6.dp))
-                }
+private fun Typing(session: SocialSession, s: Said, placeholder: String) {
+    s.replyTo?.let { r -> Over(Glyph.Reply, "${r.from?.label ?: "You"}: ${r.body}") { s.replyTo = null } }
+    s.attach?.let { a -> Over(Glyph.Music, a.second) { s.attach = null } }
+    InputBar(s.text, { s.text = it }, placeholder, {
+        val body = s.text.trim()
+        s.sending = true
+        session.scope.launch {
+            try {
+                session.api.post(s.path, "body" to body.ifEmpty { null }, "attach" to s.attach?.first, "replyTo" to s.replyTo?.id)
+                s.text = ""; s.attach = null; s.replyTo = null
+                s.turn++
+            } catch (e: IOException) { session.message = e.message } finally { s.sending = false }
+        }
+    }, enabled = !s.sending, ready = s.text.isNotBlank() || s.attach != null, lead = { IconButton(Glyph.Plus, "Add a song or a beat", { session.show { close -> AttachChoice(session, close) { s.attach = it } } }, tint = Colors.accent) })
+}
+
+@Composable
+private fun Over(g: Glyph, text: String, onClose: () -> Unit) {
+    Row(Modifier.fillMaxWidth().background(Colors.panel).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(g, Colors.on, 16.dp)
+        Text("  $text", style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        IconButton(Glyph.Close, "Take it out", onClose, tint = Colors.dim, size = 40.dp, icon = 16.dp)
+    }
+}
+
+/** What to send along: one of your songs, or a beat you saved or made. */
+@Composable
+private fun AttachChoice(session: SocialSession, close: () -> Unit, pick: (Pair<String, String>) -> Unit) {
+    var tab by remember { mutableIntStateOf(0) }
+    val songs = session.load("mine-posted") { session.api.userTracks(session.me?.handle ?: "") }
+    val beats = session.load("beats-saved") { session.api.beats("sort=new&saved=1").first }
+    val lists = session.load("my-lists") { session.api.myPlaylists() }
+    SheetBody("Send along") {
+        Chips(listOf("Your songs", "Saved beats", "Playlists"), tab, { tab = it })
+        Column(Modifier.padding(top = 8.dp).heightIn(min = 200.dp, max = 400.dp).verticalScroll(rememberScrollState())) {
+            val row: @Composable (String, String, String?, String) -> Unit = { what, title, cover, seed ->
+                Row(Modifier.fillMaxWidth().clickable { close(); pick(what to title) }.padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) { Cover(cover, seed, Modifier.size(46.dp)); Spacer(Modifier.width(12.dp)); Text(title, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            if (room.kind == "private" && room.canManage) item {
-                Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Input(adding, { adding = it.trim().removePrefix("@") }, "Add by handle", modifier = Modifier.weight(1f), maxLength = 20, lead = Glyph.Plus)
-                    Spacer(Modifier.width(8.dp))
-                    PrimaryButton("Add", {
-                        val h = adding
-                        session.call { session.api.addToRoom(id, h); adding = ""; reload++; session.message = "Added @$h" }
-                    }, enabled = adding.length >= 3)
-                }
-                Text("You can add mutual follows and crew mates.", style = Type.tiny, modifier = Modifier.padding(horizontal = 16.dp))
+            when (tab) {
+                0 -> Ready(songs) { l -> val live = l.filter { it.status == "live" }; Column { if (live.isEmpty()) Text("Nothing posted yet.", style = Type.small, modifier = Modifier.padding(16.dp)); for (t in live) row("track:${t.id}", if (t.isPhoto) "Photo" else t.title, t.cover, t.id) } }
+                1 -> Ready(beats) { l -> Column { if (l.isEmpty()) Text("No saved beats yet.", style = Type.small, modifier = Modifier.padding(16.dp)); for (b in l) row("beat:${b.id}", b.title, b.cover, b.id) } }
+                else -> Ready(lists) { l -> Column { if (l.isEmpty()) Text("No playlists yet.", style = Type.small, modifier = Modifier.padding(16.dp)); for (p in l) row("playlist:${p.id}", p.title, p.cover ?: p.covers.firstOrNull(), p.id) } }
             }
-            item { Section("${people.size} people") }
-            items(people, key = { it.person.handle }) { rp ->
-                PersonRow(rp.person, detail = when (rp.role) { "owner" -> "Owner"; "mod" -> "Mod"; else -> "@${rp.person.handle}" }, trailing = {
-                    if (room.canManage && room.kind != "crew" && rp.role != "owner" && rp.person.handle != session.me?.handle) {
-                        MoreMenu(listOf("!Remove from room" to { session.call { session.api.removeFromRoom(id, rp.person.handle); reload++ }; Unit }))
+        }
+    }
+}
+
+// Rooms ----------------------------------------------------------------------
+
+@Composable
+fun RoomInfoPage(session: SocialSession, id: String) {
+    val load = session.load("room-$id") { session.api.room(id) }
+    val r = load.value?.room
+    val picture = rememberPicturePick(session) { b -> val s = minOf(b.width, b.height).toFloat(); session.api.picture("/v1/rooms/$id/picture", cutPicture(b, (b.width - s) / 2, (b.height - s) / 2, s, Frame.Face)); load.again() }
+    Page("About this chat", session, actions = {
+        if (r != null) MoreMenu(buildList {
+            if (r.canManage && r.kind != "crew") {
+                add("Rename" to { session.askLine("Name", "Name it", r.name, maxLength = 40) { session.call { session.api.patch("/v1/rooms/$id", "name" to it); load.again() } } })
+                add("What it's about" to { session.askLine("What it's about", "A line", r.topic, maxLength = 200, lines = 2) { session.call { session.api.patch("/v1/rooms/$id", "topic" to it); load.again() } } })
+                add("Change the picture" to picture)
+            }
+            if (r.joined && r.kind != "crew") add("!Leave" to { session.ask("Leave ${r.name}?", if (r.kind == "public") "You can come back any time." else "Someone has to add you again.", "Leave") { session.call { session.api.post("/v1/rooms/$id/leave"); session.back(); session.back(); session.message = "You left" } } })
+            if (!r.canManage) add("Report" to { session.report("room", id) })
+        })
+    }) {
+        Ready(load) { p ->
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 30.dp)) {
+                item {
+                    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Emblem(p.room.picture, p.room.name, 92.dp, glyph = if (p.room.kind == "public") Glyph.Globe else null)
+                        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) { Text(p.room.name, style = Type.h1, textAlign = TextAlign.Center); if (p.room.official) { Spacer(Modifier.width(6.dp)); Tick(20.dp) } }
+                        Text("${count(p.room.members, "person", "people")}, ${p.online} online", style = Type.small)
+                        if (p.room.topic.isNotBlank()) Text(p.room.topic, style = Type.body.copy(color = Colors.dim), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
                     }
-                }) { session.open(Route.ProfilePage(rp.person.handle)) }
-            }
-            if (room.kind != "crew" && room.joined) item {
-                Box(Modifier.padding(16.dp)) {
-                    SecondaryButton(if (room.role == "owner" && room.kind == "private") "Close this room" else "Leave room", {
-                        session.call {
-                            session.api.leaveRoom(id)
-                            session.back()
-                            session.back()
-                            session.message = "You left ${room.name}"
-                        }
-                    }, color = Colors.red)
+                }
+                if (p.room.canManage && p.room.kind == "private") item { MenuRow("Add someone", Glyph.Follow) { session.open(Route.AddToRoom(id)) } }
+                item { Section("Who's in") }
+                items(p.people, key = { it.person.handle }) { m ->
+                    PersonRow(m.person, session, follow = false, about = when (m.role) { "owner" -> "Host"; "mod" -> "Keeps it clean"; else -> null }, trail = {
+                        if (p.room.canManage && !session.isMe(m.person) && m.role != "owner" && p.room.kind != "crew") MoreMenu(listOf(
+                            (if (m.role == "mod") "Not a mod any more" else "Make them a mod") to { session.call { session.api.post("/v1/rooms/$id/mods", "handle" to m.person.handle, "on" to (m.role != "mod")); load.again() } },
+                            "!Take them out" to { session.call { session.api.delete("/v1/rooms/$id/members/${m.person.handle}"); load.again() } },
+                        ), Glyph.Dots, Colors.dim, 40.dp)
+                    })
                 }
             }
         }
     }
 }
 
-/** Start something: a direct message, a private room, or a public room. */
 @Composable
-fun NewChatScreen(session: SocialSession) {
-    var text by remember { mutableStateOf("") }
-    var people by remember { mutableStateOf<List<Person>>(emptyList()) }
-    LaunchedEffect(text) {
-        if (text.length >= 2) {
-            delay(300)
-            session.call { people = session.api.search(text) }
-        } else {
-            people = emptyList()
-        }
-    }
-    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        TopBar("New chat", onBack = { session.back() })
-        LazyColumn {
-            item { MenuRow("New private room", Glyph.Lock, detail = "Invite only") { session.back(); session.open(Route.NewRoom("private")) } }
-            item { MenuRow("New public room", Glyph.Globe, detail = "Anyone can join") { session.back(); session.open(Route.NewRoom("public")) } }
-            item { Section("Message someone") }
-            item { Box(Modifier.padding(horizontal = 16.dp)) { Input(text, { text = it.trim().removePrefix("@") }, "Search by name", lead = Glyph.Search, maxLength = 30) } }
-            item { Text("Messages open between mutual follows and crew mates.", style = Type.tiny, modifier = Modifier.padding(16.dp)) }
-            items(people, key = { it.handle }) { p -> PersonRow(p) { session.back(); session.open(Route.Chat(p.handle)) } }
+fun AddToRoomPage(session: SocialSession, id: String) {
+    var who by rememberSaveable { mutableStateOf("") }
+    Page("Add someone", session, close = true) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            HandleInput(session, who) { who = it }
+            Text("You can add people you follow each other with, and people from your crews.", style = Type.small)
+            Push("Add them", { session.call { session.api.post("/v1/rooms/$id/members", "handle" to who.trim().removePrefix("@").lowercase()); session.back(); session.message = "They're in" } }, Modifier.fillMaxWidth(), enabled = who.trim().length > 2)
         }
     }
 }
 
 @Composable
-fun NewRoomScreen(session: SocialSession, kind: String) {
-    var name by remember { mutableStateOf("") }
-    var topic by remember { mutableStateOf("") }
+fun NewRoomPage(session: SocialSession, kind: String) {
     val public = kind == "public"
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-        TopBar(if (public) "New public room" else "New private room", onBack = { session.back() })
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RoomFace(kind, name.ifBlank { kind }, 56.dp)
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    if (public) "Anyone on Deivox can find it, read it and join." else "Only people you add can see it. You can add mutual follows and crew mates.",
-                    style = Type.small, modifier = Modifier.weight(1f),
-                )
+    var name by rememberSaveable { mutableStateOf("") }
+    var topic by rememberSaveable { mutableStateOf("") }
+    var who by rememberSaveable { mutableStateOf("") }
+    var people by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    Page(if (public) "Public chat" else "Private group", session, if (public) "Anyone can find it and walk in" else "Only the people you add", close = true) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Labeled("Name", name, { name = it }, "What's it called?", maxLength = 40, capitals = true)
+            Labeled("What it's about", topic, { topic = it }, maxLength = 200, lines = 2)
+            if (!public) {
+                Text("Who's in", style = Type.small.copy(color = Colors.text, fontWeight = FontWeight.Medium))
+                for (p in people) Row(Modifier.clip(PillShape).background(Colors.raised).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { Text("@$p", style = Type.title.copy(fontSize = 14.sp)); IconButton(Glyph.Close, "Take @$p out", { people = people - p }, size = 40.dp, icon = 15.dp, tint = Colors.dim) }
+                HandleInput(session, who) { who = it }
+                val h = who.trim().removePrefix("@").lowercase()
+                if (h.length >= 3) TextAction("Add @$h", { people = (people + h).distinct(); who = "" })
             }
-            LabeledInput("Room name", name, { name = it }, if (public) "Detroit cyphers" else "Album talk", 40)
-            LabeledInput("Topic (optional)", topic, { topic = it }, "What it's for", 200)
-            if (public) Text("Keep it friendly. Anyone can report a message, and you can remove lines in your room.", style = Type.tiny)
-            PrimaryButton("Create room", {
-                session.call {
-                    val r = session.api.createRoom(kind, name.trim(), topic.trim())
-                    session.back()
-                    session.open(Route.RoomPage(r.id))
-                }
-            }, modifier = Modifier.fillMaxWidth(), enabled = name.trim().length >= 2)
         }
+        Push("Open it", { session.call { val r = Room.from(session.api.post("/v1/rooms", "kind" to kind, "name" to name.trim(), "topic" to topic.trim().ifEmpty { null }, "people" to people.ifEmpty { null }).getJSONObject("room")); session.swap(Route.RoomPage(r.id)) } }, Modifier.fillMaxWidth().padding(16.dp), enabled = name.trim().length >= 2)
     }
 }

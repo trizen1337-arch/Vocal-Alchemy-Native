@@ -1,0 +1,324 @@
+package org.paw.app.social
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import java.io.IOException
+import kotlinx.coroutines.launch
+import org.paw.app.ui.Colors
+
+// What can be done with a song, a person or a battle from anywhere: the menus
+// and the sheets they open.
+
+/** The ⋯ of a song. */
+fun SocialSession.trackMenu(t: Track): List<Pair<String, () -> Unit>> = buildList {
+    val mine = isMe(t.artist)
+    if (!signedIn) { add("Sign in" to { open(Route.Account) }); return@buildList }
+    if (!t.isPhoto) add("Add to a playlist" to { addToPlaylist(t) })
+    add("Send in a chat" to { shareInChat("track:${t.id}") })
+    if (mine) {
+        add("Edit" to { open(Route.EditTrack(t.id)) })
+        if (!t.isPhoto && !t.battleOnly) {
+            add("Start a battle with it" to { show { close -> BattleWith(this@trackMenu, t, close) } })
+            add("Get judged on this one" to { call { api.put("/v1/judge/for", "trackId" to t.id); message = "Your listens go to ${t.title} now" } })
+            add((if (me?.pinned?.id == t.id) "Take off the top of my page" else "Pin to my page") to {
+                call { me = Profile.from(api.patch("/v1/me", "pinnedTrackId" to if (me?.pinned?.id == t.id) org.json.JSONObject.NULL else t.id).getJSONObject("user")); message = "Done" }
+            })
+            add("Credits for more listens" to { show { close -> MoreListens(this@trackMenu, t, close) } })
+        }
+        add("!Delete" to {
+            ask("Delete ${if (t.isPhoto) "this photo" else t.title}?", "It goes for everyone, with its plays, likes and comments. The song in your studio stays.", "Delete") {
+                call { api.delete("/v1/tracks/${t.id}"); if (nowPlaying?.id == t.id) stopPlaying(); gone += t.id; message = "Deleted"; if ((stack.lastOrNull() as? Route.TrackPage)?.id == t.id) back() }
+            }
+        })
+    } else {
+        if (t.feats.any { isMe(it) }) add("Take me off this song" to { ask("Take your name off?", "The song stays up without you on it.", "Take me off") { call { api.delete("/v1/tracks/${t.id}/feat"); message = "You're off it" } } })
+        if (!t.isPhoto) add("Call ${t.artist.label} to battle" to { open(Route.GetVerse(Goal.CallOut(t.artist.handle))) })
+        add("Report" to { report("track", t.id) })
+        if (me?.isAdmin == true) add((if (t.featured) "Take it off Featured" else "Feature it") to { call { api.post("/v1/admin/feature", "trackId" to t.id, "on" to !t.featured); message = if (t.featured) "Not featured any more" else "Featured" } })
+    }
+}
+
+/** Everyone on a song with several artists. */
+fun SocialSession.peopleOf(t: Track) = show { SheetBody("On this song") { for (p in t.people) PersonRow(p, this@peopleOf, follow = false) } }
+
+// Sharing --------------------------------------------------------------------
+
+/** Sends a song into a chat, or out of the app as a link anyone can hear. */
+fun SocialSession.share(t: Track) {
+    if (!signedIn) return open(Route.Account)
+    show { close ->
+        val context = LocalContext.current
+        val s = now(t)
+        val mine = isMe(t.artist)
+        SheetBody("Share ${if (t.isPhoto) "this photo" else t.title}") {
+            MenuRow("Send in a chat", Glyph.Chat) { close(); shareInChat("track:${t.id}") }
+            if (!t.isPhoto && (s.link != null || mine)) MenuRow("Send a link", Glyph.Share, about = if (s.link != null) "Plays for anyone who opens it, without an account" else "Makes a page where anyone can hear it, without an account") {
+                call {
+                    val link = s.link ?: fresh(Track.from(api.put("/v1/tracks/${t.id}/share").getJSONObject("track"))).link ?: return@call
+                    close()
+                    sendOut(context, "${t.title} by ${t.people.joinToString(", ") { it.label }}\n${api.url(link)}")
+                }
+            }
+            if (s.link != null) MenuRow("Copy the link", Glyph.Copy) { close(); copy(context, api.url(s.link)); message = "Copied" }
+            if (s.link != null && mine) MenuRow("Take the link down", Glyph.Close, about = "The page stops working for everyone who has it") { call { fresh(Track.from(api.delete("/v1/tracks/${t.id}/share").getJSONObject("track"))); close(); message = "The link is gone" } }
+            if (s.link == null && !mine && !t.isPhoto) Text("${t.artist.label} hasn't opened this one to people outside Deivox.", style = Type.small, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        }
+    }
+}
+
+fun sendOut(context: Context, text: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+fun copy(context: Context, text: String) = context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Deivox", text))
+
+fun openLink(context: Context, url: String) {
+    try { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: android.content.ActivityNotFoundException) { /* no browser on this phone */ }
+}
+
+/** Picks a chat for [what] ("track:t_1") and sends it there with a word if there is one. */
+fun SocialSession.shareInChat(what: String) {
+    if (!signedIn) return open(Route.Account)
+    show { close ->
+        var note by remember { mutableStateOf("") }
+        val sent = remember { mutableStateMapOf<String, Boolean>() }
+        val chats = load("share-chats") { api.chats() }
+        SheetBody("Send to") {
+            Input(note, { note = it }, "Say something with it", Modifier.padding(horizontal = 16.dp), maxLength = 500, capitals = true)
+            Column(Modifier.padding(top = 8.dp).heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                Ready(chats) { list ->
+                    if (list.rows.isEmpty()) Text("No chats yet. Start one from someone's page.", style = Type.small, modifier = Modifier.padding(20.dp))
+                    for (row in list.rows) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (row.room != null) Emblem(row.room.picture, row.room.name, 42.dp) else row.person?.let { Face(it, 42.dp) }
+                        Spacer(Modifier.width(12.dp))
+                        Text(row.room?.name ?: row.person?.label ?: "", style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        val done = sent[row.key] == true
+                        Push(if (done) "Sent" else "Send", {
+                            sent[row.key] = true
+                            scope.launch {
+                                try {
+                                    val path = row.room?.let { "/v1/rooms/${it.id}/messages" } ?: "/v1/messages/${SocialApi.q(row.person!!.handle)}"
+                                    api.post(path, "body" to note.trim().ifEmpty { null }, "attach" to what)
+                                } catch (e: IOException) { sent.remove(row.key); message = e.message }
+                            }
+                        }, look = if (done) Look.Quiet else Look.Main, enabled = !done, height = 38.dp)
+                    }
+                }
+            }
+            Push("Done", close, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), look = Look.Quiet)
+        }
+    }
+}
+
+// Playlists ------------------------------------------------------------------
+
+fun SocialSession.addToPlaylist(t: Track) {
+    if (!signedIn) return open(Route.Account)
+    show { close ->
+        val mine = load("lists-with-${t.id}") { api.myPlaylists(t.id) }
+        SheetBody("Add to a playlist") {
+            MenuRow("New playlist", Glyph.Plus) { newPlaylist(t.id) }
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Ready(mine) { list ->
+                    for (p in list) Row(
+                        Modifier.fillMaxWidth().clickable {
+                            mine.value = list.map { if (it.id == p.id) it.copy(has = !p.has, songs = it.songs + if (p.has) -1 else 1) else it }
+                            call { api.set("/v1/playlists/${p.id}/tracks/${t.id}", !p.has) }
+                        }.padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PlaylistArt(p, Modifier.size(46.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(p.title, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(count(p.songs, "song"), style = Type.small)
+                        }
+                        Icon(if (p.has) Glyph.Check else Glyph.Plus, if (p.has) Colors.on else Colors.dim, 22.dp)
+                    }
+                }
+            }
+            Push("Done", close, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), look = Look.Quiet)
+        }
+    }
+}
+
+fun SocialSession.newPlaylist(first: String? = null) = askLine("New playlist", "Name it", yes = "Make it") { name ->
+    if (name.isNotEmpty()) call {
+        val p = Playlist.from(api.post("/v1/playlists", "title" to name).getJSONObject("playlist"))
+        if (first != null) { api.put("/v1/playlists/${p.id}/tracks/$first"); message = "Added to $name" } else open(Route.PlaylistPage(p.id))
+    }
+}
+
+// Being seen -----------------------------------------------------------------
+
+/** A day at the front of Hot: one a week is free, more cost credits earned by judging. */
+fun SocialSession.pushToHot(t: Track) = show { close ->
+    val desk = load("push") { api.pushDesk() }
+    SheetBody("Send ${t.title} to Hot") {
+        Ready(desk) { d ->
+            val running = d.running[t.id]
+            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    if (running != null) "It's in Hot now, for ${left(running)} more." else "For ${d.hours} hours your song gets fresh places near the top of Hot. Everyone has one free send a week, whoever they are.",
+                    style = Type.body.copy(color = Colors.dim),
+                )
+                if (running == null) {
+                    if (d.available) Push("Use this week's free send", { close(); push(t, false) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Fire)
+                    else {
+                        Text("Your free send is used. The next one comes ${day(d.nextAt, "EEEE")}.", style = Type.small)
+                        val can = d.credits >= d.cost && d.left > 0
+                        Push("Send for ${d.cost} credits", { close(); push(t, true) }, Modifier.fillMaxWidth(), look = Look.Fame, enabled = can, icon = Glyph.Fire)
+                        Text(
+                            if (d.left == 0) "That was the last one for this week." else if (d.credits < d.cost) "You have ${d.credits}. Judging other people's songs earns one each." else "You have ${d.credits}. ${count(d.left, "send")} left this week.",
+                            style = Type.small,
+                        )
+                        if (d.credits < d.cost) Push("Judge now", { open(Route.Judge) }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Gem)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun SocialSession.push(t: Track, paid: Boolean) = call {
+    api.post("/v1/tracks/${t.id}/push", "with" to if (paid) "credits" else null)
+    message = "${t.title} is in Hot"
+    refreshMe()
+}
+
+/** Turns judging credits into listens from judges. */
+@Composable
+private fun MoreListens(session: SocialSession, t: Track, close: () -> Unit) {
+    val have = session.me?.credits ?: 0
+    SheetBody("More ears on ${t.title}", "Every credit brings one more judge to this song. You have ${count(have, "credit")}.") {
+        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (n in listOf(5, 10, 20)) Push("$n listens for $n credits", {
+                close()
+                session.call { session.api.post("/v1/tracks/${t.id}/listens", "count" to n); session.message = "$n more judges will hear it"; session.refreshMe() }
+            }, Modifier.fillMaxWidth(), enabled = have >= n, look = if (n == 5) Look.Main else Look.Quiet)
+            if (have < 5) Push("Judge songs to earn credits", { session.open(Route.Judge) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Gem)
+        }
+    }
+}
+
+/** Starts a battle with a song that is up already. */
+@Composable
+private fun BattleWith(session: SocialSession, t: Track, close: () -> Unit) {
+    var who by remember { mutableStateOf("") }
+    SheetBody("Battle with ${t.title}", "Call someone out by name, or leave it empty and anyone can step up.") {
+        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            HandleInput(session, who) { who = it }
+            Push(if (who.isBlank()) "Open it to anyone" else "Call them out", {
+                close()
+                session.call {
+                    val b = session.api.post("/v1/battles", "trackId" to t.id, "to" to who.trim().removePrefix("@").lowercase().ifEmpty { null }).getJSONObject("battle")
+                    session.open(Route.BattlePage(b.getString("id")))
+                }
+            }, Modifier.fillMaxWidth(), icon = Glyph.Battle)
+        }
+    }
+}
+
+/** A handle, with the people it could mean as it is typed. */
+@Composable
+fun HandleInput(session: SocialSession, value: String, placeholder: String = "@handle", onChange: (String) -> Unit) {
+    val start = value.trim().removePrefix("@").lowercase()
+    val found = if (start.isEmpty()) null else session.load("suggest-$start") { session.api.suggest(start) }
+    Column {
+        Input(value, onChange, placeholder, maxLength = 21, lead = Glyph.Person)
+        for (p in found?.value.orEmpty().filter { it.handle != start }.take(4)) Row(
+            Modifier.fillMaxWidth().clickable { onChange("@${p.handle}") }.padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Face(p, 34.dp)
+            Spacer(Modifier.width(10.dp))
+            Name(p, Modifier.weight(1f, fill = false))
+            Text("  @${p.handle}", style = Type.small, maxLines = 1)
+        }
+    }
+}
+
+// Keeping it clean -----------------------------------------------------------
+
+private val REASONS = listOf(
+    "spam" to "Spam", "harassment" to "Harassment or bullying", "hate" to "Hate", "sexual" to "Sexual content", "violence" to "Violence or threats", "copyright" to "It uses someone's work without permission",
+    "self_harm" to "Someone may be in danger", "other" to "Something else",
+)
+
+fun SocialSession.report(type: String, id: String) {
+    if (!signedIn) return open(Route.Account)
+    show { close ->
+        var reason by remember { mutableStateOf<String?>(null) }
+        var note by remember { mutableStateOf("") }
+        SheetBody(if (reason == null) "What's wrong with it?" else "Anything to add?", if (reason == null) null else "A person looks at every report. They won't be told it was you.") {
+            if (reason == null) Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) { for ((key, label) in REASONS) MenuRow(label, arrow = true) { reason = key } }
+            else Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Input(note, { note = it }, "What should we know? You can leave this empty", maxLength = 500, lines = 3)
+                Push("Report it", { close(); call { api.report(type, id, reason!!, note.trim()); message = "Thank you. We'll look at it" } }, Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+/** The ⋮ of someone else's page. */
+fun SocialSession.personMenu(p: Profile): List<Pair<String, () -> Unit>> = buildList {
+    add("Call to battle" to { open(Route.GetVerse(Goal.CallOut(p.handle))) })
+    add("Invite to collab" to { open(Route.NewCollab(p.handle)) })
+    add("Message" to { open(Route.Chat(p.handle)) })
+    if (me?.isAdmin == true) add((if (p.person.verified) "Take the tick away" else "Verify") to { call { api.post("/v1/admin/verify", "handle" to p.handle, "on" to !p.person.verified); message = "Done"; blockTurn++ } })
+    add("Report" to { report("user", p.person.id) })
+    add((if (p.youBlocked) "Unblock" else "!Block") to {
+        if (p.youBlocked) block(p.handle, false)
+        else ask("Block ${p.person.label}?", "You won't see or hear each other anywhere on Deivox. They aren't told.", "Block") { block(p.handle, true) }
+    })
+}
+
+fun SocialSession.block(handle: String, on: Boolean) = call { api.set("/v1/users/${SocialApi.q(handle)}/block", on); message = if (on) "Blocked" else "Unblocked"; blockTurn++ }
+
+/** The password again, before something that matters. */
+@Composable
+fun ConfirmSheet(session: SocialSession, close: () -> Unit, then: () -> Unit) {
+    var password by remember { mutableStateOf("") }
+    var wrong by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val go = {
+        busy = true
+        session.scope.launch {
+            try { session.confirm(password); close(); then() } catch (e: IOException) { wrong = e.message } finally { busy = false }
+        }
+        Unit
+    }
+    SheetBody("Your password", "To make sure it's you.") {
+        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            PasswordInput("Password", password, { password = it; wrong = null }, onDone = go)
+            wrong?.let { Text(it, style = Type.small.copy(color = Colors.red)) }
+            Push(if (busy) "Checking" else "Go on", go, Modifier.fillMaxWidth(), enabled = password.isNotEmpty() && !busy)
+        }
+    }
+}

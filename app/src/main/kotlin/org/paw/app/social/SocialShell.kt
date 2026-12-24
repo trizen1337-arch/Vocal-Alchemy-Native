@@ -1,63 +1,80 @@
 package org.paw.app.social
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import java.io.File
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import org.paw.app.ui.Colors
 
-/** A finished mixdown the studio left on the phone, offered for posting. */
-data class Mixdown(val song: String, val file: File, val modified: Long)
-
 /**
- * The app's frame: Home, Judge, Studio, Chat and Me along the bottom, the
- * way Rap Fame lays it out. Studio, in the middle with the record button, is
- * the song list as it always was, and every song still opens full screen.
- * The social tabs need an account and a connection; the studio needs neither.
+ * The app's frame, laid out like Rap Fame's: the feed, the studio, a big +,
+ * discover and your own page along the bottom, and whatever plays over it.
+ * [studio] is the song list as it always was, and every song still opens full
+ * screen. The social tabs need an account and a connection; the studio needs
+ * neither.
  */
 @Composable
-fun SocialShell(
-    session: SocialSession,
-    mixdowns: () -> List<Mixdown>,
-    studio: @Composable () -> Unit,
-) {
-    BackHandler(enabled = session.stack.isNotEmpty()) { session.back() }
+fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
+    BackHandler(enabled = session.stack.isNotEmpty() || session.sheet != null) { session.back() }
     LaunchedEffect(session.token) { session.refreshMe() }
-    // The Chat badge: a light look every half minute while signed in.
-    LaunchedEffect(session.token) {
+    // The badges: a light look every half minute while signed in.
+    Work(session.token) {
         while (session.signedIn) {
-            session.refreshUnread()
+            session.pulse()
             delay(30_000)
         }
     }
@@ -69,133 +86,258 @@ fun SocialShell(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Colors.bg)) {
-        // The tabs stand on the phone's own bar, so a screen above them has
-        // nothing left to keep clear of but the keyboard, less their height.
-        Box(
-            Modifier.weight(1f).fillMaxWidth()
-                .consumeWindowInsets(WindowInsets.navigationBars).consumeWindowInsets(PaddingValues(bottom = TAB_BAR)),
-        ) {
-            val top = session.stack.lastOrNull()
-            when {
-                top != null -> RouteScreen(top, session, mixdowns)
-                session.tab == Tab.Studio -> studio()
-                !session.signedIn -> AccountScreen(session, onDone = {})
-                else -> when (session.tab) {
-                    Tab.Feed -> FeedScreen(session)
-                    Tab.Judge -> JudgeScreen(session)
-                    Tab.Chat -> ChatListScreen(session)
-                    Tab.Me -> MeScreen(session)
-                    Tab.Studio -> studio()
-                }
-            }
-            if (msg != null) {
-                Text(
-                    msg,
-                    style = Type.body,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(12.dp).fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp)).background(Colors.up)
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                        .clickable { session.message = null },
-                )
-            }
-        }
-        NowPlayingBar(session)
-        TabBar(session)
-    }
-}
-
-private val TAB_BAR = 64.dp
-
-/** What's playing, above the tabs, so a song keeps going while you look around. */
-@Composable
-private fun NowPlayingBar(session: SocialSession) {
-    val t = session.nowPlaying ?: return
-    val player = session.player
-    if (player.current != t.id) return
-    Column(Modifier.fillMaxWidth().background(Colors.raised)) {
-        val f = if (player.durationMs > 0) player.positionMs.toFloat() / player.durationMs else 0f
-        Box(Modifier.fillMaxWidth().height(2.dp).background(Colors.line)) {
-            Box(Modifier.fillMaxWidth(f.coerceIn(0f, 1f)).height(2.dp).background(Colors.accent))
-        }
-        Row(
-            Modifier.fillMaxWidth().clickable { session.open(Route.TrackPage(t.id)) }.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Cover(t.id, 40.dp, corner = 8.dp)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(t.title, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(t.artist.label, style = Type.small, maxLines = 1)
-            }
-            IconButton(if (player.playing) Glyph.Pause else Glyph.Play, { player.toggle() })
-            IconButton(Glyph.Close, { session.stopPlaying() }, tint = Colors.dim)
-        }
-    }
-}
-
-@Composable
-private fun TabBar(session: SocialSession) {
-    Column(Modifier.fillMaxWidth().background(Colors.panel)) {
-        Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().height(TAB_BAR),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            for (t in Tab.entries) {
-                val on = session.tab == t && session.stack.isEmpty()
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().clickable { session.select(t) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+    CompositionLocalProvider(LocalPictures provides session.pictures) {
+        Box(Modifier.fillMaxSize().background(Colors.bg)) {
+            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                val top = session.stack.lastOrNull()
+                val bar = top == null
+                val mini = session.player.about != null && top !is Route.Judge && (top as? Route.TrackPage)?.id != session.player.current
+                // What stands under the screen keeps clear of the phone's own bar for it.
+                val under = (if (bar) BAR else 0.dp) + (if (mini) MINI else 0.dp)
+                Box(
+                    (if (under > 0.dp) Modifier.consumeWindowInsets(WindowInsets.navigationBars).consumeWindowInsets(PaddingValues(bottom = under)) else Modifier)
+                        .weight(1f).then(if (top == null && session.tab == Tab.Studio) Modifier.fillMaxWidth() else Modifier.widthIn(max = 560.dp).fillMaxWidth()),
                 ) {
-                    if (t == Tab.Studio) {
-                        // The record button: making music is one tap from anywhere.
-                        Box(
-                            Modifier.size(48.dp).clip(CircleShape).background(Colors.red)
-                                .border(3.dp, if (on) Colors.text else Colors.red.copy(alpha = 0.4f), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(Glyph.Mic, Color.White, 24.dp) }
-                    } else {
-                        val tint = if (on) Colors.text else Colors.dim
-                        Box {
-                            Icon(t.glyph, tint, 24.dp)
-                            if (t == Tab.Chat && session.unreadChats > 0) {
-                                Badge(session.unreadChats, Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-6).dp))
-                            }
+                    val screens = rememberSaveableStateHolder()
+                    val key = if (top == null) "tab-${session.tab}" else "${session.stack.size}-$top"
+                    val open = remember { mutableListOf<String>() }
+                    LaunchedEffect(key) {
+                        // A screen that was closed starts afresh the next time.
+                        open.filter { it.first().isDigit() && it.substringBefore('-').toInt() > session.stack.size }.forEach { screens.removeState(it); open.remove(it) }
+                        if (key !in open) open += key
+                    }
+                    screens.SaveableStateProvider(key) {
+                        when {
+                            top == Route.Account -> AccountScreen(session)
+                            top != null && !session.signedIn -> AccountScreen(session)
+                            top != null -> Screen(top, session)
+                            session.tab == Tab.Studio -> studio()
+                            !session.signedIn -> AccountScreen(session)
+                            session.tab == Tab.Feed -> FeedScreen(session)
+                            session.tab == Tab.Discover -> DiscoverScreen(session)
+                            else -> MyPage(session)
                         }
-                        Text(t.label, style = Type.tiny.copy(color = tint), modifier = Modifier.padding(top = 4.dp))
                     }
                 }
+                session.posting?.let { GoingUp(session, it, last = !bar && !mini) }
+                if (mini) MiniPlayer(session, last = !bar)
+                if (bar) BottomBar(session)
+            }
+            if (msg != null) Text(
+                msg, style = Type.body, textAlign = TextAlign.Center,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(horizontal = 16.dp).padding(bottom = 96.dp).widthIn(max = 480.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(Colors.up).clickable { session.message = null }.padding(horizontal = 18.dp, vertical = 13.dp),
+            )
+            Sheet(session)
+            session.freshRecoveryCode?.let { RecoveryCard(session, it) }
+        }
+    }
+}
+
+private val BAR = 60.dp
+private val MINI = 58.dp
+
+/** The sheet over whatever is open, up from the bottom edge. */
+@Composable
+private fun Sheet(session: SocialSession) {
+    val now = session.sheet
+    var last by remember { mutableStateOf(now) }
+    if (now != null) last = now
+    AnimatedVisibility(now != null, enter = fadeIn(), exit = fadeOut()) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).clickable(remember { MutableInteractionSource() }, null) { session.hideSheet() }.semantics { contentDescription = "Close" })
+    }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        AnimatedVisibility(now != null, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+            Column(
+                Modifier.widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Colors.panel)
+                    .clickable(remember { MutableInteractionSource() }, null) {}.imePadding().navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.padding(vertical = 10.dp).width(38.dp).height(4.dp).clip(PillShape).background(Colors.up))
+                last?.invoke { session.hideSheet() }
             }
         }
     }
 }
 
+/** What's playing, over the tabs, so a song keeps going while you look around. */
 @Composable
-private fun RouteScreen(route: Route, session: SocialSession, mixdowns: () -> List<Mixdown>) {
+private fun MiniPlayer(session: SocialSession, last: Boolean) {
+    val player = session.player
+    val about = player.about ?: return
+    val t = session.nowPlaying
+    Column(Modifier.fillMaxWidth().background(Colors.raised)) {
+        Bar(player.progress, height = 2.dp, back = Colors.line)
+        Row(
+            Modifier.fillMaxWidth().height(MINI - 2.dp).clickable(enabled = t != null) { session.open(Route.TrackPage(t!!.id)) }.padding(start = 10.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Cover(about.cover, player.current?.substringAfter(':') ?: "", Modifier.size(42.dp), corner = 8.dp, peaks = t?.peaks ?: "")
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(about.title, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(about.artist, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            val busy = player.playing || player.loading
+            if (busy && session.hasNext) IconButton(Glyph.Next, "Next", { session.skip(1) }, icon = 20.dp)
+            IconButton(if (busy) Glyph.Pause else Glyph.Play, if (busy) "Pause" else "Play", { player.toggle() }, icon = 24.dp)
+            if (!busy) IconButton(Glyph.Close, "Stop", { session.stopPlaying() }, tint = Colors.dim, icon = 20.dp)
+        }
+        if (last) Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+/** An upload on its way, whatever screen is open. */
+@Composable
+private fun GoingUp(session: SocialSession, p: Posting, last: Boolean) {
+    Column(Modifier.fillMaxWidth().background(Colors.raised)) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Glyph.Upload, Colors.on, 18.dp)
+            Spacer(Modifier.width(11.dp))
+            Text(p.title, style = Type.title.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("${p.step}  ${(p.progress * 100).toInt()}%", style = Type.small.copy(fontFeatureSettings = "tnum"))
+            IconButton(Glyph.Close, "Cancel the upload", { session.cancelPosting() }, tint = Colors.dim, icon = 18.dp)
+        }
+        Bar(p.progress, height = 3.dp, color = Colors.on, back = Colors.line)
+        if (last) Spacer(Modifier.navigationBarsPadding())
+    }
+}
+
+@Composable
+private fun BottomBar(session: SocialSession) {
+    Box(Modifier.fillMaxWidth().background(Colors.panel), contentAlignment = Alignment.TopCenter) {
+        Row(Modifier.navigationBarsPadding().height(BAR).widthIn(max = 560.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            BarItem(session, Tab.Feed)
+            BarItem(session, Tab.Studio)
+            Spacer(Modifier.width(78.dp))
+            BarItem(session, Tab.Discover)
+            BarItem(session, Tab.Me)
+        }
+        Box(
+            Modifier.offset(y = (-16).dp).size(62.dp).clip(CircleShape).background(Colors.panel).padding(4.dp).clip(CircleShape).background(Colors.accent)
+                .clickable { session.show { close -> PlusMenu(session, close) } }.semantics { contentDescription = "Make something" },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Glyph.Plus, Colors.ink, 28.dp) }
+    }
+}
+
+@Composable
+private fun RowScope.BarItem(session: SocialSession, t: Tab) {
+    val on = session.tab == t
+    val me = session.me
+    Column(
+        Modifier.weight(1f).fillMaxHeight().clickable { session.select(t) }.semantics { contentDescription = t.label },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        Box {
+            if (t == Tab.Me && me != null) Box(if (on) Modifier.border(2.dp, Colors.accent, CircleShape).padding(3.dp) else Modifier.padding(3.dp)) { Face(me.person.copy(online = false), 24.dp) }
+            else Box(Modifier.height(30.dp), contentAlignment = Alignment.Center) { Icon(t.glyph, if (on) Colors.accent else Colors.dim, 24.dp) }
+        }
+        Text(t.label, style = Type.tiny.copy(color = if (on) Colors.text else Colors.dim, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal))
+    }
+}
+
+/** Everything that can be made, behind the big +. */
+@Composable
+private fun PlusMenu(session: SocialSession, close: () -> Unit) {
+    val go = { route: Route -> if (session.signedIn) session.open(route) else session.open(Route.Account) }
+    Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(bottom = 10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigTile("Record", "A new song in the studio", Glyph.Record, Colors.red) { close(); session.recordBare(null) }
+            BigTile("Find a beat", "And rap on it", Glyph.Beat, Colors.on) { go(Route.Beats()) }
+            BigTile("Write", "Lyrics first", Glyph.Lyrics, Colors.warn) { close(); session.studio?.write() }
+        }
+        Spacer(Modifier.height(12.dp))
+        MenuRow("Post a song", Glyph.Upload, about = "A mix from the studio, or a file") { go(Route.Post()) }
+        MenuRow("Start a battle", Glyph.Battle, about = "Call someone out, or let anyone step up") { go(Route.GetVerse(Goal.CallOut(null))) }
+        MenuRow("Post a photo", Glyph.Image) { go(Route.PostPhoto) }
+        MenuRow("Share a beat", Glyph.Disc, about = "Others record on it, and you're credited") { go(Route.PostBeat) }
+        MenuRow("Work on a song together", Glyph.Handshake) { go(Route.NewCollab()) }
+    }
+}
+
+@Composable
+private fun RowScope.BigTile(title: String, about: String, g: Glyph, color: Color, onClick: () -> Unit) {
+    Column(Modifier.weight(1f).height(128.dp).clip(RoundedCornerShape(18.dp)).background(Colors.raised).clickable(onClick = onClick).padding(13.dp)) {
+        Box(Modifier.size(42.dp).clip(CircleShape).background(color.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) { Icon(g, color, 21.dp) }
+        Spacer(Modifier.weight(1f))
+        Text(title, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(about, style = Type.tiny, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The code that brings an account back, shown once until it is written down. */
+@Composable
+private fun RecoveryCard(session: SocialSession, code: String) {
+    val context = LocalContext.current
+    Box(Modifier.fillMaxSize().background(Colors.bg).clickable(remember { MutableInteractionSource() }, null) {}.verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 440.dp).padding(horizontal = 24.dp, vertical = 60.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.size(72.dp).clip(CircleShape).background(Colors.raised), contentAlignment = Alignment.Center) { Icon(Glyph.Key, Colors.warn, 32.dp) }
+            Text("Write this down", style = Type.h1)
+            Text("If you ever lose your password or your phone, this code and your handle get you back in. Nobody can send it to you again, us included.", style = Type.body.copy(color = Colors.dim), textAlign = TextAlign.Center)
+            Text(code, style = Type.h1.copy(fontFeatureSettings = "tnum", letterSpacing = 1.sp), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Colors.raised).padding(vertical = 22.dp, horizontal = 12.dp))
+            Push("Copy it", { copy(context, code); session.message = "Copied" }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Copy)
+            Push("I have it somewhere safe", { session.recoveryWritten() }, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun Screen(route: Route, session: SocialSession) {
     when (route) {
         is Route.TrackPage -> TrackPage(session, route.id)
+        is Route.StatsPage -> StatsPage(session, route.id)
+        is Route.EditTrack -> EditTrackPage(session, route.id)
+        is Route.Likers -> LikersPage(session, route.id)
         is Route.ProfilePage -> ProfilePage(session, route.handle)
+        is Route.Follows -> FollowsPage(session, route.handle, route.followers)
+        Route.EditProfile -> EditProfilePage(session)
         is Route.CrewPage -> CrewPage(session, route.slug)
-        is Route.ContestPage -> ContestPage(session, route.id)
-        is Route.Post -> PostScreen(session, route.file, route.title, mixdowns)
-        Route.Messages -> ChatListScreen(session, pushed = true)
-        is Route.Chat -> ChatScreen(session, route.handle)
-        Route.Collabs -> CollabsScreen(session)
-        is Route.CollabPage -> CollabPage(session, route.id)
-        Route.ReviewQueue -> ReviewQueueScreen(session)
-        Route.StorePage -> StoreScreen(session)
-        Route.Account -> AccountScreen(session, onDone = { session.back() })
-        Route.Settings -> SettingsScreen(session)
-        Route.EditProfile -> EditProfileScreen(session)
-        Route.Crews -> CrewsScreen(session)
-        Route.Search -> SearchScreen(session)
+        Route.Crews -> CrewsPage(session)
+        Route.NewCrew -> EditCrewPage(session, null)
+        is Route.EditCrew -> EditCrewPage(session, route.slug)
+        Route.Contests -> ContestsPage(session)
+        is Route.ContestPage -> ContestScreen(session, route.id)
+        Route.BeatDayPage -> BeatDayScreen(session)
+        is Route.Charts -> ChartsPage(session, route.kind)
+        is Route.Battles -> BattlesPage(session, route.tab)
+        is Route.BattlePage -> BattleScreen(session, route.id)
+        is Route.GetVerse -> GetVersePage(session, route.goal, route.beat)
+        is Route.Beats -> BeatsPage(session, route.goal)
+        is Route.BeatPage -> BeatScreen(session, route.id, route.goal)
+        Route.PostBeat -> PostBeatPage(session)
+        is Route.Post -> PostPage(session, route.mix, route.goal)
+        Route.PostPhoto -> PostPhotoPage(session)
+        Route.Judge -> JudgePage(session)
+        is Route.FeedbackPage -> FeedbackScreen(session, route.track)
+        Route.Activity -> ActivityPage(session)
+        Route.CareerPage -> CareerScreen(session)
+        is Route.Search -> SearchPage(session, route.text)
+        is Route.TagPage -> TagScreen(session, route.tag)
+        Route.Featured -> FeaturedPage(session)
+        is Route.PlaylistPage -> PlaylistScreen(session, route.id)
+        is Route.Playlists -> PlaylistsPage(session, route.official)
+        Route.Chats -> ChatsPage(session)
+        is Route.Chat -> ChatPage(session, route.handle)
         is Route.RoomPage -> RoomScreen(session, route.id)
-        is Route.RoomInfo -> RoomInfoScreen(session, route.id)
-        is Route.NewRoom -> NewRoomScreen(session, route.kind)
-        Route.NewChat -> NewChatScreen(session)
-        is Route.Follows -> FollowsScreen(session, route.handle, route.followers)
-        Route.ChangePassword -> ChangePasswordScreen(session)
-        Route.AdminReset -> AdminResetScreen(session)
+        is Route.RoomInfo -> RoomInfoPage(session, route.id)
+        is Route.NewRoom -> NewRoomPage(session, route.kind)
+        is Route.AddToRoom -> AddToRoomPage(session, route.id)
+        Route.NewChat -> NewChatPage(session)
+        Route.Collabs -> CollabsPage(session)
+        is Route.NewCollab -> NewCollabPage(session, route.handle)
+        is Route.CollabPage -> CollabScreen(session, route.id)
+        Route.Account -> AccountScreen(session)
+        Route.Settings -> SettingsPage(session)
+        Route.Security -> SecurityPage(session)
+        Route.TwoStep -> TwoStepPage(session)
+        Route.NewPassword -> NewPasswordPage(session)
+        Route.Blocked -> BlockedPage(session)
+        Route.StorePage -> StoreScreen(session)
+        Route.ReviewQueue -> ReviewQueuePage(session)
+        Route.Team -> TeamPage(session)
+        Route.Reports -> ReportsPage(session)
+        Route.NewContest -> NewContestPage(session)
+        Route.NewNews -> NewNewsPage(session)
     }
 }

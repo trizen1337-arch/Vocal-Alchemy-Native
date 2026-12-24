@@ -96,20 +96,25 @@ fun SongRescueCard(leftBehind: List<String>, state: RescueState?, onBring: () ->
 
 /** A finished mix, signed in: on to Deivox, or off to another app. */
 @Composable
-fun ExportChoice(fileName: String, onPost: () -> Unit, onSend: () -> Unit, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) { ExportChoiceCard(fileName, onPost, onSend, onDismiss) }
+fun ExportChoice(fileName: String, goal: String? = null, onPost: () -> Unit, onSend: () -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) { ExportChoiceCard(fileName, onPost, onSend, onDismiss, goal) }
 }
 
 @Composable
-fun ExportChoiceCard(fileName: String, onPost: () -> Unit, onSend: () -> Unit, onDismiss: () -> Unit) {
+fun ExportChoiceCard(
+    fileName: String, onPost: () -> Unit, onSend: () -> Unit, onDismiss: () -> Unit,
+    /** What the song was made for: "Answers @lyrical". */
+    goal: String? = null,
+) {
     Column(
         Modifier.widthIn(max = 380.dp).fillMaxWidth().card().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text("Your mix is ready", style = TitleStyle.copy(fontSize = 20.sp))
         Text(fileName, style = DimStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (goal != null) Text(goal, style = DimStyle.copy(color = Colors.warn))
         VSpace(4.dp)
-        AppButton("Post to Deivox", accent = Colors.accent, filled = true, height = Dimens.touchBig, fontSize = 15.sp,
+        AppButton(if (goal != null) "Send it" else "Post to Deivox", accent = Colors.accent, filled = true, height = Dimens.touchBig, fontSize = 15.sp,
             modifier = Modifier.fillMaxWidth(), onClick = onPost)
         AppButton("Send to another app", height = Dimens.touchBig, fontSize = 15.sp, modifier = Modifier.fillMaxWidth(), onClick = onSend)
         AppButton("Not now", accent = Colors.dim, modifier = Modifier.fillMaxWidth(), onClick = onDismiss)

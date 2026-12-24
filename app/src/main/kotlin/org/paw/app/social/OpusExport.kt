@@ -30,10 +30,12 @@ object OpusExport {
     private const val FRAME_BYTES = 4 // stereo, 16-bit
     private const val OPUS_FRAME = 960 // 20 ms at 48 kHz
 
-    data class Made(val song: File, val preview: File, val durationMs: Long)
+    /** [peaks] is the song's shape: [BARS] letters or digits, 0 silent to z loudest. */
+    data class Made(val song: File, val preview: File, val durationMs: Long, val peaks: String)
+    const val BARS = 120
 
     /** The whole job for one mixdown. [progress] runs 0..1 and returns false to cancel. */
-    fun make(input: File, workDir: File, progress: (Float) -> Boolean = { true }): Made {
+    fun make(input: File, workDir: File, withPreview: Boolean = true, progress: (Float) -> Boolean = { true }): Made {
         workDir.mkdirs()
         val pcm = File(workDir, "upload.pcm")
         val song = File(workDir, "song.opus")
@@ -41,18 +43,51 @@ object OpusExport {
         try {
             val frames = decodeToPcm(input, pcm) { p -> progress(p * 0.4f) }
             if (frames < RATE) throw IOException("That mixdown is shorter than a second")
+            val peaks = peaks(pcm)
             encode(pcm, song, SONG_BITRATE) { p -> progress(0.4f + p * 0.5f) }
+            if (!looksLikeOggOpus(song)) throw IOException("The Opus file didn't come out right")
+            if (!withPreview) return Made(song, preview, frames * 1000 / RATE, peaks)
             val window = PREVIEW_MS * RATE / 1000
             // From about a third of the way in, where a hook usually is.
             val start = if (frames <= window) 0L else min((frames * 0.3).toLong(), frames - window)
             encode(pcm, preview, PREVIEW_BITRATE, startFrame = start, frames = min(window, frames), fadeFrames = RATE / 2) { p ->
                 progress(0.9f + p * 0.1f)
             }
-            if (!looksLikeOggOpus(song) || !looksLikeOggOpus(preview)) throw IOException("The Opus file didn't come out right")
-            return Made(song, preview, frames * 1000 / RATE)
+            if (!looksLikeOggOpus(preview)) throw IOException("The Opus file didn't come out right")
+            return Made(song, preview, frames * 1000 / RATE, peaks)
         } finally {
             pcm.delete()
         }
+    }
+
+    /** How loud the song is in [BARS] equal stretches, against its loudest, for the waveform everyone sees. */
+    fun peaks(pcm: File): String {
+        val total = pcm.length() / 2
+        if (total < BARS) return ""
+        val loud = DoubleArray(BARS)
+        val count = LongArray(BARS)
+        val buf = ByteArray(1 shl 16)
+        var i = 0L
+        pcm.inputStream().use { s ->
+            while (true) {
+                val n = s.readNBytes(buf, 0, buf.size)
+                if (n <= 0) break
+                val shorts = ByteBuffer.wrap(buf, 0, n).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                // Every eighth sample says enough about a stretch of seconds.
+                var k = 0
+                while (k < shorts.limit()) {
+                    val v = shorts.get(k) / 32768.0
+                    val bar = (((i + k) * BARS) / total).toInt().coerceAtMost(BARS - 1)
+                    loud[bar] += v * v
+                    count[bar]++
+                    k += 8
+                }
+                i += n / 2
+            }
+        }
+        val rms = DoubleArray(BARS) { if (count[it] > 0) kotlin.math.sqrt(loud[it] / count[it]) else 0.0 }
+        val top = rms.max().coerceAtLeast(1e-6)
+        return rms.joinToString("") { (it / top * 35).roundToInt().coerceIn(0, 35).toString(36) }
     }
 
     /** Ogg page with an Opus head: what the server checks before it stores a file. */

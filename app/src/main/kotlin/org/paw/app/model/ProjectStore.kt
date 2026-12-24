@@ -166,8 +166,10 @@ class ProjectStore(
 
     /** A one-tap vocal project: named lanes, original editable factory FX and
      *  no imported audio. Default monitoring is off to avoid speaker feedback. */
-    fun createVocalSession(input: InputDevice): Song {
-        val base = "Vocal Session " + java.text.SimpleDateFormat("d MMM, HH.mm", java.util.Locale.getDefault())
+    fun createVocalSession(input: InputDevice, title: String? = null): Song {
+        // [title] can come from someone else's beat, so only what a folder takes stays.
+        val named = title?.replace(Regex("[^\\p{L}\\p{N} _-]"), "")?.trim()?.take(40)?.ifEmpty { null }
+        val base = (named ?: "Vocal Session") + " " + java.text.SimpleDateFormat("d MMM, HH.mm", java.util.Locale.getDefault())
             .format(java.util.Date())
         var name = base
         var n = 2

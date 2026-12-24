@@ -7,277 +7,639 @@ import org.json.JSONObject
 // Parsing is forgiving: a field the server adds later is ignored, and one it
 // leaves out falls back to empty.
 
-data class Person(val handle: String, val displayName: String) {
+data class Person(
+    val handle: String,
+    val displayName: String = "",
+    val avatar: String? = null,
+    val verified: Boolean = false,
+    val rookie: Boolean = false,
+    val id: String = "",
+    val online: Boolean = false,
+    /** Null where the server didn't say, as on a song. */
+    val youFollow: Boolean? = null,
+    val followers: Int = 0,
+    val crowns: Int = 0,
+    val judged: Int = 0,
+    val respect: Int = 0,
+) {
     val label: String get() = displayName.ifBlank { handle }
 
     companion object {
-        fun from(o: JSONObject?): Person? = o?.let { Person(it.optString("handle"), it.optString("displayName")) }
+        fun from(o: JSONObject?): Person? = o?.takeIf { it.optString("handle").isNotEmpty() }?.let {
+            Person(
+                it.optString("handle"), it.optString("displayName"), it.str("avatar"), it.optBoolean("verified"), it.optBoolean("rookie"),
+                it.optString("id"), it.optBoolean("online"), if (it.has("youFollow")) it.optBoolean("youFollow") else null,
+                it.optInt("followers"), it.optInt("crowns"), it.optInt("judged"), it.optInt("respect"),
+            )
+        }
     }
 }
 
+data class Link(val kind: String, val url: String)
+
+data class CrewTag(val name: String, val slug: String, val picture: String?, val hiring: Boolean)
+
 data class Profile(
-    val id: String,
-    val handle: String,
-    val displayName: String,
+    val person: Person,
     val bio: String,
-    val followers: Int,
+    val banner: String?,
+    val city: String,
+    val links: List<Link>,
+    val since: Long,
     val following: Int,
     val tracks: Int,
+    val plays: Int,
+    val likes: Int,
+    val featured: Int,
+    val battles: Int,
+    val wins: Int,
+    val losses: Int,
+    val contestWins: Int,
+    val crew: CrewTag?,
+    val pinned: Track?,
     val premium: Boolean,
-    val role: String? = null,
-    val credits: Int? = null,
-    val storageUsed: Long? = null,
-    val youFollow: Boolean = false,
-    val followsYou: Boolean = false,
-    val youBlocked: Boolean = false,
+    val youFollow: Boolean,
+    val followsYou: Boolean,
+    val youBlocked: Boolean,
+    // Only on your own.
+    val role: String?,
+    val owner: Boolean,
+    val credits: Int,
+    val storageUsed: Long,
+    val storageLimit: Long,
+    val hasPassword: Boolean,
+    val twoStep: Boolean,
+    val hideOnline: Boolean,
+    val messagesFrom: String,
 ) {
+    val handle: String get() = person.handle
     val isAdmin: Boolean get() = role == "admin"
-    val isReviewer: Boolean get() = role == "reviewer" || role == "admin"
+    val isReviewer: Boolean get() = role == "reviewer" || isAdmin
 
     companion object {
-        fun from(o: JSONObject) = Profile(
-            id = o.optString("id"),
-            handle = o.optString("handle"),
-            displayName = o.optString("displayName"),
-            bio = o.optString("bio"),
-            followers = o.optInt("followers"),
-            following = o.optInt("following"),
-            tracks = o.optInt("tracks"),
-            premium = o.optBoolean("premium"),
-            role = o.optStringOrNull("role"),
-            credits = if (o.has("credits")) o.optInt("credits") else null,
-            storageUsed = if (o.has("storageUsed")) o.optLong("storageUsed") else null,
-            youFollow = o.optBoolean("youFollow"),
-            followsYou = o.optBoolean("followsYou"),
-            youBlocked = o.optBoolean("youBlocked"),
-        )
+        fun from(o: JSONObject): Profile {
+            val b = o.optJSONObject("battles")
+            return Profile(
+                person = Person.from(o) ?: Person(""),
+                bio = o.optString("bio"),
+                banner = o.str("banner"),
+                city = o.optString("city"),
+                links = o.list("links") { Link(it.optString("kind"), it.optString("url")) },
+                since = o.optLong("since"),
+                following = o.optInt("following"),
+                tracks = o.optInt("tracks"),
+                plays = o.optInt("plays"),
+                likes = o.optInt("likes"),
+                featured = o.optInt("featured"),
+                battles = b?.optInt("n") ?: 0,
+                wins = b?.optInt("wins") ?: 0,
+                losses = b?.optInt("losses") ?: 0,
+                contestWins = o.optInt("contestWins"),
+                crew = o.optJSONObject("crew")?.let { CrewTag(it.optString("name"), it.optString("slug"), it.str("picture"), it.optBoolean("hiring")) },
+                pinned = o.optJSONObject("pinned")?.let(Track::from),
+                premium = o.optBoolean("premium"),
+                youFollow = o.optBoolean("youFollow"),
+                followsYou = o.optBoolean("followsYou"),
+                youBlocked = o.optBoolean("youBlocked"),
+                role = o.str("role"),
+                owner = o.optBoolean("owner"),
+                credits = o.optInt("credits"),
+                storageUsed = o.optLong("storageUsed"),
+                storageLimit = o.optLong("storageLimit"),
+                hasPassword = o.optBoolean("hasPassword", true),
+                twoStep = o.optBoolean("twoStep"),
+                hideOnline = o.optBoolean("hideOnline"),
+                messagesFrom = o.optString("messagesFrom", "requests"),
+            )
+        }
     }
 }
 
 /** How judging went, seen by the artist alone. Never who judged. */
 data class Judged(val count: Int, val rating: Double?, val guaranteed: Int, val bonusLeft: Int)
 
+data class BeatTag(val id: String, val title: String, val by: Person?)
+
 data class Track(
     val id: String,
     val title: String,
-    val description: String,
-    val durationMs: Long,
     val artist: Person,
-    val status: String,
-    val likes: Int,
-    val comments: Int,
-    val plays: Int,
-    val audio: String?,
-    val preview: String?,
-    val youLiked: Boolean,
+    val durationMs: Long = 0,
+    val description: String = "",
+    /** song, or photo: a post that is only a picture. */
+    val kind: String = "song",
+    val status: String = "live",
+    val likes: Int = 0,
+    val comments: Int = 0,
+    val plays: Int = 0,
+    val audio: String? = null,
+    val preview: String? = null,
+    val youLiked: Boolean = false,
+    val cover: String? = null,
+    val feats: List<Person> = emptyList(),
+    val genre: String = "",
+    val explicit: Boolean = false,
+    val peaks: String = "",
+    val lyrics: String = "",
+    val beat: BeatTag? = null,
+    val beatCredit: String = "",
+    val featured: Boolean = false,
+    val battleOnly: Boolean = false,
+    val at: Long = 0,
+    val reactions: Map<String, Int> = emptyMap(),
+    val yourReactions: Set<String> = emptySet(),
+    /** Its place in this week's chart. */
+    val rank: Int? = null,
     /** organic | push | crew | boost, in the Hot feed only. */
-    val slot: String?,
-    val judged: Judged?,
-    val contestId: String?,
+    val slot: String? = null,
+    val link: String? = null,
+    val judged: Judged? = null,
+    val contestId: String? = null,
+    val battleId: String? = null,
+    val pinnedComment: String? = null,
 ) {
     val boosted: Boolean get() = slot == "boost"
+    val isPhoto: Boolean get() = kind == "photo"
+    val people: List<Person> get() = listOf(artist) + feats
 
     companion object {
-        fun from(o: JSONObject): Track {
-            val j = o.optJSONObject("judged")
-            return Track(
-                id = o.optString("id"),
-                title = o.optString("title"),
-                description = o.optString("description"),
-                durationMs = o.optLong("durationMs"),
-                artist = Person.from(o.optJSONObject("artist")) ?: Person("", ""),
-                status = o.optString("status", "live"),
-                likes = o.optInt("likes"),
-                comments = o.optInt("comments"),
-                plays = o.optInt("plays"),
-                audio = o.optStringOrNull("audio"),
-                preview = o.optStringOrNull("preview"),
-                youLiked = o.optBoolean("youLiked"),
-                slot = o.optStringOrNull("slot"),
-                judged = j?.let {
-                    Judged(
-                        it.optInt("count"),
-                        if (it.isNull("rating")) null else it.optDouble("rating"),
-                        it.optInt("guaranteed", 10),
-                        it.optInt("bonusLeft"),
-                    )
-                },
-                contestId = o.optStringOrNull("contestId"),
+        fun from(o: JSONObject): Track = Track(
+            id = o.optString("id"),
+            title = o.optString("title"),
+            artist = Person.from(o.optJSONObject("artist")) ?: Person(""),
+            durationMs = o.optLong("durationMs"),
+            description = o.optString("description"),
+            kind = o.optString("kind", "song"),
+            status = o.optString("status", "live"),
+            likes = o.optInt("likes"),
+            comments = o.optInt("comments"),
+            plays = o.optInt("plays"),
+            audio = o.str("audio"),
+            preview = o.str("preview"),
+            youLiked = o.optBoolean("youLiked"),
+            cover = o.str("cover"),
+            feats = o.list("feats") { Person.from(it) },
+            genre = o.optString("genre"),
+            explicit = o.optBoolean("explicit"),
+            peaks = o.optString("peaks"),
+            lyrics = o.optString("lyrics"),
+            beat = o.optJSONObject("beat")?.let { BeatTag(it.optString("id"), it.optString("title"), Person.from(it.optJSONObject("by"))) },
+            beatCredit = o.optString("beatCredit"),
+            featured = o.optBoolean("featured"),
+            battleOnly = o.optBoolean("battleOnly"),
+            at = o.optLong("liveAt"),
+            reactions = o.optJSONObject("reactions")?.let { r -> r.keys().asSequence().associateWith { r.optInt(it) } } ?: emptyMap(),
+            yourReactions = o.strings("yourReactions").toSet(),
+            rank = if (o.isNull("rank")) null else o.optInt("rank"),
+            slot = o.str("slot"),
+            link = o.str("link"),
+            judged = o.optJSONObject("judged")?.let {
+                Judged(it.optInt("count"), if (it.isNull("rating")) null else it.optDouble("rating"), it.optInt("guaranteed", 10), it.optInt("bonusLeft"))
+            },
+            contestId = o.str("contestId"),
+            battleId = o.str("battleId"),
+            pinnedComment = o.str("pinnedComment"),
+        )
+    }
+}
+
+data class Comment(
+    val id: String, val body: String, val at: Long, val author: Person?, val parentId: String?, val likes: Int, val youLiked: Boolean, val artistLiked: Boolean,
+    /** From a judge, whose name nobody gets; [score] and the rest come with it. */
+    val fromJudge: Boolean, val score: Double?, val bars: Int?, val delivery: Int?, val impression: Int?, val mark: Int,
+) {
+    companion object {
+        fun from(o: JSONObject) = Comment(
+            o.optString("id"), o.optString("body"), o.optLong("at"), Person.from(o.optJSONObject("author")), o.str("parentId"),
+            o.optInt("likes"), o.optBoolean("youLiked"), o.optBoolean("artistLiked"), o.optBoolean("judge"),
+            o.num("score"), o.num("bars")?.toInt(), o.num("delivery")?.toInt(), o.num("impression")?.toInt(), o.optInt("mark"),
+        )
+    }
+}
+
+// Judging --------------------------------------------------------------------
+
+/** A judging slot: no title, no artist, no track id until the rating is in. */
+data class Assignment(
+    val id: String, val durationMs: Long, val needMs: Long, val heardMs: Long, val audio: String, val skipsLeft: Int,
+    val lyrics: String, val peaks: String, val genre: String, val explicit: Boolean,
+) {
+    companion object {
+        fun from(o: JSONObject) = Assignment(
+            o.optString("id"), o.optLong("durationMs"), o.optLong("needMs"), o.optLong("heardMs"), o.optString("audio"), o.optInt("skipsLeft"),
+            o.optString("lyrics"), o.optString("peaks"), o.optString("genre"), o.optBoolean("explicit"),
+        )
+    }
+}
+
+/** What a rating brought: whose song it was, and a credit or a listen for your own song. */
+data class Verdict(val track: Track, val creditsEarned: Int, val credits: Int, val capReached: Boolean, val listensFor: String?, val listens: Int) {
+    companion object {
+        fun from(o: JSONObject): Verdict {
+            val v = o.getJSONObject("revealed")
+            val song = o.optJSONObject("creditsForSong")
+            val track = v.optJSONObject("track")?.let(Track::from)
+                ?: Track(v.optString("trackId"), v.optString("title"), Person.from(v.optJSONObject("artist")) ?: Person(""))
+            return Verdict(track, o.optInt("creditsEarned"), o.optInt("credits"), o.optBoolean("capReached"), song?.str("title"), song?.optInt("listens") ?: 0)
+        }
+    }
+}
+
+data class JudgeDesk(val credits: Int, val today: Int, val creditsToday: Int, val dailyCap: Int, val respect: Int, val judged: Int, val waiting: Int, val unread: Int, val judgeFor: Track?) {
+    companion object {
+        fun from(o: JSONObject) = JudgeDesk(
+            o.optInt("credits"), o.optInt("today"), o.optInt("creditsToday"), o.optInt("dailyCap", 30), o.optInt("respect"), o.optInt("judgments"),
+            o.optInt("waiting"), o.optInt("unread"), o.optJSONObject("judgeFor")?.let(Track::from),
+        )
+    }
+}
+
+/** What a judge said about one of your songs. */
+data class Feedback(
+    val track: Track, val at: Long, val score: Double, val bars: Int?, val delivery: Int?, val impression: Int?, val commentId: String?, val body: String,
+    /** 1 it helped, -1 generic, 0 not said yet. */
+    val mark: Int,
+) {
+    companion object {
+        fun from(o: JSONObject): Feedback? = o.optJSONObject("track")?.let {
+            Feedback(Track.from(it), o.optLong("at"), o.optDouble("score"), o.num("bars")?.toInt(), o.num("delivery")?.toInt(), o.num("impression")?.toInt(),
+                o.str("commentId"), o.optString("body"), o.optInt("mark"))
+        }
+    }
+}
+
+// Battles --------------------------------------------------------------------
+
+data class Battle(
+    val id: String, val title: String, val status: String, val direct: Boolean, val at: Long, val answerBy: Long, val votingEnds: Long,
+    val by: Track?, val to: Track?, val calledOut: Person?, val votes: Int, val comments: Int,
+    /** "by" or "to": which verse is yours, and which one you voted for. */
+    val yourSide: String?, val yourVote: String?,
+    /** The first verse's share of the votes, hidden until you voted. */
+    val byShare: Float?,
+    /** by | to | draw, once it is over. */
+    val winner: String?,
+    val heardBy: Long, val heardTo: Long, val needBy: Long, val needTo: Long,
+) {
+    val live: Boolean get() = status == "voting"
+    val label: String get() = title.ifBlank { listOfNotNull(by?.title, to?.title).joinToString(" / ") }
+
+    companion object {
+        fun from(o: JSONObject): Battle {
+            val heard = o.optJSONObject("heard")
+            val need = o.optJSONObject("need")
+            return Battle(
+                o.optString("id"), o.optString("title"), o.optString("status"), o.optBoolean("direct"), if (o.has("at")) o.optLong("at") else o.optLong("createdAt"),
+                o.optLong("answerBy"), o.optLong("votingEnds"),
+                o.optJSONObject("by")?.let(Track::from), o.optJSONObject("to")?.let(Track::from), Person.from(o.optJSONObject("calledOut")),
+                o.optInt("votes"), o.optInt("comments"), o.str("yourSide"), o.str("yourVote"), o.num("byShare")?.toFloat(), o.str("winner"),
+                heard?.optLong("by") ?: 0, heard?.optLong("to") ?: 0, need?.optLong("by") ?: 0, need?.optLong("to") ?: 0,
             )
         }
     }
 }
 
-data class Comment(val id: String, val body: String, val at: Long, val fromJudge: Boolean, val author: Person?) {
+// Beats ----------------------------------------------------------------------
+
+data class Beat(
+    val id: String, val title: String, val by: Person, val about: String, val genre: String, val bpm: Double?, val key: String, val durationMs: Long,
+    val cover: String?, val peaks: String, val uses: Int, val saves: Int, val taken: Int, val at: Long, val audio: String?, val youSaved: Boolean, val yours: Boolean,
+) {
+    val facts: String get() = listOfNotNull(bpm?.let { "${tidy(it)} BPM" }, key.ifBlank { null }, genre.ifBlank { null }?.let(::genreName)).joinToString(" · ")
+
     companion object {
-        fun from(o: JSONObject) = Comment(
-            o.optString("id"), o.optString("body"), o.optLong("at"), o.optBoolean("judge"),
-            Person.from(o.optJSONObject("author")),
+        fun from(o: JSONObject) = Beat(
+            o.optString("id"), o.optString("title"), Person.from(o.optJSONObject("by")) ?: Person(""), o.optString("about"), o.optString("genre"), o.num("bpm"),
+            o.optString("key"), o.optLong("durationMs"), o.str("cover"), o.optString("peaks"), o.optInt("uses"), o.optInt("saves"), o.optInt("taken"),
+            o.optLong("liveAt"), o.str("audio"), o.optBoolean("youSaved"), o.optBoolean("yours"),
         )
     }
 }
 
-/** A judging slot: no title, no artist, no track id until the rating is in. */
-data class Assignment(
-    val id: String,
-    val durationMs: Long,
-    val needMs: Long,
-    val heardMs: Long,
-    val audio: String,
-    val skipsLeft: Int,
+fun tidy(n: Double): String = if (n % 1.0 == 0.0) "${n.toInt()}" else "%.1f".format(java.util.Locale.US, n)
+
+val GENRES = listOf(
+    "boom-bap" to "Boom bap", "trap" to "Trap", "drill" to "Drill", "melodic" to "Melodic", "lo-fi" to "Lo-fi", "conscious" to "Conscious",
+    "storytelling" to "Storytelling", "freestyle" to "Freestyle", "gospel" to "Gospel", "r-and-b" to "R&B", "rock" to "Rock", "electronic" to "Electronic", "other" to "Other",
+)
+fun genreName(key: String): String = GENRES.firstOrNull { it.first == key }?.second ?: key
+
+// Charts and contests --------------------------------------------------------
+
+/** One place in a chart; exactly one of the things it can be is set. */
+data class Place(
+    val rank: Int, val points: Double,
+    /** Places won since last week; null when there is nothing to compare, and [fresh] for a newcomer. */
+    val move: Int?, val fresh: Boolean,
+    val track: Track? = null, val artist: Person? = null, val beat: Beat? = null, val battle: Battle? = null, val crew: CrewCard? = null,
+    /** In a contest: how many judges have heard it. */
+    val judged: Int = 0,
 ) {
     companion object {
-        fun from(o: JSONObject) = Assignment(
-            o.optString("id"), o.optLong("durationMs"), o.optLong("needMs"), o.optLong("heardMs"),
-            o.optString("audio"), o.optInt("skipsLeft"),
-        )
+        fun from(o: JSONObject): Place {
+            val move = o.opt("move")
+            return Place(
+                o.optInt("rank"), if (o.has("points")) o.optDouble("points") else o.optDouble("rating", 0.0), (move as? Number)?.toInt(), move == "new",
+                o.optJSONObject("track")?.let(Track::from), Person.from(o.optJSONObject("artist")), o.optJSONObject("beat")?.let(Beat::from),
+                o.optJSONObject("battle")?.let(Battle::from), o.optJSONObject("crew")?.let(CrewCard::from), o.optInt("judged"),
+            )
+        }
     }
 }
 
-data class Reveal(val trackId: String, val title: String, val artist: Person, val creditsEarned: Int, val credits: Int, val capReached: Boolean)
-
-data class ChartEntry(val rank: Int, val score: Double, val track: Track)
-
-data class CrewSummary(val name: String, val slug: String, val role: String, val members: Int)
-
-data class Crew(
-    val id: String,
-    val name: String,
-    val slug: String,
-    val members: List<Pair<Person, String>>,
-    val youAreMember: Boolean,
-    val youOwn: Boolean,
-    val inviteCode: String?,
-    val pushAvailable: Boolean,
-    val tracks: List<Track>,
-)
+data class Chart(val kind: String, val endsAt: Long, val places: List<Place>)
 
 data class Contest(
-    val id: String,
-    val title: String,
-    val rules: String,
-    val prize: String,
-    val startsAt: Long,
-    val endsAt: Long,
-    val open: Boolean,
-    val beat: String,
+    val id: String, val title: String, val rules: String, val prize: String, val startsAt: Long, val endsAt: Long, val open: Boolean, val beat: String,
+    val beatTitle: String, val bpm: Double?, val banner: String?, val entries: Int, val crowns: List<Int>,
 ) {
     companion object {
         fun from(o: JSONObject) = Contest(
-            o.optString("id"), o.optString("title"), o.optString("rules"), o.optString("prize"),
-            o.optLong("startsAt"), o.optLong("endsAt"), o.optBoolean("open"), o.optString("beat"),
+            o.optString("id"), o.optString("title"), o.optString("rules"), o.optString("prize"), o.optLong("startsAt"), o.optLong("endsAt"), o.optBoolean("open"),
+            o.optString("beat"), o.optString("beatTitle"), o.num("bpm"), o.str("banner"), o.optInt("entries"),
+            o.optJSONArray("crowns")?.let { a -> (0 until a.length()).map { a.optInt(it) } } ?: emptyList(),
         )
     }
 }
 
-data class CollabFile(val id: String, val kind: String, val name: String, val bytes: Long, val turn: Int, val from: Person?, val download: String)
+data class ContestPage(val contest: Contest, val places: List<Place>, val yours: String?)
+
+data class BeatDay(val beat: Beat, val songs: List<Track>, val endsAt: Long, val crowns: List<Int>, val lastBeat: Beat?, val lastSongs: List<Track>)
+
+// Crews ----------------------------------------------------------------------
+
+data class CrewCard(val name: String, val slug: String, val about: String, val picture: String?, val hiring: Boolean, val joining: String, val members: Int, val role: String?) {
+    companion object {
+        fun from(o: JSONObject) = CrewCard(
+            o.optString("name"), o.optString("slug"), o.optString("about"), o.str("picture"), o.optBoolean("hiring"), o.optString("joining", "ask"), o.optInt("members"), o.str("role"),
+        )
+    }
+}
+
+data class CrewMember(val person: Person, val role: String, val title: String, val city: String, val plays: Int, val crowns: Int)
+
+data class Crew(
+    val id: String, val name: String, val slug: String, val about: String, val picture: String?, val banner: String?, val since: Long, val joining: String, val hiring: Boolean,
+    val members: List<CrewMember>, val membersMax: Int, val power: Int, val rank: Int?, val songs: Int, val plays: Int, val likes: Int, val battlesWon: Int, val clashesWon: Int,
+    val hottest: Person?, val star: Person?, val youAreMember: Boolean, val yourRole: String?, val youAsked: Boolean, val requests: Int, val inviteCode: String?,
+    val pushAvailable: Boolean, val tracks: List<Track>, val beats: List<Beat>,
+) {
+    val youRun: Boolean get() = yourRole == "owner" || yourRole == "mod"
+
+    companion object {
+        fun from(r: JSONObject): Crew {
+            val o = r.getJSONObject("crew")
+            return Crew(
+                o.optString("id"), o.optString("name"), o.optString("slug"), o.optString("about"), o.str("picture"), o.str("banner"), o.optLong("since"), o.optString("joining", "ask"), o.optBoolean("hiring"),
+                o.list("members") { m -> Person.from(m)?.let { CrewMember(it, m.optString("role"), m.optString("title"), m.optString("city"), m.optInt("plays"), m.optInt("crowns")) } },
+                o.optInt("membersMax", 50), o.optInt("power"), if (o.isNull("rank")) null else o.optInt("rank"), o.optInt("songs"), o.optInt("plays"), o.optInt("likes"),
+                o.optInt("battlesWon"), o.optInt("clashesWon"), Person.from(o.optJSONObject("hottest")), Person.from(o.optJSONObject("star")), o.optBoolean("youAreMember"), o.str("yourRole"),
+                o.optBoolean("youAsked"), o.optInt("requests"), o.str("inviteCode"), o.optBoolean("pushAvailable"), r.list("tracks", Track::from), r.list("beats", Beat::from),
+            )
+        }
+    }
+}
+
+data class CrewRequest(val who: Person, val note: String, val at: Long)
+
+// Working together -----------------------------------------------------------
+
+data class CollabFile(val id: String, val kind: String, val name: String, val bytes: Long, val turn: Int, val from: Person?, val download: String, val mine: Boolean, val at: Long)
 
 data class Collab(
-    val id: String,
-    val title: String,
-    val owner: Person?,
-    val partner: Person?,
-    val yourTurn: Boolean,
-    val status: String,
-    val files: List<CollabFile>,
+    val id: String, val title: String, val owner: Person?, val partner: Person?, val yourTurn: Boolean, val status: String,
+    /** Someone asked you, and you haven't answered. */
+    val asked: Boolean, val turn: Int, val files: List<CollabFile>,
 ) {
     companion object {
         fun from(o: JSONObject) = Collab(
-            o.optString("id"), o.optString("title"),
-            Person.from(o.optJSONObject("owner")), Person.from(o.optJSONObject("partner")),
-            o.optBoolean("yourTurn"), o.optString("status"),
-            o.optJSONArray("files").objects().map {
-                CollabFile(
-                    it.optString("id"), it.optString("kind"), it.optString("name"), it.optLong("bytes"),
-                    it.optInt("turn"), Person.from(it.optJSONObject("from")), it.optString("download"),
-                )
+            o.optString("id"), o.optString("title"), Person.from(o.optJSONObject("owner")), Person.from(o.optJSONObject("partner")), o.optBoolean("yourTurn"),
+            o.optString("status"), o.optBoolean("asked"), o.optInt("turn", 1),
+            o.list("files") {
+                CollabFile(it.optString("id"), it.optString("kind"), it.optString("name"), it.optLong("bytes"), it.optInt("turn"), Person.from(it.optJSONObject("from")),
+                    it.optString("download"), it.optBoolean("mine"), it.optLong("at"))
             },
         )
     }
 }
 
-data class Conversation(val person: Person, val lastAt: Long, val unread: Int)
+// Chat -----------------------------------------------------------------------
 
-data class Message(val id: String, val mine: Boolean, val body: String, val at: Long)
+/** A song, beat, battle or playlist sent along with a message. */
+data class Attachment(val kind: String, val id: String, val title: String, val cover: String?, val by: Person?, val durationMs: Long, val audio: String?) {
+    companion object {
+        fun from(o: JSONObject?): Attachment? = o?.let {
+            Attachment(it.optString("kind"), it.optString("id"), it.optString("title"), it.str("cover"), Person.from(it.optJSONObject("by")), it.optLong("durationMs"), it.str("audio"))
+        }
+    }
+}
 
-/** A chat room: public, private or a crew's own. */
-data class Room(
-    val id: String,
-    val kind: String,
-    val name: String,
-    val topic: String,
-    val members: Int,
-    val joined: Boolean,
-    val role: String?,
-    val canManage: Boolean,
-    val lastAt: Long,
-    val lastFrom: String?,
-    val lastBody: String?,
-    val unread: Int,
+data class Quote(val id: String, val name: String, val body: String)
+
+/** One line in a conversation, in a room or with one person. */
+data class Line(
+    val id: String, val body: String, val at: Long, val mine: Boolean, val from: Person?, val role: String?, val likes: Int, val youLiked: Boolean,
+    val attach: Attachment?, val replyTo: Quote?, val canRemove: Boolean, val read: Boolean?,
+    /** Taken down since the last look. */
+    val gone: Boolean,
 ) {
     companion object {
-        fun from(o: JSONObject): Room {
-            val last = o.optJSONObject("last")
-            return Room(
-                id = o.optString("id"),
-                kind = o.optString("kind"),
-                name = o.optString("name"),
-                topic = o.optString("topic"),
-                members = o.optInt("members"),
-                joined = o.optBoolean("joined"),
-                role = o.optStringOrNull("role"),
-                canManage = o.optBoolean("canManage"),
-                lastAt = o.optLong("lastAt"),
-                lastFrom = last?.optStringOrNull("handle"),
-                lastBody = last?.optStringOrNull("body"),
-                unread = o.optInt("unread"),
+        fun from(o: JSONObject): Line {
+            val mine = o.optBoolean("mine")
+            val liked = o.optBoolean("liked")
+            return Line(
+                o.optString("id"), o.optString("body"), o.optLong("at"), mine, Person.from(o.optJSONObject("from")), o.str("role"),
+                if (o.has("likes")) o.optInt("likes") else if (liked) 1 else 0, if (o.has("youLiked")) o.optBoolean("youLiked") else liked && !mine,
+                Attachment.from(o.optJSONObject("attach")),
+                o.optJSONObject("replyTo")?.let { Quote(it.optString("id"), it.optString("name").ifBlank { it.optString("handle") }, it.optString("body")) },
+                if (o.has("canRemove")) o.optBoolean("canRemove") else mine, if (o.has("read")) o.optBoolean("read") else null, o.optBoolean("gone"),
             )
         }
     }
 }
 
-/** One line of the chat list: a room, or a direct conversation. */
-sealed interface ChatRow {
-    val at: Long
-    val unread: Int
-    data class RoomRow(val room: Room) : ChatRow {
-        override val at: Long get() = room.lastAt
-        override val unread: Int get() = room.unread
-    }
-    data class DmRow(val person: Person, override val at: Long, override val unread: Int, val lastMine: Boolean, val lastBody: String?) : ChatRow
-
+data class Talk(
+    val lines: List<Line>, val cursor: Long, val more: Boolean, val canPost: Boolean,
+    /** With one person: who, how you may write (yes, request, waiting, no), and whether they wrote first and wait for a yes. */
+    val with: Person? = null, val how: String = "yes", val request: Boolean = false, val muted: Boolean = false, val seenAt: Long = 0,
+) {
     companion object {
-        fun from(o: JSONObject): ChatRow? = when (o.optString("type")) {
-            "room" -> o.optJSONObject("room")?.let { RoomRow(Room.from(it)) }
-            "dm" -> o.optJSONObject("dm")?.let { d ->
-                val last = d.optJSONObject("last")
-                DmRow(Person(d.optString("handle"), d.optString("displayName")), o.optLong("at"), d.optInt("unread"),
-                    last?.optBoolean("mine") ?: false, last?.optStringOrNull("body"))
-            }
-            else -> null
+        fun from(o: JSONObject): Talk {
+            val w = o.optJSONObject("with")
+            return Talk(
+                o.list("messages", Line::from), o.optLong("cursor"), o.optBoolean("more"), if (o.has("canPost")) o.optBoolean("canPost") else o.optBoolean("canSend"),
+                Person.from(w), o.optString("how", "yes"), o.optBoolean("request"), o.optBoolean("muted"), w?.optLong("seen") ?: 0,
+            )
         }
     }
 }
 
-data class RoomLine(val id: String, val body: String, val at: Long, val mine: Boolean, val canRemove: Boolean, val from: Person)
+/** A chat room: public, private or a crew's own. */
+data class Room(
+    val id: String, val kind: String, val name: String, val topic: String, val picture: String?, val official: Boolean, val members: Int, val joined: Boolean, val role: String?,
+    val muted: Boolean, val canManage: Boolean, val lastAt: Long, val lastFrom: String?, val lastBody: String?, val unread: Int,
+) {
+    companion object {
+        fun from(o: JSONObject): Room {
+            val last = o.optJSONObject("last")
+            return Room(
+                o.optString("id"), o.optString("kind"), o.optString("name"), o.optString("topic"), o.str("picture"), o.optBoolean("official"), o.optInt("members"),
+                o.optBoolean("joined"), o.str("role"), o.optBoolean("muted"), o.optBoolean("canManage"), o.optLong("lastAt"),
+                last?.let { it.str("name")?.ifBlank { null } ?: it.str("handle") }, last?.str("body"), o.optInt("unread"),
+            )
+        }
+    }
+}
 
 data class RoomPerson(val person: Person, val role: String)
 
+data class RoomPage(val room: Room, val online: Int, val people: List<RoomPerson>)
+
+/** One line of the chat list: a room, or a direct conversation. */
+data class ChatRow(val at: Long, val unread: Int, val muted: Boolean, val room: Room? = null, val person: Person? = null, val lastMine: Boolean = false, val lastBody: String = "") {
+    val key: String get() = room?.let { "r${it.id}" } ?: "d${person?.handle}"
+
+    companion object {
+        fun from(o: JSONObject): ChatRow? = o.optJSONObject("room")?.let(Room::from)?.let { ChatRow(it.lastAt, it.unread, it.muted, room = it) }
+            ?: o.optJSONObject("dm")?.let { d ->
+                val last = d.optJSONObject("last")
+                Person.from(d)?.let { ChatRow(o.optLong("at"), d.optInt("unread"), d.optBoolean("muted"), person = it, lastMine = last?.optBoolean("mine") ?: false, lastBody = last?.optString("body") ?: "") }
+            }
+    }
+}
+
+data class ChatList(val rows: List<ChatRow>, val requests: Int)
+
+// Around the feed ------------------------------------------------------------
+
+data class Playlist(
+    val id: String, val title: String, val about: String, val cover: String?, val covers: List<String>, val official: Boolean, val open: Boolean, val songs: Int, val by: Person?, val yours: Boolean,
+    /** In "add to playlist": whether it already holds the song. */
+    val has: Boolean,
+) {
+    companion object {
+        fun from(o: JSONObject) = Playlist(
+            o.optString("id"), o.optString("title"), o.optString("about"), o.str("cover"), o.strings("covers"), o.optBoolean("official"), o.optBoolean("open", true), o.optInt("songs"),
+            Person.from(o.optJSONObject("by")), o.optBoolean("yours"), o.optBoolean("has"),
+        )
+    }
+}
+
+data class Notice(
+    val id: String, val kind: String, val at: Long, val fresh: Boolean, val who: Person?, val more: Int, val trackId: String?, val title: String?, val cover: String?, val ref: String?, val body: String,
+) {
+    companion object {
+        fun from(o: JSONObject) = Notice(
+            o.optString("id"), o.optString("kind"), o.optLong("at"), o.optBoolean("fresh"), Person.from(o.optJSONObject("who")), o.optInt("more"), o.str("trackId"), o.str("title"), o.str("cover"),
+            o.str("ref"), o.optString("body"),
+        )
+    }
+}
+
+data class News(val id: String, val title: String, val body: String, val picture: String?, val target: String, val pinned: Boolean, val at: Long) {
+    companion object {
+        fun from(o: JSONObject) = News(o.optString("id"), o.optString("title"), o.optString("body"), o.str("picture"), o.optString("target"), o.optBoolean("pinned"), o.optLong("at"))
+    }
+}
+
+/** A page of a feed, with the battles that belong between its songs. */
+data class Feed(val tracks: List<Track>, val battles: List<Battle>, val next: Long?) {
+    companion object {
+        fun from(o: JSONObject) = Feed(o.list("tracks", Track::from), o.list("battles", Battle::from), if (o.isNull("next")) null else o.optLong("next"))
+    }
+}
+
+data class Discover(
+    val contests: List<Contest>, val beatDay: Beat?, val clashLeader: String?, val clashEndsAt: Long, val clashCrews: Int, val top: List<Track>, val battles: List<Battle>, val featured: List<Track>,
+    val playlists: List<Playlist>, val artistPlaylists: List<Playlist>, val artists: List<Person>, val tags: List<Pair<String, Int>>, val online: Int, val liveBattles: Int, val openCalls: Int, val beats: Int,
+) {
+    companion object {
+        fun from(o: JSONObject): Discover {
+            val clash = o.optJSONObject("clash")
+            val n = o.optJSONObject("counts") ?: JSONObject()
+            return Discover(
+                o.list("contests", Contest::from), o.optJSONObject("beatDay")?.let(Beat::from), clash?.optJSONObject("leader")?.str("name"), clash?.optLong("endsAt") ?: 0, clash?.optInt("crews") ?: 0,
+                o.list("top", Track::from), o.list("battles", Battle::from), o.list("featured", Track::from), o.list("playlists", Playlist::from), o.list("artistPlaylists", Playlist::from),
+                o.list("artists") { Person.from(it) }, o.list("tags") { it.optString("tag") to it.optInt("songs") }, n.optInt("online"), n.optInt("battles"), n.optInt("calls"), n.optInt("beats"),
+            )
+        }
+    }
+}
+
+data class Found(val artists: List<Person>, val songs: List<Track>, val battles: List<Battle>, val beats: List<Beat>, val crews: List<CrewCard>, val playlists: List<Playlist>) {
+    val nothing: Boolean get() = artists.isEmpty() && songs.isEmpty() && battles.isEmpty() && beats.isEmpty() && crews.isEmpty() && playlists.isEmpty()
+
+    companion object {
+        fun from(o: JSONObject) = Found(
+            o.list("artists") { Person.from(it) }, o.list("songs", Track::from), o.list("battles", Battle::from), o.list("beats", Beat::from), o.list("crews", CrewCard::from), o.list("playlists", Playlist::from),
+        )
+    }
+}
+
+data class CareerStep(val id: String, val have: Int, val need: Int, val credits: Int, val claimed: Boolean) {
+    val done: Boolean get() = have >= need
+}
+
+data class Career(
+    val credits: Int, val crowns: Int, val checkedIn: Boolean, val streak: Int, val days: List<Int>, val steps: List<CareerStep>, val week: List<CareerStep>, val weekCredits: Int,
+    val weekClaimed: Boolean, val weekEndsAt: Long, val friendsPosted: Int, val friendCredits: Int,
+) {
+    companion object {
+        fun from(o: JSONObject): Career {
+            val c = o.optJSONObject("checkin") ?: JSONObject()
+            val w = o.optJSONObject("week") ?: JSONObject()
+            val f = o.optJSONObject("friends") ?: JSONObject()
+            fun step(s: JSONObject) = CareerStep(s.optString("id"), s.optInt("have"), s.optInt("need", 1), s.optInt("credits"), s.optBoolean("claimed"))
+            return Career(
+                o.optInt("credits"), o.optInt("crowns"), c.optBoolean("today"), c.optInt("streak"), c.optJSONArray("days")?.let { a -> (0 until a.length()).map { a.optInt(it) } } ?: emptyList(),
+                o.list("steps", ::step), w.list("tasks", ::step), w.optInt("credits"), w.optBoolean("claimed"), w.optLong("endsAt"), f.optInt("posted"), f.optInt("credits"),
+            )
+        }
+    }
+}
+
+data class SongStats(
+    val track: Track, val days: List<Pair<String, Int>>, val sources: Map<String, Int>, val listeners: Int, val nextMilestone: Int?, val judged: Int, val bars: Double?, val delivery: Double?, val impression: Double?,
+) {
+    companion object {
+        fun from(o: JSONObject): SongStats {
+            val j = o.optJSONObject("judged") ?: JSONObject()
+            val s = o.optJSONObject("sources") ?: JSONObject()
+            return SongStats(
+                Track.from(o.getJSONObject("track")), o.list("days") { it.optString("day") to it.optInt("plays") }, s.keys().asSequence().associateWith { s.optInt(it) }, o.optInt("listeners"),
+                if (o.isNull("nextMilestone")) null else o.optInt("nextMilestone"), j.optInt("count"), j.num("bars"), j.num("delivery"), j.num("impression"),
+            )
+        }
+    }
+}
+
+data class PushDesk(val available: Boolean, val nextAt: Long, val hours: Int, val credits: Int, val cost: Int, val left: Int, val running: Map<String, Long>) {
+    companion object {
+        fun from(o: JSONObject) = PushDesk(
+            o.optBoolean("available"), o.optLong("nextAt"), o.optInt("hours", 24), o.optInt("credits"), o.optInt("creditCost", 20), o.optInt("creditPushesLeft"),
+            o.list("running") { it.optString("trackId") to it.optLong("endsAt") }.toMap(),
+        )
+    }
+}
+
+data class Device(val id: String, val name: String, val since: Long, val seen: Long, val here: Boolean)
+
 data class ReportItem(
-    val targetType: String,
-    val targetId: String,
-    val reports: Int,
-    val reasons: List<String>,
-    val status: String,
-    val preview: String,
+    val targetType: String, val targetId: String, val reports: Int, val reasons: List<String>, val note: String, val status: String, val ownerId: String, val ownerHandle: String?, val preview: String,
 )
 
 data class Product(val id: String, val kind: String, val suggestedPrice: String)
 
 data class Store(val enabled: Boolean, val products: List<Product>)
 
-internal fun JSONObject.optStringOrNull(name: String): String? =
-    if (!has(name) || isNull(name)) null else optString(name)
+// Reading JSON ---------------------------------------------------------------
+
+internal fun JSONObject.str(name: String): String? = if (isNull(name)) null else optString(name)
+internal fun JSONObject.num(name: String): Double? = if (isNull(name)) null else optDouble(name).takeIf { !it.isNaN() }
 
 internal fun JSONArray?.objects(): List<JSONObject> =
     if (this == null) emptyList() else (0 until length()).mapNotNull { optJSONObject(it) }
+
+internal inline fun <T : Any> JSONObject.list(name: String, make: (JSONObject) -> T?): List<T> = optJSONArray(name).objects().mapNotNull { make(it) }
+
+internal fun JSONObject.strings(name: String): List<String> = optJSONArray(name)?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()

@@ -1,0 +1,279 @@
+package org.paw.app.social
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.io.IOException
+import kotlinx.coroutines.launch
+import org.paw.app.ui.Colors
+
+// Getting in, staying in and keeping others out.
+
+private enum class Way { Join, In, Back }
+
+/** Joining, signing in, or getting back in with the code that was written down. */
+@Composable
+fun AccountScreen(session: SocialSession) {
+    var way by rememberSaveable { mutableStateOf(Way.Join) }
+    var handle by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf("") }
+    var invite by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var needCode by remember { mutableStateOf(false) }
+    var old by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var wrong by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val h = handle.trim().removePrefix("@").lowercase()
+    val ready = h.length >= 3 && password.length >= PasswordKey.SHORTEST && when (way) { Way.Join -> old; Way.In -> !needCode || code.length >= 6; Way.Back -> code.isNotBlank() }
+    val go = {
+        if (ready && !busy) {
+            busy = true
+            wrong = null
+            session.scope.launch {
+                try {
+                    when (way) {
+                        Way.Join -> session.signup(h, name.trim(), invite.trim(), old, password)
+                        Way.In -> session.login(h, password, code.trim())
+                        Way.Back -> session.claim(h, password, code.trim())
+                    }
+                } catch (e: ApiException) {
+                    if (e.code == "code_needed") needCode = true else wrong = e.message
+                } catch (e: IOException) { wrong = "Can't reach Deivox right now. The studio still works offline" } finally { busy = false }
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Colors.accent.copy(alpha = 0.22f), 0.45f to Colors.bg)), contentAlignment = Alignment.TopCenter) {
+        Column(Modifier.widthIn(max = 460.dp).fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
+            Spacer(Modifier.height(30.dp))
+            Wordmark(150.dp)
+            Text(when (way) { Way.Join -> "Get heard by people who write too"; Way.In -> "Good to see you"; Way.Back -> "Get back in" }, style = Type.h1)
+            Text(when (way) { Way.Join -> "Every song you post is judged without your name on it. Battle, collab and run with a crew."; Way.In -> "Your studio works without this. Signing in is for the rest."; Way.Back -> "With the recovery code you wrote down when you joined, or a reset code from the team." }, style = Type.body.copy(color = Colors.dim))
+            Labeled("Handle", handle, { handle = it; needCode = false }, "yourname", maxLength = 21, hint = if (way == Way.Join) "Letters, numbers and _. This is how people find you" else null)
+            if (way == Way.Join) Labeled("Artist name", name, { name = it }, "How it's written on a cover", maxLength = 40, capitals = true)
+            if (way == Way.Back) Labeled("Code", code, { code = it }, "XXXX-XXXX-XXXX-XXXX", maxLength = 40)
+            PasswordInput(if (way == Way.Back) "New password" else "Password", password, { password = it }, hint = if (way != Way.In) "At least ${PasswordKey.SHORTEST} characters. A few words in a row are hard to guess and easy to keep" else null, onDone = if (way == Way.In) go else null)
+            if (way == Way.In && needCode) Labeled("Six digits", code, { x -> code = x.filter { it.isDigit() } }, "From your authenticator app", maxLength = 6, type = KeyboardType.Number)
+            if (way == Way.Join) {
+                Labeled("Invite code", invite, { invite = it }, "From whoever told you", maxLength = 16, hint = "Deivox is invite-only for now")
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { old = !old }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(if (old) Colors.accent else Colors.up), contentAlignment = Alignment.Center) { if (old) Icon(Glyph.Check, Colors.ink, 17.dp) }
+                    Text("   I'm 13 or older", style = Type.body)
+                }
+            }
+            wrong?.let { Text(it, style = Type.small.copy(color = Color(0xFFFF8A8F), fontSize = 14.sp)) }
+            Push(if (busy) "One moment" else when (way) { Way.Join -> "Join"; Way.In -> "Sign in"; Way.Back -> "Set the password and sign in" }, go, Modifier.fillMaxWidth(), enabled = ready && !busy, height = 52.dp)
+            when (way) {
+                Way.Join -> Push("I have an account", { way = Way.In; wrong = null }, Modifier.fillMaxWidth(), look = Look.Quiet)
+                Way.In -> { Push("Join instead", { way = Way.Join; wrong = null }, Modifier.fillMaxWidth(), look = Look.Quiet); TextAction("I lost my password", { way = Way.Back; code = ""; wrong = null }, Modifier.align(Alignment.CenterHorizontally)) }
+                Way.Back -> TextAction("Back to signing in", { way = Way.In; code = ""; wrong = null }, Modifier.align(Alignment.CenterHorizontally))
+            }
+            if (way == Way.Join) Text("Your password never leaves this phone; only a scrambled key made from it does.", style = Type.tiny, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Text("How to have something taken down", style = Type.tiny.copy(color = Colors.accent), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(PillShape).clickable { openLink(context, session.api.url("/takedown")) }.padding(10.dp))
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+// Settings -------------------------------------------------------------------
+
+@Composable
+fun SettingsPage(session: SocialSession) {
+    val p = session.me ?: return
+    val context = LocalContext.current
+    fun set(field: Pair<String, Any?>) = session.call { session.me = Profile.from(session.api.patch("/v1/me", field).getJSONObject("user")) }
+    Page("Settings", session) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
+            if (!p.hasPassword) Warning("Your account has no password", "If you lose this phone or uninstall the app, you're locked out. Set one now.") { session.open(Route.NewPassword) }
+            Section("You")
+            MenuRow("Your page", Glyph.Person, about = "Picture, name, motto, links", arrow = true) { session.open(Route.EditProfile) }
+            MenuRow("Sign-in and safety", Glyph.Shield, about = if (p.twoStep) "Two-step sign-in is on" else "Password, two-step sign-in, devices", arrow = true) { session.open(Route.Security) }
+            SwitchRow("Show when I'm around", !p.hideOnline, about = "The green dot on your picture", g = Glyph.Eye) { set("hideOnline" to !it) }
+            SwitchRow("Take messages from anyone", p.messagesFrom == "requests", about = "First messages wait as requests. Off, only people you follow back can write", g = Glyph.Chat) { set("messagesFrom" to if (it) "requests" else "connected") }
+            MenuRow("Blocked people", Glyph.Block, arrow = true) { session.open(Route.Blocked) }
+            MenuRow("Phone notifications", Glyph.Bell, detail = if (PulseJob.allowed(context)) "On" else "Off", arrow = true) {
+                context.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            Section("Space")
+            Panel {
+                Row { Text("${size(p.storageUsed)} of ${size(p.storageLimit)}", style = Type.title, modifier = Modifier.weight(1f)); if (p.premium) Tag("Premium", Colors.warn) }
+                Bar(p.storageUsed.toFloat() / p.storageLimit.coerceAtLeast(1), color = if (p.storageUsed > p.storageLimit * 0.9) Colors.red else Colors.on, height = 7.dp)
+                Text("Songs, previews, beats, pictures and files you share. The studio's own songs are on your phone and don't count.", style = Type.small)
+            }
+            Section("App")
+            MenuRow("Studio settings", Glyph.Settings, about = "Sound, latency, screen", arrow = true) { session.studio?.settings() }
+            MenuRow("Premium and boosts", Glyph.Rocket, arrow = true) { session.open(Route.StorePage) }
+            MenuRow("Have something taken down", Glyph.Flag, about = "Copyright and abuse") { openLink(context, session.api.url("/takedown")) }
+            Spacer(Modifier.height(18.dp))
+            MenuRow("Sign out", Glyph.Leave) {
+                if (p.hasPassword) session.ask("Sign out on this phone?", "Your studio and your songs stay.", "Sign out", danger = false) { session.signout() }
+                else session.ask("Sign out without a password?", "This account has none, so you couldn't get back in. Set one first.", "Set a password", danger = false) { session.open(Route.NewPassword) }
+            }
+            MenuRow("Delete my account", Glyph.Trash, color = Color(0xFFFF8A8F)) {
+                session.ask("Delete your account?", "Your page, songs, beats, comments and messages are deleted for good. Nobody can bring them back. The songs in your studio stay on this phone.", "Delete it all") { session.deleteAccount() }
+            }
+        }
+    }
+}
+
+private fun size(bytes: Long): String = if (bytes >= 1L shl 30) "%.1f GB".format(bytes / 1073741824.0) else "${bytes / 1048576} MB"
+
+@Composable
+private fun Warning(title: String, about: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(18.dp)).background(Colors.warn).clickable(onClick = onClick).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Glyph.Key, Colors.ink, 26.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) { Text(title, style = Type.title.copy(color = Colors.ink)); Text(about, style = Type.small.copy(color = Colors.ink)) }
+        Icon(Glyph.Right, Colors.ink, 20.dp)
+    }
+}
+
+@Composable
+fun SecurityPage(session: SocialSession) {
+    val p = session.me ?: return
+    val devices = session.load("devices") { session.api.devices() }
+    Page("Sign-in and safety", session) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
+            MenuRow(if (p.hasPassword) "Change the password" else "Set a password", Glyph.Key, about = if (p.hasPassword) "Every other phone is signed out" else "Without one you can't sign in anywhere else", arrow = true, tint = if (p.hasPassword) Colors.accent else Colors.warn) { session.open(Route.NewPassword) }
+            MenuRow("Two-step sign-in", Glyph.Shield, about = "Six digits from an app on top of the password", detail = if (p.twoStep) "On" else "Off", arrow = true) { session.open(Route.TwoStep) }
+            MenuRow("New recovery code", Glyph.Refresh, about = "Gets you back in if you lose the password. The old one stops working") {
+                session.ask("Make a new recovery code?", "The one you wrote down before stops working.", "Make a new one", danger = false) { session.newRecoveryCode() }
+            }
+            Section("Where you're signed in")
+            Ready(devices) { list ->
+                Column {
+                    for (d in list) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Glyph.Phone, if (d.here) Colors.green else Colors.dim, 22.dp)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) { Text(d.name.ifBlank { "A phone" }, style = Type.title); Text(if (d.here) "This phone" else "Last seen ${ago(d.seen).let { if (it == "now") "just now" else it }}", style = Type.small.copy(color = if (d.here) Colors.green else Colors.dim)) }
+                        if (!d.here) TextAction("Sign out", { session.guarded { session.api.delete("/v1/me/devices/${d.id}"); devices.again(); session.message = "Signed out there" } }, color = Color(0xFFFF8A8F))
+                    }
+                    if (list.size > 1) Push("Sign out everywhere else", { session.ask("Sign out everywhere else?", "Only this phone stays signed in.", "Sign them out") { session.guarded { session.api.delete("/v1/me/devices"); devices.again(); session.message = "Only this phone is signed in" } } }, Modifier.fillMaxWidth().padding(16.dp), look = Look.Quiet)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun NewPasswordPage(session: SocialSession) {
+    var one by remember { mutableStateOf("") }
+    var two by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    Page(if (session.me?.hasPassword == false) "Set a password" else "New password", session, close = true) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            PasswordInput("New password", one, { one = it }, hint = "At least ${PasswordKey.SHORTEST} characters. A few words in a row are hard to guess and easy to keep")
+            PasswordInput("Once more", two, { two = it })
+            if (two.isNotEmpty() && one != two) Text("They don't match yet.", style = Type.small.copy(color = Colors.warn))
+        }
+        Push(if (busy) "One moment" else "Set it", {
+            busy = true
+            session.guarded { try { session.newPassword(one); session.back(); session.message = "Set. Every other phone is signed out" } finally { busy = false } }
+        }, Modifier.fillMaxWidth().padding(16.dp), enabled = !busy && one.length >= PasswordKey.SHORTEST && one == two)
+    }
+}
+
+/** Turning on six digits from an authenticator app, or turning them off. */
+@Composable
+fun TwoStepPage(session: SocialSession) {
+    val on = session.me?.twoStep == true
+    val context = LocalContext.current
+    var secret by rememberSaveable { mutableStateOf("") }
+    var link by rememberSaveable { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    Page("Two-step sign-in", session) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.align(Alignment.CenterHorizontally).size(76.dp).clip(CircleShape).background(if (on) Colors.green.copy(alpha = 0.2f) else Colors.raised), contentAlignment = Alignment.Center) { Icon(if (on) Glyph.Check else Glyph.Shield, if (on) Colors.green else Colors.accent, 34.dp) }
+            if (on) {
+                Text("It's on", style = Type.h1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                Text("Signing in on a new phone asks for the password and six digits from your authenticator app. Your recovery code still gets you in if you lose the app.", style = Type.body.copy(color = Colors.dim), textAlign = TextAlign.Center)
+                Push("Turn it off", { session.ask("Turn it off?", "The password alone will be enough to get in.", "Turn it off") { session.guarded { session.api.delete("/v1/me/two-step"); session.refreshMe(); session.message = "It's off" } } }, Modifier.fillMaxWidth(), look = Look.Quiet)
+            } else if (secret.isEmpty()) {
+                Text("Even with your password, nobody gets in without your phone", style = Type.h2, textAlign = TextAlign.Center)
+                Text("It uses any authenticator app: Google Authenticator, Aegis, Microsoft Authenticator or your password manager. You'll need one on this phone or another.", style = Type.body.copy(color = Colors.dim), textAlign = TextAlign.Center)
+                Push("Set it up", { session.guarded { val r = session.api.post("/v1/me/two-step"); secret = r.getString("secret"); link = r.getString("link") } }, Modifier.fillMaxWidth())
+            } else {
+                Text("1. Add Deivox to your authenticator app", style = Type.title)
+                Push("Open my authenticator app", { try { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: android.content.ActivityNotFoundException) { session.message = "No authenticator app on this phone. Type the key into one on another" } }, Modifier.fillMaxWidth(), look = Look.Quiet)
+                Text("Or type this key into it:", style = Type.small)
+                Text(secret.chunked(4).joinToString(" "), style = Type.title.copy(letterSpacing = 1.sp, lineHeight = 26.sp), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Colors.raised).clickable { copy(context, secret); session.message = "Copied" }.padding(16.dp))
+                Text("2. Type the six digits it shows", style = Type.title)
+                Input(code, { x -> code = x.filter { it.isDigit() } }, "000000", maxLength = 6, type = KeyboardType.Number)
+                Push("Turn it on", { session.guarded { session.api.put("/v1/me/two-step", "code" to code); session.refreshMe(); secret = ""; session.message = "Two-step sign-in is on" } }, Modifier.fillMaxWidth(), enabled = code.length == 6)
+            }
+        }
+    }
+}
+
+@Composable
+fun BlockedPage(session: SocialSession) {
+    val load = session.load("blocked-${session.blockTurn}") { session.api.blocks() }
+    Page("Blocked", session) {
+        Ready(load) { list ->
+            if (list.isEmpty()) Empty(Glyph.Block, "Nobody blocked", "Block someone from their page and you won't see or hear each other.")
+            else Column { for (p in list) PersonRow(p, session, follow = false, trail = { TextAction("Unblock", { session.block(p.handle, false) }) }) }
+        }
+    }
+}
+
+// Paying, once it opens ------------------------------------------------------
+
+@Composable
+fun StoreScreen(session: SocialSession, billing: Billing = DisabledBilling) {
+    val load = session.load("store") { session.api.store() }
+    Page("Premium and boosts", session) {
+        Ready(load) { s ->
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (!s.enabled) Panel { Text("Nothing is for sale yet", style = Type.title); Text("Everything in Deivox works without paying, and being heard never costs money: judges, one send to Hot a week, and more for credits you earn by judging.", style = Type.body.copy(color = Colors.dim)) }
+                for ((id, title, about) in listOf(
+                    Triple("premium_monthly", "Premium", "5 GB of space and a gold ring on your picture. It never buys judges, plays or places in the charts."),
+                    Triple("boost_24h", "Boost for a day", "A marked place in the Hot feed. Boosted plays don't count for the charts."), Triple("boost_72h", "Boost for three days", "The same, for longer."), Triple("boost_7d", "Boost for a week", "The same, for a week."),
+                    Triple("pro_review", "A written review", "An experienced reviewer writes at least 200 words about your song within seven days."),
+                )) {
+                    val p = s.products.firstOrNull { it.id == id } ?: continue
+                    Panel {
+                        Row(verticalAlignment = Alignment.CenterVertically) { Text(title, style = Type.title, modifier = Modifier.weight(1f)); if (p.suggestedPrice.isNotBlank()) Text(p.suggestedPrice, style = Type.title.copy(color = Colors.warn)) }
+                        Text(about, style = Type.small)
+                        if (s.enabled && billing.available) Push("Buy", { billing.buy(id) { token, why -> if (token == null) session.message = why else session.call { session.api.post("/v1/purchases", "productId" to id, "purchaseToken" to token); session.refreshMe() } } }, Modifier.fillMaxWidth(), height = 42.dp)
+                    }
+                }
+            }
+        }
+    }
+}

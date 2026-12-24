@@ -19,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
@@ -35,10 +34,16 @@ import org.paw.app.model.InputOption
 import org.paw.app.model.PickedDoc
 import org.paw.app.model.ProjectStore
 import org.paw.app.model.SongRescue
+import org.paw.app.social.Beat
+import org.paw.app.social.BeatTag
+import org.paw.app.social.Goal
 import org.paw.app.social.Mixdown
 import org.paw.app.social.Route as SocialRoute
 import org.paw.app.social.SocialSession
 import org.paw.app.social.SocialShell
+import org.paw.app.social.SongNote
+import org.paw.app.social.StudioDoor
+import org.paw.app.social.says
 import org.paw.app.ui.ExportChoice
 import org.paw.app.ui.OptionsScreen
 import org.paw.app.ui.ProjectListScreen
@@ -76,18 +81,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         alive++
+        if (savedInstanceState == null) follow(intent)
         val store = ProjectStore(applicationContext)
         val prefs = AppPrefs.of(this)
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var nav by remember { mutableStateOf<Nav>(Nav.Projects) }
-                // The social frame around the song list: feed, judging,
-                // crews, profile. It keeps its own settings and its own player.
-                val socialScope = rememberCoroutineScope()
-                val social = remember {
-                    SocialSession(applicationContext, socialScope).also { it.studioSettings = { nav = Nav.Options(fromSong = false) } }
-                }
+                // The social frame around the song list: feed, battles, crews,
+                // chat, profile. One for the whole app, with its own settings
+                // and its own player, so a song or an upload outlives this screen.
+                val social = remember { SocialSession.shared(applicationContext) }
                 // An export waiting for its answer: post it, or send it off the app.
                 var exportChoice by remember { mutableStateOf<File?>(null) }
                 var controller by remember { mutableStateOf<SongController?>(null) }
@@ -116,7 +120,9 @@ class MainActivity : ComponentActivity() {
                     controller?.hidden = hidden
                     onDispose { shown = null }
                 }
-                val songUi = remember(controller) { org.paw.app.ui.SongUi() }
+                // What the next song opens on: its lyrics, when that is what was asked for.
+                var openOn by remember { mutableStateOf<org.paw.app.ui.SongPanel?>(null) }
+                val songUi = remember(controller) { org.paw.app.ui.SongUi().also { ui -> openOn?.let { ui.open(it) }; openOn = null } }
                 val songTimeline = remember(controller) { org.paw.app.ui.TimelineState() }
                 // Read after the list shows, so a slow card never holds it up.
                 var summaries by remember { mutableStateOf(emptyMap<File, ProjectStore.Summary>()) }
@@ -214,7 +220,7 @@ class MainActivity : ComponentActivity() {
                     }
                     controller?.stop()
                     // The studio has the speaker to itself while a song is open.
-                    social.player.release()
+                    social.stopPlaying()
                     // The controller owns its coroutines; nothing song-scoped
                     // runs on the composition scope.
                     val fromBackup = store.opensFromBackup(dir)
@@ -301,19 +307,63 @@ class MainActivity : ComponentActivity() {
                         controller?.lastExport = null
                     }
                 }
+                // Leaves the open song the way its back button does.
+                fun leaveSong() {
+                    controller?.stop()
+                    Engine.closeStreams()
+                    controller = null
+                    entries = store.list()
+                    nav = Nav.Projects
+                }
+                fun mix(song: String, dir: File, file: File, lyrics: String): Mixdown {
+                    val (beat, goal) = SongNote.read(dir)
+                    return Mixdown(song, file, file.lastModified(), lyrics, beat, goal)
+                }
+                // What the social side can ask of the studio.
+                fun newSong(title: String?, sound: File?, beat: BeatTag?, goal: Goal?, panel: org.paw.app.ui.SongPanel?) {
+                    if (!songsReady) return
+                    val input = usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) } ?: InputDevice.Mic
+                    createSong({ store.createVocalSession(input, title) }) { made ->
+                        entries = store.list()
+                        val dir = store.dirFor(made.name)
+                        SongNote.write(dir, beat, goal)
+                        openOn = panel
+                        openSong(dir)
+                        if (sound != null) controller?.importBeat(android.net.Uri.fromFile(sound))
+                    }
+                }
+                androidx.compose.runtime.SideEffect {
+                    social.studio = object : StudioDoor {
+                        override fun record(name: String, beat: Beat?, sound: File?, goal: Goal?) =
+                            newSong(if (sound != null) name else null, sound, beat?.let { BeatTag(it.id, it.title, it.by) }, goal, null)
+                        override fun write() = newSong(null, null, null, null, org.paw.app.ui.SongPanel.Lyrics)
+                        override fun mixes(): List<Mixdown> = store.list().flatMap { e ->
+                            // Read only: the folder isn't created for songs that have none.
+                            val files = (File(e.dir, "mixdowns").listFiles() ?: emptyArray()).filter { it.isFile && it.extension.lowercase() in setOf("wav", "m4a") }
+                            if (files.isEmpty()) emptyList() else { val lyrics = store.load(e.dir)?.lyrics ?: ""; files.map { mix(e.name, e.dir, it, lyrics) } }
+                        }.sortedByDescending { it.modified }
+                        override fun settings() { nav = Nav.Options(fromSong = false) }
+                    }
+                }
+                // A notification or a deivox:// link: to what it is about, unless a take is running.
+                LaunchedEffect(link) {
+                    val to = link ?: return@LaunchedEffect
+                    link = null
+                    if (controller?.status?.recording != true) {
+                        if (controller != null) leaveSong()
+                        nav = Nav.Projects
+                    }
+                    social.follow(to)
+                }
                 exportChoice?.let { file ->
+                    val made = remember(file) { controller.let { c -> mix(c?.song?.name ?: file.nameWithoutExtension, c?.projectDir ?: file.parentFile?.parentFile ?: file, file, c?.song?.lyrics ?: "") } }
                     ExportChoice(
                         fileName = file.name,
+                        goal = made.goal?.says(),
                         onPost = {
                             exportChoice = null
-                            // Close the song the way Back does, then post from the frame.
-                            val songName = controller?.song?.name ?: file.nameWithoutExtension
-                            controller?.stop()
-                            Engine.closeStreams()
-                            controller = null
-                            entries = store.list()
-                            nav = Nav.Projects
-                            social.open(SocialRoute.Post(file, songName))
+                            leaveSong()
+                            social.open(SocialRoute.Post(made))
                         },
                         onSend = {
                             exportChoice = null
@@ -324,18 +374,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 when (val here = nav) {
-                    Nav.Projects -> SocialShell(
-                        session = social,
-                        mixdowns = {
-                            // Every song's exported mixes, newest first. Read only:
-                            // the folder isn't created for songs that have none.
-                            store.list().flatMap { e ->
-                                (java.io.File(e.dir, "mixdowns").listFiles() ?: emptyArray())
-                                    .filter { it.isFile && it.extension.lowercase() in setOf("wav", "m4a") }
-                                    .map { Mixdown(e.name, it, it.lastModified()) }
-                            }.sortedByDescending { it.modified }
-                        },
-                    ) { ProjectListScreen(
+                    Nav.Projects -> SocialShell(social) { ProjectListScreen(
                         entries = entries,
                         summaries = summaries,
                         loading = !songsReady,
@@ -442,6 +481,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** Where a notification or a link wants to go, as "track:t_1", until the screen has seen it. */
+    private var link: String? by mutableStateOf(null)
+
+    private fun follow(intent: Intent?) {
+        val to = intent?.data?.takeIf { it.scheme == "deivox" } ?: return
+        link = listOfNotNull(to.host, to.lastPathSegment).joinToString(":")
+        intent.data = null
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        follow(intent)
     }
 
     private fun createSong(create: () -> org.paw.app.model.Song, open: (org.paw.app.model.Song) -> Unit) {

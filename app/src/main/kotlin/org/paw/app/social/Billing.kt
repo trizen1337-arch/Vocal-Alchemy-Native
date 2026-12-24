@@ -8,8 +8,8 @@ package org.paw.app.social
  * and checks every token against Play before it grants anything.
  *
  * Turning it on later: add com.android.billingclient:billing, implement
- * [Billing] with BillingClient.launchBillingFlow, send the purchase token to
- * SocialApi.verifyPurchase, then acknowledge or consume it.
+ * [Billing] with BillingClient.launchBillingFlow, and acknowledge or consume a
+ * purchase once POST /v1/purchases has taken its token (StoreScreen sends it).
  */
 interface Billing {
     val available: Boolean
