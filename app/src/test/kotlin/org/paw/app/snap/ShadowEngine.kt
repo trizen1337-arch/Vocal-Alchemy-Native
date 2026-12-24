@@ -108,6 +108,9 @@ class ShadowEngine {
         /** What toggleRecordSession answers: a REC_TOGGLE_* code. */
         var recordToggle = 2
 
+        /** Why the parked recording stopped: REC_END_ASKED or REC_END_ROUTE. */
+        var recEndReason = 0
+
         /** Every renderClip call: the frames asked for and what to do. */
         val renders = mutableListOf<String>()
         var renderError = ""
@@ -131,6 +134,7 @@ class ShadowEngine {
             countIn = 0L
             countdown = 0L
             outputLatency = 0
+            recEndReason = 0
             playedDir = ""
             mixdownTracks.clear()
             measureQueue.clear()
@@ -395,6 +399,7 @@ class ShadowEngine {
         dst[ST_SAMPLE_RATE] = 48000L
         dst[ST_PREVIEW_POS] = -1L
         dst[ST_REC_RESULT_READY] = if (recordResult != null) 1L else 0L
+        dst[org.paw.app.ST_REC_END_REASON] = recEndReason.toLong()
     }
 
     @Implementation

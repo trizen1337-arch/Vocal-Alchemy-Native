@@ -443,6 +443,15 @@ const val RR_TAKES = 4
  * SongController as their own states.
  */
 @Immutable
+/** How the open streams are holding up; see ST_XRUNS and the ST_MONITOR_
+ *  slots. Only values that change rarely, so it can sit in Compose state. */
+data class AudioHealth(
+    val dropouts: Long = 0,
+    val bufferFrames: Long = 0,
+    val monitorDips: Long = 0,
+    val monitorCushion: Long = 0,
+)
+
 data class EngineStatus(
     val transport: Int = TRANSPORT_STOPPED,
     val countdown: Long = 0,  // count-in frames remaining
