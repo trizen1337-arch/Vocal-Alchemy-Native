@@ -275,4 +275,21 @@ class TracksSnapshots : SnapshotBase() {
         settle()
         org.junit.Assert.assertEquals(92.5f, c.song.tempoBpm)
     }
+
+    @Test fun sung_open_portrait() {
+        val c = controller()
+        java.io.File(c.projectDir, "played").mkdirs()
+        java.io.File(c.projectDir, "played/take_new.wav").writeBytes(ByteArray(200))
+        ShadowEngine.takeFrames["take_new_t2.wav"] = 480_000
+        ShadowEngine.takeFrames["take_new.wav"] = 480_000
+        songWith(c)
+        settle()
+        ShadowEngine.recordResult = longArrayOf(0, 0, 1, 1, 2, 480_000) to arrayOf("/any/audio/take_new_t2.wav")
+        for (i in 0 until 100) { Thread.sleep(20); settle(); if (c.sungOpen != null) break }
+        settle()
+        snap("sung-open-portrait")
+        compose.onNodeWithText("Remove the beat").performClick()
+        settle()
+        org.junit.Assert.assertEquals(null, c.sungOpen)
+    }
 }

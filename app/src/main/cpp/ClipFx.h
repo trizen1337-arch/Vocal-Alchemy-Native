@@ -12,6 +12,9 @@ struct ClipFx {
     bool natural = false;    // keep the voice's formants while the pitch moves
     bool reversed = false;
     bool cleaned = false;    // take steady background noise down
+    // The WAV of what the speaker played during the recording, frame for frame
+    // with it: takes that back out of the voice first. Empty for no.
+    std::string played;
 };
 
 // Renders [srcStart, srcStart + length) of the WAV at inPath into a 32-bit

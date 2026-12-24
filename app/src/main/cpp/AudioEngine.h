@@ -177,6 +177,9 @@ public:
     // deleted rather than installed.
     void setTrackChain(int64_t gen, int trackId, EffectChain* chain);
     void setChainControl(int64_t gen, int trackId, int unitIdx, int controlIdx, float value);
+    // Where takes started from now on also keep what was played during them, as
+    // "<base>.wav"; "" for nowhere. It runs from the take's first frame.
+    void setPlayedDir(const std::string& dir);
     // What an effect on a track says back (EffectChain::readout).
     float chainReadout(int trackId, int unitIdx, int which);
     void setChainUnitState(int64_t gen, int trackId, int unitIdx, bool bypass, float mix);
@@ -370,6 +373,10 @@ private:
 
     struct RecordSession {
         std::vector<std::unique_ptr<RecordTarget>> targets;
+        // What the speaker plays while the take runs, frame for frame with it.
+        // Null unless setPlayedDir asked for it.
+        std::unique_ptr<WavWriter> played;
+        std::string playedPath;
         std::atomic<bool> finalizing{false};  // claims the finalize, once
         std::atomic<bool> done{false};
         RecordResultData result;
@@ -536,6 +543,12 @@ private:
 
     // Recording.
     std::unique_ptr<RingBuffer> mRecRing;
+    // The other half of a take sung without headphones: the output callback's
+    // stereo floats, on their way to RecordSession::played.
+    std::unique_ptr<RingBuffer> mPlayedRing;
+    std::atomic<bool> mKeepPlayed{false};    // for the take that is running
+    std::atomic<bool> mPlayedBroken{false};  // a gap: the file would be out of step
+    std::string mPlayedDir;                  // under mControlMutex
     std::atomic<bool> mRecCapture{false};
     std::atomic<uint64_t> mRecStopTick{0};
     std::atomic<int64_t> mRecStartFrame{-1};

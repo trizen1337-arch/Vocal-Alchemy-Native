@@ -5,6 +5,7 @@
 #include <complex>
 #include <vector>
 
+#include "BleedRemover.h"
 #include "WavFile.h"
 #include "effects/signalsmith/signalsmith-stretch.h"
 
@@ -155,6 +156,51 @@ bool shift(std::vector<Channel>& ch, int sampleRate, const ClipFx& fx, int64_t o
 
 }  // namespace
 
+namespace {
+
+// Takes the playback out of [ch], which is [srcStart, +length) of the
+// recording. A short clip is worked on with what is around it: the more there
+// is to hear, the better the room is known.
+std::string removePlayback(WavReader& reader, const std::string& playedPath, int64_t srcStart, int64_t length,
+                           std::vector<Channel>& ch) {
+    WavReader played;
+    std::string err;
+    if (!played.open(playedPath, err) || played.sampleRate() != reader.sampleRate() || played.channels() != 2)
+        return "what was playing during this take wasn't kept";
+    const int64_t least = 30LL * reader.sampleRate(), more = std::max<int64_t>(0, least - length) / 2 + 1;
+    int64_t from = std::max<int64_t>(0, srcStart - more), to = std::min(reader.frames(), srcStart + length + more);
+    // At an end of the take, all of the extra comes from the other side.
+    to = std::min(reader.frames(), std::max(to, from + least));
+    from = std::max<int64_t>(0, std::min(from, to - least));
+    const int64_t n = to - from;
+    Channel left(n, 0.0f), right(n, 0.0f);
+    std::vector<float> block(8192 * 2);
+    const int64_t have = std::min(n, played.frames() - from);
+    if (have < n - reader.sampleRate()) return "what was playing during this take wasn't kept whole";
+    for (int64_t at = 0; at < have;) {
+        const int64_t want = std::min<int64_t>(8192, have - at);
+        if (played.readFrames(from + at, want, block.data(), 2) != want) return "what was playing can't be read";
+        for (int64_t i = 0; i < want; ++i) { left[at + i] = block[2 * i]; right[at + i] = block[2 * i + 1]; }
+        at += want;
+    }
+    bool found = false;
+    const int channels = static_cast<int>(ch.size());
+    for (int c = 0; c < channels; ++c) {
+        Channel whole(n);
+        for (int64_t at = 0; at < n;) {
+            const int64_t want = std::min<int64_t>(8192, n - at);
+            if (reader.readFrames(from + at, want, block.data(), channels) != want) return "the recording is incomplete";
+            for (int64_t i = 0; i < want; ++i) whole[at + i] = block[i * channels + c];
+            at += want;
+        }
+        found = removeBleed(whole, left, right, reader.sampleRate()).found || found;
+        std::copy_n(whole.begin() + (srcStart - from), length, ch[c].begin());
+    }
+    return found ? "" : "the beat can't be heard in this take";
+}
+
+}  // namespace
+
 std::string renderClipFx(const std::string& inPath, int64_t srcStart, int64_t length,
                          const std::string& outPath, const ClipFx& fx) {
     WavReader reader;
@@ -174,6 +220,8 @@ std::string renderClipFx(const std::string& inPath, int64_t srcStart, int64_t le
                 for (int c = 0; c < channels; ++c) ch[c][at + i] = block[i * channels + c];
             at += want;
         }
+        if (!fx.played.empty())
+            if (std::string why = removePlayback(reader, fx.played, srcStart, length, ch); !why.empty()) return why;
         if (fx.cleaned)
             for (auto& c : ch) cleanNoise(c);
         if ((fx.semitones != 0.0f || fx.stretch != 1.0f) && !shift(ch, reader.sampleRate(), fx, outFrames))

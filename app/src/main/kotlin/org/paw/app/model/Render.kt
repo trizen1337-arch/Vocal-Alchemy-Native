@@ -27,8 +27,10 @@ data class Render(
     val natural: Boolean = false,
     val reversed: Boolean = false,
     val cleaned: Boolean = false,
+    /** What the speaker played during the take is taken back out of it. */
+    val beatRemoved: Boolean = false,
 ) {
-    val isOriginal: Boolean get() = semitones == 0f && stretch == 1f && !reversed && !cleaned
+    val isOriginal: Boolean get() = semitones == 0f && stretch == 1f && !reversed && !cleaned && !beatRemoved
 
     /** Frames in the copy. */
     val frames: Long get() = Math.round(srcLength * stretch.toDouble())
@@ -52,6 +54,7 @@ data class Render(
         if (stretch != 1f) "%.0f%% length".format(stretch * 100) else null,
         if (reversed) "reversed" else null,
         if (cleaned) "cleaned" else null,
+        if (beatRemoved) "beat removed" else null,
     ).joinToString(", ")
 }
 
@@ -64,6 +67,7 @@ internal fun Render.toJson() = JSONObject().apply {
     if (natural) put("natural", true)
     if (reversed) put("reversed", true)
     if (cleaned) put("cleaned", true)
+    if (beatRemoved) put("beatRemoved", true)
 }
 
 internal fun renderFromJson(o: JSONObject) = Render(
@@ -75,6 +79,7 @@ internal fun renderFromJson(o: JSONObject) = Render(
     natural = o.optBoolean("natural", false),
     reversed = o.optBoolean("reversed", false),
     cleaned = o.optBoolean("cleaned", false),
+    beatRemoved = o.optBoolean("beatRemoved", false),
 )
 
 private val RENDERED = Regex("""(?:import_)?edit-\d{8}-\d{6}-\w+\.wav""")

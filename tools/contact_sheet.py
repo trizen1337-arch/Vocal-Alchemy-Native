@@ -10,7 +10,7 @@ SHEETS = {
     "tracks": ["song-vocal-session-portrait", "song-portrait", "song-selected-portrait", "song-recording-portrait"],
     "tools": ["song-clip-menu-portrait", "song-clip-level-portrait", "song-clip-pitch-portrait", "song-clip-takes-portrait"],
     "more": ["song-crowded-portrait", "song-zoomed-in-portrait", "song-pattern-selected-portrait", "song-clip-fade-portrait"],
-    "racks": ["rack-portrait", "tune-portrait", "tune-hard-portrait", "beat-found-portrait"],
+    "racks": ["rack-portrait", "tune-portrait", "beat-found-portrait", "sung-open-portrait"],
     "panels": ["setup-portrait", "lyrics-portrait", "mix-portrait", "beats-portrait"],
     "wide": ["song-landscape", "rack-landscape", "song-selected-landscape", "song-clip-level-landscape"],
 }

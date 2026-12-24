@@ -6,6 +6,7 @@ find_package(oboe REQUIRED CONFIG)
 add_library(paw-engine SHARED
         jni_bridge.cpp
         AudioEngine.cpp
+        BleedRemover.cpp
         ClipFx.cpp
         KeyFinder.cpp
         TempoFinder.cpp
@@ -30,4 +31,7 @@ target_include_directories(paw-engine PRIVATE effects effects/signalsmith master
 # flags, which leaves the whole engine (audio callback included) at -O0, and
 # real-time audio cannot afford that.
 target_compile_options(paw-engine PRIVATE -Wall -Wextra -O2)
+# Sums over whole takes: worth reordering so that they run four at a time.
+set_source_files_properties(BleedRemover.cpp PROPERTIES COMPILE_OPTIONS
+        "-O3;-fassociative-math;-fno-signed-zeros;-fno-trapping-math;-fno-math-errno")
 target_link_libraries(paw-engine PRIVATE oboe::oboe android log dl m)

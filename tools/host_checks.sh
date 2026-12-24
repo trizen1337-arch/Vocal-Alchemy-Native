@@ -19,7 +19,8 @@ g++ -std=c++17 -O2 -Iapp/src/main/cpp tools/effects_sanity.cpp app/src/main/cpp/
 /tmp/effects_sanity
 g++ -std=c++17 -O2 -Iapp/src/main/cpp tools/sampler_sanity.cpp app/src/main/cpp/{WavFile,Sampler}.cpp -o /tmp/sampler_sanity
 /tmp/sampler_sanity
-g++ -std=c++17 -O2 -I"$c" -I"$c/effects/signalsmith" tools/clipfx_sanity.cpp "$c"/{ClipFx,WavFile}.cpp -o /tmp/clipfx_sanity
+g++ -std=c++17 -O3 -fassociative-math -fno-signed-zeros -fno-trapping-math -fno-math-errno -Wall -Wextra -I"$c" -c "$c/BleedRemover.cpp" -o /tmp/va_bleed.o
+g++ -std=c++17 -O2 -I"$c" -I"$c/effects/signalsmith" tools/clipfx_sanity.cpp "$c"/{ClipFx,WavFile}.cpp /tmp/va_bleed.o -lpthread -o /tmp/clipfx_sanity
 /tmp/clipfx_sanity
 g++ -std=c++17 -O2 -Wall -Wextra -I"$c" -I"$c/effects/signalsmith" tools/tune_sanity.cpp "$c"/{KeyFinder,TempoFinder,WavFile}.cpp -o /tmp/tune_sanity
 /tmp/tune_sanity

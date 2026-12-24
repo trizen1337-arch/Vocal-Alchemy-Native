@@ -139,6 +139,9 @@ private fun ClipMenu(controller: SongController, ui: SongUi, track: Track, clip:
             row("Shift", "›") { page(ClipTool.Shift) }
             row("Fade", "›") { page(ClipTool.Fade) }
             HorizontalDivider(color = Colors.line)
+            if (made.beatRemoved || controller.canRemoveBeat(clip)) row("Remove the beat", if (made.beatRemoved) "On" else null) {
+                controller.removeBeat(track.id, clip.id, on = !made.beatRemoved)
+            }
             row("Clean noise", if (made.cleaned) "On" else null) {
                 controller.renderClip(track.id, clip.id) { it.copy(cleaned = !it.cleaned) }
             }

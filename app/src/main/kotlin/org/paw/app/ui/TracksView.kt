@@ -434,6 +434,25 @@ private fun BoxScope.PatternGhost(controller: SongController, ui: SongUi, tl: Ti
 
 // ------------------------------------------------------------ overlays -------
 
+/** After a take over the phone's speaker: the beat is in it, and can go. */
+@Composable
+internal fun SungOpenBanner(controller: SongController, modifier: Modifier) {
+    val (trackId, clipId) = controller.sungOpen ?: return
+    if (controller.status.recording || controller.status.recPending || controller.startingRecord) return
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier.background(Colors.raised, shape).border(1.dp, Colors.line, shape).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 10.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Sung without headphones, so the beat is in this take", style = BodyStyle, maxLines = 2, modifier = Modifier.weight(1f))
+            IconButton(CloseGlyph, onClick = { controller.forgetSungOpen() }, tint = Colors.dim)
+        }
+        AppButton("Remove the beat", modifier = Modifier.fillMaxWidth().padding(end = 10.dp), accent = Colors.accent, filled = true,
+            onClick = { controller.removeBeat(trackId, clipId) })
+        Text("The recording is kept. Undo brings it back", style = DimStyle, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
 /** What the beat that was just added sounds like, with one tap to take its
  *  tempo. Goes away with a tap on the cross, or when a take starts. */
 @Composable

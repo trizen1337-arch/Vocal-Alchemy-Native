@@ -1167,6 +1167,67 @@ class ControllerEditsTest {
         assertNull(c.beatFound)
     }
 
+    // ---- sung without headphones ----
+
+    @Test
+    fun aTakeOverTheSpeakerKeepsWhatWasPlayed() {
+        fun record(route: String): String {
+            c.openStreams(9, 8, InputDevice.Mic, route)
+            ShadowEngine.recordToggle = 1
+            c.updateTrack(2) { it.copy(inputDevice = InputDevice.Mic, inputMode = INPUT_CH1) }
+            c.setArmed(2, true)
+            c.selectedTrack = 2
+            c.toggleRecord()
+            until("started") { ShadowEngine.recordRequests.isNotEmpty() }
+            ShadowEngine.recordRequests.clear()
+            return ShadowEngine.playedDir
+        }
+        assertEquals("", record("usb:M-Track Duo"))
+        assertTrue(record("phone").endsWith("/played"))
+        c.setMonitor(2, true)
+        assertEquals("the voice itself would be in it", "", record("phone"))
+        assertTrue(c.message!!, c.message!!.contains("howl"))
+    }
+
+    @Test
+    fun theBeatComesOutOfATakeAndTheRecordingStays() {
+        val played = java.io.File(c.projectDir, "played").apply { mkdirs() }
+        java.io.File(played, "take_new.wav").writeBytes(ByteArray(500))
+        ShadowEngine.takeFrames["take_new_t1.wav"] = 480_000
+        ShadowEngine.takeFrames["take_new.wav"] = 480_000
+        ShadowEngine.peak = 0.4f
+        java.io.File(c.projectDir, "audio/take_new_t1.wav").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(500))
+        ShadowEngine.recordResult = longArrayOf(0, 0, 1, 1, 1, 480_000) to arrayOf("/any/audio/take_new_t1.wav")
+        until("offered") { c.sungOpen != null }
+        val (track, clip) = c.sungOpen!!
+        val before = c.song
+        assertTrue(c.canRemoveBeat(c.song.track(track)!!.clips.single()))
+        c.removeBeat(track, clip)
+        assertNull(c.sungOpen)
+        until("rendered") { c.song.track(track)!!.clips.single().take.contains("edit-") }
+        assertTrue(ShadowEngine.renders.last(), ShadowEngine.renders.last().endsWith("without take_new.wav"))
+        val now = c.song.track(track)!!.clips.single()
+        assertTrue(c.renderOf(now).beatRemoved)
+        assertEquals(c.song, songFromJson(c.song.toJson()))
+        // More can be done to it, from the recording again.
+        c.renderClip(track, now.id) { it.copy(cleaned = true) }
+        until("again") { c.renderOf(c.song.track(track)!!.clips.single()).cleaned }
+        assertTrue(ShadowEngine.renders.last().startsWith("take_new_t1.wav") && ShadowEngine.renders.last().endsWith("cleaned without take_new.wav"))
+        c.undo(); c.undo()
+        assertEquals(before.track(track)!!.clips, c.song.track(track)!!.clips)
+    }
+
+    @Test
+    fun nothingPlayedNothingOffered() {
+        val file = java.io.File(c.projectDir, "played/take_hush.wav").apply { parentFile!!.mkdirs(); writeBytes(ByteArray(500)) }
+        ShadowEngine.takeFrames["take_hush_t1.wav"] = 480_000
+        ShadowEngine.takeFrames["take_hush.wav"] = 480_000
+        ShadowEngine.peak = 0f
+        ShadowEngine.recordResult = longArrayOf(0, 0, 1, 1, 1, 480_000) to arrayOf("/any/audio/take_hush_t1.wav")
+        until("cleared") { !file.exists() }
+        assertNull(c.sungOpen)
+    }
+
     // ---- clip editing ----
 
     private fun take(name: String, frames: Long): String {

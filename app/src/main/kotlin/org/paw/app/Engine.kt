@@ -148,6 +148,10 @@ object Engine {
         countInFramesIfStopped: Long,
     ): Int
 
+    /** Where takes started from now on also keep what the speaker played, frame
+     *  for frame with the take, as "<baseName>.wav"; "" for nowhere. */
+    external fun setPlayedDir(dir: String)
+
     /** Why the last toggleRecordSession returned REC_TOGGLE_ERROR. */
     external fun lastRecordError(): String
 
@@ -219,6 +223,7 @@ object Engine {
         natural: Boolean,
         reversed: Boolean,
         cleaned: Boolean,
+        played: String,
     ): String
 
     /** The voice's RMS in dBFS while it sounds; -120 where there is none. */

@@ -86,6 +86,9 @@ int main() {
 
     // A take started right after a seek, the way Retake does it.
     int offBy = 0, matched = 0;
+    E.setPlayedDir("/tmp/va_played");
+    (void)!system("mkdir -p /tmp/va_played");
+    int inStep = 0;
     for (int64_t from : {0LL, 70000LL, 150001LL}) {
         E.seek(from);
         check(E.toggleRecordSession(gen, "/tmp", "va_session_lin", 0) == AudioEngine::kRecToggleStarted, "take starts");
@@ -93,6 +96,10 @@ int main() {
         E.transportStopAll();
         const Take t = collect();
         check(t.ok && t.start == from && t.ls == -1, "it begins exactly where the seek went (" + std::to_string(t.start) + ")");
+        const auto heard = onsets(readAll(t.path)), played = onsets(readAll("/tmp/va_played/va_session_lin.wav"));
+        for (size_t i = 0; i < std::min(heard.size(), played.size()); ++i)
+            inStep += std::llabs(heard[i] - played[i] - oboe::FakeAir::delay) <= 2;
+        check(!played.empty() && played.size() - heard.size() <= 1, "what was played is kept beside it");
         for (int64_t at : onsets(readAll(t.path))) {
             // Sound of timeline frame p is in the take at p - start + delay.
             const int64_t p = at + t.start - oboe::FakeAir::delay;
@@ -103,6 +110,10 @@ int main() {
         std::remove(t.path.c_str());
     }
     check(matched >= 10 && offBy == 0, "every click is in the takes where the timeline says (" + std::to_string(matched) + ")");
+
+    check(inStep == matched, "and in step with it: every click is heard one air delay after it was played (" + std::to_string(inStep) + ")");
+    E.setPlayedDir("");
+    std::remove("/tmp/va_played/va_session_lin.wav");
 
     // Around a loop: one file; each frame belongs to the pass it was sung in.
     const int64_t ls = 48000, le = 98000, L = le - ls;

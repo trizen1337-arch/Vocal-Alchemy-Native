@@ -227,6 +227,56 @@ int main() {
         check(levelOf(std::vector<float>(4 * SR, 0.0f)) == -120, "nor is silence");
     }
 
+    // A take over the phone's speaker: a buzzing voice in syllables, and noisy
+    // drums that reach it 40 ms late, coloured, with a little room.
+    {
+        const int n = 34 * SR;
+        std::vector<float> voice(n, 0.0f), drums(2 * n, 0.0f), heard(n, 0.0f);
+        double ph = 0;
+        for (int i = 0; i < n; ++i) {
+            const double t = i / double(SR), f = 120 + 25 * std::sin(1.7 * t);
+            ph += f / SR;
+            const double word = std::fmod(t, 0.31) / 0.31, line = std::fmod(t, 3.1);
+            if (line > 2.2 || word > 0.8) continue;
+            for (int h = 1; h < 25; ++h) voice[i] += static_cast<float>(0.12 * std::sin(2 * kPi * h * ph + h * h) / h * std::sin(kPi * word / 0.8));
+        }
+        float low = 0;
+        for (int i = 0; i < n; ++i) {
+            const double t = i / double(SR), hit = std::fmod(t, 0.37), hat = std::fmod(t, 0.185);
+            low += 0.02f * (g(rng) - low);
+            const float a = static_cast<float>(1.5 * low * std::exp(-hit * 9) + 0.12 * g(rng) * std::exp(-hat * 40) + 0.1 * std::sin(2 * kPi * 220 * t) * (std::fmod(t, 1.48) < 0.7));
+            drums[2 * i] = a;
+            drums[2 * i + 1] = 0.7f * a + 0.05f * g(rng) * static_cast<float>(std::exp(-hat * 20));
+        }
+        std::vector<std::pair<int, float>> room = {{1920, 0.5f}, {1975, -0.2f}, {2120, 0.16f}, {2801, 0.1f}, {4100, -0.05f}, {6900, 0.02f}};
+        for (int i = 0; i < n; ++i) for (auto [d, k] : room) if (i >= d) heard[i] += k * (drums[2 * (i - d)] + 0.8f * drums[2 * (i - d) + 1]);
+        std::vector<float> take(n);
+        for (int i = 0; i < n; ++i) take[i] = voice[i] + heard[i] + 3e-5f * g(rng);
+        const std::string played = "/tmp/va_clipfx_played.wav";
+        write(in, take, 1);
+        write(played, drums, 2);
+        const auto against = [&](const std::vector<float>& x, int from) {
+            double v = 0, o = 0;
+            for (size_t i = 0; i < x.size(); ++i) { v += std::pow(voice[from + i], 2); o += std::pow(x[i] - voice[from + i], 2); }
+            return 10 * std::log10(v / o);
+        };
+        fx = {};
+        fx.played = played;
+        check(renderClipFx(in, 0, n, out, fx).empty(), "the beat is found in the take");
+        const auto whole = read(out, 1);
+        check(static_cast<int>(whole.size()) == n && against(take, 0) < 14 && against(whole, 0) > against(take, 0) + 18,
+              "and goes: voice over beat from " + num(against(take, 0)) + " to " + num(against(whole, 0)) + " dB");
+        // Three seconds out of the middle learn from what is around them.
+        check(renderClipFx(in, 14 * SR, 3 * SR, out, fx).empty(), "a short clip runs");
+        const auto part = read(out, 1);
+        check(static_cast<int>(part.size()) == 3 * SR && against(part, 14 * SR) > 28, "and is as clean, " + num(against(part, 14 * SR)) + " dB");
+        write(in, voice, 1);
+        check(!renderClipFx(in, 0, n, out, fx).empty(), "a take with no beat in it says so");
+        fx.played = "/tmp/none.wav";
+        check(!renderClipFx(in, 0, n, out, fx).empty(), "so does one whose playback is gone");
+        std::remove(played.c_str());
+    }
+
     // How long a verse takes.
     std::vector<float> verse(60 * SR);
     for (size_t i = 0; i < verse.size(); ++i) verse[i] = 0.1f * g(rng);

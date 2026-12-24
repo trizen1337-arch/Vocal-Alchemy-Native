@@ -217,7 +217,10 @@ fun SongScreen(
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         MessageBanner(controller, Modifier)
-                        if (ui.mode == SongMode.Tracks && panel == null) BeatBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                        if (ui.mode == SongMode.Tracks && panel == null) {
+                            SungOpenBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                            BeatBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                        }
                     }
                 }
                 if (panel != null && !compact) {

@@ -62,6 +62,7 @@ AudioEngine& AudioEngine::instance() {
 AudioEngine::AudioEngine() {
     mMixBuf.assign(static_cast<size_t>(kMaxBurst) * 2, 0.0f);
     mRecRing = std::make_unique<RingBuffer>(1u << 21);
+    mPlayedRing = std::make_unique<RingBuffer>(1u << 21);
     mTracksRT.store(new TrackArray());
     mDiskThread = std::thread([this] { diskLoop(); });
     mRecordThread = std::thread([this] { recordLoop(); });
@@ -652,6 +653,13 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream*, void* aud
     if (transport == kTransportStopped)
         mProbe.process(out, frames, mInFloat.data(), mInFramesThisBurst);
 
+    // The take's first frame was read at the top of this very burst, so the two
+    // files begin together and what is played now can only be heard later.
+    if (mKeepPlayed.load(std::memory_order_relaxed) && mRecCapture.load(std::memory_order_acquire) &&
+        mRecStartFrame.load(std::memory_order_relaxed) >= 0 &&
+        !mPlayedRing->write(reinterpret_cast<const uint8_t*>(out), static_cast<size_t>(numFrames) * 2 * sizeof(float)))
+        mPlayedBroken.store(true, std::memory_order_relaxed);
+
     if (rolling) advancePlayhead(frames);
     return oboe::DataCallbackResult::Continue;
 }
@@ -1205,6 +1213,15 @@ std::string AudioEngine::startRecordLocked(const std::string& dir, const std::st
         session->targets.push_back(std::move(target));
     }
     if (session->targets.empty()) return "no armed track";
+    if (!mPlayedDir.empty()) {
+        // An extra: a take never fails for the want of it.
+        session->played = std::make_unique<WavWriter>();
+        session->playedPath = mPlayedDir + "/" + baseName + ".wav";
+        if (!session->played->open(session->playedPath, rate, WavWriter::Format::I16, 2)) session->played.reset();
+    }
+    mPlayedRing->discardAll();
+    mPlayedBroken.store(false, std::memory_order_relaxed);
+    mKeepPlayed.store(session->played != nullptr, std::memory_order_relaxed);
     mProbe.cancel();
 
     // The record thread is idle (no session), so the ring is safely ours.
@@ -1387,6 +1404,13 @@ void AudioEngine::finalizeRecordSession(RecordSession& s) {
         }
         s.result.takes.push_back({t.trackId, t.frames, t.path});
     }
+    if (s.played) {
+        // Out of step with the take it is worse than nothing.
+        const bool whole = s.played->finalize() && s.result.dropped == 0 &&
+                           !mPlayedBroken.load(std::memory_order_relaxed) && !s.result.takes.empty();
+        s.played.reset();
+        if (!whole) std::remove(s.playedPath.c_str());
+    }
     s.result.ioOk = ok;
     s.done.store(true, std::memory_order_release);
 }
@@ -1428,6 +1452,20 @@ void AudioEngine::recordLoop() {
             demuxAppend(session, buf.data(), n);
         }
     };
+    std::vector<int16_t> pcm(buf.size() / sizeof(float));
+    auto drainPlayed = [&](RecordSession& session) {
+        if (!session.played) return;
+        const size_t maxBytes = buf.size() - buf.size() % (2 * sizeof(float));
+        while (const size_t n = mPlayedRing->read(buf.data(), maxBytes)) {
+            const size_t count = n / sizeof(float);
+            for (size_t i = 0; i < count; ++i) {
+                float v;
+                std::memcpy(&v, buf.data() + i * sizeof(float), sizeof v);
+                pcm[i] = static_cast<int16_t>(std::lround(std::clamp(v, -1.0f, 1.0f) * 32767.0f));
+            }
+            session.played->writeSamples(reinterpret_cast<const uint8_t*>(pcm.data()), count * sizeof(int16_t));
+        }
+    };
     while (!mQuit.load(std::memory_order_acquire)) {
         RecordSession* s = mRecSession.load(std::memory_order_acquire);
         if (!s || s->done.load(std::memory_order_acquire)) {
@@ -1443,6 +1481,7 @@ void AudioEngine::recordLoop() {
             continue;
         }
         drainRing(*s);
+        drainPlayed(*s);
         if (mRecCapture.load(std::memory_order_acquire) && --headerFlushIn <= 0) {
             headerFlushIn = kHeaderFlushIters;
             // Keeps every in-flight take valid on disk: if the process dies
@@ -1459,6 +1498,7 @@ void AudioEngine::recordLoop() {
                     mTicks.load(std::memory_order_acquire) >= stopTick + 2;
             if (callbackDone) {
                 drainRing(*s);
+                drainPlayed(*s);
                 finalizeRecordSession(*s);
                 // Nobody else reads mRecSession, and publishing destroys the
                 // session, so drop the pointer first.
@@ -1513,6 +1553,12 @@ void AudioEngine::setChainControl(int64_t gen, int trackId, int unitIdx, int con
     EffectChain* chain = tr->chain.load(std::memory_order_acquire);
     if (chain) chain->setControl(static_cast<size_t>(unitIdx), static_cast<size_t>(controlIdx),
                                  value);
+}
+
+void AudioEngine::setPlayedDir(const std::string& dir) {
+    PAW_ASSERT_CONTROL();
+    std::lock_guard<std::mutex> lock(mControlMutex);
+    mPlayedDir = dir;
 }
 
 float AudioEngine::chainReadout(int trackId, int unitIdx, int which) {

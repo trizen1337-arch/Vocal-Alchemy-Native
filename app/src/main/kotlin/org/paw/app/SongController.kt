@@ -146,6 +146,9 @@ data class TakeEntry(
     val file: File,
 )
 
+/** The output route's key when nothing is plugged in or paired. */
+const val PHONE_SPEAKER = "phone"
+
 /** What the share button can make. */
 enum class ExportKind(val title: String) {
     Wav16("WAV, 16-bit"),
@@ -186,6 +189,8 @@ class SongController(
 
         /** Longest clip an edit is rendered for: it is held in memory. */
         const val MAX_RENDER_SECONDS = 8 * 60
+        /** Taking the beat out holds the stretch in memory a few times over. */
+        const val MAX_BEAT_REMOVAL_SECONDS = 5 * 60
 
         /** How long the recording service may take to come up. */
         const val SERVICE_WAIT_MS = 2_000L
@@ -601,6 +606,10 @@ class SongController(
                 ) f.delete()
             }
             store.purgeTrash(projectDir)
+            // What was played during takes that are gone for good.
+            val takes = (audioDir.listFiles().orEmpty().asList() + store.trashed(projectDir)).mapTo(HashSet()) { it.name.substringBeforeLast("_t") }
+            playedDir.listFiles()?.forEach { if (it.nameWithoutExtension !in takes && it.lastModified() < opened - 60_000) it.delete() }
+
             // Edited copies that undo or another edit left behind. Nothing can
             // bring them back once the song is closed, and each can be made
             // again from its recording.
@@ -1099,6 +1108,12 @@ class SongController(
             takeGain = if (currentInput == InputDevice.Mic) 10f.pow(micBoostDb / 20f) else 1f
             retakeWhenPlaced = false
         }
+        val open = starting && activeOutputRoute == PHONE_SPEAKER
+        // What the microphone gives back over the speaker can't be told from
+        // the beat, so then there is nothing to keep.
+        val howls = open && song.tracks.any { it.armed && it.monitor && effectiveMode(it) != INPUT_NONE }
+        Engine.setPlayedDir(if (open && !howls) playedDir.apply { mkdirs() }.absolutePath else "")
+        sungOpen = null
         val countIn = if (countInBars > 0) countInBars * song.beatsPerBar * framesPerBeat else 0L
         val result = Engine.toggleRecordSession(gen, audioDir.absolutePath, base, countIn)
         if (result == REC_TOGGLE_ERROR) message = Engine.lastRecordError()
@@ -1107,7 +1122,8 @@ class SongController(
             RecordingService.start(context)
             if (targetName != null) {
                 val over = song.loopEnabled && playheadFrame < song.loopEnd
-                message = if (over) "Recording takes to $targetName, a new one each time around" else "Recording to $targetName"
+                message = if (howls) "Hear yourself is on without headphones. Turn it off or the speaker will howl"
+                else if (over) "Recording takes to $targetName, a new one each time around" else "Recording to $targetName"
             }
         }
     }
@@ -1186,7 +1202,43 @@ class SongController(
             selectClip(trackId, clip.id)
             message = "$passCount takes. The newest plays; Takes switches between them"
         }
+        offerBeatRemoval(trackId, clip)
         reportLevel(clip, matched = song.track(trackId)?.rack?.matchTakes == true)
+    }
+
+    // ---- sung without headphones ----
+
+    private val playedDir: File get() = File(projectDir, "played")
+
+    /** The file with what the speaker played during a take, if it was kept. */
+    private fun playedFor(take: String): File? =
+        File(playedDir, File(take).name.substringBeforeLast("_t") + ".wav").takeIf { take.startsWith("audio/take_") && it.isFile }
+
+    /** Whether the beat can be taken out of this clip. */
+    fun canRemoveBeat(clip: Clip): Boolean = !clip.isPattern && playedFor(renderOf(clip).source) != null
+
+    /** The take that was just sung with the beat on the phone's speaker, as
+     *  (track, clip), while the offer to take it out stands. */
+    var sungOpen: Pair<Int, Int>? by mutableStateOf(null)
+        private set
+
+    private fun offerBeatRemoval(trackId: Int, clip: Clip) {
+        val played = playedFor(clip.take) ?: return
+        scope?.launch {
+            val peak = withContext(Dispatchers.IO) { Engine.clipPeak(played.absolutePath, 0, Engine.wavInfo(played.absolutePath)[0]) }
+            // Nothing was playing: nothing to take out, now or later.
+            if (peak < 0.003f) withContext(Dispatchers.IO) { played.delete() }
+            else if (song.track(trackId)?.clips?.any { it.id == clip.id } == true && !captureActiveNow()) sungOpen = trackId to clip.id
+        }
+    }
+
+    fun forgetSungOpen() {
+        sungOpen = null
+    }
+
+    fun removeBeat(trackId: Int, clipId: Int, on: Boolean = true) {
+        sungOpen = null
+        renderClip(trackId, clipId) { it.copy(beatRemoved = on) }
     }
 
     /** Says so when a take was too hot, and which of the two kinds of hot. */
@@ -1548,7 +1600,7 @@ class SongController(
         val want = change(now)
         if (want == now) return
         val (from, length) = if (now.isOriginal) clip.srcStart to clip.length else now.toSource(clip.srcStart, clip.length)
-        if (length > MAX_RENDER_SECONDS * song.sampleRate) {
+        if (length > (if (want.beatRemoved) MAX_BEAT_REMOVAL_SECONDS else MAX_RENDER_SECONDS) * song.sampleRate) {
             message = "That clip is too long for this. Split it first"
             return
         }
@@ -1603,6 +1655,7 @@ class SongController(
                     Engine.renderClip(
                         absPath(want.source), lo, hi - lo, out.absolutePath,
                         recipe.semitones, recipe.stretch, recipe.natural, recipe.reversed, recipe.cleaned,
+                        if (recipe.beatRemoved) playedFor(want.source)?.absolutePath ?: "gone" else "",
                     )
                 }
                 if (error.isNotEmpty()) {

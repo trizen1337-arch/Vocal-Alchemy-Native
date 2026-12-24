@@ -85,6 +85,9 @@ class ShadowEngine {
         /** The note heard and the one it is taken to. */
         @Volatile var readouts: List<Float> = emptyList()
 
+        /** Where the engine was told to keep what is played, or "". */
+        @Volatile var playedDir = ""
+
         /** What toggleRecordSession answers: a REC_TOGGLE_* code. */
         var recordToggle = 2
 
@@ -101,6 +104,7 @@ class ShadowEngine {
 
         fun reset() {
             recordToggle = 2
+            playedDir = ""
             mixdownTracks.clear()
             measureQueue.clear()
             voiceLevels.clear()
@@ -270,6 +274,9 @@ class ShadowEngine {
     }
 
     @Implementation
+    fun setPlayedDir(dir: String) { playedDir = dir }
+
+    @Implementation
     fun lastRecordError(): String = ""
 
     @Implementation
@@ -329,9 +336,11 @@ class ShadowEngine {
     fun renderClip(
         inPath: String, srcStart: Long, length: Long, outPath: String,
         semitones: Float, stretch: Float, natural: Boolean, reversed: Boolean, cleaned: Boolean,
+        played: String,
     ): String {
         renders += "${java.io.File(inPath).name} $srcStart+$length semis=$semitones x$stretch" +
-            (if (natural) " natural" else "") + (if (reversed) " reversed" else "") + (if (cleaned) " cleaned" else "")
+            (if (natural) " natural" else "") + (if (reversed) " reversed" else "") + (if (cleaned) " cleaned" else "") +
+            (if (played.isNotEmpty()) " without ${java.io.File(played).name}" else "")
         if (renderError.isEmpty()) {
             takeFrames[java.io.File(outPath).name] = Math.round(length * stretch.toDouble())
             java.io.File(outPath).writeBytes(ByteArray(1024))

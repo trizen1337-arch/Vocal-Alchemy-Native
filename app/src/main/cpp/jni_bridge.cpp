@@ -272,6 +272,10 @@ JNIEXPORT jint JNICALL Java_org_paw_app_Engine_toggleRecordSession(
                                                        countInFramesIfStopped);
 }
 
+JNIEXPORT void JNICALL Java_org_paw_app_Engine_setPlayedDir(JNIEnv* env, jobject, jstring dir) {
+    AudioEngine::instance().setPlayedDir(toStdString(env, dir));
+}
+
 JNIEXPORT jstring JNICALL Java_org_paw_app_Engine_lastRecordError(JNIEnv* env, jobject) {
     return env->NewStringUTF(AudioEngine::instance().lastRecordError().c_str());
 }
@@ -388,13 +392,15 @@ JNIEXPORT jlongArray JNICALL Java_org_paw_app_Engine_wavInfo(JNIEnv* env, jobjec
 
 JNIEXPORT jstring JNICALL Java_org_paw_app_Engine_renderClip(
         JNIEnv* env, jobject, jstring inPath, jlong srcStart, jlong length, jstring outPath,
-        jfloat semitones, jfloat stretch, jboolean natural, jboolean reversed, jboolean cleaned) {
+        jfloat semitones, jfloat stretch, jboolean natural, jboolean reversed, jboolean cleaned,
+        jstring played) {
     ClipFx fx;
     fx.semitones = semitones;
     fx.stretch = stretch;
     fx.natural = natural == JNI_TRUE;
     fx.reversed = reversed == JNI_TRUE;
     fx.cleaned = cleaned == JNI_TRUE;
+    fx.played = toStdString(env, played);
     return env->NewStringUTF(
             renderClipFx(toStdString(env, inPath), srcStart, length, toStdString(env, outPath), fx).c_str());
 }

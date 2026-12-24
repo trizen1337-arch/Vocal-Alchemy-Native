@@ -230,7 +230,7 @@ class MainActivity : ComponentActivity() {
                     val outId = outDevice?.id ?: builtinSpeakerId(am)
                     val inId = if (chosenInput == InputDevice.Mic) builtinMicId(am)
                     else usbInputs.first { InputDevice.Usb(it.name) == chosenInput }.id
-                    c.openStreams(inId, outId, chosenInput, outDevice?.key ?: "phone")
+                    c.openStreams(inId, outId, chosenInput, outDevice?.key ?: PHONE_SPEAKER)
                 }
                 val deviceIds = remember(devices) { devices.map { it.id } }
                 LaunchedEffect(
