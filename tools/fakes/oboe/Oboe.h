@@ -2,6 +2,7 @@
 // Just enough of Oboe to run AudioEngine on a desktop. The output stream calls
 // back from its own thread, faster than real time; what is played comes back
 // into the input after FakeAir::delay frames, like a phone on a desk.
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -44,6 +45,16 @@ struct FakeAir {
     static inline std::vector<float> stereo;        // the same, as it went out
     static inline std::atomic<int64_t> outFrames{0};
     static inline std::atomic<int> usPerBurst{200};
+    // How the input hands frames over. 0: exactly in step with the output, a
+    // burst per burst. Otherwise the mic finishes bursts of inBurst frames at
+    // its own phase, landing up to inJitter frames early or late, the way a
+    // phone's capture path does.
+    static inline std::atomic<int> inBurst{0};
+    static inline std::atomic<int> inPhase{0};
+    static inline std::atomic<int> inJitter{0};
+    // Output dropouts the "hardware" reports, and the buffer size asked for.
+    static inline std::atomic<int> xruns{0};
+    static inline std::atomic<int> bufferSize{0};
     static inline std::mutex lock;
     static void reset() {
         std::lock_guard<std::mutex> l(lock);
@@ -70,10 +81,12 @@ public:
     std::thread t;
     std::atomic<bool> run{false};
     int64_t readPos = 0;
+    int64_t avail = 0;      // input: frames the fake mic has finished
+    uint32_t jitterSeed = 12345;
     static constexpr int kBurst = 192;
     ~AudioStream() { stop(); }
     Result requestStart() {
-        if (dir == Direction::Input) { readPos = FakeAir::outFrames.load(); return Result::OK; }
+        if (dir == Direction::Input) { readPos = avail = FakeAir::outFrames.load(); return Result::OK; }
         run = true;
         t = std::thread([this] {
             std::vector<float> buf(kBurst * 2);
@@ -94,8 +107,18 @@ public:
     Result close() { return stop(); }
     // Input: mono 16-bit, as a phone mic delivers it.
     ResultWithValue<int32_t> read(void* dst, int32_t frames, int64_t) {
-        const int64_t now = FakeAir::outFrames.load();
-        const int n = static_cast<int>(std::min<int64_t>(frames, now - readPos));
+        int64_t now = FakeAir::outFrames.load();
+        if (const int b = FakeAir::inBurst.load(); b > 0) {
+            int j = 0;
+            if (const int J = FakeAir::inJitter.load(); J > 0) {
+                jitterSeed = jitterSeed * 1103515245u + 12345u;
+                j = static_cast<int>((jitterSeed >> 8) % static_cast<uint32_t>(2 * J + 1)) - J;
+            }
+            const int64_t t = now + FakeAir::inPhase.load() + j;
+            now = std::max<int64_t>(avail, (t / b) * b);
+        }
+        avail = now;
+        const int n = static_cast<int>(std::max<int64_t>(0, std::min<int64_t>(frames, now - readPos)));
         auto* p = static_cast<int16_t*>(dst);
         std::lock_guard<std::mutex> l(FakeAir::lock);
         for (int i = 0; i < n; ++i) {
@@ -116,6 +139,15 @@ public:
     int getBytesPerFrame() const { return dir == Direction::Input ? 2 : 8; }
     int getBytesPerSample() const { return dir == Direction::Input ? 2 : 4; }
     ResultWithValue<double> calculateLatencyMillis() { return 10.0; }
+    int32_t getFramesPerBurst() const { return kBurst; }
+    int32_t getBufferCapacityInFrames() const { return kBurst * 8; }
+    int32_t getBufferSizeInFrames() const { return FakeAir::bufferSize.load(); }
+    ResultWithValue<int32_t> setBufferSizeInFrames(int32_t n) {
+        n = std::max(kBurst, std::min(n, kBurst * 8));
+        FakeAir::bufferSize = n;
+        return n;
+    }
+    ResultWithValue<int32_t> getXRunCount() { return dir == Direction::Output ? FakeAir::xruns.load() : 0; }
 };
 
 class AudioStreamBuilder {
