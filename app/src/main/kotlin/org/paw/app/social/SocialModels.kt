@@ -241,8 +241,8 @@ sealed interface ChatRow {
     val at: Long
     val unread: Int
     data class RoomRow(val room: Room) : ChatRow {
-        override val at get() = room.lastAt
-        override val unread get() = room.unread
+        override val at: Long get() = room.lastAt
+        override val unread: Int get() = room.unread
     }
     data class DmRow(val person: Person, override val at: Long, override val unread: Int, val lastMine: Boolean, val lastBody: String?) : ChatRow
 
