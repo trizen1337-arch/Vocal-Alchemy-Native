@@ -10,6 +10,7 @@
 #include <limits>
 
 #include "EffectHost.h"
+#include "HoldBack.h"
 #include "Mix.h"
 #include "WavFile.h"
 
@@ -99,6 +100,8 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
         TimelineRenderer renderer;
         std::unique_ptr<EffectChain> chain;
         std::vector<float> buf;
+        HoldBack hold;
+        int waits = 0;
     };
     std::vector<TrackState> states;
     states.reserve(tracks.size());
@@ -124,30 +127,43 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
     if (!master.effectIds.empty() && (!masterChain || masterChain->unitCount() != master.effectIds.size()))
         return "A master effect is missing";
 
+    // Some effects need a moment. Every track waits for the slowest, as it does
+    // when the song is played, and here the wait is cut off the beginning: the
+    // file starts with the song and lines up with any other made from it.
+    int slowest = 0;
+    for (const TrackState& st : states) if (st.chain) slowest = std::max(slowest, st.chain->lateness());
+    slowest = std::min(slowest, HoldBack::kMost);
+    for (TrackState& st : states) {
+        st.waits = slowest - (st.chain ? std::min(slowest, st.chain->lateness()) : 0);
+        st.hold.prepare();
+        st.hold.set(st.waits);
+    }
+    const int64_t late = slowest + (masterChain ? masterChain->lateness() : 0);
+
     std::vector<float> mixBuf(kChunk * 2);
     VoicePool voices;
     voices.adopt(&bank);
 
     int64_t quiet = 0;  // frames since the mix last made a sound
-    for (int64_t pos = 0; pos < lastFrame; pos += kChunk) {
+    for (int64_t pos = 0, frames = 0; pos < lastFrame + late; pos += frames) {
         // Past the shortest tail, half a second of silence means it is over.
         // The dry end is not enough on its own: a long delay is quiet between
         // two repeats.
-        if (pos >= endFrame && quiet >= sampleRate / 2) break;
-        const int64_t until = pos < endFrame ? endFrame : lastFrame;
+        if (pos >= endFrame + late && quiet >= sampleRate / 2) break;
+        const int64_t until = (pos < endFrame + late ? endFrame : lastFrame) + late;
         if (cancelled && cancelled()) return kMixdownCancelled;
-        const int frames = static_cast<int>(std::min<int64_t>(kChunk, until - pos));
-        std::memset(mixBuf.data(), 0, sizeof(float) * 2 * frames);
+        frames = std::min<int64_t>(kChunk, until - pos);
+        std::fill_n(mixBuf.data(), 2 * frames, 0.0f);
 
         // Clips first, then the voices on top, then chains and faders: the
         // order the callback mixes in.
         for (TrackState& st : states) {
-            const bool complete = st.renderer.render(st.model->clips, pos, frames, st.buf.data());
+            const bool complete = st.renderer.render(st.model->clips, pos, static_cast<int>(frames), st.buf.data());
             if (!complete && !st.model->mute && (!anySolo || st.model->solo))
                 return "A recording" + onTrack(*st.model) + " could not be read";
         }
-        voices.startHits(hits, pos, frames, 0);
-        voices.render(frames, [&states](int trackId) -> float* {
+        voices.startHits(hits, pos, static_cast<int>(frames), 0);
+        voices.render(static_cast<int>(frames), [&states](int trackId) -> float* {
             for (TrackState& st : states)
                 if (st.model->id == trackId) return st.buf.data();
             return nullptr;
@@ -156,13 +172,14 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
         for (TrackState& st : states) {
             const MixdownTrack& t = *st.model;
             if (t.mute || (anySolo && !t.solo)) continue;
-            if (st.chain) st.chain->process(st.buf.data(), frames, pos);
-            applyGainPan(st.buf.data(), frames, t.gain, t.pan);
+            st.hold.run(st.buf.data(), static_cast<int>(frames), st.waits);
+            if (st.chain) st.chain->process(st.buf.data(), static_cast<int>(frames), std::max<int64_t>(0, pos - st.waits));
+            applyGainPan(st.buf.data(), static_cast<int>(frames), t.gain, t.pan);
             for (int i = 0; i < frames * 2; ++i) mixBuf[i] += st.buf[i];
         }
 
-        if (masterChain) masterChain->process(mixBuf.data(), frames, pos);
-        applyGainPan(mixBuf.data(), frames, master.gain, master.pan);
+        if (masterChain) masterChain->process(mixBuf.data(), static_cast<int>(frames), std::max<int64_t>(0, pos - slowest));
+        applyGainPan(mixBuf.data(), static_cast<int>(frames), master.gain, master.pan);
 
         // Master mute is applied here, on the samples, and nowhere else, so
         // there is only ever one mute rule.
@@ -172,7 +189,9 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
             if (!std::isfinite(l) || !std::isfinite(r)) return "An effect produced invalid audio";
             quiet = std::max(std::fabs(l), std::fabs(r)) > kTailSilence ? 0 : quiet + 1;
         }
-        if (!sink(mixBuf.data(), frames)) return "mixdown sink failed";
+        const int64_t early = std::clamp<int64_t>(late - pos, 0, frames);
+        if (early < frames && !sink(mixBuf.data() + 2 * early, static_cast<int>(frames - early)))
+            return "mixdown sink failed";
         if (progress) progress(std::min(1.0f, static_cast<float>(pos + frames) /
                                                       static_cast<float>(endFrame)));
     }

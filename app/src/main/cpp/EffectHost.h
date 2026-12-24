@@ -88,6 +88,20 @@ public:
     // the callback owns wet and ramps it toward the target.
     float wet = 1.0f;
     std::atomic<float> wetTarget{1.0f};
+    // An effect that needs a moment is late by this much; what goes around it
+    // waits as long, blended in or bypassed, or the two would cancel each
+    // other out at some pitches. Bypassed it is as late as before, so
+    // switching it on and off is a comparison of the sound alone.
+    int late = 0;
+    std::vector<float> dryLine[2];  // callback-owned, a power of two long
+    size_t dryAt = 0;
+    // Frames it still has to run unheard after it was bypassed: what it kept
+    // from before would click.
+    int wakes = 0;
+    // How far the untouched side is turned like the wet one: 0 while bypassed,
+    // when the sound passes as it came, else 1, and never at one jump.
+    float turn = 0.0f;
+    bool turns = false;
     // Control-side memory of the two knobs behind wetTarget.
     std::atomic<bool> bypass{false};
     std::atomic<float> mix{1.0f};
@@ -99,7 +113,8 @@ public:
 
     // Real-time safe. stereoInterleaved holds frames*2 floats, processed in
     // place. frames must be <= the maxFrames the chain was built with.
-    // songFrame is where in the song they are, -1 while it isn't playing.
+    // songFrame is where in the song they are, -1 while it isn't playing; what
+    // comes out is lateness() frames before that.
     void process(float* stereoInterleaved, int frames, int64_t songFrame = -1);
 
     void setControl(size_t unitIdx, size_t controlIdx, float value);
@@ -109,6 +124,8 @@ public:
     // The latest value of a unit's output control 0 or 1; 0 when it has none
     // or isn't running.
     float readout(size_t unitIdx, int which) const;
+    // How many frames later the sound comes out than it went in.
+    int lateness() const { return mLate; }
     // The last n frames out of a unit that keeps them for a picture.
     bool scope(size_t unitIdx, float* out, unsigned n) const;
 
@@ -120,6 +137,7 @@ private:
     // built-ins' internal chunk so a settled unit's one-block run is
     // bit-identical to the sub-block chain.
     static constexpr int kCtlBlock = 64;
+    static constexpr int kWakeFrames = 1024;
 
     // True when nothing is moving: every connected control sits on its target
     // and the wet gain sits on wetTarget. Callback thread.
@@ -135,6 +153,9 @@ private:
     std::vector<std::unique_ptr<EffectUnit>> mUnits;
     // Ping-pong mono buffers; each unit reads one pair and writes the other.
     std::vector<float> mBufA[2], mBufB[2];
+    std::vector<float> mDry[2];     // what goes around a unit that is late
+    std::vector<float> mTurned[2];  // and around one that turns the phase
+    int mLate = 0;
     int mMaxFrames = 0;
     float mCtlCoef = 0.1f;  // per-kCtlBlock one-pole toward targets
 };

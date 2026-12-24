@@ -245,6 +245,32 @@ class ControllerEditsTest {
         d.close()
     }
 
+    /** Sung to a song that its effects make late, a take is that late too;
+     *  what counts is how late the song was when the take began. */
+    @Test
+    fun aTakeIsPlacedByTheSongItWasSungTo() {
+        fun placed(late: Int, then: Int = late): Long {
+            ShadowEngine.takeFrames["take_s_t1.wav"] = 96000
+            ShadowEngine.songLate = late
+            val asked = ShadowEngine.recordRequests.size
+            c.selectedTrack = 1
+            c.toggleRecord()
+            until("recording") { ShadowEngine.recordRequests.size > asked }
+            ShadowEngine.songLate = then
+            ShadowEngine.recordResult = longArrayOf(480_000, 0, 1, 1, 1, 96000) to arrayOf("/any/audio/take_s_t1.wav")
+            until("placed") { c.song.track(1)!!.clips.any { it.take == "audio/take_s_t1.wav" } }
+            val clip = c.song.track(1)!!.clips.single { it.take == "audio/take_s_t1.wav" }
+            // Where in the song the take's first frame belongs.
+            val at = clip.start - clip.srcStart
+            c.undo()
+            until("gone") { c.song.track(1)!!.clips.none { it.take == "audio/take_s_t1.wav" } }
+            return at
+        }
+        val plain = placed(0)
+        assertEquals(plain - 291, placed(291))
+        assertEquals(plain - 73, placed(73, then = 500))
+    }
+
     @Test
     fun nothingIsMasteredDuringATake() {
         val original = c.song

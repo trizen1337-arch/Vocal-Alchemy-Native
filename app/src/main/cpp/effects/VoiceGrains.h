@@ -15,8 +15,8 @@
 // and Charpentier's PSOLA, run as the voice comes in).
 //
 // Between the notes, on breath and consonants, the pieces go down exactly as
-// they were cut and add up to what came in. The voice is late by about one of
-// its own cycles, 3 to 12 ms.
+// they were cut and add up to what came in, lateness() behind it. A moved voice
+// wanders around that by half of one of its cycles.
 class VoiceGrains : public PitchTune {
 public:
     static constexpr int kVoices = 2;
@@ -69,11 +69,16 @@ public:
             const float ratio = mVoiced ? std::exp2(std::clamp(v.semis, -24.0f, 24.0f) / 12.0f) : 1.0f;
             const float speed = std::exp2(std::clamp(v.size, -12.0f, 12.0f) / 12.0f);
             const float half = cycle / speed, space = cycle / ratio;
-            // As fresh as can be read to its end, and whole cycles on from the
-            // last one, so that the waves lie on each other.
+            // As close to being on time as whole cycles on from the last one
+            // allow, so that the waves lie on each other, and no fresher than
+            // can be read to its end.
             const double newest = p.nextAt - (kTaps / 2 + 2) + std::min(static_cast<double>(cycle), 2.0 * half - cycle);
-            double centre = newest;
-            if (p.last > newest - 4096.0 && p.last <= newest) centre = p.last + std::floor((newest - p.last) / cycle) * cycle;
+            const double aim = std::min(newest, p.nextAt + half - lateness(mRate));
+            double centre = aim;
+            if (mVoiced && p.last > aim - 4096.0 && p.last <= newest) {
+                centre = p.last + std::round((aim - p.last) / cycle) * cycle;
+                if (centre > newest) centre -= cycle;
+            }
             p.last = centre;
             for (Grain& g : p.grains) {
                 if (g.on) continue;

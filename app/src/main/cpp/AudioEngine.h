@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "HoldBack.h"
 #include "LatencyProbe.h"
 #include "LiveSource.h"
 #include "MonitorFifo.h"
@@ -170,6 +171,10 @@ public:
     // figure, so the loopback-measured constant cannot cover every route.
     int routeLatencyFrames();
     int outputLatencyFrames();  // the output half of it alone
+    // How far behind the playhead the song leaves the engine, in frames: some
+    // effects need a moment, and everything else waits for the slowest track
+    // so that the song stays together. A take sung to it is that late too.
+    int songLateFrames();
 
     // Linear gain on what is heard and metered from the input. Takes are
     // never touched by it: they land on disk exactly as the stream delivers
@@ -366,6 +371,10 @@ private:
         std::unique_ptr<RingBuffer> ring;
         // Callback-owned.
         std::vector<float> scratch;
+        // Keeps what the song plays on this track in step with the track whose
+        // effects take longest. What comes in live goes straight through.
+        HoldBack hold;
+        EffectChain* nowChain = nullptr;  // for this burst
         float smoothL = 0.0f, smoothR = 0.0f;
         // 1 normally, gliding to 0 while a take is being captured on this
         // track, so the performer never hears the old take under the new one.
@@ -466,6 +475,10 @@ private:
     bool finishRecordAsyncLocked(bool keepRolling);
     void buildClickBuffersLocked();
     void renderClickInto(float* stereoOut, int frames, int64_t gridStart);
+    // Callback thread: the click, as late as the song it counts.
+    std::vector<float> mClickBuf;
+    HoldBack mClickHold;
+    int mSlowest = 0;  // the lateness of the slowest track, this burst
     // Timeline position for a virtual (monotonic) render position, given the
     // generation's start position. Identity unless the loop wraps.
     int64_t loopTimelineOf(int64_t virtualPos, int64_t genOrigin) const;

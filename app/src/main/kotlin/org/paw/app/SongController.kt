@@ -720,7 +720,7 @@ class SongController(
      *  placed with. Plugging in headphones mid-take reopens the streams on
      *  them, so by the time the take is collected the open route is another
      *  one, and its delay (Bluetooth: hundreds of ms) would land the take late. */
-    private data class TakeRoute(val route: String, val input: InputDevice, val latency: Long)
+    private data class TakeRoute(val route: String, val input: InputDevice, val latency: Long, val songLate: Int)
     private var takeRoute: TakeRoute? = null
 
     /** A take a device change ended, waiting for the streams to come back on
@@ -1281,6 +1281,7 @@ class SongController(
             takeRoute = TakeRoute(
                 activeOutputRoute, currentInput,
                 Latency.frames(context, activeOutputRoute, Engine.routeLatencyFrames(), currentInput),
+                Engine.songLateFrames(),
             )
             lastTake = null
             RecordingService.start(context)
@@ -1322,8 +1323,10 @@ class SongController(
         levelNews = null
         carriesOn = null
         val sameRoute = started == null || (started.route == activeOutputRoute && started.input == currentInput)
-        val latency = if (sameRoute && !endedByRoute) Latency.frames(context, activeOutputRoute, reported, currentInput)
-        else started?.latency ?: Latency.frames(context, activeOutputRoute, reported, currentInput)
+        val latency = (if (sameRoute && !endedByRoute) Latency.frames(context, activeOutputRoute, reported, currentInput)
+        else started?.latency ?: Latency.frames(context, activeOutputRoute, reported, currentInput)) +
+            // And as late as the song it was sung to left the engine.
+            (started?.songLate ?: Engine.songLateFrames())
         if (endedByRoute && started != null && result[RR_COUNT] > 0 && scope != null) {
             // Carried on by resumeTakeIfReady once the streams are back.
             resumeTake = ResumeTake(started.route, android.os.SystemClock.uptimeMillis() + RESUME_WAIT_MS)
@@ -3109,7 +3112,7 @@ class SongController(
      *  a moment ago. In a count-in, before the start. */
     private fun takeFrame(atMs: Long): Long {
         Engine.engineState(liveBuf)
-        val late = Engine.outputLatencyFrames().let { if (it > 0) it else DEFAULT_OUTPUT_LATENCY }
+        val late = Engine.outputLatencyFrames().let { if (it > 0) it else DEFAULT_OUTPUT_LATENCY } + Engine.songLateFrames()
         val ago = (android.os.SystemClock.uptimeMillis() - atMs).coerceIn(0, 200) * song.sampleRate / 1000
         return liveBuf[ST_PLAYHEAD] - liveBuf[ST_COUNTDOWN] - late - ago
     }

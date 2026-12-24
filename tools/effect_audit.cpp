@@ -95,9 +95,11 @@ Row audit(const LADSPA_Descriptor* d) {
         V a(48000), b(48000);
         u.run(in.data(), in.data(), a.data(), b.data(), 48000, 192);
         auto time = [&](int secs) { const auto t = std::chrono::steady_clock::now(); for (int s = 0; s < secs; ++s) u.run(quiet.data(), quiet.data(), a.data(), b.data(), 48000, 192); return std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count() / secs; };
-        const double early = time(3);
+        // The best of three: somebody else may have wanted the processor meanwhile.
+        const auto best = [&] { double t = 1e9; for (int k = 0; k < 3; ++k) t = std::min(t, time(1)); return t; };
+        const double early = best();
         time(40);
-        const double late = time(3), left = std::max(peak(a, 0, 48000), peak(b, 0, 48000));
+        const double late = best(), left = std::max(peak(a, 0, 48000), peak(b, 0, 48000));
         check(left < 1e-9, "%s: silent %.0e after 46 s of silence", n, left);
         check(late < early * 2.5 + 0.0005, "%s: silence costs no more than sound (%.2f and %.2f ms a second)", n, 1000 * early, 1000 * late);
     }

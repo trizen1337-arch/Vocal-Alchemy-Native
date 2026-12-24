@@ -2371,3 +2371,23 @@ bool pawScope(const LADSPA_Descriptor* d, LADSPA_Handle handle, float* out, unsi
     static_cast<const PictureEq*>(handle)->look(out, n);
     return true;
 }
+
+int pawLateness(const LADSPA_Descriptor* d, double rate) {
+    if (d->run == &runEffect<TruePeakLimiter>) return PeakGuard::kDelay;
+    if (d->run == &runEffect<Maximizer>) return PeakGuard::kDelay + 3;  // and the clipper
+    if (d->run == &runEffect<Amp>) return 4;
+    if (d->run == &runEffect<Tune> || d->run == &runEffect<VoiceShift>) return PitchTune::lateness(rate);
+    return 0;
+}
+
+bool pawDrySide(const LADSPA_Descriptor* d, LADSPA_Handle handle, float* l, float* r, unsigned long n) {
+    if (n == 0) return d->run == &runEffect<MultiBand> || d->run == &runEffect<Maximizer> || d->run == &runEffect<Amp>;
+    const DrySide* dry = d->run == &runEffect<MultiBand>   ? &static_cast<const MultiBand*>(handle)->mDry
+                         : d->run == &runEffect<Maximizer> ? &static_cast<const Maximizer*>(handle)->mDry
+                         : d->run == &runEffect<Amp>       ? &static_cast<const Amp*>(handle)->mDry
+                                                           : nullptr;
+    if (!dry || n > DrySide::kMost) return false;
+    std::copy_n(dry->side[0].data(), n, l);
+    std::copy_n(dry->side[1].data(), n, r);
+    return true;
+}

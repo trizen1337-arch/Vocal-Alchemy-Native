@@ -190,6 +190,16 @@ struct Fet : EffectBase<10> {
     }
 };
 
+// The sound as it went in, kept for blending it with what comes out: with its
+// phase turned as the effect turns it, or the two would cancel where they meet
+// half way around.
+struct DrySide {
+    static constexpr unsigned long kMost = 4096;
+    std::vector<float> side[2];
+    void size() { for (auto& s : side) s.assign(kMost, 0.0f); }
+    void keep(int c, unsigned long i, float v) { if (i < kMost) side[c][i] = v; }
+};
+
 // Three compressors, for the lows, the middle and the top, so a boomy word
 // doesn't pull the whole voice down. Doing nothing, it adds up flat.
 struct MultiBand : EffectBase<14> {
@@ -203,9 +213,11 @@ struct MultiBand : EffectBase<14> {
     Split mFirst, mSecond, mEven;  // mEven turns the lows' phase as mSecond does the rest's
     float mEnv[3] = {}, mHeld[3] = {}, mSet1 = 0.0f, mSet2 = 0.0f;
     Smooth mF1, mF2, mFrom[3], mGain[3], mSlope;
+    DrySide mDry;  // splitting turns the phase right around at each split
 
     bool init(float rate) {
         initBase(rate);
+        mDry.size();
         for (Smooth* s : {&mF1, &mF2, &mSlope}) s->configure(mSmoothCoeff);
         for (int b = 0; b < 3; ++b) { mFrom[b].configure(mSmoothCoeff); mGain[b].configure(mSmoothCoeff); }
         return true;
@@ -253,6 +265,7 @@ struct MultiBand : EffectBase<14> {
                     mEven.run(c, low, l2, h2);
                     band[0][c] = l2 + h2;
                 }
+                for (int c = 0; c < 2; ++c) mDry.keep(c, i, band[0][c] + band[1][c] + band[2][c]);
                 float y[2] = {0.0f, 0.0f};
                 for (int b = 0; b < 3; ++b) {
                     const float start = at[b].next();
@@ -1155,17 +1168,27 @@ struct Maximizer : EffectBase<8> {
     static constexpr float kMostClipDb = 5.0f, kKneeDb = 0.5f;
 
     PeakGuard mGuard;
-    Twice mTwice[2];
+    Twice mTwice[2], mBeside[2];
+    DrySide mDry;
+    static constexpr int kWait = 128;  // power of two, above PeakGuard::kDelay
+    float mWait[2][kWait] = {};
+    uint32_t mAt = 0;
     float mPeak = 0.0f, mSlow = 0.0f;
     Smooth mDrive, mCeiling, mClip;
 
     bool init(float rate) {
         initBase(rate);
         for (Smooth* s : {&mDrive, &mCeiling, &mClip}) s->configure(mSmoothCoeff);
+        mDry.size();
         mGuard.init();
         return true;
     }
-    void activate() { mGuard.rest(); for (Twice& t : mTwice) t.rest(); mPeak = mSlow = 0.0f; mSnap = true; }
+    void activate() {
+        mGuard.rest();
+        for (int c = 0; c < 2; ++c) { mTwice[c].rest(); mBeside[c].rest(); std::fill(std::begin(mWait[c]), std::end(mWait[c]), 0.0f); }
+        mPeak = mSlow = 0.0f;
+        mSnap = true;
+    }
 
     // The part `clip` of what is over 1, in dB, with a soft start.
     static float round(float x, float clip) {
@@ -1189,6 +1212,11 @@ struct Maximizer : EffectBase<8> {
                 const float c = ceiling.next(), g = into.next() / c, k = share.next();
                 float x[2] = {io.inL[i] * g, io.inR[i] * g};
                 for (float& v : x) if (!std::isfinite(v)) v = 0.0f;
+                for (int s = 0; s < 2; ++s) {
+                    mWait[s][mAt & (kWait - 1)] = mBeside[s].run(s ? io.inR[i] : io.inL[i], [](float v) { return v; });
+                    mDry.keep(s, i, mWait[s][(mAt - PeakGuard::kDelay) & (kWait - 1)]);
+                }
+                ++mAt;
                 const float p = peakOf(x[0], x[1]);
                 mPeak = p > mPeak ? p : flush(p + bridge * (mPeak - p));
                 const float over = mPeak > 1.0f ? toDb(mPeak) : 0.0f;
@@ -1402,7 +1430,8 @@ struct Amp : EffectBase<10> {
             {"Speaker (0=None 1=Combo 2=Stack 3=Phone 4=Radio)", kInt | kAt1, 0.0f, 4.0f}, {"Level (dB)", kLin | kAt0, -24.0f, 24.0f}};
 
     Bend mFirst[2], mSecond[2];
-    Twice mTwice[2];
+    Twice mTwice[2], mBeside[2];
+    DrySide mDry;
     Biquad mTight, mBetween, mAfter, mTone[3], mBox[6];
     float mSet[3] = {1e9f, 1e9f, 1e9f};
     int mWas = -1, mStages = 0;
@@ -1411,6 +1440,7 @@ struct Amp : EffectBase<10> {
 
     bool init(float rate) {
         initBase(rate);
+        mDry.size();
         mTight.setCut(false, 110.0f, 2.0f * rate);
         mBetween.setCut(false, 25.0f, 2.0f * rate);
         mAfter.setCut(false, 25.0f, 2.0f * rate);
@@ -1420,7 +1450,7 @@ struct Amp : EffectBase<10> {
         return true;
     }
     void activate() {
-        for (int c = 0; c < 2; ++c) { mFirst[c].rest(); mSecond[c].rest(); mTwice[c].rest(); }
+        for (int c = 0; c < 2; ++c) { mFirst[c].rest(); mSecond[c].rest(); mTwice[c].rest(); mBeside[c].rest(); }
         mTight.reset(); mBetween.reset(); mAfter.reset();
         for (Biquad& b : mTone) b.reset();
         for (Biquad& b : mBox) b.reset();
@@ -1474,6 +1504,7 @@ struct Amp : EffectBase<10> {
                 else if (mFade < 1.0f) mFade = std::min(1.0f, mFade + fade);
                 const float x[2] = {io.inL[i], io.inR[i]};
                 float y[2];
+                for (int c = 0; c < 2; ++c) mDry.keep(c, i, mBeside[c].run(x[c], [](float v) { return v; }));
                 for (int c = 0; c < 2; ++c) {
                     float v = mTwice[c].run(x[c], [&](float u) {
                         u = mFirst[c].run(static_cast<double>(mTight.process(c, u)) * g);

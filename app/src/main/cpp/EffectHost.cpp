@@ -208,6 +208,8 @@ EffectChain* EffectHost::buildChain(const std::vector<std::string>& ids,
     for (int c = 0; c < 2; ++c) {
         chain->mBufA[c].assign(static_cast<size_t>(maxFrames), 0.0f);
         chain->mBufB[c].assign(static_cast<size_t>(maxFrames), 0.0f);
+        chain->mDry[c].assign(static_cast<size_t>(maxFrames), 0.0f);
+        chain->mTurned[c].assign(static_cast<size_t>(maxFrames), 0.0f);
     }
 
     for (size_t i = 0; i < ids.size(); ++i) {
@@ -236,6 +238,8 @@ EffectChain* EffectHost::buildChain(const std::vector<std::string>& ids,
         // A rebuilt chain starts at its settled state, with no fade-in.
         unit->wet = bypass ? 0.0f : mix;
         unit->wetTarget.store(unit->wet, std::memory_order_relaxed);
+        unit->turns = pawDrySide(d, nullptr, nullptr, nullptr, 0);
+        unit->turn = unit->turns && unit->wet > 0.0f ? 1.0f : 0.0f;
         unit->controlOutputs.assign(d->PortCount, 0.0f);
 
         // Audio port indices, once: in descriptor order, inputs then outputs.
@@ -250,6 +254,12 @@ EffectChain* EffectHost::buildChain(const std::vector<std::string>& ids,
             }
         }
 
+        unit->late = pawLateness(d, sampleRate);
+        if (unit->late > 0) {
+            size_t size = 1;
+            while (size < static_cast<size_t>(unit->late) + 1) size <<= 1;
+            for (auto& line : unit->dryLine) line.assign(size, 0.0f);
+        }
         unit->followsSong = pawFollowsSong(d);
         unit->handleL = d->instantiate(d, static_cast<unsigned long>(sampleRate));
         if (!unit->handleL) continue;
@@ -280,6 +290,7 @@ EffectChain* EffectHost::buildChain(const std::vector<std::string>& ids,
             }
             if (d->activate) d->activate(h);
         }
+        chain->mLate += unit->late;
         chain->mUnits.push_back(std::move(unit));
     }
     return chain.release();
@@ -360,14 +371,33 @@ void EffectChain::process(float* stereoInterleaved, int frames, int64_t songFram
         src[1][i] = stereoInterleaved[2 * i + 1];
     }
 
+    int late = 0;  // up to here in the chain
     for (auto& unitPtr : mUnits) {
         EffectUnit& unit = *unitPtr;
 
+        float* dry[2] = {src[0], src[1]};
+        if (unit.late > 0) {
+            const size_t mask = unit.dryLine[0].size() - 1, back = static_cast<size_t>(unit.late);
+            for (int c = 0; c < 2; ++c) {
+                dry[c] = mDry[c].data();
+                float* line = unit.dryLine[c].data();
+                for (size_t i = 0; i < static_cast<size_t>(frames); ++i) {
+                    const size_t at = unit.dryAt + i;
+                    line[at & mask] = src[c][i];
+                    dry[c][i] = line[(at - back) & mask];
+                }
+            }
+            unit.dryAt += static_cast<size_t>(frames);
+        }
+
         // Settled fully dry: skip the plugin, keep src as this unit's output.
         // Its state freezes while bypassed, so tails resume stale on re-enable.
-        if (unit.wetTarget.load(std::memory_order_relaxed) <= 0.0f && unit.wet < 1e-3f) {
+        if (unit.wetTarget.load(std::memory_order_relaxed) <= 0.0f && unit.wet < 1e-3f && unit.turn == 0.0f) {
             unit.wet = 0.0f;
             for (int k = 0; k < unit.readoutCount; ++k) unit.readouts[k].store(0.0f, std::memory_order_relaxed);
+            unit.wakes = kWakeFrames + unit.late;
+            if (unit.late > 0) for (int c = 0; c < 2; ++c) std::copy_n(dry[c], frames, src[c]);
+            late += unit.late;
             continue;
         }
 
@@ -385,23 +415,38 @@ void EffectChain::process(float* stereoInterleaved, int frames, int64_t songFram
             if (!isSettled) {
                 smoothControls(unit);
                 const float target = unit.wetTarget.load(std::memory_order_relaxed);
-                w1 = w0 + mCtlCoef * (target - w0);
+                if (unit.wakes > 0) unit.wakes -= n;
+                else w1 = w0 + mCtlCoef * (target - w0);
                 if (std::fabs(w1 - target) < 1e-4f) w1 = target;
                 unit.wet = w1;
             }
 
-            if (unit.followsSong && songFrame >= 0) 
-                pawSongPosition(unit.info->descriptor, unit.handleL, songFrame + off);
+            if (unit.followsSong && songFrame >= 0)
+                pawSongPosition(unit.info->descriptor, unit.handleL, std::max<int64_t>(0, songFrame - late) + off);
             runUnit(unit, src, dst, off, n);
 
             // Fully wet must stay bit-exact. A settled blend has w0 == w1, so
             // the ramp collapses to a constant factor.
             if (w0 < 1.0f || w1 < 1.0f) {
+                const float* mixed[2] = {dry[0] + off, dry[1] + off};
+                if (unit.turns && pawDrySide(unit.info->descriptor, unit.handleL, mTurned[0].data(), mTurned[1].data(), static_cast<unsigned long>(n))) {
+                    // Waking up, not before it has heard enough to be right.
+                    const float to = unit.wetTarget.load(std::memory_order_relaxed) > 0.0f && unit.wakes < kWakeFrames / 2 ? 1.0f : 0.0f;
+                    const float t0 = unit.turn, by = std::clamp(to - t0, -1.0f / 960, 1.0f / 960);
+                    for (int c = 0; c < 2; ++c) {
+                        float* turned = mTurned[c].data();
+                        const float* plain = dry[c] + off;
+                        if (t0 < 1.0f || by != 0.0f)
+                            for (int i = 0; i < n; ++i) turned[i] = plain[i] + (turned[i] - plain[i]) * std::clamp(t0 + by * static_cast<float>(i + 1), 0.0f, 1.0f);
+                        mixed[c] = turned;
+                    }
+                    unit.turn = std::clamp(t0 + by * static_cast<float>(n), 0.0f, 1.0f);
+                }
                 const float step = n > 0 ? (w1 - w0) / static_cast<float>(n) : 0.0f;
                 for (int c = 0; c < 2; ++c) {
                     float w = w0;
                     float* wetBuf = dst[c] + off;
-                    const float* dryBuf = src[c] + off;
+                    const float* dryBuf = mixed[c];
                     for (int i = 0; i < n; ++i) {
                         w += step;
                         wetBuf[i] = w * wetBuf[i] + (1.0f - w) * dryBuf[i];
@@ -413,6 +458,7 @@ void EffectChain::process(float* stereoInterleaved, int frames, int64_t songFram
             unit.readouts[k].store(unit.controlOutputs[unit.readoutPort[k]], std::memory_order_relaxed);
         std::swap(src[0], dst[0]);
         std::swap(src[1], dst[1]);
+        late += unit.late;
     }
 
     // After the last swap, src holds the processed audio.

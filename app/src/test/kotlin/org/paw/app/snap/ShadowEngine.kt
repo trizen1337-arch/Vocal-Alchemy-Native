@@ -111,6 +111,9 @@ class ShadowEngine {
         var countdown = 0L
         var outputLatency = 0
 
+        /** How far behind the playhead the song comes out, for its effects. */
+        var songLate = 0
+
         /** What toggleRecordSession answers: a REC_TOGGLE_* code. */
         var recordToggle = 2
 
@@ -142,6 +145,7 @@ class ShadowEngine {
             countIn = 0L
             countdown = 0L
             outputLatency = 0
+            songLate = 0
             recEndReason = 0
             playedDir = ""
             mixdownTracks.clear()
@@ -201,6 +205,9 @@ class ShadowEngine {
 
     @Implementation
     fun routeLatencyFrames(): Int = -1
+
+    @Implementation
+    fun songLateFrames(): Int = songLate
 
     @Implementation
     fun setInputGain(gain: Float) {

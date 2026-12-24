@@ -47,6 +47,7 @@ AudioEngine::TrackRT::TrackRT(int trackId, bool withRing) : id(trackId) {
     if (withRing) {
         ring = std::make_unique<RingBuffer>(kRingBytes);
         scratch.assign(static_cast<size_t>(kMaxBurst) * 2, 0.0f);
+        hold.prepare();
     }
 }
 
@@ -61,6 +62,8 @@ AudioEngine& AudioEngine::instance() {
 
 AudioEngine::AudioEngine() {
     mMixBuf.assign(static_cast<size_t>(kMaxBurst) * 2, 0.0f);
+    mClickBuf.assign(static_cast<size_t>(kMaxBurst) * 2, 0.0f);
+    mClickHold.prepare();
     mRecRing = std::make_unique<RingBuffer>(1u << 21);
     mPlayedRing = std::make_unique<RingBuffer>(1u << 21);
     mTracksRT.store(new TrackArray());
@@ -295,6 +298,19 @@ int AudioEngine::outputLatencyFrames() {
     return static_cast<int>(ms.value() * mOutStream->getSampleRate() / 1000.0 + 0.5);
 }
 
+int AudioEngine::songLateFrames() {
+    PAW_ASSERT_CONTROL();
+    std::lock_guard<std::mutex> lock(mControlMutex);
+    // The chains are only ever swapped and freed under this lock.
+    auto late = [](const TrackRT& tr) {
+        const EffectChain* chain = tr.chain.load(std::memory_order_relaxed);
+        return chain ? chain->lateness() : 0;
+    };
+    int slowest = 0;
+    for (const auto& [id, tr] : mRegistry) slowest = std::max(slowest, late(*tr));
+    return std::min(slowest, HoldBack::kMost) + late(mMaster);
+}
+
 void AudioEngine::closeStreams() {
     PAW_ASSERT_CONTROL();
     std::lock_guard<std::mutex> lock(mControlMutex);
@@ -498,11 +514,27 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool inputLive) {
     const bool capturing = mRecCapture.load(std::memory_order_relaxed) &&
                            mRecStartFrame.load(std::memory_order_relaxed) >= 0;
 
-    // Two passes: every track's dry input first (ring and monitored input),
-    // then the sampler's voices on top, then each chain and fader. Voices
-    // land ahead of the chain so a sample plays through its track's effects.
+    // Everything lands ahead of the chain, so that a sample or a voice plays
+    // through its track's effects: first what the song plays, clips and hits,
+    // held back until the track with the slowest effects is there too; then
+    // what is played or sung right now, which waits for nobody. Then each
+    // chain and fader.
+    int slowest = 0;
+    for (TrackRT* tr : arr->tracks) {
+        tr->nowChain = tr->chain.load(std::memory_order_acquire);
+        if (tr->nowChain) slowest = std::max(slowest, tr->nowChain->lateness());
+    }
+    slowest = std::min(slowest, HoldBack::kMost);
+    mSlowest = slowest;
+    auto waits = [slowest](const TrackRT* tr) { return slowest - (tr->nowChain ? std::min(slowest, tr->nowChain->lateness()) : 0); };
+    auto into = [arr](int trackId) -> float* {
+        for (TrackRT* tr : arr->tracks)
+            if (tr->id == trackId) return tr->scratch.data();
+        return nullptr;
+    };
+
+    mVoices.adopt(mSamplesRT.load(std::memory_order_acquire));
     float inPeaks[kMaxMeters] = {};
-    int trackIdx = 0;
     for (TrackRT* tr : arr->tracks) {
         auto* dst = reinterpret_cast<uint8_t*>(tr->scratch.data());
         const size_t wantBytes = static_cast<size_t>(frames) * 8;
@@ -512,10 +544,10 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool inputLive) {
         } else {
             std::memset(dst, 0, wantBytes);  // rings stay primed for play
         }
-
-        const bool armed = tr->armed.load(std::memory_order_relaxed);
-        const int mode = tr->inputMode.load(std::memory_order_relaxed);
-        const float gate = capturing && armed && mode != kInputNone ? 0.0f : 1.0f;
+        const float gate = capturing && tr->armed.load(std::memory_order_relaxed) &&
+                                           tr->inputMode.load(std::memory_order_relaxed) != kInputNone
+                                   ? 0.0f
+                                   : 1.0f;
         if (rolling && (gate != 1.0f || tr->ownGate != 1.0f)) {
             float g = tr->ownGate;
             for (int i = 0; i < frames; ++i) {
@@ -525,6 +557,15 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool inputLive) {
             }
             tr->ownGate = std::fabs(g - gate) < 1e-4f ? gate : g;
         }
+    }
+    scheduleHits(frames, rolling);
+    mVoices.render(frames, into, VoicePool::Which::Song);
+    for (TrackRT* tr : arr->tracks) tr->hold.run(tr->scratch.data(), frames, waits(tr));
+
+    int trackIdx = 0;
+    for (TrackRT* tr : arr->tracks) {
+        const bool armed = tr->armed.load(std::memory_order_relaxed);
+        const int mode = tr->inputMode.load(std::memory_order_relaxed);
         float inPeak = 0.0f;
         if (armed && mode != kInputNone && inputLive) {
             inPeak = mode == kInputCh2   ? mInPeak[1].load(std::memory_order_relaxed)
@@ -549,31 +590,23 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool inputLive) {
         ++trackIdx;
     }
 
-    mVoices.adopt(mSamplesRT.load(std::memory_order_acquire));
     SampleTrigger trig;
     while (mTriggers.read(reinterpret_cast<uint8_t*>(&trig), sizeof trig) == sizeof trig)
-        mVoices.start(trig.index, trig.velocity);
-    scheduleHits(frames, rolling);
-    mVoices.render(frames, [arr](int trackId) -> float* {
-        for (TrackRT* tr : arr->tracks)
-            if (tr->id == trackId) return tr->scratch.data();
-        return nullptr;
-    });
+        mVoices.start(trig.index, trig.velocity, 0, true);
+    mVoices.render(frames, into, VoicePool::Which::Live);
 
     if (LiveSource* live = mLive.load(std::memory_order_acquire); live && live->active()) {
-        const int id = mLiveTrack.load(std::memory_order_relaxed);
         // Its track gone, it still has to be emptied: straight to the mix.
-        float* into = mMixBuf.data();
-        for (TrackRT* tr : arr->tracks)
-            if (tr->id == id) { into = tr->scratch.data(); break; }
-        live->mixInto(into, frames);
+        float* const own = into(mLiveTrack.load(std::memory_order_relaxed));
+        live->mixInto(own ? own : mMixBuf.data(), frames);
     }
 
     const int64_t songFrame = rolling ? mPlayhead.load(std::memory_order_relaxed) : -1;
     int meterCount = 0;
     for (TrackRT* tr : arr->tracks) {
-        EffectChain* chain = tr->chain.load(std::memory_order_acquire);
-        if (chain) chain->process(tr->scratch.data(), frames, songFrame);
+        // The song's own position in what goes in, for effects that move with it.
+        if (tr->nowChain)
+            tr->nowChain->process(tr->scratch.data(), frames, songFrame < 0 ? -1 : std::max<int64_t>(0, songFrame - waits(tr)));
 
         const bool silent = tr->mute.load(std::memory_order_relaxed) ||
                             (anySolo && !tr->solo.load(std::memory_order_relaxed));
@@ -727,7 +760,7 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream, vo
     EffectChain* masterChain = mMaster.chain.load(std::memory_order_acquire);
     if (masterChain)
         masterChain->process(mMixBuf.data(), frames,
-                             rolling ? mPlayhead.load(std::memory_order_relaxed) : -1);
+                             rolling ? std::max<int64_t>(0, mPlayhead.load(std::memory_order_relaxed) - mSlowest) : -1);
     const float masterGain = mMaster.mute.load(std::memory_order_relaxed)
                                      ? 0.0f
                                      : mMaster.gain.load(std::memory_order_relaxed);
@@ -738,15 +771,18 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream, vo
     // Metronome, post-master so faders can't swallow it. During count-in the
     // click always sounds; while rolling it follows the toggle. Grid positions
     // are timeline frames, negative in count-in.
+    std::memset(mClickBuf.data(), 0, sizeof(float) * 2 * static_cast<size_t>(frames));
     if (transport != kTransportStopped) {
         const int64_t ph = mPlayhead.load(std::memory_order_relaxed);
         if (countdown > 0) {
-            renderClickInto(out, frames, ph - countdown);
+            renderClickInto(mClickBuf.data(), frames, ph - countdown);
             mCountdown.store(countdown - frames, std::memory_order_release);
         } else if (rolling && mClickEnabled.load(std::memory_order_relaxed)) {
-            renderClickInto(out, frames, ph);
+            renderClickInto(mClickBuf.data(), frames, ph);
         }
     }
+    mClickHold.run(mClickBuf.data(), frames, mSlowest + (masterChain ? masterChain->lateness() : 0));
+    for (int i = 0; i < 2 * frames; ++i) out[i] += mClickBuf[i];
 
     if (transport == kTransportStopped)
         mProbe.process(out, frames, mInFloat.data(), mInFramesThisBurst);

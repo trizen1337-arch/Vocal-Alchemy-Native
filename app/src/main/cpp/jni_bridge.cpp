@@ -173,6 +173,10 @@ JNIEXPORT jint JNICALL Java_org_paw_app_Engine_routeLatencyFrames(JNIEnv*, jobje
     return AudioEngine::instance().routeLatencyFrames();
 }
 
+JNIEXPORT jint JNICALL Java_org_paw_app_Engine_songLateFrames(JNIEnv*, jobject) {
+    return AudioEngine::instance().songLateFrames();
+}
+
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_setInputGain(JNIEnv*, jobject, jfloat gain) {
     AudioEngine::instance().setInputGain(gain);
 }

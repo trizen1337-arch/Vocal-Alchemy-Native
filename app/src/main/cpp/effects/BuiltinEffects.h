@@ -49,3 +49,13 @@ bool pawScope(const LADSPA_Descriptor* d, LADSPA_Handle handle, float* out, unsi
 // True for a control the effect moves over to by itself, however far it jumps:
 // smoothing it on the way there would only pass through times nobody asked for.
 bool pawTakesAtOnce(const LADSPA_Descriptor* d, unsigned long port);
+
+// How many frames later the sound comes out than it went in, 0 for most. What
+// an effect adds of its own (an echo, a second voice) doesn't count. The pitch
+// movers wander around this figure by half a cycle of the voice.
+int pawLateness(const LADSPA_Descriptor* d, double rate);
+
+// The sound as it went in, as late as pawLateness says and with its phase
+// turned as the effect turns it, for blending the two: beside the last run of
+// n frames. False for effects that leave the phase alone; n = 0 only asks.
+bool pawDrySide(const LADSPA_Descriptor* d, LADSPA_Handle handle, float* l, float* r, unsigned long n);

@@ -32,6 +32,9 @@ constexpr unsigned scaleNotes(std::initializer_list<int> notes) {
 // where the two sides look the same, under a short crossfade. Between notes,
 // on consonants and on breath the speed is 1 and nothing is touched.
 //
+// So the voice wanders a little around being lateness() behind. Whenever it
+// pauses it goes back to exactly that, and every phrase starts on time.
+//
 // The resonances of the voice move with the pitch. A correction is at most a
 // tone and a half, mostly well under one, so that stays small.
 //
@@ -61,6 +64,9 @@ public:
         };
         return kMasks[scale < 0 || scale >= kScales ? 0 : scale];
     }
+
+    // How far behind the voice comes out, in the middle: 3 ms.
+    static int lateness(double rate) { return std::max(kTaps / 2 + 2, static_cast<int>(std::lround(rate * 0.003))); }
 
     // Allocates; everything after it is real-time safe.
     void init(float rate) {
@@ -103,8 +109,9 @@ public:
         std::fill(std::begin(mRecent), std::end(mRecent), 0.0f);
         mKnown = 0;
         mHeard = mTarget = 0.0f;
-        mDelay = floorDelay(1.0f, fadeFor(mPeriod));
+        mDelay = static_cast<float>(lateness(mRate));
         mFading = false;
+        mStill = 0;
     }
 
     // The note being sung and the note it is brought to, as MIDI numbers with
@@ -212,7 +219,13 @@ protected:
         if (!mFading) {
             const float step = stepFor(), fade = fadeFor(step), low = floorDelay(std::max(mRatio, mRatioGoal), fade);
             const float jump = mDelay < low ? step : mDelay > low + 1.25f * step ? -step : 0.0f;
-            if (jump != 0.0f) {
+            const float home = static_cast<float>(lateness(mRate));
+            if (mStill >= 3 && mRatio == 1.0f && mRatioGoal == 1.0f && mDelay != home) {
+                mNext = home;
+                mFading = true;
+                mFade = 0.0f;
+                mFadeStep = 1.0f / fade;
+            } else if (jump != 0.0f) {
                 mNext = mDelay + align(jump);
                 if (mNext < low) mNext = mDelay + step;
                 mFading = true;
@@ -277,7 +290,9 @@ protected:
         const long end = mLowWrite - 1;
         float e0 = 0.0f;
         for (int i = 0; i < mWindow; ++i) { const float v = mLow[(end - i) & mLowMask]; e0 += v * v; }
-        if (e0 / mWindow < 1e-6f) return 0.0f;  // room, not voice
+        const bool still = e0 / mWindow < 1e-6f;  // room, not voice
+        mStill = still ? std::min(mStill + 1, 1000) : 0;
+        if (still) return 0.0f;
         float eLag = e0;
         // Unrolled copies keep the inner loop free of masking.
         const int need = mWindow + mMaxLag + 1;
@@ -400,4 +415,5 @@ protected:
     float mDelay = 16.0f, mNext = 0.0f, mFade = 0.0f, mFadeStep = 0.0f;
     float mHeard = 0.0f, mTarget = 0.0f;
     bool mVoiced = false, mFading = false;
+    int mStill = 0;  // looks at the pitch since there was anything to hear
 };

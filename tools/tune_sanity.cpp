@@ -166,7 +166,18 @@ void correction(int rate) {
     double e = 0, diff = 0;
     for (int i = rate / 2; i < rate - 10; ++i) { e += hiss[i] * hiss[i]; diff += std::pow(out[i] - hiss[i - delay], 2); }
     check(10 * std::log10(diff / e + 1e-20) < -100, "noise comes through untouched, dB of difference", 10 * std::log10(diff / e + 1e-20));
-    check(delay * 1000.0 / rate < 1, "and at once, ms", delay * 1000.0 / rate);
+    check(delay == PitchTune::lateness(rate), "as late as it says it is, ms", delay * 1000.0 / rate);
+    // A sung phrase leaves it a little early or late; the pause after it
+    // brings it back.
+    for (double note : {45.3, 57.4, 69.2}) {
+        V sung = voice(rate, 1.0, [&](double) { return note; });
+        sung.resize(rate + rate / 10, 0.0f);
+        sung.insert(sung.end(), hiss.begin(), hiss.end());
+        const V back = tune(rate, sung, s);
+        double err = 0;
+        for (int i = rate + rate / 10 + 400; i < rate + rate / 2; ++i) err += std::pow(back[i] - sung[i - delay], 2);
+        check(err < 1e-6, "back on time after a phrase and a pause", err);
+    }
     const V none = tune(rate, V(rate, 0.0f), s);
     check(*std::max_element(none.begin(), none.end()) == 0.0f, "silence stays silent", 0);
 

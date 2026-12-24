@@ -45,7 +45,7 @@ void VoicePool::startHits(const HitList& list, int64_t from, int frames, int bur
         start(it->sample, it->velocity, static_cast<int>(it->frame - from) + burstOffset);
 }
 
-void VoicePool::start(int index, float velocity, int delay) {
+void VoicePool::start(int index, float velocity, int delay, bool live) {
     if (!mBank || index < 0 || index >= static_cast<int>(mBank->samples.size())) return;
 
     // Too many sounding: fade the oldest one out under the new one.
@@ -74,6 +74,7 @@ void VoicePool::start(int index, float velocity, int delay) {
     slot->gain = std::clamp(velocity, 0.0f, 1.0f);
     slot->fadeLeft = -1;
     slot->order = mNextOrder++;
+    slot->live = live;
 }
 
 void VoicePool::renderVoice(Voice& v, int frames, float* dst) {

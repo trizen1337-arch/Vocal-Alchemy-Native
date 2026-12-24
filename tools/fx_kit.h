@@ -33,9 +33,9 @@ __attribute__((format(printf, 2, 3))) bool check(bool ok, const char* fmt, ...) 
     }
     return ok;
 }
-double db(double v) { return 20 * std::log10(v + 1e-12); }
+[[maybe_unused]] double db(double v) { return 20 * std::log10(v + 1e-12); }
 double rms(const V& v, size_t a, size_t b) { double s = 0; for (size_t i = a; i < b; ++i) s += double(v[i]) * v[i]; return std::sqrt(s / std::max<size_t>(1, b - a)); }
-double peak(const V& v, size_t a, size_t b) { float p = 0; for (size_t i = a; i < b; ++i) p = std::fmax(p, std::fabs(v[i])); return p; }
+[[maybe_unused]] double peak(const V& v, size_t a, size_t b) { float p = 0; for (size_t i = a; i < b; ++i) p = std::fmax(p, std::fabs(v[i])); return p; }
 
 struct Ctl { unsigned long port; std::string name; float lo, hi, def; bool log, whole; };
 std::vector<Ctl> controls(const LADSPA_Descriptor* d) {

@@ -30,6 +30,10 @@ object Engine {
      */
     external fun routeLatencyFrames(): Int
 
+    /** How far behind the playhead the song is heard, in frames: it waits for
+     *  the effects that need a moment. On top of the route's own delay. */
+    external fun songLateFrames(): Int
+
     /** Linear gain on what is heard and metered from the input. Never on what
      *  is recorded: takes are always exactly what the input delivered. */
     external fun setInputGain(gain: Float)

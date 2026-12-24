@@ -60,19 +60,22 @@ public:
 
     // Starts sample index at gain velocity (0..1), delay frames into the next
     // render. Ignored when the index is out of range for the adopted bank.
-    void start(int index, float velocity, int delay = 0);
+    // live: played by hand, not by the song.
+    void start(int index, float velocity, int delay = 0, bool live = false);
 
     // Starts every hit in [from, from + frames) of list, each at its own
     // offset plus burstOffset into the next render.
     void startHits(const HitList& list, int64_t from, int frames, int burstOffset);
 
     // Adds every voice into the stereo buffer of its sample's track and
-    // advances it by frames. bufferFor(trackId) returns that buffer (frames
+    // advances it by frames; only those of one kind when which says so. Every
+    // voice has to be rendered once a burst. bufferFor(trackId) returns that buffer (frames
     // stereo floats) or nullptr, in which case the voice advances silently.
+    enum class Which { All, Song, Live };
     template <typename BufferFor>
-    void render(int frames, BufferFor&& bufferFor) {
+    void render(int frames, BufferFor&& bufferFor, Which which = Which::All) {
         for (Voice& v : mVoices) {
-            if (v.sample < 0) continue;
+            if (v.sample < 0 || (which != Which::All && v.live != (which == Which::Live))) continue;
             renderVoice(v, frames, bufferFor(mBank->samples[v.sample].trackId));
         }
     }
@@ -87,6 +90,7 @@ private:
         float gain = 1.0f;
         int fadeLeft = -1;  // frames left of a steal fade; -1 = not fading
         uint64_t order = 0;
+        bool live = false;
     };
 
     void renderVoice(Voice& v, int frames, float* dst);
