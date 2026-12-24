@@ -306,11 +306,11 @@ static void testPeaks() {
     w.writeSamples(reinterpret_cast<const uint8_t*>(data.data()), data.size() * 2);
     w.finalize();
 
-    const std::vector<int8_t> peaks = computePeaks(path, 250);
+    const std::vector<int16_t> peaks = computePeaks(path, 250);
     check(peaks.size() == 8, "peaks: bucket count");
     if (peaks.size() == 8) {
-        // Companded values: lround(sqrt(|v|) * 127) with v's sign.
-        check(peaks[0] == 0 && peaks[1] == 90 && peaks[4] == -64 && peaks[5] == 0,
+        // Companded values: lround(sqrt(|v|) * 32767) with v's sign.
+        check(peaks[0] == 0 && peaks[1] == 23170 && peaks[4] == -16384 && peaks[5] == 0,
               "peaks: min/max per bucket");
     }
     const WavInfo info = wavInfo(path);

@@ -16,18 +16,18 @@ WavInfo wavInfo(const std::string& wavPath) {
     return info;
 }
 
-// Buckets are stored companded (sqrt of the amplitude): linear int8 zeroes out
-// everything under ~-48 dBFS, which draws a quiet take as nothing at all. In
-// the sqrt domain the smallest nonzero step is ~-84 dBFS, and the UI draws the
-// values linearly to get the perceptual curve for free.
-static int8_t compand(float v) {
+// Buckets are stored companded (sqrt of the amplitude), which is about how
+// loud it is to the ear, and the UI draws them as they are. 16 bits, because a
+// phone's microphone can peak at -50 dBFS and the clip is then turned up by
+// 36 dB: of 127 steps that leaves six, and a voice made of six steps.
+static int16_t compand(float v) {
     const float c = std::clamp(v, -1.0f, 1.0f);
     const float mag = std::sqrt(std::fabs(c));
-    return static_cast<int8_t>(std::lround((c < 0.0f ? -mag : mag) * 127));
+    return static_cast<int16_t>(std::lround((c < 0.0f ? -mag : mag) * 32767));
 }
 
-std::vector<int8_t> computePeaks(const std::string& wavPath, int bucketFrames) {
-    std::vector<int8_t> out;
+std::vector<int16_t> computePeaks(const std::string& wavPath, int bucketFrames) {
+    std::vector<int16_t> out;
     WavReader reader;
     std::string err;
     if (!reader.open(wavPath, err) || bucketFrames <= 0) return out;

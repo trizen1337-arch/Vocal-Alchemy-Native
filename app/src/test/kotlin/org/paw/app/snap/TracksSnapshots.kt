@@ -20,6 +20,20 @@ import org.robolectric.annotation.Config
 
 class TracksSnapshots : SnapshotBase() {
 
+    /** A take from far off the mic, turned up as far as it goes, in tall
+     *  lanes: where a waveform kept in few steps shows them all. */
+    @Test fun song_quiet_take_portrait() {
+        val c = emptyController(app)
+        ShadowEngine.takeFrames["quiet.wav"] = 9L * c.song.sampleRate
+        c.addTakeToTrack(2, "audio/quiet.wav", 0)
+        c.setClipGain(2, c.song.track(2)!!.clips.single().id, 63f)
+        c.selectedClip = null
+        c.message = null
+        val ui = org.paw.app.ui.SongUi().apply { edit.laneScale = 2.5f }
+        songWith(c, ui)
+        snap("song-quiet-take-portrait")
+    }
+
     @Test fun song_portrait() { songWith(controller()); snap("song-portrait") }
 
     @Test @Config(qualifiers = "+land")

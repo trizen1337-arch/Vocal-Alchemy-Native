@@ -368,13 +368,13 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_engineShutdown(JNIEnv*, jobject) 
 
 // ---- Peaks / file info ----
 
-JNIEXPORT jbyteArray JNICALL Java_org_paw_app_Engine_computePeaks(
+JNIEXPORT jshortArray JNICALL Java_org_paw_app_Engine_computePeaks(
         JNIEnv* env, jobject, jstring path, jint bucketFrames) {
-    const std::vector<int8_t> peaks = computePeaks(toStdString(env, path), bucketFrames);
-    jbyteArray out = env->NewByteArray(static_cast<jsize>(peaks.size()));
+    const std::vector<int16_t> peaks = computePeaks(toStdString(env, path), bucketFrames);
+    jshortArray out = env->NewShortArray(static_cast<jsize>(peaks.size()));
     if (!peaks.empty()) {
-        env->SetByteArrayRegion(out, 0, static_cast<jsize>(peaks.size()),
-                                reinterpret_cast<const jbyte*>(peaks.data()));
+        env->SetShortArrayRegion(out, 0, static_cast<jsize>(peaks.size()),
+                                 reinterpret_cast<const jshort*>(peaks.data()));
     }
     return out;
 }

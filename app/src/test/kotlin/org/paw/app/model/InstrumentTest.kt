@@ -406,6 +406,21 @@ class InstrumentTest {
         assertEquals(200 * 96_000L, track(id).clips.last().start)
     }
 
+    /** Headphones going in reopen the sound, which stops the song. */
+    @Test
+    fun aDeviceChangeEndsATakeWithItsNotesKept() {
+        val id = c.addInstrumentTrack()
+        c.selectedTrack = id
+        c.toggleRecord()
+        play(id, 60, 24_000, 40_000)
+        until("polled") { c.playheadFrame > 40_000 }
+        // Nobody pressed anything: the engine just reports that it stands still.
+        ShadowEngine.transport = 0
+        until("written down") { c.recordingNotes == null }
+        assertEquals(1, c.patternsFor(id).single().notes.size)
+        assertTrue("and no microphone take is started for it", ShadowEngine.recordRequests.isEmpty())
+    }
+
     @Test
     fun anEmptyTakeLeavesTheSongAlone() {
         val id = c.addInstrumentTrack()

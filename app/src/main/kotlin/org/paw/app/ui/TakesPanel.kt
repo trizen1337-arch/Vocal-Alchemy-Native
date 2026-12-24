@@ -4,7 +4,6 @@ import android.media.MediaPlayer
 import android.media.audiofx.LoudnessEnhancer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,7 +35,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -387,7 +390,7 @@ private fun TakeRow(
 /** Track names on a button: long ones keep their start. */
 private fun shortName(name: String) = if (name.length <= 12) name else name.take(11).trimEnd() + "…"
 
-/** A take's (or a slice's) waveform, small: loaded lazily, drawn as columns. */
+/** A take's (or a slice's) waveform, small and whole: loaded lazily. */
 @Composable
 internal fun TakeWave(
     controller: SongController,
@@ -397,33 +400,15 @@ internal fun TakeWave(
     modifier: Modifier,
 ) {
     val peaks by produceState<PeakData?>(null, take) { value = controller.peaksFor(take) }
-    val scale = kotlin.math.sqrt(controller.song.takeGains[take] ?: 1f)
-    Canvas(modifier.background(Colors.clip)) {
-        val p = peaks ?: return@Canvas
-        val buckets = p.data.size / 2
-        if (buckets < 1 || length <= 0) return@Canvas
-        val midY = size.height / 2f
-        val amp = size.height / 2f - 2f
-        val cols = (size.width / 2f).toInt().coerceAtLeast(1)
-        val perCol = length.toDouble() / cols
-        for (c in 0 until cols) {
-            val f0 = srcStart + (c * perCol).toLong()
-            val f1 = (srcStart + ((c + 1) * perCol).toLong()).coerceAtLeast(f0 + 1)
-            val b0 = (f0 / p.bucketFrames).toInt().coerceIn(0, buckets - 1)
-            val b1 = ((f1 - 1) / p.bucketFrames).toInt().coerceIn(b0, buckets - 1)
-            var lo = 0
-            var hi = 0
-            for (b in b0..b1) {
-                lo = minOf(lo, p.data[2 * b].toInt())
-                hi = maxOf(hi, p.data[2 * b + 1].toInt())
-            }
-            val x = c * 2f + 1f
-            drawLine(
-                Colors.wave,
-                Offset(x, midY - (hi / 127f * scale).coerceAtMost(1f) * amp),
-                Offset(x, midY - (lo / 127f * scale).coerceAtLeast(-1f) * amp + 1f),
-                strokeWidth = 1.2f,
-            )
-        }
-    }
+    val gain = controller.song.takeGains[take] ?: 1f
+    val paint = remember { wavePen(Colors.wave.toArgb()) }
+    Spacer(
+        modifier.background(Colors.clip).drawWithCache {
+            val p = peaks
+            val cols = size.width.toInt()
+            val lines = if (p == null || p.data.size < 2 || length <= 0 || cols < 1) null
+            else waveLines(p, srcStart, length.toDouble() / cols, 0, cols, cols, size.height, 2f, gain)
+            onDrawBehind { if (lines != null) drawIntoCanvas { it.nativeCanvas.drawLines(lines, paint) } }
+        },
+    )
 }

@@ -119,12 +119,14 @@ private class PrefState<T>(initial: T, private val persist: (T) -> Unit) {
     }
 }
 
-class PeakData(val data: ByteArray, val bucketFrames: Int, val frames: Long) {
+/** A take's waveform: the lowest and the highest of every [bucketFrames]
+ *  frames, as square roots, [FULL] being full scale. */
+class PeakData(val data: ShortArray, val bucketFrames: Int, val frames: Long) {
     /** This same waveform in buckets four times as wide. */
     private val coarser: PeakData? by lazy(LazyThreadSafetyMode.PUBLICATION) {
         val n = data.size / 2
         if (n < 256) null else {
-            val out = ByteArray((n + 3) / 4 * 2)
+            val out = ShortArray((n + 3) / 4 * 2)
             for (i in 0 until out.size / 2) {
                 var lo = 0
                 var hi = 0
@@ -132,8 +134,8 @@ class PeakData(val data: ByteArray, val bucketFrames: Int, val frames: Long) {
                     if (data[2 * b] < lo) lo = data[2 * b].toInt()
                     if (data[2 * b + 1] > hi) hi = data[2 * b + 1].toInt()
                 }
-                out[2 * i] = lo.toByte()
-                out[2 * i + 1] = hi.toByte()
+                out[2 * i] = lo.toShort()
+                out[2 * i + 1] = hi.toShort()
             }
             PeakData(out, bucketFrames * 4, frames)
         }
@@ -146,6 +148,8 @@ class PeakData(val data: ByteArray, val bucketFrames: Int, val frames: Long) {
         while (level.bucketFrames * 8 <= framesPerPx) level = level.coarser ?: return level
         return level
     }
+
+    companion object { const val FULL = 32767f }
 }
 
 /** One take WAV in the project's audio dir (take pool browser). */
@@ -1396,8 +1400,7 @@ class SongController(
     private fun reportLevel(clip: Clip, matched: Boolean) {
         scope?.launch {
             val data = peaksFor(clip.take)?.data ?: return@launch
-            // Peaks are stored as square roots, 127 being full scale.
-            val peak = data.maxOfOrNull { abs(it.toInt()) }?.let { (it / 127f) * (it / 127f) } ?: return@launch
+            val peak = data.maxOfOrNull { abs(it.toInt()) }?.let { (it / PeakData.FULL) * (it / PeakData.FULL) } ?: return@launch
             if (peak == 0f) {
                 message = "That take is silent. Check that the microphone isn't blocked or in use by another app"
             } else if (peak >= 0.99f) {

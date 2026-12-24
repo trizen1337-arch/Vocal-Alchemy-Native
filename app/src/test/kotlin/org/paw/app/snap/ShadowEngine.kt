@@ -461,20 +461,22 @@ class ShadowEngine {
      *  companded to the sqrt domain like Peaks.cpp. Deterministic per bucket
      *  and per file name, so snapshots are stable. */
     @Implementation
-    fun computePeaks(path: String, bucketFrames: Int): ByteArray {
-        val frames = takeFrames[java.io.File(path).name] ?: return ByteArray(0)
+    fun computePeaks(path: String, bucketFrames: Int): ShortArray {
+        val frames = takeFrames[java.io.File(path).name] ?: return ShortArray(0)
         val buckets = ((frames + bucketFrames - 1) / bucketFrames).toInt()
         val seed = java.io.File(path).name.hashCode().toFloat()
-        val out = ByteArray(buckets * 2)
+        val out = ShortArray(buckets * 2)
+        // A phone's microphone from across the room peaks near -50 dBFS.
+        val full = 32767f * if ("quiet" in path) 0.05f else 1f
         for (i in 0 until buckets) {
             val t = i.toFloat()
             val phrase = 0.55f + 0.45f * sin(t * 0.011f + seed)
             val beat = if (sin(t * 0.35f + seed * 2f) > 0.75f) 1.0f else 0.55f
             val wobble = 0.15f * sin(t * 0.13f + seed * 3f)
             val amp = (abs(phrase) * beat + wobble).coerceIn(0.04f, 1.0f)
-            val v = (sqrt(amp) * 127f).toInt().coerceIn(1, 127)
-            out[i * 2] = (-v).toByte()
-            out[i * 2 + 1] = v.toByte()
+            val v = (sqrt(amp) * full).toInt().coerceIn(1, 32767)
+            out[i * 2] = (-v).toShort()
+            out[i * 2 + 1] = v.toShort()
         }
         return out
     }

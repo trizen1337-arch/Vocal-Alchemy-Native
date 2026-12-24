@@ -202,9 +202,9 @@ object Engine {
 
     // ---- Peaks / file info ----
 
-    /** Pairs of (min, max) int8 per bucket across all channels, companded
-     *  to the sqrt domain (draw linearly; see Peaks.cpp). */
-    external fun computePeaks(path: String, bucketFrames: Int): ByteArray
+    /** Pairs of (min, max) int16 per bucket across all channels, companded
+     *  to the sqrt domain (see Peaks.cpp and PeakData). */
+    external fun computePeaks(path: String, bucketFrames: Int): ShortArray
 
     /** [frames, channels, sampleRate], zeros on failure. */
     external fun wavInfo(path: String): LongArray
@@ -442,7 +442,6 @@ const val RR_TAKES = 4
  * The fast-moving pieces (playhead, capture length, meters) live beside it in
  * SongController as their own states.
  */
-@Immutable
 /** How the open streams are holding up; see ST_XRUNS and the ST_MONITOR_
  *  slots. Only values that change rarely, so it can sit in Compose state. */
 data class AudioHealth(

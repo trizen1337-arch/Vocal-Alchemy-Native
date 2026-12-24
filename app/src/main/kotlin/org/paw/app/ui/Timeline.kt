@@ -537,13 +537,7 @@ internal fun ClipLane(
     // A silenced track goes grey, so the ear and the eye agree.
     val silent = track.mute || !track.solo && controller.song.tracks.any { it.solo }
     val color = if (silent) Colors.dim else trackColor(track.id)
-    val wavePaint = remember(color) {
-        android.graphics.Paint().apply {
-            this.color = color.toArgb()
-            strokeWidth = 1f
-        }
-    }
-    val waveLines = remember { FloatArray(MAX_WAVE_COLS * 4) }
+    val wavePaint = remember(color) { wavePen(color.toArgb()) }
     val labelPaint = remember(density) {
         android.graphics.Paint().apply {
             this.color = android.graphics.Color.argb(230, 236, 234, 228)
@@ -585,10 +579,7 @@ internal fun ClipLane(
             if (clip.isPattern) {
                 drawPatternClip(controller.song, track, clip, tl, top, bot, color, labelPaint)
             } else {
-                drawWaveform(
-                    waveCache, peaks[clip.take], clip.take, clip.srcStart, clip.length,
-                    x0, x1, tl.framesPerPx, wavePaint, waveLines, clip.gain,
-                )
+                drawWaveform(waveCache, peaks[clip.take], clip, x0, x1, tl.framesPerPx, wavePaint)
             }
 
             // The part a fade takes away is shaded, so it reads as a region
@@ -753,145 +744,53 @@ private fun DrawScope.drawNotes(song: Song, clip: Clip, p: org.paw.app.model.Pat
 
 // ----------------------------------------------------------------- waveform --
 
-/** Widest clip, in pixel columns, that the line cache will hold. */
-private const val MAX_WAVE_COLS = 4096
-
-private data class WaveKey(val take: String, val srcStart: Long, val length: Long, val gain: Float)
+private data class WaveKey(val take: String, val srcStart: Long, val length: Long, val gain: Float, val tile: Int)
 
 /**
- * Line arrays in clip-local pixel space, so panning translates a cached array
- * instead of re-reducing every bucket. Zoom and lane height are baked into the
- * geometry, so a change in either drops the whole map.
+ * The tiles in view, in the clip's own pixels, so a moving timeline only moves
+ * them. Zoom and lane height are part of their shape: a change in either
+ * starts over.
  */
 private class WaveCache {
-    private val lines = HashMap<WaveKey, FloatArray>()
+    private val tiles = HashMap<WaveKey, FloatArray>()
     private var framesPerPx = -1f
     private var laneH = -1f
 
     fun get(key: WaveKey, framesPerPx: Float, laneH: Float, build: () -> FloatArray): FloatArray {
         // The size guard catches trim drags, whose key moves every frame.
-        if (framesPerPx != this.framesPerPx || laneH != this.laneH || lines.size > 64) {
-            lines.clear()
+        if (framesPerPx != this.framesPerPx || laneH != this.laneH || tiles.size > 256) {
+            tiles.clear()
             this.framesPerPx = framesPerPx
             this.laneH = laneH
         }
-        return lines.getOrPut(key, build)
+        return tiles.getOrPut(key, build)
     }
 }
 
-// One native drawLines call per clip, with bucket sampling capped so zoomed-out
-// long takes stay cheap. Clips narrower than the cache's reach are built once in
-// their own coordinates and translated into place; wider ones take the direct
-// path.
+/** The waveform of a clip whose left edge is at [x0], as far as it is in view. */
 private fun DrawScope.drawWaveform(
     cache: WaveCache,
     peaks: PeakData?,
-    take: String,
-    srcStart: Long,
-    length: Long,
+    clip: Clip,
     x0: Float,
     x1: Float,
     framesPerPx: Float,
     paint: android.graphics.Paint,
-    lines: FloatArray,
-    gain: Float,
 ) {
     peaks ?: return
-    if (peaks.data.size < 2 || x1 - x0 < 1f) return
-    val level = peaks.levelFor(framesPerPx)
-    val cols = (x1 - x0).toInt()
-    if (cols in 1..MAX_WAVE_COLS) {
-        val arr = cache.get(WaveKey(take, srcStart, length, gain), framesPerPx, size.height) {
-            buildWaveLines(level, srcStart, length, x1 - x0, size.height, gain)
+    val total = (x1 - x0).toInt()
+    if (peaks.data.size < 2 || total < 1) return
+    // On whole pixels, so that nothing shimmers while it slides.
+    val left = kotlin.math.floor(x0)
+    val from = (-left / WAVE_TILE).toInt().coerceAtLeast(0)
+    val to = ((minOf(left + total, size.width) - left - 1) / WAVE_TILE).toInt()
+    for (tile in from..to) {
+        val first = tile * WAVE_TILE
+        val lines = cache.get(WaveKey(clip.take, clip.srcStart, clip.length, clip.gain, tile), framesPerPx, size.height) {
+            waveLines(peaks, clip.srcStart, framesPerPx.toDouble(), first, minOf(WAVE_TILE, total - first), total, size.height, 6f, clip.gain)
         }
-        withTransform({ translate(left = kotlin.math.floor(x0)) }) {
-            drawContext.canvas.nativeCanvas.drawLines(arr, 0, arr.size, paint)
+        withTransform({ translate(left = left + first) }) {
+            drawContext.canvas.nativeCanvas.drawLines(lines, paint)
         }
-        return
     }
-    val midY = size.height / 2f
-    val amp = (size.height / 2f) - 6f
-    val perPx = length.toFloat() / (x1 - x0)
-    val left = maxOf(x0, 0f).toInt()
-    // One pixel of slack keeps room for the centerline segment below.
-    val right = minOf(x1, size.width).toInt().coerceAtMost(left + lines.size / 4 - 1)
-    var n = 0
-    for (x in left until right) {
-        val f0 = srcStart + ((x - x0) * perPx).toLong()
-        val f1 = (srcStart + ((x + 1 - x0) * perPx).toLong()).coerceAtLeast(f0 + 1)
-        n = appendColumn(level, lines, n, x.toFloat(), f0, f1, midY, amp, gain)
-    }
-    if (right > left) {
-        // Centerline across the clip: true silence reads as a flat line, not
-        // as a hole in the waveform.
-        lines[n++] = left.toFloat()
-        lines[n++] = midY
-        lines[n++] = right.toFloat()
-        lines[n++] = midY
-    }
-    drawContext.canvas.nativeCanvas.drawLines(lines, 0, n, paint)
-}
-
-internal fun buildWaveLines(
-    peaks: PeakData,
-    srcStart: Long,
-    length: Long,
-    widthPx: Float,
-    laneH: Float,
-    gain: Float = 1f,
-): FloatArray {
-    val cols = widthPx.toInt()
-    val midY = laneH / 2f
-    val amp = (laneH / 2f) - 6f
-    val perPx = length.toFloat() / widthPx
-    val out = FloatArray(cols * 4 + 4)
-    var n = 0
-    for (x in 0 until cols) {
-        val f0 = srcStart + (x * perPx).toLong()
-        val f1 = (srcStart + ((x + 1) * perPx).toLong()).coerceAtLeast(f0 + 1)
-        n = appendColumn(peaks, out, n, x.toFloat(), f0, f1, midY, amp, gain)
-    }
-    out[n++] = 0f
-    out[n++] = midY
-    out[n++] = cols.toFloat()
-    out[n] = midY
-    return out
-}
-
-// One pixel column: the loudest bucket pair the column covers. Peak buckets
-// are companded (sqrt domain, see Peaks.cpp); drawing them linearly yields
-// the perceptual curve.
-internal fun appendColumn(
-    peaks: PeakData,
-    out: FloatArray,
-    at: Int,
-    x: Float,
-    f0: Long,
-    f1: Long,
-    midY: Float,
-    amp: Float,
-    gain: Float = 1f,
-): Int {
-    val buckets = peaks.data.size / 2
-    val b0 = (f0 / peaks.bucketFrames).toInt().coerceIn(0, buckets - 1)
-    val b1 = ((f1 - 1) / peaks.bucketFrames).toInt().coerceIn(b0, buckets - 1)
-    val step = ((b1 - b0) / 24 + 1)
-    var lo = 0
-    var hi = 0
-    var b = b0
-    while (b <= b1) {
-        val mn = peaks.data[2 * b].toInt()
-        val mx = peaks.data[2 * b + 1].toInt()
-        if (mn < lo) lo = mn
-        if (mx > hi) hi = mx
-        b += step
-    }
-    // The buckets are square roots, so the clip's level scales them by its own.
-    val scale = if (gain == 1f) 1f else kotlin.math.sqrt(gain)
-    var n = at
-    out[n++] = x
-    out[n++] = midY - (hi / 127f * scale).coerceAtMost(1f) * amp
-    out[n++] = x
-    out[n++] = midY - (lo / 127f * scale).coerceAtLeast(-1f) * amp
-    return n
 }
