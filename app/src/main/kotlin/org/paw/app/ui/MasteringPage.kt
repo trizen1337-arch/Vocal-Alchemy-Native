@@ -72,15 +72,16 @@ internal fun MasteringPage(controller: SongController, onClose: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding()) {
         if (d == null) return@BoxWithConstraints
         var eq by remember(d) { mutableStateOf(d.choice.run { low != 0f || mid != 0f || high != 0f }) }
+        val columns = if (maxWidth < COMPACT_WIDTH) 2 else 4
         if (maxHeight < SHORT_HEIGHT) Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Header(controller, d, onClose)
-                Sounds(controller, d, eq, { eq = it }, columns = 4, Modifier.weight(1f))
+                Sounds(controller, d, eq, { eq = it }, 4, Modifier.weight(1f))
             }
             Column(Modifier.width(320.dp).fillMaxHeight().background(Colors.panel).verticalScroll(rememberScrollState()).padding(12.dp)) { Listen(controller, d, onClose) }
         } else Column(Modifier.fillMaxSize()) {
             Header(controller, d, onClose)
-            Sounds(controller, d, eq, { eq = it }, columns = if (maxWidth < COMPACT_WIDTH) 2 else 4, Modifier.weight(1f))
+            Sounds(controller, d, eq, { eq = it }, columns, Modifier.weight(1f))
             Column(Modifier.fillMaxWidth().background(Colors.panel).padding(horizontal = 16.dp, vertical = 10.dp)) { Listen(controller, d, onClose) }
         }
     }
