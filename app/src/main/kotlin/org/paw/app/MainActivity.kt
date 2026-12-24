@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
@@ -31,6 +32,10 @@ import kotlinx.coroutines.Dispatchers
 import org.paw.app.model.InputDevice
 import org.paw.app.model.InputOption
 import org.paw.app.model.ProjectStore
+import org.paw.app.social.Mixdown
+import org.paw.app.social.Route as SocialRoute
+import org.paw.app.social.SocialSession
+import org.paw.app.social.SocialShell
 import org.paw.app.ui.OptionsScreen
 import org.paw.app.ui.ProjectListScreen
 import org.paw.app.ui.SongScreen
@@ -72,6 +77,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var nav by remember { mutableStateOf<Nav>(Nav.Projects) }
+                // The social frame around the song list: feed, judging,
+                // crews, profile. It keeps its own settings and its own player.
+                val socialScope = rememberCoroutineScope()
+                val social = remember { SocialSession(applicationContext, socialScope) }
+                // An export waiting for its answer: post it, or send it off the app.
+                var exportChoice by remember { mutableStateOf<File?>(null) }
                 var controller by remember { mutableStateOf<SongController?>(null) }
                 // Empty until songs from older installs have moved out of the
                 // private folder: one opened mid-copy would be removed under
@@ -170,6 +181,8 @@ class MainActivity : ComponentActivity() {
                         return
                     }
                     controller?.stop()
+                    // The studio has the speaker to itself while a song is open.
+                    social.player.release()
                     // The controller owns its coroutines; nothing song-scoped
                     // runs on the composition scope.
                     val fromBackup = store.opensFromBackup(dir)
@@ -251,13 +264,51 @@ class MainActivity : ComponentActivity() {
                 }
                 LaunchedEffect(controller?.lastExport) {
                     controller?.lastExport?.let { file ->
-                        shareExport(file)
+                        // Signed in, an audio mix can go to Deivox as well as off the app.
+                        if (social.signedIn && file.extension != "zip") exportChoice = file else shareExport(file)
                         controller?.lastExport = null
                     }
                 }
+                exportChoice?.let { file ->
+                    androidx.compose.material3.AlertDialog(
+                        onDismissRequest = { exportChoice = null },
+                        title = { androidx.compose.material3.Text("Your mix is ready") },
+                        text = { androidx.compose.material3.Text(file.name) },
+                        confirmButton = {
+                            androidx.compose.material3.TextButton(onClick = {
+                                exportChoice = null
+                                // Close the song the way Back does, then post from the frame.
+                                val songName = controller?.song?.name ?: file.nameWithoutExtension
+                                controller?.stop()
+                                Engine.closeStreams()
+                                controller = null
+                                entries = store.list()
+                                nav = Nav.Projects
+                                social.open(SocialRoute.Post(file, songName))
+                            }) { androidx.compose.material3.Text("Post to Deivox") }
+                        },
+                        dismissButton = {
+                            androidx.compose.material3.TextButton(onClick = {
+                                exportChoice = null
+                                shareExport(file)
+                            }) { androidx.compose.material3.Text("Send off the app") }
+                        },
+                    )
+                }
 
                 when (val here = nav) {
-                    Nav.Projects -> ProjectListScreen(
+                    Nav.Projects -> SocialShell(
+                        session = social,
+                        mixdowns = {
+                            // Every song's exported mixes, newest first. Read only:
+                            // the folder isn't created for songs that have none.
+                            store.list().flatMap { e ->
+                                (java.io.File(e.dir, "mixdowns").listFiles() ?: emptyArray())
+                                    .filter { it.isFile && it.extension.lowercase() in setOf("wav", "m4a") }
+                                    .map { Mixdown(e.name, it, it.lastModified()) }
+                            }.sortedByDescending { it.modified }
+                        },
+                    ) { ProjectListScreen(
                         entries = entries,
                         summaries = summaries,
                         loading = !songsReady,
@@ -286,7 +337,7 @@ class MainActivity : ComponentActivity() {
                             entries = store.list()
                         },
                         onOpenSettings = { nav = Nav.Options(fromSong = false) },
-                    )
+                    ) }
 
                     Nav.Song -> {
                         val c = controller
