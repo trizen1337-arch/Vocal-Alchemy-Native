@@ -1,5 +1,6 @@
 package org.paw.app.model
 
+import kotlin.math.pow
 import org.json.JSONArray
 import org.json.JSONObject
 
