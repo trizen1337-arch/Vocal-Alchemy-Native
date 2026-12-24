@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Copied to app/src/debug for the emulator's build alone (core-loop-checks.yml):
+     it may also talk to a server on the phone itself, the demo town handed
+     through by adb. No build anyone installs has this; there everything is HTTPS. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:networkSecurityConfig="@xml/debug_network" />
+</manifest>

@@ -5,27 +5,40 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
-import com.sun.net.httpserver.HttpServer
 import java.io.File
-import java.net.InetSocketAddress
-import java.util.concurrent.Executors
-import kotlinx.coroutines.MainScope
-import org.junit.After
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.paw.app.model.ProjectStore
 import org.paw.app.model.Rescued
+import org.paw.app.social.Beat
+import org.paw.app.social.BeatTag
+import org.paw.app.social.Goal
 import org.paw.app.social.Mixdown
+import org.paw.app.social.Person
 import org.paw.app.social.Route
 import org.paw.app.social.SocialSession
 import org.paw.app.social.SocialShell
+import org.paw.app.social.StudioDoor
 import org.paw.app.social.Tab
 import org.paw.app.ui.ExportChoiceCard
 import org.paw.app.ui.ProjectListScreen
@@ -33,98 +46,73 @@ import org.paw.app.ui.RescueState
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowMediaPlayer
 
-/** The social side signed in, against a stand-in server with a week of life in it. */
+/** Every social screen, signed in to the real server with the demo town in it, and what tapping around does. */
 class SocialScreens : SnapshotBase() {
-    private lateinit var server: HttpServer
     private val now = System.currentTimeMillis()
-    private fun ago(minutes: Int) = now - minutes * 60_000L
-
-    private fun track(id: String, title: String, who: String, name: String, slot: String? = null, extra: String = "") =
-        """{"id":"$id","title":"$title","description":"","durationMs":183000,"artist":{"handle":"$who","displayName":"$name"},
-            "likes":124,"plays":2310,"comments":9,"audio":"/v1/media/$id/audio","preview":null,"status":"live"${if (slot != null) ""","slot":"$slot"""" else ""}$extra}"""
-
-    private val answers: Map<String, String> by lazy {
-        val mine = track("t1", "South Wicked", "sots", "SotS the Artist", extra = ""","judged":{"count":7,"rating":8.1,"guaranteed":10,"bonusLeft":0}""")
-        val hot = listOf(mine, track("t2", "Night Shift", "verse", "Verse"), track("t3", "Gold Teeth", "kay", "Kay Lo", "crew"),
-            track("t4", "Paid Placement", "label", "Loud Label", "boost"), track("t5", "Porch Light", "mina", "Mina Ray", "push"))
-        val crew = """{"id":"c1","name":"Unity Among Humans","slug":"unity","members":[{"handle":"sots","displayName":"SotS the Artist","role":"owner"},
-            {"handle":"kay","displayName":"Kay Lo","role":"member"},{"handle":"verse","displayName":"Verse","role":"member"}],
-            "youAreMember":true,"youOwn":true,"inviteCode":"UNITY-42","pushAvailable":true}"""
-        val room = """{"id":"r1","kind":"crew","name":"Unity Among Humans","topic":"","members":3,"joined":true,"role":"owner","canManage":true,
-            "lastAt":${ago(4)},"last":{"handle":"kay","body":"hook is crazy, leave the ad-libs"},"unread":2}"""
-        val open = """{"id":"r2","kind":"public","name":"Detroit cyphers","topic":"Beats and bars, every Friday","members":48,"joined":true,"role":"member","canManage":false,
-            "lastAt":${ago(80)},"last":{"handle":"mina","body":"who's on tonight?"},"unread":0}"""
-        val collab = """{"id":"k1","title":"Porch Light remix","owner":{"handle":"sots","displayName":"SotS the Artist"},"partner":{"handle":"mina","displayName":"Mina Ray"},
-            "yourTurn":true,"status":"open","files":[{"id":"f1","kind":"beat","name":"porch light 88.wav","bytes":31400000,"turn":1,"from":{"handle":"mina","displayName":"Mina Ray"},"download":"/v1/x"}]}"""
-        val contest = """{"id":"w1","title":"Flip the porch beat","rules":"One verse, one hook, made this week.","prize":"A pro review","startsAt":${ago(3000)},"endsAt":${now + 86_400_000L * 3},"open":true,"beat":"/v1/b"}"""
-        val people = """[{"handle":"kay","displayName":"Kay Lo"},{"handle":"kaya","displayName":"Kaya B"}]"""
-        mapOf(
-            "/v1/me" to """{"user":{"id":"u1","handle":"sots","displayName":"SotS the Artist","bio":"Independent. Theatrum Mundi.","followers":2510,"following":88,"tracks":12,"role":"admin","credits":14,"storageUsed":212000000}}""",
-            "/v1/feed/hot" to """{"tracks":[${hot.joinToString(",")}]}""", "/v1/feed/foryou" to """{"tracks":[${hot.joinToString(",")}]}""",
-            "/v1/feed/new" to """{"tracks":[${hot.joinToString(",")}]}""", "/v1/feed/following" to """{"tracks":[]}""",
-            "/v1/contests" to """{"contests":[$contest]}""", "/v1/contests/w1" to """{"contest":$contest,"entries":[{"rank":1,"rating":8.7,"track":${hot[4]}}]}""",
-            "/v1/tracks/t1" to """{"track":$mine}""", "/v1/tracks/t3" to """{"track":${hot[2]}}""",
-            "/v1/tracks/t1/comments" to """{"comments":[{"id":"m1","body":"The switch at the second verse is the whole song","at":${ago(50)},"judge":true},{"id":"m2","body":"Play this in the car","at":${ago(200)},"judge":false,"author":{"handle":"kay","displayName":"Kay Lo"}}]}""",
-            "/v1/tracks/t3/comments" to """{"comments":[]}""", "/v1/push" to """{"available":true}""",
-            "/v1/users/kay" to """{"user":{"id":"u2","handle":"kay","displayName":"Kay Lo","bio":"Hooks for hire","followers":310,"following":120,"tracks":4,"youFollow":false,"followsYou":true}}""",
-            "/v1/users/sots/tracks" to """{"tracks":[$mine]}""", "/v1/users/kay/tracks" to """{"tracks":[${hot[2]}]}""",
-            "/v1/judge/stats" to """{"credits":14,"creditsToday":6,"dailyCap":30}""",
-            "/v1/judge/next" to """{"assignment":{"id":"a1","durationMs":183000,"needMs":110000,"heardMs":0,"audio":"/v1/judge/a1/audio","skipsLeft":3}}""",
-            "/v1/chats" to """{"chats":[${room.replaceFirst("{", """{"type":"room","room":{""")}},{"type":"dm","at":${ago(30)},"dm":{"handle":"mina","displayName":"Mina Ray","unread":1,"last":{"mine":false,"body":"Sent the beat back, your turn"}}},${open.replaceFirst("{", """{"type":"room","room":{""")}}]}""",
-            "/v1/rooms/r1" to """{"room":$room,"people":[{"handle":"sots","displayName":"SotS the Artist","role":"owner"},{"handle":"kay","displayName":"Kay Lo","role":"member"}]}""",
-            "/v1/rooms/r1/messages" to """{"canPost":true,"messages":[{"id":"l1","body":"new mix is up","at":${ago(9)},"mine":true,"canRemove":true,"from":{"handle":"sots","displayName":"SotS the Artist"}},
-                {"id":"l2","body":"hook is crazy, leave the ad-libs","at":${ago(4)},"mine":false,"canRemove":true,"from":{"handle":"kay","displayName":"Kay Lo"}},
-                {"id":"l3","body":"second verse a little louder maybe","at":${ago(3)},"mine":false,"canRemove":true,"from":{"handle":"kay","displayName":"Kay Lo"}}]}""",
-            "/v1/crews" to """{"crews":[{"name":"Unity Among Humans","slug":"unity","role":"owner","members":3}]}""",
-            "/v1/crews/unity" to """{"crew":$crew,"tracks":[${hot[2]}]}""",
-            "/v1/collabs" to """{"collabs":[$collab]}""", "/v1/collabs/k1" to """{"collab":$collab}""",
-            "/v1/store" to """{"enabled":false,"products":[{"id":"premium_monthly","kind":"subscription","suggestedPrice":"${'$'}4.99"},{"id":"boost_24h","kind":"boost","suggestedPrice":"${'$'}2.99"}]}""",
-            "/v1/users" to """{"users":$people}""",
-        )
-    }
-    private val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     @Before
-    fun up() {
-        ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(183_000, 0) }
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.executor = Executors.newCachedThreadPool()
-        server.createContext("/") { ex ->
-            ex.requestBody.readBytes()
-            val path = ex.requestURI.path
-            asked += "${ex.requestMethod} $path"
-            val body = (answers[path] ?: """{"ok":true}""").toByteArray()
-            ex.responseHeaders.add("Content-Type", "application/json")
-            ex.sendResponseHeaders(200, body.size.toLong())
-            ex.responseBody.use { it.write(body) }
+    fun up() = ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(183_000, 0) }
+
+    private class Door(private val mixes: List<Mixdown>) : StudioDoor {
+        var asked = ""
+        override fun record(name: String, beat: Beat?, sound: File?, goal: Goal?) { asked = "record $name ${beat?.title} ${sound?.name} $goal" }
+        override fun write() { asked = "write" }
+        override fun mixes() = mixes
+        override fun settings() { asked = "settings" }
+    }
+    private val mixes = listOf(
+        Mixdown("South Wicked", File("/x/South Wicked 24 Dec.wav"), now - 20 * 60_000L, lyrics = "Dust on the dash", beat = BeatTag("e_1", "Porch Light", Person("beatdoctor", "Beat Doctor"))),
+        Mixdown("Answer to Nova", File("/x/Answer.wav"), now - 50 * 60_000L, goal = Goal.Answer("w_1", "nova_slate")),
+        Mixdown("Night Shift", File("/x/Night Shift.m4a"), now - 3000 * 60_000L),
+    )
+
+    private fun there(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() ||
+        compose.onAllNodesWithContentDescription(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+
+    /** Lets the network and the screen take turns until [until], and says what was on the screen if it never comes. */
+    private fun wait(what: String, until: () -> Boolean) {
+        val end = System.currentTimeMillis() + 15_000
+        while (!until()) {
+            if (System.currentTimeMillis() > end) {
+                snap("social-stuck")
+                val busy = Thread.getAllStackTraces().values.filter { t -> t.any { it.className.startsWith("org.paw.app.social") } }.map { t -> t.take(14).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" } }
+                throw AssertionError("Never came: $what. On the screen: ${words()}. Asked: ${DemoTown.log().replace('\n', ',')}. Still at it: $busy")
+            }
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30))
+            // Screens that look again every few seconds do so in the test's own time.
+            compose.mainClock.advanceTimeBy(60)
+            compose.waitForIdle()
+            Thread.sleep(5)
         }
-        server.start()
+    }
+    private fun words() = compose.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes()
+        .mapNotNull { n -> n.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString() }.take(60).joinToString(" | ")
+    private fun waitFor(text: String) = wait(text) { there(text) }
+    private fun pictures(s: SocialSession) = wait("pictures") { s.pictures.waiting == 0 }
+
+    private fun open(s: SocialSession, door: Door = Door(mixes)): Door {
+        s.studio = door
+        content { SocialShell(s) { songs() } }
+        return door
     }
 
-    @After
-    fun down() = server.stop(0)
-
-    private fun session(tab: Tab, vararg routes: Route): SocialSession {
-        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val prefs = ctx.getSharedPreferences(SocialSession.FILE, android.content.Context.MODE_PRIVATE)
-        prefs.edit().clear().putString("token", "tok").commit()
-        return SocialSession(ctx, MainScope(), prefs, "http://127.0.0.1:${server.address.port}").also { s ->
-            s.tab = tab
-            s.studioSettings = {}
-            routes.forEach(s::open)
-        }
-    }
-
-    private fun waitFor(text: String) = compose.waitUntil(10_000) {
-        compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
-    }
-
-    private fun shot(name: String, shows: String, s: SocialSession, mixes: List<Mixdown> = emptyList()) {
-        content { SocialShell(s, mixdowns = { mixes }) { songs() } }
+    private fun shot(name: String, shows: String, s: SocialSession, scrollTo: String? = null) {
+        open(s)
         waitFor(shows)
+        if (scrollTo != null) { scroll(scrollTo); pictures(s) }
+        look(name, s)
+    }
+    private fun look(name: String, s: SocialSession) {
+        settle()
+        pictures(s)
+        snap(name)
+        pictures(s)
         snap(name)
         assertEquals("Nothing went wrong on the way", null, s.message)
     }
+    private fun scroll(to: String) = compose.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(to, substring = true))
+    private fun text(t: String): SemanticsNodeInteraction = compose.onAllNodesWithText(t).onFirst()
+    private fun icon(t: String): SemanticsNodeInteraction = compose.onAllNodesWithContentDescription(t).onFirst()
 
     @androidx.compose.runtime.Composable
     private fun songs(left: List<String> = emptyList(), rescue: RescueState? = null) = ProjectListScreen(
@@ -137,88 +125,303 @@ class SocialScreens : SnapshotBase() {
         leftBehind = left, rescue = rescue,
     )
 
-    @Test fun home() {
-        val s = session(Tab.Feed)
-        content { SocialShell(s, mixdowns = { emptyList() }) { songs() } }
-        waitFor("Night Shift")
-        // One song playing, so the bar over the tabs shows as well.
-        compose.runOnUiThread { s.playTrack(org.paw.app.social.Track.from(org.json.JSONObject(track("t2", "Night Shift", "verse", "Verse")))) }
-        val end = System.currentTimeMillis() + 10_000
-        while (!s.player.playing && System.currentTimeMillis() < end) {
-            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
-            Thread.sleep(10)
-        }
-        assertTrue("plays: ${s.player.error}", s.player.playing)
-        snap("social-home")
+    // The feed ------------------------------------------------------------------
+
+    @Test fun home() = shot("social-home", "Judge now", DemoTown.session())
+    @Test fun an_account_without_a_password_is_told() {
+        val s = DemoTown.session()
+        open(s)
+        waitFor("Judge now")
+        wait("the account") { s.me != null }
+        s.me = s.me!!.copy(hasPassword = false)
+        waitFor("Set a password so you can't get locked out")
+        look("social-home-nopassword", s)
+        text("Set a password so you can't get locked out").performClick()
+        waitFor("Once more")
+    }
+    @Test fun home_battle() = shot("social-home-battle", "Judge now", DemoTown.session(), scrollTo = "Loud against smooth")
+    @Test fun home_recent() {
+        val s = DemoTown.session()
+        open(s)
+        waitFor("Recent")
+        text("Recent").performClick()
+        waitFor("Comment")
+        scroll("Friday at the Lenox")
+        look("social-home-photo", s)
+    }
+    @Test fun news() {
+        val s = DemoTown.session()
+        open(s)
+        waitFor("News")
+        text("News").performClick()
+        waitFor("Battles are here")
+        look("social-news", s)
+    }
+
+    @Test fun playing_goes_on() {
+        val s = DemoTown.session()
+        open(s)
+        waitFor("Comment")
+        icon("Play").performClick()
+        wait("the player") { s.player.playing }
+        text("Discover").performClick()
+        waitFor("Get recognized")
+        // Still there over the tabs, with the way to the next one.
+        assertTrue(there("Pause") && there("Next"))
+        look("social-discover", s)
+        val first = s.nowPlaying?.id
+        icon("Next").performClick()
+        wait("the next song") { s.nowPlaying?.id != first && s.player.playing }
+        scroll2()
+        waitFor("Artists to hear")
+        look("social-discover-more", s)
         s.stopPlaying()
     }
+    private fun scroll2() { compose.onAllNodesWithText("Artists to hear").onFirst().performScrollTo() }
 
-    @Test fun my_song() = shot("social-my-song", "Push this song", session(Tab.Feed, Route.TrackPage("t1")))
-    @Test fun their_song() = shot("social-song", "Follow", session(Tab.Feed, Route.TrackPage("t3")))
-    @Test fun me() = shot("social-me", "South Wicked", session(Tab.Me))
-    @Test fun someone() = shot("social-someone", "Gold Teeth", session(Tab.Feed, Route.ProfilePage("kay")))
-    @Test fun chats() = shot("social-chats", "Detroit cyphers", session(Tab.Chat))
-    @Test fun room() = shot("social-room", "second verse", session(Tab.Chat, Route.RoomPage("r1")))
-    @Test fun crew() = shot("social-crew", "UNITY-42", session(Tab.Me, Route.CrewPage("unity")))
-    @Test fun crews() = shot("social-crews", "Flip the porch beat", session(Tab.Me, Route.Crews))
-    @Test fun contest() = shot("social-contest", "Standings", session(Tab.Feed, Route.ContestPage("w1")))
-    @Test fun collab() = shot("social-collab", "porch light 88", session(Tab.Me, Route.CollabPage("k1")))
-    @Test fun settings() = shot("social-settings", "Studio settings", session(Tab.Me, Route.Settings))
-    @Test fun store() = shot("social-store", "Not open yet", session(Tab.Me, Route.StorePage))
-    @Test fun post() = shot("social-post", "From the studio", session(Tab.Me, Route.Post(null, "")),
-        listOf(Mixdown("South Wicked", File("/x/South Wicked.wav"), ago(20)), Mixdown("Night Shift", File("/x/Night Shift.m4a"), ago(3000))))
+    @Test fun my_song() = shot("social-my-song", "Send to Hot", DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked"))))
+    @Test fun my_song_talk() = shot("social-comments", "Send to Hot", DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked"))), scrollTo = "you wrong for that one")
+    @Test fun feat_song() = shot("social-feat-song", "Three pens", DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("mecca"))))
+    @Test fun numbers() = shot("social-stats", "Plays by day", DemoTown.session(Tab.Feed, Route.StatsPage(DemoTown.song("wicked"))))
+
+    @Test fun liking_and_talking() {
+        val s = DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("storm")), handle = "nova_slate")
+        open(s)
+        waitFor("Barometer")
+        val was = runBlocking { s.api.track(DemoTown.song("storm")) }
+        icon(if (was.youLiked) "Liked" else "Like").performClick()
+        text("🐐 GOAT").performClick()
+        icon("Write to Quiet Storm").performTextInput("The pen on this")
+        icon("Send").performClick()
+        waitFor("The pen on this")
+        val now = runBlocking { s.api.track(DemoTown.song("storm")) }
+        assertEquals(!was.youLiked, now.youLiked)
+        assertEquals("goat" !in was.yourReactions, "goat" in now.yourReactions)
+        assertEquals(was.comments + 1, now.comments)
+        assertEquals(null, s.message)
+    }
+
+    // Battles, beats, contests, charts ---------------------------------------------
+
+    @Test fun battle() = shot("social-battle", "Hear both verses", DemoTown.session(Tab.Feed, Route.BattlePage(DemoTown.id("live"))))
+    @Test fun called_out() = shot("social-battle-called", "Answer it", DemoTown.session(Tab.Feed, Route.BattlePage(DemoTown.id("called"))))
+    @Test fun battle_over() = shot("social-battle-over", "You took it", DemoTown.session(Tab.Feed, Route.BattlePage(DemoTown.id("over"))))
+    @Test fun battles() = shot("social-battles", "Start a battle", DemoTown.session(Tab.Feed, Route.Battles(1)))
+
+    @Test fun a_vote_counts_after_both_were_heard() {
+        val id = DemoTown.id("live")
+        val s = DemoTown.session(Tab.Feed, Route.BattlePage(id), handle = "rookiemarz")
+        open(s)
+        waitFor("Hear both verses")
+        icon("Vote for Kay Lo").performClick()
+        assertEquals("Hear both verses first", s.message)
+        s.message = null
+        // Both verses, with the server's clock doing the waiting.
+        runBlocking {
+            for (side in listOf("by", "to")) {
+                s.api.post("/v1/battles/$id/heard", "side" to side, "ms" to 0)
+                DemoTown.later(60_000)
+                s.api.post("/v1/battles/$id/heard", "side" to side, "ms" to 60_000)
+            }
+        }
+        // The screen hears of it as soon as it plays.
+        compose.onAllNodesWithContentDescription("Play").onFirst().performClick()
+        wait("hearing") { s.now(runBlocking { s.api.battle(id) }).let { it.heardBy >= it.needBy && it.heardTo >= it.needTo && it.needBy > 0 } }
+        compose.runOnUiThread { s.stopPlaying(); s.vote(runBlocking { s.api.battle(id) }, "by") }
+        waitFor("%")
+        assertEquals("by", runBlocking { s.api.battle(id) }.yourVote)
+        look("social-battle-voted", s)
+    }
+
+    @Test fun answering() {
+        val s = DemoTown.session(Tab.Feed, Route.GetVerse(Goal.Answer(DemoTown.id("called"), "nova_slate")))
+        val door = open(s)
+        waitFor("Record on Hard Booming")
+        waitFor("Answer to Nova")
+        look("social-get-verse", s)
+        // The beat is fetched and the studio opens on it, knowing what it's for.
+        text("Record on Hard Booming").performClick()
+        wait("the studio") { door.asked.isNotEmpty() }
+        assertEquals("record Hard Booming Hard Booming Hard Booming 142bpm.opus ${Goal.Answer(DemoTown.id("called"), "nova_slate")}", door.asked)
+    }
+    @Test fun starting_a_battle() = shot("social-battle-start", "Who are you calling out?", DemoTown.session(Tab.Feed, Route.GetVerse(Goal.CallOut(null))))
+
+    @Test fun beats() = shot("social-beats", "Cold Block", DemoTown.session(Tab.Feed, Route.Beats(Goal.CallOut("kaylo"))))
+    @Test fun beat() = shot("social-beat", "Record on it", DemoTown.session(Tab.Feed, Route.BeatPage(DemoTown.beat("porch"))))
+    @Test fun beat_of_the_day() = shot("social-beatday", "Today's songs", DemoTown.session(Tab.Feed, Route.BeatDayPage))
+    @Test fun charts() = shot("social-charts", "Night Shift", DemoTown.session(Tab.Feed, Route.Charts()))
+    @Test fun charts_battles() = shot("social-charts-battles", "Kay Lo vs", DemoTown.session(Tab.Feed, Route.Charts("battles")))
+    @Test fun charts_crews() = shot("social-charts-crews", "Start a crew", DemoTown.session(Tab.Feed, Route.Charts("crews")))
+    @Test fun contests() = shot("social-contests", "Flip the Porch Light", DemoTown.session(Tab.Feed, Route.Contests))
+    @Test fun contest() = shot("social-contest", "Record on it", DemoTown.session(Tab.Feed, Route.ContestPage(DemoTown.id("contest"))))
+
+    // Judging ----------------------------------------------------------------------
 
     @Test fun judging() {
-        val s = session(Tab.Judge)
-        content { SocialShell(s, mixdowns = { emptyList() }) { songs() } }
-        waitFor("14 credits")
-        snap("social-judge")
-        compose.onNodeWithText("Start judging").performClick()
-        waitFor("Lock in rating")
-        compose.onNodeWithText("8").performClick()
-        snap("social-judge-song")
-        // Judging stays blind: nothing on the way to the rating names the song.
-        assertTrue(compose.onAllNodesWithText("South Wicked").fetchSemanticsNodes().isEmpty())
-        s.player.release()
-    }
-
-    @Test fun nothing_exported_leads_to_the_studio() {
-        val s = session(Tab.Me, Route.Post(null, ""))
-        content { SocialShell(s, mixdowns = { emptyList() }) { songs() } }
-        waitFor("Nothing exported yet")
-        compose.onNodeWithText("From the studio").performClick()
+        val s = DemoTown.session(Tab.Feed, Route.Judge, handle = "rookiemarz")
+        open(s)
+        waitFor("judged today")
+        look("social-judge", s)
+        icon("Go").performClick()
+        waitFor("Impression")
+        // Judging stays blind: nothing on the way to the rating names a song or an artist.
+        val town = listOf("Kay Lo", "SotS the Artist", "Verse", "Mina Ray", "Oldtown Jay", "Big Lenox", "Quiet Storm", "South Wicked", "Gold Teeth", "Night Shift", "Barometer")
+        for (t in town) assertTrue("$t shows", compose.onAllNodesWithText(t, substring = true).fetchSemanticsNodes().isEmpty())
+        for ((mark, n) in listOf("Bars" to 9f, "Delivery" to 7f, "Impression" to 8f)) icon(mark).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(n) }
         compose.waitForIdle()
-        assertEquals(Tab.Studio, s.tab)
-        assertTrue(s.stack.isEmpty())
-        waitFor("Verse ideas")
+        look("social-judge-song", s)
+        val a = runBlocking { s.api.judgeNext()!! }
+        DemoTown.later(200_000)
+        runBlocking { s.api.post("/v1/judge/${a.id}/ping", "positionMs" to a.needMs + 1000) }
+        wait("enough heard") { compose.onAllNodesWithText("Rate it").fetchSemanticsNodes().isNotEmpty() }
+        text("Rate it").performClick()
+        waitFor("You've earned")
+        look("social-judge-done", s)
     }
+    @Test fun what_judges_said() = shot("social-feedback", "Helpful", DemoTown.session(Tab.Feed, Route.FeedbackPage()))
+
+    // Finding ----------------------------------------------------------------------
+
+    @Test fun search() {
+        val s = DemoTown.session(Tab.Discover, Route.Search("night"))
+        open(s)
+        waitFor("Night School")
+        look("social-search", s)
+    }
+    @Test fun playlist() = shot("social-playlist", "Writers first", DemoTown.session(Tab.Discover, Route.PlaylistPage(DemoTown.list("pens"))))
+    @Test fun career() = shot("social-career", "Show up every day", DemoTown.session(Tab.Discover, Route.CareerPage))
+
+    // People -----------------------------------------------------------------------
+
+    @Test fun me() = shot("social-me", "Keep Moving On", DemoTown.session(Tab.Me))
+    @Test fun not_posted() {
+        val s = DemoTown.session(Tab.Me)
+        open(s)
+        waitFor("Not posted")
+        text("Not posted").performScrollTo().performClick()
+        waitFor("Answers @nova_slate")
+        look("social-me-mixes", s)
+    }
+    @Test fun someone() = shot("social-someone", "Gold Teeth", DemoTown.session(Tab.Feed, Route.ProfilePage("kaylo")))
+    @Test fun someone_menu() {
+        val s = DemoTown.session(Tab.Feed, Route.ProfilePage("nova_slate"))
+        open(s)
+        waitFor("Night writer")
+        icon("More").performClick()
+        waitFor("Invite to collab")
+        text("Invite to collab").performClick()
+        waitFor("Working title")
+        assertEquals(Route.NewCollab("nova_slate"), s.stack.last())
+    }
+    @Test fun following_someone_new() {
+        val s = DemoTown.session(Tab.Feed, Route.ProfilePage("quietstorm"))
+        open(s)
+        waitFor("Soft voice")
+        text("Follow").performClick()
+        wait("the server") { runBlocking { s.api.profile("quietstorm") }.youFollow }
+        waitFor("Following")
+    }
+    @Test fun edit_page() = shot("social-edit", "Artist name", DemoTown.session(Tab.Me, Route.EditProfile))
+    @Test fun crew() = shot("social-crew", "Crew chat", DemoTown.session(Tab.Me, Route.CrewPage("unity")))
+    @Test fun crew_members() = shot("social-crew-members", "Crew chat", DemoTown.session(Tab.Me, Route.CrewPage("unity")), scrollTo = "Beat Doctor")
+    @Test fun crews() = shot("social-crews", "Night School", DemoTown.session(Tab.Me, Route.Crews))
+
+    // Talking ----------------------------------------------------------------------
+
+    @Test fun chats() = shot("social-chats", "Mina Ray", DemoTown.session(Tab.Me, Route.Chats))
+    @Test fun dm() = shot("social-dm", "leave the last eight", DemoTown.session(Tab.Me, Route.Chat("minaray")))
+    @Test fun public_chat() = shot("social-public", "Who wants to collab", DemoTown.session(Tab.Me, Route.RoomPage(DemoTown.id("plaza"))))
+    @Test fun crew_chat() {
+        val s = DemoTown.session(Tab.Me, Route.RoomPage(DemoTown.id("unity")))
+        open(s)
+        waitFor("harmony")
+        look("social-crew-chat", s)
+        icon("Message").performTextInput("On it right now")
+        icon("Send").performClick()
+        waitFor("On it right now")
+        assertEquals(null, s.message)
+    }
+    @Test fun activity() = shot("social-activity", "calls you out", DemoTown.session(Tab.Feed, Route.Activity))
+    @Test fun invites() {
+        val s = DemoTown.session(Tab.Feed, Route.Activity)
+        open(s)
+        waitFor("Invites (")
+        compose.onAllNodesWithText("Invites (", substring = true).onFirst().performClick()
+        waitFor("Still Raining remix")
+        look("social-invites", s)
+    }
+    @Test fun collab() = shot("social-collab", "mina hook take 3", DemoTown.session(Tab.Me, Route.CollabPage(DemoTown.id("remix"))))
+
+    // Making, sharing, settings -------------------------------------------------------
+
+    @Test fun plus() {
+        val s = DemoTown.session()
+        val door = open(s)
+        waitFor("Judge now")
+        icon("Make something").performClick()
+        waitFor("Start a battle")
+        settle()
+        look("social-plus", s)
+        text("Write").performClick()
+        compose.waitForIdle()
+        assertEquals("write", door.asked)
+    }
+    @Test fun send_to_hot() {
+        val s = DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked")))
+        open(s)
+        waitFor("Send to Hot")
+        text("Send to Hot").performScrollTo().performClick()
+        waitFor("free send")
+        settle()
+        look("social-hot", s)
+    }
+    @Test fun share_a_song() {
+        val s = DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked")))
+        open(s)
+        waitFor("Send to Hot")
+        icon("Share").performClick()
+        waitFor("Send a link")
+        text("Send in a chat").performClick()
+        waitFor("Say something with it")
+        waitFor("Mina Ray")
+        settle()
+        look("social-share", s)
+    }
+    @Test fun post() {
+        val s = DemoTown.session(Tab.Me, Route.Post())
+        open(s)
+        waitFor("Answers @nova_slate")
+        look("social-post-pick", s)
+        text("South Wicked").performClick()
+        waitFor("Post it")
+        look("social-post", s)
+    }
+    @Test fun settings() = shot("social-settings", "Sign-in and safety", DemoTown.session(Tab.Me, Route.Settings))
+    @Test fun safety() = shot("social-security", "This phone", DemoTown.session(Tab.Me, Route.Security))
+    @Test fun team() = shot("social-team", "Right now", DemoTown.session(Tab.Me, Route.Team))
+
+    // The studio's side ----------------------------------------------------------------
 
     @Test fun songs_left_behind() {
-        val s = session(Tab.Studio)
-        content { SocialShell(s, mixdowns = { emptyList() }) { songs(listOf("Night Shift", "South Wicked", "Verse ideas")) } }
+        val s = DemoTown.session(Tab.Studio)
+        content { SocialShell(s) { songs(listOf("Night Shift", "South Wicked", "Verse ideas")) } }
         snap("rescue-offer")
     }
 
     @Test fun songs_being_copied() {
-        val s = session(Tab.Studio)
-        content { SocialShell(s, mixdowns = { emptyList() }) { songs(listOf("x"), RescueState.Working(1, 3, "South Wicked")) } }
+        val s = DemoTown.session(Tab.Studio)
+        content { SocialShell(s) { songs(listOf("x"), RescueState.Working(1, 3, "South Wicked")) } }
         snap("rescue-working")
     }
 
     @Test fun songs_are_back() {
-        val s = session(Tab.Studio)
-        content {
-            SocialShell(s, mixdowns = { emptyList() }) {
-                songs(emptyList(), RescueState.Done(Rescued(listOf("Night Shift", "South Wicked", "Verse ideas"), asideBytes = 341_000_000L)))
-            }
-        }
+        val s = DemoTown.session(Tab.Studio)
+        content { SocialShell(s) { songs(emptyList(), RescueState.Done(Rescued(listOf("Night Shift", "South Wicked", "Verse ideas"), asideBytes = 341_000_000L))) } }
         snap("rescue-done")
     }
 
     @Test fun a_finished_mix() {
-        content {
-            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { ExportChoiceCard("South Wicked 24 Dec 16.20.wav", {}, {}, {}) }
-        }
+        content { Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { ExportChoiceCard("South Wicked 24 Dec 16.20.wav", {}, {}, {}) } }
         snap("export-choice")
     }
 }

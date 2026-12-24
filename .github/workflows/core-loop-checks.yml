@@ -12,7 +12,47 @@ concurrency:
   group: core-loop-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # While the screens are being written: a commit that says [quick] only has
+  # its Kotlin compiled, with [look] its social screens drawn as well, and with
+  # [phone] the emulator run too.
+  quick:
+    if: contains(github.event.head_commit.message, '[quick]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compile the app's Kotlin
+        run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:compileDebugKotlin
+      - uses: actions/cache/restore@v4
+        if: contains(github.event.head_commit.message, '[look]')
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.15.1-sdk35-v2
+      - name: Draw the social screens
+        if: contains(github.event.head_commit.message, '[look]')
+        run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:testDebugUnitTest --tests 'org.paw.app.social.*' --tests 'org.paw.app.snap.Social*'
+      - name: Say why a test failed
+        if: failure()
+        shell: bash
+        run: python3 tools/test_failures.py app/build/test-results | head -150 || true
+      - name: Print the screens into the log
+        if: always() && contains(github.event.head_commit.message, '[look]')
+        shell: bash
+        run: |
+          python3 -m pip install -q pillow
+          python3 tools/contact_sheet.py app/snapshots social
   build:
+    if: ${{ !contains(github.event.head_commit.message, '[quick]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -24,6 +64,10 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      # The social screens are drawn from the real social server, run by Node.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Look for the test runtime from an earlier run
         id: runtime
         uses: actions/cache/restore@v4
@@ -95,7 +139,7 @@ jobs:
       - name: Say why a test failed
         if: failure()
         shell: bash
-        run: grep -rhA3 "<failure" app/build/test-results --include=*.xml | cut -c1-400 | sed 's/^/WHY /' | head -80 || true
+        run: python3 tools/test_failures.py app/build/test-results | head -150 || true
       - name: Print a few screens into the log
         if: always()
         shell: bash
@@ -114,6 +158,7 @@ jobs:
 
   # The real app and audio engine on a running Android.
   emulator:
+    if: ${{ !contains(github.event.head_commit.message, '[quick]') || contains(github.event.head_commit.message, '[phone]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -125,6 +170,9 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Allow hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -137,8 +185,12 @@ jobs:
           manager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
           yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
       - name: Build app and test
-        run: ./gradlew --no-daemon --max-workers=2 -PvaPreview=true -PvaEmulator=true :app:assembleDebug :app:assembleDebugAndroidTest
+        run: |
+          # Lets this build alone talk to the demo town running beside the emulator.
+          cp -r tools/emulator_build app/src/debug
+          ./gradlew --no-daemon --max-workers=2 -PvaPreview=true -PvaEmulator=true :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Instrument checks for this Android
+        if: ${{ !contains(github.event.head_commit.message, '[quick]') }}
         run: |
           cmake -S tools/instrument_checks -B /tmp/va_instruments_android \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/28.2.13676358/build/cmake/android.toolchain.cmake" \
@@ -157,6 +209,8 @@ jobs:
           pactl info | grep Default
       - name: Vocal session on the emulator
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ONLY_SOCIAL: ${{ contains(github.event.head_commit.message, '[quick]') }}
         with:
           api-level: 34
           target: google_apis

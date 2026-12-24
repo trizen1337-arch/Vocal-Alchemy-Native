@@ -72,6 +72,9 @@ class OpusExportTest {
         assertTrue("song is ${made.song.length()} bytes", made.song.length() in 300_000L..1_000_000L)
         assertTrue(abs(opusDurationUs(made.song) / 1000 - 40_000) < 300)
         assertTrue(abs(opusDurationUs(made.preview) / 1000 - 30_000) < 300)
+        // The shape of its sound: 120 steps, level for a level tone.
+        assertEquals(120, made.peaks.length)
+        assertEquals("${made.peaks} is flat", 1, made.peaks.toSet().size)
         // The mixdown itself is untouched.
         assertEquals(44L + 40 * 48_000 * 4, wav.length())
     }

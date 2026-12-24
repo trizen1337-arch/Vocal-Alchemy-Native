@@ -27,14 +27,31 @@ SHEETS = {
     "drumswide": ["drums-landscape", "drums-sound-landscape", "beats-landscape"],
     "beats": ["beats-portrait", "beats-pads-portrait", "beats-kit-portrait", "beats-eight-pads-portrait", "beats-empty-kit-portrait"],
     "mix": ["mix-portrait", "mix-mastered-portrait", "mix-crowded-portrait", "mix-landscape"],
-    "social": ["social-home", "social-my-song", "social-song", "social-me", "social-someone"],
-    "socialtalk": ["social-judge", "social-judge-song", "social-chats", "social-room", "social-post"],
-    "socialmore": ["social-crew", "social-crews", "social-contest", "social-collab", "social-settings", "social-store"],
-    "join": ["social-frame-studio", "social-join", "rescue-offer", "rescue-working", "rescue-done", "export-choice"],
+    "social": ["social-home", "social-home-battle", "social-home-photo", "social-news", "social-plus"],
+    "socialsong": ["social-my-song", "social-comments", "social-feat-song", "social-stats", "social-hot"],
+    "socialbattle": ["social-battle", "social-battle-voted", "social-battle-called", "social-get-verse", "social-battle-start"],
+    "socialbattles": ["social-battles", "social-battle-over", "social-beats", "social-beat", "social-beatday"],
+    "socialtop": ["social-charts", "social-charts-battles", "social-charts-crews", "social-contests", "social-contest"],
+    "socialjudge": ["social-judge", "social-judge-song", "social-judge-done", "social-feedback", "social-career"],
+    "socialfind": ["social-discover", "social-discover-more", "social-search", "social-playlist", "social-share"],
+    "socialpeople": ["social-me", "social-me-mixes", "social-someone", "social-edit", "social-crews"],
+    "socialcrew": ["social-crew", "social-crew-members", "social-crew-chat", "social-public", "social-dm"],
+    "socialtalk": ["social-chats", "social-activity", "social-invites", "social-collab", "social-offline"],
+    "socialmake": ["social-post-pick", "social-post", "social-settings", "social-security", "social-team"],
+    "socialin": ["social-frame-studio", "social-join", "social-recovery", "social-stuck"],
+    "socialfirst": ["first-home", "first-discover", "first-me", "first-judge", "first-judge-nothing", "first-news"],
+    "socialfirstmore": ["first-charts", "first-battles", "first-beats", "first-beatday", "first-contests", "first-activity"],
+    "socialfirstlast": ["first-chats", "first-room", "first-crews", "first-career", "first-post", "first-team", "first-code"],
+    "phone": ["phone-1", "phone-2", "phone-3", "phone-4"],
+    "phonebattle": ["phone-5", "phone-6", "phone-7", "phone-8", "phone-9"],
+    "join": ["rescue-offer", "rescue-working", "rescue-done", "export-choice"],
     "wide": ["song-landscape", "rack-landscape", "song-selected-landscape", "effects-browser-landscape"],
 }
 root = pathlib.Path(sys.argv[1])
+only = sys.argv[2] if len(sys.argv) > 2 else ""
 for name, shots in SHEETS.items():
+    if not name.startswith(only):
+        continue
     images = [Image.open(root / f"{s}.png").convert("RGB") for s in shots if (root / f"{s}.png").exists()]
     if not images:
         continue

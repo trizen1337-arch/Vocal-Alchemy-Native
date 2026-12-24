@@ -1,0 +1,337 @@
+package org.paw.app
+
+import android.app.NotificationManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.net.Uri
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.regex.Pattern
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.paw.app.model.importTake
+import org.paw.app.social.ApiException
+import org.paw.app.social.Beat
+import org.paw.app.social.Frame
+import org.paw.app.social.Goal
+import org.paw.app.social.Mixdown
+import org.paw.app.social.NewBeat
+import org.paw.app.social.NewSong
+import org.paw.app.social.PulseJob
+import org.paw.app.social.Route
+import org.paw.app.social.SocialSession
+import org.paw.app.social.StudioDoor
+import org.paw.app.social.cutPicture
+
+/**
+ * The social side on a real Android against the real server code, run on the
+ * machine next to it (tools/emulator_test.sh): encoding, sending, streaming
+ * back, the notification, pictures, a beat into the studio, and the app's own
+ * screens. Skipped where there is no such server.
+ */
+@RunWith(AndroidJUnit4::class)
+class SocialOnPhoneTest {
+    private val args = InstrumentationRegistry.getArguments()
+    private val server: String? = args.getString("demo")
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val phone = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    private val notes = context.getSystemService(NotificationManager::class.java)
+
+    @Before
+    fun there() {
+        assumeTrue("Needs the demo server", server != null)
+        for (p in listOf("POST_NOTIFICATIONS", "RECORD_AUDIO")) phone.executeShellCommand("pm grant ${context.packageName} android.permission.$p")
+    }
+
+    private fun <T> main(block: suspend () -> T): T = runBlocking { withContext(Dispatchers.Main) { block() } }
+
+    private fun session(token: String?): SocialSession {
+        val prefs = context.getSharedPreferences("social-${System.nanoTime()}", Context.MODE_PRIVATE)
+        if (token != null) prefs.edit().putString("token", token).commit()
+        return main { SocialSession(context, MainScope(), prefs, server!!).also { SocialSession.use(it) } }
+    }
+
+    private fun wait(what: String, seconds: Int = 40, say: () -> String? = { null }, until: () -> Boolean) {
+        val end = System.currentTimeMillis() + seconds * 1000
+        while (!until()) {
+            if (System.currentTimeMillis() > end) throw AssertionError("Never came: $what ${say() ?: ""}")
+            Thread.sleep(100)
+        }
+    }
+
+    /** Someone new, in with an invite from the owner. */
+    private fun join(handle: String): SocialSession {
+        val owner = session(args.getString("token"))
+        val invite = runBlocking { owner.api.post("/v1/invites").getString("code") }
+        val s = session(null)
+        val from = System.currentTimeMillis()
+        main { s.signup(handle, "Phone $handle", invite, true, "three words here") }
+        Log.i("SocialOnPhone", "joining took ${System.currentTimeMillis() - from} ms, most of it making the key")
+        assertNotNull("A code to write down", s.freshRecoveryCode)
+        main { s.recoveryWritten() }
+        return s
+    }
+
+    private fun wav(seconds: Int, name: String): File {
+        val rate = 48_000
+        val data = ByteBuffer.allocate(seconds * rate * 4).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until seconds * rate) {
+            val loud = if ((i / rate) % 2 == 0) 0.6 else 0.15
+            repeat(2) { data.putShort((loud * 32767 * sin(2 * PI * 330.0 * i / rate)).toInt().toShort()) }
+        }
+        val head = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("RIFF".toByteArray()); putInt(36 + data.capacity()); put("WAVE".toByteArray()); put("fmt ".toByteArray()); putInt(16); putShort(1); putShort(2); putInt(rate)
+            putInt(rate * 4); putShort(4); putShort(16); put("data".toByteArray()); putInt(data.capacity())
+        }
+        return File(context.cacheDir, name).apply { outputStream().use { it.write(head.array()); it.write(data.array()) } }
+    }
+
+    @Test
+    fun aSongGoesUpAndPlaysBack() {
+        val s = join("phone_one")
+        main { s.post(NewSong(wav(14, "phone song.wav"), "Phone Song", "Made on an emulator #phone", lyrics = "One\nTwo", genre = "trap")) }
+        wait("the upload", 90, { "step ${s.posting?.step} ${s.posting?.progress} said ${s.message}" }) { s.posting == null }
+        assertEquals("Posted, and up for judging", s.message)
+        val t = runBlocking { s.api.track(s.posted.single()) }
+        assertEquals("Phone Song", t.title)
+        assertTrue("It is ${t.durationMs} ms", abs(t.durationMs - 14_000) < 200)
+        assertEquals(120, t.peaks.length)
+        assertTrue("Loud and quiet seconds show: ${t.peaks}", t.peaks.toSet().size > 2)
+
+        // Streamed from the server with the account's token, the way the feed does it.
+        main { s.play(t) }
+        wait("sound", 40, { "said ${s.message} loading ${s.player.loading}" }) { s.player.playing && s.player.positionMs > 1500 }
+        wait("the playing notification", 20) { notes.activeNotifications.any { it.notification.channelId == "playing" } }
+        fun how() = "at ${s.player.positionMs} of ${s.player.durationMs}, playing ${s.player.playing}, loaded ${s.player.current}, said ${s.message}"
+        main { s.player.seekTo(9_000) }
+        wait("the jump", say = ::how) { s.player.positionMs in 9_300..13_500 }
+        main { s.player.pause() }
+        val at = s.player.positionMs
+        Thread.sleep(1_500)
+        assertTrue("Paused, it stays: ${how()}", !s.player.playing && s.player.positionMs == at)
+        main { s.player.resume() }
+        wait("the end", 30, ::how) { s.player.positionMs >= 13_000 && !s.player.playing }
+        main { s.stopPlaying() }
+        wait("the notification to go", 20) { notes.activeNotifications.none { it.notification.channelId == "playing" } }
+        // Listened to, so it counts, but not for its own artist.
+        assertEquals(0, runBlocking { s.api.track(t.id) }.plays)
+    }
+
+    /** With the app put away, one song follows the other and Android goes on seeing something that plays. */
+    @Test
+    fun theNextSongFollowsInTheBackground() {
+        val s = join("phone_five")
+        for (name in listOf("First Song", "Second Song")) {
+            main { s.post(NewSong(wav(9, "$name.wav"), name, beatCredit = "Me")) }
+            wait(name, 90, { "step ${s.posting?.step} said ${s.message}" }) { s.posting == null }
+        }
+        val songs = s.posted.map { runBlocking { s.api.track(it) } }
+        launch()
+        see("First Song|Second Song")
+        main { s.play(songs[0], songs) }
+        wait("the first song") { s.player.playing && s.player.positionMs > 500 }
+        fun note() = notes.activeNotifications.firstOrNull { it.notification.channelId == "playing" }?.notification
+        wait("its notification", 20) { note()?.extras?.getCharSequence("android.title")?.toString() == "First Song" }
+        phone.pressHome()
+        val gaps = mutableListOf<String>()
+        wait("the second song", 40, { "at ${s.nowPlaying?.title} ${s.player.positionMs}, playing ${s.player.playing}" }) {
+            val n = note()
+            if (n == null || n.flags and android.app.Notification.FLAG_FOREGROUND_SERVICE == 0) gaps += "${s.nowPlaying?.title} at ${s.player.positionMs}: ${if (n == null) "no notification" else "not in the foreground"}"
+            s.nowPlaying?.id == songs[1].id && s.player.playing && s.player.positionMs > 1_000
+        }
+        assertEquals("The notification stays from one song to the next", emptyList<String>(), gaps)
+        assertEquals("Second Song", note()!!.extras.getCharSequence("android.title").toString())
+        main { s.stopPlaying() }
+        wait("the notification to go", 20) { note() == null }
+    }
+
+    @Test
+    fun aWrongPasswordSaysSo() {
+        join("phone_two")
+        val s = session(null)
+        val e = runCatching { main { s.login("phone_two", "three words they", null) } }.exceptionOrNull() as ApiException
+        assertEquals("bad_login", e.code)
+        assertEquals("That handle and password don't match", e.message)
+        main { s.login("phone_two", "three words here", null) }
+        assertEquals("phone_two", s.me?.handle)
+    }
+
+    @Test
+    fun aBeatOpensInTheStudio() {
+        val s = join("phone_three")
+        main { s.postBeat(NewBeat(wav(12, "beat.wav"), "Phone Beat", bpm = 93.0, genre = "trap")) }
+        wait("the beat", 90, { "step ${s.posting?.step} said ${s.message}" }) { s.posting == null }
+        val beat = runBlocking { s.api.beats("sort=new&by=phone_three").first.single() }
+        assertEquals(93.0, beat.bpm!!, 0.0)
+        var got: File? = null
+        var why: Goal? = null
+        s.studio = object : StudioDoor {
+            override fun record(name: String, beat: Beat?, sound: File?, goal: Goal?) { got = sound; why = goal }
+            override fun write() {}
+            override fun mixes() = emptyList<Mixdown>()
+            override fun settings() {}
+        }
+        main { s.recordOn(beat, Goal.CallOut("kaylo")) }
+        wait("the beat to arrive", 40, { "said ${s.message}" }) { got != null }
+        assertEquals(Goal.CallOut("kaylo"), why)
+        assertTrue("The studio reads the tempo from ${got!!.name}", got!!.name.contains("93bpm"))
+        val take = importTake(context, Uri.fromFile(got), File(context.cacheDir, "studio-in").apply { deleteRecursively() })
+        val frames = (take.length() - 44) / 4
+        assertTrue("$frames frames", abs(frames - 12 * 48_000) < 4_800)
+    }
+
+    @Test
+    fun picturesComeAndGo() {
+        val s = join("phone_four")
+        val b = Bitmap.createBitmap(1600, 1200, Bitmap.Config.ARGB_8888)
+        Canvas(b).apply { drawColor(Color.rgb(40, 20, 90)); drawCircle(800f, 600f, 420f, Paint().apply { color = Color.rgb(240, 180, 80) }) }
+        val jpeg = runBlocking { cutPicture(b, 200f, 0f, 1200f, Frame.Face) }
+        assertTrue("${jpeg.size} bytes", jpeg.size in 2_000..600_000)
+        runBlocking { s.api.picture("/v1/me/avatar", jpeg) }
+        val path = runBlocking { org.paw.app.social.Profile.from(s.api.me().getJSONObject("user")) }.person.avatar!!
+        val shown = runBlocking { s.pictures.load(path, 160) }
+        assertNotNull(shown)
+        assertEquals(shown!!.width, shown.height)
+        // From the phone's own copy the second time, even without a server.
+        assertNotNull(s.pictures.ready(path, 160))
+    }
+
+    @Test
+    fun newsShowsAsNotifications() {
+        val s = session(args.getString("token"))
+        val prefs = context.getSharedPreferences("told-${System.nanoTime()}", Context.MODE_PRIVATE)
+        val pulse = runBlocking { s.api.get("/v1/pulse?detail=1") }
+        PulseJob.show(context, pulse, prefs)
+        wait("both notifications", 10, { "has ${notes.activeNotifications.map { it.notification.channelId }}, pulse $pulse" }) {
+            notes.activeNotifications.map { it.notification.channelId }.containsAll(listOf("news", "talk"))
+        }
+        val news = notes.activeNotifications.first { it.notification.channelId == "news" }.notification
+        Log.i("SocialOnPhone", "news: ${news.extras.getCharSequence("android.title")} / ${news.extras.getCharSequence("android.text")}")
+        notes.cancelAll()
+        // Told once is told.
+        PulseJob.show(context, pulse, prefs)
+        Thread.sleep(500)
+        assertTrue(notes.activeNotifications.none { it.notification.channelId == "news" || it.notification.channelId == "talk" })
+    }
+
+    private fun shot(n: Int) {
+        phone.waitForIdle(3_000)
+        Thread.sleep(1_500)
+        phone.takeScreenshot(File(context.getExternalFilesDir(null), "phone-$n.png"))
+    }
+    private fun see(what: String, seconds: Int = 30): Boolean {
+        val end = System.currentTimeMillis() + seconds * 1000
+        while (System.currentTimeMillis() < end) {
+            if (phone.wait(Until.hasObject(By.text(Pattern.compile(".*$what.*", Pattern.DOTALL))), 1_500) == true) return true
+            phone.findObject(By.text("Wait"))?.click()
+        }
+        throw AssertionError("No “$what”: ${phone.findObjects(By.text(Pattern.compile(".+"))).mapNotNull { it.text }}")
+    }
+    private fun tap(what: String) {
+        see(what)
+        phone.findObject(By.text(Pattern.compile(".*$what.*", Pattern.DOTALL))).click()
+    }
+    private fun press(what: String, seconds: Int = 30) {
+        val on = phone.wait(Until.findObject(By.desc(what).enabled(true)), seconds * 1000L)
+            ?: throw AssertionError("No button “$what”: ${phone.findObjects(By.text(Pattern.compile(".+"))).mapNotNull { it.text }}")
+        on.click()
+    }
+    private fun launch() = context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    /** The whole way: someone's page, call to battle, a beat, the studio, a take, the export, and it's their turn. */
+    @Test
+    fun fromTheirPageToABattle() {
+        val s = join("phone_six")
+        main { s.postBeat(NewBeat(wav(8, "mine.wav"), "Battle Beat", bpm = 93.0)) }
+        wait("the beat", 90, { "step ${s.posting?.step} said ${s.message}" }) { s.posting == null }
+        main { s.select(org.paw.app.social.Tab.Discover); s.open(Route.ProfilePage("kaylo")) }
+        launch()
+        see("Kay Lo")
+        press("More")
+        tap("Call to battle")
+        see("Pick a beat")
+        shot(5)
+        tap("Pick a beat")
+        tap("Yours")
+        see("Battle Beat")
+        tap("Use it")
+        // In the studio, with the beat in place and the tempo read from its name.
+        see("Ad-libs", 60)
+        phone.wait(Until.hasObject(By.desc("Export").enabled(true)), 60_000)
+        press("Record")
+        assertTrue("It records", phone.wait(Until.hasObject(By.desc("Stop recording")), 30_000) == true)
+        Thread.sleep(2_500)
+        press("Stop recording")
+        phone.wait(Until.hasObject(By.desc("Record")), 30_000)
+        shot(6)
+        press("Export")
+        tap("WAV, 16-bit")
+        see("Your mix is ready", 60)
+        shot(7)
+        tap("Send it")
+        see("Call out @kaylo")
+        shot(8)
+        phone.findObject(By.text("Call out @kaylo")).click()
+        wait("the battle", 90, { "step ${s.posting?.step} said ${s.message} at ${s.stack}" }) { s.stack.lastOrNull() is Route.BattlePage }
+        shot(9)
+        val b = runBlocking { s.api.battle((s.stack.last() as Route.BattlePage).id) }
+        assertEquals("open", b.status)
+        assertEquals("kaylo", b.calledOut?.handle)
+        assertEquals("Battle Beat", b.by?.beat?.title)
+        assertTrue("As long as the beat: ${b.by?.durationMs}", b.by!!.durationMs in 7_500L..12_000L)
+        val theirs = runBlocking { session(args.getString("kaylo")).api.get("/v1/pulse?detail=1") }
+        assertTrue("$theirs", theirs.toString().contains("phone_six"))
+    }
+
+    @Test
+    fun theAppShowsTheTown() {
+        val s = session(args.getString("token"))
+        main { s.tab = org.paw.app.social.Tab.Feed }
+        launch()
+        see("Judge now")
+        see("GOAT")
+        shot(1)
+        tap("Discover")
+        see("Get recognized")
+        shot(2)
+        // A shared song's page opens the app on that song.
+        val id = args.getString("song")!!
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("deivox://track/$id")).setPackage(context.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        see("Wrote this one on the back porch")
+        assertEquals(Route.TrackPage(id), s.stack.last())
+        shot(3)
+        phone.pressBack()
+        see("Get recognized")
+        main { s.open(Route.BattlePage(args.getString("called")!!)) }
+        tap("Answer it")
+        // Recording an answer: the studio opens a new song that knows what it's for.
+        tap("Acapella")
+        see("Ad-libs", 60)
+        val made = org.paw.app.model.ProjectStore(context).list().map { File(it.dir, "deivox.json") }.filter { it.exists() }
+        assertTrue("A song remembers the battle: ${made.map { it.readText() }}", made.any { it.readText().contains(args.getString("called")!!) })
+        shot(4)
+    }
+}

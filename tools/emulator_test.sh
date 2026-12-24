@@ -33,8 +33,28 @@ adb logcat -c
 app=com.vocalalchemy.nativealpha.preview
 runner=$app.test/androidx.test.runner.AndroidJUnitRunner
 back=org.paw.app.SongsBackTest
-adb shell am instrument -w -r -e notClass $back $runner | tee /tmp/instrument.txt
+town=org.paw.app.SocialOnPhoneTest
+# The social side against the real server code, running on this machine with the
+# demo town in it and handed to the emulator as its own localhost.
+social() {
+  echo "---- the social side ----"
+  node --no-warnings social/worker/demo/serve.js 8787 > /tmp/town.json 2> /tmp/town.err &
+  for i in $(seq 1 60); do [ -s /tmp/town.json ] && break; sleep 1; done
+  adb reverse tcp:8787 tcp:8787
+  of() { python3 -c "import json,sys; t=json.load(open('/tmp/town.json')); print(eval('t'+sys.argv[1]))" "$1"; }
+  adb logcat -c
+  adb shell am instrument -w -r -e class $town -e demo http://localhost:8787 -e token "$(of "['tokens']['sots']")" -e kaylo "$(of "['tokens']['kaylo']")" -e song "$(of "['songs']['wicked']")" -e called "$(of "['called']")" $runner > /tmp/town.txt
+  grep -vE "INSTRUMENTATION_STATUS(_CODE)?: ?(numtests|current|id|stream|class|1$|0$)|^$" /tmp/town.txt
+  head -20 /tmp/town.err
+  adb logcat -d | grep -E "SocialOnPhone|NuPlayer|MediaPlayer|MediaHTTP|AndroidRuntime|ActivityManager.*(foreground|Foreground)" | tail -60
+  for n in $(seq 1 9); do adb pull /sdcard/Android/data/$app/files/phone-$n.png /tmp/phone-$n.png > /dev/null 2>&1; done
+  python3 -m pip install -q pillow > /dev/null 2>&1; python3 tools/contact_sheet.py /tmp phone
+  grep -q "^OK (" /tmp/town.txt
+}
+if [ "${ONLY_SOCIAL:-}" = true ]; then social; exit; fi
+adb shell am instrument -w -r -e notClass $back,$town $runner | tee /tmp/instrument.txt
 grep -h "TEST" <(adb logcat -d) | tail -20
+social || social_failed=1
 # The app removed and put back: its songs stay on the phone, and Android locks
 # them. The second half brings them back through the system's folder picker.
 echo "---- songs after a reinstall ----"
@@ -45,7 +65,7 @@ adb shell ls -laR "/sdcard/Documents/VocalAlchemyPreview/South\ Wicked" | head -
 adb shell am instrument -w -r -e class "$back#bringsThemBack" $runner | tee /tmp/back.txt
 grep -h "SongsBack" <(adb logcat -d) | tail -30
 adb shell ls -R /sdcard/Documents/VocalAlchemyPreview | head -60
-if grep -q "^OK (" /tmp/instrument.txt && grep -q "^OK (" /tmp/leave.txt && grep -q "^OK (" /tmp/back.txt; then exit "${native_failed:-0}"; fi
+if grep -q "^OK (" /tmp/instrument.txt && [ -z "${social_failed:-}" ] && grep -q "^OK (" /tmp/leave.txt && grep -q "^OK (" /tmp/back.txt; then exit "${native_failed:-0}"; fi
 echo "---- app log ----"
 adb logcat -d | grep -E "paw|AndroidRuntime|FATAL|DEBUG  |libc |vocalalchemy" | tail -150
 exit 1

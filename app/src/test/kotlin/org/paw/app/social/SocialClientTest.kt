@@ -53,23 +53,31 @@ class SocialClientTest {
     fun down() = server.stop(0)
 
     @Test
-    fun signsEachCallAndParsesTracks() = runBlocking {
+    fun signsEachCallAndReadsTheFeed() = runBlocking {
         route("/v1/feed/hot") {
             """{"tracks":[{"id":"t_1","title":"South Wicked","durationMs":181000,"artist":{"handle":"sots","displayName":"SotS"},
-               "likes":2,"plays":9,"comments":1,"audio":"/v1/media/t_1/audio","preview":null,"slot":"boost","youLiked":true}]}"""
+               "likes":2,"plays":9,"comments":1,"audio":"/v1/media/t_1/audio","preview":null,"slot":"boost","youLiked":true,"rank":null,"reactions":{"fire":3},"yourReactions":["fire"]}],
+               "battles":[{"id":"w_1","status":"voting","byShare":null,"yourVote":null,"heard":{"by":0,"to":0},"need":{"by":40000,"to":40000}}],"next":null}"""
         }
-        val t = api.feed("hot").single()
+        val f = api.feed("hot")
+        val t = f.tracks.single()
         assertEquals("South Wicked", t.title)
         assertEquals("sots", t.artist.handle)
         assertTrue(t.boosted)
         assertNull(t.preview)
+        assertNull(t.rank)
+        assertEquals(3, t.reactions["fire"])
+        assertTrue("fire" in t.yourReactions)
+        // Nobody sees how a battle stands before they voted.
+        assertNull(f.battles.single().byShare)
+        assertNull(f.next)
         assertTrue(seen.single().contains("auth=Bearer tok123"))
     }
 
     @Test
     fun refusalsCarryTheServerCodeAndWords() = runBlocking {
         route("/v1/tracks/t_1/push", status = 409) { """{"error":"push_used","message":"Your free push for this week is used"}""" }
-        val e = runCatching { api.push("t_1") }.exceptionOrNull() as ApiException
+        val e = runCatching { api.post("/v1/tracks/t_1/push") }.exceptionOrNull() as ApiException
         assertEquals(409, e.status)
         assertEquals("push_used", e.code)
         assertEquals("Your free push for this week is used", e.message)
@@ -80,16 +88,16 @@ class SocialClientTest {
         route("/v1/judge/next") { """{"assignment":{"id":"a_1","durationMs":120000,"needMs":72000,"heardMs":0,"audio":"/v1/judge/a_1/audio","skipsLeft":3}}""" }
         route("/v1/judge/a_1/rate") { b ->
             val sent = JSONObject(b)
-            assertEquals(8, sent.getInt("score"))
-            assertTrue(sent.isNull("comment"))
+            assertEquals(listOf(8, 7, 9), listOf(sent.getInt("bars"), sent.getInt("delivery"), sent.getInt("impression")))
+            assertFalse("Nothing written means nothing sent", sent.has("comment"))
             """{"revealed":{"trackId":"t_9","title":"Secret","artist":{"handle":"artist","displayName":"A"}},"creditsEarned":1,"credits":4,"capReached":false}"""
         }
         val a = api.judgeNext()!!
         assertEquals(72_000L, a.needMs)
         assertEquals(3, a.skipsLeft)
-        val r = api.judgeRate(a.id, 8, "")
-        assertEquals("Secret", r.title)
-        assertEquals("artist", r.artist.handle)
+        val r = api.judgeRate(a.id, 8, 7, 9, "")
+        assertEquals("Secret", r.track.title)
+        assertEquals("artist", r.track.artist.handle)
         assertEquals(4, r.credits)
     }
 
@@ -97,8 +105,21 @@ class SocialClientTest {
     fun uploadsSendTheFileAsOgg() = runBlocking {
         route("/v1/tracks/t_1/audio") { """{"ok":true}""" }
         val f = File.createTempFile("song", ".opus").apply { writeBytes(ByteArray(100) { it.toByte() }) }
-        api.uploadAudio("t_1", f)
+        var told = 0f
+        api.upload("/v1/tracks/t_1/audio", f, "audio/ogg") { told = it }
         assertTrue(seen.single().startsWith("PUT /v1/tracks/t_1/audio auth=Bearer tok123 type=audio/ogg"))
+        assertEquals(1f, told)
+    }
+
+    @Test
+    fun changesGoOutInAFormEveryPhoneCanSend() = runBlocking {
+        server.createContext("/v1/me") { ex ->
+            seen += "${ex.requestMethod} ${ex.requestHeaders.getFirst("X-HTTP-Method-Override")} ${ex.requestBody.readBytes().toString(Charsets.UTF_8)}"
+            ex.sendResponseHeaders(200, 2)
+            ex.responseBody.use { it.write("{}".toByteArray()) }
+        }
+        api.patch("/v1/me", "city" to "Bay City", "bio" to null, "pinnedTrackId" to JSONObject.NULL)
+        assertEquals("""POST PATCH {"city":"Bay City","pinnedTrackId":null}""", seen.single())
     }
 
     @Test
@@ -109,17 +130,68 @@ class SocialClientTest {
     }
 
     @Test
-    fun signedOutSendsNoToken() = runBlocking {
+    fun joiningSendsAKeyAndNeverThePassword() = runBlocking {
         token = null
         route("/v1/signup", status = 201) { """{"token":"new","recoveryCode":"rc","user":{"id":"u_1","handle":"sots"}}""" }
-        val r = api.signup("sots", "", "CODE1234", true)
+        val key = PasswordKey.of("@SotS ", "three words here")
+        // The same as any other PBKDF2 makes of it.
+        assertEquals("Dhzc7xmfvWRGDffug6hR-zizNWKLHS8q7-Kwrgisc4I", key)
+        val r = api.signup("sots", "", "CODE1234", true, key, "Pixel 9a")
         assertEquals("new", r.getString("token"))
         val sent = seen.single()
         assertTrue(sent.contains("auth=null"))
+        assertFalse(sent.contains("three words"))
         val body = JSONObject(sent.substringAfter("body="))
         assertTrue(body.getBoolean("ageOk"))
         assertEquals("CODE1234", body.getString("inviteCode"))
-        assertTrue(body.isNull("displayName"))
+        assertEquals(key, body.getString("key"))
+        assertFalse(body.has("displayName"))
+    }
+
+    @Test
+    fun everyNoticeHasItsOwnWordsAndLeadsSomewhere() {
+        val kinds = listOf(
+            "like", "react", "comment", "reply", "comment_like", "mention", "feat", "follow", "judged", "helpful", "milestone", "featured", "verified", "signed_in", "friend_joined", "friend_posted",
+            "beat_used", "beat_saved", "beatday_won", "chart_won", "clash_won", "contest_won", "called_out", "battle_on", "battle_declined", "battle_expired", "battle_won", "battle_lost", "battle_draw",
+            "collab_new", "collab_ask", "collab_yes", "collab_turn", "collab_done", "crew_ask", "crew_in", "crew_joined", "crew_owner", "crew_push", "review",
+        )
+        val lines = kinds.map { k ->
+            val n = Notice("n", k, 1, true, Person("kaylo", "Kay Lo"), 0, "t_1", "Gold Teeth", null, "ref", if (k == "contest_won") "1|Flip it" else "1")
+            assertTrue("$k leads nowhere", n.target().isNotEmpty() && !n.target().endsWith("null"))
+            n.line()
+        }
+        assertFalse(lines.any { it.contains("something new") })
+        assertEquals("Two kinds say the same", kinds.size, lines.toSet().size)
+        assertEquals("*Kay Lo* and 2 others liked *Gold Teeth*", Notice("n", "like", 1, true, Person("kaylo", "Kay Lo"), 2, "t_1", "Gold Teeth", null, null, "").line())
+    }
+
+    @Test
+    fun aSongRemembersWhatItIsForUntilItGotThere() {
+        val song = java.nio.file.Files.createTempDirectory("song").toFile()
+        val beat = BeatTag("e_1", "Porch Light", Person("doc", "Beat Doctor"))
+        for (goal in listOf(Goal.Answer("w_1", "nova"), Goal.CallOut("kay"), Goal.CallOut(null), Goal.Enter("x_1", "Flip it"))) {
+            SongNote.write(song, beat, goal)
+            assertEquals(beat to goal, SongNote.read(song))
+        }
+        val mix = File(song, "mixdowns/mix.wav").apply { parentFile!!.mkdirs(); writeText("x") }
+        SongNote.reached(mix)
+        assertEquals("The beat stays, the goal is behind it", beat to null, SongNote.read(song))
+        SongNote.write(song, null, null)
+        assertEquals(null to null, SongNote.read(song))
+    }
+
+    @Test
+    fun aSongsShapeFollowsItsLoudness() {
+        // Quiet for the first half, loud for the second.
+        val pcm = File.createTempFile("shape", ".pcm")
+        val data = ByteBuffer.allocate(48_000 * 4).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until 48_000) repeat(2) { data.putShort(((if (i < 24_000) 0.1 else 0.8) * 32767 * sin(2 * PI * 440 * i / 48_000)).toInt().toShort()) }
+        pcm.writeBytes(data.array())
+        val peaks = OpusExport.peaks(pcm)
+        assertEquals(OpusExport.BARS, peaks.length)
+        val loud = peaks.map { it.digitToInt(36) }
+        assertTrue(loud.take(55).all { it in 3..6 })
+        assertTrue(loud.takeLast(55).all { it >= 33 })
     }
 
     // ------------------------------------------------------------ encoder parts --
@@ -156,6 +228,17 @@ class SocialClientTest {
         w.finish()
         val sb = ByteBuffer.wrap(out.toByteArray()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         return w.frames to ShortArray(sb.remaining()).also { sb.get(it) }
+    }
+
+    @Test
+    fun aSongGoesUpUnderItsNameWithoutTheDate() {
+        assertEquals("Hard Booming", nameFor("Hard Booming 24 Dec, 20.28"))
+        assertEquals("Hard Booming", nameFor("Hard Booming 24 Dec, 20.28 3"))
+        assertEquals("Hard Booming", nameFor("Hard Booming 24 déc., 20.28"))
+        assertEquals("", nameFor("Vocal Session 1 Jan, 09.05"))
+        assertEquals("", nameFor("Idea 1 Jan, 09.05"))
+        assertEquals("South Wicked", nameFor("South Wicked"))
+        assertEquals("24 Dec", nameFor("24 Dec"))
     }
 
     @Test

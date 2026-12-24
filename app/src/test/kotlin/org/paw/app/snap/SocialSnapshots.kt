@@ -1,44 +1,48 @@
 package org.paw.app.snap
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ApplicationProvider
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import java.io.File
-import kotlinx.coroutines.MainScope
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.paw.app.model.ProjectStore
-import org.paw.app.social.Person
+import org.paw.app.social.ApiException
 import org.paw.app.social.SocialSession
 import org.paw.app.social.SocialShell
 import org.paw.app.social.Tab
-import org.paw.app.social.Track
-import org.paw.app.social.TrackCard
 import org.paw.app.ui.ProjectListScreen
+import org.robolectric.Shadows.shadowOf
 
-// The social frame: the tab bar around the song list, joining, and songs in a feed.
-
+/** Getting in and staying in, against the real server; and the frame without an account. */
 class SocialSnapshots : SnapshotBase() {
-
-    private fun session(tab: Tab): SocialSession {
-        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
-        ctx.getSharedPreferences(SocialSession.FILE, android.content.Context.MODE_PRIVATE).edit().clear().commit()
-        return SocialSession(ctx, MainScope()).also { it.tab = tab }
+    private fun wait(what: String, until: () -> Boolean) {
+        val end = System.currentTimeMillis() + 20_000
+        while (!until()) {
+            if (System.currentTimeMillis() > end) throw AssertionError("Never came: $what")
+            shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30))
+            // Screens that look again every few seconds do so in the test's own time.
+            compose.mainClock.advanceTimeBy(60)
+            compose.waitForIdle()
+            Thread.sleep(5)
+        }
     }
+    private fun box(name: String) = compose.onAllNodesWithContentDescription(name).onFirst()
+    private fun press(text: String) = compose.onAllNodesWithText(text).onFirst().performScrollTo().performClick()
 
-    @Test
-    fun frame_studio_tab() {
-        val s = session(Tab.Studio)
+    @Test fun frame_studio_tab() {
+        val s = DemoTown.session(Tab.Studio, handle = null)
         content {
-            SocialShell(s, mixdowns = { emptyList() }) {
+            SocialShell(s) {
                 ProjectListScreen(
-                    entries = listOf(
-                        ProjectStore.Entry("South Wicked", File("/x/South Wicked"), 1786043160000L),
-                        ProjectStore.Entry("Verse ideas", File("/x/Verse ideas"), 1785743160000L),
-                    ),
+                    entries = listOf(ProjectStore.Entry("South Wicked", File("/x/South Wicked"), 1786043160000L), ProjectStore.Entry("Verse ideas", File("/x/Verse ideas"), 1785743160000L)),
                     onOpen = {}, onCreate = {}, onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {},
                 )
             }
@@ -46,28 +50,82 @@ class SocialSnapshots : SnapshotBase() {
         snap("social-frame-studio")
     }
 
-    @Test
-    fun frame_join() {
-        val s = session(Tab.Feed)
-        content { SocialShell(s, mixdowns = { emptyList() }) {} }
+    @Test fun joining_with_an_invite() {
+        val s = DemoTown.session(Tab.Feed, handle = null)
+        content { SocialShell(s) {} }
+        compose.waitForIdle()
         snap("social-join")
+        val invite = runBlocking { DemoTown.session().api.post("/v1/invites").getString("code") }
+        box("yourname").performTextInput("fresh_face")
+        box("How it's written on a cover").performTextInput("Fresh Face")
+        box("Password").performTextInput("three words here")
+        box("From whoever told you").performScrollTo().performTextInput(invite.lowercase())
+        press("   I'm 13 or older")
+        press("Join")
+        // In, and the way back in shown once, over everything.
+        wait("the recovery code") { s.freshRecoveryCode != null }
+        val code = s.freshRecoveryCode!!
+        assertEquals("fresh_face", s.me?.handle)
+        settle()
+        snap("social-recovery")
+        press("I have it somewhere safe")
+        compose.waitForIdle()
+        assertEquals(null, s.freshRecoveryCode)
+
+        // The right password gets in elsewhere, a wrong one doesn't, and the code replaces a lost one.
+        val other = DemoTown.session(Tab.Studio, handle = null)
+        val refused = runCatching { runBlocking { other.login("fresh_face", "three words her", null) } }.exceptionOrNull() as ApiException
+        assertEquals("bad_login", refused.code)
+        runBlocking { other.login("Fresh_Face", "three words here", null) }
+        assertTrue(other.signedIn)
+        val lost = DemoTown.session(Tab.Studio, handle = null)
+        runBlocking { lost.claim("fresh_face", "a brand new one", code) }
+        assertTrue(lost.freshRecoveryCode != null && lost.freshRecoveryCode != code)
+        // Which put everyone else out.
+        assertFalse(runCatching { runBlocking { s.api.me() } }.isSuccess)
     }
 
-    @Test
-    fun feed_cards() {
-        val s = session(Tab.Feed)
-        fun t(id: String, title: String, who: String, slot: String?) = Track(
-            id, title, "", 183_000, Person(who, who.uppercase()), "live", 12, 3, 140,
-            "/v1/media/$id/audio", null, false, slot, null, null,
-        )
-        content {
-            Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TrackCard(t("t1", "South Wicked", "sots", "organic"), s, onOpen = {}, onArtist = {})
-                TrackCard(t("t2", "Night Shift", "verse", "push"), s, onOpen = {}, onArtist = {})
-                TrackCard(t("t3", "Gold Teeth", "kay", "crew"), s, onOpen = {}, onArtist = {})
-                TrackCard(t("t4", "Paid Placement", "label", "boost"), s, onOpen = {}, onArtist = {})
-            }
+    @Test fun signing_in_with_two_steps() {
+        val owner = DemoTown.session()
+        val invite = runBlocking { owner.api.post("/v1/invites").getString("code") }
+        val s = DemoTown.session(Tab.Studio, handle = null)
+        runBlocking { s.signup("careful_one", "", invite, true, "correct horse battery") }
+        runBlocking {
+            s.confirm("correct horse battery")
+            val secret = s.api.post("/v1/me/two-step").getString("secret")
+            s.api.put("/v1/me/two-step", "code" to totp(secret))
+            val other = DemoTown.session(Tab.Studio, handle = null)
+            val asked = runCatching { other.login("careful_one", "correct horse battery", null) }.exceptionOrNull() as ApiException
+            assertEquals("code_needed", asked.code)
+            DemoTown.later(30_000) // each code works once
+            other.login("careful_one", "correct horse battery", totp(secret))
+            assertTrue(other.me!!.twoStep)
         }
-        snap("social-feed-cards")
+    }
+
+    @Test fun without_a_connection_the_studio_still_works() {
+        val ctx = app
+        val prefs = ctx.getSharedPreferences(SocialSession.FILE, android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().putString("token", "tok").commit()
+        val s = SocialSession(ctx, kotlinx.coroutines.MainScope(), prefs, "http://127.0.0.1:9")
+        content { SocialShell(s) {} }
+        wait("the reason") { compose.onAllNodesWithText("Can't reach Deivox", substring = true).fetchSemanticsNodes().isNotEmpty() }
+        // A server that isn't there is no reason to forget who is signed in.
+        assertTrue(s.signedIn)
+        assertTrue(s.offline)
+        snap("social-offline")
+        assertTrue(runCatching { runBlocking { s.api.me() } }.exceptionOrNull() is IOException)
+    }
+
+    /** What an authenticator app shows for [secret] at the server's time. */
+    private fun totp(secret: String): String {
+        val abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+        val bits = secret.map { abc.indexOf(it).toString(2).padStart(5, '0') }.joinToString("")
+        val key = bits.chunked(8).filter { it.length == 8 }.map { it.toInt(2).toByte() }.toByteArray()
+        val clock = (System.currentTimeMillis() + DemoTown.ahead) / 30_000
+        val mac = javax.crypto.Mac.getInstance("HmacSHA1").apply { init(javax.crypto.spec.SecretKeySpec(key, "HmacSHA1")) }.doFinal(java.nio.ByteBuffer.allocate(8).putLong(clock).array())
+        val at = mac.last().toInt() and 15
+        val n = ((mac[at].toInt() and 127) shl 24) or ((mac[at + 1].toInt() and 255) shl 16) or ((mac[at + 2].toInt() and 255) shl 8) or (mac[at + 3].toInt() and 255)
+        return "%06d".format(n % 1_000_000)
     }
 }

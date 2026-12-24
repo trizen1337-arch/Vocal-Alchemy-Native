@@ -1,0 +1,68 @@
+package org.paw.app.snap
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.MainScope
+import org.json.JSONObject
+import org.paw.app.social.Route
+import org.paw.app.social.SocialSession
+import org.paw.app.social.Tab
+
+/**
+ * The real social server on this machine with a small town in it
+ * (social/worker/demo), run by Node. What the screens show in tests is what
+ * the server really answers, pictures included. One for all tests.
+ */
+object DemoTown : Town()
+
+/** The same on its first day: the owner's account from before the update, and nothing else. */
+object FirstDay : Town("--first-day")
+
+open class Town(private vararg val how: String) {
+    private val world: JSONObject by lazy {
+        val script = File("../social/worker/demo/serve.js").canonicalFile
+        check(script.isFile) { "No demo server at $script" }
+        val p = ProcessBuilder("node", "--no-warnings", script.path, *how).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        Runtime.getRuntime().addShutdownHook(Thread { p.destroy() })
+        JSONObject(p.inputStream.bufferedReader().readLine() ?: error("The demo server didn't start. It needs Node 22.5 or newer"))
+    }
+    val url: String get() = "http://127.0.0.1:${world.getInt("port")}"
+
+    fun id(name: String): String = world.getString(name)
+    fun song(name: String): String = world.getJSONObject("songs").getString(name)
+    fun beat(name: String): String = world.getJSONObject("beats").getString(name)
+    fun list(name: String): String = world.getJSONObject("lists").getString(name)
+    fun token(handle: String): String = world.getJSONObject("tokens").getString(handle)
+
+    /** Signed in as [handle], or signed out, with [routes] open over [tab]. */
+    fun session(tab: Tab = Tab.Feed, vararg routes: Route, handle: String? = "sots"): SocialSession {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = ctx.getSharedPreferences(SocialSession.FILE, Context.MODE_PRIVATE)
+        prefs.edit().clear().apply { if (handle != null) putString("token", token(handle)) }.commit()
+        return SocialSession(ctx, MainScope(), prefs, url).also { s ->
+            s.tab = tab
+            routes.forEach(s::open)
+        }
+    }
+
+    /** The last requests and how they were answered. */
+    fun log(): String = URL("$url/demo/log").readText()
+
+    /** How far the server's clock is ahead by now. */
+    var ahead = 0L
+        private set
+
+    /** Lets time pass on the server. */
+    fun later(ms: Long) {
+        ahead += ms
+        val c = URL("$url/demo/later").openConnection() as HttpURLConnection
+        c.requestMethod = "POST"
+        c.doOutput = true
+        c.outputStream.use { it.write("""{"ms":$ms}""".toByteArray()) }
+        check(c.responseCode == 200)
+        c.inputStream.close()
+    }
+}

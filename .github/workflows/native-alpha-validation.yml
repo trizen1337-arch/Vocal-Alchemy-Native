@@ -20,6 +20,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # The social screens are drawn from the real social server, run by Node.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
       - name: Native host checks
         shell: bash
         run: |
@@ -98,13 +102,13 @@ jobs:
           unset VA_ALPHA_SIGNING_BUNDLE
           cp "$keydir/pass.txt" "$keydir/key-pass.txt"
           apk=app/build/outputs/apk/debug/app-debug.apk
-          signed="$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.20.apk"
+          signed="$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk"
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" sign --ks "$keydir/key.p12" --ks-type PKCS12 --ks-key-alias vocal-alchemy-alpha --ks-pass "file:$keydir/pass.txt" --key-pass "file:$keydir/key-pass.txt" --v4-signing-enabled false --out "$signed" "$apk"
           "$tools/apksigner" verify --print-certs "$signed" > "$RUNNER_TEMP/va-cert.txt"
           grep -F 'Signer #1 certificate SHA-256 digest: f133296c255f7dee79a067378a390007854f784d6b6695216215e6a9cb74a7e8' "$RUNNER_TEMP/va-cert.txt"
           "$tools/aapt2" dump badging "$signed" > "$RUNNER_TEMP/va-signed-badging.txt"
-          grep -F "package: name='com.vocalalchemy.nativealpha' versionCode='20' versionName='0.1.0-alpha.20'" "$RUNNER_TEMP/va-signed-badging.txt"
+          grep -F "package: name='com.vocalalchemy.nativealpha' versionCode='21' versionName='0.1.0-alpha.21'" "$RUNNER_TEMP/va-signed-badging.txt"
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/va-signed-badging.txt"
           grep -F "application-label:'Deivox'" "$RUNNER_TEMP/va-signed-badging.txt"
           # Verify compiled icon resources AND manifest references on the signed APK.
@@ -117,8 +121,8 @@ jobs:
           grep -F 'drawable/deivox_foreground' "$RUNNER_TEMP/va-resources.txt"
           python3 tools/verify_launcher_icon.py "$signed"
           unzip -Z1 "$signed" | grep -Fx "assets/third-party-licenses/libebur128.txt"
-          (cd "$RUNNER_TEMP" && sha256sum Vocal-Alchemy-Alpha-0.1.0-alpha.20.apk > Vocal-Alchemy-Alpha-0.1.0-alpha.20.apk.sha256)
-          cat "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.20.apk.sha256"
+          (cd "$RUNNER_TEMP" && sha256sum Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk > Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk.sha256)
+          cat "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk.sha256"
       - name: Create unpublished private alpha draft
         if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
         shell: bash
@@ -126,14 +130,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=native-alpha-v0.1.0-alpha.20
+          tag=native-alpha-v0.1.0-alpha.21
           repo="$GITHUB_REPOSITORY"
           tags=$(gh api "repos/$repo/releases?per_page=100" --paginate --jq '.[].tag_name')
           if grep -Fxq "$tag" <<< "$tags"; then
             echo "A version with this tag exists; new build will not overwrite it."
             exit 0
           fi
-          gh release create "$tag" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.20.apk" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.20.apk.sha256" --repo "$repo" --target "$GITHUB_SHA" --draft --prerelease --title 'Deivox 0.1.0-alpha.20 — private device test' --notes "Unpublished Android alpha for repository maintainers. Source: $GITHUB_SHA. Native and JVM validation passed. S23 Ultra physical device testing pending; not a production release."
+          gh release create "$tag" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk.sha256" --repo "$repo" --target "$GITHUB_SHA" --draft --prerelease --title 'Deivox 0.1.0-alpha.21 — private device test' --notes "Unpublished Android alpha for repository maintainers. Source: $GITHUB_SHA. Native and JVM validation passed. S23 Ultra physical device testing pending; not a production release."
           gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease,tagName,targetCommitish,assets,url > "$RUNNER_TEMP/va-draft.json"
-          jq -e '.isDraft == true and .isPrerelease == true and .tagName == "native-alpha-v0.1.0-alpha.20" and (.assets | map(.name) | index("Vocal-Alchemy-Alpha-0.1.0-alpha.20.apk") != null) and (.assets | map(.name) | index("Vocal-Alchemy-Alpha-0.1.0-alpha.20.apk.sha256") != null)' "$RUNNER_TEMP/va-draft.json"
+          jq -e '.isDraft == true and .isPrerelease == true and .tagName == "native-alpha-v0.1.0-alpha.21" and (.assets | map(.name) | index("Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk") != null) and (.assets | map(.name) | index("Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk.sha256") != null)' "$RUNNER_TEMP/va-draft.json"
           jq -r '.url' "$RUNNER_TEMP/va-draft.json"
