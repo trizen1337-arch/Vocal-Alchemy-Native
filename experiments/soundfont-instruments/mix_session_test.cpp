@@ -43,6 +43,7 @@ bool writeDiagnostic(const fs::path& path){
 }
 }
 int main(int argc,char** argv){
+ std::cout << std::unitbuf;
  if(argc!=3)return 2;const fs::path dir=argv[2], bank=argv[1];std::string e;
  Instrument s; if(!s.open(bank.string(),{},e)){std::cerr<<e<<"\n";return 1;}
  const std::vector<Event> schedule{{32128,EventType::NoteOn,0,60,90},{100000,EventType::NoteOff,0,60,0}};
@@ -51,9 +52,10 @@ int main(int argc,char** argv){
  ck(s.render(direct.data(),n,e),"render independent diagnostic source");
  s.stop();
  const auto asset=dir/"frozen.wav";double p=0;
- ck(freeze(bank.string(),{},0,0,schedule,n,asset,e,{},[&](double v){p=v;}),"freeze atomically to native float WAV");
+ bool frozenOk=freeze(bank.string(),{},0,0,schedule,n,asset,e,{},[&](double v){p=v;});
+ ck(frozenOk,"freeze atomically to native float WAV"); if(!frozenOk){std::cerr<<"freeze: "<<e<<"\n";return 1;}
  ck(p==1,"freeze progress");
- auto frozen=read(asset,n); std::cout<<"Independent render max difference "<<diff(direct,frozen)<<"\n"; ck(diff(direct,frozen)<1e-6,"frozen cache matches independent instrument PCM");
+ auto frozen=read(asset,n); if(frozen.size()!=direct.size()){std::cerr<<"frozen read failed\n";return 1;} std::cout<<"Independent render max difference "<<diff(direct,frozen)<<"\n"; ck(diff(direct,frozen)<1e-6,"frozen cache matches independent instrument PCM");
  ck(!freeze(bank.string(),{},0,0,schedule,n,asset,e),"refuse overwriting existing frozen asset");
  ck(diff(frozen,read(asset,n))==0,"refusal preserves previous asset");
  int cancelCalls=0;const auto no=dir/"cancelled.wav";
@@ -74,7 +76,7 @@ int main(int argc,char** argv){
  SampleBank samples;HitList hits;MixdownOptions opt;opt.format=WavWriter::Format::Float32;
  auto mixfile=dir/"mix.wav";
  ck(renderMixdown({t,v},master,samples,hits,48000,mixfile.string(),opt).empty(),"actual PAW mixer/export renders both tracks");
- auto mix=read(mixfile,n);auto ref=read(other,n);
+ auto mix=read(mixfile,n);auto ref=read(other,n); if(mix.size()!=size_t(n*2)||ref.size()!=mix.size()){std::cerr<<"mix/ref read failed\n";return 1;}
  std::vector<float> expected(n*2);
  for(int i=0;i<n;++i){expected[2*i]=frozen[2*i]*std::pow(10.f,-6.f/20.f)*.6f;expected[2*i+1]=ref[2*i+1]*.7f;}
  std::cout<<"Mixer max diff "<<diff(mix,expected)<<"\n"; ck(diff(mix,expected)<2e-6,"existing per-track gain/pan/effect applied to instrument plus reference");
@@ -84,7 +86,7 @@ int main(int argc,char** argv){
  const auto stem=dir/"stem.wav";opt.format=WavWriter::Format::I24Packed;opt.exactFrames=whole.frames();
  ck(renderMixdown({t},master,samples,hits,48000,stem.string(),opt).empty(),"24-bit stem renders aligned with whole mix");
  WavReader sr;ck(sr.open(stem.string(),e)&&sr.frames()==whole.frames(),"stem length matches full mix");
- auto st=read(stem,n);std::vector<float> ex=expected;for(int i=0;i<n;++i)ex[2*i+1]=0;
+ auto st=read(stem,n);if(st.size()!=expected.size()){std::cerr<<"stem read failed\n";return 1;}std::vector<float> ex=expected;for(int i=0;i<n;++i)ex[2*i+1]=0;
  std::cout<<"Stem max diff "<<diff(st,ex)<<"\n"; ck(diff(st,ex)<3e-7,"stem is expected synth signal with FX; right channel silent");
  v.solo=true;opt.format=WavWriter::Format::Float32;auto solo=dir/"solo.wav";
  ck(renderMixdown({t,v},master,samples,hits,48000,solo.string(),opt).empty(),"solo export");
