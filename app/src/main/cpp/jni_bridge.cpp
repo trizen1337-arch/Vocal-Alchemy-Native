@@ -402,6 +402,11 @@ JNIEXPORT jfloat JNICALL Java_org_paw_app_Engine_clipPeak(JNIEnv* env, jobject, 
     return clipPeak(toStdString(env, path), srcStart, length);
 }
 
+JNIEXPORT jfloat JNICALL Java_org_paw_app_Engine_voiceLevel(JNIEnv* env, jobject, jstring path,
+                                                            jlong srcStart, jlong length) {
+    return voiceLevel(toStdString(env, path), srcStart, length);
+}
+
 // ---- Effects ----
 
 JNIEXPORT jstring JNICALL Java_org_paw_app_Engine_scanEffects(JNIEnv* env, jobject,

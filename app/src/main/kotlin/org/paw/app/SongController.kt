@@ -55,7 +55,14 @@ import org.paw.app.model.MIN_CLIP_FRAMES
 import org.paw.app.model.PluginInfo
 import org.paw.app.model.ProjectStore
 import org.paw.app.model.RENDER_MARGIN_FRAMES
+import org.paw.app.model.RACK_VOICE_DB
+import org.paw.app.model.Rack
 import org.paw.app.model.Render
+import org.paw.app.model.asRack
+import org.paw.app.model.scaled
+import org.paw.app.model.shownEffects
+import org.paw.app.model.withRack
+import org.paw.app.model.withShownEffects
 import org.paw.app.model.isRenderedTake
 import org.paw.app.model.SAMPLE_RATE
 import org.paw.app.model.Song
@@ -139,6 +146,7 @@ enum class ExportKind(val title: String) {
     Wav24("WAV, 24-bit"),
     M4a("M4A, small to send"),
     Stems("Stems, one WAV per track"),
+    DryStems("Dry stems, no effects"),
 }
 
 // Owns the open song: every edit rewrites the immutable model, saves the
@@ -275,6 +283,7 @@ class SongController(
     }
 
     private fun applySnapshot(snapshot: Song) {
+        stopComparing()
         val prev = song
         val s = snapshot.keepingSettingsOf(prev)
         // A recording deleted since then has to be back before its clips are.
@@ -549,6 +558,7 @@ class SongController(
         syncedBank = null
         syncedHitsKey = null
         syncSampler()
+        loadRacks()
         scope.launch {
             while (isActive) {
                 pollEngine()
@@ -1154,6 +1164,7 @@ class SongController(
         lastTake = landed?.takeIf { touched.size == 1 }
         val again = retakeWhenPlaced
         retakeWhenPlaced = false
+        for (t in touched) if (t.rack?.let { it.matchTakes || it.trimDb == null } == true) tuneRack(t.id)
         val clip = top ?: return
         val trackId = touched.last().id
         if (again) {
@@ -1164,11 +1175,11 @@ class SongController(
             selectClip(trackId, clip.id)
             message = "$passCount takes. The newest plays; Takes switches between them"
         }
-        reportLevel(clip)
+        reportLevel(clip, matched = song.track(trackId)?.rack?.matchTakes == true)
     }
 
     /** Says so when a take was too hot, and which of the two kinds of hot. */
-    private fun reportLevel(clip: Clip) {
+    private fun reportLevel(clip: Clip, matched: Boolean) {
         scope?.launch {
             val data = peaksFor(clip.take)?.data ?: return@launch
             // Peaks are stored as square roots, 127 being full scale.
@@ -1177,7 +1188,7 @@ class SongController(
                 message = "That take is silent. Check that the microphone isn't blocked or in use by another app"
             } else if (peak >= 0.99f) {
                 message = "That take hit the limit of the input. Back off the mic a little"
-            } else if (peak * clip.gain > 1.12f) {
+            } else if (!matched && peak * clip.gain > 1.12f) {
                 message = "The boost puts that take %.0f dB over. The recording is clean: lower Mic boost or the clip's volume"
                     .format(20f * log10(peak * clip.gain))
             }
@@ -1704,6 +1715,7 @@ class SongController(
         val origins = if (takeRel in song.takeOrigins) song.takeOrigins else song.takeOrigins + (takeRel to clip.start)
         commit(song.withTrack(updated).copy(nextClipId = song.nextClipId + 1, takeOrigins = origins), updated)
         selectClip(trackId, clip.id)
+        if (updated.rack?.matchTakes == true) tuneRack(trackId)
     }
 
     /** Where [takeRel] was first placed on the timeline, or null when that
@@ -1908,51 +1920,245 @@ class SongController(
     }
 
     /** Replace the selected channel's effects as one undoable edit. */
-    fun applyVocalRack(trackId: Int, rack: VocalRack): Boolean {
+    /** Puts a factory rack on a track. Its old chain is one undo away. */
+    fun applyVocalRack(trackId: Int, rack: VocalRack): Boolean = applyRack(trackId, rack.rack())
+
+    fun applyRack(trackId: Int, rack: Rack): Boolean {
         val track = song.track(trackId) ?: return false
         if (track.id == MASTER_TRACK_ID || track.kind != TRACK_AUDIO) return false
-        val effects = rack.effects()
-        if (catalog.isNotEmpty() && effects.any { plugin(it.pluginId) == null }) {
-            message = "A bundled effect is unavailable; existing chain kept"
+        if (catalog.isNotEmpty() && rack.effects().any { plugin(it.pluginId) == null }) {
+            message = "An effect in that rack is missing. The old chain is kept"
             return false
         }
-        if (track.effects == effects) return true
+        if (rack.sameSound(track.rack) && rack.name == track.rack?.name) return true
+        stopComparing()
         pushUndo()
-        val updated = track.copy(effects = effects)
+        val updated = track.withRack(rack.copy(trimDb = null))
         saveSettings(song.withTrack(updated))
         syncChain(updated)
+        tuneRack(trackId)
         return true
     }
 
-    fun addEffect(trackId: Int, plugin: PluginInfo) {
+    // ---- Depth and Space ----
+
+    /** While a finger is on it: the running chain only, nothing is saved. */
+    fun previewRack(trackId: Int, depth: Float, space: Float) {
         val track = song.track(trackId) ?: return
-        pushUndo()
-        val updated = track.copy(
-            effects = track.effects + Effect(plugin.id, plugin.ports.map { it.def }),
-        )
-        commit(song.withTrack(updated))
-        syncChain(updated)
+        val now = track.asRack()
+        pushDifference(trackId, track.shownEffects, now.copy(depth = depth, space = space).effects().dropLast(1))
     }
 
-    fun removeEffect(trackId: Int, index: Int) {
+    /** One step to undo. */
+    fun setRack(trackId: Int, depth: Float, space: Float) {
         val track = song.track(trackId) ?: return
+        val next = track.asRack().copy(depth = depth.coerceIn(0f, 1f), space = space.coerceIn(0f, 1f))
+        if (next == track.rack) return
         pushUndo()
-        val updated = track.copy(effects = track.effects.filterIndexed { i, _ -> i != index })
+        putRack(track, next)
+        tuneRack(trackId)
+    }
+
+    fun setMatchTakes(trackId: Int, on: Boolean) {
+        val track = song.track(trackId) ?: return
+        val rack = track.asRack()
+        if (rack.matchTakes == on) return
+        pushUndo()
+        putRack(track, rack.copy(matchTakes = on))
+        if (on) tuneRack(trackId)
+    }
+
+    /** Saves [rack] on the track and brings the running chain to it, without a
+     *  rebuild when it is the same effects at other settings. */
+    private fun putRack(track: Track, rack: Rack) {
+        stopComparing()
+        val updated = track.withRack(rack)
+        saveSettings(song.withTrack(updated))
+        val sameShape = track.effects.map { it.pluginId } == updated.effects.map { it.pluginId }
+        // A preview may have left the chain anywhere, so every setting is sent.
+        if (sameShape) pushDifference(track.id, null, updated.effects) else syncChain(updated)
+    }
+
+    private fun pushDifference(trackId: Int, from: List<Effect>?, to: List<Effect>) {
+        to.forEachIndexed { i, e ->
+            val was = from?.getOrNull(i)
+            // A preview compares with the song, not with the last preview: send
+            // whatever this rack moves at all.
+            if (was != null && was.values == e.values && was.mix == e.mix && e.scaled(0.37f) == e) return@forEachIndexed
+            e.values.forEachIndexed { p, v -> Engine.setEffectParam(gen, trackId, i, p, v) }
+            Engine.setEffectUnitState(gen, trackId, i, e.bypass || comparing == trackId, e.mix)
+        }
+    }
+
+    // ---- level matching ----
+
+    private val tuning = HashMap<Int, kotlinx.coroutines.Job>()
+
+    /**
+     * Sets a rack up for the voice it is on, off the main thread: brings the
+     * takes to the level it is made for, then measures what the chain does to
+     * loudness and takes that back out. Neither is an undo step of its own;
+     * they finish the edit that asked for them. The next edit starts it over.
+     */
+    private fun tuneRack(trackId: Int) {
+        val scope = scope ?: return
+        tuning.remove(trackId)?.cancel()
+        tuning[trackId] = scope.launch {
+            delay(250)  // a slider is often moved twice
+            if (song.track(trackId)?.rack?.matchTakes == true) matchTakes(trackId)
+            measureTrim(trackId)
+        }
+    }
+
+    /**
+     * Brings the takes on a track to one level by their clip volume. A clip
+     * whose volume was set by hand keeps it.
+     */
+    private suspend fun matchTakes(trackId: Int) {
+        val track = song.track(trackId) ?: return
+        val open = track.clips.filter { !it.isPattern && it.gain == defaultGainOf(it) }
+        if (open.isEmpty()) return
+        val gains = withContext(Dispatchers.IO) {
+            open.groupBy { it.take }.mapNotNull { (take, clips) ->
+                val from = clips.minOf { it.srcStart }
+                val length = clips.maxOf { it.srcStart + it.length } - from
+                val level = Engine.voiceLevel(absPath(take), from, length)
+                if (level <= -100f) return@mapNotNull null
+                val peak = Engine.clipPeak(absPath(take), from, length).coerceAtLeast(1e-5f)
+                // Never so far that its loudest moment would go over full.
+                val gain = minOf(10f.pow((RACK_VOICE_DB - level) / 20f), 0.98f / peak).coerceIn(0.05f, MAX_CLIP_GAIN)
+                take to gain
+            }.toMap()
+        }
+        val now = song.track(trackId) ?: return
+        val updated = now.copy(clips = now.clips.map { c ->
+            val g = gains[c.take]
+            if (g == null || c.isPattern || c.gain != defaultGainOf(c)) c else c.copy(gain = g)
+        })
+        if (updated.clips != now.clips) commit(song.withTrack(updated), updated)
+    }
+
+    private suspend fun measureTrim(trackId: Int) {
+        // Not while the phone has a take to look after.
+        while (captureActiveNow() || startingRecord) delay(300)
+        val track = song.track(trackId) ?: return
+        val rack = track.rack ?: return
+        // The fullest dozen seconds of the voice stand for all of it.
+        val clip = track.clips.filterNot { it.isPattern }.maxByOrNull { it.length } ?: return
+        val length = minOf(clip.length, 12L * song.sampleRate)
+        val part = clip.copy(id = 1, srcStart = clip.srcStart + (clip.length - length) / 2, length = length, start = 0, fadeIn = 0, fadeOut = 0)
+        val solo = Track(id = 1, name = track.name, clips = listOf(part))
+        val bare = Track(id = MASTER_TRACK_ID, name = "Master", inputDevice = InputDevice.None, inputMode = INPUT_NONE)
+        val never = java.util.concurrent.atomic.AtomicBoolean(false)
+        val change = withContext(Dispatchers.IO) {
+            offlineRenderMutex.withLock {
+                fun loudness(effects: List<Effect>): Double? {
+                    prepareMixdown(Song(name = "", sampleRate = song.sampleRate), bare, listOf(solo.copy(effects = effects)))
+                    val data = Engine.mixdownMeasure(song.sampleRate, never)
+                    return if (data.startsWith("{")) runCatching { MixMeasurement.parse(data).lufs }.getOrNull() else null
+                }
+                val dry = loudness(emptyList())
+                val wet = loudness(rack.effects().dropLast(1))
+                if (dry == null || wet == null) null else (dry - wet).toFloat()
+            }
+        } ?: return
+        val trim = (Math.round(change.coerceIn(-18f, 18f) * 10f) / 10f)
+        val now = song.track(trackId) ?: return
+        // Changed while this listened: the next round is on its way.
+        if (!rack.sameSound(now.rack) || now.rack?.trimDb == trim) return
+        val updated = now.withRack(now.rack!!.copy(trimDb = trim))
+        saveSettings(song.withTrack(updated))
+        Engine.setEffectParam(gen, trackId, updated.effects.lastIndex, 0, trim)
+    }
+
+    // ---- with and without ----
+
+    /** The track being heard without its chain, or null. */
+    var comparing: Int? by mutableStateOf(null)
+        private set
+
+    /** The bare voice, as loud as the rack makes it. Changes nothing saved. */
+    fun compare(trackId: Int) {
+        stopComparing()
+        val track = song.track(trackId) ?: return
+        comparing = trackId
+        track.effects.forEachIndexed { i, e -> Engine.setEffectUnitState(gen, trackId, i, true, e.mix) }
+    }
+
+    fun stopComparing() {
+        val id = comparing ?: return
+        comparing = null
+        song.track(id)?.effects?.forEachIndexed { i, e -> Engine.setEffectUnitState(gen, id, i, e.bypass, e.mix) }
+    }
+
+    // ---- the musician's own racks ----
+
+    var savedRacks: List<Rack> by mutableStateOf(emptyList())
+        private set
+
+    private fun loadRacks() {
+        scope?.launch {
+            val found = withContext(Dispatchers.IO) { store.loadRacks() }
+            if (found == null) message = "Your saved racks couldn't be read. The file is kept as it is"
+            else savedRacks = found
+        }
+    }
+
+    /** Keeps the track's chain under [name] for every song; a name that is
+     *  taken is replaced. */
+    fun saveRack(trackId: Int, name: String) {
+        val rack = song.track(trackId)?.asRack() ?: return
+        val clean = name.trim().take(40)
+        if (clean.isEmpty() || rack.base.isEmpty()) return
+        storeRacks(savedRacks.filterNot { it.name.equals(clean, ignoreCase = true) } + rack.copy(name = clean, trimDb = null)) {
+            message = "Saved. $clean is there in every song"
+            // The track is on that rack now, by name too.
+            val t = song.track(trackId)
+            t?.rack?.let { if (it.sameSound(rack)) saveSettings(song.withTrack(t.withRack(it.copy(name = clean)))) }
+        }
+    }
+
+    fun deleteRack(name: String) = storeRacks(savedRacks.filterNot { it.name == name }) { message = "$name deleted" }
+
+    private fun storeRacks(next: List<Rack>, done: () -> Unit) {
+        val scope = scope ?: return
+        scope.launch {
+            val error = withContext(Dispatchers.IO) { runCatching { store.saveRacks(next) }.exceptionOrNull() }
+            if (error != null) message = "Couldn't save: ${error.message}"
+            else {
+                savedRacks = next
+                done()
+            }
+        }
+    }
+
+    // ---- one effect at a time ----
+    // These work on the visible chain (Track.shownEffects). Changing a rack by
+    // hand makes what is there now its new 100%.
+
+    private fun editEffects(trackId: Int, change: (List<Effect>) -> List<Effect>) {
+        val track = song.track(trackId) ?: return
+        val next = change(track.shownEffects)
+        if (next == track.shownEffects) return
+        stopComparing()
+        pushUndo()
+        val updated = track.withShownEffects(next)
         commit(song.withTrack(updated))
         syncChain(updated)
+        if (updated.rack != null) tuneRack(trackId)
     }
+
+    fun addEffect(trackId: Int, plugin: PluginInfo) =
+        editEffects(trackId) { it + Effect(plugin.id, plugin.ports.map { p -> p.def }) }
+
+    fun removeEffect(trackId: Int, index: Int) =
+        editEffects(trackId) { it.filterIndexed { i, _ -> i != index } }
 
     /** Move a chain slot one step; rebuilds the chain (brief state reset). */
-    fun moveEffect(trackId: Int, index: Int, delta: Int) {
-        val track = song.track(trackId) ?: return
+    fun moveEffect(trackId: Int, index: Int, delta: Int) = editEffects(trackId) { chain ->
         val to = index + delta
-        if (index !in track.effects.indices || to !in track.effects.indices) return
-        pushUndo()
-        val effects = track.effects.toMutableList()
-        effects[index] = effects[to].also { effects[to] = effects[index] }
-        val updated = track.copy(effects = effects)
-        commit(song.withTrack(updated))
-        syncChain(updated)
+        if (index !in chain.indices || to !in chain.indices) chain
+        else chain.toMutableList().also { it[index] = chain[to]; it[to] = chain[index] }
     }
 
     /** Live bypass / wet-dry: writes the running chain slot, no rebuild.
@@ -1960,33 +2166,33 @@ class SongController(
     fun setEffectState(trackId: Int, index: Int, bypass: Boolean, mix: Float,
                        undoable: Boolean = true) {
         val track = song.track(trackId) ?: return
-        if (index !in track.effects.indices) return
+        val was = track.shownEffects.getOrNull(index) ?: return
+        stopComparing()
         if (undoable) pushUndo()
-        val updated = track.copy(
-            effects = track.effects.mapIndexed { i, e ->
-                if (i == index) e.copy(bypass = bypass, mix = mix) else e
-            },
-        )
+        val rack = track.rack
+        val updated = if (rack != null && was.mix == mix) {
+            // A switch is not a change of sound: Depth and Space stay.
+            track.withRack(rack.copy(base = rack.base.mapIndexed { i, e -> if (i == index) e.copy(bypass = bypass) else e }))
+        } else {
+            track.withShownEffects(track.shownEffects.mapIndexed { i, e -> if (i == index) e.copy(bypass = bypass, mix = mix) else e })
+        }
         song = song.withTrack(updated)
         queueSave(song)
         Engine.setEffectUnitState(gen, trackId, index, bypass, mix)
+        if (rack != null) tuneRack(trackId)
     }
 
     /** Live tweak: writes the running chain's control directly, no rebuild. */
     fun setEffectValue(trackId: Int, effectIndex: Int, portIndex: Int, value: Float) {
         val track = song.track(trackId) ?: return
-        val effect = track.effects.getOrNull(effectIndex) ?: return
-        val values = effect.values.toMutableList()
-        if (portIndex !in values.indices) return
-        values[portIndex] = value
-        val updated = track.copy(
-            effects = track.effects.mapIndexed { i, e ->
-                if (i == effectIndex) e.copy(values = values) else e
-            },
-        )
+        val effect = track.shownEffects.getOrNull(effectIndex) ?: return
+        if (portIndex !in effect.values.indices) return
+        val changed = effect.copy(values = effect.values.toMutableList().also { it[portIndex] = value })
+        val updated = track.withShownEffects(track.shownEffects.mapIndexed { i, e -> if (i == effectIndex) changed else e })
         song = song.withTrack(updated)
         queueSave(song)
         Engine.setEffectParam(gen, trackId, effectIndex, portIndex, value)
+        if (updated.rack != null) tuneRack(trackId)
     }
 
     fun plugin(id: String): PluginInfo? = catalog.find { it.id == id }
@@ -2734,17 +2940,20 @@ class SongController(
                 wav.delete()
             }
         }
-        ExportKind.Stems -> renderStems(snapshot)
+        ExportKind.Stems -> renderStems(snapshot, dry = false)
+        ExportKind.DryStems -> renderStems(snapshot, dry = true)
     }
 
     /** Every audible track on its own, with its effects and fader but without
      *  the master. All start at the song's first frame and all end together,
-     *  where the last of them has rung out. */
-    private fun renderStems(snapshot: Song): File {
+     *  where the last of them has rung out. [dry] leaves the effects, the
+     *  faders and the panning out: the edit as it was sung, to mix elsewhere. */
+    private fun renderStems(snapshot: Song, dry: Boolean): File {
         val solo = snapshot.tracks.any { it.solo }
         val tracks = snapshot.tracks.filter { !it.mute && (!solo || it.solo) && it.clips.isNotEmpty() }
+            .map { if (dry) it.copy(rack = null, effects = emptyList(), gain = 1f, pan = 0f) else it }
         if (tracks.isEmpty()) throw java.io.IOException("Nothing to export")
-        val out = exportFile(" stems.zip")
+        val out = exportFile(if (dry) " dry stems.zip" else " stems.zip")
         val part = File(out.path + ".part")
         val wav = File(context.cacheDir, "stem.wav")
         val bare = Track(id = MASTER_TRACK_ID, name = "Master", inputDevice = InputDevice.None, inputMode = INPUT_NONE)

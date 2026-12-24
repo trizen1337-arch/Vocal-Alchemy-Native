@@ -47,6 +47,7 @@ import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.TRACK_BEAT
 import org.paw.app.model.Track
 import org.paw.app.model.barBeatAt
+import org.paw.app.model.shownEffects
 
 // Under the thumb: the chosen track's own controls, and below them the
 // transport with Record in the middle.
@@ -196,7 +197,7 @@ private fun TrackTools(controller: SongController, ui: SongUi, modifier: Modifie
                     Text(if (lost) "LOST" else inputBadge(track), style = LabelStyle.copy(color = tint, letterSpacing = 0.sp), maxLines = 1)
                 }
             }
-            val fx = track.effects.count { !it.bypass }
+            val fx = track.shownEffects.count { !it.bypass }
             PillPart("Effects", {
                 selectTrack(controller, ui, track.id)
                 ui.open(SongPanel.Inspector(track.id, InspectorTab.Fx))

@@ -1,6 +1,7 @@
 package org.paw.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,14 +11,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -33,99 +41,199 @@ import org.paw.app.model.VocalRack
 import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.PluginPort
+import org.paw.app.model.asRack
+import org.paw.app.model.shownEffects
 
 // A track's effect chain, top to bottom in signal order. Each effect is a
 // card of its own controls; removing one is an undo step, so it does not ask.
 // Adding opens the catalog in place of the cards.
 
+private enum class FxPage { Chain, Add, Racks }
+
 @Composable
 internal fun InspectorFxTab(controller: SongController, trackId: Int, modifier: Modifier, onMastering: () -> Unit = {}) {
     val track = controller.song.track(trackId) ?: return
-    var picking by remember(trackId) { mutableStateOf(false) }
-    var rackPicking by remember(trackId) { mutableStateOf(false) }
+    var page by remember(trackId) { mutableStateOf(FxPage.Chain) }
+    // The bare voice is for listening here; leaving brings the rack back.
+    DisposableEffect(controller, trackId) { onDispose { controller.stopComparing() } }
     PanelBody(modifier) {
-        if (rackPicking) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Vocal racks", style = NameStyle, modifier = Modifier.weight(1f))
-                AppButton("Cancel", accent = Colors.dim, onClick = { rackPicking = false })
-            }
-            Text(if (track.effects.isEmpty()) "Choose an editable starting chain." else "Applying replaces this track’s FX. Undo restores the previous chain.", style = DimStyle)
-            VSpace(8.dp)
-            VocalRack.entries.forEach { rack ->
-                AppButton(rack.title, onClick = { if (controller.applyVocalRack(trackId, rack)) rackPicking = false },
-                    accent = Colors.accent, modifier = Modifier.fillMaxWidth())
-                Text(rack.description, style = DimStyle, modifier = Modifier.padding(vertical = 6.dp))
-            }
-            return@PanelBody
-        }
-        if (picking) {
-            EffectPicker(controller, onPick = { plugin ->
+        when (page) {
+            FxPage.Racks -> RackPicker(controller, track) { page = FxPage.Chain }
+            FxPage.Add -> EffectPicker(controller, onPick = { plugin ->
                 controller.addEffect(trackId, plugin)
-                picking = false
-            }, onCancel = { picking = false })
-            return@PanelBody
-        }
-        if (track.id == MASTER_TRACK_ID) {
-            AppButton("Mastering", onClick = onMastering,
-                enabled = !controller.status.recording && !controller.status.recPending && !controller.startingRecord && !controller.exporting,
-                accent = Colors.accent, modifier = Modifier.fillMaxWidth(), height = 44.dp)
-            VSpace(8.dp)
-        }
-        if (track.kind == TRACK_AUDIO && track.id != MASTER_TRACK_ID) {
-            AppButton("Vocal rack", onClick = { rackPicking = true }, accent = Colors.accent,
-                modifier = Modifier.fillMaxWidth(), height = 40.dp)
-            VSpace(8.dp)
-            QuickVocalControls(controller, track)
-        }
-        track.effects.forEachIndexed { index, effect ->
-            // Keyed so a card's slider state stays with its effect when the
-            // chain reorders or loses one.
-            androidx.compose.runtime.key(index, effect.pluginId) {
-                EffectCard(controller, trackId, index)
+                page = FxPage.Chain
+            }, onCancel = { page = FxPage.Chain })
+            FxPage.Chain -> {
+                if (track.id == MASTER_TRACK_ID) {
+                    AppButton("Mastering", onClick = onMastering,
+                        enabled = !controller.status.recording && !controller.status.recPending && !controller.startingRecord && !controller.exporting,
+                        accent = Colors.accent, modifier = Modifier.fillMaxWidth(), height = 44.dp)
+                    VSpace(8.dp)
+                } else if (track.kind == TRACK_AUDIO) {
+                    RackCard(controller, track) { page = FxPage.Racks }
+                    VSpace(12.dp)
+                    if (track.shownEffects.isNotEmpty()) SectionLabel("The effects in it, in order", Modifier.padding(bottom = 6.dp))
+                }
+                track.shownEffects.forEachIndexed { index, effect ->
+                    // Keyed so a card's slider state stays with its effect when the
+                    // chain reorders or loses one.
+                    androidx.compose.runtime.key(index, effect.pluginId) { EffectCard(controller, trackId, index) }
+                    VSpace(8.dp)
+                }
+                AppButton(
+                    "+ Add effect",
+                    onClick = { page = FxPage.Add },
+                    accent = Colors.accent,
+                    filled = track.effects.isEmpty() && track.id == MASTER_TRACK_ID,
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 44.dp,
+                )
             }
-            VSpace(8.dp)
         }
-        AppButton(
-            "+ Add effect",
-            onClick = { picking = true },
-            accent = Colors.accent,
-            filled = track.effects.isEmpty(),
-            modifier = Modifier.fillMaxWidth(),
-            height = 44.dp,
-        )
     }
 }
 
-/** These are shortcuts to the existing parameter and wet/dry state, not a
- * second processing layer. The detailed FX cards remain authoritative. */
+/**
+ * The whole chain in two hands: how much of it, and how much room. Compare
+ * plays the bare voice at the loudness the rack has, so what is heard is the
+ * difference in sound and not in volume.
+ */
 @Composable
-private fun QuickVocalControls(controller: SongController, track: Track) {
-    val presence = track.effects.indexOfFirst { it.pluginId == "builtin:paw_eq3" }
-    val warmth = track.effects.indexOfFirst { it.pluginId == "builtin:tap_tubewarmth" }
-    val space = track.effects.indexOfFirst { it.pluginId == "builtin:paw_reverb" }
-    if (presence == -1 && warmth == -1 && space == -1) return
-    SectionLabel("Quick tone")
-    Column(Modifier.fillMaxWidth().panel().padding(10.dp)) {
-        if (presence >= 0) {
-            val e = track.effects[presence]
-            controller.plugin(e.pluginId)?.ports?.getOrNull(1)?.let { port ->
-                PortRow(controller, track.id, presence, 1,
-                    port.copy(name = "Presence (dB)", min = -6f, max = 6f),
-                    e.values.getOrNull(1) ?: port.def)
+private fun RackCard(controller: SongController, track: Track, onChange: () -> Unit) {
+    if (track.effects.isEmpty()) {
+        AppButton("Choose a vocal rack", onClick = onChange, accent = Colors.accent, filled = true,
+            modifier = Modifier.fillMaxWidth(), height = 52.dp, fontSize = 15.sp)
+        return
+    }
+    val rack = track.asRack()
+    var depth by remember(track.id) { mutableStateOf<Float?>(null) }
+    var space by remember(track.id) { mutableStateOf<Float?>(null) }
+    var naming by remember(track.id) { mutableStateOf<String?>(null) }
+    val color = trackColor(track.id)
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(Colors.panel).border(1.dp, Colors.line, shape)
+            .padding(horizontal = 14.dp, vertical = 10.dp).testTag("rack-card"),
+    ) {
+        val name = naming
+        if (name != null) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                NameField(name, { naming = it }, Modifier.weight(1f), maxLength = 40)
+                HSpace(6.dp)
+                AppButton("Save", accent = Colors.accent, filled = true, enabled = name.isNotBlank(), onClick = {
+                    controller.saveRack(track.id, name)
+                    naming = null
+                })
+                IconButton(CloseGlyph, onClick = { naming = null }, tint = Colors.dim)
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(rack.name, style = TitleStyle.copy(fontSize = 18.sp, color = color), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                AppButton("Change", onClick = onChange, padding = 14.dp)
             }
         }
-        if (warmth >= 0) {
-            val e = track.effects[warmth]
-            MixRow(controller, track.id, warmth, e.bypass, e.mix,
-                label = "Warmth", maxWet = 0.5f, resetWet = 0f)
+        Knob("Depth", depth ?: rack.depth, color, onChange = {
+            depth = it
+            controller.previewRack(track.id, it, rack.space)
+        }, onCommit = {
+            depth?.let { controller.setRack(track.id, it, rack.space) }
+            depth = null
+        }, onReset = { controller.setRack(track.id, 0.5f, rack.space) })
+        if (rack.hasSpace) Knob("Space", space ?: rack.space, color, onChange = {
+            space = it
+            controller.previewRack(track.id, rack.depth, it)
+        }, onCommit = {
+            space?.let { controller.setRack(track.id, rack.depth, it) }
+            space = null
+        }, onReset = { controller.setRack(track.id, rack.depth, 0.5f) })
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val bare = controller.comparing == track.id
+            AppButton(
+                if (bare) "Hearing it dry" else "Compare dry", modifier = Modifier.weight(1f), height = 44.dp, padding = 4.dp,
+                accent = if (bare) Colors.warn else Colors.text, filled = bare,
+                onClick = { if (bare) controller.stopComparing() else controller.compare(track.id) },
+            )
+            AppButton("Save as mine", modifier = Modifier.weight(1f), height = 44.dp, padding = 4.dp, onClick = {
+                naming = rack.name.removeSuffix(", changed")
+            })
         }
-        if (space >= 0) {
-            val e = track.effects[space]
-            MixRow(controller, track.id, space, e.bypass, e.mix,
-                label = "Space", maxWet = 0.4f, resetWet = 0f)
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Match takes", style = BodyStyle)
+                Text("Evens out quiet and loud takes before the rack", style = DimStyle)
+            }
+            HSpace(8.dp)
+            Toggle(if (rack.matchTakes) "On" else "Off", rack.matchTakes, Colors.green,
+                onClick = { controller.setMatchTakes(track.id, !rack.matchTakes) }, modifier = Modifier.width(56.dp))
         }
     }
-    VSpace(8.dp)
+}
+
+/** A big slider with its name and its percent over it. */
+@Composable
+private fun Knob(
+    label: String, value: Float, color: Color,
+    onChange: (Float) -> Unit, onCommit: () -> Unit, onReset: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(label, style = NameStyle, modifier = Modifier.weight(1f))
+            ValueReadout("%.0f%%".format(value * 100), style = MonoStyle.copy(fontSize = 15.sp), onReset = onReset)
+        }
+        MiniSlider(value, onChange, Modifier.fillMaxWidth().testTag("rack-$label"), accent = color, onCommit = onCommit, onReset = onReset)
+    }
+}
+
+@Composable
+private fun RackPicker(controller: SongController, track: Track, done: () -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("Vocal racks", style = NameStyle, modifier = Modifier.weight(1f))
+        AppButton("Cancel", accent = Colors.dim, onClick = done)
+    }
+    if (track.effects.isNotEmpty()) {
+        Text("This replaces the track's effects. Undo brings them back.", style = DimStyle)
+        VSpace(6.dp)
+    }
+    val color = trackColor(track.id)
+    if (controller.savedRacks.isNotEmpty()) {
+        SectionLabel("Mine", Modifier.padding(vertical = 6.dp))
+        for (r in controller.savedRacks) {
+            var asking by remember(r.name) { mutableStateOf(false) }
+            if (asking) ConfirmRow(
+                question = "Delete ${r.name}?", confirmLabel = "Delete",
+                onConfirm = { controller.deleteRack(r.name) }, onCancel = { asking = false },
+            ) else RackRow(r.name, "Depth %.0f%%".format(r.depth * 100) + if (r.hasSpace) ", Space %.0f%%".format(r.space * 100) else "",
+                track.rack?.name == r.name, color, onDelete = { asking = true }) { if (controller.applyRack(track.id, r)) done() }
+            VSpace(6.dp)
+        }
+    }
+    SectionLabel("Ready made", Modifier.padding(vertical = 6.dp))
+    for (r in VocalRack.entries) {
+        RackRow(r.title, r.description, track.rack?.name == r.title, color, onDelete = null) {
+            if (controller.applyVocalRack(track.id, r)) done()
+        }
+        VSpace(6.dp)
+    }
+}
+
+@Composable
+private fun RackRow(name: String, detail: String, current: Boolean, color: Color, onDelete: (() -> Unit)?, onPick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(shape)
+            .background(if (current) color.copy(alpha = 0.22f) else Colors.raised)
+            .clickable(onClick = onPick).padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(name, style = NameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = DimStyle)
+        }
+        if (onDelete != null) IconButton(TrashGlyph, onClick = onDelete, tint = Colors.dim, size = 44.dp,
+            modifier = Modifier.semantics { contentDescription = "Delete $name" })
+        else HSpace(10.dp)
+    }
 }
 
 @Composable
@@ -193,10 +301,10 @@ private fun effectName(name: String) = name.removePrefix("PAW ").removePrefix("p
 @Composable
 private fun EffectCard(controller: SongController, trackId: Int, index: Int) {
     val track = controller.song.track(trackId) ?: return
-    val effect = track.effects.getOrNull(index) ?: return
+    val effect = track.shownEffects.getOrNull(index) ?: return
     val plugin = controller.plugin(effect.pluginId)
     val bypassed = effect.bypass
-    val many = track.effects.size > 1
+    val many = track.shownEffects.size > 1
 
     Column(Modifier.fillMaxWidth().panel().padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -236,7 +344,7 @@ private fun EffectCard(controller: SongController, trackId: Int, index: Int) {
                 AppButton("▲", enabled = index > 0, accent = Colors.dim, fontSize = 11.sp,
                     modifier = Modifier.width(44.dp), padding = 0.dp,
                     onClick = { controller.moveEffect(trackId, index, -1) })
-                AppButton("▼", enabled = index < track.effects.lastIndex, accent = Colors.dim, fontSize = 11.sp,
+                AppButton("▼", enabled = index < track.shownEffects.lastIndex, accent = Colors.dim, fontSize = 11.sp,
                     modifier = Modifier.width(44.dp), padding = 0.dp,
                     onClick = { controller.moveEffect(trackId, index, +1) })
             }
@@ -287,22 +395,20 @@ private fun ControlRow(
 @Composable
 private fun MixRow(
     controller: SongController, trackId: Int, index: Int, bypassed: Boolean, mix: Float,
-    label: String = "Wet", maxWet: Float = 1f, resetWet: Float = 1f,
 ) {
     // Wet/dry under the plugin's own controls; 100% = fully wet.
     var live by remember { mutableStateOf<Float?>(null) }
     val shown = live ?: mix
     ControlRow(
-        label = label,
-        value = (shown / maxWet).coerceIn(0f, 1f),
+        label = "Wet",
+        value = shown.coerceIn(0f, 1f),
         readout = "%.0f%%".format(shown * 100),
         accent = Colors.green,
         // The drag only previews; the song takes the value on release, as
         // one undo step, and only when it moved.
         onChange = { pos ->
-            val wet = pos * maxWet
-            live = wet
-            controller.previewEffectMix(trackId, index, bypassed, wet)
+            live = pos
+            controller.previewEffectMix(trackId, index, bypassed, pos)
         },
         onCommit = {
             live?.let { if (it != mix) controller.setEffectState(trackId, index, bypassed, it) }
@@ -310,7 +416,7 @@ private fun MixRow(
         },
         onReset = {
             live = null
-            if (mix != resetWet) controller.setEffectState(trackId, index, bypassed, resetWet)
+            if (mix != 1f) controller.setEffectState(trackId, index, bypassed, 1f)
         },
     )
 }

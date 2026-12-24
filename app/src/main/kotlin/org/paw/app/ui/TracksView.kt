@@ -67,6 +67,7 @@ import org.paw.app.model.SnapGrid
 import org.paw.app.model.TRACK_BEAT
 import org.paw.app.model.Track
 import org.paw.app.model.barStartFrame
+import org.paw.app.model.shownEffects
 
 // The Tracks mode: the ruler row, the lanes with their headers, and the add
 // row after the last lane. The playhead stands in the middle of the lanes and
@@ -315,7 +316,7 @@ private fun TrackHeader(track: Track, controller: SongController, ui: SongUi, se
                 overflow = TextOverflow.Ellipsis,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                val fx = track.effects.count { !it.bypass }
+                val fx = track.shownEffects.count { !it.bypass }
                 Chip(if (track.effects.isEmpty()) "+FX" else "FX $fx", color, lit = fx > 0) {
                     selectTrack(controller, ui, track.id)
                     ui.open(SongPanel.Inspector(track.id, InspectorTab.Fx))

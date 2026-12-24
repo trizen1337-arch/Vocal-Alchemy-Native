@@ -10,8 +10,9 @@ SHEETS = {
     "tracks": ["song-vocal-session-portrait", "song-portrait", "song-selected-portrait", "song-recording-portrait"],
     "tools": ["song-clip-menu-portrait", "song-clip-level-portrait", "song-clip-pitch-portrait", "song-clip-takes-portrait"],
     "more": ["song-crowded-portrait", "song-zoomed-in-portrait", "song-pattern-selected-portrait", "song-clip-fade-portrait"],
+    "racks": ["rack-portrait", "rack-picker-portrait", "inspector-fx-empty-portrait", "inspector-portrait"],
     "panels": ["setup-portrait", "lyrics-portrait", "mix-portrait", "beats-portrait"],
-    "wide": ["song-landscape", "song-selected-landscape", "song-clip-level-landscape"],
+    "wide": ["song-landscape", "rack-landscape", "song-selected-landscape", "song-clip-level-landscape"],
 }
 root = pathlib.Path(sys.argv[1])
 for name, shots in SHEETS.items():

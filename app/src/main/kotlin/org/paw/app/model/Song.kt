@@ -171,6 +171,9 @@ data class Track(
      *  the newest take is the one heard and would silence the beat. Set by Add
      *  beat and by hand; where its audio came from has no say in it. */
     val backing: Boolean = false,
+    /** The vocal rack this chain comes from. While there is one, [effects] is
+     *  Rack.effects() of it: change both with [withRack]. */
+    val rack: Rack? = null,
 )
 
 data class Song(
@@ -341,13 +344,6 @@ fun Song.snapDelta(delta: Long, grid: SnapGrid): Long {
 
 // ---- JSON (project.json) ----
 
-private fun Effect.toJson() = JSONObject().apply {
-    put("plugin", pluginId)
-    put("values", JSONArray(values.map { it.toDouble() }))
-    put("bypass", bypass)
-    put("mix", mix.toDouble())
-}
-
 private fun Clip.toJson() = JSONObject().apply {
     put("id", id)
     put("take", take)
@@ -405,6 +401,7 @@ private fun Track.toJson() = JSONObject().apply {
     put("effects", JSONArray(effects.map { it.toJson() }))
     if (uid.isNotEmpty()) put("uid", uid)
     if (kind == TRACK_AUDIO) put("backing", backing)
+    rack?.let { put("rack", it.toJson()) }
 }
 
 fun Song.toJson(): JSONObject = JSONObject().apply {
@@ -436,16 +433,6 @@ fun Song.toJson(): JSONObject = JSONObject().apply {
         put("renders", JSONObject().apply { for ((take, r) in renders) put(take, r.toJson()) })
     // Older manifests may carry a "trash" array. It is ignored on load, which
     // orphans those clip references but no audio.
-}
-
-private fun effectFromJson(o: JSONObject): Effect {
-    val values = o.getJSONArray("values")
-    return Effect(
-        pluginId = o.getString("plugin"),
-        values = (0 until values.length()).map { values.getDouble(it).toFloat() },
-        bypass = o.optBoolean("bypass", false),      // may be absent
-        mix = o.optDouble("mix", 1.0).toFloat(),
-    )
 }
 
 private fun clipFromJson(o: JSONObject) = Clip(
@@ -524,7 +511,10 @@ private fun trackFromJson(o: JSONObject): Track {
         // imported file and nothing to record from. Imported vocals sit on a
         // track with an input, and stay recordable.
         val nothingIn = t.inputMode == INPUT_NONE || t.inputDevice == InputDevice.None
+        // A chain changed by an app that doesn't know racks goes its own way.
+        val rack = o.optJSONObject("rack")?.let(::rackFromJson)?.takeIf { it.effects() == t.effects }
         t.copy(
+            rack = rack,
             backing = o.optBoolean(
                 "backing", t.kind == TRACK_AUDIO && nothingIn && t.clips.any { it.take.startsWith("audio/import_") },
             ),

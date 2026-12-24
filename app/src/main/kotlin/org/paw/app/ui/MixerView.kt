@@ -47,6 +47,7 @@ import kotlinx.coroutines.launch
 import org.paw.app.SongController
 import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.Track
+import org.paw.app.model.shownEffects
 
 // MIX mode: a channel strip per track, master pinned on the right, and a
 // narrow column after the last strip that adds tracks. Every strip, master
@@ -403,7 +404,7 @@ private fun ChannelStrip(
         if (short) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 StripName(track.name, nameColor, 2, onOpen, Modifier.weight(1f))
-                FxButton(track.effects.size, onFx)
+                FxButton(track.shownEffects.size, onFx)
             }
             Spacer(Modifier.height(4.dp))
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -420,7 +421,7 @@ private fun ChannelStrip(
         } else {
             StripName(track.name, nameColor, 2, onOpen, Modifier.fillMaxWidth())
             Spacer(Modifier.height(4.dp))
-            FxButton(track.effects.size, onFx, Modifier.fillMaxWidth())
+            FxButton(track.shownEffects.size, onFx, Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
             Fader(controller, track.id, track.gain, { liveGain = it }, Modifier.weight(1f))
             DbReadout(controller, track.id, gain, stacked = false, modifier = Modifier.fillMaxWidth())

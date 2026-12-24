@@ -1043,6 +1043,155 @@ struct Gain : EffectBase<5> {
     }
 };
 
+/*** Graphic EQ ************************************************************/
+
+// Eight octave-spaced bands, 100 Hz to 12.8 kHz: the faders people know from
+// phone studios, for shaping a tone by hand.
+constexpr int kEqBands = 8;
+constexpr float kEqBandHz[kEqBands] = {100.0f, 200.0f, 400.0f, 800.0f, 1600.0f, 3200.0f, 6400.0f, 12800.0f};
+
+struct GraphicEq : EffectBase<kEqBands + 4> {
+    Biquad mBand[kEqBands];
+    Smooth mDb[kEqBands];
+    float mSet[kEqBands];
+
+    bool init(float rate) {
+        initBase(rate);
+        for (Smooth& s : mDb) s.configure(mSmoothCoeff);
+        return true;
+    }
+
+    void activate() {
+        for (Biquad& b : mBand) b.reset();
+        std::fill(std::begin(mSet), std::end(mSet), 1e30f);
+        mSnap = true;
+    }
+
+    void run(unsigned long count) {
+        const AudioPorts io = ports();
+        if (!io.connected()) return;
+        float target[kEqBands];
+        for (int b = 0; b < kEqBands; ++b) {
+            target[b] = clampf(ctl(b), -15.0f, 15.0f);
+            if (mSnap) mDb[b].snap(target[b]);
+        }
+        mSnap = false;
+        for (unsigned long done = 0; done < count;) {
+            const unsigned long n = std::min<unsigned long>(kChunk, count - done);
+            for (int b = 0; b < kEqBands; ++b) {
+                const float db = mDb[b].step(target[b]);
+                if (db == mSet[b]) continue;
+                mBand[b].setPeaking(std::min(kEqBandHz[b], 0.45f * mRate), db, kSqrt2, mRate);
+                mSet[b] = db;
+            }
+            for (unsigned long i = done; i < done + n; ++i) {
+                float l = io.inL[i], r = io.inR[i];
+                for (Biquad& b : mBand) {
+                    l = b.process(0, l);
+                    r = b.process(1, r);
+                }
+                io.outL[i] = l;
+                io.outR[i] = r;
+            }
+            done += n;
+        }
+    }
+};
+
+/*** Mud guard *************************************************************/
+
+// Turns the boxy low mids down only while they stick out. What it goes by is
+// the band's share of the voice, not its level: a loud line and a quiet one
+// with the same tone are treated the same, and a voice that isn't boxy is
+// passed through untouched.
+struct MudGuard : EffectBase<6> {
+    enum Port { kFreqHz, kAmountDb, kInL, kInR, kOutL, kOutR };
+
+    static constexpr float kShareFrom = 0.34f;  // up to here it is the voice
+    static constexpr float kShareFull = 0.68f;  // from here it is the room
+
+    // Detector: a band-pass around the frequency beside everything above the
+    // rumble, both as power.
+    float mBp1 = 0.0f, mBp2 = 0.0f, mHp = 0.0f, mHpIn = 0.0f;
+    float mBand = 0.0f, mAll = 0.0f;
+    float mCut = 0.0f, mSetCut = 1e30f, mSetHz = -1.0f;
+    float mG = 0.0f, mA1 = 0.0f, mA2 = 0.0f, mA3 = 0.0f, mK = 1.0f;
+    float mHpCoeff = 0.0f, mPowerCoeff = 0.0f, mDown = 0.0f, mUp = 0.0f;
+    Smooth mHz, mAmount;
+    Biquad mEq;
+
+    bool init(float rate) {
+        initBase(rate);
+        mHz.configure(mSmoothCoeff);
+        mAmount.configure(mSmoothCoeff);
+        mHpCoeff = std::exp(-kTwoPi * 90.0f / rate);
+        mPowerCoeff = ballistic(35.0f);
+        const float chunkMs = 1000.0f * static_cast<float>(kChunk) / rate;
+        mDown = std::exp(-chunkMs / 25.0f);
+        mUp = std::exp(-chunkMs / 160.0f);
+        return true;
+    }
+
+    void activate() {
+        mBp1 = mBp2 = mHp = mHpIn = mBand = mAll = mCut = 0.0f;
+        mSetCut = 1e30f;
+        mSetHz = -1.0f;
+        mEq.reset();
+        mSnap = true;
+    }
+
+    void run(unsigned long count) {
+        const AudioPorts io = ports();
+        if (!io.connected()) return;
+        const float hzTarget = clampf(ctl(kFreqHz), 100.0f, 2000.0f);
+        const float amountTarget = clampf(ctl(kAmountDb), 0.0f, 12.0f);
+        snapAll({{&mHz, hzTarget}, {&mAmount, amountTarget}});
+
+        for (unsigned long done = 0; done < count;) {
+            const unsigned long n = std::min<unsigned long>(kChunk, count - done);
+            const float hz = mHz.step(hzTarget);
+            const float amount = mAmount.step(amountTarget);
+            const bool moved = hz != mSetHz;
+            if (moved) {
+                const float g = std::tan(kPi * hz / mRate);
+                mA1 = 1.0f / (1.0f + g * (g + mK));
+                mA2 = g * mA1;
+                mA3 = g * mA2;
+                mSetHz = hz;
+            }
+            for (unsigned long i = done; i < done + n; ++i) {
+                const float x = 0.5f * (io.inL[i] + io.inR[i]);
+                mHp = flush(mHpCoeff * (mHp + x - mHpIn));
+                mHpIn = x;
+                const float v3 = x - mBp2;
+                const float v1 = mA1 * mBp1 + mA2 * v3;
+                const float v2 = mBp2 + mA2 * mBp1 + mA3 * v3;
+                mBp1 = flush(2.0f * v1 - mBp1);
+                mBp2 = flush(2.0f * v2 - mBp2);
+                const float band = v1 * mK;
+                mBand = flush(band * band + mPowerCoeff * (mBand - band * band));
+                mAll = flush(mHp * mHp + mPowerCoeff * (mAll - mHp * mHp));
+            }
+            // Under -70 dBFS there is no voice to judge.
+            const float share = mAll > 1e-7f ? mBand / mAll : 0.0f;
+            const float t = clampf((share - kShareFrom) / (kShareFull - kShareFrom), 0.0f, 1.0f);
+            const float want = amount * t * t * (3.0f - 2.0f * t);
+            mCut = want + (want > mCut ? mDown : mUp) * (mCut - want);
+            if (mCut < 1e-4f) mCut = 0.0f;
+            if (moved || mCut != mSetCut) {
+                mEq.setPeaking(hz, -mCut, 1.0f, mRate);
+                mSetCut = mCut;
+            }
+            for (unsigned long i = done; i < done + n; ++i) {
+                const float l = io.inL[i], r = io.inR[i];
+                io.outL[i] = mEq.process(0, l);
+                io.outR[i] = mEq.process(1, r);
+            }
+            done += n;
+        }
+    }
+};
+
 /*** Resonant filter *******************************************************/
 
 // Topology-preserving 2-pole state variable filter (Zavalishin / Simper),
@@ -1239,6 +1388,27 @@ const LADSPA_PortRangeHint kGainHints[Gain::kPortCount] = {
         {kBounded | LADSPA_HINT_DEFAULT_0, -24.0f, 24.0f},
         {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
 
+const LADSPA_PortDescriptor kEq8Ports[GraphicEq::kPortCount] = {
+        kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn, kCtlIn,
+        kAudioIn, kAudioIn, kAudioOut, kAudioOut};
+const char* const kEq8PortNames[GraphicEq::kPortCount] = {
+        "100 Hz (dB)", "200 Hz (dB)", "400 Hz (dB)", "800 Hz (dB)",
+        "1.6 kHz (dB)", "3.2 kHz (dB)", "6.4 kHz (dB)", "12.8 kHz (dB)",
+        "Input L", "Input R", "Output L", "Output R"};
+constexpr LADSPA_PortRangeHint kEq8Band = {kBounded | LADSPA_HINT_DEFAULT_0, -15.0f, 15.0f};
+const LADSPA_PortRangeHint kEq8Hints[GraphicEq::kPortCount] = {
+        kEq8Band, kEq8Band, kEq8Band, kEq8Band, kEq8Band, kEq8Band, kEq8Band, kEq8Band,
+        {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
+
+const LADSPA_PortDescriptor kMudPorts[MudGuard::kPortCount] = {
+        kCtlIn, kCtlIn, kAudioIn, kAudioIn, kAudioOut, kAudioOut};
+const char* const kMudPortNames[MudGuard::kPortCount] = {
+        "Frequency (Hz)", "Most cut (dB)", "Input L", "Input R", "Output L", "Output R"};
+const LADSPA_PortRangeHint kMudHints[MudGuard::kPortCount] = {
+        {kBoundedLog | LADSPA_HINT_DEFAULT_MIDDLE, 150.0f, 800.0f},
+        {kBounded | LADSPA_HINT_DEFAULT_LOW, 0.0f, 12.0f},
+        {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}, {0, 0.0f, 0.0f}};
+
 template <class T>
 LADSPA_Handle instantiateEffect(const LADSPA_Descriptor*, unsigned long rate) {
     T* self = new (std::nothrow) T();
@@ -1329,6 +1499,12 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
     static const LADSPA_Descriptor kGain = describe<Gain>(
             0xD0B09, "paw_gain", "PAW Gain",
             kGainPorts, kGainPortNames, kGainHints);
+    static const LADSPA_Descriptor kEq8 = describe<GraphicEq>(
+            0xD0B0B, "paw_eq8", "PAW Graphic EQ",
+            kEq8Ports, kEq8PortNames, kEq8Hints);
+    static const LADSPA_Descriptor kMud = describe<MudGuard>(
+            0xD0B0C, "paw_mud", "PAW Mud Guard",
+            kMudPorts, kMudPortNames, kMudHints);
 
     switch (index) {
         case 0: return &kEq3;
@@ -1341,6 +1517,8 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
         case 7: return &kFilter;
         case 8: return &kGain;
         case 9: return &kTruePeak;
+        case 10: return &kEq8;
+        case 11: return &kMud;
         default: return nullptr;
     }
 }

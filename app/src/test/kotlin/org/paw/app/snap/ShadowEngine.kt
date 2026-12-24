@@ -67,6 +67,15 @@ class ShadowEngine {
         var latencyResult = 1200
         var stops = 0
 
+        /** Every track described to the offline renderer. */
+        val mixdownTracks = java.util.concurrent.ConcurrentLinkedQueue<String>()
+
+        /** Loudness the next measurements report, in turn; then measureResponse. */
+        val measureQueue = java.util.concurrent.ConcurrentLinkedQueue<Double>()
+
+        /** How loud the voice in a take is, by file name. */
+        val voiceLevels = java.util.concurrent.ConcurrentHashMap<String, Float>()
+
         /** What toggleRecordSession answers: a REC_TOGGLE_* code. */
         var recordToggle = 2
 
@@ -83,6 +92,9 @@ class ShadowEngine {
 
         fun reset() {
             recordToggle = 2
+            mixdownTracks.clear()
+            measureQueue.clear()
+            voiceLevels.clear()
             renders.clear()
             renderError = ""
             peak = 0.5f
@@ -316,6 +328,9 @@ class ShadowEngine {
     }
 
     @Implementation
+    fun voiceLevel(path: String, srcStart: Long, length: Long): Float = voiceLevels[java.io.File(path).name] ?: -120f
+
+    @Implementation
     fun clipPeak(path: String, srcStart: Long, length: Long): Float = peak
 
     @Implementation
@@ -368,10 +383,17 @@ class ShadowEngine {
 
     @Implementation
     fun setEffectParam(gen: Long, trackId: Int, unitIdx: Int, controlIdx: Int, value: Float) {
+        // The running chain, kept as the engine would have it.
+        val chain = chains[trackId] ?: return
+        chains[trackId] = chain.mapIndexed { i, e ->
+            if (i == unitIdx) e.copy(values = e.values.mapIndexed { p, v -> if (p == controlIdx) value else v }) else e
+        }
     }
 
     @Implementation
     fun setEffectUnitState(gen: Long, trackId: Int, unitIdx: Int, bypass: Boolean, mix: Float) {
+        val chain = chains[trackId] ?: return
+        chains[trackId] = chain.mapIndexed { i, e -> if (i == unitIdx) e.copy(bypass = bypass, mix = mix) else e }
     }
 
     // ---- mixdown ----
@@ -402,6 +424,7 @@ class ShadowEngine {
         name: String,
     ) {
         if (isMaster) mixdownMasterIds = effectIds.toList()
+        else mixdownTracks += "$name fx=${effectIds.size} gain=$gain pan=$pan"
     }
 
     @Implementation
@@ -439,7 +462,9 @@ class ShadowEngine {
     }
 
     @Implementation
-    fun mixdownMeasure(sampleRate: Int, cancel: java.util.concurrent.atomic.AtomicBoolean): String = if (cancel.get()) "analysis cancelled" else measureResponse
+    fun mixdownMeasure(sampleRate: Int, cancel: java.util.concurrent.atomic.AtomicBoolean): String =
+        if (cancel.get()) "analysis cancelled"
+        else measureQueue.poll()?.let { measureResponse.replace("-18.2", "$it") } ?: measureResponse
 }
 
 /** Mirrors EffectHost::catalogJson() for the eight built-ins, ids and names
@@ -543,6 +568,12 @@ private fun builtinCatalogJson(): String {
                     port("Release (ms)", 31.6f, 1f, 1000f, log = true),
                 ),
             ),
+            plugin("paw_mud", "PAW Mud Guard", listOf(
+                port("Frequency (Hz)", 346f, 150f, 800f, log = true),
+                port("Most cut (dB)", 3f, 0f, 12f),
+            )),
+            plugin("paw_eq8", "PAW Graphic EQ", listOf("100 Hz", "200 Hz", "400 Hz", "800 Hz", "1.6 kHz", "3.2 kHz", "6.4 kHz", "12.8 kHz")
+                .map { port("$it (dB)", 0f, -15f, 15f) }),
             plugin("paw_gain", "PAW Gain", listOf(port("Gain (dB)", 0f, -24f, 24f))),
             plugin(
                 "paw_filter", "PAW Filter",

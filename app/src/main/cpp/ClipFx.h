@@ -21,6 +21,11 @@ struct ClipFx {
 std::string renderClipFx(const std::string& inPath, int64_t srcStart, int64_t length,
                          const std::string& outPath, const ClipFx& fx);
 
+// How loud the voice in that range is while it sounds: the RMS in dBFS of its
+// active moments, pauses and rumble left out. -120 when there is no voice to
+// speak of, or nothing but steady noise.
+float voiceLevel(const std::string& path, int64_t srcStart, int64_t length);
+
 // The largest sample magnitude in that range, over all channels; 0 when it
 // can't be read.
 float clipPeak(const std::string& path, int64_t srcStart, int64_t length);

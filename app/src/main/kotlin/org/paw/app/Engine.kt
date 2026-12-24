@@ -221,6 +221,9 @@ object Engine {
         cleaned: Boolean,
     ): String
 
+    /** The voice's RMS in dBFS while it sounds; -120 where there is none. */
+    external fun voiceLevel(path: String, srcStart: Long, length: Long): Float
+
     /** The loudest sample in that part of a recording, linear. Reads the file. */
     external fun clipPeak(path: String, srcStart: Long, length: Long): Float
 

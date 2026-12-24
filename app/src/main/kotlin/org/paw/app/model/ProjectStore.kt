@@ -252,6 +252,35 @@ class ProjectStore(
         }
     }
 
+    // ---- saved racks ----
+    // One file beside the songs, so it survives like they do and can be copied
+    // to another phone with them.
+
+    private val racksFile = File(root, "vocal-racks.json")
+
+    /** Null when there is a file that can't be read; nothing is changed. */
+    fun loadRacks(): List<Rack>? {
+        if (!racksFile.exists()) return emptyList()
+        return runCatching { racksFromJson(racksFile.readText()) }.getOrNull()
+    }
+
+    fun saveRacks(racks: List<Rack>) {
+        ensureRoot()
+        // One that can't be read may hold racks someone can still rescue.
+        if (loadRacks() == null) racksFile.renameTo(File(root, "vocal-racks unreadable ${System.currentTimeMillis()}.json"))
+        val tmp = File(root, "vocal-racks.json.tmp")
+        try {
+            FileOutputStream(tmp).use { out ->
+                out.write(racksToJson(racks).toByteArray())
+                out.fd.sync()
+            }
+            if (racksFromJson(tmp.readText()).size != racks.size) throw IOException("the file didn't read back")
+            Files.move(tmp.toPath(), racksFile.toPath(), REPLACE_EXISTING)
+        } finally {
+            tmp.delete()
+        }
+    }
+
     // ---- deleted recordings ----
     // A deleted take moves to the song's trash first. Undo can still reach the
     // clips that used it, so it has to be possible to bring the audio back.

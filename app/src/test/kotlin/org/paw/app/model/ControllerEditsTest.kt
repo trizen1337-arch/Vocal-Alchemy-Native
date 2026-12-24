@@ -99,8 +99,8 @@ class ControllerEditsTest {
             assertEquals(InputDevice.None, session.track(1)?.inputDevice)
             assertEquals(listOf(2), session.tracks.filter { it.armed }.map { it.id })
             assertTrue(session.tracks.none { it.monitor || it.clips.isNotEmpty() })
-            assertEquals(VocalRack.CleanLead.effects(), session.track(2)?.effects)
-            assertEquals(VocalRack.SpaciousAdlibs.effects(), session.track(4)?.effects)
+            assertEquals(VocalRack.CleanLead.rack(), session.track(2)?.rack)
+            assertEquals(VocalRack.SpaciousAdlibs.rack().effects(), session.track(4)?.effects)
             assertEquals("builtin:paw_limiter", session.master.effects.single().pluginId)
             assertEquals(session, store.load(store.dirFor(session.name)))
         } finally {
@@ -184,7 +184,7 @@ class ControllerEditsTest {
         val old = c.song.track(2)!!
         c.setLyrics("Keep these words")
         assertTrue(c.applyVocalRack(2, VocalRack.WarmLead))
-        assertEquals(VocalRack.WarmLead.effects(), c.song.track(2)?.effects)
+        assertEquals(VocalRack.WarmLead.rack().effects(), c.song.track(2)?.effects)
         assertEquals(old.clips, c.song.track(2)?.clips)
         c.undo()
         assertEquals(old.effects, c.song.track(2)?.effects)
@@ -851,6 +851,190 @@ class ControllerEditsTest {
         // A clip of the same pattern somewhere else stays.
         val moved = beat.copy(clips = beat.clips + beat.clips[0].copy(id = 2, start = 96000))
         assertEquals(2, song().withTrack(moved).withoutStackedPatterns().track(4)!!.clips.size)
+    }
+
+    // ---- racks ----
+
+    private fun rack(track: Int = 2) = c.song.track(track)!!.rack!!
+
+    /** The engine plays what the song says. */
+    private fun assertInStep(track: Int = 2) = assertEquals(c.song.track(track)!!.effects, ShadowEngine.chains[track])
+
+    @Test
+    fun depthMovesTheRunningChainAndIsOneStepToUndo() {
+        c.applyVocalRack(2, VocalRack.CleanLead)
+        assertInStep()
+        val before = c.song.track(2)!!
+        c.previewRack(2, 0.9f, 0.5f)
+        assertEquals(before, c.song.track(2))
+        assertNotEquals(before.effects, ShadowEngine.chains[2])
+        c.setRack(2, 1f, 0.5f)
+        assertInStep()
+        assertEquals(before.rack!!.base.first(), c.song.track(2)!!.effects.first())
+        // Back over a preview that went elsewhere and was let go at the start.
+        c.previewRack(2, 0.1f, 0.2f)
+        c.setRack(2, 0.5f, 0.5f)
+        assertInStep()
+        c.undo()
+        assertInStep()
+        c.undo()
+        assertEquals(before, c.song.track(2))
+        assertInStep()
+        assertEquals(c.song, songFromJson(c.song.toJson()))
+    }
+
+    @Test
+    fun anEditByHandIsTheRacksNewFullStrength() {
+        c.applyVocalRack(2, VocalRack.CleanLead)
+        val shown = c.song.track(2)!!.shownEffects
+        c.setEffectState(2, 1, bypass = true, mix = shown[1].mix)
+        assertEquals("a switch leaves Depth alone", 0.5f, rack().depth)
+        assertTrue(c.song.track(2)!!.effects[1].bypass)
+        c.beginGesture()
+        c.setEffectValue(2, 0, 1, 95f)
+        assertInStep()
+        assertEquals(1f, rack().depth)
+        assertEquals("Clean lead, changed", rack().name)
+        assertEquals(shown.drop(2), c.song.track(2)!!.shownEffects.drop(2))
+        c.removeEffect(2, 1)
+        c.moveEffect(2, 0, 1)
+        c.addEffect(2, c.plugin("builtin:paw_chorus")!!)
+        assertInStep()
+        // The trim stays last and out of sight.
+        assertEquals("builtin:paw_gain", c.song.track(2)!!.effects.last().pluginId)
+        assertEquals("builtin:paw_chorus", c.song.track(2)!!.shownEffects.last().pluginId)
+        assertEquals("Clean lead, changed", rack().name)
+    }
+
+    @Test
+    fun takesAreBroughtToOneLevelUnlessSetByHand() {
+        take("hot_t2.wav", 480_000); take("quiet_t2.wav", 480_000); take("own_t2.wav", 480_000); take("noise_t2.wav", 480_000)
+        ShadowEngine.voiceLevels += mapOf("hot_t2.wav" to -8f, "quiet_t2.wav" to -34f, "own_t2.wav" to -8f)
+        ShadowEngine.peak = 0.1f
+        for ((i, f) in listOf("hot_t2.wav", "quiet_t2.wav", "own_t2.wav", "noise_t2.wav").withIndex()) c.addTakeToTrack(2, "audio/$f", i * 480_000L)
+        c.setClipGain(2, c.song.track(2)!!.clips[2].id, 0.7f)
+        val before = c.song.track(2)!!
+        c.applyVocalRack(2, VocalRack.CleanLead)
+        until("matched") { rack().trimDb != null }
+        val (hot, quiet, own, noise) = c.song.track(2)!!.clips.map { it.gain }
+        assertEquals(-12.0, 20 * kotlin.math.log10(hot.toDouble()), 0.01)
+        assertEquals(14.0, 20 * kotlin.math.log10(quiet.toDouble()), 0.01)
+        assertEquals(0.7f, own)
+        assertEquals(1f, noise)
+        // It came with the rack and goes with it.
+        c.undo()
+        assertEquals(before, c.song.track(2))
+    }
+
+    @Test
+    fun matchingNeverPushesAPeakOverFull() {
+        take("peaky_t2.wav", 480_000)
+        ShadowEngine.voiceLevels["peaky_t2.wav"] = -40f
+        ShadowEngine.peak = 0.49f
+        c.addTakeToTrack(2, "audio/peaky_t2.wav", 0)
+        c.applyVocalRack(2, VocalRack.Doubles)
+        until("matched") { rack().trimDb != null }
+        assertEquals(2f, c.song.track(2)!!.clips.single().gain, 1e-4f)
+    }
+
+    @Test
+    fun theTrimMakesUpForTheChainAndCompareTakesItAllOut() {
+        take("a_t2.wav", 960_000)
+        c.addTakeToTrack(2, "audio/a_t2.wav", 0)
+        ShadowEngine.measureQueue += listOf(-20.0, -23.46)
+        c.applyVocalRack(2, VocalRack.WarmLead)
+        until("measured") { rack().trimDb != null }
+        assertEquals(3.5f, rack().trimDb!!, 1e-4f)
+        assertInStep()
+        assertTrue(ShadowEngine.mixdownTracks.toList().let { it.size == 2 && it[0].contains("fx=0") && it[1].contains("fx=${rack().base.size}") })
+        val saved = c.song
+        c.compare(2)
+        assertEquals(2, c.comparing)
+        assertTrue(ShadowEngine.chains[2]!!.all { it.bypass })
+        assertEquals(saved, c.song)
+        c.stopComparing()
+        assertInStep()
+        // An edit or an undo ends it too, with the chain back in step.
+        c.compare(2)
+        c.setRack(2, 0.7f, 0.5f)
+        assertNull(c.comparing)
+        assertInStep()
+        c.compare(2)
+        c.undo()
+        assertNull(c.comparing)
+        assertInStep()
+    }
+
+    @Test
+    fun aTakeThatLandsOnARackIsMatched() {
+        c.applyVocalRack(1, VocalRack.CleanLead)
+        ShadowEngine.takeFrames["take_new_t1.wav"] = 480_000
+        ShadowEngine.voiceLevels["take_new_t1.wav"] = -26f
+        ShadowEngine.peak = 0.1f
+        ShadowEngine.recordResult = longArrayOf(0, 0, 1, 1, 1, 480_000) to arrayOf("/any/audio/take_new_t1.wav")
+        until("matched") { c.song.track(1)!!.clips.singleOrNull()?.let { it.gain > 1.9f } == true }
+        until("measured") { rack(1).trimDb != null }
+        c.undo()
+        assertTrue(c.song.track(1)!!.clips.isEmpty())
+    }
+
+    @Test
+    fun myOwnRacksAreThereInEverySong() {
+        val store = ProjectStore(context)
+        val file = java.io.File(store.root, "vocal-racks.json")
+        file.delete()
+        try {
+            c.applyVocalRack(2, VocalRack.SouthWicked)
+            c.setRack(2, 0.8f, 0.3f)
+            c.saveRack(2, "  My lead ")
+            until("saved") { c.savedRacks.isNotEmpty() }
+            assertEquals("My lead", rack().name)
+            assertEquals(listOf("My lead"), store.loadRacks()!!.map { it.name })
+            assertTrue(c.applyRack(1, c.savedRacks.single()))
+            assertEquals(c.song.track(2)!!.shownEffects, c.song.track(1)!!.shownEffects)
+            // The same name again replaces it.
+            c.setRack(1, 0.2f, 0.3f)
+            c.saveRack(1, "my LEAD")
+            until("replaced") { c.savedRacks.single().depth == 0.2f }
+            // A file that can't be read is never written over.
+            file.writeText("{ not racks")
+            assertNull(store.loadRacks())
+            store.saveRacks(emptyList())
+            assertEquals("{ not racks", store.root.listFiles { f -> f.name.startsWith("vocal-racks unreadable") }!!.single().readText())
+            c.deleteRack("my LEAD")
+            until("deleted") { c.savedRacks.isEmpty() }
+        } finally {
+            store.root.listFiles { f -> f.name.startsWith("vocal-racks") }?.forEach { it.delete() }
+        }
+    }
+
+    @Test
+    fun depthWorksOnAChainFromAnOlderSong() {
+        c.addEffect(2, c.plugin("builtin:paw_comp")!!)
+        assertNull(c.song.track(2)!!.rack)
+        val comp = c.song.track(2)!!.effects.single()
+        c.setRack(2, 0.4f, 1f)
+        assertInStep()
+        assertEquals("Your chain", rack().name)
+        assertFalse(rack().matchTakes)
+        assertEquals(1f + (comp.values[1] - 1f) * 0.4f, c.song.track(2)!!.effects.first().values[1], 1e-4f)
+        c.setRack(2, 1f, 1f)
+        assertEquals(comp, c.song.track(2)!!.effects.first())
+    }
+
+    @Test
+    fun dryStemsLeaveTheMixOut() = runBlocking {
+        take("a.wav", 96_000)
+        c.addTakeToTrack(2, "audio/a.wav", 0)
+        c.updateTrack(2) { it.copy(gain = 0.3f, pan = -0.5f) }
+        c.applyVocalRack(2, VocalRack.CleanLead)
+        until("tuned") { rack().trimDb != null }
+        ShadowEngine.mixdownError = ""
+        ShadowEngine.mixdownTracks.clear()
+        val zip = c.exportMixdown(org.paw.app.ExportKind.DryStems)
+        assertNotNull(c.message, zip)
+        assertTrue(zip!!.name.contains("dry stems"))
+        assertTrue(ShadowEngine.mixdownTracks.toList().filter { it.startsWith("Vox") }.let { v -> v.isNotEmpty() && v.all { it == "Vox fx=0 gain=1.0 pan=0.0" } })
     }
 
     // ---- clip editing ----

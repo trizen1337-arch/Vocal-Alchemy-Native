@@ -200,6 +200,51 @@ std::string renderClipFx(const std::string& inPath, int64_t srcStart, int64_t le
     return "";
 }
 
+float voiceLevel(const std::string& path, int64_t srcStart, int64_t length) {
+    constexpr float kNone = -120.0f;
+    WavReader reader;
+    std::string err;
+    if (!reader.open(path, err) || reader.sampleRate() <= 0) return kNone;
+    const int64_t block = reader.sampleRate() / 20;  // 50 ms
+    const int channels = std::clamp(reader.channels(), 1, 2);
+    std::vector<float> buf(block * channels);
+    std::vector<float> levels;
+    // A phone in a hand rumbles; two one-pole stages take that out.
+    const float c = std::exp(-2.0f * kPi * 100.0f / reader.sampleRate());
+    float hp[2] = {}, in[2] = {};
+    const int64_t end = std::min(srcStart + length, reader.frames());
+    for (int64_t at = std::max<int64_t>(0, srcStart); at + block <= end; at += block) {
+        if (reader.readFrames(at, block, buf.data(), channels) != block) break;
+        double sum = 0;
+        for (int64_t i = 0; i < block; ++i) {
+            float x = 0;
+            for (int k = 0; k < channels; ++k) x += buf[i * channels + k];
+            x /= channels;
+            for (int s = 0; s < 2; ++s) {
+                hp[s] = c * (hp[s] + x - in[s]);
+                in[s] = x;
+                x = hp[s];
+            }
+            sum += double(x) * x;
+        }
+        levels.push_back(static_cast<float>(10.0 * std::log10(sum / block + 1e-12)));
+    }
+    if (levels.size() < 6) return kNone;  // a third of a second at least
+    std::vector<float> sorted = levels;
+    std::sort(sorted.begin(), sorted.end());
+    const float loud = sorted[static_cast<size_t>((sorted.size() - 1) * 0.95)];
+    const float quiet = sorted[static_cast<size_t>((sorted.size() - 1) * 0.05)];
+    if (loud < -65.0f || loud - quiet < 4.0f) return kNone;
+    double sum = 0;
+    int n = 0;
+    for (float l : levels)
+        if (l > loud - 16.0f) {
+            sum += std::pow(10.0, l / 10.0);
+            ++n;
+        }
+    return static_cast<float>(10.0 * std::log10(sum / n));
+}
+
 float clipPeak(const std::string& path, int64_t srcStart, int64_t length) {
     WavReader reader;
     std::string err;

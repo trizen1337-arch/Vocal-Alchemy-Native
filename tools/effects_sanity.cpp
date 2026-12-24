@@ -818,6 +818,66 @@ void testDenormalFlush() {
 
 // Hosts hand us the same buffer for input and output; the result must not
 // change.
+void testGraphicEq() {
+    const LADSPA_Descriptor* d = pawBuiltinDescriptor(10);
+    const float hz[8] = {100, 200, 400, 800, 1600, 3200, 6400, 12800};
+    for (int b = 0; b < 8; ++b) {
+        const float on = toneGainDb(d, 48000, {{static_cast<unsigned long>(b), 6.0f}}, hz[b]);
+        const float two = toneGainDb(d, 48000, {{static_cast<unsigned long>(b), 6.0f}}, b < 6 ? hz[b + 2] : hz[b - 2]);
+        check(std::fabs(on - 6.0f) < 0.3f && std::fabs(two) < 0.9f,
+              "EQ8 %s +6: %+.2f dB there, %+.2f dB two bands away", d->PortNames[b], on, two);
+    }
+    const float flat = toneGainDb(d, 48000, {}, 1000.0f);
+    check(flat == 0.0f, "EQ8 flat is a straight wire (%+.4f dB)", flat);
+}
+
+// A buzz of harmonics with a resonance at `boxHz` that is `box` strong.
+std::vector<float> voiceLike(float amp, float box, float boxHz) {
+    std::vector<float> v(48000 * 2);
+    float top = 0;
+    for (size_t i = 0; i < v.size(); ++i) {
+        const double t = i / 48000.0;
+        double x = 0;
+        for (int h = 1; h * 140 < 8000; ++h) {
+            const double f = h * 140.0;
+            const double e = std::exp(-std::pow((f - 650) / 400, 2)) + 0.6 * std::exp(-std::pow((f - 2300) / 600, 2)) + 0.05 +
+                             box * std::exp(-std::pow((f - boxHz) / 90, 2));
+            x += e * std::sin(2 * 3.14159265358979 * f * t + h * h);
+        }
+        v[i] = static_cast<float>(x);
+        top = std::fmax(top, std::fabs(v[i]));
+    }
+    for (float& x : v) x *= amp / top;
+    return v;
+}
+
+void testMudGuard() {
+    const LADSPA_Descriptor* d = pawBuiltinDescriptor(11);
+    auto change = [&](const std::vector<float>& in, float hz) {
+        std::vector<float> l(in.size()), r(in.size());
+        Fx fx(d, 48000);
+        fx.set(0, 320.0f);
+        fx.set(1, 6.0f);
+        fx.activate();
+        fx.process(in.data(), in.data(), l.data(), r.data(), in.size(), 192);
+        double a = 0, b = 0, c = 0, e = 0;
+        for (size_t i = in.size() / 2; i < in.size(); ++i) {
+            const double w = 2 * 3.14159265358979 * hz * i / 48000;
+            a += in[i] * std::cos(w); b += in[i] * std::sin(w);
+            c += l[i] * std::cos(w); e += l[i] * std::sin(w);
+        }
+        return 20 * std::log10(std::hypot(c, e) / std::hypot(a, b));
+    };
+    const double plain = change(voiceLike(0.3f, 0.0f, 300), 280);
+    const double boxy = change(voiceLike(0.3f, 4.0f, 300), 280);
+    const double quiet = change(voiceLike(0.01f, 4.0f, 300), 280);
+    const double high = change(voiceLike(0.3f, 4.0f, 300), 2240);
+    check(plain > -0.7, "mud: an even voice keeps its low mids (%.2f dB)", plain);
+    check(boxy < -3.5 && boxy > -6.2, "mud: a boxy one is turned down there (%.2f dB, at most 6)", boxy);
+    check(std::fabs(quiet - boxy) < 0.3, "mud: the same for a quiet line (%.2f dB)", quiet);
+    check(std::fabs(high) < 0.3, "mud: and nowhere else (%.2f dB at 2.2 kHz)", high);
+}
+
 void testInPlace() {
     const size_t frames = 12000;
     std::mt19937 rng(23);
@@ -839,7 +899,9 @@ void testInPlace() {
             {{0, -12.0f}, {1, -3.0f}, {2, 60.0f}},
             {{0, 1.0f}, {1, 900.0f}, {2, 4.0f}},
             {{0, 7.0f}},
-            {{0, -9.0f}, {1, -1.0f}, {2, 80.0f}}};
+            {{0, -9.0f}, {1, -1.0f}, {2, 80.0f}},
+            {{0, 5.0f}, {1, -4.0f}, {4, 3.0f}, {7, -6.0f}},
+            {{0, 300.0f}, {1, 9.0f}}};
     check(std::size(params) == kPawBuiltinCount, "every built-in has in-place settings");
 
     for (unsigned long i = 0; i < kPawBuiltinCount; ++i) {
@@ -876,6 +938,8 @@ int main() {
     testGate();
     testLimiter();
     testFilter();
+    testGraphicEq();
+    testMudGuard();
     testDenormalFlush();
     testInPlace();
 

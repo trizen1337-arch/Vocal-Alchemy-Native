@@ -209,6 +209,24 @@ int main() {
     for (int i = SR; i < N - SR; ++i) { err += (r[i] - dry[i]) * (r[i] - dry[i]); sig += dry[i] * dry[i]; }
     check(10 * std::log10(err / sig) < -30, "clean audio changes by " + num(10 * std::log10(err / sig)) + " dB");
 
+    // How loud a voice is while it sounds, however much silence is around it.
+    {
+        auto levelOf = [&](const std::vector<float>& x) { write(in, x, 1); return double(voiceLevel(in, 0, x.size())); };
+        std::vector<float> steady(4 * SR), gappy(12 * SR, 0.0f);
+        for (int i = 0; i < 4 * SR; ++i) steady[i] = (std::fmod(i / double(SR), 0.5) < 0.42) ? buzz(i / double(SR), 150) : 0.0f;
+        for (int i = 0; i < 4 * SR; ++i) gappy[5 * SR + i] = steady[i];
+        const double a = levelOf(steady), b = levelOf(gappy);
+        check(std::fabs(a - b) < 0.7, "silence around it doesn't count, " + num(a) + " and " + num(b) + " dB");
+        for (float& x : gappy) x *= 0.1f;
+        check(std::fabs(levelOf(gappy) - (b - 20)) < 0.1, "20 dB quieter reads 20 dB lower");
+        for (int i = 0; i < 12 * SR; ++i) gappy[i] = gappy[i] * 10 + 0.05f * std::sin(2 * kPi * 25 * i / SR);
+        check(std::fabs(levelOf(gappy) - b) < 0.7, "handling rumble is not a voice");
+        std::vector<float> hiss(4 * SR);
+        for (float& x : hiss) x = 0.05f * g(rng);
+        check(levelOf(hiss) == -120, "steady noise is not a voice");
+        check(levelOf(std::vector<float>(4 * SR, 0.0f)) == -120, "nor is silence");
+    }
+
     // How long a verse takes.
     std::vector<float> verse(60 * SR);
     for (size_t i = 0; i < verse.size(); ++i) verse[i] = 0.1f * g(rng);

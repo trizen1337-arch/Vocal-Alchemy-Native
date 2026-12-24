@@ -44,14 +44,48 @@ class PanelSnapshots : SnapshotBase() {
         songWith(controller(), panel(SongPanel.Inspector(1, InspectorTab.Fx))); snap("inspector-fx-landscape")
     }
 
-    @Test fun vocal_rack_shows_quick_tone_controls() {
+    private fun rackScreen(): org.paw.app.SongController {
         val c = controller()
-        assertTrue(c.applyVocalRack(2, VocalRack.WarmLead))
+        assertTrue(c.applyVocalRack(2, VocalRack.CleanLead))
         songWith(c, panel(SongPanel.Inspector(2, InspectorTab.Fx)))
         settle()
-        compose.onNodeWithText("Presence").assertIsDisplayed()
-        compose.onNodeWithText("Warmth").assertIsDisplayed()
-        compose.onNodeWithText("Space").assertIsDisplayed()
+        return c
+    }
+
+    @Test fun rack_portrait() { rackScreen(); snap("rack-portrait") }
+
+    @Test @Config(qualifiers = "+land")
+    fun rack_landscape() { rackScreen(); snap("rack-landscape") }
+
+    @Test fun rack_picker_portrait() {
+        rackScreen()
+        compose.onNodeWithText("Change").performClick()
+        for (r in VocalRack.entries) compose.onNodeWithText(r.title).assertExists()
+        snap("rack-picker-portrait")
+    }
+
+    /** Depth by finger, Compare, saving and choosing, on the screen itself. */
+    @Test fun rack_real_touch() {
+        val c = rackScreen()
+        compose.onNodeWithTag("rack-Depth").performTouchInput {
+            down(center); moveBy(androidx.compose.ui.geometry.Offset(viewConfiguration.touchSlop + 2f, 0f))
+            repeat(10) { moveBy(androidx.compose.ui.geometry.Offset(width * 0.03f, 0f)) }
+            up()
+        }
+        settle()
+        val depth = c.song.track(2)!!.rack!!.depth
+        assertTrue("$depth", depth > 0.75f && depth < 0.85f)
+        compose.onNodeWithText("Compare dry").performClick()
+        settle()
+        assertEquals(2, c.comparing)
+        compose.onNodeWithText("Hearing it dry").performClick()
+        settle()
+        assertEquals(null, c.comparing)
+        compose.onNodeWithText("Change").performClick()
+        compose.onNodeWithText("Doubles").performScrollTo().performClick()
+        settle()
+        assertEquals("Doubles", c.song.track(2)!!.rack!!.name)
+        compose.onNodeWithTag("rack-card").assertIsDisplayed()
     }
 
     @Test fun mastering_measurement_real_touch() {

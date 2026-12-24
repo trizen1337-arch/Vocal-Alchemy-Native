@@ -163,8 +163,8 @@ class RealSessionTest {
                     assertEquals(2L, info[1])
                 }
                 ExportKind.M4a -> assertEquals("m4a", file.extension)
-                ExportKind.Stems -> ZipFile(file).use { z ->
-                    assertEquals(listOf("01 Beat.wav", "02 Lead.wav"), z.entries().toList().map { it.name })
+                ExportKind.Stems, ExportKind.DryStems -> ZipFile(file).use { z ->
+                    assertEquals("$kind", listOf("01 Beat.wav", "02 Lead.wav"), z.entries().toList().map { it.name })
                     // A four second beat and a shorter vocal, the same length.
                     assertEquals(1, z.entries().toList().map { it.size }.toSet().size)
                 }
@@ -222,6 +222,78 @@ class RealSessionTest {
         assertEquals(beat, clip().take)
         assertEquals(96_000L, clip().srcStart)
         assertEquals(96_000L, clip().length)
+    }
+
+    /** Eight seconds of a buzz in syllables, [rms] dBFS while it sounds. */
+    private fun writeVoice(name: String, rms: Double): String {
+        val n = 8 * 48_000
+        val x = DoubleArray(n) { i ->
+            val t = i / 48_000.0
+            val syllable = (t % 0.25) / 0.25
+            val on = if (t % 2.0 < 1.7) minOf(1.0, syllable / 0.06) * Math.exp(-2.0 * syllable) else 0.0
+            var v = 0.0
+            for (h in 1..40) {
+                val f = 130.0 * h
+                v += (Math.exp(-Math.pow((f - 600) / 350, 2.0)) + 0.4 * Math.exp(-Math.pow((f - 1800) / 600, 2.0)) + 0.02) * sin(2 * PI * f * t + h * h)
+            }
+            on * v
+        }
+        val file = File(store.audioDir(c.projectDir), name)
+        fun write(k: Double) {
+            val b = java.nio.ByteBuffer.allocate(44 + n * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            b.put("RIFF".toByteArray()).putInt(36 + n * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
+                .putInt(48_000).putInt(96_000).putShort(2).putShort(16).put("data".toByteArray()).putInt(n * 2)
+            for (v in x) b.putShort((v * k * 32_767).toInt().coerceIn(-32_768, 32_767).toShort())
+            file.writeBytes(b.array())
+        }
+        write(0.02)
+        write(0.02 * Math.pow(10.0, (rms - Engine.voiceLevel(file.path, 0, n.toLong())) / 20))
+        assertEquals(rms, Engine.voiceLevel(file.path, 0, n.toLong()).toDouble(), 0.3)
+        return "audio/$name"
+    }
+
+    /** The racks' own promises, through the real chain: a hot and a quiet take
+     *  end up alike, and with or without the rack the voice is as loud. */
+    @Test
+    fun racksOnTheRealEngine() = runBlocking {
+        val hot = writeVoice("take_hot_t2.wav", -14.0)
+        val quiet = writeVoice("take_quiet_t2.wav", -34.0)
+        ui { c.addTakeToTrack(2, hot, 0); c.addTakeToTrack(2, quiet, 8 * 48_000L) }
+        waitFor("tuned", 20_000) { lead().rack?.trimDb != null }
+        fun level(clip: org.paw.app.model.Clip) = Engine.voiceLevel(File(c.projectDir, clip.take).path, 0, clip.length) +
+            20 * kotlin.math.log10(clip.gain)
+        for (clip in lead().clips) assertEquals(org.paw.app.model.RACK_VOICE_DB, level(clip), 0.6f)
+
+        suspend fun loudness() = c.measureMastering(false).getOrThrow().lufs!!
+        ui { c.updateTrack(org.paw.app.model.MASTER_TRACK_ID) { it.copy(effects = emptyList()) } }
+        val rackOf = { lead().rack!! }
+        val chain = lead()
+        ui { c.updateTrack(2) { it.copy(rack = null, effects = emptyList()) } }
+        val dry = loudness()
+        ui { c.updateTrack(2) { it.copy(rack = chain.rack, effects = chain.effects) } }
+        for (r in org.paw.app.model.VocalRack.entries) {
+            ui { assertTrue(c.applyVocalRack(2, r)) }
+            for (depth in listOf(0.5f, 1f)) {
+                if (rackOf().depth != depth) ui { c.setRack(2, depth, 0.5f) }
+                Thread.sleep(300)
+                waitFor("$r at $depth", 20_000) { rackOf().trimDb != null }
+                var was = rackOf().trimDb
+                for (i in 0 until 40) { Thread.sleep(100); val now = rackOf().trimDb; if (now != was) { was = now; break } }
+                val wet = loudness()
+                println("RACK $r $depth trim ${rackOf().trimDb} dry $dry wet $wet")
+                InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("timing", "RACK $r $depth trim ${rackOf().trimDb} dry $dry wet $wet") })
+                assertEquals("$r at $depth", dry, wet, 1.0)
+            }
+        }
+        // They play, with Depth moving, without upsetting the callback.
+        ui { c.seek(0); c.playPause() }
+        for (i in 0..40) { ui { c.previewRack(2, i / 40f, 1f - i / 40f) }; Thread.sleep(20) }
+        ui { c.setRack(2, 0.6f, 0.4f); c.compare(2) }
+        Thread.sleep(200)
+        ui { c.stopComparing() }
+        waitFor("playing") { c.playheadFrame > 48_000 }
+        ui { c.stopAll() }
+        assertNotNull(c.message, c.exportMixdown(ExportKind.DryStems))
     }
 
     /** Closing the app's screen and opening it again in the same process used
