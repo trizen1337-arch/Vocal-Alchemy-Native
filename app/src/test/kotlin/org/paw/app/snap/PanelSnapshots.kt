@@ -22,8 +22,6 @@ import org.robolectric.Shadows.shadowOf
 import org.junit.Test
 import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.VocalRack
-import org.paw.app.model.MasteringPreset
-import org.paw.app.model.MasteringStrength
 import org.paw.app.ui.InspectorTab
 import org.paw.app.ui.SongMode
 import org.paw.app.ui.SongPanel
@@ -181,29 +179,73 @@ class PanelSnapshots : SnapshotBase() {
         compose.onNodeWithTag("rack-card").assertIsDisplayed()
     }
 
-    @Test fun mastering_measurement_real_touch() {
+    private fun mastering(open: Boolean = true): org.paw.app.SongController {
+        ShadowEngine.mixdownError = ""
+        ShadowEngine.mixLufs = -21.4
+        ShadowEngine.takeFrames["master-bus.wav"] = 60L * 48_000
         val c = controller()
-        val original = c.song.master
-        songWith(c, panel(SongPanel.Inspector(MASTER_TRACK_ID, InspectorTab.Fx)))
-        compose.onNodeWithText("Mastering").performTouchInput { click() }
-        compose.onNodeWithText("Measure original").performScrollTo().performTouchInput { click() }
-        compose.waitUntil(timeoutMillis = 5000) {
-            compose.onAllNodesWithText("Integrated: -18.2 LUFS").fetchSemanticsNodes().isNotEmpty()
+        if (open) {
+            songWith(c, SongUi().apply { masteringOpen = true })
+            compose.waitUntil(8_000) { compose.onAllNodesWithText("Apply").fetchSemanticsNodes().isNotEmpty() }
+            settle()
         }
-        compose.onNodeWithText("True peak: -2.8 dBTP").performScrollTo().assertIsDisplayed()
-        assertEquals(original, c.song.master)
+        return c
     }
 
     @Test fun mastering_real_touch_from_master_fx() {
-        val c = controller()
+        val c = mastering(open = false)
         val original = c.song.master
         songWith(c, panel(SongPanel.Inspector(MASTER_TRACK_ID, InspectorTab.Fx)))
         compose.onNodeWithText("Mastering").performTouchInput { click() }
-        compose.onNodeWithText("Punch").assertIsDisplayed()
-        compose.onNodeWithText("Punch").performClick()
+        compose.waitUntil(8_000) { compose.onAllNodesWithText("Apply").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Tape").performScrollTo().performTouchInput { click() }
+        compose.waitUntil(8_000) { compose.onAllNodesWithText("Apply").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(original, c.song.master)
+        settle()
+        snap("mastering-portrait")
+        compose.onNodeWithText("Apply").performTouchInput { click() }
+        settle()
+        assertEquals(org.paw.app.model.MasterStyle.Tape, c.song.master.mastering!!.style)
+        compose.onNodeWithText("Apply").assertDoesNotExist()
+    }
+
+    /** The intensity, the three bands and a song to match. */
+    @Test fun mastering_eq_and_reference_portrait() {
+        val c = mastering()
+        compose.onNodeWithTag("master-intensity").performTouchInput { swipeRight(startX = width * 0.5f, endX = width * 0.75f) }
+        settle()
+        compose.onNodeWithText("70").assertExists()
+        compose.onNodeWithText("EQ").performScrollTo().performClick()
+        settle()
+        compose.onNodeWithTag("master-Highs").performScrollTo().performTouchInput { swipeRight(startX = width * 0.5f, endX = width * 0.8f) }
+        compose.waitUntil(8_000) { compose.onAllNodesWithText("Apply").fetchSemanticsNodes().isNotEmpty() }
+        settle()
+        snap("mastering-eq-portrait")
         compose.onNodeWithText("Apply").performClick()
-        assertEquals(MasteringPreset.Punch.effects(MasteringStrength.Normal), c.song.master.effects)
+        settle()
+        val m = c.song.master.mastering!!
+        assertEquals(7, m.step)
+        assertTrue("${m.high}", m.high in 2f..5f)
+    }
+
+    @Test @Config(qualifiers = "+land")
+    fun mastering_landscape() {
+        mastering()
+        compose.onNodeWithText("Balanced").assertExists()
+        snap("mastering-landscape")
+    }
+
+    @Test fun mix_mastered_portrait() {
+        val c = mastering()
+        compose.onNodeWithText("Apply").performClick()
+        settle()
+        songWith(c, SongUi(SongMode.Mix))
+        settle()
+        compose.onNodeWithText("Balanced · 50").assertIsDisplayed()
+        snap("mix-mastered-portrait")
+        compose.onNodeWithText("On").performClick()
+        settle()
+        assertEquals(false, c.song.master.mastering!!.on)
     }
 
     @Test fun inspector_fx_empty_portrait() {
@@ -431,14 +473,6 @@ class PanelSnapshots : SnapshotBase() {
         c.setOutputRoute("bt:WH-1000XM4")
         c.openStreams(7, 9, org.paw.app.model.InputDevice.Usb("M-Track Duo"), "bt:WH-1000XM4")
         songWith(c, panel(SongPanel.Io)); snap("io-bluetooth-portrait")
-    }
-
-    @Test fun mastering_portrait() {
-        val c = controller()
-        songWith(c, SongUi().apply { masteringOpen = true })
-        compose.onNodeWithText("Set loudness automatically").assertExists()
-        settle()
-        compose.onNodeWithText("Set loudness automatically").captureRoboImageOfDialog("mastering-portrait")
     }
 
     @Test @Config(qualifiers = "+land")

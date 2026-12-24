@@ -182,6 +182,9 @@ data class Track(
     val rack: Rack? = null,
     /** Instrument tracks only: what plays the notes. */
     val sound: Sound? = null,
+    /** The master only: how the song is finished. While there is one, the last
+     *  Mastering.UNITS of [effects] are it: change both with [withMastering]. */
+    val mastering: Mastering? = null,
 )
 
 data class Song(
@@ -412,6 +415,7 @@ private fun Track.toJson() = JSONObject().apply {
     if (kind == TRACK_AUDIO) put("backing", backing)
     rack?.let { put("rack", it.toJson()) }
     sound?.let { put("sound", it.toJson()) }
+    mastering?.let { put("mastering", it.toJson()) }
 }
 
 fun Song.toJson(): JSONObject = JSONObject().apply {
@@ -524,8 +528,13 @@ private fun trackFromJson(o: JSONObject): Track {
         val nothingIn = t.inputMode == INPUT_NONE || t.inputDevice == InputDevice.None
         // A chain changed by an app that doesn't know racks goes its own way.
         val rack = o.optJSONObject("rack")?.let(::rackFromJson)?.takeIf { t.tuneSlot + it.effects() == t.effects }
+        // The row of effects has to be there; its settings may be those of an
+        // older version of the style, and stay as the song was finished with.
+        val mastering = o.optJSONObject("mastering")?.let { m -> runCatching { masteringFromJson(m) }.getOrNull() }
+            ?.takeIf { m -> t.effects.takeLast(Mastering.UNITS).map { it.pluginId } == m.effects().map { it.pluginId } }
         t.copy(
             rack = rack,
+            mastering = mastering,
             sound = o.optJSONObject("sound")?.let(::soundFromJson),
             backing = o.optBoolean(
                 "backing", t.kind == TRACK_AUDIO && nothingIn && t.clips.any { it.take.startsWith("audio/import_") },

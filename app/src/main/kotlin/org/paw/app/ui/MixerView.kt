@@ -140,6 +140,24 @@ fun MixerView(
                 }
             }
         }
+        if (!short) MasteringRow(controller) { ui.masteringOpen = true }
+    }
+}
+
+/** How the song is finished, on or off, and the way to change it. */
+@Composable
+private fun MasteringRow(controller: SongController, onOpen: () -> Unit) {
+    val m = controller.song.master.mastering
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).background(Colors.panel).clickable(onClick = onOpen).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Mastering", style = NameStyle)
+            Text(if (m == null) "Give the song its final sound" else "${m.title} · ${m.step * 10}", style = DimStyle.copy(color = if (m?.on == true) Colors.accent else Colors.dim), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (m != null) Toggle(if (m.on) "On" else "Off", m.on, Colors.green, onClick = { controller.switchMastering(!m.on) }, modifier = Modifier.width(56.dp))
+        else Text("›", style = TitleStyle.copy(color = Colors.dim))
     }
 }
 

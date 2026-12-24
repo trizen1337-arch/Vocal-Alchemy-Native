@@ -63,7 +63,8 @@ internal fun Effect.scaled(k: Float): Effect {
     return when (pluginId) {
         "builtin:paw_eq3" -> if (values.size < 4) this else
             copy(values = listOf(lin(0f, v(0), k), lin(0f, v(1), k), v(2), lin(0f, v(3), k)))
-        "builtin:paw_eq8" -> copy(values = values.map { it * k })
+        "builtin:paw_eq8", FINE_EQ_ID -> copy(values = values.map { it * k })
+        MAXIMIZER_ID -> if (values.size < 3) this else copy(values = listOf(v(0) * k, v(1), v(2)))
         "builtin:paw_mud" -> if (values.size < 2) this else copy(values = listOf(v(0), v(1) * k))
         "builtin:paw_gain" -> copy(values = values.map { it * k })
         "builtin:paw_filter" -> if (values.size < 3) this else {
@@ -106,9 +107,10 @@ internal fun Effect.scaled(k: Float): Effect {
     }
 }
 
-/** The chain without the tuning before it and the rack's trim after it: what
+/** The chain without the tuning before it and the rack's trim or the mastering after it: what
  *  the musician sees and edits as effects. */
-val Track.shownEffects: List<Effect> get() = effects.drop(tuneSlot.size).let { if (rack == null) it else it.dropLast(1) }
+val Track.shownEffects: List<Effect>
+    get() = effects.drop(tuneSlot.size).let { if (mastering != null) it.dropLast(Mastering.UNITS) else if (rack == null) it else it.dropLast(1) }
 
 /** How many things on this track change its sound. */
 val Track.fxOn: Int get() = shownEffects.count { !it.bypass } + if (tune?.on == true) 1 else 0
@@ -117,7 +119,8 @@ fun Track.withRack(r: Rack?): Track = if (r == null) copy(rack = null) else copy
 
 /** This track after a change by hand to its visible chain. */
 fun Track.withShownEffects(next: List<Effect>): Track =
-    rack?.let { withRack(it.edited(next)) } ?: copy(effects = tuneSlot + next)
+    rack?.let { withRack(it.edited(next)) }
+        ?: copy(effects = tuneSlot + next + if (mastering == null) emptyList() else effects.takeLast(Mastering.UNITS))
 
 /** The rack a track is on, or its chain as one: Depth works on any chain. */
 fun Track.asRack(): Rack = rack ?: Rack("Your chain", shownEffects, depth = 1f, space = 1f, matchTakes = false)

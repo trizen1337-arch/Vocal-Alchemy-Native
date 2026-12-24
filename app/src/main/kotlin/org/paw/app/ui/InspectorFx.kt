@@ -352,7 +352,7 @@ private val OWN_NAMES = mapOf(
 )
 
 /** The effects that say how far they are turning the voice down. */
-private val HOLDS_DOWN = setOf("builtin:paw_comp", OPTO_ID, FET_ID, "builtin:paw_multiband", "builtin:tap_deesser")
+private val HOLDS_DOWN = setOf("builtin:paw_comp", OPTO_ID, FET_ID, "builtin:paw_multiband", "builtin:tap_deesser", org.paw.app.model.MAXIMIZER_ID)
 
 /** Values that are names. */
 private fun wordFor(effect: Effect, port: Int, value: Float): String? {

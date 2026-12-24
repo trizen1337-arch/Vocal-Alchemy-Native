@@ -40,6 +40,7 @@ enum class LibraryEffect(
     PictureEq("paw_picture_eq", "Picture EQ", EffectKind.Tone, "Shape the sound on a curve, with the voice moving behind it",
         listOf(80f, 150f, 0f, 300f, 0f, 1f, 1000f, 0f, 1f, 3500f, 0f, 1f, 8000f, 0f, 20_000f, 0f), also = "visual parametric equalizer"),
     GraphicEq("paw_eq8", "Graphic EQ", EffectKind.Tone, "Eight fixed bands", List(9) { 0f }, also = "equalizer"),
+    FineEq("paw_eq15", "Fine EQ", EffectKind.Tone, "Fifteen fixed bands, from the deepest bass to the last of the air", List(16) { 0f }, also = "equalizer graphic"),
     ThreeBand("paw_eq3", "3-band EQ", EffectKind.Tone, "Low, middle and high", listOf(0f, 0f, 1000f, 0f), also = "equalizer easy"),
     Filter("paw_filter", "Filter", EffectKind.Tone, "Cuts everything under one point, or over it", listOf(1f, 120f, 0.707f), also = "low cut high cut pass"),
     MudGuard("paw_mud", "Mud guard", EffectKind.Tone, "Takes the boom out, and only when there is some", listOf(320f, 5f), also = "dynamic eq boxy"),
@@ -84,6 +85,7 @@ enum class LibraryEffect(
     Pumper("paw_pumper", "Pumper", EffectKind.Beat, "Ducks on every beat, as if a kick pushed it", listOf(500f, 55f, 70f), note = NoteLength.Quarter, also = "sidechain duck"),
     Reverser("paw_reverser", "Reverser", EffectKind.Beat, "Plays it backwards, slice by slice", listOf(500f, 100f), note = NoteLength.Quarter, also = "reverse backwards"),
 
+    Maximizer("paw_maximizer", "Maximizer", EffectKind.Level, "Loud without being squashed. For the end of a mix", listOf(4f, -1f, 40f), also = "limiter master loud clipper"),
     Gain("paw_gain", "Gain", EffectKind.Level, "Louder or softer, nothing more", listOf(0f), also = "volume"),
     Width("paw_width", "Width", EffectKind.Level, "Wider or narrower, and safe on one speaker", listOf(100f, 50f, 150f), also = "stereo space mono");
 

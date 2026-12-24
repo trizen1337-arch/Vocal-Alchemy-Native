@@ -41,6 +41,11 @@ class ShadowEngine {
         val recordRequests = mutableListOf<Set<Int>>()
         val chains = mutableMapOf<Int, List<org.paw.app.model.Effect>>()
         var mixdownMasterIds: List<String> = emptyList()
+        private var mixdownMaster: List<Pair<String, FloatArray>> = emptyList()
+
+        /** With this set the mix has a loudness, and a master moves it: gain
+         *  one to one, drive by less the harder it is pushed. */
+        @Volatile var mixLufs: Double? = null
         var measureResponse = """{"lufs":-18.2,"samplePeakDbfs":-3.1,"truePeakDbtp":-2.8,"frames":48000,"clippedSamples":0}"""
 
         /** trackId → meter peak (0..1); MASTER_TRACK_ID for the master bus. */
@@ -155,6 +160,7 @@ class ShadowEngine {
             recordRequests.clear()
             chains.clear()
             mixdownMasterIds = emptyList()
+            mixLufs = null
             measureResponse = """{"lufs":-18.2,"samplePeakDbfs":-3.1,"truePeakDbtp":-2.8,"frames":48000,"clippedSamples":0}"""
             transport = 0
             playheadFrame = 0L
@@ -559,7 +565,10 @@ class ShadowEngine {
         effectMixes: FloatArray,
         name: String,
     ) {
-        if (isMaster) mixdownMasterIds = effectIds.toList()
+        if (isMaster) {
+            mixdownMasterIds = effectIds.toList()
+            mixdownMaster = effectIds.zip(controlValues.toList())
+        }
         else {
             mixdownTracks += "$name fx=${effectIds.size} gain=$gain pan=$pan"
             mixdownClips[name] = paths.indices.map { Triple(java.io.File(paths[it]).name, timelineStarts[it], lengths[it]) }
@@ -603,7 +612,19 @@ class ShadowEngine {
     @Implementation
     fun mixdownMeasure(sampleRate: Int, cancel: java.util.concurrent.atomic.AtomicBoolean): String =
         if (cancel.get()) "analysis cancelled"
-        else measureQueue.poll()?.let { measureResponse.replace("-18.2", "$it") } ?: measureResponse
+        else mixLufs?.let { mix ->
+            val gain = mixdownMaster.firstOrNull { it.first == "builtin:paw_gain" }?.second?.get(0) ?: 0f
+            val drive = mixdownMaster.lastOrNull { it.first == "builtin:paw_maximizer" }?.second?.get(0) ?: 0f
+            measureResponse.replace("-18.2", "${mix + gain + drive - maxOf(0f, drive - 4f) * 0.35f}")
+        } ?: measureQueue.poll()?.let { measureResponse.replace("-18.2", "$it") } ?: measureResponse
+
+    /** A minute of an even song, quieter at first. */
+    @Implementation
+    fun listenTo(path: String, cancel: java.util.concurrent.atomic.AtomicBoolean): FloatArray {
+        val lufs = (mixLufs ?: return FloatArray(0)).toFloat()
+        val stretches = (0 until 20).flatMap { listOf(lufs + (if (it < 4) -6f else 1f), -3f) }
+        return (listOf(lufs, -3f, -12f) + List(15) { -28f - it * 0.8f } + stretches).toFloatArray()
+    }
 }
 
 /** The engine's own list: tools/effect_catalog.cpp writes the file, and

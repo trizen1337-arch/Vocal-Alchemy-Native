@@ -26,8 +26,6 @@ import org.junit.Test
 import org.paw.app.model.tune
 import org.junit.runner.RunWith
 import org.paw.app.model.InputDevice
-import org.paw.app.model.MasteringPreset
-import org.paw.app.model.MasteringStrength
 import org.paw.app.model.Note
 import org.paw.app.model.ProjectStore
 import org.paw.app.model.STARTER_FONT
@@ -177,10 +175,13 @@ class RealSessionTest {
         assertTrue(store.mixdownDir(c.projectDir).listFiles()!!.none { it.name.endsWith(".part") })
 
         // Mastering, levelled by measuring the real chain.
-        val l = c.levelMastering(MasteringPreset.Punch, MasteringStrength.Light).getOrThrow()
-        assertTrue("${l.leveled.measured}", abs(l.leveled.measured.lufs!! - l.leveled.targetLufs) < 1.0 || !l.leveled.onTarget)
-        assertTrue("${l.leveled.measured}", l.leveled.measured.truePeakDbtp!! <= -0.9)
-        ui { assertTrue(c.applyLeveled(l.leveled)) }
+        val desk = ui { c.openMasterDesk()!! }
+        waitFor("mastered", 60_000) { desk.found != null || desk.error != null }
+        ui { assertTrue("${desk.error}", desk.apply()); desk.close() }
+        val mastered = c.song.master.mastering!!
+        val out = c.measureSong().getOrThrow()
+        assertEquals("what was found is what comes out", mastered.lufs!!.toDouble(), out.lufs!!, 0.1)
+        assertTrue("$out", out.truePeakDbtp!! <= -0.9)
 
         // Closed and opened again, nothing is missing.
         val before = c.song
@@ -268,7 +269,7 @@ class RealSessionTest {
             20 * kotlin.math.log10(clip.gain)
         for (clip in lead().clips) assertEquals(org.paw.app.model.RACK_VOICE_DB, level(clip), 0.6f)
 
-        suspend fun loudness() = c.measureMastering(false).getOrThrow().lufs!!
+        suspend fun loudness() = c.measureSong().getOrThrow().lufs!!
         ui { c.updateTrack(org.paw.app.model.MASTER_TRACK_ID) { it.copy(effects = emptyList()) } }
         val rackOf = { lead().rack!! }
         val chain = lead()
@@ -313,7 +314,7 @@ class RealSessionTest {
             c.updateTrack(2) { it.copy(rack = null, effects = emptyList()) }
             c.updateTrack(org.paw.app.model.MASTER_TRACK_ID) { it.copy(effects = emptyList()) }
         }
-        suspend fun loudness() = c.measureMastering(false).getOrThrow().lufs!!
+        suspend fun loudness() = c.measureSong().getOrThrow().lufs!!
         val dry = loudness()
         val said = StringBuilder()
         for (e in library) {
@@ -341,6 +342,40 @@ class RealSessionTest {
         said.chunked(900).forEach { part ->
             InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("timing", "EFFECTS $part") })
         }
+    }
+
+    /** Every style on the real engine, light, normal and heavy: as loud as it
+     *  says, under its ceiling, and found in a time somebody will wait. */
+    @Test
+    fun everyMasterOnTheRealEngine() = runBlocking {
+        val beat = writeBeat(store.audioDir(c.projectDir))
+        val voice = writeVoice("take_master_t2.wav", -20.0)
+        ui {
+            for (i in 0 until 12) { c.addTakeToTrack(1, beat, i * 4 * 48_000L); if (i % 2 == 0 && i > 0) c.addTakeToTrack(2, voice, i * 4 * 48_000L) }
+            c.updateTrack(org.paw.app.model.MASTER_TRACK_ID) { it.copy(effects = emptyList()) }
+        }
+        val desk = ui { c.openMasterDesk()!! }
+        waitFor("the mix is heard", 60_000) { desk.found != null || desk.error != null }
+        val said = StringBuilder("mix %.1f LUFS; ".format(desk.mixLufs))
+        ui { c.playPause() }
+        fun look(what: String) {
+            val began = System.nanoTime()
+            waitFor(what, 60_000) { desk.found != null || desk.error != null }
+            val f = desk.found ?: throw AssertionError("$what: ${desk.error}")
+            said.append("%s %.1f/%.1f tp %.2f %d ms; ".format(what, f.mastering.lufs, f.mastering.targetLufs, f.mastering.peakDb, (System.nanoTime() - began) / 1_000_000))
+            assertTrue("$what $f", f.peakSafe && (!f.onTarget || abs(f.mastering.lufs!! - f.mastering.targetLufs) <= 0.5f))
+        }
+        for (style in org.paw.app.model.MasterStyle.entries) for (step in listOf(5, 0, 10)) {
+            ui { desk.choose(desk.choice.copy(style = style, step = step)) }
+            look("$style $step")
+        }
+        // Like another song: the beat alone, which the mix isn't.
+        val tone = MasterDesk.toneOf(File(c.projectDir, beat), java.util.concurrent.atomic.AtomicBoolean(false)).first
+        ui { desk.choose(desk.choice.copy(step = 5, reference = org.paw.app.model.MasterReference("Beat", tone))) }
+        look("reference")
+        said.chunked(900).forEach { part -> InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("timing", "MASTER $part") }) }
+        ui { c.stopAll(); desk.close() }
+        assertEquals(null, c.song.master.mastering)
     }
 
     /** A take over the phone's speaker keeps what was played, as long as it is
@@ -466,7 +501,7 @@ class RealSessionTest {
         waitFor("stopped") { c.status.transport == TRANSPORT_STOPPED }
 
         // The file that is exported is as loud as the one that is measured.
-        val lufs = c.measureMastering(false).getOrThrow().lufs!!
+        val lufs = c.measureSong().getOrThrow().lufs!!
         assertTrue("$lufs LUFS", lufs > -40)
         val stems = c.exportMixdown(ExportKind.Stems)
         assertNotNull(ui { c.message }, stems)

@@ -110,72 +110,147 @@ class ControllerEditsTest {
     }
 
     @Test
-    fun masteringMeasurementUsesAuditionSnapshotWithoutSavingOrExporting() = runBlocking {
+    fun measuringTheSongChangesNothing() = runBlocking {
         val saved = c.song
-        assertTrue(c.previewMastering(MasteringPreset.Punch, MasteringStrength.Strong))
-        val measured = c.measureMastering(true).getOrThrow()
-        assertEquals(-18.2, measured.lufs!!, .001)
-        assertEquals(MasteringPreset.Punch.effects(MasteringStrength.Strong).map { it.pluginId }, ShadowEngine.mixdownMasterIds)
-        assertEquals(saved, c.song)
-        assertFalse(c.canUndo)
-        assertFalse(c.measuring)
-        assertTrue(c.measureMastering(false).isSuccess)
+        assertEquals(-18.2, c.measureSong().getOrThrow().lufs!!, .001)
         assertEquals(saved.master.effects.map { it.pluginId }, ShadowEngine.mixdownMasterIds)
         ShadowEngine.measureResponse = "a take is missing"
-        val failed = c.measureMastering(false)
-        assertTrue(failed.isFailure)
+        assertTrue(c.measureSong().isFailure)
         assertEquals(saved, c.song)
+        assertFalse(c.canUndo)
         assertFalse(c.measuring)
     }
 
+    private fun mix(lufs: Double = -24.0) {
+        ShadowEngine.mixdownError = ""
+        ShadowEngine.mixLufs = lufs
+        ShadowEngine.takeFrames["master-bus.wav"] = 60L * 48_000
+    }
+
+    private fun desk() = c.openMasterDesk()!!.also { d -> until("mastered") { d.found != null } }
+
+    /** Every choice is heard and none is on the song until Apply. */
     @Test
-    fun oneTapMasteringAuditionsWithoutSavingAndAppliesAsOneUndo() {
-        val initial = c.song
-        assertTrue(c.previewMastering(MasteringPreset.Punch, MasteringStrength.Normal))
-        assertEquals(initial, c.song)
-        assertEquals(MasteringPreset.Punch.effects(MasteringStrength.Normal), ShadowEngine.chains[MASTER_TRACK_ID])
+    fun aMasterIsTriedOnTheRunningBusAndAppliedAsOneUndo() {
+        mix()
+        until("effects scanned") { c.catalog.isNotEmpty() }
+        val before = c.song
+        val d = desk()
+        assertEquals(before, c.song)
+        assertEquals(-24f, d.mixLufs!!, 0.01f)
+        assertEquals(d.found!!.mastering.effects(), ShadowEngine.chains[MASTER_TRACK_ID])
+        d.choose(d.choice.copy(style = MasterStyle.Tape, step = 7, low = 2f))
+        assertFalse(d.ready)
+        assertFalse(d.apply())
+        until("found") { d.found != null }
+        assertEquals(1, ShadowEngine.mixdownBits.size - ShadowEngine.mixdownFrames.size)
+        val tape = d.found!!.mastering
+        assertEquals(tape.targetLufs, tape.lufs!!, 0.3f)
+        assertEquals(tape.effects(), ShadowEngine.chains[MASTER_TRACK_ID])
+        // Back to one that was found before: no second search.
+        d.choose(d.choice.copy(style = MasterStyle.Balanced, step = 5, low = 0f))
+        assertNotNull(d.found)
+        d.choose(d.choice.copy(style = MasterStyle.Tape, step = 7, low = 2f))
+        assertEquals(tape, d.found!!.mastering)
+        assertEquals(before, c.song)
         assertFalse(c.canUndo)
-        c.clearMasteringPreview()
-        assertEquals(initial, c.song)
-        assertEquals(initial.master.effects, ShadowEngine.chains[MASTER_TRACK_ID])
-        assertTrue(c.previewMastering(MasteringPreset.Warm, MasteringStrength.Light))
-        assertTrue(c.applyMastering(MasteringPreset.Warm, MasteringStrength.Light))
-        assertEquals(MasteringPreset.Warm.effects(MasteringStrength.Light), c.song.master.effects)
-        assertEquals(initial.tracks, c.song.tracks)
+        assertTrue(d.apply())
+        d.close()
+        assertEquals(tape.copy(heard = c.mixPrint()), c.song.master.mastering)
+        assertEquals(c.song.master.effects, ShadowEngine.chains[MASTER_TRACK_ID])
+        assertEquals(before.tracks, c.song.tracks)
         assertEquals(c.song.master, songFromJson(c.song.toJson()).master)
-        c.clearMasteringPreview()
+        assertFalse(c.measuring)
         c.undo()
-        assertEquals(initial.master, c.song.master)
+        assertEquals(before.master, c.song.master)
         assertFalse(c.canUndo)
         c.redo()
-        assertEquals(MasteringPreset.Warm.effects(MasteringStrength.Light), c.song.master.effects)
+        assertEquals(MasterStyle.Tape, c.song.master.mastering!!.style)
     }
 
     @Test
-    fun masteringCapsPositivePostLimiterFaderAndDoesNotStackProfiles() {
+    fun closingTheDeskBringsTheSongsOwnMasterBack() {
+        mix()
+        val d = desk()
+        assertNotEquals(c.song.master.effects, ShadowEngine.chains[MASTER_TRACK_ID].orEmpty())
+        d.close()
+        assertEquals(c.song.master.effects, ShadowEngine.chains[MASTER_TRACK_ID].orEmpty())
+        d.choose(d.choice.copy(step = 9))
+        assertEquals(c.song.master.effects, ShadowEngine.chains[MASTER_TRACK_ID].orEmpty())
+        // While it is still looking, too.
+        val e = c.openMasterDesk()!!
+        assertTrue(c.measuring)
+        e.close()
+        assertFalse(c.measuring)
+        assertNull(c.song.master.mastering)
+    }
+
+    /** The musician's own master effects stay, before the mastering. */
+    @Test
+    fun theMastersOwnEffectsStayAndTheFaderCantLiftThePeaks() {
+        mix()
+        until("effects scanned") { c.catalog.isNotEmpty() }
+        c.addEffect(MASTER_TRACK_ID, c.plugin("builtin:paw_chorus")!!)
         c.updateTrack(MASTER_TRACK_ID) { it.copy(gain = 1.8f) }
-        val original = c.song.master
-        assertTrue(c.applyMastering(MasteringPreset.Punch, MasteringStrength.Strong))
+        desk().run { assertTrue(apply()); close() }
         assertEquals(1f, c.song.master.gain)
-        assertEquals("builtin:paw_limiter", c.song.master.effects.last().pluginId)
-        assertEquals(-1.5f, c.song.master.effects.last().values[1])
-        val punch = c.song.master
-        assertTrue(c.applyMastering(MasteringPreset.Natural, MasteringStrength.Light))
-        assertEquals(MasteringPreset.Natural.effects(MasteringStrength.Light), c.song.master.effects)
+        assertEquals(listOf("builtin:paw_chorus"), c.song.master.shownEffects.map { it.pluginId })
+        assertEquals(1 + Mastering.UNITS, c.song.master.effects.size)
+        c.addEffect(MASTER_TRACK_ID, c.plugin("builtin:paw_eq3")!!)
+        assertEquals(listOf("builtin:paw_chorus", "builtin:paw_eq3"), c.song.master.shownEffects.map { it.pluginId })
+        assertEquals(MAXIMIZER_ID, c.song.master.effects.last().pluginId)
+        assertEquals(c.song.master.effects.map { it.copy(note = null) }, ShadowEngine.chains[MASTER_TRACK_ID])
+        // Off is off for all of it, and nothing else.
+        c.switchMastering(false)
+        assertEquals(listOf(false, false) + List(Mastering.UNITS) { true }, c.song.master.effects.map { it.bypass })
+        assertEquals(c.song.master.effects.map { it.copy(note = null) }, ShadowEngine.chains[MASTER_TRACK_ID])
         c.undo()
-        assertEquals(punch, c.song.master)
-        c.undo()
-        assertEquals(original, c.song.master)
+        assertTrue(c.song.master.mastering!!.on)
+    }
+
+    /** A song that is mastered opens with it; one that has changed since is heard again. */
+    @Test
+    fun aMasterIsForTheMixItWasMadeFor() {
+        mix()
+        desk().run { apply(); close() }
+        val renders = ShadowEngine.mixdownBits.size
+        c.renameTrack(1, "Another name")
+        val same = c.openMasterDesk()!!
+        assertNotNull(same.found)
+        assertFalse(same.changed || same.outdated || same.ready)
+        same.close()
+        assertEquals(renders, ShadowEngine.mixdownBits.size)
+        c.updateTrack(1) { it.copy(gain = 2f) }
+        val other = desk()
+        assertTrue(other.outdated && other.ready)
+        assertTrue(ShadowEngine.mixdownBits.size > renders)
+        assertTrue(other.apply())
+        other.close()
+        assertFalse(c.openMasterDesk()!!.also { it.close() }.outdated)
     }
 
     @Test
-    fun masteringCannotChangeTheBusDuringCapture() {
+    fun aMixThatStaysOverTheCeilingIsNeverApplied() {
+        mix()
+        ShadowEngine.measureResponse = ShadowEngine.measureResponse.replace("-2.8", "-0.4")
+        val d = c.openMasterDesk()!!
+        until("refused") { d.error != null }
+        assertNull(d.found)
+        assertFalse(d.ready || d.apply())
+        assertNull(c.song.master.mastering)
+        ShadowEngine.measureResponse = ShadowEngine.measureResponse.replace("-0.4", "-1.3")
+        d.retry()
+        until("found") { d.found != null }
+        assertTrue(d.ready)
+        d.close()
+    }
+
+    @Test
+    fun nothingIsMasteredDuringATake() {
         val original = c.song
         ShadowEngine.recording = true
-        assertFalse(c.previewMastering(MasteringPreset.Punch, MasteringStrength.Strong))
-        assertFalse(c.applyMastering(MasteringPreset.Punch, MasteringStrength.Strong))
+        assertNull(c.openMasterDesk())
         assertEquals(original, c.song)
-        assertFalse(c.canUndo)
         ShadowEngine.recording = false
     }
 
@@ -567,22 +642,6 @@ class ControllerEditsTest {
     }
 
     @Test
-    fun aMasterOverTheCeilingOrOfAnotherMixIsNeverApplied() = runBlocking {
-        ShadowEngine.mixdownError = ""
-        ShadowEngine.takeFrames["master-bus.wav"] = 48000
-        val l = c.levelMastering(MasteringPreset.Punch, MasteringStrength.Normal).getOrThrow().leveled
-        val before = c.song.master
-        assertFalse(c.applyLeveled(l.copy(measured = l.measured.copy(truePeakDbtp = -0.8))))
-        assertFalse(c.applyLeveled(l.copy(measured = l.measured.copy(truePeakDbtp = null))))
-        assertEquals(before, c.song.master)
-        c.updateTrack(1) { it.copy(gain = 2f) }
-        assertFalse(c.applyLeveled(l))
-        assertEquals(before, c.song.master)
-        c.undo()
-        assertTrue(c.applyLeveled(l))
-    }
-
-    @Test
     fun micTakesKeepTheirBoostOnTheClip() {
         c.selectedTrack = 3
         c.openStreams(9, 8, InputDevice.Mic, "phone")
@@ -865,24 +924,6 @@ class ControllerEditsTest {
         assertEquals(48000L - 2400 - 480 - 240, c.song.track(1)!!.clips.single().start)
         c.setLatencyTrim(0)
         org.paw.app.AppPrefs.of(context).setMeasuredLatency("usb:M-Track Duo|${duo.serialize()}", 480)
-    }
-
-    @Test
-    fun levellingMeasuresTheMixOnceAndAppliesAsOneUndo() = runBlocking {
-        ShadowEngine.mixdownError = ""
-        ShadowEngine.takeFrames["master-bus.wav"] = 48000
-        val before = c.song
-        val l = c.levelMastering(MasteringPreset.Punch, MasteringStrength.Normal).getOrThrow()
-        assertEquals(listOf(32), ShadowEngine.mixdownBits)
-        assertEquals(before, c.song)
-        c.previewLeveled(l.leveled, l.original.lufs)
-        assertEquals(before, c.song)
-        assertEquals(l.leveled.effects, ShadowEngine.chains[MASTER_TRACK_ID])
-        assertTrue(c.applyLeveled(l.leveled))
-        assertEquals("builtin:paw_tplimiter", c.song.master.effects.last().pluginId)
-        c.undo()
-        assertEquals(before.master, c.song.master)
-        assertFalse(c.canUndo)
     }
 
     /** Waits for the sampler's own thread to push a bank. */

@@ -281,6 +281,31 @@ class ProjectStore(
         }
     }
 
+    // ---- songs to master like ----
+
+    private val referencesFile = File(root, "references.json")
+
+    /** Null when there is a file that can't be read; nothing is changed. */
+    fun loadReferences(): List<MasterReference>? {
+        if (!referencesFile.exists()) return emptyList()
+        return runCatching { referencesFromJson(referencesFile.readText()) }.getOrNull()
+    }
+
+    fun saveReferences(all: List<MasterReference>) {
+        ensureRoot()
+        val tmp = File(root, "references.json.tmp")
+        try {
+            FileOutputStream(tmp).use { out ->
+                out.write(referencesToJson(all).toByteArray())
+                out.fd.sync()
+            }
+            if (referencesFromJson(tmp.readText()).size != all.size) throw IOException("the file didn't read back")
+            Files.move(tmp.toPath(), referencesFile.toPath(), REPLACE_EXISTING)
+        } finally {
+            tmp.delete()
+        }
+    }
+
     // ---- deleted recordings ----
     // A deleted take moves to the song's trash first. Undo can still reach the
     // clips that used it, so it has to be possible to bring the audio back.

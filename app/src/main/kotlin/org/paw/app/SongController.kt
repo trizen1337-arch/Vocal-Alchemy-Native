@@ -91,14 +91,15 @@ import org.paw.app.model.SAMPLE_RATE
 import org.paw.app.model.Song
 import org.paw.app.model.Track
 import org.paw.app.model.VocalRack
-import org.paw.app.model.MasteringPreset
-import org.paw.app.model.MasteringStrength
+import org.paw.app.model.MasterReference
+import org.paw.app.model.beforeMastering
+import org.paw.app.model.toJson
 import org.paw.app.model.MixMeasurement
-import org.paw.app.model.LeveledMaster
 import org.paw.app.model.clampFades
 import org.paw.app.model.cutTake
 import org.paw.app.model.encodeM4a
-import org.paw.app.model.levelMaster
+import org.paw.app.model.songTitle
+import org.paw.app.model.withMastering
 import org.paw.app.model.withUids
 import org.paw.app.model.movedTo
 import org.paw.app.model.parseEffectCatalog
@@ -204,6 +205,9 @@ class SongController(
 
         /** Until the output says better: 20 ms. */
         const val DEFAULT_OUTPUT_LATENCY = 960
+
+        /** Songs to match to that are kept. */
+        const val MAX_REFERENCES = 12
 
         /** Longest slice a sample holds in memory: 10 s, about 3.8 MB. */
         const val MAX_SAMPLE_FRAMES = 10L * SAMPLE_RATE
@@ -624,6 +628,7 @@ class SongController(
         frozen = emptyMap()
         syncInstruments()
         loadRacks()
+        loadReferences()
         scope.launch {
             while (isActive) {
                 pollEngine()
@@ -864,8 +869,6 @@ class SongController(
     }
 
     fun stop() {
-        cancelMasteringMeasurement()
-        clearMasteringPreview()
         cancelPendingRecord()
         cancelResume()
         retakeWhenPlaced = false
@@ -2002,163 +2005,157 @@ class SongController(
 
     // ---- effects ----
 
-    // A mastering audition is only sent to the running master bus. The
-    // project model and offline export remain unchanged until Apply.
-    private var masteringPreview: Track? = null
+    // Mastering. The page tries things on the running master only; the song
+    // and its exports are unchanged until it puts one there. See MasterDesk.
+    private var masterHeard: Track? = null
 
-    private fun masteringTrack(preset: MasteringPreset, strength: MasteringStrength): Track? {
+    /** The mastering page's helper; null while nothing may be mastered. The
+     *  page closes it. */
+    fun openMasterDesk(): MasterDesk? {
+        val scope = scope ?: return null
         if (captureActiveNow() || exporting || startingRecord || measuring) {
             message = "Finish the recording or export before mastering"
             return null
         }
-        val effects = preset.effects(strength)
-        if (catalog.isNotEmpty() && effects.any { plugin(it.pluginId) == null }) {
-            message = "A mastering effect is unavailable; original master kept"
+        if (song.endFrame == 0L) {
+            message = "There is nothing to master yet"
             return null
         }
-        // Master fader is downstream of FX, so prevent a positive fader
-        // from defeating the peak limiter. A lower fader is preserved.
-        return song.master.copy(effects = effects, gain = song.master.gain.coerceAtMost(1f))
+        return MasterDesk(this, scope, context.cacheDir)
     }
 
-    fun previewMastering(preset: MasteringPreset, strength: MasteringStrength): Boolean {
-        val next = masteringTrack(preset, strength) ?: return false
-        if (masteringPreview == next) return true
-        masteringPreview = next
-        syncParams(next)
-        syncChain(next)
-        return true
+    /** What decides how the mix sounds before the mastering: not its name, its
+     *  lyrics or which track is armed. The same number on every device. */
+    internal fun mixPrint(): Int {
+        val s = song
+        return s.copy(
+            name = "", lyrics = "", uid = "", takeOrigins = emptyMap(), takeGains = emptyMap(), renders = emptyMap(),
+            loopStart = 0, loopEnd = 0, loopEnabled = false, clickEnabled = false, countInBars = 0, micBoostDb = 0f,
+            tracks = s.tracks.map { it.copy(name = "", uid = "", armed = false, monitor = false, backing = false, inputDevice = InputDevice.None, inputMode = INPUT_NONE, rack = null) },
+            master = Track(id = MASTER_TRACK_ID, name = "", inputDevice = InputDevice.None, inputMode = INPUT_NONE, effects = s.master.beforeMastering),
+        ).toJson().toString().hashCode()
     }
 
-    /** Plays the song through [leveled] without saving it. [matchTo] is a
-     *  loudness to bring it down to, so it can be compared with the original
-     *  on sound rather than on being louder. */
-    fun previewLeveled(leveled: LeveledMaster, matchTo: Double?) {
-        if (captureActiveNow() || exporting || startingRecord) return
-        val db = if (matchTo == null) 0.0 else (matchTo - (leveled.measured.lufs ?: matchTo)).coerceAtMost(0.0)
-        val next = song.master.copy(
-            effects = leveled.effects,
-            gain = song.master.gain.coerceAtMost(1f) * 10f.pow(db.toFloat() / 20f),
-        )
-        val chainChanged = masteringPreview?.effects != next.effects
-        masteringPreview = next
-        syncParams(next)
-        if (chainChanged) syncChain(next)
-    }
-
-    /** The song as the last levelling heard it. */
-    private var leveledFrom: Song? = null
-
-    /** What decides how a song measures: not its name, its lyrics or which
-     *  track is armed. */
-    private fun Song.sound() = listOf(
-        tracks.map { it.copy(name = "", armed = false, monitor = false, inputDevice = InputDevice.None, inputMode = INPUT_NONE) },
-        patterns, tempoBpm, master.gain, master.pan,
-    )
-
-    /**
-     * Puts a levelled master on the song, if its measurement says it may: true
-     * peak under the ceiling, and taken from the song as it still is. This is
-     * the last look before anything changes, whatever found the settings.
-     */
-    fun applyLeveled(leveled: LeveledMaster): Boolean {
-        if (!leveled.peakSafe) {
-            message = "Not applied: its peaks go over −1 dB"
-            return false
+    /** Sends [next] to the running master, or the song's own for null. The
+     *  song isn't touched. Where only settings differ nothing is rebuilt. */
+    internal fun playMaster(next: Track?) {
+        val from = masterHeard ?: song.master
+        masterHeard = next
+        val to = next ?: song.master
+        syncParams(to)
+        if (from.effects.map { it.pluginId } != to.effects.map { it.pluginId }) return syncChain(to)
+        to.effects.forEachIndexed { i, e ->
+            val was = from.effects[i]
+            for (p in e.values.indices) if (e.values[p] != was.values.getOrNull(p)) Engine.setEffectParam(gen, to.id, i, p, e.values[p])
+            if (e.bypass != was.bypass || e.mix != was.mix) Engine.setEffectUnitState(gen, to.id, i, e.bypass, e.mix)
         }
-        if (leveledFrom?.sound() != song.sound()) {
-            message = "The mix has changed since it was measured. Set the loudness again"
-            return false
-        }
-        if (captureActiveNow() || exporting || startingRecord || measuring) {
+    }
+
+    /** Puts [master] on the song as one step to undo. */
+    internal fun putMaster(master: Track): Boolean {
+        if (captureActiveNow() || exporting || startingRecord) {
             message = "Finish the recording or export before mastering"
             return false
         }
-        masteringPreview = null
-        val next = song.master.copy(effects = leveled.effects, gain = song.master.gain.coerceAtMost(1f))
-        if (next != song.master) {
+        if (master != song.master) {
             pushUndo()
-            saveSettings(song.withTrack(next))
-        }
-        syncParams(next)
-        syncChain(next)
+            playMaster(master)
+            masterHeard = null
+            saveSettings(song.withTrack(master))
+        } else playMaster(null)
         return true
     }
 
-    /** The original master's measurement and the leveled one. */
-    data class Leveling(val original: MixMeasurement, val leveled: LeveledMaster)
+    /** Switches the song's mastering on or off, as it was applied. */
+    fun switchMastering(on: Boolean) {
+        val m = song.master.mastering ?: return
+        if (m.on == on) return
+        putMaster(song.master.withMastering(m.copy(on = on)))
+    }
 
-    /**
-     * Finds the settings of [preset] that bring this song to the strength's
-     * loudness. The tracks are rendered once to a working file and only the
-     * master is measured again and again over it, so a long song with many
-     * effects does not pay for them on every try. Changes nothing.
-     */
-    suspend fun levelMastering(preset: MasteringPreset, strength: MasteringStrength): Result<Leveling> {
-        if (exporting || measuring || captureActiveNow() || startingRecord)
-            return Result.failure(IllegalStateException("Finish the recording or render first"))
-        val snapshot = song
-        val cancel = java.util.concurrent.atomic.AtomicBoolean(false)
-        measureCancel = cancel
-        measuring = true
-        val bus = File(context.cacheDir, "master-bus.wav")
-        return try {
-            withContext(Dispatchers.IO) {
-                offlineRenderMutex.withLock {
-                    val bare = Track(id = MASTER_TRACK_ID, name = "Master", inputDevice = InputDevice.None, inputMode = INPUT_NONE)
-                    prepareMixdown(snapshot, bare)
-                    if (cancel.get()) throw IllegalStateException("Analysis cancelled")
-                    val error = Engine.mixdownRun(snapshot.sampleRate, bus.absolutePath, 32, 0)
-                    if (cancel.get()) throw IllegalStateException("Analysis cancelled")
-                    check(error.isEmpty()) { error }
-                    val frames = Engine.wavInfo(bus.absolutePath)[0]
-                    val mix = Song(
-                        name = snapshot.name, sampleRate = snapshot.sampleRate,
-                        tracks = listOf(Track(id = 1, name = "Mix", clips = listOf(Clip(1, bus.absolutePath, 0, frames, 0)))),
-                    )
-                    val through: suspend (List<Effect>, Float) -> MixMeasurement = { effects, gain ->
-                        prepareMixdown(mix, bare.copy(effects = effects, gain = gain, pan = snapshot.master.pan))
-                        val data = Engine.mixdownMeasure(snapshot.sampleRate, cancel)
-                        check(!cancel.get()) { "Analysis cancelled" }
-                        check(data.startsWith("{")) { data.ifBlank { "Analysis failed" } }
-                        MixMeasurement.parse(data)
-                    }
-                    val original = through(snapshot.master.effects, snapshot.master.gain)
-                    val leveled = levelMaster(preset, strength) { through(it, snapshot.master.gain.coerceAtMost(1f)) }
-                    leveledFrom = snapshot
-                    Result.success(Leveling(original, leveled))
+    internal fun deskWorking(on: Boolean) { measuring = on }
+
+    internal suspend fun <T> offline(work: suspend () -> T): T = offlineRenderMutex.withLock { work() }
+
+    private val bareMaster = Track(id = MASTER_TRACK_ID, name = "Master", inputDevice = InputDevice.None, inputMode = INPUT_NONE)
+
+    /** All tracks through the master's own effects, before the mastering and
+     *  its fader. Blocking, inside [offline]. */
+    internal fun renderBus(out: File, cancel: java.util.concurrent.atomic.AtomicBoolean) {
+        val s = song
+        prepareMixdown(s, bareMaster.copy(effects = s.master.beforeMastering))
+        finishRender(s.sampleRate, out, 0, cancel)
+    }
+
+    internal fun renderThrough(mix: Song, effects: List<Effect>, out: File, cancel: java.util.concurrent.atomic.AtomicBoolean) {
+        prepareMixdown(mix, bareMaster.copy(effects = effects))
+        finishRender(mix.sampleRate, out, mix.endFrame, cancel)
+    }
+
+    private fun finishRender(rate: Int, out: File, frames: Long, cancel: java.util.concurrent.atomic.AtomicBoolean) {
+        check(!cancel.get()) { "Stopped" }
+        val error = Engine.mixdownRun(rate, out.absolutePath, 32, frames)
+        check(!cancel.get()) { "Stopped" }
+        check(error.isEmpty()) { error }
+    }
+
+    internal fun measureThrough(mix: Song, effects: List<Effect>, cancel: java.util.concurrent.atomic.AtomicBoolean): MixMeasurement {
+        check(!cancel.get()) { "Stopped" }
+        prepareMixdown(mix, bareMaster.copy(effects = effects))
+        val data = Engine.mixdownMeasure(mix.sampleRate, cancel)
+        check(!cancel.get()) { "Stopped" }
+        check(data.startsWith("{")) { data.ifBlank { "Analysis failed" } }
+        return MixMeasurement.parse(data)
+    }
+
+    /** The songs somebody has matched to, for every song here. */
+    var masterReferences: List<MasterReference> by mutableStateOf(emptyList())
+        private set
+    var addingReference: Boolean by mutableStateOf(false)
+        private set
+
+    private fun loadReferences() {
+        scope?.launch {
+            val found = withContext(Dispatchers.IO) { store.loadReferences() }
+            if (found == null) message = "Your reference songs couldn't be read. The file is kept as it is"
+            else masterReferences = found
+        }
+    }
+
+    /** Listens to the song at [uri] and keeps what it sounds like, not the
+     *  song. [then] gets it. */
+    fun addReference(uri: Uri, then: (MasterReference) -> Unit) {
+        val scope = scope ?: return
+        if (addingReference) return
+        addingReference = true
+        scope.launch {
+            val dir = File(context.cacheDir, "reference")
+            try {
+                val ref = withContext(Dispatchers.IO) {
+                    val name = songTitle(context, uri)
+                    val file = importTake(context, uri, dir)
+                    MasterReference(name, MasterDesk.toneOf(file, java.util.concurrent.atomic.AtomicBoolean(false)).first)
                 }
+                storeReferences(listOf(ref) + masterReferences.filterNot { it.name.equals(ref.name, ignoreCase = true) }.take(MAX_REFERENCES - 1))
+                then(ref)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = e.message ?: "Can't read that song"
+            } finally {
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { dir.deleteRecursively() }
+                addingReference = false
             }
-        } catch (cancelled: kotlinx.coroutines.CancellationException) {
-            cancel.set(true)
-            throw cancelled
-        } catch (e: Exception) {
-            Result.failure(e)
-        } finally {
-            bus.delete()
-            measureCancel = null
-            measuring = false
         }
     }
 
-    fun clearMasteringPreview() {
-        if (masteringPreview == null) return
-        masteringPreview = null
-        syncParams(song.master)
-        syncChain(song.master)
+    fun deleteReference(name: String) {
+        scope?.launch { storeReferences(masterReferences.filterNot { it.name == name }) }
     }
 
-    fun applyMastering(preset: MasteringPreset, strength: MasteringStrength): Boolean {
-        val next = masteringTrack(preset, strength) ?: return false
-        val previous = song.master
-        masteringPreview = null
-        if (previous != next) {
-            pushUndo()
-            saveSettings(song.withTrack(next))
-        }
-        syncParams(next)
-        syncChain(next)
-        return true
+    private suspend fun storeReferences(next: List<MasterReference>) {
+        val error = withContext(Dispatchers.IO) { runCatching { store.saveReferences(next) }.exceptionOrNull() }
+        if (error != null) message = "Couldn't save the reference: ${error.message}" else masterReferences = next
     }
 
     /** Replace the selected channel's effects as one undoable edit. */
@@ -3693,34 +3690,21 @@ class SongController(
 
     // ---- mixdown ----
 
+    /** The whole song is being listened to: no recording or export meanwhile. */
     var measuring: Boolean by mutableStateOf(false)
         private set
-    private var measureCancel: java.util.concurrent.atomic.AtomicBoolean? = null
 
-    fun cancelMasteringMeasurement() {
-        measureCancel?.let {
-            it.set(true)
-            Engine.mixdownCancel()
-        }
-    }
-
-    /** Snapshot the actual project and selected master at button press.
-     * Offline rendering never touches running plugin state or creates a file. */
-    suspend fun measureMastering(audition: Boolean): Result<MixMeasurement> {
+    /** What the song measures as it would be exported now. */
+    suspend fun measureSong(): Result<MixMeasurement> {
         if (exporting || measuring || captureActiveNow() || startingRecord)
             return Result.failure(IllegalStateException("Finish the recording or render first"))
         val snapshot = song
-        val master = if (audition) {
-            masteringPreview ?: return Result.failure(IllegalStateException("Choose a preview first"))
-        } else snapshot.master
         val cancel = java.util.concurrent.atomic.AtomicBoolean(false)
-        measureCancel = cancel
         measuring = true
         return try {
             withContext(Dispatchers.IO) {
                 offlineRenderMutex.withLock {
-                    if (cancel.get()) return@withLock Result.failure(IllegalStateException("Analysis cancelled"))
-                    prepareMixdown(snapshot, master)
+                    prepareMixdown(snapshot, snapshot.master)
                     val data = Engine.mixdownMeasure(snapshot.sampleRate, cancel)
                     if (!data.startsWith("{")) Result.failure(IllegalStateException(data.ifBlank { "Analysis failed" }))
                     else runCatching { MixMeasurement.parse(data) }
@@ -3732,7 +3716,6 @@ class SongController(
         } catch (e: Exception) {
             Result.failure(e)
         } finally {
-            measureCancel = null
             measuring = false
         }
     }

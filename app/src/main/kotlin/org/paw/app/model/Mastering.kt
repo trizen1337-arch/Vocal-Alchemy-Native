@@ -312,10 +312,10 @@ fun excerptOf(stretches: List<Pair<Float, Float>>, count: Int = 9): List<Int>? {
 // ---- in the song ----
 
 /** The master's own effects, without the mastering after them. */
-fun Track.withMastering(m: Mastering?): Track {
-    val own = if (mastering == null) effects.takeUnless { looksMastered(it) } ?: emptyList() else effects.dropLast(Mastering.UNITS)
-    return copy(mastering = m, effects = own + m?.effects().orEmpty())
-}
+val Track.beforeMastering: List<Effect>
+    get() = if (mastering != null) effects.dropLast(Mastering.UNITS) else if (looksMastered(effects)) emptyList() else effects
+
+fun Track.withMastering(m: Mastering?): Track = copy(mastering = m, effects = beforeMastering + m?.effects().orEmpty())
 
 /** A chain the mastering of alpha 16 and before has put there, or the limiter
  *  a vocal session starts with: the new mastering takes its place. */

@@ -104,7 +104,6 @@ fun SongScreen(
         }
     }
     val song = controller.song
-    if (ui.masteringOpen) MasteringDialog(controller) { ui.masteringOpen = false }
     // Every document, because some providers label MP3 and M4A as plain data;
     // the importer looks at the audio itself.
     val beatPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -237,6 +236,10 @@ fun SongScreen(
                 TimingHint(controller, ui)
             }
             TransportBar(controller, ui, motion, short)
+        }
+        if (ui.masteringOpen) {
+            Box(Modifier.matchParentSize().blockTouches())
+            MasteringPage(controller) { ui.masteringOpen = false }
         }
     }
 }

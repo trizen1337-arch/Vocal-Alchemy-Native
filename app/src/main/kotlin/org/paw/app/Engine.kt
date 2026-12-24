@@ -235,6 +235,11 @@ object Engine {
     /** The key a piece of music is in: root (0 = C), 1 for minor, the A it is
      *  tuned to in Hz, and how clear that was, 0..1. Empty when none is heard.
      *  Reads the file and takes a second or so. */
+    /** How a song sounds as a whole: {LUFS, sample peak dB, sides against the
+     *  middle dB, 15 bands dB, then loudness and peak of every three seconds}.
+     *  Empty when it can't be read or has nothing in it. Blocking. */
+    external fun listenTo(path: String, cancel: java.util.concurrent.atomic.AtomicBoolean): FloatArray
+
     external fun findKey(path: String, srcStart: Long, length: Long): FloatArray
 
     /** The tempo a piece of music keeps, in BPM, and how clear it was, 0..1.

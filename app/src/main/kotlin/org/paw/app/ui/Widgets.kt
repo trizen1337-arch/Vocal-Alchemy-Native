@@ -934,6 +934,8 @@ val StopGlyph: Glyph = { c ->
     )
 }
 
+internal fun DrawScope.strokePath(c: Color, vararg xy: Float) = stroke(c, *xy)
+
 private fun DrawScope.stroke(c: Color, vararg xy: Float) {
     val p = androidx.compose.ui.graphics.Path().apply {
         moveTo(size.width * xy[0], size.height * xy[1])
