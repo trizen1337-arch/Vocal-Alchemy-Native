@@ -137,6 +137,42 @@ int main() {
     std::remove(c.path.c_str());
     E.setLoop(gen, false, 0, 0);
 
+    // Across a route change: headphones plugged in mid-take reopen the streams,
+    // and a lost device closes them. Either way the take ends as a route
+    // change, not as a stop, and the next take picks up where the playhead
+    // stood, with every click of both where the timeline says.
+    for (int lost = 0; lost < 2; ++lost) {
+        const std::string what = lost ? "a lost device" : "a reopened route";
+        E.seek(20000);
+        check(E.toggleRecordSession(gen, "/tmp", "va_session_route1", 0) == AudioEngine::kRecToggleStarted, "take starts before " + what);
+        // The seek lands on the next burst, so wait on the take, not the playhead.
+        check(waitFor([&] { return st(AudioEngine::kStRecFrames) > 60000; }), "and rolls");
+        if (lost) E.onErrorAfterClose(nullptr, oboe::Result::ErrorDisconnected);
+        else E.openStreams(1, 1, 48000, true);
+        const Take a = collect();
+        check(a.ok && st(AudioEngine::kStRecEndReason) == AudioEngine::kRecEndRoute, what + " ends the take as a route change");
+        const int64_t stoppedAt = E.playhead();
+        if (lost) check(E.openStreams(1, 1, 48000, true).empty(), "streams reopen after " + what);
+        check(E.playhead() == stoppedAt && std::llabs(stoppedAt - (a.start + a.frames)) <= 192,
+              "the playhead waits where the take stopped (" + std::to_string(stoppedAt - a.start - a.frames) + ")");
+        check(E.toggleRecordSession(gen, "/tmp", "va_session_route2", 0) == AudioEngine::kRecToggleStarted, "the next take starts at once");
+        check(waitFor([&] { return E.playhead() > stoppedAt + 60000; }), "and rolls");
+        E.transportStopAll();
+        const Take b = collect();
+        check(b.ok && st(AudioEngine::kStRecEndReason) == AudioEngine::kRecEndAsked, "a stop is a stop");
+        check(std::llabs(b.start - stoppedAt) <= 192, "the second take begins where the first ended (" + std::to_string(b.start - stoppedAt) + ")");
+        int n = 0, off = 0;
+        for (const Take* t : {&a, &b})
+            for (int64_t at : onsets(readAll(t->path))) {
+                const int64_t p = at + t->start - oboe::FakeAir::delay;
+                ++n;
+                if (std::llabs(p - clickAt((int)std::llround((p - 5003) / 12007.0))) > 2) ++off;
+            }
+        check(n >= 8 && off == 0, "every click of both takes is in time after " + what + " (" + std::to_string(n) + ", " + std::to_string(off) + " off)");
+        std::remove(a.path.c_str());
+        std::remove(b.path.c_str());
+    }
+
     // The mic boost is heard, never written.
     oboe::FakeAir::level = 0;
     oboe::FakeAir::voice = 0.4f;

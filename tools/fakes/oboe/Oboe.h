@@ -117,6 +117,8 @@ public:
             const int64_t t = now + FakeAir::inPhase.load() + j;
             now = std::max<int64_t>(avail, (t / b) * b);
         }
+        // FakeAir::reset() rewinds the clock: follow it back.
+        if (now < readPos) readPos = now;
         avail = now;
         const int n = static_cast<int>(std::max<int64_t>(0, std::min<int64_t>(frames, now - readPos)));
         auto* p = static_cast<int16_t*>(dst);
