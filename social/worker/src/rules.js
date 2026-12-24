@@ -49,6 +49,12 @@ export const RULES = {
   maxCollabFileBytes: 50 * 1024 ** 2,
   messageMax: 2000,
 
+  // Chat rooms
+  publicRoomsPerUser: 2,              // admins have no limit
+  privateRoomsPerUser: 20,
+  privateRoomMax: 100,
+  roomMessagesPerMinute: 20,
+
   // Stage 7
   boostHours: { boost_24h: 24, boost_72h: 72, boost_7d: 168 },
   reviewDays: 7,

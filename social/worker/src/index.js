@@ -12,6 +12,7 @@ import * as feeds from './feeds.js';
 import * as crews from './crews.js';
 import * as collab from './collab.js';
 import * as money from './money.js';
+import * as rooms from './rooms.js';
 
 // [method, pattern, handler(request, env, url, ...params)]
 const ROUTES = [
@@ -100,6 +101,21 @@ const ROUTES = [
   ['GET', '/v1/messages', (r, env) => collab.inbox(r, env)],
   ['GET', '/v1/messages/:handle', (r, env, u, h) => collab.thread(r, env, h)],
   ['POST', '/v1/messages/:handle', (r, env, u, h) => collab.send(r, env, h)],
+
+  // Chat rooms
+  ['GET', '/v1/chats', (r, env) => rooms.chats(r, env)],
+  ['GET', '/v1/rooms', (r, env, u) => rooms.listRooms(r, env, u)],
+  ['POST', '/v1/rooms', (r, env) => rooms.createRoom(r, env)],
+  ['GET', '/v1/rooms/:id', (r, env, u, id) => rooms.getRoom(r, env, id)],
+  ['POST', '/v1/rooms/:id/join', (r, env, u, id) => rooms.joinRoom(r, env, id)],
+  ['POST', '/v1/rooms/:id/leave', (r, env, u, id) => rooms.leaveRoom(r, env, id)],
+  ['POST', '/v1/rooms/:id/members', (r, env, u, id) => rooms.addMember(r, env, id)],
+  ['DELETE', '/v1/rooms/:id/members/:handle', (r, env, u, id, h) => rooms.removeMember(r, env, id, h)],
+  ['POST', '/v1/rooms/:id/mods', (r, env, u, id) => rooms.setMod(r, env, id)],
+  ['GET', '/v1/rooms/:id/messages', (r, env, u, id) => rooms.roomMessages(r, env, id, u)],
+  ['POST', '/v1/rooms/:id/messages', (r, env, u, id) => rooms.sendRoomMessage(r, env, id)],
+  ['DELETE', '/v1/rooms/:id/messages/:mid', (r, env, u, id, m) => rooms.removeRoomMessage(r, env, id, m)],
+  ['GET', '/v1/crews/:slug/room', (r, env, u, s) => rooms.crewRoom(r, env, s)],
 
   // Stage 7
   ['GET', '/v1/store', (r, env) => money.store(r, env)],

@@ -14,6 +14,7 @@ const TARGETS = {
   track: { table: 'tracks', owner: 'user_id', live: 'live', hidden: 'hidden' },
   comment: { table: 'comments', owner: 'user_id', live: 'live', hidden: 'hidden' },
   message: { table: 'messages', owner: 'from_id', live: 'live', hidden: 'hidden' },
+  room_message: { table: 'room_messages', owner: 'user_id', live: 'live', hidden: 'hidden' },
   user: { table: 'users', owner: 'id' },
 };
 const REASONS = ['spam', 'harassment', 'hate', 'sexual', 'violence', 'copyright', 'self_harm', 'other'];
