@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <iostream>
 #include <vector>
 using namespace va::instruments;
@@ -58,6 +60,21 @@ int main(int argc,char** argv){
  auto frozen=read(asset,n); if(frozen.size()!=direct.size()){std::cerr<<"frozen read failed\n";return 1;} std::cout<<"Independent render max difference "<<diff(direct,frozen)<<"\n"; ck(diff(direct,frozen)<1e-6,"frozen cache matches independent instrument PCM");
  ck(!freeze(bank.string(),{},0,0,schedule,n,asset,e),"refuse overwriting existing frozen asset");
  ck(diff(frozen,read(asset,n))==0,"refusal preserves previous asset");
+ // A target appearing *after* the initial existence guard must never be
+ // overwritten. Simulate another writer finishing during the render.
+ const auto competing=dir/"competing.wav";
+ const std::string marker="independent writer's asset";
+ bool markerWritten=false;
+ bool collision=freeze(bank.string(),{},0,0,schedule,n,competing,e,{},[&](double fraction){
+   if(fraction==1.0){std::ofstream w(competing,std::ios::binary);w<<marker;w.close();markerWritten=bool(w);}
+ });
+ std::ifstream recovered(competing,std::ios::binary);
+ const std::string recoveredMarker((std::istreambuf_iterator<char>(recovered)),{});
+ ck(markerWritten&&!collision&&e=="Cache path already exists","race refuses publication over concurrently created asset");
+ ck(recoveredMarker==marker,"race preserves competing writer exactly");
+ const auto late=dir/"late-cancelled.wav";bool lastBlock=false;
+ ck(!freeze(bank.string(),{},0,0,schedule,n,late,e,[&]{return lastBlock;},[&](double fraction){if(fraction==1.0)lastBlock=true;})&&!fs::exists(late),
+ "late cancellation leaves destination absent");
  int cancelCalls=0;const auto no=dir/"cancelled.wav";
  ck(!freeze(bank.string(),{},0,0,schedule,n,no,e,[&]{return ++cancelCalls>5;})&&!fs::exists(no),"cancelled freeze publishes nothing");
  bool parts=false;for(auto& d:fs::directory_iterator(dir))if(d.path().filename().string().find(".part-")!=std::string::npos)parts=true;

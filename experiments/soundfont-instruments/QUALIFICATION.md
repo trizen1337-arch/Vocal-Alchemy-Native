@@ -86,3 +86,8 @@ this isolated command-line qualification only; **do not copy the binary
 pack into the PAW APK** (existing Oboe is from its own pinned prefab).
 Production integration requires a minimal driver-free FluidSynth source
 build with a complete dependency/license/16 KiB page-size audit.
+
+### Android atomic cache publication follow-up
+The driver-free source build at `0437cb2` compiled both Android ABIs (16 KiB segment alignment, only libc/libm/libdl/libc++ dependencies). All 52 instrument checks passed on x86_64 Android; mixer qualification reached freeze publication and failed with the hard-link primitive. This pass uses Linux/Android atomic no-replace rename, with hard-link fallback only for unsupported rename primitives, and records errno on failure. Added competing-writer and late cancellation regression checks. Android status is pending the new CI run; the existing host and emulator totals must not be interpreted as evidence of full instrument-track integration.
+
+The derived cache is internal float PCM WAV, not a limit on user-facing imports. Keep source MP3 and M4A/AAC decoding and preserve the original imported assets; future FLAC/Ogg/Opus and other containers should use the same validated decoder/PCM path. No changes to audio import formats in this experiment.
