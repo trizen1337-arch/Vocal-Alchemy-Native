@@ -1,0 +1,22 @@
+# Deivox social backend. NOT DEPLOYED. Nothing here exists on Cloudflare yet:
+# the D1 database and R2 bucket get created, and database_id filled in, only
+# when the owner says to deploy (see README.md, "Deploying").
+name = "deivox-social"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+OPEN_SIGNUPS = "false"       # crew stage: invite codes only
+PAYMENTS_ENABLED = "false"   # stage 7 stays off until Play Billing is set up
+TAKEDOWN_CONTACT = ""        # an email; open sign-ups stay refused until this is set
+COPYRIGHT_AGENT = ""
+
+[[d1_databases]]
+binding = "DB"
+database_name = "deivox-social"
+database_id = "REPLACE_AT_DEPLOY"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "deivox-media"
