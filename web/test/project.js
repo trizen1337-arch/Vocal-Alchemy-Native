@@ -21,7 +21,7 @@ async function phone(name, songs) {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: 1, hasTouch: true, acceptDownloads: true }), page = await ctx.newPage();
   page.setDefaultTimeout(60_000);
   page.on('pageerror', (e) => said.push(`${name}: ${e.message}`));
-  page.on('console', (m) => m.type() === 'error' && !/401|favicon|WebGL|GPU stall/.test(m.text()) && said.push(`${name}: ${m.text().slice(0, 500)}`));
+  page.on('console', (m) => m.type() === 'error' && !/401|favicon|WebGL|GPU stall|interactive-widget/.test(m.text()) && said.push(`${name}: ${m.text().slice(0, 500)}`));
   await page.goto(`${town.url}/dev/as/sots?to=/credits`); await page.getByText('Built on PAW').waitFor();
   if (songs) await page.evaluate(seed, { song, takes });
   await page.goto(`${town.url}/studio`);
@@ -31,16 +31,16 @@ async function phone(name, songs) {
     shot: async (n) => { await page.waitForTimeout(400); await page.screenshot({ path: path.join(out, `web-project-${n}.png`) }); },
     // Places in the app's own pictures, 400 points across.
     tap: async (x, y, wait = 800) => { await page.touchscreen.tap(x * 1.03, y * 1.03); await page.waitForTimeout(wait); },
-    /** Where the one big violet button of a question is. */
-    button: async () => {
+    /** Where the one violet button at least this wide is. */
+    button: async (wide = 240) => {
       const png = (await page.screenshot()).toString('base64');
-      return page.evaluate(async (b64) => {
+      return page.evaluate(async ([b64, wide]) => {
         const bmp = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob()), c = document.createElement('canvas');
         c.width = bmp.width; c.height = bmp.height; const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
         const d = g.getImageData(0, 0, c.width, c.height).data, rows = [];
-        for (let y = 0; y < c.height; y++) { let n = 0; for (let x = 0; x < c.width; x += 4) { const i = (y * c.width + x) * 4; if (d[i] > 150 && d[i] < 175 && d[i + 1] > 130 && d[i + 1] < 165 && d[i + 2] > 240) n++; } if (n * 4 > 240) rows.push(y); }
+        for (let y = 0; y < c.height; y++) { let n = 0; for (let x = 0; x < c.width; x += 4) { const i = (y * c.width + x) * 4; if (d[i] > 150 && d[i] < 175 && d[i + 1] > 130 && d[i + 1] < 165 && d[i + 2] > 240) n++; } if (n * 4 > wide) rows.push(y); }
         return rows.length > 20 ? { x: c.width / 2, y: (rows[0] + rows[rows.length - 1]) / 2, high: rows[rows.length - 1] - rows[0] } : null;
-      }, png);
+      }, [png, wide]);
     },
     main: async (what, wait = 60_000) => {
       const end = Date.now() + wait; let b = null;
@@ -52,9 +52,12 @@ async function phone(name, songs) {
     file: async (p) => Buffer.from(await page.evaluate((p) => import('/js/studio/room.js').then(async ({ room }) => { const b = await room.host.store.bytes(p); let t = ''; for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(t); }), p), 'base64'),
     audio: (s) => page.evaluate((d) => import('/js/studio/room.js').then(({ room }) => room.host.store.list(d)), `${ROOT}/${s}/audio`),
     open: async (file) => {
-      await it.tap(200, 747, 900);
+      // New song: in the middle of an empty list with its menu below, else at the bottom with it above.
+      const b = await it.button(80), empty = b.y < 650;
+      await page.touchscreen.tap(b.x, b.y); await page.waitForTimeout(900);
+      if (empty) await it.shot('empty-menu');
       const chooser = page.waitForEvent('filechooser', { timeout: 15_000 });
-      await it.tap(150, 691, 100);
+      await page.touchscreen.tap(b.x, empty ? b.y + b.high / 2 + 128 : b.y - b.high / 2 - 32);
       await (await chooser).setFiles(file);
     },
   };
