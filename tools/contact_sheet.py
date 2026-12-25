@@ -48,6 +48,7 @@ SHEETS = {
     "phone": ["phone-1", "phone-2", "phone-3", "phone-4"],
     "phonebattle": ["phone-5", "phone-6", "phone-7", "phone-8", "phone-9"],
     "phoneaway": ["phone-10"],
+    "crash": ["crash-1", "crash-2", "crash-3", "crash-4"],
     "join": ["rescue-offer", "rescue-working", "rescue-done", "export-choice"],
     "wide": ["song-landscape", "rack-landscape", "song-selected-landscape", "effects-browser-landscape"],
 }

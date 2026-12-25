@@ -60,6 +60,9 @@ social() {
 went_wrong() {
   echo "---- after a crash ----"
   python3 tools/crash_check.py "$app"
+  local said=$?
+  python3 tools/contact_sheet.py /tmp crash
+  return $said
 }
 if [ "${ONLY_SOCIAL:-}" = true ]; then social; a=$?; went_wrong; b=$?; exit $((a + b)); fi
 adb shell am instrument -w -r -e notClass $back,$town $runner | tee /tmp/instrument.txt

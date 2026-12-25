@@ -16,6 +16,18 @@ def shell(*a):
     return adb("shell", *a)
 
 
+shots = 0
+
+
+def picture():
+    """What it looked like, for the log (tools/contact_sheet.py)."""
+    global shots
+    shots += 1
+    png = subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout
+    with open(f"/tmp/crash-{shots}.png", "wb") as f:
+        f.write(png)
+
+
 def nodes():
     shell("uiautomator", "dump", "/sdcard/ui.xml")
     text = adb("exec-out", "cat", "/sdcard/ui.xml")
@@ -63,10 +75,11 @@ def gone(pid):
 def told(title, wanted):
     start()
     find(f"{title} last time")
-    adb("exec-out", "screencap", "-p")
+    picture()
     tap("Look at the report")
     find("Report a problem")
     tap("See what goes along")
+    picture()
     # The details can be longer than the screen; a node has all of its text.
     text = "\n".join(words())
     print(f"---- {title}\n{text}\n----")
