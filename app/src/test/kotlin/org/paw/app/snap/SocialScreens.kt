@@ -389,7 +389,7 @@ class SocialScreens : SnapshotBase() {
     @Test fun membership_earning() = shot("social-membership-earn", "What members get", DemoTown.session(Tab.Discover, Route.MembershipPage), scrollTo = "Check in seven days in a row")
     /** The town is one for all the tests, so nobody stays a member. */
     private fun asMember(s: SocialSession, then: () -> Unit) {
-        fun give(days: Int) = kotlinx.coroutines.runBlocking { s.api.post("/v1/admin/membership", "handle" to "sots", "days" to days) }
+        fun give(days: Int) = kotlinx.coroutines.runBlocking { s.api.post("/demo/member", "handle" to "sots", "days" to days) }
         give(14)
         try { then() } finally { give(0) }
     }

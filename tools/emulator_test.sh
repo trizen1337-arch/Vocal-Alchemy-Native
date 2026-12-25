@@ -66,7 +66,7 @@ went_wrong() {
 }
 if [ "${ONLY_SOCIAL:-}" = true ]; then social; a=$?; went_wrong; b=$?; exit $((a + b)); fi
 adb shell am instrument -w -r -e notClass $back,$town $runner | tee /tmp/instrument.txt
-grep -h "TEST" <(adb logcat -d) | tail -20
+grep -hE "TEST|ProjectFile" <(adb logcat -d) | tail -30
 social || social_failed=1
 went_wrong || social_failed=1
 # The app removed and put back: its songs stay on the phone, and Android locks

@@ -316,7 +316,7 @@ fun ContestScreen(session: SocialSession, id: String) {
                         Text(c.title, style = Type.h1)
                         if (c.prize.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) { Icon(Glyph.Trophy, Colors.warn, 18.dp); Text("  ${c.prize}", style = Type.title.copy(color = Colors.warn)) }
                         Text(listOfNotNull(if (c.open) "${left(c.endsAt)} left" else "Ended ${day(c.endsAt)}", count(c.entries, "entry", "entries"), if (c.crowns.isNotEmpty()) "${c.crowns.joinToString(", ")} crowns for the top ${c.crowns.size}" else null).joinToString("  ·  "), style = Type.small)
-                        if (c.credits.any { it > 0 }) Row { Icon(Glyph.Gem, Colors.warn, 16.dp, Modifier.padding(top = 2.dp)); Text("  ${c.credits.joinToString(", ")} credits for the first places, ${c.entryCredits} for everyone who was judged", style = Type.small) }
+                        if (c.credits.any { it > 0 }) Row { Icon(Glyph.Gem, Colors.warn, 16.dp, Modifier.padding(top = 2.dp)); Spacer(Modifier.width(8.dp)); Text("${c.credits.joinToString(", ")} credits for the first places, ${c.entryCredits} for everyone who was judged", style = Type.small) }
                         if (c.rules.isNotBlank()) Words(c.rules, session)
                         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Colors.panel).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             PlayDisc(session.player.current == "beat:" && session.player.playing, 46.dp, Modifier.clickable { session.play(beat) }, back = Colors.up)

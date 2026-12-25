@@ -49,6 +49,8 @@ export const rules = (env) => page('/rules', 'House rules', `
 </ul>
 <h2>Judge honestly</h2>
 <p>Listen, then say what you heard. No second accounts, no trading votes, no paying for plays, and no pretending to be someone else.</p>
+<h2>Credits, crowns and membership</h2>
+<p>You earn credits and crowns by taking part. They aren’t money: they can’t be sold, swapped or paid out. Whoever makes them up with second accounts loses them. Membership gives you more room, never better results.</p>
 <h2>No spam</h2>
 <p>Share your song where it fits. Don’t send the same message to everyone.</p>
 <h2>You’re 13 or older</h2>

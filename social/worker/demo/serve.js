@@ -21,6 +21,12 @@ const server = createServer(async (req, res) => {
   const body = parts.length ? Buffer.concat(parts) : undefined;
   // Lets a test wait out a song without waiting: POST /demo/later {"ms": 90000}
   if (req.url === '/demo/log') return res.end(lately.join('\n'));
+  // And makes someone a member, or not: POST /demo/member {"handle": "sots", "days": 14}
+  if (req.url === '/demo/member') {
+    const { handle: who, days } = JSON.parse(body);
+    t.w.env.DB.db.prepare(`UPDATE users SET premium_until = ? WHERE handle = ?`).run(days ? Date.now() + ahead + days * 86400_000 : 0, who);
+    return res.end('{}');
+  }
   if (req.url === '/demo/now') return res.end(String(Date.now() + ahead));
   if (req.url === '/demo/later') {
     ahead += JSON.parse(body).ms;
