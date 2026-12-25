@@ -32,7 +32,7 @@ export function fromNote(text) {
 }
 
 /** What the studio asks of the page around it. */
-const page = {
+export const page = {
   toast: (t) => session.say(t),
   signedIn: () => session.signedIn,
   stopPlaying: () => player.stop(),
