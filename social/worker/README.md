@@ -3,8 +3,8 @@
 One Cloudflare Worker (plain JavaScript modules), a D1 database and an R2 bucket.
 
 Live since Dec 24, 2026 as `deivox-social` at https://deivox-social.risingsunresell.workers.dev, with D1
-`deivox-social` (migrations 0001 to 0008, the last two since Dec 25) and R2 `deivox-media`. What came with
-alpha 23 (migration 0009, then the Worker) goes live only with the owner's yes; see "Putting it live".
+`deivox-social` (migrations 0001 to 0009) and R2 `deivox-media`. What came with alpha 23 has been live since
+Dec 25, 2026. A new version goes live only with the owner's yes; see "Putting it live".
 
 ## Tests and the demo (offline, nothing to install)
 

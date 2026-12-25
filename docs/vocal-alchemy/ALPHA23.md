@@ -51,6 +51,5 @@ hang again, `tools/unit_tests.sh` prints where every thread is, and a commit mar
 
 ## Not checked
 
-Nothing of this has run on a phone. A frozen app is read from Android's record as documented, not from a real freeze. Reports,
-the version note and the two pages need the new version of the social server, which goes live only with the owner's yes.
-Until then reports wait on the phone.
+Nothing of this has run on a phone. A frozen app is read from Android's record as documented, not from a real freeze. The
+server's part went live on December 25, 2026, with the owner's yes.
