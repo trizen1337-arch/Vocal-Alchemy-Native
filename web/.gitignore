@@ -1,2 +1,6 @@
 node_modules/
 .wrangler/
+studio/build/
+studio/.gradle/
+studio/.kotlin/
+studio/kotlin-js-store/

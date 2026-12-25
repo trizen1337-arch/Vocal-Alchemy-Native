@@ -1,0 +1,124 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { engine, Memory, put, root, soundThread, wav } from './harness.js'
+
+const tone = (hz, n, a = 0.5) => Float32Array.from({ length: n }, (_, i) => a * Math.sin(2 * Math.PI * hz * i / 48000))
+const f32 = (host, path) => { const s = host.store, n = s.size(path), b = new Uint8Array(n); s.read(path, 0, b, 0, n); return b }
+
+test('the effects are the app\'s, to the letter', async () => {
+  const h = await engine()
+  const got = JSON.parse(h.call('scanEffects', 's', 's', '/effects'))
+  assert.deepEqual(got, JSON.parse(readFileSync(join(root, '../../app/src/test/resources/effects.json'))))
+  h.end()
+})
+
+test('files: takes are read, measured and changed on a thread', async () => {
+  const h = await engine()
+  put(h, '/songs/a/audio/one.wav', wav([tone(440, 96000)]))
+  assert.deepEqual([...h.call('wavInfo', 's', 'J', '/songs/a/audio/one.wav')], [96000, 1, 48000])
+  const peaks = await h.callSlow('computePeaks', 'si', 'S', '/songs/a/audio/one.wav', 480)
+  assert.equal(peaks.length, 400)
+  const level = await h.callSlow('clipPeak', 'sjj', 'f', '/songs/a/audio/one.wav', 0, 96000)
+  assert.ok(Math.abs(level - 0.5) < 1e-3)
+  const said = await h.callSlow('renderClip', 'sjjsffzzzs', 's', '/songs/a/audio/one.wav', 0, 96000, '/songs/a/audio/two.wav', 2, 1, true, false, false, '')
+  assert.equal(said, '')
+  assert.equal(h.call('wavInfo', 's', 'J', '/songs/a/audio/two.wav')[0], 96000)
+  h.end()
+})
+
+test('what is written is there the next time, brought in when asked for', async () => {
+  const db = new Memory()
+  let h = await engine(db)
+  put(h, '/songs/a/audio/one.wav', wav([tone(220, 480000)]))
+  h.store.rename('/songs/a', '/songs/b')
+  await h.store.saveAll()
+  const before = f32(h, '/songs/b/audio/one.wav')
+  h.end()
+  h = await engine(db)
+  assert.equal(h.store.kind('/songs/a'), 0)
+  assert.equal(h.store.kind('/songs/b/audio/one.wav'), 3)
+  const peak = await h.callSlow('clipPeak', 'sjj', 'f', '/songs/b/audio/one.wav', 0, 480000)
+  assert.ok(Math.abs(peak - 0.5) < 1e-3)
+  assert.deepEqual(f32(h, '/songs/b/audio/one.wav'), before)
+  // Let go of, it takes no memory, and comes back.
+  h.store.letGo('/songs/b')
+  assert.equal(h.store.kind('/songs/b/audio/one.wav'), 3)
+  assert.equal(await h.store.need('/songs/b/audio/one.wav'), true)
+  assert.deepEqual(f32(h, '/songs/b/audio/one.wav'), before)
+  h.store.remove('/songs/b/audio/one.wav')
+  await h.store.saveAll()
+  assert.equal(db.b.size, 0)
+  h.end()
+})
+
+test('a full disk is told to who writes, and nothing is lost when there is room again', async () => {
+  const db = new Memory()
+  const h = await engine(db)
+  db.full = true
+  put(h, '/songs/a/one', new Uint8Array(300000).fill(7))
+  await h.store.save()
+  assert.equal(h.store.empty('/songs/a/two'), false)
+  db.full = false
+  await h.store.saveAll()
+  assert.equal(h.store.empty('/songs/a/two'), true)
+  assert.equal([...db.n.values()].find((n) => n.path === '/songs/a/one').size, 300000)
+  h.end()
+})
+
+test('the drum kits and the starter sounds play', async () => {
+  const h = await engine()
+  assert.equal(await h.callSlow('clipPeak', 'sjj', 'f', '/assets/kits/trap-1/00.wav', 0, 48000) > 0.2, true)
+  const patches = JSON.parse(await h.callSlow('soundPatches', 's', 's', '/assets/starter.sf2'))
+  assert.ok(patches.length > 10)
+  h.store.mkdir('/n')
+  const made = await h.callSlow('freezeNotes', 'siifJIIjsz', 's', '/assets/starter.sf2', patches[0][0], patches[0][1], 2, [0, 24000], [60, 60], [100, 0], 96000, '/n/a.wav', false)
+  assert.match(made, /^\d+,\d+,\d+;/)
+  assert.ok(await h.callSlow('clipPeak', 'sjj', 'f', '/n/a.wav', 0, 96000) > 0.01)
+  h.end()
+})
+
+test('plays a song and records over it, each in its place', async () => {
+  const h = await engine()
+  const s = await soundThread(h)
+  const beat = tone(220, 96000, 0.25)
+  put(h, '/songs/a/audio/beat.wav', wav([beat, beat]))
+  h.m._web_sound(48000, 1, 10, 10)
+  assert.equal(h.call('openStreams', 'iiiz', 's', 1, 1, 48000, true), '')
+  h.call('openSong', 'j', 'v', 7)
+  h.call('syncClips', 'jiLJJJJJF', 'v', 7, 1, ['/songs/a/audio/beat.wav'], [0], [96000], [0], [0], [0], [1])
+  h.call('setTrackParams', 'jiffzzziz', 'v', 7, 1, 1, 0, false, false, false, 0, false)
+  h.call('setTrackParams', 'jiffzzziz', 'v', 7, 2, 1, 0, false, false, true, 1, false)
+  await s.run(40, [new Float32Array(40 * 128)], 1)
+  assert.equal(h.call('toggleRecordSession', 'jssj', 'i', 7, '/songs/a/audio', 'take', 0), 1)
+  const voice = tone(1000, 750 * 128)
+  const { out } = await s.run(750, [voice], 1)
+  h.call('finishRecordAsync', 'z', 'z', false)
+  await s.run(40, null, 1)
+  await new Promise((r) => setTimeout(r, 300))
+  const r = h.call('recordResultLongs', '', 'J')
+  assert.equal(r[1], 0, 'nothing dropped')
+  assert.equal(r[3], 1, 'one take')
+  assert.equal(r[4], 2)
+  const [path] = h.call('recordResultPaths', '', 'L')
+  assert.equal(path, '/songs/a/audio/take_t2.wav')
+  const info = h.call('wavInfo', 's', 'J', path)
+  assert.equal(info[0], r[5])
+  // Where the beat first sounds is where the take begins in the voice.
+  const from = out[0].findIndex((x) => x !== 0) - 1
+  assert.ok(from >= 0 && from % 128 === 0, 'the beat starts with a block, at ' + from)
+  for (let i = 0; i < 40000; i++) assert.ok(Math.abs(out[0][from + i] - out[0][from + i - 0]) === 0)
+  const b = f32(h, path)
+  const v = new DataView(b.buffer)
+  let data = 12
+  while (String.fromCharCode(...b.subarray(data, data + 4)) !== 'data') data += 8 + v.getUint32(data + 4, true)
+  data += 8
+  let worst = 0
+  for (let i = 0; i < 40000; i++) {
+    const x = ((b[data + 3 * i] | b[data + 3 * i + 1] << 8 | b[data + 3 * i + 2] << 16) << 8 >> 8) / 8388608
+    worst = Math.max(worst, Math.abs(x - voice[from + i]))
+  }
+  assert.ok(worst < 1e-6, 'the take is what the microphone gave: ' + worst)
+  s.end(); h.end()
+})

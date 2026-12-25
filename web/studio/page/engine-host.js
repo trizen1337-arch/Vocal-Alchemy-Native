@@ -1,0 +1,239 @@
+// The page's side of the engine: calls into it, the files it works on, the
+// sound card and the microphone. The studio's Kotlin sees only `host`.
+import { Store } from './store.js'
+
+const enc = new TextEncoder(), dec = new TextDecoder()
+// These write their answer into the arrays they are given.
+const FILLS = new Set(['engineState', 'engineMeters', 'effectScope'])
+
+export class Host {
+  /** @param m the engine's module, started @param slow the names of the calls that run on a thread */
+  constructor(m, slow, { base = '/studio/', store = null, fetchBytes = null } = {}) {
+    this.m = m
+    this.base = base
+    this.slow = new Map(slow.map((n, i) => [n, i]))
+    this.env = m._web_env()
+    this.jobs = new Map()
+    this.nextJob = 1
+    this.store = new Store(this, store, fetchBytes ?? ((p) => fetch(base + p).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer() })))
+    this.ctx = null
+  }
+  get memory() { return this.m.wasmMemory.buffer }
+  u8(at, n) { return new Uint8Array(this.memory, at, n) }
+
+  // ---- text and arrays ----
+  /** Text the engine can read; free it with m._free. */
+  text(s) {
+    const b = enc.encode(s)
+    const at = this.m._malloc(b.length + 1)
+    const to = this.u8(at, b.length + 1)
+    to.set(b)
+    to[b.length] = 0
+    return at
+  }
+  read(at) {
+    const all = new Uint8Array(this.memory)
+    let end = at
+    while (all[end]) end++
+    return dec.decode(all.slice(at, end))  // a copy: decoders refuse shared memory
+  }
+  withText(strings, use) {
+    const at = strings.map((s) => this.text(s))
+    try { return use(...at) } finally { at.forEach((p) => this.m._free(p)) }
+  }
+
+  // ---- Java objects ----
+  make(code, v) {
+    const m = this.m
+    const fill = (kind, n, View, set) => {
+      const a = m._web_array(kind.charCodeAt(0), n)
+      if (n) set(new View(this.memory, m._web_data(a), n))
+      return a
+    }
+    switch (code) {
+      case 's': return this.withText([v], (p) => m._web_string(p))
+      case 'I': return fill('I', v.length, Int32Array, (to) => to.set(v))
+      case 'F': return fill('F', v.length, Float32Array, (to) => to.set(v))
+      case 'Z': return fill('Z', v.length, Uint8Array, (to) => { for (let i = 0; i < v.length; i++) to[i] = v[i] ? 1 : 0 })
+      case 'J': return fill('J', v.length, BigInt64Array, (to) => { for (let i = 0; i < v.length; i++) to[i] = BigInt(v[i]) })
+      case 'L': case 'A': {
+        const items = Array.from(v, (x) => this.make(code === 'L' ? 's' : 'F', x))
+        return fill('L', items.length, Uint32Array, (to) => to.set(items))
+      }
+      case 'c': {  // a flag that is raised from here while the call runs
+        const f = m._web_flag(v.value ? 1 : 0)
+        v.raised = (on) => m._web_flag_set(f, on ? 1 : 0)
+        return f
+      }
+    }
+    throw new Error('no such argument: ' + code)
+  }
+  take(code, o) {
+    const m = this.m
+    const n = code === 's' ? 0 : m._web_length(o)
+    const at = code === 's' ? 0 : m._web_data(o)
+    switch (code) {
+      case 's': return this.read(m._web_string_chars(o))
+      case 'S': return new Int16Array(this.memory, at, n).slice()
+      case 'I': return new Int32Array(this.memory, at, n).slice()
+      case 'F': return new Float32Array(this.memory, at, n).slice()
+      case 'J': return Float64Array.from(new BigInt64Array(this.memory, at, n), Number)
+      case 'L': return Array.from(new Uint32Array(this.memory, at, n).slice(), (p) => this.read(m._web_string_chars(p)))
+    }
+    throw new Error('no such result: ' + code)
+  }
+
+  /** One of Engine.kt's calls. sig has a letter for each argument (gen.mjs). */
+  call(name, sig, ret, ...args) {
+    const held = []
+    const real = args.map((v, i) => {
+      const c = sig[i]
+      if (c === 'j') return BigInt(Math.trunc(v))
+      if (c === 'z') return v ? 1 : 0
+      if ('ifd'.includes(c)) return v
+      const o = this.make(c, v)
+      held.push(o)
+      return o
+    })
+    let got = this.m['_Java_org_paw_app_Engine_' + name](this.env, 0, ...real)
+    if (FILLS.has(name)) args.forEach((v, i) => { if ('IFJ'.includes(sig[i])) { const back = this.take(sig[i], real[i]); for (let k = 0; k < back.length; k++) v[k] = back[k] } })
+    held.forEach((o) => this.m._web_free(o))
+    if (ret === 'v') return undefined
+    if (ret === 'z') return got !== 0
+    if (ret === 'j') return Number(got)
+    if ('ifd'.includes(ret)) return got
+    const out = this.take(ret, got)
+    this.m._web_free(got)
+    return out
+  }
+
+  /** One that takes a while, on a thread of the engine. */
+  callSlow(name, sig, ret, ...args) {
+    const m = this.m
+    const slots = m._malloc(8 * (args.length + 1))
+    const held = []
+    args.forEach((v, i) => {
+      const c = sig[i]
+      const o = 'jizfd'.includes(c) ? 0 : this.make(c, v)
+      if (o) held.push(o)
+      const view = new DataView(this.memory, slots + 8 * (i + 1), 8)
+      if (c === 'j' || c === 'i') view.setBigInt64(0, BigInt(Math.trunc(v)), true)
+      else if (c === 'z') view.setBigInt64(0, v ? 1n : 0n, true)
+      else if (c === 'f' || c === 'd') view.setFloat64(0, v, true)
+      else view.setUint32(0, o, true)
+    })
+    const id = this.nextJob++
+    return new Promise((done) => {
+      this.jobs.set(id, () => {
+        const view = new DataView(this.memory, slots, 8)
+        let out
+        if (ret === 'i') out = Number(BigInt.asIntN(32, view.getBigInt64(0, true)))
+        else if (ret === 'f' || ret === 'd') out = view.getFloat64(0, true)
+        else if (ret !== 'v') { const o = view.getUint32(0, true); out = this.take(ret, o); m._web_free(o) }
+        args.forEach((v, i) => { if (sig[i] === 'c') v.raised = null })
+        held.forEach((o) => m._web_free(o))
+        m._free(slots)
+        done(out)
+      })
+      m._web_job(id, this.slow.get(name), slots)
+      this.look()
+    })
+  }
+  // The engine can't call the page from a thread without its loop, so the page looks.
+  look() {
+    if (this.looking) return
+    this.looking = setInterval(() => {
+      this.store.serve()
+      for (const [id, done] of this.jobs) if (this.m._web_job_done(id)) { this.jobs.delete(id); done() }
+      if (this.jobs.size === 0) { clearInterval(this.looking); this.looking = null }
+    }, 4)
+  }
+
+  // ---- sound ----
+  /** Opens the speaker and, for inputId other than 0, the microphone; "" when it worked. */
+  async openStreams(inputId, outputId, rate, builtin) {
+    try {
+      await this.openContext(rate)
+      if (outputId > 1 && this.ctx.setSinkId) await this.ctx.setSinkId(this.outputs?.get(outputId) ?? '').catch(() => {})
+      this.closeMic()
+      let channels = 0, inMs = 0
+      if (inputId !== 0) {
+        const want = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, sampleRate: { ideal: rate } }
+        const device = this.inputs?.get(inputId)
+        if (device && !builtin) want.deviceId = { exact: device }
+        const stream = await this.mic(want)
+        const track = stream.getAudioTracks()[0]
+        const set = track.getSettings?.() ?? {}
+        channels = Math.min(2, Math.max(1, set.channelCount ?? 1))
+        inMs = (set.latency > 0 ? set.latency : 0.01) * 1000
+        track.addEventListener('ended', () => { if (this.stream === stream) this.m._web_sound_lost() })
+        this.stream = stream
+        this.source = this.ctx.createMediaStreamSource(stream)
+        this.source.connect(this.node)
+      }
+      await this.wake()
+      this.m._web_sound(this.ctx.sampleRate, channels, this.outMs(), inMs)
+      return this.call('openStreams', 'iiiz', 's', inputId, outputId, rate, builtin)
+    } catch (e) {
+      return e?.name === 'NotAllowedError' ? 'the microphone is not allowed' : String(e?.message ?? e)
+    }
+  }
+  /** Asks for the microphone; the stream is used by the next openStreams. */
+  async mic(want) {
+    const audioSession = globalThis.navigator?.audioSession
+    if (audioSession) try { audioSession.type = 'play-and-record' } catch { /* older Safari */ }
+    return navigator.mediaDevices.getUserMedia({ audio: want })
+  }
+  outMs() { return Math.max(0.1, ((this.ctx.outputLatency || 0) + (this.ctx.baseLatency || 0)) * 1000) }
+  async openContext(rate) {
+    if (this.ctx && this.ctx.state !== 'closed') return
+    const Ctx = globalThis.AudioContext ?? globalThis.webkitAudioContext
+    this.ctx = new Ctx({ sampleRate: rate, latencyHint: 'interactive' })
+    await this.ctx.audioWorklet.addModule(this.base + 'worklet.js')
+    const m = this.m
+    this.node = new AudioWorkletNode(this.ctx, 'deivox', {
+      numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'max', channelInterpretation: 'discrete',
+      processorOptions: { bytes: this.wasm, memory: m.wasmMemory, self: m._web_worklet_self(), stack: m._web_worklet_stack(), stackSize: m._web_worklet_stack_size(), buffers: m._web_worklet_buffers() },
+    })
+    this.node.onprocessorerror = () => { this.broken = true; console.error('the sound stopped') }
+    this.node.port.onmessage = (e) => { this.said = e.data }
+    this.node.connect(this.ctx.destination)
+  }
+  /** Browsers hold sound back until a touch, and a call can take it away. */
+  async wake() {
+    if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') await Promise.race([this.ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1500))])
+    if (this.ctx?.state === 'running') this.m._web_sound_latency(this.outMs())
+  }
+  closeMic() {
+    this.source?.disconnect()
+    this.stream?.getTracks().forEach((t) => t.stop())
+    this.source = this.stream = null
+  }
+  closeStreams() {
+    this.call('closeStreams', '', 'v')
+    this.closeMic()
+    this.ctx?.suspend().catch(() => {})
+    const audioSession = globalThis.navigator?.audioSession
+    if (audioSession) try { audioSession.type = 'auto' } catch { /* older Safari */ }
+  }
+}
+
+/** Starts the engine. */
+export async function start(base = '/studio/') {
+  const [{ default: make }, slow, wasm] = await Promise.all([
+    import(base + 'engine.js'),
+    fetch(base + 'slow.json').then((r) => r.json()),
+    fetch(base + 'engine.wasm').then((r) => r.arrayBuffer()),
+  ])
+  let memory
+  // Phones differ in how much one page may ask for.
+  for (const pages of [32768, 16384, 8192]) try { memory = new WebAssembly.Memory({ initial: 1024, maximum: pages, shared: true }); break } catch { /* less, then */ }
+  if (!memory) throw new Error('This browser can\'t run the studio')
+  const m = await make({ wasmMemory: memory, wasmBinary: wasm, locateFile: (f) => base + f })
+  m.wasmMemory = memory
+  const host = new Host(m, slow, { base })
+  host.wasm = wasm
+  await host.store.open()
+  addEventListener('pointerdown', () => { if (host.stream || host.node) host.wake() }, { capture: true, passive: true })
+  return host
+}
