@@ -1,0 +1,11 @@
+{
+  "name": "deivox-web",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "dev": "node test/serve.js 8788",
+    "test": "node --test --no-warnings test/*.test.js"
+  }
+}

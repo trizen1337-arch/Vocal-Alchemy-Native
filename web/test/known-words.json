@@ -1,0 +1,98 @@
+[
+ {
+  "words": "MMM yyyy",
+  "why": "A date pattern, not words."
+ },
+ {
+  "words": "LLLL yyyy",
+  "why": "A date pattern, not words."
+ },
+ {
+  "words": "Phone notifications",
+  "why": "Notifications on the phone: the app looks for news every so often by itself; a website can only be sent them by the server, which can't do that yet."
+ },
+ {
+  "words": "Hear about it on your phone",
+  "why": "Notifications on the phone: the app looks for news every so often by itself; a website can only be sent them by the server, which can't do that yet."
+ },
+ {
+  "words": "Call-outs, messages and what judges say",
+  "why": "Notifications on the phone: the app looks for news every so often by itself; a website can only be sent them by the server, which can't do that yet."
+ },
+ {
+  "words": "Turn on",
+  "why": "Notifications on the phone: the app looks for news every so often by itself; a website can only be sent them by the server, which can't do that yet."
+ },
+ {
+  "words": "Open Deivox to try again",
+  "why": "Notifications on the phone: the app looks for news every so often by itself; a website can only be sent them by the server, which can't do that yet."
+ },
+ {
+  "words": "Get Deivox",
+  "why": "The website is always the newest version, so there is nothing to get."
+ },
+ {
+  "words": "A newer version is out",
+  "why": "The website is always the newest version, so there is nothing to get."
+ },
+ {
+  "words": "Everyone with an older version gets a note over the feed that leads to the link. Filled in is the version on this phone.",
+  "why": "The website has no version number of the app to fill in; the rest of the sentence is there."
+ },
+ {
+  "words": "No authenticator app on this phone. Type the key into one on another",
+  "why": "A website isn't told whether an app opened."
+ },
+ {
+  "words": "Opening it",
+  "why": "A website gets a picked file at once, without copying it first."
+ },
+ {
+  "words": "Ready, %.1f MB to send",
+  "why": "Written another way in the code; it reads the same."
+ },
+ {
+  "words": "What were you doing?",
+  "why": "The app asks this after it was closed by a fault; a website can't notice that."
+ },
+ {
+  "words": "If you remember. It helps, but you can leave it empty",
+  "why": "As above."
+ },
+ {
+  "words": "Where in the app it stopped",
+  "why": "As above."
+ },
+ {
+  "words": "The Android Open Source Project",
+  "why": "Only for the Android app: it is built with these, the website isn't."
+ },
+ {
+  "words": "Sound in and out",
+  "why": "Only for the Android app: it is built with these, the website isn't."
+ },
+ {
+  "words": "AndroidX and Jetpack Compose",
+  "why": "Only for the Android app: it is built with these, the website isn't."
+ },
+ {
+  "words": "The LLVM Project",
+  "why": "Only for the Android app: it is built with these, the website isn't."
+ },
+ {
+  "words": "The engine's C++ library",
+  "why": "Only for the Android app: it is built with these, the website isn't."
+ },
+ {
+  "words": "Apache 2.0 with LLVM exceptions",
+  "why": "Only for the Android app: it is built with these, the website isn't."
+ },
+ {
+  "words": "Join me on Deivox. My invite code",
+  "why": "Written another way in the code; it reads the same, with a link beside it."
+ },
+ {
+  "words": "There isn't enough free space on this phone",
+  "why": "The website converts songs in memory and needs no free space for it."
+ }
+]

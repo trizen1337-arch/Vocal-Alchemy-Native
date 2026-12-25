@@ -1,0 +1,48 @@
+# The website: its own tests, and its screens in Safari's and Chrome's engines
+# over the demo town. Never touches the live server. Read-only.
+name: Website checks
+on:
+  push:
+    branches: ['claude/deivox-web**']
+    paths: ['web/**', '.github/workflows/web.yml']
+permissions:
+  contents: read
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: npm test
+        working-directory: web
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [webkit, chromium]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Browser
+        working-directory: web
+        run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Flows
+        working-directory: web
+        run: node --no-warnings test/flows.js ${{ matrix.browser }}
+      - name: Screens
+        if: always()
+        working-directory: web
+        run: node --no-warnings test/look.js /tmp/look ${{ matrix.browser }}
+      - name: Print them
+        if: always()
+        run: python3 -m pip -q install --break-system-packages pillow && python3 tools/contact_sheet.py /tmp/look social

@@ -1,0 +1,131 @@
+// What people do, done in a real browser over the demo town: joining, signing
+// in again, posting a song from a file, judging, voting, talking.
+//   node web/test/flows.js [webkit|chromium] [only]
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import * as playwright from 'playwright';
+import { start } from './serve.js';
+
+const [kind = 'webkit', only = ''] = process.argv.slice(2);
+const browser = await playwright[kind].launch(kind === 'chromium' ? { args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] } : {});
+const town = await start();
+const call = (who, method, path, body) => fetch(`http://127.0.0.1:${town.town}${path}`, { method, headers: { authorization: `Bearer ${town.tokens[who]}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
+const later = (ms) => fetch(`http://127.0.0.1:${town.town}/demo/later`, { method: 'POST', body: JSON.stringify({ ms }) });
+async function person(as, at = '/') {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true }), page = await ctx.newPage(), errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.setDefaultTimeout(12_000);
+  await page.goto(as ? `${town.url}/dev/as/${as}?to=${encodeURIComponent(at)}` : town.url + at);
+  const see = (t) => page.getByText(t).locator('visible=true').first();
+  return { ctx, page, errors, see, press: (name, exact = true) => page.getByRole('button', { name, exact }).locator('visible=true').first().click(), field: (name) => page.getByLabel(name, { exact: true }).locator('visible=true').first(), async done() { assert.deepEqual(errors, []); await ctx.close(); } };
+}
+/** Ten seconds of a tune as a WAV file. */
+function wav(seconds = 10, rate = 44100) {
+  const n = seconds * rate, b = Buffer.alloc(44 + n * 4);
+  b.write('RIFF', 0); b.writeUInt32LE(b.length - 8, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22); b.writeUInt32LE(rate, 24); b.writeUInt32LE(rate * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 4, 40);
+  for (let i = 0; i < n; i++) { const x = Math.round(Math.sin((i * 2 * Math.PI * 330) / rate) * 12000 * (i > n / 2 ? 1 : 0.4)); b.writeInt16LE(x, 44 + i * 4); b.writeInt16LE(x, 46 + i * 4); }
+  return b;
+}
+const pick = async (p, press, file) => { const [c] = await Promise.all([p.page.waitForEvent('filechooser'), press()]); await c.setFiles(file); };
+
+const FLOWS = {
+  async 'join, write the code down, leave, come back'() {
+    const { code } = await call('sots', 'POST', '/v1/invites', {});
+    const p = await person(null, `/account?invite=${code}`);
+    await p.field('Handle').fill('@Fresh_One'); await p.field('Artist name').fill('Fresh One'); await p.field('Password').fill('four words in here');
+    assert.equal(await p.field('Invite code').inputValue(), code);
+    await p.page.getByRole('checkbox', { name: "I'm 13 or older" }).click(); await p.press('Join');
+    await p.see('Write this down').waitFor(); await p.press('I have it somewhere safe');
+    await p.see('Judge now').waitFor();
+    assert.equal(await p.page.evaluate(() => document.cookie), '', 'No script can read the sign-in');
+    assert.ok(!(await p.page.evaluate(() => JSON.stringify({ ...localStorage }))).includes('Bearer'));
+    await p.page.goto(`${town.url}/settings`); await p.press('Sign out'); await p.see('Sign out on this phone?').waitFor(); await p.page.getByRole('dialog').getByRole('button', { name: 'Sign out', exact: true }).click();
+    await p.page.getByRole('button', { name: 'Feed', exact: true }).click(); await p.press('I have an account');
+    await p.field('Handle').fill('fresh_one'); await p.field('Password').fill('not that one at all'); await p.press('Sign in');
+    await p.page.getByRole('alert').waitFor();
+    await p.field('Password').fill('four words in here'); await p.press('Sign in'); await p.see('Judge now').waitFor();
+    await p.page.reload(); await p.see('Judge now').waitFor();
+    await p.done();
+  },
+  async 'a song from a file goes up, plays, and is an Opus file as the app makes them'() {
+    const p = await person('mina' in town.tokens ? 'mina' : 'minaray', '/post');
+    await pick(p, () => p.page.getByRole('button', { name: /A file on this phone/ }).click(), { name: 'Porch_Swing 92bpm.wav', mimeType: 'audio/wav', buffer: wav() });
+    await p.see(/^Ready, /).waitFor();
+    assert.equal(await p.field('Name').inputValue(), 'Porch Swing 92bpm');
+    await p.field('Name').fill('Porch Swing'); await p.field('About it').fill('Made on the website #porch'); await p.press('Post it');
+    await p.see('Posted, and up for judging').waitFor(); await p.page.waitForURL(/\/track\//);
+    const id = p.page.url().split('/').pop(), t = (await call('minaray', 'GET', `/v1/tracks/${id}`)).track;
+    assert.equal(t.title, 'Porch Swing'); assert.equal(t.status, 'live'); assert.equal(t.durationMs, 10_000); assert.equal(t.peaks.length, 120);
+    const bytes = Buffer.from(await (await fetch(`http://127.0.0.1:${town.town}${new URL(t.audio, 'http://x').pathname}${new URL(t.audio, 'http://x').search}`, { headers: { authorization: `Bearer ${town.tokens.minaray}` } })).arrayBuffer());
+    assert.equal(bytes.toString('latin1', 0, 4), 'OggS'); assert.equal(bytes.toString('latin1', 28, 36), 'OpusHead'); assert.equal(bytes[37], 2);
+    if (!spawnSync('ffprobe', ['-version']).error) assert.match(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name,channels', '-of', 'csv=p=0', '-'], { input: bytes }).stdout.toString(), /opus,2/);
+    await p.press('Play Porch Swing');
+    await p.page.waitForFunction(() => document.querySelector('.songbar .num')?.textContent.includes('/'), null, { timeout: 8000 });
+    await p.done();
+  },
+  async 'a song that was refused comes back to its form'() {
+    const p = await person('kaylo', '/post');
+    await pick(p, () => p.page.getByRole('button', { name: /A file on this phone/ }).click(), { name: 'broken.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('this is not a song at all') });
+    await p.see("Couldn't read that song").waitFor();
+    assert.ok(await p.page.getByRole('button', { name: 'Post it' }).isDisabled());
+    await p.done();
+  },
+  async 'judging: blind, three marks, and whose it was after'() {
+    const p = await person('rookiemarz', '/judge');
+    await p.press('Go'); await p.see('Impression').waitFor();
+    const a = (await call('rookiemarz', 'POST', '/v1/judge/next')).assignment;
+    assert.ok(!(await p.page.locator('.layer:not([hidden])').innerText()).includes('@'));
+    for (const [k, n] of [['Bars', 9], ['Delivery', 7], ['Impression', 8]]) { const s = p.page.getByRole('slider', { name: k }), b = await s.boundingBox(); await p.page.mouse.click(b.x + 14 + ((b.width - 28) * (n - 1)) / 9, b.y + b.height / 2); assert.equal(await s.getAttribute('aria-valuenow'), String(n)); }
+    await later(200_000); await call('rookiemarz', 'POST', `/v1/judge/${a.id}/ping`, { positionMs: a.needMs + 1000 });
+    await p.press('Rate it'); await p.see("You've earned").waitFor(); await p.see('It was').waitFor();
+    await p.done();
+  },
+  async 'voting only after both were heard'() {
+    const p = await person('rookiemarz', `/battle/${town.live}`);
+    await p.press('Vote for Kay Lo', false); await p.see('Hear both verses first').waitFor();
+    for (const side of ['by', 'to']) { await call('rookiemarz', 'POST', `/v1/battles/${town.live}/heard`, { side, ms: 0 }); await later(60_000); await call('rookiemarz', 'POST', `/v1/battles/${town.live}/heard`, { side, ms: 60_000 }); }
+    await p.page.reload(); await p.see('Who took it?').waitFor(); await p.press('Vote for Kay Lo', false);
+    await p.see('%').waitFor(); assert.equal((await call('rookiemarz', 'GET', `/v1/battles/${town.live}`)).battle.yourVote, 'by');
+    await p.done();
+  },
+  async 'talking, both ways, without reloading'() {
+    const a = await person('sots', '/chat/minaray'), b = await person('minaray', '/chat/sots');
+    await a.see('leave the last eight').waitFor(); await b.see('leave the last eight').waitFor();
+    await a.page.getByLabel('Message', { exact: true }).fill('From the website'); await a.press('Send'); await a.see('From the website').waitFor(); await b.see('From the website').waitFor();
+    await b.page.getByLabel('Message', { exact: true }).fill('Got it, from the other one'); await b.press('Send'); await a.see('Got it, from the other one').waitFor();
+    await a.done(); await b.done();
+  },
+  async 'liking, throwing one, saying something'() {
+    const p = await person('nova_slate', `/track/${town.songs.storm}`), was = (await call('nova_slate', 'GET', `/v1/tracks/${town.songs.storm}`)).track;
+    await p.see('Barometer').waitFor(); await p.press(was.youLiked ? 'Liked' : 'Like'); await p.press('🐐 GOAT');
+    await p.page.getByLabel('Write to Quiet Storm').fill('The pen on this'); await p.press('Send'); await p.see('The pen on this').waitFor();
+    const now = (await call('nova_slate', 'GET', `/v1/tracks/${town.songs.storm}`)).track;
+    assert.equal(!!now.youLiked, !was.youLiked); assert.equal(now.comments, (was.comments || 0) + 1); assert.notEqual((now.yourReactions || []).includes('goat'), (was.yourReactions || []).includes('goat'));
+    await p.done();
+  },
+  async 'back goes where it should, and closes a sheet first'() {
+    const p = await person('sots', '/');
+    await p.see('Swing on the Porch').waitFor(); await p.press('Discover'); await p.see('Get recognized').waitFor(); await p.page.getByRole('link', { name: 'Charts' }).click(); await p.see('Top charts').waitFor();
+    await p.page.getByRole('link', { name: /Night Shift/ }).first().click(); await p.page.waitForURL(/track/); await p.press('Share'); await p.see('Send in a chat').waitFor();
+    await p.page.goBack(); await p.see('Send in a chat').waitFor({ state: 'hidden' }); assert.match(p.page.url(), /track/);
+    await p.page.goBack(); await p.see('Top charts').waitFor(); await p.press('Back'); await p.see('Get recognized').waitFor(); await p.press('Feed'); await p.see('Judge now').waitFor();
+    await p.done();
+  },
+  async 'a photo and a crew'() {
+    const p = await person('big_lenox', '/photo');
+    const png = await p.page.evaluate(async () => { const c = document.createElement('canvas'); c.width = 600; c.height = 400; c.getContext('2d').fillStyle = '#c84'; c.getContext('2d').fillRect(0, 0, 600, 400); return c.toDataURL('image/png').split(',')[1]; });
+    await pick(p, () => p.page.getByRole('button', { name: /Pick a photo/ }).click(), { name: 'flyer.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    await p.page.getByRole('button', { name: 'Change it' }).waitFor(); await p.field('Say something').fill('Friday'); await p.press('Post it'); await p.page.waitForURL(/track/); await p.see('Friday').waitFor();
+    await p.page.goto(`${town.url}/crew-new`); await p.field('Name').fill('Web Heads'); await p.press('Start it'); await p.page.waitForURL(/crew\/web-heads/); await p.see('Crew chat').waitFor();
+    await p.done();
+  },
+};
+let bad = 0;
+for (const [name, run] of Object.entries(FLOWS)) {
+  if (!name.includes(only)) continue;
+  const t = Date.now();
+  try { await run(); console.log(`FLOW ok   ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; console.log(`FLOW FAIL ${name}: ${String(e.stack || e).slice(0, 1200)}`); }
+}
+console.log(`FLOWS ${kind}: ${bad ? `${bad} failed` : 'all good'}`);
+await browser.close(); town.stop();
+process.exit(bad ? 1 : 0);

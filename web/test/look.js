@@ -1,0 +1,67 @@
+// Draws the website's screens in a real browser over the demo town, the same
+// ones and under the same names as the Android app's own pictures
+// (app/src/test/.../SocialScreens.kt), so the two can be held side by side.
+//   node web/test/look.js <folder> [webkit|chromium] [only-names-with-this] [wide]
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import * as playwright from 'playwright';
+import { start } from './serve.js';
+
+const [out, kind = 'webkit', only = '', wide = ''] = process.argv.slice(2);
+await mkdir(out, { recursive: true });
+const town = await start(), first = await start({ args: ['--first-day'] });
+const browser = await playwright[kind].launch();
+const PHONE = { viewport: { width: 412, height: 924 }, deviceScaleFactor: 2, isMobile: kind === 'chromium' || undefined, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1' };
+const DESK = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 };
+const S = town.songs, B = town.beats, L = town.lists;
+const tap = (t) => (p) => p.getByText(t, { exact: true }).locator('visible=true').first().click();
+const to = (t) => async (p) => { const x = p.getByText(t).locator('visible=true').first(); await x.scrollIntoViewIfNeeded(); };
+const btn = (t) => (p) => p.getByRole('button', { name: t }).locator('visible=true').first().click();
+/** The same mixes the app's pictures have. */
+const mixes = (p) => p.evaluate(async () => {
+  const db = await import('/js/db.js'), now = Date.now(), wav = new Uint8Array(44 + 48000 * 4 * 3), v = new DataView(wav.buffer);
+  const w = (o, s) => [...s].forEach((c, i) => { wav[o + i] = c.charCodeAt(0); });
+  w(0, 'RIFF'); v.setUint32(4, wav.length - 8, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, 48000, true); v.setUint32(28, 192000, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, wav.length - 44, true);
+  for (let i = 0; i < 48000 * 3; i++) { const x = Math.sin(i / 20) * 9000 * (0.4 + 0.6 * Math.abs(Math.sin(i / 9000))); v.setInt16(44 + i * 4, x, true); v.setInt16(46 + i * 4, x, true); }
+  for (const m of [{ id: 'a', song: 'South Wicked', modified: now - 20 * 60e3, lyrics: 'Dust on the dash', beat: { id: 'e_1', title: 'Porch Light', by: { handle: 'beatdoctor', displayName: 'Beat Doctor' } } }, { id: 'b', song: 'Answer to Nova', modified: now - 50 * 60e3, goal: { kind: 'answer', battle: 'w_1', who: 'nova_slate' } }, { id: 'c', song: 'Night Shift', modified: now - 3000 * 60e3 }]) await db.put('mixes', m.id, { ext: 'wav', type: 'audio/wav', bytes: wav.buffer, ...m });
+});
+const SHOTS = [
+  ['social-home', '/', 'Hot'], ['social-home-battle', '/', 'Hot', to('Loud against smooth')], ['social-home-photo', '/', 'Recent', async (p) => { await tap('Recent')(p); await p.getByText('Friday at the Lenox').waitFor(); await to('Friday at the Lenox')(p); }], ['social-news', '/', 'News', async (p) => { await tap('News')(p); await p.getByText('Battles are here').waitFor(); }], ['social-plus', '/', 'Hot', btn('Make something')],
+  ['social-my-song', `/track/${S.wicked}`, 'Send to Hot'], ['social-comments', `/track/${S.wicked}`, 'Send to Hot', to('you wrong for that one')], ['social-feat-song', `/track/${S.mecca}`, 'Three pens'], ['social-stats', `/numbers/${S.wicked}`, 'Plays by day'], ['social-hot', `/track/${S.wicked}`, 'Send to Hot', btn('Send to Hot')],
+  ['social-mystats', '/stats', 'Total plays'], ['social-mystats-2', '/stats', 'Total plays', to('Visited your page')], ['social-mystats-3', '/stats', 'Total plays', to('Each listener counts once a day')],
+  ['social-battle', `/battle/${town.live}`, 'Hear both verses'], ['social-battle-called', `/battle/${town.called}`, 'Answer it'], ['social-get-verse', `/verse?answer=${town.called}&vs=nova_slate`, 'Record on Hard Booming', null, { mixes }], ['social-battle-start', '/verse?call=', 'Who are you calling out?', null, { mixes }],
+  ['social-battles', '/battles?tab=1', 'Start a battle'], ['social-battle-over', `/battle/${town.over}`, 'You took it'], ['social-beats', '/beats?call=kaylo', 'Cold Block'], ['social-beat', `/beat/${B.porch}`, 'Record on it'], ['social-beatday', '/beatday', "Today's songs"],
+  ['social-charts', '/charts/songs', 'Night Shift'], ['social-charts-battles', '/charts/battles', 'Kay Lo vs'], ['social-charts-crews', '/charts/crews', 'Start a crew'], ['social-contests', '/contests', 'Flip the Porch Light'], ['social-contest', `/contest/${town.contest}`, 'Record on it'],
+  ['social-judge', '/judge', 'judged today', null, { as: 'rookiemarz' }], ['social-judge-song', '/judge', 'judged today', async (p) => { await btn('Go')(p); await p.getByText('Impression').waitFor(); for (const [k, n] of [['Bars', 9], ['Delivery', 7], ['Impression', 8]]) { const m = p.getByRole('slider', { name: k }), b = await m.boundingBox(); await p.mouse.click(b.x + 14 + ((b.width - 28) * (n - 1)) / 9, b.y + b.height / 2); } }, { as: 'rookiemarz' }], ['social-feedback', '/feedback', 'Helpful'], ['social-career', '/career', 'Show up every day'],
+  ['social-discover', '/discover', 'Get recognized'], ['social-discover-more', '/discover', 'Get recognized', to('Artists to hear')], ['social-search', '/search?q=night', 'Night School'], ['social-playlist', `/playlist/${L.pens}`, 'Writers first'], ['social-share', `/track/${S.wicked}`, 'Send to Hot', async (p) => { await btn('Share')(p); await p.getByText('Send in a chat').click(); await p.getByPlaceholder('Say something with it').waitFor(); await p.getByText('Mina Ray').last().waitFor(); }],
+  ['social-me', '/me', 'Keep Moving On'], ['social-me-mixes', '/me', 'Not posted', async (p) => { await tap('Not posted')(p); await p.getByText('Answers @nova_slate').waitFor(); }, { mixes }], ['social-someone', '/u/kaylo', 'Gold Teeth'], ['social-edit', '/edit-page', 'Artist name'], ['social-crews', '/crews', 'Night School'],
+  ['social-crew', '/crew/unity', 'Crew chat'], ['social-crew-members', '/crew/unity', 'Crew chat', to('Beat Doctor')], ['social-crew-chat', `/room/${town.unity}`, 'harmony'], ['social-public', `/room/${town.plaza}`, 'Who wants to collab'], ['social-dm', '/chat/minaray', 'leave the last eight'],
+  ['social-chats', '/chats', 'Mina Ray'], ['social-activity', '/activity', 'calls you out'], ['social-invites', '/activity', 'Invites (', async (p) => { await p.getByText('Invites (').click(); await p.getByText('Still Raining remix').waitFor(); }], ['social-collab', `/collab/${town.remix}`, 'mina hook take 3'],
+  ['social-post-pick', '/post', 'Answers @nova_slate', null, { mixes }], ['social-post', '/post', 'Answers @nova_slate', async (p) => { await p.getByText('South Wicked', { exact: true }).click(); await p.getByRole('button', { name: 'Post it' }).waitFor(); await p.getByText('Ready,').waitFor(); }, { mixes }], ['social-settings', '/settings', 'Sign-in and safety'], ['social-security', '/security', 'This phone'], ['social-team', '/team', 'Right now'],
+  ['social-settings-help', '/settings', 'Sign-in and safety', to('Delete my account')], ['social-problem', '/problem', 'What went wrong?', async (p) => { await p.locator('textarea').fill('The beat went silent when I opened the mixer'); await p.getByText('See what goes along').click(); }], ['social-problem-out', '/problem', "You're not signed in", null, { as: 'nobody' }], ['social-credits', '/credits', 'Built on PAW'], ['social-license', '/license?name=GPL%203.0&files=deivox-GPL-3.0.txt', 'GNU GENERAL PUBLIC LICENSE'], ['social-join', '/account', 'Get heard by people', null, { as: 'nobody' }], ['social-join-links', '/account', 'Get heard by people', to("Something isn't working"), { as: 'nobody' }],
+  ...[['home', '/', "It's quiet in here"], ['discover', '/discover', 'Get recognized'], ['me', '/me', 'Nothing posted yet'], ['judge', '/judge', 'Hear one, get heard'], ['charts', '/charts/songs', 'Nobody on it yet'], ['battles', '/battles', 'Nothing to vote on'], ['beats', '/beats', 'No beats yet'], ['beatday', '/beatday', 'No beat today'], ['contests', '/contests', 'No contest right now'], ['activity', '/activity', 'Nothing yet'], ['chats', '/chats', 'Messages'], ['crews', '/crews', 'Yours'.slice(0, 0) || 'Start a crew'], ['career', '/career', 'Show up every day'], ['post', '/post', 'From the studio'], ['team', '/team', 'Right now'], ['mystats', '/stats', 'Total plays']].map(([n, p, w]) => [`first-${n}`, p, w, null, { first: true }]),
+];
+let bad = 0;
+async function one([name, at, shows, then, { as = 'sots', first: day, mixes: fill } = {}]) {
+  const s = day ? first : town, ctx = await browser.newContext(wide ? DESK : PHONE), page = await ctx.newPage(), said = [];
+  page.on('pageerror', (e) => said.push(`error: ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error' && !/401|favicon/.test(m.text())) said.push(`console: ${m.text()}`); });
+  try {
+    if (fill) { await page.goto(`${s.url}/dev/as/${as}?to=/credits`); await page.getByText('Built on PAW').waitFor(); await fill(page); }
+    await page.goto(`${s.url}/dev/as/${day ? Object.keys(s.tokens)[0] : as}?to=${encodeURIComponent(at)}`);
+    await page.getByText(shows).locator('visible=true').first().waitFor({ timeout: 10_000 });
+    if (then) await then(page);
+    await page.waitForLoadState('networkidle').catch(() => {});
+    await page.waitForTimeout(350);
+  } catch (e) { said.push(e.message.split('\n')[0]); }
+  await page.screenshot({ path: path.join(out, `${name}.png`) });
+  const spill = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  if (spill > 0) said.push(`${spill}px too wide`);
+  if (said.length) { bad++; console.log(`LOOK ${name}: ${said.join(' ; ').slice(0, 500)}`); }
+  await ctx.close();
+}
+const list = SHOTS.filter((s) => s[0].includes(only)), lanes = 4;
+await Promise.all(Array.from({ length: lanes }, async () => { while (list.length) await one(list.shift()); }));
+console.log(`LOOK done in ${kind}: ${bad} with something to say`);
+await browser.close(); town.stop(); first.stop();
+process.exit(0);

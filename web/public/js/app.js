@@ -1,0 +1,113 @@
+// The frame around everything, laid out like the app's: the feed, the studio,
+// a big +, discover and your own page along the bottom, and whatever plays
+// over it. The social tabs need an account and a connection; the studio needs
+// neither.
+import { html, render, useState, useEffect, useRef, useLayoutEffect } from './vendor/preact.js';
+import { session, useSession, useStore, Front, copy } from './core.js';
+import { player, listens } from './player.js';
+import { uploads } from './uploads.js';
+import { cx, Icon, IconButton, Push, TextAction, Face, Cover, Bar, MenuRow, Page, Scroll, Empty } from './look.js';
+import { FeedScreen, TagScreen, FeaturedPage, TrackPage, LikersPage, NumbersPage, EditTrackPage } from './feed.js';
+import { DiscoverScreen, SearchPage, PlaylistsPage, PlaylistScreen, CareerScreen } from './discover.js';
+import { MyPage, ProfilePage, FollowsPage, EditProfilePage } from './profile.js';
+import { CrewsPage, CrewPage, NewCrewPage, EditCrewPage } from './crews.js';
+import { ContestsPage, ContestScreen, BeatDayScreen, ChartsPage, BattlesPage, BattleScreen, BeatsPage, BeatScreen } from './battles.js';
+import { PostPage, PostPhotoPage, PostBeatPage, GetVersePage, reopen } from './post.js';
+import { JudgePage, FeedbackScreen } from './judge.js';
+import { ActivityPage, CollabsPage, NewCollabPage, CollabScreen, MyStatsPage } from './activity.js';
+import { ChatsPage, ChatPage, RoomScreen, RoomInfoPage, NewRoomPage, AddToRoomPage, NewChatPage } from './chat.js';
+import { AccountScreen, SettingsPage, SecurityPage, TwoStepPage, NewPasswordPage, BlockedPage, StoreScreen } from './account.js';
+import { TeamPage, ReportsPage, ProblemsPage, ProblemPage, CreditsPage, LicensePage, NewReleasePage, NewContestPage, NewNewsPage, ReviewQueuePage, sendProblems } from './team.js';
+import { StudioTab } from './studio/tab.js';
+import { studio } from './door.js';
+
+const ROUTES = [
+  ['/track/:id', TrackPage], ['/numbers/:id', NumbersPage], ['/edit/:id', EditTrackPage], ['/likes/:id', LikersPage], ['/u/:id', ProfilePage], ['/follows/:id', FollowsPage], ['/edit-page', EditProfilePage],
+  ['/crew/:id', CrewPage], ['/crews', CrewsPage], ['/crew-new', NewCrewPage], ['/crew-edit/:id', EditCrewPage], ['/contests', ContestsPage], ['/contest/:id', ContestScreen], ['/beatday', BeatDayScreen], ['/charts/:id', ChartsPage], ['/battles', BattlesPage], ['/battle/:id', BattleScreen],
+  ['/verse', GetVersePage], ['/beats', BeatsPage], ['/beat/:id', BeatScreen], ['/post-beat', PostBeatPage], ['/post', PostPage], ['/photo', PostPhotoPage], ['/judge', JudgePage], ['/feedback', FeedbackScreen], ['/feedback/:id', FeedbackScreen], ['/activity', ActivityPage], ['/career', CareerScreen],
+  ['/search', SearchPage], ['/tag/:id', TagScreen], ['/featured', FeaturedPage], ['/playlist/:id', PlaylistScreen], ['/playlists', PlaylistsPage], ['/chats', ChatsPage], ['/chat-new', NewChatPage], ['/chat/:id', ChatPage], ['/room-new', NewRoomPage], ['/room-info/:id', RoomInfoPage], ['/room-add/:id', AddToRoomPage], ['/room/:id', RoomScreen],
+  ['/collabs', CollabsPage], ['/collab/new', NewCollabPage], ['/collab/:id', CollabScreen], ['/account', AccountScreen, true], ['/settings', SettingsPage], ['/security', SecurityPage], ['/two-step', TwoStepPage], ['/password', NewPasswordPage], ['/blocked', BlockedPage], ['/store', StoreScreen], ['/stats', MyStatsPage],
+  ['/team', TeamPage], ['/reports', ReportsPage], ['/problems', ProblemsPage], ['/reviews', ReviewQueuePage], ['/new-contest', NewContestPage], ['/new-news', NewNewsPage], ['/new-release', NewReleasePage], ['/problem', ProblemPage, true], ['/credits', CreditsPage, true], ['/license', LicensePage, true],
+].map(([path, Screen, open]) => ({ Screen, open, at: new RegExp(`^${path.replace(/:id/, '([^/]+)')}/?$`) }));
+export function routeOf(path) {
+  const u = new URL(path, location.origin);
+  for (const r of ROUTES) { const m = r.at.exec(u.pathname); if (m) { let id = m[1]; try { id = id && decodeURIComponent(id); } catch { /* as it is */ } return { Screen: r.Screen, open: r.open, id, params: u.searchParams, name: u.pathname.split('/')[1] }; } }
+  return null;
+}
+const Lost = () => html`<${Page} title="Deivox"><${Scroll}><${Empty} g="Search" title="Nothing here" body="That link doesn't lead anywhere any more." action="Go to the feed" onAction=${() => session.select('feed')}/><//><//>`;
+
+/** One screen of the stack. The ones underneath stay as they were left, out of sight. */
+function Layer({ path, front }) {
+  const [r] = useState(() => routeOf(path));
+  const what = !r ? html`<${Lost}/>` : !r.open && !session.signedIn ? html`<${AccountScreen}/>` : html`<${r.Screen} id=${r.id} params=${r.params}/>`;
+  return html`<${Front.Provider} value=${front}><section class="layer" hidden=${!front}>${what}</section><//>`;
+}
+const TABS_ = [['feed', 'Feed', 'Home', FeedScreen], ['studio', 'Studio', 'Mic', StudioTab], ['discover', 'Discover', 'Search', DiscoverScreen], ['me', 'Me', 'Person', MyPage]];
+function App() {
+  useSession(); useStore(player); useStore(uploads);
+  const top = session.stack[session.stack.length - 1], bar = !top, r = top && routeOf(top.path), been = useRef(new Set());
+  if (bar) been.current.add(session.tab);
+  const mini = !!player.about && r?.name !== 'judge' && !(r?.name === 'track' && r.id === player.current) && !session.studioOpen;
+  const known = session.me !== null;
+  return html`<div class=${cx('frame', session.studioOpen && 'studio-open')}><main class=${cx('stage', bar && session.tab === 'studio' && 'wide')}>
+      ${TABS_.map(([key, , , Tab]) => been.current.has(key) && html`<${Front.Provider} key=${key} value=${bar && session.tab === key}><section class="layer" hidden=${!(bar && session.tab === key)}>${key === 'studio' ? html`<${Tab}/>` : !known ? html`<div class="page splash"/>` : session.signedIn ? html`<${Tab}/>` : html`<${AccountScreen}/>`}</section><//>`)}
+      ${known && session.stack.map((s, i) => html`<${Layer} key=${s.key} path=${s.path} front=${i === session.stack.length - 1}/>`)}</main>
+    ${uploads.all.slice(0, 3).map((p) => html`<${GoingUp} key=${p.key} p=${p}/>`)}${studio.fetching && html`<${GoingUp} p=${studio.fetching} down/>`}${mini && html`<${MiniPlayer}/>`}${bar && !session.studioOpen && html`<${BottomBar}/>`}<div class=${cx('under', bar && !session.studioOpen ? 'panelled' : (mini || uploads.all.length > 0) && 'raised')}/></div>
+    ${session.message && html`<button type="button" class="toast" role="status" onClick=${() => { session.message = null; session.emit(); }}>${session.message}</button>`}<${Sheet}/>${session.recovery && html`<${RecoveryCard} code=${session.recovery}/>`}`;
+}
+/** The sheet over whatever is open, up from the bottom edge. */
+function Sheet() {
+  const now = session.sheet, [last, setLast] = useState(now), box = useRef(null), from = useRef(null);
+  useLayoutEffect(() => { if (now) { setLast(now); return undefined; } const t = setTimeout(() => setLast(null), 240); return () => clearTimeout(t); }, [now]);
+  useEffect(() => { if (!now) return undefined; const was = document.activeElement; const esc = (e) => { if (e.key === 'Escape') session.hideSheet(); }; document.addEventListener('keydown', esc); if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true }); return () => { document.removeEventListener('keydown', esc); was?.focus?.({ preventScroll: true }); }; }, [now?.key]);
+  const s = now || last;
+  if (!s) return null;
+  const Body = s.body;
+  const grab = { onPointerDown: (e) => { from.current = e.clientY; e.currentTarget.setPointerCapture(e.pointerId); }, onPointerMove: (e) => { if (from.current !== null) box.current.style.transform = `translateY(${Math.max(0, e.clientY - from.current)}px)`; }, onPointerUp: (e) => { const d = e.clientY - from.current; from.current = null; box.current.style.transform = ''; if (d > 70 || Math.abs(d) < 4) session.hideSheet(); }, onPointerCancel: () => { from.current = null; box.current.style.transform = ''; } };
+  return html`<div class=${cx('over-all', now && 'on')}><button type="button" class="veil" aria-label="Close" tabindex="-1" onClick=${session.hideSheet}/><div class="sheet" role="dialog" aria-modal="true" tabindex="-1" ref=${box}><div class="grab" ...${grab}><i/></div><${Body} key=${s.key} close=${session.hideSheet}/></div></div>`;
+}
+/** What's playing, over the tabs, so a song keeps going while you look around. */
+function MiniPlayer() {
+  const a = player.about, t = player.track, busy = player.playing || player.loading;
+  return html`<div class="mini raised"><${Bar} value=${player.progress} height=${2} back="var(--line)"/><div class="line"><button type="button" class="plainb line grow" disabled=${!t} onClick=${() => session.open(`/track/${t.id}`)}><${Cover} className="c42" path=${a.cover} seed=${(player.current || '').split(':').pop()} peaks=${t?.peaks}/><span class="grow"><span class="title cut">${a.title}</span><span class="small cut">${a.artist}</span></span></button>
+    ${busy && player.hasNext && html`<${IconButton} g="Next" label="Next" icon=${20} onClick=${() => player.skip(1)}/>`}<${IconButton} g=${busy ? 'Pause' : 'Play'} label=${busy ? 'Pause' : 'Play'} icon=${24} onClick=${player.toggle}/>${!busy && html`<${IconButton} g="Close" label="Stop" color="var(--dim)" icon=${20} onClick=${player.stop}/>`}</div></div>`;
+}
+/** An upload on its way, or one that didn't get there, whatever screen is open. */
+function GoingUp({ p, down }) {
+  const moving = down || p === uploads.current;
+  return html`<div class="going raised"><div class="line"><${Icon} g=${down ? 'Download' : 'Upload'} size=${18} color=${p.failed ? 'var(--warn)' : 'var(--on)'}/>${p.failed ? html`<span class="grow gapy"><span class="title t14 cut">${p.title} didn't go up</span><span class="small two">${p.failed}</span></span>${p.refused ? html`<${TextAction} text="Change it" onClick=${() => reopen(p)}/>` : html`<${TextAction} text="Try again" onClick=${() => uploads.again(p)}/>`}` : html`<span class="title t14 cut grow">${p.title}</span><span class="small num">${moving ? `${p.step}  ${Math.floor(p.progress * 100)}%` : 'Next in line'}</span>`}
+    <${IconButton} g="Close" label=${down ? 'Cancel the download' : 'Cancel the upload'} color="var(--dim)" icon=${18} onClick=${() => (down ? studio.cancel() : uploads.drop(p))}/></div>${moving && html`<${Bar} value=${p.progress} height=${3} back="var(--line)"/>`}</div>`;
+}
+function BottomBar() {
+  const item = ([key, name, g]) => { const on = session.tab === key, me = session.me; return html`<button type="button" class=${cx('baritem', on && 'on')} key=${key} aria-label=${name} aria-current=${on ? 'page' : undefined} onClick=${() => session.select(key)}><span class="bi">${key === 'me' && me ? html`<span class="meface"><${Face} person=${{ ...me, online: false }} size=${24}/></span>` : html`<${Icon} g=${g} size=${24}/>`}</span><span class="tiny">${name}</span></button>`; };
+  return html`<nav class="bottombar panelled"><div>${TABS_.slice(0, 2).map(item)}<span class="plusroom"/>${TABS_.slice(2).map(item)}</div><button type="button" class="plus" aria-label="Make something" onClick=${() => session.show(PlusMenu)}><${Icon} g="Plus" size=${28}/></button></nav>`;
+}
+/** Everything that can be made, behind the big +. */
+function PlusMenu({ close }) {
+  const big = (title, about, g, color, on) => html`<button type="button" class="bigtile" onClick=${on}><span class="cspot" style=${`color:${color};background:color-mix(in srgb,${color} 20%,transparent)`}><${Icon} g=${g} size=${21}/></span><span class="title cut">${title}</span><span class="tiny two">${about}</span></button>`;
+  return html`<div class="sheetlist plusmenu"><div class="bigtiles">${big('Record', 'A new song in the studio', 'Record', 'var(--red)', () => { close(); studio.bare(null); })}${big('Find a beat', 'And rap on it', 'Beat', 'var(--on)', () => session.go('/beats'))}${big('Write', 'Lyrics first', 'Lyrics', 'var(--warn)', () => { close(); studio.write(); })}</div>
+    <${MenuRow} text="Post a song" g="Upload" about="A mix from the studio, or a file" onClick=${() => session.go('/post')}/><${MenuRow} text="Start a battle" g="Battle" about="Call someone out, or let anyone step up" onClick=${() => session.go('/verse?call=')}/><${MenuRow} text="Post a photo" g="Image" onClick=${() => session.go('/photo')}/><${MenuRow} text="Share a beat" g="Disc" about="Others record on it, and you're credited" onClick=${() => session.go('/post-beat')}/><${MenuRow} text="Work on a song together" g="Handshake" onClick=${() => session.go('/collab/new')}/></div>`;
+}
+/** The code that brings an account back, shown once until it is written down. */
+const RecoveryCard = ({ code }) => html`<div class="recovery"><div><span class="bigspot raised"><${Icon} g="Key" color="var(--warn)" size=${32}/></span><h1 class="h1">Write this down</h1><p class="dim mid">If you ever lose your password or your phone, this code and your handle get you back in. Nobody can send it to you again, us included.</p><b class="codebox">${code}</b><${Push} text="Copy it" look="quiet" icon="Copy" onClick=${() => { copy(code); session.say('Copied'); }}/><${Push} text="I have it somewhere safe" onClick=${() => session.keepRecovery(null)}/></div></div>`;
+
+// Links inside open here, not as a new page.
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('a[href]');
+  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || a.target || a.hasAttribute('download') || a.origin !== location.origin) return;
+  const path = a.pathname + a.search;
+  if (!routeOf(path) && !['/', '/studio', '/discover', '/me'].includes(a.pathname)) return;
+  e.preventDefault();
+  session.open(path);
+});
+
+session.start();
+session.onPulse = () => { listens.send(); sendProblems(); };
+session.onBack = () => uploads.resume();
+render(html`<${App}/>`, document.getElementById('app'));
+(async () => {
+  await session.refreshMe();
+  if (session.signedIn) { uploads.restore(); session.pulse(); } else if (location.pathname === '/' && !session.stack.length) session.firstTab('studio');
+})();
+setInterval(() => { if (document.visibilityState === 'visible') session.pulse(); }, 30_000);
+if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('/sw.js').catch(() => {});
