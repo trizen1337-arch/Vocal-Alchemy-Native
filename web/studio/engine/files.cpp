@@ -504,7 +504,7 @@ PAGE const char* files_changes() {
     for (int id : gGone) gText += '-' + std::to_string(id) + '\n';
     gGone.clear();
     for (auto& [p, n] : gNodes) {
-        if (n->asset || (n->told && n->dirty.empty())) continue;
+        if (n->asset || (n->told && n->dirty.empty()) || p.compare(0, 6, "/cache") == 0) continue;  // what is only passing through
         std::string list;
         const int last = static_cast<int>((n->size - 1) / kChunk);
         for (auto it = n->dirty.begin(); it != n->dirty.end();) {

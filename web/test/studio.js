@@ -73,6 +73,9 @@ try {
   await page.setViewportSize({ width: 868, height: 412 }); await page.waitForTimeout(800); await shot('landscape');
   await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(800); await shot('desk');
   await page.setViewportSize({ width: 412, height: 868 }); await page.waitForTimeout(800); await shot('again');
+  // Mastering: it listens to the song, a style is picked, and it goes on.
+  await at(29, 805, 900); await at(200, 683, 12000); await shot('mastering'); await at(290, 313, 7000); await shot('mastering-tape');
+  await at(200, 810, 3000); await shot('mastered'); console.log('DID master', await page.evaluate(() => window.did.splice(0).join(' | ').slice(0, 3000)));
   // A new session, and a take in it.
   await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.controls.leave())); await page.waitForTimeout(1500); await shot('list');
   await at(200, 747, 900); await shot('new'); await page.mouse.click(5, 300); await page.waitForTimeout(400);

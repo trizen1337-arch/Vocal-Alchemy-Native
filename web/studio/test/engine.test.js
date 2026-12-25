@@ -53,6 +53,18 @@ test('what is written is there the next time, brought in when asked for', async 
   h.end()
 })
 
+test('the folder for passing files is there, and nothing in it is kept', async () => {
+  const db = new Memory()
+  const h = await engine(db)
+  put(h, '/cache/export.wav', wav([tone(440, 48000)]))
+  put(h, '/songs/one', new Uint8Array(10))
+  await h.store.saveAll()
+  assert.deepEqual([...db.n.values()].map((n) => n.path).sort(), ['/data', '/songs', '/songs/one'])
+  h.store.remove('/cache/export.wav')
+  await h.store.saveAll()
+  h.end()
+})
+
 test('a full disk is told to who writes, and nothing is lost when there is room again', async () => {
   const db = new Memory()
   const h = await engine(db)

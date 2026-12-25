@@ -63,6 +63,8 @@ export class Store {
       know(full, ++id, false, size, 0, true)
       this.assets.set(id, { path, size, parts })
     }
+    // An Android app finds these two there; the first is never saved (files.cpp).
+    for (const d of ['/cache', '/data']) if (this.kind(d) === 0) this.mkdir(d)
     this.timer = setInterval(() => { this.serve(); this.save() }, 250)
     globalThis.addEventListener?.('pagehide', () => this.save())
     globalThis.document?.addEventListener('visibilitychange', () => { if (document.hidden) this.save() })
