@@ -82,15 +82,14 @@ export class Store {
     if (kind === 3) await this.bring(id)
     return this.host.withText([path], (p) => m._files_kind(p)) === 1
   }
-  /** Everything below a folder. */
+  /** Everything below a folder, or the files of it that are wanted. */
   async needAll(path, wanted = () => true) {
     const names = this.list(path)
     await Promise.all(names.map(async (n) => {
       const p = path + '/' + n
       const kind = this.kind(p)
-      if (!wanted(p)) return
       if (kind === 2) await this.needAll(p, wanted)
-      else if (kind === 3) await this.need(p)
+      else if (kind === 3 && wanted(p)) await this.need(p)
     }))
   }
   bring(id) {

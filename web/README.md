@@ -13,4 +13,24 @@ accounts, songs, crews, judging and chats.
 and say the same words. `test/flows.js` and `test/look.js` drive WebKit and
 Chromium; GitHub runs them on every push (`.github/workflows/web.yml`).
 
+- `studio/` turns the app's own studio into the website's: its C++ engine and its
+  Kotlin screens, taken from `../app` as they are when it is built
+  (`studio/build.sh`). What a browser needs different is listed, each with its
+  reason, in `studio/patches.mjs`, and a change in the app that no longer fits
+  stops the build.
+
+## Putting it live
+
+Not done yet; only when the owner says so. Either way the social server is left
+alone, and the site is a Worker of its own, `deivox`.
+
+1. With a computer signed in to Cloudflare: `studio/build.sh`, then
+   `npx wrangler deploy` here.
+2. Without one: a commit with `[site]` in its message has GitHub build the site
+   into the branch `claude/deivox-web-site` once every check has passed, and
+   says `SITE <commit>`. The Worker is then `src/hosted.js` with `SITE` set to
+   that commit, a bucket `FILES`, the binding `SOCIAL` to `deivox-social`, and a
+   schedule of once a minute, which copies the site over and can be taken off
+   when it is whole.
+
 Deivox is free software under the GNU GPL, version 3. See `public/licenses`.

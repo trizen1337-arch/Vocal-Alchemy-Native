@@ -289,7 +289,7 @@ private suspend fun start(host: dynamic, page: dynamic, element: org.w3c.dom.Ele
     host.onSoundTaken = { web.onSoundTaken?.invoke() }
     web.fetchResources(base, listOf(R.drawable.deivox_mark, R.drawable.deivox_lockup))
     // The list reads the songs' small files; their sound waits until one opens.
-    waitFor(web.store.needAll("/Documents", { p: String -> p.endsWith(".json") || p.endsWith(".bak") || !p.contains(".") }))
+    waitFor(web.store.needAll("/Documents", { p: String -> p.endsWith(".json") || p.endsWith(".bak") }))
     waitFor(web.store.needAll("/data", { _: String -> true }))
     waitFor(web.store.needAll("/assets/kits", { p: String -> p.endsWith("index.json") }))
     web.Faces.begin(base)

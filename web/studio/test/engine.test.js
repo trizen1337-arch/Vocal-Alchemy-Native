@@ -65,6 +65,19 @@ test('the folder for passing files is there, and nothing in it is kept', async (
   h.end()
 })
 
+test('the small files of every song come in at the start, whatever the song is called', async () => {
+  const db = new Memory()
+  let h = await engine(db)
+  put(h, '/songs/Take 25 Dec, 15.21/project.json', new Uint8Array(20).fill(1))
+  put(h, '/songs/Take 25 Dec, 15.21/audio/one.wav', wav([tone(220, 4800)]))
+  await h.store.saveAll()
+  h.end()
+  h = await engine(db)
+  await h.store.needAll('/songs', (p) => p.endsWith('.json'))
+  assert.deepEqual(['project.json', 'audio/one.wav'].map((n) => h.store.kind('/songs/Take 25 Dec, 15.21/' + n)), [1, 3])
+  h.end()
+})
+
 test('a full disk is told to who writes, and nothing is lost when there is room again', async () => {
   const db = new Memory()
   const h = await engine(db)
