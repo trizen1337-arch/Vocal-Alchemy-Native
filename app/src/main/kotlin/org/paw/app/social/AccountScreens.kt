@@ -111,7 +111,8 @@ fun AccountScreen(session: SocialSession) {
                     Text(name, style = Type.small.copy(color = Colors.accent), modifier = Modifier.clip(PillShape).clickable { openLink(context, session.api.url(path)) }.padding(horizontal = 11.dp, vertical = 12.dp))
             }
             TextAction("Something isn't working", { session.open(Route.Problem) }, Modifier.align(Alignment.CenterHorizontally))
-            Spacer(Modifier.height(20.dp))
+            // Clear of the big + that stands over the end of the page.
+            Spacer(Modifier.height(36.dp))
         }
     }
 }

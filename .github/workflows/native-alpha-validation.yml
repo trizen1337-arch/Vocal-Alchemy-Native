@@ -71,7 +71,7 @@ jobs:
         run: tools/fetch_test_runtime.sh
       - name: JVM and Compose regressions
         timeout-minutes: 20
-        run: ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest
+        run: tools/unit_tests.sh
       - name: Say why a test failed
         if: failure()
         run: python3 tools/test_failures.py app/build/test-results | head -80 || true

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
@@ -14,12 +15,14 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import java.io.File
@@ -502,6 +505,7 @@ class SocialScreens : SnapshotBase() {
         open(s)
         waitFor("Sign-in and safety")
         newer(s)
+        applyPhoneInsets()
         text("Delete my account").performScrollTo()
         look("social-settings-help", s)
         text("Report a problem").performScrollTo().performClick()
@@ -525,7 +529,9 @@ class SocialScreens : SnapshotBase() {
         val s = DemoTown.session(Tab.Feed, handle = null)
         open(s)
         waitFor("I'm 13 or older")
-        text("Something isn't working").performScrollTo()
+        // With the phone's bars there before the end is looked for, and by the whole screen: the boxes to type in scroll too.
+        applyPhoneInsets()
+        repeat(3) { compose.onRoot().performTouchInput { swipe(Offset(centerX, height * 0.7f), Offset(centerX, height * 0.15f), 300) }; settle() }
         look("social-join-links", s)
         text("Something isn't working").performClick()
         waitFor("say how to reach you")
