@@ -2055,7 +2055,8 @@ class SongController(
         return s.copy(
             name = "", lyrics = "", uid = "", takeOrigins = emptyMap(), takeGains = emptyMap(), renders = emptyMap(),
             loopStart = 0, loopEnd = 0, loopEnabled = false, clickEnabled = false, countInBars = 0, micBoostDb = 0f,
-            tracks = s.tracks.map { it.copy(name = "", uid = "", armed = false, monitor = false, backing = false, inputDevice = InputDevice.None, inputMode = INPUT_NONE, rack = null) },
+            tracks = s.tracks.map { it.copy(name = "", uid = "", armed = false, monitor = false, backing = false, inputDevice = InputDevice.None, inputMode = INPUT_NONE, rack = null, samples = it.samples.map { p -> p.copy(uid = "") }) },
+            patterns = s.patterns.map { it.copy(uid = "") },
             master = Track(id = MASTER_TRACK_ID, name = "", inputDevice = InputDevice.None, inputMode = INPUT_NONE, effects = s.master.beforeMastering),
         ).toJson().toString().hashCode()
     }
@@ -2788,7 +2789,7 @@ class SongController(
         // An undo can take away the pattern that is looping.
         previewing?.let { if (s.pattern(it) == null) stopPreview() }
         val bank = liveBank(s)
-        val bankKey = bank.map { (tid, smp) -> tid to smp.copy(id = 0, name = "") }
+        val bankKey = bank.map { (tid, smp) -> tid to smp.copy(id = 0, name = "", uid = "") }
         val hitsKey = listOf(s.tempoBpm, s.patterns, s.tracks.filter { it.kind == TRACK_BEAT }.map { t -> t.clips to t.samples.map { it.id to it.hold } }, ahead, recordingPads, previewing, clickEnabled)
         val loadBank = bankKey != syncedBank
         val pushHits = hitsKey != syncedHitsKey
@@ -3054,7 +3055,7 @@ class SongController(
         var next = song.nextSampleId
         val pads = kit.sounds.indices.map { place ->
             val was = t.samples.find { it.place == place }
-            kit.pad(was?.id ?: next++, place).copy(gain = was?.gain ?: 1f, pan = was?.pan ?: 0f)
+            kit.pad(was?.id ?: next++, place).copy(gain = was?.gain ?: 1f, pan = was?.pan ?: 0f, uid = was?.uid ?: "")
         }
         val all = pads + t.samples.filter { it.place < 0 }
         if (all != t.samples) {
@@ -3068,7 +3069,7 @@ class SongController(
      *  level and its side. */
     fun swapSound(trackId: Int, sampleId: Int, kit: Kit, place: Int) {
         val was = song.track(trackId)?.samples?.find { it.id == sampleId } ?: return
-        val now = kit.pad(sampleId, place).copy(place = was.place, gain = was.gain, pan = was.pan)
+        val now = kit.pad(sampleId, place).copy(place = was.place, gain = was.gain, pan = was.pan, uid = was.uid)
         if (now != was) changePad(trackId, now)
         audition(trackId, listOf(sampleId))
     }
@@ -3124,7 +3125,7 @@ class SongController(
         val was = t.samples.find { it.id == into }
         if (was != null && sounds.size == 1) {
             // Its own from now on: another kit leaves it alone.
-            changePad(trackId, sounds[0].copy(id = was.id, gain = was.gain, pan = was.pan, group = was.group))
+            changePad(trackId, sounds[0].copy(id = was.id, gain = was.gain, pan = was.pan, group = was.group, uid = was.uid))
             audition(trackId, listOf(was.id))
             return listOf(was.id)
         }
@@ -3638,10 +3639,19 @@ class SongController(
         }
     }
 
+    /** The songs that would go silent without [font], this one first. */
+    suspend fun songsPlaying(font: SoundFont): List<String> {
+        val here = if (song.tracks.any { it.sound?.font == font.id }) listOf(song.name) else emptyList()
+        // What is on disk of this song can be an edit behind.
+        return here + withContext(Dispatchers.IO) { store.playing(font.id) }.filter { it != projectDir.name }
+    }
+
+    /** Only one that no song plays goes. */
     fun deleteFont(font: SoundFont) {
         if (font.builtIn) return
         val scope = scope ?: return
         scope.launch {
+            if (songsPlaying(font).isNotEmpty()) return@launch
             val ok = withContext(Dispatchers.IO) { sounds.delete(font.id) }
             fontsVersion++
             message = if (ok) "${font.name} deleted" else "Couldn't delete ${font.name}"

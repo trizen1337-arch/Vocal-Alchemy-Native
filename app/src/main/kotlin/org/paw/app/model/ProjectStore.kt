@@ -54,8 +54,9 @@ class ProjectStore(
     private fun songDirs(parent: File): Array<File> =
         // A song whose main manifest is mid-rotation (or torn) still lists via
         // its .bak; load() recovers from the same file.
+        // One that starts with a dot is still being unpacked or copied in.
         parent.listFiles { f ->
-            f.isDirectory &&
+            f.isDirectory && !f.name.startsWith(".") &&
                 (File(f, "project.json").exists() || File(f, "project.json.bak").exists())
         } ?: emptyArray()
 
@@ -225,6 +226,16 @@ class ProjectStore(
     } catch (e: Exception) {
         null
     }
+
+    /** How much a phone mic is boosted in a song that doesn't say. */
+    val usualBoost: Float get() = prefs.legacyMicBoostDb
+
+    /** The song saved in [from] is in [to] from now on; the next one saved in [from] is another. */
+    fun moved(from: File, to: File) { slots.remove(from.absolutePath); opened += File(to, "project.json").path }
+
+    /** The songs, by folder name, that play the SoundFont [id]. */
+    fun playing(id: String): List<String> =
+        list().filter { e -> load(e.dir)?.tracks?.any { it.sound?.font == id } == true }.map { it.name }
 
     /** The main manifest is gone or torn and [load] would open the backup. */
     fun opensFromBackup(dir: File): Boolean = readSong(File(dir, "project.json")) == null

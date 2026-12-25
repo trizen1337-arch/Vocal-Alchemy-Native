@@ -70,6 +70,9 @@ fun ProjectListScreen(
     rescue: RescueState? = null,
     onBringSongs: () -> Unit = {},
     onRescueSeen: () -> Unit = {},
+    /** A song as one file, and one of those as a song. */
+    onShare: (ProjectStore.Entry) -> Unit = {},
+    onOpenFile: () -> Unit = {},
 ) {
     val empty = !loading && entries.isEmpty()
     BoxWithConstraints(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding()) {
@@ -91,7 +94,7 @@ fun ProjectListScreen(
                 // instead of taking a row of the list.
                 if (!empty && !compact) {
                     HSpace(8.dp)
-                    NewProjectButton(onCreate = onCreate, onCreateVocal = onCreateVocal, enabled = !loading)
+                    NewProjectButton(onCreate = onCreate, onCreateVocal = onCreateVocal, onOpenFile = onOpenFile, enabled = !loading)
                 }
             }
             VSpace(16.dp)
@@ -103,7 +106,7 @@ fun ProjectListScreen(
             val listState = rememberLazyListState()
             when {
                 loading -> Text("Getting your songs…", style = DimStyle)
-                empty -> FirstRun(onCreate, onCreateVocal, Modifier.weight(1f).fillMaxWidth(), compact)
+                empty -> FirstRun(onCreate, onCreateVocal, onOpenFile, Modifier.weight(1f).fillMaxWidth(), compact)
                 else -> LazyColumn(
                     Modifier.weight(1f).scrollCues(listState, vertical = true),
                     state = listState,
@@ -112,7 +115,7 @@ fun ProjectListScreen(
                 ) {
                     items(entries, key = { it.dir.absolutePath }) { entry ->
                         val start = initialRow?.takeIf { it.first == entry.name }?.second ?: SongRowMode.Idle
-                        SongRow(entry, summaries[entry.dir], compact, start, onOpen, onRename, onDelete)
+                        SongRow(entry, summaries[entry.dir], compact, start, onOpen, onRename, onDelete, onShare)
                     }
                 }
             }
@@ -120,7 +123,7 @@ fun ProjectListScreen(
             // thumb.
             if (!empty && compact) {
                 NewProjectButton(
-                    onCreate = onCreate, onCreateVocal = onCreateVocal, enabled = !loading,
+                    onCreate = onCreate, onCreateVocal = onCreateVocal, onOpenFile = onOpenFile, enabled = !loading,
                     expand = true, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                 )
             }
@@ -130,7 +133,7 @@ fun ProjectListScreen(
 
 /** No songs yet: an empty arrangement and the one thing to do about it. */
 @Composable
-private fun FirstRun(onCreate: () -> Unit, onCreateVocal: () -> Unit, modifier: Modifier, compact: Boolean) {
+private fun FirstRun(onCreate: () -> Unit, onCreateVocal: () -> Unit, onOpenFile: () -> Unit, modifier: Modifier, compact: Boolean) {
     Column(
         modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -145,17 +148,18 @@ private fun FirstRun(onCreate: () -> Unit, onCreateVocal: () -> Unit, modifier: 
         VSpace(24.dp)
         Text("No songs yet", style = TitleStyle.copy(fontSize = 18.sp))
         VSpace(20.dp)
-        NewProjectButton(onCreate = onCreate, onCreateVocal = onCreateVocal)
+        NewProjectButton(onCreate = onCreate, onCreateVocal = onCreateVocal, onOpenFile = onOpenFile)
         // Keeps the group a little above centre, where the eye lands.
         VSpace(if (compact) 28.dp else 8.dp)
     }
 }
 
-/** One primary action, with a small two-choice popup instead of more home-screen controls. */
+/** One primary action, with a small popup of choices instead of more home-screen controls. */
 @Composable
 private fun NewProjectButton(
     onCreate: () -> Unit,
     onCreateVocal: () -> Unit,
+    onOpenFile: () -> Unit,
     enabled: Boolean = true,
     expand: Boolean = false,
     modifier: Modifier = Modifier,
@@ -175,6 +179,10 @@ private fun NewProjectButton(
             } }, onClick = { open = false; onCreateVocal() })
             DropdownMenuItem(text = { Text("Blank project", style = NameStyle) },
                 onClick = { open = false; onCreate() })
+            DropdownMenuItem(text = { Column {
+                Text("Open a project file", style = NameStyle)
+                Text("A song someone sent you, or your own", style = DimStyle)
+            } }, onClick = { open = false; onOpenFile() })
         }
     }
 }
@@ -191,6 +199,7 @@ private fun SongRow(
     onOpen: (ProjectStore.Entry) -> Unit,
     onRename: (ProjectStore.Entry, String) -> Boolean,
     onDelete: (ProjectStore.Entry, Boolean) -> Unit,
+    onShare: (ProjectStore.Entry) -> Unit,
 ) {
     var mode by remember(entry.dir) { mutableStateOf(initialMode) }
     var name by remember(entry.dir) { mutableStateOf(entry.name) }
@@ -280,6 +289,9 @@ private fun SongRow(
                     )
                 }
                 if (open) {
+                    VSpace(8.dp)
+                    AppButton("Share as a project file", accent = Colors.accent, onClick = { mode = SongRowMode.Idle; onShare(entry) },
+                        modifier = Modifier.fillMaxWidth().padding(end = 8.dp))
                     VSpace(8.dp)
                     Row(
                         Modifier.fillMaxWidth().padding(end = 8.dp),

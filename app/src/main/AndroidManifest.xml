@@ -50,6 +50,18 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="deivox" />
             </intent-filter>
+            <!-- A .deivox project file, from Files, Quick Share or a message. Phones don't
+                 know the ending and call it an octet-stream; what it is, is looked at. -->
+            <intent-filter android:label="Open in Deivox">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="application/octet-stream" />
+            </intent-filter>
+            <intent-filter android:label="Open in Deivox">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/octet-stream" />
+            </intent-filter>
         </activity>
 
         <!-- Keeps the microphone while a take runs with the app out of sight. -->

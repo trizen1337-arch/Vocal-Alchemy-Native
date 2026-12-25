@@ -87,7 +87,9 @@ fun SongScreen(
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     onRename: (String) -> Boolean = { false },
-    ui: SongUi = remember(controller) { SongUi() },
+    ui: SongUi = remember(controller    /** The whole song as one file to go on with elsewhere. */
+    onProjectFile: () -> Unit = {},
+) { SongUi() },
     tl: TimelineState = remember(controller) { TimelineState() },
 ) {
     val context = LocalContext.current
@@ -202,7 +204,7 @@ fun SongScreen(
         val panel = ui.panel
 
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            SongTopBar(controller, ui, tl, stepBack, onOpenSettings, onRename, short = short)
+            SongTopBar(controller, ui, tl, stepBack, onOpenSettings, onRename, onProjectFile, short = short)
 
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
@@ -425,6 +427,7 @@ private fun SongTopBar(
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     onRename: (String) -> Boolean,
+    onProjectFile: () -> Unit,
     short: Boolean,
 ) {
     val song = controller.song
@@ -477,6 +480,14 @@ private fun SongTopBar(
                         for (kind in ExportKind.entries) DropdownMenuItem(
                             text = { Text(kind.title, style = BodyStyle) },
                             onClick = { exportOpen = false; scope.launch { controller.exportMixdown(kind) } },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Project file, to go on with elsewhere", style = BodyStyle) },
+                            onClick = {
+                                exportOpen = false
+                                if (controller.status.recording || controller.status.recPending || controller.startingRecord) controller.message = "Finish the recording first"
+                                else onProjectFile()
+                            },
                         )
                     }
                 }

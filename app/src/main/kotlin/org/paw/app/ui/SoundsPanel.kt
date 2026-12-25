@@ -129,13 +129,19 @@ internal fun SoundsPanel(controller: SongController, ui: SongUi, trackId: Int, m
                         }
                     }
                     if (asking == font.id) {
-                        // Songs keep the name of the sound, and play again when it is back.
-                        val uses = controller.song.tracks.count { it.sound?.font == font.id }
-                        ConfirmRow(
-                            if (uses > 0) "This song plays it. Delete anyway?" else "Songs that use it go silent. Delete?",
+                        // A song that plays it would go silent: those are looked for first.
+                        val songs by androidx.compose.runtime.produceState<List<String>?>(null, font.id) { value = controller.songsPlaying(font) }
+                        val by = songs
+                        if (by != null && by.isEmpty()) ConfirmRow(
+                            "No song plays it. Delete?",
                             confirmLabel = "Delete", onConfirm = { controller.deleteFont(font); asking = null }, onCancel = { asking = null },
                             modifier = Modifier.padding(horizontal = 12.dp),
-                        )
+                        ) else if (by != null) Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Played by ${by.take(3).joinToString(", ")}${if (by.size > 3) " and ${by.size - 3} more" else ""}. Give ${if (by.size == 1) "it" else "them"} another sound first.",
+                                style = BodyStyle, modifier = Modifier.weight(1f))
+                            HSpace(8.dp)
+                            AppButton("OK", onClick = { asking = null })
+                        }
                     }
                     list.problem?.let { Text(it, style = DimStyle.copy(color = Colors.warn), modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) }
                 }

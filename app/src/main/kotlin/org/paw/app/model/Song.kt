@@ -114,6 +114,7 @@ data class Sample(
     val group: Int = 0,
     /** Which of a kit's places it has, so that another kit can take over; -1 = none. */
     val place: Int = -1,
+    val uid: String = "",  // see Clip.uid
 ) {
     val rate: Float get() = 2f.pow(pitch / 12f)
     /** How long it sounds, in frames. */
@@ -159,6 +160,7 @@ data class Pattern(
     val hits: List<Hit> = emptyList(),
     /** On an instrument track, instead of hits. */
     val notes: List<Note> = emptyList(),
+    val uid: String = "",  // see Clip.uid
 ) {
     val ticksPerBeat: Int get() = TICKS_PER_QUARTER * 4 / unit
     val ticksPerBar: Int get() = ticksPerBeat * beats
@@ -328,14 +330,21 @@ fun Song.withUids(): Song {
     for (c in tracks.flatMap { it.clips }.sortedBy { it.id }) if (missing(c.uid)) fresh[c.id] = newUid()
     val freshTracks = HashMap<Int, String>()
     for (t in tracks.sortedBy { it.id }) if (missing(t.uid)) freshTracks[t.id] = newUid()
-    if (uid.isNotEmpty() && fresh.isEmpty() && freshTracks.isEmpty()) return this
+    val freshPatterns = HashMap<Int, String>()
+    for (p in patterns.sortedBy { it.id }) if (missing(p.uid)) freshPatterns[p.id] = newUid()
+    val freshSamples = HashMap<Int, String>()
+    for (s in tracks.flatMap { it.samples }.sortedBy { it.id }) if (missing(s.uid)) freshSamples[s.id] = newUid()
+    if (uid.isNotEmpty() && fresh.isEmpty() && freshTracks.isEmpty() && freshPatterns.isEmpty() && freshSamples.isEmpty()) return this
     return copy(
         uid = uid.ifEmpty { newUid() },
+        patterns = if (freshPatterns.isEmpty()) patterns else patterns.map { p -> freshPatterns[p.id]?.let { p.copy(uid = it) } ?: p },
         tracks = tracks.map { t ->
             t.copy(
                 uid = freshTracks[t.id] ?: t.uid,
                 clips = if (t.clips.none { it.id in fresh }) t.clips
                 else t.clips.map { c -> fresh[c.id]?.let { c.copy(uid = it) } ?: c },
+                samples = if (t.samples.none { it.id in freshSamples }) t.samples
+                else t.samples.map { s -> freshSamples[s.id]?.let { s.copy(uid = it) } ?: s },
             )
         },
     )
@@ -423,6 +432,7 @@ private fun Sample.toJson() = JSONObject().apply {
     if (hold) put("hold", true)
     if (group != 0) put("group", group)
     if (place >= 0) put("place", place)
+    if (uid.isNotEmpty()) put("uid", uid)
 }
 
 private fun Pattern.toJson() = JSONObject().apply {
@@ -443,6 +453,7 @@ private fun Pattern.toJson() = JSONObject().apply {
         }
     }))
     if (notes.isNotEmpty()) put("notes", notesToJson(notes))
+    if (uid.isNotEmpty()) put("uid", uid)
 }
 
 private fun Track.toJson() = JSONObject().apply {
@@ -529,6 +540,7 @@ private fun sampleFromJson(o: JSONObject) = Sample(
     hold = o.optBoolean("hold", false),
     group = o.optInt("group", 0),
     place = o.optInt("place", -1),
+    uid = o.optString("uid", ""),
 )
 
 /** [track] is -1 when the manifest predates pattern owners; songFromJson
@@ -550,6 +562,7 @@ private fun patternFromJson(o: JSONObject): Pattern {
             Hit(h.getInt("sample"), h.getInt("tick"), h.optDouble("velocity", 1.0).toFloat(), h.optInt("length", 0))
         },
         notes = o.optJSONArray("notes")?.let(::notesFromJson) ?: emptyList(),
+        uid = o.optString("uid", ""),
     )
 }
 

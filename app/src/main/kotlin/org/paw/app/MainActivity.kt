@@ -145,6 +145,27 @@ class MainActivity : ComponentActivity() {
                 val songsFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
                     if (tree != null) RescueDesk.bring(store) { PickedDoc.of(contentResolver, tree) }
                 }
+                // What a song that comes in records from: an interface if one is plugged in.
+                val newInput = {
+                    usbAudioDevices(getSystemService(AUDIO_SERVICE) as android.media.AudioManager).firstOrNull { it.isInput }?.let { InputDevice.Usb(it.name) } ?: InputDevice.Mic
+                }
+                val work = androidx.compose.runtime.rememberCoroutineScope()
+                val projectFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (uri != null) ProjectDesk.open(applicationContext, store, uri, newInput())
+                }
+                var saving by remember { mutableStateOf<File?>(null) }
+                val projectPlace = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+                    val file = saving
+                    saving = null
+                    if (uri != null && file != null) work.launch {
+                        val ok = withContext(Dispatchers.IO) { ProjectDesk.save(applicationContext, file, uri) }
+                        Toast.makeText(this@MainActivity, if (ok) "Saved" else "It couldn't be saved there", Toast.LENGTH_LONG).show()
+                        if (ok) ProjectDesk.close()
+                    }
+                }
+                // Songs that came in as a file show up as soon as they are there.
+                val project = ProjectDesk.state
+                LaunchedEffect(project) { if (project is org.paw.app.ui.ProjectState.Opened) entries = store.list() }
                 fun bringSongs() {
                     // Where its progress shows.
                     nav = Nav.Projects
@@ -359,6 +380,36 @@ class MainActivity : ComponentActivity() {
                     }
                     social.follow(to)
                 }
+                // A project file opened from another app: asked about, but never over a running take.
+                val recording = controller?.status?.recording == true
+                LaunchedEffect(incoming, recording, songsReady) {
+                    val uri = incoming ?: return@LaunchedEffect
+                    if (recording || !songsReady) return@LaunchedEffect
+                    incoming = null
+                    ProjectDesk.offer(applicationContext, uri)
+                }
+                if (project != null && !recording) org.paw.app.ui.ProjectDialog(
+                    project,
+                    org.paw.app.ui.ProjectActions(
+                        make = { fonts, spare -> (project as? org.paw.app.ui.ProjectState.Asking)?.let { ProjectDesk.make(applicationContext, store, it.dir, it.contents, fonts, spare) } },
+                        stop = { ProjectDesk.stop() },
+                        send = { shareExport(it) },
+                        save = { file ->
+                            saving = file
+                            try { projectPlace.launch(file.name) } catch (e: android.content.ActivityNotFoundException) {
+                                Toast.makeText(this, "This phone has no file picker", Toast.LENGTH_LONG).show()
+                            }
+                        },
+                        add = { ProjectDesk.addOffered(applicationContext, store, newInput()) },
+                        open = { dir ->
+                            ProjectDesk.close()
+                            if (controller != null) leaveSong()
+                            social.select(org.paw.app.social.Tab.Studio)
+                            openSong(dir)
+                        },
+                        close = { ProjectDesk.close() },
+                    ),
+                )
                 // It went wrong the last time: asked once, at the first quiet moment.
                 var fault by remember { mutableStateOf<Fault?>(null) }
                 LaunchedEffect(Unit) { fault = withContext(Dispatchers.IO) { Faults.last(applicationContext) } }
@@ -421,6 +472,13 @@ class MainActivity : ComponentActivity() {
                         rescue = rescue,
                         onBringSongs = { bringSongs() },
                         onRescueSeen = { if (rescue == null) rescueLater = true else RescueDesk.seen() },
+                        onShare = { ProjectDesk.ask(applicationContext, store, it.dir) },
+                        onOpenFile = {
+                            // Files don't know the ending, so everything can be picked and is looked at.
+                            try { projectFile.launch(arrayOf("*/*")) } catch (e: android.content.ActivityNotFoundException) {
+                                Toast.makeText(this, "This phone has no file picker", Toast.LENGTH_LONG).show()
+                            }
+                        },
                     ) }
 
                     Nav.Song -> {
@@ -447,6 +505,7 @@ class MainActivity : ComponentActivity() {
                                     nav = Nav.Projects
                                 },
                                 onOpenSettings = { nav = Nav.Options(fromSong = true) },
+                                onProjectFile = { ProjectDesk.ask(applicationContext, store, c.projectDir, c.song) },
                                 onRename = { newName ->
                                     // The song is its folder: close it, rename, open it again.
                                     val dir = c.projectDir
@@ -523,7 +582,20 @@ class MainActivity : ComponentActivity() {
     /** Where a notification or a link wants to go, as "track:t_1", until the screen has seen it. */
     private var link: String? by mutableStateOf(null)
 
+    /** A project file another app handed over, until it has been asked about. */
+    private var incoming: android.net.Uri? by mutableStateOf(null)
+
     private fun follow(intent: Intent?) {
+        val file = when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java)
+            else -> null
+        }
+        if (file?.scheme == "content") {
+            incoming = file
+            intent?.action = Intent.ACTION_MAIN
+            return
+        }
         val to = intent?.data?.takeIf { it.scheme == "deivox" } ?: return
         link = listOfNotNull(to.host, to.lastPathSegment).joinToString(":")
         intent.data = null
@@ -550,6 +622,7 @@ class MainActivity : ComponentActivity() {
             type = when (file.extension) {
                 "m4a" -> "audio/mp4"
                 "zip" -> "application/zip"
+                org.paw.app.model.PROJECT_ENDING -> "application/octet-stream"
                 else -> "audio/wav"
             }
             putExtra(Intent.EXTRA_STREAM, uri)
