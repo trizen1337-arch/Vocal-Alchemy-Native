@@ -337,6 +337,15 @@ class ProjectFileTest {
         assertEquals(copied, songFromJson(copied.toJson()))
     }
 
+    /** What the site's test opens, web/test/from-the-app.deivox: made here and printed, to be put there. */
+    @Test fun aFileForTheSite() {
+        val dir = song("Made in the app — ünï")
+        for ((n, s) in listOf("take_1_t1" to 0.05, "edit-20261225-101010-a" to 0.03, "import_beat" to 0.06)) File(dir, "audio/$n.wav").writeBytes(wav(s, 3))
+        val b = pack(dir)
+        assertEquals(1, open(b).name.length.coerceAtMost(1))
+        java.util.Base64.getEncoder().encodeToString(b).chunked(4000).forEach { println("FILE $it") }
+    }
+
     @Test fun songsThatPlayASoundFontAreKnown() {
         val dir = song()
         val font = here.load(dir)!!.tracks[2].sound!!.font
