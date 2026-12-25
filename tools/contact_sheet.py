@@ -50,6 +50,8 @@ SHEETS = {
     "phoneaway": ["phone-10"],
     "crash": ["crash-1", "crash-2", "crash-3", "crash-4"],
     "join": ["rescue-offer", "rescue-working", "rescue-done", "export-choice"],
+    "project": ["project-share-row", "project-new-song-menu", "project-file-asking", "project-file-making"],
+    "projectmore": ["project-file-made", "project-file-offered", "project-file-opened", "project-file-failed"],
     "wide": ["song-landscape", "rack-landscape", "song-selected-landscape", "effects-browser-landscape"],
 }
 root = pathlib.Path(sys.argv[1])

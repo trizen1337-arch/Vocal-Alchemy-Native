@@ -1,5 +1,5 @@
 /** Files with nothing for a browser in them, or done anew in src/. */
-export const skip = ['MainActivity.kt', 'RecordingService.kt', 'Faults.kt', 'AudioDevices.kt', 'Engine.kt', 'model/AacEncoder.kt', 'model/CodecPump.kt']
+export const skip = ['MainActivity.kt', 'RecordingService.kt', 'Faults.kt', 'AudioDevices.kt', 'Engine.kt', 'ProjectDesk.kt', 'model/AacEncoder.kt', 'model/CodecPump.kt']
 
 // The app blocks a background thread on the slow calls of the engine. A page
 // has no thread to block, so what makes them can pause instead.
@@ -20,6 +20,29 @@ export const patches = {
     waits('internal fun renderBus('), waits('internal fun renderThrough('), waits('private fun finishRender('), waits('internal fun measureThrough('),
     waits('fun loudness('), waits('private fun prepareMixdown('), waits('private fun run('), waits('private fun renderExport('), waits('private fun renderStems('),
     waits('    fun openStreams('),
+  ],
+  // Written and read piece by piece here as well: a file of a song comes into
+  // memory when its turn comes, and goes again after.
+  'model/ProjectFile.kt': [
+    { why: 'reading the file can pause', find: 'fun interface Feed { fun read(', put: 'fun interface Feed { suspend fun read(' },
+    waits('    fun look(', 2), waits('private fun plays('), waits('    fun pack('), waits('private fun each('),
+    waits('    fun peek('), waits('    fun open('), waits('private fun unpack('), waits('private fun manifest('),
+    waits('    fun some('), waits('private fun exactly('), waits('private fun next('), waits('    fun first('), waits('    fun expect('), waits('    fun finish('),
+    {
+      why: 'a take is fetched to be looked at',
+      find: 'plays(f: File): Boolean = runCatching { wavLength(f) }.getOrNull() != null',
+      put: 'plays(f: File): Boolean = with(f) { runCatching { wavLength(f) }.getOrNull() != null }\n    private suspend fun <T> with(f: File, work: suspend () -> T): T { val away = store.kind(f.path) == 3; web.bring(f.path); try { return work() } finally { if (away) web.store.letGo(f.path) } }',
+    },
+    { why: 'the store of the page', find: 'val away = store.kind(', put: 'val away = web.store.kind(' },
+    {
+      why: 'the same, to be packed, and the page can draw meanwhile',
+      find: '        f.inputStream().use { from ->\n            val b = ByteArray(PIECE)\n            while (true) { val n = from.read(b); if (n < 0) break; take(b, n) }\n        }\n',
+      put: '        with(f) {\n            f.inputStream().use { from ->\n                val b = ByteArray(PIECE)\n                while (true) { val n = from.read(b); if (n < 0) break; take(b, n); web.breathe() }\n            }\n        }\n',
+    },
+    { why: 'the page can draw meanwhile', find: '                step(n)\n            }\n            out?.fd?.sync()\n', put: '                step(n)\n                web.breathe()\n            }\n            out?.fd?.sync()\n' },
+    { why: 'what came in is saved, and goes from memory, before the next', find: '                    takes += p.path\n                }\n', put: '                    takes += p.path\n                }\n                if (ours && p.path != SONG) { waitFor(web.store.saveAll()); web.store.letGo(to.path) }\n' },
+    { why: 'and is fetched again when it is needed', find: '                val f = File(temp, p.path)\n                try {\n', put: '                val f = File(temp, p.path)\n                web.bring(f.path)\n                try {\n' },
+    { why: 'a song counts once it is saved', find: '            store.moved(temp, dir)\n', put: '            store.moved(temp, dir)\n            waitFor(web.store.saveAll())\n' },
   ],
   'model/SongRescue.kt': [
     { why: 'Android\'s own', find: /import android\.[\w.]+\n/g, put: '', times: 5 },

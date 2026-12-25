@@ -305,19 +305,20 @@ class ProjectOpener(private val store: ProjectStore, private val sounds: SoundSt
             File(temp, "sounds").mkdirs()
             var done = 0L
             fun step(n: Int) { done += n; if (cancelled()) throw Stopped(); onProgress((done.toDouble() / m.card.bytes.coerceAtLeast(1)).toFloat().coerceAtMost(1f)) }
+            val takes = HashSet<String>()
             for (p in m.parts) {
                 zip.expect(p.path, p.bytes)
                 // Something a newer Deivox added, and says this one can do without.
                 val ours = p.path == SONG || TAKE_PATH.matches(p.path) || FONT_PATH.matches(p.path)
-                unpack(zip, p, if (ours) File(temp, p.path) else null) { n -> step(n) }
+                val to = File(temp, p.path)
+                unpack(zip, p, if (ours) to else null) { n -> step(n) }
+                if (TAKE_PATH.matches(p.path)) {
+                    if (wavLength(to) == null) throw IOException("${p.path.substringAfter('/')} in the file isn't a recording the studio can play")
+                    takes += p.path
+                }
             }
             zip.finish()
-
-            val takes = HashMap<String, Long>()
-            for (p in m.parts) if (TAKE_PATH.matches(p.path)) {
-                takes[p.path] = wavLength(File(temp, p.path)) ?: throw IOException("${p.path.substringAfter('/')} in the file isn't a recording the studio can play")
-            }
-            val made = read(File(temp, SONG), takes.keys, m.lost)
+            val made = read(File(temp, SONG), takes, m.lost)
             val notes = ArrayList<String>()
 
             // The very same song, here already: another copy helps nobody.
@@ -327,7 +328,7 @@ class ProjectOpener(private val store: ProjectStore, private val sounds: SoundSt
                 val had = mine.portable()
                 val there = had.takesUsed().filterTo(HashSet()) { File(e.dir, it).isFile }
                 val same = made.copy(name = "")
-                if (had.withTakes(there).copy(name = "") == same || had.withTakes(takes.keys).copy(name = "") == same && takes.keys.all { File(e.dir, it).isFile }) {
+                if (had.withTakes(there).copy(name = "") == same || had.withTakes(takes).copy(name = "") == same && takes.all { File(e.dir, it).isFile }) {
                     return OpenedProject(e.name, e.dir, already = true)
                 }
                 besides = besides ?: e.name

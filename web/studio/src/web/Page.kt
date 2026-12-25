@@ -29,5 +29,14 @@ fun pick(types: Array<String>, many: Boolean, then: (List<Uri>) -> Unit) {
 val LocalContext = staticCompositionLocalOf { Context() }
 val context = Context()
 
+private var drawn = 0.0
+/** Lets the page draw and answer, not more often than it has to. */
+suspend fun breathe() {
+    val now = js("performance.now()") as Double
+    if (now - drawn < 24) return
+    kotlinx.coroutines.delay(1)
+    drawn = js("performance.now()") as Double
+}
+
 /** A file's bytes, in memory. For what the page's own thread reads. */
 suspend fun bring(path: String): Boolean = waitFor(store.need(path)) as Boolean

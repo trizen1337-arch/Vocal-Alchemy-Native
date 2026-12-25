@@ -82,6 +82,32 @@ export const page = {
     i.addEventListener('cancel', () => i.remove());
     i.click();
   },
+  /** One file of any kind, read piece by piece when it is asked for. */
+  pickFile(then) {
+    const i = document.createElement('input');
+    i.type = 'file'; i.hidden = true;
+    document.body.append(i);
+    i.addEventListener('change', () => {
+      const f = i.files[0]; i.remove();
+      if (f) then({ name: f.name, size: f.size, read: (at, n) => f.slice(at, at + n).arrayBuffer().then((b) => new Int8Array(b)) });
+    });
+    i.addEventListener('cancel', () => i.remove());
+    i.click();
+  },
+  /** A file made piece by piece, in blobs that a browser may keep on disk. */
+  newFile() {
+    const blobs = []; let some = [], held = 0;
+    const tuck = () => { if (held) blobs.push(new Blob(some)); some = []; held = 0; };
+    return {
+      add(b, from, n) { some.push(new Uint8Array(b.buffer, b.byteOffset + from, n).slice()); held += n; if (held > 8e6) tuck(); },
+      done(name) { tuck(); return new File(blobs, name, { type: 'application/octet-stream' }); },
+    };
+  },
+  saveFile(file) { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000); },
+  async sendFile(file) {
+    try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+    page.saveFile(file); // a browser that shares no files of this kind: it is in the downloads, to send from there
+  },
   async share(path) {
     const name = path.split('/').pop(), type = { m4a: 'audio/mp4', zip: 'application/zip' }[name.split('.').pop()] || 'audio/wav';
     const file = new File([await room.host.store.bytes(path)], name, { type });

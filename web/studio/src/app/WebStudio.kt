@@ -187,6 +187,23 @@ private fun Studio() {
         door.leave = { if (controller != null) leaveSong(); nav = Nav.Projects }
         door.state = { if (controller?.status?.recording == true) "recording" else if (controller != null) "song" else "songs" }
     }
+    // A song as one file, and one of those as a song.
+    val project = ProjectDesk.state
+    LaunchedEffect(project) { if (project is org.paw.app.ui.ProjectState.Opened) entries = store.list() }
+    project?.let { p ->
+        org.paw.app.ui.ProjectDialog(
+            p,
+            org.paw.app.ui.ProjectActions(
+                make = { fonts, spare -> (p as? org.paw.app.ui.ProjectState.Asking)?.let { ProjectDesk.make(store, it.dir, it.contents, fonts, spare) } },
+                stop = { ProjectDesk.stop() },
+                send = { ProjectDesk.send() },
+                save = { ProjectDesk.save() },
+                open = { dir -> ProjectDesk.close(); if (controller != null) leaveSong(); scope.launch { openSong(dir) } },
+                close = { ProjectDesk.close() },
+            ),
+            saves = "Save to this device",
+        )
+    }
     // It stopped the last time, and nobody has been asked about that yet.
     var fault by remember { mutableStateOf(page.fault() as String?) }
     fault?.let { what ->
@@ -222,6 +239,8 @@ private fun Studio() {
                 rescue = rescue,
                 onBringSongs = { bringSongs() },
                 onRescueSeen = { RescueDesk.seen() },
+                onShare = { ProjectDesk.ask(store, it.dir) },
+                onOpenFile = { ProjectDesk.pick(store, micOrUsb) },
             )
 
             Nav.Song -> {
@@ -235,6 +254,7 @@ private fun Studio() {
                         tl = songTimeline,
                         onBack = { leaveSong() },
                         onOpenSettings = { nav = Nav.Options(fromSong = true) },
+                        onProjectFile = { ProjectDesk.ask(store, c.projectDir, c.song) },
                         onRename = { newName ->
                             val dir = c.projectDir
                             if (newName == c.song.name || store.exists(newName)) newName == c.song.name
