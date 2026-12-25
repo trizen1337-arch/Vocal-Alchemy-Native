@@ -6,11 +6,12 @@ Android app, and it has no prices and no link to where they are: that is what ke
 ## What only the owner can do
 
 1. Turn on two-step sign-in (Me, Settings, Sign-in and safety). The shop stays shut without it.
-2. Stripe: Deivox uses the account that was set up for Theatrum Mundi (the owner's choice, December 2026); the game gets an
-   account of its own later (tap the account's name in the top left corner, **New account**). The name on receipts and card
-   statements goes with the account, so set the public name and the statement text to Deivox's before the first sale, and
-   keep the game's web shop off from then on. It is off since December 25, 2026 (`WEB_CHECKOUT_ENABLED`, on the game's
-   Worker). Putting the game's server up again from its own project can turn it back on, unless it is `false` there too.
+2. Stripe: make an account for Deivox alone, with Deivox's own email address (the owner's choice, December 25, 2026).
+   Theatrum Mundi keeps the one it has. Set the public name and the statement text to Deivox. Test keys work right away;
+   for real payments Stripe first wants to know who you are and which bank account to pay out to. Before each step below,
+   look at the account's name in the top left corner: a browser may still be signed in to the game's.
+   The game's own web shop is off since that day (`WEB_CHECKOUT_ENABLED`, on the game's Worker) and has nothing to do with
+   Deivox's any more.
 3. In Stripe, make a restricted key that may **write** Checkout Sessions, Subscriptions and Customer portal, and **read**
    Charges. Nothing more. This link has them ticked:
    https://dashboard.stripe.com/apikeys/create?name=Deivox&permissions%5B%5D=rak_checkout_session_write&permissions%5B%5D=rak_subscription_write&permissions%5B%5D=rak_customer_portal_write&permissions%5B%5D=rak_charge_read
