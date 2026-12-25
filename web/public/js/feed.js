@@ -4,6 +4,7 @@ import { session, useSession, useLoad, usePages, useStore, api, q, isPhoto, labe
 import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, More, Tabs, Chips, Empty, Waiting, Ready, Words, Section, Panel, Bar, MoreMenu, Face, Name, InputBar, Input, Labeled, SwitchRow, PicturePick, act, Numbers } from './look.js';
 import { SongCard, BattleCard, PersonRow } from './cards.js';
 import { share, report } from './actions.js';
+import { Shield, teamTools } from './tools.js';
 import { InstallHint } from './install.js';
 
 /** Battles between the songs: by time where the feed goes by time, else one after every few songs. */
@@ -76,9 +77,9 @@ export function TrackPage({ id }) {
   const t = load.value;
   if (!t) return html`<${Page} title="Song"><${Scroll}><${Ready} load=${load} big>${() => null}<//><//><//>`;
   const mine = session.isMe(t.artist), j = t.judged;
-  return html`<${Page} title=${isPhoto(t) ? 'Photo' : 'Song'} actions=${html`<${IconButton} g="Share" label="Share" onClick=${() => share(t)}/>`}>
+  return html`<${Page} title=${isPhoto(t) ? 'Photo' : 'Song'} actions=${html`<${Shield} type="track" id=${id} then=${load.again}/><${IconButton} g="Share" label="Share" onClick=${() => share(t)}/>`}>
     <${Scroll} again=${() => { load.again(); talk.load.again(); }} busy=${load.busy}>
-      ${t.status !== 'live' && html`<p class="notice">${t.status === 'hidden' ? 'Hidden while someone looks at a report about it' : "This one isn't out yet"}</p>`}
+      ${t.status !== 'live' && html`<p class="notice">${t.status === 'hidden' ? 'Hidden until the team has decided about it' : "This one isn't out yet"}</p>`}
       <${SongCard} track=${t} whole/>
       ${t.battleId && html`<${LeadCard} g="Battle" text="Hear the battle it's from" to=${`/battle/${t.battleId}`}/>`}${t.contestId && html`<${LeadCard} g="Trophy" text="See the contest it's in" to=${`/contest/${t.contestId}`}/>`}
       ${mine && j && !isPhoto(t) && !t.battleOnly && html`<div class="gap"><${Panel} onClick=${() => session.open(`/feedback/${t.id}`)}><div class="line"><${Icon} g="Gem" color="var(--on)"/><div class="grow"><p class="title">${j.count === 0 ? 'Judges are on their way' : `${count(j.count, 'judge')} heard it`}</p>
@@ -119,7 +120,8 @@ function CommentRow({ c, talk, artist, pinned }) {
   const menu = [];
   if (yours && !c.parentId) menu.push([pinned ? 'Unpin' : 'Pin to the top', () => act(async () => { await api.set(`/v1/comments/${c.id}/pin`, !pinned); again(); session.say(pinned ? 'Unpinned' : 'Pinned'); })]);
   if (!session.isMe(c.author)) menu.push(['Report', () => report('comment', c.id)]);
-  if (yours || session.isMe(c.author) || session.me?.role === 'admin') menu.push(['!Delete', () => act(async () => { await api.delete(`/v1/comments/${c.id}`); again(); })]);
+  if (yours || session.isMe(c.author)) menu.push(['!Delete', () => act(async () => { await api.delete(`/v1/comments/${c.id}`); again(); })]);
+  if (session.me?.team > 0 && !session.isMe(c.author)) menu.push(['Team tools', () => teamTools('comment', c.id, again)]);
   return html`<div class="comment">${c.author ? html`<${Face} person=${c.author} size=${38} onClick=${() => session.open(`/u/${c.author.handle}`)}/>` : html`<span class="judgeface"><${Icon} g="Gem" size=${19}/></span>`}
     <div class="grow"><p class="line">${c.author ? (artist && c.author.handle === artist.handle ? html`<b class="artist cut">${label(c.author)}</b>` : html`<${Name} person=${c.author} className="small strong bright"/>`) : html`<b class="small strong gold">A judge</b>`}<span class="tiny">${ago(c.at)}</span>${pinned && html`<${Icon} g="Pin" size=${13} color="var(--dim)"/>`}</p>
       ${c.bars != null && c.delivery != null && c.impression != null && html`<p class="tiny gold">Bars ${word(c.bars)}\u00a0 ·\u00a0 Delivery ${word(c.delivery)}\u00a0 ·\u00a0 Impression ${word(c.impression)}</p>`}

@@ -6,6 +6,7 @@ import { player } from './player.js';
 import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, More, Tabs, Chips, Empty, Ready, Words, Input, Section, MoreMenu, Cover, Waveform, PlayDisc, act, ask, changePicture } from './look.js';
 import { BattleCard, BattleRow, BeatRow, SongRow, PersonRow, CrewRow, Crowns, BATTLE } from './cards.js';
 import { shareInChat, report } from './actions.js';
+import { Shield } from './tools.js';
 import { useComments, Comments, CommentBar } from './feed.js';
 import { goalOf, goalQuery, says, enter, with_ } from './goals.js';
 import { studio } from './door.js';
@@ -28,7 +29,7 @@ export function BattleScreen({ id }) {
   const b = load.value, menu = [];
   if (b?.yourSide === 'by' && b.status === 'open') menu.push(['!Take it back', () => ask('Take it back?', 'The battle closes without an answer.', 'Take it back', () => act(async () => { await api.delete(`/v1/battles/${id}`); load.again(); session.say('Closed'); }))]);
   if (b && b.yourSide !== 'by') menu.push(['Report', () => report('battle', id)]);
-  return html`<${Page} title="Battle" actions=${b && html`<${IconButton} g="Share" label="Share" onClick=${() => shareInChat(`battle:${id}`)}/><${MoreMenu} items=${menu}/>`}><${Scroll} again=${() => { load.again(); talk.load.again(); }} busy=${load.busy}><${Ready} load=${load} big>${() => html`<${BattleCard} battle=${b} whole/><${Step} b=${b} again=${load.again}/><${Comments} talk=${talk}/>`}<//><//>${b && html`<${CommentBar} talk=${talk} placeholder="Who's got it?"/>`}<//>`;
+  return html`<${Page} title="Battle" actions=${b && html`<${Shield} type="battle" id=${id} then=${load.again}/><${IconButton} g="Share" label="Share" onClick=${() => shareInChat(`battle:${id}`)}/><${MoreMenu} items=${menu}/>`}><${Scroll} again=${() => { load.again(); talk.load.again(); }} busy=${load.busy}><${Ready} load=${load} big>${() => html`<${BattleCard} battle=${b} whole/><${Step} b=${b} again=${load.again}/><${Comments} talk=${talk}/>`}<//><//>${b && html`<${CommentBar} talk=${talk} placeholder="Who's got it?"/>`}<//>`;
 }
 /** What the person looking can do about the battle now. */
 function Step({ b, again }) {
@@ -68,15 +69,14 @@ export function BeatScreen({ id, params }) {
   const goal = goalOf(params);
   const load = useLoad(`beat-${id}`, () => api.get(`/v1/beats/${id}`));
   const [saved, setSaved] = useState(null);
-  const b = load.value?.beat, admin = session.me?.role === 'admin', menu = [];
+  const b = load.value?.beat, menu = [];
   if (b) {
     menu.push(['Send in a chat', () => shareInChat(`beat:${id}`)], ['Save it to Downloads', () => download(b.audio, `${b.title}.opus`)]);
-    if (admin) menu.push(["Make it today's beat", () => act(async () => { await api.post('/v1/admin/beatday', { beatId: id }); session.say("It's the beat of the day"); })]);
-    if (b.yours || admin) menu.push(['!Take it down', () => ask(`Take ${b.title} down?`, 'Nobody can start a new song on it. Songs already made on it stay.', 'Take it down', () => act(async () => { await api.delete(`/v1/beats/${id}`); session.back(); session.say("It's down"); }))]);
+    if (b.yours) menu.push(['!Take it down', () => ask(`Take ${b.title} down?`, 'Nobody can start a new song on it. Songs already made on it stay.', 'Take it down', () => act(async () => { await api.delete(`/v1/beats/${id}`); session.back(); session.say("It's down"); }))]);
     if (!b.yours) menu.push(['Report', () => report('beat', id)]);
   }
   const here = player.current === `beat:${id}`, on = saved ?? b?.youSaved;
-  return html`<${Page} title="Beat" actions=${html`<${MoreMenu} items=${menu}/>`}><${Scroll} again=${load.again} busy=${load.busy}><${Ready} load=${load} big>${({ songs }) => html`<div class="hero"><${Cover} big className="beatcover" path=${b.cover} seed=${b.id} peaks=${b.peaks} label=${`Play ${b.title}`} onClick=${() => player.beat(b)}><${PlayDisc} playing=${here && player.playing} size=${72}/><//>
+  return html`<${Page} title="Beat" actions=${html`<${Shield} type="beat" id=${id} then=${load.again}/><${MoreMenu} items=${menu}/>`}><${Scroll} again=${load.again} busy=${load.busy}><${Ready} load=${load} big>${({ songs }) => html`<div class="hero"><${Cover} big className="beatcover" path=${b.cover} seed=${b.id} peaks=${b.peaks} label=${`Play ${b.title}`} onClick=${() => player.beat(b)}><${PlayDisc} playing=${here && player.playing} size=${72}/><//>
         <div class="herowave"><${Waveform} peaks=${b.peaks} seed=${b.id} played=${here ? player.progress : 0} onSeek=${here ? (f) => player.seek(f * player.durationMs) : null}/></div><h1 class="h1">${b.title}</h1><p class="small">${beatFacts(b)}</p>${b.about && html`<${Words} text=${b.about}/>`}</div>
       <${PersonRow} person=${b.by} about=${`Made it\u00a0 ·\u00a0 ${count(b.uses, 'song')}, ${count(b.saves, 'save')}`}/>
       <div class="line pad beatacts"><${IconButton} g=${on ? 'Check' : 'AddToList'} label=${on ? 'Saved' : 'Save it'} size=${50} back="var(--up)" color=${on ? 'var(--on)' : undefined} onClick=${() => { setSaved(!on); act(async () => { await api.set(`/v1/beats/${id}/save`, !on); session.say(on ? 'Not saved any more' : 'Saved'); }); }}/><${Push} className="grow" icon="Record" text=${goal ? 'Use it' : 'Record on it'} onClick=${() => studio.recordOn(b, goal)}/></div>

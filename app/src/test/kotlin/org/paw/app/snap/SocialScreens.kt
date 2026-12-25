@@ -34,6 +34,7 @@ import org.junit.Test
 import org.paw.app.model.ProjectStore
 import org.paw.app.Fault
 import org.paw.app.model.Rescued
+import org.paw.app.social.addToPlaylist
 import org.paw.app.social.Beat
 import org.paw.app.social.BeatTag
 import org.paw.app.social.Goal

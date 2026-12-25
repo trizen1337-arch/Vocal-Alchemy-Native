@@ -4,6 +4,7 @@ import { session, useSession, useLoad, api, q, isPhoto, label, ago, month, count
 import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, Tabs, Chips, Empty, Ready, Words, Labeled, Input, MenuRow, MoreMenu, Tile, Tiles, Face, Emblem, Name, Tag, PicturePick, act, colorsOf } from './look.js';
 import { SongRow, BattleRow, PersonRow, PlaylistRow, FollowButton, BATTLE, FEAT, LILAC, PINK } from './cards.js';
 import { trackMenu, personMenu, newPlaylist } from './actions.js';
+import { Shield } from './tools.js';
 import { MixList } from './post.js';
 
 const LINKS = { instagram: 'Instagram', youtube: 'YouTube', spotify: 'Spotify', soundcloud: 'SoundCloud', tiktok: 'TikTok', apple: 'Apple Music', site: 'Website' };
@@ -15,9 +16,8 @@ export function MyPage() {
   useEffect(() => { session.refreshMe(); }, []);
   if (!p) return null;
   const menu = [['Settings', () => session.open('/settings')], ['Your crews', () => session.open('/crews')], ['Songs in progress together', () => session.open('/collabs')], ['Statistics', () => session.open('/stats')], ['What judges said', () => session.open('/feedback')]];
-  if (p.role === 'admin') menu.push(['Run Deivox', () => session.open('/team')]);
   if (p.role === 'admin' || p.role === 'reviewer') menu.push(['Reviews to write', () => session.open('/reviews')]);
-  return html`<${PersonPage} p=${p} mine again=${session.refreshMe} actions=${html`<a class="credits" href="/career" aria-label=${count(p.credits, 'credit')}><${Icon} g="Gem" size=${16}/>${compact(p.credits)}</a><${MoreMenu} items=${menu} back=${GLASS}/>`}/>`;
+  return html`<${PersonPage} p=${p} mine again=${session.refreshMe} actions=${html`<a class="credits" href="/career" aria-label=${count(p.credits, 'credit')}><${Icon} g="Gem" size=${16}/>${compact(p.credits)}</a>${p.team > 0 && html`<${IconButton} g="Shield" label="The team" color="var(--warn)" back=${GLASS} badge=${p.waiting || 0} onClick=${() => session.open('/team')}/>`}<${MoreMenu} items=${menu} back=${GLASS}/>`}/>`;
 }
 export function ProfilePage({ id }) {
   useSession();
@@ -27,7 +27,7 @@ export function ProfilePage({ id }) {
   if (mine) return html`<${PersonPage} p=${session.me} mine back again=${session.refreshMe}/>`;
   const p = load.value;
   if (!p) return html`<${Page} title=${`@${id}`}><${Scroll}><${Ready} load=${load} big>${() => null}<//><//><//>`;
-  return html`<${PersonPage} p=${p} back busy=${load.busy} again=${load.again} actions=${html`<${MoreMenu} items=${personMenu(p)} back=${GLASS}/>`}/>`;
+  return html`<${PersonPage} p=${p} back busy=${load.busy} again=${load.again} actions=${html`<${Shield} type="user" id=${p.id} back=${GLASS}/><${MoreMenu} items=${personMenu(p)} back=${GLASS}/>`}/>`;
 }
 function PersonPage({ p, mine, back, busy, again, actions }) {
   const [tab, setTab] = useState(0);

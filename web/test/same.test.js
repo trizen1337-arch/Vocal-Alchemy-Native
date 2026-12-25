@@ -48,7 +48,7 @@ test('every word of a screen that both have is the same', async () => {
     read(0); return out;
   }
   const missing = [];
-  for (const f of ['FeedScreens', 'Cards', 'JudgeScreens', 'BattleScreens', 'CrewScreens', 'ChatScreens', 'AccountScreens', 'ActivityScreens', 'StatsScreens', 'PostScreens', 'HelpScreens', 'MemberScreens', 'TeamScreens', 'DiscoverScreens', 'ProfileScreens', 'Actions', 'SocialShell', 'Uploads', 'Look']) {
+  for (const f of ['FeedScreens', 'Cards', 'JudgeScreens', 'BattleScreens', 'CrewScreens', 'ChatScreens', 'AccountScreens', 'ActivityScreens', 'StatsScreens', 'PostScreens', 'HelpScreens', 'MemberScreens', 'TeamScreens', 'TeamTools', 'RadioScreens', 'DiscoverScreens', 'ProfileScreens', 'Actions', 'SocialShell', 'Uploads', 'Look']) {
     const src = (await kotlin(`social/${f}.kt`)).replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, '').replace(/^(package|import).*$/gm, '');
     for (const x of strings(src)) for (const p of pieces(x)) { const t = p.replace(/\\"/g, '"').replace(/\\n/g, ' ').replace(/\s+/g, ' ').replace(/^[ .,:·()"]+|[ :·("@#]+$/g, ''); if (/^[A-Z@#].*[a-z]{3}/.test(t) && t.length > 4 && !/^[A-Z][A-Za-z.]+$/.test(t) && !web.includes(t)) missing.push(`${f}: ${t}`); }
   }

@@ -4,6 +4,7 @@ import { session, useSession, useLoad, api, ago, copy, count, shortDay, longDay,
 import { cx, Icon, Push, TextAction, Page, Scroll, Input, Labeled, PasswordInput, Empty, Ready, Tag, MenuRow, SwitchRow, Section, Panel, Bar, ask, act, SheetBody } from './look.js';
 import { PersonRow } from './cards.js';
 import { block } from './actions.js';
+import { dollars } from './shop.js';
 import { MIN_PASSWORD } from './password.js';
 import { studio } from './door.js';
 import { useInstall, install, standalone, isApple } from './install.js';
@@ -119,13 +120,17 @@ const EARNS = {
 };
 const Line = ({ text, about, g, trail, to }) => html`<div class=${`row ${to ? 'press' : ''}`} onClick=${to && (() => session.open(to))}><span class="spot small-spot"><${Icon} g=${g} size=${19} color="var(--warn)"/></span><span class="grow"><span class="title">${text}</span>${about && html`<span class="small">${about}</span>`}</span>${trail && html`<span class="title gold">${trail}</span>`}</div>`;
 export function MembershipPage() {
+  // Whether there is something to buy as well. Only here on the website.
+  const shop = useLoad('shop', () => api.get('/v1/shop')).value;
   const load = useLoad('membership', async () => (await api.get('/v1/membership')).membership);
   return html`<${Page} title="Membership"><${Scroll}><${Ready} load=${load}>${(m) => {
-    const w = m.week, days = count(w.days, 'day');
-    return html`<div class="inset"><div class="wealth col">${m.until ? html`<h1 class="h1">You're a member</h1><p class="dim">Until ${longDay(m.until)}. What you've posted stays when it ends.</p>` : html`<h1 class="h1">More room on Deivox</h1><p class="dim">You get in with credits you earn here. Nothing is for sale yet.</p>`}
-        ${w.open && html`<${Push} look="fame" icon="Star" disabled=${m.credits < w.credits} text=${m.until ? `Another ${days} for ${w.credits} credits` : `${days} for ${w.credits} credits`} onClick=${() => ask(`Spend ${w.credits} credits?`, `You'll have ${m.credits - w.credits} left.`, 'Be a member', () => act(async () => { await api.post('/v1/membership', { with: 'credits' }); load.again(); session.refreshMe(); session.say("You're a member"); }), false)}/><p class="small">You have ${m.credits}.</p>`}</div></div>
+    const w = m.week;
+    return html`<div class="inset"><div class="wealth col">${m.until ? html`<h1 class="h1">You're a member</h1><p class="dim">Until ${longDay(m.until)}. What you've posted stays when it ends.</p>` : html`<h1 class="h1">More room on Deivox</h1><p class="dim">You pay for it with credits, and you earn those by taking part.</p>`}
+        ${shop?.open && html`<${Push} look="fame" icon="Star" text=${`Be a member for ${dollars(shop.member.cents)} a month`} onClick=${() => session.open('/shop')}/>`}
+        ${w.open && html`${[m.month, w].filter(Boolean).map((x, i) => html`<${Push} key=${x.days} look=${i || shop?.open ? 'quiet' : 'fame'} icon="Star" disabled=${m.credits < x.credits} text=${m.until ? `Another ${count(x.days, 'day')} for ${x.credits} credits` : `${count(x.days, 'day')} for ${x.credits} credits`} onClick=${() => ask(`Spend ${x.credits} credits?`, `You'll have ${m.credits - x.credits} left.`, 'Be a member', () => act(async () => { await api.post('/v1/membership', { with: 'credits', days: x.days }); load.again(); session.refreshMe(); session.say("You're a member"); }), false)}/>`)}<p class="small">You have ${count(m.credits, 'credit')}. ${shop?.open && html`<a class="accent" href="/shop">Get more</a>`}</p>`}</div></div>
       <${Section} text="What members get"/>${m.gives.filter((g) => GIVES[g.id]).map((g) => { const [text, about, icon] = GIVES[g.id](g); return html`<${Line} key=${g.id} text=${text} about=${about} g=${icon}/>`; })}
-      <${Section} text="The same for everyone"/><${Panel}><p>Judges, ratings, plays, charts and battles. Membership never touches them.</p><p class="dim">Recording, your own beats, every effect, exports and saving are free.</p><//>
+      <${Section} text="The same for everyone"/><${Panel}><p>Ratings, charts, wins and crowns. Neither membership nor credits can buy them.</p><p class="dim">Recording, your own beats, every effect, exports and saving are free.</p><//>
+      <${Section} text="What credits are for"/><${Line} text="A judge session" about="So many judges within three days, or credits back. In the menu of your song" g="Gem"/><${Line} text="A boost in Hot" about="When your free send for the week is used" g="Rocket"/><${Line} text="Extra listens" about="One credit, one more judge" g="Headphones"/>
       <${Section} text="How to earn credits"/>${m.earns.filter((e) => EARNS[e.id]).map((e) => { const [text, about, icon, to] = EARNS[e.id](e); return html`<${Line} key=${e.id} text=${text} about=${about} g=${icon} trail=${`+${e.credits}`} to=${to}/>`; })}<div class="tail"/>`;
   }}<//><//><//>`;
 }

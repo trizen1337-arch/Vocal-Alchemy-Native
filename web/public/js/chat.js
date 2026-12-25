@@ -5,6 +5,7 @@ import { player } from './player.js';
 import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, Tabs, Chips, Badge, Face, Emblem, Tick, Name, Tag, Cover, PlayDisc, Empty, Waiting, Ready, Words, MenuRow, Section, MoreMenu, Input, Labeled, InputBar, HandleInput, SheetBody, ask, askLine, act, changePicture, hash } from './look.js';
 import { PersonRow } from './cards.js';
 import { report, block } from './actions.js';
+import { Shield, teamTools } from './tools.js';
 
 const roomGlyph = (r) => (r?.kind === 'public' ? 'Globe' : null);
 export function ChatsPage() {
@@ -125,6 +126,7 @@ function Bubble({ s, l, first, room }) {
   const like = () => { s.set({ lines: s.lines.map((x) => (x.id === l.id ? { ...x, youLiked: !l.youLiked, likes: Math.max(0, l.likes + (l.youLiked ? -1 : 1)) } : x)) }); act(() => api.set(`${base}/like`, !l.youLiked)); };
   const menu = () => session.show(({ close }) => html`<${SheetBody}>${room && canPost(s.talk) && html`<${MenuRow} text="Reply" g="Reply" onClick=${() => { close(); s.set({ replyTo: l }); }}/>`}${l.body?.trim() && html`<${MenuRow} text="Copy" g="Copy" onClick=${() => { close(); copy(l.body); }}/>`}
     ${l.from && !l.mine && html`<${MenuRow} text=${`See ${label(l.from)}'s page`} g="Person" onClick=${() => session.open(`/u/${l.from.handle}`)}/>`}${!l.mine && html`<${MenuRow} text="Report" g="Flag" onClick=${() => { close(); report(room ? 'room_message' : 'message', l.id); }}/>`}
+    ${session.me?.team > 0 && !l.mine && room?.kind === 'public' && html`<${MenuRow} text="Team tools" g="Shield" tint="var(--warn)" about="Hide it, warn or mute" onClick=${() => { close(); teamTools('room_message', l.id); }}/>`}
     ${l.canRemove && html`<${MenuRow} text="Delete" g="Trash" color="#FF8A8F" onClick=${() => { close(); act(async () => { await api.delete(base); s.set({ lines: s.lines.filter((x) => x.id !== l.id) }); }); }}/>`}<//>`);
   const held = useHold(menu, () => { if (!l.mine || room) like(); });
   return html`<div class=${cx('bubble', l.mine && 'mine', first && 'first')}>${!l.mine && room && (first ? html`<${Face} person=${l.from || { handle: '?' }} size=${34} className="topface" onClick=${() => l.from && session.open(`/u/${l.from.handle}`)}/>` : html`<span class="noface"/>`)}
@@ -184,7 +186,7 @@ export function RoomInfoPage({ id }) {
     if (r.joined && r.kind !== 'crew') menu.push(['!Leave', () => ask(`Leave ${r.name}?`, r.kind === 'public' ? 'You can come back any time.' : 'Someone has to add you again.', 'Leave', () => act(async () => { await api.post(`${path}/leave`); session.backBy(2); session.say('You left'); }))]);
     if (!r.canManage) menu.push(['Report', () => report('room', id)]);
   }
-  return html`<${Page} title="About this chat" actions=${html`<${MoreMenu} items=${menu}/>`}><${Scroll}><${Ready} load=${load}>${({ online, people }) => html`<div class="roomhead"><${Emblem} picture=${r.picture} name=${r.name} size=${92} glyph=${roomGlyph(r)}/><h2 class="h1 line mid">${r.name}${r.official && html`<${Tick} size=${20}/>`}</h2><p class="small">${count(r.members, 'person', 'people')}, ${online || 0} online</p>${r.topic && html`<p class="dim">${r.topic}</p>`}</div>
+  return html`<${Page} title="About this chat" actions=${html`${r?.kind === 'public' && html`<${Shield} type="room" id=${id}/>`}<${MoreMenu} items=${menu}/>`}><${Scroll}><${Ready} load=${load}>${({ online, people }) => html`<div class="roomhead"><${Emblem} picture=${r.picture} name=${r.name} size=${92} glyph=${roomGlyph(r)}/><h2 class="h1 line mid">${r.name}${r.official && html`<${Tick} size=${20}/>`}</h2><p class="small">${count(r.members, 'person', 'people')}, ${online || 0} online</p>${r.topic && html`<p class="dim">${r.topic}</p>`}</div>
       ${r.canManage && r.kind === 'private' && html`<${MenuRow} text="Add someone" g="Follow" onClick=${() => session.open(`/room-add/${id}`)}/>`}<${Section} text="Who's in"/>
       ${people.map((m) => html`<${PersonRow} key=${m.handle} person=${m} follow=${false} about=${m.role === 'owner' ? 'Host' : m.role === 'mod' ? 'Keeps it clean' : null} trail=${r.canManage && !session.isMe(m) && m.role !== 'owner' && r.kind !== 'crew' && html`<${MoreMenu} g="Dots" color="var(--dim)" size=${40} items=${[[m.role === 'mod' ? 'Not a mod any more' : 'Make them a mod', () => act(async () => { await api.post(`${path}/mods`, { handle: m.handle, on: m.role !== 'mod' }); load.again(); })], ['!Take them out', () => act(async () => { await api.delete(`${path}/members/${m.handle}`); load.again(); })]]}/>`}/>`)}<div class="tail"/>`}<//><//><//>`;
 }

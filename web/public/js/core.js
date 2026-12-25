@@ -266,9 +266,10 @@ class Session extends Store {
     const to = {
       track: `/track/${id}`, battle: `/battle/${id}`, contest: `/contest/${id}`, playlist: `/playlist/${id}`, beat: `/beat/${id}`, crew: `/crew/${id}`, user: `/u/${id}`, room: `/room/${id}`,
       chat: `/chat/${id}`, collab: `/collab/${id}`, beatday: '/beatday', clash: '/charts/crews', top: '/charts/songs', judge: '/judge', chats: '/chats', activity: '/activity', feedback: `/feedback/${id}`,
-      devices: '/security', me: '/me', stats: '/stats', problems: '/problems', membership: '/membership',
+      devices: '/security', me: '/me', stats: '/stats', problems: '/problems', membership: '/membership', radio: '/radio', reports: '/reports', team: '/team', career: '/career', rules: '/rules',
     }[kind];
-    if (to) this.open(to);
+    // The rules are a page of their own, outside the app.
+    if (kind === 'rules') open(to, '_blank', 'noopener'); else if (to) this.open(to);
   };
   go = (path) => (this.signedIn ? this.open(path) : this.open('/account'));
 
@@ -374,7 +375,7 @@ class Session extends Store {
   deleteAccount = () => this.guarded(async () => { await api.delete('/v1/me'); this.forget(); this.select('studio'); this.say('Your account and everything you posted is deleted. Your songs in the studio are still here'); });
   signout = async () => { await this.quietly(() => api.post('/v1/signout')); this.forget(); this.select('studio'); };
   refreshMe = async () => {
-    try { this.me = (await api.get('/v1/me')).user; this.#fine(); keep.set('was', this.me.handle); }
+    try { this.me = (await api.get('/v1/me')).user; this.me.team ??= this.me.owner ? 3 : this.me.role === 'admin' ? 2 : 0; this.#fine(); keep.set('was', this.me.handle); }
     catch (e) { if (e.status === 401 || e.status === 403) this.me = false; else { this.trouble(e); if (this.me === null) this.me = false; } }
     this.emit();
     return this.me;

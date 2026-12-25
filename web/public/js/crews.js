@@ -4,6 +4,7 @@ import { session, useSession, useLoad, useSettled, api, q, isPhoto, label, ago, 
 import { cx, Icon, IconButton, Push, Page, Scroll, Tabs, Chips, Empty, Ready, Words, Input, Labeled, SwitchRow, Section, MoreMenu, Tile, Tiles, Face, Emblem, Name, Tag, act, ask, askLine, changePicture, colorsOf } from './look.js';
 import { SongCard, SongRow, BeatRow, PersonRow, CrewRow, BATTLE, FEAT, PHOTO, LILAC } from './cards.js';
 import { report } from './actions.js';
+import { Shield } from './tools.js';
 
 const GLASS = 'rgba(0,0,0,.45)';
 export function CrewsPage() {
@@ -36,7 +37,7 @@ export function CrewPage({ id }) {
   const [x, y] = colorsOf(c.name), n = c.members.length;
   const join = (note) => act(async () => { load.set(await api.post(`${path}/request`, { note })); session.say(c.joining === 'open' ? "You're in" : "They'll get back to you"); });
   return html`<div class="page"><${Scroll} again=${again} busy=${load.busy}>
-    <div class="head crewhead"><div class="banner" style=${`background:linear-gradient(135deg,#${x}99,var(--bg),#${y}66)`}>${c.banner && html`<img src=${c.banner} alt=""/>`}</div><div class="shade"/><div class="headtop"><${IconButton} g="Back" label="Back" back=${GLASS} onClick=${session.back}/><span class="grow"/><${IconButton} g="Chart" label="Crew clash" back=${GLASS} onClick=${() => session.open('/charts/crews')}/><${MoreMenu} items=${menu} back=${GLASS}/></div>
+    <div class="head crewhead"><div class="banner" style=${`background:linear-gradient(135deg,#${x}99,var(--bg),#${y}66)`}>${c.banner && html`<img src=${c.banner} alt=""/>`}</div><div class="shade"/><div class="headtop"><${IconButton} g="Back" label="Back" back=${GLASS} onClick=${session.back}/><span class="grow"/><${Shield} type="crew" id=${c.id} back=${GLASS}/><${IconButton} g="Chart" label="Crew clash" back=${GLASS} onClick=${() => session.open('/charts/crews')}/><${MoreMenu} items=${menu} back=${GLASS}/></div>
       <div class="headmid"><${Emblem} picture=${c.picture} name=${c.name} size=${98} hiring=${c.hiring}/><div class="grow"><h1 class="h1">${c.name}</h1><div class="crewstats">${[[c.power, 'power'], [n, n === 1 ? 'member' : 'members'], [c.plays, 'plays']].map(([v, name]) => html`<span key=${name}><b>${compact(v)}</b><span class="small">${name}</span></span>`)}</div></div></div></div>
     <${Tiles}><${Tile} value=${c.rank ? `#${c.rank}` : 'None'} label="this week" icon="Chart" color="var(--warn)" onClick=${() => session.open('/charts/crews')}/>${c.hottest && html`<${Tile} value=${label(c.hottest)} label="hottest now" onClick=${() => session.open(`/u/${c.hottest.handle}`)} top=${html`<${Face} person=${c.hottest} size=${26}/>`}/>`}${c.star && html`<${Tile} value=${label(c.star)} label="crew's star" onClick=${() => session.open(`/u/${c.star.handle}`)} top=${html`<${Face} person=${c.star} size=${26}/>`}/>`}
       <${Tile} value=${compact(c.songs)} label="songs" icon="Music" color=${LILAC}/><${Tile} value=${c.battlesWon} label="battles won" icon="Battle" color=${BATTLE}/>${c.clashesWon > 0 && html`<${Tile} value=${c.clashesWon} label="clashes won" icon="Crown" color="var(--warn)"/>`}<${Tile} value=${month(c.since)} label="started" icon="Check" color=${FEAT}/><//>

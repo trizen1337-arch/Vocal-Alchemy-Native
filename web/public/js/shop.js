@@ -1,0 +1,45 @@
+// The shop: membership and credits for money. Only on the website; the app
+// sells nothing. The payment itself happens on a page of Stripe's, and only
+// what Stripe tells the server brings anything.
+import { html, useState, useEffect } from './vendor/preact.js';
+import { session, useSession, useLoad, api, count, grouped, longDay, day } from './core.js';
+import { Icon, Page, Scroll, Section, Panel, Push, TextAction, SwitchRow, Ready, Empty, ask, act } from './look.js';
+
+export const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
+const nameOf = (o) => (o.item === 'member' ? 'Membership, a month' : `${grouped(o.credits)} credits`);
+
+export function ShopPage({ params }) {
+  useSession();
+  const load = useLoad('shop', () => api.get('/v1/shop')), done = params?.get('done');
+  const [ok, setOk] = useState(false), [busy, setBusy] = useState(null);
+  const buy = (item) => { setBusy(item); act(async () => { try { const r = await api.post('/v1/shop/checkout', { item, ageOk: true }); location.href = r.url; } catch (e) { setBusy(null); throw e; } }); };
+  return html`<${Page} title="Get more"><${Scroll} again=${load.again} busy=${load.busy}>${done && html`<${Thanks} id=${done} then=${load.again}/>`}<${Ready} load=${load}>${(s) => (s.open ? html`
+    ${s.test && html`<${Panel} className="flagged"><p class="title">Only you see this</p><p class="small">The shop runs on test keys. Nothing here costs real money.</p><//>`}
+    <div class="inset"><div class="wealth col"><h1 class="h1">Membership</h1><p class="dim">${dollars(s.member.cents)} a month. It renews every month until you stop it, with one tap, right here.</p>
+      ${s.renews?.on ? html`<p>You're a member, and it renews on ${longDay(s.renews.until)}.</p><${Push} text="Stop renewing" look="quiet" onClick=${() => ask('Stop renewing?', `You stay a member until ${longDay(s.renews.until)}, and nothing more is charged.`, 'Stop it', () => act(async () => { await api.delete('/v1/shop/renewal'); load.again(); session.say("It won't renew"); }))}/><${TextAction} text="Change the card" onClick=${() => act(async () => { location.href = (await api.post('/v1/shop/card')).url; })}/>`
+        : s.renews ? html`<p>You're a member until ${longDay(s.renews.until)}. It won't renew.</p><${Push} text="Keep it going" look="fame" icon="Star" onClick=${() => act(async () => { await api.put('/v1/shop/renewal'); load.again(); session.say('It renews again'); })}/>`
+          : html`<${Push} look="fame" icon="Star" text=${busy === 'member' ? 'One moment' : `Be a member for ${dollars(s.member.cents)} a month`} disabled=${!ok || !!busy} onClick=${() => buy('member')}/>`}
+      <a class="small accent" href="/membership">What members get</a></div></div>
+    <${Section} text="Credits"/><p class="small pad">For a judge session, a boost in Hot, extra listens or membership. They don't run out. You have ${grouped(s.credits)}.</p>
+    <div class="packs">${s.packs.map((p) => html`<button type="button" class="pack" key=${p.id} disabled=${!ok || !!busy} onClick=${() => buy(p.id)}><${Icon} g="Gem" size=${24} color="var(--warn)"/><b class="h2">${grouped(p.credits)}</b><span class="small">credits</span><span class="price">${busy === p.id ? 'One moment' : dollars(p.cents)}</span></button>`)}</div>
+    <${SwitchRow} text="I'm 18, or a parent said it's okay" on=${ok} about="And I've read what holds when I buy something here" onChange=${setOk}/>
+    <p class="small pad">You pay on a page of Stripe, and your card number never comes to us. Sold by ${s.seller}. Prices are in US dollars. <a class="accent" href="/terms" target="_blank" rel="noopener">What holds when you buy</a></p>
+    <${Section} text="What money doesn't buy"/><${Panel}><p>A better rating, a place in a chart, a win or a crown. Judges never know who paid.</p><//>
+    ${s.orders.length > 0 && html`<${Section} text="What you bought"/>${s.orders.map((o) => html`<div class="row" key=${o.id}><span class="grow"><span class="title cut">${nameOf(o)}</span><span class="small">${day(o.at)}${o.refunded ? ', refunded' : ''}</span></span><span class="small num">${dollars(o.cents)}</span></div>`)}`}<div class="tail"/>`
+    : html`<${Empty} g="Wallet" title="Nothing for sale yet" body="Until then, everything here can be had with credits, and you earn those by taking part." action="See how" onAction=${() => session.open('/membership')}/>`)}<//><//><//>`;
+}
+/** Back from paying: waits for the word that it went through. It usually takes a second or two. */
+function Thanks({ id, then }) {
+  const [o, set] = useState(null), [slow, setSlow] = useState(false);
+  useEffect(() => {
+    let live = true, n = 0;
+    const look = async () => {
+      const r = await session.quietly(() => api.get(`/v1/shop/orders/${encodeURIComponent(id)}`));
+      if (!live) return;
+      if (r?.order.paid) { set(r.order); session.refreshMe(); then(); } else if (++n < 20) setTimeout(look, n < 6 ? 1500 : 4000); else setSlow(true);
+    };
+    look();
+    return () => { live = false; };
+  }, [id]);
+  return html`<div class="inset"><div class="wealth col mid" role="status"><${Icon} g=${o ? 'Check' : 'Clock'} size=${30} color=${o ? 'var(--green)' : 'var(--warn)'}/><p class="h2">${o ? (o.item === 'member' ? "Thank you. You're a member" : `Thank you. ${count(o.credits, 'credit')} are yours`) : slow ? "It's taking longer than usual" : 'Waiting for the payment to come through'}</p>${!o && html`<p class="small">${slow ? "You don't have to stay. You get a note as soon as it's through." : 'This takes a few seconds.'}</p>`}</div></div>`;
+}

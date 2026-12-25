@@ -89,7 +89,7 @@ class Player extends Store {
   stop = () => {
     this.#turn++;
     this.el?.pause();
-    Object.assign(this, { current: null, about: null, playing: false, loading: false, positionMs: 0, durationMs: 0, track: null, queue: [] });
+    Object.assign(this, { current: null, about: null, playing: false, loading: false, positionMs: 0, durationMs: 0, track: null, queue: [], onAir: false });
     if ('mediaSession' in navigator) { navigator.mediaSession.metadata = null; navigator.mediaSession.playbackState = 'none'; }
     this.emit();
   };
@@ -100,20 +100,42 @@ class Player extends Store {
   song = (t, from = [t]) => {
     if (this.current === t.id) return this.toggle();
     if (!t.audio) return undefined;
+    this.onAir = false;
     this.queue = from.filter((x) => x.audio);
     return this.#start(t);
   };
+  /** Whether what's playing is Deivox Radio, which goes on by itself. */
+  onAir = false;
+  /** Tunes in, or pauses. Starts with what is on now, or with [from] of the [line]. */
+  tuneIn = (line, from) => {
+    const songs = line.filter((x) => x.audio), first = from || songs[0];
+    if (!first) return undefined;
+    if (this.onAir && (!from || this.current === first.id)) return this.toggle();
+    this.onAir = true;
+    this.queue = songs;
+    if (this.current !== first.id) return this.#start(first);
+    this.emit();
+    return this.playing ? undefined : this.toggle();
+  };
+  /** The line is played: what is on by now comes after it. */
+  async #stayTuned() {
+    const r = await session.quietly(() => api.get('/v1/radio')), more = (r?.line || []).filter((x) => x.audio && x.id !== this.current);
+    if (!this.onAir) return;
+    if (!more.length) { this.positionMs = 0; this.emit(); return; }
+    this.queue = more;
+    this.#start(more[0]);
+  }
   #start(t) {
     this.track = t;
     this.#counted = null;
     return this.play(t.id, t.audio, { title: t.title, artist: names(t), cover: t.cover }, t.durationMs);
   }
-  beat = (b) => { const key = `beat:${b.id || ''}`; if (this.current === key) return this.toggle(); this.track = null; this.queue = []; return b.audio && this.play(key, b.audio, { title: b.title, artist: label(b.by), cover: b.cover }, b.durationMs); };
+  beat = (b) => { const key = `beat:${b.id || ''}`; if (this.current === key) return this.toggle(); this.track = null; this.queue = []; this.onAir = false; return b.audio && this.play(key, b.audio, { title: b.title, artist: label(b.by), cover: b.cover }, b.durationMs); };
   /** Something sent in a chat. */
   sent = (a) => (a.kind === 'beat' ? this.beat(a) : this.song({ id: a.id, title: a.title, artist: a.by || {}, durationMs: a.durationMs, audio: a.audio, cover: a.cover }));
   get at() { return this.queue.findIndex((t) => t.id === this.current); }
-  get hasNext() { const i = this.at; return i >= 0 && i < this.queue.length - 1; }
-  skip = (by) => { const i = this.at, t = i < 0 ? null : this.queue[i + by]; if (t) this.#start(t); return !!t; };
+  get hasNext() { const i = this.at; return this.onAir || (i >= 0 && i < this.queue.length - 1); }
+  skip = (by) => { const i = this.at, t = i < 0 ? null : this.queue[i + by]; if (t) this.#start(t); else if (this.onAir && by > 0) { this.#stayTuned(); return true; } return !!t; };
   onEnded() { if (!this.skip(1)) { this.positionMs = 0; this.emit(); } }
 
   /** Counted once it was really heard, not for a tap past it, a pause or a slow line. */

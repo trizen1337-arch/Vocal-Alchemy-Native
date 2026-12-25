@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -144,7 +145,6 @@ fun MoneyPage(session: SocialSession) {
                     Done(shop.optBoolean("keys"), "The payment company's keys", "You put them in yourself. They never go through a chat") {}
                     Done(shop.optBoolean("on"), "The switch", "The last thing to turn on") {}
                 }
-                Text("Everything is sold on the website and nothing in this app, so Google's rules for apps aren't touched.", style = Type.small, modifier = Modifier.padding(horizontal = 20.dp))
             }
         }
     }
@@ -176,14 +176,15 @@ private data class Helper(val person: Person, val role: String, val did: Int)
 @Composable
 fun TeamLogPage(session: SocialSession) {
     val pages = session.pages("team-log") { session.api.teamLog(it) }
+    val list = rememberLazyListState()
+    MoreNearEnd(list, pages)
     Page("What the team did", session) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
-            val list = pages.items
-            if (list == null) item { Empty(Glyph.Clock, if (pages.failed != null) "Couldn't load it" else "One moment", pages.failed ?: "", if (pages.failed != null) "Try again" else null) { pages.again() } }
-            else if (list.isEmpty()) item { Empty(Glyph.Clock, "Nothing yet", "Everything a mod or an admin does is written down here, with who and why.") }
-            else {
-                items(list) { d -> DeedLine(d) { if (d.type in listOf("track", "beat", "battle", "playlist", "crew", "room", "user", "comment", "room_message") && d.action !in listOf("contest", "news")) session.teamTools(d.type, d.id) { pages.again() } } }
-                if (pages.hasMore) item { Push("Show more", { pages.more() }, Modifier.fillMaxWidth().padding(16.dp), look = Look.Quiet, enabled = !pages.busy) }
+        Pull(pages.busy, { pages.again() }) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(vertical = 8.dp)) {
+                val items = pages.items
+                if (items == null) item { if (pages.failed != null && !pages.busy) Empty(Glyph.Refresh, "Didn't load", pages.failed ?: "", "Try again", Look.Quiet) { pages.again() } else Waiting() }
+                else if (items.isEmpty()) item { Empty(Glyph.Clock, "Nothing yet", "Everything a mod or an admin does is written down here, with who and why.") }
+                else items(items) { d -> DeedLine(d, if (d.type in listOf("track", "beat", "battle", "playlist", "crew", "room", "user", "comment", "room_message")) ({ session.teamTools(d.type, d.id) { pages.again() } }) else null) }
             }
         }
     }

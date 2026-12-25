@@ -3,8 +3,9 @@
 import { html, useState } from './vendor/preact.js';
 import { session, useSession, useLoad, api, q, isPhoto, peopleOn, names, label, left, weekday, count, sendOut, copy } from './core.js';
 import { player } from './player.js';
-import { SheetBody, MenuRow, Push, Input, Ready, Face, Emblem, Icon, HandleInput, PasswordInput, ask, askLine, act } from './look.js';
+import { SheetBody, MenuRow, Bar, Push, Input, Ready, Face, Emblem, Icon, Tag, HandleInput, PasswordInput, ask, askLine, act } from './look.js';
 import { PersonRow, PlaylistArt } from './cards.js';
+import { teamTools } from './tools.js';
 
 /** The ⋯ of a song. */
 export function trackMenu(t) {
@@ -19,7 +20,7 @@ export function trackMenu(t) {
       m.push(['Start a battle with it', () => battleWith(t)]);
       m.push(['Get judged on this one', () => act(async () => { await api.put('/v1/judge/for', { trackId: t.id }); session.say(`Your listens go to ${t.title} now`); })]);
       m.push([top ? 'Take off the top of my page' : 'Pin to my page', () => act(async () => { session.me = (await api.patch('/v1/me', { pinnedTrackId: top ? null : t.id })).user; session.say('Done'); })]);
-      m.push(['Credits for more listens', () => moreListens(t)]);
+      m.push(['Get more judges', () => moreJudges(t)]);
     }
     m.push(['!Delete', () => ask(`Delete ${photo ? 'this photo' : t.title}?`, 'It goes for everyone, with its plays, likes and comments. The song in your studio stays.', 'Delete', () => act(async () => {
       await api.delete(`/v1/tracks/${t.id}`);
@@ -32,8 +33,8 @@ export function trackMenu(t) {
     if ((t.feats || []).some(session.isMe)) m.push(['Take me off this song', () => ask('Take your name off?', 'The song stays up without you on it.', 'Take me off', () => act(async () => { await api.delete(`/v1/tracks/${t.id}/feat`); session.say("You're off it"); }))]);
     if (!photo) m.push([`Call ${label(t.artist)} to battle`, () => session.open(`/verse?call=${t.artist.handle}`)]);
     m.push(['Report', () => report('track', t.id)]);
-    if (me.role === 'admin') m.push([t.featured ? 'Take it off Featured' : 'Feature it', () => act(async () => { await api.post('/v1/admin/feature', { trackId: t.id, on: !t.featured }); session.say(t.featured ? 'Not featured any more' : 'Featured'); })]);
   }
+  if (me.team > 0) m.push(['Team tools', () => teamTools('track', t.id)]);
   return m;
 }
 /** Everyone on a song with several artists. */
@@ -82,21 +83,23 @@ export function shareInChat(what) {
 export function addToPlaylist(t) {
   if (!session.signedIn) return session.open('/account');
   return session.show(({ close }) => {
-    const mine = useLoad(`lists-with-${t.id}`, async () => (await api.get(`/v1/me/playlists?track=${t.id}`)).playlists);
+    // Deivox's own come first for the team: that's where everyone finds a song.
+    const team = session.me?.team > 0;
+    const mine = useLoad(`lists-with-${t.id}`, async () => { const r = await api.get(`/v1/me/playlists?track=${t.id}`); return team ? [...r.playlists.filter((p) => p.official), ...(r.official || []), ...r.playlists.filter((p) => !p.official)] : r.playlists; });
     const flip = (p) => { mine.set(mine.value.map((x) => (x.id === p.id ? { ...x, has: !p.has, songs: x.songs + (p.has ? -1 : 1) } : x))); act(() => api.set(`/v1/playlists/${p.id}/tracks/${t.id}`, !p.has)); };
-    return html`<${SheetBody} title="Add to a playlist"><${MenuRow} text="New playlist" g="Plus" onClick=${() => newPlaylist(t.id)}/>
-      <div class="sheetlist"><${Ready} load=${mine} rows=${3}>${(l) => l.map((p) => html`<button type="button" class="row" key=${p.id} aria-pressed=${!!p.has} onClick=${() => flip(p)}><${PlaylistArt} list=${p} className="c46"/><span class="grow"><span class="title cut">${p.title}</span><span class="small">${count(p.songs, 'song')}</span></span><${Icon} g=${p.has ? 'Check' : 'Plus'} color=${p.has ? 'var(--on)' : 'var(--dim)'}/></button>`)}<//></div>
+    return html`<${SheetBody} title="Add to a playlist"><${MenuRow} text="New playlist" g="Plus" onClick=${() => newPlaylist(t.id)}/>${team && html`<${MenuRow} text="New Deivox playlist" g="Shield" tint="var(--warn)" about="Everyone sees it, and the team fills it together" onClick=${() => newPlaylist(t.id, true)}/>`}
+      <div class="sheetlist"><${Ready} load=${mine} rows=${3}>${(l) => l.map((p) => html`<button type="button" class="row" key=${p.id} aria-pressed=${!!p.has} onClick=${() => flip(p)}><${PlaylistArt} list=${p} className="c46"/><span class="grow"><span class="title cut">${p.title}</span><span class="small">${count(p.songs, 'song')}</span></span>${p.official && html`<${Tag} text="Deivox" color="var(--warn)" icon="Shield"/>`}<${Icon} g=${p.has ? 'Check' : 'Plus'} color=${p.has ? 'var(--on)' : 'var(--dim)'}/></button>`)}<//></div>
       <div class="pad col"><${Push} text="Done" look="quiet" onClick=${close}/></div><//>`;
   });
 }
-export const newPlaylist = (first) => askLine('New playlist', 'Name it', (name) => name && act(async () => {
-  const p = (await api.post('/v1/playlists', { title: name })).playlist;
+export const newPlaylist = (first, official) => askLine(official ? 'New Deivox playlist' : 'New playlist', 'Name it', (name) => name && act(async () => {
+  const p = (await api.post('/v1/playlists', { title: name, official: !!official })).playlist;
   if (first) { await api.put(`/v1/playlists/${p.id}/tracks/${first}`); session.say(`Added to ${name}`); } else session.open(`/playlist/${p.id}`);
 }), { yes: 'Make it' });
 
 // Being seen ------------------------------------------------------------------
 
-/** A day at the front of Hot: one a week is free, more cost credits earned by judging. */
+/** A day at the front of Hot: one a week is free. More are boosts, for credits. */
 export const pushToHot = (t) => session.show(({ close }) => {
   const desk = useLoad('push', () => api.get('/v1/push'));
   const push = (paid) => { close(); act(async () => { await api.post(`/v1/tracks/${t.id}/push`, { with: paid ? 'credits' : undefined }); session.say(`${t.title} is in Hot`); session.refreshMe(); }); };
@@ -104,23 +107,24 @@ export const pushToHot = (t) => session.show(({ close }) => {
     const ends = (d.running || []).find((r) => r.trackId === t.id)?.endsAt, cost = d.creditCost ?? 20, left_ = d.creditPushesLeft ?? 0;
     return html`<div class="pad col"><p class="dim">${ends ? `It's in Hot now, for ${left(ends)} more.` : `For ${d.hours ?? 24} hours your song gets fresh places near the top of Hot. ${(d.freeEach ?? 1) > 1 ? `As a member you have ${d.freeEach} free sends a week.` : 'Everyone has one free send a week, whoever they are.'}`}</p>
       ${!ends && (d.available ? html`<${Push} text=${(d.freeEach ?? 1) > 1 ? 'Use a free send' : "Use this week's free send"} look="fame" icon="Fire" onClick=${() => push(false)}/>${(d.freeEach ?? 1) > 1 && html`<p class="small">${d.freeLeft} of ${d.freeEach} left this week.</p>`}` : html`<p class="small">${(d.freeEach ?? 1) > 1 ? `Your free sends are used. New ones come ${weekday(d.nextAt)}.` : `Your free send is used. The next one comes ${weekday(d.nextAt)}.`}</p>
-        <${Push} text=${`Send for ${cost} credits`} look="fame" icon="Fire" disabled=${d.credits < cost || !left_} onClick=${() => push(true)}/>
-        <p class="small">${!left_ ? 'That was the last one for this week.' : d.credits < cost ? `You have ${d.credits}. Judging other people's songs earns one each.` : `You have ${d.credits}. ${count(left_, 'send')} left this week.`}</p>
+        <${Push} text=${`Boost it for ${cost} credits`} look="fame" icon="Rocket" disabled=${d.credits < cost || !left_} onClick=${() => push(true)}/><p class="small">A boost gets one place in five and is marked as one. Its plays count for you, but for no chart.</p>
+        <p class="small">${!left_ ? 'That was the last one for this week.' : d.credits < cost ? `You have ${d.credits}. Judging other people's songs earns one each.` : `You have ${d.credits}. ${count(left_, 'boost')} left this week.`}</p>
         ${d.credits < cost && html`<${Push} text="Judge now" look="quiet" icon="Gem" onClick=${() => session.open('/judge')}/>`}${(d.freeEach ?? 1) < (d.memberEach ?? 0) && html`<${Push} text=${`Members have ${d.memberEach} free sends a week`} look="quiet" icon="Star" onClick=${() => { close(); session.open('/membership'); }}/>`}`)}</div>`;
   }}<//><//>`;
 });
-/** Turns judging credits into listens from judges. */
-const moreListens = (t) => session.show(({ close }) => {
-  const have = session.me?.credits || 0;
-  return html`<${SheetBody} title=${`More ears on ${t.title}`} about=${`Every credit brings one more judge to this song. You have ${count(have, 'credit')}.`}><div class="pad col">
-    ${[5, 10, 20].map((n) => html`<${Push} key=${n} text=${`${n} listens for ${n} credits`} look=${n === 5 ? 'main' : 'quiet'} disabled=${have < n} onClick=${() => { close(); act(async () => { await api.post(`/v1/tracks/${t.id}/listens`, { count: n }); session.say(`${n} more judges will hear it`); session.refreshMe(); }); }}/>`)}
-    ${have < 5 && html`<${Push} text="Judge songs to earn credits" look="fame" icon="Gem" onClick=${() => session.open('/judge')}/>`}</div><//>`;
-});
-/** For whoever runs Deivox: gives someone membership, or ends it. */
-const giveMembership = (p) => session.show(({ close }) => {
-  const name = p.displayName || p.handle, give = (days, done) => { close(); session.guarded(async () => { await api.post('/v1/admin/membership', { handle: p.handle, days }); session.blockTurn++; session.say(done); }); };
-  return html`<${SheetBody} title=${`Membership for ${name}`} about=${p.premium ? 'They are a member now. More days are added on.' : 'They get a note about it.'}><div class="pad col">
-    ${[7, 30, 90, 365].map((d) => html`<${Push} key=${d} text=${d === 365 ? 'A year' : `${d} days`} look=${d === 30 ? 'main' : 'quiet'} onClick=${() => give(d, `${name} is a member`)}/>`)}${p.premium && html`<${Push} text="End it now" look="danger" onClick=${() => give(0, "It's ended")}/>`}</div><//>`;
+/** More ears from judges: a session with a promise, or extra listens as they come. */
+export const moreJudges = (t) => session.show(() => {
+  const desk = useLoad(`session-${t.id}`, () => api.get(`/v1/tracks/${t.id}/session`));
+  const spend = (cost, what, about, go) => ask(what, `${about} It takes ${cost} of your ${count(desk.value.credits, 'credit')}.`, 'Yes, get them', () => act(async () => { await go(); session.refreshMe(); }), false);
+  return html`<${SheetBody} title=${`More judges for ${t.title}`}><${Ready} load=${desk} rows=${3}>${(d) => { const on = d.running, last = d.last, none = d.sizes.every((s) => !s.open); return html`<div class="pad col sheetlist tall">
+    ${on ? html`<p class="title">Your judge session is on</p><${Bar} value=${on.heard / Math.max(1, on.judges)} color="var(--warn)" height=${7}/><p class="small">${on.heard} of ${on.judges} judges heard it, ${left(on.endsAt)} to go. If some are missing at the end, you get their credits back.</p>` : html`<p class="title">Judge session</p>
+      <p class="dim">Your song goes to the front of the line, and that many judges hear it within ${d.hours} hours. For every judge that's missing you get the credits back.</p>
+      ${d.sizes.map((s) => html`<${Push} key=${s.judges} look="fame" icon="Gem" text=${`${s.judges} judges for ${s.credits} credits`} disabled=${!s.open || d.credits < s.credits} onClick=${() => spend(s.credits, `Get ${s.judges} judges?`, `They hear it within ${d.hours} hours, or you get credits back.`, async () => { await api.post(`/v1/tracks/${t.id}/session`, { judges: s.judges }); session.say('Your judge session is on'); })}/>`)}
+      ${none ? html`<p class="small">There aren't enough judges around for a session yet. It opens when ${d.sizes[0]?.judges} of them can hear you.</p>` : d.sizes.some((s) => !s.open) && html`<p class="small">${d.judgesAround} judges can hear you right now, so the bigger ones have to wait.</p>`}
+      ${last && html`<p class="small">${last.back > 0 ? `Last time ${last.heard} of ${last.judges} judges heard it, and ${last.back} credits came back.` : `Last time all ${last.judges} judges heard it.`}</p>`}`}
+    <p class="small">Judges aren't told that you paid, and nobody can buy a rating.</p><p class="title gosub">Extra listens</p><p class="dim">One credit brings one more judge, whenever one comes by.</p>
+    <div class="three">${[5, 10, 20].map((n) => html`<${Push} key=${n} text=${`${n}`} look="quiet" disabled=${d.credits < n} onClick=${() => spend(n, `Get ${n} more listens?`, 'They come one by one, without a set time.', async () => { await api.post(`/v1/tracks/${t.id}/listens`, { count: n }); session.say(`${n} more judges will hear it`); })}/>`)}</div><p class="small">You have ${count(d.credits, 'credit')}. <a class="accent" href="/shop">Get more</a></p>
+    ${d.credits < 5 && html`<${Push} text="Judge songs to earn credits" look="quiet" icon="Gem" onClick=${() => session.open('/judge')}/>`}</div>`; }}<//><//>`;
 });
 /** Starts a battle with a song that is up already. */
 const battleWith = (t) => session.show(({ close }) => {
@@ -131,7 +135,7 @@ const battleWith = (t) => session.show(({ close }) => {
 
 // Keeping it clean ------------------------------------------------------------
 
-const REASONS = [['spam', 'Spam'], ['harassment', 'Harassment or bullying'], ['hate', 'Hate'], ['sexual', 'Sexual content'], ['violence', 'Violence or threats'], ['copyright', "It uses someone's work without permission"], ['self_harm', 'Someone may be in danger'], ['other', 'Something else']];
+export const REASONS = [['spam', 'Spam'], ['harassment', 'Harassment or bullying'], ['hate', 'Hate'], ['sexual', 'Sexual content'], ['violence', 'Violence or threats'], ['copyright', "It uses someone's work without permission"], ['self_harm', 'Someone may be in danger'], ['other', 'Something else']];
 export function report(type, id) {
   if (!session.signedIn) return session.open('/account');
   return session.show(({ close }) => {
@@ -146,9 +150,9 @@ export function report(type, id) {
 export function personMenu(p) {
   if (!session.signedIn) return [['Sign in', () => session.open('/account')]];
   const m = [['Call to battle', () => session.open(`/verse?call=${p.handle}`)], ['Invite to collab', () => session.open(`/collab/new?with=${p.handle}`)], ['Message', () => session.open(`/chat/${p.handle}`)]];
-  if (session.me.role === 'admin') m.push([p.verified ? 'Take the tick away' : 'Verify', () => act(async () => { await api.post('/v1/admin/verify', { handle: p.handle, on: !p.verified }); session.blockTurn++; session.say('Done'); })], ['Give membership', () => giveMembership(p)]);
   m.push(['Report', () => report('user', p.id)]);
   m.push(p.youBlocked ? ['Unblock', () => block(p.handle, false)] : ['!Block', () => askBlock(p.handle, label(p))]);
+  if (session.me.team > 0) m.push(['Team tools', () => teamTools('user', p.id)]);
   return m;
 }
 export const askBlock = (handle, name, then) => ask(`Block ${name}?`, "You won't see or hear each other anywhere on Deivox. They aren't told.", 'Block', async () => { await block(handle, true); then?.(); });

@@ -6,6 +6,8 @@ import { player } from './player.js';
 import { cx, Icon, IconButton, Push, Page, Scroll, Tabs, Empty, Ready, Words, Input, Section, Panel, Bar, MoreMenu, Shelf, Face, Name, act, ask, askLine, changePicture, MenuRow } from './look.js';
 import { SongRow, SongTile, BattleRow, BeatRow, PersonRow, CrewRow, PlaylistRow, PlaylistTile, PlaylistArt, FollowButton, BATTLE, FEAT, PHOTO, SKY } from './cards.js';
 import { newPlaylist, shareInChat, report } from './actions.js';
+import { Shield } from './tools.js';
+import { OnAir } from './radio.js';
 
 const Lead = ({ g, text, color, detail, dot, to }) => html`<a class="row plain press lead" href=${to}><span class="leadicon" style=${`--c:${color}`}><${Icon} g=${g} size=${20}/></span><span class="grow title">${text}</span>${detail && html`<span class="detail" style=${`--c:${color}`}>${dot && html`<i class="greendot"/>`}<span class="cut">${detail}</span></span>`}<${Icon} g="Right" size=${18} color="var(--dim)"/></a>`;
 
@@ -14,7 +16,7 @@ export function DiscoverScreen() {
   const load = useLoad('discover', () => api.get('/v1/discover'));
   const d = load.value, n = d?.counts || {}, prize = d?.contests?.[0];
   return html`<div class="page"><a class="searchbox" href="/search"><${Icon} g="Search" size=${19} color="var(--dim)"/><span class="dim">Artists, songs and more</span></a>
-    <${Scroll} again=${load.again} busy=${load.busy}><${Section} text="Get recognized"/>
+    <${Scroll} again=${load.again} busy=${load.busy}><${OnAir}/><${Section} text="Get recognized"/>
       <${Lead} g="Trophy" text="Contests" color="var(--warn)" to="/contests" detail=${prize ? (d.contests.length === 1 ? prize.prize || '1 open' : `${d.contests.length} open`) : null}/>
       <${Lead} g="Calendar" text="Beat of the day" color="#FF6F61" to="/beatday" detail=${d?.beatDay?.title}/><${Lead} g="Group" text="Crew clash" color=${FEAT} to="/charts/crews" detail=${d?.clash?.leader ? `${d.clash.leader.name} leads` : null}/>
       <${Lead} g="Chart" text="Charts" color="var(--accent)" to="/charts/songs"/><${Lead} g="Rocket" text="Your career" color="var(--on)" to="/career" detail=${session.me ? count(session.me.credits, 'credit') : null}/>
@@ -62,17 +64,19 @@ export function PlaylistScreen({ id }) {
   const load = useLoad(`playlist-${id}`, () => api.get(`/v1/playlists/${id}`));
   const p = load.value?.playlist;
   const patch = (fields) => act(async () => { await api.patch(`/v1/playlists/${id}`, fields); load.again(); });
-  const menu = !p ? [] : p.yours ? [['Rename', () => askLine('Name', 'Name it', (x) => x && patch({ title: x }), { start: p.title })], ["What it's about", () => askLine("What it's about", 'A line or two', (x) => patch({ about: x }), { start: p.about || '', max: 300, lines: 3 })],
+  // The team fills Deivox's own playlists together.
+  const team = session.me?.team > 0, runs = p && (p.yours || (p.official && team));
+  const menu = !p ? [] : runs ? [['Rename', () => askLine('Name', 'Name it', (x) => x && patch({ title: x }), { start: p.title })], ["What it's about", () => askLine("What it's about", 'A line or two', (x) => patch({ about: x }), { start: p.about || '', max: 300, lines: 3 })],
     ['Change the picture', () => changePicture('cover', async (b) => { await api.picture(`/v1/playlists/${id}/cover`, b); load.again(); })], [p.open === false ? 'Show it to everyone' : 'Keep it to yourself', () => patch({ open: p.open === false })],
-    ...(session.me?.role === 'admin' ? [[p.official ? 'Not an official one' : 'Make it official', () => patch({ official: !p.official })]] : []),
-    ['!Delete', () => ask(`Delete ${p.title}?`, 'The songs in it stay where they are.', 'Delete', () => act(async () => { await api.delete(`/v1/playlists/${id}`); session.back(); session.say('Deleted'); }))]] : [['Report', () => report('playlist', id)]];
-  return html`<${Page} title="Playlist" actions=${p && html`<${IconButton} g="Share" label="Share" onClick=${() => shareInChat(`playlist:${id}`)}/><${MoreMenu} items=${menu}/>`}><${Scroll} again=${load.again} busy=${load.busy}><${Ready} load=${load} big>${({ tracks }) => {
+    ...(team ? [[p.official ? 'Not a Deivox playlist any more' : 'Make it a Deivox playlist', () => patch({ official: !p.official })]] : []),
+    ...(p.yours || session.me?.role === 'admin' ? [['!Delete', () => ask(`Delete ${p.title}?`, 'The songs in it stay where they are.', 'Delete', () => act(async () => { await api.delete(`/v1/playlists/${id}`); session.back(); session.say('Deleted'); }))]] : [])] : [['Report', () => report('playlist', id)]];
+  return html`<${Page} title="Playlist" actions=${p && html`<${Shield} type="playlist" id=${id} then=${load.again}/><${IconButton} g="Share" label="Share" onClick=${() => shareInChat(`playlist:${id}`)}/><${MoreMenu} items=${menu}/>`}><${Scroll} again=${load.again} busy=${load.busy}><${Ready} load=${load} big>${({ tracks }) => {
     const order = (from, to) => act(async () => { const ids = tracks.map((t) => t.id); ids.splice(to, 0, ids.splice(from, 1)[0]); await api.post(`/v1/playlists/${id}/order`, { trackIds: ids }); load.again(); });
     const heard = tracks.filter((t) => t.audio);
     return html`<div class="hero"><${PlaylistArt} list=${p} className="c188"/><h1 class="h1">${p.title}</h1><button type="button" class="small" disabled=${!p.by} onClick=${() => session.open(`/u/${p.by.handle}`)}>${[label(p.by) || 'Deivox', count(p.songs, 'song'), p.open === false ? 'Only you see it' : null].filter(Boolean).join('\u00a0 ·\u00a0 ')}</button>
         ${p.about && html`<${Words} text=${p.about} className="dim"/>`}<div class="line"><${Push} text="Play" icon="Play" disabled=${!heard.length} onClick=${() => player.song(heard[0], heard)}/><${Push} text="Shuffle" look="quiet" disabled=${heard.length < 2} onClick=${() => { const m = [...heard].map((t) => [Math.random(), t]).sort((a, b) => a[0] - b[0]).map((x) => x[1]); player.song(m[0], m); }}/></div></div>
-      ${!tracks.length && html`<${Empty} g="List" title="Nothing in it yet" body=${p.yours ? 'Add songs with the list button on any song.' : 'Songs will show up here.'}/>`}
-      ${tracks.map((t, i) => html`<${SongRow} key=${t.id} track=${t} from=${tracks} trail=${html`<span class="small num">${clock(t.durationMs)}</span>${p.yours && html`<${MoreMenu} g="Dots" color="var(--dim)" size=${38} items=${[...(i > 0 ? [['Move up', () => order(i, i - 1)]] : []), ...(i < tracks.length - 1 ? [['Move down', () => order(i, i + 1)]] : []), ['Take it out', () => act(async () => { await api.delete(`/v1/playlists/${id}/tracks/${t.id}`); load.again(); })]]}/>`}`}/>`)}`;
+      ${!tracks.length && html`<${Empty} g="List" title="Nothing in it yet" body=${runs ? 'Add songs with the list button on any song.' : 'Songs will show up here.'}/>`}
+      ${tracks.map((t, i) => html`<${SongRow} key=${t.id} track=${t} from=${tracks} trail=${html`<span class="small num">${clock(t.durationMs)}</span>${runs && html`<${MoreMenu} g="Dots" color="var(--dim)" size=${38} items=${[...(i > 0 ? [['Move up', () => order(i, i - 1)]] : []), ...(i < tracks.length - 1 ? [['Move down', () => order(i, i + 1)]] : []), ['Take it out', () => act(async () => { await api.delete(`/v1/playlists/${id}/tracks/${t.id}`); load.again(); })]]}/>`}`}/>`)}`;
   }}<//><//><//>`;
 }
 
