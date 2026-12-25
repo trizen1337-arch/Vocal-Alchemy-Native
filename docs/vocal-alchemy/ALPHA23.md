@@ -40,6 +40,7 @@ playlist or comment clears its words as well.
 - On an emulator the app is brought down for real, once in its C++ and once in its Kotlin. The next time it opens it asks,
   shows where it happened, and after "Not now" doesn't ask again.
 - Reports against a server that is away, too busy, too old or says no.
+- The server update itself, tried out on a copy of the live database's layout.
 
 ## Not checked
 

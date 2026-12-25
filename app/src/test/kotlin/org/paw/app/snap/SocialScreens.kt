@@ -505,6 +505,7 @@ class SocialScreens : SnapshotBase() {
         open(s)
         waitFor("Sign-in and safety")
         newer(s)
+        applyPhoneInsets()
         text("Delete my account").performScrollTo()
         look("social-settings-help", s)
         text("Report a problem").performScrollTo().performClick()
@@ -528,7 +529,8 @@ class SocialScreens : SnapshotBase() {
         val s = DemoTown.session(Tab.Feed, handle = null)
         open(s)
         waitFor("I'm 13 or older")
-        // By the whole screen: the boxes to type in scroll too.
+        // With the phone's bars there before the end is looked for, and by the whole screen: the boxes to type in scroll too.
+        applyPhoneInsets()
         repeat(3) { compose.onRoot().performTouchInput { swipe(Offset(centerX, height * 0.7f), Offset(centerX, height * 0.15f), 300) }; settle() }
         look("social-join-links", s)
         text("Something isn't working").performClick()
