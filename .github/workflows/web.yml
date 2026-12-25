@@ -43,13 +43,13 @@ jobs:
       - name: Build
         working-directory: web/studio
         run: npm install --no-save --no-audit --no-fund esbuild@0.25.12 && ./build.sh
-      - name: The engine's own checks
-        working-directory: web/studio
-        run: node --test --no-warnings test/engine.test.js
       - run: ls -la ../public/studio ../public/studio/v/*
         working-directory: web/studio
       - uses: actions/upload-artifact@v4
         with: { name: studio, path: web/public/studio, retention-days: 14 }
+      - name: The engine's own checks
+        working-directory: web/studio
+        run: node --test --no-warnings test/engine.test.js
   look:
     needs: studio
     if: always()
@@ -82,4 +82,4 @@ jobs:
         run: node --no-warnings test/look.js /tmp/look ${{ matrix.browser }}
       - name: Print them
         if: always()
-        run: python3 -m pip -q install --break-system-packages pillow && python3 tools/contact_sheet.py /tmp/look web && python3 tools/contact_sheet.py /tmp/look social
+        run: python3 -m pip -q install --break-system-packages pillow && python3 web/test/print.py /tmp/look && python3 tools/contact_sheet.py /tmp/look social

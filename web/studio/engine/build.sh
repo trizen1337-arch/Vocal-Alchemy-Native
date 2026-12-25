@@ -56,6 +56,7 @@ link() {  # where to, and for which world
     -sEXPORTED_FUNCTIONS="$exports" -sEXPORTED_RUNTIME_METHODS=wasmMemory,PThread
 }
 mkdir -p build/test
+echo '{"type":"commonjs"}' > build/test/package.json
 link build/site/engine.js -sEXPORT_ES6 -sENVIRONMENT=web,worker & one=$!
 link build/test/engine.js -sENVIRONMENT=node,worker & two=$!
 wait $one; wait $two

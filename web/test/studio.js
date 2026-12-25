@@ -26,6 +26,11 @@ try {
   console.log(await page.evaluate(() => ({ isolated: crossOriginIsolated, text: document.body.innerText.slice(0, 300), canvas: !!document.querySelector('#studio')?.shadowRoot, box: document.querySelector('#studio')?.getBoundingClientRect().toJSON() })));
   await page.waitForTimeout(1500);
   await shot('songs');
+  const does = (f, a) => page.evaluate(`import('/js/studio/room.js').then(({ room }) => { (${f})(room.controls, room.host, ${JSON.stringify(a ?? null)}) })`);
+  await does('(c) => c.newSong(null, null, null, false)'); await page.waitForTimeout(3000); await shot('new-song');
+  await does('(c) => c.back()'); await page.waitForTimeout(2500); await shot('back');
+  await does('(c) => c.settings()'); await page.waitForTimeout(1500); await shot('settings');
+  await does('(c) => c.back()'); await page.waitForTimeout(1500); await shot('after');
 } catch (e) { failed = e; }
 await page.screenshot({ path: path.join(out, 'web-last.png') });
 for (const s of [...new Set(said)].slice(0, 20)) console.log('SAID', s);
