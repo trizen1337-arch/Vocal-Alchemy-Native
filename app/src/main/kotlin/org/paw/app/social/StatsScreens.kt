@@ -88,7 +88,7 @@ fun MyStatsPage(session: SocialSession) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Panel {
                     Label(Glyph.Play, "Total plays", Colors.warn)
-                    Text("%,d".format(s.plays), style = Type.h1.copy(fontSize = 44.sp, lineHeight = 50.sp, fontFeatureSettings = "tnum"))
+                    Text("%,d".format(s.plays), style = Type.h1.copy(fontSize = 44.sp, lineHeight = 50.sp))
                     if (s.nextMilestone != null) {
                         Bar(s.plays.toFloat() / s.nextMilestone, color = Colors.warn, height = 9.dp)
                         Row {
@@ -98,7 +98,7 @@ fun MyStatsPage(session: SocialSession) {
                     }
                 }
                 Pair2 {
-                    Number(Glyph.Heart, "Respect", "%,d".format(s.respect), Color(0xFFEE6BB0), "From artists you judged well")
+                    Number(Glyph.Heart, "Respect", "%,d".format(s.respect), Color(0xFFEE6BB0), "For your judging")
                     Number(Glyph.Calendar, "Here since", day(s.since, "yyyy"), FeatColor, day(s.since, "d MMMM"))
                 }
                 Panel {
@@ -106,7 +106,7 @@ fun MyStatsPage(session: SocialSession) {
                         Label(Glyph.Play, "Last 7 days", Colors.on, Modifier.weight(1f))
                         Text("${"%,d".format(s.weekBefore)} the week before", style = Type.small)
                     }
-                    Text("%,d".format(s.week), style = Type.h1.copy(fontSize = 34.sp, lineHeight = 40.sp, fontFeatureSettings = "tnum"))
+                    Text("%,d".format(s.week), style = Type.h1.copy(fontSize = 34.sp, lineHeight = 40.sp))
                     PlaysByDay(s.days, "Last 30 days", "Nothing in the last 30 days.")
                 }
                 val at = s.months.indexOfFirst { it.month == (month ?: s.months.firstOrNull()?.month) }.coerceAtLeast(0)
@@ -178,7 +178,7 @@ private fun RowScope.Number(g: Glyph, what: String, n: String, color: Color, abo
             Text(what, style = Type.small.copy(color = Colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(6.dp))
-        Text(n, style = Type.h1.copy(fontSize = 28.sp, lineHeight = 34.sp, fontFeatureSettings = "tnum"), maxLines = 1)
+        Text(n, style = Type.h1.copy(fontSize = 28.sp, lineHeight = 34.sp), maxLines = 1)
         Text(about, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

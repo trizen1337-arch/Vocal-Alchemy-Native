@@ -461,7 +461,9 @@ class SocialScreens : SnapshotBase() {
         look("social-mystats-3", s)
         // The month before, with its own songs and places.
         val before = java.time.YearMonth.now().minusMonths(1).let { m -> m.format(java.time.format.DateTimeFormatter.ofPattern(if (m.year == java.time.YearMonth.now().year) "LLLL" else "LLLL yyyy")) }
-        text(before).performScrollTo().performClick()
+        text(before).performScrollTo()
+        settle()
+        text(before).performClick()
         waitFor("Hottest songs in $before")
     }
     @Test fun settings() = shot("social-settings", "Sign-in and safety", DemoTown.session(Tab.Me, Route.Settings))

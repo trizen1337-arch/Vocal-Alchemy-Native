@@ -303,7 +303,8 @@ class UploadsTest {
         val other = SocialApi({ DemoTown.url }, { DemoTown.token("quietstorm") })
         val theirs = runBlocking { other.track(id) }.youLiked
         runBlocking { other.set("/v1/tracks/$id/like", !theirs) }
-        idle(4_000)
+        rest()
+        Thread.sleep(3_200)
         val after = runBlocking { s.api.track(id) }
         assertEquals("What the server says now, not what was tapped before", after.likes, s.now(after).likes)
         assertEquals(before.likes + (if (liked) -1 else 1) + (if (theirs) -1 else 1), s.now(after).likes)

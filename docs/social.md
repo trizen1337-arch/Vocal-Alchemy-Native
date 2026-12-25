@@ -21,6 +21,9 @@ what the owner asked for; the look is Deivox's own, and nothing of Rap Fame's re
 | `SocialPlayer.kt`, `PlaybackService.kt` | Streaming a song, and keeping it going with the app put away |
 | `PulseJob.kt` | News as phone notifications, looked for about every 15 minutes |
 | `OpusExport.kt` | A finished mix to Opus (128 kbps, with a 30-second preview at 96) and the shape of its sound |
+| `Uploads.kt`, `UploadService.kt` | Everything on its way up: kept on disk in `files/outbox`, sent one after the other, picked up where it was |
+| `Drafts.kt` | What is written on a form, kept as long as its screen is open |
+| `Listens.kt` | Listens on their way to the server, kept until it has them |
 | `SongNote.kt` | `deivox.json` in a song's folder: the beat it is on and the battle or contest it is for |
 | `PasswordKey.kt` | Makes the key that is sent in place of a password |
 | `Pictures.kt`, `PictureTools.kt` | Fetching and keeping pictures; picking and cutting one |
@@ -37,7 +40,15 @@ beat, open one on its lyrics, list the exported mixes. The studio knows nothing 
 2. "Record on it" fetches the beat, opens a new vocal song on it with the tempo set, and writes the note.
 3. Exporting that song offers to send it where it was meant to go. A file or an older mix can be sent as well.
 4. The mix is read, never changed. Opus and preview go up, then the song is published and the battle opened or
-   answered. If that last step fails, the song is taken back down.
+   answered. If the server says no at that last step, the song is taken back down. A lost connection is waited out,
+   and every step can be asked for twice without happening twice.
+
+## Numbers
+
+The server's database keeps every count itself, by triggers (migration 0007), so code never adds or subtracts one.
+A play is five seconds heard, once a day for each listener and song, never the artist's own. Boosted plays and
+listens on shared pages are plays, but not for the charts. `test/counts.js` lists every count with the way to make
+it afresh; a new count belongs in both places.
 
 ## Look
 

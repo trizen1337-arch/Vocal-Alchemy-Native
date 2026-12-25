@@ -2,10 +2,10 @@
 
 One Cloudflare Worker (plain JavaScript modules), a D1 database and an R2 bucket.
 
-The first version went live on Dec 24, 2026 as `deivox-social` at
-https://deivox-social.risingsunresell.workers.dev, with D1 `deivox-social` (migrations 0001 to 0004)
-and R2 `deivox-media`. What is described here (alpha 21, migrations 0005 and 0006) goes live only with
-the owner's yes; see "Putting it live".
+Live since Dec 24, 2026 as `deivox-social` at https://deivox-social.risingsunresell.workers.dev, with D1
+`deivox-social` (migrations 0001 to 0006) and R2 `deivox-media`. What came with alpha 22 (migrations 0007
+and 0008) goes live only with the owner's yes; see "Putting it live". In that order: 0008, then the Worker,
+then 0007. The old Worker counts by hand, so it must be gone before the database does.
 
 ## Tests and the demo (offline, nothing to install)
 
@@ -27,6 +27,7 @@ server's own calls and paints their pictures; the app's screen tests run against
 | `auth.js` | Joining, signing in, two-step codes, recovery, devices, invites |
 | `profile.js`, `graph.js`, `media.js` | People's pages, follows and blocks, pictures |
 | `storage.js` | Counts every stored file, reserves space, clears what was cut off |
+| `stats.js` | An artist's own statistics |
 | `tracks.js`, `share.js`, `views.js` | Songs and photos, comments, reactions, public song links |
 | `feeds.js`, `top.js`, `discover.js`, `playlists.js` | Hot, Recent, Following, charts, search, playlists, news |
 | `judge.js` | Judge for judge, blind both ways |
