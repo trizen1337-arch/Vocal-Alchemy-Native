@@ -121,6 +121,13 @@ try {
     for (const n of await c.audio(name)) assert.equal(sha(await c.file(`${ROOT}/${name}/audio/${n}`)), sha(execFileSync('unzip', ['-p', fromApp, `audio/${n}`], { maxBuffer: 1e9 })), n);
     console.log('DID open one from the app:', name, made.lyrics.length, 'letters,', made.patterns.length, 'patterns');
     await c.page.touchscreen.tap(b.x, b.y); await c.page.waitForTimeout(3000); await c.shot('app-song');
+    // And back into a file here, for the app's own test to open (app/src/test/resources/from-the-site.deivox).
+    await c.page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.controls.leave())); await c.page.waitForTimeout(1500);
+    await c.tap(359, 107); await c.tap(200, 155, 1500); b = await c.main('Make the file'); await c.page.touchscreen.tap(b.x, b.y);
+    await c.page.waitForTimeout(1500); b = await c.main('Send it');
+    const back = c.page.waitForEvent('download', { timeout: 20_000 }); await c.page.touchscreen.tap(b.x, b.y + 62);
+    const small = path.join(out, 'small.deivox'); await (await back).saveAs(small);
+    if (kind === 'chromium') for (const l of (await readFile(small)).toString('base64').match(/.{1,4000}/g)) console.log('SITEFILE', l);
   } else console.log('DID NOT have a file from the app');
 } catch (e) { failed = e; }
 for (const s of [...new Set(said)].slice(0, 20)) console.log('SAID', s);

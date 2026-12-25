@@ -334,18 +334,20 @@ class ProjectOpener(private val store: ProjectStore, private val sounds: SoundSt
                 besides = besides ?: e.name
             }
 
+            val unread = HashSet<String>()
             for (p in m.parts) if (FONT_PATH.matches(p.path)) {
                 val f = File(temp, p.path)
                 try {
                     f.inputStream().use { sounds.import(it, "${p.name}.sf2") }
                 } catch (e: IOException) {
-                    notes += "The SoundFont ${p.name} couldn't be read, so its tracks are silent"
+                    notes += "The SoundFont ${p.name} couldn't be read, so what plays it is silent"
+                    unread += p.id
                 }
                 f.delete()
             }
             File(temp, "sounds").deleteRecursively()
             val here = sounds.fonts().mapTo(HashSet()) { it.id }
-            for ((font, on) in made.tracks.filter { it.sound != null }.groupBy { it.sound!!.font }) if (font !in here) {
+            for ((font, on) in made.tracks.filter { it.sound != null }.groupBy { it.sound!!.font }) if (font !in here && font !in unread) {
                 val which = m.without[font]?.let { "the SoundFont $it" } ?: "a SoundFont that wasn't sent along"
                 notes += "${on.joinToString(" and ") { it.name }} ${if (on.size == 1) "plays" else "play"} $which. Import it under Sounds and ${if (on.size == 1) "it plays" else "they play"} again"
             }
@@ -393,7 +395,7 @@ class ProjectOpener(private val store: ProjectStore, private val sounds: SoundSt
         } finally {
             out?.close()
         }
-        if (hex(md.digest()) != p.sha) throw IOException("The file was damaged or changed on the way (${p.path}). Have it sent again")
+        if (hex(md.digest()) != p.sha) throw IOException("The file was damaged on the way. Have it sent again")
         if (to != null && to.length() != p.bytes) throw IOException("Storage is full or failing")
     }
 
