@@ -26,7 +26,7 @@ import org.paw.app.Tombstone
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ApplicationExitInfoBuilder
+import org.robolectric.shadows.ShadowActivityManager.ApplicationExitInfoBuilder
 
 /** Noticing that the app went down, and getting a report of it to the server, now or later. */
 @RunWith(RobolectricTestRunner::class)

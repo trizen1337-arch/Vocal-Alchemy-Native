@@ -8,3 +8,4 @@ local.properties
 app/snapshots/
 keystore.properties
 *.jks
+__pycache__/
