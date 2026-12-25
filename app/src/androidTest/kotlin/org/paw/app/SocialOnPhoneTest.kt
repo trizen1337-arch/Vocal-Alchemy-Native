@@ -109,6 +109,47 @@ class SocialOnPhoneTest {
         return File(context.cacheDir, name).apply { outputStream().use { it.write(head.array()); it.write(data.array()) } }
     }
 
+    /** Three minutes of busy music at [rate], in [bits]. */
+    private fun longWav(name: String, rate: Int, bits: Int, seconds: Int = 180): File {
+        val per = bits / 8
+        val second = ByteBuffer.allocate(rate * 2 * per).order(ByteOrder.LITTLE_ENDIAN)
+        val r = java.util.Random(7)
+        for (i in 0 until rate) {
+            val beat = Math.exp(-(i % (rate / 4)) / (rate / 30.0))
+            repeat(2) { ch ->
+                val v = 0.35 * sin(2 * PI * (110 + 55 * ch) * i / rate) + 0.2 * sin(2 * PI * 1760.0 * i / rate) + 0.3 * beat * r.nextGaussian().coerceIn(-1.0, 1.0)
+                if (bits == 16) second.putShort((v * 32767).toInt().toShort()) else { val x = (v * 8388607).toInt(); second.put(x.toByte()); second.put((x shr 8).toByte()); second.put((x shr 16).toByte()) }
+            }
+        }
+        val size = second.capacity() * seconds
+        val head = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("RIFF".toByteArray()); putInt(36 + size); put("WAVE".toByteArray()); put("fmt ".toByteArray()); putInt(16); putShort(1); putShort(2); putInt(rate)
+            putInt(rate * 2 * per); putShort((2 * per).toShort()); putShort(bits.toShort()); put("data".toByteArray()); putInt(size)
+        }
+        return File(context.cacheDir, name).apply { outputStream().buffered(1 shl 20).use { o -> o.write(head.array()); repeat(seconds) { o.write(second.array()) } } }
+    }
+
+    /** How long a phone is busy with a song of three minutes before it can be sent. Said, not judged: an emulator is no phone. */
+    @Test
+    fun howLongASongTakes() {
+        for ((rate, bits) in listOf(48_000 to 16, 48_000 to 24, 44_100 to 16)) {
+            val f = longWav("long-$rate-$bits.wav", rate, bits)
+            val work = File(context.cacheDir, "long").apply { deleteRecursively(); mkdirs() }
+            val pcm = File(work, "a.pcm")
+            var t = System.nanoTime()
+            fun took(): Long { val n = System.nanoTime(); return ((n - t) / 1_000_000).also { t = n } }
+            org.paw.app.social.OpusExport.decodeToPcm(f, pcm); val decode = took()
+            org.paw.app.social.OpusExport.peaks(pcm); val peaks = took()
+            org.paw.app.social.OpusExport.encode(pcm, File(work, "a.opus"), 128_000); val encode = took()
+            pcm.delete()
+            took()
+            val made = org.paw.app.social.OpusExport.make(f, File(work, "all")); val all = took()
+            Log.i("SocialOnPhone", "$rate/$bits: reading $decode ms, shape $peaks ms, encoding $encode ms, the whole job $all ms, ${made.song.length() / 1000} KB")
+            assertTrue(abs(made.durationMs - 180_000) < 50)
+            f.delete(); work.deleteRecursively()
+        }
+    }
+
     @Test
     fun aSongGoesUpAndPlaysBack() {
         val s = join("phone_one")
