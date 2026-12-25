@@ -9,6 +9,7 @@ import { settleContests } from './contests.js';
 import { settleWeek } from './top.js';
 import { settleBeatDays } from './beats.js';
 import { sweepStorage } from './storage.js';
+import { tidyProblems } from './problems.js';
 
 export async function housekeeping(env) {
   await cached(env, 'settled', RULES.settleEveryMs, async () => {
@@ -21,6 +22,7 @@ export async function housekeeping(env) {
       env.DB.prepare(`DELETE FROM login_failures WHERE at < ?`).bind(now(env) - DAY),
       env.DB.prepare(`DELETE FROM cache WHERE until < ?`).bind(now(env) - DAY),
       env.DB.prepare(`DELETE FROM visits WHERE created_at < ?`).bind(now(env) - RULES.keepVisitsDays * DAY),
+      tidyProblems(env),
     ]);
     return true;
   });

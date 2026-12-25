@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,6 +42,8 @@ fun OptionsScreen(
     controller: SongController? = null,
     latencyMs: Float = 0f,
     onBringSongs: (() -> Unit)? = null,
+    onProblem: () -> Unit = {},
+    onCredits: () -> Unit = {},
 ) {
     val scroll = rememberScrollState()
     val context = LocalContext.current
@@ -59,7 +62,13 @@ fun OptionsScreen(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            Section("Deivox") { ReadoutRow("Version", version) }
+            Section("Deivox") {
+                ReadoutRow("Version", version)
+                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppButton("Report a problem", onClick = onProblem)
+                    AppButton("Credits and licenses", onClick = onCredits)
+                }
+            }
 
             Section("Screen") {
                 SettingRow("Keep awake") {

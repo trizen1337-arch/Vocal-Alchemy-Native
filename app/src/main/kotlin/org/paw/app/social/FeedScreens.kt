@@ -107,6 +107,7 @@ fun FeedScreen(session: SocialSession) {
             IconButton(Glyph.Chat, "Chats", { session.open(Route.Chats) }, badge = session.unreadChats, icon = 23.dp)
         }
         Tabs(listOf("Hot", "Recent", "Following", "News"), tab, { tab = it })
+        NewerRow(session)
         // Accounts from the first day have none, and hang on this one phone.
         if (session.me?.hasPassword == false) Row(Modifier.fillMaxWidth().background(Colors.raised).clickable { session.open(Route.NewPassword) }.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Glyph.Key, Colors.warn, 20.dp)

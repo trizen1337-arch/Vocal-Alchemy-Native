@@ -263,7 +263,7 @@ export async function deleteTrack(request, env, id) {
   const track = await ownTrack(env, user, id);
   await drop(env, [track.audio_key, track.preview_key]);
   await runAll(env, [
-    env.DB.prepare(`UPDATE tracks SET status = 'removed', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, shared = 0 WHERE id = ?`).bind(id),
+    env.DB.prepare(`UPDATE tracks SET status = 'removed', title = 'Deleted song', description = '', lyrics = '', beat_credit = '', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, shared = 0 WHERE id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM notices WHERE track_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM track_tags WHERE track_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM playlist_tracks WHERE track_id = ?`).bind(id),
@@ -476,7 +476,8 @@ export async function deleteComment(request, env, cid) {
   // The writer, or the artist on their own track, can take a comment down.
   if (c.user_id !== viewer.id && c.owner !== viewer.id && viewer.role !== 'admin') fail(403, 'not_yours');
   await runAll(env, [
-    env.DB.prepare(`UPDATE comments SET status = 'removed' WHERE id = ?`).bind(cid),
+    // The writer's own word is final; what the artist takes down can still be asked back.
+    env.DB.prepare(`UPDATE comments SET status = 'removed', body = ? WHERE id = ?`).bind(c.user_id === viewer.id ? '' : c.body, cid),
     env.DB.prepare(`UPDATE tracks SET pinned_comment = NULL WHERE id = ? AND pinned_comment = ?`).bind(c.track_id, cid),
     env.DB.prepare(`DELETE FROM notices WHERE key IN (?, ?, ?)`).bind(`comment:${cid}`, `reply:${cid}`, `mention:${cid}`),
   ]);

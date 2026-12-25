@@ -26,13 +26,19 @@ import * as collab from './collab.js';
 import * as money from './money.js';
 import * as share from './share.js';
 import * as stats from './stats.js';
+import * as problems from './problems.js';
+import * as pages from './pages.js';
 import { picture } from './media.js';
 
 // [method, pattern, handler(request, env, url, ...params)]
 const ROUTES = [
   ['GET', '/v1/health', () => json({ ok: true })],
-  ['GET', '/v1/legal', (r, env) => mod.legal(env)],
-  ['GET', '/takedown', (r, env) => mod.takedownPage(env)],
+  ['GET', '/v1/legal', (r, env) => pages.legal(env)],
+  ['GET', '/rules', (r, env) => pages.rules(env)],
+  ['GET', '/privacy', (r, env) => pages.privacy(env)],
+  ['GET', '/takedown', (r, env) => pages.takedown(env)],
+  ['GET', '/v1/app', (r, env) => problems.newest(env)],
+  ['POST', '/v1/problems', (r, env) => problems.tellProblem(r, env)],
   ['GET', '/i/:id', (r, env, u, id) => picture(r, env, id)],
   ['GET', '/s/:id', (r, env, u, id) => share.sharePage(env, u, id)],
   ['GET', '/s/:id/audio', (r, env, u, id) => share.shareAudio(r, env, id)],
@@ -262,6 +268,11 @@ const ROUTES = [
   ['GET', '/v1/admin/reports', (r, env) => mod.queue(r, env)],
   ['POST', '/v1/admin/actions', (r, env) => mod.act(r, env)],
   ['GET', '/v1/admin/stats', (r, env) => mod.stats(r, env)],
+  ['GET', '/v1/admin/problems', (r, env, u) => problems.listProblems(r, env, u)],
+  ['PUT', '/v1/admin/problems/:id/done', (r, env, u, id) => problems.closeProblem(r, env, id, true)],
+  ['DELETE', '/v1/admin/problems/:id/done', (r, env, u, id) => problems.closeProblem(r, env, id, false)],
+  ['POST', '/v1/admin/releases', (r, env) => problems.announce(r, env)],
+  ['DELETE', '/v1/admin/releases/:code', (r, env, u, code) => problems.takeBack(r, env, code)],
   ['POST', '/v1/admin/roles', (r, env) => mod.setRole(r, env)],
   ['POST', '/v1/admin/feature', (r, env) => mod.feature(r, env)],
   ['POST', '/v1/admin/verify', (r, env) => mod.verify(r, env)],

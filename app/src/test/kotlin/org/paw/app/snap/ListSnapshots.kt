@@ -13,6 +13,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import org.junit.Assert.assertTrue
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 
 // The screens outside a song: the song list and Settings.
 
@@ -106,6 +109,16 @@ class ListSnapshots : SnapshotBase() {
             )
         }
         snap("options-landscape")
+    }
+
+    @Test
+    fun it_asks_after_a_crash() {
+        content {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().padding(20.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                org.paw.app.ui.FaultCard("The sound engine stopped", {}, {})
+            }
+        }
+        snap("fault-card")
     }
 
     @Test

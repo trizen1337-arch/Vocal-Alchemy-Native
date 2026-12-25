@@ -91,6 +91,10 @@ sealed interface Route {
     data object Reports : Route
     data object NewContest : Route
     data object NewNews : Route
+    data object Problem : Route
+    data object Credits : Route
+    data object Problems : Route
+    data object NewRelease : Route
 }
 
 /** What a new song is for, beyond being heard. */
@@ -256,6 +260,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
             "devices" -> open(Route.Security)
             "me" -> select(Tab.Me)
             "stats" -> open(Route.MyStats)
+            "problems" -> open(Route.Problems)
         }
     }
 
@@ -621,6 +626,25 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun flag(name: String): Boolean = prefs.getBoolean("flag_$name", false)
     fun flag(name: String, on: Boolean) { prefs.edit().putBoolean("flag_$name", on).apply() }
 
+    /** What went wrong, on its way to whoever can fix it. */
+    val problems = Problems(appContext, api)
+
+    /** A newer Deivox than this one, as far as the server has said. */
+    var newer: Release? by mutableStateOf(newerThanThis(this.prefs.getString(KEY_NEWEST, null)))
+
+    private fun newerThanThis(known: String?): Release? = known?.let { runCatching { Release.from(JSONObject(it)) }.getOrNull() }
+        ?.takeIf { it.code > appContext.packageManager.getPackageInfo(appContext.packageName, 0).longVersionCode }
+
+    /** Asks for the newest version, twice a day at most unless [now]. */
+    suspend fun lookForNewer(now: Boolean = false) {
+        val at = System.currentTimeMillis()
+        if (!now && at - prefs.getLong(KEY_NEWEST_AT, 0L) in 0 until 12 * 3600_000L) return
+        val said = quietly { api.get("/v1/app") } ?: return
+        val newest = said.optJSONObject("newest")?.toString()
+        prefs.edit().putLong(KEY_NEWEST_AT, at).putString(KEY_NEWEST, newest).apply()
+        newer = newerThanThis(newest)
+    }
+
     // Going up ------------------------------------------------------------------
 
     val uploads = Uploads(appContext, this)
@@ -639,6 +663,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         visible = true
         uploads.resume()
         listens.send()
+        scope.launch { problems.sendAll() }
     }
 
     /** Makes the song small enough to send, sends it and publishes it, and brings it where it was meant to go. The file itself is only read. */
@@ -711,12 +736,14 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         const val FILE = "social"
         internal const val KEY_TOKEN = "token"
         private const val KEY_RECOVERY = "recovery"
+        private const val KEY_NEWEST = "newest"
+        private const val KEY_NEWEST_AT = "newest_at"
         private const val SETTLED_NS = 3_000_000_000L
 
         /** The app's one session, made when it is first asked for. */
         var current: SocialSession? = null
             private set
-        fun shared(context: Context): SocialSession = current ?: SocialSession(context.applicationContext, MainScope()).also { current = it; it.uploads.restore(); it.listens.send() }
+        fun shared(context: Context): SocialSession = current ?: SocialSession(context.applicationContext, MainScope()).also { current = it; it.uploads.restore(); it.listens.send(); it.scope.launch { it.problems.sendAll() } }
 
         /** Puts [session] in its place, so a test can run the app against a server of its own. */
         internal fun use(session: SocialSession) { current = session }

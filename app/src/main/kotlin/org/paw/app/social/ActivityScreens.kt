@@ -99,6 +99,7 @@ fun Notice.line(): String {
         "crew_owner" -> "*$body* is yours to run now"
         "crew_push" -> "$by put $song in Hot with the crew's push"
         "review" -> "$by wrote a review of $song"
+        "problem" -> "$by reported a problem$said"
         else -> "$by did something new"
     }
 }
@@ -113,6 +114,7 @@ fun Notice.target(): String = when (kind) {
     "contest_won" -> "contest:$ref"
     "judged", "review" -> "feedback:$trackId"
     "signed_in" -> "devices"
+    "problem" -> "problems"
     "verified" -> "me"
     else -> if (trackId != null) "track:$trackId" else if (ref != null) "battle:$ref" else ""
 }
@@ -135,6 +137,7 @@ private fun glyphOf(kind: String): Pair<Glyph, Color> = when {
     kind == "follow" || kind.startsWith("friend") -> Glyph.Follow to Colors.accent
     kind == "signed_in" -> Glyph.Phone to Colors.on
     kind == "verified" -> Glyph.Verified to Colors.on
+    kind == "problem" -> Glyph.Info to Colors.warn
     else -> Glyph.Bell to Colors.dim
 }
 

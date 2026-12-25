@@ -105,7 +105,8 @@ async function clearBeat(env, beat) {
   await drop(env, [beat.audio_key]);
   await dropPicture(env, beat.cover);
   await env.DB.batch([
-    env.DB.prepare(`UPDATE beats SET status = 'removed', bytes = 0, audio_key = NULL, cover = NULL WHERE id = ?`).bind(beat.id),
+    // Its name stays, as the credit on songs made on it.
+    env.DB.prepare(`UPDATE beats SET status = 'removed', about = '', bytes = 0, audio_key = NULL, cover = NULL WHERE id = ?`).bind(beat.id),
     env.DB.prepare(`DELETE FROM beat_saves WHERE beat_id = ?`).bind(beat.id),
   ]);
 }

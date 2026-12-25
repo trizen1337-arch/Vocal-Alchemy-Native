@@ -260,6 +260,10 @@ export async function town(realNow = Date.now()) {
   const L = [[p.big_lenox, 'Who is up in here tonight'], [p.versace_v, 'Detroit is up'], [p.quietstorm, 'Happy holidays to everybody writing through it'], [p.rookiemarz, 'First week here. Where do I start?'], [p.kaylo, '@rookiemarz judge five songs. People judge you back'], [p.oldtown_jay, 'And battle somebody, it goes fast'], [p.minaray, 'New one is up if anybody wants to hear it', { attach: `track:${songs.porch}` }], [p.nova_slate, 'Who wants to collab']];
   for (const [i, [u, body, more]] of L.entries()) { const id = await inRoom(plaza.id, u, body, more); for (let k = 0; k < (i * 5) % 4; k++) await must(w.put(`/v1/rooms/${plaza.id}/messages/${id}/like`, all()[(i + k + 1) % 9])); }
 
+  // Two things that went wrong for people
+  await must(w.post('/v1/problems', p.kaylo, { id: 'p_demo00000001', kind: 'told', what: 'My headphones went quiet when I plugged in the interface. Unplugging it brought them back.', details: 'In: usb:M-Track Duo, 2 channels\nOut: usb:M-Track Duo\nTracks: 6', app: '0.1.0-alpha.23 (23)', phone: 'Google Pixel 9a, Android 16' }));
+  await must(w.call('POST', '/v1/problems', { headers: { 'cf-connecting-ip': '192.0.2.8' }, json: { id: 'p_demo00000002', kind: 'crash', details: 'The sound engine stopped 25 Dec, 20:14\nSIGSEGV SEGV_MAPERR in AudioTrack\n  libpaw-engine.so 1a2b4 AudioEngine::render(float*, int)+120\n  libaudioclient.so 99', app: '0.1.0-alpha.23 (23)', phone: 'samsung SM-S911U, Android 16' } }));
+
   // Working together
   const col = async (a, b, title) => (await must(w.post('/v1/collabs', a, { partner: b.handle, title }))).collab.id;
   const remix = await col(p.minaray, owner, 'Still Raining remix');

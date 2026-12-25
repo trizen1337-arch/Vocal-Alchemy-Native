@@ -1,0 +1,87 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { world } from './harness.js';
+import { oggOpus } from './fakes.js';
+
+// The privacy page says that what someone wrote is gone for good when they
+// delete it, or their account. So: someone writes "zzmark" everywhere there is
+// a box to write in, and afterwards the whole database is searched for it.
+
+/** Every column in which the word still stands. */
+function search(w) {
+  const db = w.env.DB.db;
+  const found = [];
+  for (const { name } of db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).all()) {
+    for (const row of db.prepare(`SELECT * FROM "${name}"`).all()) for (const [k, v] of Object.entries(row)) if (typeof v === 'string' && /zzmark/i.test(v)) found.push(`${name}.${k}`);
+  }
+  return [...new Set(found)].sort();
+}
+
+const ok = async (r) => {
+  const x = await r;
+  assert.ok(x.status < 300, `${x.status} ${JSON.stringify(x.body)}`);
+  return x.body;
+};
+
+test('nothing someone wrote is left in the database when they delete their account', async () => {
+  const w = world({ AUTH_PEPPER: 'p'.repeat(64) });
+  const boss = await w.user('boss');
+  const u = await w.user('leaver');
+  const mate = await w.user('mate');
+  await w.mutual(u, mate);
+  await ok(w.patch('/v1/me', u, { displayName: 'zzmark name', bio: 'zzmark bio', city: 'zzmark city', links: [{ kind: 'site', url: 'zzmark.example.com' }] }));
+  const mates = await w.track(mate, 'Mine');
+  const song = await w.track(u, 'zzmark song', 180_000, { description: 'zzmark #zzmarktag @mate', lyrics: 'zzmark lyrics', beatCredit: 'zzmark credit', feats: ['mate'] });
+  await ok(w.post(`/v1/tracks/${mates}/comments`, u, { body: 'zzmark comment @mate' }));
+  await ok(w.put(`/v1/tracks/${mates}/like`, u));
+
+  const beat = (await ok(w.post('/v1/beats', u, { title: 'zzmark beat', about: 'zzmark about', durationMs: 60_000, rightsOk: true }))).id;
+  await ok(w.call('PUT', `/v1/beats/${beat}/audio`, { token: u.token, bytes: oggOpus(3000), headers: { 'content-type': 'audio/ogg' } }));
+  await ok(w.post(`/v1/beats/${beat}/publish`, u));
+  await ok(w.put(`/v1/beats/${beat}/save`, mate));
+
+  const battle = (await ok(w.post('/v1/battles', u, { trackId: song, to: 'mate', title: 'zzmark battle' }))).battle.id;
+  await ok(w.post(`/v1/battles/${battle}/answer`, mate, { trackId: mates }));
+  await ok(w.post(`/v1/battles/${battle}/comments`, u, { body: 'zzmark on the battle' }));
+  await ok(w.post('/v1/playlists', u, { title: 'zzmark list', about: 'zzmark about' }));
+  await ok(w.post('/v1/messages/mate', u, { body: 'zzmark message' }));
+  await ok(w.post('/v1/messages/leaver', mate, { body: 'an answer' }));
+  await ok(w.post('/v1/messages/mate', u, { body: 'zzmark again', attach: `track:${song}` }));
+  await ok(w.post('/v1/crews', u, { name: 'zzmark crew', slug: 'zzmarkcrew', about: 'zzmark about' }));
+  await ok(w.post('/v1/rooms', u, { kind: 'public', name: 'zzmark room', topic: 'zzmark topic' }));
+  await ok(w.post('/v1/crews', mate, { name: 'Others', slug: 'others', joining: 'ask' }));
+  await ok(w.post('/v1/crews/others/request', u, { note: 'zzmark let me in' }));
+  await ok(w.post('/v1/rooms/m_public/join', u));
+  await ok(w.post('/v1/rooms/m_public/messages', u, { body: 'zzmark in the room' }));
+  await ok(w.post('/v1/collabs', u, { partner: 'mate', title: 'zzmark together' }));
+  await ok(w.post('/v1/problems', u, { id: 'p_aaaaaaaaaaaaaa', kind: 'told', what: 'zzmark problem', details: 'zzmark details', phone: 'zzmark phone' }));
+
+  assert.ok(search(w).length > 20, `only found in ${search(w)}`);
+  await ok(w.del('/v1/me', u));
+  assert.deepEqual(search(w), []);
+  assert.equal(w.sql(`SELECT COUNT(*) n FROM users WHERE handle = 'leaver'`).n, 0);
+  // Everyone else goes on.
+  for (const path of ['/v1/activity', '/v1/pulse?detail=1', '/v1/chats', '/v1/feed/new?battles=1', '/v1/battles', '/v1/beats', '/v1/collabs', '/v1/discover', '/v1/users/mate/battles', '/v1/users/mate']) {
+    for (const x of [mate, boss]) assert.equal((await w.get(path, x)).status, 200, path);
+  }
+});
+
+test('what is deleted one by one is gone too', async () => {
+  const w = world({ AUTH_PEPPER: 'p'.repeat(64) });
+  await w.user('boss');
+  const u = await w.user('poster');
+  const mate = await w.user('mate');
+  await w.mutual(u, mate);
+  const mates = await w.track(mate, 'Mine');
+  const song = await w.track(u, 'zzmark song', 180_000, { description: 'zzmark #zzmarktag', lyrics: 'zzmark lyrics', beatCredit: 'zzmark credit' });
+  const comment = (await ok(w.post(`/v1/tracks/${mates}/comments`, u, { body: 'zzmark comment' }))).id;
+  const list = (await ok(w.post('/v1/playlists', u, { title: 'zzmark list', about: 'zzmark about' }))).playlist.id;
+  await ok(w.post('/v1/messages/mate', u, { body: 'zzmark message' }));
+  const said = w.sql(`SELECT id FROM messages WHERE body = 'zzmark message'`).id;
+  assert.ok(search(w).length >= 8, `only found in ${search(w)}`);
+  await ok(w.del(`/v1/tracks/${song}`, u));
+  await ok(w.del(`/v1/comments/${comment}`, u));
+  await ok(w.del(`/v1/playlists/${list}`, u));
+  await ok(w.del(`/v1/dm/${said}`, u));
+  assert.deepEqual(search(w), []);
+});

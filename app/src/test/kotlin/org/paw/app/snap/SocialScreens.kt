@@ -29,6 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.paw.app.model.ProjectStore
+import org.paw.app.Fault
 import org.paw.app.model.Rescued
 import org.paw.app.social.Beat
 import org.paw.app.social.BeatTag
@@ -37,6 +38,8 @@ import org.paw.app.social.Mixdown
 import org.paw.app.social.OpusExport
 import org.paw.app.social.Person
 import org.paw.app.social.Posting
+import org.paw.app.social.ProblemPage
+import org.paw.app.social.Release
 import org.paw.app.social.Route
 import org.paw.app.social.SocialSession
 import org.paw.app.social.SocialShell
@@ -470,6 +473,87 @@ class SocialScreens : SnapshotBase() {
     @Test fun settings() = shot("social-settings", "Sign-in and safety", DemoTown.session(Tab.Me, Route.Settings))
     @Test fun safety() = shot("social-security", "This phone", DemoTown.session(Tab.Me, Route.Security))
     @Test fun team() = shot("social-team", "Right now", DemoTown.session(Tab.Me, Route.Team))
+
+    // Help, credits and newer versions ---------------------------------------------------
+
+    /** The app asks for the newest version when it opens; what a test puts there has to come after the answer. */
+    private fun newer(s: SocialSession) {
+        val prefs = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getSharedPreferences(SocialSession.FILE, 0)
+        wait("the answer about versions") { prefs.getLong("newest_at", 0L) > 0L }
+        s.newer = Release(99, "0.1.0-alpha.24", "Louder drums and a swing knob", "https://example.com/24")
+    }
+
+    @Test fun a_newer_version_is_told_over_the_feed() {
+        val s = DemoTown.session()
+        open(s)
+        waitFor("Judge now")
+        newer(s)
+        waitFor("0.1.0-alpha.24 is out")
+        look("social-newer", s)
+        icon("Not now").performClick()
+        wait("it to go") { !there("is out") }
+        s.select(Tab.Discover); settle(); s.select(Tab.Feed)
+        waitFor("Judge now")
+        assertTrue("It stays away", !there("is out"))
+    }
+
+    @Test fun reporting_a_problem() {
+        val s = DemoTown.session(Tab.Me, Route.Settings)
+        open(s)
+        waitFor("Sign-in and safety")
+        newer(s)
+        text("Delete my account").performScrollTo()
+        look("social-settings-help", s)
+        text("Report a problem").performScrollTo().performClick()
+        waitFor("What went wrong?")
+        icon("What you did, what you expected, and what happened").performTextInput("The beat went silent when I opened the mixer")
+        text("See what goes along").performClick()
+        look("social-problem", s)
+        text("Send").performClick()
+        waitFor("Thank you")
+        look("social-problem-sent", s)
+        text("Done").performClick()
+        waitFor("Sign-in and safety")
+        s.open(Route.Problems)
+        waitFor("when I opened the mixer")
+        look("social-problems", s)
+    }
+
+    @Test fun a_problem_without_an_account() = shot("social-problem-out", "say how to reach you", DemoTown.session(Tab.Feed, Route.Problem, handle = null))
+
+    @Test fun a_problem_after_a_crash() {
+        val s = DemoTown.session()
+        val f = Fault(now - 60_000L, Fault.Kind.Engine, "SIGSEGV SEGV_MAPERR in AudioTrack\n  libpaw-engine.so 1a2b4 AudioEngine::render(float*, int)+120\n  libaudioclient.so 99")
+        content { ProblemPage(s, {}, f, "In: mic, 1 channels\nOut: phone") }
+        waitFor("What were you doing?")
+        text("See what goes along").performClick()
+        settle()
+        snap("social-problem-crash")
+        text("Send what Deivox noted").performClick()
+        settle()
+        assertTrue("What isn't sent isn't shown", !there("SIGSEGV"))
+    }
+
+    @Test fun credits() {
+        val s = DemoTown.session(Tab.Me, Route.Credits)
+        open(s)
+        waitFor("Built on PAW")
+        look("social-credits", s)
+        text("FluidSynth").performScrollTo().performClick()
+        waitFor("GNU LESSER GENERAL PUBLIC LICENSE")
+        look("social-license", s)
+        icon("Back").performClick()
+        waitFor("Built on PAW")
+        // Every license named is really in the app.
+        for (name in listOf("TAP-plugins", "GCE-Math", "Signalsmith Stretch and Linear", "libebur128", "LADSPA", "Oboe", "Lucide", "Onest")) {
+            text(name).performScrollTo().performClick()
+            waitFor(if (name in setOf("Signalsmith Stretch and Linear", "libebur128", "Lucide")) "Permission" else if (name == "Onest") "SIL OPEN FONT LICENSE" else if (name in setOf("GCE-Math", "Oboe")) "Apache License" else "GNU")
+            icon("Back").performClick()
+            waitFor("Built on PAW")
+        }
+    }
+
+    @Test fun telling_people_of_a_version() = shot("social-release", "Tell everyone", DemoTown.session(Tab.Me, Route.NewRelease))
 
     // The studio's side ----------------------------------------------------------------
 

@@ -77,8 +77,10 @@ fun TeamPage(session: SocialSession) {
                 }
                 Section("Do")
                 MenuRow("Reports", Glyph.Flag, detail = s.optInt("reports").let { if (it > 0) "$it waiting" else "None" }, arrow = true) { session.open(Route.Reports) }
+                MenuRow("Problems", Glyph.Info, about = "What people say went wrong with the app", detail = s.optInt("problems").let { if (it > 0) "$it waiting" else "None" }, arrow = true) { session.open(Route.Problems) }
                 MenuRow("New contest", Glyph.Trophy, arrow = true) { session.open(Route.NewContest) }
                 MenuRow("Write news", Glyph.News, arrow = true) { session.open(Route.NewNews) }
+                if (session.me?.owner == true) MenuRow("Tell people of a new version", Glyph.Download, about = "A note over the feed, with the link", arrow = true) { session.open(Route.NewRelease) }
                 MenuRow("Invite people", Glyph.Follow, about = "One code for up to 25 people") { session.call { val r = session.api.post("/v1/invites", "uses" to 25); sendOut(context, "Join me on Deivox. Invite code: ${r.getString("code")}") } }
                 MenuRow("Let someone help", Glyph.Shield, about = "As an admin or a reviewer") { session.show { close -> RoleChoice(session, close) } }
                 MenuRow("Help someone back in", Glyph.Key, about = "Makes a reset code that works for a day") {

@@ -1,0 +1,113 @@
+// The pages anyone can read without an account: the house rules, what Deivox
+// keeps about people, and how to have something taken down. What the privacy
+// page says has to stay true: whoever stores something new says so there, and
+// moves the date.
+
+import { json } from './util.js';
+import { hasContact } from './moderation.js';
+import { RULES } from './rules.js';
+
+const RULES_DATE = 'December 25, 2026';
+const PRIVACY_DATE = 'December 25, 2026';
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const contact = (env) => (hasContact(env) ? env.TAKEDOWN_CONTACT : null);
+const write = (env) => (contact(env) ? `<a href="mailto:${esc(contact(env))}">${esc(contact(env))}</a>` : 'the contact listed in the app');
+
+const LINKS = [['/rules', 'House rules'], ['/privacy', 'Privacy'], ['/takedown', 'Takedown requests']];
+
+const page = (path, title, inside) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title}, Deivox</title><style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0f0e14;color:#d9d5e6;font:17px/1.6 system-ui,sans-serif}
+main{max-width:38em;margin:0 auto;padding:32px 20px 64px}h1{font-size:30px;line-height:1.15;color:#f4f2fa;margin:0 0 4px}h2{font-size:20px;line-height:1.3;color:#f4f2fa;margin:34px 0 6px}
+p{margin:0 0 12px}ul{margin:0 0 12px;padding-left:1.2em}li{margin:0 0 7px}a{color:#a496ff}.date{color:#a9a4bd;font-size:15px;margin-bottom:22px}nav{margin-top:44px;display:flex;flex-wrap:wrap;gap:8px 22px;font-size:15px}
+</style></head><body><main><h1>${title}</h1>${inside}
+<nav>${LINKS.filter(([p]) => p !== path).map(([p, name]) => `<a href="${p}">${name}</a>`).join('')}</nav></main></body></html>`, {
+  headers: {
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': 'public, max-age=300',
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+  },
+});
+
+/** GET /rules */
+export const rules = (env) => page('/rules', 'House rules', `
+<p class="date">Last changed ${RULES_DATE}</p>
+<p>Deivox is for people who make music and want to be heard fairly. These rules hold everywhere in it: songs, beats, pictures, names, battles, comments and chats.</p>
+<h2>Post what’s yours</h2>
+<p>Post songs, beats and pictures you made or are allowed to use. On someone else’s beat you need their okay, and they get the credit. Your work stays yours. Posting it lets Deivox store it and play it to people here, until you delete it.</p>
+<h2>Go after the bars, not the person</h2>
+<p>Battles can be hard. These things have no place in them or anywhere else here:</p>
+<ul>
+<li>Threats, or telling someone to hurt themselves</li>
+<li>Hate against people for their race, religion, origin, sex, gender, sexuality or disability</li>
+<li>Following someone around to wear them down</li>
+<li>Anyone’s address, phone number or private pictures</li>
+<li>Porn, and anything sexual that involves someone under 18</li>
+</ul>
+<h2>Judge honestly</h2>
+<p>Listen, then say what you heard. No second accounts, no trading votes, no paying for plays, and no pretending to be someone else.</p>
+<h2>No spam</h2>
+<p>Share your song where it fits. Don’t send the same message to everyone.</p>
+<h2>You’re 13 or older</h2>
+<p>Deivox isn’t for anyone younger.</p>
+<h2>What happens when a rule is broken</h2>
+<p>Anyone can report something from the three dots next to it, and the person isn’t told who did. When ${['zero', 'one', 'two', 'three', 'four', 'five'][RULES.autoHideReports] ?? RULES.autoHideReports} different people report the same song, comment or message, it’s hidden until someone on the team has looked at it. The team can put it back, take it down, or close the account.</p>
+<p>If you think we got it wrong, write to ${write(env)}. If someone is in danger, call your local emergency number first.</p>`);
+
+/** GET /privacy */
+export const privacy = (env) => page('/privacy', 'Privacy', `
+<p class="date">Last changed ${PRIVACY_DATE}</p>
+<p>No ads, no trackers, and nothing about you is sold. What you make in the studio stays on your phone until you post it. What you post is on Deivox’s server until you delete it.</p>
+<p>Deivox is made and run by an independent artist. For anything about your data, write to ${write(env)}.</p>
+<h2>What stays on your phone</h2>
+<p>Your studio songs, takes, lyrics and sounds. The microphone is on only while a song is open in the studio. Deivox doesn’t ask for your location, contacts or photo library; it gets the one picture you pick.</p>
+<h2>What Deivox keeps when you have an account</h2>
+<ul>
+<li>Your handle, artist name, and whatever you add to your page: picture, motto, city, links</li>
+<li>Your songs, beats, pictures, lyrics, comments and messages</li>
+<li>What you do here: who you follow and block, likes, listens, judging, votes, contests, crews, credits, and whose pages you visit</li>
+<li>Who invited you, when you joined and when you were last around</li>
+<li>The model of each phone you’re signed in on, so you can sign it out</li>
+<li>A scrambled form of your password and recovery code. The password itself never leaves your phone</li>
+</ul>
+<h2>Who sees what</h2>
+<p>People here see your page, what you post, your counts, and a green dot when you’re around. You can turn the dot off. Artists never learn who judged their song. Nobody is told that you visited their page, only how many people did.</p>
+<p>A song can be heard outside Deivox only if you turn on its link.</p>
+<p>Messages aren’t encrypted from end to end. They’re for the people in the chat, and the team reads one when it’s reported.</p>
+<h2>Where you are</h2>
+<p>When you play a song, the state or country your connection comes from is added to that artist’s total for the month. It isn’t kept with your name. Artists see it only from ${RULES.placesFrom} listeners a month.</p>
+<h2>Your internet address</h2>
+<p>It’s kept only in scrambled form, and only for three things: stopping someone from guessing passwords (one day), counting a listen on a shared link once (as long as the listen counts), and limiting problem reports from people who aren’t signed in.</p>
+<h2>When you report a problem</h2>
+<p>You see everything that goes along before you send it: what you wrote, the app’s version, your phone’s model and Android version, and where the app stopped if it did. Never your songs. Reports are deleted ${RULES.keepDoneProblemsDays} days after we’re done with them, and after ${RULES.keepProblemsDays} days in any case.</p>
+<h2>Who else is involved</h2>
+<p>Deivox runs on Cloudflare, which stores the data and handles every connection, internet addresses included, on our behalf. Nobody else gets it, unless the law makes us hand something over.</p>
+<h2>How long it’s kept</h2>
+<p>As long as you have your account. Page visits go after ${Math.round(RULES.keepVisitsDays / 30.4)} months. A song or beat the team takes down is kept for ${RULES.keepRemovedDays} days, in case that was a mistake.</p>
+<p>You can delete your account in Settings, and it happens right away. Your page, songs, beats, pictures, comments and messages are gone for good. What’s left says “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, and reports about broken rules. Safety copies of the database are gone within 30 days.</p>
+<h2>What you can ask for</h2>
+<p>A copy of what Deivox has about you, or that something wrong is put right or deleted. Write from anywhere; we may ask you something to be sure it’s you.</p>
+<h2>Under 13</h2>
+<p>Deivox isn’t for children under 13. If a child you look after has an account, write to us and we’ll delete it.</p>
+<h2>When this page changes</h2>
+<p>The date at the top changes with it, and anything that matters is told in the app’s news first.</p>`);
+
+/** GET /takedown: copyright and abuse requests. */
+export const takedown = (env) => page('/takedown', 'Takedown requests', `
+<p class="date">For anyone, with or without an account</p>
+<p>To report a song that uses your work without permission, or anything else that breaks the law or the <a href="/rules">house rules</a>, write to ${write(env)}.</p>
+<p>Say:</p>
+<ul>
+<li>Which song or profile it is: its name and the artist’s handle, or its link</li>
+<li>What work of yours it uses</li>
+<li>That you own that work or act for its owner</li>
+<li>How to reach you</li>
+</ul>
+<p>If your song was taken down and you think that was wrong, write to the same address.</p>
+${env.COPYRIGHT_AGENT ? `<p>Designated copyright agent: ${esc(env.COPYRIGHT_AGENT)}</p>` : ''}`);
+
+/** GET /v1/legal */
+export const legal = (env) => json({ takedownContact: contact(env), takedownPage: '/takedown', rulesPage: '/rules', privacyPage: '/privacy', minimumAge: 13 });

@@ -91,13 +91,13 @@ jobs:
           unset VA_ALPHA_SIGNING_BUNDLE
           cp "$keydir/pass.txt" "$keydir/key-pass.txt"
           apk=app/build/outputs/apk/release/app-release.apk
-          signed="$RUNNER_TEMP/Deivox-0.1.0-alpha.22.apk"
+          signed="$RUNNER_TEMP/Deivox-0.1.0-alpha.23.apk"
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" sign --ks "$keydir/key.p12" --ks-type PKCS12 --ks-key-alias vocal-alchemy-alpha --ks-pass "file:$keydir/pass.txt" --key-pass "file:$keydir/key-pass.txt" --v4-signing-enabled false --out "$signed" "$apk"
           "$tools/apksigner" verify --print-certs "$signed" > "$RUNNER_TEMP/va-cert.txt"
           grep -F 'Signer #1 certificate SHA-256 digest: f133296c255f7dee79a067378a390007854f784d6b6695216215e6a9cb74a7e8' "$RUNNER_TEMP/va-cert.txt"
           "$tools/aapt2" dump badging "$signed" > "$RUNNER_TEMP/va-signed-badging.txt"
-          grep -F "package: name='com.vocalalchemy.nativealpha' versionCode='22' versionName='0.1.0-alpha.22'" "$RUNNER_TEMP/va-signed-badging.txt"
+          grep -F "package: name='com.vocalalchemy.nativealpha' versionCode='23' versionName='0.1.0-alpha.23'" "$RUNNER_TEMP/va-signed-badging.txt"
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/va-signed-badging.txt"
           grep -F "application-label:'Deivox'" "$RUNNER_TEMP/va-signed-badging.txt"
           # Verify compiled icon resources AND manifest references on the signed APK.
@@ -110,8 +110,8 @@ jobs:
           grep -F 'drawable/deivox_foreground' "$RUNNER_TEMP/va-resources.txt"
           python3 tools/verify_launcher_icon.py "$signed"
           unzip -Z1 "$signed" | grep -Fx "assets/third-party-licenses/libebur128.txt"
-          (cd "$RUNNER_TEMP" && sha256sum Deivox-0.1.0-alpha.22.apk > Deivox-0.1.0-alpha.22.apk.sha256)
-          cat "$RUNNER_TEMP/Deivox-0.1.0-alpha.22.apk.sha256"
+          (cd "$RUNNER_TEMP" && sha256sum Deivox-0.1.0-alpha.23.apk > Deivox-0.1.0-alpha.23.apk.sha256)
+          cat "$RUNNER_TEMP/Deivox-0.1.0-alpha.23.apk.sha256"
       - name: Create unpublished private alpha draft
         if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
         shell: bash
@@ -119,7 +119,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=native-alpha-v0.1.0-alpha.22
+          tag=native-alpha-v0.1.0-alpha.23
           repo="$GITHUB_REPOSITORY"
           tags=$(gh api "repos/$repo/releases?per_page=100" --paginate --jq '.[].tag_name')
           if grep -Fxq "$tag" <<< "$tags"; then
@@ -135,7 +135,7 @@ jobs:
 
           Free software under GPL-3.0, built on PAW. Source: https://github.com/$repo/tree/$GITHUB_SHA
           EOF
-          gh release create "$tag" "$RUNNER_TEMP/Deivox-0.1.0-alpha.22.apk" "$RUNNER_TEMP/Deivox-0.1.0-alpha.22.apk.sha256" --repo "$repo" --target "$GITHUB_SHA" --draft --prerelease --title 'Deivox beta (alpha 22)' --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" "$RUNNER_TEMP/Deivox-0.1.0-alpha.23.apk" "$RUNNER_TEMP/Deivox-0.1.0-alpha.23.apk.sha256" --repo "$repo" --target "$GITHUB_SHA" --draft --prerelease --title 'Deivox beta (alpha 23)' --notes-file "$RUNNER_TEMP/notes.md"
           gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease,tagName,targetCommitish,assets,url > "$RUNNER_TEMP/va-draft.json"
-          jq -e '.isDraft == true and .isPrerelease == true and .tagName == "native-alpha-v0.1.0-alpha.22" and (.assets | map(.name) | index("Deivox-0.1.0-alpha.22.apk") != null) and (.assets | map(.name) | index("Deivox-0.1.0-alpha.22.apk.sha256") != null)' "$RUNNER_TEMP/va-draft.json"
+          jq -e '.isDraft == true and .isPrerelease == true and .tagName == "native-alpha-v0.1.0-alpha.23" and (.assets | map(.name) | index("Deivox-0.1.0-alpha.23.apk") != null) and (.assets | map(.name) | index("Deivox-0.1.0-alpha.23.apk.sha256") != null)' "$RUNNER_TEMP/va-draft.json"
           jq -r '.url' "$RUNNER_TEMP/va-draft.json"

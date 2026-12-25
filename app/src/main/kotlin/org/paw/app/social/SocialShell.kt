@@ -71,6 +71,7 @@ import org.paw.app.ui.Colors
 fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
     BackHandler(enabled = session.stack.isNotEmpty() || session.sheet != null) { session.back() }
     LaunchedEffect(session.token) { session.refreshMe() }
+    Work(session.token) { if (session.signedIn) session.lookForNewer() }
     // The badges: a light look every half minute while signed in.
     Work(session.token) {
         while (session.signedIn) {
@@ -110,6 +111,8 @@ fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
                     screens.SaveableStateProvider(key) {
                         when {
                             top == Route.Account -> AccountScreen(session)
+                            // Not being able to sign in is a problem too.
+                            top == Route.Problem || top == Route.Credits -> Screen(top, session)
                             top != null && !session.signedIn -> AccountScreen(session)
                             top != null -> Screen(top, session)
                             session.tab == Tab.Studio -> studio()
@@ -352,5 +355,9 @@ private fun Screen(route: Route, session: SocialSession) {
         Route.Reports -> ReportsPage(session)
         Route.NewContest -> NewContestPage(session)
         Route.NewNews -> NewNewsPage(session)
+        Route.Problem -> ProblemPage(session, { session.back() })
+        Route.Credits -> CreditsPage { session.back() }
+        Route.Problems -> ProblemsPage(session)
+        Route.NewRelease -> NewReleasePage(session)
     }
 }

@@ -123,6 +123,13 @@ jobs:
         with:
           name: preview-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      # A crash in the engine comes back as an address; with these it becomes a line again.
+      - name: Keep the engine's symbols
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-symbols
+          path: app/build/intermediates/merged_native_libs/debug/**/arm64-v8a/libpaw-engine.so
+          if-no-files-found: warn
       - name: JVM and Compose tests
         shell: bash
         run: |

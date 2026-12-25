@@ -1,5 +1,4 @@
-// Stage 2: report, block (graph.js), the review queue, the takedown contact,
-// and what the team can do. Strangers and money are let in only once there
+// Stage 2: report, block (graph.js), the review queue and what the team can do. Strangers and money are let in only once there
 // is someone to answer a complaint and the owner's account is locked down.
 
 import { fail, json, body, now, newId, str, flag, forget } from './util.js';
@@ -9,7 +8,8 @@ import { userByHandle } from './graph.js';
 import { notice, runAll } from './notices.js';
 import { siteBytes } from './storage.js';
 
-const hasContact = (env) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(env.TAKEDOWN_CONTACT || '');
+/** A takedown contact that is really an address. */
+export const hasContact = (env) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(env.TAKEDOWN_CONTACT || '');
 
 /** What has to be in place before sign-ups open to everyone or anything is sold. */
 export async function readiness(env) {
@@ -218,7 +218,8 @@ export async function stats(request, env) {
             (SELECT COUNT(*) FROM tracks WHERE status = 'live') songs, (SELECT COUNT(*) FROM beats WHERE status = 'live') beats,
             (SELECT COUNT(*) FROM battles WHERE status IN ('open', 'voting', 'done')) battles, (SELECT COUNT(*) FROM crews WHERE status = 'live') crews,
             (SELECT COUNT(*) FROM files) files, (SELECT COUNT(*) FROM files WHERE kept = 0) uploading,
-            (SELECT COUNT(*) FROM (SELECT 1 FROM reports WHERE status = 'open' GROUP BY target_type, target_id)) reports`,
+            (SELECT COUNT(*) FROM (SELECT 1 FROM reports WHERE status = 'open' GROUP BY target_type, target_id)) reports,
+            (SELECT COUNT(*) FROM problems WHERE done_at IS NULL) problems`,
   ).bind(t - 7 * 24 * 3600_000).first();
   return json({
     ...r,
@@ -227,28 +228,5 @@ export async function stats(request, env) {
     ready: await readiness(env),
     signups: await signupsOpen(env),
     payments: await paymentsOpen(env),
-  });
-}
-
-/** GET /takedown: the public page for copyright and abuse requests. */
-export function takedownPage(env) {
-  const contact = hasContact(env) ? env.TAKEDOWN_CONTACT : null;
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Deivox takedown requests</title></head><body style="font-family:sans-serif;max-width:40em;margin:2em auto;padding:0 1em">
-<h1>Takedown requests</h1>
-<p>To report a song that uses your work without permission, or anything else that breaks the law or these rules, write to
-${contact ? `<a href="mailto:${esc(contact)}">${esc(contact)}</a>` : 'the contact listed in the app'}.</p>
-<p>Say which song or profile (its link in the app), what work it uses, that you own it or act for the owner, and how to reach you.</p>
-${env.COPYRIGHT_AGENT ? `<p>Designated copyright agent: ${esc(env.COPYRIGHT_AGENT)}</p>` : ''}
-</body></html>`;
-  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
-}
-
-export function legal(env) {
-  return json({
-    takedownContact: hasContact(env) ? env.TAKEDOWN_CONTACT : null,
-    takedownPage: '/takedown',
-    minimumAge: 13,
   });
 }

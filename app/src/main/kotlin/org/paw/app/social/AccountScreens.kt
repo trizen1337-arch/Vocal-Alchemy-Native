@@ -105,7 +105,12 @@ fun AccountScreen(session: SocialSession) {
                 Way.Back -> TextAction("Back to signing in", { way = Way.In; code = ""; wrong = null }, Modifier.align(Alignment.CenterHorizontally))
             }
             if (way == Way.Join) Text("Your password never leaves this phone; only a scrambled key made from it does.", style = Type.tiny, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            Text("How to have something taken down", style = Type.tiny.copy(color = Colors.accent), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(PillShape).clickable { openLink(context, session.api.url("/takedown")) }.padding(10.dp))
+            if (way == Way.Join) Text("Joining means you keep to the house rules.", style = Type.tiny, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Row(Modifier.align(Alignment.CenterHorizontally)) {
+                for ((name, path) in listOf("House rules" to "/rules", "Privacy" to "/privacy", "Takedowns" to "/takedown"))
+                    Text(name, style = Type.small.copy(color = Colors.accent), modifier = Modifier.clip(PillShape).clickable { openLink(context, session.api.url(path)) }.padding(horizontal = 11.dp, vertical = 12.dp))
+            }
+            TextAction("Something isn't working", { session.open(Route.Problem) }, Modifier.align(Alignment.CenterHorizontally))
             Spacer(Modifier.height(20.dp))
         }
     }
@@ -139,7 +144,13 @@ fun SettingsPage(session: SocialSession) {
             Section("App")
             MenuRow("Studio settings", Glyph.Settings, about = "Sound, latency, screen", arrow = true) { session.studio?.settings() }
             MenuRow("Premium and boosts", Glyph.Rocket, arrow = true) { session.open(Route.StorePage) }
+            session.newer?.let { r -> MenuRow("Get Deivox ${r.name}", Glyph.Download, about = r.notes.ifBlank { "A newer version is out" }, tint = Colors.on) { openLink(context, r.url) } }
+            Section("Help")
+            MenuRow("Report a problem", Glyph.Info, about = "Something broke, or isn't right", arrow = true) { session.open(Route.Problem) }
+            MenuRow("House rules", Glyph.Shield) { openLink(context, session.api.url("/rules")) }
+            MenuRow("Privacy", Glyph.Lock, about = "What Deivox keeps about you, and what it doesn't") { openLink(context, session.api.url("/privacy")) }
             MenuRow("Have something taken down", Glyph.Flag, about = "Copyright and abuse") { openLink(context, session.api.url("/takedown")) }
+            MenuRow("Credits and licenses", Glyph.Heart, about = "Version ${remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }}", arrow = true) { session.open(Route.Credits) }
             Spacer(Modifier.height(18.dp))
             MenuRow("Sign out", Glyph.Leave) {
                 if (p.hasPassword) session.ask("Sign out on this phone?", "Your studio and your songs stay.", "Sign out", danger = false) { session.signout() }

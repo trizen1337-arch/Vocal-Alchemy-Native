@@ -56,6 +56,9 @@ private sealed interface Nav {
 
     /** Settings, opened from the song list or from inside a song. */
     data class Options(val fromSong: Boolean) : Nav
+    /** Both lead back to where they were opened: the settings, or the songs. */
+    data class Problem(val back: Nav, val fault: Fault? = null) : Nav
+    data class Credits(val back: Nav) : Nav
 }
 
 private const val KEEP_AWAKE_WINDOW_MS = 5 * 60_000L
@@ -80,6 +83,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Faults.watch(this)
         alive++
         if (savedInstanceState == null) follow(intent)
         val store = ProjectStore(applicationContext)
@@ -355,6 +359,16 @@ class MainActivity : ComponentActivity() {
                     }
                     social.follow(to)
                 }
+                // It went wrong the last time: asked once, at the first quiet moment.
+                var fault by remember { mutableStateOf<Fault?>(null) }
+                LaunchedEffect(Unit) { fault = withContext(Dispatchers.IO) { Faults.last(applicationContext) } }
+                fault?.let { f ->
+                    if (nav == Nav.Projects) org.paw.app.ui.FaultQuestion(
+                        org.paw.app.social.Problems.titleOf(f),
+                        onTell = { fault = null; nav = Nav.Problem(Nav.Projects, f) },
+                        onDismiss = { fault = null; Faults.seen(applicationContext) },
+                    )
+                }
                 exportChoice?.let { file ->
                     val made = remember(file) { controller.let { c -> mix(c?.song?.name ?: file.nameWithoutExtension, c?.projectDir ?: file.parentFile?.parentFile ?: file, file, c?.song?.lyrics ?: "") } }
                     ExportChoice(
@@ -476,11 +490,34 @@ class MainActivity : ComponentActivity() {
                             controller = c,
                             latencyMs = latencyFrames * 1000f / org.paw.app.model.SAMPLE_RATE,
                             onBringSongs = if (c == null) ({ bringSongs() }) else null,
+                            onProblem = { nav = Nav.Problem(here) },
+                            onCredits = { nav = Nav.Credits(here) },
                         )
+                    }
+
+                    is Nav.Problem -> {
+                        BackHandler { nav = here.back }
+                        // Reported over a song: how its sound was set up says a lot.
+                        val sound = remember(here) { controller?.let { c -> soundOf(c) } }
+                        org.paw.app.social.ProblemPage(social, { nav = here.back }, here.fault, sound)
+                    }
+
+                    is Nav.Credits -> {
+                        BackHandler { nav = here.back }
+                        org.paw.app.social.CreditsPage { nav = here.back }
                     }
                 }
             }
         }
+    }
+
+    /** The sound's setup for a problem report: which way in and out, and how it has been running. No names of songs. */
+    private fun soundOf(c: SongController): String {
+        val st = c.status
+        val h = c.audioHealth
+        val input = if (st.deviceLost) "lost" else if (!st.inputOpen) "closed" else "${c.currentInput.serialize()}, ${st.inChannels} channels"
+        val output = if (st.outputOpen) c.activeOutputRoute.ifEmpty { "open" } else "closed"
+        return "In: $input\nOut: $output\nTracks: ${c.song.tracks.size}\nDropouts: ${h.dropouts}, buffer ${h.bufferFrames}, monitor dips ${h.monitorDips}, cushion ${h.monitorCushion}"
     }
 
     /** Where a notification or a link wants to go, as "track:t_1", until the screen has seen it. */

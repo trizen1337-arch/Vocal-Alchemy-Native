@@ -43,6 +43,14 @@ export const RULES = {
   autoHideReports: 3,                 // distinct reporters before content hides for review
   removedCommentWeightFactor: 0.8,
 
+  // Problem reports
+  problemMax: 2000,
+  problemDetailsMax: 12_000,
+  problemsPerDay: 10,                 // from one account or address
+  problemsFromStrangers: 300,         // open ones from people who aren't signed in, all together
+  keepDoneProblemsDays: 30,
+  keepProblemsDays: 180,
+
   // Stage 3: judge sessions
   guaranteedListens: 10,
   guaranteeHours: 72,

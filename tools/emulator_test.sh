@@ -55,10 +55,17 @@ social() {
   python3 -m pip install -q pillow > /dev/null 2>&1; python3 tools/contact_sheet.py /tmp phone
   grep -q "^OK (" /tmp/town.txt
 }
-if [ "${ONLY_SOCIAL:-}" = true ]; then social; exit; fi
+# The app is brought down from outside, in its C++ and in its Kotlin, and has to
+# say so the next time it opens, with where it happened.
+went_wrong() {
+  echo "---- after a crash ----"
+  python3 tools/crash_check.py "$app"
+}
+if [ "${ONLY_SOCIAL:-}" = true ]; then social; a=$?; went_wrong; b=$?; exit $((a + b)); fi
 adb shell am instrument -w -r -e notClass $back,$town $runner | tee /tmp/instrument.txt
 grep -h "TEST" <(adb logcat -d) | tail -20
 social || social_failed=1
+went_wrong || social_failed=1
 # The app removed and put back: its songs stay on the phone, and Android locks
 # them. The second half brings them back through the system's folder picker.
 echo "---- songs after a reinstall ----"

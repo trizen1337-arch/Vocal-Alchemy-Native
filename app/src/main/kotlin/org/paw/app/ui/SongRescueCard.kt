@@ -120,3 +120,20 @@ fun ExportChoiceCard(
         AppButton("Not now", accent = Colors.dim, modifier = Modifier.fillMaxWidth(), onClick = onDismiss)
     }
 }
+
+/** After Deivox stopped by itself: whether to say so. */
+@Composable
+fun FaultQuestion(what: String, onTell: () -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) { FaultCard(what, onTell, onDismiss) }
+}
+
+@Composable
+fun FaultCard(what: String, onTell: () -> Unit, onDismiss: () -> Unit) {
+    Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().card().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("$what last time", style = TitleStyle.copy(fontSize = 20.sp))
+        Text("Where it happened is noted on this phone. Sending it helps get it fixed, and you see everything first.", style = DimStyle)
+        VSpace(4.dp)
+        AppButton("Look at the report", accent = Colors.accent, filled = true, height = Dimens.touchBig, fontSize = 15.sp, modifier = Modifier.fillMaxWidth(), onClick = onTell)
+        AppButton("Not now", accent = Colors.dim, modifier = Modifier.fillMaxWidth(), onClick = onDismiss)
+    }
+}

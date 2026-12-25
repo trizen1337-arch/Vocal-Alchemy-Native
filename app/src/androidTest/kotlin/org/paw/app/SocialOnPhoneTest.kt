@@ -129,6 +129,16 @@ class SocialOnPhoneTest {
         return File(context.cacheDir, name).apply { outputStream().buffered(1 shl 20).use { o -> o.write(head.array()); repeat(seconds) { o.write(second.array()) } } }
     }
 
+    /** What someone says went wrong gets to the owner. */
+    @Test
+    fun aProblemGetsThere() {
+        val s = join("stuck_one")
+        assertTrue(main { s.problems.send("It hums when I plug in", null, "In: mic") })
+        val owner = session(args.getString("token"))
+        val said = runBlocking { owner.api.get("/v1/admin/problems") }.toString()
+        assertTrue(said, said.contains("It hums when I plug in") && said.contains("stuck_one") && said.contains("Android"))
+    }
+
     /** How long a phone is busy with a song of three minutes before it can be sent. */
     @Test
     fun howLongASongTakes() {

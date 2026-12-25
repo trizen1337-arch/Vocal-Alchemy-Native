@@ -78,7 +78,7 @@ export async function deletePlaylist(request, env, id) {
   const p = await own(env, user, id);
   await dropPicture(env, p.cover);
   await env.DB.batch([
-    env.DB.prepare(`UPDATE playlists SET status = 'removed', cover = NULL WHERE id = ?`).bind(id),
+    env.DB.prepare(`UPDATE playlists SET status = 'removed', title = 'Deleted playlist', about = '', cover = NULL WHERE id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM playlist_tracks WHERE playlist_id = ?`).bind(id),
     forget(env, 'discover'),
   ]);

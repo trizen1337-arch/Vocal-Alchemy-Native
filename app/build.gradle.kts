@@ -20,8 +20,13 @@ android {
         manifestPlaceholders["appLabel"] = "Deivox"
         minSdk = 31
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.1.0-alpha.22"
+        versionCode = 23
+        versionName = "0.1.0-alpha.23"
+
+        // The license asks for the source of this very version, so the app links to the commit it was built from.
+        val repo = "https://github.com/trizen1337-arch/Vocal-Alchemy-Native"
+        val commit = providers.environmentVariable("GITHUB_SHA").orNull
+        buildConfigField("String", "SOURCE", "\"$repo${commit?.let { "/tree/$it" } ?: ""}\"")
 
         // arm64-v8a only; widen before a wider release.
         ndk { abiFilters += "arm64-v8a" }
@@ -87,6 +92,7 @@ android {
     buildFeatures {
         compose = true
         prefab = true
+        buildConfig = true
     }
 
     testOptions {

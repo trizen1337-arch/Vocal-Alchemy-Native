@@ -177,17 +177,20 @@ export async function deleteMe(request, env) {
   await drop(env, files.map((r) => r.key));
   const q = (sql, ...p) => env.DB.prepare(sql).bind(...p);
   await runAll(env, [
-    q(`UPDATE tracks SET status = 'removed', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, lyrics = '', description = '', shared = 0 WHERE user_id = ?`, id),
-    q(`UPDATE beats SET status = 'removed', bytes = 0, audio_key = NULL, cover = NULL WHERE user_id = ?`, id),
+    q(`UPDATE tracks SET status = 'removed', title = 'Deleted song', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, lyrics = '', description = '', beat_credit = '', shared = 0 WHERE user_id = ?`, id),
+    q(`UPDATE beats SET status = 'removed', title = 'Deleted beat', about = '', bytes = 0, audio_key = NULL, cover = NULL WHERE user_id = ?`, id),
     q(`UPDATE battles SET status = 'cancelled' WHERE status IN ('open', 'voting') AND (by_id = ?1 OR to_id = ?1)`, id),
+    q(`UPDATE battles SET title = '' WHERE by_id = ? AND title != ''`, id),
+    q(`UPDATE collabs SET title = 'A song together' WHERE owner_id = ?`, id),
     q(`UPDATE comments SET status = 'removed', body = '' WHERE user_id = ?`, id),
     q(`UPDATE messages SET status = 'removed', body = '' WHERE from_id = ?`, id),
     q(`UPDATE room_messages SET status = 'removed', body = '', touched_at = ? WHERE user_id = ?`, now(env), id),
     q(`UPDATE rooms SET last_body = '', last_by = NULL WHERE last_by = ?`, id),
-    q(`UPDATE playlists SET status = 'removed' WHERE user_id = ?`, id),
+    q(`UPDATE playlists SET status = 'removed', title = 'Deleted playlist', about = '' WHERE user_id = ?`, id),
     ...['crews.picture', 'crews.banner', 'rooms.picture', 'contests.banner', 'news.picture'].map((x) => x.split('.')).map(([table, col]) =>
       q(`UPDATE ${table} SET ${col} = NULL WHERE ${col} IN (SELECT id FROM images WHERE user_id = ?)`, id)),
     ...['DELETE FROM images WHERE user_id = ?', 'DELETE FROM collab_files WHERE user_id = ?', 'DELETE FROM track_feats WHERE user_id = ?',
+      'DELETE FROM track_tags WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)',
       'DELETE FROM notices WHERE user_id = ?', 'DELETE FROM notices WHERE actor_id = ?', 'DELETE FROM follows WHERE follower_id = ?',
       'DELETE FROM follows WHERE followee_id = ?', 'DELETE FROM likes WHERE user_id = ?', 'DELETE FROM reactions WHERE user_id = ?', 'DELETE FROM comment_likes WHERE user_id = ?',
       'DELETE FROM room_message_likes WHERE user_id = ?', 'DELETE FROM playlist_tracks WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)',
@@ -195,14 +198,14 @@ export async function deleteMe(request, env) {
       'DELETE FROM room_members WHERE user_id = ?', 'DELETE FROM crew_members WHERE user_id = ?', 'DELETE FROM crew_requests WHERE user_id = ?',
       'DELETE FROM visits WHERE visitor_id = ?', 'DELETE FROM visits WHERE user_id = ?', 'DELETE FROM play_places WHERE user_id = ?',
       'DELETE FROM career_claims WHERE user_id = ?', 'DELETE FROM checkins WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
-      'DELETE FROM password_claims WHERE user_id = ?', 'DELETE FROM blocks WHERE blocker_id = ?'].map((sql) => q(sql, id)),
+      'DELETE FROM password_claims WHERE user_id = ?', 'DELETE FROM problems WHERE user_id = ?', 'DELETE FROM blocks WHERE blocker_id = ?'].map((sql) => q(sql, id)),
     // What they ran goes to whoever has been there longest, or closes.
     ...crews.flatMap((c) => (c.heir
       ? [q(`UPDATE crews SET owner_id = ? WHERE id = ?`, c.heir, c.id), q(`UPDATE crew_members SET role = 'owner' WHERE crew_id = ? AND user_id = ?`, c.id, c.heir)]
-      : [q(`UPDATE crews SET status = 'removed' WHERE id = ?`, c.id)])),
+      : [q(`UPDATE crews SET status = 'removed', name = 'Closed', about = '', slug = 'gone-' || id, invite_code = 'GONE' || id WHERE id = ?`, c.id), q(`UPDATE rooms SET status = 'removed', name = 'Closed', topic = '' WHERE crew_id = ?`, c.id)])),
     ...rooms.flatMap((r) => (r.heir
       ? [q(`UPDATE rooms SET owner_id = ? WHERE id = ?`, r.heir, r.id), q(`UPDATE room_members SET role = 'owner' WHERE room_id = ? AND user_id = ?`, r.id, r.heir)]
-      : [q(`UPDATE rooms SET status = 'removed' WHERE id = ?`, r.id)])),
+      : [q(`UPDATE rooms SET status = 'removed', name = 'Closed', topic = '' WHERE id = ?`, r.id)])),
     q(`UPDATE users SET handle = ?, display_name = 'Deleted account', bio = '', city = '', links = '[]', avatar = NULL, banner = NULL, pinned_track = NULL,
          password_hash = NULL, recovery_hash = '', totp_secret = NULL, totp_on = 0, role = 'user', owner = 0, banned = 1, deleted = 1, followers_n = 0, following_n = 0 WHERE id = ?`, `gone_${id.slice(2)}`, id),
     q(`DELETE FROM cache WHERE key = 'hot'`),
