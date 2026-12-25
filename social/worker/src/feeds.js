@@ -1,7 +1,8 @@
 // Stage 4: the Hot, Recent and Following feeds, tags, and the ways into Hot:
-// a free push a week, a crew push, and one paid with credits from judging.
-// Boosted tracks sit only in boost slots (at most 1 in 5) and are labeled.
-// Boosts buy exposure, never rating or chart points.
+// a free push a week, a crew push, and one for credits. Credits can be bought,
+// so what they pay for is a boost: it sits only in boost slots (at most 1 in
+// 5), is labeled, and its plays count for no chart. Boosts buy ears, never
+// rating or chart points.
 
 import { fail, json, body, now, newId, weekOf, weekStart, cached, forget, HOUR, DAY } from './util.js';
 import { requireUser } from './auth.js';
@@ -94,7 +95,11 @@ export function hotScore({ rating, judged, plays, likes = 0, ageHours }) {
 export function interleave(organic, pushed, boosted, length) {
   const out = [];
   const seen = new Set();
-  // A boosted track sits only in boost slots, a pushed one in fresh slots.
+  // A boosted track sits only in boost slots, a pushed one in fresh slots. When
+  // there are too few songs for a boost slot to come up, it keeps its own place.
+  const others = new Set([...organic, ...pushed]);
+  for (const id of boosted) others.delete(id);
+  boosted = boosted.slice(0, Math.floor(others.size / (RULES.boostEvery - 1)));
   const b = new Set(boosted);
   const p0 = pushed.filter((id) => !b.has(id));
   const ps = new Set(p0);
@@ -135,13 +140,14 @@ async function hotLine(env) {
         `SELECT t.id, t.user_id, MAX(p.crew) crew FROM (
             SELECT track_id, starts_at, 0 crew FROM pushes WHERE starts_at <= ?1 AND ends_at > ?1
             UNION ALL SELECT track_id, starts_at, 1 FROM crew_pushes WHERE starts_at <= ?1 AND ends_at > ?1
-            UNION ALL SELECT track_id, starts_at, 0 FROM credit_pushes WHERE starts_at <= ?1 AND ends_at > ?1
             UNION ALL SELECT track_id, starts_at, 0 FROM member_pushes WHERE starts_at <= ?1 AND ends_at > ?1
           ) p JOIN tracks t ON t.id = p.track_id JOIN users u ON u.id = t.user_id WHERE ${LIVE} GROUP BY t.id ORDER BY MAX(p.starts_at) DESC`,
       ).bind(t),
       env.DB.prepare(
-        `SELECT t.id, t.user_id FROM boosts b JOIN tracks t ON t.id = b.track_id JOIN users u ON u.id = t.user_id
-          WHERE b.starts_at <= ?1 AND b.ends_at > ?1 AND ${LIVE} ORDER BY b.starts_at ASC`,
+        `SELECT t.id, t.user_id FROM (
+            SELECT track_id, starts_at FROM boosts WHERE starts_at <= ?1 AND ends_at > ?1
+            UNION ALL SELECT track_id, starts_at FROM credit_pushes WHERE starts_at <= ?1 AND ends_at > ?1
+          ) b JOIN tracks t ON t.id = b.track_id JOIN users u ON u.id = t.user_id WHERE ${LIVE} GROUP BY t.id ORDER BY MAX(b.starts_at) DESC`,
       ).bind(t),
     ])).map((r) => r.results);
     return {
@@ -179,7 +185,7 @@ export async function feedHot(request, env, url) {
   return json(out);
 }
 
-/** POST /v1/tracks/:id/push {with?: 'credits'}: a day in Hot's fresh slots, free once a week (three times for members) or for credits. */
+/** POST /v1/tracks/:id/push {with?: 'credits'}: a day in Hot. Free once a week (three times for members) in the fresh slots, or for credits as a labeled boost. */
 export async function push(request, env, trackId) {
   const user = await requireUser(request, env);
   const b = await body(request);
@@ -195,6 +201,11 @@ export async function push(request, env, trackId) {
   if (b.with === 'credits') {
     const used = (await env.DB.prepare(`SELECT COUNT(*) n FROM credit_pushes WHERE user_id = ? AND starts_at >= ?`).bind(user.id, weekStart(t)).first()).n;
     if (used >= RULES.creditPushesPerWeek) fail(409, 'push_used', `Up to ${RULES.creditPushesPerWeek} pushes with credits a week`);
+    // Nobody pays for a slot that won't come up.
+    const line = await hotLine(env);
+    const boosted = new Set(line.boosted.map((e) => e[0]));
+    const others = line.organic.filter((e) => e[0] !== trackId && !boosted.has(e[0])).length;
+    if (user.credits >= RULES.creditPushCost && others < (RULES.boostEvery - 1) * (boosted.size + 1)) fail(409, 'hot_small', 'Hot has too few songs for a boost to show right now. Your credits stay');
     await spend(env, user, RULES.creditPushCost, 'spent_push');
     await env.DB.batch([
       env.DB.prepare(`INSERT INTO credit_pushes (id, user_id, track_id, starts_at, ends_at) VALUES (?, ?, ?, ?, ?)`).bind(newId('h_'), user.id, trackId, t, ends),

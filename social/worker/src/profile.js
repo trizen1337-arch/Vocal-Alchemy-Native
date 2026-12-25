@@ -1,7 +1,9 @@
 // Someone's page, what they can change about it, and taking an account away.
 
 import { fail, json, body, now, str, DAY } from './util.js';
-import { requireUser, requireFresh } from './auth.js';
+import { requireUser, requireFresh, rank } from './auth.js';
+import { waiting } from './team.js';
+import { stopRenewing } from './pay.js';
 import { RULES } from './rules.js';
 import { signupsOpen } from './moderation.js';
 import { imagePath, trackView, person, personCols } from './views.js';
@@ -95,6 +97,8 @@ export async function profileOf(env, id, viewerId) {
   if (out.pinned && out.pinned.status !== 'live') out.pinned = null;
   if (own) {
     out.role = u.role;
+    out.mutedUntil = u.muted_until > t ? u.muted_until : null;
+    if (rank(u)) { out.team = rank(u); out.waiting = await waiting(env, u); }
     out.credits = u.credits;
     out.memberUntil = u.premium_until > t ? u.premium_until : null;
     out.hideOnline = !!u.hide_online;
@@ -166,6 +170,8 @@ export async function deleteMe(request, env) {
   if (user.owner && (await env.DB.prepare(`SELECT 1 FROM users WHERE id != ? AND deleted = 0 LIMIT 1`).bind(user.id).first())) {
     fail(409, 'owner_stays', "The owner's account stays as long as others use Deivox");
   }
+  // Nobody goes on paying for an account that is gone.
+  await stopRenewing(env, user.id);
   const id = user.id;
   const [files, crews, rooms] = (await env.DB.batch([
     // The ledger knows everything they stored; a contest's beat stays with the contest.
@@ -187,6 +193,9 @@ export async function deleteMe(request, env) {
     q(`UPDATE messages SET status = 'removed', body = '' WHERE from_id = ?`, id),
     q(`UPDATE room_messages SET status = 'removed', body = '', touched_at = ? WHERE user_id = ?`, now(env), id),
     q(`UPDATE rooms SET last_body = '', last_by = NULL WHERE last_by = ?`, id),
+    // Deivox's own playlists stay Deivox's when whoever made them goes.
+    q(`UPDATE playlists SET user_id = COALESCE((SELECT id FROM users WHERE owner = 1 AND id != ?1), user_id) WHERE user_id = ?1 AND official = 1`, id),
+    q(`UPDATE radio SET note = '' WHERE added_by = ?`, id),
     q(`UPDATE playlists SET status = 'removed', title = 'Deleted playlist', about = '' WHERE user_id = ?`, id),
     ...['crews.picture', 'crews.banner', 'rooms.picture', 'contests.banner', 'news.picture'].map((x) => x.split('.')).map(([table, col]) =>
       q(`UPDATE ${table} SET ${col} = NULL WHERE ${col} IN (SELECT id FROM images WHERE user_id = ?)`, id)),
@@ -198,7 +207,8 @@ export async function deleteMe(request, env) {
       'DELETE FROM beat_saves WHERE user_id = ?', 'DELETE FROM dm_threads WHERE user_id = ?', 'DELETE FROM dm_threads WHERE other_id = ?',
       'DELETE FROM room_members WHERE user_id = ?', 'DELETE FROM crew_members WHERE user_id = ?', 'DELETE FROM crew_requests WHERE user_id = ?',
       'DELETE FROM visits WHERE visitor_id = ?', 'DELETE FROM visits WHERE user_id = ?', 'DELETE FROM play_places WHERE user_id = ?',
-      'DELETE FROM memberships WHERE user_id = ?', 'DELETE FROM career_claims WHERE user_id = ?', 'DELETE FROM checkins WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
+      'DELETE FROM memberships WHERE user_id = ?', 'DELETE FROM subscriptions WHERE user_id = ?', "DELETE FROM orders WHERE user_id = ? AND status = 'open'", 'DELETE FROM hearings WHERE user_id = ?',
+      'DELETE FROM radio WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)', 'DELETE FROM career_claims WHERE user_id = ?', 'DELETE FROM checkins WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
       'DELETE FROM password_claims WHERE user_id = ?', 'DELETE FROM problems WHERE user_id = ?', 'DELETE FROM blocks WHERE blocker_id = ?'].map((sql) => q(sql, id)),
     // What they ran goes to whoever has been there longest, or closes.
     ...crews.flatMap((c) => (c.heir
@@ -208,7 +218,7 @@ export async function deleteMe(request, env) {
       ? [q(`UPDATE rooms SET owner_id = ? WHERE id = ?`, r.heir, r.id), q(`UPDATE room_members SET role = 'owner' WHERE room_id = ? AND user_id = ?`, r.id, r.heir)]
       : [q(`UPDATE rooms SET status = 'removed', name = 'Closed', topic = '' WHERE id = ?`, r.id)])),
     q(`UPDATE users SET handle = ?, display_name = 'Deleted account', bio = '', city = '', links = '[]', avatar = NULL, banner = NULL, pinned_track = NULL,
-         password_hash = NULL, recovery_hash = '', totp_secret = NULL, totp_on = 0, role = 'user', owner = 0, premium_until = 0, banned = 1, deleted = 1, followers_n = 0, following_n = 0 WHERE id = ?`, `gone_${id.slice(2)}`, id),
+         password_hash = NULL, recovery_hash = '', totp_secret = NULL, totp_on = 0, role = 'user', owner = 0, muted_until = 0, premium_until = 0, banned = 1, deleted = 1, followers_n = 0, following_n = 0 WHERE id = ?`, `gone_${id.slice(2)}`, id),
     q(`DELETE FROM cache WHERE key = 'hot'`),
   ]);
   return json({ ok: true });

@@ -3,7 +3,8 @@
 // The full-quality master never leaves the phone.
 
 import { fail, json, body, now, newId, str, int, dayOf, weekOf, HOUR, bucket, marks, forget } from './util.js';
-import { requireUser } from './auth.js';
+import { requireUser, rank } from './auth.js';
+import { logged } from './team.js';
 import { RULES, REACTIONS, GENRES } from './rules.js';
 import { prize } from './rewards.js';
 import { allowance } from './members.js';
@@ -238,9 +239,9 @@ export async function visibleTrack(env, id, viewer) {
   const track = await env.DB.prepare(`SELECT * FROM tracks WHERE id = ?`).bind(id).first();
   if (!track) fail(404, 'no_track');
   const own = viewer && viewer.id === track.user_id;
-  const admin = viewer && viewer.role === 'admin';
-  if (track.status !== 'live' && !own && !admin) fail(404, 'no_track');
-  if (track.is_calibration && !admin) fail(404, 'no_track');
+  // The team hears what it hid, to decide about it.
+  if (track.status !== 'live' && !own && !rank(viewer)) fail(404, 'no_track');
+  if (track.is_calibration && rank(viewer) < 2) fail(404, 'no_track');
   if (viewer && !own) {
     const blocked = await env.DB.prepare(
       `SELECT 1 FROM blocks WHERE (blocker_id = ?1 AND blocked_id = ?2) OR (blocker_id = ?2 AND blocked_id = ?1)`,
@@ -322,7 +323,7 @@ export async function play(request, env, id) {
   const viewer = await requireUser(request, env);
   const track = await visibleTrack(env, id, viewer);
   const b = await body(request);
-  const source = ['organic', 'push', 'crew', 'boost'].includes(b.source) ? b.source : 'organic';
+  const source = ['organic', 'push', 'crew', 'boost', 'radio'].includes(b.source) ? b.source : 'organic';
   if (track.user_id === viewer.id || track.kind !== 'song') return json({ counted: false, plays: track.plays_n });
   // Heard on a train, told later: it counts for the day it was heard.
   const t = now(env);
@@ -479,11 +480,12 @@ export async function deleteComment(request, env, cid) {
   const viewer = await requireUser(request, env);
   const c = await commentRow(env, cid);
   // The writer, or the artist on their own track, can take a comment down.
-  if (c.user_id !== viewer.id && c.owner !== viewer.id && viewer.role !== 'admin') fail(403, 'not_yours');
+  if (c.user_id !== viewer.id && c.owner !== viewer.id && rank(viewer) < 2) fail(403, 'not_yours');
   await runAll(env, [
     // The writer's own word is final; what the artist takes down can still be asked back.
     env.DB.prepare(`UPDATE comments SET status = 'removed', body = ? WHERE id = ?`).bind(c.user_id === viewer.id ? '' : c.body, cid),
     env.DB.prepare(`UPDATE tracks SET pinned_comment = NULL WHERE id = ? AND pinned_comment = ?`).bind(c.track_id, cid),
+    c.user_id !== viewer.id && c.owner !== viewer.id && logged(env, viewer, 'remove', 'comment', cid, { about: c.user_id, was: 'live' }),
     env.DB.prepare(`DELETE FROM notices WHERE key IN (?, ?, ?)`).bind(`comment:${cid}`, `reply:${cid}`, `mention:${cid}`),
   ]);
   return json({ ok: true });

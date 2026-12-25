@@ -75,6 +75,10 @@ async function pick(env, judgeId, t) {
     // Anything else live from the last two weeks, fewest judgments first.
     [`AND t.is_calibration = 0 AND t.live_at >= ?3 ORDER BY t.judged_count ASC, t.live_at DESC`, t - RULES.hotWindowDays * DAY],
   ];
+  // Judge sessions someone paid for. Every other time they go before the free
+  // first listens, never always: nobody's promise is bought away.
+  const sessions = `AND t.is_calibration = 0 AND t.id IN (SELECT h.track_id FROM hearings h WHERE h.status = 'open' AND h.due_at > ?3 AND h.got + ${open.replaceAll('t.id', 'h.track_id')} < h.wants) ORDER BY t.id`;
+  if (await env.DB.prepare(`SELECT 1 FROM hearings WHERE status = 'open' LIMIT 1`).first()) tiers.splice(rand(env) < 0.5 ? 0 : 1, 0, [sessions, t]);
   for (const [tier, extra] of tiers) {
     const params = extra === null ? [judgeId, since] : [judgeId, since, extra];
     const rows = (await env.DB.prepare(`SELECT t.* ${ELIGIBLE} ${tier} LIMIT 5`).bind(...params).all()).results;
@@ -227,6 +231,7 @@ export async function rate(request, env, id) {
   const m = marksOf(b);
   const comment = b.comment ? str(b.comment, { max: 500, name: 'comment' }) : '';
   if (a.heard_ms < needMs(a.duration_ms)) fail(409, 'keep_listening', 'Listen a little longer first');
+  if (comment && judge.muted_until > now(env)) fail(403, 'muted', 'The team has muted you, so rate it without words');
   const t = now(env);
   const day = dayOf(t);
   const track = await env.DB.prepare(`SELECT * FROM tracks WHERE id = ?`).bind(a.track_id).first();
@@ -252,7 +257,8 @@ export async function rate(request, env, id) {
   ];
   if (!a.calibration) {
     // A listen past the guarantee uses up one the artist bought.
-    const usesBonus = track.judged_count >= RULES.guaranteedListens || track.guarantee_until <= t;
+    const promised = await env.DB.prepare(`SELECT 1 FROM hearings WHERE track_id = ? AND status = 'open' AND got < wants`).bind(a.track_id).first();
+    const usesBonus = !promised && (track.judged_count >= RULES.guaranteedListens || track.guarantee_until <= t);
     stmts.push(
       env.DB.prepare(
         `UPDATE tracks SET judged_count = judged_count + 1, bonus_listens = MAX(0, bonus_listens - ?), rate_sw = rate_sw + ?, rate_w = rate_w + ? WHERE id = ?`,

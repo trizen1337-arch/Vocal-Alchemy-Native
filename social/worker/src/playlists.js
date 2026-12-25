@@ -2,7 +2,9 @@
 // team's own ones are marked official and lead Discover.
 
 import { fail, json, body, now, newId, str, marks, forget } from './util.js';
-import { requireUser } from './auth.js';
+import { requireUser, rank } from './auth.js';
+import { logged } from './team.js';
+import { notice, runAll } from './notices.js';
 import { RULES } from './rules.js';
 import { trackViews, person, personCols, imagePath } from './views.js';
 import { hiddenFromSql, blockedEither, userByHandle } from './graph.js';
@@ -33,10 +35,11 @@ export async function playlistViews(env, ids, viewerId) {
   return ids.map((id) => rows.find((r) => r.id === id)).filter(Boolean).map((r) => view(r, viewerId, now(env)));
 }
 
-async function own(env, user, id) {
+/** A playlist [user] can change: their own, or one of the team's when they're in it. */
+async function own(env, user, id, least = 1) {
   const p = await env.DB.prepare(`SELECT * FROM playlists WHERE id = ? AND status = 'live'`).bind(id).first();
   if (!p) fail(404, 'no_playlist');
-  if (p.user_id !== user.id && !(p.official && user.role === 'admin')) fail(403, 'not_yours');
+  if (p.user_id !== user.id && !(p.official && rank(user) >= least)) fail(403, 'not_yours');
   return p;
 }
 
@@ -48,12 +51,13 @@ export async function createPlaylist(request, env) {
   const b = await body(request);
   const title = str(b.title, { min: 1, max: 60, name: 'title' });
   const n = (await env.DB.prepare(`SELECT COUNT(*) n FROM playlists WHERE user_id = ? AND status = 'live'`).bind(user.id).first()).n;
-  if (n >= RULES.playlistsPerUser) fail(409, 'playlist_limit', `Up to ${RULES.playlistsPerUser} playlists`);
+  if (n >= RULES.playlistsPerUser && !rank(user)) fail(409, 'playlist_limit', `Up to ${RULES.playlistsPerUser} playlists`);
   const id = newId('l_');
   const t = now(env);
   await env.DB.prepare(`INSERT INTO playlists (id, user_id, title, about, official, open, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(id, user.id, title, b.about ? str(b.about, { max: 300, name: 'about' }) : '', b.official === true && user.role === 'admin' ? 1 : 0, b.open === false ? 0 : 1, t, t).run();
-  if (b.trackId) await put(env, user, id, String(b.trackId));
+    .bind(id, user.id, title, b.about ? str(b.about, { max: 300, name: 'about' }) : '', b.official === true && rank(user) ? 1 : 0, b.open === false ? 0 : 1, t, t).run();
+  if (b.official === true && rank(user)) await runAll(env, [logged(env, user, 'official', 'playlist', id), forget(env, 'discover')]);
+  if (b.trackId) await put(env, user, { id, title, official: b.official === true && rank(user) > 0 }, String(b.trackId));
   return json({ playlist: await one(env, id, user.id) }, 201);
 }
 
@@ -66,20 +70,22 @@ export async function editPlaylist(request, env, id) {
       b.title !== undefined ? str(b.title, { min: 1, max: 60, name: 'title' }) : p.title,
       b.about !== undefined ? str(b.about, { max: 300, name: 'about' }) : p.about,
       b.open !== undefined ? (b.open === true ? 1 : 0) : p.open,
-      b.official !== undefined && user.role === 'admin' ? (b.official === true ? 1 : 0) : p.official, now(env), id,
+      b.official !== undefined && rank(user) ? (b.official === true ? 1 : 0) : p.official, now(env), id,
     ),
     forget(env, 'discover'),
+    ...(b.official !== undefined && rank(user) && !p.official !== !b.official ? [logged(env, user, b.official ? 'official' : 'unofficial', 'playlist', id, { about: p.user_id })] : []),
   ]);
   return json({ playlist: await one(env, id, user.id) });
 }
 
 export async function deletePlaylist(request, env, id) {
   const user = await requireUser(request, env);
-  const p = await own(env, user, id);
+  const p = await own(env, user, id, 2);
   await dropPicture(env, p.cover);
   await env.DB.batch([
     env.DB.prepare(`UPDATE playlists SET status = 'removed', title = 'Deleted playlist', about = '', cover = NULL WHERE id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM playlist_tracks WHERE playlist_id = ?`).bind(id),
+    ...(p.user_id !== user.id ? [logged(env, user, 'remove', 'playlist', id, { about: p.user_id })] : []),
     forget(env, 'discover'),
   ]);
   return json({ ok: true });
@@ -92,21 +98,27 @@ export async function playlistCover(request, env, id, on) {
   return json({ playlist: await one(env, id, user.id) });
 }
 
-async function put(env, user, id, trackId) {
+async function put(env, user, { id, title, official }, trackId) {
   const track = await visibleTrack(env, trackId, user);
   if (track.kind !== 'song' || track.status !== 'live') fail(404, 'no_track');
   const r = await env.DB.prepare(
     `INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position, added_at)
      SELECT ?1, ?2, COALESCE((SELECT MAX(position) FROM playlist_tracks WHERE playlist_id = ?1), 0) + 1, ?3 WHERE (SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = ?1) < ?4`,
   ).bind(id, trackId, now(env), RULES.playlistMax).run();
-  if (r.meta.changes) await env.DB.prepare(`UPDATE playlists SET updated_at = ? WHERE id = ?`).bind(now(env), id).run();
+  if (!r.meta.changes) return;
+  await runAll(env, [
+    env.DB.prepare(`UPDATE playlists SET updated_at = ? WHERE id = ?`).bind(now(env), id),
+    // One of ours: the artist hears of it, and so does the record.
+    official && logged(env, user, 'shelf', 'track', trackId, { note: title }),
+    official && track.user_id !== user.id && notice(env, { to: track.user_id, key: `shelf:${id}:${trackId}`, kind: 'shelf', track: trackId, ref: id, body: title }),
+  ]);
 }
 
 /** PUT or DELETE /v1/playlists/:id/tracks/:track */
 export async function playlistTrack(request, env, id, trackId, on) {
   const user = await requireUser(request, env);
-  await own(env, user, id);
-  if (on) await put(env, user, id, trackId);
+  const p = await own(env, user, id);
+  if (on) await put(env, user, p, trackId);
   else await env.DB.prepare(`DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?`).bind(id, trackId).run();
   return json({ playlist: await one(env, id, user.id) });
 }
@@ -134,14 +146,14 @@ export async function getPlaylist(request, env, id) {
   return json({ playlist: p, tracks: await trackViews(env, rows.map((r) => r.id), viewer.id) });
 }
 
-/** GET /v1/me/playlists?track=t_1 : yours, saying which already hold that song. */
+/** GET /v1/me/playlists?track=t_1 : yours, saying which already hold that song. For the team, Deivox's own as well. */
 export async function myPlaylists(request, env, url) {
   const user = await requireUser(request, env);
-  const rows = (await env.DB.prepare(
-    `SELECT ${COLS}, EXISTS(SELECT 1 FROM playlist_tracks x WHERE x.playlist_id = p.id AND x.track_id = ?) has FROM playlists p JOIN users u ON u.id = p.user_id
-      WHERE p.user_id = ? AND p.status = 'live' ORDER BY p.updated_at DESC`,
-  ).bind(url.searchParams.get('track') || '', user.id).all()).results;
-  return json({ playlists: rows.map((r) => ({ ...view(r, user.id, now(env)), has: !!r.has })) });
+  const list = async (where) => (await env.DB.prepare(
+    `SELECT ${COLS}, EXISTS(SELECT 1 FROM playlist_tracks x WHERE x.playlist_id = p.id AND x.track_id = ?1) has FROM playlists p JOIN users u ON u.id = p.user_id
+      WHERE ${where} AND p.status = 'live' ORDER BY p.updated_at DESC LIMIT 200`,
+  ).bind(url.searchParams.get('track') || '', user.id).all()).results.map((r) => ({ ...view(r, user.id, now(env)), has: !!r.has }));
+  return json({ playlists: await list('p.user_id = ?2'), ...(rank(user) && { official: await list('p.official = 1 AND p.user_id != ?2') }) });
 }
 
 export async function userPlaylists(request, env, handle) {

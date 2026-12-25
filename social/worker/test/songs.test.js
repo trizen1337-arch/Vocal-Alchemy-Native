@@ -289,6 +289,7 @@ test('Hot: a free push a week, then credits, and never twice at once', async () 
   const b = await w.user('fan');
   const one = await w.track(a, 'one');
   const two = await w.track(a, 'two');
+  for (let i = 0; i < 4; i++) await w.track(b, `other ${i}`);
   assert.equal((await w.post(`/v1/tracks/${one}/push`, a)).status, 201);
   assert.equal((await w.post(`/v1/tracks/${two}/push`, a)).body.error, 'push_used');
   assert.equal((await w.post(`/v1/tracks/${one}/push`, a, { with: 'credits' })).body.error, 'already_pushed');
@@ -297,5 +298,6 @@ test('Hot: a free push a week, then credits, and never twice at once', async () 
   assert.equal((await w.post(`/v1/tracks/${two}/push`, a, { with: 'credits' })).body.credits, 30);
   const s = (await w.get('/v1/push', a)).body;
   assert.deepEqual([s.available, s.credits, s.creditPushesLeft, s.running.length], [false, 30, 1, 2]);
-  assert.ok((await w.get('/v1/feed/hot', b)).body.tracks.every((t) => t.slot === 'push'));
+  // The free one sits among the fresh ones, the one for credits is marked as what it is.
+  assert.deepEqual((await w.get('/v1/feed/hot', b)).body.tracks.filter((t) => t.slot !== 'organic').map((t) => [t.title, t.slot]), [['one', 'push'], ['two', 'boost']]);
 });

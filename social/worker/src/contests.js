@@ -3,6 +3,7 @@
 
 import { fail, json, body, now, newId, str, HOUR, dayOf, forget } from './util.js';
 import { requireUser, requireAdmin } from './auth.js';
+import { logged } from './team.js';
 import { RULES } from './rules.js';
 import { serveObject } from './tracks.js';
 import { trackViews, imagePath } from './views.js';
@@ -63,6 +64,7 @@ export async function createContest(request, env) {
       `INSERT INTO contests (id, title, rules, prize, beat_key, beat_cleared, starts_at, ends_at, created_by, created_at, beat_title, bpm, credits)
        VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, title, words(b.rules, 2000), words(b.prize, 200), '', startsAt, endsAt, admin.id, now(env), words(b.beatTitle, 80), beatsPerMinute(b.bpm), creditsFrom(b.credits)),
+    logged(env, admin, 'contest', 'contest', id),
     forget(env, 'discover'),
   ]);
   return json({ id, beatUpload: `/v1/admin/contests/${id}/beat` }, 201);
@@ -87,13 +89,15 @@ export async function editContest(request, env, id) {
 }
 
 export async function deleteContest(request, env, id) {
-  requireAdmin(await requireUser(request, env));
+  const admin = await requireUser(request, env);
+  requireAdmin(admin);
   const c = await contestRow(env, id);
   await drop(env, [c.beat_key]);
   await dropPicture(env, c.banner);
   await env.DB.batch([
     env.DB.prepare(`UPDATE contests SET status = 'removed', banner = NULL WHERE id = ?`).bind(id),
     env.DB.prepare(`UPDATE tracks SET contest_id = NULL WHERE contest_id = ?`).bind(id),
+    logged(env, admin, 'uncontest', 'contest', id),
     forget(env, 'discover'),
   ]);
   return json({ ok: true });

@@ -200,7 +200,7 @@ test('Discover, search over everything, @handles, tags and news', async () => {
   const id = await w.track(b, 'Midnight Oil', 60_000, { description: '#lofi' });
   await w.post('/v1/crews', c, { name: 'Midnight Crew', slug: 'midnight' });
   await w.post('/v1/admin/feature', boss, { trackId: id });
-  assert.equal((await w.post('/v1/admin/feature', b, { trackId: id })).body.error, 'admins_only');
+  assert.equal((await w.post('/v1/admin/feature', b, { trackId: id })).body.error, 'team_only');
   await w.post('/v1/admin/verify', boss, { handle: 'kaydence' });
   await w.post('/v1/playlists', boss, { title: 'Midnight mix', trackId: id, official: true });
   const d = (await w.get('/v1/discover', c)).body;
@@ -244,6 +244,6 @@ test('what is reported or taken down leaves every list and count', async () => {
   assert.equal((await w.get('/v1/feed/hot', fans[0])).body.tracks.length, 0);
   const s = (await w.get('/v1/admin/stats', boss)).body;
   assert.deepEqual([s.users, s.songs, s.reports, s.signups, s.payments, s.ready.contact, s.ready.ownerTwoStep, s.ready.ready], [5, 0, 0, false, false, true, false, false]);
-  assert.equal((await w.get('/v1/admin/stats', a)).body.error, 'admins_only');
+  assert.equal((await w.get('/v1/admin/stats', a)).body.error, 'team_only');
   assert.ok(DAY);
 });

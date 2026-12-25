@@ -42,11 +42,28 @@ export async function requireUser(request, env) {
   const user = await userFromRequest(request, env);
   if (!user) fail(401, 'signed_out');
   if (user.banned) fail(403, 'banned');
+  if (user.muted_until > now(env) && !quiet(request)) fail(403, 'muted', `The team has muted you for another ${howLong(user.muted_until - now(env))}. You can listen, but not post or write`);
   return user;
 }
 
+// Someone who is muted still listens, likes, follows, votes, reports, takes
+// their own things down and looks after their account.
+const QUIET = new RegExp(`^/v1/(${[
+  'signout', 'me/(confirm|password|recovery-code|two-step)', 'reports', 'activity/seen', 'career/.+', 'membership', 'shop/.+', 'judge/.+', 'tracks/[^/]+/(play|like|react/.+)', 'comments/[^/]+/like', 'users/[^/]+/(follow|block)',
+  'beats/[^/]+/(save|take)', 'rooms/[^/]+/(mute|join|leave|messages/[^/]+/like)', 'messages/[^/]+/(mute|answer)', 'dm/[^/]+/like', 'battles/[^/]+/(heard|vote|decline)', 'crews/[^/]+/leave',
+].join('|')})$`);
+const quiet = (request) => ['GET', 'DELETE'].includes(request.method) || QUIET.test(new URL(request.url).pathname);
+const howLong = (ms) => { const h = Math.ceil(ms / HOUR); return h < 2 ? 'hour' : h < 48 ? `${h} hours` : `${Math.ceil(h / 24)} days`; };
+
+/** Where someone stands in the team: 0 not in it, 1 mod, 2 admin, 3 the owner. */
+export const rank = (user) => (user?.owner ? 3 : { mod: 1, admin: 2 }[user?.role] ?? 0);
+
+export function requireTeam(user) {
+  if (rank(user) < 1) fail(403, 'team_only', 'Only the team can do that');
+}
+
 export function requireAdmin(user) {
-  if (user.role !== 'admin') fail(403, 'admins_only');
+  if (rank(user) < 2) fail(403, 'admins_only');
 }
 
 /** For changes that matter: the password was typed on this phone in the last few minutes. */
@@ -441,7 +458,7 @@ export async function adminReset(request, env) {
   const expiresAt = now(env) + RULES.resetCodeMs;
   await env.DB.batch([
     env.DB.prepare(`INSERT OR REPLACE INTO password_claims (user_id, expires_at, code_hash) VALUES (?, ?, ?)`).bind(user.id, expiresAt, await sha256(reset)),
-    env.DB.prepare(`INSERT INTO mod_actions (id, admin_id, action, target_type, target_id, created_at) VALUES (?, ?, 'reset_password', 'user', ?, ?)`)
+    env.DB.prepare(`INSERT INTO mod_actions (id, admin_id, action, target_type, target_id, created_at, person_id) VALUES (?1, ?2, 'reset_password', 'user', ?3, ?4, ?3)`)
       .bind(newId('m_'), admin.id, user.id, now(env)),
   ]);
   return json({ handle: user.handle, code: reset, expiresAt }, 201);

@@ -53,9 +53,9 @@ test('a week of membership for credits: once per press, never without the credit
   await w.user('boss');
   const a = await w.user('artist');
   const m = async () => (await w.get('/v1/membership', a)).body.membership;
-  assert.deepEqual([(await m())].map((x) => [x.member, x.until, x.how, x.week.credits, x.week.days, x.week.open])[0], [false, null, null, 200, 7, true]);
+  assert.deepEqual([(await m())].map((x) => [x.member, x.until, x.how, x.week.credits, x.week.days, x.week.open])[0], [false, null, null, 120, 7, true]);
   assert.equal((await w.post('/v1/membership', a, { with: 'credits' })).body.error, 'not_enough_credits');
-  rich(w, a, 450);
+  rich(w, a, 290);
   w.env.DB.far = true;
   const r = await Promise.all(Array.from({ length: 5 }, () => w.post('/v1/membership', a, { with: 'credits' })));
   w.env.DB.far = false;
@@ -70,7 +70,7 @@ test('a week of membership for credits: once per press, never without the credit
   while ((await w.post('/v1/membership', a, { with: 'credits' })).status === 201) n++;
   assert.equal(n, 7, 'up to 60 days ahead');
   assert.equal((await m()).week.open, false);
-  assert.equal(credits(w, a), 5000 - 7 * 200);
+  assert.equal(credits(w, a), 5000 - 7 * 120);
   fine(w);
   w.advance(64 * DAY);
   assert.equal((await m()).member, false);

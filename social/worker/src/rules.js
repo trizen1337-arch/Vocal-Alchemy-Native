@@ -128,9 +128,29 @@ export const RULES = {
   // Membership. Never anything that decides how a song does.
   member: {
     sendsPerWeek: 3, uploadsPerDay: 20, checkinTimes: 2,
-    weekCost: 200, weekDays: 7,       // a week of it for credits, for whoever would rather earn it
+    weekCost: 120, weekDays: 7,       // for credits, for whoever would rather earn it
+    monthCost: 400, monthDays: 30,
     aheadDays: 60,                    // and not further ahead than this
   },
+
+  // The shop on the website. The least that is left after the payment fee
+  // decides the smallest pack: of $1.99 about $1.63 arrives.
+  shop: {
+    memberCents: 399,                 // a month
+    packs: [{ id: 'credits_200', credits: 200, cents: 199 }, { id: 'credits_550', credits: 550, cents: 499 }, { id: 'credits_1200', credits: 1200, cents: 999 }],
+    graceDays: 3,                     // while a card that didn't go through is tried again
+    triesPerHour: 10,
+  },
+  giftMax: 5000,                      // credits the owner can give in one go
+
+  // A judge session: so many judges by then, or credits back for the missing ones.
+  hearing: {
+    sizes: [{ judges: 10, each: 10 }, { judges: 25, each: 9 }, { judges: 50, each: 8 }],
+    hours: 72,
+    activeDays: 14,                   // who judged this lately counts as around
+  },
+
+  radio: { picksMax: 100, size: 40, ahead: 20, cacheMs: 5 * 60_000 },
 
   crewMax: 50,
   crewsOwned: 3,

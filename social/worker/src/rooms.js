@@ -3,7 +3,8 @@
 // for what changed since it last looked, so a busy room stays cheap.
 
 import { fail, json, body, now, newId, str } from './util.js';
-import { requireUser } from './auth.js';
+import { requireUser, rank } from './auth.js';
+import { logged } from './team.js';
 import { RULES } from './rules.js';
 import { canReach, hiddenFromSql, hiddenIds, userByHandle, withFollowing } from './graph.js';
 import { person, personCols, imagePath } from './views.js';
@@ -30,7 +31,8 @@ async function access(env, room, user) {
 }
 
 function canManage(user, member, room) {
-  if (user.role === 'admin' || room?.owner_id === user.id) return true;
+  // The team keeps the open rooms clean; what goes on in a private one is its own business, short of an admin.
+  if (rank(user) >= (room?.kind === 'public' ? 1 : 2) || room?.owner_id === user.id) return true;
   return !!member && (member.role === 'owner' || member.role === 'mod');
 }
 
@@ -374,7 +376,9 @@ export async function removeRoomMessage(request, env, id, mid) {
   const { member } = await access(env, room, user);
   const m = await messageIn(env, room, mid);
   if (m.user_id !== user.id && !canManage(user, member, room)) fail(403, 'not_yours');
+  const helps = member && ['owner', 'mod'].includes(member.role);
   await runAll(env, [
+    m.user_id !== user.id && !helps && room.owner_id !== user.id && logged(env, user, 'remove', 'room_message', mid, { about: m.user_id, was: 'live' }),
     env.DB.prepare(`UPDATE room_messages SET status = 'removed', body = '', attach = NULL, touched_at = ? WHERE id = ?`).bind(now(env), mid),
     room.last_at === m.created_at && env.DB.prepare(`UPDATE rooms SET last_body = 'Message deleted' WHERE id = ?`).bind(room.id),
     env.DB.prepare(`DELETE FROM notices WHERE key = ?`).bind(`mention:${mid}`),

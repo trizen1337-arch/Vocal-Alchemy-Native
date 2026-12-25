@@ -9,12 +9,13 @@ import { RULES } from './rules.js';
 
 const RULES_DATE = 'December 25, 2026';
 const PRIVACY_DATE = 'December 25, 2026';
+const TERMS_DATE = 'December 25, 2026';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const contact = (env) => (hasContact(env) ? env.TAKEDOWN_CONTACT : null);
 const write = (env) => (contact(env) ? `<a href="mailto:${esc(contact(env))}">${esc(contact(env))}</a>` : 'the contact listed in the app');
 
-const LINKS = [['/rules', 'House rules'], ['/privacy', 'Privacy'], ['/takedown', 'Takedown requests']];
+const LINKS = [['/rules', 'House rules'], ['/privacy', 'Privacy'], ['/terms', 'Buying on Deivox'], ['/takedown', 'Takedown requests']];
 
 const page = (path, title, inside) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}, Deivox</title><style>
@@ -50,13 +51,13 @@ export const rules = (env) => page('/rules', 'House rules', `
 <h2>Judge honestly</h2>
 <p>Listen, then say what you heard. No second accounts, no trading votes, no paying for plays, and no pretending to be someone else.</p>
 <h2>Credits, crowns and membership</h2>
-<p>You earn credits and crowns by taking part. They aren’t money: they can’t be sold, swapped or paid out. Whoever makes them up with second accounts loses them. Membership gives you more room, never better results.</p>
+<p>You earn credits and crowns by taking part, and credits can also be <a href="/terms">bought</a>. They aren’t money: they can’t be sold to someone else, swapped or paid out. Whoever makes them up with second accounts loses them. Membership and credits get your music in front of more ears. They never change what a judge gives you, and what they pay for counts for no chart.</p>
 <h2>No spam</h2>
 <p>Share your song where it fits. Don’t send the same message to everyone.</p>
 <h2>You’re 13 or older</h2>
 <p>Deivox isn’t for anyone younger.</p>
 <h2>What happens when a rule is broken</h2>
-<p>Anyone can report something from the three dots next to it, and the person isn’t told who did. When ${['zero', 'one', 'two', 'three', 'four', 'five'][RULES.autoHideReports] ?? RULES.autoHideReports} different people report the same song, comment or message, it’s hidden until someone on the team has looked at it. The team can put it back, take it down, or close the account.</p>
+<p>Anyone can report something from the three dots next to it, and the person isn’t told who did. When ${['zero', 'one', 'two', 'three', 'four', 'five'][RULES.autoHideReports] ?? RULES.autoHideReports} different people report the same song, comment or message, it’s hidden until someone on the team has looked at it. The team can put it back, hide it or take it down, warn someone, stop them from posting for a while, or close the account. You’re told what happened to you and why. Nobody on the team decides about their own things.</p>
 <p>If you think we got it wrong, write to ${write(env)}. If someone is in danger, call your local emergency number first.</p>`);
 
 /** GET /privacy */
@@ -72,6 +73,7 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <li>Your songs, beats, pictures, lyrics, comments and messages</li>
 <li>What you do here: who you follow and block, likes, listens, judging, votes, contests, crews, credits, membership, and whose pages you visit</li>
 <li>Who invited you, when you joined and when you were last around</li>
+<li>What the team did about something of yours, and why</li>
 <li>The model of each phone you’re signed in on, so you can sign it out</li>
 <li>A scrambled form of your password and recovery code. The password itself never leaves your phone</li>
 </ul>
@@ -85,17 +87,44 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <p>It’s kept only in scrambled form, and only for three things: stopping someone from guessing passwords (one day), counting a listen on a shared link once (as long as the listen counts), and limiting problem reports from people who aren’t signed in.</p>
 <h2>When you report a problem</h2>
 <p>You see everything that goes along before you send it: what you wrote, the app’s version, your phone’s model and Android version, and where the app stopped if it did. Never your songs. Reports are deleted ${RULES.keepDoneProblemsDays} days after we’re done with them, and after ${RULES.keepProblemsDays} days in any case.</p>
+<h2>When you buy something</h2>
+<p>You pay on a page of Stripe, a payment company. Your card number never reaches Deivox. We tell Stripe your account’s number here and what you’re buying. Stripe tells us that it’s paid, and we keep what you bought, when and for how much. <a href="https://stripe.com/privacy">What Stripe does with your data</a> is on its own page.</p>
 <h2>Who else is involved</h2>
-<p>Deivox runs on Cloudflare, which stores the data and handles every connection, internet addresses included, on our behalf. Nobody else gets it, unless the law makes us hand something over.</p>
+<p>Deivox runs on Cloudflare, which stores the data and handles every connection, internet addresses included, on our behalf. Stripe handles payments, if you make one. Nobody else gets it, unless the law makes us hand something over.</p>
 <h2>How long it’s kept</h2>
 <p>As long as you have your account. Page visits go after ${Math.round(RULES.keepVisitsDays / 30.4)} months. A song or beat the team takes down is kept for ${RULES.keepRemovedDays} days, in case that was a mistake.</p>
-<p>You can delete your account in Settings, and it happens right away. Your page, songs, beats, pictures, comments and messages are gone for good. A crew or chat room you ran goes on with whoever has been in it longest. What’s left says “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, and reports about broken rules. Safety copies of the database are gone within 30 days.</p>
+<p>You can delete your account in Settings, and it happens right away. Your page, songs, beats, pictures, comments and messages are gone for good. A crew or chat room you ran goes on with whoever has been in it longest. A membership stops renewing. What’s left says “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, reports about broken rules and what the team did about them, and what you bought, for the books. Safety copies of the database are gone within 30 days.</p>
 <h2>What you can ask for</h2>
 <p>A copy of what Deivox has about you, or that something wrong is put right or deleted. Write from anywhere; we may ask you something to be sure it’s you.</p>
 <h2>Under 13</h2>
 <p>Deivox isn’t for children under 13. If a child you look after has an account, write to us and we’ll delete it.</p>
 <h2>When this page changes</h2>
 <p>The date at the top changes with it, and anything that matters is told in the app’s news first.</p>`);
+
+const money = (cents) => `$${(cents / 100).toFixed(2)}`;
+
+/** GET /terms: what can be bought, and what holds when someone does. */
+export const terms = (env) => page('/terms', 'Buying on Deivox', `
+<p class="date">Last changed ${TERMS_DATE}</p>
+<p>Everything you need to make, post, battle and be judged is free. Buying something helps pay for the servers. ${env.SELLER_NAME ? `The seller is ${esc(env.SELLER_NAME)}.` : 'Nothing is for sale yet.'} You can reach us at ${write(env)}.</p>
+<h2>What there is</h2>
+<ul>
+<li>Membership: ${money(RULES.shop.memberCents)} a month. It gives you ${RULES.member.sendsPerWeek} free days in Hot a week, more room for your songs, and what else is listed under Membership</li>
+${RULES.shop.packs.map((p) => `<li>${p.credits.toLocaleString('en-US')} credits: ${money(p.cents)}, once</li>`).join('\n')}
+</ul>
+<p>Prices are in US dollars. You see the full amount before you pay.</p>
+<h2>Membership renews until you stop it</h2>
+<p>You pay for a month at a time, and it renews by itself every month at the same price. You can stop it whenever you like with one tap on the page you bought it on, and you stay a member until the paid month is over. If the price ever goes up, we tell you at least 30 days before, and you can stop first.</p>
+<h2>What credits are</h2>
+<p>Credits are for spending on Deivox: a day in Hot, a judge session, extra listens, or membership. The ones you buy and the ones you earn are the same, and they don’t run out. They aren’t money, they have no cash value, and they can’t be passed on or paid out.</p>
+<h2>What money doesn’t buy</h2>
+<p>A better rating, a place in a chart, a win or a crown. A judge session brings you judges, not marks: they aren’t told that you paid, and they judge you like anyone. If fewer judges than you paid for hear your song within ${RULES.hearing.hours} hours, you get the credits for the missing ones back by themselves.</p>
+<h2>Getting your money back</h2>
+<p>Write to us within 14 days of paying. Credits you haven’t spent, and a month of membership you’ve hardly used, are refunded, no reasons needed. After that we still look at every case, and if something didn’t work we put it right. Whatever rights the law gives you where you live come on top.</p>
+<h2>Your account</h2>
+<p>You need to be 18 to buy, or have a parent’s okay. If your account is closed because of the <a href="/rules">house rules</a>, membership stops renewing, and what was left on the account goes with it. If you delete your account, credits you still have are gone, so spend them or ask for a refund first.</p>
+<h2>When this page changes</h2>
+<p>The date at the top changes with it. What you’ve already bought stays as it was when you bought it.</p>`);
 
 /** GET /takedown: copyright and abuse requests. */
 export const takedown = (env) => page('/takedown', 'Takedown requests', `
@@ -112,4 +141,4 @@ export const takedown = (env) => page('/takedown', 'Takedown requests', `
 ${env.COPYRIGHT_AGENT ? `<p>Designated copyright agent: ${esc(env.COPYRIGHT_AGENT)}</p>` : ''}`);
 
 /** GET /v1/legal */
-export const legal = (env) => json({ takedownContact: contact(env), takedownPage: '/takedown', rulesPage: '/rules', privacyPage: '/privacy', minimumAge: 13 });
+export const legal = (env) => json({ takedownContact: contact(env), takedownPage: '/takedown', rulesPage: '/rules', privacyPage: '/privacy', termsPage: '/terms', minimumAge: 13 });

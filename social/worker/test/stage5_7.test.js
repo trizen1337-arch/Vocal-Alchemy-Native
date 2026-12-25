@@ -124,18 +124,13 @@ test('money is off: no purchase goes through', async () => {
   assert.equal(r.body.error, 'payments_disabled');
 });
 
-test('with the flag on, nothing is sold until moderation is ready, nor without Play credentials', async () => {
-  const w = world({ PAYMENTS_ENABLED: 'true', TAKEDOWN_CONTACT: '' });
+test('nothing is sold inside the app, whatever the flag says', async () => {
+  const w = world({ PAYMENTS_ENABLED: 'true' });
   const a = await w.user('artist');
   const id = await w.track(a);
-  const buy = () => w.call('POST', '/v1/purchases', { token: a.token, json: { productId: 'boost_24h', purchaseToken: 'tok-12345678', trackId: id } });
-  assert.equal((await buy()).body.error, 'payments_disabled');
-  w.env.TAKEDOWN_CONTACT = 'takedown@example.com';
-  assert.equal((await buy()).body.error, 'payments_disabled'); // the owner has no two-step sign-in yet
   w.lockOwner();
-  const r = await w.call('POST', '/v1/purchases', { token: a.token, json: { productId: 'boost_24h', purchaseToken: 'tok-12345678', trackId: id } });
-  assert.equal(r.status, 402);
-  assert.equal(r.body.error, 'play_not_configured');
+  assert.equal((await w.get('/v1/store')).body.enabled, false);
+  assert.equal((await w.post('/v1/purchases', a, { productId: 'boost_24h', purchaseToken: 'tok-12345678', trackId: id })).body.error, 'payments_disabled');
 });
 
 test('verified purchases (test verifier): boost, premium, pro review; a token grants once', async () => {
