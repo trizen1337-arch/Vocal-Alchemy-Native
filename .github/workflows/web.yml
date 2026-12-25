@@ -49,7 +49,7 @@ jobs:
         with: { name: studio, path: web/public/studio, retention-days: 14 }
       - name: The engine's own checks
         working-directory: web/studio
-        run: node --test --no-warnings test/engine.test.js
+        run: node --test --no-warnings test/engine.test.js test/same-sound.test.js
   tour:
     needs: studio
     if: always()
@@ -72,6 +72,9 @@ jobs:
       - name: Studio
         working-directory: web
         run: node --no-warnings test/studio.js /tmp/look ${{ matrix.browser }}
+      - name: What it exported
+        if: always()
+        run: sudo apt-get -qq install -y --no-install-recommends ffmpeg unzip > /dev/null; cd /tmp/look; for f in made.wav made.m4a; do echo "DID $f $(ffprobe -v error -show_entries stream=codec_name,sample_rate,channels,duration,start_time -of csv=p=0 $f 2>&1)"; ffmpeg -hide_banner -i $f -af volumedetect -f null - 2>&1 | grep -E 'mean_volume|max_volume' | sed 's/^/DID /'; done; unzip -t made.zip | sed 's/^/DID /'
       - name: Print them
         if: always()
         run: python3 -m pip -q install --break-system-packages pillow && python3 web/test/print.py /tmp/look

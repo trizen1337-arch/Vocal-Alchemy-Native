@@ -3,7 +3,7 @@
 // here, so there it is the screens, the pads and the export.
 //   node web/test/studio.js <folder for pictures> [webkit|chromium]
 import assert from 'node:assert/strict';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as playwright from 'playwright';
 import { start } from './serve.js';
@@ -18,6 +18,7 @@ page.on('pageerror', (e) => said.push(`error: ${e.message}\n${e.stack?.slice(0, 
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/401|favicon|interactive-widget|GPU stall|GL Driver/.test(m.text())) said.push(`${m.type()}: ${m.text().slice(0, 800)}`); });
 page.setDefaultTimeout(40_000);
 const shot = async (n) => { await page.waitForTimeout(500); await page.screenshot({ path: path.join(out, `web-${n}.png`) }); console.log('SHOT', n); };
+const ROOT = '/Documents/VocalAlchemyAlpha';
 let failed = null;
 try {
   await page.goto(`${town.url}/dev/as/sots?to=/credits`); await page.getByText('Built on PAW').waitFor();
@@ -28,24 +29,41 @@ try {
   console.log(`DID opened in ${Date.now() - t0} ms`, await page.evaluate(() => crossOriginIsolated));
   await page.waitForTimeout(1500); await shot('projects');
   // Where things are in the app's own pictures, 400 points across there.
-  const at = (x, y, wait = 700) => page.touchscreen.tap(x * 1.03, y).then(() => page.waitForTimeout(wait));
+  const at = (x, y, wait = 700) => page.touchscreen.tap(x * 1.03, y * 1.03).then(() => page.waitForTimeout(wait));
   const state = () => page.evaluate(() => import('/js/studio/room.js').then(({ room }) => ({ state: room.controls.state(), sound: room.host.ctx?.state, shown: room.shown, songs: room.host.store.list?.('/Documents/VocalAlchemyAlpha')?.length })));
   await at(170, 108, 2500); console.log('DID open', JSON.stringify(await state())); await shot('song');
-  await at(300, 125); await shot('song-selected'); await at(300, 640);
+  await at(300, 125); await shot('song-selected'); await at(300, 620);
   await at(226, 740, 1200); await shot('fx'); await page.evaluate(() => history.back()); await page.waitForTimeout(700);
   await at(377, 27); await shot('menu'); await page.evaluate(() => history.back()); await page.waitForTimeout(700); console.log('DID close the menu', JSON.stringify(await state()));
-  await at(175, 27); await shot('beats'); await at(224, 27); await shot('lyrics'); await at(272, 27); await shot('mix'); await at(127, 27); await shot('tracks');
+  const undo = async () => { await page.evaluate(() => history.back()); await page.waitForTimeout(600); };
   await at(261, 805, 1500); console.log('DID play', JSON.stringify(await state())); await shot('playing'); await at(261, 805);
-  await at(337, 27, 1200); await shot('export'); await page.evaluate(() => history.back()); await page.waitForTimeout(700);
-  await at(138, 740, 1200); await shot('tune'); await page.evaluate(() => history.back()); await page.waitForTimeout(700);
-  await at(29, 805, 1000); await shot('sliders'); await page.evaluate(() => history.back()); await page.waitForTimeout(700);
-  await at(60, 514, 1000); await shot('add-audio'); await page.evaluate(() => history.back()); await page.waitForTimeout(700);
-  await at(209, 514, 1500); await shot('add-instrument'); await page.evaluate(() => history.back()); await page.waitForTimeout(700);
+  await at(337, 27, 1000); await shot('export'); await undo();
+  await at(138, 740, 1000); await shot('tune'); await undo();
+  await at(50, 740, 1000); await shot('track'); await undo();
+  await at(29, 805, 1000); await shot('mix'); await at(29, 805, 600);
+  await at(209, 514, 1800); await shot('instrument'); await at(127, 27);
+  await at(272, 27); await shot('setup'); await at(224, 27); await shot('lyrics'); await at(175, 27); await shot('beats'); await at(297, 79, 900); await shot('pads'); await at(358, 79, 900); await shot('sound'); await at(127, 27); await shot('tracks');
+  // What the site saves is what the app saved, but for what was done to it.
+  const saved = async (path) => Buffer.from(await page.evaluate((p) => import('/js/studio/room.js').then(async ({ room }) => { await room.host.store.need(p); const b = await room.host.store.bytes(p); let t = ''; for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(t); }), path), 'base64');
+  const now = JSON.parse(await saved(`${ROOT}/Demo Song/project.json`)), differs = [];
+  const compare = (a, b, at) => { if (a && typeof a === 'object') for (const k of Object.keys(a)) compare(a[k], b?.[k], `${at}.${k}`); else if (typeof a === 'number' ? !(Math.abs(a - b) < 1e-6) : a !== b) differs.push(`${at}: ${a} ${b}`); };
+  compare(song, now, 'song'); console.log('DID save', differs.length ? `DIFFERS ${differs.slice(0, 12).join('; ')}` : 'the same song', 'new keys:', Object.keys(now).filter((k) => !(k in song)).join(' '));
+  const folder = (d) => page.evaluate((d) => import('/js/studio/room.js').then(({ room }) => room.host.store.list(d).map((n) => [n, room.host.store.size(`${d}/${n}`)])), d);
+  for (const [what, y] of [['wav', 77], ['m4a', 170], ['stems', 217]]) {
+    const t1 = Date.now(), was = (await folder(`${ROOT}/Demo Song/mixdowns`)).length;
+    await at(337, 27, 600); await at(270, y, 500);
+    let files = [];
+    for (let i = 0; i < 60 && files.length <= was; i++) { files = await folder(`${ROOT}/Demo Song/mixdowns`).catch(() => []); await page.waitForTimeout(250); }
+    await page.waitForTimeout(700); console.log(`DID export ${what} in ${Date.now() - t1} ms`, JSON.stringify(files)); await shot(`export-${what}`);
+    const made = files.map((f) => f[0]).find((f) => f.endsWith({ wav: '.wav', m4a: '.m4a', stems: '.zip' }[what]));
+    if (made) await writeFile(path.join(out, `made.${made.split('.').pop()}`), await saved(`${ROOT}/Demo Song/mixdowns/${made}`));
+    await undo();
+  }
   await page.setViewportSize({ width: 868, height: 412 }); await page.waitForTimeout(800); await shot('landscape');
   await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(800); await shot('desk');
   await page.setViewportSize({ width: 412, height: 868 }); await page.waitForTimeout(800); await shot('again');
   // A new session, and a take in it.
-  await page.evaluate(() => { if (location.pathname !== '/studio') history.back(); }); await page.waitForTimeout(1500); await shot('list');
+  await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.controls.leave())); await page.waitForTimeout(1500); await shot('list');
   await at(200, 747, 900); await shot('new'); await page.mouse.click(5, 300); await page.waitForTimeout(400);
   await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.controls.newSong('Take test', null, null, false))); await page.waitForTimeout(3000); await shot('session');
   await at(200, 805, 3500); console.log('DID record', JSON.stringify(await state())); await shot('recording'); await at(200, 805, 2500); await shot('recorded');
