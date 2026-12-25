@@ -60,9 +60,11 @@ export async function incoming(request, limit, check) {
 /**
  * Stores [bytes], or an [upload] as [incoming] gives it, for [user] and returns the key. [link] gives the statements
  * that make something point at it; they run together with marking it kept, so
- * a stored file always belongs to something.
+ * a stored file always belongs to something. What was allowed when an upload
+ * began may no longer be when it ends: then [link] adds nothing, [linked] (a
+ * query that finds what points at the file) finds nothing, and [refuse] says so.
  */
-export async function store(env, user, { kind, bytes, upload = { body: bytes, size: bytes.length }, type, key = `${kind}/${newId()}${newId()}`, link }) {
+export async function store(env, user, { kind, bytes, upload = { body: bytes, size: bytes.length }, type, key = `${kind}/${newId()}${newId()}`, link, linked, refuse }) {
   await reserve(env, user, key, kind, upload.size);
   try {
     const put = await bucket(env).put(key, upload.body, { httpMetadata: { contentType: type } });
@@ -71,7 +73,8 @@ export async function store(env, user, { kind, bytes, upload = { body: bytes, si
       const head = await bucket(env).get(key, { range: { offset: 0, length: Math.min(64, upload.size) } });
       upload.check(new Uint8Array(await new Response(head.body).arrayBuffer()));
     }
-    await env.DB.batch([...link(key), env.DB.prepare(`UPDATE files SET kept = 1 WHERE key = ?`).bind(key)]);
+    const done = await env.DB.batch([...link(key), env.DB.prepare(`UPDATE files SET kept = 1 WHERE key = ?${linked ? ` AND EXISTS (${linked[0]})` : ''}`).bind(key, ...(linked?.slice(1) ?? []))]);
+    if (linked && !done[done.length - 1].meta.changes) refuse();
   } catch (e) {
     await drop(env, [key]);
     throw e;
