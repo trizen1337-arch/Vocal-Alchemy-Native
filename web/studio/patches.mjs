@@ -53,6 +53,7 @@ export const patches = {
     },
     { why: 'Android\'s own', find: /import android\.media\.\w+\n/g, put: '', times: 4 },
   ],
+  'ui/OptionsScreen.kt': [{ why: 'a browser has no folder to put more effects in', find: '            Section("Effects folder") {', put: '            if (effectsPath.isNotEmpty()) Section("Effects folder") {' }],
   'ui/ProjectListScreen.kt': [{ why: 'pictures come from web/Resources.kt', find: 'import androidx.compose.ui.res.painterResource\n', put: '' }],
   'ui/Theme.kt': [{ why: 'the face comes from web/Resources.kt', find: /import androidx\.compose\.ui\.text\.font\.Font\n/g, put: '' }],
 }

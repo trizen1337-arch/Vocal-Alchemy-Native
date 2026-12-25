@@ -101,13 +101,17 @@ export function start() {
 export function again() { room.failed = null; turn(); return start().catch(() => {}); }
 
 // Where it stands: over the box the tab or the open song leaves for it.
-let box = null;
+let box = null, size = '';
 const seen = new ResizeObserver(() => place());
 function place() {
   if (!el) return;
   const r = box?.getBoundingClientRect(), on = !!r && r.width > 0 && r.height > 0;
   el.classList.toggle('on', on);
-  if (on) Object.assign(el.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  if (!on) return;
+  Object.assign(el.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  // The studio's canvas looks for a new size only when the window says so.
+  const now = `${Math.round(r.width)} ${Math.round(r.height)}`;
+  if (now !== size) { size = now; dispatchEvent(new Event('resize')); }
 }
 export function stand(b) { if (box) seen.unobserve(box); box = b; if (b) seen.observe(b); place(); }
 addEventListener('resize', place);

@@ -162,7 +162,9 @@ export class Host {
         const want = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, sampleRate: { ideal: rate } }
         const device = this.inputs?.get(inputId)
         if (device && !builtin) want.deviceId = { exact: device }
-        const stream = await this.mic(want)
+        // Without a microphone the song still plays; pressing Record says what to do.
+        const stream = await this.mic(want).catch((e) => { if (['NotAllowedError', 'NotFoundError'].includes(e?.name)) return null; throw e })
+        if (!stream) { await this.wake(); this.m._web_sound(this.ctx.sampleRate, 0, this.outMs(), 0); return this.call('openStreams', 'iiiz', 's', 0, outputId, rate, builtin) }
         const track = stream.getAudioTracks()[0]
         const set = track.getSettings?.() ?? {}
         channels = Math.min(2, Math.max(1, set.channelCount ?? 1))
@@ -177,7 +179,7 @@ export class Host {
       this.m._web_sound(this.ctx.sampleRate, channels, this.outMs(), inMs)
       return this.call('openStreams', 'iiiz', 's', inputId, outputId, rate, builtin)
     } catch (e) {
-      return e?.name === 'NotAllowedError' ? 'the microphone is not allowed' : String(e?.message ?? e)
+      return String(e?.message ?? e)
     }
   }
   /** Asks for the microphone; the stream is used by the next openStreams. */

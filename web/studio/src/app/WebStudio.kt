@@ -81,6 +81,8 @@ private fun Studio() {
     val songTimeline = remember(controller) { TimelineState() }
     var summaries by remember { mutableStateOf(emptyMap<File, ProjectStore.Summary>()) }
     LaunchedEffect(entries) { summaries = entries.mapNotNull { e -> store.summary(e.dir)?.let { e.dir to it } }.toMap() }
+    // Writing the app's own face has no letters for.
+    LaunchedEffect(Unit) { snapshotFlow { entries.joinToString { it.name } + (controller?.song?.let { s -> s.lyrics + s.name + s.tracks.joinToString { it.name } } ?: "") }.collect { web.Faces.need(it) } }
     LaunchedEffect(nav) { page.shows(when (nav) { Nav.Projects -> "songs"; Nav.Song -> "song"; is Nav.Options -> "settings" }) }
 
     // Keeping the screen on, by the app's own rules.
@@ -145,7 +147,7 @@ private fun Studio() {
         entries = store.list()
         nav = Nav.Projects
         // A phone's browser has little memory: the song's sound goes back to storage.
-        if (dir != null) scope.launch { waitFor(web.store.saveAll()); if (controller == null) web.store.letGo(dir.path) }
+        if (dir != null) scope.launch { waitFor(web.store.saveAll()); if (controller == null) for (d in listOf("audio", "mixdowns")) web.store.letGo("${dir.path}/$d") }
     }
     LaunchedEffect(controller, chosenInput, outDevice?.id) {
         val c = controller ?: return@LaunchedEffect
@@ -281,7 +283,8 @@ private suspend fun start(host: dynamic, page: dynamic, element: org.w3c.dom.Ele
     waitFor(web.store.needAll("/Documents", { p: String -> p.endsWith(".json") || p.endsWith(".bak") || !p.contains(".") }))
     waitFor(web.store.needAll("/data", { _: String -> true }))
     waitFor(web.store.needAll("/assets/kits", { p: String -> p.endsWith("index.json") }))
-    ComposeViewport(element) { MaterialTheme(colorScheme = darkColorScheme()) { androidx.compose.runtime.CompositionLocalProvider(web.LocalContext provides web.context) { Studio() } } }
+    web.Faces.begin(base)
+    ComposeViewport(element) { MaterialTheme(colorScheme = darkColorScheme()) { androidx.compose.runtime.CompositionLocalProvider(web.LocalContext provides web.context, androidx.compose.ui.platform.LocalFontFamilyResolver provides web.Faces.resolver) { Studio() } } }
     val controls = js("({})")
     controls.newSong = { title: String?, sound: String?, note: String?, lyrics: Boolean -> door.newSong(title, sound, note, lyrics) }
     controls.settings = { door.settings() }

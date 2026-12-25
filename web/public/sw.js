@@ -11,7 +11,7 @@ self.addEventListener('fetch', (e) => {
   if (r.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/v1/') || url.pathname.startsWith('/dev/') || r.headers.has('range')) return;
   // Every screen is the same page; which one it shows is its own business.
   const key = r.mode === 'navigate' ? '/' : url.pathname;
-  const still = /^\/(fonts|studio\/(v|kits))\/|^\/studio\/starter\./.test(url.pathname);
+  const still = /^\/(fonts|studio\/(v|kits|fonts))\/|^\/studio\/starter\./.test(url.pathname);
   e.respondWith((async () => {
     const c = await caches.open(KEPT), had = await c.match(key);
     if (still && had) return had;
