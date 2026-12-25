@@ -31,14 +31,25 @@ try {
   const at = (x, y, wait = 700) => page.touchscreen.tap(x * 1.03, y).then(() => page.waitForTimeout(wait));
   const state = () => page.evaluate(() => import('/js/studio/room.js').then(({ room }) => ({ state: room.controls.state(), sound: room.host.ctx?.state, shown: room.shown, songs: room.host.store.list?.('/Documents/VocalAlchemyAlpha')?.length })));
   await at(170, 108, 2500); console.log('DID open', JSON.stringify(await state())); await shot('song');
-  await at(180, 125); await shot('song-selected');
-  await at(300, 620); await at(226, 740, 1200); await shot('fx'); await page.evaluate(() => history.back()); await page.waitForTimeout(700);
-  await at(377, 27); await shot('menu'); await page.evaluate(() => history.back()); await page.waitForTimeout(700);
+  await at(300, 125); await shot('song-selected'); await at(300, 640);
+  await at(226, 740, 1200); await shot('fx'); await page.evaluate(() => history.back()); await page.waitForTimeout(700);
+  await at(377, 27); await shot('menu'); await page.evaluate(() => history.back()); await page.waitForTimeout(700); console.log('DID close the menu', JSON.stringify(await state()));
   await at(175, 27); await shot('beats'); await at(224, 27); await shot('lyrics'); await at(272, 27); await shot('mix'); await at(127, 27); await shot('tracks');
-  await at(261, 803, 1500); console.log('DID play', JSON.stringify(await state())); await shot('playing'); await at(261, 803);
+  await at(261, 805, 1500); console.log('DID play', JSON.stringify(await state())); await shot('playing'); await at(261, 805);
+  await at(337, 27, 1200); await shot('export'); await page.evaluate(() => history.back()); await page.waitForTimeout(700);
+  await at(138, 740, 1200); await shot('tune'); await page.evaluate(() => history.back()); await page.waitForTimeout(700);
+  await at(29, 805, 1000); await shot('sliders'); await page.evaluate(() => history.back()); await page.waitForTimeout(700);
+  await at(60, 514, 1000); await shot('add-audio'); await page.evaluate(() => history.back()); await page.waitForTimeout(700);
+  await at(209, 514, 1500); await shot('add-instrument'); await page.evaluate(() => history.back()); await page.waitForTimeout(700);
   await page.setViewportSize({ width: 868, height: 412 }); await page.waitForTimeout(800); await shot('landscape');
   await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(800); await shot('desk');
   await page.setViewportSize({ width: 412, height: 868 }); await page.waitForTimeout(800); await shot('again');
+  // A new session, and a take in it.
+  await page.evaluate(() => { if (location.pathname !== '/studio') history.back(); }); await page.waitForTimeout(1500); await shot('list');
+  await at(200, 747, 900); await shot('new'); await page.mouse.click(5, 300); await page.waitForTimeout(400);
+  await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.controls.newSong('Take test', null, null, false))); await page.waitForTimeout(3000); await shot('session');
+  await at(200, 805, 3500); console.log('DID record', JSON.stringify(await state())); await shot('recording'); await at(200, 805, 2500); await shot('recorded');
+  console.log('DID keep', JSON.stringify(await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => { const s = room.host.store, d = `/Documents/VocalAlchemyAlpha/${s.list('/Documents/VocalAlchemyAlpha').find((n) => n.startsWith('Take test'))}/audio`; return s.list(d).map((n) => [n, s.size(`${d}/${n}`)]); }))));
 } catch (e) { failed = e; }
 await page.screenshot({ path: path.join(out, 'web-last.png') });
 for (const s of [...new Set(said)].slice(0, 20)) console.log('SAID', s);

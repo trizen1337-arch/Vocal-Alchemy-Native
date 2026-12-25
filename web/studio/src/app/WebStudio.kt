@@ -290,7 +290,13 @@ private suspend fun start(host: dynamic, page: dynamic, element: org.w3c.dom.Ele
     controls.settings = { door.settings() }
     controls.leave = { door.leave() }
     controls.state = { door.state() }
-    controls.back = { val b = web.backs.lastOrNull(); b?.invoke(); b != null }
+    controls.back = {
+        // An open menu closes first, as it does on a phone: it listens for Escape.
+        val esc: dynamic = js("new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })")
+        val canvas: dynamic = element.asDynamic().shadowRoot?.querySelector("canvas") ?: element.querySelector("canvas")
+        canvas?.dispatchEvent(esc)
+        if (esc.defaultPrevented == true) true else { val b = web.backs.lastOrNull(); b?.invoke(); b != null }
+    }
     return controls
 }
 

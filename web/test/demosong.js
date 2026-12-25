@@ -11,9 +11,9 @@ export const song = {
   tracks: [
     track(1, 'Guitar', { armed: true, monitor: true, inputDevice: usb, gain: 0.9, pan: -0.25, clips: [clip(1, g1, 0, 8, 0, { fadeIn: sec(0.15) }), clip(2, g2, 1, 10, 10, { fadeOut: sec(1.2) })], effects: [fx('paw_comp', [-18, 4, 10, 120, 3]), fx('paw_eq3', [1.5, -2, 800, 3], { mix: 0.8 })] }),
     track(2, 'Vox', { inputDevice: usb, inputMode: 2, gain: 1.1, clips: [clip(3, vox, 0.5, 12, 4, { fadeIn: sec(0.3), fadeOut: sec(0.8) })], effects: [fx('paw_reverb', [60, 40, 20, 30], { mix: 0.35 }), fx('paw_delay', [250, 30, 20], { bypass: true })] }),
-    track(3, 'Drums', { mute: true, inputDevice: 'usb', inputMode: 3, gain: 0.75, pan: 0.1, clips: [clip(4, drums, 0, 20, 0)] }),
+    track(3, 'Drums', { mute: true, inputDevice: 'usb:', inputMode: 3, gain: 0.75, pan: 0.1, clips: [clip(4, drums, 0, 20, 0)] }),
     track(4, 'Bass'),
-    track(5, 'Beats 1', { kind: 1, inputDevice: 'none', inputMode: 0, samples: [[1, 'Kick', 0, 0.4, 1], [2, 'Snare', 1, 0.3, 1], [3, 'Hat', 2, 0.1, 0.7]].map(([id, name, a, l, gain]) => ({ id, name, take: `audio/${drums}`, srcStart: sec(a), length: sec(l), gain })), clips: [clip(5, '', 0, 7.5, 2, { pattern: 1 })] }),
+    track(5, 'Beats 1', { kind: 1, inputDevice: '', inputMode: 0, samples: [[1, 'Kick', 0, 0.4, 1], [2, 'Snare', 1, 0.3, 1], [3, 'Hat', 2, 0.1, 0.7]].map(([id, name, a, l, gain]) => ({ id, name, take: `audio/${drums}`, srcStart: sec(a), length: sec(l), gain })), clips: [clip(5, '', 0, 7.5, 2, { pattern: 1 })] }),
   ],
   master: track(-1, 'Master', { inputMode: 0, gain: 0.95, effects: [fx('paw_limiter', [-1, -0.3, 50])] }),
   nextTrackId: 6, nextClipId: 6,
@@ -33,7 +33,7 @@ export const seed = async ({ song, takes }) => {
     s(0, 'RIFF'); v.setUint32(4, w.length - 8, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, 48000, true); v.setUint32(28, 192000, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, n * 4, true);
     const seed = hash(name) / 10;
     for (let i = 0; i < n; i++) {
-      const at = Math.floor(i / 256), beat = Math.sin(at * 0.35 + seed * 2) > 0.75 ? 1 : 0.55;
+      const at = Math.floor(i / 64), beat = Math.sin(at * 0.35 + seed * 2) > 0.75 ? 1 : 0.55;
       const amp = Math.min(1, Math.max(0.04, Math.abs(0.55 + 0.45 * Math.sin(at * 0.011 + seed)) * beat + 0.15 * Math.sin(at * 0.13 + seed * 3)));
       const x = Math.round(Math.sin(i * 0.12) * amp * 0.94 * 32767); v.setInt16(44 + i * 4, x, true); v.setInt16(46 + i * 4, x, true);
     }
