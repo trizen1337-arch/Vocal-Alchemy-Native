@@ -24,8 +24,8 @@ export function JudgePage() {
       <button type="button" class="go" aria-label="Go" disabled=${round.at !== 'start'} onClick=${next}><span class=${round.at === 'looking' ? 'looking' : ''}>${round.at === 'looking' ? 'Finding one' : 'Go'}</span></button>`}
     ${d && html`<div class="deskcol"><${Numbers} items=${[[String(d.credits), 'credits'], [String(d.today), 'judged today'], [compact(d.respect), 'respect']]}/>
       <button type="button" class="deskrow" onClick=${() => pickSong(desk.again)}>${d.judgeFor ? html`<${Cover} className="c48" path=${d.judgeFor.cover} seed=${d.judgeFor.id} peaks=${d.judgeFor.peaks}/>` : html`<span class="cover c48 walletspot"><${Icon} g="Wallet" color="var(--warn)"/></span>`}
-        <span class="grow"><span class="title cut">${d.judgeFor?.title || 'Saving up credits'}</span><span class="small">${d.judgeFor ? 'Gets judged in return' : 'Pick a song to get judged in return'}</span></span><span class="title accent">Change</span></button>
-      ${d.unread > 0 && html`<button type="button" class="deskrow tallrow" onClick=${() => session.open('/feedback')}><${Icon} g="Comment" size=${20} color="var(--on)"/><span class="grow title">${count(d.unread, 'judge')} said something about your songs</span><${Icon} g="Right" size=${18} color="var(--dim)"/></button>`}
+        <span class="grow"><span class="title cut">${d.judgeFor?.title || 'Saving up credits'}</span><span class="small">${d.judgeFor ? 'Gets judged in return' : 'Pick a song to get judged in return'}</span></span><span class="title t14 accent">Change</span></button>
+      ${d.unread > 0 && html`<button type="button" class="deskrow tallrow" onClick=${() => session.open('/feedback')}><${Icon} g="Comment" size=${20} color="var(--on)"/><span class="grow title t14">${count(d.unread, 'judge')} said something about your songs</span><${Icon} g="Right" size=${18} color="var(--dim)"/></button>`}
       ${d.creditsToday >= d.dailyCap && html`<p class="small mid">You've earned today's ${d.dailyCap} credits. You can go on judging, for the love of it.</p>`}</div>`}<//><//>`;
 }
 const howItWorks = () => session.show(({ close }) => html`<${SheetBody} title="How judging works"><div class="pad col">${[
@@ -64,7 +64,7 @@ function Hearing({ a, onSkip, onDone }) {
       <${MarkSlider} label="Bars" value=${m.bars} onChange=${(v) => setM((o) => ({ ...o, bars: v }))}/><${MarkSlider} label="Delivery" value=${m.delivery} onChange=${(v) => setM((o) => ({ ...o, delivery: v }))}/><${MarkSlider} label="Impression" value=${m.impression} onChange=${(v) => setM((o) => ({ ...o, impression: v }))}/>
       <${Input} className="onbg" value=${words} onInput=${setWords} placeholder="What works, and what would make it better?" max=${500} lines=${2}/>
       ${a.lyrics && html`<div class="lyricbox"><button type="button" class="line wide" aria-expanded=${all} onClick=${() => setAll(!all)}><${Icon} g="Lyrics" size=${17} color="var(--dim)"/><span class="title grow">Lyrics</span><${Icon} g=${all ? 'Up' : 'Down'} size=${18} color="var(--dim)"/></button>${all && html`<p class="lyrics">${a.lyrics}</p>`}</div>`}<//>
-    <div class="bottom"><${Push} look="fame" text=${sending ? 'Sending' : !ready ? 'Keep listening' : !set ? 'Set all three' : 'Rate it'} disabled=${!ready || !set || sending} onClick=${rate}/></div><//>`;
+    <div class="bottom wide"><${Push} look="fame" className="tall" text=${sending ? 'Sending' : !ready ? 'Keep listening' : !set ? 'Set all three' : 'Rate it'} disabled=${!ready || !set || sending} onClick=${rate}/></div><//>`;
 }
 /** One mark, one to ten, with what it means in a word. Nothing is set until it is touched. */
 export function MarkSlider({ label, value, onChange }) {
@@ -85,15 +85,15 @@ function Reveal({ v, again }) {
   return html`<${Page} title="Well done" close><${Scroll}><div class="earned"><p class="title dim">You've earned</p><b>${song ? `+${song.listens} ${song.listens === 1 ? 'listen' : 'listens'}` : v.creditsEarned > 0 ? `+${v.creditsEarned} credit` : 'Respect'}</b><p class="small">${song ? `for ${song.title}` : v.capReached ? "Today's credits are all in" : `You have ${v.credits} now`}</p></div>
       <p class="small mid">It was</p><div class="was"><${SongRow} track=${t}/><${PersonRow} person=${who || t.artist}/></div>
       ${mine && html`<${Section} text="And yours got this"/><${FeedbackCard} f=${mine} done=${fresh.again}/>`}<//>
-    <div class="bottom"><${Push} text="Judge again" look="fame" onClick=${again}/><${Push} text="That's it for now" look="quiet" onClick=${session.back}/></div><//>`;
+    <div class="bottom wide"><${Push} text="Judge again" look="fame" className="tall" onClick=${again}/><${Push} text="That's it for now" look="quiet" onClick=${session.back}/></div><//>`;
 }
 /** What one judge thought: three words, what they wrote, and whether that was worth something. */
 export function FeedbackCard({ f, done }) {
   const [m, set] = useState(f.mark || 0);
   const say = (helpful) => { set(helpful ? 1 : -1); mark(f.commentId, helpful, done); };
   return html`<${Panel}><a class="line plain" href=${`/track/${f.track.id}`}><${Cover} className="c44" path=${f.track.cover} seed=${f.track.id} peaks=${f.track.peaks}/><span class="grow"><span class="title cut">${f.track.title}</span><span class="small">${ago(f.at)}</span></span><b class="h1 gold">${f.score.toFixed(1)}</b></a>
-    <div>${[['Bars', f.bars], ['Delivery', f.delivery], ['Impression', f.impression]].filter((x) => x[1] != null).map(([name, n]) => html`<p class="fact" key=${name}><span class="dim">${name}</span><span class=${cx('title', n >= 9 && 'gold')}>${word(n)}</span><span class="small">${n}</span></p>`)}</div>
-    ${f.body && html`<p>${f.body}</p>`}${f.commentId && f.body && (m === 0 ? html`<div class="pair"><${Push} text="Generic" look="quiet" onClick=${() => say(false)}/><${Push} text="Helpful" icon="Heart" onClick=${() => say(true)}/></div>` : html`<p class="small">${m > 0 ? 'You found it helpful. The judge earned a credit for it.' : 'You found it generic.'}</p>`)}<//>`;
+    ${[['Bars', f.bars], ['Delivery', f.delivery], ['Impression', f.impression]].filter((x) => x[1] != null).map(([name, n]) => html`<p class="fact" key=${name}><span class="dim">${name}</span><span class=${cx('title', n >= 9 && 'gold')}>${word(n)}</span><span class="small">${n}</span></p>`)}
+    ${f.body && html`<p>${f.body}</p>`}${f.commentId && f.body && (m === 0 ? html`<div class="pair low"><${Push} text="Generic" look="quiet" onClick=${() => say(false)}/><${Push} text="Helpful" icon="Heart" onClick=${() => say(true)}/></div>` : html`<p class="small">${m > 0 ? 'You found it helpful. The judge earned a credit for it.' : 'You found it generic.'}</p>`)}<//>`;
 }
 export function FeedbackScreen({ id }) {
   const load = useLoad(`feedback-${id || 'all'}`, async () => (await api.get(`/v1/judge/feedback?fresh=0${id ? `&track=${id}` : ''}`)).feedback);

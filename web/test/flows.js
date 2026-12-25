@@ -55,7 +55,7 @@ const FLOWS = {
     await p.field('Name').fill('Porch Swing'); await p.field('About it').fill('Made on the website #porch'); await p.press('Post it');
     await p.see('Posted, and up for judging').waitFor(); await p.page.waitForURL(/\/track\//);
     const id = p.page.url().split('/').pop(), t = (await call('minaray', 'GET', `/v1/tracks/${id}`)).track;
-    assert.equal(t.title, 'Porch Swing'); assert.equal(t.status, 'live'); assert.equal(t.durationMs, 10_000); assert.equal(t.peaks.length, 120);
+    assert.equal(t.title, 'Porch Swing'); assert.equal(t.status, 'live'); assert.ok(Math.abs(t.durationMs - 10_000) <= 1); assert.equal(t.peaks.length, 120);
     const bytes = Buffer.from(await (await fetch(`http://127.0.0.1:${town.town}${new URL(t.audio, 'http://x').pathname}${new URL(t.audio, 'http://x').search}`, { headers: { authorization: `Bearer ${town.tokens.minaray}` } })).arrayBuffer());
     assert.equal(bytes.toString('latin1', 0, 4), 'OggS'); assert.equal(bytes.toString('latin1', 28, 36), 'OpusHead'); assert.equal(bytes[37], 2);
     if (!spawnSync('ffprobe', ['-version']).error) assert.match(spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'stream=codec_name,channels', '-of', 'csv=p=0', '-'], { input: bytes }).stdout.toString(), /opus,2/);

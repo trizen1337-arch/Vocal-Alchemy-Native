@@ -21,6 +21,10 @@ import { TeamPage, ReportsPage, ProblemsPage, ProblemPage, CreditsPage, LicenseP
 import { StudioTab } from './studio/tab.js';
 import { studio } from './door.js';
 
+// Safari on a phone zooms in on small type when it is written in, and stays
+// there. It doesn't when told how far; pinching still works in it.
+if (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) document.querySelector('meta[name=viewport]').content = 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover';
+
 const ROUTES = [
   ['/track/:id', TrackPage], ['/numbers/:id', NumbersPage], ['/edit/:id', EditTrackPage], ['/likes/:id', LikersPage], ['/u/:id', ProfilePage], ['/follows/:id', FollowsPage], ['/edit-page', EditProfilePage],
   ['/crew/:id', CrewPage], ['/crews', CrewsPage], ['/crew-new', NewCrewPage], ['/crew-edit/:id', EditCrewPage], ['/contests', ContestsPage], ['/contest/:id', ContestScreen], ['/beatday', BeatDayScreen], ['/charts/:id', ChartsPage], ['/battles', BattlesPage], ['/battle/:id', BattleScreen],

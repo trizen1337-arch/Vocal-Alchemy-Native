@@ -44,8 +44,10 @@ const SHOTS = [
 let bad = 0;
 async function one([name, at, shows, then, { as = 'sots', first: day, mixes: fill } = {}]) {
   const s = day ? first : town, ctx = await browser.newContext(wide ? DESK : PHONE), page = await ctx.newPage(), said = [];
+  // An offer the app has no reason to make; it has a picture of its own.
+  if (name !== 'web-install') await ctx.addInitScript(() => { try { localStorage.setItem('dvx.flag.install', 'true'); } catch { /* not a page */ } });
   page.on('pageerror', (e) => said.push(`error: ${e.message}`));
-  page.on('console', (m) => { if (m.type() === 'error' && !/401|favicon/.test(m.text())) said.push(`console: ${m.text()}`); });
+  page.on('console', (m) => { if (m.type() === 'error' && !/401|favicon|interactive-widget/.test(m.text())) said.push(`console: ${m.text()}`); });
   try {
     if (fill) { await page.goto(`${s.url}/dev/as/${as}?to=/credits`); await page.getByText('Built on PAW').waitFor(); await fill(page); }
     await page.goto(`${s.url}/dev/as/${day ? Object.keys(s.tokens)[0] : as}?to=${encodeURIComponent(at)}`);

@@ -12,7 +12,7 @@ import { studio } from './door.js';
 import { SOUNDS, titleOf } from './team.js';
 
 export function MixRow({ x, onClick }) {
-  return html`<button type="button" class="row" onClick=${onClick}><${Cover} className="c50" seed=${x.song}/><span class="grow"><span class="title cut">${x.song}</span><span class=${cx('small cut', x.goal && 'gold')}>${[ago(x.modified), x.goal ? says(x.goal) : x.beat ? `On ${x.beat.title}` : null].filter(Boolean).join('  ·  ')}</span></span><${Icon} g="Right" size=${18} color="var(--dim)"/></button>`;
+  return html`<button type="button" class="row" onClick=${onClick}><${Cover} className="c50" seed=${x.song}/><span class="grow"><span class="title cut">${x.song}</span><span class=${cx('small cut', x.goal && 'gold')}>${[ago(x.modified), x.goal ? says(x.goal) : x.beat ? `On ${x.beat.title}` : null].filter(Boolean).join('\u00a0 ·\u00a0 ')}</span></span><${Icon} g="Right" size=${18} color="var(--dim)"/></button>`;
 }
 /** The mixes on this device, for the page of songs that aren't posted. */
 export function MixList() {

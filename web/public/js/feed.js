@@ -107,7 +107,7 @@ export function useComments(path) {
 export function Comments({ talk, artist, pinned }) {
   const all = talk.load.value;
   const roots = (all || []).filter((c) => !c.parentId || !all.some((p) => p.id === c.parentId)).sort((a, b) => (b.id === pinned) - (a.id === pinned) || b.at - a.at);
-  return html`<${Section} text=${all?.length ? `Comments  ${all.length}` : 'Comments'}/><${Ready} load=${talk.load}>${() => (all.length ? roots.map((r) => html`<div key=${r.id}><${CommentRow} c=${r} talk=${talk} artist=${artist} pinned=${r.id === pinned}/>
+  return html`<${Section} text=${all?.length ? `Comments\u00a0 ${all.length}` : 'Comments'}/><${Ready} load=${talk.load}>${() => (all.length ? roots.map((r) => html`<div key=${r.id}><${CommentRow} c=${r} talk=${talk} artist=${artist} pinned=${r.id === pinned}/>
     ${all.filter((x) => x.parentId === r.id).sort((a, b) => a.at - b.at).map((x) => html`<div class="under" key=${x.id}><${CommentRow} c=${x} talk=${talk} artist=${artist}/></div>`)}</div>`) : html`<p class="small pad">Nobody has said anything yet.</p>`)}<//><div class="tail"/>`;
 }
 export const mark = (comment, helpful, then) => act(async () => { await api.post(`/v1/comments/${comment}/mark`, { helpful }); then?.(); });
@@ -121,8 +121,8 @@ function CommentRow({ c, talk, artist, pinned }) {
   if (!session.isMe(c.author)) menu.push(['Report', () => report('comment', c.id)]);
   if (yours || session.isMe(c.author) || session.me?.role === 'admin') menu.push(['!Delete', () => act(async () => { await api.delete(`/v1/comments/${c.id}`); again(); })]);
   return html`<div class="comment">${c.author ? html`<${Face} person=${c.author} size=${38} onClick=${() => session.open(`/u/${c.author.handle}`)}/>` : html`<span class="judgeface"><${Icon} g="Gem" size=${19}/></span>`}
-    <div class="grow"><p class="line">${c.author ? (artist && c.author.handle === artist.handle ? html`<b class="artist cut">${label(c.author)}</b>` : html`<${Name} person=${c.author} className="small strong bright" tick=${14}/>`) : html`<b class="small strong gold">A judge</b>`}<span class="tiny">${ago(c.at)}</span>${pinned && html`<${Icon} g="Pin" size=${13} color="var(--dim)"/>`}</p>
-      ${c.bars != null && c.delivery != null && c.impression != null && html`<p class="tiny gold">Bars ${word(c.bars)}  ·  Delivery ${word(c.delivery)}  ·  Impression ${word(c.impression)}</p>`}
+    <div class="grow"><p class="line">${c.author ? (artist && c.author.handle === artist.handle ? html`<b class="artist cut">${label(c.author)}</b>` : html`<${Name} person=${c.author} className="small strong bright"/>`) : html`<b class="small strong gold">A judge</b>`}<span class="tiny">${ago(c.at)}</span>${pinned && html`<${Icon} g="Pin" size=${13} color="var(--dim)"/>`}</p>
+      ${c.bars != null && c.delivery != null && c.impression != null && html`<p class="tiny gold">Bars ${word(c.bars)}\u00a0 ·\u00a0 Delivery ${word(c.delivery)}\u00a0 ·\u00a0 Impression ${word(c.impression)}</p>`}
       ${c.body && html`<${Words} text=${c.body}/>`}
       ${me && html`<div class="line acts"><button type="button" class="small strong" onClick=${() => talk.setReplyTo(c)}>Reply</button>${c.artistLiked && artist && html`<span class="line tight"><${Face} person=${artist} size=${18}/><${Icon} g="HeartFilled" size=${11} color="var(--red)"/></span>`}
         ${yours && c.judge && !c.mark && html`<${TextAction} text="Helpful" color="var(--on)" onClick=${() => mark(c.id, true, again)}/><${TextAction} text="Generic" color="var(--dim)" onClick=${() => mark(c.id, false, again)}/>`}${yours && c.judge && !!c.mark && html`<span class="tiny">${c.mark > 0 ? 'You found it helpful' : 'You found it generic'}</span>`}</div>`}</div>
@@ -155,7 +155,7 @@ export function NumbersPage({ id }) {
       <${Panel}><${PlaysByDay} days=${s.days || []}/><p class="small">Each listener counts once a day, after five seconds. Your own listens don't count.</p><//>
       ${s.nextMilestone && html`<${Panel}><p class="title">${compact(s.nextMilestone - t.plays)} to ${grouped(s.nextMilestone)} plays</p><${Bar} value=${t.plays / s.nextMilestone} color="var(--warn)" height=${7}/><//>`}
       ${from.length > 0 && html`<${Panel}><p class="title">Where people heard it</p>${from.map(([k, n]) => html`<${Measure} key=${k} name=${SOURCES[k]} said=${compact(n)} value=${n / most}/>`)}<//>`}
-      ${j.count > 0 && html`<${Panel} onClick=${() => session.open(`/feedback/${id}`)}><p class="title">What ${count(j.count, 'judge')} thought</p>${[['Bars', j.bars], ['Delivery', j.delivery], ['Impression', j.impression]].filter((x) => x[1] != null).map(([n, v]) => html`<${Measure} key=${n} name=${n} said=${`${word(Math.round(v))}  ${v.toFixed(1)}`} value=${v / 10} color="var(--warn)"/>`)}<p class="title accent">Read what they said</p><//>`}`;
+      ${j.count > 0 && html`<${Panel} onClick=${() => session.open(`/feedback/${id}`)}><p class="title">What ${count(j.count, 'judge')} thought</p>${[['Bars', j.bars], ['Delivery', j.delivery], ['Impression', j.impression]].filter((x) => x[1] != null).map(([n, v]) => html`<${Measure} key=${n} name=${n} said=${`${word(Math.round(v))}\u00a0 ${v.toFixed(1)}`} value=${v / 10} color="var(--warn)"/>`)}<p class="title t14 accent">Read what they said</p><//>`}`;
   }}<//><//><//>`;
 }
 export const Measure = ({ name, said, value, color }) => html`<div class="measure"><p class="line small bright"><span class="grow cut">${name}</span><span class="num">${said}</span></p><${Bar} value=${value} color=${color} height=${7}/></div>`;

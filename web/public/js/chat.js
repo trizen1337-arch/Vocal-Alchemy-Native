@@ -76,7 +76,7 @@ const canPost = (t) => t?.canPost ?? t?.canSend ?? false;
 const NAMES = ['#7FC4FF', '#FF9E94', '#C1B5FF', '#F2C76B', '#6BD8A8', '#F59ACB', '#BCD96A', '#63D2DF'];
 const nameColor = (h) => NAMES[((hash(h) % 8) + 8) % 8];
 
-const TalkTop = ({ face, to, name, about, green, end }) => html`<header class="top talk"><${IconButton} g="Back" label="Back" onClick=${session.back}/><a class="who plain" href=${to}>${face}<span class="grow">${name}<span class="tiny" style=${green ? 'color:var(--green)' : ''}>${about}</span></span></a>${end}</header>`;
+const TalkTop = ({ face, to, name, about, green, end }) => html`<header class="topbar talk"><${IconButton} g="Back" label="Back" onClick=${session.back}/><a class="who plain" href=${to}>${face}<span class="grow">${name}<span class="tiny" style=${green ? 'color:var(--green)' : ''}>${about}</span></span></a>${end}</header>`;
 export function ChatPage({ id }) {
   useSession();
   const path = `/v1/messages/${q(id)}`, s = useSaid(path), t = s.talk, who = t?.with || { handle: id }, seen = t?.with?.seen > 0 ? ago(t.with.seen) : null;
@@ -152,7 +152,7 @@ function useHold(long, twice) {
 function SentCard({ a }) {
   useStore(player);
   const here = player.current === (a.kind === 'beat' ? `beat:${a.id}` : a.id), go = () => session.follow_(`${a.kind}:${a.id}`);
-  const what = [{ beat: 'Beat', battle: 'Battle', playlist: 'Playlist' }[a.kind], a.by && label(a.by)].filter(Boolean).join('  ·  ');
+  const what = [{ beat: 'Beat', battle: 'Battle', playlist: 'Playlist' }[a.kind], a.by && label(a.by)].filter(Boolean).join('\u00a0 ·\u00a0 ');
   return html`<div class="sent" onClick=${(e) => { if (!e.target.closest('button')) go(); }}><${Cover} className="c48" path=${a.cover} seed=${a.id} label=${a.audio ? `Play ${a.title}` : 'Open'} onClick=${() => (a.audio ? player.sent(a) : go())}>${a.audio ? html`<${PlayDisc} playing=${here && player.playing} size=${28}/>` : a.kind === 'battle' && html`<${Icon} g="Battle" color="#fff"/>`}<//><span class="grow"><span class="title cut">${a.title?.trim() || 'Battle'}</span><span class="small cut">${what}</span></span></div>`;
 }
 const Over = ({ g, text, onClose }) => html`<div class="over"><${Icon} g=${g} size=${16} color="var(--on)"/><span class="small grow cut">${text}</span><${IconButton} g="Close" label="Take it out" size=${40} icon=${16} color="var(--dim)" onClick=${onClose}/></div>`;

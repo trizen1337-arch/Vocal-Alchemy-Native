@@ -45,7 +45,7 @@ function SongArt({ t, from }) {
 function SongFoot({ t, whole }) {
   const mine = session.isMe(t.artist);
   const thrown = Object.entries(t.reactions || {}).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  const facts = [t.liveAt ? ago(t.liveAt) : null, isPhoto(t) ? null : count(t.plays || 0, 'play'), t.genre ? genreName(t.genre) : null, t.battleOnly ? 'Battle verse' : null].filter(Boolean).join('  ·  ');
+  const facts = [t.liveAt ? ago(t.liveAt) : null, isPhoto(t) ? null : count(t.plays || 0, 'play'), t.genre ? genreName(t.genre) : null, t.battleOnly ? 'Battle verse' : null].filter(Boolean).join('\u00a0 ·\u00a0 ');
   return html`<div class="foot">
     <div class="likes"><button type="button" class=${cx('like', t.youLiked && 'on')} aria-pressed=${!!t.youLiked} aria-label=${t.youLiked ? 'Liked' : 'Like'} onClick=${() => session.like(t)}><${Icon} g=${t.youLiked ? 'LikeFilled' : 'Like'} size=${20}/></button>
       <button type="button" class="title likers" aria-label=${count(t.likes || 0, 'like')} onClick=${() => session.open(`/likes/${t.id}`)}>${compact(t.likes || 0)}</button>
@@ -55,7 +55,7 @@ function SongFoot({ t, whole }) {
     ${!mine && html`<div class="reacts">${REACTIONS.map(([k, name]) => { const on = (t.yourReactions || []).includes(k); return html`<button type="button" key=${k} aria-pressed=${on} class=${on ? 'on' : ''} onClick=${() => session.react(t, k)}>${name}</button>`; })}</div>`}
     <div class="footbar"><${FootAction} g="Comment" text=${t.comments > 0 ? compact(t.comments) : 'Comment'} onClick=${() => !whole && session.open(`/track/${t.id}`)}/><${FootAction} g="Share" text="Share" onClick=${() => share(t)}/><span class="grow"/>
       ${!isPhoto(t) && html`<${IconButton} g="AddToList" label="Add to a playlist" onClick=${() => addToPlaylist(t)}/>`}</div>
-    ${mine && !isPhoto(t) && !t.battleOnly && html`<div class="yours"><${IconButton} g="Chart" label="Numbers" size=${46} back="var(--up)" color="var(--warn)" onClick=${() => session.open(`/numbers/${t.id}`)}/><${IconButton} g="Gem" label="What judges said" size=${46} back="var(--up)" color="var(--on)" onClick=${() => session.open(`/feedback/${t.id}`)}/><${Push} text="Send to Hot" look="fame" icon="Fire" className="grow" onClick=${() => pushToHot(t)}/></div>`}</div>`;
+    ${mine && !isPhoto(t) && !t.battleOnly && html`<div class="yours"><${IconButton} g="Chart" label="Numbers" size=${46} back="var(--up)" color="var(--warn)" onClick=${() => session.open(`/numbers/${t.id}`)}/><${IconButton} g="Gem" label="What judges said" size=${46} back="var(--up)" color="var(--on)" onClick=${() => session.open(`/feedback/${t.id}`)}/><${Push} text="Send to Hot" look="fame" icon="Fire" className="grow h46" onClick=${() => pushToHot(t)}/></div>`}</div>`;
 }
 const FootAction = ({ g, text, onClick }) => html`<button type="button" class="fa" onClick=${onClick}><${Icon} g=${g} size=${20}/>${text}</button>`;
 export const Rank = ({ n }) => html`<b class=${cx('rank', n <= 3 && 'top')}>${n}</b>`;
@@ -91,7 +91,7 @@ export function BattleCard({ battle, whole }) {
     ${b.title && html`<h2 class="btitle" onClick=${openIt}>${b.title}</h2>`}
     <${VoteBar} b=${b}/>
     <div class="footbar"><${FootAction} g="Comment" text=${b.comments > 0 ? compact(b.comments) : 'Comment'} onClick=${openIt}/><${FootAction} g="Share" text="Share" onClick=${() => shareInChat(`battle:${b.id}`)}/><span class="grow"/>
-      <span class="small end">${b.status === 'voting' ? `${count(b.votes, 'vote')}  ·  ${left(b.votingEnds)} left` : b.status === 'open' ? `${left(b.answerBy)} to answer` : b.status === 'done' ? count(b.votes, 'vote') : ''}</span></div></article>`;
+      <span class="small end">${b.status === 'voting' ? `${count(b.votes, 'vote')}\u00a0 ·\u00a0 ${left(b.votingEnds)} left` : b.status === 'open' ? `${left(b.answerBy)} to answer` : b.status === 'done' ? count(b.votes, 'vote') : ''}</span></div></article>`;
 }
 function Verse({ b, side }) {
   const t = b[side];
@@ -117,7 +117,7 @@ function VoteBar({ b }) {
 export function BattleRow({ battle: b, rank, trail }) {
   const both = [b.by?.artist, b.to?.artist || b.calledOut].filter(Boolean);
   return html`<a class="row plain press" href=${`/battle/${b.id}`}>${rank != null && html`<${Rank} n=${rank}/>`}<${Faces} people=${both} size=${42}/><span class="grow"><span class="title cut">${both.map(label).join(' vs ')}</span>
-    <span class="small cut">${b.status === 'voting' ? `${count(b.votes, 'vote')}  ·  ${left(b.votingEnds)} left` : b.status === 'open' ? 'Waiting for an answer' : b.status === 'done' ? (b.winner === 'draw' ? 'Draw' : `${label((b.winner === 'by' ? b.by : b.to)?.artist) || 'Someone'} took it`) : 'Closed'}</span></span>${trail}</a>`;
+    <span class="small cut">${b.status === 'voting' ? `${count(b.votes, 'vote')}\u00a0 ·\u00a0 ${left(b.votingEnds)} left` : b.status === 'open' ? 'Waiting for an answer' : b.status === 'done' ? (b.winner === 'draw' ? 'Draw' : `${label((b.winner === 'by' ? b.by : b.to)?.artist) || 'Someone'} took it`) : 'Closed'}</span></span>${trail}</a>`;
 }
 
 // Smaller pieces of lists -----------------------------------------------------
@@ -127,7 +127,7 @@ export function BeatRow({ beat: b, rank, href, trail }) {
   useStore(player);
   const here = player.current === `beat:${b.id}`;
   return html`<div class="beatrow"><a class="plain grow" href=${href || `/beat/${b.id}`}>${rank != null && html`<${Rank} n=${rank}/>`}<${Cover} className="c60" path=${b.cover} seed=${b.id} peaks=${b.peaks}/>
-    <span class="grow"><span class="title cut" style=${here ? 'color:var(--accent)' : ''}>${b.title}</span><span class="small cut">${beatFacts(b) || clock(b.durationMs)}</span>${here ? html`<${Bar} value=${player.progress} height=${3}/>` : html`<span class="tiny cut">${[label(b.by), b.uses > 0 ? count(b.uses, 'song') : null].filter(Boolean).join('  ·  ')}</span>`}</span></a>${trail}
+    <span class="grow"><span class="title cut" style=${here ? 'color:var(--accent)' : ''}>${b.title}</span><span class="small cut">${beatFacts(b) || clock(b.durationMs)}</span>${here ? html`<${Bar} value=${player.progress} height=${3}/>` : html`<span class="tiny cut">${[label(b.by), b.uses > 0 ? count(b.uses, 'song') : null].filter(Boolean).join('\u00a0 ·\u00a0 ')}</span>`}</span></a>${trail}
     <button type="button" class=${cx('beatplay', here && 'on')} aria-label=${here && player.playing ? `Pause ${b.title}` : `Play ${b.title}`} onClick=${() => player.beat(b)}><${Icon} g=${here && (player.playing || player.loading) ? 'Pause' : 'Play'} size=${20}/></button></div>`;
 }
 export function FollowButton({ person }) {
@@ -143,9 +143,9 @@ export function PersonRow({ person, about, rank, follow = true, onClick, trail, 
     <a class="grow plain" href=${`/u/${person.handle}`} onClick=${onClick && ((e) => { e.preventDefault(); e.stopPropagation(); onClick(); })}><${Name} person=${person}/><span class=${cx('small', !wrap && 'cut')}>${about || `@${person.handle}`}</span></a>${trail}
     ${follow && session.signedIn && !session.isMe(person) && session.following(person) !== undefined && html`<${FollowButton} person=${person}/>`}</div>`;
 }
-export const CrewRow = ({ crew: c, rank, trail }) => html`<a class="row plain press" href=${`/crew/${c.slug}`}>${rank != null && html`<${Rank} n=${rank}/>`}<${Emblem} picture=${c.picture} name=${c.name} hiring=${c.hiring}/><span class="grow"><span class="title cut">${c.name}</span><span class="small" style=${c.hiring ? 'color:#BE93FF' : ''}>${count(c.members, 'member')}${c.hiring ? '  ·  Hiring' : ''}</span></span>${trail}</a>`;
+export const CrewRow = ({ crew: c, rank, trail }) => html`<a class="row plain press" href=${`/crew/${c.slug}`}>${rank != null && html`<${Rank} n=${rank}/>`}<${Emblem} picture=${c.picture} name=${c.name} hiring=${c.hiring}/><span class="grow"><span class="title cut">${c.name}</span><span class="small" style=${c.hiring ? 'color:#BE93FF' : ''}>${count(c.members, 'member')}${c.hiring ? '\u00a0 ·\u00a0 Hiring' : ''}</span></span>${trail}</a>`;
 /** A playlist's square: its own picture, or its first four covers. */
 export const PlaylistArt = ({ list: p, className }) => (p.cover || (p.covers || []).length < 4 ? html`<${Cover} className=${className} path=${p.cover || p.covers?.[0]} seed=${p.id}/>` : html`<span class=${cx('cover four', className)}>${p.covers.slice(0, 4).map((c, i) => html`<img key=${i} src=${c} alt="" loading="lazy"/>`)}</span>`);
 export const PlaylistTile = ({ list: p }) => html`<a class="stile plain" href=${`/playlist/${p.id}`}><${PlaylistArt} list=${p}/><span class="title cut">${p.title}</span><span class="small cut">${label(p.by) || 'Deivox'}</span></a>`;
-export const PlaylistRow = ({ list: p }) => html`<a class="row plain press" href=${`/playlist/${p.id}`}><${PlaylistArt} list=${p} className="c54"/><span class="grow"><span class="title cut">${p.title}</span><span class="small cut">${[label(p.by) || 'Deivox', count(p.songs, 'song'), p.open === false ? 'Only you' : null].filter(Boolean).join('  ·  ')}</span></span><${Icon} g="Right" size=${18} color="var(--dim)"/></a>`;
+export const PlaylistRow = ({ list: p }) => html`<a class="row plain press" href=${`/playlist/${p.id}`}><${PlaylistArt} list=${p} className="c54"/><span class="grow"><span class="title cut">${p.title}</span><span class="small cut">${[label(p.by) || 'Deivox', count(p.songs, 'song'), p.open === false ? 'Only you' : null].filter(Boolean).join('\u00a0 ·\u00a0 ')}</span></span><${Icon} g="Right" size=${18} color="var(--dim)"/></a>`;
 export const Crowns = ({ n }) => html`<span class="crowns"><${Icon} g="Crown" size=${16}/>${n}</span>`;

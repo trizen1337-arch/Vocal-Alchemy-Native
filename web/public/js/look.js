@@ -16,7 +16,7 @@ export function Icon({ g, size = 22, color, className }) {
 export const Badge = ({ n, className }) => (n > 0 ? html`<span class=${cx('badge', className)}>${n > 99 ? '99+' : n}</span>` : null);
 export function IconButton({ g, label: name, onClick, size = 44, icon, color, back, badge = 0, className, disabled }) {
   return html`<button type="button" class=${cx('ib', className)} aria-label=${name} title=${name} disabled=${disabled} onClick=${onClick} style=${`width:${size}px;height:${size}px;${color ? `color:${color};` : ''}${back ? `background:${back};` : ''}`}>
-    <${Icon} g=${g} size=${icon || Math.round(size * 0.5)}/><${Badge} n=${badge} className="over"/></button>`;
+    <${Icon} g=${g} size=${icon || Math.round(size * 0.5)}/><${Badge} n=${badge} /></button>`;
 }
 /** A pill to press. look: main, fame, quiet or danger. */
 export function Push({ text, onClick, look = 'main', disabled, icon, small, className, type = 'button', style }) {
@@ -28,7 +28,7 @@ export const TextAction = ({ text, onClick, color, className }) => html`<button 
 /** The top of a pushed screen, and what is under it. [bare] leaves the scrolling to the content. */
 export function Page({ title, subtitle, close, actions, children, className }) {
   return html`<div class=${cx('page', className)}>
-    <header class="top"><${IconButton} g=${close ? 'Close' : 'Back'} label="Back" onClick=${session.back}/>
+    <header class="topbar"><${IconButton} g=${close ? 'Close' : 'Back'} label="Back" onClick=${session.back}/>
       <div class="grow"><h1>${title}</h1>${subtitle && html`<p class="tiny cut">${subtitle}</p>`}</div>${actions}</header>
     ${children}</div>`;
 }
@@ -108,12 +108,12 @@ export function Faces({ people, size = 40, most = 2 }) {
 }
 export function Emblem({ picture, name = '', size = 48, hiring, glyph, onClick }) {
   const letters = name.split(/[ \-_]/).filter((w) => w.trim()).slice(0, 2).map((w) => [...w].find((c) => /[\p{L}\p{N}]/u.test(c)) || '').join('').toUpperCase() || '?';
-  return html`<span class=${cx('emblem', hiring && 'hiring')} style=${`width:${size}px;height:${size}px;font-size:${size * 0.34}px`} onClick=${onClick}>
+  return html`<span class=${cx('emblem', hiring && 'hiring')} style=${`width:${size}px;height:${size}px;font-size:${size * 0.34}px;${hiring ? `border-width:${size * 0.055}px` : ''}`} onClick=${onClick}>
     <span class="img" style=${`background:${slope(name)}`}>${picture ? html`<img src=${picture} alt="" loading="lazy"/>` : glyph ? html`<${Icon} g=${glyph} size=${size * 0.46}/>` : letters}</span>
     ${hiring && size >= 64 && html`<b class="hire">Hiring</b>`}</span>`;
 }
-export const Tick = ({ size = 16 }) => html`<svg class="tick" width=${size} height=${size} viewBox="0 0 24 24" role="img" aria-label="Verified"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76" fill="var(--on)"/><path d="M8.2 12.2 11 15l5-5.4" fill="none" stroke="var(--bg)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-export const Name = ({ person, className = 'title', tick = 16 }) => html`<span class=${cx('name', className)}><span class="cut">${label(person)}</span>${person?.verified && html`<${Tick} size=${tick}/>`}</span>`;
+export const Tick = ({ size = 16 }) => html`<svg class="tick" width=${size || undefined} height=${size || undefined} viewBox="0 0 24 24" role="img" aria-label="Verified"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76" fill="var(--on)"/><path d="M8.2 12.2 11 15l5-5.4" fill="none" stroke="var(--bg)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+export const Name = ({ person, className = 'title', tick = 0 }) => html`<span class=${cx('name', className)}><span class="cut">${label(person)}</span>${person?.verified && html`<${Tick} size=${tick || null}/>`}</span>`;
 export const Tag = ({ text, color, icon }) => html`<span class="tag" style=${`color:${color}`}>${icon && html`<${Icon} g=${icon} size=${12}/>`}${text}</span>`;
 export const FameTag = ({ text, icon }) => html`<span class="fame"><${Icon} g=${icon} size=${13}/>${text}</span>`;
 
