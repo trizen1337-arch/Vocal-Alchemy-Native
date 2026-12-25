@@ -114,7 +114,7 @@ session.onBack = () => uploads.resume();
 render(html`<${App}/>`, document.getElementById('app'));
 (async () => {
   await session.refreshMe();
-  if (session.signedIn) { uploads.restore(); session.pulse(); } else if (location.pathname === '/' && !session.stack.length) session.firstTab('studio');
+  if (session.signedIn) { uploads.restore(); session.pulse(); } else if (location.pathname === '/' && !session.stack.length && !session.again) session.firstTab('studio');  // not when they've tapped Feed by then
 })();
 setInterval(() => { if (document.visibilityState === 'visible') session.pulse(); }, 30_000);
 if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('/sw.js').catch(() => {});
