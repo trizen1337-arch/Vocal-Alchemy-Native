@@ -1,5 +1,5 @@
 // Deivox in the browser: the app's screens as files, and a thin Worker in front
-// of the social server. Not deployed yet; it goes up only when the owner says so
+// of the social server. Live; an update goes up only when the owner says so
 // (see README.md, "Putting it live").
 {
   "name": "deivox",
@@ -13,7 +13,7 @@
     // Any address of the app opens the app; the app reads the address itself.
     "not_found_handling": "single-page-application",
     // Only these wake the Worker. Everything else is a file, which costs nothing.
-    "run_worker_first": ["/v1/*", "/i/*", "/s/*", "/rules", "/privacy", "/takedown"]
+    "run_worker_first": ["/v1/*", "/i/*", "/s/*", "/rules", "/privacy", "/takedown", "/terms"]
   },
   // The social server the Android app talks to, reached inside Cloudflare.
   "services": [{ "binding": "SOCIAL", "service": "deivox-social" }]
