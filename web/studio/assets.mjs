@@ -24,6 +24,6 @@ const walk = (rel) => {
 }
 walk('')
 writeFileSync(join(to, 'assets.json'), JSON.stringify(list))
-for (const f of ['engine-host.js', 'store.js', 'worklet.js']) copyFileSync(join(here, 'page', f), join(to, f))
+for (const f of ['engine-host.js', 'store.js', 'm4a.js', 'worklet.js']) copyFileSync(join(here, 'page', f), join(to, f))
 copyFileSync(join(here, 'build/engine/slow.json'), join(to, 'slow.json'))
 console.log(`${list.length} sounds`)

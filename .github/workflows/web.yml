@@ -1,5 +1,6 @@
-# The website: its own tests, and its screens in Safari's and Chrome's engines
-# over the demo town. Never touches the live server. Read-only.
+# The website: its own tests, the studio built from the app's code, and its
+# screens in Safari's and Chrome's engines over the demo town. Never touches the
+# live server. Read-only.
 name: Website checks
 on:
   push:
@@ -21,22 +22,58 @@ jobs:
         with: { node-version: '22' }
       - run: npm test
         working-directory: web
-  look:
-    strategy:
-      fail-fast: false
-      matrix:
-        browser: [webkit, chromium]
+  studio:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.konan
+          key: web-studio-${{ hashFiles('web/studio/build.gradle.kts') }}
+      - name: Emscripten
+        run: sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends emscripten > /dev/null && emcc --version | head -1
+      - name: Build
+        working-directory: web/studio
+        run: npm install --no-save --no-audit --no-fund esbuild@0.25.12 && ./build.sh
+      - name: The engine's own checks
+        working-directory: web/studio
+        run: node --test --no-warnings test/engine.test.js
+      - run: ls -la ../public/studio ../public/studio/v/*
+        working-directory: web/studio
+      - uses: actions/upload-artifact@v4
+        with: { name: studio, path: web/public/studio, retention-days: 14 }
+  look:
+    needs: studio
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [webkit, chromium]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - uses: actions/download-artifact@v4
+        with: { name: studio, path: web/public/studio }
       - name: Browser
         working-directory: web
         run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Studio
+        working-directory: web
+        run: node --no-warnings test/studio.js /tmp/look ${{ matrix.browser }}
       - name: Flows
+        if: always()
         working-directory: web
         run: node --no-warnings test/flows.js ${{ matrix.browser }}
       - name: Screens
@@ -45,4 +82,4 @@ jobs:
         run: node --no-warnings test/look.js /tmp/look ${{ matrix.browser }}
       - name: Print them
         if: always()
-        run: python3 -m pip -q install --break-system-packages pillow && python3 tools/contact_sheet.py /tmp/look social
+        run: python3 -m pip -q install --break-system-packages pillow && python3 tools/contact_sheet.py /tmp/look web && python3 tools/contact_sheet.py /tmp/look social

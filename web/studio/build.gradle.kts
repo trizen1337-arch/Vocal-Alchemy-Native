@@ -5,7 +5,10 @@ plugins {
     kotlin("plugin.compose") version "2.4.20"
 }
 
-val compose = "1.8.2"
+// Compose for browsers. The versions from 1.8 on take two small libraries from
+// Google's own repository; where that can't be reached, 1.7.3 has them itself
+// and is near enough to try things out: -Pcompose=1.7.3.
+val compose = providers.gradleProperty("compose").getOrElse("1.8.2")
 
 kotlin {
     js {
@@ -26,4 +29,12 @@ kotlin {
             }
         }
     }
+}
+
+// Skia, as the version of Compose above draws with it.
+val skikoRuntime: Configuration by configurations.creating { isTransitive = false }
+dependencies { skikoRuntime("org.jetbrains.skiko:skiko-js-wasm-runtime:0.9.4.2") }
+tasks.register<Copy>("skiko") {
+    from({ zipTree(skikoRuntime.singleFile) }) { include("skiko.mjs", "skiko.wasm") }
+    into(layout.buildDirectory.dir("skiko"))
 }

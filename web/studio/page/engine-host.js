@@ -1,6 +1,7 @@
 // The page's side of the engine: calls into it, the files it works on, the
 // sound card and the microphone. The studio's Kotlin sees only `host`.
 import { Store } from './store.js'
+import { encodeM4a } from './m4a.js'
 
 const enc = new TextEncoder(), dec = new TextDecoder()
 // These write their answer into the arrays they are given.
@@ -8,14 +9,14 @@ const FILLS = new Set(['engineState', 'engineMeters', 'effectScope'])
 
 export class Host {
   /** @param m the engine's module, started @param slow the names of the calls that run on a thread */
-  constructor(m, slow, { base = '/studio/', store = null, fetchBytes = null } = {}) {
+  constructor(m, slow, { base = '', store = null, fetchBytes = null } = {}) {
     this.m = m
     this.base = base
     this.slow = new Map(slow.map((n, i) => [n, i]))
     this.env = m._web_env()
     this.jobs = new Map()
     this.nextJob = 1
-    this.store = new Store(this, store, fetchBytes ?? ((p) => fetch(base + p).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer() })))
+    this.store = new Store(this, store, fetchBytes ?? ((p) => fetch('/studio/' + p).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer() })))
     this.ctx = null
   }
   get memory() { return this.m.wasmMemory.buffer }
@@ -168,6 +169,7 @@ export class Host {
         inMs = (set.latency > 0 ? set.latency : 0.01) * 1000
         track.addEventListener('ended', () => { if (this.stream === stream) this.m._web_sound_lost() })
         this.stream = stream
+        this.lookAgain?.()  // names are only told once the microphone is allowed
         this.source = this.ctx.createMediaStreamSource(stream)
         this.source.connect(this.node)
       }
@@ -198,11 +200,69 @@ export class Host {
     this.node.onprocessorerror = () => { this.broken = true; console.error('the sound stopped') }
     this.node.port.onmessage = (e) => { this.said = e.data }
     this.node.connect(this.ctx.destination)
+    // A call, or another app, takes the sound away: iPhones say so.
+    this.ctx.addEventListener('statechange', () => { if (this.ctx.state === 'interrupted') this.onSoundTaken?.() })
   }
   /** Browsers hold sound back until a touch, and a call can take it away. */
   async wake() {
     if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') await Promise.race([this.ctx.resume().catch(() => {}), new Promise((r) => setTimeout(r, 1500))])
     if (this.ctx?.state === 'running') this.m._web_sound_latency(this.outMs())
+  }
+  /** Plays one file by itself, or with no path stops the one that plays. */
+  async playFile(path, gain, done) {
+    const mine = (this.playing = {}), was = this.player
+    this.player = null
+    try { was?.stop() } catch { /* it had ended */ }
+    if (!path) return
+    try {
+      await this.wake()
+      const sound = await this.ctx.decodeAudioData((await this.store.bytes(path)).buffer)
+      if (this.playing !== mine) return
+      const from = this.ctx.createBufferSource(), level = this.ctx.createGain()
+      from.buffer = sound
+      level.gain.value = gain()
+      from.connect(level).connect(this.ctx.destination)
+      from.onended = () => { if (this.playing === mine) { this.player = null; done() } }
+      this.player = from
+      from.start()
+    } catch (e) { console.error(e); if (this.playing === mine) done() }
+  }
+  /** Any sound the browser can read, at 48 kHz, in one or two channels. */
+  async decode(path) {
+    const Ctx = globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext
+    const ctx = new Ctx(2, 1, 48000), b = (await this.store.bytes(path)).buffer
+    const s = await new Promise((ok, no) => { ctx.decodeAudioData(b, ok, (e) => no(e ?? new Error('no decoder')))?.catch?.(no) })
+    return { rate: s.sampleRate, channels: Array.from({ length: Math.min(2, s.numberOfChannels) }, (_, i) => s.getChannelData(i)) }
+  }
+  encodeM4a(from, to, bitrate, progress) { return encodeM4a(this.store, from, to, bitrate, progress) }
+
+  /** Calls back with the microphones and speakers there are, now and when they change. */
+  watchDevices(tell) {
+    const look = async () => {
+      let all = []
+      try { all = await navigator.mediaDevices.enumerateDevices() } catch { /* none to be seen */ }
+      if (over) return
+      const named = all.filter((d) => d.label && d.deviceId && !['default', 'communications'].includes(d.deviceId))
+      const own = /built-?in|internal|iphone|ipad|macbook|imac|camera|webcam|microphone array|realtek|speakerphone|android|bottom|front|back/i, air = /airpods|bluetooth|hands-?free|buds|wireless/i, head = /headset|headphone|earphone|earbud|wired/i
+      this.inputs = new Map(); this.outputs = new Map()
+      let id = 2
+      const inputs = [], outputs = []
+      for (const d of named.filter((d) => d.kind === 'audioinput')) if (!own.test(d.label) && !air.test(d.label) && !head.test(d.label)) { this.inputs.set(id, d.deviceId); inputs.push({ id: id++, name: plain(d.label) }) }
+      // What the device plays through by itself. A page isn't told which that
+      // is; a headset's own microphone gives it away.
+      const mics = named.filter((d) => d.kind === 'audioinput').map((d) => d.label)
+      const bt = mics.find((l) => air.test(l)), wired = mics.find((l) => head.test(l))
+      outputs.push(bt ? { id: 1, name: plain(bt), kind: 'bluetooth' } : wired ? { id: 1, name: 'Headphones', kind: 'wired' } : { id: 1, name: 'Phone speaker', kind: 'speaker' })
+      if ('setSinkId' in (globalThis.AudioContext?.prototype ?? {})) for (const d of named.filter((d) => d.kind === 'audiooutput')) { this.outputs.set(id, d.deviceId); outputs.push({ id: id++, name: plain(d.label), kind: 'other' }) }
+      const now = JSON.stringify([inputs, outputs])
+      if (now !== was) { was = now; tell(inputs, outputs) }
+    }
+    const plain = (l) => l.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, '')
+    let over = false, was = ''
+    this.lookAgain = look
+    look()
+    navigator.mediaDevices?.addEventListener?.('devicechange', look)
+    return () => { over = true; navigator.mediaDevices?.removeEventListener?.('devicechange', look) }
   }
   closeMic() {
     this.source?.disconnect()
@@ -219,7 +279,7 @@ export class Host {
 }
 
 /** Starts the engine. */
-export async function start(base = '/studio/') {
+export async function start(base) {
   const [{ default: make }, slow, wasm] = await Promise.all([
     import(base + 'engine.js'),
     fetch(base + 'slow.json').then((r) => r.json()),

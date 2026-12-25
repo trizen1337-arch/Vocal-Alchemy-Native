@@ -18,7 +18,7 @@ import { ActivityPage, CollabsPage, NewCollabPage, CollabScreen, MyStatsPage } f
 import { ChatsPage, ChatPage, RoomScreen, RoomInfoPage, NewRoomPage, AddToRoomPage, NewChatPage } from './chat.js';
 import { AccountScreen, SettingsPage, SecurityPage, TwoStepPage, NewPasswordPage, BlockedPage, StoreScreen } from './account.js';
 import { TeamPage, ReportsPage, ProblemsPage, ProblemPage, CreditsPage, LicensePage, NewReleasePage, NewContestPage, NewNewsPage, ReviewQueuePage, sendProblems } from './team.js';
-import { StudioTab } from './studio/tab.js';
+import { StudioTab, StudioRoom } from './studio/tab.js';
 import { studio } from './door.js';
 
 // Safari on a phone zooms in on small type when it is written in, and stays
@@ -26,6 +26,7 @@ import { studio } from './door.js';
 if (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) document.querySelector('meta[name=viewport]').content = 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover';
 
 const ROUTES = [
+  ['/studio/song', StudioRoom, true], ['/studio/settings', StudioRoom, true],
   ['/track/:id', TrackPage], ['/numbers/:id', NumbersPage], ['/edit/:id', EditTrackPage], ['/likes/:id', LikersPage], ['/u/:id', ProfilePage], ['/follows/:id', FollowsPage], ['/edit-page', EditProfilePage],
   ['/crew/:id', CrewPage], ['/crews', CrewsPage], ['/crew-new', NewCrewPage], ['/crew-edit/:id', EditCrewPage], ['/contests', ContestsPage], ['/contest/:id', ContestScreen], ['/beatday', BeatDayScreen], ['/charts/:id', ChartsPage], ['/battles', BattlesPage], ['/battle/:id', BattleScreen],
   ['/verse', GetVersePage], ['/beats', BeatsPage], ['/beat/:id', BeatScreen], ['/post-beat', PostBeatPage], ['/post', PostPage], ['/photo', PostPhotoPage], ['/judge', JudgePage], ['/feedback', FeedbackScreen], ['/feedback/:id', FeedbackScreen], ['/activity', ActivityPage], ['/career', CareerScreen],
@@ -51,12 +52,12 @@ function App() {
   useSession(); useStore(player); useStore(uploads);
   const top = session.stack[session.stack.length - 1], bar = !top, r = top && routeOf(top.path), been = useRef(new Set());
   if (bar) been.current.add(session.tab);
-  const mini = !!player.about && r?.name !== 'judge' && !(r?.name === 'track' && r.id === player.current) && !session.studioOpen;
+  const mini = !!player.about && r?.name !== 'judge' && !(r?.name === 'track' && r.id === player.current) && r?.name !== 'studio';
   const known = session.me !== null;
-  return html`<div class=${cx('frame', session.studioOpen && 'studio-open')}><main class=${cx('stage', bar && session.tab === 'studio' && 'wide')}>
+  return html`<div class="frame"><main class=${cx('stage', (bar ? session.tab : r?.name) === 'studio' && 'wide')}>
       ${TABS_.map(([key, , , Tab]) => been.current.has(key) && html`<${Front.Provider} key=${key} value=${bar && session.tab === key}><section class="layer" hidden=${!(bar && session.tab === key)}>${key === 'studio' ? html`<${Tab}/>` : !known ? html`<div class="page splash"/>` : session.signedIn ? html`<${Tab}/>` : html`<${AccountScreen}/>`}</section><//>`)}
       ${known && session.stack.map((s, i) => html`<${Layer} key=${s.key} path=${s.path} front=${i === session.stack.length - 1}/>`)}</main>
-    ${uploads.all.slice(0, 3).map((p) => html`<${GoingUp} key=${p.key} p=${p}/>`)}${studio.fetching && html`<${GoingUp} p=${studio.fetching} down/>`}${mini && html`<${MiniPlayer}/>`}${bar && !session.studioOpen && html`<${BottomBar}/>`}<div class=${cx('under', bar && !session.studioOpen ? 'panelled' : (mini || uploads.all.length > 0) && 'raised')}/></div>
+    ${uploads.all.slice(0, 3).map((p) => html`<${GoingUp} key=${p.key} p=${p}/>`)}${studio.fetching && html`<${GoingUp} p=${studio.fetching} down/>`}${mini && html`<${MiniPlayer}/>`}${bar && html`<${BottomBar}/>`}<div class=${cx('under', bar ? 'panelled' : (mini || uploads.all.length > 0) && 'raised')}/></div>
     ${session.message && html`<button type="button" class="toast" role="status" onClick=${() => { session.message = null; session.emit(); }}>${session.message}</button>`}<${Sheet}/>${session.recovery && html`<${RecoveryCard} code=${session.recovery}/>`}`;
 }
 /** The sheet over whatever is open, up from the bottom edge. */

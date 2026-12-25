@@ -1,16 +1,44 @@
-// Mixes the studio exported, for posting. Each keeps what its song was made
-// for: the beat it is on and the battle or contest it goes to.
-import * as db from '../db.js';
+// Mixes the studio exported, for posting. They lie in the songs' own folders,
+// as they do on a phone, and are read here without starting the studio.
+import { room, fromNote } from './room.js';
 
-const view = (m) => ({ id: m.id, song: m.song, ext: m.ext, name: `${m.song}.${m.ext}`, modified: m.modified, size: m.bytes.byteLength, goal: m.goal || null, beat: m.beat || null, lyrics: m.lyrics || '', blob: async () => new Blob([m.bytes], { type: m.type || 'audio/wav' }) });
-/** Every exported mix, newest first. */
-export const mixes = async () => (await db.all('mixes')).sort((a, b) => b.modified - a.modified).map(view);
-export const mix = async (id) => { const m = await db.get('mixes', id); return m ? view(m) : null; };
-export async function keep({ song, ext = 'wav', bytes, goal, beat, lyrics, type }) {
-  const id = `m${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
-  await db.put('mixes', id, { id, song, ext, bytes, goal, beat, lyrics, type, modified: Date.now() });
-  db.stay();
-  return id;
+const ROOT = '/Documents/VocalAlchemyAlpha/', CHUNK = 262144;
+let db = null;
+const open = () => (db ||= new Promise((ok, no) => {
+  const r = indexedDB.open('deivox-studio', 1);
+  r.onupgradeneeded = () => { r.result.createObjectStore('names', { keyPath: 'id' }); r.result.createObjectStore('bytes'); };
+  r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); db = null; }; ok(r.result); };
+  r.onerror = () => { db = null; no(r.error); };
+}));
+const ask = async (table, what, mode = 'readonly') => { const d = await open(); return new Promise((ok, no) => { const r = what(d.transaction(table, mode).objectStore(table)); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); };
+const bytes = (n) => ask('bytes', (t) => t.getAll(IDBKeyRange.bound([n.id, 0], [n.id, 1e9]))).then((all) => new Blob(all.length * CHUNK >= n.size ? all : [...all, new Uint8Array(n.size - all.length * CHUNK)]).slice(0, n.size));
+const text = async (n) => (n ? (await bytes(n)).text() : '');
+
+const names = async () => { await room.host?.store.saveAll(); return new Map((await ask('names', (t) => t.getAll())).map((n) => [n.path, n])); };
+async function view(all, n) {
+  const [, dir, file] = /^(.*)\/mixdowns\/([^/]+)$/.exec(n.path), ext = file.split('.').pop().toLowerCase();
+  let song = {};
+  try { song = JSON.parse(await text(all.get(`${dir}/project.json`))); } catch { /* it has no words, then */ }
+  const { beat, goal } = fromNote(await text(all.get(`${dir}/deivox.json`)));
+  return { id: n.path, song: dir.split('/').pop(), ext, name: file, modified: n.time, size: n.size, goal, beat, lyrics: song.lyrics || '', blob: async () => (await bytes(n)).slice(0, n.size, ext === 'm4a' ? 'audio/mp4' : 'audio/wav') };
 }
-/** It got where it was meant to go, so it isn't offered for that again. */
-export async function reached(id) { const m = await db.get('mixes', id); if (m) { m.goal = null; await db.put('mixes', id, m); } }
+/** Every exported mix, newest first. */
+export async function mixes() {
+  const all = await names();
+  const files = [...all.values()].filter((n) => !n.dir && n.path.startsWith(ROOT) && /^[^/]+\/mixdowns\/[^/]+\.(wav|m4a)$/i.test(n.path.slice(ROOT.length)));
+  return (await Promise.all(files.map((n) => view(all, n)))).sort((a, b) => b.modified - a.modified);
+}
+export async function mixAt(path) { const all = await names(), n = all.get(path); return n ? view(all, n) : null; }
+export const mix = mixAt;
+/** It got where it was meant to go, so the song is a song like any other. */
+export async function reached(path) {
+  const { start, toNote } = await import('./room.js');
+  await start();
+  const note = path.replace(/\/mixdowns\/[^/]+$/, '/deivox.json'), s = room.host.store;
+  if (!(await s.need(note))) return;
+  const { beat, goal } = fromNote(new TextDecoder().decode(await s.bytes(note)));
+  if (!goal) return;
+  const left = toNote(beat, null);
+  if (!left) s.remove(note); else { const b = new TextEncoder().encode(left); s.empty(note); s.write(note, 0, b, 0, b.length); }
+  await s.saveAll();
+}

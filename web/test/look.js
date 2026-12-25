@@ -19,11 +19,21 @@ const to = (t) => async (p) => { const x = p.getByText(t).locator('visible=true'
 const btn = (t) => (p) => p.getByRole('button', { name: t }).locator('visible=true').first().click();
 /** The same mixes the app's pictures have. */
 const mixes = (p) => p.evaluate(async () => {
-  const db = await import('/js/db.js'), now = Date.now(), wav = new Uint8Array(44 + 48000 * 4 * 3), v = new DataView(wav.buffer);
+  const now = Date.now(), wav = new Uint8Array(44 + 48000 * 4 * 3), v = new DataView(wav.buffer);
   const w = (o, s) => [...s].forEach((c, i) => { wav[o + i] = c.charCodeAt(0); });
   w(0, 'RIFF'); v.setUint32(4, wav.length - 8, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, 48000, true); v.setUint32(28, 192000, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, wav.length - 44, true);
   for (let i = 0; i < 48000 * 3; i++) { const x = Math.sin(i / 20) * 9000 * (0.4 + 0.6 * Math.abs(Math.sin(i / 9000))); v.setInt16(44 + i * 4, x, true); v.setInt16(46 + i * 4, x, true); }
-  for (const m of [{ id: 'a', song: 'South Wicked', modified: now - 20 * 60e3, lyrics: 'Dust on the dash', beat: { id: 'e_1', title: 'Porch Light', by: { handle: 'beatdoctor', displayName: 'Beat Doctor' } } }, { id: 'b', song: 'Answer to Nova', modified: now - 50 * 60e3, goal: { kind: 'answer', battle: 'w_1', who: 'nova_slate' } }, { id: 'c', song: 'Night Shift', modified: now - 3000 * 60e3 }]) await db.put('mixes', m.id, { ext: 'wav', type: 'audio/wav', bytes: wav.buffer, ...m });
+  // Where the studio keeps its songs: names in one table, pieces of 256 KB in another.
+  const d = await new Promise((ok) => { const r = indexedDB.open('deivox-studio', 1); r.onupgradeneeded = () => { r.result.createObjectStore('names', { keyPath: 'id' }); r.result.createObjectStore('bytes'); }; r.onsuccess = () => ok(r.result); }), t = d.transaction(['names', 'bytes'], 'readwrite');
+  let id = 0;
+  const put = (path, bytes, time = now) => { id++; t.objectStore('names').put({ id, dir: !bytes, size: bytes?.length || 0, time, path }); for (let c = 0; bytes && c * 262144 < bytes.length; c++) { const b = new Uint8Array(262144); b.set(bytes.subarray(c * 262144, (c + 1) * 262144)); t.objectStore('bytes').put(b.buffer, [id, c]); } };
+  const text = (o) => new TextEncoder().encode(JSON.stringify(o)), root = '/Documents/VocalAlchemyAlpha';
+  put('/Documents'); put(root);
+  for (const [song, ago, lyrics, note] of [['South Wicked', 20, 'Dust on the dash', { beat: { id: 'e_1', title: 'Porch Light', by: 'beatdoctor', name: 'Beat Doctor' } }], ['Answer to Nova', 50, '', { goal: 'answer', battle: 'w_1', who: 'nova_slate' }], ['Night Shift', 3000, '', null]]) {
+    const dir = `${root}/${song}`;
+    put(dir); put(`${dir}/project.json`, text({ name: song, lyrics, tracks: [] })); if (note) put(`${dir}/deivox.json`, text(note)); put(`${dir}/mixdowns`); put(`${dir}/mixdowns/${song} 2026-12-25.wav`, wav, now - ago * 60e3);
+  }
+  await new Promise((ok) => { t.oncomplete = ok; }); d.close();
 });
 const SHOTS = [
   ['social-home', '/', 'Hot'], ['social-home-battle', '/', 'Hot', to('Loud against smooth')], ['social-home-photo', '/', 'Recent', async (p) => { await tap('Recent')(p); await p.getByText('Friday at the Lenox').waitFor(); await to('Friday at the Lenox')(p); }], ['social-news', '/', 'News', async (p) => { await tap('News')(p); await p.getByText('Battles are here').waitFor(); }], ['social-plus', '/', 'Hot', btn('Make something')],

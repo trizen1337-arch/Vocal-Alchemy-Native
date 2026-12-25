@@ -1,0 +1,125 @@
+// The studio on the page: it is the app's own (web/studio), drawn on one canvas
+// that lives as long as the page does. The tab and the open song only say where
+// it stands.
+import { session } from '../core.js';
+import { player } from '../player.js';
+import { goalOf, goalQuery, says, enter, answer, callOut } from '../goals.js';
+import { mixAt } from './shelf.js';
+
+const SONG = '/studio/song', SETTINGS = '/studio/settings';
+let el = null, starting = null, touched = performance.now(), awake = null, wantAwake = false, leaving = false;
+export const room = { ready: false, failed: null, step: 0, controls: null, host: null, shown: 'songs' };
+const turn = () => session.emit();
+
+/** The note a song keeps of what it is for, word for word as the app writes it. */
+export function toNote(beat, goal) {
+  const o = {};
+  if (beat) o.beat = { id: beat.id, title: beat.title, by: beat.by?.handle || '', name: beat.by?.displayName || '' };
+  if (goal?.kind === 'callout') Object.assign(o, { goal: 'callout', who: goal.who || '' });
+  if (goal?.kind === 'answer') Object.assign(o, { goal: 'answer', battle: goal.battle, who: goal.who });
+  if (goal?.kind === 'contest') Object.assign(o, { goal: 'contest', contest: goal.contest, goalTitle: goal.title });
+  return Object.keys(o).length ? JSON.stringify(o) : null;
+}
+export function fromNote(text) {
+  let o;
+  try { o = JSON.parse(text); } catch { return { beat: null, goal: null }; }
+  const b = o?.beat;
+  return {
+    beat: b ? { id: b.id, title: b.title, by: b.by ? { handle: b.by, displayName: b.name } : null } : null,
+    goal: o?.goal === 'callout' ? callOut(o.who) : o?.goal === 'answer' ? answer(o.battle, o.who) : o?.goal === 'contest' ? enter(o.contest, o.goalTitle || o.title) : null,
+  };
+}
+
+/** What the studio asks of the page around it. */
+const page = {
+  toast: (t) => session.say(t),
+  signedIn: () => session.signedIn,
+  stopPlaying: () => player.stop(),
+  touched: () => touched,
+  says: (note) => (note ? says(fromNote(note).goal) : null),
+  shows(what) {
+    room.shown = what;
+    const top = session.stack[session.stack.length - 1]?.path, want = what === 'song' ? SONG : what === 'settings' ? SETTINGS : null;
+    if (want) { if (top !== want) { if (top === SONG || top === SETTINGS) session.swap(want); else session.open(want); } } else if (top === SONG || top === SETTINGS) { leaving = true; session.back(); }
+    turn();
+  },
+  keepAwake(on) {
+    wantAwake = on;
+    if (on && !awake && document.visibilityState === 'visible') { awake = navigator.wakeLock?.request('screen').then((l) => { l.addEventListener('release', () => { awake = null; }); if (!wantAwake) l.release(); return l; }).catch(() => { awake = null; }); }
+    if (!on && awake) awake.then((l) => l?.release());
+  },
+  pick(types, many, then, folder) {
+    const i = document.createElement('input');
+    i.type = 'file'; i.multiple = many; i.hidden = true;
+    document.body.append(i);
+    i.addEventListener('change', async () => {
+      const files = [...i.files]; i.remove();
+      const names = [], kinds = [], s = room.host.store;
+      for (const [n, f] of files.entries()) {
+        const dir = `${folder}/${n}`, path = `${dir}/${f.name.replace(/[/\\]/g, '_')}`;
+        s.mkdir('/picked'); s.mkdir(folder); s.mkdir(dir);
+        const b = new Uint8Array(await f.arrayBuffer());
+        if (!s.empty(path) || s.write(path, 0, b, 0, b.length) !== b.length) { session.say('Storage is full or failing'); continue; }
+        names.push(path); kinds.push(f.type);
+      }
+      if (names.length) then(names, kinds);
+    });
+    i.addEventListener('cancel', () => i.remove());
+    i.click();
+  },
+  async share(path) {
+    const name = path.split('/').pop(), type = { m4a: 'audio/mp4', zip: 'application/zip' }[name.split('.').pop()] || 'audio/wav';
+    const file = new File([await room.host.store.bytes(path)], name, { type });
+    try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  },
+  async post(path) { await room.host.store.saveAll(); const m = await mixAt(path); if (m) session.open(`/post?with=${session.hand(m)}`); },
+  problem: (sound) => session.open(`/problem?with=${session.hand({ sound })}`),
+  credits: () => session.open('/credits'),
+};
+
+/** Starts it, once. */
+export function start() {
+  return (starting ||= (async () => {
+    try {
+      if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined' || !globalThis.AudioWorkletNode) throw new Error('The studio needs a newer browser. On an iPhone, update iOS in Settings');
+      if (navigator.locks) await new Promise((ok, no) => { navigator.locks.request('deivox-studio', { ifAvailable: true }, (l) => { if (!l) { no(new Error('The studio is open in another tab')); return undefined; } ok(); return new Promise(() => {}); }).catch(no); });
+      const { id } = await (await fetch('/studio/build.json')).json(), base = `/studio/v/${id}/`;
+      const [{ start: engine }] = await Promise.all([import(`${base}engine-host.js`), import(`${base}studio.js`)]);
+      room.host = await engine(base);
+      room.host.store.onfull = () => session.say('Storage on this device is full. What you record now can be lost when you close the page');
+      el = document.createElement('div');
+      el.id = 'studio';
+      document.body.append(el);
+      place();
+      room.controls = await globalThis.deivoxStudio(room.host, page, el, base);
+      room.ready = true;
+    } catch (e) { console.error(e); room.failed = e.message || 'The studio could not start'; starting = null; throw e; } finally { turn(); }
+  })());
+}
+export function again() { room.failed = null; turn(); return start().catch(() => {}); }
+
+// Where it stands: over the box the tab or the open song leaves for it.
+let box = null;
+const seen = new ResizeObserver(() => place());
+function place() {
+  if (!el) return;
+  const r = box?.getBoundingClientRect(), on = !!r && r.width > 0 && r.height > 0;
+  el.classList.toggle('on', on);
+  if (on) Object.assign(el.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+}
+export function stand(b) { if (box) seen.unobserve(box); box = b; if (b) seen.observe(b); place(); }
+addEventListener('resize', place);
+addEventListener('pointerdown', () => { touched = performance.now(); }, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wantAwake) page.keepAwake(true); });
+addEventListener('beforeunload', (e) => { if (room.controls?.state() === 'recording') { e.preventDefault(); e.returnValue = ''; } });
+
+/** The open song's screen went away. By the browser's own back, the studio goes one step back too, which may be only a panel. */
+export function wentAway() {
+  if (leaving) { leaving = false; return; }
+  if (!room.controls || room.shown === 'songs' || session.stack.some((s) => s.path === SONG || s.path === SETTINGS)) return;
+  // To another tab or a link: a song isn't kept open behind it.
+  if (!session.stack.length && session.tab !== 'studio' && !room.under) { leaving = true; room.controls.leave(); leaving = false; return; }
+  room.controls.back();
+  setTimeout(() => { if (room.shown !== 'songs' && ![SONG, SETTINGS].includes(session.stack[session.stack.length - 1]?.path)) session.open(room.shown === 'song' ? SONG : SETTINGS); }, 60);
+}
