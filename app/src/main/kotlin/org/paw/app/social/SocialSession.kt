@@ -36,6 +36,7 @@ enum class Tab(val label: String, val glyph: Glyph) {
 sealed interface Route {
     data class TrackPage(val id: String) : Route
     data class StatsPage(val id: String) : Route
+    data object MyStats : Route
     data class EditTrack(val id: String) : Route
     data class Likers(val id: String) : Route
     data class ProfilePage(val handle: String) : Route
@@ -254,6 +255,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
             "feedback" -> open(Route.FeedbackPage(id))
             "devices" -> open(Route.Security)
             "me" -> select(Tab.Me)
+            "stats" -> open(Route.MyStats)
         }
     }
 

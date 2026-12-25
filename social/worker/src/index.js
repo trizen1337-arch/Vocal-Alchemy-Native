@@ -25,6 +25,7 @@ import * as rooms from './rooms.js';
 import * as collab from './collab.js';
 import * as money from './money.js';
 import * as share from './share.js';
+import * as stats from './stats.js';
 import { picture } from './media.js';
 
 // [method, pattern, handler(request, env, url, ...params)]
@@ -61,6 +62,7 @@ const ROUTES = [
   ['DELETE', '/v1/me/avatar', (r, env) => profile.myPicture(r, env, 'avatar', false)],
   ['PUT', '/v1/me/banner', (r, env) => profile.myPicture(r, env, 'banner', true)],
   ['DELETE', '/v1/me/banner', (r, env) => profile.myPicture(r, env, 'banner', false)],
+  ['GET', '/v1/me/stats', (r, env, u) => stats.myStats(r, env, u)],
   ['GET', '/v1/me/blocks', (r, env) => profile.myBlocks(r, env)],
   ['GET', '/v1/me/playlists', (r, env, u) => playlists.myPlaylists(r, env, u)],
   ['GET', '/v1/users', (r, env, u) => discover.searchUsers(r, env, u)],

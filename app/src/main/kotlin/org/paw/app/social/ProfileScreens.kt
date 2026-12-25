@@ -67,6 +67,7 @@ fun MyPage(session: SocialSession) {
             add("Settings" to { session.open(Route.Settings) })
             add("Your crews" to { session.open(Route.Crews) })
             add("Songs in progress together" to { session.open(Route.Collabs) })
+            add("Statistics" to { session.open(Route.MyStats) })
             add("What judges said" to { session.open(Route.FeedbackPage()) })
             if (p.isAdmin) add("Run Deivox" to { session.open(Route.Team) })
             if (p.isReviewer) add("Reviews to write" to { session.open(Route.ReviewQueue) })
@@ -106,7 +107,7 @@ private fun PersonPage(session: SocialSession, p: Profile, mine: Boolean, busy: 
             item {
                 Tiles {
                     Tile(compact(p.tracks), "songs", Glyph.Music, Color(0xFF9E8CFF))
-                    Tile(compact(p.plays), "plays", Glyph.Play, Colors.warn)
+                    Tile(compact(p.plays), "plays", Glyph.Play, Colors.warn, onClick = if (mine) ({ session.open(Route.MyStats) }) else null)
                     Tile(if (p.battles > 0) "${p.wins}–${p.losses}" else "0", if (p.battles > 0) "won, lost" else "battles", Glyph.Battle, BattleColor, onClick = { tab = 1 })
                     Tile(compact(p.person.judged), "judged", Glyph.Gem, Colors.on, onClick = if (mine) ({ session.open(Route.Judge) }) else null)
                     Tile(compact(p.person.respect), "respect", Glyph.Heart, Color(0xFFEE6BB0))
@@ -139,6 +140,7 @@ private fun Head(session: SocialSession, p: Profile, mine: Boolean, back: (() ->
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (back != null) IconButton(Glyph.Back, "Back", back, back = Color.Black.copy(alpha = 0.45f))
+                if (mine) IconButton(Glyph.Chart, "Statistics", { session.open(Route.MyStats) }, back = Color.Black.copy(alpha = 0.45f))
                 Text("@${p.handle}", style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 8.dp))
                 actions()
             }

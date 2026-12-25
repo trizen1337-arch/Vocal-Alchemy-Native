@@ -1,6 +1,6 @@
 // Follows and blocks, and the checks other stages build on.
 
-import { fail, json, now } from './util.js';
+import { fail, json, now, dayOf } from './util.js';
 import { requireUser } from './auth.js';
 import { profileOf } from './profile.js';
 import { person, personCols } from './views.js';
@@ -51,6 +51,8 @@ export async function getProfile(request, env, handle) {
     // Someone who blocked you looks like no one.
     const blockedYou = await env.DB.prepare(`SELECT 1 FROM blocks WHERE blocker_id = ? AND blocked_id = ?`).bind(u.id, viewer.id).first();
     if (blockedYou) fail(404, 'no_user');
+    const t = now(env);
+    await env.DB.prepare(`INSERT OR IGNORE INTO visits (user_id, visitor_id, day, created_at) VALUES (?, ?, ?, ?)`).bind(u.id, viewer.id, dayOf(t), t).run();
   }
   return json({ user: await profileOf(env, u.id, viewer.id) });
 }

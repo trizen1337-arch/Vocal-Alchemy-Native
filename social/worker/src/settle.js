@@ -17,7 +17,11 @@ export async function housekeeping(env) {
     await settleWeek(env);
     await settleBeatDays(env);
     await sweepStorage(env);
-    await env.DB.prepare(`DELETE FROM login_failures WHERE at < ?`).bind(now(env) - DAY).run();
+    await env.DB.batch([
+      env.DB.prepare(`DELETE FROM login_failures WHERE at < ?`).bind(now(env) - DAY),
+      env.DB.prepare(`DELETE FROM cache WHERE until < ?`).bind(now(env) - DAY),
+      env.DB.prepare(`DELETE FROM visits WHERE created_at < ?`).bind(now(env) - RULES.keepVisitsDays * DAY),
+    ]);
     return true;
   });
 }

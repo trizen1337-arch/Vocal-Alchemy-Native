@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { world } from './harness.js';
+import { world, keyOf } from './harness.js';
 import { oggOpus, jpeg } from './fakes.js';
 
 const DAY = 24 * 3600_000;
@@ -147,6 +147,57 @@ test('the artist’s own numbers: plays by day and source, next milestone, judge
   assert.equal((await w.get(`/v1/tracks/${id}/stats`, fans[0])).body.error, 'not_yours');
   const m = (await w.get('/v1/activity', a)).body.items.find((n) => n.kind === 'milestone');
   assert.equal(m.body, '10');
+});
+
+test('the artist’s statistics: totals, months, visitors, where the listeners are and the hottest songs', async () => {
+  const w = world();
+  const a = await w.user('artist');
+  const fans = [];
+  for (let i = 0; i < 6; i++) fans.push(await w.user(`fan${i}`));
+  const old = await w.track(a, 'Old one');
+  const hot = await w.track(a, 'Hot one');
+  const play = (id, u, cf) => w.call('POST', `/v1/tracks/${id}/play`, { token: u.token, json: {}, cf });
+  const mine = (q = '') => w.get(`/v1/me/stats${q}`, a).then((r) => { assert.equal(r.status, 200); return r.body; });
+  const none = await mine();
+  assert.deepEqual([none.plays, none.nextMilestone, none.months.length, none.days.length, none.top, none.places], [0, 10, 1, 30, [], null]);
+  assert.ok(w.now() - none.since < DAY);
+  w.advance(61_000); // it is made afresh once a minute at most
+  // December: four listen to the old one and come by; one from abroad.
+  for (const [i, f] of fans.slice(0, 4).entries()) { await play(old, f, { country: i ? 'US' : 'CA', region: i ? 'Michigan' : 'Ontario' }); await w.get('/v1/users/artist', f); await w.get('/v1/users/artist', f); }
+  await w.get('/v1/users/artist', a); // your own page is no visit
+  await w.put(`/v1/tracks/${old}/like`, fans[0]);
+  await w.post(`/v1/tracks/${old}/comments`, fans[1], { body: 'Yes' });
+  await w.put('/v1/users/artist/follow', fans[0]);
+  const dec = await mine();
+  assert.deepEqual(dec.months, [{ month: '2026-12', plays: 4, listeners: 4, likes: 1, comments: 1, followers: 1, visitors: 4 }]);
+  assert.equal(dec.places, null, 'four listeners are too few to say where they are');
+  assert.deepEqual([dec.week, dec.followers, dec.days.at(-1).plays], [{ plays: 4, before: 0 }, 1, 4]);
+  // January: six, twice each on different days, a play counted once a day.
+  w.set(Date.UTC(2027, 0, 5, 12));
+  for (const f of fans) { await play(hot, f, { country: 'US', region: 'Texas' }); await play(hot, f, { country: 'US', region: 'Texas' }); }
+  w.advance(DAY);
+  for (const f of fans.slice(0, 3)) await play(hot, f, { country: 'US', region: 'Ohio' });
+  await play(old, fans[5], { country: 'XX' });
+  await play(old, fans[4]);
+  const jan = await mine();
+  assert.equal(jan.month, '2027-01');
+  assert.deepEqual(jan.months.map((m) => [m.month, m.plays, m.listeners, m.visitors]), [['2027-01', 11, 6, 0], ['2026-12', 4, 4, 4]]);
+  assert.deepEqual(jan.places, [{ country: 'US', region: 'Texas', n: 6 }, { country: 'US', region: 'Ohio', n: 3 }]);
+  assert.deepEqual(jan.top.map((x) => [x.track.title, x.plays]), [['Hot one', 9], ['Old one', 2]]);
+  assert.deepEqual([jan.plays, jan.nextMilestone], [15, 50]);
+  const back = await mine('?month=2026-12');
+  assert.deepEqual([back.month, back.places, back.top.map((x) => x.track.title)], ['2026-12', null, ['Old one']]);
+  assert.equal((await mine('?month=2019-01')).month, '2027-01', 'only months there are');
+  // The first of the month at noon in UTC is still the last one for nobody, but at three in the morning it is for Detroit.
+  w.set(Date.UTC(2027, 1, 1, 3));
+  assert.equal((await mine()).month, '2027-02');
+  assert.equal((await mine('?tz=-300')).month, '2027-01');
+  // What is kept of a place names nobody.
+  assert.deepEqual(Object.keys(w.sql('SELECT * FROM play_places LIMIT 1')).sort(), ['country', 'month', 'n', 'region', 'user_id']);
+  // Someone who leaves takes their visits along.
+  await w.post('/v1/me/confirm', fans[0], { key: keyOf('test-pass-123') });
+  assert.equal((await w.del('/v1/me', fans[0])).status, 200);
+  assert.equal(w.sql('SELECT COUNT(DISTINCT visitor_id) n FROM visits').n, 3);
 });
 
 test('a public link only while the artist wants one, with everything on the page escaped', async () => {

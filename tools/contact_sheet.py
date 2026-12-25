@@ -29,6 +29,7 @@ SHEETS = {
     "mix": ["mix-portrait", "mix-mastered-portrait", "mix-crowded-portrait", "mix-landscape"],
     "social": ["social-home", "social-home-battle", "social-home-photo", "social-news", "social-plus"],
     "socialsong": ["social-my-song", "social-comments", "social-feat-song", "social-stats", "social-hot"],
+    "socialstats": ["social-mystats", "social-mystats-2", "social-mystats-3", "social-stats", "first-mystats"],
     "socialbattle": ["social-battle", "social-battle-voted", "social-battle-called", "social-get-verse", "social-battle-start"],
     "socialbattles": ["social-battles", "social-battle-over", "social-beats", "social-beat", "social-beatday"],
     "socialtop": ["social-charts", "social-charts-battles", "social-charts-crews", "social-contests", "social-contest"],
@@ -44,6 +45,7 @@ SHEETS = {
     "socialfirstlast": ["first-chats", "first-room", "first-crews", "first-career", "first-post", "first-team", "first-code"],
     "phone": ["phone-1", "phone-2", "phone-3", "phone-4"],
     "phonebattle": ["phone-5", "phone-6", "phone-7", "phone-8", "phone-9"],
+    "phoneaway": ["phone-10"],
     "join": ["rescue-offer", "rescue-working", "rescue-done", "export-choice"],
     "wide": ["song-landscape", "rack-landscape", "song-selected-landscape", "effects-browser-landscape"],
 }

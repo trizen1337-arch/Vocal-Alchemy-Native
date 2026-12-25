@@ -163,6 +163,8 @@ class SocialApi(
     suspend fun track(id: String) = Track.from(get("/v1/tracks/$id").getJSONObject("track"))
     suspend fun comments(path: String) = get(path).list("comments", Comment::from)
     suspend fun stats(id: String) = SongStats.from(get("/v1/tracks/$id/stats"))
+    /** Your own statistics; months and days are this phone's. */
+    suspend fun myStats(month: String?) = MyStats.from(get("/v1/me/stats?tz=${java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000}" + (month?.let { "&month=$it" } ?: "")))
     suspend fun feed(kind: String, next: Long? = null): Feed {
         val at = next?.let { if (kind == "hot") "&from=$it" else "&before=$it" } ?: ""
         return Feed.from(get("/v1/feed/$kind?photos=1&battles=1$at"))

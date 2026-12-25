@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { world, keyOf } from '../test/harness.js';
 import { FakeD1, oggOpus } from '../test/fakes.js';
 import { cover, face, peaks } from './paint.js';
+import { dayOf, weekOf } from '../src/util.js';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
@@ -154,12 +155,14 @@ export async function town(realNow = Date.now()) {
   await w.get('/v1/pulse', owner); // the vote is counted
 
   // Ears, thumbs and judges
+  const HOMES = { kaylo: 'Georgia', versace_v: 'Michigan', minaray: 'California', oldtown_jay: 'New York', beatdoctor: 'Tennessee', nova_slate: 'Illinois', big_lenox: 'New York' };
+  const from = (u) => (u === p.quietstorm ? { country: 'CA', region: 'Ontario' } : { country: 'US', region: HOMES[u.handle] || 'Michigan' });
   at(60 * HOUR);
   const ids = Object.entries(songs).filter(([k]) => !/^v\d/.test(k)).map(([, id]) => id);
   for (let d = 0; d < 3; d++) {
     for (const [i, u] of all().entries()) for (const [k, id] of ids.entries()) {
       if ((i * 7 + k * 3 + d) % 4 === 0) continue;
-      await w.post(`/v1/tracks/${id}/play`, u, { source: 'organic' });
+      await w.call('POST', `/v1/tracks/${id}/play`, { token: u.token, json: { source: 'organic' }, cf: from(u) });
       if (d === 0 && (i + k) % 3) await w.put(`/v1/tracks/${id}/like`, u);
       if (d === 0 && (i + 2 * k) % 4 === 1) await w.put(`/v1/tracks/${id}/react/${['fire', 'bars', 'goat', 'dope'][(i + k) % 4]}`, u);
     }
@@ -186,6 +189,12 @@ export async function town(realNow = Date.now()) {
   await must(w.post('/v1/admin/feature', owner, { trackId: songs.mecca }));
   w.sql(`UPDATE tracks SET plays_n = plays_n + 2410 WHERE id = ? RETURNING id`, songs.mecca);
   w.sql(`UPDATE tracks SET plays_n = plays_n + 1040 WHERE id = ? RETURNING id`, songs.wicked);
+  // The weeks before, for the owner's statistics: his link went round, and people came by his page.
+  for (let d = 45; d > 2; d--) for (let i = 0; i < 2 + ((d * 7) % 11) + (d % 7 === 1 ? 6 : 0); i++) {
+    const t = realNow - d * DAY - i * 40 * MIN;
+    w.sql(`INSERT INTO plays (track_id, user_id, day, week, source, created_at) VALUES (?, ?, ?, ?, 'link', ?) RETURNING day`, i % 3 ? songs.mecca : songs.wicked, `web:${d}-${i}`, dayOf(t), weekOf(t), t);
+  }
+  for (const u of all()) if (u !== owner) await must(w.get('/v1/users/sots', u));
 
   // A flyer
   at(11 * HOUR);

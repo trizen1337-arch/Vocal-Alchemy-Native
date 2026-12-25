@@ -9,6 +9,7 @@ import { hiddenFromSql, canReach } from './graph.js';
 import { trackView, trackViews, person, personCols } from './views.js';
 import { notice, runAll, milestone } from './notices.js';
 import { setPicture, dropPicture } from './media.js';
+import { placeOf } from './stats.js';
 import { store, incoming, drop, checkRoom } from './storage.js';
 import { rewardInviter } from './career.js';
 
@@ -321,18 +322,21 @@ export async function play(request, env, id) {
   // Heard on a train, told later: it counts for the day it was heard.
   const t = now(env);
   const at = Number(b.at);
-  return json(await countPlay(env, track, viewer.id, source, at <= t && at > t - RULES.latePlayMs ? at : t));
+  return json(await countPlay(env, track, viewer.id, source, at <= t && at > t - RULES.latePlayMs ? at : t, placeOf(request)));
 }
 
-/** One play for each listener, song and day, however often it runs. */
-export async function countPlay(env, track, who, source, at) {
-  const [put, sum] = await env.DB.batch([
+/** One play for each listener, song and day, however often it runs. From where it came is counted apart, for the artist's own songs all together. */
+export async function countPlay(env, track, who, source, at, place) {
+  const [put, ...rest] = await env.DB.batch([
     env.DB.prepare(`INSERT OR IGNORE INTO plays (track_id, user_id, day, week, source, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
       .bind(track.id, who, dayOf(at), weekOf(at), source, Math.floor(at)),
+    // changes() is what the line above did: nothing, when this play was counted before.
+    ...(place ? [env.DB.prepare(`INSERT INTO play_places (user_id, month, country, region, n) SELECT ?, ?, ?, ?, 1 WHERE changes() > 0 ON CONFLICT DO UPDATE SET n = n + 1`)
+      .bind(track.user_id, dayOf(at).slice(0, 7), place.country, place.region)] : []),
     env.DB.prepare(`SELECT plays_n FROM tracks WHERE id = ?`).bind(track.id),
   ]);
   const counted = put.meta.changes > 0;
-  const plays = sum.results[0].plays_n;
+  const plays = rest.at(-1).results[0].plays_n;
   // The number as this very play left it, so no milestone is missed or told twice.
   const reached = counted && milestone(plays);
   if (reached) await runAll(env, [notice(env, { to: track.user_id, key: `plays:${track.id}`, kind: 'milestone', track: track.id, body: String(reached) })]);

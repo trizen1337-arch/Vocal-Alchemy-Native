@@ -26,7 +26,7 @@ export function world(vars = {}) {
     set(ms) { clock = ms; },
     now: () => clock,
     randoms(...values) { seq.push(...values); },
-    async call(method, path, { token, json: payload, bytes, headers = {} } = {}) {
+    async call(method, path, { token, json: payload, bytes, headers = {}, cf } = {}) {
       const h = new Headers(headers);
       if (token) h.set('authorization', `Bearer ${token}`);
       let reqBody;
@@ -37,7 +37,9 @@ export function world(vars = {}) {
         h.set('content-length', String(bytes.length));
         reqBody = bytes;
       }
-      const res = await handle(new Request(`https://social.test${path}`, { method, headers: h, body: reqBody }), env);
+      const req = new Request(`https://social.test${path}`, { method, headers: h, body: reqBody });
+      if (cf) Object.defineProperty(req, 'cf', { value: cf }); // where Cloudflare says it comes from
+      const res = await handle(req, env);
       const type = res.headers.get('content-type') || '';
       const out = type.includes('json') ? await res.json() : new Uint8Array(await res.arrayBuffer());
       return { status: res.status, body: out, headers: res.headers };

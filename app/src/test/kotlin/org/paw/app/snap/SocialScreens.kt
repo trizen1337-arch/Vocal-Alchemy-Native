@@ -393,6 +393,7 @@ class SocialScreens : SnapshotBase() {
     }
     @Test fun post() {
         val s = DemoTown.session(Tab.Me, Route.Post())
+        s.uploads.work = { _, dir, _, progress -> dir.mkdirs(); progress(0.6f); OpusExport.Made(File(dir, "a").apply { writeBytes(ByteArray(3_100_000)) }, File(dir, "b"), 183_000, "a".repeat(120)) }
         open(s)
         waitFor("Answers @nova_slate")
         look("social-post-pick", s)
@@ -444,6 +445,24 @@ class SocialScreens : SnapshotBase() {
         waitFor("Try again")
         settle()
         look("social-uploads", s)
+    }
+    @Test fun my_statistics() {
+        val s = DemoTown.session(Tab.Me)
+        open(s)
+        waitFor("followers")
+        icon("Statistics").performClick()
+        waitFor("Total plays")
+        waitFor("Where your listeners are")
+        look("social-mystats", s)
+        text("Visited your page").performScrollTo()
+        look("social-mystats-2", s)
+        text("Where your listeners are").performScrollTo()
+        compose.onAllNodesWithText("Each listener counts once a day", substring = true).onFirst().performScrollTo()
+        look("social-mystats-3", s)
+        // The month before, with its own songs and places.
+        val before = java.time.YearMonth.now().minusMonths(1).let { m -> m.format(java.time.format.DateTimeFormatter.ofPattern(if (m.year == java.time.YearMonth.now().year) "LLLL" else "LLLL yyyy")) }
+        text(before).performScrollTo().performClick()
+        waitFor("Hottest songs in $before")
     }
     @Test fun settings() = shot("social-settings", "Sign-in and safety", DemoTown.session(Tab.Me, Route.Settings))
     @Test fun safety() = shot("social-security", "This phone", DemoTown.session(Tab.Me, Route.Security))

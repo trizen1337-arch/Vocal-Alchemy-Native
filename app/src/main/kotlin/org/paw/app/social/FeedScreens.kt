@@ -428,14 +428,14 @@ fun StatsPage(session: SocialSession, id: String) {
 
 /** Plays a day for the last two weeks. A tap on a day says its number; without one it is the best day's. */
 @Composable
-private fun PlaysByDay(days: List<Pair<String, Int>>) {
+internal fun PlaysByDay(days: List<Pair<String, Int>>, title: String = "Plays by day", none: String = "Nothing in the last two weeks.") {
     val best = days.maxByOrNull { it.second }
-    if (best == null || best.second == 0) { Text("Plays by day", style = Type.title); Text("Nothing in the last two weeks.", style = Type.small); return }
+    if (best == null || best.second == 0) { Text(title, style = Type.title); Text(none, style = Type.small); return }
     var picked by remember { mutableStateOf<Int?>(null) }
     val shown = picked?.let { days.getOrNull(it) } ?: best
     fun name(d: String) = runCatching { java.time.LocalDate.parse(d).format(java.time.format.DateTimeFormatter.ofPattern("d MMM")) }.getOrDefault(d)
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("Plays by day", style = Type.title, modifier = Modifier.weight(1f))
+        Text(title, style = Type.title, modifier = Modifier.weight(1f))
         Text((if (picked == null) "Best: " else "") + "${name(shown.first)}, ${count(shown.second, "play")}", style = Type.small.copy(color = Colors.text))
     }
     Canvas(

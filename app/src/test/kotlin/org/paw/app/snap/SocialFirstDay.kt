@@ -83,6 +83,7 @@ class SocialFirstDay : SnapshotBase() {
     @Test fun a_activity() = shot("activity", "Nothing yet", Tab.Feed, Route.Activity)
     @Test fun a_crews() = shot("crews", "No crews yet", Tab.Me, Route.Crews)
     @Test fun a_career() = shot("career", "Show up every day", Tab.Me, Route.CareerPage)
+    @Test fun my_statistics() = shot("mystats", "Total plays", Tab.Me, Route.MyStats)
     @Test fun a_post() = shot("post", "From the studio", Tab.Me, Route.Post())
     @Test fun a_team() = shot("team", "Before anyone can join freely", Tab.Me, Route.Team)
 

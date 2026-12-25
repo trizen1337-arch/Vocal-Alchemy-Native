@@ -5,6 +5,7 @@ import { fail, json, body, now, sha256 } from './util.js';
 import { requireUser } from './auth.js';
 import { serveObject, countPlay } from './tracks.js';
 import { trackView } from './views.js';
+import { placeOf } from './stats.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -75,6 +76,6 @@ export async function shareHeard(request, env, id) {
   if (!ip) return json({ counted: false });
   // With IPv6 every device of a home has its own address, and all share the first half.
   const from = ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
-  const { counted } = await countPlay(env, r, `web:${(await sha256(`${env.AUTH_PEPPER || ''}|${id}|${from}`)).slice(0, 24)}`, 'link', now(env));
+  const { counted } = await countPlay(env, r, `web:${(await sha256(`${env.AUTH_PEPPER || ''}|${id}|${from}`)).slice(0, 24)}`, 'link', now(env), placeOf(request));
   return json({ counted });
 }

@@ -298,6 +298,7 @@ private fun RecoveryCard(session: SocialSession, code: String) {
 private fun Screen(route: Route, session: SocialSession) {
     when (route) {
         is Route.TrackPage -> TrackPage(session, route.id)
+        Route.MyStats -> MyStatsPage(session)
         is Route.StatsPage -> StatsPage(session, route.id)
         is Route.EditTrack -> EditTrackPage(session, route.id)
         is Route.Likers -> LikersPage(session, route.id)

@@ -274,8 +274,11 @@ class SocialOnPhoneTest {
     /** Five seconds of sound make a listen, wherever it is played from; a tap and a pause don't. */
     @Test
     fun aListenCountsOnceItWasHeard() {
+        val artist = join("phone_eight")
+        main { artist.post(NewSong(wav(20, "heard.wav"), "Heard Song", beatCredit = "Me")) }
+        wait("the song", 90, { "said ${artist.message}" }) { artist.posted.isNotEmpty() }
+        val id = artist.posted.single()
         val s = join("phone_seven")
-        val id = args.getString("song")!!
         val before = runBlocking { s.api.track(id) }
         fun plays() = runBlocking { s.api.track(id) }.plays
         main { s.play(before) }

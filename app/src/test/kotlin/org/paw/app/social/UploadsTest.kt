@@ -92,6 +92,8 @@ class UploadsTest {
     }
 
     private fun idle(ms: Long = 20) { shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms)); Thread.sleep(3) }
+    /** Long enough for an answer that is on its way. */
+    private fun rest() = repeat(80) { idle(5) }
     private fun wait(what: String, s: SocialSession, until: () -> Boolean) {
         var turns = 0
         while (!until()) {
@@ -268,20 +270,21 @@ class UploadsTest {
         val t = runBlocking { s.api.track(id) }
         down = true
         s.listens.add(t)
-        idle(500)
+        rest()
         assertEquals("Nobody has heard of it", t.plays, runBlocking { SocialApi({ DemoTown.url }, { DemoTown.token("kaylo") }).track(id) }.plays)
         down = false
         trouble["POST play"] = "mute" // counted, and the answer lost
         s.cameBack()
         wait("the first try", s) { seen.contains("POST play unheard") }
-        idle(300)
+        rest()
         s.cameBack()
         wait("the listen", s) { seen.contains("POST play") }
         wait("the number on the screen", s) { s.now(t).plays == t.plays + 1 }
         assertEquals("Once, however often it was told", t.plays + 1, runBlocking { s.api.track(id) }.plays)
+        rest()
         seen.clear()
         s.cameBack()
-        idle(300)
+        rest()
         assertFalse("It is off the phone", seen.contains("POST play"))
     }
 
@@ -294,14 +297,13 @@ class UploadsTest {
         s.like(before)
         assertEquals("At once", before.likes + (if (liked) -1 else 1), s.now(before).likes)
         wait("the server", s) { seen.any { it.endsWith(" like") } }
-        idle(300)
+        rest()
         assertEquals("An older list shows it as well", before.likes + (if (liked) -1 else 1), s.now(before).likes)
         // Someone else likes it, and a list fetched later knows.
         val other = SocialApi({ DemoTown.url }, { DemoTown.token("quietstorm") })
         val theirs = runBlocking { other.track(id) }.youLiked
         runBlocking { other.set("/v1/tracks/$id/like", !theirs) }
         idle(4_000)
-        Thread.sleep(3_200)
         val after = runBlocking { s.api.track(id) }
         assertEquals("What the server says now, not what was tapped before", after.likes, s.now(after).likes)
         assertEquals(before.likes + (if (liked) -1 else 1) + (if (theirs) -1 else 1), s.now(after).likes)
