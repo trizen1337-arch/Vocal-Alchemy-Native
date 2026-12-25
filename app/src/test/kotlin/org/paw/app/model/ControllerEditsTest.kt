@@ -84,7 +84,7 @@ class ControllerEditsTest {
     }
 
     @After
-    fun tearDown() = c.stop()
+    fun tearDown() = c.letGo()
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
 

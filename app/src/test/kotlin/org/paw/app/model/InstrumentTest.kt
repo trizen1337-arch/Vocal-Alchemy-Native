@@ -57,7 +57,7 @@ class InstrumentTest {
     }
 
     @After
-    fun tearDown() = c.stop()
+    fun tearDown() = c.letGo()
 
     private fun until(what: String, test: () -> Boolean) {
         // The first one unpacks the sounds.
