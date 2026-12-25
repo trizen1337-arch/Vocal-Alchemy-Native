@@ -127,7 +127,7 @@ class ListSnapshots : SnapshotBase() {
         val dir = File.createTempFile("snap", "").apply { delete(); mkdirs() }
         fun f(name: String, mb: Int) = File(dir, name).apply { java.io.RandomAccessFile(this, "rw").use { it.setLength(mb * 1_000_000L) } }
         val song = org.paw.app.model.Song(name = "South Wicked")
-        val steps = listOf(
+        val steps = listOf<Pair<String, org.paw.app.ui.ProjectState>>(
             "asking" to org.paw.app.ui.ProjectState.Asking(dir, org.paw.app.model.ProjectContents(
                 song, listOf(f("a.wav", 180)), listOf(f("b.wav", 12), f("c.wav", 9)), listOf(org.paw.app.model.SoundFont("x", "Rhodes 73", f("d.sf2", 34)), org.paw.app.model.SoundFont("y", "Dusty strings", f("e.sf2", 61))), listOf("audio/z.wav"),
             )),
@@ -138,13 +138,13 @@ class ListSnapshots : SnapshotBase() {
                 "Keys plays the SoundFont Rhodes 73. Import it under Sounds and it plays again", "One recording was missing where it was made"))),
             "failed" to org.paw.app.ui.ProjectState.Failed("That file wasn't opened", "The file is incomplete. Have it sent again"),
         )
-        var at by androidx.compose.runtime.mutableStateOf(steps[0].second as org.paw.app.ui.ProjectState)
+        val at = androidx.compose.runtime.mutableStateOf(steps[0].second)
         content {
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().padding(20.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                org.paw.app.ui.ProjectFileCard(at, org.paw.app.ui.ProjectActions())
+                org.paw.app.ui.ProjectFileCard(at.value, org.paw.app.ui.ProjectActions())
             }
         }
-        for ((name, state) in steps) { at = state; compose.waitForIdle(); snap("project-file-$name") }
+        for ((name, state) in steps) { at.value = state; compose.waitForIdle(); snap("project-file-$name") }
         dir.deleteRecursively()
     }
 
