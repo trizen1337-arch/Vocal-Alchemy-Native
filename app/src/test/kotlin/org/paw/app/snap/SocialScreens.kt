@@ -437,7 +437,7 @@ class SocialScreens : SnapshotBase() {
     @Test fun uploads_that_need_a_word() {
         val s = DemoTown.session(Tab.Feed)
         open(s)
-        waitFor("Hard Hat")
+        waitFor("GOAT")
         s.uploads.all += Posting("Night Shift").apply { failed = "The connection was lost" }
         s.uploads.all += Posting("Gold Teeth").apply { refused = true; failed = "You can add @kaylo once you follow each other or share a crew" }
         s.uploads.all += Posting("Porch Light").apply { step = "Sending"; progress = 0.42f }

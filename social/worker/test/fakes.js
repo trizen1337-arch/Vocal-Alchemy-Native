@@ -87,7 +87,8 @@ export class FakeR2 {
     this.objects = new Map();
   }
   async put(key, value, opts = {}) {
-    const bytes = value instanceof Uint8Array ? value : new Uint8Array(await new Response(value).arrayBuffer());
+    let bytes = value instanceof Uint8Array ? value : new Uint8Array(await new Response(value).arrayBuffer());
+    if (this.short) bytes = bytes.slice(0, this.short); // a test's bad line
     this.objects.set(key, { bytes, httpMetadata: opts.httpMetadata || {} });
     return { key, size: bytes.length };
   }

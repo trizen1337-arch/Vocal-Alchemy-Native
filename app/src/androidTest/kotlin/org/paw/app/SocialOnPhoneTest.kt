@@ -271,6 +271,26 @@ class SocialOnPhoneTest {
         assertEquals(0, runBlocking { s.api.track(t.id) }.plays)
     }
 
+    /** Five seconds of sound make a listen, wherever it is played from; a tap and a pause don't. */
+    @Test
+    fun aListenCountsOnceItWasHeard() {
+        val s = join("phone_seven")
+        val id = args.getString("song")!!
+        val before = runBlocking { s.api.track(id) }
+        fun plays() = runBlocking { s.api.track(id) }.plays
+        main { s.play(before) }
+        wait("sound", 40, { "said ${s.message}" }) { s.player.playing && s.player.positionMs > 800 }
+        main { s.player.pause() }
+        Thread.sleep(6_500)
+        assertEquals("Paused after a second it was only a tap", before.plays, plays())
+        // The same song, sent in a chat.
+        main { s.stopPlaying(); s.play(org.paw.app.social.Attachment("track", id, before.title, before.cover, before.artist, before.durationMs, before.audio)) }
+        wait("the listen", 40, { "heard ${s.player.heardMs}" }) { s.now(before).plays == before.plays + 1 }
+        assertTrue("After ${s.player.heardMs} ms", s.player.heardMs in 4_800L..9_000L)
+        assertEquals(before.plays + 1, plays())
+        main { s.stopPlaying() }
+    }
+
     /** With the app put away, one song follows the other and Android goes on seeing something that plays. */
     @Test
     fun theNextSongFollowsInTheBackground() {

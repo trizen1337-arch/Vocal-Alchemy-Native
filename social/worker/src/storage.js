@@ -43,14 +43,34 @@ async function reserve(env, user, key, kind, bytes) {
 }
 
 /**
- * Stores [bytes] for [user] and returns the key. [link] gives the statements
+ * What comes in with [request], at most [limit] bytes, to be handed on to
+ * storage while it comes: a song is never held here whole, so a long one costs
+ * no more work than a short one. [check] gets to see how it begins once it is
+ * there, and throws if it isn't what it should be.
+ */
+export async function incoming(request, limit, check) {
+  let body = request.body;
+  let size = Number(request.headers.get('content-length')) || 0;
+  if (!size && body) { body = new Uint8Array(await request.arrayBuffer()); size = body.length; }
+  if (!size) fail(400, 'empty');
+  if (size > limit) fail(413, 'too_big');
+  return { body, size, check };
+}
+
+/**
+ * Stores [bytes], or an [upload] as [incoming] gives it, for [user] and returns the key. [link] gives the statements
  * that make something point at it; they run together with marking it kept, so
  * a stored file always belongs to something.
  */
-export async function store(env, user, { kind, bytes, type, key = `${kind}/${newId()}${newId()}`, link }) {
-  await reserve(env, user, key, kind, bytes.length);
+export async function store(env, user, { kind, bytes, upload = { body: bytes, size: bytes.length }, type, key = `${kind}/${newId()}${newId()}`, link }) {
+  await reserve(env, user, key, kind, upload.size);
   try {
-    await bucket(env).put(key, bytes, { httpMetadata: { contentType: type } });
+    const put = await bucket(env).put(key, upload.body, { httpMetadata: { contentType: type } });
+    if (put.size !== upload.size) fail(400, 'cut_off', 'It came in incomplete. Send it again');
+    if (upload.check) {
+      const head = await bucket(env).get(key, { range: { offset: 0, length: Math.min(64, upload.size) } });
+      upload.check(new Uint8Array(await new Response(head.body).arrayBuffer()));
+    }
     await env.DB.batch([...link(key), env.DB.prepare(`UPDATE files SET kept = 1 WHERE key = ?`).bind(key)]);
   } catch (e) {
     await drop(env, [key]);

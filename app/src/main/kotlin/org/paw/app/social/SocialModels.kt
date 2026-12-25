@@ -161,6 +161,8 @@ data class Track(
     val boosted: Boolean get() = slot == "boost"
     val isPhoto: Boolean get() = kind == "photo"
     val people: List<Person> get() = listOf(artist) + feats
+    /** When the server said this, on the phone's running clock; 0 for a copy that was changed here. */
+    internal var seen = 0L
 
     companion object {
         fun from(o: JSONObject): Track = Track(
@@ -199,7 +201,7 @@ data class Track(
             contestId = o.str("contestId"),
             battleId = o.str("battleId"),
             pinnedComment = o.str("pinnedComment"),
-        )
+        ).also { it.seen = System.nanoTime() }
     }
 }
 

@@ -252,7 +252,6 @@ export async function vote(request, env, id) {
   const r = await env.DB.prepare(`INSERT OR IGNORE INTO battle_votes (battle_id, user_id, side, weight, created_at) VALUES (?, ?, ?, ?, ?)`)
     .bind(id, viewer.id, side, weight, t).run();
   if (!r.meta.changes) fail(409, 'already_voted', 'You voted on this one');
-  await env.DB.prepare(`UPDATE battles SET votes_n = votes_n + 1 WHERE id = ?`).bind(id).run();
   return json({ battle: await battleView(env, id, viewer) });
 }
 
@@ -266,7 +265,7 @@ export async function commentOnBattle(request, env, id) {
   const viewer = await requireUser(request, env);
   const row = await battleRow(env, id);
   if ((await blockedEither(env, viewer.id, row.by_id)) || (row.to_id && (await blockedEither(env, viewer.id, row.to_id)))) fail(404, 'no_battle');
-  const cid = await writeComment(env, viewer, await body(request), { target: id, tellIds: [row.by_id, row.to_id].filter(Boolean), counter: 'battles', ref: id });
+  const cid = await writeComment(env, viewer, await body(request), { target: id, tellIds: [row.by_id, row.to_id].filter(Boolean), ref: id });
   return json({ id: cid }, 201);
 }
 
@@ -294,8 +293,8 @@ export async function settleBattles(env, id = null) {
       body: String(Math.round((to === b.by_id ? share : 1 - share) * 100)),
     });
     await runAll(env, [
-      env.DB.prepare(`UPDATE battles SET status = 'done', settled_at = ?, winner_id = ?, by_share = ?, votes_n = ? WHERE id = ? AND status = 'voting'`)
-        .bind(t, winner, share, v.n, b.id),
+      env.DB.prepare(`UPDATE battles SET status = 'done', settled_at = ?, winner_id = ?, by_share = ? WHERE id = ? AND status = 'voting'`)
+        .bind(t, winner, share, b.id),
       ...(winner && v.n >= RULES.battleCrownVotes ? crown(env, winner, RULES.crowns.battle, 'battle', b.id) : []),
       tell(b.by_id, b.to_id, b.by_track),
       tell(b.to_id, b.by_id, b.to_track),

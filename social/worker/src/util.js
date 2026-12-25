@@ -111,7 +111,7 @@ export function bucket(env) {
   return env.MEDIA;
 }
 
-/** Adds to a counter kept beside what it counts; never below zero. */
+/** Adds to a number that is more than a count of rows; those the database keeps itself (migration 0007). */
 export const bump = (env, table, column, id, by = 1, key = 'id') =>
   env.DB.prepare(`UPDATE ${table} SET ${column} = MAX(0, ${column} + ?) WHERE ${key} = ?`).bind(by, id);
 

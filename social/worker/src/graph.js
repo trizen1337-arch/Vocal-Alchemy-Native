@@ -1,6 +1,6 @@
 // Follows and blocks, and the checks other stages build on.
 
-import { fail, json, now, bump } from './util.js';
+import { fail, json, now } from './util.js';
 import { requireUser } from './auth.js';
 import { profileOf } from './profile.js';
 import { person, personCols } from './views.js';
@@ -68,11 +68,7 @@ export async function follow(request, env, handle, on) {
     r = await env.DB.prepare(`DELETE FROM follows WHERE follower_id = ? AND followee_id = ?`).bind(viewer.id, u.id).run();
   }
   if (r.meta.changes > 0) {
-    await runAll(env, [
-      bump(env, 'users', 'followers_n', u.id, on ? 1 : -1),
-      bump(env, 'users', 'following_n', viewer.id, on ? 1 : -1),
-      on && notice(env, { to: u.id, key: `follow:${viewer.id}`, kind: 'follow', actor: viewer.id }),
-    ]);
+    await runAll(env, [on && notice(env, { to: u.id, key: `follow:${viewer.id}`, kind: 'follow', actor: viewer.id })]);
   }
   return json({ ok: true });
 }
@@ -83,18 +79,12 @@ export async function block(request, env, handle, on) {
   const u = await userByHandle(env, handle);
   if (u.id === viewer.id) fail(400, 'self');
   if (on) {
-    const cut = await env.DB.batch([
+    await env.DB.batch([
       env.DB.prepare(`DELETE FROM follows WHERE follower_id = ? AND followee_id = ?`).bind(viewer.id, u.id),
       env.DB.prepare(`DELETE FROM follows WHERE follower_id = ? AND followee_id = ?`).bind(u.id, viewer.id),
       env.DB.prepare(`INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)`).bind(viewer.id, u.id, now(env)),
       // A message still waiting for a yes goes with it.
       env.DB.prepare(`DELETE FROM dm_threads WHERE request = 1 AND ((user_id = ?1 AND other_id = ?2) OR (user_id = ?2 AND other_id = ?1))`).bind(viewer.id, u.id),
-    ]);
-    await runAll(env, [
-      cut[0].meta.changes > 0 && bump(env, 'users', 'followers_n', u.id, -1),
-      cut[0].meta.changes > 0 && bump(env, 'users', 'following_n', viewer.id, -1),
-      cut[1].meta.changes > 0 && bump(env, 'users', 'followers_n', viewer.id, -1),
-      cut[1].meta.changes > 0 && bump(env, 'users', 'following_n', u.id, -1),
     ]);
   } else {
     await env.DB.prepare(`DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?`).bind(viewer.id, u.id).run();

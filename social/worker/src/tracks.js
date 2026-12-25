@@ -2,14 +2,14 @@
 // A song goes up as Ogg Opus at 128 kbps with a 30-second preview at 96 kbps.
 // The full-quality master never leaves the phone.
 
-import { fail, json, body, now, newId, str, int, dayOf, weekOf, HOUR, bucket, bump, marks, forget } from './util.js';
+import { fail, json, body, now, newId, str, int, dayOf, weekOf, HOUR, bucket, marks, forget } from './util.js';
 import { requireUser } from './auth.js';
 import { RULES, REACTIONS, GENRES } from './rules.js';
 import { hiddenFromSql, canReach } from './graph.js';
 import { trackView, trackViews, person, personCols } from './views.js';
 import { notice, runAll, milestone } from './notices.js';
 import { setPicture, dropPicture } from './media.js';
-import { store, drop, checkRoom } from './storage.js';
+import { store, incoming, drop, checkRoom } from './storage.js';
 import { rewardInviter } from './career.js';
 
 export { trackView };
@@ -121,16 +121,8 @@ export function looksLikeOggOpus(bytes) {
   return head === 'OpusHead';
 }
 
-/** The body of an upload, checked to be Ogg Opus and at most [limit] bytes. */
-export async function opusBody(request, limit) {
-  const declared = Number(request.headers.get('content-length') || 0);
-  if (declared > limit) fail(413, 'too_big');
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.length === 0) fail(400, 'empty');
-  if (bytes.length > limit) fail(413, 'too_big');
-  if (!looksLikeOggOpus(bytes)) fail(415, 'not_opus', 'Songs go up as Ogg Opus');
-  return bytes;
-}
+/** An upload that has to be Ogg Opus of at most [limit] bytes. */
+export const incomingOpus = (request, limit) => incoming(request, limit, (head) => { if (!looksLikeOggOpus(head)) fail(415, 'not_opus', 'Songs go up as Ogg Opus'); });
 
 async function ownTrack(env, user, id) {
   const track = await env.DB.prepare(`SELECT * FROM tracks WHERE id = ?`).bind(id).first();
@@ -145,17 +137,17 @@ export async function uploadPart(request, env, id, part) {
   const track = await ownTrack(env, user, id);
   if (track.status !== 'uploading') fail(409, 'already_published');
   const audio = part === 'audio';
-  const bytes = await opusBody(request, audio ? RULES.maxUploadBytes : RULES.maxPreviewBytes);
+  const upload = await incomingOpus(request, audio ? RULES.maxUploadBytes : RULES.maxPreviewBytes);
   await store(env, user, {
     kind: audio ? 'song' : 'preview',
-    bytes,
+    upload,
     type: 'audio/ogg',
     link: (key) => [audio
-      ? env.DB.prepare(`UPDATE tracks SET audio_key = ?, bytes = ? WHERE id = ?`).bind(key, bytes.length, id)
+      ? env.DB.prepare(`UPDATE tracks SET audio_key = ?, bytes = ? WHERE id = ?`).bind(key, upload.size, id)
       : env.DB.prepare(`UPDATE tracks SET preview_key = ? WHERE id = ?`).bind(key, id)],
   });
   await drop(env, [audio ? track.audio_key : track.preview_key]); // sent again: the first one goes
-  return json({ ok: true, bytes: bytes.length });
+  return json({ ok: true, bytes: upload.size });
 }
 
 /** PUT /v1/tracks/:id/cover, body is the picture; DELETE takes it off. */
@@ -192,7 +184,6 @@ export async function publish(request, env, id) {
     env.DB.prepare(`UPDATE tracks SET status = 'live', live_at = ?, guarantee_until = ?, contest_id = ?, want_contest = NULL WHERE id = ?`)
       .bind(t, track.battle_only || photo ? 0 : t + RULES.guaranteeHours * HOUR, contest?.id ?? null, id),
     ...feats.results.map((f) => notice(env, { to: f.user_id, key: `feat:${id}`, kind: 'feat', actor: user.id, track: id })),
-    b && bump(env, 'beats', 'uses_n', b.id),
     b && notice(env, { to: b.user_id, key: `beat:${id}`, kind: 'beat_used', actor: user.id, track: id, ref: b.id, body: b.title }),
     ...(await mentions(env, track.description, user, { key: id, track: id, skip: feats.results.map((f) => f.user_id) })),
     forget(env, 'hot'),
@@ -270,14 +261,11 @@ export async function deleteTrack(request, env, id) {
   const user = await requireUser(request, env);
   const track = await ownTrack(env, user, id);
   await drop(env, [track.audio_key, track.preview_key]);
-  const lists = (await env.DB.prepare(`SELECT playlist_id FROM playlist_tracks WHERE track_id = ?`).bind(id).all()).results;
   await runAll(env, [
     env.DB.prepare(`UPDATE tracks SET status = 'removed', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, shared = 0 WHERE id = ?`).bind(id),
-    track.beat_id && track.status === 'live' && bump(env, 'beats', 'uses_n', track.beat_id, -1),
     env.DB.prepare(`DELETE FROM notices WHERE track_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM track_tags WHERE track_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM playlist_tracks WHERE track_id = ?`).bind(id),
-    ...lists.map((l) => bump(env, 'playlists', 'songs_n', l.playlist_id, -1)),
     env.DB.prepare(`UPDATE users SET pinned_track = NULL WHERE id = ? AND pinned_track = ?`).bind(user.id, id),
     // A battle can't go on without one of its verses.
     env.DB.prepare(`UPDATE battles SET status = 'cancelled' WHERE status IN ('open', 'voting') AND (by_track = ?1 OR to_track = ?1)`).bind(id),
@@ -329,20 +317,26 @@ export async function play(request, env, id) {
   const track = await visibleTrack(env, id, viewer);
   const b = await body(request);
   const source = ['organic', 'push', 'crew', 'boost'].includes(b.source) ? b.source : 'organic';
-  if (track.user_id === viewer.id || track.kind !== 'song') return json({ counted: false });
+  if (track.user_id === viewer.id || track.kind !== 'song') return json({ counted: false, plays: track.plays_n });
+  // Heard on a train, told later: it counts for the day it was heard.
   const t = now(env);
-  const r = await env.DB.prepare(
-    `INSERT OR IGNORE INTO plays (track_id, user_id, day, week, source, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
-  ).bind(id, viewer.id, dayOf(t), weekOf(t), source, t).run();
-  if (r.meta.changes > 0) {
-    const reached = milestone(track.plays_n + 1);
-    await runAll(env, [
-      bump(env, 'tracks', 'plays_n', id),
-      source === 'boost' && bump(env, 'tracks', 'boost_plays_n', id),
-      reached && notice(env, { to: track.user_id, key: `plays:${id}`, kind: 'milestone', track: id, body: String(reached) }),
-    ]);
-  }
-  return json({ counted: r.meta.changes > 0 });
+  const at = Number(b.at);
+  return json(await countPlay(env, track, viewer.id, source, at <= t && at > t - RULES.latePlayMs ? at : t));
+}
+
+/** One play for each listener, song and day, however often it runs. */
+export async function countPlay(env, track, who, source, at) {
+  const [put, sum] = await env.DB.batch([
+    env.DB.prepare(`INSERT OR IGNORE INTO plays (track_id, user_id, day, week, source, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
+      .bind(track.id, who, dayOf(at), weekOf(at), source, Math.floor(at)),
+    env.DB.prepare(`SELECT plays_n FROM tracks WHERE id = ?`).bind(track.id),
+  ]);
+  const counted = put.meta.changes > 0;
+  const plays = sum.results[0].plays_n;
+  // The number as this very play left it, so no milestone is missed or told twice.
+  const reached = counted && milestone(plays);
+  if (reached) await runAll(env, [notice(env, { to: track.user_id, key: `plays:${track.id}`, kind: 'milestone', track: track.id, body: String(reached) })]);
+  return { counted, plays };
 }
 
 export async function like(request, env, id, on) {
@@ -353,7 +347,6 @@ export async function like(request, env, id, on) {
     : await env.DB.prepare(`DELETE FROM likes WHERE user_id = ? AND track_id = ?`).bind(viewer.id, id).run();
   if (r.meta.changes > 0) {
     await runAll(env, [
-      bump(env, 'tracks', 'likes_n', id, on ? 1 : -1),
       on && notice(env, { to: track.user_id, key: `like:${id}`, kind: 'like', actor: viewer.id, track: id }),
     ]);
   }
@@ -370,7 +363,6 @@ export async function react(request, env, id, kind, on) {
     : await env.DB.prepare(`DELETE FROM reactions WHERE track_id = ? AND user_id = ? AND kind = ?`).bind(id, viewer.id, kind).run();
   if (r.meta.changes > 0) {
     await runAll(env, [
-      env.DB.prepare(`UPDATE tracks SET reacts = json_set(reacts, ?1, MAX(0, COALESCE(json_extract(reacts, ?1), 0) + ?2)) WHERE id = ?3`).bind(`$.${kind}`, on ? 1 : -1, id),
       on && notice(env, { to: track.user_id, key: `react:${id}:${viewer.id}`, kind: 'react', actor: viewer.id, track: id, body: kind }),
     ]);
   }
@@ -434,7 +426,7 @@ export async function listComments(request, env, id) {
 }
 
 /** Writes a comment on [target] (a song or a battle) and tells whoever should know. */
-export async function writeComment(env, viewer, b, { target, tellIds, counter, track = null, ref = null }) {
+export async function writeComment(env, viewer, b, { target, tellIds, track = null, ref = null }) {
   const text = str(b.body, { min: 1, max: 500, name: 'comment' });
   const t = now(env);
   const recent = (await env.DB.prepare(`SELECT COUNT(*) n FROM comments WHERE user_id = ? AND created_at > ?`).bind(viewer.id, t - 60_000).first()).n;
@@ -450,7 +442,6 @@ export async function writeComment(env, viewer, b, { target, tellIds, counter, t
     // Replies to replies hang under the same first comment.
     env.DB.prepare(`INSERT INTO comments (id, track_id, user_id, body, created_at, parent_id) VALUES (?, ?, ?, ?, ?, ?)`)
       .bind(cid, target, viewer.id, text, t, parent ? parent.parent_id || parent.id : null),
-    bump(env, counter, 'comments_n', target),
     parent && !parent.anonymous && notice(env, { to: parent.user_id, key: `reply:${cid}`, kind: 'reply', actor: viewer.id, track, ref, body: text }),
     ...tellIds.filter((x) => !told.includes(x)).map((x) => notice(env, { to: x, key: `comment:${cid}`, kind: 'comment', actor: viewer.id, track, ref, body: text })),
     ...(await mentions(env, text, viewer, { key: cid, track, ref, skip: [...told, ...tellIds] })),
@@ -462,7 +453,7 @@ export async function writeComment(env, viewer, b, { target, tellIds, counter, t
 export async function postComment(request, env, id) {
   const viewer = await requireUser(request, env);
   const track = await visibleTrack(env, id, viewer);
-  const cid = await writeComment(env, viewer, await body(request), { target: id, tellIds: [track.user_id], counter: 'tracks', track: id });
+  const cid = await writeComment(env, viewer, await body(request), { target: id, tellIds: [track.user_id], track: id });
   return json({ id: cid }, 201);
 }
 
@@ -482,7 +473,6 @@ export async function deleteComment(request, env, cid) {
   if (c.user_id !== viewer.id && c.owner !== viewer.id && viewer.role !== 'admin') fail(403, 'not_yours');
   await runAll(env, [
     env.DB.prepare(`UPDATE comments SET status = 'removed' WHERE id = ?`).bind(cid),
-    !c.anonymous && bump(env, c.owner ? 'tracks' : 'battles', 'comments_n', c.track_id, -1),
     env.DB.prepare(`UPDATE tracks SET pinned_comment = NULL WHERE id = ? AND pinned_comment = ?`).bind(c.track_id, cid),
     env.DB.prepare(`DELETE FROM notices WHERE key IN (?, ?, ?)`).bind(`comment:${cid}`, `reply:${cid}`, `mention:${cid}`),
   ]);
@@ -499,7 +489,6 @@ export async function likeComment(request, env, cid, on) {
     : await env.DB.prepare(`DELETE FROM comment_likes WHERE comment_id = ? AND user_id = ?`).bind(cid, viewer.id).run();
   if (r.meta.changes > 0) {
     await runAll(env, [
-      bump(env, 'comments', 'likes_n', cid, on ? 1 : -1),
       // Telling an anonymous judge who liked it would say whose song it was; "helpful" does that job.
       on && !c.anonymous && notice(env, {
         to: c.user_id, key: `clike:${cid}`, kind: 'comment_like', actor: viewer.id,

@@ -2,7 +2,7 @@
 // in (open, by asking, or by code), one push into Hot a week, and a place in
 // the weekly clash.
 
-import { fail, json, body, now, newId, str, bump, weekOf, forget, HOUR, DAY } from './util.js';
+import { fail, json, body, now, newId, str, weekOf, forget, HOUR, DAY } from './util.js';
 import { requireUser, shortCode } from './auth.js';
 import { RULES } from './rules.js';
 import { trackViews, beatViews, person, personCols, imagePath } from './views.js';
@@ -47,7 +47,7 @@ export async function createCrew(request, env) {
   const id = newId('k_');
   const t = now(env);
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO crews (id, name, slug, owner_id, invite_code, created_at, about, joining, hiring, members_n) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`)
+    env.DB.prepare(`INSERT INTO crews (id, name, slug, owner_id, invite_code, created_at, about, joining, hiring) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(id, name, slug, user.id, shortCode(8), t, b.about ? str(b.about, { max: 300, name: 'about' }) : '', b.joining ? joining(b.joining) : 'ask', b.hiring === true ? 1 : 0),
     env.DB.prepare(`INSERT INTO crew_members (crew_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)`).bind(id, user.id, t),
   ]);
@@ -170,7 +170,6 @@ async function admit(env, crew, userId) {
     fail(409, 'crew_full', 'This crew is full');
   }
   await runAll(env, [
-    bump(env, 'crews', 'members_n', crew.id),
     env.DB.prepare(`DELETE FROM crew_requests WHERE crew_id = ? AND user_id = ?`).bind(crew.id, userId),
     ...crewRoomJoin(env, crew.id, userId, t),
   ]);
@@ -179,7 +178,7 @@ async function admit(env, crew, userId) {
 
 async function letGo(env, crew, userId) {
   const r = await env.DB.prepare(`DELETE FROM crew_members WHERE crew_id = ? AND user_id = ? AND role != 'owner'`).bind(crew.id, userId).run();
-  if (r.meta.changes) await runAll(env, [bump(env, 'crews', 'members_n', crew.id, -1), ...crewRoomLeave(env, crew.id, userId)]);
+  if (r.meta.changes) await runAll(env, crewRoomLeave(env, crew.id, userId));
 }
 
 /** POST /v1/crews/join {code} */

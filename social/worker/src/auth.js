@@ -7,7 +7,7 @@
 // server's own share fits the free plan's few milliseconds per request.
 
 import { RULES } from './rules.js';
-import { fail, json, body, now, newId, randomToken, sha256, str, bump, HOUR, DAY } from './util.js';
+import { fail, json, body, now, newId, randomToken, sha256, str, HOUR, DAY } from './util.js';
 import { signupsOpen } from './moderation.js';
 import { profileOf } from './profile.js';
 import { notice, runAll } from './notices.js';
@@ -295,12 +295,11 @@ export async function signup(request, env) {
       `INSERT INTO users (id, handle, display_name, role, owner, created_at, recovery_hash, password_hash, invited_by, notices_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, handle, displayName, first ? 'admin' : 'user', first ? 1 : 0, t, await sha256(cleanCode(recovery)), await hashKey(env, key), inviter, t),
     joins && env.DB.prepare(`INSERT OR IGNORE INTO crew_members (crew_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`).bind(crew.id, id, t),
-    joins && bump(env, 'crews', 'members_n', crew.id),
     joins && env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at) SELECT id, ?, 'member', ?, 0 FROM rooms WHERE crew_id = ?`).bind(id, t, crew.id),
     notice(env, { to: inviter, key: `joined:${id}`, kind: 'friend_joined', actor: id, ref: crew?.slug ?? null }),
     // Two rooms to walk into from the first day, run by the owner.
     ...(first ? [['m_public', 'Public chat', 'Talk about anything'], ['m_collabs', 'Collabs', 'Find someone to make a song with']].flatMap(([room, name, topic]) => [
-      env.DB.prepare(`INSERT OR IGNORE INTO rooms (id, kind, name, topic, owner_id, status, created_at, last_at, members_n, official) VALUES (?, 'public', ?, ?, ?, 'live', ?, ?, 1, 1)`).bind(room, name, topic, id, t, t),
+      env.DB.prepare(`INSERT OR IGNORE INTO rooms (id, kind, name, topic, owner_id, status, created_at, last_at, official) VALUES (?, 'public', ?, ?, ?, 'live', ?, ?, 1)`).bind(room, name, topic, id, t, t),
       env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at) VALUES (?, ?, 'owner', ?, ?)`).bind(room, id, t, t),
     ]) : []),
   ];

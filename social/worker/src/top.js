@@ -30,7 +30,7 @@ async function songPoints(env, week) {
     ? (await env.DB.prepare(
       `SELECT t.id, t.user_id, u.created_at joined, SUM(x.sw) sw, SUM(x.w) w, SUM(x.p) p FROM (
           SELECT track_id, SUM(score * weight) sw, SUM(weight) w, 0 p FROM judgments WHERE week = ?1 AND calibration = 0 GROUP BY track_id
-          UNION ALL SELECT track_id, 0, 0, COUNT(*) FROM plays WHERE week = ?1 AND source != 'boost' GROUP BY track_id
+          UNION ALL SELECT track_id, 0, 0, COUNT(*) FROM plays WHERE week = ?1 AND source NOT IN ('boost', 'link') GROUP BY track_id
         ) x JOIN tracks t ON t.id = x.track_id JOIN users u ON u.id = t.user_id
         WHERE t.status = 'live' AND t.is_calibration = 0 AND t.battle_only = 0 AND u.banned = 0 GROUP BY t.id`,
     ).bind(week).all()).results

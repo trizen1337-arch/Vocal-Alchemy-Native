@@ -159,7 +159,9 @@ private fun Head(session: SocialSession, p: Profile, mine: Boolean, back: (() ->
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                for ((n, label, followers) in listOf(Triple(p.person.followers, "followers", true), Triple(p.following, "following", false))) Column(
+                // With you in it from the moment you tap Follow.
+                val you = if (mine) 0 else (if (session.following(p.person.copy(youFollow = p.youFollow)) == true) 1 else 0) - (if (p.youFollow) 1 else 0)
+                for ((n, label, followers) in listOf(Triple(p.person.followers + you, "followers", true), Triple(p.following, "following", false))) Column(
                     Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).clickable { session.open(Route.Follows(p.handle, followers)) }.padding(end = 22.dp, top = 2.dp, bottom = 2.dp),
                 ) { Text(compact(n), style = Type.stat); Text(label, style = Type.small) }
                 Spacer(Modifier.weight(1f))

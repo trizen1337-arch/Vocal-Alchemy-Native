@@ -365,42 +365,59 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     /** Goes up when someone was blocked or unblocked, so open pages look again. */
     var blockTurn by mutableIntStateOf(0)
 
-    /** What was tapped here and may be newer than what a list says. */
-    private val touched = mutableStateMapOf<String, Track>()
+    /** A song as it was left here, and since when the server's own numbers are the newer ones: from just after it heard of the change. */
+    private class Touch(val t: Track, val until: Long)
+    private val touched = mutableStateMapOf<String, Touch>()
     private val follows = mutableStateMapOf<String, Boolean>()
+    /** Plays as the server last counted them, for the songs heard here. */
+    private val plays = mutableStateMapOf<String, Int>()
 
-    /** The song as it stands now: likes and reactions just given included. */
+    /** The song as it stands now: likes and reactions just given included, and whichever numbers are the latest. */
     fun now(t: Track): Track {
-        val x = touched[t.id] ?: return t
-        return t.copy(youLiked = x.youLiked, likes = x.likes, reactions = x.reactions, yourReactions = x.yourReactions, comments = maxOf(t.comments, x.comments), link = x.link)
+        val n = plays[t.id]?.takeIf { it > t.plays }
+        val x = touched[t.id]?.takeIf { t.seen < it.until }?.t ?: return if (n != null) t.copy(plays = n) else t
+        return t.copy(youLiked = x.youLiked, likes = x.likes, reactions = x.reactions, yourReactions = x.yourReactions, comments = x.comments, link = x.link, plays = maxOf(t.plays, x.plays, n ?: 0))
     }
 
-    /** A fresh copy from the server beats what was tapped before. */
-    fun fresh(t: Track): Track { touched[t.id] = t; return t }
+    /** A fresh copy from the server beats what was tapped before, and every older list. */
+    fun fresh(t: Track): Track { touched[t.id] = Touch(t, t.seen); return t }
+
+    /** The server has counted a listen, or had it already. */
+    internal fun played(id: String, counted: Boolean, all: Int?) {
+        val n = all ?: if (counted) (plays[id] ?: nowPlaying?.takeIf { it.id == id }?.plays ?: return) + 1 else return
+        plays[id] = n
+    }
+
+    /** Shows [next] at once and keeps it until the server has heard of it; [was] comes back if it won't. A list asked for in between may not know yet, so its word counts a moment later. */
+    private fun change(was: Track, next: Track, tell: suspend () -> Unit) {
+        touched[was.id] = Touch(next, Long.MAX_VALUE)
+        call {
+            undoing({ touched[was.id] = Touch(was, System.nanoTime()) }, tell)
+            if (touched[was.id]?.t === next) touched[was.id] = Touch(next, System.nanoTime() + SETTLED_NS)
+        }
+    }
 
     fun like(t: Track) {
         val was = now(t)
         val on = !was.youLiked
-        touched[t.id] = was.copy(youLiked = on, likes = (was.likes + if (on) 1 else -1).coerceAtLeast(0))
-        call { undoing({ touched[t.id] = was }) { api.set("/v1/tracks/${t.id}/like", on) } }
+        change(was, was.copy(youLiked = on, likes = (was.likes + if (on) 1 else -1).coerceAtLeast(0))) { api.set("/v1/tracks/${t.id}/like", on) }
     }
 
     fun react(t: Track, kind: String) {
         val was = now(t)
         val on = kind !in was.yourReactions
         val n = ((was.reactions[kind] ?: 0) + if (on) 1 else -1).coerceAtLeast(0)
-        touched[t.id] = was.copy(
-            reactions = if (n > 0) was.reactions + (kind to n) else was.reactions - kind,
-            yourReactions = if (on) was.yourReactions + kind else was.yourReactions - kind,
-        )
-        call { undoing({ touched[t.id] = was }) { api.set("/v1/tracks/${t.id}/react/$kind", on) } }
+        change(was, was.copy(reactions = if (n > 0) was.reactions + (kind to n) else was.reactions - kind, yourReactions = if (on) was.yourReactions + kind else was.yourReactions - kind)) {
+            api.set("/v1/tracks/${t.id}/react/$kind", on)
+        }
     }
 
     private suspend fun undoing(undo: () -> Unit, block: suspend () -> Unit) {
         try { block() } catch (e: IOException) { undo(); throw e }
     }
 
-    fun commented(t: Track, by: Int) { touched[t.id] = now(t).let { it.copy(comments = (it.comments + by).coerceAtLeast(0)) } }
+    /** Said once the server has it. */
+    fun commented(t: Track, by: Int) { touched[t.id] = Touch(now(t).let { it.copy(comments = (it.comments + by).coerceAtLeast(0)) }, System.nanoTime() + SETTLED_NS) }
 
     fun following(p: Person): Boolean? = follows[p.handle] ?: p.youFollow
     fun follow(p: Person, on: Boolean) {
@@ -427,12 +444,16 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         val path = t.audio ?: return
         nowPlaying = t
         player.play(t.id, api.url(path), api.authHeaders(), NowPlaying(t.title, t.people.joinToString(", ") { it.label }, t.cover, t.durationMs)) { skip(1, ended = true) }
-        // Counted once it was really listened to, not for a tap past it.
-        scope.launch {
-            delay(5_000)
-            if (player.current == t.id && signedIn) quietly { api.post("/v1/tracks/${t.id}/play", "source" to (t.slot ?: "organic")) }
+        // Counted once it was really heard, not for a tap past it, a pause or a slow line.
+        val enough = if (t.durationMs in 1 until 2 * Listens.HEARD_MS) t.durationMs / 2 else Listens.HEARD_MS
+        listening?.cancel()
+        listening = scope.launch {
+            while (player.current == t.id && player.heardMs < enough) delay(250)
+            if (player.current == t.id && signedIn) listens.add(t)
         }
     }
+    val listens = Listens(this.prefs, this)
+    private var listening: Job? = null
 
     fun skip(by: Int, ended: Boolean = false) {
         val at = queue.indexOfFirst { it.id == player.current }
@@ -451,8 +472,10 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     /** Anything else with a sound: something sent in a chat. */
     fun play(a: Attachment) {
         val path = a.audio ?: return
+        // A song is a song wherever it is played from.
+        if (a.kind == "track") return play(Track(a.id, a.title, a.by ?: Person(""), a.durationMs, audio = path, cover = a.cover))
         val key = if (a.kind == "beat") "beat:${a.id}" else a.id
-        nowPlaying = if (a.kind == "track") Track(a.id, a.title, a.by ?: Person(""), a.durationMs, audio = path, cover = a.cover) else null
+        nowPlaying = null
         player.play(key, api.url(path), api.authHeaders(), NowPlaying(a.title, a.by?.label ?: "", a.cover, a.durationMs))
     }
 
@@ -535,6 +558,9 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         unreadActivity = 0
         kept.clear()
         touched.clear()
+        plays.clear()
+        listening?.cancel()
+        prefs.edit().remove(Listens.KEY).apply()
         follows.clear()
         bouts.clear()
         player.songs.clear()
@@ -584,6 +610,8 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         unreadChats = p.optInt("chats")
         unreadActivity = p.optInt("activity")
         me = me?.copy(credits = p.optInt("credits", me?.credits ?: 0))
+        // There is a line: whatever was heard without one goes out now.
+        listens.send()
     }
 
     // Small choices that stay on this phone -------------------------------------
@@ -603,6 +631,13 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     val posted = mutableStateListOf<String>()
     /** Whether anyone is looking at the app. */
     var visible = true
+
+    /** The app is in front again: what a lost connection held up goes on. */
+    fun cameBack() {
+        visible = true
+        uploads.resume()
+        listens.send()
+    }
 
     /** Makes the song small enough to send, sends it and publishes it, and brings it where it was meant to go. The file itself is only read. */
     fun post(song: NewSong): Posting = uploads.post(song)
@@ -674,11 +709,12 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         const val FILE = "social"
         internal const val KEY_TOKEN = "token"
         private const val KEY_RECOVERY = "recovery"
+        private const val SETTLED_NS = 3_000_000_000L
 
         /** The app's one session, made when it is first asked for. */
         var current: SocialSession? = null
             private set
-        fun shared(context: Context): SocialSession = current ?: SocialSession(context.applicationContext, MainScope()).also { current = it; it.uploads.restore() }
+        fun shared(context: Context): SocialSession = current ?: SocialSession(context.applicationContext, MainScope()).also { current = it; it.uploads.restore(); it.listens.send() }
 
         /** Puts [session] in its place, so a test can run the app against a server of its own. */
         internal fun use(session: SocialSession) { current = session }

@@ -25,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Posts on a bad line: the real server code, with someone in between who cuts connections and swallows answers. */
+/** Posts and listens on a bad line: the real server code, with someone in between who cuts connections and swallows answers. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class UploadsTest {
@@ -259,6 +259,59 @@ class UploadsTest {
         s.uploads.clear()
         assertTrue(s.uploads.all.isEmpty())
         assertTrue(File(context.filesDir, "outbox").list().isNullOrEmpty())
+    }
+
+    @Test
+    fun aListenWithoutALineCountsOnceThereIsOne() {
+        val s = session("quietstorm")
+        val id = DemoTown.song("wicked")
+        val t = runBlocking { s.api.track(id) }
+        down = true
+        s.listens.add(t)
+        idle(500)
+        assertEquals("Nobody has heard of it", t.plays, runBlocking { SocialApi({ DemoTown.url }, { DemoTown.token("kaylo") }).track(id) }.plays)
+        down = false
+        trouble["POST play"] = "mute" // counted, and the answer lost
+        s.cameBack()
+        wait("the first try", s) { seen.contains("POST play unheard") }
+        idle(300)
+        s.cameBack()
+        wait("the listen", s) { seen.contains("POST play") }
+        wait("the number on the screen", s) { s.now(t).plays == t.plays + 1 }
+        assertEquals("Once, however often it was told", t.plays + 1, runBlocking { s.api.track(id) }.plays)
+        seen.clear()
+        s.cameBack()
+        idle(300)
+        assertFalse("It is off the phone", seen.contains("POST play"))
+    }
+
+    @Test
+    fun theLatestNumbersAreShown() {
+        val s = session("minaray")
+        val id = DemoTown.song("gold")
+        val before = runBlocking { s.api.track(id) }
+        val liked = before.youLiked
+        s.like(before)
+        assertEquals("At once", before.likes + (if (liked) -1 else 1), s.now(before).likes)
+        wait("the server", s) { seen.any { it.endsWith(" like") } }
+        idle(300)
+        assertEquals("An older list shows it as well", before.likes + (if (liked) -1 else 1), s.now(before).likes)
+        // Someone else likes it, and a list fetched later knows.
+        val other = SocialApi({ DemoTown.url }, { DemoTown.token("quietstorm") })
+        val theirs = runBlocking { other.track(id) }.youLiked
+        runBlocking { other.set("/v1/tracks/$id/like", !theirs) }
+        idle(4_000)
+        Thread.sleep(3_200)
+        val after = runBlocking { s.api.track(id) }
+        assertEquals("What the server says now, not what was tapped before", after.likes, s.now(after).likes)
+        assertEquals(before.likes + (if (liked) -1 else 1) + (if (theirs) -1 else 1), s.now(after).likes)
+        // Opened, a song's own page is the newest word for every older list, and not for a newer one.
+        s.fresh(after)
+        assertEquals(after.likes, s.now(before).likes)
+        // As it was, for the tests that share this town.
+        runBlocking { other.set("/v1/tracks/$id/like", theirs); s.api.set("/v1/tracks/$id/like", liked) }
+        val last = runBlocking { s.api.track(id) }
+        assertEquals(before.likes, s.now(last).likes)
     }
 
     @Test

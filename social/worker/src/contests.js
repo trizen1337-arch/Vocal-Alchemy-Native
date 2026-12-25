@@ -7,7 +7,7 @@ import { RULES } from './rules.js';
 import { serveObject } from './tracks.js';
 import { trackViews, imagePath } from './views.js';
 import { setPicture, dropPicture } from './media.js';
-import { store, drop } from './storage.js';
+import { store, incoming, drop } from './storage.js';
 import { notice, runAll } from './notices.js';
 import { crown } from './rewards.js';
 import { hiddenIds } from './graph.js';
@@ -98,10 +98,9 @@ export async function uploadBeat(request, env, id) {
   const admin = await requireUser(request, env);
   requireAdmin(admin);
   const c = await contestRow(env, id);
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (!bytes.length || bytes.length > RULES.maxCollabFileBytes) fail(413, 'bad_size');
+  const upload = await incoming(request, RULES.maxCollabFileBytes);
   await store(env, admin, {
-    kind: 'contest', bytes, type: request.headers.get('content-type') || 'audio/ogg',
+    kind: 'contest', upload, type: request.headers.get('content-type') || 'audio/ogg',
     link: (key) => [env.DB.prepare(`UPDATE contests SET beat_key = ? WHERE id = ?`).bind(key, id)],
   });
   await drop(env, [c.beat_key]);

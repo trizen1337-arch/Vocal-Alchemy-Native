@@ -7,6 +7,7 @@ export const RULES = {
   premiumStorageBytes: 5 * 1024 ** 3, // 5 GB
   maxUploadBytes: 25 * 1024 ** 2,     // a 4-minute song at Opus 128 kbps is ~3.8 MB
   maxPreviewBytes: 2 * 1024 ** 2,
+  latePlayMs: 3 * 86400_000,          // how long after a listen a phone may still tell of it
   uploadsPerDay: 10,
   maxTrackMs: 15 * 60_000,
   // R2's free tier is 10 GB. Uploads stop for everyone past this, so the bill stays $0.

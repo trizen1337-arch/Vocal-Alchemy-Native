@@ -1,7 +1,7 @@
 // Playlists: songs kept together, shown to everyone or only to yourself. The
 // team's own ones are marked official and lead Discover.
 
-import { fail, json, body, now, newId, str, bump, marks, forget } from './util.js';
+import { fail, json, body, now, newId, str, marks, forget } from './util.js';
 import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
 import { trackViews, person, personCols, imagePath } from './views.js';
@@ -99,7 +99,7 @@ async function put(env, user, id, trackId) {
     `INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position, added_at)
      SELECT ?1, ?2, COALESCE((SELECT MAX(position) FROM playlist_tracks WHERE playlist_id = ?1), 0) + 1, ?3 WHERE (SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = ?1) < ?4`,
   ).bind(id, trackId, now(env), RULES.playlistMax).run();
-  if (r.meta.changes) await env.DB.prepare(`UPDATE playlists SET songs_n = songs_n + 1, updated_at = ? WHERE id = ?`).bind(now(env), id).run();
+  if (r.meta.changes) await env.DB.prepare(`UPDATE playlists SET updated_at = ? WHERE id = ?`).bind(now(env), id).run();
 }
 
 /** PUT or DELETE /v1/playlists/:id/tracks/:track */
@@ -107,10 +107,7 @@ export async function playlistTrack(request, env, id, trackId, on) {
   const user = await requireUser(request, env);
   await own(env, user, id);
   if (on) await put(env, user, id, trackId);
-  else {
-    const r = await env.DB.prepare(`DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?`).bind(id, trackId).run();
-    if (r.meta.changes) await bump(env, 'playlists', 'songs_n', id, -1).run();
-  }
+  else await env.DB.prepare(`DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?`).bind(id, trackId).run();
   return json({ playlist: await one(env, id, user.id) });
 }
 

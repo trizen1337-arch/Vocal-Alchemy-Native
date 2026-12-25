@@ -1,6 +1,6 @@
 // Someone's page, what they can change about it, and taking an account away.
 
-import { fail, json, body, now, str, bump, DAY } from './util.js';
+import { fail, json, body, now, str, DAY } from './util.js';
 import { requireUser, requireFresh } from './auth.js';
 import { RULES } from './rules.js';
 import { signupsOpen } from './moderation.js';
@@ -166,16 +166,13 @@ export async function deleteMe(request, env) {
     fail(409, 'owner_stays', "The owner's account stays as long as others use Deivox");
   }
   const id = user.id;
-  const [files, crews, rooms, follows, followers, member] = (await env.DB.batch([
+  const [files, crews, rooms] = (await env.DB.batch([
     // The ledger knows everything they stored; a contest's beat stays with the contest.
     env.DB.prepare(`SELECT key FROM files WHERE user_id = ? AND kind != 'contest'`).bind(id),
     env.DB.prepare(`SELECT c.id, (SELECT m.user_id FROM crew_members m WHERE m.crew_id = c.id AND m.user_id != ?1 ORDER BY m.role = 'mod' DESC, m.joined_at LIMIT 1) heir
                       FROM crews c WHERE c.owner_id = ?1 AND c.status = 'live'`).bind(id),
     env.DB.prepare(`SELECT r.id, (SELECT m.user_id FROM room_members m WHERE m.room_id = r.id AND m.user_id != ?1 ORDER BY m.role = 'mod' DESC, m.joined_at LIMIT 1) heir
                       FROM rooms r WHERE r.owner_id = ?1 AND r.kind != 'crew' AND r.status = 'live'`).bind(id),
-    env.DB.prepare(`SELECT followee_id x FROM follows WHERE follower_id = ?`).bind(id),
-    env.DB.prepare(`SELECT follower_id x FROM follows WHERE followee_id = ?`).bind(id),
-    env.DB.prepare(`SELECT crew_id x FROM crew_members WHERE user_id = ?`).bind(id),
   ])).map((r) => r.results);
   await drop(env, files.map((r) => r.key));
   const q = (sql, ...p) => env.DB.prepare(sql).bind(...p);
@@ -192,20 +189,18 @@ export async function deleteMe(request, env) {
       q(`UPDATE ${table} SET ${col} = NULL WHERE ${col} IN (SELECT id FROM images WHERE user_id = ?)`, id)),
     ...['DELETE FROM images WHERE user_id = ?', 'DELETE FROM collab_files WHERE user_id = ?', 'DELETE FROM track_feats WHERE user_id = ?',
       'DELETE FROM notices WHERE user_id = ?', 'DELETE FROM notices WHERE actor_id = ?', 'DELETE FROM follows WHERE follower_id = ?',
-      'DELETE FROM follows WHERE followee_id = ?', 'DELETE FROM likes WHERE user_id = ?', 'DELETE FROM reactions WHERE user_id = ?',
+      'DELETE FROM follows WHERE followee_id = ?', 'DELETE FROM likes WHERE user_id = ?', 'DELETE FROM reactions WHERE user_id = ?', 'DELETE FROM comment_likes WHERE user_id = ?',
+      'DELETE FROM room_message_likes WHERE user_id = ?', 'DELETE FROM playlist_tracks WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)',
       'DELETE FROM beat_saves WHERE user_id = ?', 'DELETE FROM dm_threads WHERE user_id = ?', 'DELETE FROM dm_threads WHERE other_id = ?',
       'DELETE FROM room_members WHERE user_id = ?', 'DELETE FROM crew_members WHERE user_id = ?', 'DELETE FROM crew_requests WHERE user_id = ?',
       'DELETE FROM career_claims WHERE user_id = ?', 'DELETE FROM checkins WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
       'DELETE FROM password_claims WHERE user_id = ?', 'DELETE FROM blocks WHERE blocker_id = ?'].map((sql) => q(sql, id)),
-    ...follows.map((r) => bump(env, 'users', 'followers_n', r.x, -1)),
-    ...followers.map((r) => bump(env, 'users', 'following_n', r.x, -1)),
-    ...member.map((r) => bump(env, 'crews', 'members_n', r.x, -1)),
     // What they ran goes to whoever has been there longest, or closes.
     ...crews.flatMap((c) => (c.heir
       ? [q(`UPDATE crews SET owner_id = ? WHERE id = ?`, c.heir, c.id), q(`UPDATE crew_members SET role = 'owner' WHERE crew_id = ? AND user_id = ?`, c.id, c.heir)]
       : [q(`UPDATE crews SET status = 'removed' WHERE id = ?`, c.id)])),
     ...rooms.flatMap((r) => (r.heir
-      ? [q(`UPDATE rooms SET owner_id = ? WHERE id = ?`, r.heir, r.id), q(`UPDATE room_members SET role = 'owner' WHERE room_id = ? AND user_id = ?`, r.id, r.heir), bump(env, 'rooms', 'members_n', r.id, -1)]
+      ? [q(`UPDATE rooms SET owner_id = ? WHERE id = ?`, r.heir, r.id), q(`UPDATE room_members SET role = 'owner' WHERE room_id = ? AND user_id = ?`, r.id, r.heir)]
       : [q(`UPDATE rooms SET status = 'removed' WHERE id = ?`, r.id)])),
     q(`UPDATE users SET handle = ?, display_name = 'Deleted account', bio = '', city = '', links = '[]', avatar = NULL, banner = NULL, pinned_track = NULL,
          password_hash = NULL, recovery_hash = '', totp_secret = NULL, totp_on = 0, role = 'user', owner = 0, banned = 1, deleted = 1, followers_n = 0, following_n = 0 WHERE id = ?`, `gone_${id.slice(2)}`, id),

@@ -8,6 +8,7 @@ import android.media.MediaDataSource
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +44,9 @@ class SocialPlayer(private val context: Context, private val scope: CoroutineSco
     var positionMs by mutableLongStateOf(0L)
         private set
     var durationMs by mutableLongStateOf(0L)
+        private set
+    /** How long it has really sounded since it was loaded: not while it is paused or coming in, and jumps don't add to it. */
+    var heardMs = 0L
         private set
     /** Null for what stays out of the notification, as a song being judged does. */
     var about: NowPlaying? by mutableStateOf(null)
@@ -192,8 +196,11 @@ class SocialPlayer(private val context: Context, private val scope: CoroutineSco
     private fun tick() {
         ticker?.cancel()
         ticker = scope.launch {
+            var last = SystemClock.elapsedRealtime()
             while (isActive && playing) {
-                player?.let { positionMs = it.currentPosition.toLong() }
+                val now = SystemClock.elapsedRealtime()
+                player?.currentPosition?.toLong()?.let { at -> if (at != positionMs) heardMs += now - last; positionMs = at }
+                last = now
                 delay(200)
             }
         }
@@ -225,6 +232,7 @@ class SocialPlayer(private val context: Context, private val scope: CoroutineSco
         about = null
         positionMs = 0
         durationMs = 0
+        heardMs = 0
     }
 
     fun release() {

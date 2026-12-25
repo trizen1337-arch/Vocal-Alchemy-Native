@@ -2,7 +2,7 @@
 // and what the team can do. Strangers and money are let in only once there
 // is someone to answer a complaint and the owner's account is locked down.
 
-import { fail, json, body, now, newId, str, flag, bump, forget } from './util.js';
+import { fail, json, body, now, newId, str, flag, forget } from './util.js';
 import { requireUser, requireAdmin, requireFresh } from './auth.js';
 import { RULES } from './rules.js';
 import { userByHandle } from './graph.js';
@@ -45,14 +45,13 @@ async function target(env, type, id) {
   return { t, row };
 }
 
-/** Statements that move something to [status] and keep what counts it right. */
+/** Statements that move something to [status], with what hangs on it. */
 function setStatus(env, type, t, row, status) {
   const live = (s) => s === 'live';
   const at = now(env);
   return [
     env.DB.prepare(`UPDATE ${t.table} SET status = ?${t.touched ? ', touched_at = ?' : ''}${t.files ? ', removed_at = ?' : ''} WHERE id = ?`)
       .bind(status, ...(t.touched ? [at] : []), ...(t.files ? [status === 'removed' ? at : null] : []), row.id),
-    type === 'comment' && !row.anonymous && live(row.status) !== live(status) && bump(env, row.track_id.startsWith('w_') ? 'battles' : 'tracks', 'comments_n', row.track_id, live(status) ? 1 : -1),
     type === 'track' && forget(env, 'hot'),
     type === 'track' && !live(status) && env.DB.prepare(`UPDATE battles SET status = 'cancelled' WHERE status IN ('open', 'voting') AND (by_track = ?1 OR to_track = ?1)`).bind(row.id),
     ['track', 'playlist'].includes(type) && forget(env, 'discover'),

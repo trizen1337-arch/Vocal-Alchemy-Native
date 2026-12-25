@@ -35,6 +35,7 @@ const ROUTES = [
   ['GET', '/i/:id', (r, env, u, id) => picture(r, env, id)],
   ['GET', '/s/:id', (r, env, u, id) => share.sharePage(env, u, id)],
   ['GET', '/s/:id/audio', (r, env, u, id) => share.shareAudio(r, env, id)],
+  ['POST', '/s/:id/heard', (r, env, u, id) => share.shareHeard(r, env, id)],
 
   // Accounts
   ['POST', '/v1/signup', (r, env) => auth.signup(r, env)],

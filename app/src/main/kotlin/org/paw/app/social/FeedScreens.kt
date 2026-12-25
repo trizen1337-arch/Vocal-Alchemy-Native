@@ -383,7 +383,7 @@ fun LikersPage(session: SocialSession, id: String) {
 
 // A song's numbers -----------------------------------------------------------
 
-private val SOURCES = listOf("organic" to "Feed, charts and pages", "push" to "While it was in Hot", "crew" to "Crew push", "boost" to "Boosts")
+private val SOURCES = listOf("organic" to "Feed, charts and pages", "link" to "Shared links", "push" to "While it was in Hot", "crew" to "Crew push", "boost" to "Boosts")
 
 @Composable
 fun StatsPage(session: SocialSession, id: String) {
@@ -396,7 +396,10 @@ fun StatsPage(session: SocialSession, id: String) {
                         Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Colors.panel).padding(vertical = 13.dp), horizontalAlignment = Alignment.CenterHorizontally,
                     ) { Text(compact(n), style = Type.h2); Text(label, style = Type.tiny) }
                 }
-                Panel { PlaysByDay(s.days) }
+                Panel {
+                    PlaysByDay(s.days)
+                    Text("Each listener counts once a day, after five seconds. Your own listens don't count.", style = Type.small)
+                }
                 if (s.nextMilestone != null) Panel {
                     Text("${compact(s.nextMilestone - s.track.plays)} to ${"%,d".format(s.nextMilestone)} plays", style = Type.title)
                     Bar(s.track.plays.toFloat() / s.nextMilestone, color = Colors.warn, height = 7.dp)

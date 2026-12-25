@@ -534,7 +534,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         hidden = false
         shown?.hidden = false
-        SocialSession.current?.run { visible = true; uploads.resume() }
+        SocialSession.current?.cameBack()
         if (streamsReleased) {
             streamsReleased = false
             foregroundEpoch++

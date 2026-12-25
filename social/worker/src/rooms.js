@@ -2,7 +2,7 @@
 // their owner invites people into, and one per crew. An open room asks only
 // for what changed since it last looked, so a busy room stays cheap.
 
-import { fail, json, body, now, newId, str, bump } from './util.js';
+import { fail, json, body, now, newId, str } from './util.js';
 import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
 import { canReach, hiddenFromSql, hiddenIds, userByHandle, withFollowing } from './graph.js';
@@ -96,8 +96,8 @@ export async function createRoom(request, env) {
   const id = newId('m_');
   const t = now(env);
   await env.DB.batch([
-    env.DB.prepare(`INSERT INTO rooms (id, kind, name, topic, owner_id, created_at, last_at, members_n) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-      .bind(id, kind, name, topic, user.id, t, t, people.length + 1),
+    env.DB.prepare(`INSERT INTO rooms (id, kind, name, topic, owner_id, created_at, last_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, kind, name, topic, user.id, t, t),
     env.DB.prepare(`INSERT INTO room_members (room_id, user_id, role, joined_at, last_read_at) VALUES (?, ?, 'owner', ?, ?)`)
       .bind(id, user.id, t, t),
     ...people.map((p) => env.DB.prepare(`INSERT INTO room_members (room_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`).bind(id, p, t)),
@@ -178,7 +178,6 @@ export async function joinRoom(request, env, id) {
   const t = now(env);
   const r = await env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at) VALUES (?, ?, 'member', ?, ?)`)
     .bind(room.id, user.id, t, t).run();
-  if (r.meta.changes) await bump(env, 'rooms', 'members_n', room.id).run();
   return json({ room: await roomView(env, id, user) });
 }
 
@@ -191,7 +190,6 @@ export async function leaveRoom(request, env, id) {
   if (!m) return json({ ok: true });
   const stmts = [
     env.DB.prepare(`DELETE FROM room_members WHERE room_id = ? AND user_id = ?`).bind(room.id, user.id),
-    bump(env, 'rooms', 'members_n', room.id, -1),
   ];
   if (m.role === 'owner') {
     // Hand a public room to its longest-standing member; a private one closes.
@@ -227,7 +225,6 @@ export async function addMember(request, env, id) {
   if (room.members_n >= RULES.privateRoomMax) fail(409, 'room_full');
   const r = await env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`)
     .bind(room.id, other.id, now(env)).run();
-  if (r.meta.changes) await bump(env, 'rooms', 'members_n', room.id).run();
   return json({ ok: true }, 201);
 }
 
@@ -245,7 +242,6 @@ export async function removeMember(request, env, id, handle) {
   if (om.role === 'mod' && member?.role !== 'owner' && user.role !== 'admin') fail(403, 'not_owner');
   await env.DB.batch([
     env.DB.prepare(`DELETE FROM room_members WHERE room_id = ? AND user_id = ?`).bind(room.id, other.id),
-    bump(env, 'rooms', 'members_n', room.id, -1),
   ]);
   return json({ ok: true });
 }
@@ -366,9 +362,8 @@ export async function likeRoomMessage(request, env, id, mid, on) {
   const r = on
     ? await env.DB.prepare(`INSERT OR IGNORE INTO room_message_likes (message_id, user_id, created_at) VALUES (?, ?, ?)`).bind(mid, user.id, now(env)).run()
     : await env.DB.prepare(`DELETE FROM room_message_likes WHERE message_id = ? AND user_id = ?`).bind(mid, user.id).run();
-  if (r.meta.changes) {
-    await env.DB.prepare(`UPDATE room_messages SET likes_n = MAX(0, likes_n + ?), touched_at = ? WHERE id = ?`).bind(on ? 1 : -1, now(env), mid).run();
-  }
+  // Seen by everyone who is in the room right now.
+  if (r.meta.changes) await env.DB.prepare(`UPDATE room_messages SET touched_at = ? WHERE id = ?`).bind(now(env), mid).run();
   return json({ ok: true });
 }
 
@@ -403,7 +398,6 @@ export async function crewRoom(request, env, slug) {
         .bind(room.id, crew.name, crew.owner_id, crew.id, t, t, crew.picture),
       env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at) SELECT ?, user_id, role, ?, 0 FROM crew_members WHERE crew_id = ?`)
         .bind(room.id, t, crew.id),
-      env.DB.prepare(`UPDATE rooms SET members_n = (SELECT COUNT(*) FROM room_members WHERE room_id = rooms.id) WHERE crew_id = ?`).bind(crew.id),
     ]);
   }
   return json({ room: await roomView(env, room.id, user) });
@@ -412,10 +406,8 @@ export async function crewRoom(request, env, slug) {
 /** Statements that keep a crew's room in step with the crew. */
 export const crewRoomJoin = (env, crewId, userId, t) => [
   env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at) SELECT id, ?, 'member', ?, ? FROM rooms WHERE crew_id = ?`).bind(userId, t, t, crewId),
-  env.DB.prepare(`UPDATE rooms SET members_n = (SELECT COUNT(*) FROM room_members WHERE room_id = rooms.id) WHERE crew_id = ?`).bind(crewId),
 ];
 export const crewRoomLeave = (env, crewId, userId) => [
   env.DB.prepare(`DELETE FROM room_members WHERE user_id = ? AND room_id IN (SELECT id FROM rooms WHERE crew_id = ?)`).bind(userId, crewId),
-  env.DB.prepare(`UPDATE rooms SET members_n = (SELECT COUNT(*) FROM room_members WHERE room_id = rooms.id) WHERE crew_id = ?`).bind(crewId),
 ];
 

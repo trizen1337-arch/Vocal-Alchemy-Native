@@ -9,7 +9,7 @@ import { blockedEither, canReach, userByHandle } from './graph.js';
 import { serveObject } from './tracks.js';
 import { person, personCols } from './views.js';
 import { notice, runAll } from './notices.js';
-import { store, drop } from './storage.js';
+import { store, incoming, drop } from './storage.js';
 
 async function collabFor(env, user, id) {
   const c = await env.DB.prepare(`SELECT * FROM collabs WHERE id = ?`).bind(id).first();
@@ -105,17 +105,14 @@ export async function addFile(request, env, id, url) {
   const kind = url.searchParams.get('kind');
   if (!['beat', 'stem', 'take'].includes(kind)) fail(400, 'bad_kind');
   const name = str(url.searchParams.get('name') || '', { min: 1, max: 120, name: 'file name' }).replace(/[/\\]/g, '_');
-  if (Number(request.headers.get('content-length')) > RULES.maxCollabFileBytes) fail(413, 'too_big');
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (!bytes.length) fail(400, 'empty');
-  if (bytes.length > RULES.maxCollabFileBytes) fail(413, 'too_big');
+  const upload = await incoming(request, RULES.maxCollabFileBytes);
   const fid = newId('f_');
   const t = now(env);
   await store(env, user, {
-    kind: 'collab', bytes, type: request.headers.get('content-type') || 'application/octet-stream',
+    kind: 'collab', upload, type: request.headers.get('content-type') || 'application/octet-stream',
     link: (key) => [
       env.DB.prepare(`INSERT INTO collab_files (id, collab_id, user_id, kind, name, key, bytes, turn, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .bind(fid, c.id, user.id, kind, name, key, bytes.length, c.turn_no, t),
+        .bind(fid, c.id, user.id, kind, name, key, upload.size, c.turn_no, t),
       env.DB.prepare(`UPDATE collabs SET updated_at = ? WHERE id = ?`).bind(t, c.id),
     ],
   });

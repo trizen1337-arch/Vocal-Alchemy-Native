@@ -161,7 +161,7 @@ test('a public link only while the artist wants one, with everything on the page
   const page = await w.call('GET', `/s/${id}`);
   const html = new TextDecoder().decode(page.body);
   assert.equal(page.status, 200);
-  assert.ok(html.includes('&lt;script&gt;') && !html.includes('<script>'));
+  assert.ok(html.includes('&lt;script&gt;') && html.split('<script>').length === 2, 'the page’s own script and no other');
   assert.match(page.headers.get('content-security-policy'), /default-src 'none'/);
   assert.equal((await w.call('GET', `/s/${id}/audio`, { headers: { range: 'bytes=0-9' } })).status, 206);
   await w.del(`/v1/tracks/${id}/share`, a);

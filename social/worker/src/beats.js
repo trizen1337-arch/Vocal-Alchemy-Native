@@ -1,14 +1,14 @@
 // The beat library: producers put beats up, anyone opens one in the studio,
 // and songs made on it link back. One beat a day is everybody's.
 
-import { fail, json, body, now, newId, str, int, bump, dayOf, DAY, forget } from './util.js';
+import { fail, json, body, now, newId, str, int, dayOf, DAY, forget } from './util.js';
 import { requireUser, requireAdmin } from './auth.js';
 import { RULES } from './rules.js';
 import { beatViews, trackViews } from './views.js';
 import { notice, runAll } from './notices.js';
 import { setPicture, dropPicture } from './media.js';
 import { store, drop, checkRoom } from './storage.js';
-import { opusBody, genre, peaks, serveObject } from './tracks.js';
+import { incomingOpus, genre, peaks, serveObject } from './tracks.js';
 import { blockedEither, hiddenFromSql } from './graph.js';
 import { chartScore } from './top.js';
 import { crown } from './rewards.js';
@@ -61,13 +61,13 @@ export async function uploadBeatAudio(request, env, id) {
   const user = await requireUser(request, env);
   const beat = await ownBeat(env, user, id);
   if (beat.status !== 'uploading') fail(409, 'already_published');
-  const bytes = await opusBody(request, RULES.maxBeatBytes);
+  const upload = await incomingOpus(request, RULES.maxBeatBytes);
   await store(env, user, {
-    kind: 'beat', bytes, type: 'audio/ogg',
-    link: (key) => [env.DB.prepare(`UPDATE beats SET audio_key = ?, bytes = ? WHERE id = ?`).bind(key, bytes.length, id)],
+    kind: 'beat', upload, type: 'audio/ogg',
+    link: (key) => [env.DB.prepare(`UPDATE beats SET audio_key = ?, bytes = ? WHERE id = ?`).bind(key, upload.size, id)],
   });
   await drop(env, [beat.audio_key]);
-  return json({ ok: true, bytes: bytes.length });
+  return json({ ok: true, bytes: upload.size });
 }
 
 export async function beatCover(request, env, id, on) {
@@ -170,7 +170,6 @@ export async function saveBeat(request, env, id, on) {
     : await env.DB.prepare(`DELETE FROM beat_saves WHERE user_id = ? AND beat_id = ?`).bind(viewer.id, id).run();
   if (r.meta.changes > 0) {
     await runAll(env, [
-      bump(env, 'beats', 'saves_n', id, on ? 1 : -1),
       on && notice(env, { to: b.user_id, key: `bsave:${id}`, kind: 'beat_saved', actor: viewer.id, ref: id, body: b.title }),
     ]);
   }
@@ -182,8 +181,7 @@ export async function takeBeat(request, env, id) {
   const viewer = await requireUser(request, env);
   const b = await openBeat(env, id, viewer);
   if (b.user_id !== viewer.id) {
-    const r = await env.DB.prepare(`INSERT OR IGNORE INTO beat_takes (beat_id, user_id, created_at) VALUES (?, ?, ?)`).bind(id, viewer.id, now(env)).run();
-    if (r.meta.changes > 0) await bump(env, 'beats', 'taken_n', id).run();
+    await env.DB.prepare(`INSERT OR IGNORE INTO beat_takes (beat_id, user_id, created_at) VALUES (?, ?, ?)`).bind(id, viewer.id, now(env)).run();
   }
   return json({ ok: true });
 }
