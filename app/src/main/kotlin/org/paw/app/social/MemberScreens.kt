@@ -39,20 +39,20 @@ private fun givesWords(g: Give): Triple<String, String?, Glyph>? = when (g.id) {
     else -> null
 }
 
-private class Way(val text: String, val about: String?, val icon: Glyph, val go: SocialSession.() -> Unit)
+private class EarnWay(val text: String, val about: String?, val icon: Glyph, val go: SocialSession.() -> Unit)
 
-private fun wayOf(e: Earn): Way? = when (e.id) {
-    "judge" -> Way("Judge a song", "Up to ${e.most} a day", Glyph.Gem) { open(Route.Judge) }
-    "helpful" -> Way("An artist finds your words helpful", null, Glyph.Comment) { open(Route.Judge) }
-    "contest" -> Way("Win a contest", "Second and third get some too, and ${e.least} go to everyone who was judged", Glyph.Trophy) { open(Route.Contests) }
-    "battle" -> Way("Win a battle", "Up to ${e.most} a day", Glyph.Battle) { open(Route.Battles()) }
-    "chart" -> Way("Top the week's chart", "Second and third get some too", Glyph.Chart) { open(Route.Charts()) }
-    "beatday" -> Way("Win the beat of the day", "Second and third get some too", Glyph.Beat) { open(Route.BeatDayPage) }
-    "clash" -> Way("Win the crew clash", "For everyone in the crew", Glyph.Group) { open(Route.Charts("crews")) }
-    "beatUsed" -> Way("An artist makes a song on your beat", "Once for each artist", Glyph.Disc) { open(Route.PostBeat) }
-    "friend" -> Way("A friend you invited posts a first song", null, Glyph.Follow) { open(Route.CareerPage) }
-    "week" -> Way("Finish the week's tasks", null, Glyph.Check) { open(Route.CareerPage) }
-    "checkin" -> Way("Check in seven days in a row", "Less on the days before", Glyph.Calendar) { open(Route.CareerPage) }
+private fun wayOf(e: Earn): EarnWay? = when (e.id) {
+    "judge" -> EarnWay("Judge a song", "Up to ${e.most} a day", Glyph.Gem) { open(Route.Judge) }
+    "helpful" -> EarnWay("An artist finds your words helpful", null, Glyph.Comment) { open(Route.Judge) }
+    "contest" -> EarnWay("Win a contest", "Second and third get some too, and ${e.least} go to everyone who was judged", Glyph.Trophy) { open(Route.Contests) }
+    "battle" -> EarnWay("Win a battle", "Up to ${e.most} a day", Glyph.Battle) { open(Route.Battles()) }
+    "chart" -> EarnWay("Top the week's chart", "Second and third get some too", Glyph.Chart) { open(Route.Charts()) }
+    "beatday" -> EarnWay("Win the beat of the day", "Second and third get some too", Glyph.Beat) { open(Route.BeatDayPage) }
+    "clash" -> EarnWay("Win the crew clash", "For everyone in the crew", Glyph.Group) { open(Route.Charts("crews")) }
+    "beatUsed" -> EarnWay("An artist makes a song on your beat", "Once for each artist", Glyph.Disc) { open(Route.PostBeat) }
+    "friend" -> EarnWay("A friend you invited posts a first song", null, Glyph.Follow) { open(Route.CareerPage) }
+    "week" -> EarnWay("Finish the week's tasks", null, Glyph.Check) { open(Route.CareerPage) }
+    "checkin" -> EarnWay("Check in seven days in a row", "Less on the days before", Glyph.Calendar) { open(Route.CareerPage) }
     else -> null
 }
 
