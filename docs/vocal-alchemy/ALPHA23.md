@@ -42,6 +42,13 @@ playlist or comment clears its words as well.
 - Reports against a server that is away, too busy, too old or says no.
 - The server update itself, tried out on a copy of the live database's layout.
 
+## The checks themselves
+
+About one test run in ten got stuck before its first picture. A test closed a song while its mastering was waiting for the
+main thread, the test system threw that step away, and the next export waited for its turn forever. The tests now wait until
+a closed song has stopped rendering (`LettingGo.kt`); on a phone the main thread goes on, so the app never had this. If tests
+hang again, `tools/unit_tests.sh` prints where every thread is, and a commit marked `[quick] [hunt]` starts them over and over.
+
 ## Not checked
 
 Nothing of this has run on a phone. A frozen app is read from Android's record as documented, not from a real freeze. Reports,
