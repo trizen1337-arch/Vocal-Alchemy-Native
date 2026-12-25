@@ -138,6 +138,59 @@ test('money that goes back takes back what is left of the credits, once', async 
   fine(w);
 });
 
+test('a part of the money takes a matching part, however it is told', async () => {
+  const { w, boss, a, say, buy, paidFor, invoice, answers } = await shop();
+  const { order } = await buy(a, 'credits_200');
+  await say('checkout.session.completed', paidFor(order, 217, { amount_subtotal: 199 }));
+  assert.equal(credits(w, a), 200, 'with sales tax on top');
+  const part = (cents, more = {}) => say('charge.refunded', { id: 'ch_1', payment_intent: `pi_${order}`, amount: 217, amount_refunded: cents, refunded: cents === 217, ...more });
+  assert.equal((await part(108)).body.did, 'taken back');
+  assert.equal(credits(w, a), 101);
+  assert.equal((await part(108)).body.did, 'again');
+  await part(163);
+  assert.equal(credits(w, a), 51);
+  // An older message that comes late takes nothing more.
+  await part(50);
+  assert.equal(credits(w, a), 51);
+  assert.deepEqual((({ refunded, back }) => [refunded, back])((await w.get('/v1/shop', a)).body.orders[0]), [false, 149]);
+  await part(217);
+  assert.equal(credits(w, a), 0);
+  assert.equal((await w.get('/v1/shop', a)).body.orders[0].refunded, true);
+  // Half a month's money, half a month.
+  const { form } = await buy(a, 'member');
+  await say('invoice.paid', invoice('sub_1', form));
+  const until = () => w.sql(`SELECT premium_until u FROM users WHERE id = ?`, a.id).u;
+  const was = until();
+  const month = { id: 'ch_2', payment_intent: 'pi_m', customer: 'cus_sub_1', amount: 399 };
+  await say('charge.refunded', { ...month, amount_refunded: 200, refunded: false });
+  assert.ok(Math.abs(was - until() - 17 * DAY) < DAY / 5);
+  await say('charge.refunded', { ...month, amount_refunded: 399, refunded: true });
+  assert.equal(until(), w.now());
+  // A card that fails is told once, to who pays; a stolen one to the owner.
+  const bad = invoice('sub_1', form, 1);
+  assert.deepEqual([(await say('invoice.payment_failed', bad)).body.did, (await say('invoice.payment_failed', bad)).body.did], ['told', 'again']);
+  assert.equal((await say('invoice.payment_failed', invoice('sub_9', form))).body.did, 'no membership yet');
+  const kinds = async (u) => (await w.get('/v1/activity', u)).body.items.map((x) => x.kind);
+  assert.equal((await kinds(a)).filter((k) => k === 'card').length, 1);
+  answers.charge = { id: 'ch_2', payment_intent: 'pi_m', customer: 'cus_sub_1' };
+  assert.equal((await say('radar.early_fraud_warning.created', { id: 'issfr_1', charge: 'ch_2', payment_intent: null })).body.did, 'told');
+  assert.equal((await say('radar.early_fraud_warning.created', { id: 'issfr_2', charge: 'ch_1', payment_intent: `pi_${order}` })).body.did, 'told');
+  assert.equal((await kinds(boss)).filter((k) => k === 'fraud').length, 2);
+  answers.charge = { id: 'ch_x', payment_intent: 'pi_else', customer: null };
+  assert.equal((await say('radar.early_fraud_warning.created', { id: 'issfr_3', charge: 'ch_x' })).body.did, 'nothing of ours');
+  fine(w);
+});
+
+test('the shop sells in its own name, and still opens the page where Stripe doesn’t know that setting', async () => {
+  const { w, a, buy, asked } = await shop();
+  assert.equal((await buy(a, 'credits_200')).form['managed_payments[enabled]'], 'false');
+  const was = w.env.STRIPE_FETCH;
+  w.env.STRIPE_FETCH = async (url, init) => (/managed_payments/.test(init.body || '') ? Response.json({ error: { code: 'parameter_unknown', param: 'managed_payments' } }, { status: 400 }) : was(url, init));
+  const { order, form } = await buy(a, 'credits_200');
+  assert.equal(form['managed_payments[enabled]'], undefined);
+  assert.equal(asked.at(-1).headers['idempotency-key'], `${order}:plain`);
+});
+
 test('membership: the first month, renewing, stopping, starting again, and weeks from credits on top', async () => {
   const { w, boss, a, say, buy, invoice, asked, subs } = await shop();
   await w.post('/v1/admin/membership', boss, { handle: 'artist', days: 10 });

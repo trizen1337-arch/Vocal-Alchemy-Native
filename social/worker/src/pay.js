@@ -39,8 +39,8 @@ const itemOf = (id) => (id === 'member' ? { id, cents: SHOP.memberCents, credits
   return p && { ...p, name: `${p.credits} Deivox credits` };
 })());
 
-/** Asks Stripe. With [gone], something it no longer knows is null instead of a failure. */
-async function stripe(env, method, path, { form, key, gone } = {}) {
+/** Asks Stripe. With [gone], something it no longer knows is null instead of a failure; with [unless], so is a setting of that name it doesn't know. */
+async function stripe(env, method, path, { form, key, gone, unless } = {}) {
   const ask = env.STRIPE_FETCH || fetch;
   let r;
   try {
@@ -54,6 +54,7 @@ async function stripe(env, method, path, { form, key, gone } = {}) {
   }
   const o = await r.json().catch(() => null);
   if (gone && r.status === 404) return null;
+  if (unless && r.status === 400 && o?.error?.code === 'parameter_unknown' && String(o.error.param).startsWith(unless)) return null;
   if (!r.ok || !o) {
     console.error(JSON.stringify({ at: 'stripe', path, status: r.status, kind: o?.error?.type, code: o?.error?.code }));
     fail(502, 'pay_away', 'The payment page can’t be reached. Try again in a minute');
@@ -69,7 +70,7 @@ export async function shop(request, env) {
   const user = await requireUser(request, env);
   const open = await shopOpen(env, user);
   const [orders, sub] = [
-    (await env.DB.prepare(`SELECT id, item, cents, credits, status, created_at FROM orders WHERE user_id = ? AND status != 'open' ORDER BY created_at DESC LIMIT 20`).bind(user.id).all()).results,
+    (await env.DB.prepare(`SELECT id, item, cents, credits, status, back_cents, created_at FROM orders WHERE user_id = ? AND status != 'open' ORDER BY created_at DESC LIMIT 20`).bind(user.id).all()).results,
     (await running(env, user.id))[0],
   ];
   return json({
@@ -77,7 +78,7 @@ export async function shop(request, env) {
     member: { cents: SHOP.memberCents, days: RULES.member.monthDays, credits: RULES.member.monthCost },
     packs: SHOP.packs,
     renews: sub ? { on: sub.status === 'on', until: sub.paid_until } : null,
-    orders: orders.map((o) => ({ id: o.id, item: o.item, cents: o.cents, credits: o.credits, refunded: o.status === 'refunded', at: o.created_at })),
+    orders: orders.map((o) => ({ id: o.id, item: o.item, cents: o.cents, credits: o.credits, refunded: o.status === 'refunded', back: o.back_cents, at: o.created_at })),
   });
 }
 
@@ -98,7 +99,7 @@ export async function checkout(request, env) {
   const month = item.id === 'member';
   // Whoever was a member before keeps their card and receipts in one place.
   const known = month ? await env.DB.prepare(`SELECT customer FROM subscriptions WHERE user_id = ? AND test = ? ORDER BY updated_at DESC LIMIT 1`).bind(user.id, mode(env)).first() : null;
-  const o = await stripe(env, 'POST', '/v1/checkout/sessions', { key: id, form: {
+  const form = {
     mode: month ? 'subscription' : 'payment',
     client_reference_id: id,
     'metadata[order]': id,
@@ -112,7 +113,11 @@ export async function checkout(request, env) {
     ...(known && { customer: known.customer }),
     success_url: `${site(env)}/shop?done=${id}`,
     cancel_url: `${site(env)}/shop`,
-  } });
+  };
+  // New accounts have Stripe sell in its own name unless told otherwise, and
+  // then nothing without a tax category can be paid for. Deivox sells itself.
+  const o = await stripe(env, 'POST', '/v1/checkout/sessions', { key: id, form: { ...form, 'managed_payments[enabled]': 'false' }, unless: 'managed_payments' })
+    ?? await stripe(env, 'POST', '/v1/checkout/sessions', { key: `${id}:plain`, form });
   await env.DB.prepare(`UPDATE orders SET checkout = ? WHERE id = ?`).bind(o.id, id).run();
   return json({ order: id, url: o.url }, 201);
 }
@@ -205,7 +210,8 @@ const idOf = (x) => (typeof x === 'string' ? x : x?.id ?? null);
 async function giveCredits(env, s) {
   const o = await env.DB.prepare(`SELECT * FROM orders WHERE id = ?`).bind(String(s.client_reference_id || s.metadata?.order || '')).first();
   if (!o || !o.credits) return 'no such order';
-  if (s.amount_total !== o.cents || s.currency !== 'usd') { console.error(JSON.stringify({ at: 'pay', order: o.id, odd: [s.amount_total, s.currency] })); return 'another amount'; }
+  // Sales tax, should there ever be any, comes on top of the price.
+  if ((s.amount_subtotal ?? s.amount_total) !== o.cents || s.amount_total < o.cents || s.currency !== 'usd') { console.error(JSON.stringify({ at: 'pay', order: o.id, odd: [s.amount_total, s.currency] })); return 'another amount'; }
   const t = now(env);
   const did = await once(env, `paid:${o.id}`, [
     env.DB.prepare(`UPDATE orders SET status = 'paid', paid_at = ?, payment = ?, checkout = ? WHERE id = ? AND status = 'open'`).bind(t, idOf(s.payment_intent), s.id, o.id),
@@ -251,27 +257,74 @@ async function giveMonth(env, v) {
   return did ? 'month' : 'again';
 }
 
-/** Money that went back, by a refund or because the card's owner said no: what it bought goes as well, as far as it is still there. */
-async function takeBack(env, charge) {
+/**
+ * Money that went back, by a refund or because the card's owner said no: what
+ * it bought goes as well, as far as it is still there. [part] is how much of
+ * the price went back in all, up to 1: half the money takes half of it.
+ */
+async function takeBack(env, charge, part = 1) {
+  if (!(part > 0)) return 'nothing';
+  const all = part >= 1;
   const payment = idOf(charge.payment_intent);
   const t = now(env);
   const o = payment && await env.DB.prepare(`SELECT * FROM orders WHERE payment = ? AND status = 'paid'`).bind(payment).first();
   if (o) {
-    return (await once(env, `back:${o.id}`, [
-      env.DB.prepare(`UPDATE orders SET status = 'refunded', refunded_at = ? WHERE id = ?`).bind(t, o.id),
+    // Stripe says how much in all, not how much more. What was taken before
+    // counts, asked inside the batch, whichever message comes first.
+    const back = all ? o.cents : Math.min(o.cents, Math.round(o.cents * part));
+    return (await once(env, all ? `back:${o.id}` : `back:${o.id}:${back}`, [
       env.DB.prepare(
-        `INSERT OR IGNORE INTO credit_ledger (id, user_id, delta, reason, day, created_at, ref) SELECT ?1, id, -MIN(credits, ?2), 'refund', ?3, ?4, ?5 FROM users WHERE id = ?6`,
-      ).bind(newId('l_'), o.credits, dayOf(t), t, o.id, o.user_id),
+        `INSERT OR IGNORE INTO credit_ledger (id, user_id, delta, reason, day, created_at, ref)
+           SELECT ?1, u.id, -MIN(u.credits, o.credits * CAST(?2 AS INTEGER) / o.cents - o.credits * o.back_cents / o.cents), 'refund', ?3, ?4, ?5
+             FROM orders o JOIN users u ON u.id = o.user_id WHERE o.id = ?6 AND o.status = 'paid' AND o.back_cents < ?2`,
+      ).bind(newId('l_'), back, dayOf(t), t, all ? o.id : `${o.id}:${back}`, o.id),
+      gone(env, o.id, back, all, t),
     ])) ? 'taken back' : 'again';
   }
   const sub = charge.customer && await env.DB.prepare(`SELECT * FROM subscriptions WHERE customer = ? ORDER BY paid_until DESC LIMIT 1`).bind(idOf(charge.customer)).first();
   if (!sub) return 'nothing of ours';
-  // The month that was paid goes, not weeks they have from credits.
-  return (await once(env, `back:${charge.id}`, [
-    env.DB.prepare(`UPDATE users SET premium_until = CASE WHEN premium_until > ?1 THEN MAX(?1, premium_until - ?2) ELSE premium_until END WHERE id = ?3`).bind(t, (31 + SHOP.graceDays) * DAY, sub.user_id),
-    env.DB.prepare(`INSERT INTO memberships (id, user_id, how, days, created_at, ends_at) SELECT ?1, id, 'ended', 0, ?2, premium_until FROM users WHERE id = ?3`).bind(newId('mb_'), t, sub.user_id),
-    env.DB.prepare(`UPDATE orders SET status = 'refunded', refunded_at = ? WHERE id = (SELECT id FROM orders WHERE user_id = ? AND item = 'member' AND status = 'paid' ORDER BY paid_at DESC LIMIT 1)`).bind(t, sub.user_id),
+  const m = await env.DB.prepare(`SELECT id, cents FROM orders WHERE user_id = ? AND item = 'member' AND status = 'paid' ORDER BY paid_at DESC LIMIT 1`).bind(sub.user_id).first();
+  if (!m && !all) return 'nothing of ours';
+  const back = m && (all ? m.cents : Math.min(m.cents, Math.round(m.cents * part)));
+  const days = (31 + SHOP.graceDays) * DAY;
+  // The month that was paid goes, or its share, not weeks they have from credits.
+  return (await once(env, all ? `back:${charge.id}` : `back:${charge.id}:${back}`, [
+    m ? env.DB.prepare(
+      `UPDATE users SET premium_until = MAX(?1, premium_until - (SELECT CAST(?2 AS INTEGER) * MAX(0, CAST(?3 AS INTEGER) - back_cents) / MAX(1, cents) FROM orders WHERE id = ?4)) WHERE id = ?5 AND premium_until > ?1`,
+    ).bind(t, days, back, m.id, sub.user_id)
+      : env.DB.prepare(`UPDATE users SET premium_until = MAX(?1, premium_until - ?2) WHERE id = ?3 AND premium_until > ?1`).bind(t, days, sub.user_id),
+    all && env.DB.prepare(`INSERT INTO memberships (id, user_id, how, days, created_at, ends_at) SELECT ?1, id, 'ended', 0, ?2, premium_until FROM users WHERE id = ?3`).bind(newId('mb_'), t, sub.user_id),
+    m && gone(env, m.id, back, all, t),
   ])) ? 'taken back' : 'again';
+}
+
+/** Writes down that [back] cents of an order went back, never less than before. */
+const gone = (env, id, back, all, t) => env.DB.prepare(
+  `UPDATE orders SET back_cents = MAX(back_cents, CAST(?1 AS INTEGER)), status = CASE WHEN ?2 THEN 'refunded' ELSE status END, refunded_at = ?3 WHERE id = ?4`,
+).bind(back, all ? 1 : 0, t, id);
+
+/** A month that couldn't be paid. Stripe tries again for some days; the member hears of it once, in time to change the card. */
+async function cardFailed(env, v) {
+  const about = v.parent?.subscription_details ?? v.subscription_details ?? {};
+  const sub = idOf(about.subscription ?? v.subscription);
+  const known = sub && await env.DB.prepare(`SELECT user_id FROM subscriptions WHERE id = ? AND status != 'ended'`).bind(sub).first();
+  // The first month's card is on Stripe's page, and so is what went wrong with it.
+  if (!known) return 'no membership yet';
+  return (await once(env, `failed:${v.id}`, [notice(env, { to: known.user_id, key: 'card', kind: 'card' })])) ? 'told' : 'again';
+}
+
+/** A bank says that a card may be stolen, usually days before it takes the money back. The owner hears whose payment it was. */
+async function maybeStolen(env, w) {
+  let payment = idOf(w.payment_intent), who = payment && await env.DB.prepare(`SELECT user_id FROM orders WHERE payment = ?`).bind(payment).first();
+  if (!who && w.charge) {
+    const c = await stripe(env, 'GET', `/v1/charges/${encodeURIComponent(idOf(w.charge))}`, { gone: true });
+    payment = idOf(c?.payment_intent);
+    who = (payment && await env.DB.prepare(`SELECT user_id FROM orders WHERE payment = ?`).bind(payment).first())
+      || (c?.customer && await env.DB.prepare(`SELECT user_id FROM subscriptions WHERE customer = ? LIMIT 1`).bind(idOf(c.customer)).first());
+  }
+  if (!who) return 'nothing of ours';
+  const owner = await env.DB.prepare(`SELECT id FROM users WHERE owner = 1`).first();
+  return (await once(env, `fraud:${w.id}`, [notice(env, { to: owner?.id, key: `fraud:${w.id}`, kind: 'fraud', actor: who.user_id })])) ? 'told' : 'again';
 }
 
 /** POST /v1/stripe */
@@ -293,10 +346,14 @@ export async function hook(request, env) {
     did = stateOf(e.type.endsWith('deleted') ? null : await stripe(env, 'GET', `/v1/subscriptions/${encodeURIComponent(x.id)}`, { gone: true }));
     await env.DB.prepare(`UPDATE subscriptions SET status = ?, updated_at = ? WHERE id = ? AND status != 'ended'`).bind(did, now(env), x.id).run();
   } else if (e.type === 'charge.refunded') {
-    if (x.refunded === true) did = await takeBack(env, x);
+    did = await takeBack(env, x, x.refunded === true ? 1 : x.amount_refunded / x.amount || 0);
   } else if (e.type === 'charge.dispute.created') {
     const charge = x.charge && await stripe(env, 'GET', `/v1/charges/${encodeURIComponent(idOf(x.charge))}`, { gone: true });
     if (charge) did = await takeBack(env, charge);
+  } else if (e.type === 'invoice.payment_failed') {
+    did = await cardFailed(env, x);
+  } else if (e.type === 'radar.early_fraud_warning.created') {
+    did = await maybeStolen(env, x);
   }
   return json({ ok: true, did });
 }
@@ -306,7 +363,7 @@ export async function takings(env) {
   const month = new Date(now(env)).toISOString().slice(0, 7);
   const from = Date.parse(`${month}-01T00:00:00Z`);
   const r = await env.DB.prepare(
-    `SELECT COALESCE(SUM(CASE WHEN paid_at >= ?1 THEN cents END), 0) month, COALESCE(SUM(cents), 0) total, COUNT(*) n FROM orders WHERE status = 'paid' AND test = 0`,
+    `SELECT COALESCE(SUM(CASE WHEN paid_at >= ?1 THEN cents - back_cents END), 0) month, COALESCE(SUM(cents - back_cents), 0) total, COUNT(*) n FROM orders WHERE status = 'paid' AND test = 0`,
   ).bind(from).first();
   return { monthCents: r.month, totalCents: r.total, sales: r.n };
 }

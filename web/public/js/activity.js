@@ -28,6 +28,7 @@ export function noticeLine(n) {
     collab_new: `${by} started *${body}* with you`, collab_ask: `${by} wants to make *${body}* with you`, collab_yes: `${by} is in on *${body}*`, collab_turn: `${by} passed *${body}* back. It's your turn`, collab_done: `${by} marked *${body}* as done`,
     crew_ask: `${by} wants to join your crew${said}`, crew_in: `You're in *${body}*`, crew_joined: `${by} joined *${body}*`, crew_owner: `*${body}* is yours to run now`, crew_push: `${by} put ${song} in Hot with the crew's push`, review: `${by} wrote a review of ${song}`, problem: `${by} reported a problem${said}`, member: `You're a member for *${body} days*. ${by} gave it to you`,
     bought: body.trim() ? `Thank you. *${body} credits* are yours` : "Thank you. You're a *member* now", gift: `${by} gave you *${first} credits*${rest.join('|').trim() ? `: ${rest.join('|').replace(/\*/g, '')}` : ''}`,
+    card: "Your card didn't go through for your *membership*. Change it in the shop on the website to stay a member", fraud: `${by} may have paid with a *stolen card*. Refund it in Stripe before the bank takes it back`,
     session: rest[1] === '0' ? `All *${rest[0]} judges* heard ${song}` : `*${first} of ${rest[0]}* judges heard ${song}. You got *${rest[1]} credits* back`, radio: `${song} is on *Deivox Radio*${said}`, shelf: `${song} is on the Deivox playlist *${plain}*`,
     role: { mod: `${by} made you a *mod*. The shield on your page has your tools`, admin: `${by} made you an *admin*. The shield on your page has your tools` }[body] || `${by} made you a *reviewer*`, reports: 'Something was *reported*. Take a look', team: teamWords(body),
   };
@@ -40,7 +41,7 @@ export function noticeTarget(n) {
   if (k.startsWith('collab_')) return `collab:${n.ref}`;
   if (['crew_ask', 'crew_in', 'crew_joined', 'crew_owner', 'clash_won'].includes(k)) return `crew:${n.ref}`;
   if (['follow', 'friend_joined', 'friend_posted'].includes(k)) return `user:${n.who?.handle}`;
-  return { beat_saved: `beat:${n.ref}`, contest_won: `contest:${n.ref}`, judged: `feedback:${n.trackId}`, review: `feedback:${n.trackId}`, signed_in: 'devices', problem: 'problems', member: 'membership', verified: 'me', bought: 'membership', gift: 'career', shelf: `playlist:${n.ref}`, reports: 'reports', role: n.body === 'reviewer' ? 'me' : 'team', session: `feedback:${n.trackId}`, team: n.trackId ? `track:${n.trackId}` : 'rules' }[k] || (n.trackId ? `track:${n.trackId}` : n.ref ? `battle:${n.ref}` : '');
+  return { beat_saved: `beat:${n.ref}`, contest_won: `contest:${n.ref}`, judged: `feedback:${n.trackId}`, review: `feedback:${n.trackId}`, signed_in: 'devices', problem: 'problems', member: 'membership', verified: 'me', bought: 'membership', card: 'shop', fraud: `user:${n.who?.handle}`, gift: 'career', shelf: `playlist:${n.ref}`, reports: 'reports', role: n.body === 'reviewer' ? 'me' : 'team', session: `feedback:${n.trackId}`, team: n.trackId ? `track:${n.trackId}` : 'rules' }[k] || (n.trackId ? `track:${n.trackId}` : n.ref ? `battle:${n.ref}` : '');
 }
 const HIRING = '#9B4DFF', FIRE = '#FF9A4D';
 function glyphOf(k) {
@@ -54,7 +55,7 @@ function glyphOf(k) {
   if (k === 'react') return ['Fire', FIRE];
   if (['comment', 'reply', 'mention'].includes(k)) return ['Comment', SKY];
   if (k === 'follow' || k.startsWith('friend')) return ['Follow', '#A496FF'];
-  return { signed_in: ['Phone', '#55D4E6'], verified: ['Verified', '#55D4E6'], problem: ['Info', '#EDBB5F'], radio: ['Radio', '#EDBB5F'], shelf: ['List', '#EDBB5F'], session: ['Gem', '#EDBB5F'], gift: ['Star', '#EDBB5F'], bought: ['Star', '#EDBB5F'], member: ['Star', '#EDBB5F'], team: ['Shield', '#EDBB5F'], role: ['Shield', '#EDBB5F'], reports: ['Flag', '#F0616D'] }[k] || ['Bell', '#939DB9'];
+  return { signed_in: ['Phone', '#55D4E6'], verified: ['Verified', '#55D4E6'], problem: ['Info', '#EDBB5F'], radio: ['Radio', '#EDBB5F'], shelf: ['List', '#EDBB5F'], session: ['Gem', '#EDBB5F'], gift: ['Star', '#EDBB5F'], bought: ['Star', '#EDBB5F'], card: ['Wallet', '#F0616D'], fraud: ['Info', '#F0616D'], member: ['Star', '#EDBB5F'], team: ['Shield', '#EDBB5F'], role: ['Shield', '#EDBB5F'], reports: ['Flag', '#F0616D'] }[k] || ['Bell', '#939DB9'];
 }
 const partOf = (at) => { const d = Date.now() - at; return d < 86400_000 ? 'Today' : d < 7 * 86400_000 ? 'This week' : 'Earlier'; };
 export function ActivityPage() {

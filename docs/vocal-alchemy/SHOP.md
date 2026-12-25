@@ -18,7 +18,8 @@ Android app, and it has no prices and no link to where they are: that is what ke
 4. In Stripe, Webhooks: add `https://deivox-social.risingsunresell.workers.dev/v1/stripe` with these events and the
    "snapshot" format:
    `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
-   `customer.subscription.updated`, `customer.subscription.deleted`, `charge.refunded`, `charge.dispute.created`.
+   `customer.subscription.updated`, `customer.subscription.deleted`, `charge.refunded`, `charge.dispute.created`,
+   `invoice.payment_failed`, `radar.early_fraud_warning.created`.
 5. In Cloudflare: Workers, `deivox-social`, Settings, Variables and secrets. Add two **secrets**:
    - `STRIPE_KEY`: the restricted key
    - `STRIPE_WEBHOOK_SECRET`: what Stripe shows for that webhook, it starts with `whsec_`
@@ -42,7 +43,10 @@ it is in, with the rest above done, the shop is open to everyone. Put the test k
 - An order is written down before anyone pays. Only a message with Stripe's signature, not older than five minutes, gives
   anything out, and each order, month and refund counts once, however often Stripe tells of it.
 - Renewing stops with one tap on the shop page. What is paid stays until it's over.
-- A refund, or a payment the card's owner takes back, takes the credits that are still there, or that month.
+- A refund, or a payment the card's owner takes back, takes the credits that are still there, or that month. A part
+  of the money takes a matching part.
+- A member hears when their card fails, and the owner when a bank says that a card may be stolen.
+- Stripe's Managed Payments, on by default in new accounts, is turned off for each payment.
 - Deleting an account stops its membership at Stripe first. If Stripe can't be reached, nothing is deleted.
 - Weeks of membership paid with credits come on top of paid months; neither eats the other.
 

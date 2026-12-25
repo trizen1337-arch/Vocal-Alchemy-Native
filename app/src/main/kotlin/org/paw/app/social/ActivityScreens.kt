@@ -102,6 +102,8 @@ fun Notice.line(): String {
         "problem" -> "$by reported a problem$said"
         "member" -> "You're a member for *$body days*. $by gave it to you"
         "bought" -> if (body.isBlank()) "Thank you. You're a *member* now" else "Thank you. *$body credits* are yours"
+        "card" -> "Your card didn't go through for your *membership*. Change it in the shop on the website to stay a member"
+        "fraud" -> "$by may have paid with a *stolen card*. Refund it in Stripe before the bank takes it back"
         "gift" -> "$by gave you *${body.substringBefore('|')} credits*" + body.substringAfter('|', "").let { if (it.isNotBlank()) ": ${it.replace("*", "")}" else "" }
         "session" -> body.split('|').let { (heard, of, back) -> if (back == "0") "All *$of judges* heard $song" else "*$heard of $of* judges heard $song. You got *$back credits* back" }
         "radio" -> "$song is on *Deivox Radio*" + if (body.isNotBlank()) ": ${body.replace("*", "")}" else ""
@@ -126,7 +128,8 @@ fun Notice.target(): String = when (kind) {
     "problem" -> "problems"
     "member" -> "membership"
     "verified" -> "me"
-    "bought" -> "membership"
+    "bought", "card" -> "membership"
+    "fraud" -> "user:${who?.handle}"
     "gift" -> "career"
     "shelf" -> "playlist:$ref"
     "reports" -> "reports"
@@ -156,6 +159,7 @@ private fun glyphOf(kind: String): Pair<Glyph, Color> = when {
     kind == "signed_in" -> Glyph.Phone to Colors.on
     kind == "verified" -> Glyph.Verified to Colors.on
     kind == "problem" -> Glyph.Info to Colors.warn
+    kind == "card" || kind == "fraud" -> Glyph.Info to Colors.red
     kind == "radio" -> Glyph.Radio to Colors.warn
     kind == "shelf" -> Glyph.List to Colors.warn
     kind == "session" -> Glyph.Gem to Colors.warn
