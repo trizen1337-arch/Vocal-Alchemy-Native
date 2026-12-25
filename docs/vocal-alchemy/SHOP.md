@@ -9,18 +9,20 @@ Android app, and it has no prices and no link to where they are: that is what ke
 2. Stripe: Deivox uses the account that was set up for Theatrum Mundi (the owner's choice, December 2026); the game gets an
    account of its own later (tap the account's name in the top left corner, **New account**). The name on receipts and card
    statements goes with the account, so set the public name and the statement text to Deivox's before the first sale, and
-   keep the game's web shop off from then on.
+   keep the game's web shop off from then on. It is off since December 25, 2026 (`WEB_CHECKOUT_ENABLED`, on the game's
+   Worker). Putting the game's server up again from its own project can turn it back on, unless it is `false` there too.
 3. In Stripe, make a restricted key that may **write** Checkout Sessions, Subscriptions and Customer portal, and **read**
-   Charges. Nothing more.
+   Charges. Nothing more. This link has them ticked:
+   https://dashboard.stripe.com/apikeys/create?name=Deivox&permissions%5B%5D=rak_checkout_session_write&permissions%5B%5D=rak_subscription_write&permissions%5B%5D=rak_customer_portal_write&permissions%5B%5D=rak_charge_read
 4. In Stripe, Webhooks: add `https://deivox-social.risingsunresell.workers.dev/v1/stripe` with these events and the
    "snapshot" format:
    `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
    `customer.subscription.updated`, `customer.subscription.deleted`, `charge.refunded`, `charge.dispute.created`.
-5. In Cloudflare: Workers, `deivox-social`, Settings, Variables and secrets. Add two **secrets** and two settings:
+5. In Cloudflare: Workers, `deivox-social`, Settings, Variables and secrets. Add two **secrets**:
    - `STRIPE_KEY`: the restricted key
    - `STRIPE_WEBHOOK_SECRET`: what Stripe shows for that webhook, it starts with `whsec_`
-   - `SELLER_NAME`: the name that stands on the terms page
-   - `SITE_URL`: the website's address, without a slash at the end
+
+   `SELLER_NAME` (Trizen Studios, on the terms page) and `SITE_URL` are there since December 25, 2026.
 6. In Stripe's settings: turn on the customer portal, set what stands on people's card statements, and turn on receipts.
 
 The keys go from Stripe to Cloudflare. They never belong in a chat, a file or this repository.

@@ -12,7 +12,7 @@ OPEN_SIGNUPS = "false"       # crew stage: invite codes only
 PAYMENTS_ENABLED = "true"    # the shop on the website; it stays shut until the seller and Stripe's keys are in, too
 TAKEDOWN_CONTACT = ""        # an email; sign-ups and payments can't open without it
 COPYRIGHT_AGENT = ""
-SELLER_NAME = ""             # who sells, as it stands on /terms
+SELLER_NAME = "Trizen Studios" # who sells, as it stands on /terms
 SITE_URL = "https://deivox.risingsunresell.workers.dev" # where people come back to after paying
 
 [[d1_databases]]
