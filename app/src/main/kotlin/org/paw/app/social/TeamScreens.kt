@@ -42,55 +42,73 @@ import java.io.IOException
 import org.json.JSONObject
 import org.paw.app.ui.Colors
 
-// For whoever runs Deivox: what still has to be done before it opens, what
-// people reported, contests, news, and who may help.
+// For the team: what waits, what to pick, what was done, and for whoever runs
+// Deivox how full it is, who helps, what still has to be done before it opens
+// and what came in. The sheet for one song or one person is in TeamTools.kt.
 
 @Composable
 fun TeamPage(session: SocialSession) {
     val load = session.load("team") { session.api.get("/v1/admin/stats") }
     val context = LocalContext.current
-    Page("Run Deivox", session) {
+    val rank = session.me?.team ?: 1
+    Page("The team", session, when (rank) { 3 -> "You own this place"; 2 -> "You're an admin"; else -> "You're a mod" }) {
         Ready(load) { s ->
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
-                val ready = s.optJSONObject("ready") ?: JSONObject()
-                Panel(Modifier.padding(top = 10.dp)) {
-                    Text(if (ready.optBoolean("ready")) "Ready to open" else "Before anyone can join freely", style = Type.title)
-                    Done(ready.optBoolean("contact"), "An address for takedown requests", "An email for anyone whose work was used without asking. It is set on the server") {}
-                    Done(ready.optBoolean("ownerPassword"), "Your own password", "So losing this phone doesn't lose Deivox") { session.open(Route.NewPassword) }
-                    Done(ready.optBoolean("ownerTwoStep"), "Two-step sign-in on your account") { session.open(Route.TwoStep) }
-                    Text("Joining: ${if (s.optBoolean("signups")) "open to anyone" else "by invite only"}.  Payments: ${if (s.optBoolean("payments")) "on" else "off"}.", style = Type.small)
-                }
-                Section("Right now")
-                Tiles {
-                    Tile(compact(s.optInt("users")), "people", Glyph.Person, Colors.accent)
-                    Tile(compact(s.optInt("week")), "this week", Glyph.Eye, Colors.on)
-                    Tile(compact(s.optInt("songs")), "songs", Glyph.Music, Colors.warn)
-                    Tile(compact(s.optInt("beats")), "beats", Glyph.Beat, Colors.on)
-                    Tile(compact(s.optInt("battles")), "battles", Glyph.Battle, BattleColor)
-                    Tile(compact(s.optInt("crews")), "crews", Glyph.Group, FeatColor)
-                }
-                Panel(Modifier.padding(top = 12.dp)) {
-                    val used = s.optLong("bytes"); val most = s.optLong("bytesMax").coerceAtLeast(1)
-                    Row { Text("Storage", style = Type.title, modifier = Modifier.weight(1f)); Text("%.2f of %.0f GB".format(used / 1e9, most / 1e9), style = Type.small) }
-                    Bar(used.toFloat() / most, color = if (used > most * 0.85) Colors.red else Colors.on, height = 7.dp)
-                    Text("${count(s.optInt("files"), "file")}" + if (s.optInt("uploading") > 0) ", ${s.optInt("uploading")} going up" else "", style = Type.small)
-                }
-                Section("Do")
-                MenuRow("Reports", Glyph.Flag, detail = s.optInt("reports").let { if (it > 0) "$it waiting" else "None" }, arrow = true) { session.open(Route.Reports) }
-                MenuRow("Problems", Glyph.Info, about = "What people say went wrong with the app", detail = s.optInt("problems").let { if (it > 0) "$it waiting" else "None" }, arrow = true) { session.open(Route.Problems) }
-                MenuRow("New contest", Glyph.Trophy, arrow = true) { session.open(Route.NewContest) }
-                MenuRow("Write news", Glyph.News, arrow = true) { session.open(Route.NewNews) }
-                if (session.me?.owner == true) MenuRow("Tell people of a new version", Glyph.Download, about = "A note over the feed, with the link", arrow = true) { session.open(Route.NewRelease) }
-                MenuRow("Invite people", Glyph.Follow, about = "One code for up to 25 people") { session.call { val r = session.api.post("/v1/invites", "uses" to 25); sendOut(context, "Join me on Deivox. Invite code: ${r.getString("code")}") } }
-                MenuRow("Let someone help", Glyph.Shield, about = "As an admin or a reviewer") { session.show { close -> RoleChoice(session, close) } }
-                MenuRow("Help someone back in", Glyph.Key, about = "Makes a reset code that works for a day") {
-                    session.askLine("Reset code", "@handle", yes = "Make it", maxLength = 21, about = "Be sure it's really them. Whoever has this code can take the account.") { who ->
-                        session.guarded { val r = session.api.post("/v1/admin/password-reset", "handle" to who.removePrefix("@").lowercase()); session.show { SheetBody("Reset code for @${r.optString("handle")}", "Works once, for a day.") { Text(r.optString("code"), style = Type.h1, modifier = Modifier.padding(horizontal = 20.dp)); Push("Copy it", { copy(context, r.optString("code")); session.message = "Copied" }, Modifier.fillMaxWidth().padding(20.dp), look = Look.Quiet) } } }
+                fun waits(n: Int) = if (n > 0) "$n waiting" else "None"
+                Section("Look after it")
+                MenuRow("Reports", Glyph.Flag, detail = waits(s.optInt("reports")), arrow = true) { session.open(Route.Reports) }
+                if (rank > 1) MenuRow("Problems", Glyph.Info, about = "What people say went wrong with the app", detail = waits(s.optInt("problems")), arrow = true) { session.open(Route.Problems) }
+                MenuRow("What the team did", Glyph.Clock, arrow = true) { session.open(Route.TeamLog) }
+                Section("Pick what's good")
+                MenuRow("Deivox Radio", Glyph.Radio, detail = count(s.optInt("picks"), "pick"), arrow = true) { session.open(Route.RadioPicks) }
+                MenuRow("Featured", Glyph.Award, arrow = true) { session.open(Route.Featured) }
+                MenuRow("Deivox playlists", Glyph.List, detail = s.optInt("shelves").let { if (it > 0) "$it" else "None" }, arrow = true) { session.open(Route.Playlists(true)) }
+                Text("The shield on any song, person, beat or chat has the rest.", style = Type.small, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                if (rank > 1) {
+                    Section("Get things going")
+                    MenuRow("New contest", Glyph.Trophy, arrow = true) { session.open(Route.NewContest) }
+                    MenuRow("Write news", Glyph.News, arrow = true) { session.open(Route.NewNews) }
+                    MenuRow("Invite people", Glyph.Follow, about = "One code for up to 25 people") { session.call { val r = session.api.post("/v1/invites", "uses" to 25); sendOut(context, "Join me on Deivox. Invite code: ${r.getString("code")}") } }
+                    if (rank > 2) MenuRow("Tell people of a new version", Glyph.Download, about = "A note over the feed, with the link", arrow = true) { session.open(Route.NewRelease) }
+                    Section("Run it")
+                    MenuRow("Who helps", Glyph.Shield, about = "Mods, admins and reviewers", arrow = true) { session.open(Route.Helpers) }
+                    MenuRow("Help someone back in", Glyph.Key, about = "Makes a reset code that works for a day") {
+                        session.askLine("Reset code", "@handle", yes = "Make it", maxLength = 21, about = "Be sure it's really them. Whoever has this code can take the account.") { who -> session.resetCode(who.removePrefix("@").lowercase()) }
+                    }
+                    if (rank > 2) MenuRow("Money", Glyph.Wallet, about = "What came in, and what's missing before anything can be sold", detail = s.optJSONObject("takings")?.let { dollars(it.optInt("monthCents")) }, arrow = true) { session.open(Route.Money) }
+                    Section("Right now")
+                    Tiles {
+                        Tile(compact(s.optInt("users")), "people", Glyph.Person, Colors.accent)
+                        Tile(compact(s.optInt("week")), "this week", Glyph.Eye, Colors.on)
+                        Tile(compact(s.optInt("members")), "members", Glyph.Star, Colors.warn)
+                        Tile(compact(s.optInt("songs")), "songs", Glyph.Music, Colors.warn)
+                        Tile(compact(s.optInt("beats")), "beats", Glyph.Beat, Colors.on)
+                        Tile(compact(s.optInt("battles")), "battles", Glyph.Battle, BattleColor)
+                        Tile(compact(s.optInt("crews")), "crews", Glyph.Group, FeatColor)
+                    }
+                    Panel(Modifier.padding(top = 12.dp)) {
+                        val used = s.optLong("bytes"); val most = s.optLong("bytesMax").coerceAtLeast(1)
+                        Row { Text("Storage", style = Type.title, modifier = Modifier.weight(1f)); Text("%.2f of %.0f GB".format(used / 1e9, most / 1e9), style = Type.small) }
+                        Bar(used.toFloat() / most, color = if (used > most * 0.85) Colors.red else Colors.on, height = 7.dp)
+                        Text("${count(s.optInt("files"), "file")}" + if (s.optInt("uploading") > 0) ", ${s.optInt("uploading")} going up" else "", style = Type.small)
+                    }
+                    val ready = s.optJSONObject("ready") ?: JSONObject()
+                    Panel(Modifier.padding(top = 12.dp)) {
+                        Text(if (ready.optBoolean("ready")) "Ready to open" else "Before anyone can join freely", style = Type.title)
+                        BeforeOpening(session, ready)
+                        Text("Joining: ${if (s.optBoolean("signups")) "open to anyone" else "by invite only"}.  Selling: ${if (s.optBoolean("payments")) "open" else "closed"}.", style = Type.small)
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun BeforeOpening(session: SocialSession, ready: JSONObject) {
+    Done(ready.optBoolean("contact"), "An address for takedown requests", "An email for anyone whose work was used without asking. It is set on the server") {}
+    Done(ready.optBoolean("ownerPassword"), "The owner's own password", "So losing a phone doesn't lose Deivox") { session.open(Route.NewPassword) }
+    Done(ready.optBoolean("ownerTwoStep"), "Two-step sign-in on the owner's account") { session.open(Route.TwoStep) }
 }
 
 @Composable
@@ -102,16 +120,71 @@ private fun Done(done: Boolean, text: String, about: String? = null, onClick: ()
     }
 }
 
+private fun dollars(cents: Int) = "$%.2f".format(java.util.Locale.US, cents / 100.0)
+
+/** For the owner alone: what came in, and what is still missing before the shop on the website can open. */
 @Composable
-private fun RoleChoice(session: SocialSession, close: () -> Unit) {
-    var who by remember { mutableStateOf("") }
-    var role by remember { mutableIntStateOf(0) }
-    val roles = listOf("reviewer" to "Reviewer", "admin" to "Admin", "user" to "Neither")
-    SheetBody("Let someone help", "Reviewers write the reviews people order. Admins handle reports, contests and news. Only the owner makes admins.") {
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            HandleInput(session, who) { who = it }
-            Chips(roles.map { it.second }, role, { role = it }, inset = 0.dp)
-            Push("Save", { close(); session.guarded { session.api.post("/v1/admin/roles", "handle" to who.trim().removePrefix("@").lowercase(), "role" to roles[role].first); session.message = "Done" } }, Modifier.fillMaxWidth(), enabled = who.trim().length > 2)
+fun MoneyPage(session: SocialSession) {
+    val load = session.load("team") { session.api.get("/v1/admin/stats") }
+    Page("Money", session) {
+        Ready(load) { s ->
+            val t = s.optJSONObject("takings") ?: JSONObject()
+            val shop = s.optJSONObject("shop") ?: JSONObject()
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 10.dp, bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Panel {
+                    Text(dollars(t.optInt("monthCents")), style = Type.h1.copy(fontSize = 34.sp, lineHeight = 40.sp))
+                    Text("came in this month, before the payment company's fee", style = Type.body.copy(color = Colors.dim))
+                    Text("${dollars(t.optInt("totalCents"))} in all, from ${count(t.optInt("sales"), "sale")}. ${count(s.optInt("members"), "member")} now.", style = Type.small)
+                }
+                Panel {
+                    Text(if (s.optBoolean("payments")) "The shop is open" else if (shop.optBoolean("test")) "The shop is open to you alone, with test money" else "Before the shop can open", style = Type.title)
+                    BeforeOpening(session, shop)
+                    Done(shop.optBoolean("seller"), "Who sells", "Your name or your company's, as it stands on the terms page. It is set on the server") {}
+                    Done(shop.optBoolean("site"), "The website's address", "Where people come back to after paying. It is set on the server") {}
+                    Done(shop.optBoolean("keys"), "The payment company's keys", "You put them in yourself. They never go through a chat") {}
+                    Done(shop.optBoolean("on"), "The switch", "The last thing to turn on") {}
+                }
+                Text("Everything is sold on the website and nothing in this app, so Google's rules for apps aren't touched.", style = Type.small, modifier = Modifier.padding(horizontal = 20.dp))
+            }
+        }
+    }
+}
+
+/** Everyone who helps, and what they are. */
+@Composable
+fun HelpersPage(session: SocialSession) {
+    val load = session.load("helpers") { session.api.get("/v1/admin/team").list("people") { o -> Person.from(o)?.let { Helper(it, o.optString("role"), o.optInt("did")) } } }
+    val add = { session.show { close -> RoleChoice(session, close) { load.again() } } }
+    Page("Who helps", session, actions = { IconButton(Glyph.Plus, "Add someone", add) }) {
+        Ready(load) { list ->
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 30.dp)) {
+                items(list, key = { it.person.handle }) { h ->
+                    val role = when (h.role) { "owner" -> "Owner"; "admin" -> "Admin"; "mod" -> "Mod"; else -> "Reviewer" }
+                    PersonRow(h.person, session, follow = false, about = if (h.did > 0) "$role, ${count(h.did, "thing")} done in 30 days" else role, trail = {
+                        if (h.role != "owner" && !session.isMe(h.person) && (h.role != "admin" || session.me?.owner == true)) TextAction("Change", { session.show { close -> RoleChoice(session, close, "@${h.person.handle}", h.role) { load.again() } } })
+                    })
+                }
+                if (list.size < 2) item { Empty(Glyph.Shield, "Just you so far", "A mod can pick songs and keep things clean, and everything a mod does can be undone.", "Add someone", onAction = add) }
+            }
+        }
+    }
+}
+
+private data class Helper(val person: Person, val role: String, val did: Int)
+
+/** Everything the team did, newest first. */
+@Composable
+fun TeamLogPage(session: SocialSession) {
+    val pages = session.pages("team-log") { session.api.teamLog(it) }
+    Page("What the team did", session) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 8.dp)) {
+            val list = pages.items
+            if (list == null) item { Empty(Glyph.Clock, if (pages.failed != null) "Couldn't load it" else "One moment", pages.failed ?: "", if (pages.failed != null) "Try again" else null) { pages.again() } }
+            else if (list.isEmpty()) item { Empty(Glyph.Clock, "Nothing yet", "Everything a mod or an admin does is written down here, with who and why.") }
+            else {
+                items(list) { d -> DeedLine(d) { if (d.type in listOf("track", "beat", "battle", "playlist", "crew", "room", "user", "comment", "room_message") && d.action !in listOf("contest", "news")) session.teamTools(d.type, d.id) { pages.again() } } }
+                if (pages.hasMore) item { Push("Show more", { pages.more() }, Modifier.fillMaxWidth().padding(16.dp), look = Look.Quiet, enabled = !pages.busy) }
+            }
         }
     }
 }
@@ -119,7 +192,7 @@ private fun RoleChoice(session: SocialSession, close: () -> Unit) {
 @Composable
 fun ReportsPage(session: SocialSession) {
     val load = session.load("reports") { session.api.reportQueue() }
-    fun act(x: ReportItem, action: String, done: String) = session.guarded { session.api.post("/v1/admin/actions", "action" to action, "targetType" to x.targetType, "targetId" to x.targetId); load.again(); session.message = done }
+    fun act(x: ReportItem, action: String, done: String, vararg more: Pair<String, Any?>) = session.guarded { session.api.post("/v1/admin/actions", "action" to action, "targetType" to x.targetType, "targetId" to x.targetId, *more); load.again(); session.refreshMe(); session.message = done }
     Page("Reports", session) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val list = load.value
@@ -128,22 +201,27 @@ fun ReportsPage(session: SocialSession) {
             else items(list, key = { it.targetType + it.targetId }) { x ->
                 Panel {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Tag(when (x.targetType) { "track" -> "Song"; "room_message", "message" -> "Message"; "user" -> "Person"; else -> x.targetType.replaceFirstChar { it.uppercase() } }, Colors.on)
+                        Tag(if (x.targetType == "user") "Person" else thing(x.targetType).replaceFirstChar { it.uppercase() }, Colors.on)
                         Spacer(Modifier.width(8.dp))
-                        Text("${count(x.reports, "report")}: ${x.reasons.joinToString(", ") { it.replace('_', ' ') }}", style = Type.small, modifier = Modifier.weight(1f))
+                        Text("${count(x.reports, "report")}: ${x.reasons.joinToString(", ") { r -> REASONS.firstOrNull { it.first == r }?.second ?: r }}", style = Type.small, modifier = Modifier.weight(1f))
                         if (x.status == "hidden") Tag("Hidden", Colors.warn)
                     }
                     Text(x.preview.ifBlank { "No text" }, style = Type.body, maxLines = 6, overflow = TextOverflow.Ellipsis)
-                    if (x.note.isNotBlank()) Text("\"${x.note}\"", style = Type.small)
+                    if (x.note.isNotBlank()) Text("“${x.note}”", style = Type.small)
                     if (x.ownerHandle != null) Text("by @${x.ownerHandle}", style = Type.small.copy(color = Colors.accent), modifier = Modifier.clickable { session.open(Route.ProfilePage(x.ownerHandle)) })
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Push(if (x.status == "hidden") "Put it back" else "It's fine", { act(x, if (x.status == "hidden" && x.targetType != "user" && x.targetType != "battle") "restore" else "dismiss", "Closed") }, Modifier.weight(1f), look = Look.Quiet, height = 42.dp)
-                        if (x.targetType != "user") Push("Take it down", { act(x, "remove", "It's down") }, Modifier.weight(1f), look = Look.Danger, height = 42.dp)
+                    if (x.why != null) Text(x.why, style = Type.small.copy(color = Colors.warn))
+                    else {
+                        val hidden = x.status == "hidden"
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Push(if (hidden) "Put it back" else "It's fine", { act(x, if (hidden) "restore" else "dismiss", if (hidden) "It's back up" else "Closed") }, Modifier.weight(1f), look = Look.Quiet, height = 42.dp)
+                            if (x.targetType != "user") Push(if (hidden) "Keep it hidden" else "Hide it", { session.why("Why hide it?", "Hide it") { r, n -> act(x, "hide", "It's hidden", "reason" to r, "note" to n) } }, Modifier.weight(1f), look = Look.Danger, height = 42.dp)
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (x.targetType in listOf("track", "battle", "playlist", "crew", "room", "beat")) TextAction("Look at it", { session.follow("${x.targetType}:${x.targetId}") })
+                        if (x.targetType == "user" && x.ownerHandle != null) TextAction("Look at them", { session.open(Route.ProfilePage(x.ownerHandle)) })
                         Spacer(Modifier.weight(1f))
-                        TextAction("Ban @${x.ownerHandle}", { session.ask("Ban @${x.ownerHandle}?", "They're signed out everywhere and can't come back until you lift it.", "Ban them") { act(x, "ban", "Banned") } }, color = Color(0xFFFF8A8F))
+                        TextAction("Team tools", { session.teamTools(x.targetType, x.targetId) { load.again() } })
                     }
                 }
             }

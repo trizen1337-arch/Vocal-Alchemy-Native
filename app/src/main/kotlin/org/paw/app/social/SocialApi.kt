@@ -232,8 +232,15 @@ class SocialApi(
     suspend fun report(type: String, id: String, reason: String, note: String = "") = post("/v1/reports", "targetType" to type, "targetId" to id, "reason" to reason, "note" to note.ifBlank { null })
     suspend fun reportQueue() = get("/v1/admin/reports").list("items") {
         ReportItem(it.optString("targetType"), it.optString("targetId"), it.optInt("reports"), it.strings("reasons"), it.optString("note"), it.optString("status"),
-            it.optString("ownerId"), it.str("ownerHandle"), it.optString("preview"))
+            it.optString("ownerId"), it.str("ownerHandle"), it.optString("preview"), it.str("why"))
     }
+    suspend fun teamCard(type: String, id: String) = TeamCard.from(get("/v1/team/$type/${q(id)}"))
+    suspend fun teamLog(before: Long?): Pair<List<Deed>, Long?> { val r = get("/v1/admin/log" + (before?.let { "?before=$it" } ?: "")); return r.list("items", Deed::from) to if (r.isNull("next")) null else r.optLong("next") }
+    suspend fun radio() = Station.from(get("/v1/radio"))
+    suspend fun radioPicks() = get("/v1/radio/picks").list("picks") { Pick(it.optJSONObject("track")?.let(Track::from), Person.from(it.optJSONObject("by")), it.optString("note")) }
+    suspend fun sessionDesk(track: String) = SessionDesk.from(get("/v1/tracks/$track/session"))
+    /** Your playlists, and for the team Deivox's own. */
+    suspend fun listsFor(track: String) = get("/v1/me/playlists?track=$track").let { r -> r.list("playlists", Playlist::from).filter { !it.official } to (r.list("playlists", Playlist::from).filter { it.official } + r.list("official", Playlist::from)) }
     suspend fun membership() = Membership.from(get("/v1/membership").getJSONObject("membership"))
 
     companion object {

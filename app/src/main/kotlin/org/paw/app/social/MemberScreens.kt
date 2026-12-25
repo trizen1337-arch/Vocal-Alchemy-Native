@@ -26,8 +26,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.unit.dp
 import org.paw.app.ui.Colors
 
-// Membership: what it brings, a week of it for credits, and every way to come
-// by credits. All numbers are the server's, so they can change without an app.
+// Membership: what it brings and what it takes in credits, and every way to
+// come by credits. All numbers are the server's, so they can change without an
+// app. Nothing is sold in the app, and it says nothing about where it is.
 
 /** What a member has, and what everyone has, in words. Null for something a newer server made up. */
 private fun givesWords(g: Give): Triple<String, String?, Glyph>? = when (g.id) {
@@ -73,15 +74,15 @@ fun MembershipPage(session: SocialSession) {
                             Text("Until ${day(until, "d MMMM")}. What you've posted stays when it ends.", style = Type.body.copy(color = Colors.dim))
                         } else {
                             Text("More room on Deivox", style = Type.h1)
-                            Text("You get in with credits you earn here. Nothing is for sale yet.", style = Type.body.copy(color = Colors.dim))
+                            Text("You pay for it with credits, and you earn those by taking part.", style = Type.body.copy(color = Colors.dim))
                         }
                         if (m.weekOpen) {
-                            Push(if (until != null) "Another ${count(m.weekDays, "day")} for ${m.weekCost} credits" else "${count(m.weekDays, "day")} for ${m.weekCost} credits", {
-                                session.ask("Spend ${m.weekCost} credits?", "You'll have ${m.credits - m.weekCost} left.", "Be a member", danger = false) {
-                                    session.call { session.api.post("/v1/membership", "with" to "credits"); load.again(); session.refreshMe(); session.message = "You're a member" }
+                            for ((days, cost) in listOf(m.monthDays to m.monthCost, m.weekDays to m.weekCost)) if (days > 0) Push(if (until != null) "Another ${count(days, "day")} for $cost credits" else "${count(days, "day")} for $cost credits", {
+                                session.ask("Spend $cost credits?", "You'll have ${m.credits - cost} left.", "Be a member", danger = false) {
+                                    session.call { session.api.post("/v1/membership", "with" to "credits", "days" to days); load.again(); session.refreshMe(); session.message = "You're a member" }
                                 }
-                            }, Modifier.fillMaxWidth(), look = Look.Fame, enabled = m.credits >= m.weekCost, icon = Glyph.Star)
-                            Text("You have ${m.credits}.", style = Type.small)
+                            }, Modifier.fillMaxWidth(), look = if (days == m.monthDays) Look.Fame else Look.Quiet, enabled = m.credits >= cost, icon = Glyph.Star)
+                            Text("You have ${count(m.credits, "credit")}.", style = Type.small)
                         }
                     }
                 }
@@ -93,9 +94,15 @@ fun MembershipPage(session: SocialSession) {
                 item { Section("The same for everyone") }
                 item {
                     Panel {
-                        Text("Judges, ratings, plays, charts and battles. Membership never touches them.", style = Type.body)
+                        Text("Ratings, charts, wins and crowns. Neither membership nor credits can buy them.", style = Type.body)
                         Text("Recording, your own beats, every effect, exports and saving are free.", style = Type.body.copy(color = Colors.dim))
                     }
+                }
+                item { Section("What credits are for") }
+                item {
+                    Line("A judge session", "So many judges within three days, or credits back. In the menu of your song", Glyph.Gem)
+                    Line("A boost in Hot", "When your free send for the week is used", Glyph.Rocket)
+                    Line("Extra listens", "One credit, one more judge", Glyph.Headphones)
                 }
                 item { Section("How to earn credits") }
                 items(m.earns, key = { "e ${it.id}" }) { e ->
@@ -118,12 +125,12 @@ private fun Line(text: String, about: String?, icon: Glyph, trail: String? = nul
 }
 
 /** For whoever runs Deivox: gives someone membership, or ends it. */
-fun SocialSession.giveMembership(p: Profile) = show { close ->
-    fun give(days: Int, done: String) { close(); guarded { api.post("/v1/admin/membership", "handle" to p.handle, "days" to days); message = done; blockTurn++ } }
-    SheetBody("Membership for ${p.person.label}", if (p.premium) "They are a member now. More days are added on." else "They get a note about it.") {
+fun SocialSession.giveMembership(name: String, handle: String, member: Boolean, then: () -> Unit) = show { close ->
+    fun give(days: Int, done: String) { close(); guarded { api.post("/v1/admin/membership", "handle" to handle, "days" to days); message = done; then() } }
+    SheetBody("Membership for $name", if (member) "They are a member now. More days are added on." else "They get a note about it.") {
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (d in listOf(7, 30, 90, 365)) Push(if (d == 365) "A year" else "$d days", { give(d, "${p.person.label} is a member") }, Modifier.fillMaxWidth(), look = if (d == 30) Look.Main else Look.Quiet)
-            if (p.premium) Push("End it now", { give(0, "It's ended") }, Modifier.fillMaxWidth(), look = Look.Danger)
+            for (d in listOf(7, 30, 90, 365)) Push(if (d == 365) "A year" else "$d days", { give(d, "$name is a member") }, Modifier.fillMaxWidth(), look = if (d == 30) Look.Main else Look.Quiet)
+            if (member) Push("End it now", { give(0, "It's ended") }, Modifier.fillMaxWidth(), look = Look.Danger)
         }
     }
 }

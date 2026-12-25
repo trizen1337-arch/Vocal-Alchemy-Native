@@ -62,6 +62,7 @@ fun DiscoverScreen(session: SocialSession) {
         ) { Icon(Glyph.Search, Colors.dim, 19.dp); Text("   Artists, songs and more", style = Type.body.copy(color = Colors.dim)) }
         Pull(load.busy, { load.again() }) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
+                OnAir(session)
                 Section("Get recognized")
                 val prize = d?.contests?.firstOrNull()
                 Lead(Glyph.Trophy, "Contests", Colors.warn, if (prize != null) if (d.contests.size == 1) prize.prize.ifBlank { "1 open" } else "${d.contests.size} open" else null) { session.open(Route.Contests) }
@@ -200,15 +201,18 @@ fun PlaylistScreen(session: SocialSession, id: String) {
     }
     Page("Playlist", session, actions = {
         if (p != null) {
+            val team = session.me?.isTeam == true
+            if (team) IconButton(Glyph.Shield, "Team tools", { session.teamTools("playlist", id) }, tint = Colors.warn)
             IconButton(Glyph.Share, "Share", { session.shareInChat("playlist:$id") })
             MoreMenu(buildList {
-                if (p.yours) {
+                // The team fills Deivox's own playlists together.
+                if (p.yours || (p.official && team)) {
                     add("Rename" to { session.askLine("Name", "Name it", p.title) { session.call { session.api.patch("/v1/playlists/$id", "title" to it); load.again() } } })
                     add("What it's about" to { session.askLine("What it's about", "A line or two", p.about, maxLength = 300, lines = 3) { session.call { session.api.patch("/v1/playlists/$id", "about" to it); load.again() } } })
                     add("Change the picture" to picture)
                     add((if (p.open) "Keep it to yourself" else "Show it to everyone") to { session.call { session.api.patch("/v1/playlists/$id", "open" to !p.open); load.again() } })
-                    if (session.me?.isAdmin == true) add((if (p.official) "Not an official one" else "Make it official") to { session.call { session.api.patch("/v1/playlists/$id", "official" to !p.official); load.again() } })
-                    add("!Delete" to { session.ask("Delete ${p.title}?", "The songs in it stay where they are.", "Delete") { session.call { session.api.delete("/v1/playlists/$id"); session.back(); session.message = "Deleted" } } })
+                    if (team) add((if (p.official) "Not a Deivox playlist any more" else "Make it a Deivox playlist") to { session.call { session.api.patch("/v1/playlists/$id", "official" to !p.official); load.again() } })
+                    if (p.yours || session.me?.isAdmin == true) add("!Delete" to { session.ask("Delete ${p.title}?", "The songs in it stay where they are.", "Delete") { session.call { session.api.delete("/v1/playlists/$id"); session.back(); session.message = "Deleted" } } })
                 } else add("Report" to { session.report("playlist", id) })
             })
         }
@@ -227,11 +231,11 @@ fun PlaylistScreen(session: SocialSession, id: String) {
                         }
                     }
                 }
-                if (tracks.isEmpty()) item { Empty(Glyph.List, "Nothing in it yet", if (list.yours) "Add songs with the list button on any song." else "Songs will show up here.") }
+                if (tracks.isEmpty()) item { Empty(Glyph.List, "Nothing in it yet", if (list.yours || (list.official && session.me?.isTeam == true)) "Add songs with the list button on any song." else "Songs will show up here.") }
                 itemsIndexed(tracks, key = { _, t -> t.id }) { i, t ->
                     SongRow(t, session, tracks, trail = {
                         Text(clock(t.durationMs), style = Type.small.copy(fontFeatureSettings = "tnum"))
-                        if (list.yours) MoreMenu(buildList {
+                        if (list.yours || (list.official && session.me?.isTeam == true)) MoreMenu(buildList {
                             if (i > 0) add("Move up" to { session.call { session.api.post("/v1/playlists/$id/order", "trackIds" to tracks.map { it.id }.toMutableList().also { it.add(i - 1, it.removeAt(i)) }); load.again() } })
                             if (i < tracks.size - 1) add("Move down" to { session.call { session.api.post("/v1/playlists/$id/order", "trackIds" to tracks.map { it.id }.toMutableList().also { it.add(i + 1, it.removeAt(i)) }); load.again() } })
                             add("Take it out" to { session.call { session.api.delete("/v1/playlists/$id/tracks/${t.id}"); load.again() } })

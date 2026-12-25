@@ -101,6 +101,14 @@ fun Notice.line(): String {
         "review" -> "$by wrote a review of $song"
         "problem" -> "$by reported a problem$said"
         "member" -> "You're a member for *$body days*. $by gave it to you"
+        "bought" -> if (body.isBlank()) "Thank you. You're a *member* now" else "Thank you. *$body credits* are yours"
+        "gift" -> "$by gave you *${body.substringBefore('|')} credits*" + body.substringAfter('|', "").let { if (it.isNotBlank()) ": ${it.replace("*", "")}" else "" }
+        "session" -> body.split('|').let { (heard, of, back) -> if (back == "0") "All *$of judges* heard $song" else "*$heard of $of* judges heard $song. You got *$back credits* back" }
+        "radio" -> "$song is on *Deivox Radio*" + if (body.isNotBlank()) ": ${body.replace("*", "")}" else ""
+        "shelf" -> "$song is on the Deivox playlist *${body.replace("*", "")}*"
+        "role" -> when (body) { "mod" -> "$by made you a *mod*. The shield on your page has your tools"; "admin" -> "$by made you an *admin*. The shield on your page has your tools"; else -> "$by made you a *reviewer*" }
+        "reports" -> "Something was *reported*. Take a look"
+        "team" -> teamWords(body)
         else -> "$by did something new"
     }
 }
@@ -118,6 +126,14 @@ fun Notice.target(): String = when (kind) {
     "problem" -> "problems"
     "member" -> "membership"
     "verified" -> "me"
+    "bought" -> "membership"
+    "gift" -> "career"
+    "shelf" -> "playlist:$ref"
+    "reports" -> "reports"
+    "role" -> if (body == "reviewer") "me" else "team"
+    "session" -> "feedback:$trackId"
+    // Hidden things open for whoever made them; the rest is in the rules.
+    "team" -> if (trackId != null) "track:$trackId" else "rules"
     else -> if (trackId != null) "track:$trackId" else if (ref != null) "battle:$ref" else ""
 }
 
@@ -140,6 +156,12 @@ private fun glyphOf(kind: String): Pair<Glyph, Color> = when {
     kind == "signed_in" -> Glyph.Phone to Colors.on
     kind == "verified" -> Glyph.Verified to Colors.on
     kind == "problem" -> Glyph.Info to Colors.warn
+    kind == "radio" -> Glyph.Radio to Colors.warn
+    kind == "shelf" -> Glyph.List to Colors.warn
+    kind == "session" -> Glyph.Gem to Colors.warn
+    kind == "gift" || kind == "bought" || kind == "member" -> Glyph.Star to Colors.warn
+    kind == "team" || kind == "role" -> Glyph.Shield to Colors.warn
+    kind == "reports" -> Glyph.Flag to Colors.red
     else -> Glyph.Bell to Colors.dim
 }
 

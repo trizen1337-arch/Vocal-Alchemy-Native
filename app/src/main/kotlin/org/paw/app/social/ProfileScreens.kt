@@ -63,13 +63,13 @@ fun MyPage(session: SocialSession) {
         Row(Modifier.clip(PillShape).background(Color.Black.copy(alpha = 0.45f)).clickable { session.open(Route.CareerPage) }.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Glyph.Gem, Colors.warn, 16.dp); Text("  ${compact(p.credits)}", style = Type.title.copy(color = Colors.warn, fontSize = 14.sp))
         }
+        if (p.isTeam) IconButton(Glyph.Shield, "The team", { session.open(Route.Team) }, tint = Colors.warn, back = Color.Black.copy(alpha = 0.45f), badge = p.waiting)
         MoreMenu(buildList {
             add("Settings" to { session.open(Route.Settings) })
             add("Your crews" to { session.open(Route.Crews) })
             add("Songs in progress together" to { session.open(Route.Collabs) })
             add("Statistics" to { session.open(Route.MyStats) })
             add("What judges said" to { session.open(Route.FeedbackPage()) })
-            if (p.isAdmin) add("Run Deivox" to { session.open(Route.Team) })
             if (p.isReviewer) add("Reviews to write" to { session.open(Route.ReviewQueue) })
         }, back = Color.Black.copy(alpha = 0.45f))
     }
@@ -83,6 +83,7 @@ fun ProfilePage(session: SocialSession, handle: String) {
     val p = load.value
     if (p == null) return Page("@$handle", session) { Ready(load, big = true) {} }
     PersonPage(session, p, mine = false, busy = load.busy, again = { load.again() }, back = { session.back() }) {
+        if (session.me?.isTeam == true) IconButton(Glyph.Shield, "Team tools", { session.teamTools("user", p.person.id) }, tint = Colors.warn, back = Color.Black.copy(alpha = 0.45f))
         MoreMenu(session.personMenu(p), back = Color.Black.copy(alpha = 0.45f))
     }
 }

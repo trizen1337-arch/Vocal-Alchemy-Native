@@ -72,8 +72,14 @@ data class Profile(
     val twoStep: Boolean,
     val hideOnline: Boolean,
     val messagesFrom: String,
+    /** Where you stand in the team: 0 not in it, 1 a mod, 2 an admin, 3 the owner. */
+    val team: Int = 0,
+    /** How much waits for you there. */
+    val waiting: Int = 0,
+    val mutedUntil: Long? = null,
 ) {
     val handle: String get() = person.handle
+    val isTeam: Boolean get() = team > 0
     val isAdmin: Boolean get() = role == "admin"
     val isReviewer: Boolean get() = role == "reviewer" || isAdmin
 
@@ -112,6 +118,10 @@ data class Profile(
                 twoStep = o.optBoolean("twoStep"),
                 hideOnline = o.optBoolean("hideOnline"),
                 messagesFrom = o.optString("messagesFrom", "requests"),
+                // A server from before there were mods only says that someone is an admin.
+                team = o.optInt("team", if (o.optBoolean("owner")) 3 else if (o.str("role") == "admin") 2 else 0),
+                waiting = o.optInt("waiting"),
+                mutedUntil = if (o.isNull("mutedUntil")) null else o.optLong("mutedUntil").takeIf { it > 0 },
             )
         }
     }
@@ -632,7 +642,69 @@ data class Device(val id: String, val name: String, val since: Long, val seen: L
 
 data class ReportItem(
     val targetType: String, val targetId: String, val reports: Int, val reasons: List<String>, val note: String, val status: String, val ownerId: String, val ownerHandle: String?, val preview: String,
+    /** Why this one is for someone else on the team. */
+    val why: String? = null,
 )
+
+/** What was done, by whom of the team. */
+data class Deed(val at: Long, val by: String, val action: String, val note: String, val type: String, val id: String, val name: String) {
+    companion object {
+        fun from(o: JSONObject) = Deed(o.optLong("at"), o.optString("by"), o.optString("action"), o.optString("note"), o.optString("type"), o.optString("targetId"), o.optString("name"))
+    }
+}
+
+/** The team's view of a thing and of whose it is, and what this member of the team can do about them. */
+data class TeamCard(
+    val can: List<String>, val why: String?, val name: String, val text: String, val status: String, val onRadio: Boolean, val radioNote: String, val featured: Boolean, val shelves: List<String>,
+    val reports: Int, val reasons: List<String>, val notes: List<String>, val who: String, val handle: String?, val personId: String?, val role: String, val verified: Boolean, val memberUntil: Long?, val mutedUntil: Long?,
+    val banned: Boolean, val since: Long?, val warned: Int, val taken: Int, val credits: Int?, val log: List<Deed>,
+) {
+    fun can(action: String) = action in can
+
+    companion object {
+        fun from(o: JSONObject): TeamCard {
+            val i = o.optJSONObject("item") ?: JSONObject()
+            val r = o.optJSONObject("reports") ?: JSONObject()
+            val p = o.optJSONObject("person") ?: JSONObject()
+            val radio = i.optJSONObject("radio")
+            fun time(name: String) = if (p.isNull(name)) null else p.optLong(name)
+            return TeamCard(
+                o.strings("can"), o.str("why"), i.optString("name"), i.optString("text"), i.optString("status"), radio != null, radio?.optString("note").orEmpty(), i.optBoolean("featured"), i.strings("shelves"),
+                r.optInt("open"), r.strings("reasons"), r.strings("notes"), p.optString("name"), p.str("handle"), p.str("id"), p.optString("role"), p.optBoolean("verified"), time("memberUntil"), time("mutedUntil"),
+                p.optBoolean("banned"), time("since"), p.optInt("warned"), p.optInt("taken"), if (p.isNull("credits")) null else p.optInt("credits"), o.list("log", Deed::from),
+            )
+        }
+    }
+}
+
+/** A song the team put on the radio, and why. */
+data class Pick(val track: Track?, val by: Person?, val note: String)
+
+/** What is on Deivox Radio now, and what comes after it. */
+data class Station(val line: List<Track>, val picks: Map<String, Pick>) {
+    companion object {
+        fun from(o: JSONObject): Station {
+            val p = o.optJSONObject("picks") ?: JSONObject()
+            return Station(o.list("line", Track::from), p.keys().asSequence().associateWith { k -> p.getJSONObject(k).let { Pick(null, Person.from(it.optJSONObject("by")), it.optString("note")) } })
+        }
+    }
+}
+
+/** A judge session that runs or has ended: so many judges asked for, so many came. */
+data class JudgeSession(val judges: Int, val heard: Int, val endsAt: Long, val back: Int) {
+    companion object { fun from(o: JSONObject?) = o?.let { JudgeSession(it.optInt("judges"), it.optInt("heard"), it.optLong("endsAt"), it.optInt("back")) } }
+}
+
+data class SessionSize(val judges: Int, val credits: Int, val open: Boolean)
+
+data class SessionDesk(val credits: Int, val hours: Int, val around: Int, val running: JudgeSession?, val last: JudgeSession?, val sizes: List<SessionSize>) {
+    companion object {
+        fun from(o: JSONObject) = SessionDesk(
+            o.optInt("credits"), o.optInt("hours", 72), o.optInt("judgesAround"), JudgeSession.from(o.optJSONObject("running")), JudgeSession.from(o.optJSONObject("last")),
+            o.list("sizes") { SessionSize(it.optInt("judges"), it.optInt("credits"), it.optBoolean("open")) },
+        )
+    }
+}
 
 /** Something members have more of than everyone. */
 data class Give(val id: String, val from: Long, val to: Long)
@@ -640,12 +712,13 @@ data class Give(val id: String, val from: Long, val to: Long)
 /** A way to earn credits. */
 data class Earn(val id: String, val credits: Int, val most: Int, val least: Int)
 
-data class Membership(val until: Long?, val credits: Int, val weekCost: Int, val weekDays: Int, val weekOpen: Boolean, val gives: List<Give>, val earns: List<Earn>) {
+data class Membership(val until: Long?, val credits: Int, val weekCost: Int, val weekDays: Int, val weekOpen: Boolean, val monthCost: Int, val monthDays: Int, val gives: List<Give>, val earns: List<Earn>) {
     companion object {
         fun from(o: JSONObject): Membership {
             val w = o.optJSONObject("week") ?: JSONObject()
+            val m = o.optJSONObject("month") ?: JSONObject()
             return Membership(
-                if (o.isNull("until")) null else o.optLong("until"), o.optInt("credits"), w.optInt("credits"), w.optInt("days"), w.optBoolean("open"),
+                if (o.isNull("until")) null else o.optLong("until"), o.optInt("credits"), w.optInt("credits"), w.optInt("days"), w.optBoolean("open"), m.optInt("credits"), m.optInt("days"),
                 o.list("gives") { Give(it.optString("id"), it.optLong("from"), it.optLong("to")) }, o.list("earns") { Earn(it.optString("id"), it.optInt("credits"), it.optInt("most"), it.optInt("least")) },
             )
         }

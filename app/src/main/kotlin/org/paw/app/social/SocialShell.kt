@@ -184,6 +184,7 @@ private fun MiniPlayer(session: SocialSession, last: Boolean) {
                 Text(about.artist, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val busy = player.playing || player.loading
+            if (session.onAir) { Tag("Radio", Colors.warn, Glyph.Radio, Modifier.clip(PillShape).clickable { session.open(Route.Radio) }); Spacer(Modifier.width(4.dp)) }
             if (busy && session.hasNext) IconButton(Glyph.Next, "Next", { session.skip(1) }, icon = 20.dp)
             IconButton(if (busy) Glyph.Pause else Glyph.Play, if (busy) "Pause" else "Play", { player.toggle() }, icon = 24.dp)
             if (!busy) IconButton(Glyph.Close, "Stop", { session.stopPlaying() }, tint = Colors.dim, icon = 20.dp)
@@ -353,6 +354,11 @@ private fun Screen(route: Route, session: SocialSession) {
         Route.ReviewQueue -> ReviewQueuePage(session)
         Route.Team -> TeamPage(session)
         Route.Reports -> ReportsPage(session)
+        Route.TeamLog -> TeamLogPage(session)
+        Route.Helpers -> HelpersPage(session)
+        Route.Money -> MoneyPage(session)
+        Route.Radio -> RadioPage(session)
+        Route.RadioPicks -> RadioPicksPage(session)
         Route.NewContest -> NewContestPage(session)
         Route.NewNews -> NewNewsPage(session)
         Route.Problem -> ProblemPage(session, { session.back() })

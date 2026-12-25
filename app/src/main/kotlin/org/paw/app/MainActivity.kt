@@ -628,7 +628,8 @@ class MainActivity : ComponentActivity() {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(intent, "Share ${file.name}"))
+        // Deivox takes project files too, but nobody sends one from here to here.
+        startActivity(Intent.createChooser(intent, "Share ${file.name}").putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(android.content.ComponentName(this, MainActivity::class.java))))
     }
 
     private fun hasMicPermission() = ContextCompat.checkSelfPermission(

@@ -408,16 +408,117 @@ class SocialScreens : SnapshotBase() {
             look("social-hot-member", s)
         }
     }
-    @Test fun giving_membership() {
-        val s = DemoTown.session(Tab.Discover, Route.ProfilePage("quietstorm"))
+    // Deivox Radio, judge sessions and the team ----------------------------------------------
+
+    @Test fun radio() = shot("social-radio", "Coming up", DemoTown.session(Tab.Discover, Route.Radio))
+    @Test fun radio_picks() = shot("social-radio-picks", "First week here, and already this", DemoTown.session(Tab.Discover, Route.RadioPicks))
+    private fun judges(song: String, shows: String, name: String) {
+        val s = DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song(song)))
         open(s)
-        waitFor("@quietstorm")
-        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("More"))[0].performClick()
-        waitFor("Give membership")
-        text("Give membership").performClick()
+        waitFor("Send to Hot")
+        compose.onAllNodesWithContentDescription("More").onFirst().performScrollTo().performClick()
+        waitFor("Get more judges")
+        text("Get more judges").performClick()
+        waitFor(shows)
+        settle()
+        look(name, s)
+    }
+    @Test fun a_judge_session_running() = judges("wicked", "9 of 25 judges heard it", "social-judges-on")
+    @Test fun asking_for_judges() = judges("moving", "Extra listens", "social-judges")
+
+    /** Opens the sheet of the page that is open. */
+    private fun tools(shows: String) {
+        wait("the shield") { compose.onAllNodesWithContentDescription("Team tools").fetchSemanticsNodes().isNotEmpty() }
+        icon("Team tools").performClick()
+        waitFor(shows)
+        settle()
+    }
+    @Test fun the_team() = shot("social-team", "Look after it", DemoTown.session(Tab.Me, Route.Team))
+    @Test fun the_team_below() {
+        val s = DemoTown.session(Tab.Me, Route.Team)
+        open(s)
+        waitFor("Look after it")
+        compose.onAllNodesWithText("Joining", substring = true).onFirst().performScrollTo()
+        look("social-team-more", s)
+    }
+    @Test fun the_team_as_a_mod() {
+        val s = DemoTown.session(Tab.Me, Route.Team, handle = "quietstorm")
+        open(s)
+        waitFor("You're a mod")
+        look("social-team-mod", s)
+        assertTrue("Money is the owner's", !there("Money"))
+        assertTrue("Contests are for admins", !there("New contest"))
+    }
+    @Test fun tools_for_a_song() {
+        val s = DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("gold")))
+        open(s)
+        tools("Take it down for good")
+        look("social-tools-song", s)
+        text("Hide it").performScrollTo().performClick()
+        waitFor("Why hide it?")
+        settle()
+        look("social-tools-why", s)
+    }
+    @Test fun tools_for_a_song_as_a_mod() {
+        val s = DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("porch")), handle = "quietstorm")
+        open(s)
+        tools("Hide it")
+        assertTrue("A mod can't delete for good", !there("Take it down for good"))
+        look("social-tools-mod", s)
+        text("Send a warning").performScrollTo()
+        settle()
+        look("social-tools-mod-more", s)
+    }
+    @Test fun tools_for_a_person() {
+        val s = DemoTown.session(Tab.Discover, Route.ProfilePage("big_lenox"))
+        open(s)
+        tools("Give membership")
+        look("social-tools-person", s)
+        text("What they can do here").performScrollTo().performClick()
+        waitFor("Nobody special")
+        settle()
+        look("social-tools-role", s)
+    }
+    @Test fun giving_membership() {
+        val s = DemoTown.session(Tab.Discover, Route.ProfilePage("oldtown_jay"))
+        open(s)
+        tools("Give membership")
+        text("Give membership").performScrollTo().performClick()
         waitFor("They get a note about it")
         settle()
         look("social-give-membership", s)
+    }
+    @Test fun picking_with_the_shield() {
+        val id = DemoTown.song("storm")
+        val s = DemoTown.session(Tab.Feed, Route.TrackPage(id))
+        open(s)
+        tools("Plays for everyone who tunes in")
+        text("Deivox Radio").performClick()
+        waitFor("Say why you picked it")
+        assertTrue("It's on the radio", kotlinx.coroutines.runBlocking { s.api.radioPicks().any { it.track?.id == id } })
+        text("Deivox Radio").performClick()
+        waitFor("Plays for everyone who tunes in")
+        assertTrue("It's off again", kotlinx.coroutines.runBlocking { s.api.radioPicks().none { it.track?.id == id } })
+    }
+    @Test fun a_playlist_of_ours() {
+        val s = DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("storm")), handle = "quietstorm")
+        open(s)
+        waitFor("Barometer")
+        s.addToPlaylist(kotlinx.coroutines.runBlocking { s.api.track(DemoTown.song("storm")) })
+        waitFor("New Deivox playlist")
+        waitFor("Serious Pens")
+        settle()
+        look("social-team-playlists", s)
+    }
+    @Test fun reports() = shot("social-reports", "That hook is off an old record", DemoTown.session(Tab.Me, Route.Reports))
+    @Test fun team_log() = shot("social-team-log", "Quiet Storm", DemoTown.session(Tab.Me, Route.TeamLog))
+    @Test fun helpers() = shot("social-helpers", "Quiet Storm", DemoTown.session(Tab.Me, Route.Helpers))
+    @Test fun money() = shot("social-money", "Before the shop can open", DemoTown.session(Tab.Me, Route.Money))
+    @Test fun told_by_the_team() {
+        val s = DemoTown.session(Tab.Feed, Route.Activity, handle = "big_lenox")
+        open(s)
+        waitFor("The team hid your comment")
+        look("social-told", s)
     }
     @Test fun share_a_song() {
         val s = DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked")))
@@ -509,7 +610,6 @@ class SocialScreens : SnapshotBase() {
     }
     @Test fun settings() = shot("social-settings", "Sign-in and safety", DemoTown.session(Tab.Me, Route.Settings))
     @Test fun safety() = shot("social-security", "This phone", DemoTown.session(Tab.Me, Route.Security))
-    @Test fun team() = shot("social-team", "Right now", DemoTown.session(Tab.Me, Route.Team))
 
     // Help, credits and newer versions ---------------------------------------------------
 

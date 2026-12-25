@@ -274,6 +274,22 @@ export async function town(realNow = Date.now()) {
   await must(w.post(`/v1/career/checkin`, owner));
   for (const u of [p.kaylo, p.quietstorm, p.rookiemarz]) { await w.put(`/v1/tracks/${songs.moving}/like`, u); w.advance(7 * MIN); }
 
+  // The team: a mod, what they picked for the radio, two reports, and a judge session under way
+  await must(w.post('/v1/me/confirm', owner, { key: keyOf('test-pass-123') }));
+  await must(w.post('/v1/admin/roles', owner, { handle: 'quietstorm', role: 'mod' }));
+  const mod = p.quietstorm;
+  await must(w.put(`/v1/radio/${songs.porch}`, mod, { note: 'That harmony in the second hook' }));
+  await must(w.put(`/v1/radio/${songs.rookie}`, mod, { note: 'First week here, and already this' }));
+  w.advance(4 * MIN);
+  await must(w.put(`/v1/radio/${songs.night}`, owner, {}));
+  await must(w.put(`/v1/radio/${songs.mecca}`, owner, { note: 'Five blocks, five verses' }));
+  await must(w.put(`/v1/playlists/${lists.gym}/tracks/${songs.porch}`, mod));
+  const spam = await say(songs.gold, p.big_lenox, 'FOLLOW ME I FOLLOW BACK FOLLOW ME');
+  await must(w.post('/v1/admin/actions', mod, { action: 'hide', targetType: 'comment', targetId: spam.id, reason: 'spam', note: 'Once under your own song is enough' }));
+  await must(w.post('/v1/reports', p.oldtown_jay, { targetType: 'track', targetId: songs.gold, reason: 'copyright', note: 'That hook is off an old record of my uncle’s' }));
+  await must(w.post('/v1/reports', p.kaylo, { targetType: 'comment', targetId: (await say(songs.porch, p.big_lenox, 'This is trash and so are you')).id, reason: 'harassment' }));
+  w.sql(`INSERT INTO hearings (id, user_id, track_id, wants, got, each, created_at, due_at) VALUES ('hg_demo', ?, ?, 25, 9, 9, ?, ?) RETURNING id`, owner.id, songs.wicked, w.now() - 30 * HOUR, w.now() + 42 * HOUR);
+
   // From here on the clock is the real one.
   env.clock = () => Date.now();
   env.DB.db.exec(`DELETE FROM cache`);

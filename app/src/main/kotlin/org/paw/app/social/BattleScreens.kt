@@ -84,6 +84,7 @@ fun BattleScreen(session: SocialSession, id: String) {
     val b = load.value
     Page("Battle", session, actions = {
         if (b != null) {
+            if (session.me?.isTeam == true) IconButton(Glyph.Shield, "Team tools", { session.teamTools("battle", id) }, tint = Colors.warn)
             IconButton(Glyph.Share, "Share", { session.shareInChat("battle:$id") })
             MoreMenu(buildList {
                 if (b.yourSide == "by" && b.status == "open") add("!Take it back" to { session.ask("Take it back?", "The battle closes without an answer.", "Take it back") { session.call { session.api.delete("/v1/battles/$id"); load.again(); session.message = "Closed" } } })
@@ -177,11 +178,11 @@ fun BeatScreen(session: SocialSession, id: String, goal: Goal?) {
     val context = LocalContext.current
     val b = load.value?.beat
     Page("Beat", session, actions = {
+        if (b != null && session.me?.isTeam == true) IconButton(Glyph.Shield, "Team tools", { session.teamTools("beat", id) }, tint = Colors.warn)
         if (b != null) MoreMenu(buildList {
             add("Send in a chat" to { session.shareInChat("beat:$id") })
             add("Save it to Downloads" to { session.call { val at = saveToDownloads(context, session.api, b.audio ?: return@call, "${b.title}.opus", "audio/ogg"); session.message = "Saved to $at" } })
-            if (session.me?.isAdmin == true) add("Make it today's beat" to { session.call { session.api.post("/v1/admin/beatday", "beatId" to id); session.message = "It's the beat of the day" } })
-            if (b.yours || session.me?.isAdmin == true) add("!Take it down" to { session.ask("Take ${b.title} down?", "Nobody can start a new song on it. Songs already made on it stay.", "Take it down") { session.call { session.api.delete("/v1/beats/$id"); session.back(); session.message = "It's down" } } })
+            if (b.yours) add("!Take it down" to { session.ask("Take ${b.title} down?", "Nobody can start a new song on it. Songs already made on it stay.", "Take it down") { session.call { session.api.delete("/v1/beats/$id"); session.back(); session.message = "It's down" } } })
             if (!b.yours) add("Report" to { session.report("beat", id) })
         })
     }) {

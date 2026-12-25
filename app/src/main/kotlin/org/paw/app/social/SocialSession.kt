@@ -89,6 +89,11 @@ sealed interface Route {
     data object ReviewQueue : Route
     data object Team : Route
     data object Reports : Route
+    data object TeamLog : Route
+    data object Helpers : Route
+    data object Money : Route
+    data object Radio : Route
+    data object RadioPicks : Route
     data object NewContest : Route
     data object NewNews : Route
     data object Problem : Route
@@ -262,6 +267,11 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
             "stats" -> open(Route.MyStats)
             "problems" -> open(Route.Problems)
             "membership" -> open(Route.MembershipPage)
+            "radio" -> open(Route.Radio)
+            "reports" -> open(Route.Reports)
+            "team" -> open(Route.Team)
+            "career" -> open(Route.CareerPage)
+            "rules" -> openLink(appContext, api.url("/rules"))
         }
     }
 
@@ -444,8 +454,32 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     /** Plays [t], or pauses it if it is the one playing. The rest of [from] follows. */
     fun play(t: Track, from: List<Track> = listOf(t)) {
         if (player.current == t.id) return player.toggle()
+        onAir = false
         queue = from.filter { it.audio != null }
         start(t)
+    }
+
+    /** Whether what's playing is Deivox Radio, which goes on by itself. */
+    var onAir: Boolean by mutableStateOf(false)
+        private set
+
+    /** Tunes in, or pauses. Starts with what is on now, or with [from] of the [line]. */
+    fun tuneIn(line: List<Track>, from: Track? = null) {
+        val songs = line.filter { it.audio != null }
+        val first = from ?: songs.firstOrNull() ?: return
+        if (onAir && (from == null || player.current == first.id)) return player.toggle()
+        onAir = true
+        queue = songs
+        if (player.current == first.id) { if (!player.playing) player.toggle() } else start(first)
+    }
+
+    /** The line is played: what is on by now comes after it. */
+    private fun stayTuned() = call {
+        val more = api.radio().line.filter { it.audio != null && it.id != player.current }
+        if (!onAir) return@call
+        if (more.isEmpty()) return@call player.pause()
+        queue = more
+        start(more.first())
     }
 
     private fun start(t: Track) {
@@ -466,13 +500,14 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun skip(by: Int, ended: Boolean = false) {
         val at = queue.indexOfFirst { it.id == player.current }
         val next = queue.getOrNull(at + by)
-        if (at >= 0 && next != null) start(next) else if (ended) player.pause()
+        if (at >= 0 && next != null) start(next) else if (onAir && by > 0) stayTuned() else if (ended) player.pause()
     }
-    val hasNext: Boolean get() = queue.indexOfFirst { it.id == nowPlaying?.id }.let { it >= 0 && it < queue.size - 1 }
+    val hasNext: Boolean get() = onAir || queue.indexOfFirst { it.id == nowPlaying?.id }.let { it >= 0 && it < queue.size - 1 }
 
     /** A beat, listened to where it is shown. */
     fun play(b: Beat) {
         val path = b.audio ?: return
+        onAir = false
         nowPlaying = null
         player.play("beat:${b.id}", api.url(path), api.authHeaders(), NowPlaying(b.title, b.by.label, b.cover, b.durationMs))
     }
@@ -483,6 +518,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         // A song is a song wherever it is played from.
         if (a.kind == "track") return play(Track(a.id, a.title, a.by ?: Person(""), a.durationMs, audio = path, cover = a.cover))
         val key = if (a.kind == "beat") "beat:${a.id}" else a.id
+        onAir = false
         nowPlaying = null
         player.play(key, api.url(path), api.authHeaders(), NowPlaying(a.title, a.by?.label ?: "", a.cover, a.durationMs))
     }
@@ -505,6 +541,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun playVerse(b: Battle, side: String) {
         val t = (if (side == "by") b.by else b.to) ?: return
         if (player.current == t.id) return player.toggle()
+        onAir = false
         queue = listOfNotNull(b.by, b.to)
         start(t)
         if (!b.live || b.yourSide != null || now(b).yourVote != null || !signedIn) return

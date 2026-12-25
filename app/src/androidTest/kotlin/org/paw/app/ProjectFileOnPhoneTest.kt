@@ -115,8 +115,9 @@ class ProjectFileOnPhoneTest {
         val made = File(context.cacheDir, "projects").listFiles()!!.single()
         assertEquals("$name.deivox", made.name)
         text("Send it").click()
-        val shared = phone.wait(Until.hasObject(By.text(Pattern.compile(".*Carried over.*deivox.*"))), 20_000)
-        Log.i("ProjectFile", "share sheet says its name: $shared, on ${phone.currentPackageName}")
+        val end = System.currentTimeMillis() + 20_000
+        while (phone.currentPackageName == context.packageName && System.currentTimeMillis() < end) Thread.sleep(250)
+        Log.i("ProjectFile", "the share sheet is ${phone.currentPackageName}")
         assertTrue("The system's share sheet is up", phone.currentPackageName != context.packageName)
         phone.pressBack()
         text("Done").click()

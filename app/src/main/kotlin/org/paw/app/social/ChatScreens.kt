@@ -309,6 +309,7 @@ private fun Bubble(session: SocialSession, s: Said, l: Line, first: Boolean, han
                 if (l.body.isNotBlank()) MenuRow("Copy", Glyph.Copy) { close(); copy(context, l.body) }
                 if (l.from != null && !l.mine) MenuRow("See ${l.from.label}'s page", Glyph.Person) { session.open(Route.ProfilePage(l.from.handle)) }
                 if (!l.mine) MenuRow("Report", Glyph.Flag) { close(); session.report(if (room != null) "room_message" else "message", l.id) }
+                if (session.me?.isTeam == true && !l.mine && room?.kind == "public") MenuRow("Team tools", Glyph.Shield, about = "Hide it, warn or mute", tint = Colors.warn) { close(); session.teamTools("room_message", l.id) }
                 if (l.canRemove) MenuRow("Delete", Glyph.Trash, color = Color(0xFFFF8A8F)) { close(); session.call { session.api.delete(base); s.lines = s.lines?.filter { it.id != l.id } } }
             }
         }
@@ -417,6 +418,7 @@ fun RoomInfoPage(session: SocialSession, id: String) {
     val r = load.value?.room
     val picture = rememberPicturePick(session) { b -> val s = minOf(b.width, b.height).toFloat(); session.api.picture("/v1/rooms/$id/picture", cutPicture(b, (b.width - s) / 2, (b.height - s) / 2, s, Frame.Face)); load.again() }
     Page("About this chat", session, actions = {
+        if (r != null && r.kind == "public" && session.me?.isTeam == true) IconButton(Glyph.Shield, "Team tools", { session.teamTools("room", id) }, tint = Colors.warn)
         if (r != null) MoreMenu(buildList {
             if (r.canManage && r.kind != "crew") {
                 add("Rename" to { session.askLine("Name", "Name it", r.name, maxLength = 40) { session.call { session.api.patch("/v1/rooms/$id", "name" to it); load.again() } } })

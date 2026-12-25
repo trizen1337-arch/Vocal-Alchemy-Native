@@ -207,12 +207,15 @@ fun TrackPage(session: SocialSession, id: String) {
     val load = session.load("track-$id") { session.fresh(session.api.track(id)) }
     val talk = rememberComments(session, "/v1/tracks/$id/comments")
     val t = load.value
-    Page(if (t?.isPhoto == true) "Photo" else "Song", session, actions = { if (t != null) IconButton(Glyph.Share, "Share", { session.share(t) }) }) {
+    Page(if (t?.isPhoto == true) "Photo" else "Song", session, actions = {
+        if (session.me?.isTeam == true) IconButton(Glyph.Shield, "Team tools", { session.teamTools("track", id) }, tint = Colors.warn)
+        if (t != null) IconButton(Glyph.Share, "Share", { session.share(t) })
+    }) {
         if (t == null) Ready(load, big = true) {}
         else {
             val mine = session.isMe(t.artist)
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = talk.list) {
-                if (t.status != "live") item { Notice(if (t.status == "hidden") "Hidden while someone looks at a report about it" else "This one isn't out yet") }
+                if (t.status != "live") item { Notice(if (t.status == "hidden") "Hidden until the team has decided about it" else "This one isn't out yet") }
                 item { SongCard(t, session, whole = true) }
                 if (t.battleId != null) item { Lead(Glyph.Battle, "Hear the battle it's from") { session.open(Route.BattlePage(t.battleId)) } }
                 if (t.contestId != null) item { Lead(Glyph.Trophy, "See the contest it's in") { session.open(Route.ContestPage(t.contestId)) } }
@@ -336,7 +339,8 @@ private fun CommentRow(x: Comment, c: Comments, session: SocialSession, artist: 
             if (session.signedIn) MoreMenu(buildList {
                 if (yours && x.parentId == null) add((if (pinned) "Unpin" else "Pin to the top") to { session.call { session.api.set("/v1/comments/${x.id}/pin", !pinned); reload(); session.message = if (pinned) "Unpinned" else "Pinned" } })
                 if (!session.isMe(x.author)) add("Report" to { session.report("comment", x.id) })
-                if (yours || session.isMe(x.author) || session.me?.isAdmin == true) add("!Delete" to { session.call { session.api.delete("/v1/comments/${x.id}"); reload() } })
+                if (yours || session.isMe(x.author)) add("!Delete" to { session.call { session.api.delete("/v1/comments/${x.id}"); reload() } })
+                if (session.me?.isTeam == true && !session.isMe(x.author)) add("Team tools" to { session.teamTools("comment", x.id, reload) })
             }, Glyph.Dots, Colors.dim, 34.dp)
         }
     }

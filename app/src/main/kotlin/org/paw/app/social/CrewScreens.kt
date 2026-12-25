@@ -107,6 +107,7 @@ fun CrewPage(session: SocialSession, slug: String) {
                     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         IconButton(Glyph.Back, "Back", { session.back() }, back = Color.Black.copy(alpha = 0.45f))
                         Spacer(Modifier.weight(1f))
+                        if (session.me?.isTeam == true) IconButton(Glyph.Shield, "Team tools", { session.teamTools("crew", c.id) }, tint = Colors.warn, back = Color.Black.copy(alpha = 0.45f))
                         IconButton(Glyph.Chart, "Crew clash", { session.open(Route.Charts("crews")) }, back = Color.Black.copy(alpha = 0.45f))
                         MoreMenu(menu, back = Color.Black.copy(alpha = 0.45f))
                     }
