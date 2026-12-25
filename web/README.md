@@ -22,7 +22,9 @@ Chromium; GitHub runs them on every push (`.github/workflows/web.yml`).
 ## Putting it live
 
 Live since 25 December 2026, put up the second way, at
-https://deivox.risingsunresell.workers.dev. A commit with `[live]` in its message
+https://deivox.risingsunresell.workers.dev, since that evening with the shop, the
+radio and the team's tools (built from `claude/alpha24-projects`, which holds all
+of `claude/deivox-web`; go on from there). A commit with `[live]` in its message
 looks at it from outside (`test/live.js`). Either way the social server is left
 alone, and the site is a Worker of its own, `deivox`.
 
