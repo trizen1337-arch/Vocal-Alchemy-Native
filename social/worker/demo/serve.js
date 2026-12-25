@@ -5,6 +5,7 @@
 // token, and the ids of what is worth looking at.
 
 import { createServer } from 'node:http';
+import { createHmac } from 'node:crypto';
 import { handle } from '../src/index.js';
 import { firstDay, town } from './town.js';
 
@@ -25,6 +26,25 @@ const server = createServer(async (req, res) => {
   if (req.url === '/demo/member') {
     const { handle: who, days } = JSON.parse(body);
     t.w.env.DB.db.prepare(`UPDATE users SET premium_until = ? WHERE handle = ?`).run(days ? Date.now() + ahead + days * 86400_000 : 0, who);
+    return res.end('{}');
+  }
+  // Opens the shop, with a stand-in for the payment company where whoever goes to pay has paid: POST /demo/shop {"site": "http://localhost:8788"}
+  if (req.url === '/demo/shop') {
+    const { site } = JSON.parse(body), { env } = t.w, SECRET = 'whsec_demo';
+    if (site) t.w.lockOwner();
+    Object.assign(env, { PAYMENTS_ENABLED: site ? 'true' : '', SELLER_NAME: site ? 'Trizen Studios' : '', SITE_URL: site || '', STRIPE_KEY: site ? 'sk_live_demo' : '', STRIPE_WEBHOOK_SECRET: site ? SECRET : '' });
+    const say = (type, object) => {
+      const text = JSON.stringify({ id: `evt_${Math.random()}`, type, livemode: true, data: { object } }), at = Math.floor(env.clock() / 1000);
+      return handle(new Request('http://x/v1/stripe', { method: 'POST', headers: { 'stripe-signature': `t=${at},v1=${createHmac('sha256', SECRET).update(`${at}.${text}`).digest('hex')}` }, body: text }), env);
+    };
+    env.STRIPE_FETCH = async (url, init) => {
+      const f = Object.fromEntries(new URLSearchParams(init.body || ''));
+      if (!url.endsWith('/checkout/sessions')) return Response.json({ id: url.split('/').pop(), status: 'active', cancel_at_period_end: f.cancel_at_period_end === 'true', url: site });
+      const order = f.client_reference_id, start = Math.floor(env.clock() / 1000), sub = `sub_${order}`;
+      setTimeout(() => (f.mode === 'payment' ? say('checkout.session.completed', { id: `cs_${order}`, mode: 'payment', payment_status: 'paid', client_reference_id: order, amount_total: +f['line_items[0][price_data][unit_amount]'], currency: 'usd', payment_intent: `pi_${order}` })
+        : say('invoice.paid', { id: `in_${order}`, customer: `cus_${order}`, amount_paid: 399, parent: { subscription_details: { subscription: sub, metadata: { user: f['subscription_data[metadata][user]'], order } } }, lines: { data: [{ period: { start, end: start + 30 * 86400 } }] } })), 1200);
+      return Response.json({ id: `cs_${order}`, url: f.success_url });
+    };
     return res.end('{}');
   }
   if (req.url === '/demo/now') return res.end(String(Date.now() + ahead));

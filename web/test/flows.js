@@ -29,6 +29,39 @@ function wav(seconds = 10, rate = 44100) {
 const pick = async (p, press, file) => { const [c] = await Promise.all([p.page.waitForEvent('filechooser'), press()]); await c.setFiles(file); };
 
 const FLOWS = {
+  async 'Deivox Radio: a mod picks a song, everyone hears the same line, and the artist is told'() {
+    const m = await person('quietstorm', '/radio-picks');
+    await m.see('First week here, and already this').waitFor(); await m.press('Add a song');
+    await m.page.getByPlaceholder('Song or artist').fill('Loud Pack'); await m.page.getByRole('dialog').getByText('Loud Pack').click();
+    await m.page.getByPlaceholder('Listeners see it while it plays').fill('Wake the block'); await m.press('Put it on'); await m.see('“Wake the block”').waitFor(); await m.done();
+    const [a, b] = [await call('kaylo', 'GET', '/v1/radio'), await call('nova_slate', 'GET', '/v1/radio')];
+    assert.deepEqual(a.line.map((t) => t.id), b.line.map((t) => t.id));
+    const p = await person('kaylo', '/radio'); await p.see('Coming up').waitFor(); assert.equal(await p.page.getByLabel("The team's picks").count(), 0);
+    const title = () => p.page.locator('.station a.h1').textContent(), first = await title();
+    await p.press('Next'); await p.page.waitForFunction((t) => document.querySelector('.station a.h1').textContent !== t, first); await p.done();
+    const l = await person('big_lenox', '/activity'); await l.see('is on Deivox Radio').waitFor(); await l.done();
+  },
+  async 'the team hides a song, its artist hears why, and it comes back'() {
+    const id = town.songs.moving, m = await person('quietstorm', `/track/${id}`);
+    await m.press('Team tools'); await m.see('Pick it').waitFor(); assert.equal(await m.page.getByText('Take it down for good').count() + await m.page.getByText('Hide it').count(), 0, 'not for a mod');
+    assert.match(await m.page.getByRole('dialog').textContent(), /Only the owner can do that|They’re on the team too/, 'nor something of the owner’s');
+    await m.page.goto(`${town.url}/track/${town.songs.night}`); await m.press('Team tools'); await m.page.getByRole('button', { name: /^Hide it/ }).click(); await m.page.getByRole('radio', { name: 'Something else' }).click();
+    await m.page.getByPlaceholder('A word to them').fill('Ask the producer first'); await m.page.getByRole('dialog').getByRole('button', { name: 'Hide it', exact: true }).click(); await m.see("It's hidden").waitFor();
+    assert.equal((await call('kaylo', 'GET', `/v1/tracks/${town.songs.night}`)).status, 404);
+    const v = await person('versace_v', '/activity'); await v.see('Ask the producer first').waitFor(); await v.done();
+    await m.press('Team tools'); await m.page.getByRole('button', { name: /^Put it back/ }).click(); await m.see("It's back up").waitFor(); await m.done();
+    assert.equal((await call('kaylo', 'GET', `/v1/tracks/${town.songs.night}`)).status, 200);
+    const k = await person('kaylo', `/track/${town.songs.night}`); await k.see('Night Shift').waitFor(); assert.equal(await k.page.getByLabel('Team tools').count(), 0); await k.done();
+  },
+  async 'buying credits and membership, with a stand-in for the payment company'() {
+    const p = await person('kaylo', '/shop'), had = (await call('kaylo', 'GET', '/v1/me')).user.credits, open = (site) => fetch(`http://127.0.0.1:${town.town}/demo/shop`, { method: 'POST', body: JSON.stringify({ site }) });
+    await p.see('Nothing for sale yet').waitFor(); await open(town.url); await p.page.reload();
+    await p.page.getByRole('button', { name: /550/ }).click(); await p.see('550 credits for $4.99, once').waitFor(); await p.press("That's fine, go to pay");
+    await p.see('Thank you. 550 credits are yours').waitFor(); assert.equal((await call('kaylo', 'GET', '/v1/me')).user.credits, had + 550);
+    await p.press('Be a member for $3.99 a month'); await p.see('every month until you stop it').waitFor(); await p.press("That's fine, go to pay"); await p.see("Thank you. You're a member").waitFor();
+    await p.press('Stop renewing'); await p.press('Stop it'); await p.see("It won't renew").waitFor(); await p.press('Keep it going'); await p.press('Stop renewing');
+    await p.page.goto(`${town.url}/terms`); await p.see('Membership renews until you stop it').waitFor(); await open(null); await p.done();
+  },
   async 'join, write the code down, leave, come back'() {
     const { code } = await call('sots', 'POST', '/v1/invites', {});
     const p = await person(null, `/account?invite=${code}`);

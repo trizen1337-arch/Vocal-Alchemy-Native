@@ -33,8 +33,6 @@ A SoundFont that any song plays can't be deleted any more; the app names the son
 
 ## Membership and credits
 
-Nothing is for sale; payments are off and shut as before.
-
 | | Everyone | Members |
 | --- | --- | --- |
 | Free sends to Hot a week | 1 | 3 |
@@ -43,22 +41,52 @@ Nothing is for sale; payments are off and shut as before.
 | Credits for checking in | 1 to 5 | double |
 | A gold ring | | yes |
 
-- 7 days for 200 credits, up to 60 days ahead. The owner can give it from someone's page (⋮, Give membership).
+- $3.99 a month on the website, or 30 days for 400 credits, or 7 days for 120, up to 60 days ahead.
 - New ways to earn: contests 100, 60, 30 (or what the contest says) and 5 for everyone who was judged; battles 5, three a day;
   the week's chart 30, 20, 10; the beat of the day 15, 10, 5; the crew clash 5; an artist on your beat 2.
+- Credits can be bought on the website: 200 for $1.99, 550 for $4.99, 1,200 for $9.99. Bought and earned ones are the same.
 - A prize has what it was for beside it and can't be paid twice, however often a result is settled.
-- Membership never touches judges, ratings, plays, charts or battles, and nothing that was free became a member's.
-- When it ends, what is stored stays; there is only no room for more until it fits again.
+- When membership ends, what is stored stays; there is only no room for more until it fits again.
+
+Credits can come from money now, so what they buy never touches a result: a day in Hot for credits is a boost, marked, in
+at most one place of five, and its plays count for no chart. It isn't sold while Hot has too few songs for a boost to show.
 
 All numbers are in `social/worker/src/rules.js`, and the app shows what the server says.
 
+## A judge session
+
+10 judges for 100 credits, 25 for 225, 50 for 400: that many judges within 72 hours, or credits back for every one that is
+missing. Only sizes that can be kept are open: it counts who judged in the last two weeks and could be given this song.
+Judges aren't told, and judge as always. Every other song a judge gets may come from a session, so the ten free first
+listens of a new song still get their turn. Extra listens for a credit each stay, without a promise.
+
+## Deivox Radio
+
+One line of songs for everyone, on Discover and on a page of its own, shuffled anew each day. Mods and admins pick, and can
+say why; featured songs and the best of the week fill the rest. It goes on by itself. Plays from it count for the artist
+and for no chart.
+
+## The team
+
+A new role, **mod**, between nobody and admin. A shield on every song, person, beat, playlist, battle, crew, comment and
+public chat opens one sheet with what this member of the team can do there: the radio, Featured, Deivox's playlists, beat of
+the day; hide or put back, warn, mute for an hour to 30 days; for admins also take down for good, ban, verify, membership,
+reset codes; for the owner credits and admins. Everything is written down, and whoever it's about is told what and why.
+Who can do what: [social/worker/README.md](../../social/worker/README.md).
+
+## The shop
+
+On the website only, shut until the owner opens it: [SHOP.md](SHOP.md).
+
 ## Checked
 
-- The server: 136 tests, and the same on Cloudflare's own engine with crossing requests.
+- The server: 156 tests, and the same on Cloudflare's own engine with crossing requests. Paying is tested against a
+  stand-in for Stripe: forged, late, repeated, crossing and out-of-order messages, refunds, disputes, an outage.
 - Project files: damaged, cut off, repacked, nested without end, reaching outside their folder, numbers that would hurt the
   engine; out of the app and into the site and back, in Chrome's and Safari's engines.
 - Older apps and the site as it is now against the new server.
 
 ## Not checked
 
+Nothing has been paid through Stripe itself yet, not even with test money: that needs the owner's keys.
 Nothing of this has run on a phone. Sharing over Quick Share itself needs two of them.

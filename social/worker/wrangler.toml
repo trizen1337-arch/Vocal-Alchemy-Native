@@ -1,16 +1,19 @@
 # Deivox social backend. Live on Cloudflare since Dec 24, 2026; new versions go up only
 # when the owner says so (see README.md, "Putting it live").
-# Secrets, set with `wrangler secret put` and never in this file: AUTH_PEPPER, and
-# OWNER_CODE while there is no account yet.
+# Secrets, set with `wrangler secret put` and never in this file: AUTH_PEPPER,
+# OWNER_CODE while there is no account yet, and STRIPE_KEY and STRIPE_WEBHOOK_SECRET
+# for the shop (docs/vocal-alchemy/SHOP.md).
 name = "deivox-social"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
 [vars]
 OPEN_SIGNUPS = "false"       # crew stage: invite codes only
-PAYMENTS_ENABLED = "false"   # stage 7 stays off until Play Billing is set up
+PAYMENTS_ENABLED = "false"   # the shop on the website; the last thing to turn on
 TAKEDOWN_CONTACT = ""        # an email; sign-ups and payments can't open without it
 COPYRIGHT_AGENT = ""
+SELLER_NAME = ""             # who sells, as it stands on /terms
+SITE_URL = "https://deivox.risingsunresell.workers.dev" # where people come back to after paying
 
 [[d1_databases]]
 binding = "DB"

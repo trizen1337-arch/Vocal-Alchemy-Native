@@ -25,7 +25,8 @@ export function deedWords(d) {
     contest: `opened the contest ${it}`, uncontest: `deleted the contest ${it}`, news: `wrote the news ${it}`, unnews: `deleted the news ${it}`,
   }[d.action] || `${d.action}, ${it}`;
 }
-const deedWhy = (d) => d.note.split(': ').map((p) => (REASONS.some((r) => r[0] === p) ? reasonWords(p) : /^\d+ h$/.test(p) ? longFor(parseInt(p, 10)) : p)).join(': ');
+const ROLES = { mod: 'Now a mod', admin: 'Now an admin', reviewer: 'Now a reviewer', user: 'Nothing special any more' };
+const deedWhy = (d) => (d.action === 'role' && ROLES[d.note]) || d.note.split(': ').map((p) => (REASONS.some((r) => r[0] === p) ? reasonWords(p) : /^\d+ h$/.test(p) ? longFor(parseInt(p, 10)) : p)).join(': ');
 export const DeedLine = ({ d, onClick }) => html`<div class=${cx('deed', onClick && 'press')} role=${onClick && 'button'} tabindex=${onClick && '0'} onClick=${onClick} onKeyDown=${(e) => onClick && e.key === 'Enter' && onClick()}><p class="line"><span class="grow">${d.by} ${deedWords(d)}</span><span class="tiny">${ago(d.at)}</span></p>${d.note?.trim() && html`<p class="small">${deedWhy(d)}</p>`}</div>`;
 
 /** What the team tells someone: action|type|reason|hours|name|note. */

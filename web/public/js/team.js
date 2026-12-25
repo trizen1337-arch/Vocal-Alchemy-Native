@@ -2,7 +2,7 @@
 // runs Deivox needs: reports, contests, news, and who may help.
 import { html, useState, useEffect } from './vendor/preact.js';
 import { session, useSession, useLoad, usePages, api, q, ago, left, day, shortDay, hour, count, compact, copy, keep, device, sendOut, ApiError } from './core.js';
-import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, Input, Labeled, HandleInput, Empty, Ready, Tag, Tabs, Chips, MenuRow, SwitchRow, Section, Panel, Bar, Tile, Tiles, SheetBody, PicturePick, ask, askLine, act, pickFile } from './look.js';
+import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, More, Input, Labeled, HandleInput, Empty, Ready, Tag, Tabs, Chips, MenuRow, SwitchRow, Section, Panel, Bar, Tile, Tiles, SheetBody, PicturePick, ask, askLine, act, pickFile } from './look.js';
 import { SongRow, PersonRow, BATTLE, FEAT } from './cards.js';
 import { teamTools, why, thing, reasonWords, DeedLine, roleChoice, resetCode } from './tools.js';
 import { dollars } from './shop.js';

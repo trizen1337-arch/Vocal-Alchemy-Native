@@ -82,7 +82,13 @@ internal fun Deed.words(): String {
 }
 
 /** The note of a deed, with the reason in words. */
-internal fun Deed.why(): String = note.split(": ").joinToString(": ") { p -> REASONS.firstOrNull { it.first == p }?.second ?: Regex("(\\d+) h").matchEntire(p)?.let { howLong(it.groupValues[1].toInt()) } ?: p }
+internal fun Deed.why(): String = when (if (action == "role") note else "") {
+    "mod" -> "Now a mod"
+    "admin" -> "Now an admin"
+    "reviewer" -> "Now a reviewer"
+    "user" -> "Nothing special any more"
+    else -> note.split(": ").joinToString(": ") { p -> REASONS.firstOrNull { it.first == p }?.second ?: Regex("(\\d+) h").matchEntire(p)?.let { howLong(it.groupValues[1].toInt()) } ?: p }
+}
 
 private fun howLong(hours: Int) = if (hours == 1) "an hour" else if (hours < 48) "$hours hours" else "${hours / 24} days"
 

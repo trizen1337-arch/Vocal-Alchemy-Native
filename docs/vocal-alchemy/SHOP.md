@@ -1,0 +1,54 @@
+# Opening the shop
+
+Membership for $3.99 a month and credits, sold on the website and paid on a page of Stripe's. Nothing is sold in the
+Android app, and it has no prices and no link to where they are: that is what keeps Google Play's payment rules out of it.
+
+## What only the owner can do
+
+1. Turn on two-step sign-in (Me, Settings, Sign-in and safety). The shop stays shut without it.
+2. Make a Stripe account at stripe.com with your real name or your company, and connect a bank account.
+3. In Stripe, make a restricted key that may **write** Checkout Sessions, Subscriptions and Customer portal, and **read**
+   Charges. Nothing more.
+4. In Stripe, Webhooks: add `https://deivox-social.risingsunresell.workers.dev/v1/stripe` with these events and the
+   "snapshot" format:
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `invoice.paid`,
+   `customer.subscription.updated`, `customer.subscription.deleted`, `charge.refunded`, `charge.dispute.created`.
+5. In Cloudflare: Workers, `deivox-social`, Settings, Variables and secrets. Add two **secrets** and two settings:
+   - `STRIPE_KEY`: the restricted key
+   - `STRIPE_WEBHOOK_SECRET`: what Stripe shows for that webhook, it starts with `whsec_`
+   - `SELLER_NAME`: the name that stands on the terms page
+   - `SITE_URL`: the website's address, without a slash at the end
+6. In Stripe's settings: turn on the customer portal, set what stands on people's card statements, and turn on receipts.
+
+The keys go from Stripe to Cloudflare. They never belong in a chat, a file or this repository.
+
+## Trying it first
+
+With a **test** key (`rk_test_…` or `sk_test_…`) and the webhook secret of Stripe's test mode, the shop opens for the owner
+alone, whatever `PAYMENTS_ENABLED` says. Stripe's test card 4242 4242 4242 4242 pays with no money. The money page in the
+app (Me, the shield, Money) shows what is still missing.
+
+Then put the live keys in, and set `PAYMENTS_ENABLED` to `true` last.
+
+## What it does
+
+- An order is written down before anyone pays. Only a message with Stripe's signature, not older than five minutes, gives
+  anything out, and each order, month and refund counts once, however often Stripe tells of it.
+- Renewing stops with one tap on the shop page. What is paid stays until it's over.
+- A refund, or a payment the card's owner takes back, takes the credits that are still there, or that month.
+- Deleting an account stops its membership at Stripe first. If Stripe can't be reached, nothing is deleted.
+- Weeks of membership paid with credits come on top of paid months; neither eats the other.
+
+## What it costs
+
+Stripe takes 2.9% and 30 cents a payment, and 0.7% more on the monthly one. Of $3.99 about $3.55 arrives, of $1.99 about $1.63,
+of $4.99 about $4.55, of $9.99 about $9.40. That's before taxes.
+
+## Before the switch
+
+- **Contests with prizes worth money.** Stripe doesn't take businesses that run contests or games of skill for money or
+  things. While the shop runs on Stripe, let contests pay credits and crowns. For "a studio day" ask Stripe first.
+- **Sales tax.** Some states tax digital goods. Stripe Tax can work it out for 0.5%, or their Managed Payments takes all
+  of it over for 3.5%.
+- **The terms.** `/terms` is written to be honest and easy to read, not by a lawyer. It promises refunds within 14 days
+  for credits nobody spent and a month hardly used. Read it, and let someone who knows the law read it too.

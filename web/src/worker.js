@@ -9,7 +9,7 @@
 // The social server itself is not changed by any of this.
 
 const DOORS = ['/v1/', '/i/', '/s/'];
-const PAGES = new Set(['/rules', '/privacy', '/takedown']);
+const PAGES = new Set(['/rules', '/privacy', '/takedown', '/terms']);
 /** The three answers that carry a new token. */
 const SIGN_INS = new Set(['/v1/signup', '/v1/login', '/v1/password/claim']);
 const SAFE = new Set(['GET', 'HEAD']);

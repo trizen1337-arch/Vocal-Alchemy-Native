@@ -67,11 +67,10 @@ CREATE TABLE radio (
 );
 
 -- Radio plays are plays, but the team's taste is no reason to climb a chart.
-DROP TRIGGER plays_in;
-DROP TRIGGER plays_out;
-CREATE TRIGGER plays_in AFTER INSERT ON plays BEGIN
-  UPDATE tracks SET plays_n = plays_n + 1, boost_plays_n = boost_plays_n + (NEW.source IN ('boost', 'link', 'radio')) WHERE id = NEW.track_id;
+-- Beside the triggers that are there, so counting never stops for a moment.
+CREATE TRIGGER plays_radio_in AFTER INSERT ON plays WHEN NEW.source = 'radio' BEGIN
+  UPDATE tracks SET boost_plays_n = boost_plays_n + 1 WHERE id = NEW.track_id;
 END;
-CREATE TRIGGER plays_out AFTER DELETE ON plays BEGIN
-  UPDATE tracks SET plays_n = plays_n - 1, boost_plays_n = boost_plays_n - (OLD.source IN ('boost', 'link', 'radio')) WHERE id = OLD.track_id;
+CREATE TRIGGER plays_radio_out AFTER DELETE ON plays WHEN OLD.source = 'radio' BEGIN
+  UPDATE tracks SET boost_plays_n = boost_plays_n - 1 WHERE id = OLD.track_id;
 END;

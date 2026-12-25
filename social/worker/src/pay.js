@@ -19,7 +19,7 @@ const API = 'https://api.stripe.com';
 const VERSION = '2025-03-31.basil';
 
 const testing = (env) => /^(sk|rk)_test_/.test(env.STRIPE_KEY || '');
-const site = (env) => (/^https:\/\/[^/]+$/.test(env.SITE_URL || '') ? env.SITE_URL : null);
+const site = (env) => (/^https:\/\/[^/]+$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(env.SITE_URL || '') ? env.SITE_URL : null);
 const keys = (env) => !!(env.STRIPE_KEY && env.STRIPE_WEBHOOK_SECRET && env.SELLER_NAME && site(env));
 
 /** What is still missing before anything can be sold, for the owner's page. */

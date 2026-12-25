@@ -677,3 +677,6 @@ div.under:has(> .comment) { height: auto; }
 .pack { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 16px 6px 12px; border-radius: 18px; background: var(--raised); color: var(--text); }
 .pack .price { margin-top: 8px; padding: 6px 14px; border-radius: 99px; background: var(--gold); color: var(--ink); font-size: 14px; line-height: 18px; font-weight: 700; }
 .pack:disabled { opacity: .55; }
+.inset.paid { margin-bottom: 12px; }
+.paid .col { align-items: center; }
+.apart { margin-top: 8px; }
