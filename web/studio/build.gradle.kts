@@ -17,6 +17,7 @@ kotlin {
     sourceSets {
         jsMain {
             kotlin.srcDirs("src", "build/app")
+            languageSettings.optIn("kotlin.js.ExperimentalJsExport")
             dependencies {
                 implementation("org.jetbrains.compose.ui:ui:$compose")
                 implementation("org.jetbrains.compose.foundation:foundation:$compose")

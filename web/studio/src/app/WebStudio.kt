@@ -1,0 +1,299 @@
+// What MainActivity is to the app, for the site: the songs, the open song and
+// the settings, and the doors between the studio and the social side.
+package org.paw.app
+
+import android.net.Uri
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.ComposeViewport
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import org.paw.app.model.InputDevice
+import org.paw.app.model.InputOption
+import org.paw.app.model.ProjectStore
+import org.paw.app.ui.Colors
+import org.paw.app.ui.ExportChoice
+import org.paw.app.ui.OptionsScreen
+import org.paw.app.ui.ProjectListScreen
+import org.paw.app.ui.SongPanel
+import org.paw.app.ui.SongScreen
+import org.paw.app.ui.SongUi
+import org.paw.app.ui.TimelineState
+import web.page
+import web.toast
+import web.waitFor
+
+private sealed interface Nav {
+    data object Projects : Nav
+    data object Song : Nav
+    data class Options(val fromSong: Boolean) : Nav
+}
+
+private const val KEEP_AWAKE_WINDOW_MS = 5 * 60_000L
+
+/** What the page can ask for; filled in once the screen is up. */
+private class Door {
+    var newSong: (title: String?, sound: String?, note: String?, lyrics: Boolean) -> Unit = { _, _, _, _ -> }
+    var settings: () -> Unit = {}
+    var leave: () -> Unit = {}
+    var state: () -> String = { "songs" }
+}
+private val door = Door()
+
+/** The files a song needs while it is open: all but what was exported. */
+private suspend fun bringSong(dir: File) { waitFor(web.store.needAll(dir.path, { p: String -> !p.startsWith(dir.path + "/mixdowns/") })) }
+private const val NOTE = "deivox.json"
+
+@Composable
+private fun Studio() {
+    val context = remember { web.context }
+    val store = remember { ProjectStore(context) }
+    val prefs = remember { AppPrefs.of(context) }
+    val scope = rememberCoroutineScope()
+    var nav by remember { mutableStateOf<Nav>(Nav.Projects) }
+    var exportChoice by remember { mutableStateOf<File?>(null) }
+    var controller by remember { mutableStateOf<SongController?>(null) }
+    var entries by remember { mutableStateOf(store.list()) }
+    var opening by remember { mutableStateOf(false) }
+    var openOn by remember { mutableStateOf<SongPanel?>(null) }
+    val songUi = remember(controller) { SongUi().also { ui -> openOn?.let { ui.open(it) }; openOn = null } }
+    val songTimeline = remember(controller) { TimelineState() }
+    var summaries by remember { mutableStateOf(emptyMap<File, ProjectStore.Summary>()) }
+    LaunchedEffect(entries) { summaries = entries.mapNotNull { e -> store.summary(e.dir)?.let { e.dir to it } }.toMap() }
+    LaunchedEffect(nav) { page.shows(when (nav) { Nav.Projects -> "songs"; Nav.Song -> "song"; is Nav.Options -> "settings" }) }
+
+    // Keeping the screen on, by the app's own rules.
+    val mode = prefs.keepAwakeMode
+    LaunchedEffect(mode) {
+        when (mode) {
+            KeepAwakeMode.On -> page.keepAwake(true)
+            KeepAwakeMode.Off -> page.keepAwake(false)
+            KeepAwakeMode.FiveMinutes -> while (true) {
+                val c = controller
+                val busy = c != null && (c.status.transport != TRANSPORT_STOPPED || c.status.recording || c.status.recPending)
+                val deadline = (page.touched() as Double).toLong() + KEEP_AWAKE_WINDOW_MS
+                val now = SystemClock.uptimeMillis()
+                page.keepAwake(busy || now < deadline)
+                delay(if (busy) 1_000L else if (now < deadline) deadline - now else 5_000L)
+            }
+        }
+    }
+
+    val endpoints = rememberAudioEndpoints()
+    val usbInputs = remember(endpoints) { endpoints.usb.filter { it.isInput } }
+    val inputOptions = remember(usbInputs) { usbInputs.map { InputOption(InputDevice.Usb(it.name), it.name) } + InputOption(InputDevice.Mic, "Phone mic") }
+    val outputOptions = remember(endpoints.outputs) { endpoints.outputs.map { DeviceOption(it.key, it.name) } }
+    LaunchedEffect(controller, inputOptions, outputOptions) {
+        controller?.inputOptions = inputOptions
+        controller?.outputOptions = outputOptions
+    }
+    fun resolve(dev: InputDevice): InputDevice? = when (dev) {
+        InputDevice.Mic -> InputDevice.Mic
+        InputDevice.AnyUsb, is InputDevice.Usb -> usbInputs.firstOrNull { dev == InputDevice.AnyUsb || dev == InputDevice.Usb(it.name) }?.let { InputDevice.Usb(it.name) }
+        InputDevice.None -> null
+    }
+    val chosenInput = controller?.let { c ->
+        c.song.tracks.filter { it.armed && it.inputDevice != InputDevice.None && it.inputMode != 0 }.firstNotNullOfOrNull { resolve(it.inputDevice) }
+    } ?: usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) } ?: InputDevice.Mic
+    val outPref = controller?.outputDevice ?: ""
+    val outDevice = endpoints.outputs.firstOrNull { it.key == outPref } ?: endpoints.outputs.firstOrNull()
+
+    /** @return true when a song opened. */
+    suspend fun openSong(dir: File) {
+        if (opening) return
+        opening = true
+        try {
+            bringSong(dir)
+            val song = store.load(dir)
+            if (song == null) { toast("Can't open ${dir.name}: song file unreadable"); return }
+            controller?.stop()
+            page.stopPlaying()
+            val fromBackup = store.opensFromBackup(dir)
+            controller = SongController(context, store, dir, song).also {
+                it.start()
+                if (fromBackup) it.message = "Opened the last good copy of this song. The newest edit may be missing"
+            }
+            nav = Nav.Song
+        } finally { opening = false }
+    }
+    fun leaveSong() {
+        val dir = controller?.projectDir
+        controller?.stop()
+        Engine.closeStreams()
+        controller = null
+        entries = store.list()
+        nav = Nav.Projects
+        // A phone's browser has little memory: the song's sound goes back to storage.
+        if (dir != null) scope.launch { waitFor(web.store.saveAll()); if (controller == null) web.store.letGo(dir.path) }
+    }
+    LaunchedEffect(controller, chosenInput, outDevice?.id) {
+        val c = controller ?: return@LaunchedEffect
+        suspend fun reopen() = c.openStreams(
+            if (chosenInput == InputDevice.Mic) 1 else usbInputs.first { InputDevice.Usb(it.name) == chosenInput }.id,
+            outDevice?.id ?: 1, chosenInput, outDevice?.key ?: PHONE_SPEAKER,
+        )
+        reopen()
+        snapshotFlow { c.status.deviceLost }.collect { lost -> if (lost) reopen() }
+    }
+    LaunchedEffect(controller?.lastExport) {
+        controller?.lastExport?.let { file ->
+            if (page.signedIn() as Boolean && file.extension != "zip") exportChoice = file else page.share(file.path)
+            controller?.lastExport = null
+        }
+    }
+    fun create(make: () -> org.paw.app.model.Song, then: suspend (File) -> Unit) {
+        val song = try { make() } catch (e: java.io.IOException) { toast("Can't create a song: ${e.message ?: "storage error"}"); return }
+        entries = store.list()
+        scope.launch { val dir = store.dirFor(song.name); then(dir) }
+    }
+    val micOrUsb = usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) } ?: InputDevice.Mic
+    SideEffect {
+        door.newSong = { title, sound, note, lyrics ->
+            create({ store.createVocalSession(micOrUsb, title) }) { dir ->
+                if (note != null) runCatching { File(dir, NOTE).writeText(note) }
+                if (lyrics) openOn = SongPanel.Lyrics
+                openSong(dir)
+                if (sound != null) controller?.importBeat(Uri(sound))
+            }
+        }
+        door.settings = { nav = Nav.Options(fromSong = false) }
+        door.leave = { if (controller != null) leaveSong(); nav = Nav.Projects }
+        door.state = { if (controller?.status?.recording == true) "recording" else if (controller != null) "song" else "songs" }
+    }
+    exportChoice?.let { file ->
+        val note = remember(file) { runCatching { File(controller?.projectDir ?: file.parentFile?.parentFile, NOTE).readText() }.getOrNull() }
+        ExportChoice(
+            fileName = file.name,
+            goal = page.says(note) as String?,
+            onPost = { exportChoice = null; leaveSong(); page.post(file.path) },
+            onSend = { exportChoice = null; page.share(file.path) },
+            onDismiss = { exportChoice = null },
+        )
+    }
+
+    Box(Modifier.fillMaxSize().background(Colors.bg)) {
+        when (val here = nav) {
+            Nav.Projects -> ProjectListScreen(
+                entries = entries,
+                summaries = summaries,
+                loading = false,
+                onOpen = { scope.launch { openSong(it.dir) } },
+                onCreate = {
+                    val input = usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) }
+                    create({ store.createIdea(input, armed = input != null) }) { openSong(it) }
+                },
+                onCreateVocal = { create({ store.createVocalSession(micOrUsb) }) { openSong(it) } },
+                onRename = { entry, newName -> store.rename(entry.dir, newName).also { entries = store.list() } },
+                onDelete = { entry, keepTakes -> store.delete(entry.dir, keepTakes); entries = store.list() },
+                onOpenSettings = { nav = Nav.Options(fromSong = false) },
+                leftBehind = emptyList(),
+                rescue = null,
+                onBringSongs = {},
+                onRescueSeen = {},
+            )
+
+            Nav.Song -> {
+                val c = controller
+                if (c == null) nav = Nav.Projects
+                else {
+                    BackHandler { leaveSong() }
+                    SongScreen(
+                        controller = c,
+                        ui = songUi,
+                        tl = songTimeline,
+                        onBack = { leaveSong() },
+                        onOpenSettings = { nav = Nav.Options(fromSong = true) },
+                        onRename = { newName ->
+                            val dir = c.projectDir
+                            if (newName == c.song.name || store.exists(newName)) newName == c.song.name
+                            else {
+                                c.stop()
+                                Engine.closeStreams()
+                                controller = null
+                                val ok = store.rename(dir, newName)
+                                scope.launch { openSong(if (ok) store.dirFor(newName) else dir) }
+                                ok
+                            }
+                        },
+                    )
+                }
+            }
+
+            is Nav.Options -> {
+                val c = controller.takeIf { here.fromSong }
+                val back = { nav = if (c != null) Nav.Song else Nav.Projects }
+                BackHandler { back() }
+                val latencyFrames = remember(c?.activeOutputRoute) { c?.let { Latency.frames(context, it.activeOutputRoute, Engine.routeLatencyFrames(), it.currentInput) } ?: 0L }
+                OptionsScreen(
+                    prefs = prefs,
+                    songsPath = "This browser, on this device",
+                    effectsPath = "",
+                    onBack = back,
+                    backLabel = if (c != null) "Song" else "Songs",
+                    controller = c,
+                    latencyMs = latencyFrames * 1000f / org.paw.app.model.SAMPLE_RATE,
+                    onBringSongs = null,
+                    onProblem = { page.problem(soundOf(controller)) },
+                    onCredits = { page.credits() },
+                )
+            }
+        }
+    }
+}
+
+/** For a problem report, as the app words it. No names of songs. */
+private fun soundOf(c: SongController?): String? {
+    val st = c?.status ?: return null
+    val h = c.audioHealth
+    val input = if (st.deviceLost) "lost" else if (!st.inputOpen) "closed" else "${c.currentInput.serialize()}, ${st.inChannels} channels"
+    val output = if (st.outputOpen) c.activeOutputRoute.ifEmpty { "open" } else "closed"
+    return "In: $input\nOut: $output\nTracks: ${c.song.tracks.size}\nDropouts: ${h.dropouts}, buffer ${h.bufferFrames}, monitor dips ${h.monitorDips}, cushion ${h.monitorCushion}"
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+private suspend fun start(host: dynamic, page: dynamic, element: org.w3c.dom.Element, base: String): dynamic {
+    web.host = host
+    web.page = page
+    host.onSoundTaken = { web.onSoundTaken?.invoke() }
+    web.fetchResources(base, listOf(R.drawable.deivox_mark, R.drawable.deivox_lockup))
+    // The list reads the songs' small files; their sound waits until one opens.
+    waitFor(web.store.needAll("/Documents", { p: String -> p.endsWith(".json") || p.endsWith(".bak") || !p.contains(".") }))
+    waitFor(web.store.needAll("/data", { _: String -> true }))
+    waitFor(web.store.needAll("/assets/kits", { p: String -> p.endsWith("index.json") }))
+    ComposeViewport(element) { MaterialTheme(colorScheme = darkColorScheme()) { androidx.compose.runtime.CompositionLocalProvider(web.LocalContext provides web.context) { Studio() } } }
+    val controls = js("({})")
+    controls.newSong = { title: String?, sound: String?, note: String?, lyrics: Boolean -> door.newSong(title, sound, note, lyrics) }
+    controls.settings = { door.settings() }
+    controls.leave = { door.leave() }
+    controls.state = { door.state() }
+    controls.back = { val b = web.backs.lastOrNull(); b?.invoke(); b != null }
+    return controls
+}
+
+fun main() {
+    val scope: CoroutineScope = MainScope()
+    js("globalThis").deivoxStudio = { host: dynamic, page: dynamic, element: org.w3c.dom.Element, base: String ->
+        kotlin.js.Promise<dynamic> { ok, no -> scope.launch { try { ok(start(host, page, element, base)) } catch (e: Throwable) { no(e) } } }
+    }
+}
