@@ -7,8 +7,6 @@ import web.host
 import web.waitFor
 
 /** Songs left by an earlier install: a browser has no such folder. */
-data class Rescued(val songs: List<String>, val failed: List<String> = emptyList(), val here: Int = 0, val extras: Int = 0, val asideBytes: Long = 0)
-object SongRescue { const val ASIDE = ""; fun size(bytes: Long) = "$bytes" }
 
 /** AAC in an M4A, as the app's export makes it. Throws with why not, and leaves no file. */
 suspend fun encodeM4a(wav: File, out: File, @Suppress("UNUSED_PARAMETER") sampleRate: Int, bitrate: Int = 256_000, progress: (Float) -> Boolean) {

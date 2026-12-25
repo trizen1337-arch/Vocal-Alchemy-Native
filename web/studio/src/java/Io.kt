@@ -16,6 +16,9 @@ class File(path: String) {
 
     val name: String get() = path.substringAfterLast('/')
     val absolutePath: String get() = path
+    val absoluteFile: File get() = this
+    /** A page isn't told; a full disk says so when it is written to. */
+    val usableSpace: Long get() = 0
     val parentFile: File? get() = path.substringBeforeLast('/').let { if (path == "/") null else File(it.ifEmpty { "/" }) }
     val nameWithoutExtension: String get() = name.substringBeforeLast(".")
     val extension: String get() = name.substringAfterLast('.', "")
@@ -93,7 +96,7 @@ abstract class InputStream : Closeable {
         copyTo(out)
         return out.toByteArray()
     }
-    fun copyTo(out: OutputStream): Long {
+    fun copyTo(out: OutputStream, @Suppress("UNUSED_PARAMETER") piece: Int = 0): Long {
         val b = ByteArray(1 shl 18)
         var all = 0L
         while (true) { val n = read(b, 0, b.size); if (n < 0) return all; out.write(b, 0, n); all += n }

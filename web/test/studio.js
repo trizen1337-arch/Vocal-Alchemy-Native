@@ -3,7 +3,8 @@
 // here, so there it is the screens, the pads and the export.
 //   node web/test/studio.js <folder for pictures> [webkit|chromium]
 import assert from 'node:assert/strict';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as playwright from 'playwright';
 import { start } from './serve.js';
@@ -94,6 +95,16 @@ try {
   // Had it stopped, it asks the next time, as the app does.
   await page.evaluate(() => { localStorage.setItem('dvx.fault', JSON.stringify({ at: Date.now(), kind: 'engine', details: 'In the sound thread' })); });
   await page.goto(`${town.url}/studio`); await page.waitForTimeout(4000); await shot('fault');
+  // Songs from the app come in by their folder.
+  await at(200, 489, 900);
+  const bag = await mkdtemp(path.join(tmpdir(), 'songs-')), phone = path.join(bag, 'VocalAlchemyAlpha'), from = `${ROOT}/Demo Song`;
+  const all = await page.evaluate((d) => import('/js/studio/room.js').then(({ room }) => { const s = room.host.store, out = []; const look = (p) => s.list(p).forEach((n) => (s.kind(`${p}/${n}`) === 2 ? look(`${p}/${n}`) : out.push(`${p}/${n}`))); look(d); return out; }), from);
+  for (const f of all.filter((f) => !f.includes('/mixdowns/'))) { const to = path.join(phone, 'From my phone', f.slice(from.length + 1)); await mkdir(path.dirname(to), { recursive: true }); await writeFile(to, await saved(f)); }
+  await at(345, 39, 1200); await shot('settings');
+  let chooser = null; const asked = page.waitForEvent('filechooser', { timeout: 30_000 }).then((c) => { chooser = c; }).catch(() => {});
+  for (let y = 835; y > 420 && !chooser; y -= 24) await at(90, y, 350);
+  await asked; await chooser.setFiles(phone); await page.waitForTimeout(3500); await shot('brought');
+  console.log('DID bring in', JSON.stringify(await page.evaluate((d) => import('/js/studio/room.js').then(({ room }) => { const s = room.host.store; return [s.list(d), s.list(`${d}/From my phone/audio`).map((n) => s.size(`${d}/From my phone/audio/${n}`))]; }), ROOT)));
 } catch (e) { failed = e; }
 await page.screenshot({ path: path.join(out, 'web-last.png') });
 for (const s of [...new Set(said)].slice(0, 20)) console.log('SAID', s);

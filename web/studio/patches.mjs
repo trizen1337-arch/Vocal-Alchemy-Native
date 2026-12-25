@@ -1,5 +1,5 @@
 /** Files with nothing for a browser in them, or done anew in src/. */
-export const skip = ['MainActivity.kt', 'RecordingService.kt', 'Faults.kt', 'AudioDevices.kt', 'Engine.kt', 'model/SongRescue.kt', 'model/AacEncoder.kt', 'model/CodecPump.kt']
+export const skip = ['MainActivity.kt', 'RecordingService.kt', 'Faults.kt', 'AudioDevices.kt', 'Engine.kt', 'model/AacEncoder.kt', 'model/CodecPump.kt']
 
 // The app blocks a background thread on the slow calls of the engine. A page
 // has no thread to block, so what makes them can pause instead.
@@ -20,6 +20,16 @@ export const patches = {
     waits('internal fun renderBus('), waits('internal fun renderThrough('), waits('private fun finishRender('), waits('internal fun measureThrough('),
     waits('fun loudness('), waits('private fun prepareMixdown('), waits('private fun run('), waits('private fun renderExport('), waits('private fun renderStems('),
     waits('    fun openStreams('),
+  ],
+  'model/SongRescue.kt': [
+    { why: 'Android\'s own', find: /import android\.[\w.]+\n/g, put: '', times: 5 },
+    { why: 'the browser\'s folder picker is in src/app/PickedFolder.kt', find: /\/\*\* A folder from the system's picker[\s\S]*$/g, put: '' },
+    waits('    fun bring('), waits('private fun copy('), waits('private fun copyInto('), waits('private fun copyFile('), waits('private fun sound('),
+    { why: 'a file is read when its turn comes, and let go of after', find: '    fun open(): InputStream\n', put: '    fun open(): InputStream\n    suspend fun fetch()\n    fun done()\n' },
+    { why: 'the same', find: '        from.open().use { a -> to.outputStream().use { b -> n = a.copyTo(b, 1 shl 16); b.fd.sync() } }\n', put: '        from.fetch()\n        try { from.open().use { a -> to.outputStream().use { b -> n = a.copyTo(b, 1 shl 16); b.fd.sync() } } } finally { from.done() }\n' },
+    { why: 'a song is saved before the next one comes', find: '                val (dir, moved) = copy(s, beside)\n', put: '                val (dir, moved) = copy(s, beside)\n                waitFor(web.store.saveAll())\n                web.store.letGo(dir.path + "/audio")\n' },
+    { why: 'the page can draw how far it is', find: '            onProgress(i, wanted.size, s.name)\n', put: '            onProgress(i, wanted.size, s.name)\n            kotlinx.coroutines.delay(30)\n' },
+    { why: 'nothing here is moved by another app', find: 'Thread.sleep(50)', put: 'Unit' },
   ],
   'model/SoundStore.kt': [
     { why: 'the starter sounds are read from where the site has them, fetched when first played', find: '        if (id == STARTER_FONT) return starterFile()', put: '        if (id == STARTER_FONT) return File("/assets/starter.sf2")' },

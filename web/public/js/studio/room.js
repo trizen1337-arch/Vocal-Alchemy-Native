@@ -68,6 +68,20 @@ export const page = {
     i.addEventListener('cancel', () => i.remove());
     i.click();
   },
+  /** A whole folder: [then] gets what is in it, each file read only when it is asked for. */
+  pickFolder(then) {
+    const i = document.createElement('input');
+    if (!('webkitdirectory' in i)) { session.say('This phone has no folder picker'); return; }
+    i.type = 'file'; i.webkitdirectory = true; i.multiple = true; i.hidden = true;
+    document.body.append(i);
+    i.addEventListener('change', () => {
+      const files = [...i.files].map((f) => ({ path: f.webkitRelativePath || `songs/${f.name}`, size: f.size, time: f.lastModified, read: () => f.arrayBuffer().then((b) => new Int8Array(b)) }));
+      i.remove();
+      if (files.length) then(files);
+    });
+    i.addEventListener('cancel', () => i.remove());
+    i.click();
+  },
   async share(path) {
     const name = path.split('/').pop(), type = { m4a: 'audio/mp4', zip: 'application/zip' }[name.split('.').pop()] || 'audio/wav';
     const file = new File([await room.host.store.bytes(path)], name, { type });

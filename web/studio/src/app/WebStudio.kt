@@ -77,6 +77,10 @@ private fun Studio() {
     var entries by remember { mutableStateOf(store.list()) }
     var opening by remember { mutableStateOf(false) }
     var openOn by remember { mutableStateOf<SongPanel?>(null) }
+    val rescue = RescueDesk.state
+    LaunchedEffect(rescue) { if (rescue is org.paw.app.ui.RescueState.Done || rescue is org.paw.app.ui.RescueState.Working) entries = store.list() }
+    // Its progress shows over the list.
+    fun bringSongs() { nav = Nav.Projects; RescueDesk.pick(store) }
     val songUi = remember(controller) { SongUi().also { ui -> openOn?.let { ui.open(it) }; openOn = null } }
     val songTimeline = remember(controller) { TimelineState() }
     var summaries by remember { mutableStateOf(emptyMap<File, ProjectStore.Summary>()) }
@@ -215,9 +219,9 @@ private fun Studio() {
                 onDelete = { entry, keepTakes -> store.delete(entry.dir, keepTakes); entries = store.list() },
                 onOpenSettings = { nav = Nav.Options(fromSong = false) },
                 leftBehind = emptyList(),
-                rescue = null,
-                onBringSongs = {},
-                onRescueSeen = {},
+                rescue = rescue,
+                onBringSongs = { bringSongs() },
+                onRescueSeen = { RescueDesk.seen() },
             )
 
             Nav.Song -> {
@@ -260,7 +264,7 @@ private fun Studio() {
                     backLabel = if (c != null) "Song" else "Songs",
                     controller = c,
                     latencyMs = latencyFrames * 1000f / org.paw.app.model.SAMPLE_RATE,
-                    onBringSongs = null,
+                    onBringSongs = if (c == null) ({ bringSongs() }) else null,
                     onProblem = { page.problem(soundOf(controller)) },
                     onCredits = { page.credits() },
                 )
