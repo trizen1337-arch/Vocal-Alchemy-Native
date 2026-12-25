@@ -1,0 +1,69 @@
+// The website with its files in a bucket, for putting it up without a computer
+// that holds a Cloudflare key: GitHub builds the site into a branch of its own
+// (web.yml, "site"), and this Worker copies one commit of it over, a few dozen
+// files each minute. A version is only shown once all of it is there.
+//   SITE   the commit to show          FILES  the bucket
+//   SOCIAL the app's server
+import site from './worker.js';
+
+const FROM = 'https://raw.githubusercontent.com/trizen1337-arch/Vocal-Alchemy-Native';
+const A_RUN = 40;  // files; a free Worker may ask for 50 things at a time
+const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', webmanifest: 'application/manifest+json', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2', wasm: 'application/wasm', txt: 'text/plain; charset=utf-8', ttf: 'font/ttf' };
+
+let shown = null;  // { id, rules, at }
+async function current(env) {
+  if (shown && Date.now() - shown.at < 60_000) return shown;
+  const id = (await (await env.FILES.get('current'))?.text()) || null;
+  if (!id) return null;
+  if (shown?.id === id) shown.at = Date.now();
+  else shown = { id, rules: read(await (await env.FILES.get(`${id}/_headers`)).text()), at: Date.now() };
+  return shown;
+}
+/** What _headers says, as Cloudflare itself reads it. */
+export function read(text) {
+  const out = [];
+  for (const l of text.split('\n')) {
+    if (!l.trim() || l.startsWith('#')) continue;
+    if (/^\S/.test(l)) out.push({ at: new RegExp(`^${l.trim().replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`), set: [] });
+    else { const i = l.indexOf(':'); out[out.length - 1].set.push([l.slice(0, i).trim(), l.slice(i + 1).trim()]); }
+  }
+  return out;
+}
+async function file(request, env) {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405 });
+  const now = await current(env), path = decodeURIComponent(new URL(request.url).pathname);
+  if (!now) return new Response('Deivox is on its way', { status: 503, headers: { 'retry-after': '60' } });
+  const ask = (name) => env.FILES.get(`${now.id}/${name}`, { onlyIf: request.headers });
+  let name = path === '/' ? 'index.html' : path.slice(1), got = name === '_headers' || name === 'files.json' ? null : await ask(name);
+  // Any address of the app opens the app. A missing file of the site is missing.
+  if (!got) { if (/^\/(js|studio|fonts|icons|licenses|sounds)\/.*\.\w+$/.test(path)) return new Response('Not here', { status: 404 }); name = 'index.html'; got = await ask(name); }
+  if (!got) return new Response('Not here', { status: 404 });
+  const h = new Headers({ 'content-type': TYPES[name.split('.').pop()] || 'application/octet-stream', etag: got.httpEtag });
+  for (const r of now.rules) if (r.at.test(path)) for (const [k, v] of r.set) h.set(k, v);
+  if (!h.has('cache-control')) h.set('cache-control', 'no-cache');
+  if (!got.body) return new Response(null, { status: 304, headers: h });
+  return new Response(request.method === 'HEAD' ? null : got.body, { headers: h });
+}
+
+/** Copies what is still missing of the commit in SITE, and shows it when that was all. */
+export async function copy(env, ask = fetch) {
+  const id = env.SITE;
+  if (!/^[0-9a-f]{40}$/.test(id || '') || (await (await env.FILES.get('current'))?.text()) === id) return 'there';
+  const list = await (await must(await ask(`${FROM}/${id}/files.json`))).json(), have = new Map();
+  for (let cursor; ;) { const l = await env.FILES.list({ prefix: `${id}/`, cursor }); for (const o of l.objects) have.set(o.key.slice(id.length + 1), o.size); if (!l.truncated) break; cursor = l.cursor; }
+  const missing = list.filter(([name, size]) => have.get(name) !== size), now = missing.slice(0, A_RUN);
+  for (let i = 0; i < now.length; i += 5) await Promise.all(now.slice(i, i + 5).map(async ([name, size]) => {
+    const r = await must(await ask(`${FROM}/${id}/${name.split('/').map(encodeURIComponent).join('/')}`));
+    const { readable, writable } = new FixedLengthStream(size);
+    await Promise.all([r.body.pipeTo(writable), env.FILES.put(`${id}/${name}`, readable)]);
+  }));
+  if (missing.length > now.length) return `${missing.length - now.length} to go`;
+  await env.FILES.put('current', id);
+  return 'all there';
+}
+const must = async (r) => { if (!r.ok) throw new Error(`${r.status} for ${r.url}`); return r; };
+
+export default {
+  fetch: (request, env, ctx) => site.fetch(request, { SOCIAL: env.SOCIAL, ASSETS: { fetch: (r) => file(r, env) } }, ctx),
+  scheduled: (event, env, ctx) => { ctx.waitUntil(copy(env).then((said) => console.log(said))); },
+};

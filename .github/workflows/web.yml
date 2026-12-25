@@ -108,3 +108,27 @@ jobs:
       - name: Print them
         if: always()
         run: python3 -m pip -q install --break-system-packages pillow && python3 tools/contact_sheet.py /tmp/look social
+  # The built site as files on a branch of its own, for src/hosted.js to copy.
+  # Only when asked for with [site] in the message, and only when all is well.
+  site:
+    needs: [tests, studio, tour, look]
+    if: contains(github.event.head_commit.message, '[site]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: studio, path: web/public/studio }
+      - run: |
+          cp -r web/public /tmp/site && cd /tmp/site
+          node -e '
+            const fs = require("fs"), p = require("path"), all = [];
+            (function look(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = p.join(d, e.name); e.isDirectory() ? look(f) : all.push([f, fs.statSync(f).size]); } })(".");
+            fs.writeFileSync("files.json", JSON.stringify(all));
+            console.log(all.length, "files,", Math.round(all.reduce((n, x) => n + x[1], 0) / 1e6), "MB");'
+          git init -q -b site && git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "The website built from ${GITHUB_SHA}"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${{ github.token }}" | base64 -w0)" push -qf "https://github.com/${GITHUB_REPOSITORY}" site:claude/deivox-web-site
+          echo "SITE $(git rev-parse HEAD)"
