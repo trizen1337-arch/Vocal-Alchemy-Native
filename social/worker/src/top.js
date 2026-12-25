@@ -10,7 +10,7 @@ import { trackViews, beatViews, person, personCols, imagePath } from './views.js
 import { hiddenIds } from './graph.js';
 import { visibleBattles } from './battles.js';
 import { notice, runAll } from './notices.js';
-import { crown } from './rewards.js';
+import { crown, prize } from './rewards.js';
 
 const SIZE = 100;
 const FOREVER = 100 * 365 * DAY;
@@ -190,6 +190,7 @@ export async function settleWeek(env) {
     if (winners.length > 1) {
       await runAll(env, winners.flatMap((w, i) => [
         ...crown(env, w.by, RULES.crowns.chart[i], 'chart', week),
+        prize(env, w.by, RULES.prizes.chart[i], 'chart', week),
         notice(env, { to: w.by, key: `chart:${week}`, kind: 'chart_won', track: w.id, body: String(i + 1) }),
       ]));
     }
@@ -201,6 +202,7 @@ export async function settleWeek(env) {
       for (let i = 0; i < members.length; i += 20) {
         await runAll(env, members.slice(i, i + 20).flatMap((m) => [
           ...crown(env, m.user_id, RULES.crowns.clash[0], 'clash', week),
+          prize(env, m.user_id, RULES.prizes.clash, 'clash', week),
           notice(env, { to: m.user_id, key: `clash:${week}`, kind: 'clash_won', ref: crew?.slug, body: crew?.name }),
         ]));
       }

@@ -87,7 +87,7 @@ test('beat of the day: one a day, the best songs win, and it takes turns', async
   assert.equal((await w.get('/v1/users/bbb', a)).body.user.crowns, 3);
   assert.equal((await w.get('/v1/users/aaa', a)).body.user.crowns, 2);
   assert.ok((await w.get('/v1/activity', b)).body.items.some((n) => n.kind === 'beatday_won' && n.body === '1'));
-  assert.equal((await w.post('/v1/admin/beatday', a, { beatId: one })).body.error, 'admins_only');
+  assert.equal((await w.post('/v1/admin/beatday', a, { beatId: one })).body.error, 'team_only');
   assert.equal((await w.post('/v1/admin/beatday', p, { beatId: one })).status, 200);
   assert.equal((await w.get('/v1/beatday', a)).body.today.beat.id, one);
 });

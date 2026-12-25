@@ -85,6 +85,9 @@ export async function block(request, env, handle, on) {
       env.DB.prepare(`DELETE FROM follows WHERE follower_id = ? AND followee_id = ?`).bind(viewer.id, u.id),
       env.DB.prepare(`DELETE FROM follows WHERE follower_id = ? AND followee_id = ?`).bind(u.id, viewer.id),
       env.DB.prepare(`INSERT OR IGNORE INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?)`).bind(viewer.id, u.id, now(env)),
+      // Songs made together end, and so do invites to one. Nobody is in them any more; the files go after their month.
+      env.DB.prepare(`UPDATE collabs SET status = CASE status WHEN 'open' THEN 'done' ELSE 'declined' END, updated_at = ?3
+                       WHERE status IN ('open', 'asked') AND ((owner_id = ?1 AND partner_id = ?2) OR (owner_id = ?2 AND partner_id = ?1))`).bind(viewer.id, u.id, now(env)),
       // A message still waiting for a yes goes with it.
       env.DB.prepare(`DELETE FROM dm_threads WHERE request = 1 AND ((user_id = ?1 AND other_id = ?2) OR (user_id = ?2 AND other_id = ?1))`).bind(viewer.id, u.id),
     ]);

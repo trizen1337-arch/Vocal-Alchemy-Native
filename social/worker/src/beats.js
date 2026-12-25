@@ -2,7 +2,8 @@
 // and songs made on it link back. One beat a day is everybody's.
 
 import { fail, json, body, now, newId, str, int, dayOf, DAY, forget } from './util.js';
-import { requireUser, requireAdmin } from './auth.js';
+import { requireUser, requireTeam, rank } from './auth.js';
+import { logged } from './team.js';
 import { RULES } from './rules.js';
 import { beatViews, trackViews } from './views.js';
 import { notice, runAll } from './notices.js';
@@ -11,7 +12,7 @@ import { store, drop, checkRoom } from './storage.js';
 import { incomingOpus, genre, peaks, serveObject } from './tracks.js';
 import { blockedEither, hiddenFromSql } from './graph.js';
 import { chartScore } from './top.js';
-import { crown } from './rewards.js';
+import { crown, prize } from './rewards.js';
 
 const tempo = (v) => {
   if (v === undefined || v === null || v === '') return null;
@@ -31,7 +32,7 @@ async function ownBeat(env, user, id) {
 /** A live beat whose maker and [viewer] haven't blocked each other. */
 async function openBeat(env, id, viewer) {
   const b = await env.DB.prepare(`SELECT * FROM beats WHERE id = ?`).bind(id).first();
-  if (!b || (b.status !== 'live' && b.user_id !== viewer.id && viewer.role !== 'admin')) fail(404, 'no_beat');
+  if (!b || (b.status !== 'live' && b.user_id !== viewer.id && !rank(viewer))) fail(404, 'no_beat');
   if (b.user_id !== viewer.id && (await blockedEither(env, viewer.id, b.user_id))) fail(404, 'no_beat');
   return b;
 }
@@ -237,7 +238,8 @@ export async function getBeatDay(request, env) {
 
 /** POST /v1/admin/beatday {day, beatId} */
 export async function setBeatDay(request, env) {
-  requireAdmin(await requireUser(request, env));
+  const user = await requireUser(request, env);
+  requireTeam(user);
   const b = await body(request);
   const day = /^\d{4}-\d{2}-\d{2}$/.test(b.day || '') ? b.day : dayOf(now(env));
   if (day < dayOf(now(env))) fail(400, 'bad_day');
@@ -245,6 +247,7 @@ export async function setBeatDay(request, env) {
   if (!beat) fail(404, 'no_beat');
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO beat_days (day, beat_id) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET beat_id = excluded.beat_id`).bind(day, beat.id),
+    logged(env, user, 'beatday', 'beat', beat.id, { note: day }),
     forget(env, 'discover'),
   ]);
   return json({ ok: true, day });
@@ -262,6 +265,7 @@ export async function settleBeatDays(env) {
       env.DB.prepare(`UPDATE beat_days SET settled_at = ? WHERE day = ?`).bind(t, d.day),
       ...winners.flatMap((w, i) => [
         ...crown(env, w.userId, RULES.crowns.beatday[i], 'beatday', d.day),
+        prize(env, w.userId, RULES.prizes.beatday[i], 'beatday', d.day),
         notice(env, { to: w.userId, key: `beatday:${d.day}`, kind: 'beatday_won', track: w.id, body: String(i + 1) }),
       ]),
     ]);

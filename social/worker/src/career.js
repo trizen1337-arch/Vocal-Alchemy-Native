@@ -6,6 +6,7 @@ import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
 import { notice, runAll } from './notices.js';
 import { credit } from './rewards.js';
+import { allowance } from './members.js';
 
 /** Whoever invited someone is paid when that person posts a first song, so empty accounts pay nothing. */
 export async function rewardInviter(env, user) {
@@ -70,10 +71,12 @@ export async function career(request, env) {
   const going = today || last?.day === dayOf(t - DAY);
   const streak = going ? last.streak : 0;
   const week = `week:${weekOf(t)}`;
+  const times = allowance(env, user).checkin;
+  const pays = RULES.checkin.map((n) => n * times);
   return json({
     credits: user.credits,
     crowns: user.crowns,
-    checkin: { today, streak, next: RULES.checkin[streak % 7], days: RULES.checkin },
+    checkin: { today, streak, next: pays[streak % 7], days: pays },
     steps: Object.entries(steps).map(([id, [have, need]]) => ({ id, have, need, credits: RULES.career[id], claimed: claimed.has(id) })),
     friends: { posted: claims.filter((c) => c.step.startsWith('friend:')).length, credits: RULES.career.friend },
     week: { tasks, credits: RULES.weeklyCredits, claimed: claimed.has(week), endsAt: weekStart(t) + 7 * DAY },
@@ -88,7 +91,7 @@ export async function checkin(request, env) {
   const streak = last?.day === dayOf(t - DAY) ? last.streak + 1 : 1;
   const r = await env.DB.prepare(`INSERT OR IGNORE INTO checkins (user_id, day, streak) VALUES (?, ?, ?)`).bind(user.id, dayOf(t), streak).run();
   if (!r.meta.changes) fail(409, 'already_checked_in', 'You checked in today. Come back tomorrow');
-  const paid = RULES.checkin[(streak - 1) % 7];
+  const paid = RULES.checkin[(streak - 1) % 7] * allowance(env, user).checkin;
   await env.DB.batch(credit(env, user.id, paid, 'checkin'));
   return json({ streak, credits: user.credits + paid, paid });
 }

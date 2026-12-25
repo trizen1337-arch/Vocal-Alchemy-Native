@@ -12,6 +12,16 @@ export const credit = (env, userId, delta, reason) => {
   ];
 };
 
+/** Credits as a prize. The same [reason] and [ref] never pay twice, nor more than [perDay] of a reason in a day; the account's number follows by a trigger. */
+export const prize = (env, userId, delta, reason, ref, perDay = 0) => {
+  const t = now(env);
+  return env.DB.prepare(
+    `INSERT OR IGNORE INTO credit_ledger (id, user_id, delta, reason, day, created_at, ref)
+     SELECT ?1, id, ?3, ?4, ?5, ?6, ?7 FROM users WHERE id = ?2 AND banned = 0 AND ?3 > 0
+        AND (?8 = 0 OR (SELECT COUNT(*) FROM credit_ledger WHERE user_id = ?2 AND reason = ?4 AND day = ?5) < ?8)`,
+  ).bind(newId('l_'), userId, delta, reason, dayOf(t), t, String(ref), perDay);
+};
+
 /** Crowns for one win. The same [reason] and [ref] never pay twice, so settling twice is harmless. */
 export const crown = (env, userId, delta, reason, ref) => [
   env.DB.prepare(`INSERT OR IGNORE INTO crown_ledger (id, user_id, delta, reason, ref, created_at) VALUES (?, ?, ?, ?, ?, ?)`)

@@ -1,19 +1,16 @@
-// Stage 7: Premium, labeled Hot feed boosts and paid professional reviews.
-// All of it sits behind PAYMENTS_ENABLED, which is off, and stays shut even
-// then until moderation is ready (moderation.js). Purchases are
-// checked against Google Play on the server; until Play credentials exist
-// the checker refuses everything, so nothing can be bought for real.
+// Stage 7: buying inside the app through Google Play, and professional
+// reviews. Nothing is sold inside the app: the website sells (pay.js), and
+// here it stays shut until Play credentials exist to check a purchase with.
 
 import { fail, json, body, now, newId, str, HOUR, DAY, forget } from './util.js';
 import { requireUser } from './auth.js';
-import { paymentsOpen } from './moderation.js';
 import { person, personCols } from './views.js';
 import { notice, runAll } from './notices.js';
 import { RULES, PRODUCTS } from './rules.js';
 
 // Shown in the app as suggestions only; Play Console sets the real prices.
 const SUGGESTED = {
-  premium_monthly: '$4.99 a month',
+  premium_monthly: '$3.99 a month',
   boost_24h: '$1.99',
   boost_72h: '$4.99',
   boost_7d: '$9.99',
@@ -22,7 +19,7 @@ const SUGGESTED = {
 
 export async function store(request, env) {
   return json({
-    enabled: await paymentsOpen(env),
+    enabled: false, // nothing is sold inside the app; see pay.js
     products: Object.keys(PRODUCTS).map((id) => ({ id, kind: PRODUCTS[id].kind, suggestedPrice: SUGGESTED[id] })),
   });
 }
@@ -49,7 +46,7 @@ async function pickReviewer(env, artistId) {
 
 /** POST /v1/purchases {productId, purchaseToken, trackId?} */
 export async function purchase(request, env) {
-  if (!(await paymentsOpen(env))) fail(403, 'payments_disabled', 'Purchases are not open yet');
+  if (typeof env.PLAY_VERIFIER !== 'function') fail(403, 'payments_disabled', 'Purchases are not open yet');
   const user = await requireUser(request, env);
   const b = await body(request);
   const productId = String(b.productId || '');
@@ -78,6 +75,7 @@ export async function purchase(request, env) {
   if (product.kind === 'subscription') {
     const until = check.expiresAt || Math.max(t, user.premium_until) + 30 * DAY;
     stmts.push(env.DB.prepare(`UPDATE users SET premium_until = ? WHERE id = ?`).bind(until, user.id));
+    stmts.push(env.DB.prepare(`INSERT INTO memberships (id, user_id, how, days, created_at, ends_at) VALUES (?, ?, 'paid', ?, ?, ?)`).bind(newId('mb_'), user.id, Math.round((until - t) / DAY), t, until));
     grant.premiumUntil = until;
   } else if (product.kind === 'boost') {
     const ends = t + RULES.boostHours[productId] * HOUR;

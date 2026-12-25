@@ -3,6 +3,7 @@
 
 import { fail, json, body, now, newId, str, weekOf, weekStart, cached, DAY } from './util.js';
 import { requireUser, requireAdmin } from './auth.js';
+import { logged } from './team.js';
 import { RULES } from './rules.js';
 import { trackViews, beatViews, person, personCols, imagePath } from './views.js';
 import { hiddenIds, hiddenFromSql, withFollowing } from './graph.js';
@@ -160,6 +161,7 @@ export async function postNews(request, env) {
     ...(b.pinned === true ? [env.DB.prepare(`UPDATE news SET pinned = 0`)] : []),
     env.DB.prepare(`INSERT INTO news (id, user_id, title, body, target, pinned, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
       .bind(id, admin.id, str(b.title, { min: 2, max: 80, name: 'title' }), b.body ? str(b.body, { max: 2000, name: 'text' }) : '', target, b.pinned === true ? 1 : 0, now(env)),
+    logged(env, admin, 'news', 'news', id),
   ]);
   return json({ id }, 201);
 }
@@ -177,10 +179,11 @@ export async function newsPicture(request, env, id) {
 }
 
 export async function deleteNews(request, env, id) {
-  requireAdmin(await requireUser(request, env));
+  const admin = await requireUser(request, env);
+  requireAdmin(admin);
   const n = await newsRow(env, id);
   await dropPicture(env, n.picture);
-  await env.DB.prepare(`UPDATE news SET status = 'removed', picture = NULL WHERE id = ?`).bind(id).run();
+  await env.DB.batch([env.DB.prepare(`UPDATE news SET status = 'removed', picture = NULL WHERE id = ?`).bind(id), logged(env, admin, 'unnews', 'news', id)]);
   return json({ ok: true });
 }
 

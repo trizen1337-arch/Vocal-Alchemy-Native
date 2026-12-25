@@ -68,7 +68,7 @@ the account, and searches the whole database for it; a new text field belongs in
   a cap together. Caps: 1 GB a person (5 GB with Premium) and 9 GB for the site, inside R2's free 10 GB.
 - An upload that was cut off keeps its reservation for an hour and is then deleted. Songs taken down by a
   moderator keep their files for 30 days, finished collabs for 30.
-- `GET /v1/admin/stats` says how much is used, and the app shows it under Run Deivox.
+- `GET /v1/admin/stats` says how much is used, and the app shows it on the team's page.
 
 ## Accounts
 
@@ -84,6 +84,31 @@ the account, and searches the whole database for it; a new text field belongs in
   On an empty database the first sign-up needs `OWNER_CODE`.
 - `OPEN_SIGNUPS` and `PAYMENTS_ENABLED` stay without effect until there is a takedown contact and the owner has
   a password and two-step sign-in.
+
+## The team
+
+`src/team.js` has who can do what, in one table (`NEEDS`):
+
+| | Mod | Admin | Owner |
+| --- | --- | --- | --- |
+| Radio, Featured, Deivox's playlists, beat of the day | yes | yes | yes |
+| Close a report, hide and put back, warn, mute | yes | yes | yes |
+| Take down for good, ban, verify, give membership, reset codes | | yes | yes |
+| Contests, news, problems, make mods and reviewers | | yes | yes |
+| Make admins, give credits, money, new versions | | | yes |
+
+- Nobody decides about themselves, their equals or anyone above them. A mod can't answer a judge of their own song.
+- Everything is written down in `mod_actions`, with who, why and how it stood before.
+- Whoever something happens to is told what and why, never by whom.
+- Private messages and private rooms are there for the team only when someone in them reported something. A judge
+  is "A judge" for the team as well.
+- Muted people can listen, like, vote, report and take their own things down. What they can't do is everything else:
+  `QUIET` in `src/auth.js` lists what they can, so a new way to post is shut for them until someone adds it.
+
+## The shop
+
+`src/pay.js`. Sold on the website only; the app sells nothing and doesn't say where anything is sold. How it is opened:
+[docs/vocal-alchemy/SHOP.md](../../docs/vocal-alchemy/SHOP.md).
 
 ## Putting it live (waits for the owner's yes)
 

@@ -10,7 +10,7 @@ import { notice, runAll } from './notices.js';
 import { blockedEither, hiddenIds, userByHandle } from './graph.js';
 import { commentList, writeComment } from './tracks.js';
 import { baseWeight } from './judge.js';
-import { crown } from './rewards.js';
+import { crown, prize } from './rewards.js';
 
 /** What must be heard of one side before a vote counts. */
 export const earMs = (durationMs) => Math.min(Math.ceil(durationMs * RULES.battleHearFraction), RULES.battleHearCapMs);
@@ -295,7 +295,7 @@ export async function settleBattles(env, id = null) {
     await runAll(env, [
       env.DB.prepare(`UPDATE battles SET status = 'done', settled_at = ?, winner_id = ?, by_share = ? WHERE id = ? AND status = 'voting'`)
         .bind(t, winner, share, b.id),
-      ...(winner && v.n >= RULES.battleCrownVotes ? crown(env, winner, RULES.crowns.battle, 'battle', b.id) : []),
+      ...(winner && v.n >= RULES.battleCrownVotes ? [...crown(env, winner, RULES.crowns.battle, 'battle', b.id), prize(env, winner, RULES.prizes.battle, 'battle', b.id, RULES.prizes.battlesPerDay)] : []),
       tell(b.by_id, b.to_id, b.by_track),
       tell(b.to_id, b.by_id, b.to_track),
     ]);

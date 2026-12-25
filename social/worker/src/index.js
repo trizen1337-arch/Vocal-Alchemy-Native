@@ -1,7 +1,9 @@
 // Deivox social backend: one Worker, D1 for data, R2 for sound and pictures.
 // Bindings (wrangler.toml): DB (D1), MEDIA (R2).
 // Vars: OPEN_SIGNUPS, PAYMENTS_ENABLED, TAKEDOWN_CONTACT, COPYRIGHT_AGENT.
-// Secrets: AUTH_PEPPER, and OWNER_CODE while there is no account yet.
+// SELLER_NAME and SITE_URL for the shop.
+// Secrets: AUTH_PEPPER, OWNER_CODE while there is no account yet, and
+// STRIPE_KEY and STRIPE_WEBHOOK_SECRET for the shop.
 
 import { HttpError, json } from './util.js';
 import * as auth from './auth.js';
@@ -17,6 +19,7 @@ import * as beats from './beats.js';
 import * as contests from './contests.js';
 import * as crews from './crews.js';
 import * as career from './career.js';
+import * as members from './members.js';
 import * as playlists from './playlists.js';
 import * as discover from './discover.js';
 import * as notices from './notices.js';
@@ -28,6 +31,10 @@ import * as share from './share.js';
 import * as stats from './stats.js';
 import * as problems from './problems.js';
 import * as pages from './pages.js';
+import * as team from './team.js';
+import * as pay from './pay.js';
+import * as hearings from './hearings.js';
+import * as radio from './radio.js';
 import { picture } from './media.js';
 
 // [method, pattern, handler(request, env, url, ...params)]
@@ -37,6 +44,7 @@ const ROUTES = [
   ['GET', '/rules', (r, env) => pages.rules(env)],
   ['GET', '/privacy', (r, env) => pages.privacy(env)],
   ['GET', '/takedown', (r, env) => pages.takedown(env)],
+  ['GET', '/terms', (r, env) => pages.terms(env)],
   ['GET', '/v1/app', (r, env) => problems.newest(env)],
   ['POST', '/v1/problems', (r, env) => problems.tellProblem(r, env)],
   ['GET', '/i/:id', (r, env, u, id) => picture(r, env, id)],
@@ -145,6 +153,23 @@ const ROUTES = [
   ['GET', '/v1/career', (r, env) => career.career(r, env)],
   ['POST', '/v1/career/checkin', (r, env) => career.checkin(r, env)],
   ['POST', '/v1/career/claim', (r, env) => career.claim(r, env)],
+  ['GET', '/v1/membership', (r, env) => members.membership(r, env)],
+  ['POST', '/v1/membership', (r, env) => members.spendOnIt(r, env)],
+  ['GET', '/v1/tracks/:id/session', (r, env, u, id) => hearings.hearing(r, env, id)],
+  ['POST', '/v1/tracks/:id/session', (r, env, u, id) => hearings.askHearing(r, env, id)],
+  ['GET', '/v1/radio', (r, env) => radio.radio(r, env)],
+  ['GET', '/v1/radio/picks', (r, env) => radio.picks(r, env)],
+  ['PUT', '/v1/radio/:id', (r, env, u, id) => radio.pick(r, env, id, true)],
+  ['DELETE', '/v1/radio/:id', (r, env, u, id) => radio.pick(r, env, id, false)],
+
+  // The shop on the website
+  ['GET', '/v1/shop', (r, env) => pay.shop(r, env)],
+  ['POST', '/v1/shop/checkout', (r, env) => pay.checkout(r, env)],
+  ['GET', '/v1/shop/orders/:id', (r, env, u, id) => pay.order(r, env, id)],
+  ['PUT', '/v1/shop/renewal', (r, env) => pay.renewal(r, env, true)],
+  ['DELETE', '/v1/shop/renewal', (r, env) => pay.renewal(r, env, false)],
+  ['POST', '/v1/shop/card', (r, env) => pay.card(r, env)],
+  ['POST', '/v1/stripe', (r, env) => pay.hook(r, env)],
 
   // Battles
   ['POST', '/v1/battles', (r, env) => battles.createBattle(r, env)],
@@ -256,7 +281,7 @@ const ROUTES = [
   ['DELETE', '/v1/rooms/:id/messages/:mid/like', (r, env, u, id, m) => rooms.likeRoomMessage(r, env, id, m, false)],
   ['DELETE', '/v1/rooms/:id/messages/:mid', (r, env, u, id, m) => rooms.removeRoomMessage(r, env, id, m)],
 
-  // Money, shut for now
+  // Buying inside the app, which stays shut
   ['GET', '/v1/store', (r, env) => money.store(r, env)],
   ['POST', '/v1/purchases', (r, env) => money.purchase(r, env)],
   ['GET', '/v1/reviews/queue', (r, env) => money.reviewQueue(r, env)],
@@ -265,17 +290,22 @@ const ROUTES = [
 
   // Reports, and the team's tools
   ['POST', '/v1/reports', (r, env) => mod.report(r, env)],
-  ['GET', '/v1/admin/reports', (r, env) => mod.queue(r, env)],
-  ['POST', '/v1/admin/actions', (r, env) => mod.act(r, env)],
-  ['GET', '/v1/admin/stats', (r, env) => mod.stats(r, env)],
+  ['GET', '/v1/admin/reports', (r, env) => team.queue(r, env)],
+  ['POST', '/v1/admin/actions', (r, env) => team.act(r, env)],
+  ['GET', '/v1/admin/stats', (r, env) => team.stats(r, env)],
+  ['GET', '/v1/admin/log', (r, env, u) => team.log(r, env, u)],
+  ['GET', '/v1/admin/team', (r, env) => team.people(r, env)],
+  ['GET', '/v1/team/:type/:id', (r, env, u, type, id) => team.card(r, env, type, id)],
+  ['POST', '/v1/admin/credits', (r, env) => team.giveCredits(r, env)],
   ['GET', '/v1/admin/problems', (r, env, u) => problems.listProblems(r, env, u)],
   ['PUT', '/v1/admin/problems/:id/done', (r, env, u, id) => problems.closeProblem(r, env, id, true)],
   ['DELETE', '/v1/admin/problems/:id/done', (r, env, u, id) => problems.closeProblem(r, env, id, false)],
   ['POST', '/v1/admin/releases', (r, env) => problems.announce(r, env)],
   ['DELETE', '/v1/admin/releases/:code', (r, env, u, code) => problems.takeBack(r, env, code)],
-  ['POST', '/v1/admin/roles', (r, env) => mod.setRole(r, env)],
-  ['POST', '/v1/admin/feature', (r, env) => mod.feature(r, env)],
-  ['POST', '/v1/admin/verify', (r, env) => mod.verify(r, env)],
+  ['POST', '/v1/admin/roles', (r, env) => team.setRole(r, env)],
+  ['POST', '/v1/admin/membership', (r, env) => members.giveMembership(r, env)],
+  ['POST', '/v1/admin/feature', (r, env) => team.feature(r, env)],
+  ['POST', '/v1/admin/verify', (r, env) => team.verify(r, env)],
   ['POST', '/v1/admin/password-reset', (r, env) => auth.adminReset(r, env)],
   ['POST', '/v1/admin/calibration', (r, env) => judge.setCalibration(r, env)],
   ['POST', '/v1/admin/beatday', (r, env) => beats.setBeatDay(r, env)],
