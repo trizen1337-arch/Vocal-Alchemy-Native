@@ -87,9 +87,9 @@ fun SongScreen(
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     onRename: (String) -> Boolean = { false },
-    ui: SongUi = remember(controller    /** The whole song as one file to go on with elsewhere. */
+    /** The whole song as one file to go on with elsewhere. */
     onProjectFile: () -> Unit = {},
-) { SongUi() },
+    ui: SongUi = remember(controller) { SongUi() },
     tl: TimelineState = remember(controller) { TimelineState() },
 ) {
     val context = LocalContext.current
