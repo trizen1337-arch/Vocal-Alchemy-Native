@@ -48,17 +48,26 @@ try {
   const now = JSON.parse(await saved(`${ROOT}/Demo Song/project.json`)), differs = [];
   const compare = (a, b, at) => { if (a && typeof a === 'object') for (const k of Object.keys(a)) compare(a[k], b?.[k], `${at}.${k}`); else if (typeof a === 'number' ? !(Math.abs(a - b) < 1e-6) : a !== b) differs.push(`${at}: ${a} ${b}`); };
   compare(song, now, 'song'); console.log('DID save', differs.length ? `DIFFERS ${differs.slice(0, 12).join('; ')}` : 'the same song', 'new keys:', Object.keys(now).filter((k) => !(k in song)).join(' '));
-  const i80 = (f, was) => f.length <= was;
+  // What the export does to files, and what the studio says, in case it goes wrong.
+  await page.evaluate(() => import('/js/studio/room.js').then(({ room, page }) => {
+    const s = room.host.store, t0 = Date.now(); window.did = [];
+    const note = (...x) => window.did.push([Date.now() - t0, ...x].map((v) => typeof v === 'string' ? v : JSON.stringify(v)).join(' '));
+    for (const n of ['rename', 'empty', 'remove']) { const own = s[n].bind(s); s[n] = (...x) => { const was = s.kind(x[0]), r = own(...x); note(n, ...x, 'was', was, '->', r); return r; }; }
+    const toast = page.toast; page.toast = (t) => { note('says', String(t)); return toast(t); };
+    const call = room.host.call.bind(room.host), slow = room.host.callSlow.bind(room.host);
+    room.host.call = (n, ...x) => { const r = call(n, ...x); if (/mixdown/.test(n) && n !== 'mixdownPermille') note(n, r); return r; };
+    room.host.callSlow = (n, ...x) => slow(n, ...x).then((r) => { if (/mixdown/.test(n)) note(n, 'done', String(r).slice(0, 200)); return r; }, (e) => { note(n, 'failed', String(e)); throw e; });
+  }));
   const folder = (d) => page.evaluate((d) => import('/js/studio/room.js').then(({ room }) => room.host.store.list(d).map((n) => [n, room.host.store.size(`${d}/${n}`)])), d);
-  for (const [what, y] of [['wav', 77], ['m4a', 170], ['stems', 217]]) {
-    const t1 = Date.now(), was = (await folder(`${ROOT}/Demo Song/mixdowns`)).length;
+  for (const [what, y, end] of [['wav', 77, '.wav'], ['m4a', 170, '.m4a'], ['stems', 217, '.zip']]) {
+    const t1 = Date.now(), done = (f) => f.find(([n]) => n.endsWith(end))?.[0];
     await at(337, 27, 600); await at(270, y, 500);
     let files = [];
-    for (let i = 0; i < 80 && files.length <= was; i++) { files = await folder(`${ROOT}/Demo Song/mixdowns`).catch(() => []); await page.waitForTimeout(250); }
-    if (i80(files, was)) await shot(`export-${what}-stuck`);
+    for (let i = 0; i < 80 && !done(files); i++) { files = await folder(`${ROOT}/Demo Song/mixdowns`).catch(() => []); await page.waitForTimeout(250); if (i === 5 && !done(files)) await shot(`export-${what}-running`); }
+    const made = done(files);
     await page.waitForTimeout(700); console.log(`DID export ${what} in ${Date.now() - t1} ms`, JSON.stringify(files)); await shot(`export-${what}`);
-    const made = files.map((f) => f[0]).find((f) => f.endsWith({ wav: '.wav', m4a: '.m4a', stems: '.zip' }[what]));
-    if (made) await writeFile(path.join(out, `made.${made.split('.').pop()}`), await saved(`${ROOT}/Demo Song/mixdowns/${made}`));
+    if (!made) console.log('DID find out', await page.evaluate(() => window.did.splice(0).join(' | ')));
+    if (made) await writeFile(path.join(out, `made${end}`), await saved(`${ROOT}/Demo Song/mixdowns/${made}`));
     if (made) await undo();
   }
   await page.setViewportSize({ width: 868, height: 412 }); await page.waitForTimeout(800); await shot('landscape');

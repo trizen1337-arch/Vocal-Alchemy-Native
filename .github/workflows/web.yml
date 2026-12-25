@@ -38,9 +38,20 @@ jobs:
             ~/.gradle/caches
             ~/.konan
           key: web-studio-${{ hashFiles('web/studio/build.gradle.kts') }}
+      # Made from the same sources it is the same studio.
+      - uses: actions/cache@v4
+        id: made
+        with:
+          path: |
+            web/public/studio
+            web/studio/build/test
+            web/studio/build/site
+            web/studio/build/engine
+          key: web-studio-made-${{ hashFiles('web/studio/**', 'app/src/main/**') }}
       - name: Emscripten
         run: sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends emscripten fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji > /dev/null && emcc --version | head -1
       - name: Build
+        if: steps.made.outputs.cache-hit != 'true'
         working-directory: web/studio
         run: npm install --no-save --no-audit --no-fund esbuild@0.25.12 && ./build.sh
       - run: ls -la ../public/studio ../public/studio/v/*
