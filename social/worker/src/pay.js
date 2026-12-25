@@ -61,7 +61,8 @@ async function stripe(env, method, path, { form, key, gone } = {}) {
   return o;
 }
 
-const running = (env, userId) => env.DB.prepare(`SELECT * FROM subscriptions WHERE user_id = ? AND status != 'ended' ORDER BY paid_until DESC LIMIT 1`).bind(userId).first();
+const mode = (env) => (testing(env) ? 1 : 0);
+const running = async (env, userId) => (await env.DB.prepare(`SELECT * FROM subscriptions WHERE user_id = ? AND status != 'ended' AND test = ? ORDER BY status = 'on' DESC, paid_until DESC`).bind(userId, mode(env)).all()).results;
 
 /** GET /v1/shop */
 export async function shop(request, env) {
@@ -69,7 +70,7 @@ export async function shop(request, env) {
   const open = await shopOpen(env, user);
   const [orders, sub] = [
     (await env.DB.prepare(`SELECT id, item, cents, credits, status, created_at FROM orders WHERE user_id = ? AND status != 'open' ORDER BY created_at DESC LIMIT 20`).bind(user.id).all()).results,
-    await running(env, user.id),
+    (await running(env, user.id))[0],
   ];
   return json({
     open, test: open && testing(env), seller: env.SELLER_NAME || null, credits: user.credits, memberUntil: user.premium_until > now(env) ? user.premium_until : null,
@@ -88,7 +89,7 @@ export async function checkout(request, env) {
   const item = itemOf(String(b.item || '')) || fail(400, 'bad_product');
   if (b.ageOk !== true) fail(400, 'age', 'You have to be 18, or have a parent’s okay');
   const t = now(env);
-  if (item.id === 'member' && (await running(env, user.id))?.status === 'on') fail(409, 'already_renews', 'Your membership renews by itself already');
+  if (item.id === 'member' && (await running(env, user.id))[0]?.status === 'on') fail(409, 'already_renews', 'Your membership renews by itself already');
   const lately = (await env.DB.prepare(`SELECT COUNT(*) n FROM orders WHERE user_id = ? AND created_at > ?`).bind(user.id, t - HOUR).first()).n;
   if (lately >= SHOP.triesPerHour) fail(429, 'slow_down', 'That was a lot of tries. Wait an hour');
   const id = newId('or_');
@@ -96,7 +97,7 @@ export async function checkout(request, env) {
     .bind(id, user.id, item.id, item.cents, item.credits, testing(env) ? 1 : 0, t).run();
   const month = item.id === 'member';
   // Whoever was a member before keeps their card and receipts in one place.
-  const known = month ? await env.DB.prepare(`SELECT customer FROM subscriptions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1`).bind(user.id).first() : null;
+  const known = month ? await env.DB.prepare(`SELECT customer FROM subscriptions WHERE user_id = ? AND test = ? ORDER BY updated_at DESC LIMIT 1`).bind(user.id, mode(env)).first() : null;
   const o = await stripe(env, 'POST', '/v1/checkout/sessions', { key: id, form: {
     mode: month ? 'subscription' : 'payment',
     client_reference_id: id,
@@ -127,18 +128,24 @@ export async function order(request, env, id) {
 /** PUT and DELETE /v1/shop/renewal: goes on every month, or stops at the end of the one that's paid. */
 export async function renewal(request, env, on) {
   const user = await requireUser(request, env);
-  const sub = (await running(env, user.id)) || fail(404, 'no_subscription', 'There’s no membership that renews');
   if (!env.STRIPE_KEY) fail(403, 'payments_disabled');
-  const o = await stripe(env, 'POST', `/v1/subscriptions/${encodeURIComponent(sub.id)}`, { form: { cancel_at_period_end: String(!on) }, gone: true });
-  await env.DB.prepare(`UPDATE subscriptions SET status = ?, updated_at = ? WHERE id = ?`).bind(stateOf(o), now(env), sub.id).run();
-  if (on && stateOf(o) !== 'on') fail(409, 'over', 'That membership has ended. Start a new one');
-  return json({ renews: stateOf(o) === 'ended' ? null : { on: stateOf(o) === 'on', until: sub.paid_until } });
+  const subs = await running(env, user.id);
+  if (!subs.length) fail(404, 'no_subscription', 'There’s no membership that renews');
+  // Stopping stops all there are, should someone have paid in two windows; going on needs only one.
+  for (const sub of on ? subs.slice(0, 1) : subs) {
+    const o = await stripe(env, 'POST', `/v1/subscriptions/${encodeURIComponent(sub.id)}`, { form: { cancel_at_period_end: String(!on) }, gone: true });
+    await env.DB.prepare(`UPDATE subscriptions SET status = ?, updated_at = ? WHERE id = ?`).bind(stateOf(o), now(env), sub.id).run();
+  }
+  const [left] = await running(env, user.id);
+  if (on && left?.status !== 'on') fail(409, 'over', 'That membership has ended. Start a new one');
+  return json({ renews: left ? { on: left.status === 'on', until: left.paid_until } : null });
 }
 
 /** POST /v1/shop/card: Stripe's own page to change the card and see the receipts. */
 export async function card(request, env) {
   const user = await requireUser(request, env);
-  const sub = (await running(env, user.id)) || fail(404, 'no_subscription', 'There’s no membership that renews');
+  const [sub] = await running(env, user.id);
+  if (!sub) fail(404, 'no_subscription', 'There’s no membership that renews');
   if (!env.STRIPE_KEY || !site(env)) fail(403, 'payments_disabled');
   const o = await stripe(env, 'POST', '/v1/billing_portal/sessions', { form: { customer: sub.customer, return_url: `${site(env)}/shop` } });
   return json({ url: o.url });
@@ -146,11 +153,17 @@ export async function card(request, env) {
 
 /** Whoever deletes their account isn't charged again. Refuses to go on when that can't be made sure of. */
 export async function stopRenewing(env, userId) {
-  const list = (await env.DB.prepare(`SELECT id FROM subscriptions WHERE user_id = ? AND status != 'ended'`).bind(userId).all()).results;
-  for (const s of list) {
+  for (const s of await running(env, userId)) {
     await stripe(env, 'DELETE', `/v1/subscriptions/${encodeURIComponent(s.id)}`, { gone: true });
     await env.DB.prepare(`UPDATE subscriptions SET status = 'ended', updated_at = ? WHERE id = ?`).bind(now(env), s.id).run();
   }
+}
+
+/** Nobody pays for an account that was closed either. Tried again until Stripe has heard of it. */
+export async function stopForBanned(env) {
+  if (!env.STRIPE_KEY) return;
+  const due = (await env.DB.prepare(`SELECT DISTINCT s.user_id id FROM subscriptions s JOIN users u ON u.id = s.user_id WHERE s.status != 'ended' AND s.test = ? AND u.banned = 1 LIMIT 5`).bind(mode(env)).all()).results;
+  for (const u of due) await stopRenewing(env, u.id).catch((e) => console.error(JSON.stringify({ at: 'stop renewing', user: u.id, code: e.code })));
 }
 
 const stateOf = (o) => (!o || ['canceled', 'incomplete_expired', 'unpaid'].includes(o.status) ? 'ended' : o.cancel_at_period_end || o.cancel_at ? 'ending' : 'on');
@@ -225,9 +238,9 @@ async function giveMonth(env, v) {
   const until = Math.max(t, user.premium_until) + long + (known ? 0 : SHOP.graceDays * DAY);
   const did = await once(env, `month:${v.id}`, [
     env.DB.prepare(
-      `INSERT INTO subscriptions (id, user_id, customer, status, paid_until, created_at, updated_at) VALUES (?1, ?2, ?3, 'on', ?4, ?5, ?5)
+      `INSERT INTO subscriptions (id, user_id, customer, status, paid_until, created_at, updated_at, test) VALUES (?1, ?2, ?3, 'on', ?4, ?5, ?5, ?6)
          ON CONFLICT (id) DO UPDATE SET paid_until = MAX(paid_until, excluded.paid_until), updated_at = excluded.updated_at`,
-    ).bind(sub, user.id, customer, end, t),
+    ).bind(sub, user.id, customer, end, t, mode(env)),
     env.DB.prepare(`UPDATE users SET premium_until = ? WHERE id = ?`).bind(until, user.id),
     env.DB.prepare(`INSERT INTO memberships (id, user_id, how, days, created_at, ends_at) VALUES (?, ?, 'paid', ?, ?, ?)`).bind(newId('mb_'), user.id, Math.round(long / DAY), t, until),
     known ? env.DB.prepare(`INSERT INTO orders (id, user_id, item, cents, status, test, checkout, created_at, paid_at) VALUES (?, ?, 'member', ?, 'paid', ?, ?, ?, ?)`)

@@ -26,6 +26,7 @@ CREATE TABLE subscriptions (
   customer   TEXT NOT NULL,
   status     TEXT NOT NULL,             -- on | ending | ended
   paid_until INTEGER NOT NULL DEFAULT 0,
+  test       INTEGER NOT NULL DEFAULT 0, -- from trying it out; the real keys know nothing of it
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );

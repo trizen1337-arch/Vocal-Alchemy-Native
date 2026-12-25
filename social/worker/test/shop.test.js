@@ -197,6 +197,34 @@ test('nobody goes on paying for a deleted account, and an outage at Stripe stops
   assert.equal((await say('invoice.paid', invoice('sub_1', form, 1))).body.did, 'no such person');
 });
 
+test('a closed account isn’t charged again, paying twice in two windows stops with one tap, and trying it out stays apart', async () => {
+  const { w, boss, a, say, buy, invoice, subs, answers, asked } = await shop();
+  const [one, two] = [await buy(a, 'member'), await buy(a, 'member')];
+  await say('invoice.paid', invoice('sub_1', one.form));
+  await say('invoice.paid', invoice('sub_2', two.form));
+  assert.equal((await w.del('/v1/shop/renewal', a)).body.renews.on, false);
+  assert.deepEqual([...subs.values()].map((s) => s.cancel_at_period_end), [true, true]);
+  assert.equal((await w.put('/v1/shop/renewal', a)).body.renews.on, true);
+  answers.down = true;
+  assert.equal((await w.post('/v1/admin/actions', boss, { action: 'ban', targetType: 'user', targetId: a.id })).status, 200);
+  await w.get('/v1/pulse', boss);
+  assert.equal(subs.get('sub_1').status, 'active');
+  answers.down = false;
+  w.advance(4 * 60_000);
+  await w.get('/v1/pulse', boss);
+  assert.deepEqual([...subs.values()].map((s) => s.status), ['canceled', 'canceled']);
+  // The owner tried it with test money first; the real keys know nothing of that customer.
+  w.env.STRIPE_KEY = 'sk_test_ours';
+  const t = await buy(boss, 'member');
+  await say('invoice.paid', invoice('sub_t', t.form), { livemode: false });
+  assert.equal((await w.get('/v1/shop', boss)).body.renews.on, true);
+  w.env.STRIPE_KEY = 'sk_live_ours';
+  assert.equal((await w.get('/v1/shop', boss)).body.renews, null);
+  await buy(boss, 'member');
+  assert.equal(asked.at(-1).form.customer, undefined);
+  assert.equal((await w.get('/v1/admin/stats', boss)).body.takings.sales, 2, 'test money is no money');
+});
+
 test('what the shop takes in is for the owner to see, and the pages say what holds', async () => {
   const { w, boss, a, say, buy, paidFor } = await shop();
   const { order } = await buy(a, 'credits_1200');
