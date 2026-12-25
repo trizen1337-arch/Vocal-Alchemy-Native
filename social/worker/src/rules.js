@@ -81,6 +81,7 @@ export const RULES = {
   hotWindowDays: 14,
   boostEvery: 5,                      // at most 1 in 5 Hot feed slots is a boost slot
   pushEvery: 4,                       // every 4th organic slot is a fresh (pushed) slot
+  sendsPerWeek: 1,                    // free days in Hot, for everyone
   creditPushCost: 20,                 // a day in Hot for credits earned by judging
   creditPushesPerWeek: 2,
   hotCacheMs: 2 * 60_000,
@@ -96,6 +97,8 @@ export const RULES = {
   battleCrewFactor: 0.5,              // a vote from the crew of one side only
   battleCrownVotes: 3,                // fewer votes than this and a win pays no crowns
   battlesOpenPerUser: 3,
+  // Credits for what crowns are for, and for taking part.
+  prizes: { battle: 5, battlesPerDay: 3, contest: [100, 60, 30], contestEntry: 5, chart: [30, 20, 10], beatday: [15, 10, 5], clash: 5, beatUsed: 2 },
   crowns: { battle: 3, contest: [10, 6, 3], chart: [5, 3, 2], beatday: [3, 2, 1], clash: [5] },
 
   // Beats
@@ -121,6 +124,13 @@ export const RULES = {
   checkin: [1, 1, 1, 2, 2, 2, 5],     // day 1..7 of a streak, then around again
   weekly: { judge: 5, song: 1, vote: 1, comment: 3 },
   weeklyCredits: 10,
+
+  // Membership. Never anything that decides how a song does.
+  member: {
+    sendsPerWeek: 3, uploadsPerDay: 20, checkinTimes: 2,
+    weekCost: 200, weekDays: 7,       // a week of it for credits, for whoever would rather earn it
+    aheadDays: 60,                    // and not further ahead than this
+  },
 
   crewMax: 50,
   crewsOwned: 3,

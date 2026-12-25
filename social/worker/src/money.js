@@ -78,6 +78,7 @@ export async function purchase(request, env) {
   if (product.kind === 'subscription') {
     const until = check.expiresAt || Math.max(t, user.premium_until) + 30 * DAY;
     stmts.push(env.DB.prepare(`UPDATE users SET premium_until = ? WHERE id = ?`).bind(until, user.id));
+    stmts.push(env.DB.prepare(`INSERT INTO memberships (id, user_id, how, days, created_at, ends_at) VALUES (?, ?, 'paid', ?, ?, ?)`).bind(newId('mb_'), user.id, Math.round((until - t) / DAY), t, until));
     grant.premiumUntil = until;
   } else if (product.kind === 'boost') {
     const ends = t + RULES.boostHours[productId] * HOUR;

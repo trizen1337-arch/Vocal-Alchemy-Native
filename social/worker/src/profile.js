@@ -96,6 +96,7 @@ export async function profileOf(env, id, viewerId) {
   if (own) {
     out.role = u.role;
     out.credits = u.credits;
+    out.memberUntil = u.premium_until > t ? u.premium_until : null;
     out.hideOnline = !!u.hide_online;
     out.messagesFrom = u.dm_from;
     out.storageUsed = await userBytes(env, id);
@@ -197,7 +198,7 @@ export async function deleteMe(request, env) {
       'DELETE FROM beat_saves WHERE user_id = ?', 'DELETE FROM dm_threads WHERE user_id = ?', 'DELETE FROM dm_threads WHERE other_id = ?',
       'DELETE FROM room_members WHERE user_id = ?', 'DELETE FROM crew_members WHERE user_id = ?', 'DELETE FROM crew_requests WHERE user_id = ?',
       'DELETE FROM visits WHERE visitor_id = ?', 'DELETE FROM visits WHERE user_id = ?', 'DELETE FROM play_places WHERE user_id = ?',
-      'DELETE FROM career_claims WHERE user_id = ?', 'DELETE FROM checkins WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
+      'DELETE FROM memberships WHERE user_id = ?', 'DELETE FROM career_claims WHERE user_id = ?', 'DELETE FROM checkins WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
       'DELETE FROM password_claims WHERE user_id = ?', 'DELETE FROM problems WHERE user_id = ?', 'DELETE FROM blocks WHERE blocker_id = ?'].map((sql) => q(sql, id)),
     // What they ran goes to whoever has been there longest, or closes.
     ...crews.flatMap((c) => (c.heir
@@ -207,7 +208,7 @@ export async function deleteMe(request, env) {
       ? [q(`UPDATE rooms SET owner_id = ? WHERE id = ?`, r.heir, r.id), q(`UPDATE room_members SET role = 'owner' WHERE room_id = ? AND user_id = ?`, r.id, r.heir)]
       : [q(`UPDATE rooms SET status = 'removed', name = 'Closed', topic = '' WHERE id = ?`, r.id)])),
     q(`UPDATE users SET handle = ?, display_name = 'Deleted account', bio = '', city = '', links = '[]', avatar = NULL, banner = NULL, pinned_track = NULL,
-         password_hash = NULL, recovery_hash = '', totp_secret = NULL, totp_on = 0, role = 'user', owner = 0, banned = 1, deleted = 1, followers_n = 0, following_n = 0 WHERE id = ?`, `gone_${id.slice(2)}`, id),
+         password_hash = NULL, recovery_hash = '', totp_secret = NULL, totp_on = 0, role = 'user', owner = 0, premium_until = 0, banned = 1, deleted = 1, followers_n = 0, following_n = 0 WHERE id = ?`, `gone_${id.slice(2)}`, id),
     q(`DELETE FROM cache WHERE key = 'hot'`),
   ]);
   return json({ ok: true });

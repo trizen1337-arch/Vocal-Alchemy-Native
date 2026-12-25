@@ -219,8 +219,8 @@ export async function stats(request, env) {
             (SELECT COUNT(*) FROM battles WHERE status IN ('open', 'voting', 'done')) battles, (SELECT COUNT(*) FROM crews WHERE status = 'live') crews,
             (SELECT COUNT(*) FROM files) files, (SELECT COUNT(*) FROM files WHERE kept = 0) uploading,
             (SELECT COUNT(*) FROM (SELECT 1 FROM reports WHERE status = 'open' GROUP BY target_type, target_id)) reports,
-            (SELECT COUNT(*) FROM problems WHERE done_at IS NULL) problems`,
-  ).bind(t - 7 * 24 * 3600_000).first();
+            (SELECT COUNT(*) FROM problems WHERE done_at IS NULL) problems, (SELECT COUNT(*) FROM users WHERE premium_until > ?2 AND deleted = 0) members`,
+  ).bind(t - 7 * 24 * 3600_000, t).first();
   return json({
     ...r,
     bytes: await siteBytes(env),

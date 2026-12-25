@@ -1,7 +1,7 @@
 // Contests: a beat, a deadline, and judges who don't know who they're
 // hearing. Free to enter. The results stay up once it is over.
 
-import { fail, json, body, now, newId, str, HOUR, forget } from './util.js';
+import { fail, json, body, now, newId, str, HOUR, dayOf, forget } from './util.js';
 import { requireUser, requireAdmin } from './auth.js';
 import { RULES } from './rules.js';
 import { serveObject } from './tracks.js';
@@ -9,7 +9,7 @@ import { trackViews, imagePath } from './views.js';
 import { setPicture, dropPicture } from './media.js';
 import { store, incoming, drop } from './storage.js';
 import { notice, runAll } from './notices.js';
-import { crown } from './rewards.js';
+import { crown, prize } from './rewards.js';
 import { hiddenIds } from './graph.js';
 
 async function contestRow(env, id) {
@@ -18,11 +18,24 @@ async function contestRow(env, id) {
   return c;
 }
 
+/** Credits for the first places: what this contest says, or the usual. */
+const prizesOf = (c) => (c.credits ? c.credits.split(',').map(Number) : RULES.prizes.contest);
+/** What whoever makes a contest typed: up to three numbers, biggest first, or nothing for the usual. */
+function creditsFrom(v) {
+  if (v === undefined || v === null || v === '') return '';
+  const list = Array.isArray(v) ? v.map(Number) : [];
+  if (list.length < 1 || list.length > 3 || list.some((n, i) => !Number.isInteger(n) || n < 0 || n > 1000 || n > (list[i - 1] ?? 1000))) {
+    fail(400, 'bad_credits', 'Credits are up to three whole numbers to 1000, the first place the most');
+  }
+  return list.join(',');
+}
+
 export function contestView(c, t) {
   return {
     id: c.id, title: c.title, rules: c.rules, prize: c.prize, startsAt: c.starts_at, endsAt: c.ends_at,
     open: c.starts_at <= t && t < c.ends_at, beat: `/v1/contests/${c.id}/beat`, beatTitle: c.beat_title, bpm: c.bpm,
     banner: imagePath(c.banner), entries: c.entries ?? undefined, crowns: RULES.crowns.contest,
+    credits: prizesOf(c), entryCredits: RULES.prizes.contestEntry,
   };
 }
 
@@ -35,7 +48,7 @@ const dates = (b, was) => {
 const words = (v, max) => (v ? String(v).trim().slice(0, max) : '');
 const beatsPerMinute = (v) => (Number(v) >= 40 && Number(v) <= 240 ? Number(v) : null);
 
-/** POST /v1/admin/contests {title, rules, prize, startsAt, endsAt, beatCleared, beatTitle?, bpm?} */
+/** POST /v1/admin/contests {title, rules, prize, credits?: [100, 60, 30], startsAt, endsAt, beatCleared, beatTitle?, bpm?} */
 export async function createContest(request, env) {
   const admin = await requireUser(request, env);
   requireAdmin(admin);
@@ -47,9 +60,9 @@ export async function createContest(request, env) {
   const id = newId('x_');
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO contests (id, title, rules, prize, beat_key, beat_cleared, starts_at, ends_at, created_by, created_at, beat_title, bpm)
-       VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, title, words(b.rules, 2000), words(b.prize, 200), '', startsAt, endsAt, admin.id, now(env), words(b.beatTitle, 80), beatsPerMinute(b.bpm)),
+      `INSERT INTO contests (id, title, rules, prize, beat_key, beat_cleared, starts_at, ends_at, created_by, created_at, beat_title, bpm, credits)
+       VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, title, words(b.rules, 2000), words(b.prize, 200), '', startsAt, endsAt, admin.id, now(env), words(b.beatTitle, 80), beatsPerMinute(b.bpm), creditsFrom(b.credits)),
     forget(env, 'discover'),
   ]);
   return json({ id, beatUpload: `/v1/admin/contests/${id}/beat` }, 201);
@@ -63,10 +76,10 @@ export async function editContest(request, env, id) {
   const [startsAt, endsAt] = dates(b, c);
   if (c.settled_at) fail(409, 'contest_closed', 'This contest is over');
   await env.DB.batch([
-    env.DB.prepare(`UPDATE contests SET title = ?, rules = ?, prize = ?, starts_at = ?, ends_at = ?, beat_title = ?, bpm = ? WHERE id = ?`).bind(
+    env.DB.prepare(`UPDATE contests SET title = ?, rules = ?, prize = ?, starts_at = ?, ends_at = ?, beat_title = ?, bpm = ?, credits = ? WHERE id = ?`).bind(
       b.title !== undefined ? str(b.title, { min: 3, max: 80, name: 'title' }) : c.title,
       b.rules !== undefined ? words(b.rules, 2000) : c.rules, b.prize !== undefined ? words(b.prize, 200) : c.prize,
-      startsAt, endsAt, b.beatTitle !== undefined ? words(b.beatTitle, 80) : c.beat_title, b.bpm !== undefined ? beatsPerMinute(b.bpm) : c.bpm, id,
+      startsAt, endsAt, b.beatTitle !== undefined ? words(b.beatTitle, 80) : c.beat_title, b.bpm !== undefined ? beatsPerMinute(b.bpm) : c.bpm, b.credits !== undefined ? creditsFrom(b.credits) : c.credits, id,
     ),
     forget(env, 'discover'),
   ]);
@@ -182,8 +195,15 @@ export async function settleContests(env) {
       ...top.flatMap((r, i) => [
         env.DB.prepare(`INSERT OR IGNORE INTO contest_results (contest_id, place, user_id, track_id, rating) VALUES (?, ?, ?, ?, ?)`).bind(c.id, i + 1, r.by, r.id, r.rating),
         ...crown(env, r.by, RULES.crowns.contest[i], 'contest', c.id),
+        prize(env, r.by, prizesOf(c)[i] ?? 0, 'contest', c.id),
         notice(env, { to: r.by, key: `contest:${c.id}`, kind: 'contest_won', track: r.id, ref: c.id, body: `${i + 1}|${c.title}` }),
       ]),
+      // Something for everyone whose song was judged, winners included.
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO credit_ledger (id, user_id, delta, reason, day, created_at, ref)
+         SELECT 'l_e' || t.id, t.user_id, ?1, 'contest_entry', ?2, ?3, ?4 FROM tracks t JOIN users u ON u.id = t.user_id AND u.banned = 0
+          WHERE t.contest_id = ?4 AND t.status = 'live' AND EXISTS (SELECT 1 FROM judgments j WHERE j.track_id = t.id AND j.calibration = 0 AND j.created_at < ?5)`,
+      ).bind(RULES.prizes.contestEntry, dayOf(t), t, c.id, c.ends_at),
     ]);
   }
 }

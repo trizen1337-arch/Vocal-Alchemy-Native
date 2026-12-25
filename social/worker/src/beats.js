@@ -11,7 +11,7 @@ import { store, drop, checkRoom } from './storage.js';
 import { incomingOpus, genre, peaks, serveObject } from './tracks.js';
 import { blockedEither, hiddenFromSql } from './graph.js';
 import { chartScore } from './top.js';
-import { crown } from './rewards.js';
+import { crown, prize } from './rewards.js';
 
 const tempo = (v) => {
   if (v === undefined || v === null || v === '') return null;
@@ -262,6 +262,7 @@ export async function settleBeatDays(env) {
       env.DB.prepare(`UPDATE beat_days SET settled_at = ? WHERE day = ?`).bind(t, d.day),
       ...winners.flatMap((w, i) => [
         ...crown(env, w.userId, RULES.crowns.beatday[i], 'beatday', d.day),
+        prize(env, w.userId, RULES.prizes.beatday[i], 'beatday', d.day),
         notice(env, { to: w.userId, key: `beatday:${d.day}`, kind: 'beatday_won', track: w.id, body: String(i + 1) }),
       ]),
     ]);

@@ -6,6 +6,7 @@
 import { fail, json, body, now, newId, weekOf, weekStart, cached, forget, HOUR, DAY } from './util.js';
 import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
+import { allowance } from './members.js';
 import { trackViews } from './views.js';
 import { hiddenFromSql, hiddenIds } from './graph.js';
 import { visibleBattles } from './battles.js';
@@ -135,6 +136,7 @@ async function hotLine(env) {
             SELECT track_id, starts_at, 0 crew FROM pushes WHERE starts_at <= ?1 AND ends_at > ?1
             UNION ALL SELECT track_id, starts_at, 1 FROM crew_pushes WHERE starts_at <= ?1 AND ends_at > ?1
             UNION ALL SELECT track_id, starts_at, 0 FROM credit_pushes WHERE starts_at <= ?1 AND ends_at > ?1
+            UNION ALL SELECT track_id, starts_at, 0 FROM member_pushes WHERE starts_at <= ?1 AND ends_at > ?1
           ) p JOIN tracks t ON t.id = p.track_id JOIN users u ON u.id = t.user_id WHERE ${LIVE} GROUP BY t.id ORDER BY MAX(p.starts_at) DESC`,
       ).bind(t),
       env.DB.prepare(
@@ -177,7 +179,7 @@ export async function feedHot(request, env, url) {
   return json(out);
 }
 
-/** POST /v1/tracks/:id/push {with?: 'credits'}: a day in Hot's fresh slots, free once a week or for credits. */
+/** POST /v1/tracks/:id/push {with?: 'credits'}: a day in Hot's fresh slots, free once a week (three times for members) or for credits. */
 export async function push(request, env, trackId) {
   const user = await requireUser(request, env);
   const b = await body(request);
@@ -186,7 +188,8 @@ export async function push(request, env, trackId) {
   const t = now(env);
   const ends = t + RULES.pushHours * HOUR;
   const running = await env.DB.prepare(
-    `SELECT 1 FROM pushes WHERE track_id = ?1 AND ends_at > ?2 UNION ALL SELECT 1 FROM credit_pushes WHERE track_id = ?1 AND ends_at > ?2`,
+    `SELECT 1 FROM pushes WHERE track_id = ?1 AND ends_at > ?2 UNION ALL SELECT 1 FROM credit_pushes WHERE track_id = ?1 AND ends_at > ?2
+     UNION ALL SELECT 1 FROM member_pushes WHERE track_id = ?1 AND ends_at > ?2`,
   ).bind(trackId, t).first();
   if (running) fail(409, 'already_pushed', 'This song is in Hot right now');
   if (b.with === 'credits') {
@@ -200,10 +203,18 @@ export async function push(request, env, trackId) {
     return json({ endsAt: ends, credits: user.credits - RULES.creditPushCost }, 201);
   }
   const week = weekOf(t);
-  const r = await env.DB.prepare(
+  let r = await env.DB.prepare(
     `INSERT OR IGNORE INTO pushes (user_id, week, track_id, starts_at, ends_at) VALUES (?, ?, ?, ?, ?)`,
   ).bind(user.id, week, trackId, t, ends).run();
-  if (!r.meta.changes) fail(409, 'push_used', 'Your free push for this week is used; a new one comes Monday');
+  const more = allowance(env, user).sends - RULES.sendsPerWeek;
+  if (!r.meta.changes && more > 0) {
+    // The next one that is left, counted and taken in one step.
+    r = await env.DB.prepare(
+      `INSERT OR IGNORE INTO member_pushes (user_id, week, n, track_id, starts_at, ends_at)
+       SELECT ?1, ?2, COUNT(*) + 1, ?3, ?4, ?5 FROM member_pushes WHERE user_id = ?1 AND week = ?2 HAVING COUNT(*) < ?6`,
+    ).bind(user.id, week, trackId, t, ends, more).run();
+  }
+  if (!r.meta.changes) fail(409, 'push_used', more > 0 ? 'Your free sends for this week are used; new ones come Monday' : 'Your free push for this week is used; a new one comes Monday');
   await forget(env, 'hot').run();
   return json({ week, endsAt: ends }, 201);
 }
@@ -211,16 +222,22 @@ export async function push(request, env, trackId) {
 export async function pushStatus(request, env) {
   const user = await requireUser(request, env);
   const t = now(env);
-  const [free, paid, running] = (await env.DB.batch([
+  const [free, paid, running, extra] = (await env.DB.batch([
     env.DB.prepare(`SELECT * FROM pushes WHERE user_id = ? AND week = ?`).bind(user.id, weekOf(t)),
     env.DB.prepare(`SELECT COUNT(*) n FROM credit_pushes WHERE user_id = ? AND starts_at >= ?`).bind(user.id, weekStart(t)),
     env.DB.prepare(
-      `SELECT track_id, ends_at FROM pushes WHERE user_id = ?1 AND ends_at > ?2 UNION ALL SELECT track_id, ends_at FROM credit_pushes WHERE user_id = ?1 AND ends_at > ?2`,
+      `SELECT track_id, ends_at FROM pushes WHERE user_id = ?1 AND ends_at > ?2 UNION ALL SELECT track_id, ends_at FROM credit_pushes WHERE user_id = ?1 AND ends_at > ?2
+       UNION ALL SELECT track_id, ends_at FROM member_pushes WHERE user_id = ?1 AND ends_at > ?2`,
     ).bind(user.id, t),
+    env.DB.prepare(`SELECT COUNT(*) n FROM member_pushes WHERE user_id = ? AND week = ?`).bind(user.id, weekOf(t)),
   ])).map((r) => r.results);
   const p = free[0];
+  const { sends } = allowance(env, user);
+  // The first is everyone's; what comes after it is a member's.
+  const freeLeft = (p ? 0 : RULES.sendsPerWeek) + Math.max(0, sends - RULES.sendsPerWeek - extra[0].n);
   return json({
-    available: !p,
+    available: freeLeft > 0,
+    freeLeft, freeEach: sends, memberEach: RULES.member.sendsPerWeek,
     trackId: p?.track_id ?? null,
     endsAt: p?.ends_at ?? null,
     nextAt: weekStart(t) + 7 * DAY,

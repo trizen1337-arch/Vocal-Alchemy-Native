@@ -17,6 +17,7 @@ import * as beats from './beats.js';
 import * as contests from './contests.js';
 import * as crews from './crews.js';
 import * as career from './career.js';
+import * as members from './members.js';
 import * as playlists from './playlists.js';
 import * as discover from './discover.js';
 import * as notices from './notices.js';
@@ -145,6 +146,8 @@ const ROUTES = [
   ['GET', '/v1/career', (r, env) => career.career(r, env)],
   ['POST', '/v1/career/checkin', (r, env) => career.checkin(r, env)],
   ['POST', '/v1/career/claim', (r, env) => career.claim(r, env)],
+  ['GET', '/v1/membership', (r, env) => members.membership(r, env)],
+  ['POST', '/v1/membership', (r, env) => members.earnWeek(r, env)],
 
   // Battles
   ['POST', '/v1/battles', (r, env) => battles.createBattle(r, env)],
@@ -274,6 +277,7 @@ const ROUTES = [
   ['POST', '/v1/admin/releases', (r, env) => problems.announce(r, env)],
   ['DELETE', '/v1/admin/releases/:code', (r, env, u, code) => problems.takeBack(r, env, code)],
   ['POST', '/v1/admin/roles', (r, env) => mod.setRole(r, env)],
+  ['POST', '/v1/admin/membership', (r, env) => members.giveMembership(r, env)],
   ['POST', '/v1/admin/feature', (r, env) => mod.feature(r, env)],
   ['POST', '/v1/admin/verify', (r, env) => mod.verify(r, env)],
   ['POST', '/v1/admin/password-reset', (r, env) => auth.adminReset(r, env)],

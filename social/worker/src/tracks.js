@@ -5,6 +5,8 @@
 import { fail, json, body, now, newId, str, int, dayOf, weekOf, HOUR, bucket, marks, forget } from './util.js';
 import { requireUser } from './auth.js';
 import { RULES, REACTIONS, GENRES } from './rules.js';
+import { prize } from './rewards.js';
+import { allowance } from './members.js';
 import { hiddenFromSql, canReach } from './graph.js';
 import { trackView, trackViews, person, personCols } from './views.js';
 import { notice, runAll, milestone } from './notices.js';
@@ -91,7 +93,8 @@ export async function createTrack(request, env) {
   const today = (await env.DB.prepare(
     `SELECT COUNT(*) n FROM tracks WHERE user_id = ? AND created_at >= ?`,
   ).bind(user.id, t - 24 * HOUR).first()).n;
-  if (today >= RULES.uploadsPerDay) fail(429, 'upload_limit', `Up to ${RULES.uploadsPerDay} songs a day`);
+  const most = allowance(env, user).uploads;
+  if (today >= most) fail(429, 'upload_limit', `Up to ${most} songs a day`);
   let beatId = null;
   if (b.beatId) {
     const beat = await env.DB.prepare(`SELECT id FROM beats WHERE id = ? AND status = 'live'`).bind(String(b.beatId)).first();
@@ -186,6 +189,8 @@ export async function publish(request, env, id) {
       .bind(t, track.battle_only || photo ? 0 : t + RULES.guaranteeHours * HOUR, contest?.id ?? null, id),
     ...feats.results.map((f) => notice(env, { to: f.user_id, key: `feat:${id}`, kind: 'feat', actor: user.id, track: id })),
     b && notice(env, { to: b.user_id, key: `beat:${id}`, kind: 'beat_used', actor: user.id, track: id, ref: b.id, body: b.title }),
+    // For the producer, once for every artist who makes something of it.
+    b && b.user_id !== user.id && prize(env, b.user_id, RULES.prizes.beatUsed, 'beat_used', `${b.id}:${user.id}`),
     ...(await mentions(env, track.description, user, { key: id, track: id, skip: feats.results.map((f) => f.user_id) })),
     forget(env, 'hot'),
   ]);
