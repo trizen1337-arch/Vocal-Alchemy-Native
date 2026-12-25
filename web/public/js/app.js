@@ -16,7 +16,7 @@ import { PostPage, PostPhotoPage, PostBeatPage, GetVersePage, reopen } from './p
 import { JudgePage, FeedbackScreen } from './judge.js';
 import { ActivityPage, CollabsPage, NewCollabPage, CollabScreen, MyStatsPage } from './activity.js';
 import { ChatsPage, ChatPage, RoomScreen, RoomInfoPage, NewRoomPage, AddToRoomPage, NewChatPage } from './chat.js';
-import { AccountScreen, SettingsPage, SecurityPage, TwoStepPage, NewPasswordPage, BlockedPage, StoreScreen } from './account.js';
+import { AccountScreen, SettingsPage, SecurityPage, TwoStepPage, NewPasswordPage, BlockedPage, MembershipPage } from './account.js';
 import { TeamPage, ReportsPage, ProblemsPage, ProblemPage, CreditsPage, LicensePage, NewReleasePage, NewContestPage, NewNewsPage, ReviewQueuePage, sendProblems } from './team.js';
 import { StudioTab, StudioRoom } from './studio/tab.js';
 import { studio } from './door.js';
@@ -31,7 +31,7 @@ const ROUTES = [
   ['/crew/:id', CrewPage], ['/crews', CrewsPage], ['/crew-new', NewCrewPage], ['/crew-edit/:id', EditCrewPage], ['/contests', ContestsPage], ['/contest/:id', ContestScreen], ['/beatday', BeatDayScreen], ['/charts/:id', ChartsPage], ['/battles', BattlesPage], ['/battle/:id', BattleScreen],
   ['/verse', GetVersePage], ['/beats', BeatsPage], ['/beat/:id', BeatScreen], ['/post-beat', PostBeatPage], ['/post', PostPage], ['/photo', PostPhotoPage], ['/judge', JudgePage], ['/feedback', FeedbackScreen], ['/feedback/:id', FeedbackScreen], ['/activity', ActivityPage], ['/career', CareerScreen],
   ['/search', SearchPage], ['/tag/:id', TagScreen], ['/featured', FeaturedPage], ['/playlist/:id', PlaylistScreen], ['/playlists', PlaylistsPage], ['/chats', ChatsPage], ['/chat-new', NewChatPage], ['/chat/:id', ChatPage], ['/room-new', NewRoomPage], ['/room-info/:id', RoomInfoPage], ['/room-add/:id', AddToRoomPage], ['/room/:id', RoomScreen],
-  ['/collabs', CollabsPage], ['/collab/new', NewCollabPage], ['/collab/:id', CollabScreen], ['/account', AccountScreen, true], ['/settings', SettingsPage], ['/security', SecurityPage], ['/two-step', TwoStepPage], ['/password', NewPasswordPage], ['/blocked', BlockedPage], ['/store', StoreScreen], ['/stats', MyStatsPage],
+  ['/collabs', CollabsPage], ['/collab/new', NewCollabPage], ['/collab/:id', CollabScreen], ['/account', AccountScreen, true], ['/settings', SettingsPage], ['/security', SecurityPage], ['/two-step', TwoStepPage], ['/password', NewPasswordPage], ['/blocked', BlockedPage], ['/membership', MembershipPage], ['/store', MembershipPage], ['/stats', MyStatsPage],
   ['/team', TeamPage], ['/reports', ReportsPage], ['/problems', ProblemsPage], ['/reviews', ReviewQueuePage], ['/new-contest', NewContestPage], ['/new-news', NewNewsPage], ['/new-release', NewReleasePage], ['/problem', ProblemPage, true], ['/credits', CreditsPage, true], ['/license', LicensePage, true],
 ].map(([path, Screen, open]) => ({ Screen, open, at: new RegExp(`^${path.replace(/:id/, '([^/]+)')}/?$`) }));
 export function routeOf(path) {

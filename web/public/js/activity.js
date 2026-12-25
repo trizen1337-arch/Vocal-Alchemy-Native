@@ -25,7 +25,7 @@ export function noticeLine(n) {
     clash_won: `*${body.trim() || 'Your crew'}* won the crew clash`, contest_won: `You came *${place(first)}* in *${rest.join('|')}*`, called_out: `${by} calls you out${body.trim() ? `: *${plain}*` : ''}`,
     battle_on: `${by} answered. Voting is open`, battle_declined: `${by} passed on your battle`, battle_expired: `${by} didn't answer in time`, battle_won: `You *won* against ${by}, ${body}%`, battle_lost: `${by} took this one, you got ${body}%`, battle_draw: `You and ${by} came out even`,
     collab_new: `${by} started *${body}* with you`, collab_ask: `${by} wants to make *${body}* with you`, collab_yes: `${by} is in on *${body}*`, collab_turn: `${by} passed *${body}* back. It's your turn`, collab_done: `${by} marked *${body}* as done`,
-    crew_ask: `${by} wants to join your crew${said}`, crew_in: `You're in *${body}*`, crew_joined: `${by} joined *${body}*`, crew_owner: `*${body}* is yours to run now`, crew_push: `${by} put ${song} in Hot with the crew's push`, review: `${by} wrote a review of ${song}`, problem: `${by} reported a problem${said}`,
+    crew_ask: `${by} wants to join your crew${said}`, crew_in: `You're in *${body}*`, crew_joined: `${by} joined *${body}*`, crew_owner: `*${body}* is yours to run now`, crew_push: `${by} put ${song} in Hot with the crew's push`, review: `${by} wrote a review of ${song}`, problem: `${by} reported a problem${said}`, member: `You're a member for *${body} days*. ${by} gave it to you`,
   };
   return words[n.kind] || `${by} did something new`;
 }
@@ -36,7 +36,7 @@ export function noticeTarget(n) {
   if (k.startsWith('collab_')) return `collab:${n.ref}`;
   if (['crew_ask', 'crew_in', 'crew_joined', 'crew_owner', 'clash_won'].includes(k)) return `crew:${n.ref}`;
   if (['follow', 'friend_joined', 'friend_posted'].includes(k)) return `user:${n.who?.handle}`;
-  return { beat_saved: `beat:${n.ref}`, contest_won: `contest:${n.ref}`, judged: `feedback:${n.trackId}`, review: `feedback:${n.trackId}`, signed_in: 'devices', problem: 'problems', verified: 'me' }[k] || (n.trackId ? `track:${n.trackId}` : n.ref ? `battle:${n.ref}` : '');
+  return { beat_saved: `beat:${n.ref}`, contest_won: `contest:${n.ref}`, judged: `feedback:${n.trackId}`, review: `feedback:${n.trackId}`, signed_in: 'devices', problem: 'problems', member: 'membership', verified: 'me' }[k] || (n.trackId ? `track:${n.trackId}` : n.ref ? `battle:${n.ref}` : '');
 }
 const HIRING = '#9B4DFF', FIRE = '#FF9A4D';
 function glyphOf(k) {

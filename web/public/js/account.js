@@ -1,6 +1,6 @@
 // Getting in, staying in and keeping others out.
 import { html, useState } from './vendor/preact.js';
-import { session, useSession, useLoad, api, ago, copy, ApiError } from './core.js';
+import { session, useSession, useLoad, api, ago, copy, count, shortDay, longDay, ApiError } from './core.js';
 import { cx, Icon, Push, TextAction, Page, Scroll, Input, Labeled, PasswordInput, Empty, Ready, Tag, MenuRow, SwitchRow, Section, Panel, Bar, ask, act, SheetBody } from './look.js';
 import { PersonRow } from './cards.js';
 import { block } from './actions.js';
@@ -57,8 +57,8 @@ export function SettingsPage() {
     <${Section} text="You"/><${MenuRow} text="Your page" g="Person" about="Picture, name, motto, links" arrow href="/edit-page"/><${MenuRow} text="Sign-in and safety" g="Shield" about=${p.twoStep ? 'Two-step sign-in is on' : 'Password, two-step sign-in, devices'} arrow href="/security"/>
     <${SwitchRow} text="Show when I'm around" on=${!p.hideOnline} about="The green dot on your picture" g="Eye" onChange=${(x) => set({ hideOnline: !x })}/><${SwitchRow} text="Take messages from anyone" on=${p.messagesFrom === 'requests'} about="First messages wait as requests. Off, only people you follow back can write" g="Chat" onChange=${(x) => set({ messagesFrom: x ? 'requests' : 'connected' })}/>
     <${MenuRow} text="Blocked people" g="Block" arrow href="/blocked"/>
-    <${Section} text="Space"/><${Panel}><p class="line"><span class="title grow">${size(used)} of ${size(limit)}</span>${p.premium && html`<${Tag} text="Premium" color="var(--warn)"/>`}</p><${Bar} value=${used / limit} color=${used > limit * 0.9 ? 'var(--red)' : 'var(--on)'} height=${7}/><p class="small">Songs, previews, beats, pictures and files you share. The studio's own songs are on your phone and don't count.</p><//>
-    <${Section} text="App"/><${MenuRow} text="Studio settings" g="Settings" about="Sound, latency, screen" arrow onClick=${studio.settings}/><${MenuRow} text="Premium and boosts" g="Rocket" arrow href="/store"/>
+    <${Section} text="Space"/><${Panel}><p class="line"><span class="title grow">${size(used)} of ${size(limit)}</span>${p.premium && html`<${Tag} text="Member" color="var(--warn)"/>`}</p><${Bar} value=${used / limit} color=${used > limit * 0.9 ? 'var(--red)' : 'var(--on)'} height=${7}/><p class="small">Songs, previews, beats, pictures and files you share. The studio's own songs are on your phone and don't count.</p><//>
+    <${Section} text="App"/><${MenuRow} text="Studio settings" g="Settings" about="Sound, latency, screen" arrow onClick=${studio.settings}/><${MenuRow} text="Membership" g="Star" about="More sends to Hot, more space" detail=${p.memberUntil && `Until ${shortDay(p.memberUntil)}`} arrow href="/membership"/>
     ${!standalone() && (offer || isApple()) && html`<${MenuRow} text="Put Deivox on your Home Screen" g="Download" about="It opens full screen, like an app" tint="var(--on)" onClick=${install}/>`}
     <${Section} text="Help"/><${MenuRow} text="Report a problem" g="Info" about="Something broke, or isn't right" arrow href="/problem"/><${MenuRow} text="House rules" g="Shield" onClick=${() => beside('/rules')}/><${MenuRow} text="Privacy" g="Lock" about="What Deivox keeps about you, and what it doesn't" onClick=${() => beside('/privacy')}/><${MenuRow} text="Have something taken down" g="Flag" about="Copyright and abuse" onClick=${() => beside('/takedown')}/><${MenuRow} text="Credits and licenses" g="Heart" about=${`Version ${VERSION}`} arrow href="/credits"/>
     <div class="gap18"/><${MenuRow} text="Sign out" g="Leave" onClick=${() => (p.hasPassword ? ask('Sign out on this phone?', 'Your studio and your songs stay.', 'Sign out', session.signout, false) : ask('Sign out without a password?', "This account has none, so you couldn't get back in. Set one first.", 'Set a password', () => session.open('/password'), false))}/>
@@ -103,11 +103,29 @@ session.askPassword = (then) => session.show(({ close }) => {
   return html`<${SheetBody} title="Your password" about="To make sure it's you."><div class="pad col"><${PasswordInput} label="Password" value=${p} onInput=${(x) => { set(x); setWrong(null); }} onDone=${go}/>${wrong && html`<p class="small" style="color:var(--red)">${wrong}</p>`}<${Push} text=${busy ? 'Checking' : 'Go on'} disabled=${busy || !p} onClick=${go}/></div><//>`;
 });
 
-// Paying, once it opens ------------------------------------------------------
+// Membership -----------------------------------------------------------------
 
-const WARES = [['premium_monthly', 'Premium', '5 GB of space and a gold ring on your picture. It never buys judges, plays or places in the charts.'], ['boost_24h', 'Boost for a day', "A marked place in the Hot feed. Boosted plays don't count for the charts."], ['boost_72h', 'Boost for three days', 'The same, for longer.'], ['boost_7d', 'Boost for a week', 'The same, for a week.'], ['pro_review', 'A written review', 'An experienced reviewer writes at least 200 words about your song within seven days.']];
-export function StoreScreen() {
-  const load = useLoad('store', () => api.get('/v1/store'));
-  return html`<${Page} title="Premium and boosts"><${Scroll} className="gaps"><${Ready} load=${load}>${(s) => html`${!s.enabled && html`<${Panel}><p class="title">Nothing is for sale yet</p><p class="dim">Everything in Deivox works without paying, and being heard never costs money: judges, one send to Hot a week, and more for credits you earn by judging.</p><//>`}
-    ${WARES.map(([id, title, about]) => { const p = (s.products || []).find((x) => x.id === id); return p && html`<${Panel} key=${id}><p class="line"><span class="title grow">${title}</span>${p.suggestedPrice && html`<span class="title gold">${p.suggestedPrice}</span>`}</p><p class="small">${about}</p><//>`; })}`}<//><//><//>`;
+/** What a member has, and what everyone has, in words. Nothing for what a newer server made up. */
+const GIVES = {
+  sends: (g) => [`${count(g.to, 'free send')} to Hot a week`, `Everyone has ${g.from}`, 'Fire'], space: (g) => [`${Math.floor(g.to / 2 ** 30)} GB for what you post`, `Everyone has ${Math.floor(g.from / 2 ** 30)} GB`, 'Upload'],
+  uploads: (g) => [`Up to ${g.to} songs a day`, `Everyone can post ${g.from}`, 'Music'], checkin: () => ['Double credits for checking in', null, 'Calendar'], ring: () => ['A gold ring around your picture', null, 'Star'],
+};
+const EARNS = {
+  judge: (e) => ['Judge a song', `Up to ${e.most} a day`, 'Gem', '/judge'], helpful: () => ['An artist finds your words helpful', null, 'Comment', '/judge'],
+  contest: (e) => ['Win a contest', `Second and third get some too, and ${e.least} go to everyone who was judged`, 'Trophy', '/contests'], battle: (e) => ['Win a battle', `Up to ${e.most} a day`, 'Battle', '/battles'],
+  chart: () => ["Top the week's chart", 'Second and third get some too', 'Chart', '/charts/songs'], beatday: () => ['Win the beat of the day', 'Second and third get some too', 'Beat', '/beatday'],
+  clash: () => ['Win the crew clash', 'For everyone in the crew', 'Group', '/charts/crews'], beatUsed: () => ['An artist makes a song on your beat', 'Once for each artist', 'Disc', '/post-beat'],
+  friend: () => ['A friend you invited posts a first song', null, 'Follow', '/career'], week: () => ["Finish the week's tasks", null, 'Check', '/career'], checkin: () => ['Check in seven days in a row', 'Less on the days before', 'Calendar', '/career'],
+};
+const Line = ({ text, about, g, trail, to }) => html`<div class=${`row ${to ? 'press' : ''}`} onClick=${to && (() => session.open(to))}><span class="spot small-spot"><${Icon} g=${g} size=${19} color="var(--warn)"/></span><span class="grow"><span class="title">${text}</span>${about && html`<span class="small">${about}</span>`}</span>${trail && html`<span class="title gold">${trail}</span>`}</div>`;
+export function MembershipPage() {
+  const load = useLoad('membership', async () => (await api.get('/v1/membership')).membership);
+  return html`<${Page} title="Membership"><${Scroll}><${Ready} load=${load}>${(m) => {
+    const w = m.week, days = count(w.days, 'day');
+    return html`<div class="inset"><div class="wealth col">${m.until ? html`<h1 class="h1">You're a member</h1><p class="dim">Until ${longDay(m.until)}. What you've posted stays when it ends.</p>` : html`<h1 class="h1">More room on Deivox</h1><p class="dim">You get in with credits you earn here. Nothing is for sale yet.</p>`}
+        ${w.open && html`<${Push} look="fame" icon="Star" disabled=${m.credits < w.credits} text=${m.until ? `Another ${days} for ${w.credits} credits` : `${days} for ${w.credits} credits`} onClick=${() => ask(`Spend ${w.credits} credits?`, `You'll have ${m.credits - w.credits} left.`, 'Be a member', () => act(async () => { await api.post('/v1/membership', { with: 'credits' }); load.again(); session.refreshMe(); session.say("You're a member"); }), false)}/><p class="small">You have ${m.credits}.</p>`}</div></div>
+      <${Section} text="What members get"/>${m.gives.filter((g) => GIVES[g.id]).map((g) => { const [text, about, icon] = GIVES[g.id](g); return html`<${Line} key=${g.id} text=${text} about=${about} g=${icon}/>`; })}
+      <${Section} text="The same for everyone"/><${Panel}><p>Judges, ratings, plays, charts and battles. Membership never touches them.</p><p class="dim">Recording, your own beats, every effect, exports and saving are free.</p><//>
+      <${Section} text="How to earn credits"/>${m.earns.filter((e) => EARNS[e.id]).map((e) => { const [text, about, icon, to] = EARNS[e.id](e); return html`<${Line} key=${e.id} text=${text} about=${about} g=${icon} trail=${`+${e.credits}`} to=${to}/>`; })}<div class="tail"/>`;
+  }}<//><//><//>`;
 }

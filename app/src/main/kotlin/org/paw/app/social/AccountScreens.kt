@@ -138,13 +138,13 @@ fun SettingsPage(session: SocialSession) {
             }
             Section("Space")
             Panel {
-                Row { Text("${size(p.storageUsed)} of ${size(p.storageLimit)}", style = Type.title, modifier = Modifier.weight(1f)); if (p.premium) Tag("Premium", Colors.warn) }
+                Row { Text("${size(p.storageUsed)} of ${size(p.storageLimit)}", style = Type.title, modifier = Modifier.weight(1f)); if (p.premium) Tag("Member", Colors.warn) }
                 Bar(p.storageUsed.toFloat() / p.storageLimit.coerceAtLeast(1), color = if (p.storageUsed > p.storageLimit * 0.9) Colors.red else Colors.on, height = 7.dp)
                 Text("Songs, previews, beats, pictures and files you share. The studio's own songs are on your phone and don't count.", style = Type.small)
             }
             Section("App")
             MenuRow("Studio settings", Glyph.Settings, about = "Sound, latency, screen", arrow = true) { session.studio?.settings() }
-            MenuRow("Premium and boosts", Glyph.Rocket, arrow = true) { session.open(Route.StorePage) }
+            MenuRow("Membership", Glyph.Star, about = "More sends to Hot, more space", detail = p.memberUntil?.let { "Until ${day(it, "d MMM")}" }, arrow = true) { session.open(Route.MembershipPage) }
             session.newer?.let { r -> MenuRow("Get Deivox ${r.name}", Glyph.Download, about = r.notes.ifBlank { "A newer version is out" }, tint = Colors.on) { openLink(context, r.url) } }
             Section("Help")
             MenuRow("Report a problem", Glyph.Info, about = "Something broke, or isn't right", arrow = true) { session.open(Route.Problem) }
@@ -260,32 +260,6 @@ fun BlockedPage(session: SocialSession) {
         Ready(load) { list ->
             if (list.isEmpty()) Empty(Glyph.Block, "Nobody blocked", "Block someone from their page and you won't see or hear each other.")
             else Column { for (p in list) PersonRow(p, session, follow = false, trail = { TextAction("Unblock", { session.block(p.handle, false) }) }) }
-        }
-    }
-}
-
-// Paying, once it opens ------------------------------------------------------
-
-@Composable
-fun StoreScreen(session: SocialSession, billing: Billing = DisabledBilling) {
-    val load = session.load("store") { session.api.store() }
-    Page("Premium and boosts", session) {
-        Ready(load) { s ->
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (!s.enabled) Panel { Text("Nothing is for sale yet", style = Type.title); Text("Everything in Deivox works without paying, and being heard never costs money: judges, one send to Hot a week, and more for credits you earn by judging.", style = Type.body.copy(color = Colors.dim)) }
-                for ((id, title, about) in listOf(
-                    Triple("premium_monthly", "Premium", "5 GB of space and a gold ring on your picture. It never buys judges, plays or places in the charts."),
-                    Triple("boost_24h", "Boost for a day", "A marked place in the Hot feed. Boosted plays don't count for the charts."), Triple("boost_72h", "Boost for three days", "The same, for longer."), Triple("boost_7d", "Boost for a week", "The same, for a week."),
-                    Triple("pro_review", "A written review", "An experienced reviewer writes at least 200 words about your song within seven days."),
-                )) {
-                    val p = s.products.firstOrNull { it.id == id } ?: continue
-                    Panel {
-                        Row(verticalAlignment = Alignment.CenterVertically) { Text(title, style = Type.title, modifier = Modifier.weight(1f)); if (p.suggestedPrice.isNotBlank()) Text(p.suggestedPrice, style = Type.title.copy(color = Colors.warn)) }
-                        Text(about, style = Type.small)
-                        if (s.enabled && billing.available) Push("Buy", { billing.buy(id) { token, why -> if (token == null) session.message = why else session.call { session.api.post("/v1/purchases", "productId" to id, "purchaseToken" to token); session.refreshMe() } } }, Modifier.fillMaxWidth(), height = 42.dp)
-                    }
-                }
-            }
         }
     }
 }

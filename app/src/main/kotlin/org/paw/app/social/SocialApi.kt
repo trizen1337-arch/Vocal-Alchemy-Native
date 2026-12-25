@@ -234,7 +234,7 @@ class SocialApi(
         ReportItem(it.optString("targetType"), it.optString("targetId"), it.optInt("reports"), it.strings("reasons"), it.optString("note"), it.optString("status"),
             it.optString("ownerId"), it.str("ownerHandle"), it.optString("preview"))
     }
-    suspend fun store(): Store = get("/v1/store").let { r -> Store(r.optBoolean("enabled"), r.list("products") { Product(it.optString("id"), it.optString("kind"), it.optString("suggestedPrice")) }) }
+    suspend fun membership() = Membership.from(get("/v1/membership").getJSONObject("membership"))
 
     companion object {
         private const val STALLED_NS = 30_000_000_000L

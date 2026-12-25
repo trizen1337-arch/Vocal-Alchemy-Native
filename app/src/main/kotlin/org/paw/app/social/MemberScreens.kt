@@ -1,0 +1,129 @@
+package org.paw.app.social
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.dp
+import org.paw.app.ui.Colors
+
+// Membership: what it brings, a week of it for credits, and every way to come
+// by credits. All numbers are the server's, so they can change without an app.
+
+/** What a member has, and what everyone has, in words. Null for something a newer server made up. */
+private fun givesWords(g: Give): Triple<String, String?, Glyph>? = when (g.id) {
+    "sends" -> Triple("${count(g.to.toInt(), "free send")} to Hot a week", "Everyone has ${g.from}", Glyph.Fire)
+    "space" -> Triple("${g.to shr 30} GB for what you post", "Everyone has ${g.from shr 30} GB", Glyph.Upload)
+    "uploads" -> Triple("Up to ${g.to} songs a day", "Everyone can post ${g.from}", Glyph.Music)
+    "checkin" -> Triple("Double credits for checking in", null, Glyph.Calendar)
+    "ring" -> Triple("A gold ring around your picture", null, Glyph.Star)
+    else -> null
+}
+
+private class Way(val text: String, val about: String?, val icon: Glyph, val go: SocialSession.() -> Unit)
+
+private fun wayOf(e: Earn): Way? = when (e.id) {
+    "judge" -> Way("Judge a song", "Up to ${e.most} a day", Glyph.Gem) { open(Route.Judge) }
+    "helpful" -> Way("An artist finds your words helpful", null, Glyph.Comment) { open(Route.Judge) }
+    "contest" -> Way("Win a contest", "Second and third get some too, and ${e.least} go to everyone who was judged", Glyph.Trophy) { open(Route.Contests) }
+    "battle" -> Way("Win a battle", "Up to ${e.most} a day", Glyph.Battle) { open(Route.Battles()) }
+    "chart" -> Way("Top the week's chart", "Second and third get some too", Glyph.Chart) { open(Route.Charts()) }
+    "beatday" -> Way("Win the beat of the day", "Second and third get some too", Glyph.Beat) { open(Route.BeatDayPage) }
+    "clash" -> Way("Win the crew clash", "For everyone in the crew", Glyph.Group) { open(Route.Charts("crews")) }
+    "beatUsed" -> Way("An artist makes a song on your beat", "Once for each artist", Glyph.Disc) { open(Route.PostBeat) }
+    "friend" -> Way("A friend you invited posts a first song", null, Glyph.Follow) { open(Route.CareerPage) }
+    "week" -> Way("Finish the week's tasks", null, Glyph.Check) { open(Route.CareerPage) }
+    "checkin" -> Way("Check in seven days in a row", "Less on the days before", Glyph.Calendar) { open(Route.CareerPage) }
+    else -> null
+}
+
+@Composable
+fun MembershipPage(session: SocialSession) {
+    val load = session.load("membership") { session.api.membership() }
+    Page("Membership", session) {
+        Ready(load) { m ->
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 8.dp, bottom = 30.dp)) {
+                item {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(18.dp)).background(Brush.verticalGradient(listOf(Colors.warn.copy(alpha = 0.2f), Colors.panel))).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        val until = m.until
+                        if (until != null) {
+                            Text("You're a member", style = Type.h1)
+                            Text("Until ${day(until, "d MMMM")}. What you've posted stays when it ends.", style = Type.body.copy(color = Colors.dim))
+                        } else {
+                            Text("More room on Deivox", style = Type.h1)
+                            Text("You get in with credits you earn here. Nothing is for sale yet.", style = Type.body.copy(color = Colors.dim))
+                        }
+                        if (m.weekOpen) {
+                            Push(if (until != null) "Another ${count(m.weekDays, "day")} for ${m.weekCost} credits" else "${count(m.weekDays, "day")} for ${m.weekCost} credits", {
+                                session.ask("Spend ${m.weekCost} credits?", "You'll have ${m.credits - m.weekCost} left.", "Be a member", danger = false) {
+                                    session.call { session.api.post("/v1/membership", "with" to "credits"); load.again(); session.refreshMe(); session.message = "You're a member" }
+                                }
+                            }, Modifier.fillMaxWidth(), look = Look.Fame, enabled = m.credits >= m.weekCost, icon = Glyph.Star)
+                            Text("You have ${m.credits}.", style = Type.small)
+                        }
+                    }
+                }
+                item { Section("What members get") }
+                items(m.gives, key = { "g ${it.id}" }) { g ->
+                    val (text, about, icon) = givesWords(g) ?: return@items
+                    Line(text, about, icon)
+                }
+                item { Section("The same for everyone") }
+                item {
+                    Panel {
+                        Text("Judges, ratings, plays, charts and battles. Membership never touches them.", style = Type.body)
+                        Text("Recording, your own beats, every effect, exports and saving are free.", style = Type.body.copy(color = Colors.dim))
+                    }
+                }
+                item { Section("How to earn credits") }
+                items(m.earns, key = { "e ${it.id}" }) { e ->
+                    val w = wayOf(e) ?: return@items
+                    Line(w.text, w.about, w.icon, "+${e.credits}") { w.go(session) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Line(text: String, about: String?, icon: Glyph, trail: String? = null, onClick: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(Colors.raised), contentAlignment = Alignment.Center) { Icon(icon, Colors.warn, 19.dp) }
+        Spacer(Modifier.width(13.dp))
+        Column(Modifier.weight(1f)) { Text(text, style = Type.title); if (about != null) Text(about, style = Type.small) }
+        if (trail != null) { Spacer(Modifier.width(8.dp)); Text(trail, style = Type.title.copy(color = Colors.warn)) }
+    }
+}
+
+/** For whoever runs Deivox: gives someone membership, or ends it. */
+fun SocialSession.giveMembership(p: Profile) = show { close ->
+    fun give(days: Int, done: String) { close(); guarded { api.post("/v1/admin/membership", "handle" to p.handle, "days" to days); message = done; blockTurn++ } }
+    SheetBody("Membership for ${p.person.label}", if (p.premium) "They are a member now. More days are added on." else "They get a note about it.") {
+        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (d in listOf(7, 30, 90, 365)) Push(if (d == 365) "A year" else "$d days", { give(d, "${p.person.label} is a member") }, Modifier.fillMaxWidth(), look = if (d == 30) Look.Main else Look.Quiet)
+            if (p.premium) Push("End it now", { give(0, "It's ended") }, Modifier.fillMaxWidth(), look = Look.Danger)
+        }
+    }
+}

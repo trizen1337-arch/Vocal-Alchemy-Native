@@ -266,7 +266,7 @@ class Session extends Store {
     const to = {
       track: `/track/${id}`, battle: `/battle/${id}`, contest: `/contest/${id}`, playlist: `/playlist/${id}`, beat: `/beat/${id}`, crew: `/crew/${id}`, user: `/u/${id}`, room: `/room/${id}`,
       chat: `/chat/${id}`, collab: `/collab/${id}`, beatday: '/beatday', clash: '/charts/crews', top: '/charts/songs', judge: '/judge', chats: '/chats', activity: '/activity', feedback: `/feedback/${id}`,
-      devices: '/security', me: '/me', stats: '/stats', problems: '/problems',
+      devices: '/security', me: '/me', stats: '/stats', problems: '/problems', membership: '/membership',
     }[kind];
     if (to) this.open(to);
   };

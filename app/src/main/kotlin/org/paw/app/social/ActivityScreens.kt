@@ -100,6 +100,7 @@ fun Notice.line(): String {
         "crew_push" -> "$by put $song in Hot with the crew's push"
         "review" -> "$by wrote a review of $song"
         "problem" -> "$by reported a problem$said"
+        "member" -> "You're a member for *$body days*. $by gave it to you"
         else -> "$by did something new"
     }
 }
@@ -115,6 +116,7 @@ fun Notice.target(): String = when (kind) {
     "judged", "review" -> "feedback:$trackId"
     "signed_in" -> "devices"
     "problem" -> "problems"
+    "member" -> "membership"
     "verified" -> "me"
     else -> if (trackId != null) "track:$trackId" else if (ref != null) "battle:$ref" else ""
 }

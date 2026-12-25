@@ -65,6 +65,7 @@ data class Profile(
     val role: String?,
     val owner: Boolean,
     val credits: Int,
+    val memberUntil: Long?,
     val storageUsed: Long,
     val storageLimit: Long,
     val hasPassword: Boolean,
@@ -104,6 +105,7 @@ data class Profile(
                 role = o.str("role"),
                 owner = o.optBoolean("owner"),
                 credits = o.optInt("credits"),
+                memberUntil = if (o.isNull("memberUntil")) null else o.optLong("memberUntil").takeIf { it > 0 },
                 storageUsed = o.optLong("storageUsed"),
                 storageLimit = o.optLong("storageLimit"),
                 hasPassword = o.optBoolean("hasPassword", true),
@@ -353,13 +355,14 @@ data class Chart(val kind: String, val endsAt: Long, val places: List<Place>)
 
 data class Contest(
     val id: String, val title: String, val rules: String, val prize: String, val startsAt: Long, val endsAt: Long, val open: Boolean, val beat: String,
-    val beatTitle: String, val bpm: Double?, val banner: String?, val entries: Int, val crowns: List<Int>,
+    val beatTitle: String, val bpm: Double?, val banner: String?, val entries: Int, val crowns: List<Int>, val credits: List<Int>, val entryCredits: Int,
 ) {
     companion object {
         fun from(o: JSONObject) = Contest(
             o.optString("id"), o.optString("title"), o.optString("rules"), o.optString("prize"), o.optLong("startsAt"), o.optLong("endsAt"), o.optBoolean("open"),
             o.optString("beat"), o.optString("beatTitle"), o.num("bpm"), o.str("banner"), o.optInt("entries"),
             o.optJSONArray("crowns")?.let { a -> (0 until a.length()).map { a.optInt(it) } } ?: emptyList(),
+            o.optJSONArray("credits")?.let { a -> (0 until a.length()).map { a.optInt(it) } } ?: emptyList(), o.optInt("entryCredits"),
         )
     }
 }
@@ -615,11 +618,12 @@ data class SongStats(
     }
 }
 
-data class PushDesk(val available: Boolean, val nextAt: Long, val hours: Int, val credits: Int, val cost: Int, val left: Int, val running: Map<String, Long>) {
+data class PushDesk(val available: Boolean, val nextAt: Long, val hours: Int, val credits: Int, val cost: Int, val left: Int, val running: Map<String, Long>, val freeLeft: Int, val freeEach: Int, val memberEach: Int) {
     companion object {
         fun from(o: JSONObject) = PushDesk(
             o.optBoolean("available"), o.optLong("nextAt"), o.optInt("hours", 24), o.optInt("credits"), o.optInt("creditCost", 20), o.optInt("creditPushesLeft"),
             o.list("running") { it.optString("trackId") to it.optLong("endsAt") }.toMap(),
+            o.optInt("freeLeft", if (o.optBoolean("available")) 1 else 0), o.optInt("freeEach", 1), o.optInt("memberEach"),
         )
     }
 }
@@ -630,9 +634,23 @@ data class ReportItem(
     val targetType: String, val targetId: String, val reports: Int, val reasons: List<String>, val note: String, val status: String, val ownerId: String, val ownerHandle: String?, val preview: String,
 )
 
-data class Product(val id: String, val kind: String, val suggestedPrice: String)
+/** Something members have more of than everyone. */
+data class Give(val id: String, val from: Long, val to: Long)
 
-data class Store(val enabled: Boolean, val products: List<Product>)
+/** A way to earn credits. */
+data class Earn(val id: String, val credits: Int, val most: Int, val least: Int)
+
+data class Membership(val until: Long?, val credits: Int, val weekCost: Int, val weekDays: Int, val weekOpen: Boolean, val gives: List<Give>, val earns: List<Earn>) {
+    companion object {
+        fun from(o: JSONObject): Membership {
+            val w = o.optJSONObject("week") ?: JSONObject()
+            return Membership(
+                if (o.isNull("until")) null else o.optLong("until"), o.optInt("credits"), w.optInt("credits"), w.optInt("days"), w.optBoolean("open"),
+                o.list("gives") { Give(it.optString("id"), it.optLong("from"), it.optLong("to")) }, o.list("earns") { Earn(it.optString("id"), it.optInt("credits"), it.optInt("most"), it.optInt("least")) },
+            )
+        }
+    }
+}
 
 // Reading JSON ---------------------------------------------------------------
 

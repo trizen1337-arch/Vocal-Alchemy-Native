@@ -85,7 +85,7 @@ sealed interface Route {
     data object TwoStep : Route
     data object NewPassword : Route
     data object Blocked : Route
-    data object StorePage : Route
+    data object MembershipPage : Route
     data object ReviewQueue : Route
     data object Team : Route
     data object Reports : Route
@@ -261,6 +261,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
             "me" -> select(Tab.Me)
             "stats" -> open(Route.MyStats)
             "problems" -> open(Route.Problems)
+            "membership" -> open(Route.MembershipPage)
         }
     }
 

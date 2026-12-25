@@ -41,6 +41,8 @@ SHEETS = {
     "socialmake": ["social-post-pick", "social-post", "social-post-change", "social-post-changed", "social-uploads", "social-settings", "social-security", "social-team"],
     "socialhelp": ["social-settings-help", "social-problem", "social-problem-sent", "social-problem-crash", "social-problem-out", "social-newer"],
     "socialcredits": ["social-credits", "social-license", "social-problems", "social-release", "social-join-links"],
+    "socialmember": ["social-membership", "social-membership-earn", "social-member", "social-hot", "social-hot-member"],
+    "socialmembers": ["social-give-membership", "social-career", "social-contest", "social-settings"],
     "socialin": ["social-frame-studio", "social-join", "social-recovery", "social-stuck"],
     "socialfirst": ["first-home", "first-discover", "first-me", "first-judge", "first-judge-nothing", "first-news"],
     "socialfirstmore": ["first-charts", "first-battles", "first-beats", "first-beatday", "first-contests", "first-activity"],

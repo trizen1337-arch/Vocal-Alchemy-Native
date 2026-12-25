@@ -156,6 +156,7 @@ fun NewContestPage(session: SocialSession) {
     var title by rememberSaveable { mutableStateOf("") }
     var rules by rememberSaveable { mutableStateOf("") }
     var prize by rememberSaveable { mutableStateOf("") }
+    var credits by rememberSaveable { mutableStateOf("100, 60, 30") }
     var beatTitle by rememberSaveable { mutableStateOf("") }
     var bpm by rememberSaveable { mutableStateOf("") }
     var days by rememberSaveable { mutableIntStateOf(1) }
@@ -168,6 +169,7 @@ fun NewContestPage(session: SocialSession) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Labeled("Name", title, { title = it }, maxLength = 80, capitals = true)
             Labeled("Prize", prize, { prize = it }, "Crowns for the top three come on their own", maxLength = 200)
+            Labeled("Credits for the first three", credits, { credits = it }, maxLength = 20, type = KeyboardType.Text, hint = "The most first. Everyone who was judged gets a few as well")
             Labeled("Rules", rules, { rules = it }, maxLength = 2000, lines = 4)
             Text("How long", style = Type.small.copy(color = Colors.text, fontWeight = FontWeight.Medium))
             Chips(lengths.map { "$it days" }, days, { days = it }, inset = 0.dp)
@@ -186,7 +188,7 @@ fun NewContestPage(session: SocialSession) {
                     val made = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                         try { OpusExport.make(beat!!.file, File(beat!!.file.parentFile, "contest"), false) } catch (e: IOException) { throw ApiException(-1, "bad_audio", "Couldn't read that beat") }
                     }
-                    val id = session.api.post("/v1/admin/contests", "title" to title.trim(), "rules" to rules.trim(), "prize" to prize.trim(), "startsAt" to now, "endsAt" to now + lengths[days] * 24 * 3600_000L, "beatTitle" to beatTitle.trim(), "bpm" to bpm.toIntOrNull(), "beatCleared" to true).getString("id")
+                    val id = session.api.post("/v1/admin/contests", "title" to title.trim(), "rules" to rules.trim(), "prize" to prize.trim(), "credits" to Regex("\\d+").findAll(credits).map { it.value.take(5).toInt() }.toList().takeIf { it.isNotEmpty() }?.let { org.json.JSONArray(it) }, "startsAt" to now, "endsAt" to now + lengths[days] * 24 * 3600_000L, "beatTitle" to beatTitle.trim(), "bpm" to bpm.toIntOrNull(), "beatCleared" to true).getString("id")
                     session.api.upload("/v1/admin/contests/$id/beat", made.song, "audio/ogg")
                     session.swap(Route.ContestPage(id))
                     session.message = "It's open"

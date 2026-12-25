@@ -349,7 +349,7 @@ private fun Screen(route: Route, session: SocialSession) {
         Route.TwoStep -> TwoStepPage(session)
         Route.NewPassword -> NewPasswordPage(session)
         Route.Blocked -> BlockedPage(session)
-        Route.StorePage -> StoreScreen(session)
+        Route.MembershipPage -> MembershipPage(session)
         Route.ReviewQueue -> ReviewQueuePage(session)
         Route.Team -> TeamPage(session)
         Route.Reports -> ReportsPage(session)

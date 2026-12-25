@@ -126,19 +126,19 @@ export function ReportsPage() {
     : html`<${Empty} g="Check" title="All clear" body="Nothing is waiting to be looked at."/>`)}<//><//><//>`;
 }
 export function NewContestPage() {
-  const [f, set] = useState({ title: '', rules: '', prize: '', beatTitle: '', bpm: '', days: 1, cleared: false }), [beat, setBeat] = useState(null), [busy, setBusy] = useState(false), on = (k) => (v) => set((o) => ({ ...o, [k]: v })), lengths = [3, 7, 14, 30];
+  const [f, set] = useState({ title: '', rules: '', prize: '', credits: '100, 60, 30', beatTitle: '', bpm: '', days: 1, cleared: false }), [beat, setBeat] = useState(null), [busy, setBusy] = useState(false), on = (k) => (v) => set((o) => ({ ...o, [k]: v })), lengths = [3, 7, 14, 30];
   const pick = async () => { const s = await pickFile(SOUNDS); if (!s) return; setBeat(s); set((o) => ({ ...o, beatTitle: o.beatTitle.trim() ? o.beatTitle : titleOf(s.name), bpm: o.bpm || (/(\d{2,3})[ _-]?bpm/i.exec(s.name) || [0, ''])[1] })); };
   const go = async () => {
     setBusy(true);
     await session.guarded(async () => {
       const { make } = await import('./encode.js'), at = Date.now(), made = await make(beat, false).catch(() => { throw new ApiError(-1, 'bad_audio', "Couldn't read that beat"); });
-      const { id } = await api.post('/v1/admin/contests', { title: f.title.trim(), rules: f.rules.trim(), prize: f.prize.trim(), startsAt: at, endsAt: at + lengths[f.days] * 86400_000, beatTitle: f.beatTitle.trim(), bpm: +f.bpm || null, beatCleared: true });
+      const { id } = await api.post('/v1/admin/contests', { title: f.title.trim(), rules: f.rules.trim(), prize: f.prize.trim(), credits: f.credits.match(/\d+/g)?.map((n) => +n.slice(0, 5)), startsAt: at, endsAt: at + lengths[f.days] * 86400_000, beatTitle: f.beatTitle.trim(), bpm: +f.bpm || null, beatCleared: true });
       await api.upload(`/v1/admin/contests/${id}/beat`, made.song, 'audio/ogg');
       session.swap(`/contest/${id}`); session.say("It's open");
     });
     setBusy(false);
   };
-  return html`<${Page} title="New contest" close><${Scroll} className="form"><${Labeled} label="Name" value=${f.title} onInput=${on('title')} max=${80} capitals/><${Labeled} label="Prize" value=${f.prize} onInput=${on('prize')} placeholder="Crowns for the top three come on their own" max=${200}/><${Labeled} label="Rules" value=${f.rules} onInput=${on('rules')} max=${2000} lines=${4}/>
+  return html`<${Page} title="New contest" close><${Scroll} className="form"><${Labeled} label="Name" value=${f.title} onInput=${on('title')} max=${80} capitals/><${Labeled} label="Prize" value=${f.prize} onInput=${on('prize')} placeholder="Crowns for the top three come on their own" max=${200}/><${Labeled} label="Credits for the first three" value=${f.credits} onInput=${on('credits')} max=${20} hint="The most first. Everyone who was judged gets a few as well"/><${Labeled} label="Rules" value=${f.rules} onInput=${on('rules')} max=${2000} lines=${4}/>
       <div class="labeled"><span class="small strong">How long</span><${Chips} inset=${false} options=${lengths.map((n) => `${n} days`)} selected=${f.days} onSelect=${on('days')}/></div><button type="button" class="deskrow" onClick=${pick}><${Icon} g="Beat" color="var(--on)"/><span class="title grow cut">${beat?.name || 'Pick the beat'}</span><${Icon} g="Right" size=${18} color="var(--dim)"/></button>
       <div class="two21"><${Labeled} label="Beat's name" value=${f.beatTitle} onInput=${on('beatTitle')} max=${80}/><${Labeled} label="BPM" value=${f.bpm} onInput=${(x) => on('bpm')(x.replace(/\D/g, ''))} max=${3} mode="numeric"/></div><${SwitchRow} bare text="The producer allows this" on=${f.cleared} about="Everyone who enters records on it" onChange=${on('cleared')}/><//>
     <div class="bottom"><${Push} text=${busy ? 'One moment' : 'Open it'} disabled=${busy || f.title.trim().length < 3 || !beat || !f.cleared} onClick=${go}/></div><//>`;

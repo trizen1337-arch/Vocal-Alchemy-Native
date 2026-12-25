@@ -186,13 +186,15 @@ fun SocialSession.pushToHot(t: Track) = show { close ->
             val running = d.running[t.id]
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text(
-                    if (running != null) "It's in Hot now, for ${left(running)} more." else "For ${d.hours} hours your song gets fresh places near the top of Hot. Everyone has one free send a week, whoever they are.",
+                    if (running != null) "It's in Hot now, for ${left(running)} more." else "For ${d.hours} hours your song gets fresh places near the top of Hot. " + if (d.freeEach > 1) "As a member you have ${d.freeEach} free sends a week." else "Everyone has one free send a week, whoever they are.",
                     style = Type.body.copy(color = Colors.dim),
                 )
                 if (running == null) {
-                    if (d.available) Push("Use this week's free send", { close(); push(t, false) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Fire)
-                    else {
-                        Text("Your free send is used. The next one comes ${day(d.nextAt, "EEEE")}.", style = Type.small)
+                    if (d.available) {
+                        Push(if (d.freeEach > 1) "Use a free send" else "Use this week's free send", { close(); push(t, false) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Fire)
+                        if (d.freeEach > 1) Text("${d.freeLeft} of ${d.freeEach} left this week.", style = Type.small)
+                    } else {
+                        Text(if (d.freeEach > 1) "Your free sends are used. New ones come ${day(d.nextAt, "EEEE")}." else "Your free send is used. The next one comes ${day(d.nextAt, "EEEE")}.", style = Type.small)
                         val can = d.credits >= d.cost && d.left > 0
                         Push("Send for ${d.cost} credits", { close(); push(t, true) }, Modifier.fillMaxWidth(), look = Look.Fame, enabled = can, icon = Glyph.Fire)
                         Text(
@@ -200,6 +202,7 @@ fun SocialSession.pushToHot(t: Track) = show { close ->
                             style = Type.small,
                         )
                         if (d.credits < d.cost) Push("Judge now", { open(Route.Judge) }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Gem)
+                        if (d.freeEach < d.memberEach) Push("Members have ${d.memberEach} free sends a week", { close(); open(Route.MembershipPage) }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Star)
                     }
                 }
             }
@@ -292,6 +295,7 @@ fun SocialSession.personMenu(p: Profile): List<Pair<String, () -> Unit>> = build
     add("Invite to collab" to { open(Route.NewCollab(p.handle)) })
     add("Message" to { open(Route.Chat(p.handle)) })
     if (me?.isAdmin == true) add((if (p.person.verified) "Take the tick away" else "Verify") to { call { api.post("/v1/admin/verify", "handle" to p.handle, "on" to !p.person.verified); message = "Done"; blockTurn++ } })
+    if (me?.isAdmin == true) add("Give membership" to { giveMembership(p) })
     add("Report" to { report("user", p.person.id) })
     add((if (p.youBlocked) "Unblock" else "!Block") to {
         if (p.youBlocked) block(p.handle, false)

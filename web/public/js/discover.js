@@ -1,9 +1,9 @@
 // Finding things: the front page of everything, search, playlists, and the
 // steps of someone's career.
 import { html, useState } from './vendor/preact.js';
-import { session, useSession, useLoad, useSettled, api, q, label, count, compact, left, clock, sendOut } from './core.js';
+import { session, useSession, useLoad, useSettled, api, q, label, count, compact, left, clock, shortDay, sendOut } from './core.js';
 import { player } from './player.js';
-import { cx, Icon, IconButton, Push, Page, Scroll, Tabs, Empty, Ready, Words, Input, Section, Panel, Bar, MoreMenu, Shelf, Face, Name, act, ask, askLine, changePicture } from './look.js';
+import { cx, Icon, IconButton, Push, Page, Scroll, Tabs, Empty, Ready, Words, Input, Section, Panel, Bar, MoreMenu, Shelf, Face, Name, act, ask, askLine, changePicture, MenuRow } from './look.js';
 import { SongRow, SongTile, BattleRow, BeatRow, PersonRow, CrewRow, PlaylistRow, PlaylistTile, PlaylistArt, FollowButton, BATTLE, FEAT, PHOTO, SKY } from './cards.js';
 import { newPlaylist, shareInChat, report } from './actions.js';
 
@@ -86,6 +86,7 @@ export function CareerScreen() {
   return html`<${Page} title="Your career"><${Scroll} again=${load.again} busy=${load.busy}><${Ready} load=${load}>${(c) => {
     const k = c.checkin, w = c.week, at = k.today ? (k.streak - 1) % 7 : k.streak % 7, all = w.tasks.every((t) => t.have >= t.need);
     return html`<div class="two inset">${[[c.credits, 'Credits, to be heard more', 'Gem'], [c.crowns, 'Crowns, for what you won', 'Crown']].map(([n, name, g]) => html`<div class="wealth" key=${g}><${Icon} g=${g} color="var(--warn)"/><b>${n}</b><span class="tiny">${name}</span></div>`)}</div>
+      <${MenuRow} text="Membership" g="Star" about="More sends to Hot, more space" tint="var(--warn)" detail=${session.me?.memberUntil && `Until ${shortDay(session.me.memberUntil)}`} arrow href="/membership"/>
       <${Section} text="Show up every day"/><${Panel}><div class="week">${k.days.map((n, i) => html`<div key=${i} class=${cx((i < at || (i === at && k.today)) && 'done', i === at && 'at')}><span class="tiny">${i + 1}</span><b>+${n}</b></div>`)}</div>${k.today ? html`<p class="small">${count(k.streak, 'day')} in a row. Come back tomorrow.</p>` : html`<${Push} text="Check in for today" look="fame" onClick=${() => take()}/>`}<//>
       <${Section} text="This week"/><${Panel}>${w.tasks.map((s) => { const [name, g, to] = s.id === 'judge' ? ['Judge songs', 'Gem', '/judge'] : stepOf(s.id), done = s.have >= s.need; return html`<button type="button" class="task" key=${s.id} disabled=${done} onClick=${() => session.open(to)}><span class="line"><${Icon} g=${g} size=${17} color=${done ? 'var(--green)' : 'var(--dim)'}/><span class="title grow">${name}</span><span class="small num">${Math.min(s.have, s.need)} / ${s.need}</span></span><${Bar} value=${s.have / s.need} color=${done ? 'var(--green)' : 'var(--warn)'}/></button>`; })}
         ${w.claimed ? html`<p class="small">Done for this week. New ones in ${left(w.endsAt)}.</p>` : html`<${Push} look="fame" disabled=${!all} text=${all ? `Take ${w.credits} credits` : `${w.credits} credits when all are done`} onClick=${() => take('week')}/>`}<//>

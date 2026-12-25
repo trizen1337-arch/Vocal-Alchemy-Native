@@ -282,6 +282,7 @@ fun CareerScreen(session: SocialSession) {
                         ) { Icon(g, Colors.warn, 22.dp); Text("$n", style = Type.h1.copy(fontSize = 28.sp, lineHeight = 36.sp)); Text(label, style = Type.tiny) }
                     }
                 }
+                item { MenuRow("Membership", Glyph.Star, about = "More sends to Hot, more space", tint = Colors.warn, detail = session.me?.memberUntil?.let { "Until ${day(it, "d MMM")}" }, arrow = true) { session.open(Route.MembershipPage) } }
                 item {
                     Section("Show up every day")
                     Panel {

@@ -385,6 +385,40 @@ class SocialScreens : SnapshotBase() {
         settle()
         look("social-hot", s)
     }
+    @Test fun membership() = shot("social-membership", "What members get", DemoTown.session(Tab.Discover, Route.MembershipPage))
+    @Test fun membership_earning() = shot("social-membership-earn", "What members get", DemoTown.session(Tab.Discover, Route.MembershipPage), scrollTo = "Check in seven days in a row")
+    /** The town is one for all the tests, so nobody stays a member. */
+    private fun asMember(s: SocialSession, then: () -> Unit) {
+        fun give(days: Int) = kotlinx.coroutines.runBlocking { s.api.post("/v1/admin/membership", "handle" to "sots", "days" to days) }
+        give(14)
+        try { then() } finally { give(0) }
+    }
+    @Test fun a_member() {
+        val s = DemoTown.session(Tab.Discover, Route.MembershipPage)
+        asMember(s) { open(s); waitFor("You're a member"); settle(); look("social-member", s) }
+    }
+    @Test fun a_member_sends_to_hot() {
+        val s = DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked")))
+        asMember(s) {
+            open(s)
+            waitFor("Send to Hot")
+            text("Send to Hot").performScrollTo().performClick()
+            waitFor("left this week")
+            settle()
+            look("social-hot-member", s)
+        }
+    }
+    @Test fun giving_membership() {
+        val s = DemoTown.session(Tab.Discover, Route.ProfilePage("quietstorm"))
+        open(s)
+        waitFor("@quietstorm")
+        compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("More"))[0].performClick()
+        waitFor("Give membership")
+        text("Give membership").performClick()
+        waitFor("They get a note about it")
+        settle()
+        look("social-give-membership", s)
+    }
     @Test fun share_a_song() {
         val s = DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked")))
         open(s)

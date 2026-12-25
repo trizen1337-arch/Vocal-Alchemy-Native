@@ -102,11 +102,11 @@ export const pushToHot = (t) => session.show(({ close }) => {
   const push = (paid) => { close(); act(async () => { await api.post(`/v1/tracks/${t.id}/push`, { with: paid ? 'credits' : undefined }); session.say(`${t.title} is in Hot`); session.refreshMe(); }); };
   return html`<${SheetBody} title=${`Send ${t.title} to Hot`}><${Ready} load=${desk} rows=${2}>${(d) => {
     const ends = (d.running || []).find((r) => r.trackId === t.id)?.endsAt, cost = d.creditCost ?? 20, left_ = d.creditPushesLeft ?? 0;
-    return html`<div class="pad col"><p class="dim">${ends ? `It's in Hot now, for ${left(ends)} more.` : `For ${d.hours ?? 24} hours your song gets fresh places near the top of Hot. Everyone has one free send a week, whoever they are.`}</p>
-      ${!ends && (d.available ? html`<${Push} text="Use this week's free send" look="fame" icon="Fire" onClick=${() => push(false)}/>` : html`<p class="small">Your free send is used. The next one comes ${weekday(d.nextAt)}.</p>
+    return html`<div class="pad col"><p class="dim">${ends ? `It's in Hot now, for ${left(ends)} more.` : `For ${d.hours ?? 24} hours your song gets fresh places near the top of Hot. ${(d.freeEach ?? 1) > 1 ? `As a member you have ${d.freeEach} free sends a week.` : 'Everyone has one free send a week, whoever they are.'}`}</p>
+      ${!ends && (d.available ? html`<${Push} text=${(d.freeEach ?? 1) > 1 ? 'Use a free send' : "Use this week's free send"} look="fame" icon="Fire" onClick=${() => push(false)}/>${(d.freeEach ?? 1) > 1 && html`<p class="small">${d.freeLeft} of ${d.freeEach} left this week.</p>`}` : html`<p class="small">${(d.freeEach ?? 1) > 1 ? `Your free sends are used. New ones come ${weekday(d.nextAt)}.` : `Your free send is used. The next one comes ${weekday(d.nextAt)}.`}</p>
         <${Push} text=${`Send for ${cost} credits`} look="fame" icon="Fire" disabled=${d.credits < cost || !left_} onClick=${() => push(true)}/>
         <p class="small">${!left_ ? 'That was the last one for this week.' : d.credits < cost ? `You have ${d.credits}. Judging other people's songs earns one each.` : `You have ${d.credits}. ${count(left_, 'send')} left this week.`}</p>
-        ${d.credits < cost && html`<${Push} text="Judge now" look="quiet" icon="Gem" onClick=${() => session.open('/judge')}/>`}`)}</div>`;
+        ${d.credits < cost && html`<${Push} text="Judge now" look="quiet" icon="Gem" onClick=${() => session.open('/judge')}/>`}${(d.freeEach ?? 1) < (d.memberEach ?? 0) && html`<${Push} text=${`Members have ${d.memberEach} free sends a week`} look="quiet" icon="Star" onClick=${() => { close(); session.open('/membership'); }}/>`}`)}</div>`;
   }}<//><//>`;
 });
 /** Turns judging credits into listens from judges. */
@@ -115,6 +115,12 @@ const moreListens = (t) => session.show(({ close }) => {
   return html`<${SheetBody} title=${`More ears on ${t.title}`} about=${`Every credit brings one more judge to this song. You have ${count(have, 'credit')}.`}><div class="pad col">
     ${[5, 10, 20].map((n) => html`<${Push} key=${n} text=${`${n} listens for ${n} credits`} look=${n === 5 ? 'main' : 'quiet'} disabled=${have < n} onClick=${() => { close(); act(async () => { await api.post(`/v1/tracks/${t.id}/listens`, { count: n }); session.say(`${n} more judges will hear it`); session.refreshMe(); }); }}/>`)}
     ${have < 5 && html`<${Push} text="Judge songs to earn credits" look="fame" icon="Gem" onClick=${() => session.open('/judge')}/>`}</div><//>`;
+});
+/** For whoever runs Deivox: gives someone membership, or ends it. */
+const giveMembership = (p) => session.show(({ close }) => {
+  const name = p.displayName || p.handle, give = (days, done) => { close(); session.guarded(async () => { await api.post('/v1/admin/membership', { handle: p.handle, days }); session.blockTurn++; session.say(done); }); };
+  return html`<${SheetBody} title=${`Membership for ${name}`} about=${p.premium ? 'They are a member now. More days are added on.' : 'They get a note about it.'}><div class="pad col">
+    ${[7, 30, 90, 365].map((d) => html`<${Push} key=${d} text=${d === 365 ? 'A year' : `${d} days`} look=${d === 30 ? 'main' : 'quiet'} onClick=${() => give(d, `${name} is a member`)}/>`)}${p.premium && html`<${Push} text="End it now" look="danger" onClick=${() => give(0, "It's ended")}/>`}</div><//>`;
 });
 /** Starts a battle with a song that is up already. */
 const battleWith = (t) => session.show(({ close }) => {
@@ -140,7 +146,7 @@ export function report(type, id) {
 export function personMenu(p) {
   if (!session.signedIn) return [['Sign in', () => session.open('/account')]];
   const m = [['Call to battle', () => session.open(`/verse?call=${p.handle}`)], ['Invite to collab', () => session.open(`/collab/new?with=${p.handle}`)], ['Message', () => session.open(`/chat/${p.handle}`)]];
-  if (session.me.role === 'admin') m.push([p.verified ? 'Take the tick away' : 'Verify', () => act(async () => { await api.post('/v1/admin/verify', { handle: p.handle, on: !p.verified }); session.blockTurn++; session.say('Done'); })]);
+  if (session.me.role === 'admin') m.push([p.verified ? 'Take the tick away' : 'Verify', () => act(async () => { await api.post('/v1/admin/verify', { handle: p.handle, on: !p.verified }); session.blockTurn++; session.say('Done'); })], ['Give membership', () => giveMembership(p)]);
   m.push(['Report', () => report('user', p.id)]);
   m.push(p.youBlocked ? ['Unblock', () => block(p.handle, false)] : ['!Block', () => askBlock(p.handle, label(p))]);
   return m;
