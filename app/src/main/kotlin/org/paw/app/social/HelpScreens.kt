@@ -77,7 +77,7 @@ fun ProblemPage(session: SocialSession, onBack: () -> Unit, fault: Fault? = null
     Alone("Report a problem", onBack, close = true) {
         val sent = arrived
         if (sent != null) {
-            if (sent) Empty(Glyph.Check, "Thank you", if (session.signedIn) "It's there. If there's something to ask, you'll get a message here." else "It's there.", "Done", onAction = onBack)
+            if (sent) Empty(Glyph.Check, "Thank you", if (session.signedIn) "Your report arrived. If there's something to ask, you'll get a message in your chats." else "Your report arrived.", "Done", onAction = onBack)
             else Empty(Glyph.Clock, "It's kept on your phone", "It couldn't go out right now. It does the next time you open Deivox with a connection.", "Done", onAction = onBack)
             return@Alone
         }

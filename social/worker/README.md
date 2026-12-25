@@ -3,9 +3,8 @@
 One Cloudflare Worker (plain JavaScript modules), a D1 database and an R2 bucket.
 
 Live since Dec 24, 2026 as `deivox-social` at https://deivox-social.risingsunresell.workers.dev, with D1
-`deivox-social` (migrations 0001 to 0006) and R2 `deivox-media`. What came with alpha 22 (migrations 0007
-and 0008) goes live only with the owner's yes; see "Putting it live". In that order: 0008, then the Worker,
-then 0007. The old Worker counts by hand, so it must be gone before the database does.
+`deivox-social` (migrations 0001 to 0008, the last two since Dec 25) and R2 `deivox-media`. What came with
+alpha 23 (migration 0009, then the Worker) goes live only with the owner's yes; see "Putting it live".
 
 ## Tests and the demo (offline, nothing to install)
 
@@ -35,6 +34,8 @@ server's own calls and paints their pictures; the app's screen tests run against
 | `crews.js`, `rooms.js`, `messages.js`, `collab.js`, `attach.js` | Crews, chats, songs passed back and forth |
 | `notices.js`, `career.js`, `rewards.js` | Activity, daily and weekly steps, credits and crowns |
 | `moderation.js`, `money.js` | Reports, roles, readiness; the closed payment seam |
+| `pages.js` | House rules, privacy, takedown requests: pages anyone can read |
+| `problems.js` | What people say went wrong with the app, and which version is the newest |
 
 ## Rules worth knowing
 
@@ -51,6 +52,13 @@ one side count half. Fewer than three votes pay no crowns.
 week for everyone; more cost credits earned by judging. Boosted plays never count for charts.
 
 **Reports.** Three separate reports hide something until a person looks. Blocks hide both ways everywhere.
+
+**Problems.** Anyone can report one, signed in or not: ten a day for an account or an address, and 300 open ones from
+strangers together. They go 30 days after they are done with, or after 180.
+
+**Privacy.** `/privacy` says what is kept and for how long, and it has to stay true. Whoever stores something new
+says so there and moves its date. `test/leaving.test.js` writes one word everywhere a person can write, deletes
+the account, and searches the whole database for it; a new text field belongs in that test.
 
 ## Storage
 

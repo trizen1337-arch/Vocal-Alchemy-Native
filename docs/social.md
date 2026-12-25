@@ -24,6 +24,7 @@ what the owner asked for; the look is Deivox's own, and nothing of Rap Fame's re
 | `Uploads.kt`, `UploadService.kt` | Everything on its way up: kept on disk in `files/outbox`, sent one after the other, picked up where it was |
 | `Drafts.kt` | What is written on a form, kept as long as its screen is open |
 | `Listens.kt` | Listens on their way to the server, kept until it has them |
+| `Problems.kt`, `HelpScreens.kt` | Problem reports, kept until the server has them; credits and licenses; newer versions |
 | `SongNote.kt` | `deivox.json` in a song's folder: the beat it is on and the battle or contest it is for |
 | `PasswordKey.kt` | Makes the key that is sent in place of a password |
 | `Pictures.kt`, `PictureTools.kt` | Fetching and keeping pictures; picking and cutting one |

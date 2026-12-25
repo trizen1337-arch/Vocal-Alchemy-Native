@@ -521,6 +521,18 @@ class SocialScreens : SnapshotBase() {
 
     @Test fun a_problem_without_an_account() = shot("social-problem-out", "say how to reach you", DemoTown.session(Tab.Feed, Route.Problem, handle = null))
 
+    @Test fun not_being_able_to_join_can_be_reported() {
+        val s = DemoTown.session(Tab.Feed, handle = null)
+        open(s)
+        waitFor("I'm 13 or older")
+        text("Something isn't working").performScrollTo()
+        look("social-join-links", s)
+        text("Something isn't working").performClick()
+        waitFor("say how to reach you")
+        s.back()
+        waitFor("Something isn't working")
+    }
+
     @Test fun a_problem_after_a_crash() {
         val s = DemoTown.session()
         val f = Fault(now - 60_000L, Fault.Kind.Engine, "SIGSEGV SEGV_MAPERR in AudioTrack\n  libpaw-engine.so 1a2b4 AudioEngine::render(float*, int)+120\n  libaudioclient.so 99")

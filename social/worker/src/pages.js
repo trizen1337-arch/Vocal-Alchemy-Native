@@ -87,7 +87,7 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <p>Deivox runs on Cloudflare, which stores the data and handles every connection, internet addresses included, on our behalf. Nobody else gets it, unless the law makes us hand something over.</p>
 <h2>How long it’s kept</h2>
 <p>As long as you have your account. Page visits go after ${Math.round(RULES.keepVisitsDays / 30.4)} months. A song or beat the team takes down is kept for ${RULES.keepRemovedDays} days, in case that was a mistake.</p>
-<p>You can delete your account in Settings, and it happens right away. Your page, songs, beats, pictures, comments and messages are gone for good. What’s left says “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, and reports about broken rules. Safety copies of the database are gone within 30 days.</p>
+<p>You can delete your account in Settings, and it happens right away. Your page, songs, beats, pictures, comments and messages are gone for good. A crew or chat room you ran goes on with whoever has been in it longest. What’s left says “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, and reports about broken rules. Safety copies of the database are gone within 30 days.</p>
 <h2>What you can ask for</h2>
 <p>A copy of what Deivox has about you, or that something wrong is put right or deleted. Write from anywhere; we may ask you something to be sure it’s you.</p>
 <h2>Under 13</h2>
