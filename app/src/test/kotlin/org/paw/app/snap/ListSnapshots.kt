@@ -121,6 +121,51 @@ class ListSnapshots : SnapshotBase() {
         snap("fault-card")
     }
 
+    /** Every step of making and opening a project file, at its fullest. */
+    @Test
+    fun project_file() {
+        val dir = File.createTempFile("snap", "").apply { delete(); mkdirs() }
+        fun f(name: String, mb: Int) = File(dir, name).apply { java.io.RandomAccessFile(this, "rw").use { it.setLength(mb * 1_000_000L) } }
+        val song = org.paw.app.model.Song(name = "South Wicked")
+        val steps = listOf(
+            "asking" to org.paw.app.ui.ProjectState.Asking(dir, org.paw.app.model.ProjectContents(
+                song, listOf(f("a.wav", 180)), listOf(f("b.wav", 12), f("c.wav", 9)), listOf(org.paw.app.model.SoundFont("x", "Rhodes 73", f("d.sf2", 34)), org.paw.app.model.SoundFont("y", "Dusty strings", f("e.sf2", 61))), listOf("audio/z.wav"),
+            )),
+            "making" to org.paw.app.ui.ProjectState.Working("Making the file…", "South Wicked", 0.42f),
+            "made" to org.paw.app.ui.ProjectState.Made(f("South Wicked.deivox", 275), 275_000_000L),
+            "offered" to org.paw.app.ui.ProjectState.Offered(org.paw.app.model.ProjectCard("South Wicked", 6, 184.0, 93f, 275_000_000L)),
+            "opened" to org.paw.app.ui.ProjectState.Opened(org.paw.app.model.OpenedProject("South Wicked 2", dir, besides = "South Wicked", notes = listOf(
+                "Keys plays the SoundFont Rhodes 73. Import it under Sounds and it plays again", "One recording was missing where it was made"))),
+            "failed" to org.paw.app.ui.ProjectState.Failed("That file wasn't opened", "The file is incomplete. Have it sent again"),
+        )
+        var at by androidx.compose.runtime.mutableStateOf(steps[0].second as org.paw.app.ui.ProjectState)
+        content {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().padding(20.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                org.paw.app.ui.ProjectFileCard(at, org.paw.app.ui.ProjectActions())
+            }
+        }
+        for ((name, state) in steps) { at = state; compose.waitForIdle(); snap("project-file-$name") }
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun a_song_can_be_shared_and_opened_from_the_list() {
+        var shared: String? = null
+        var opened = false
+        val entry = ProjectStore.Entry("Demo Song", File("/x/Demo Song"), 1786043160000L)
+        content {
+            ProjectListScreen(entries = listOf(entry), onOpen = {}, onCreate = {}, onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {},
+                initialRow = "Demo Song" to SongRowMode.Actions, onShare = { shared = it.name }, onOpenFile = { opened = true })
+        }
+        snap("project-share-row")
+        compose.onNodeWithText("Share as a project file").performClick()
+        org.junit.Assert.assertEquals("Demo Song", shared)
+        compose.onNodeWithText("+  New song").performClick()
+        snap("project-new-song-menu")
+        compose.onNodeWithText("Open a project file").performClick()
+        assertTrue(opened)
+    }
+
     @Test
     fun projects_empty_portrait() {
         content {

@@ -34,13 +34,17 @@ jobs:
       - name: Compile the app's Kotlin
         run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:compileDebugKotlin
       - uses: actions/cache/restore@v4
-        if: contains(github.event.head_commit.message, '[look]')
+        if: contains(github.event.head_commit.message, '[look]') || contains(github.event.head_commit.message, '[model]')
         with:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-4.15.1-sdk35-v2
       - name: Draw the social screens
         if: contains(github.event.head_commit.message, '[look]')
         run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:testDebugUnitTest --tests 'org.paw.app.social.*' --tests 'org.paw.app.snap.Social*'
+      # [model] runs what songs are made of, and the song list's pictures.
+      - name: The song's own tests
+        if: contains(github.event.head_commit.message, '[model]')
+        run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:testDebugUnitTest --tests 'org.paw.app.model.*' --tests 'org.paw.app.snap.List*'
       # [again] draws them over and over on a machine kept busy, to catch what only goes wrong now and then.
       - name: Draw them again and again
         if: contains(github.event.head_commit.message, '[again]')
@@ -90,6 +94,12 @@ jobs:
         run: |
           python3 -m pip install -q pillow
           python3 tools/contact_sheet.py app/snapshots social
+      - name: Print the song list's pictures into the log
+        if: always() && contains(github.event.head_commit.message, '[model]')
+        shell: bash
+        run: |
+          python3 -m pip install -q pillow
+          python3 tools/contact_sheet.py app/snapshots project
   build:
     if: ${{ !contains(github.event.head_commit.message, '[quick]') }}
     runs-on: ubuntu-24.04
