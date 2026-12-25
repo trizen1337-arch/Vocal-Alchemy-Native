@@ -118,6 +118,7 @@ export function start() {
   return (starting ||= (async () => {
     try {
       if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined' || !globalThis.AudioWorkletNode) throw new Error('The studio needs a newer browser. On an iPhone, update iOS in Settings');
+      if (!document.createElement('canvas').getContext('webgl2')) throw new Error("This browser can't draw the studio. Try another one");
       if (navigator.locks) await new Promise((ok, no) => { navigator.locks.request('deivox-studio', { ifAvailable: true }, (l) => { if (!l) { no(new Error('The studio is open in another tab')); return undefined; } ok(); return new Promise(() => {}); }).catch(no); });
       const { id } = await (await fetch('/studio/build.json')).json(), base = `/studio/v/${id}/`;
       const [{ start: engine }] = await Promise.all([import(`${base}engine-host.js`), import(`${base}studio.js`), script(`${base}skiko.js`).then(() => globalThis.wasmSetup)]);

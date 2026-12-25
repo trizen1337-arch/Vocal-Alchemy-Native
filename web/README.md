@@ -21,7 +21,9 @@ Chromium; GitHub runs them on every push (`.github/workflows/web.yml`).
 
 ## Putting it live
 
-Not done yet; only when the owner says so. Either way the social server is left
+Live since 25 December 2026, put up the second way, at
+https://deivox.risingsunresell.workers.dev. A commit with `[live]` in its message
+looks at it from outside (`test/live.js`). Either way the social server is left
 alone, and the site is a Worker of its own, `deivox`.
 
 1. With a computer signed in to Cloudflare: `studio/build.sh`, then
