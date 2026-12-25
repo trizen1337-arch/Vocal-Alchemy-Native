@@ -8,14 +8,14 @@ import { build } from 'esbuild'
 
 const here = dirname(fileURLToPath(import.meta.url)), site = join(here, 'build/site'), to = join(here, '../public/studio')
 const js = join(here, 'build/compileSync/js/main/productionExecutable/kotlin')
-for (const f of ['skiko.mjs', 'skiko.wasm']) copyFileSync(join(here, 'build/skiko', f), join(js, f))
+// Skia is a script of its own: the code made from Kotlin finds its functions on the page.
+for (const f of ['skiko.js', 'skiko.wasm']) copyFileSync(join(here, 'build/skiko', f), join(site, f))
 await build({ entryPoints: [join(js, 'studio.mjs')], bundle: true, minify: true, format: 'esm', target: ['safari15.4', 'chrome100'], outfile: join(site, 'studio.js'), external: ['module', 'fs', 'url', 'path'], logLevel: 'warning' })
-copyFileSync(join(js, 'skiko.wasm'), join(site, 'skiko.wasm'))
 const res = join(here, '../../app/src/main/res')
 for (const f of ['deivox_mark.png', 'deivox_lockup.png']) copyFileSync(join(res, 'drawable-nodpi', f), join(site, f))
 copyFileSync(join(res, 'font/onest.ttf'), join(site, 'onest.ttf'))
 
-const code = ['studio.js', 'skiko.wasm', 'engine.js', 'engine.wasm', 'engine.worker.js', 'engine-host.js', 'store.js', 'm4a.js', 'worklet.js', 'slow.json', 'deivox_mark.png', 'deivox_lockup.png', 'onest.ttf']
+const code = ['studio.js', 'skiko.js', 'skiko.wasm', 'engine.js', 'engine.wasm', 'engine.worker.js', 'engine-host.js', 'store.js', 'm4a.js', 'worklet.js', 'slow.json', 'deivox_mark.png', 'deivox_lockup.png', 'onest.ttf']
 const hash = createHash('sha256')
 for (const f of code) hash.update(readFileSync(join(site, f)))
 const id = hash.digest('hex').slice(0, 12)

@@ -35,6 +35,6 @@ kotlin {
 val skikoRuntime: Configuration by configurations.creating { isTransitive = false }
 dependencies { skikoRuntime("org.jetbrains.skiko:skiko-js-wasm-runtime:0.9.4.2") }
 tasks.register<Copy>("skiko") {
-    from({ zipTree(skikoRuntime.singleFile) }) { include("skiko.mjs", "skiko.wasm") }
+    from({ zipTree(skikoRuntime.singleFile) }) { include("skiko.js", "skiko.wasm") }
     into(layout.buildDirectory.dir("skiko"))
 }

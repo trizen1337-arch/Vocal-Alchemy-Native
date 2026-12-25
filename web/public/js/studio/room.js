@@ -78,6 +78,7 @@ const page = {
   credits: () => session.open('/credits'),
 };
 
+const script = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('The studio could not be fetched. Check your connection')); document.head.append(s); });
 /** Starts it, once. */
 export function start() {
   return (starting ||= (async () => {
@@ -85,7 +86,7 @@ export function start() {
       if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined' || !globalThis.AudioWorkletNode) throw new Error('The studio needs a newer browser. On an iPhone, update iOS in Settings');
       if (navigator.locks) await new Promise((ok, no) => { navigator.locks.request('deivox-studio', { ifAvailable: true }, (l) => { if (!l) { no(new Error('The studio is open in another tab')); return undefined; } ok(); return new Promise(() => {}); }).catch(no); });
       const { id } = await (await fetch('/studio/build.json')).json(), base = `/studio/v/${id}/`;
-      const [{ start: engine }] = await Promise.all([import(`${base}engine-host.js`), import(`${base}studio.js`)]);
+      const [{ start: engine }] = await Promise.all([import(`${base}engine-host.js`), import(`${base}studio.js`), script(`${base}skiko.js`).then(() => globalThis.wasmSetup)]);
       room.host = await engine(base);
       room.host.store.onfull = () => session.say('Storage on this device is full. What you record now can be lost when you close the page');
       el = document.createElement('div');
