@@ -199,7 +199,7 @@ export class Host {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'max', channelInterpretation: 'discrete',
       processorOptions: { bytes: this.wasm, memory: m.wasmMemory, self: m._web_worklet_self(), stack: m._web_worklet_stack(), stackSize: m._web_worklet_stack_size(), buffers: m._web_worklet_buffers() },
     })
-    this.node.onprocessorerror = () => { this.broken = true; console.error('the sound stopped') }
+    this.node.onprocessorerror = () => { this.broken = true; console.error('the sound stopped'); this.onStopped?.('The sound thread ended') }
     this.node.port.onmessage = (e) => { this.said = e.data }
     this.node.connect(this.ctx.destination)
     // A call, or another app, takes the sound away: iPhones say so.

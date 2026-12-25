@@ -1,7 +1,8 @@
 // The studio on the page: it is the app's own (web/studio), drawn on one canvas
 // that lives as long as the page does. The tab and the open song only say where
 // it stands.
-import { session } from '../core.js';
+import { session, keep } from '../core.js';
+import { faultSaid } from '../team.js';
 import { player } from '../player.js';
 import { goalOf, goalQuery, says, enter, answer, callOut } from '../goals.js';
 import { mixAt } from './shelf.js';
@@ -75,9 +76,28 @@ const page = {
   },
   async post(path) { await room.host.store.saveAll(); const m = await mixAt(path); if (m) session.open(`/post?with=${session.hand(m)}`); },
   problem: (sound) => session.open(`/problem?with=${session.hand({ sound })}`),
+  fault: () => faultSaid(keep.get('fault', null)),
+  tellFault: () => session.open(`/problem?with=${session.hand({ fault: keep.get('fault', null) })}`),
+  seenFault: () => keep.set('fault', null),
   credits: () => session.open('/credits'),
 };
 
+// The studio went wrong in a way nobody caught, which on a phone ends the app.
+// Here the page starts over: what was made is saved, and it asks as the app does.
+let ended = false;
+async function stopped(kind, why) {
+  if (ended || !room.ready) return;
+  ended = true;
+  const soon = performance.now() < 20_000;
+  keep.set('fault', { at: Date.now(), kind, details: String(why).replace(/\/(?:Documents|data|picked)\/[^:\n]*/g, '(a file)').slice(0, 10_000) });
+  try { room.controls.leave(); } catch { /* it is past that */ }
+  await Promise.race([room.host.store.saveAll().catch(() => {}), new Promise((r) => { setTimeout(r, 4000); })]);
+  if (soon) { room.ready = false; room.failed = 'The studio stopped. Close Deivox and open it again'; el.remove(); turn(); } else location.replace('/studio');
+}
+const ours = (at) => /\/studio\/v\//.test(at || '');
+addEventListener('error', (e) => { if (ours(e.filename) || ours(e.error?.stack)) stopped(ours(e.filename) && /engine/.test(e.filename) ? 'engine' : 'app', e.error?.stack || e.message); });
+addEventListener('unhandledrejection', (e) => { if (ours(e.reason?.stack)) stopped('app', e.reason.stack); });
+function listen() { const was = console.error; console.error = (...a) => { was.apply(console, a); if (typeof a[0] === 'string' && /^[\w.]*(Error|Exception)\b/.test(a[0])) stopped('app', a[0]); }; }
 const script = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('The studio could not be fetched. Check your connection')); document.head.append(s); });
 /** Starts it, once. */
 export function start() {
@@ -93,6 +113,8 @@ export function start() {
       el.id = 'studio';
       document.body.append(el);
       place();
+      room.host.onStopped = (why) => stopped('engine', why);
+      listen();
       room.controls = await globalThis.deivoxStudio(room.host, page, el, base);
       room.ready = true;
     } catch (e) { console.error(e); room.failed = e.message || 'The studio could not start'; starting = null; throw e; } finally { turn(); }

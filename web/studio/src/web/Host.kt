@@ -15,7 +15,7 @@ suspend fun waitFor(p: dynamic): dynamic = p.unsafeCast<Promise<dynamic>>().wait
 private fun out(code: Char, v: Any?): Any? = when (code) {
     'j' -> (v as Long).toDouble()
     'J' -> { val a = v as LongArray; val o = org.khronos.webgl.Float64Array(a.size); val d = o.asDynamic(); for (i in a.indices) d[i] = a[i].toDouble(); o }
-    'c' -> v.asDynamic().shared
+    'c' -> (v as java.util.concurrent.atomic.AtomicBoolean).shared
     else -> v
 }
 

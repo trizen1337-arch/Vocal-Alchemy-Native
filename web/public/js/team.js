@@ -23,21 +23,25 @@ export async function sendProblems() {
     if (gone) keep.set('problems', keep.get('problems', []).filter((x) => x.id !== r.id));
   }
 }
-export function ProblemPage() {
+/** What the app calls it when it stopped. */
+export const faultSaid = (f) => f && (f.kind === 'engine' ? 'The sound engine stopped' : 'Deivox stopped by itself');
+export function ProblemPage({ params }) {
   useSession();
+  const [{ fault, sound }] = useState(() => session.handed.get(params?.get('with')) || {});
   const [what, setWhat] = useState(''), [along, setAlong] = useState(true), [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [arrived, setArrived] = useState(null);
-  const [details] = useState(() => [session.soundNotes?.(), noted.join('\n')].filter(Boolean).join('\n\n'));
+  const [details] = useState(() => [fault?.details, sound, noted.join('\n')].filter(Boolean).join('\n\n'));
   const send = async () => {
     setBusy(true);
     const id = `p_${[...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
-    keep.set('problems', [...keep.get('problems', []), { id, kind: 'told', what: what.trim(), details: along ? details : '', app: APP, phone: machine(), kept: Date.now() }]);
+    keep.set('problems', [...keep.get('problems', []), { id, kind: fault ? 'crash' : 'told', what: what.trim(), details: along ? details : '', app: APP, phone: machine(), kept: Date.now() }]);
+    if (fault) keep.set('fault', null);
     await sendProblems();
     setArrived(!keep.get('problems', []).some((x) => x.id === id)); setBusy(false);
   };
   return html`<${Page} title="Report a problem" close>${arrived != null ? html`<${Scroll}>${arrived ? html`<${Empty} g="Check" title="Thank you" body=${session.signedIn ? "Your report arrived. If there's something to ask, you'll get a message in your chats." : 'Your report arrived.'} action="Done" onAction=${session.back}/>` : html`<${Empty} g="Clock" title="It's kept on your phone" body="It couldn't go out right now. It does the next time you open Deivox with a connection." action="Done" onAction=${session.back}/>`}<//>`
-    : html`<${Scroll} className="form"><p>What went wrong?</p><${Input} value=${what} onInput=${setWhat} placeholder="What you did, what you expected, and what happened" max=${2000} lines=${6}/>${!session.signedIn && html`<p class="small">You're not signed in. If you want an answer, say how to reach you.</p>`}
-        <div class="group">${details && html`<${SwitchRow} text="Send what Deivox noted" on=${along} about="How the sound was set up" onChange=${setAlong}/>`}<${MenuRow} text=${open ? 'Hide what goes along' : 'See what goes along'} trail=${html`<${Icon} g=${open ? 'Up' : 'Down'} size=${18} color="var(--dim)"/>`} onClick=${() => setOpen(!open)}/>${open && html`<pre class="mono">${`Deivox ${APP}\n${machine()}${along && details ? `\n\n${details}` : ''}`}</pre>`}</div><p class="small">Your songs and recordings are never part of a report.</p><//>
-      <div class="bottom"><${Push} text=${busy ? 'One moment' : 'Send'} disabled=${busy || what.trim().length < 3} onClick=${send}/></div>`}<//>`;
+    : html`<${Scroll} className="form">${fault && html`<p class="title">${faultSaid(fault)}, ${day(fault.at)}, ${hour(fault.at)}.</p>`}<p>${fault ? 'What were you doing?' : 'What went wrong?'}</p><${Input} value=${what} onInput=${setWhat} placeholder=${fault ? 'If you remember. It helps, but you can leave it empty' : 'What you did, what you expected, and what happened'} max=${2000} lines=${6}/>${!session.signedIn && html`<p class="small">You're not signed in. If you want an answer, say how to reach you.</p>`}
+        <div class="group">${details && html`<${SwitchRow} text="Send what Deivox noted" on=${along} about=${fault ? 'Where in the app it stopped' : 'How the sound was set up'} onChange=${setAlong}/>`}<${MenuRow} text=${open ? 'Hide what goes along' : 'See what goes along'} trail=${html`<${Icon} g=${open ? 'Up' : 'Down'} size=${18} color="var(--dim)"/>`} onClick=${() => setOpen(!open)}/>${open && html`<pre class="mono">${`Deivox ${APP}\n${machine()}${along && details ? `\n\n${details}` : ''}`}</pre>`}</div><p class="small">Your songs and recordings are never part of a report.</p><//>
+      <div class="bottom"><${Push} text=${busy ? 'One moment' : 'Send'} disabled=${busy || !(what.trim().length >= 3 || (fault && along))} onClick=${send}/></div>`}<//>`;
 }
 
 // Credits ---------------------------------------------------------------------

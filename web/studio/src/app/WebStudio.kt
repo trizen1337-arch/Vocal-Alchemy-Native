@@ -183,6 +183,11 @@ private fun Studio() {
         door.leave = { if (controller != null) leaveSong(); nav = Nav.Projects }
         door.state = { if (controller?.status?.recording == true) "recording" else if (controller != null) "song" else "songs" }
     }
+    // It stopped the last time, and nobody has been asked about that yet.
+    var fault by remember { mutableStateOf(page.fault() as String?) }
+    fault?.let { what ->
+        if (nav == Nav.Projects) org.paw.app.ui.FaultQuestion(what, onTell = { fault = null; page.tellFault() }, onDismiss = { fault = null; page.seenFault() })
+    }
     exportChoice?.let { file ->
         val note = remember(file) { runCatching { File(controller?.projectDir ?: file.parentFile?.parentFile, NOTE).readText() }.getOrNull() }
         ExportChoice(

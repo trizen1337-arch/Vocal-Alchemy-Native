@@ -108,7 +108,7 @@ export function Comments({ talk, artist, pinned }) {
   const all = talk.load.value;
   const roots = (all || []).filter((c) => !c.parentId || !all.some((p) => p.id === c.parentId)).sort((a, b) => (b.id === pinned) - (a.id === pinned) || b.at - a.at);
   return html`<${Section} text=${all?.length ? `Comments\u00a0 ${all.length}` : 'Comments'}/><${Ready} load=${talk.load}>${() => (all.length ? roots.map((r) => html`<div key=${r.id}><${CommentRow} c=${r} talk=${talk} artist=${artist} pinned=${r.id === pinned}/>
-    ${all.filter((x) => x.parentId === r.id).sort((a, b) => a.at - b.at).map((x) => html`<div class="under" key=${x.id}><${CommentRow} c=${x} talk=${talk} artist=${artist}/></div>`)}</div>`) : html`<p class="small pad">Nobody has said anything yet.</p>`)}<//><div class="tail"/>`;
+    ${all.filter((x) => x.parentId === r.id).sort((a, b) => a.at - b.at).map((x) => html`<div class="under" key=${x.id}><${CommentRow} c=${x} talk=${talk} artist=${artist}/></div>`)}</div>`) : html`<p class="small pad gapten">Nobody has said anything yet.</p>`)}<//><div class="tail"/>`;
 }
 export const mark = (comment, helpful, then) => act(async () => { await api.post(`/v1/comments/${comment}/mark`, { helpful }); then?.(); });
 function CommentRow({ c, talk, artist, pinned }) {

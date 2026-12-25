@@ -15,7 +15,7 @@ const town = await start();
 const browser = await playwright[kind].launch(kind === 'chromium' ? { args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] } : {});
 const ctx = await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: 2, hasTouch: true }), page = await ctx.newPage(), said = [];
 page.on('pageerror', (e) => said.push(`error: ${e.message} ${(e.stack || '').split('\n').slice(0, 14).join(' | ')}`));
-page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/401|favicon|interactive-widget|GPU stall|GL Driver/.test(m.text())) said.push(`${m.type()}: ${m.text().slice(0, 800)}`); });
+page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/401|favicon|interactive-widget|GPU stall|GL Driver/.test(m.text())) said.push(`${m.type()}: ${m.text().slice(0, 800)}`), m.type() === 'error' && Promise.all(m.args().map((a) => a.evaluate((x) => x?.stack || '').catch(() => ''))).then((t) => t.some(Boolean) && said.push(t.join(' ').split('\n').slice(0, 8).join(' | '))); });
 page.setDefaultTimeout(40_000);
 const shot = async (n) => { await page.waitForTimeout(500); await page.screenshot({ path: path.join(out, `web-${n}.png`) }); console.log('SHOT', n); };
 const ROOT = '/Documents/VocalAlchemyAlpha';
@@ -79,6 +79,9 @@ try {
   await page.goto(`${town.url}/beat/${town.beats.porch}`); await page.getByRole('button', { name: 'Record on it' }).click();
   await page.waitForFunction(() => location.pathname === '/studio/song', null, { timeout: 30_000 }); await page.waitForTimeout(6000); await shot('on-a-beat');
   console.log('DID open on a beat', JSON.stringify(await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => { const s = room.host.store, d = '/Documents/VocalAlchemyAlpha', n = s.list(d).find((x) => x.startsWith('Porch')); return [n, s.list(`${d}/${n}`), s.list(`${d}/${n}/audio`).map((x) => [x, s.size(`${d}/${n}/audio/${x}`)])]; }))));
+  // Had it stopped, it asks the next time, as the app does.
+  await page.evaluate(() => { localStorage.setItem('dvx.fault', JSON.stringify({ at: Date.now(), kind: 'engine', details: 'In the sound thread' })); });
+  await page.goto(`${town.url}/studio`); await page.waitForTimeout(4000); await shot('fault');
 } catch (e) { failed = e; }
 await page.screenshot({ path: path.join(out, 'web-last.png') });
 for (const s of [...new Set(said)].slice(0, 20)) console.log('SAID', s);
