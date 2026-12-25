@@ -225,6 +225,19 @@ test('a closed account isn’t charged again, paying twice in two windows stops 
   assert.equal((await w.get('/v1/admin/stats', boss)).body.takings.sales, 2, 'test money is no money');
 });
 
+test('another shop on the same Stripe account: its payments, refunds and disputes are none of ours', async () => {
+  const { w, a, say, buy, invoice, answers } = await shop();
+  const { form } = await buy(a, 'member');
+  await say('invoice.paid', invoice('sub_1', form));
+  const before = JSON.stringify([(await w.get('/v1/me', a)).body.user, w.sql(`SELECT COUNT(*) n, SUM(status = 'paid') p FROM orders`)]);
+  const theirs = { id: 'cs_live_game', mode: 'payment', payment_status: 'paid', client_reference_id: 'web:42:abc', metadata: { order: 'web:42:abc' }, amount_total: 499, currency: 'usd', payment_intent: 'pi_game' };
+  const charge = { id: 'ch_game', payment_intent: 'pi_game', customer: null, metadata: { order: 'web:42:abc' }, refunded: true };
+  answers.charge = charge;
+  const r = [await say('checkout.session.completed', theirs), await say('charge.refunded', charge), await say('charge.dispute.created', { id: 'dp_game', charge: 'ch_game' }), await say('charge.dispute.closed', { id: 'dp_game', charge: 'ch_game' })];
+  assert.deepEqual(r.map((x) => [x.status, x.body.did]), [[200, 'no such order'], [200, 'nothing of ours'], [200, 'nothing of ours'], [200, 'nothing']]);
+  assert.equal(JSON.stringify([(await w.get('/v1/me', a)).body.user, w.sql(`SELECT COUNT(*) n, SUM(status = 'paid') p FROM orders`)]), before);
+});
+
 test('what the shop takes in is for the owner to see, and the pages say what holds', async () => {
   const { w, boss, a, say, buy, paidFor } = await shop();
   const { order } = await buy(a, 'credits_1200');

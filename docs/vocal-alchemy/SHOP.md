@@ -6,7 +6,10 @@ Android app, and it has no prices and no link to where they are: that is what ke
 ## What only the owner can do
 
 1. Turn on two-step sign-in (Me, Settings, Sign-in and safety). The shop stays shut without it.
-2. Make a Stripe account at stripe.com with your real name or your company, and connect a bank account.
+2. Make a Stripe account for Deivox. With a Stripe login already there (Theatrum Mundi's), sign in, tap the account's name
+   in the top left corner and choose **New account**. The same bank account and tax number can be used. Stripe asks for an
+   account of its own for each project that runs by itself, and the name on receipts and card statements goes with the
+   account, so Deivox's customers wouldn't read the game's name.
 3. In Stripe, make a restricted key that may **write** Checkout Sessions, Subscriptions and Customer portal, and **read**
    Charges. Nothing more.
 4. In Stripe, Webhooks: add `https://deivox-social.risingsunresell.workers.dev/v1/stripe` with these events and the
@@ -52,3 +55,6 @@ of $4.99 about $4.55, of $9.99 about $9.40. That's before taxes.
   of it over for 3.5%.
 - **The terms.** `/terms` is written to be honest and easy to read, not by a lawyer. It promises refunds within 14 days
   for credits nobody spent and a month hardly used. Read it, and let someone who knows the law read it too.
+- **Another shop on the same Stripe account.** It would work: the two leave each other's payments, refunds and disputes
+  alone, and `shop.test.js` holds Deivox to it. The webhook needs its own secret either way. A key saved in Cloudflare for
+  another server can't be read back, so Deivox needs a key of its own too.
