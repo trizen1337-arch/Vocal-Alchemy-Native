@@ -14,7 +14,7 @@ await mkdir(out, { recursive: true });
 const town = await start();
 const browser = await playwright[kind].launch(kind === 'chromium' ? { args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] } : {});
 const ctx = await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: 2, hasTouch: true }), page = await ctx.newPage(), said = [];
-page.on('pageerror', (e) => said.push(`error: ${e.message}\n${e.stack?.slice(0, 1500)}`));
+page.on('pageerror', (e) => said.push(`error: ${e.message} ${(e.stack || '').split('\n').slice(0, 14).join(' | ')}`));
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/401|favicon|interactive-widget|GPU stall|GL Driver/.test(m.text())) said.push(`${m.type()}: ${m.text().slice(0, 800)}`); });
 page.setDefaultTimeout(40_000);
 const shot = async (n) => { await page.waitForTimeout(500); await page.screenshot({ path: path.join(out, `web-${n}.png`) }); console.log('SHOT', n); };
@@ -41,23 +41,25 @@ try {
   await at(138, 740, 1000); await shot('tune'); await undo();
   await at(50, 740, 1000); await shot('track'); await undo();
   await at(29, 805, 1000); await shot('mix'); await at(29, 805, 600);
-  await at(209, 514, 1800); await shot('instrument'); await at(127, 27);
+  await at(209, 514, 1800); await page.waitForTimeout(4000); await at(100, 640, 150); await shot('instrument'); console.log('DID keys', await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => [room.host.call('keysReady', '', 'z'), room.host.call('keysError', '', 's')]))); await at(127, 27);
   await at(272, 27); await shot('setup'); await at(224, 27); await shot('lyrics'); await at(175, 27); await shot('beats'); await at(297, 79, 900); await shot('pads'); await at(358, 79, 900); await shot('sound'); await at(127, 27); await shot('tracks');
   // What the site saves is what the app saved, but for what was done to it.
   const saved = async (path) => Buffer.from(await page.evaluate((p) => import('/js/studio/room.js').then(async ({ room }) => { await room.host.store.need(p); const b = await room.host.store.bytes(p); let t = ''; for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(t); }), path), 'base64');
   const now = JSON.parse(await saved(`${ROOT}/Demo Song/project.json`)), differs = [];
   const compare = (a, b, at) => { if (a && typeof a === 'object') for (const k of Object.keys(a)) compare(a[k], b?.[k], `${at}.${k}`); else if (typeof a === 'number' ? !(Math.abs(a - b) < 1e-6) : a !== b) differs.push(`${at}: ${a} ${b}`); };
   compare(song, now, 'song'); console.log('DID save', differs.length ? `DIFFERS ${differs.slice(0, 12).join('; ')}` : 'the same song', 'new keys:', Object.keys(now).filter((k) => !(k in song)).join(' '));
+  const i80 = (f, was) => f.length <= was;
   const folder = (d) => page.evaluate((d) => import('/js/studio/room.js').then(({ room }) => room.host.store.list(d).map((n) => [n, room.host.store.size(`${d}/${n}`)])), d);
   for (const [what, y] of [['wav', 77], ['m4a', 170], ['stems', 217]]) {
     const t1 = Date.now(), was = (await folder(`${ROOT}/Demo Song/mixdowns`)).length;
     await at(337, 27, 600); await at(270, y, 500);
     let files = [];
-    for (let i = 0; i < 60 && files.length <= was; i++) { files = await folder(`${ROOT}/Demo Song/mixdowns`).catch(() => []); await page.waitForTimeout(250); }
+    for (let i = 0; i < 80 && files.length <= was; i++) { files = await folder(`${ROOT}/Demo Song/mixdowns`).catch(() => []); await page.waitForTimeout(250); }
+    if (i80(files, was)) await shot(`export-${what}-stuck`);
     await page.waitForTimeout(700); console.log(`DID export ${what} in ${Date.now() - t1} ms`, JSON.stringify(files)); await shot(`export-${what}`);
     const made = files.map((f) => f[0]).find((f) => f.endsWith({ wav: '.wav', m4a: '.m4a', stems: '.zip' }[what]));
     if (made) await writeFile(path.join(out, `made.${made.split('.').pop()}`), await saved(`${ROOT}/Demo Song/mixdowns/${made}`));
-    await undo();
+    if (made) await undo();
   }
   await page.setViewportSize({ width: 868, height: 412 }); await page.waitForTimeout(800); await shot('landscape');
   await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(800); await shot('desk');
@@ -68,6 +70,15 @@ try {
   await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.controls.newSong('Take test', null, null, false))); await page.waitForTimeout(3000); await shot('session');
   await at(200, 805, 3500); console.log('DID record', JSON.stringify(await state())); await shot('recording'); await at(200, 805, 2500); await shot('recorded');
   console.log('DID keep', JSON.stringify(await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => { const s = room.host.store, d = `/Documents/VocalAlchemyAlpha/${s.list('/Documents/VocalAlchemyAlpha').find((n) => n.startsWith('Take test'))}/audio`; return s.list(d).map((n) => [n, s.size(`${d}/${n}`)]); }))));
+  if (kind === 'chromium') {
+    // From the studio to the feed: export the take and post it.
+    await at(337, 27, 600); await at(270, 77, 5000); await shot('export-take');
+    await at(200, 403, 2500); console.log('DID post page', page.url()); await shot('post');
+  }
+  // On a beat from the library.
+  await page.goto(`${town.url}/beat/${town.beats.porch}`); await page.getByRole('button', { name: 'Record on it' }).click();
+  await page.waitForFunction(() => location.pathname === '/studio/song', null, { timeout: 30_000 }); await page.waitForTimeout(6000); await shot('on-a-beat');
+  console.log('DID open on a beat', JSON.stringify(await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => { const s = room.host.store, d = '/Documents/VocalAlchemyAlpha', n = s.list(d).find((x) => x.startsWith('Porch')); return [n, s.list(`${d}/${n}`), s.list(`${d}/${n}/audio`).map((x) => [x, s.size(`${d}/${n}/audio/${x}`)])]; }))));
 } catch (e) { failed = e; }
 await page.screenshot({ path: path.join(out, 'web-last.png') });
 for (const s of [...new Set(said)].slice(0, 20)) console.log('SAID', s);

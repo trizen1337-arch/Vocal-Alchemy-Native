@@ -38,7 +38,7 @@ for l in "${list[@]}"; do
   s=${l%%|*}; x=${l#*|}
   out="$o/$(echo "$s" | tr '/.' '__').o"
   objs+=("$out")
-  if [ ! -f "$out" ] || [ -n "$(find "$c" engine build/engine/jobs.inc -newer "$out" \( -name '*.h' -o -name '*.inc' -o -path "$s" \) -print -quit)" ] || [ "$s" -nt "$out" ]; then
+  if [ ! -f "$out" ] || [ -n "$(find "$c" engine/include build/engine/jobs.inc -newer "$out" \( -name '*.h' -o -name '*.inc' -o -path "$s" \) -print -quit)" ] || [ "$s" -nt "$out" ]; then
     case $s in *.c) run+=("emcc -std=gnu11 ${common[*]} ${inc[*]} $x -c $s -o $out") ;; *) run+=("em++ $cxx ${common[*]} ${inc[*]} $x -c $s -o $out") ;; esac
   fi
 done
@@ -61,3 +61,10 @@ link build/site/engine.js -sEXPORT_ES6 -sENVIRONMENT=web,worker & one=$!
 link build/test/engine.js -sENVIRONMENT=node,worker & two=$!
 wait $one; wait $two
 ls -la build/site
+
+# AAC for browsers without it, on its own so that only they fetch it.
+a=engine/aac
+emcc -O2 -std=gnu99 -w -I$a/common -I$a/basic_op -I$a/inc $a/src/*.c $a/basic_op/*.c $a/web.c -o build/site/aac.js \
+  -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=DeivoxAac -sENVIRONMENT=web,worker -sFILESYSTEM=0 -sTOTAL_STACK=1048576 -sINITIAL_MEMORY=4194304 -sALLOW_MEMORY_GROWTH
+emcc -O2 -std=gnu99 -w -I$a/common -I$a/basic_op -I$a/inc $a/src/*.c $a/basic_op/*.c $a/web.c -o build/test/aac.js \
+  -sMODULARIZE -sEXPORT_NAME=DeivoxAac -sENVIRONMENT=node -sFILESYSTEM=0 -sTOTAL_STACK=1048576 -sINITIAL_MEMORY=4194304 -sALLOW_MEMORY_GROWTH

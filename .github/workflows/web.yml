@@ -49,7 +49,7 @@ jobs:
         with: { name: studio, path: web/public/studio, retention-days: 14 }
       - name: The engine's own checks
         working-directory: web/studio
-        run: node --test --no-warnings test/engine.test.js test/same-sound.test.js
+        run: node --test --no-warnings test/engine.test.js test/same-sound.test.js test/m4a.test.js
   tour:
     needs: studio
     if: always()

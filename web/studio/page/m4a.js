@@ -1,43 +1,72 @@
-// AAC in an M4A file: the browser's encoder where it has one, and the few boxes
-// of MP4 that hold a single track of sound.
+// AAC in an M4A file: the browser's encoder where it has one and our own (aac.js)
+// where not, and the few boxes of MP4 that hold a single track of sound.
 const RATE = 48000, FRAME = 1024
 
-export async function encodeM4a(store, from, to, bitrate, progress) {
+export async function encodeM4a(store, from, to, bitrate, progress, own) {
   const total = (store.size(from) - 44) / 4
   if (total <= 0) throw new Error('Nothing to encode')
   const config = { codec: 'mp4a.40.2', sampleRate: RATE, numberOfChannels: 2, bitrate }
-  if (!globalThis.AudioEncoder || !(await AudioEncoder.isConfigSupported(config)).supported) throw new Error("This browser can't make an M4A. Choose WAV instead")
-  const packets = []
-  let about = null, wrong = null
-  const encoder = new AudioEncoder({
-    output(chunk, meta) { if (meta?.decoderConfig?.description) about = bytes(meta.decoderConfig.description); const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); packets.push(b) },
-    error(e) { wrong = e },
-  })
-  encoder.configure(config)
-  const PIECE = FRAME * 48, raw = new Uint8Array(PIECE * 4)
-  try {
-    for (let at = 0; at < total; at += PIECE) {
-      if (wrong) throw wrong
-      const n = Math.min(PIECE, total - at)
-      store.read(from, 44 + at * 4, raw, 0, n * 4)
-      const pcm = new Int16Array(raw.buffer, 0, n * 2), f = new Float32Array(n * 2)
-      for (let i = 0; i < n; i++) { f[i] = pcm[2 * i] / 32768; f[n + i] = pcm[2 * i + 1] / 32768 }
-      const data = new AudioData({ format: 'f32-planar', sampleRate: RATE, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(at / RATE * 1e6), data: f })
-      encoder.encode(data)
-      data.close()
-      while (encoder.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 4))
-      if (!progress(Math.min(1, (at + n) / total))) throw new Error('Cancelled')
-    }
-    await encoder.flush()
-  } finally { if (encoder.state !== 'closed') encoder.close() }
-  if (wrong) throw wrong
-  // Encoders begin with a frame or two of run-up; players skip what the edit says.
-  const lead = Math.max(0, packets.length * FRAME - total) >= 2 * FRAME ? 2112 : Math.max(0, packets.length * FRAME - total)
-  const file = m4a(packets, about ?? new Uint8Array([0x11, 0x90]), total, Math.min(lead, packets.length * FRAME - total), bitrate)
+  const has = globalThis.AudioEncoder && (await AudioEncoder.isConfigSupported(config).catch(() => null))?.supported
+  const { packets, about, lead } = await (has ? withBrowser(config) : withOwn())
+  const file = m4a(packets, about, total, Math.min(lead, packets.length * FRAME - total), bitrate)
   if (!store.empty(to)) throw new Error('Storage is full or failing')
   for (let at = 0; at < file.length; at += 1 << 20) if (store.write(to, at, file, at, Math.min(1 << 20, file.length - at)) < 0) throw new Error('Storage is full or failing')
+
+  /** The file in pieces of whole frames, silence after its end; how far it is goes to [progress]. */
+  async function* pieces(frames) {
+    const raw = new Uint8Array(frames * 4)
+    for (let at = 0; at < total; at += frames) {
+      const n = Math.min(frames, total - at)
+      raw.fill(0)
+      store.read(from, 44 + at * 4, raw, 0, n * 4)
+      yield [at, n, new Int16Array(raw.buffer)]
+      if (!progress(Math.min(1, (at + n) / total))) throw new Error('Cancelled')
+    }
+  }
+  async function withBrowser(config) {
+    const packets = []
+    let about = null, wrong = null
+    const encoder = new AudioEncoder({
+      output(chunk, meta) { if (meta?.decoderConfig?.description) about = bytes(meta.decoderConfig.description); const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); packets.push(b) },
+      error(e) { wrong = e },
+    })
+    encoder.configure(config)
+    try {
+      for await (const [at, n, pcm] of pieces(FRAME * 48)) {
+        if (wrong) throw wrong
+        const f = new Float32Array(n * 2)
+        for (let i = 0; i < n; i++) { f[i] = pcm[2 * i] / 32768; f[n + i] = pcm[2 * i + 1] / 32768 }
+        const data = new AudioData({ format: 'f32-planar', sampleRate: RATE, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(at / RATE * 1e6), data: f })
+        encoder.encode(data)
+        data.close()
+        while (encoder.encodeQueueSize > 8) await new Promise((r) => setTimeout(r, 4))
+      }
+      await encoder.flush()
+    } finally { if (encoder.state !== 'closed') encoder.close() }
+    if (wrong) throw wrong
+    // Encoders begin with a frame or two of run-up; players skip what the edit says.
+    const over = Math.max(0, packets.length * FRAME - total)
+    return { packets, about: about ?? ABOUT, lead: over >= 2 * FRAME ? 2112 : over }
+  }
+  async function withOwn() {
+    const m = await own(), packets = [], at = m._aac_in(), out = m._aac_out()
+    if (!m._aac_open(RATE, bitrate)) throw new Error('Nothing to encode with')
+    try {
+      const one = (pcm) => { m.HEAPU8.set(new Uint8Array(pcm.buffer, pcm.byteOffset, FRAME * 4), at); const n = m._aac_frame(); if (n < 0) throw new Error('The sound could not be encoded'); if (n) packets.push(m.HEAPU8.slice(out, out + n)) }
+      for await (const [, , pcm] of pieces(FRAME * 48)) {
+        for (let i = 0; i < 48 && (packets.length) * FRAME < total; i++) one(pcm.subarray(i * FRAME * 2, (i + 1) * FRAME * 2))
+        await new Promise((r) => setTimeout(r, 0))
+      }
+      // Its run-up, and as much silence to push the end out.
+      const rest = new Int16Array(FRAME * 2)
+      while (packets.length * FRAME < total + OWN_LEAD) one(rest)
+    } finally { m._aac_close() }
+    return { packets, about: ABOUT, lead: OWN_LEAD }
+  }
 }
 
+/** AAC-LC, 48 kHz, stereo. */
+const ABOUT = new Uint8Array([0x11, 0x90]), OWN_LEAD = 1600
 const bytes = (b) => (b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength))
 const u8 = (...v) => new Uint8Array(v), u16 = (v) => u8(v >> 8, v), u32 = (v) => u8(v >>> 24, v >>> 16, v >>> 8, v)
 const text = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0))

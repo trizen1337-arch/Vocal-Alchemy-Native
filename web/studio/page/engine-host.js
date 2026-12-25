@@ -236,7 +236,7 @@ export class Host {
     const s = await new Promise((ok, no) => { ctx.decodeAudioData(b, ok, (e) => no(e ?? new Error('no decoder')))?.catch?.(no) })
     return { rate: s.sampleRate, channels: Array.from({ length: Math.min(2, s.numberOfChannels) }, (_, i) => s.getChannelData(i)) }
   }
-  encodeM4a(from, to, bitrate, progress) { return encodeM4a(this.store, from, to, bitrate, progress) }
+  encodeM4a(from, to, bitrate, progress) { return encodeM4a(this.store, from, to, bitrate, progress, async () => (await import(this.base + 'aac.js')).default({ locateFile: (f) => this.base + f })) }
 
   /** Calls back with the microphones and speakers there are, now and when they change. */
   watchDevices(tell) {

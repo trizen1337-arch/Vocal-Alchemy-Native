@@ -21,7 +21,9 @@ export const patches = {
     waits('fun loudness('), waits('private fun prepareMixdown('), waits('private fun run('), waits('private fun renderExport('), waits('private fun renderStems('),
     waits('    fun openStreams('),
   ],
-  'model/SoundStore.kt': [waits('fun patches('), waits('private fun read('), waits('fun import(', 2)],
+  'model/SoundStore.kt': [
+    { why: 'the starter sounds are read from where the site has them, fetched when first played', find: '        if (id == STARTER_FONT) return starterFile()', put: '        if (id == STARTER_FONT) return File("/assets/starter.sf2")' },
+    waits('fun patches('), waits('private fun read('), waits('fun import(', 2)],
   'model/TakeImport.kt': [
     waits('fun importTake(', 2), waits('internal fun importCompressed('), waits('private fun decode('),
     { why: 'a decoder that can pause', find: 'decodeFile: (File, File, Boolean) -> Unit', put: 'decodeFile: suspend (File, File, Boolean) -> Unit' },

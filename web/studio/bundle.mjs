@@ -19,7 +19,7 @@ copyFileSync(join(here, 'fonts/symbols.ttf'), join(site, 'symbols.ttf'))
 // Faces for other scripts, as Ubuntu packs them (fonts-noto-core, -cjk, -color-emoji); all under the Open Font License.
 const noto = '/usr/share/fonts', faces = { 'emoji.ttf': 'truetype/noto/NotoColorEmoji.ttf', 'cjk.ttc': 'opentype/noto/NotoSansCJK-Regular.ttc', ...Object.fromEntries(['Arabic', 'Hebrew', 'Thai', 'Devanagari', 'Bengali', 'Tamil', 'Armenian', 'Georgian'].map((n) => [`${n.toLowerCase()}.ttf`, `truetype/noto/NotoSans${n}-Regular.ttf`])) }
 
-const code = ['studio.js', 'skiko.js', 'skiko.wasm', 'engine.js', 'engine.wasm', 'engine.worker.js', 'engine-host.js', 'store.js', 'm4a.js', 'worklet.js', 'slow.json', 'deivox_mark.png', 'deivox_lockup.png', 'onest.ttf', 'symbols.ttf']
+const code = ['studio.js', 'skiko.js', 'skiko.wasm', 'engine.js', 'engine.wasm', 'engine.worker.js', 'engine-host.js', 'store.js', 'm4a.js', 'aac.js', 'aac.wasm', 'worklet.js', 'slow.json', 'deivox_mark.png', 'deivox_lockup.png', 'onest.ttf', 'symbols.ttf']
 const hash = createHash('sha256')
 for (const f of code) hash.update(readFileSync(join(site, f)))
 const id = hash.digest('hex').slice(0, 12)

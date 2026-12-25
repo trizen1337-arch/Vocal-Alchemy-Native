@@ -54,6 +54,11 @@ const PARTS = [
   ['Preact', 'Jason Miller and contributors', 'Draws the screens', 'MIT', 'https://github.com/preactjs/preact', 'preact.txt'],
   ['HTM', 'Jason Miller and contributors', 'Draws the screens', 'Apache 2.0', 'https://github.com/developit/htm', 'htm.txt'],
   ['Kotlin', 'JetBrains and contributors', 'The language and its libraries', 'Apache 2.0', 'https://github.com/JetBrains/kotlin', 'gcem-Apache-2.0.txt'],
+  ['Compose Multiplatform and Skiko', 'JetBrains, Google and contributors', 'Draws the studio', 'Apache 2.0', 'https://github.com/JetBrains/compose-multiplatform', 'gcem-Apache-2.0.txt'],
+  ['Skia', 'Google and contributors', 'Draws the studio', 'BSD', 'https://skia.org', 'skia.txt'],
+  ['VisualOn AAC encoder', 'VisualOn', 'Makes M4A files where the browser can\'t', 'Apache 2.0', 'https://github.com/mstorsjo/vo-aacenc', 'vo-aacenc-Apache-2.0.txt'],
+  ['Noto', 'Google and the Noto authors', 'Emoji and other alphabets in the studio', 'SIL Open Font License 1.1', 'https://fonts.google.com/noto', 'noto-OFL-1.1.txt'],
+  ['DejaVu', 'The DejaVu authors, Bitstream', 'Signs in the studio', 'Bitstream Vera license', 'https://dejavu-fonts.github.io', 'dejavu.txt'],
   ['Lucide', 'Lucide Icons and contributors', 'The icons', 'ISC', 'https://lucide.dev', 'Lucide-LICENSE.txt'],
   ['Onest', 'The Onest Project Authors', 'The lettering', 'SIL Open Font License 1.1', 'https://github.com/googlefonts/onest', 'onest-OFL-1.1.txt'],
 ];
