@@ -122,7 +122,7 @@ class SocialSnapshots : SnapshotBase() {
         val abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
         val bits = secret.map { abc.indexOf(it).toString(2).padStart(5, '0') }.joinToString("")
         val key = bits.chunked(8).filter { it.length == 8 }.map { it.toInt(2).toByte() }.toByteArray()
-        val clock = (System.currentTimeMillis() + DemoTown.ahead) / 30_000
+        val clock = DemoTown.now() / 30_000
         val mac = javax.crypto.Mac.getInstance("HmacSHA1").apply { init(javax.crypto.spec.SecretKeySpec(key, "HmacSHA1")) }.doFinal(java.nio.ByteBuffer.allocate(8).putLong(clock).array())
         val at = mac.last().toInt() and 15
         val n = ((mac[at].toInt() and 127) shl 24) or ((mac[at + 1].toInt() and 255) shl 16) or ((mac[at + 2].toInt() and 255) shl 8) or (mac[at + 3].toInt() and 255)

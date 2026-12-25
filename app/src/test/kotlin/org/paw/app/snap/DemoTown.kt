@@ -51,13 +51,11 @@ open class Town(private vararg val how: String) {
     /** The last requests and how they were answered. */
     fun log(): String = URL("$url/demo/log").readText()
 
-    /** How far the server's clock is ahead by now. */
-    var ahead = 0L
-        private set
+    /** The time on the server, which can be ahead of the one here. */
+    fun now(): Long = URL("$url/demo/now").readText().trim().toLong()
 
     /** Lets time pass on the server. */
     fun later(ms: Long) {
-        ahead += ms
         val c = URL("$url/demo/later").openConnection() as HttpURLConnection
         c.requestMethod = "POST"
         c.doOutput = true

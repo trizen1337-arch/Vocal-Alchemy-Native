@@ -41,6 +41,19 @@ jobs:
       - name: Draw the social screens
         if: contains(github.event.head_commit.message, '[look]')
         run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:testDebugUnitTest --tests 'org.paw.app.social.*' --tests 'org.paw.app.snap.Social*'
+      # [again] draws them over and over on a machine kept busy, to catch what only goes wrong now and then.
+      - name: Draw them again and again
+        if: contains(github.event.head_commit.message, '[again]')
+        shell: bash
+        run: |
+          for i in 1 2 3; do yes > /dev/null & done
+          bad=0
+          for i in $(seq 1 4); do
+            echo "ROUND $i"
+            ./gradlew --no-daemon --max-workers=2 -PvaPreview=true :app:cleanTestDebugUnitTest :app:testDebugUnitTest --tests 'org.paw.app.snap.Social*' > /tmp/round.txt 2>&1 || { bad=1; grep "FAILED" /tmp/round.txt; python3 tools/test_failures.py app/build/test-results | grep -v "WHY err" | head -20; }
+          done
+          kill $(jobs -p)
+          exit $bad
       - name: Say why a test failed
         if: failure()
         shell: bash
@@ -76,16 +89,7 @@ jobs:
           key: robolectric-4.15.1-sdk35-v2
       - name: Fetch and check the test runtime
         if: steps.runtime.outputs.cache-hit != 'true'
-        shell: bash
-        run: |
-          set -eu
-          v=15-robolectric-12650502-i7
-          p=org/robolectric/android-all-instrumented/$v
-          mkdir -p ~/.m2/repository/$p && cd ~/.m2/repository/$p
-          for f in android-all-instrumented-$v.pom android-all-instrumented-$v.jar; do for e in .sha512 ""; do
-            curl -fsSL --retry 10 --retry-all-errors --retry-delay 15 -o "$f$e" "https://repo1.maven.org/maven2/$p/$f$e" \
-              || curl -fsSL --retry 10 --retry-all-errors --retry-delay 15 -o "$f$e" "https://repo.maven.apache.org/maven2/$p/$f$e"
-          done; echo "$(cut -d' ' -f1 "$f.sha512")  $f" | sha512sum -c -; done
+        run: tools/fetch_test_runtime.sh
       - name: Keep it, however the tests end
         if: steps.runtime.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -161,6 +165,9 @@ jobs:
     if: ${{ !contains(github.event.head_commit.message, '[quick]') || contains(github.event.head_commit.message, '[phone]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      # A commit that says [release] has the build other people get tested here.
+      BUILD: ${{ contains(github.event.head_commit.message, '[release]') && 'release' || 'debug' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -187,8 +194,9 @@ jobs:
       - name: Build app and test
         run: |
           # Lets this build alone talk to the demo town running beside the emulator.
-          cp -r tools/emulator_build app/src/debug
-          ./gradlew --no-daemon --max-workers=2 -PvaPreview=true -PvaEmulator=true :app:assembleDebug :app:assembleDebugAndroidTest
+          cp -r tools/emulator_build "app/src/$BUILD"
+          b=${BUILD^}
+          ./gradlew --no-daemon --max-workers=2 -PvaPreview=true -PvaEmulator=true -PvaTestRelease="$([ "$BUILD" = release ] && echo true || echo false)" ":app:assemble$b" ":app:assemble${b}AndroidTest"
       - name: Instrument checks for this Android
         if: ${{ !contains(github.event.head_commit.message, '[quick]') }}
         run: |

@@ -81,6 +81,9 @@ android {
         }
     }
 
+    // The phone tests on the build other people get instead of the debug one.
+    if (providers.gradleProperty("vaTestRelease").orNull == "true") testBuildType = "release"
+
     buildFeatures {
         compose = true
         prefab = true

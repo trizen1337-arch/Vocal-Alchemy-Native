@@ -3,8 +3,11 @@
 # app logged when it fails.
 set -uo pipefail
 cd "$(dirname "$0")/.."
-adb install -r -t app/build/outputs/apk/debug/app-debug.apk
-adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+build=${BUILD:-debug}
+apk=app/build/outputs/apk/$build/app-$build.apk
+echo "---- the $build build"
+adb install -r -t "$apk"
+adb install -r -t "app/build/outputs/apk/androidTest/$build/app-$build-androidTest.apk"
 # FluidSynth and the instrument code by themselves on this Android, built by
 # tools/instrument_checks. The first two are what the experiment was judged by.
 if [ -d /tmp/va_instruments_android ]; then
@@ -60,7 +63,7 @@ social || social_failed=1
 echo "---- songs after a reinstall ----"
 adb shell am instrument -w -r -e class "$back#leavesSongsBehind" $runner | tee /tmp/leave.txt
 adb uninstall $app
-adb install -t app/build/outputs/apk/debug/app-debug.apk
+adb install -t "$apk"
 adb shell ls -laR "/sdcard/Documents/VocalAlchemyPreview/South\ Wicked" | head -20
 adb shell am instrument -w -r -e class "$back#bringsThemBack" $runner | tee /tmp/back.txt
 grep -h "SongsBack" <(adb logcat -d) | tail -30

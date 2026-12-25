@@ -8,8 +8,11 @@ import { createServer } from 'node:http';
 import { handle } from '../src/index.js';
 import { firstDay, town } from './town.js';
 
-const t = process.argv.includes('--first-day') ? firstDay() : await town();
-let ahead = 0;
+// In the first half hour after midnight UTC the town's evening would lie ahead of
+// now, and what is said in it would be older than what was. So its clock runs fast then.
+let ahead = Math.max(0, 3600_000 - (Date.now() % 86400_000));
+const t = process.argv.includes('--first-day') ? firstDay(Date.now() + ahead) : await town(Date.now() + ahead);
+t.w.env.clock = () => Date.now() + ahead;
 const lately = []; // the last requests, for a test that wants to know what it asked
 const server = createServer(async (req, res) => {
   const parts = [];
@@ -17,9 +20,9 @@ const server = createServer(async (req, res) => {
   const body = parts.length ? Buffer.concat(parts) : undefined;
   // Lets a test wait out a song without waiting: POST /demo/later {"ms": 90000}
   if (req.url === '/demo/log') return res.end(lately.join('\n'));
+  if (req.url === '/demo/now') return res.end(String(Date.now() + ahead));
   if (req.url === '/demo/later') {
     ahead += JSON.parse(body).ms;
-    t.w.env.clock = () => Date.now() + ahead;
     return res.end('{}');
   }
   const out = await handle(new Request(`http://${req.headers.host}${req.url}`, { method: req.method, headers: Object.entries(req.headers).filter(([k]) => k !== 'connection' && k !== 'transfer-encoding'), body: ['GET', 'HEAD'].includes(req.method) ? undefined : body }), t.w.env);

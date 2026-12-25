@@ -99,7 +99,8 @@ class SocialScreens : SnapshotBase() {
     private fun shot(name: String, shows: String, s: SocialSession, scrollTo: String? = null) {
         open(s)
         waitFor(shows)
-        if (scrollTo != null) { scroll(scrollTo); pictures(s) }
+        // The list can still be on its way when its page is there.
+        if (scrollTo != null) { wait("“$scrollTo”") { runCatching { scroll(scrollTo) }.isSuccess }; pictures(s) }
         look(name, s)
     }
     private fun look(name: String, s: SocialSession) {

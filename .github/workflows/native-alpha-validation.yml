@@ -25,26 +25,7 @@ jobs:
         with:
           node-version: '22'
       - name: Native host checks
-        shell: bash
-        run: |
-          set -euo pipefail
-          c=app/src/main/cpp
-          gcc -std=gnu11 -O2 -I"$c/effects" -c "$c/effects/tap/TapDeEsserAdapter.c" -o /tmp/va_tap_deesser.o
-          gcc -std=gnu11 -O2 -I"$c/effects" -c "$c/effects/tap/TapTubeWarmthAdapter.c" -o /tmp/va_tap_warmth.o
-          g++ -std=c++17 -O2 -I"$c" tools/tap_vocal_sanity.cpp "$c/EffectHost.cpp" "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o -ldl -lm -o /tmp/tap_vocal_sanity
-          /tmp/tap_vocal_sanity
-          g++ -std=c++17 -O2 -I"$c" tools/mastering_sanity.cpp "$c/EffectHost.cpp" "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o -ldl -lm -o /tmp/mastering_sanity
-          /tmp/mastering_sanity
-          ebu="$c/mastering/libebur128/ebur128"
-          gcc -std=gnu11 -O2 -I"$ebu/queue" -c "$ebu/ebur128.c" -o /tmp/va_ebur128.o
-          g++ -std=c++17 -O2 -I"$c" tools/loudness_sanity.cpp "$c"/{MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/loudness_sanity
-          /tmp/loudness_sanity
-          g++ -std=c++17 -O2 -I"$c" tools/engine_sanity.cpp "$c"/{MasteringMeter,WavFile,Timeline,Peaks,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/engine_sanity
-          /tmp/engine_sanity
-          g++ -std=c++17 -O2 -Iapp/src/main/cpp tools/effects_sanity.cpp app/src/main/cpp/effects/BuiltinEffects.cpp -o /tmp/effects_sanity
-          /tmp/effects_sanity
-          g++ -std=c++17 -O2 -Iapp/src/main/cpp tools/sampler_sanity.cpp app/src/main/cpp/{WavFile,Sampler}.cpp -o /tmp/sampler_sanity
-          /tmp/sampler_sanity
+        run: tools/host_checks.sh
       - name: Install pinned Android tools
         shell: bash
         run: |
@@ -69,23 +50,31 @@ jobs:
           yes | "$manager" --sdk_root="$sdk" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5"
           set -o pipefail
           "$manager" --sdk_root="$sdk" --list_installed
+      # What other people install: the release build, which Android runs at full
+      # speed and nobody can look into over a cable.
       - name: Compile the isolated arm64 alpha
-        run: ./gradlew --no-daemon --max-workers=2 :app:assembleDebug
+        run: ./gradlew --no-daemon --max-workers=2 :app:assembleRelease
       - name: Verify package and APK signature
         shell: bash
         run: |
           set -euo pipefail
-          apk=app/build/outputs/apk/debug/app-debug.apk
+          apk=app/build/outputs/apk/release/app-release.apk
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" verify --print-certs "$apk"
           "$tools/aapt2" dump badging "$apk" > /tmp/va-badging.txt
           grep -F "package: name='com.vocalalchemy.nativealpha'" /tmp/va-badging.txt
           grep -F 'arm64-v8a' /tmp/va-badging.txt
+          if grep '^application-debuggable' /tmp/va-badging.txt; then echo "This is a debug build"; exit 1; fi
           sha256sum "$apk"
           git rev-parse HEAD
+      - name: Fetch and check the test runtime
+        run: tools/fetch_test_runtime.sh
       - name: JVM and Compose regressions
+        timeout-minutes: 20
         run: ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest
-
+      - name: Say why a test failed
+        if: failure()
+        run: python3 tools/test_failures.py app/build/test-results | head -80 || true
       - name: Sign isolated alpha with persistent owner key
         if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
         shell: bash
@@ -101,8 +90,8 @@ jobs:
           printf '%s\n' "$VA_ALPHA_SIGNING_BUNDLE" | tail -n +2 | base64 --decode > "$keydir/key.p12"
           unset VA_ALPHA_SIGNING_BUNDLE
           cp "$keydir/pass.txt" "$keydir/key-pass.txt"
-          apk=app/build/outputs/apk/debug/app-debug.apk
-          signed="$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk"
+          apk=app/build/outputs/apk/release/app-release.apk
+          signed="$RUNNER_TEMP/Deivox-0.1.0-alpha.21.apk"
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" sign --ks "$keydir/key.p12" --ks-type PKCS12 --ks-key-alias vocal-alchemy-alpha --ks-pass "file:$keydir/pass.txt" --key-pass "file:$keydir/key-pass.txt" --v4-signing-enabled false --out "$signed" "$apk"
           "$tools/apksigner" verify --print-certs "$signed" > "$RUNNER_TEMP/va-cert.txt"
@@ -121,8 +110,8 @@ jobs:
           grep -F 'drawable/deivox_foreground' "$RUNNER_TEMP/va-resources.txt"
           python3 tools/verify_launcher_icon.py "$signed"
           unzip -Z1 "$signed" | grep -Fx "assets/third-party-licenses/libebur128.txt"
-          (cd "$RUNNER_TEMP" && sha256sum Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk > Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk.sha256)
-          cat "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk.sha256"
+          (cd "$RUNNER_TEMP" && sha256sum Deivox-0.1.0-alpha.21.apk > Deivox-0.1.0-alpha.21.apk.sha256)
+          cat "$RUNNER_TEMP/Deivox-0.1.0-alpha.21.apk.sha256"
       - name: Create unpublished private alpha draft
         if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
         shell: bash
@@ -137,7 +126,16 @@ jobs:
             echo "A version with this tag exists; new build will not overwrite it."
             exit 0
           fi
-          gh release create "$tag" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk" "$RUNNER_TEMP/Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk.sha256" --repo "$repo" --target "$GITHUB_SHA" --draft --prerelease --title 'Deivox 0.1.0-alpha.21 — private device test' --notes "Unpublished Android alpha for repository maintainers. Source: $GITHUB_SHA. Native and JVM validation passed. S23 Ultra physical device testing pending; not a production release."
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          Deivox for Android 12 and newer. A test version: expect rough edges, and tell us about them.
+
+          1. Download the .apk below and open it. Android asks once whether your browser may install apps.
+          2. The studio works right away, without an account and without a connection.
+          3. To post, battle and judge: open Feed and join. Your beta key goes in the Invite code box.
+
+          Free software under GPL-3.0, built on PAW. Source: https://github.com/$repo/tree/$GITHUB_SHA
+          EOF
+          gh release create "$tag" "$RUNNER_TEMP/Deivox-0.1.0-alpha.21.apk" "$RUNNER_TEMP/Deivox-0.1.0-alpha.21.apk.sha256" --repo "$repo" --target "$GITHUB_SHA" --draft --prerelease --title 'Deivox beta (alpha 21)' --notes-file "$RUNNER_TEMP/notes.md"
           gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease,tagName,targetCommitish,assets,url > "$RUNNER_TEMP/va-draft.json"
-          jq -e '.isDraft == true and .isPrerelease == true and .tagName == "native-alpha-v0.1.0-alpha.21" and (.assets | map(.name) | index("Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk") != null) and (.assets | map(.name) | index("Vocal-Alchemy-Alpha-0.1.0-alpha.21.apk.sha256") != null)' "$RUNNER_TEMP/va-draft.json"
+          jq -e '.isDraft == true and .isPrerelease == true and .tagName == "native-alpha-v0.1.0-alpha.21" and (.assets | map(.name) | index("Deivox-0.1.0-alpha.21.apk") != null) and (.assets | map(.name) | index("Deivox-0.1.0-alpha.21.apk.sha256") != null)' "$RUNNER_TEMP/va-draft.json"
           jq -r '.url' "$RUNNER_TEMP/va-draft.json"
