@@ -49,7 +49,8 @@ social() {
   adb shell am instrument -w -r -e class $town -e demo http://localhost:8787 -e token "$(of "['tokens']['sots']")" -e kaylo "$(of "['tokens']['kaylo']")" -e song "$(of "['songs']['wicked']")" -e called "$(of "['called']")" $runner > /tmp/town.txt
   grep -vE "INSTRUMENTATION_STATUS(_CODE)?: ?(numtests|current|id|stream|class|1$|0$)|^$" /tmp/town.txt
   head -20 /tmp/town.err
-  adb logcat -d | grep -E "SocialOnPhone|NuPlayer|MediaPlayer|MediaHTTP|AndroidRuntime|ActivityManager.*(foreground|Foreground)" | tail -60
+  adb logcat -d -s SocialOnPhone:I | grep SocialOnPhone | tail -60
+  adb logcat -d | grep -E "NuPlayer|MediaPlayer|MediaHTTP|AndroidRuntime|ActivityManager.*(foreground|Foreground)" | tail -60
   for n in $(seq 1 9); do adb pull /sdcard/Android/data/$app/files/phone-$n.png /tmp/phone-$n.png > /dev/null 2>&1; done
   python3 -m pip install -q pillow > /dev/null 2>&1; python3 tools/contact_sheet.py /tmp phone
   grep -q "^OK (" /tmp/town.txt

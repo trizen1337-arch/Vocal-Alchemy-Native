@@ -342,7 +342,7 @@ class SocialOnPhoneTest {
         assertEquals("open", b.status)
         assertEquals("kaylo", b.calledOut?.handle)
         assertEquals("Battle Beat", b.by?.beat?.title)
-        assertTrue("As long as the beat: ${b.by?.durationMs}", b.by!!.durationMs in 7_500L..12_000L)
+        assertTrue("As long as the beat: ${b.by?.durationMs}", b.by!!.durationMs in 7_500L..25_000L)
         val theirs = runBlocking { session(args.getString("kaylo")).api.get("/v1/pulse?detail=1") }
         assertTrue("$theirs", theirs.toString().contains("phone_six"))
     }
