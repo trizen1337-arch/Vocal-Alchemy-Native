@@ -31,6 +31,7 @@ class SocialApi(
 
     suspend fun get(path: String): JSONObject = call("GET", path)
     suspend fun post(path: String, vararg body: Pair<String, Any?>): JSONObject = call("POST", path, obj(body))
+    suspend fun post(path: String, body: JSONObject): JSONObject = call("POST", path, body)
     suspend fun put(path: String, vararg body: Pair<String, Any?>): JSONObject = call("PUT", path, if (body.isEmpty()) null else obj(body))
     suspend fun patch(path: String, vararg body: Pair<String, Any?>): JSONObject = call("PATCH", path, obj(body))
     suspend fun delete(path: String): JSONObject = call("DELETE", path)
@@ -129,8 +130,6 @@ class SocialApi(
         dest.delete()
         if (!part.renameTo(dest)) throw IOException("Can't save ${dest.name}")
     }
-
-    private companion object { const val STALLED_NS = 30_000_000_000L }
 
     /** Nulls are left out; JSONObject.NULL sends one. */
     private fun obj(pairs: Array<out Pair<String, Any?>>) = JSONObject().apply {
@@ -236,6 +235,7 @@ class SocialApi(
     suspend fun store(): Store = get("/v1/store").let { r -> Store(r.optBoolean("enabled"), r.list("products") { Product(it.optString("id"), it.optString("kind"), it.optString("suggestedPrice")) }) }
 
     companion object {
+        private const val STALLED_NS = 30_000_000_000L
         fun q(s: String): String = URLEncoder.encode(s, "UTF-8")
 
         /** Words for the codes the server sends, where it sends none of its own. */
