@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -525,7 +526,7 @@ class SocialScreens : SnapshotBase() {
         val s = DemoTown.session(Tab.Feed, handle = null)
         open(s)
         waitFor("I'm 13 or older")
-        text("Something isn't working").performScrollTo()
+        repeat(3) { compose.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp() }; settle() }
         look("social-join-links", s)
         text("Something isn't working").performClick()
         waitFor("say how to reach you")
