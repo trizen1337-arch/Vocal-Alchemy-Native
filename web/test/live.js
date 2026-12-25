@@ -1,0 +1,35 @@
+// Opens the site as it is live, signed out and as anyone would, and looks: the
+// front page, the rules, and a song in the studio, which stays in this browser.
+// It signs in to nothing, joins nothing and posts nothing.
+//   node web/test/live.js <address> <folder for pictures> [webkit|chromium|plain]
+import { mkdir } from 'node:fs/promises';
+import path from 'node:path';
+import * as playwright from 'playwright';
+
+const [live, out, kind = 'webkit'] = process.argv.slice(2);
+await mkdir(out, { recursive: true });
+const chrome = kind !== 'webkit';
+const browser = await playwright[chrome ? 'chromium' : 'webkit'].launch(kind === 'chromium' ? { args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] } : kind === 'plain' ? { args: ['--disable-gpu', '--disable-software-rasterizer'] } : {});
+const page = await (await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: 2, hasTouch: true })).newPage(), said = [], failed = [];
+let bytes = 0;
+page.on('pageerror', (e) => said.push(`error: ${e.message}`));
+page.on('console', (m) => { if (m.type() === 'error') said.push(`console: ${m.text().slice(0, 300)}`); });
+page.on('response', (r) => { bytes += Number(r.headers()['content-length'] || 0); if (r.status() >= 400) said.push(`${r.status()} ${new URL(r.url()).pathname}`); });
+const shot = async (n) => { await page.waitForTimeout(600); await page.screenshot({ path: path.join(out, `web-${n}.png`) }); };
+const step = async (n, work) => { try { console.log('LIVE', n, JSON.stringify(await work())); } catch (e) { failed.push(n); console.log('LIVE', n, 'FAILED', e.message.split('\n')[0]); } };
+page.setDefaultTimeout(40_000);
+await step('webgl', () => page.evaluate(() => !!document.createElement('canvas').getContext('webgl2')));
+await step('front page', async () => { const r = await page.goto(live + '/'), h = r.headers(); await page.getByRole('button', { name: 'Feed', exact: true }).click(); await page.getByText('Get heard by people').waitFor(); await shot('front'); return [r.status(), h['cross-origin-embedder-policy'], h['content-security-policy']?.length > 100, await page.evaluate(() => crossOriginIsolated)]; });
+await step('rules', async () => { const r = await page.request.get(live + '/rules'); return [r.status(), (await r.text()).length]; });
+await step('server', async () => { const r = await page.request.get(live + '/v1/app'); return [r.status(), (await r.text()).slice(0, 160)]; });
+await step('another address may not write', async () => { const r = await page.request.post(live + '/v1/login', { headers: { origin: 'https://example.com' }, data: {} }); return r.status(); });
+await step('studio', async () => { const t = Date.now(); await page.goto(live + '/studio'); await page.waitForFunction(() => document.querySelector('#studio.on') || document.body.innerText.includes("didn't open"), null, { timeout: 90_000 }); const how = await page.evaluate(() => import('/js/studio/room.js').then(async ({ room }) => { for (let i = 0; i < 200 && !room.ready && !room.failed; i++) await new Promise((r) => setTimeout(r, 100)); return room.failed || (room.ready ? 'ready' : 'still starting'); })), ms = Date.now() - t; await page.waitForTimeout(1500); await shot('studio'); if (how !== 'ready') throw new Error(how); return [ms, how, await page.evaluate(() => !!document.querySelector('#studio.on'))]; });
+await step('a song', async () => {
+  await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.controls.newSong('First try', null, null, false))); await page.waitForTimeout(3000); await shot('song');
+  await page.touchscreen.tap(206, 829); await page.waitForTimeout(3500); await shot('recording');
+  const state = await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => [room.controls.state(), room.host.ctx?.state]));
+  await page.touchscreen.tap(206, 829); await page.waitForTimeout(2000); await shot('after'); return state;
+});
+for (const s of [...new Set(said)].slice(0, 15)) console.log('LIVE said', s);
+await browser.close();
+process.exit(failed.length ? 1 : 0);

@@ -122,6 +122,26 @@ jobs:
       - name: Print them
         if: always()
         run: python3 -m pip -q install --break-system-packages pillow && python3 tools/contact_sheet.py /tmp/look social
+  # The site as it is live, opened signed out, with [live] in the message.
+  live:
+    if: contains(github.event.head_commit.message, '[live]')
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [webkit, chromium, plain]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - working-directory: web
+        run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.browser == 'webkit' && 'webkit' || 'chromium' }}
+      - working-directory: web
+        run: node --no-warnings test/live.js https://deivox.risingsunresell.workers.dev /tmp/look ${{ matrix.browser }}
+      - if: always()
+        run: python3 -m pip -q install --break-system-packages pillow && python3 web/test/print.py /tmp/look
   # The built site as files on a branch of its own, for src/hosted.js to copy.
   # Only when asked for with [site] in the message, and only when all is well.
   site:
