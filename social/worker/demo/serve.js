@@ -16,7 +16,8 @@ t.w.env.clock = () => Date.now() + ahead;
 const lately = []; // the last requests, for a test that wants to know what it asked
 const server = createServer(async (req, res) => {
   const parts = [];
-  for await (const x of req) parts.push(x);
+  // A phone that hangs up halfway is no reason to fall over.
+  try { for await (const x of req) parts.push(x); } catch { return res.destroy(); }
   const body = parts.length ? Buffer.concat(parts) : undefined;
   // Lets a test wait out a song without waiting: POST /demo/later {"ms": 90000}
   if (req.url === '/demo/log') return res.end(lately.join('\n'));

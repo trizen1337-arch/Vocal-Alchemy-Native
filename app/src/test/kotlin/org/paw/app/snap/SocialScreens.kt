@@ -408,7 +408,7 @@ class SocialScreens : SnapshotBase() {
         waitFor("Answers @nova_slate")
         text("South Wicked").performClick()
         waitFor("Ready, 3.1 MB to send")
-        val d = s.draft(Route.Post()) { error("The form has one") } as SongDraft
+        val d = s.draft<SongDraft>(Route.Post()) { error("The form has one") }
         val b = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFE0A040.toInt()) }
         d.cover = java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
         d.about = "Made last night"
@@ -427,17 +427,17 @@ class SocialScreens : SnapshotBase() {
         waitFor("Send to Hot")
         s.back()
         waitFor("Made last night")
-        assertTrue(s.draft(Route.Post()) { error("Gone") } === d)
+        assertTrue(s.draft<SongDraft>(Route.Post()) { error("Gone") } === d)
         settle()
         look("social-post-changed", s)
         // Closed, it is over.
         s.back()
-        wait("the form to close") { runCatching { s.draft(Route.Post()) { error("Gone") } }.isFailure }
+        wait("the form to close") { runCatching { s.draft<SongDraft>(Route.Post()) { error("Gone") } }.isFailure }
     }
     @Test fun uploads_that_need_a_word() {
         val s = DemoTown.session(Tab.Feed)
         open(s)
-        waitFor("South Wicked")
+        waitFor("Hard Hat")
         s.uploads.all += Posting("Night Shift").apply { failed = "The connection was lost" }
         s.uploads.all += Posting("Gold Teeth").apply { refused = true; failed = "You can add @kaylo once you follow each other or share a crew" }
         s.uploads.all += Posting("Porch Light").apply { step = "Sending"; progress = 0.42f }

@@ -297,10 +297,10 @@ class Uploads internal constructor(private val context: Context, private val s: 
         try {
             val lead = if (x.ready) 0f else ready(p, x)
             val arrived = deliver(p, x, lead)
+            withContext(Dispatchers.IO) { x.dir.deleteRecursively() }
+            if (x.goal != null) x.source?.let(SongNote::reached)
             all.remove(p)
             s.message = arrived.words
-            if (x.goal != null) x.source?.let(SongNote::reached)
-            withContext(Dispatchers.IO) { x.dir.deleteRecursively() }
             x.id?.let { if (x.kind == "song") s.posted += it }
             if (!s.visible) UploadService.tell(context, "${x.title} is up", arrived.words, arrived.target)
             s.refreshMe()
