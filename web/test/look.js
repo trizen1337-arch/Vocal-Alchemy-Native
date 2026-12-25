@@ -82,6 +82,8 @@ async function one([name, at, shows, then, { as = 'sots', first: day, mixes: fil
     if (then) await then(page);
     await page.waitForLoadState('networkidle').catch(() => {});
     await page.waitForTimeout(350);
+    // The town's songs are only names, so none plays here.
+    await page.getByText("didn't play").waitFor({ state: 'hidden', timeout: 8000 }).catch(() => {});
   } catch (e) { said.push(e.message.split('\n')[0]); }
   await page.screenshot({ path: path.join(out, `${name}.png`) });
   const spill = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

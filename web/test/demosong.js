@@ -18,7 +18,7 @@ export const song = {
   master: track(-1, 'Master', { inputMode: 0, gain: 0.95, effects: [fx('paw_limiter', [-1, -0.3, 50])] }),
   nextTrackId: 6, nextClipId: 6,
   patterns: [{ id: 1, name: 'Groove', track: 5, beats: 7, unit: 8, grouping: [2, 2, 3], bars: 1, stepsPerBeat: 2, hits: [...[0, 4, 8].map((t) => [1, t * 240]), ...[2, 6, 10, 12].map((t) => [2, t * 240]), ...[0, 1, 2, 3, 4, 5, 6].map((t) => [3, t * 480])].map(([sample, tick]) => ({ sample, tick, velocity: 1 })) }],
-  nextPatternId: 2, nextSampleId: 4, tempoBpm: 112, beatsPerBar: 4, beatUnit: 4, loopStart: sec(4), loopEnd: sec(12), loopEnabled: true, clickEnabled: false, countInBars: 0, micBoostDb: 0, lyrics: '', takeOrigins: {},
+  nextPatternId: 2, nextSampleId: 4, tempoBpm: 112, beatsPerBar: 4, beatUnit: 4, loopStart: sec(4), loopEnd: sec(12), loopEnabled: true, clickEnabled: false, countInBars: 0, micBoostDb: 0, lyrics: 'First line of the verse\nand the second after it\n\nthen the hook', takeOrigins: {},
 };
 /** Runs in the page, before the studio has started. */
 export const seed = async ({ song, takes }) => {
