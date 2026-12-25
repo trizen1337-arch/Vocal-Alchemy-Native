@@ -6,6 +6,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -62,18 +64,34 @@ class SocialApi(
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", contentType ?: "application/octet-stream")
                 conn.setFixedLengthStreamingMode(size)
-                conn.outputStream.use { o ->
-                    file.inputStream().use { i ->
-                        val buf = ByteArray(1 shl 16)
-                        var done = 0L
-                        while (true) {
-                            val n = i.read(buf)
-                            if (n < 0) break
-                            o.write(buf, 0, n)
-                            done += n
-                            sent(done.toFloat() / size.coerceAtLeast(1))
+                // Writing has no time limit of its own: on a dead line it would sit there for a quarter of an hour, and through a cancel.
+                val moved = java.util.concurrent.atomic.AtomicLong(System.nanoTime())
+                val through = java.util.concurrent.atomic.AtomicBoolean()
+                val watch = launch {
+                    try {
+                        while (System.nanoTime() - moved.get() < STALLED_NS) delay(1_000)
+                    } finally {
+                        if (!through.get()) conn.disconnect()
+                    }
+                }
+                try {
+                    conn.outputStream.use { o ->
+                        file.inputStream().use { i ->
+                            val buf = ByteArray(1 shl 14)
+                            var done = 0L
+                            while (true) {
+                                val n = i.read(buf)
+                                if (n < 0) break
+                                o.write(buf, 0, n)
+                                done += n
+                                moved.set(System.nanoTime())
+                                sent(done.toFloat() / size.coerceAtLeast(1))
+                            }
                         }
                     }
+                } finally {
+                    through.set(true)
+                    watch.cancel()
                 }
             }
         }
@@ -111,6 +129,8 @@ class SocialApi(
         dest.delete()
         if (!part.renameTo(dest)) throw IOException("Can't save ${dest.name}")
     }
+
+    private companion object { const val STALLED_NS = 30_000_000_000L }
 
     /** Nulls are left out; JSONObject.NULL sends one. */
     private fun obj(pairs: Array<out Pair<String, Any?>>) = JSONObject().apply {

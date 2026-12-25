@@ -129,25 +129,115 @@ class SocialOnPhoneTest {
         return File(context.cacheDir, name).apply { outputStream().buffered(1 shl 20).use { o -> o.write(head.array()); repeat(seconds) { o.write(second.array()) } } }
     }
 
-    /** How long a phone is busy with a song of three minutes before it can be sent. Said, not judged: an emulator is no phone. */
+    /** How long a phone is busy with a song of three minutes before it can be sent. */
     @Test
     fun howLongASongTakes() {
+        val work = File(context.cacheDir, "long").apply { deleteRecursively(); mkdirs() }
+        var made: File? = null
+        fun time(what: String, limit: Long, job: () -> Unit) {
+            val t = System.nanoTime()
+            job()
+            val ms = (System.nanoTime() - t) / 1_000_000
+            Log.i("SocialOnPhone", "time: $what took $ms ms")
+            // Most of a minute before alpha 22. An emulator is no phone, but it isn't that slow either.
+            assertTrue("$what took $ms ms", ms < limit)
+        }
         for ((rate, bits) in listOf(48_000 to 16, 48_000 to 24, 44_100 to 16)) {
             val f = longWav("long-$rate-$bits.wav", rate, bits)
-            val work = File(context.cacheDir, "long").apply { deleteRecursively(); mkdirs() }
-            val pcm = File(work, "a.pcm")
-            var t = System.nanoTime()
-            fun took(): Long { val n = System.nanoTime(); return ((n - t) / 1_000_000).also { t = n } }
-            org.paw.app.social.OpusExport.decodeToPcm(f, pcm); val decode = took()
-            org.paw.app.social.OpusExport.peaks(pcm); val peaks = took()
-            org.paw.app.social.OpusExport.encode(pcm, File(work, "a.opus"), 128_000); val encode = took()
-            pcm.delete()
-            took()
-            val made = org.paw.app.social.OpusExport.make(f, File(work, "all")); val all = took()
-            Log.i("SocialOnPhone", "$rate/$bits: reading $decode ms, shape $peaks ms, encoding $encode ms, the whole job $all ms, ${made.song.length() / 1000} KB")
-            assertTrue(abs(made.durationMs - 180_000) < 50)
-            f.delete(); work.deleteRecursively()
+            time("a WAV at $rate in $bits bits", 25_000) {
+                val m = org.paw.app.social.OpusExport.make(f, File(work, "$rate-$bits"))
+                assertTrue("${m.durationMs}", abs(m.durationMs - 180_000) < 50)
+                assertEquals(120, m.peaks.length)
+                made = m.song
+            }
+            if (rate == 48_000 && bits == 16) {
+                val m4a = File(work, "mix.m4a")
+                time("exporting an M4A", 25_000) { org.paw.app.model.encodeM4a(f, m4a, 48_000) { true } }
+                time("an M4A", 25_000) { assertTrue(abs(org.paw.app.social.OpusExport.make(m4a, File(work, "m4a")).durationMs - 180_000) < 200) }
+                time("bringing an M4A into the studio", 25_000) { importTake(context, Uri.fromFile(m4a), File(work, "in")) }
+            }
+            f.delete()
         }
+        time("an Opus file", 25_000) { assertTrue(abs(org.paw.app.social.OpusExport.make(made!!, File(work, "opus")).durationMs - 180_000) < 200) }
+        work.deleteRecursively()
+    }
+
+    /** Passes everything on to the server, until it is told to cut a connection after so many bytes on their way up. */
+    private inner class Line {
+        val socket = java.net.ServerSocket(0, 50, java.net.InetAddress.getByName("127.0.0.1"))
+        @Volatile var cutAfter = Long.MAX_VALUE
+        val cuts = java.util.concurrent.atomic.AtomicInteger()
+        val url get() = "http://localhost:${socket.localPort}"
+        init {
+            val to = Uri.parse(server)
+            kotlin.concurrent.thread(isDaemon = true) {
+                while (!socket.isClosed) {
+                    val a = runCatching { socket.accept() }.getOrNull() ?: break
+                    val b = java.net.Socket(to.host, to.port)
+                    fun pass(from: java.net.Socket, on: java.net.Socket, up: Boolean) = kotlin.concurrent.thread(isDaemon = true) {
+                        var n = 0L
+                        runCatching {
+                            val buf = ByteArray(8_192)
+                            while (true) {
+                                val got = from.getInputStream().read(buf)
+                                if (got < 0) break
+                                n += got
+                                if (up && n > cutAfter) { cutAfter = Long.MAX_VALUE; cuts.incrementAndGet(); break }
+                                on.getOutputStream().write(buf, 0, got)
+                            }
+                        }
+                        runCatching { from.close() }
+                        runCatching { on.close() }
+                    }
+                    pass(a, b, true)
+                    pass(b, a, false)
+                }
+            }
+        }
+    }
+
+    /** Post it, put the app away at once, lose the line halfway: the song is up all the same, and the phone says so. */
+    @Test
+    fun anUploadGoesOnInTheBackground() {
+        val token = args.getString("kaylo")
+        val line = Line()
+        val prefs = context.getSharedPreferences("social-${System.nanoTime()}", Context.MODE_PRIVATE)
+        prefs.edit().putString("token", token).commit()
+        val s = main { SocialSession(context, MainScope(), prefs, line.url).also { SocialSession.use(it) } }
+        val f = longWav("Away.wav", 48_000, 16)
+        main { s.open(Route.Post(Mixdown("Away", f, f.lastModified()))) }
+        launch()
+        see("Post it", 60)
+        line.cutAfter = 600_000
+        val from = System.currentTimeMillis()
+        phone.findObject(By.text("Post it")).click()
+        phone.pressHome()
+        fun notes(channel: String) = notes.activeNotifications.filter { it.notification.channelId == channel }
+        val said = mutableSetOf<String>()
+        var held = false
+        wait("the upload", 120, { "${s.uploads.all.map { "${it.step} ${it.progress} ${it.failed}" }} said ${s.message}, showed $said" }) {
+            for (n in notes("sending")) {
+                if (n.notification.flags and android.app.Notification.FLAG_FOREGROUND_SERVICE != 0) held = true
+                said += "${n.notification.extras.getCharSequence("android.title")}: ${n.notification.extras.getCharSequence("android.text")}"
+            }
+            s.uploads.all.isEmpty()
+        }
+        Log.i("SocialOnPhone", "time: from Post it to up, with the app away and the line cut ${line.cuts.get()} times, took ${System.currentTimeMillis() - from} ms; the phone showed $said")
+        assertEquals("Posted, and up for judging", s.message)
+        assertEquals("The line was cut", 1, line.cuts.get())
+        assertTrue("Android was asked to keep it going: $said", held)
+        wait("the word that it's up", 20, { "${notes("sending").map { it.notification.extras.getCharSequence("android.title") }}" }) { notes("sending").any { it.notification.extras.getCharSequence("android.title").toString() == "Away is up" } }
+        wait("the progress to go", 20) { notes("sending").none { it.notification.flags and android.app.Notification.FLAG_FOREGROUND_SERVICE != 0 } }
+        val t = runBlocking { s.api.track(s.posted.single()) }
+        assertEquals("Away" to "live", t.title to t.status)
+        assertTrue("${t.durationMs}", abs(t.durationMs - 180_000) < 50)
+        phone.executeShellCommand("cmd statusbar expand-notifications")
+        shot(10)
+        phone.executeShellCommand("cmd statusbar collapse")
+        notes.cancelAll()
+        runBlocking { s.api.delete("/v1/tracks/${t.id}") }
+        line.socket.close()
+        f.delete()
     }
 
     @Test

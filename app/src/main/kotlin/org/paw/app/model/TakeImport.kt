@@ -300,63 +300,45 @@ private fun decode(src: File, out: File, preferFloat: Boolean) {
             throw DecodeRetry("cannot start audio decoder for $mime")
         }
 
-        val info = MediaCodec.BufferInfo()
         var bytes = ByteArray(1 shl 16)
-        var inputDone = false
-        var lastProgress = System.nanoTime()
-        while (true) {
-            if (!inputDone) {
-                val i = decoder.dequeueInputBuffer(10_000)
-                if (i >= 0) {
-                    val buffer = decoder.getInputBuffer(i) ?: throw DecodeRetry("missing decoder input")
-                    buffer.clear()
-                    val n = extractor.readSampleData(buffer, 0)
-                    if (n < 0) {
-                        decoder.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                        inputDone = true
-                    } else {
-                        decoder.queueInputBuffer(i, 0, n, extractor.sampleTime.coerceAtLeast(0L), 0)
-                        extractor.advance()
-                    }
-                    lastProgress = System.nanoTime()
+        decoder.pump(
+            feed = { i ->
+                val buffer = decoder.getInputBuffer(i) ?: throw DecodeRetry("missing decoder input")
+                buffer.clear()
+                val n = extractor.readSampleData(buffer, 0)
+                if (n < 0) decoder.queueInputBuffer(i, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                else {
+                    decoder.queueInputBuffer(i, 0, n, extractor.sampleTime.coerceAtLeast(0L), 0)
+                    extractor.advance()
                 }
-            }
-            val o = decoder.dequeueOutputBuffer(info, 10_000)
-            if (o >= 0) {
-                try {
-                    if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
-                        // Read the PCM layout actually reported for this
-                        // buffer, rather than assuming the requested float.
-                        val pcm = try {
-                            decodedPcm(decoder.getOutputFormat(o))
-                        } catch (e: Reject) {
-                            throw DecodeRetry(e.reason)
-                        }
-                        if (currentPcm != null && currentPcm != pcm) {
-                            throw DecodeRetry("audio format changed mid-file")
-                        }
-                        currentPcm = pcm
-                        val p = pipe ?: Pipeline(pcm, out).also { pipe = it }
-                        if (bytes.size < info.size) bytes = ByteArray(info.size)
-                        val buf = decoder.getOutputBuffer(o) ?: throw DecodeRetry("missing decoder output")
-                        buf.clear()
-                        buf.limit(info.offset + info.size)
-                        buf.position(info.offset)
-                        buf.get(bytes, 0, info.size)
-                        p.write(bytes, 0, info.size)
+                n >= 0
+            },
+            onFormat = {},
+            take = { o, info ->
+                if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                    // Read the PCM layout actually reported for this
+                    // buffer, rather than assuming the requested float.
+                    val pcm = try {
+                        decodedPcm(decoder.getOutputFormat(o))
+                    } catch (e: Reject) {
+                        throw DecodeRetry(e.reason)
                     }
-                } finally {
-                    decoder.releaseOutputBuffer(o, false)
+                    if (currentPcm != null && currentPcm != pcm) {
+                        throw DecodeRetry("audio format changed mid-file")
+                    }
+                    currentPcm = pcm
+                    val p = pipe ?: Pipeline(pcm, out).also { pipe = it }
+                    if (bytes.size < info.size) bytes = ByteArray(info.size)
+                    val buf = decoder.getOutputBuffer(o) ?: throw DecodeRetry("missing decoder output")
+                    buf.clear()
+                    buf.limit(info.offset + info.size)
+                    buf.position(info.offset)
+                    buf.get(bytes, 0, info.size)
+                    p.write(bytes, 0, info.size)
                 }
-                if (info.size > 0) lastProgress = System.nanoTime()
-                if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
-            } else if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                lastProgress = System.nanoTime()
-            }
-            if (System.nanoTime() - lastProgress >= DECODE_STALL_NANOS) {
-                throw DecodeRetry("audio decoder stopped responding")
-            }
-        }
+            },
+            patienceNs = DECODE_STALL_NANOS,
+        )
         val p = pipe ?: throw DecodeRetry("no decoded audio")
         if (p.finish() == 0L) throw DecodeRetry("no decoded audio")
     } catch (_: IllegalStateException) {
@@ -545,6 +527,8 @@ internal class Resampler(
     private val channels: Int,
     inRate: Int,
     outRate: Int,
+    stopband: Double = STOPBAND_DB,
+    passband: Double = 0.9,  // of the lower Nyquist
     private val emit: (FloatArray, Int) -> Unit,  // interleaved samples, count
 ) {
     private val up: Int
@@ -559,16 +543,16 @@ internal class Resampler(
         up = outRate / g
         down = inRate / g
         val nyquist = min(inRate, outRate) / 2.0
-        val pass = 0.9 * nyquist
+        val pass = passband * nyquist
         val stop = if (inRate < outRate) nyquist else 1.1 * nyquist
         val cutoff = (pass + stop) / 2 / inRate          // cycles per input sample
         val width = 2 * PI * (stop - pass) / inRate      // radians per input sample
-        half = ceil((STOPBAND_DB - 7.95) / (2.285 * width) / 2).toInt().coerceAtLeast(2)
+        half = ceil((stopband - 7.95) / (2.285 * width) / 2).toInt().coerceAtLeast(2)
         exact = up <= MAX_ROWS
         rows = if (exact) up else MAX_ROWS
         val taps = 2 * half
         table = FloatArray((rows + 1) * taps)
-        val beta = 0.1102 * (STOPBAND_DB - 8.7)
+        val beta = 0.1102 * (stopband - 8.7)
         val i0Beta = besselI0(beta)
         val row = DoubleArray(taps)
         for (r in 0..rows) {
@@ -637,9 +621,22 @@ internal class Resampler(
                 val r = phase * taps
                 for (c in 0 until channels) {
                     val x = buf[c]
-                    var s = 0f
-                    for (k in 0 until taps) s += table[r + k] * x[start + k]
-                    out[outLen + c] = s
+                    // Four sums side by side: the processor doesn't have to
+                    // wait for one addition before it starts the next.
+                    var s0 = 0f
+                    var s1 = 0f
+                    var s2 = 0f
+                    var s3 = 0f
+                    var k = 0
+                    while (k + 3 < taps) {
+                        s0 += table[r + k] * x[start + k]
+                        s1 += table[r + k + 1] * x[start + k + 1]
+                        s2 += table[r + k + 2] * x[start + k + 2]
+                        s3 += table[r + k + 3] * x[start + k + 3]
+                        k += 4
+                    }
+                    while (k < taps) { s0 += table[r + k] * x[start + k]; k++ }
+                    out[outLen + c] = s0 + s1 + s2 + s3
                 }
             } else {
                 val at = phase.toDouble() * rows / up

@@ -37,46 +37,36 @@ fun encodeM4a(wav: File, out: File, sampleRate: Int, bitrate: Int = 256_000, pro
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
             val mux = MediaMuxer(part.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).also { muxer = it }
-            val info = MediaCodec.BufferInfo()
             val buf = ByteArray(1 shl 14)
             var fed = 0L
             var track = -1
-            var inputDone = false
-            while (true) {
-                if (!inputDone) {
-                    val i = codec.dequeueInputBuffer(5_000)
-                    if (i >= 0) {
-                        val target = codec.getInputBuffer(i)!!
-                        target.clear()
-                        val at = fed / 4 * 1_000_000 / sampleRate
-                        // Whole stereo frames only.
-                        val want = minOf(buf.size.toLong(), target.remaining().toLong() / 4 * 4, total - fed).toInt()
-                        val n = if (want > 0) input.read(buf, 0, want) else -1
-                        if (n <= 0) {
-                            codec.queueInputBuffer(i, 0, 0, at, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            inputDone = true
-                        } else {
-                            target.put(buf, 0, n)
-                            codec.queueInputBuffer(i, 0, n, at, 0)
-                            fed += n
-                            if (!progress(fed.toFloat() / total)) throw IOException("Cancelled")
-                        }
+            codec.pump(
+                feed = { i ->
+                    val target = codec.getInputBuffer(i)!!
+                    target.clear()
+                    val at = fed / 4 * 1_000_000 / sampleRate
+                    // Whole stereo frames only.
+                    val want = minOf(buf.size.toLong(), target.remaining().toLong() / 4 * 4, total - fed).toInt()
+                    val n = if (want > 0) input.read(buf, 0, want) else -1
+                    if (n <= 0) codec.queueInputBuffer(i, 0, 0, at, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                    else {
+                        target.put(buf, 0, n)
+                        codec.queueInputBuffer(i, 0, n, at, 0)
+                        fed += n
+                        if (!progress(fed.toFloat() / total)) throw IOException("Cancelled")
                     }
-                }
-                val o = codec.dequeueOutputBuffer(info, 5_000)
-                if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    n > 0
+                },
+                onFormat = {
                     track = mux.addTrack(codec.outputFormat)
                     mux.start()
                     muxing = true
-                } else if (o >= 0) {
+                },
+                take = { o, info ->
                     val config = info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0
-                    if (info.size > 0 && muxing && !config) {
-                        mux.writeSampleData(track, codec.getOutputBuffer(o)!!, info)
-                    }
-                    codec.releaseOutputBuffer(o, false)
-                    if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
-                }
-            }
+                    if (info.size > 0 && muxing && !config) mux.writeSampleData(track, codec.getOutputBuffer(o)!!, info)
+                },
+            )
         }
         muxer?.stop()
         muxing = false

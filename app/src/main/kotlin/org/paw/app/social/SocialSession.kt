@@ -5,7 +5,6 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -122,7 +121,7 @@ interface StudioDoor {
 
 data class NewSong(
     val file: File, val title: String, val about: String = "", val lyrics: String = "", val genre: String = "", val explicit: Boolean = false,
-    val feats: List<String> = emptyList(), val beatId: String? = null, val beatCredit: String = "", val cover: ByteArray? = null, val goal: Goal? = null,
+    val feats: List<String> = emptyList(), val beat: BeatTag? = null, val beatCredit: String = "", val cover: ByteArray? = null, val goal: Goal? = null,
 )
 
 data class NewBeat(
@@ -136,12 +135,6 @@ data class NewBeat(
  */
 @Composable
 fun Work(vararg keys: Any?, block: suspend CoroutineScope.() -> Unit) = LaunchedEffect(*keys) { withContext(Dispatchers.Main.immediate, block) }
-
-/** Something on its way up, shown over the tabs until it is there. */
-class Posting(val title: String) {
-    var progress by mutableFloatStateOf(0f)
-    var step by mutableStateOf("Getting it ready")
-}
 
 /** Something a screen fetched: null until it is here, [failed] when it couldn't be. */
 class Load<T : Any>(start: T?, private val keep: (T) -> Unit) {
@@ -266,7 +259,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     // Asking the server ---------------------------------------------------------
 
-    private fun trouble(e: IOException): String {
+    internal fun trouble(e: IOException): String {
         if (e is ApiException) {
             if (e.code == "signed_out" && signedIn) {
                 forgetAccount()
@@ -535,6 +528,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     }
 
     private fun forgetAccount() {
+        uploads.clear()
         token = null
         me = null
         unreadChats = 0
@@ -599,96 +593,52 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     // Going up ------------------------------------------------------------------
 
-    var posting: Posting? by mutableStateOf(null)
+    val uploads = Uploads(appContext, this)
+    /** A beat on its way to the studio. */
+    var fetching: Posting? by mutableStateOf(null)
         private set
-    private var postingJob: Job? = null
+    /** What is moving right now. */
+    val posting: Posting? get() = uploads.current ?: fetching
     /** What just went up, for the screens that want to celebrate it. */
     val posted = mutableStateListOf<String>()
+    /** Whether anyone is looking at the app. */
+    var visible = true
 
-    private fun goUp(title: String, work: suspend (Posting) -> Unit) {
-        if (posting != null) { message = "One upload at a time. ${posting?.title} is still going up"; return }
-        val p = Posting(title)
-        posting = p
-        postingJob = call { try { work(p) } finally { posting = null } }
+    /** Makes the song small enough to send, sends it and publishes it, and brings it where it was meant to go. The file itself is only read. */
+    fun post(song: NewSong): Posting = uploads.post(song)
+    fun postBeat(beat: NewBeat): Posting = uploads.post(beat)
+    fun postPhoto(about: String, jpeg: ByteArray): Posting = uploads.postPhoto(about, jpeg)
+
+    /** The X on something that is on its way. */
+    fun cancel(p: Posting) {
+        if (p === fetching) { p.job?.cancel(); fetching = null } else uploads.drop(p)
     }
 
-    fun cancelPosting() { postingJob?.cancel(); posting = null }
+    private val drafts = HashMap<Route, PostDraft>()
+    /** What is being written on the form at [route]. It stays as long as that screen is open, whatever is opened over it. */
+    @Suppress("UNCHECKED_CAST")
+    fun <T : PostDraft> draft(route: Route, make: () -> T): T = drafts.getOrPut(route, make) as T
+    internal fun tidyDrafts() { drafts.keys.retainAll(stack.toSet()) }
 
-    private suspend fun shrink(file: File, p: Posting, preview: Boolean): OpusExport.Made = try {
-        withContext(Dispatchers.IO) { OpusExport.make(file, File(appContext.cacheDir, "social-upload"), preview) { f -> p.progress = f * 0.6f; posting === p } }
-    } catch (e: IOException) {
-        // A file problem, not a connection problem: say so.
-        throw ApiException(-1, "bad_audio", e.message?.let { "Couldn't read that song: $it" } ?: "Couldn't read that song")
-    } catch (e: IllegalStateException) {
-        throw ApiException(-1, "bad_audio", "Couldn't read that song. Try a WAV or MP3")
+    /** The server won't have [p] as it is. With its form still open, that is where to change it. */
+    internal fun refused(p: Posting) {
+        if (drafts.values.none { it.posting === p }) return
+        message = p.failed
+        uploads.forget(p)
     }
 
-    /** Shrinks the song, sends it and publishes it, and brings it where it was meant to go. The file itself is only read. */
-    fun post(song: NewSong) = goUp(song.title) { p ->
-        // No use sending a verse to a battle that closed in the meantime.
-        (song.goal as? Goal.Answer)?.let { if (api.battle(it.battle).status != "open") throw ApiException(409, "battle_closed", "This battle isn't open any more") }
-        val made = shrink(song.file, p, preview = true)
-        p.step = "Sending"
-        val battle = song.goal is Goal.CallOut || song.goal is Goal.Answer
-        val id = api.post(
-            "/v1/tracks", "title" to song.title, "durationMs" to made.durationMs, "description" to song.about.ifBlank { null }, "lyrics" to song.lyrics.ifBlank { null },
-            "genre" to song.genre.ifBlank { null }, "explicit" to song.explicit, "peaks" to made.peaks, "beatId" to song.beatId, "beatCredit" to song.beatCredit.ifBlank { null },
-            "feats" to song.feats.ifEmpty { null }, "contestId" to (song.goal as? Goal.Enter)?.contest, "battle" to (if (battle) true else null),
-            "bytes" to made.song.length() + made.preview.length() + (song.cover?.size ?: 0),
-        ).getString("id")
-        try {
-            api.upload("/v1/tracks/$id/audio", made.song, "audio/ogg") { p.progress = 0.6f + it * 0.32f }
-            api.upload("/v1/tracks/$id/preview", made.preview, "audio/ogg") { p.progress = 0.92f + it * 0.04f }
-            song.cover?.let { api.picture("/v1/tracks/$id/cover", it) }
-            p.progress = 0.98f
-            val done = api.post("/v1/tracks/$id/publish")
-            val next = when (val goal = song.goal) {
-                is Goal.CallOut -> Route.BattlePage(api.post("/v1/battles", "trackId" to id, "to" to goal.handle).getJSONObject("battle").getString("id"))
-                is Goal.Answer -> { api.post("/v1/battles/${goal.battle}/answer", "trackId" to id); Route.BattlePage(goal.battle) }
-                is Goal.Enter -> { message = if (done.optBoolean("enteredContest")) "You're in ${goal.title}" else "Posted, but ${goal.title} is closed"; Route.ContestPage(goal.contest) }
-                null -> { message = "Posted, and up for judging"; Route.TrackPage(id) }
-            }
-            posted += id
-            if (song.goal != null) SongNote.reached(song.file)
-            made.song.delete()
-            made.preview.delete()
-            refreshMe()
-            arriveAt(next)
-        } catch (e: IOException) {
-            // A verse without its battle would sit there with nowhere to go.
-            if (battle) quietly { api.delete("/v1/tracks/$id") }
-            throw e
-        }
-    }
-
-    fun postPhoto(about: String, jpeg: ByteArray) = goUp("Photo") { p ->
-        p.step = "Sending"
-        val id = api.post("/v1/tracks", "kind" to "photo", "description" to about.ifBlank { null }, "bytes" to jpeg.size).getString("id")
-        p.progress = 0.3f
-        api.picture("/v1/tracks/$id/cover", jpeg)
-        p.progress = 0.9f
-        api.post("/v1/tracks/$id/publish")
-        message = "Posted"
-        arriveAt(Route.TrackPage(id))
-    }
-
-    fun postBeat(beat: NewBeat) = goUp(beat.title) { p ->
-        val made = shrink(beat.file, p, preview = false)
-        p.step = "Sending"
-        val id = api.post(
-            "/v1/beats", "title" to beat.title, "durationMs" to made.durationMs, "about" to beat.about.ifBlank { null }, "genre" to beat.genre.ifBlank { null }, "bpm" to beat.bpm,
-            "key" to beat.key.ifBlank { null }, "peaks" to made.peaks, "rightsOk" to true, "bytes" to made.song.length() + (beat.cover?.size ?: 0),
-        ).getString("id")
-        api.upload("/v1/beats/$id/audio", made.song, "audio/ogg") { p.progress = 0.6f + it * 0.36f }
-        beat.cover?.let { api.picture("/v1/beats/$id/cover", it) }
-        api.post("/v1/beats/$id/publish")
-        made.song.delete()
-        message = "Your beat is up. You'll hear when someone gets on it"
-        arriveAt(Route.BeatPage(id))
+    /** Puts something that was turned down back on its form, as it was written. */
+    fun reopen(p: Posting) {
+        val x = p.parcel ?: return
+        val (route, draft) = draftOf(x)
+        tidyDrafts()
+        drafts[route] = draft
+        uploads.forget(p)
+        open(route)
     }
 
     /** After an upload: to what came of it, unless the person has gone on to something else. */
-    private fun arriveAt(route: Route) {
+    internal fun arriveAt(route: Route) {
         when (stack.lastOrNull()) {
             is Route.Post, is Route.PostPhoto, is Route.PostBeat, is Route.GetVerse -> stack = stack.filterNot { it is Route.Post || it is Route.PostPhoto || it is Route.PostBeat || it is Route.GetVerse || it is Route.Beats } + route
             null -> if (tab != Tab.Studio) open(route)
@@ -697,15 +647,21 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     }
 
     /** Fetches a beat and opens a new song in the studio on it. */
-    fun recordOn(beat: Beat, goal: Goal? = null, ext: String = "opus") = goUp(beat.title) { p ->
-        p.step = "Getting the beat"
-        // The studio reads the tempo out of the name.
-        val safe = beat.title.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifEmpty { "Beat" }
-        val file = File(appContext.cacheDir, "social-beats/$safe${beat.bpm?.let { " ${Math.round(it)}bpm" } ?: ""}.$ext")
-        api.download(beat.audio ?: throw ApiException(404, "no_beat", "That beat isn't there any more"), file) { p.progress = it }
-        if (beat.id.isNotEmpty()) scope.launch { quietly { api.post("/v1/beats/${beat.id}/take") } }
-        player.release()
-        studio?.record(beat.title, beat.takeIf { it.id.isNotEmpty() }, file, goal)
+    fun recordOn(beat: Beat, goal: Goal? = null, ext: String = "opus") {
+        fetching?.let { message = "Still getting ${it.title}"; return }
+        val p = Posting(beat.title).apply { step = "Getting the beat" }
+        fetching = p
+        p.job = call {
+            try {
+                // The studio reads the tempo out of the name.
+                val safe = beat.title.replace(Regex("[^A-Za-z0-9 _-]"), "").trim().ifEmpty { "Beat" }
+                val file = File(appContext.cacheDir, "social-beats/$safe${beat.bpm?.let { " ${Math.round(it)}bpm" } ?: ""}.$ext")
+                api.download(beat.audio ?: throw ApiException(404, "no_beat", "That beat isn't there any more"), file) { p.progress = it }
+                if (beat.id.isNotEmpty()) scope.launch { quietly { api.post("/v1/beats/${beat.id}/take") } }
+                player.release()
+                studio?.record(beat.title, beat.takeIf { it.id.isNotEmpty() }, file, goal)
+            } finally { if (fetching === p) fetching = null }
+        }
     }
 
     /** A new song in the studio without a beat. */
@@ -722,7 +678,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         /** The app's one session, made when it is first asked for. */
         var current: SocialSession? = null
             private set
-        fun shared(context: Context): SocialSession = current ?: SocialSession(context.applicationContext, MainScope()).also { current = it }
+        fun shared(context: Context): SocialSession = current ?: SocialSession(context.applicationContext, MainScope()).also { current = it; it.uploads.restore() }
 
         /** Puts [session] in its place, so a test can run the app against a server of its own. */
         internal fun use(session: SocialSession) { current = session }

@@ -534,6 +534,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         hidden = false
         shown?.hidden = false
+        SocialSession.current?.run { visible = true; uploads.resume() }
         if (streamsReleased) {
             streamsReleased = false
             foregroundEpoch++
@@ -555,6 +556,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         hidden = true
         shown?.hidden = true
+        SocialSession.current?.visible = false
         Engine.engineState(lifecycleStateBuf)
         val open = lifecycleStateBuf[ST_OUTPUT_OPEN] != 0L
         val busy = lifecycleStateBuf[ST_TRANSPORT] != TRANSPORT_STOPPED.toLong() ||

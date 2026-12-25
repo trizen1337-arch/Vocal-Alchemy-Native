@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,27 +63,69 @@ fun Goal.says(): String = when (this) {
 }
 
 @Composable
-fun PostPage(session: SocialSession, start: Mixdown?, goal: Goal?) {
-    var mix by remember { mutableStateOf(start) }
-    val m = mix
-    if (m == null) PickSong(session, "Post a song", goal) { mix = it } else PostForm(session, m, goal ?: m.goal, if (start == null) ({ mix = null }) else null)
+fun PostPage(session: SocialSession, route: Route.Post) {
+    val d = remember(route) { session.draft(route) { SongDraft(route.mix) } }
+    val m = d.mix
+    if (m == null) Page("Post a song", session, route.goal?.says(), close = true) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 10.dp)) { SongChoices(session) { d.use(it) } }
+    } else PostForm(session, d, m, route.goal ?: m.goal) {
+        session.show { close ->
+            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(bottom = 10.dp)) {
+                Text("Pick another song", style = Type.h2, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+                SongChoices(session) { x ->
+                    // The last one may still be playing for a listen.
+                    if (session.player.current?.startsWith("file:") == true) session.player.release()
+                    // A file for a battle is taken to be on the battle's beat, as the first one was.
+                    d.use(if (route.goal is Goal.CallOut || route.goal is Goal.Answer) x.copy(beat = x.beat ?: route.mix?.beat) else x)
+                    close()
+                }
+            }
+        }
+    }
 }
 
 /** Where the song comes from: the studio's mixes, or any file on the phone. */
 @Composable
-private fun PickSong(session: SocialSession, title: String, goal: Goal?, onPick: (Mixdown) -> Unit) {
+private fun SongChoices(session: SocialSession, onPick: (Mixdown) -> Unit) {
     var copying by remember { mutableStateOf(false) }
     val file = rememberSoundPick(session, { copying = it }) { onPick(Mixdown(titleOf(it.name), it.file, System.currentTimeMillis())) }
     val mixes = rememberMixes(session)
-    Page(title, session, goal?.says(), close = true) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 10.dp)) {
-            Choice(Glyph.Upload, if (copying) "Opening it" else "A file on this phone", "MP3, WAV, M4A, FLAC or OGG, from any app", Colors.accent) { if (!copying) file() }
-            Section("From the studio")
-            if (mixes == null) Waiting(3)
-            else if (mixes.isEmpty()) Text("Open a song in the studio and export it. The mix shows up here.", style = Type.small, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            else for (x in mixes.take(40)) MixRow(x) { onPick(x) }
-        }
+    Choice(Glyph.Upload, if (copying) "Opening it" else "A file on this phone", "MP3, WAV, M4A, FLAC or OGG, from any app", Colors.accent) { if (!copying) file() }
+    Section("From the studio")
+    if (mixes == null) Waiting(3)
+    else if (mixes.isEmpty()) Text("Open a song in the studio and export it. The mix shows up here.", style = Type.small, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+    else for (x in mixes.take(40)) MixRow(x) { onPick(x) }
+}
+
+/** Has the song on the form made ready while the rest is filled in, and says how far that is. */
+@Composable
+private fun readiness(session: SocialSession, file: File, preview: Boolean): String {
+    val up = session.uploads
+    LaunchedEffect(file) { up.prepare(file, preview) }
+    DisposableEffect(file) { onDispose { up.leave(file) } }
+    val now = up.shrink?.takeIf { it.source == file }
+    return when {
+        now?.trouble != null -> now.trouble!!
+        now?.size != null -> "Ready, %.1f MB to send".format(now.size!! / 1e6)
+        now != null -> "Getting it ready ${(now.progress * 100).toInt()}%"
+        else -> "%.1f MB".format(file.length() / 1e6)
     }
+}
+
+/** The button that sends a form. It knows whether that is under way. */
+@Composable
+private fun SendButton(session: SocialSession, d: PostDraft, text: String, ok: Boolean, modifier: Modifier = Modifier, icon: Glyph? = null, post: () -> Posting) {
+    val up = d.posting?.takeIf { it in session.uploads.all }
+    Push(
+        if (up == null) text else if (up.failed == null) "On its way" else "Try again",
+        {
+            session.player.release()
+            // What is on the form now, not what it said the last time.
+            if (up != null) session.uploads.drop(up)
+            d.posting = post()
+        },
+        modifier.fillMaxWidth(), enabled = ok && (up == null || up.failed != null), icon = icon,
+    )
 }
 
 @Composable
@@ -111,59 +155,49 @@ fun Choice(g: Glyph, title: String, about: String, color: Color, onClick: () -> 
 }
 
 @Composable
-private fun PostForm(session: SocialSession, m: Mixdown, goal: Goal?, change: (() -> Unit)?) {
+private fun PostForm(session: SocialSession, d: SongDraft, m: Mixdown, goal: Goal?, change: () -> Unit) {
     val battle = goal is Goal.CallOut || goal is Goal.Answer
-    var title by rememberSaveable { mutableStateOf(nameFor(m.song)) }
-    var about by rememberSaveable { mutableStateOf("") }
-    var lyrics by rememberSaveable { mutableStateOf(m.lyrics) }
-    var genre by rememberSaveable { mutableStateOf("") }
-    var explicit by rememberSaveable { mutableStateOf(false) }
-    var credit by rememberSaveable { mutableStateOf("") }
-    var who by rememberSaveable { mutableStateOf("") }
-    var feats by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    var cover by remember { mutableStateOf<ByteArray?>(null) }
     val key = "file:${m.file.name}"
     val hearing = session.player.current == key && session.player.playing
+    val state = readiness(session, m.file, preview = true)
+    val bad = session.uploads.shrink?.takeIf { it.source == m.file }?.trouble != null
     Page(if (battle) "Your verse" else "Post a song", session, goal?.says(), close = true) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                PicturePick(session, Frame.Cover, cover, Modifier.size(138.dp)) { cover = it }
+                PicturePick(session, Frame.Cover, d.cover, Modifier.size(138.dp)) { d.cover = it }
                 Spacer(Modifier.width(16.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(m.file.name, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("%.1f MB".format(m.file.length() / 1e6), style = Type.small)
+                    Text(state, style = Type.small.copy(color = if (bad) Colors.warn else Colors.dim))
                     Row {
                         Push(if (hearing) "Pause" else "Listen", { if (session.player.current == key) session.player.toggle() else session.player.play(key, android.net.Uri.fromFile(m.file).toString(), emptyMap()) }, look = Look.Quiet, icon = if (hearing) Glyph.Pause else Glyph.Play, height = 38.dp)
-                        if (change != null) TextAction("Change", change)
+                        TextAction("Change", change)
                     }
                 }
             }
-            Labeled("Name", title, { title = it }, "What's it called?", maxLength = 80, capitals = true)
-            Labeled("About it", about, { about = it }, "What it's about. #tags and @names work here", maxLength = 1000, lines = 3)
-            Labeled("Lyrics", lyrics, { lyrics = it }, "Judges read along when you add them", maxLength = 6000, lines = 4)
+            Labeled("Name", d.title, { d.title = it }, "What's it called?", maxLength = 80, capitals = true)
+            Labeled("About it", d.about, { d.about = it }, "What it's about. #tags and @names work here", maxLength = 1000, lines = 3)
+            Labeled("Lyrics", d.lyrics, { d.lyrics = it }, "Judges read along when you add them", maxLength = 6000, lines = 4)
             if (!battle) {
-                GenrePick(genre) { genre = it }
+                GenrePick(d.genre) { d.genre = it }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Who else is on it", style = Type.small.copy(color = Colors.text, fontWeight = FontWeight.Medium))
-                    for (f in feats) Row(Modifier.clip(PillShape).background(Colors.raised).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { Text("@$f", style = Type.title.copy(fontSize = 14.sp)); IconButton(Glyph.Close, "Take @$f off", { feats = feats - f }, size = 40.dp, icon = 15.dp, tint = Colors.dim) }
-                    if (feats.size < 9) HandleInput(session, who, "@handle") { who = it }
-                    if (who.trim().removePrefix("@").length >= 3) TextAction("Add ${"@" + who.trim().removePrefix("@").lowercase()}", { feats = (feats + who.trim().removePrefix("@").lowercase()).distinct(); who = "" })
+                    for (f in d.feats) Row(Modifier.clip(PillShape).background(Colors.raised).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { Text("@$f", style = Type.title.copy(fontSize = 14.sp)); IconButton(Glyph.Close, "Take @$f off", { d.feats = d.feats - f }, size = 40.dp, icon = 15.dp, tint = Colors.dim) }
+                    if (d.feats.size < 9) HandleInput(session, d.who, "@handle") { d.who = it }
+                    val name = d.who.trim().removePrefix("@").lowercase()
+                    if (name.length >= 3) TextAction("Add @$name", { d.feats = (d.feats + name).distinct(); d.who = "" })
                 }
             }
             if (m.beat != null) Row(Modifier.clip(PillShape).background(Colors.raised).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Glyph.Beat, Colors.on, 16.dp); Spacer(Modifier.width(8.dp)); Text(m.beat.title + (m.beat.by?.let { " by ${it.label}" } ?: ""), style = Type.small.copy(color = Colors.text))
-            } else Labeled("Beat by", credit, { credit = it }, "Name whoever made it", maxLength = 80)
-            SwitchRow("Rough words in it", explicit, about = "Marks it with an E") { explicit = it }
+            } else Labeled("Beat by", d.credit, { d.credit = it }, "Name whoever made it", maxLength = 80)
+            SwitchRow("Rough words in it", d.explicit, about = "Marks it with an E") { d.explicit = it }
         }
         Column(Modifier.background(Colors.panel).padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Push(
-                when (goal) { is Goal.CallOut -> if (goal.handle != null) "Call out @${goal.handle}" else "Open the battle"; is Goal.Answer -> "Send your answer"; is Goal.Enter -> "Enter it"; null -> "Post it" },
-                {
-                    session.player.release()
-                    session.post(NewSong(m.file, title.trim(), about.trim(), lyrics.trim(), genre, explicit, feats, m.beat?.id, credit.trim(), cover, goal))
-                },
-                Modifier.fillMaxWidth(), enabled = title.isNotBlank() && session.posting == null, icon = if (battle) Glyph.Battle else Glyph.Upload,
-            )
+            SendButton(
+                session, d, when (goal) { is Goal.CallOut -> if (goal.handle != null) "Call out @${goal.handle}" else "Open the battle"; is Goal.Answer -> "Send your answer"; is Goal.Enter -> "Enter it"; null -> "Post it" },
+                ok = d.title.isNotBlank() && !bad, icon = if (battle) Glyph.Battle else Glyph.Upload,
+            ) { session.post(NewSong(m.file, d.title.trim(), d.about.trim(), d.lyrics.trim(), d.genre, d.explicit, d.feats, m.beat, if (m.beat == null) d.credit.trim() else "", d.cover, goal)) }
             Text(
                 if (goal is Goal.CallOut && goal.handle != null) "They get your verse and have three days to answer on the same beat." else if (goal is Goal.CallOut) "Whoever answers first is in. Voting opens after that."
                 else if (goal is Goal.Answer) "Voting opens the moment it's up." else "It goes to Recent right away, and to ten judges as they come by.",
@@ -229,11 +263,11 @@ fun SocialSession.recordOnTag(b: BeatTag, goal: Goal?) = call { recordOn(api.bea
 
 @Composable
 fun PostPhotoPage(session: SocialSession) {
-    var about by rememberSaveable { mutableStateOf("") }
-    var picture by remember { mutableStateOf<ByteArray?>(null) }
+    val d = remember { session.draft(Route.PostPhoto) { PhotoDraft() } }
+    val picture = d.picture
     val pick = rememberPicturePick(session) { b ->
         val scale = (1080f / minOf(b.width, b.height)).coerceAtMost(1f)
-        picture = withContext(Dispatchers.Default) { jpeg(android.graphics.Bitmap.createScaledBitmap(b, (b.width * scale).toInt(), (b.height * scale).toInt(), true)) }
+        d.picture = withContext(Dispatchers.Default) { jpeg(android.graphics.Bitmap.createScaledBitmap(b, (b.width * scale).toInt(), (b.height * scale).toInt(), true)) }
     }
     val shown = remember(picture) { picture?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
     Page("Post a photo", session, close = true) {
@@ -246,9 +280,9 @@ fun PostPhotoPage(session: SocialSession) {
                 Text("Pick a photo", style = Type.title)
                 Text("A flyer, the booth, the crew", style = Type.small)
             } else androidx.compose.foundation.Image(shown, null, Modifier.fillMaxWidth().aspectRatio((shown.width.toFloat() / shown.height).coerceIn(0.8f, 1.8f)).clip(RoundedCornerShape(20.dp)).clickable(onClick = pick), contentScale = ContentScale.Crop)
-            Labeled("Say something", about, { about = it }, "#tags and @names work here", maxLength = 1000, lines = 3)
+            Labeled("Say something", d.about, { d.about = it }, "#tags and @names work here", maxLength = 1000, lines = 3)
         }
-        Push("Post it", { session.postPhoto(about.trim(), picture!!) }, Modifier.fillMaxWidth().padding(16.dp), enabled = picture != null && session.posting == null)
+        SendButton(session, d, "Post it", ok = picture != null, Modifier.padding(16.dp)) { session.postPhoto(d.about.trim(), picture!!) }
     }
 }
 
@@ -256,45 +290,53 @@ fun PostPhotoPage(session: SocialSession) {
 
 @Composable
 fun PostBeatPage(session: SocialSession) {
-    var sound by remember { mutableStateOf<PickedSound?>(null) }
-    var copying by remember { mutableStateOf(false) }
-    var title by rememberSaveable { mutableStateOf("") }
-    var about by rememberSaveable { mutableStateOf("") }
-    var bpm by rememberSaveable { mutableStateOf("") }
-    var key by rememberSaveable { mutableStateOf("") }
-    var genre by rememberSaveable { mutableStateOf("") }
-    var mine by rememberSaveable { mutableStateOf(false) }
-    var cover by remember { mutableStateOf<ByteArray?>(null) }
-    val take = { s: PickedSound ->
-        sound = s
-        if (title.isBlank()) title = titleOf(s.name)
-        if (bpm.isBlank()) Regex("(\\d{2,3})[ _-]?bpm", RegexOption.IGNORE_CASE).find(s.name)?.let { bpm = it.groupValues[1] }
-    }
-    val file = rememberSoundPick(session, { copying = it }, take)
-    val mixes = rememberMixes(session)
-    val s = sound
+    val d = remember { session.draft(Route.PostBeat) { BeatDraft() } }
+    val s = d.sound
     Page("Share a beat", session, close = true) {
         if (s == null) Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 10.dp)) {
             Text("Anyone can record on it, and every song made with it carries your name.", style = Type.small.copy(fontSize = 14.sp), modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            Choice(Glyph.Upload, if (copying) "Opening it" else "A file on this phone", "MP3, WAV, M4A, FLAC or OGG", Colors.accent) { if (!copying) file() }
-            if (!mixes.isNullOrEmpty()) { Section("Made in the studio"); for (x in mixes.take(30)) MixRow(x) { take(PickedSound(x.file, "${x.song}.${x.file.extension}")) } }
+            BeatChoices(session) { d.use(it) }
         } else {
+            val state = readiness(session, s.file, preview = false)
+            val bad = session.uploads.shrink?.takeIf { it.source == s.file }?.trouble != null
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PicturePick(session, Frame.Cover, cover, Modifier.size(120.dp)) { cover = it }
+                    PicturePick(session, Frame.Cover, d.cover, Modifier.size(120.dp)) { d.cover = it }
                     Spacer(Modifier.width(16.dp))
-                    Column { Text(s.name, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis); TextAction("Change", { sound = null }) }
+                    Column {
+                        Text(s.name, style = Type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(state, style = Type.small.copy(color = if (bad) Colors.warn else Colors.dim), modifier = Modifier.padding(top = 4.dp))
+                        TextAction("Change", {
+                            session.show { close ->
+                                Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(bottom = 10.dp)) {
+                                    Text("Pick another beat", style = Type.h2, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+                                    BeatChoices(session) { d.use(it); close() }
+                                }
+                            }
+                        })
+                    }
                 }
-                Labeled("Name", title, { title = it }, maxLength = 80, capitals = true)
+                Labeled("Name", d.title, { d.title = it }, maxLength = 80, capitals = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.weight(1f)) { Labeled("Tempo", bpm, { x -> bpm = x.filter { it.isDigit() || it == '.' } }, "BPM", maxLength = 6, type = KeyboardType.Decimal) }
-                    Box(Modifier.weight(1f)) { Labeled("Key", key, { key = it }, "Am, F#", maxLength = 12) }
+                    Box(Modifier.weight(1f)) { Labeled("Tempo", d.bpm, { x -> d.bpm = x.filter { it.isDigit() || it == '.' } }, "BPM", maxLength = 6, type = KeyboardType.Decimal) }
+                    Box(Modifier.weight(1f)) { Labeled("Key", d.key, { d.key = it }, "Am, F#", maxLength = 12) }
                 }
-                GenrePick(genre) { genre = it }
-                Labeled("About it", about, { about = it }, "How it feels, what it's for", maxLength = 300, lines = 2)
-                SwitchRow("I made it, or I may share it", mine, about = "Others will record on it. Only share beats that are yours to give") { mine = it }
+                GenrePick(d.genre) { d.genre = it }
+                Labeled("About it", d.about, { d.about = it }, "How it feels, what it's for", maxLength = 300, lines = 2)
+                SwitchRow("I made it, or I may share it", d.mine, about = "Others will record on it. Only share beats that are yours to give") { d.mine = it }
             }
-            Push("Share it", { session.postBeat(NewBeat(s.file, title.trim(), about.trim(), genre, bpm.toDoubleOrNull(), key.trim(), cover)) }, Modifier.fillMaxWidth().padding(16.dp), enabled = title.isNotBlank() && mine && session.posting == null)
+            SendButton(session, d, "Share it", ok = d.title.isNotBlank() && d.mine && !bad, Modifier.padding(16.dp)) {
+                session.postBeat(NewBeat(s.file, d.title.trim(), d.about.trim(), d.genre, d.bpm.toDoubleOrNull(), d.key.trim(), d.cover))
+            }
         }
     }
+}
+
+@Composable
+private fun BeatChoices(session: SocialSession, onPick: (PickedSound) -> Unit) {
+    var copying by remember { mutableStateOf(false) }
+    val file = rememberSoundPick(session, { copying = it }, onPick)
+    val mixes = rememberMixes(session)
+    Choice(Glyph.Upload, if (copying) "Opening it" else "A file on this phone", "MP3, WAV, M4A, FLAC or OGG", Colors.accent) { if (!copying) file() }
+    if (!mixes.isNullOrEmpty()) { Section("Made in the studio"); for (x in mixes.take(30)) MixRow(x) { onPick(PickedSound(x.file, "${x.song}.${x.file.extension}")) } }
 }

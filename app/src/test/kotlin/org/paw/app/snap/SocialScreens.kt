@@ -34,10 +34,13 @@ import org.paw.app.social.Beat
 import org.paw.app.social.BeatTag
 import org.paw.app.social.Goal
 import org.paw.app.social.Mixdown
+import org.paw.app.social.OpusExport
 import org.paw.app.social.Person
+import org.paw.app.social.Posting
 import org.paw.app.social.Route
 import org.paw.app.social.SocialSession
 import org.paw.app.social.SocialShell
+import org.paw.app.social.SongDraft
 import org.paw.app.social.StudioDoor
 import org.paw.app.social.Tab
 import org.paw.app.ui.ExportChoiceCard
@@ -396,6 +399,51 @@ class SocialScreens : SnapshotBase() {
         text("South Wicked").performClick()
         waitFor("Post it")
         look("social-post", s)
+    }
+    /** The first thing he ran into: another track, and the picture was gone. */
+    @Test fun another_track_keeps_the_post() {
+        val s = DemoTown.session(Tab.Me, Route.Post())
+        s.uploads.work = { _, dir, _, _ -> dir.mkdirs(); OpusExport.Made(File(dir, "a").apply { writeBytes(ByteArray(3_100_000)) }, File(dir, "b"), 183_000, "a".repeat(120)) }
+        open(s)
+        waitFor("Answers @nova_slate")
+        text("South Wicked").performClick()
+        waitFor("Ready, 3.1 MB to send")
+        val d = s.draft(Route.Post()) { error("The form has one") } as SongDraft
+        val b = android.graphics.Bitmap.createBitmap(300, 300, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFE0A040.toInt()) }
+        d.cover = java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        d.about = "Made last night"
+        text("Change").performClick()
+        waitFor("Pick another song")
+        settle()
+        look("social-post-change", s)
+        compose.onAllNodesWithText("Night Shift")[0].performClick()
+        wait("the other song") { d.mix?.song == "Night Shift" && s.sheet == null }
+        waitFor("Night Shift.m4a")
+        assertEquals("Night Shift", d.title)
+        assertTrue("The picture stays", d.cover != null)
+        assertTrue(there("Made last night"))
+        // And when something else was opened over it.
+        s.open(Route.TrackPage(DemoTown.song("wicked")))
+        waitFor("Send to Hot")
+        s.back()
+        waitFor("Made last night")
+        assertTrue(s.draft(Route.Post()) { error("Gone") } === d)
+        settle()
+        look("social-post-changed", s)
+        // Closed, it is over.
+        s.back()
+        wait("the form to close") { runCatching { s.draft(Route.Post()) { error("Gone") } }.isFailure }
+    }
+    @Test fun uploads_that_need_a_word() {
+        val s = DemoTown.session(Tab.Feed)
+        open(s)
+        waitFor("South Wicked")
+        s.uploads.all += Posting("Night Shift").apply { failed = "The connection was lost" }
+        s.uploads.all += Posting("Gold Teeth").apply { refused = true; failed = "You can add @kaylo once you follow each other or share a crew" }
+        s.uploads.all += Posting("Porch Light").apply { step = "Sending"; progress = 0.42f }
+        waitFor("Try again")
+        settle()
+        look("social-uploads", s)
     }
     @Test fun settings() = shot("social-settings", "Sign-in and safety", DemoTown.session(Tab.Me, Route.Settings))
     @Test fun safety() = shot("social-security", "This phone", DemoTown.session(Tab.Me, Route.Security))

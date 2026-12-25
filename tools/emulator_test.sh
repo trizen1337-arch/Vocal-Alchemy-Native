@@ -51,7 +51,7 @@ social() {
   head -20 /tmp/town.err
   adb logcat -d -s SocialOnPhone:I | grep SocialOnPhone | tail -60
   adb logcat -d | grep -E "NuPlayer|MediaPlayer|MediaHTTP|AndroidRuntime|ActivityManager.*(foreground|Foreground)" | tail -60
-  for n in $(seq 1 9); do adb pull /sdcard/Android/data/$app/files/phone-$n.png /tmp/phone-$n.png > /dev/null 2>&1; done
+  for n in $(seq 1 10); do adb pull /sdcard/Android/data/$app/files/phone-$n.png /tmp/phone-$n.png > /dev/null 2>&1; done
   python3 -m pip install -q pillow > /dev/null 2>&1; python3 tools/contact_sheet.py /tmp phone
   grep -q "^OK (" /tmp/town.txt
 }

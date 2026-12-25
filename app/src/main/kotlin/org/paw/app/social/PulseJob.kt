@@ -97,7 +97,7 @@ class PulseJob : JobService() {
 
         private class Said(val title: String, val body: String, val target: String)
 
-        private fun build(context: Context, channel: String, title: String, lines: List<String>, target: String): Notification {
+        internal fun build(context: Context, channel: String, title: String, lines: List<String>, target: String): Notification {
             val open = Intent(Intent.ACTION_VIEW, Uri.parse("deivox://" + target.replace(':', '/')), context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             return Notification.Builder(context, channel).setSmallIcon(R.drawable.ic_note).setColor(0xFFA496FF.toInt()).setContentTitle(title).setContentText(lines.first()).setNumber(lines.size)
                 .setStyle(if (lines.size == 1) Notification.BigTextStyle().bigText(lines[0]) else Notification.InboxStyle().also { s -> lines.take(6).forEach { s.addLine(it) } })

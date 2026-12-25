@@ -261,21 +261,26 @@ class SocialClientTest {
     }
 
     @Test
-    fun resamplerIsContinuousAcrossBlocks() {
-        val r = OpusExport.Resampler(44_100, 48_000)
-        val out = mutableListOf<Float>()
-        val whole = FloatArray(44_100 * 2) { i -> (i / 2) / 44_100f }
-        // Odd block sizes, so frame boundaries fall everywhere.
-        var at = 0
-        for (n in generateSequence(1) { (it * 7) % 1013 + 1 }) {
-            if (at >= 44_100) break
-            val m = minOf(n, 44_100 - at)
-            r.process(whole.copyOfRange(at * 2, (at + m) * 2), m, 2) { l, _ -> out += l }
-            at += m
+    fun aSongAt441kKeepsItsTopAndItsTiming() {
+        // 15 kHz came out a third quieter while the samples were joined by straight lines.
+        for (hz in listOf(1_000.0, 15_000.0)) {
+            val out = ByteArrayOutputStream()
+            val w = OpusExport.PcmWriter(out)
+            val whole = FloatArray(44_100 * 2) { i -> (0.5 * sin(2 * PI * hz * (i / 2) / 44_100)).toFloat() }
+            // Odd block sizes, so frame boundaries fall everywhere.
+            var at = 0
+            for (n in generateSequence(1) { (it * 7) % 1013 + 1 }) {
+                if (at >= 44_100) break
+                val m = minOf(n, 44_100 - at)
+                w.write(whole.copyOfRange(at * 2, (at + m) * 2), m, 2, 44_100)
+                at += m
+            }
+            w.finish()
+            assertEquals(48_000L, w.frames)
+            val pcm = ByteBuffer.wrap(out.toByteArray()).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+            var worst = 0.0
+            for (i in 2_000 until 46_000) worst = maxOf(worst, abs(pcm.get(i * 2) / 32767.0 - 0.5 * sin(2 * PI * hz * i / 48_000)))
+            assertTrue("$hz Hz is off by $worst", worst < 0.002)
         }
-        assertTrue(abs(out.size - 48_000) <= 2)
-        // A ramp in is a ramp out: every step the same size.
-        val steps = out.zipWithNext { a, b -> b - a }
-        assertFalse(steps.any { abs(it - 1f / 48_000) > 1e-5f })
     }
 }

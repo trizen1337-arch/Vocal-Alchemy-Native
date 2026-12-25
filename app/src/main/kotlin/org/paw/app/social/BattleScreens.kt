@@ -169,7 +169,7 @@ fun BeatsPage(session: SocialSession, goal: Goal?) {
 }
 
 @Composable
-private fun UseBeat(session: SocialSession, b: Beat, goal: Goal?) { if (goal != null) Push("Use it", { session.recordOn(b, goal) }, height = 38.dp, enabled = session.posting == null) }
+private fun UseBeat(session: SocialSession, b: Beat, goal: Goal?) { if (goal != null) Push("Use it", { session.recordOn(b, goal) }, height = 38.dp, enabled = session.fetching == null) }
 
 @Composable
 fun BeatScreen(session: SocialSession, id: String, goal: Goal?) {
@@ -204,7 +204,7 @@ fun BeatScreen(session: SocialSession, id: String, goal: Goal?) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(if (saved) Glyph.Check else Glyph.AddToList, if (saved) "Saved" else "Save it", { saved = !saved; session.call { session.api.set("/v1/beats/$id/save", saved); session.message = if (saved) "Saved" else "Not saved any more" } }, size = 50.dp, back = Colors.up, tint = if (saved) Colors.on else Colors.text)
-                        Push(if (goal != null) "Use it" else "Record on it", { session.recordOn(beat, goal) }, Modifier.weight(1f), icon = Glyph.Record, height = 50.dp, enabled = session.posting == null)
+                        Push(if (goal != null) "Use it" else "Record on it", { session.recordOn(beat, goal) }, Modifier.weight(1f), icon = Glyph.Record, height = 50.dp, enabled = session.fetching == null)
                     }
                 }
                 if (goal == null) item { Box(Modifier.padding(horizontal = 16.dp)) { Push("Battle someone on it", { session.open(Route.GetVerse(Goal.CallOut(null), BeatTag(beat.id, beat.title, beat.by))) }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Battle) } }
@@ -241,7 +241,7 @@ fun BeatDayScreen(session: SocialSession) {
                             Icon(Glyph.Clock, Colors.warn, 16.dp)
                             Text("${left(d.endsAt)} left. Top three get ${d.crowns.joinToString(", ")} crowns.", style = Type.small.copy(color = Colors.text))
                         }
-                        Push("Record on it", { session.recordOn(d.beat) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Record, enabled = session.posting == null)
+                        Push("Record on it", { session.recordOn(d.beat) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Record, enabled = session.fetching == null)
                     }
                 }
                 item { Section("Today's songs") }
@@ -324,7 +324,7 @@ fun ContestScreen(session: SocialSession, id: String) {
                             IconButton(Glyph.Download, "Save the beat", { session.call { val at = saveToDownloads(context, session.api, c.beat, "${beat.title}${c.bpm?.let { " ${Math.round(it)}bpm" } ?: ""}.opus", "audio/ogg"); session.message = "Saved to $at" } }, tint = Colors.dim)
                         }
                         if (c.open && yours == null) {
-                            Push("Record on it", { session.recordOn(beat, goal) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Record, enabled = session.posting == null)
+                            Push("Record on it", { session.recordOn(beat, goal) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Record, enabled = session.fetching == null)
                             Push("Enter a finished song", { session.open(Route.Post(goal = goal)) }, Modifier.fillMaxWidth(), look = Look.Quiet)
                         } else if (yours != null) Push("See your entry", { session.open(Route.TrackPage(yours)) }, Modifier.fillMaxWidth(), look = Look.Quiet)
                     }

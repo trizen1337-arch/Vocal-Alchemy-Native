@@ -105,6 +105,7 @@ fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
                         // A screen that was closed starts afresh the next time.
                         open.filter { it.first().isDigit() && it.substringBefore('-').toInt() > session.stack.size }.forEach { screens.removeState(it); open.remove(it) }
                         if (key !in open) open += key
+                        session.tidyDrafts()
                     }
                     screens.SaveableStateProvider(key) {
                         when {
@@ -119,7 +120,8 @@ fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
                         }
                     }
                 }
-                session.posting?.let { GoingUp(session, it, last = !bar && !mini) }
+                val ways = session.uploads.all.take(3) + listOfNotNull(session.fetching)
+                ways.forEachIndexed { i, p -> GoingUp(session, p, last = !bar && !mini && i == ways.lastIndex) }
                 if (mini) MiniPlayer(session, last = !bar)
                 if (bar) BottomBar(session)
             }
@@ -187,18 +189,28 @@ private fun MiniPlayer(session: SocialSession, last: Boolean) {
     }
 }
 
-/** An upload on its way, whatever screen is open. */
+/** An upload on its way, or one that didn't get there, whatever screen is open. */
 @Composable
 private fun GoingUp(session: SocialSession, p: Posting, last: Boolean) {
+    val failed = p.failed
+    val moving = p === session.uploads.current || p === session.fetching
     Column(Modifier.fillMaxWidth().background(Colors.raised)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Glyph.Upload, Colors.on, 18.dp)
+            Icon(if (p === session.fetching) Glyph.Download else Glyph.Upload, if (failed != null) Colors.warn else Colors.on, 18.dp)
             Spacer(Modifier.width(11.dp))
-            Text(p.title, style = Type.title.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text("${p.step}  ${(p.progress * 100).toInt()}%", style = Type.small.copy(fontFeatureSettings = "tnum"))
-            IconButton(Glyph.Close, "Cancel the upload", { session.cancelPosting() }, tint = Colors.dim, icon = 18.dp)
+            if (failed != null) {
+                Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
+                    Text("${p.title} didn't go up", style = Type.title.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(failed, style = Type.small, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (p.refused) TextAction("Change it", { session.reopen(p) }) else TextAction("Try again", { session.uploads.again(p) })
+            } else {
+                Text(p.title, style = Type.title.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(if (moving) "${p.step}  ${(p.progress * 100).toInt()}%" else "Next in line", style = Type.small.copy(fontFeatureSettings = "tnum"))
+            }
+            IconButton(Glyph.Close, if (p === session.fetching) "Cancel the download" else "Cancel the upload", { session.cancel(p) }, tint = Colors.dim, icon = 18.dp)
         }
-        Bar(p.progress, height = 3.dp, color = Colors.on, back = Colors.line)
+        if (moving) Bar(p.progress, height = 3.dp, color = Colors.on, back = Colors.line)
         if (last) Spacer(Modifier.navigationBarsPadding())
     }
 }
@@ -306,7 +318,7 @@ private fun Screen(route: Route, session: SocialSession) {
         is Route.Beats -> BeatsPage(session, route.goal)
         is Route.BeatPage -> BeatScreen(session, route.id, route.goal)
         Route.PostBeat -> PostBeatPage(session)
-        is Route.Post -> PostPage(session, route.mix, route.goal)
+        is Route.Post -> PostPage(session, route)
         Route.PostPhoto -> PostPhotoPage(session)
         Route.Judge -> JudgePage(session)
         is Route.FeedbackPage -> FeedbackScreen(session, route.track)
