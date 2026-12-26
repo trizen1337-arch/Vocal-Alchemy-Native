@@ -5,7 +5,8 @@ Android app, and it has no prices and no link to where they are: that is what ke
 
 ## What only the owner can do
 
-1. Turn on two-step sign-in (Me, Settings, Sign-in and safety). The shop stays shut without it.
+1. Turn on two-step sign-in (Me, Settings, Sign-in and safety). The shop opens
+   without it (the owner's choice, December 25, 2026), but whoever gets into that account can give out credits and roles.
 2. Stripe: make an account for Deivox alone, with Deivox's own email address (the owner's choice, December 25, 2026).
    Theatrum Mundi keeps the one it has. Set the public name and the statement text to Deivox. Test keys work right away;
    for real payments Stripe first wants to know who you are and which bank account to pay out to. Before each step below,

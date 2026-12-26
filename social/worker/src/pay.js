@@ -4,7 +4,7 @@
 // message, and only that message gives anything out.
 //
 // It opens when the owner has turned payments on and everything is in place:
-// a way to be reached, a locked-down owner account, a seller's name, the keys.
+// a way to be reached, an owner with a password, a seller's name, the keys.
 // With Stripe's test keys it opens for the owner alone, to try it out.
 
 import { fail, json, body, now, newId, flag, dayOf, HOUR, DAY } from './util.js';
@@ -31,7 +31,9 @@ export async function shopReady(env) {
 export async function shopOpen(env, user) {
   if (!keys(env)) return false;
   if (testing(env)) return !!user?.owner;
-  return flag(env, 'PAYMENTS_ENABLED') && (await readiness(env)).ready;
+  // Two-step sign-in keeps the owner's account safe, but whether they have it doesn't stop anyone from buying.
+  const r = await readiness(env);
+  return flag(env, 'PAYMENTS_ENABLED') && r.contact && r.ownerPassword;
 }
 
 const itemOf = (id) => (id === 'member' ? { id, cents: SHOP.memberCents, credits: 0, name: 'Deivox membership' } : (() => {

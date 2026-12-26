@@ -73,7 +73,9 @@ test('the shop is shut until everything is in place, and with test keys it is op
     w.env[k] = was;
   }
   w.env.DB.db.exec(`UPDATE users SET totp_on = 0 WHERE owner = 1`);
-  assert.equal(await open(a), false, 'two-step');
+  assert.equal(await open(a), true, 'the shop does without two-step');
+  w.env.DB.db.exec(`UPDATE users SET password_hash = NULL WHERE owner = 1`);
+  assert.equal(await open(a), false, 'password');
   w.lockOwner();
   w.env.STRIPE_KEY = 'sk_test_ours';
   w.env.PAYMENTS_ENABLED = '';
