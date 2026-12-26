@@ -13,6 +13,7 @@ import { incomingOpus, genre, peaks, serveObject } from './tracks.js';
 import { blockedEither, hiddenFromSql } from './graph.js';
 import { chartScore } from './top.js';
 import { crown, prize } from './rewards.js';
+import { closest, much } from './find.js';
 
 const tempo = (v) => {
   if (v === undefined || v === null || v === '') return null;
@@ -132,17 +133,17 @@ export async function listBeats(request, env, url) {
   const binds = [];
   const add = (sql, ...v) => { where.push(sql); binds.push(...v); };
   if (p.get('genre')) add('b.genre = ?', genre(p.get('genre')));
-  const q = (p.get('q') || '').trim().toLowerCase().slice(0, 60);
-  if (q) add('(instr(lower(b.title), ?) > 0 OR instr(lower(u.handle), ?) > 0 OR instr(lower(u.display_name), ?) > 0)', q, q, q);
+  const q = (p.get('q') || '').trim().slice(0, 60);
   if (Number(p.get('from'))) add('b.bpm >= ?', Number(p.get('from')));
   if (Number(p.get('to'))) add('b.bpm <= ?', Number(p.get('to')));
   if (p.get('saved')) add('b.id IN (SELECT beat_id FROM beat_saves WHERE user_id = ?)', viewer.id);
   if (p.get('by')) add('u.handle = ?', p.get('by').replace(/^@/, ''));
   const page = Math.max(0, Math.min(50, Number(p.get('page')) || 0));
-  const rows = (await env.DB.prepare(
-    `SELECT b.id FROM beats b JOIN users u ON u.id = b.user_id AND u.banned = 0 WHERE ${where.join(' AND ')} ${hiddenFromSql('b.user_id')}
-      ORDER BY ${SORTS[p.get('sort')] || SORTS.new} LIMIT 31 OFFSET ?`,
-  ).bind(...binds, viewer.id, viewer.id, page * 30).all()).results;
+  const found = (await env.DB.prepare(
+    `SELECT b.id${q ? ', b.title, b.genre, b.uses_n, u.handle, u.display_name name' : ''} FROM beats b JOIN users u ON u.id = b.user_id AND u.banned = 0 WHERE ${where.join(' AND ')} ${hiddenFromSql('b.user_id')}
+      ORDER BY ${SORTS[p.get('sort')] || SORTS.new} LIMIT ${q ? 4000 : 31} OFFSET ?`,
+  ).bind(...binds, viewer.id, viewer.id, q ? 0 : page * 30).all()).results;
+  const rows = q ? closest(q, found, (r) => [[r.title, 1], [r.handle, 0.88], [r.name, 0.88], [r.genre, 0.86]], (r) => much(r.uses_n)).slice(page * 30, page * 30 + 31) : found;
   return json({ beats: await beatViews(env, rows.slice(0, 30).map((r) => r.id), viewer.id), next: rows.length > 30 ? page + 1 : null });
 }
 
