@@ -159,7 +159,7 @@ private fun MixForMeRow(onOpen: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text("Mix for me", style = NameStyle)
-            Text("Level, place and room for your voice", style = DimStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Balances every track, and says how", style = DimStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Canvas(Modifier.size(18.dp)) { ChevronRightGlyph(Colors.dim) }
     }

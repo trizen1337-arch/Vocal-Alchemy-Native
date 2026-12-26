@@ -132,14 +132,17 @@ private fun Wanted(desk: MixDesk) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
             NameField(words, { words = it }, Modifier.fillMaxWidth().testTag("mix-words"), maxLength = 300)
             if (words.isEmpty()) Text("Say what you want, in your own words", style = DimStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 13.dp))
-            else IconButton(CloseGlyph, onClick = { words = "" }, tint = Colors.dim, modifier = Modifier.align(Alignment.CenterEnd).semantics { contentDescription = "Clear what you asked for" })
+            else IconButton(CloseGlyph, onClick = { words = ""; desk.ask("") }, tint = Colors.dim, modifier = Modifier.align(Alignment.CenterEnd).semantics { contentDescription = "Clear what you asked for" })
         }
         VSpace(8.dp)
         val hints = rememberScrollState()
         Row(Modifier.fillMaxWidth().scrollCues(hints, vertical = false, color = Colors.raised).horizontalScroll(hints), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             for (h in HINTS) if (h.needs.isEmpty() && roles.size > 1 || h.needs.any { it in roles }) {
                 val said = words.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-                Toggle(h.text, h.words in said, Colors.on, onClick = { words = (if (h.words in said) said - h.words else said + h.words).joinToString(", ") })
+                Toggle(h.text, h.words in said, Colors.on, onClick = {
+                    words = (if (h.words in said) said - h.words else said + h.words).joinToString(", ")
+                    desk.ask(words)
+                })
             }
         }
         val wish = desk.choice.wish

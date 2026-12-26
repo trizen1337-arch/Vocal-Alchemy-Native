@@ -447,19 +447,20 @@ class PanelSnapshots : SnapshotBase() {
     @Test fun mix_for_me_stems_portrait() {
         val c = stemsController(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         songWith(c, SongUi(SongMode.Mix).apply { mixingOpen = true })
-        fun heard() { compose.waitUntil(8_000) { compose.onAllNodesWithText("Keep it").fetchSemanticsNodes().isNotEmpty() }; settle() }
+        fun waitFor(text: String) { compose.waitUntil(8_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() } }
+        fun heard() { waitFor("Keep it"); settle() }
         heard()
         snap("mix-for-me-stems-portrait")
         for (role in listOf("Kick", "Snare", "Hats", "Bass", "Lead")) compose.onNodeWithText(role).assertExists()
         assertEquals("told by its sound", 2, compose.onAllNodesWithText("Melody").fetchSemanticsNodes().size)
-        compose.onNodeWithText("Softer hats").performScrollTo().performClick()
-        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNodeWithText("Softer hats").performScrollTo()
+        settle()
+        compose.onNodeWithText("Softer hats").performClick()
+        waitFor("Hats down 3 dB")
         heard()
-        compose.onNodeWithText("Hats down 3 dB").assertExists()
         compose.onNodeWithTag("mix-words").performTextReplacement("voice up, more reverb, make it sparkle, less strings")
-        compose.mainClock.advanceTimeBy(1_000)
+        waitFor("Not understood: make it sparkle")
         heard()
-        compose.onNodeWithText("Not understood: make it sparkle").assertExists()
         snap("mix-for-me-words-portrait")
         compose.onNodeWithTag("mix-role-6").performScrollTo().performClick()
         settle()
