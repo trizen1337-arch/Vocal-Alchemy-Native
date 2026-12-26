@@ -82,6 +82,11 @@ val Track.isVoice: Boolean get() = kind == TRACK_AUDIO && !backing && !namedMusi
 /** Takes part in the mix: something on it, and to be heard. */
 private val Track.sounds: Boolean get() = clips.isNotEmpty() && !mute && gain > 0.001f
 
+private fun TrackTone.louder(db: Float) = if (db == 0f) this else copy(lufs = lufs + db, bandDb = bandDb.map { it + db }, stretches = stretches.map { it + db })
+
+/** What panning takes from a track's loudness, in dB: the far side goes down and the near one stays (Mix.h). */
+private fun panLoss(pan: Float): Float = (1f - abs(pan).coerceAtMost(1f)).let { far -> 10f * log10((1f + far * far) / 2f) }
+
 /** What each track seems to be, from its name, its rack and where it sounds. */
 fun guessRoles(song: Song): Map<Int, MixRole> {
     val roles = LinkedHashMap<Int, MixRole>()
@@ -134,21 +139,36 @@ private const val CLEAR_DB = 4f      // how far the beat stays under the words t
 private const val MOST_ROOM_DB = 5f
 
 /**
- * The song as it is, with [choice] done to it. [was] is how each track sounds
- * now, [tones] how it sounds with the effects it is to have; [dressed] are the
+ * The song as it is, with [choice] done to it. [before] is how each track sounds
+ * now, [heard] how it sounds with the effects it is to have; [dressed] are the
  * tracks that get effects, and which. [lowerDb] turns everything down together,
  * when the mix turned out to go over.
  */
 fun mixPlan(
-    song: Song, choice: MixChoice, was: Map<Int, TrackTone>, tones: Map<Int, TrackTone>,
+    song: Song, choice: MixChoice, before: Map<Int, TrackTone>, heard: Map<Int, TrackTone>,
     dressed: Map<Int, Track> = emptyMap(), racks: Map<Int, VocalRack> = emptyMap(), lowerDb: Float = 0f,
 ): MixPlan {
     val moves = ArrayList<MixMove>()
-    fun role(t: Track) = if (tones[t.id] == null) MixRole.Leave else choice.roles[t.id] ?: MixRole.Leave
-    val leads = song.tracks.filter { role(it) == MixRole.Lead }.sortedByDescending { t -> tones.getValue(t.id).stretches.count { it > -50f } }
+    fun role(t: Track) = if (heard[t.id] == null) MixRole.Leave else choice.roles[t.id] ?: MixRole.Leave
+    val leads = song.tracks.filter { role(it) == MixRole.Lead }.sortedByDescending { t -> heard.getValue(t.id).stretches.count { it > -50f } }
     val helpers = song.tracks.filter { role(it).voice && role(it) != MixRole.Lead }
     val music = song.tracks.filter { role(it) == MixRole.Music }
     val now = song.tracks.associate { it.id to dbOf(it.gain) }
+
+    // ---- left and right ----
+    val pans = HashMap<Int, Float>()
+    fun spread(which: MixRole, alone: Float, places: List<Float>) {
+        val t = song.tracks.filter { role(it) == which }
+        if (t.any { abs(it.pan) > 0.02f }) return  // somebody has been there
+        if (t.size == 1) { if (alone != 0f) pans[t[0].id] = alone } else t.forEachIndexed { i, x -> pans[x.id] = places[i % places.size] }
+    }
+    spread(MixRole.Double, 0f, listOf(-0.7f, 0.7f, -0.4f, 0.4f))
+    spread(MixRole.Harmony, -0.3f, listOf(-0.5f, 0.5f, -0.25f, 0.25f))
+    spread(MixRole.AdLib, 0.35f, listOf(0.45f, -0.45f, 0.25f, -0.25f))
+
+    // Off the middle a track is quieter, so its fader makes up for it.
+    val tones = heard.mapValues { (id, tone) -> tone.louder(panLoss(pans[id]?.takeIf { choice.has(id, MixStep.Pan) } ?: song.track(id)?.pan ?: 0f)) }
+    val was = before.mapValues { (id, tone) -> tone.louder(panLoss(song.track(id)?.pan ?: 0f)) }
 
     // ---- level ----
     val stretches = tones.values.maxOfOrNull { it.stretches.size } ?: 0
@@ -205,17 +225,6 @@ fun mixPlan(
     val still = levels(emptySet()).let { all -> if (lowerDb == 0f && music.all { abs(all.getValue(it.id) - now.getValue(it.id)) < LEAST_DB }) music.map { it.id }.toSet() else emptySet() }
     val ideal = levels(still)
     val levels = if (held.isEmpty()) ideal else levels(held + still)
-
-    // ---- left and right ----
-    val pans = HashMap<Int, Float>()
-    fun spread(which: MixRole, alone: Float, places: List<Float>) {
-        val t = song.tracks.filter { role(it) == which }
-        if (t.any { abs(it.pan) > 0.02f }) return  // somebody has been there
-        if (t.size == 1) { if (alone != 0f) pans[t[0].id] = alone } else t.forEachIndexed { i, x -> pans[x.id] = places[i % places.size] }
-    }
-    spread(MixRole.Double, 0f, listOf(-0.7f, 0.7f, -0.4f, 0.4f))
-    spread(MixRole.Harmony, -0.3f, listOf(-0.5f, 0.5f, -0.25f, 0.25f))
-    spread(MixRole.AdLib, 0.35f, listOf(0.45f, -0.45f, 0.25f, -0.25f))
 
     // ---- room in the beat ----
     // Going by where everything should stand: taking one fader back brings up nothing new.

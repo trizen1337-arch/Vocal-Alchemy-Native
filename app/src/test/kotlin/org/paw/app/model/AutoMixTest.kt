@@ -23,6 +23,9 @@ class AutoMixTest {
     private fun MixPlan.fader(id: Int) = db(song.track(id)!!.gain)
     private fun MixPlan.move(id: Int, step: MixStep) = moves.find { it.track == id && it.step == step }
 
+    /** Off the middle one side is down. */
+    private fun lost(pan: Float) = 10 * log10((1 + (1 - kotlin.math.abs(pan)).pow(2)) / 2)
+
     private val beat = track(1, "Beat", backing = true, gainDb = -2.5f)
     private val lead = track(2, "Lead", from = 4, to = 16)
     private val two = song(beat, lead)
@@ -83,10 +86,11 @@ class AutoMixTest {
         val t = tones + mapOf(3 to tone(-20f), 4 to tone(-26f), 5 to tone(-22f), 6 to tone(-24f))
         val p = plan(all, t)
         val at = -24f + p.fader(2)
-        for ((id, lufs, under) in listOf(Triple(3, -20f, 7f), Triple(4, -26f, 7f), Triple(5, -22f, 5f), Triple(6, -24f, 8f))) assertEquals("$id", at - under, lufs + p.fader(id), 0.11f)
+        for ((id, lufs, under) in listOf(Triple(3, -20f, 7f), Triple(4, -26f, 7f), Triple(5, -22f, 5f), Triple(6, -24f, 8f))) assertEquals("$id", at - under, lufs + p.fader(id) + lost(p.song.track(id)!!.pan), 0.11f)
         fun pan(id: Int) = p.song.track(id)!!.pan
         assertEquals(-pan(3), pan(4), 0f)
         assertTrue(pan(3) < -0.5f && pan(5) > 0.2f && pan(6) < -0.2f && pan(2) == 0f)
+        assertEquals(emptyList<MixMove>(), plan(p.song, t).moves)
         // Somebody has placed them already.
         val placed = plan(song(beat, lead, track(3, "Dub 1", pan = 0.2f), track(4, "Dub 2")), t)
         assertEquals(listOf(0.2f, 0f), listOf(3, 4).map { placed.song.track(it)!!.pan })
