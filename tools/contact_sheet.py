@@ -42,7 +42,7 @@ SHEETS = {
     "socialhelp": ["social-settings-help", "social-problem", "social-problem-sent", "social-problem-crash", "social-problem-out", "social-newer"],
     "socialcredits": ["social-credits", "social-license", "social-problems", "social-release", "social-join-links"],
     "socialmember": ["social-membership", "social-membership-earn", "social-member", "social-hot", "social-hot-member"],
-    "socialmembers": ["social-give-membership", "social-career", "social-contest", "social-settings"],
+    "socialmembers": ["social-member-page", "social-give-membership", "social-career", "social-contest", "social-settings"],
     "socialradio": ["social-discover", "social-radio", "social-radio-picks", "social-judges", "social-judges-on"],
     "socialteam": ["social-team", "social-team-more", "social-team-mod", "social-money", "social-helpers"],
     "socialtools": ["social-tools-song", "social-tools-why", "social-tools-mod", "social-tools-mod-more", "social-team-playlists"],
