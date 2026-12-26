@@ -45,7 +45,7 @@ jobs:
       - name: The song's own tests
         if: contains(github.event.head_commit.message, '[model]')
         run: |
-          ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:testDebugUnitTest --tests 'org.paw.app.model.*' --tests 'org.paw.app.snap.List*'
+          ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:testDebugUnitTest --tests 'org.paw.app.model.*' --tests 'org.paw.app.snap.List*' --tests 'org.paw.app.snap.BeatPage*'
           grep -rhoE "FILE [A-Za-z0-9+/=]+" app/build/test-results | sed 's/^/APP/' || true
       # [again] draws them over and over on a machine kept busy, to catch what only goes wrong now and then.
       - name: Draw them again and again
