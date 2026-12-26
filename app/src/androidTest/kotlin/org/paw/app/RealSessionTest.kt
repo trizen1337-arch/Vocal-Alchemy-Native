@@ -410,6 +410,9 @@ class RealSessionTest {
         waitFor("up front", 60_000) { !desk.working }
         assertEquals("only heard so far", was, c.song)
         ui { c.stopAll(); assertTrue("${desk.plan}", desk.apply()); desk.close() }
+        ui { c.undo() }
+        assertEquals("one step to undo", was.tracks, c.song.tracks)
+        ui { c.redo() }
         val mixed = c.song
         assertTrue(lead().rack != null)
 
@@ -432,8 +435,6 @@ class RealSessionTest {
         waitFor("again", 90_000) { !again.working }
         ui { again.close() }
         assertTrue("${again.plan!!.moves}", again.plan!!.moves.size <= 1)
-        ui { repeat(12) { if (c.canUndo && c.song.tracks != was.tracks) c.undo() } }
-        assertEquals(was.tracks.map { it.effects }, c.song.tracks.map { it.effects })
     }
 
     /** A take over the phone's speaker keeps what was played, as long as it is
