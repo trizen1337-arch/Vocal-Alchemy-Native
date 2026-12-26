@@ -108,7 +108,8 @@ private fun Lead(g: Glyph, text: String, color: Color, detail: String? = null, d
 @Composable
 private fun ArtistTile(p: Person, session: SocialSession) {
     Column(Modifier.width(112.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Face(p, 96.dp) { session.open(Route.ProfilePage(p.handle)) }
+        // A member's with its wave is as large as the others without.
+        Face(p, if (p.member) 76.dp else 96.dp, if (p.member) Modifier.padding(10.dp) else Modifier) { session.open(Route.ProfilePage(p.handle)) }
         Name(p, Modifier.padding(top = 8.dp, bottom = 8.dp), Type.title.copy(fontSize = 13.5.sp))
         if (!session.isMe(p)) FollowButton(session.following(p) == true) { session.follow(p, session.following(p) != true) }
     }

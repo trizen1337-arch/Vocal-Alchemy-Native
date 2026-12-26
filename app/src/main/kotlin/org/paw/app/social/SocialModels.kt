@@ -21,6 +21,8 @@ data class Person(
     val crowns: Int = 0,
     val judged: Int = 0,
     val respect: Int = 0,
+    /** Has a membership now, and the ring that goes with it. */
+    val member: Boolean = false,
 ) {
     val label: String get() = displayName.ifBlank { handle }
 
@@ -29,7 +31,7 @@ data class Person(
             Person(
                 it.optString("handle"), it.optString("displayName"), it.str("avatar"), it.optBoolean("verified"), it.optBoolean("rookie"),
                 it.optString("id"), it.optBoolean("online"), if (it.has("youFollow")) it.optBoolean("youFollow") else null,
-                it.optInt("followers"), it.optInt("crowns"), it.optInt("judged"), it.optInt("respect"),
+                it.optInt("followers"), it.optInt("crowns"), it.optInt("judged"), it.optInt("respect"), it.optBoolean("member") || it.optBoolean("premium"),
             )
         }
     }

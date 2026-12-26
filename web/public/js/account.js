@@ -1,7 +1,7 @@
 // Getting in, staying in and keeping others out.
 import { html, useState } from './vendor/preact.js';
 import { session, useSession, useLoad, api, ago, copy, count, shortDay, longDay, ApiError } from './core.js';
-import { cx, Icon, Push, TextAction, Page, Scroll, Input, Labeled, PasswordInput, Empty, Ready, Tag, MenuRow, SwitchRow, Section, Panel, Bar, ask, act, SheetBody } from './look.js';
+import { cx, Face, Icon, Push, TextAction, Page, Scroll, Input, Labeled, PasswordInput, Empty, Ready, Tag, MenuRow, SwitchRow, Section, Panel, Bar, ask, act, SheetBody } from './look.js';
 import { PersonRow } from './cards.js';
 import { block } from './actions.js';
 import { dollars } from './shop.js';
@@ -109,7 +109,7 @@ session.askPassword = (then) => session.show(({ close }) => {
 /** What a member has, and what everyone has, in words. Nothing for what a newer server made up. */
 const GIVES = {
   sends: (g) => [`${count(g.to, 'free send')} to Hot a week`, `Everyone has ${g.from}`, 'Fire'], space: (g) => [`${Math.floor(g.to / 2 ** 30)} GB for what you post`, `Everyone has ${Math.floor(g.from / 2 ** 30)} GB`, 'Upload'],
-  uploads: (g) => [`Up to ${g.to} songs a day`, `Everyone can post ${g.from}`, 'Music'], checkin: () => ['Double credits for checking in', null, 'Calendar'], ring: () => ['A gold ring around your picture', null, 'Star'],
+  uploads: (g) => [`Up to ${g.to} songs a day`, `Everyone can post ${g.from}`, 'Music'], checkin: () => ['Double credits for checking in', null, 'Calendar'], ring: () => ['A gold ring with your own sound wave', 'Around your picture, wherever people see it', 'Star'],
 };
 const EARNS = {
   judge: (e) => ['Judge a song', `Up to ${e.most} a day`, 'Gem', '/judge'], helpful: () => ['An artist finds your words helpful', null, 'Comment', '/judge'],
@@ -125,7 +125,8 @@ export function MembershipPage() {
   const load = useLoad('membership', async () => (await api.get('/v1/membership')).membership);
   return html`<${Page} title="Membership"><${Scroll}><${Ready} load=${load}>${(m) => {
     const w = m.week;
-    return html`<div class="inset"><div class="wealth col">${m.until ? html`<h1 class="h1">You're a member</h1><p class="dim">Until ${longDay(m.until)}. What you've posted stays when it ends.</p>` : html`<h1 class="h1">More room on Deivox</h1><p class="dim">You pay for it with credits, and you earn those by taking part.</p>`}
+    const you = html`<div class="yourring"><${Face} person=${{ ...session.me, online: false, member: true }} size=${84}/><p class="small">${m.until ? 'Your ring. The wave around it is drawn from your handle, so nobody else has it.' : 'This ring would be yours. The wave around it is drawn from your handle, so nobody else has it.'}</p></div>`;
+    return html`<div class="inset"><div class="wealth col">${you}${m.until ? html`<h1 class="h1">You're a member</h1><p class="dim">Until ${longDay(m.until)}. What you've posted stays when it ends.</p>` : html`<h1 class="h1">More room on Deivox</h1><p class="dim">You pay for it with credits, and you earn those by taking part.</p>`}
         ${shop?.open && !shop.renews?.on && html`<${Push} look="fame" icon="Star" text=${`Be a member for ${dollars(shop.member.cents)} a month`} onClick=${() => session.open('/shop')}/>`}
         ${w.open && html`${[m.month, w].filter(Boolean).map((x, i) => html`<${Push} key=${x.days} look=${i || (shop?.open && !shop.renews?.on) ? 'quiet' : 'fame'} icon="Star" disabled=${m.credits < x.credits} text=${m.until ? `Another ${count(x.days, 'day')} for ${x.credits} credits` : `${count(x.days, 'day')} for ${x.credits} credits`} onClick=${() => ask(`Spend ${x.credits} credits?`, `You'll have ${m.credits - x.credits} left.`, 'Be a member', () => act(async () => { await api.post('/v1/membership', { with: 'credits', days: x.days }); load.again(); session.refreshMe(); session.say("You're a member"); }), false)}/>`)}<p class="small">You have ${count(m.credits, 'credit')}. ${shop?.open && html`<a class="accent" href="/shop">Get more</a>`}</p>`}</div></div>
       <${Section} text="What members get"/>${m.gives.filter((g) => GIVES[g.id]).map((g) => { const [text, about, icon] = GIVES[g.id](g); return html`<${Line} key=${g.id} text=${text} about=${about} g=${icon}/>`; })}

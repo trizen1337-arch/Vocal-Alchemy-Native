@@ -28,7 +28,7 @@ export function DiscoverScreen() {
         ${d.featured?.length > 0 && html`<${Section} text="Featured" action="All" icon="Award" onAction=${() => session.open('/featured')}/><${Shelf}>${d.featured.map((t) => html`<${SongTile} key=${t.id} track=${t} from=${d.featured}/>`)}<//>`}
         ${d.playlists?.length > 0 && html`<${Section} text="Playlists" action="All" icon="List" tint="var(--accent)" onAction=${() => session.open('/playlists')}/><${Shelf}>${d.playlists.map((p) => html`<${PlaylistTile} key=${p.id} list=${p}/>`)}<//>`}
         ${d.artistPlaylists?.length > 0 && html`<${Section} text="Artists' playlists" action="All" icon="Disc" tint="var(--on)" onAction=${() => session.open('/playlists?by=artists')}/><${Shelf}>${d.artistPlaylists.map((p) => html`<${PlaylistTile} key=${p.id} list=${p}/>`)}<//>`}
-        ${d.artists?.length > 0 && html`<${Section} text="Artists to hear" icon="Star"/><${Shelf}>${d.artists.map((p) => html`<div class="atile" key=${p.handle}><${Face} person=${p} size=${96} onClick=${() => session.open(`/u/${p.handle}`)}/><${Name} person=${p}/>${!session.isMe(p) && html`<${FollowButton} person=${p}/>`}</div>`)}<//>`}
+        ${d.artists?.length > 0 && html`<${Section} text="Artists to hear" icon="Star"/><${Shelf}>${d.artists.map((p) => html`<div class="atile" key=${p.handle}><${Face} person=${p} size=${p.member ? 76 : 96} onClick=${() => session.open(`/u/${p.handle}`)}/><${Name} person=${p}/>${!session.isMe(p) && html`<${FollowButton} person=${p}/>`}</div>`)}<//>`}
         ${d.tags?.length > 0 && html`<${Section} text="People are tagging" icon="Tag" tint="var(--dim)"/><${Shelf}>${d.tags.map((t) => html`<a class="tagpill" key=${t.tag} href=${`/tag/${q(t.tag)}`}>#${t.tag}  ${t.songs}</a>`)}<//>`}`}<//><//></div>`;
 }
 

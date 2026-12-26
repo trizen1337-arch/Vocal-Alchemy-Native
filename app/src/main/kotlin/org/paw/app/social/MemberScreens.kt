@@ -36,7 +36,7 @@ private fun givesWords(g: Give): Triple<String, String?, Glyph>? = when (g.id) {
     "space" -> Triple("${g.to shr 30} GB for what you post", "Everyone has ${g.from shr 30} GB", Glyph.Upload)
     "uploads" -> Triple("Up to ${g.to} songs a day", "Everyone can post ${g.from}", Glyph.Music)
     "checkin" -> Triple("Double credits for checking in", null, Glyph.Calendar)
-    "ring" -> Triple("A gold ring around your picture", null, Glyph.Star)
+    "ring" -> Triple("A gold ring with your own sound wave", "Around your picture, wherever people see it", Glyph.Star)
     else -> null
 }
 
@@ -69,6 +69,12 @@ fun MembershipPage(session: SocialSession) {
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         val until = m.until
+                        session.me?.person?.let { you ->
+                            Row(Modifier.padding(start = 14.dp, top = 14.dp, end = 4.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(26.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Face(you.copy(online = false, member = true), 84.dp)
+                                Text(if (until != null) "Your ring. The wave around it is drawn from your handle, so nobody else has it." else "This ring would be yours. The wave around it is drawn from your handle, so nobody else has it.", style = Type.small, modifier = Modifier.weight(1f))
+                            }
+                        }
                         if (until != null) {
                             Text("You're a member", style = Type.h1)
                             Text("Until ${day(until, "d MMMM")}. What you've posted stays when it ends.", style = Type.body.copy(color = Colors.dim))

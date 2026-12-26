@@ -6,7 +6,7 @@ import { RULES } from './rules.js';
 
 /** The columns a person needs, under [p]_ names, from a users table called [u]. */
 export const personCols = (u, p) =>
-  `${u}.id ${p}_id, ${u}.handle ${p}_handle, ${u}.display_name ${p}_name, ${u}.avatar ${p}_avatar, ${u}.verified ${p}_verified, ${u}.created_at ${p}_joined`;
+  `${u}.id ${p}_id, ${u}.handle ${p}_handle, ${u}.display_name ${p}_name, ${u}.avatar ${p}_avatar, ${u}.verified ${p}_verified, ${u}.created_at ${p}_joined, ${u}.premium_until ${p}_member`;
 
 export const imagePath = (id) => (id ? `/i/${id}` : null);
 
@@ -20,6 +20,7 @@ export function person(r, p, t = 0) {
     avatar: imagePath(r[`${p}_avatar`]),
     verified: !!r[`${p}_verified`],
     rookie: t > 0 && t - r[`${p}_joined`] < RULES.rookieDays * DAY,
+    member: (r[`${p}_member`] ?? 0) > (t || Date.now()),
   };
 }
 

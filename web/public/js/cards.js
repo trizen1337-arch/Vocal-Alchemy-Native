@@ -84,7 +84,7 @@ export function BattleCard({ battle, whole }) {
   const b = session.bout(battle);
   const openIt = () => !whole && session.open(`/battle/${b.id}`);
   const l = b.by?.artist, r = b.to?.artist || b.calledOut;
-  const Side = (p, won, right) => (p ? html`<a class=${cx('side', right && 'right')} href=${`/u/${p.handle}`}><${Face} person=${p} size=${42} ring=${won ? 'var(--warn)' : null}/><${Name} person=${p}/></a>` : html`<span class=${cx('side', right && 'right')}>${right && html`<span class="title dim">You?</span>`}</span>`);
+  const Side = (p, won, right) => (p ? html`<a class=${cx('side', right && 'right')} href=${`/u/${p.handle}`}><${Face} person=${p} size=${42} plain=${!!b.winner} ring=${won ? 'var(--warn)' : null}/><${Name} person=${p}/></a>` : html`<span class=${cx('side', right && 'right')}>${right && html`<span class="title dim">You?</span>`}</span>`);
   return html`<article class="card battle">
     <${Band} color=${BATTLE} name=${b.status === 'done' ? 'Battle over' : b.status === 'open' ? (b.direct ? 'Call-out' : 'Open battle') : 'Battle'}>${Side(l, b.winner === 'by')}${Side(r, b.winner === 'to', true)}<//>
     <div class="versus"><${Verse} b=${b} side="by"/><${Verse} b=${b} side="to"/><span class="vs"><${Icon} g="Battle" size=${22}/></span></div>

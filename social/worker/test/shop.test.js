@@ -307,3 +307,14 @@ test('what the shop takes in is for the owner to see, and the pages say what hol
   for (let i = 0; i < 9; i++) await buy(a, 'credits_200');
   assert.equal((await w.post('/v1/shop/checkout', a, { item: 'credits_200', ageOk: true })).body.error, 'slow_down');
 });
+
+test('a member is one wherever people see them, and no longer than it lasts', async () => {
+  const { w, boss, a } = await shop();
+  const id = await w.track(a);
+  const seen = async () => [(await w.get(`/v1/tracks/${id}`, boss)).body.track.artist.member, (await w.get('/v1/users/artist', boss)).body.user.premium];
+  assert.deepEqual(await seen(), [false, false]);
+  await w.post('/v1/admin/membership', boss, { handle: 'artist', days: 7 });
+  assert.deepEqual(await seen(), [true, true]);
+  w.advance(8 * DAY);
+  assert.deepEqual(await seen(), [false, false]);
+});

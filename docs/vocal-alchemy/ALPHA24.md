@@ -39,7 +39,7 @@ A SoundFont that any song plays can't be deleted any more; the app names the son
 | Space for what is posted | 1 GB | 5 GB |
 | Songs a day | 10 | 20 |
 | Credits for checking in | 1 to 5 | double |
-| A gold ring | | yes |
+| A gold ring with a sound wave drawn from their handle, on the picture wherever it shows | | yes |
 
 - $3.99 a month on the website, or 30 days for 400 credits, or 7 days for 120, up to 60 days ahead.
 - New ways to earn: contests 100, 60, 30 (or what the contest says) and 5 for everyone who was judged; battles 5, three a day;

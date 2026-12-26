@@ -308,11 +308,11 @@ fun BattleCard(battle: Battle, session: SocialSession, whole: Boolean = false) {
     Column(Modifier.fillMaxWidth().background(Colors.panel)) {
         Band(BattleColor, if (b.status == "done") "Battle over" else if (b.status == "open" && b.direct) "Call-out" else if (b.status == "open") "Open battle" else "Battle") {
             Row(Modifier.weight(1f).clickable(enabled = left != null) { session.open(Route.ProfilePage(left!!.handle)) }, verticalAlignment = Alignment.CenterVertically) {
-                if (left != null) { Face(left, 42.dp, ring = if (b.winner == "by") Colors.warn else null); Spacer(Modifier.width(8.dp)); Name(left, Modifier.weight(1f, fill = false), Type.title.copy(fontSize = 14.sp)) }
+                if (left != null) { Face(left, 42.dp, ring = if (b.winner == "by") Colors.warn else null, plain = b.winner != null); Spacer(Modifier.width(8.dp)); Name(left, Modifier.weight(1f, fill = false), Type.title.copy(fontSize = 14.sp)) }
             }
             Spacer(Modifier.width(10.dp))
             Row(Modifier.weight(1f).clickable(enabled = right != null) { session.open(Route.ProfilePage(right!!.handle)) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
-                if (right != null) { Name(right, Modifier.weight(1f, fill = false), Type.title.copy(fontSize = 14.sp)); Spacer(Modifier.width(8.dp)); Face(right, 42.dp, ring = if (b.winner == "to") Colors.warn else null) }
+                if (right != null) { Name(right, Modifier.weight(1f, fill = false), Type.title.copy(fontSize = 14.sp)); Spacer(Modifier.width(8.dp)); Face(right, 42.dp, ring = if (b.winner == "to") Colors.warn else null, plain = b.winner != null) }
                 else Text("You?", style = Type.title.copy(color = Colors.dim, fontSize = 14.sp))
             }
         }

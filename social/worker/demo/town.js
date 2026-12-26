@@ -61,6 +61,8 @@ export async function town(realNow = Date.now()) {
   const owner = p.sots;
   await must(w.post('/v1/admin/verify', owner, { handle: 'kaylo' }));
   await must(w.post('/v1/admin/verify', owner, { handle: 'beatdoctor' }));
+  await must(w.post('/v1/me/confirm', owner, { key: keyOf('test-pass-123') }));
+  for (const handle of ['versace_v', 'big_lenox']) await must(w.post('/v1/admin/membership', owner, { handle, days: 90 }));
   const strangers = ['quietstorm', 'nova_slate', 'big_lenox']; // to him, though they follow him
   for (const a of all()) for (const b of all()) if (a !== b && !(a === owner && strangers.includes(b.handle))) await must(w.put(`/v1/users/${b.handle}/follow`, a));
 

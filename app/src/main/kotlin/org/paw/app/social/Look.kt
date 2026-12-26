@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -51,7 +52,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
@@ -75,6 +78,8 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.cos
+import kotlin.math.sin
 import org.paw.app.ui.BodyStyle
 import org.paw.app.ui.Colors
 
@@ -249,12 +254,14 @@ fun coverColors(seed: String) = CoverPalette[Math.floorMod(seed.hashCode(), Cove
 
 /** Someone's picture, or their first letter on a colour of their own, with a green dot while they are around. */
 @Composable
-fun Face(person: Person, size: Dp = 44.dp, modifier: Modifier = Modifier, ring: Color? = null, onClick: (() -> Unit)? = null) {
+fun Face(person: Person, size: Dp = 44.dp, modifier: Modifier = Modifier, ring: Color? = null, plain: Boolean = false, onClick: (() -> Unit)? = null) {
+    // A member's has a gold ring. [plain] leaves that away, where gold says who won.
+    val member = person.member && !plain
     val (a, b) = coverColors(person.handle)
     Box(modifier.size(size)) {
         Picture(
             person.avatar,
-            Modifier.fillMaxSize().then(if (ring != null) Modifier.border(3.dp, ring, CircleShape).padding(4.5.dp) else Modifier).clip(CircleShape).background(Brush.linearGradient(listOf(a, b)))
+            Modifier.fillMaxSize().then(if (member) Modifier.memberRing(person.handle, size) else if (ring != null) Modifier.border(3.dp, ring, CircleShape).padding(4.5.dp) else Modifier).clip(CircleShape).background(Brush.linearGradient(listOf(a, b)))
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         ) {
             Text(person.label.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?", style = Type.h2.copy(color = Color.White, fontSize = (size.value * 0.42f).sp, lineHeight = (size.value * 0.5f).sp), modifier = Modifier.align(Alignment.Center))
@@ -265,6 +272,54 @@ fun Face(person: Person, size: Dp = 44.dp, modifier: Modifier = Modifier, ring: 
             Box(Modifier.align(Alignment.BottomEnd).padding(end = edge, bottom = edge).size(dot).clip(CircleShape).background(Colors.bg).padding(2.dp).clip(CircleShape).background(Colors.green))
         }
     }
+}
+
+/** A member's sound wave, from their handle: the same everywhere, and nobody else's. The website draws it alike (look.js). */
+internal fun halo(handle: String, n: Int = 60): List<Double> {
+    var h = 2166136261L.toInt()
+    for (c in handle.lowercase()) h = (h xor c.code) * 16777619
+    fun r(): Double { h = h xor (h shl 13); h = h xor (h ushr 17); h = h xor (h shl 5); return (h.toLong() and 0xFFFFFFFFL) / 4294967296.0 }
+    repeat(4) { r() }
+    val (a, b, c) = Triple(2 + (r() * 3).toInt(), 5 + (r() * 4).toInt(), 11 + (r() * 5).toInt())
+    val (p, q, s) = Triple(r() * 6.283, r() * 6.283, r() * 6.283)
+    return List(n) { i ->
+        val t = i.toDouble() / n * 2 * Math.PI
+        (0.46 + 0.24 * sin(a * t + p) + 0.2 * sin(b * t + q) + 0.16 * sin(c * t + s) + 0.14 * (r() - 0.5)).coerceIn(0.12, 1.0)
+    }
+}
+
+/** Polished gold, once around: where the light falls on it. */
+private val POLISH = arrayOf(
+    0f to Color(0xFFF6D88C), 0.13f to Color(0xFFFFF6D6), 0.28f to Color(0xFFDEA03A), 0.45f to Color(0xFF966016), 0.6f to Color(0xFFEDBB5F), 0.7f to Color(0xFFFFF0C4), 0.84f to Color(0xFFC48628), 1f to Color(0xFFF6D88C),
+)
+private fun gold(t: Float): Color {
+    val i = POLISH.indexOfFirst { it.first >= t }.coerceAtLeast(1)
+    val (from, to) = POLISH[i - 1] to POLISH[i]
+    return lerp(from.second, to.second, (t - from.first) / (to.first - from.first))
+}
+
+/** The ring, and around a large picture the wave, which stands out over the picture's own space. */
+private fun Modifier.memberRing(handle: String, size: Dp): Modifier {
+    val rim = (size * 0.034f).coerceAtLeast(1.6.dp)
+    val off = (size * 0.022f).coerceAtLeast(1.dp)
+    return drawWithCache {
+        val w = this.size.minDimension
+        val mid = Offset(this.size.width / 2, this.size.height / 2)
+        val metal = Brush.sweepGradient(*POLISH, center = mid)
+        val bars = if (size >= 72.dp) halo(handle) else emptyList()
+        val from = w * (0.5f + 0.028f)
+        val wide = (2 * Math.PI * from / 60).toFloat() * 0.62f
+        onDrawBehind {
+            // A sweep starts on the right; the light is meant from the top.
+            rotate(-90f, mid) { drawCircle(metal, w / 2, mid) }
+            drawCircle(Colors.bg, w / 2 - rim.toPx(), mid)
+            bars.forEachIndexed { i, v ->
+                val t = i.toFloat() / bars.size
+                val way = Offset(sin(t * 2 * Math.PI).toFloat(), -cos(t * 2 * Math.PI).toFloat())
+                drawLine(gold(t), mid + way * from, mid + way * (from + v.toFloat() * (0.14f - 0.028f) * w), wide, StrokeCap.Round)
+            }
+        }
+    }.padding(rim + off)
 }
 
 /** Several faces over each other's edges, with how many more there are. */

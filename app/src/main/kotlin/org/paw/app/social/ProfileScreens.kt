@@ -147,8 +147,9 @@ private fun Head(session: SocialSession, p: Profile, mine: Boolean, back: (() ->
             }
             Spacer(Modifier.height(74.dp))
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.Bottom) {
-                Box {
-                    Face(if (mine) p.person.copy(online = false) else p.person, 100.dp, ring = if (p.premium) Colors.warn else Colors.accent, onClick = if (mine) ({ session.open(Route.EditProfile) }) else null)
+                // A member's wave stands out around the picture, and needs the room.
+                Box(if (p.person.member) Modifier.padding(start = 4.dp, end = 8.dp, bottom = 6.dp) else Modifier) {
+                    Face(if (mine) p.person.copy(online = false) else p.person, 100.dp, ring = Colors.accent, onClick = if (mine) ({ session.open(Route.EditProfile) }) else null)
                     if (p.crew != null) Emblem(p.crew.picture, p.crew.name, 34.dp, Modifier.align(Alignment.TopEnd).clip(CircleShape).clickable { session.open(Route.CrewPage(p.crew.slug)) })
                 }
                 Spacer(Modifier.width(14.dp))

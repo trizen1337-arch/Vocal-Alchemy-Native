@@ -93,12 +93,31 @@ export const hash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (
 export const colorsOf = (seed) => COVERS[((hash(seed || '') % 8) + 8) % 8];
 const slope = (seed) => { const [a, b] = colorsOf(seed); return `linear-gradient(135deg,#${a},#${b})`; };
 
-export function Face({ person, size = 44, ring, onClick, className }) {
+/** A member's sound wave, from their handle: the same everywhere, and nobody else's. The app draws it alike (Look.kt). */
+export function halo(handle, n = 60) {
+  let h = 2166136261;
+  for (let i = 0; i < handle.length; i++) h = Math.imul(h ^ handle.toLowerCase().charCodeAt(i), 16777619) >>> 0;
+  const r = () => { h ^= h << 13; h >>>= 0; h ^= h >>> 17; h ^= h << 5; h >>>= 0; return h / 4294967296; };
+  for (let i = 0; i < 4; i++) r();
+  const a = 2 + Math.floor(r() * 3), b = 5 + Math.floor(r() * 4), c = 11 + Math.floor(r() * 5), p = r() * 6.283, q = r() * 6.283, s = r() * 6.283;
+  return Array.from({ length: n }, (_, i) => { const t = (i / n) * 2 * Math.PI; return Math.max(0.12, Math.min(1, 0.46 + 0.24 * Math.sin(a * t + p) + 0.2 * Math.sin(b * t + q) + 0.16 * Math.sin(c * t + s) + 0.14 * (r() - 0.5))); });
+}
+/** Polished gold, once around: where the light falls on it. */
+const POLISH = [[0, [246, 216, 140]], [0.13, [255, 246, 214]], [0.28, [222, 160, 58]], [0.45, [150, 96, 22]], [0.6, [237, 187, 95]], [0.7, [255, 240, 196]], [0.84, [196, 134, 40]], [1, [246, 216, 140]]];
+const gold = (t) => { const i = Math.max(1, POLISH.findIndex((x) => x[0] >= t)), [p, a] = POLISH[i - 1], [q, b] = POLISH[i], k = (t - p) / (q - p); return `rgb(${a.map((x, j) => Math.round(x + (b[j] - x) * k)).join(',')})`; };
+const WAVE = 0.14, OFF = 0.028;  // of the picture's size: how far it stands out, and where it starts
+function Halo({ handle, size }) {
+  const bars = halo(handle), box = size * (1 + 2 * WAVE), mid = box / 2, from = size * (0.5 + OFF), wide = (2 * Math.PI * from / bars.length) * 0.62;
+  return html`<svg class="halo" width=${box} height=${box} style=${`left:${-size * WAVE}px;top:${-size * WAVE}px`} aria-hidden="true">${bars.map((v, i) => { const t = i / bars.length, x = Math.sin(t * 2 * Math.PI), y = -Math.cos(t * 2 * Math.PI), to = from + v * (WAVE - OFF) * size; return html`<line key=${i} x1=${mid + from * x} y1=${mid + from * y} x2=${mid + to * x} y2=${mid + to * y} stroke=${gold(t)} stroke-width=${wide} stroke-linecap="round"/>`; })}</svg>`;
+}
+/** Someone's picture. A member's has a gold ring, and where it is large their sound wave around it. [plain] leaves that away, where gold says who won. */
+export function Face({ person, size = 44, ring, plain, onClick, className }) {
   const p = person || {};
   const first = [...label(p)].find((c) => /[\p{L}\p{N}]/u.test(c))?.toUpperCase() || '?';
-  const inner = html`<span class="img" style=${`background:${slope(p.handle)};font-size:${size * 0.42}px`}>${p.avatar ? html`<img src=${p.avatar} alt="" loading="lazy"/>` : first}</span>${p.online && html`<i class="online" style=${`--d:${Math.min(22, Math.max(11, size * 0.28))}px`}/>`}`;
-  const style = `width:${size}px;height:${size}px;${ring ? `--ring:${ring};` : ''}`;
-  return onClick ? html`<button type="button" class=${cx('face', ring && 'ringed', className)} style=${style} aria-label=${label(p)} onClick=${onClick}>${inner}</button>` : html`<span class=${cx('face', ring && 'ringed', className)} style=${style}>${inner}</span>`;
+  const member = !plain && !!(p.member || p.premium), kind = cx('face', member ? 'member-ring' : ring && 'ringed', className);
+  const inner = html`<span class="img" style=${`background:${slope(p.handle)};font-size:${size * 0.42}px`}>${p.avatar ? html`<img src=${p.avatar} alt="" loading="lazy"/>` : first}</span>${p.online && html`<i class="online" style=${`--d:${Math.min(22, Math.max(11, size * 0.28))}px`}/>`}${member && size >= 72 && html`<${Halo} handle=${p.handle || ''} size=${size}/>`}`;
+  const style = `width:${size}px;height:${size}px;${member ? `--rim:${Math.max(1.6, size * 0.034)}px;--off:${Math.max(1, size * 0.022)}px;` : ring ? `--ring:${ring};` : ''}`;
+  return onClick ? html`<button type="button" class=${kind} style=${style} aria-label=${label(p)} onClick=${onClick}>${inner}</button>` : html`<span class=${kind} style=${style}>${inner}</span>`;
 }
 export function Faces({ people, size = 40, most = 2 }) {
   const step = size * 0.62;
