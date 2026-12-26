@@ -5,12 +5,12 @@
 // {get(key), put(key, value)}. Nothing in here can stop a song from going up.
 
 import { askStyle, readStyle, styleKey, yardstick, jsonIn, STYLE_MODEL, STYLE_OPTIONS } from './style.js';
-import { askWords, askMeant, WORDS_MODEL, WORDS_OPTIONS, MEANT_OPTIONS } from './words-ask.js';
+import { askWords, askDeep, askMeant, WORDS_MODEL, WORDS_OPTIONS, MEANT_OPTIONS, DEEP_OPTIONS } from './words-ask.js';
 import { TRAITS } from './traits.js';
 import { readLyrics } from './words.js';
-import { compare, clean } from './heard.js';
-import { check } from './check.js';
-import { listen } from './listen.js';
+import { compare, asLines } from './heard.js';
+import { check, checkDeep } from './check.js';
+import { listen, listenDeep } from './listen.js';
 
 const text = (r) => r?.choices?.[0]?.message?.content ?? r?.response ?? '';
 
@@ -25,14 +25,40 @@ async function ask(env, model, messages, options) {
   return null;
 }
 
-async function styleOf(env, styles, name, kind) {
-  const key = `${kind === 'Style' ? 's' : 'w'}:${styleKey(name)}`;
+/** Under which name a style is kept. */
+export const keyOf = (name, kind, within = null) => `${kind === 'Style' ? 's' : 'w'}:${styleKey(name)}${within ? `@${styleKey(within)}` : ''}`;
+
+async function styleOf(env, styles, name, kind, within = null) {
+  const key = keyOf(name, kind, within);
   const kept = await styles.get(key);
   if (kept) return kept;
-  const s = readStyle(name, await ask(env, STYLE_MODEL, askStyle(styleKey(name), kind), STYLE_OPTIONS));
+  const s = readStyle(name, await ask(env, STYLE_MODEL, askStyle(styleKey(name), kind, within && styleKey(within)), STYLE_OPTIONS));
   // One it doesn't know is asked about again another time.
   if (s && s.known !== 'no') await styles.put(key, s);
   return s;
+}
+
+/** What a song is held against: its styles, and what its artist meant. */
+async function yardstickOf(env, styles, song, goal) {
+  const [sound, writing, meant] = await Promise.all([
+    Promise.all((song.sound || []).slice(0, 2).map((n) => styleOf(env, styles, n, 'Style'))),
+    Promise.all((song.writing || []).slice(0, 2).map((n) => styleOf(env, styles, n, 'Kind of writing', song.sound?.[0] || null))),
+    goal ? ask(env, STYLE_MODEL, askMeant(goal), MEANT_OPTIONS) : null,
+  ]);
+  return yardstick({ sound: sound.filter(Boolean), writing: writing.filter(Boolean), meant: [...(song.meant || []), ...(Array.isArray(meant?.meant) ? meant.meant : []).slice(0, 4)].filter((t) => TRAITS[t]) });
+}
+
+/**
+ * The full read of one song. It needs typed lyrics: on words that were only heard, every part would be half guesswork.
+ * Gives null if the model couldn't be reached, so that nobody pays for nothing.
+ */
+export async function readSong(env, styles, song) {
+  const goal = String(song.goal || '').slice(0, 200).trim(), lyrics = readLyrics(song.lyrics || '');
+  if (lyrics.count < 12 || !lyrics.english) return null;
+  const style = await yardstickOf(env, styles, song, goal), heard = song.heard ? compare(lyrics, song.heard, song.facts?.seconds) : null;
+  const raw = await ask(env, WORDS_MODEL, askDeep({ style, goal, lyrics }), DEEP_OPTIONS), words = raw ? checkDeep(raw, { lyrics, style }) : null;
+  if (!words || words.parts.filter((p) => p.does || p.best).length < Math.ceil(words.parts.length / 2)) return null;
+  return listenDeep({ facts: song.facts || null, lyrics, heard, words, style });
 }
 
 /**
@@ -41,18 +67,16 @@ async function styleOf(env, styles, name, kind) {
  */
 export async function hearSong(env, styles, song) {
   const goal = String(song.goal || '').slice(0, 200).trim();
-  const [sound, writing, meant] = await Promise.all([
-    Promise.all((song.sound || []).slice(0, 2).map((n) => styleOf(env, styles, n, 'Style'))),
-    Promise.all((song.writing || []).slice(0, 2).map((n) => styleOf(env, styles, n, 'Kind of writing'))),
-    goal ? ask(env, STYLE_MODEL, askMeant(goal), MEANT_OPTIONS) : null,
-  ]);
-  const style = yardstick({ sound: sound.filter(Boolean), writing: writing.filter(Boolean), meant: (Array.isArray(meant?.meant) ? meant.meant : []).filter((t) => TRAITS[t]).slice(0, 4) });
+  const style = await yardstickOf(env, styles, song, goal);
   const typed = readLyrics(song.lyrics || ''), own = typed.count >= 12;
-  const lyrics = own ? typed : readLyrics(clean(song.heard).map((s) => s.text).join('\n'));
+  const made = own ? null : asLines(song.heard), lyrics = own ? typed : readLyrics(made.text);
   const heard = song.heard ? compare(own ? typed : null, song.heard, song.facts?.seconds) : null;
+  // Nobody has seen these lines, so a number means nothing to them; the time does. readLyrics leaves out what has no words, so they are matched up by their text.
+  if (heard && !own) { let i = 0; const rows = made.text.split('\n'); heard.at = {}; for (const l of lyrics.lines) { while (i < rows.length && rows[i].trim() !== l.text) i++; if (i < rows.length) heard.at[l.n] = made.at[i++]; } }
   let words = null;
   if (lyrics.count >= 12 && lyrics.english) {
-    const raw = await ask(env, WORDS_MODEL, askWords({ style, goal, lyrics }), WORDS_OPTIONS);
+    const raw = await ask(env, WORDS_MODEL, askWords({ style, goal, lyrics, typed: own }), WORDS_OPTIONS);
+    if (raw && !own) raw.weak = [];
     words = raw ? check(raw, { lyrics, style }) : { good: [], weak: [], details: [], failed: true, dropped: [] };
   }
   return listen({ facts: song.facts || null, lyrics, heard, words, style, typed: own });

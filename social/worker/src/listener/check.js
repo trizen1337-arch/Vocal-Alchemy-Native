@@ -18,6 +18,19 @@ const COUNTED = ['repeats', 'few_rhymes', 'uneven_lines', 'no_hook'];
 
 const joined = (s) => wordsIn(s).join(' ');
 
+/** What a sentence says that it can't know, or null. */
+function dishonest(texts, lyrics) {
+  const said = texts.join(' '), sung = new Set(lyrics.lines.flatMap((l) => l.words));
+  // A bass that is in the lyrics may be named.
+  if ([...said.matchAll(new RegExp(SOUND, 'gi'))].some((m) => !sung.has(m[0].toLowerCase()))) return 'speaks of the sound';
+  if (/\brhym\w*/i.test(said)) return 'speaks of rhyme, which is counted';
+  if (PERSON.test(said)) return 'speaks as a person';
+  if (HYPE.test(said)) return 'hype';
+  if (/\d/.test(said)) return 'a number that nobody measured';
+  for (const m of said.matchAll(/["“”]([^"“”]+)["“”]|(?:^|\s)'([^']{4,})'(?=[\s.,;]|$)/g)) if (!joined(lyrics.lines.map((l) => l.text).join(' ')).includes(joined(m[1] || m[2]))) return 'quotes what isn’t there';
+  return null;
+}
+
 export function check(raw, { lyrics, style }) {
   const good = [], weak = [], dropped = [];
   const drop = (p, why) => { dropped.push({ why, quote: p?.quote, say: p?.why }); return null; };
@@ -27,23 +40,11 @@ export function check(raw, { lyrics, style }) {
     // The number may be off by a line; the words may not.
     return line && joined(line.text).includes(q) ? line : lyrics.lines.find((l) => joined(l.text).includes(q)) || null;
   };
-  const sung = new Set(lyrics.lines.flatMap((l) => l.words));
-  const honest = (p, texts) => {
-    const said = texts.join(' ');
-    // A bass that is in the lyrics may be named.
-    if ([...said.matchAll(new RegExp(SOUND, 'gi'))].some((m) => !sung.has(m[0].toLowerCase()))) return 'speaks of the sound';
-    if (/\brhym\w*/i.test(said)) return 'speaks of rhyme, which is counted';
-    if (PERSON.test(said)) return 'speaks as a person';
-    if (HYPE.test(said)) return 'hype';
-    if (/\d/.test(said)) return 'a number that nobody measured';
-    for (const m of said.matchAll(/["“”]([^"“”]+)["“”]|(?:^|\s)'([^']{4,})'(?=[\s.,;]|$)/g)) if (!joined(lyrics.lines.map((l) => l.text).join(' ')).includes(joined(m[1] || m[2]))) return 'quotes what isn’t there';
-    return null;
-  };
   const taken = new Set();
   const usable = (p, texts) => {
     const line = at(p);
     if (!line) return drop(p, 'the quote isn’t in the lyrics');
-    const bad = honest(p, texts);
+    const bad = dishonest(texts, lyrics);
     if (bad) return drop(p, bad);
     if ([...texts.join(' ').matchAll(HE)].some((m) => !line.words.some((w) => w === m[0].toLowerCase() || (/^s?he$|^hi[ms]$|^hers?$/.test(w) && w[0] === m[0].toLowerCase()[0])))) return drop(p, 'guesses at he or she');
     if (texts.some((t) => String(t).split(/\s+/).length > 40 || String(t).trim().length < 15)) return drop(p, 'too long or too short');
@@ -57,7 +58,7 @@ export function check(raw, { lyrics, style }) {
     const mark = readCritique(`The line "${p.quote}" works because ${p.why}`, { lyrics: line.text });
     if (['insult', 'hate', 'generic'].includes(mark.kind)) { drop(p, `reads as ${mark.kind}`); continue; }
     taken.add(line.first || line.n);
-    good.push({ line: line.n, quote: String(p.quote).trim(), say: tidy(p.why) });
+    good.push({ line: line.n, quote: String(p.quote).trim().replace(/\s+/g, ' '), say: tidy(p.why) });
   }
   for (const p of Array.isArray(raw?.weak) ? raw.weak.slice(0, 2) : []) {
     const line = usable(p, [p?.why, p?.try]);
@@ -69,12 +70,32 @@ export function check(raw, { lyrics, style }) {
     const under = [...main, ...Object.keys(ABOUT).filter((k) => ABOUT[k].test(said))].find((k) => (main.includes(k) ? ['wanted', 'fine'].includes(style.takes[k]) : style.takes[k] !== 'wrong'));
     if (under) { drop(p, `${under} is no fault in ${name}`); continue; }
     taken.add(line.first || line.n);
-    weak.push({ line: line.n, quote: String(p.quote).trim(), what: p.what, say: tidy(p.why), do: tidy(p.try) });
+    weak.push({ line: line.n, quote: String(p.quote).trim().replace(/\s+/g, ' '), what: p.what, say: tidy(p.why), do: tidy(p.try) });
   }
   const all = joined(lyrics.lines.map((l) => l.text).join(' '));
   const details = (Array.isArray(raw?.details) ? raw.details : []).filter((d) => typeof d === 'string' && joined(d) && all.includes(joined(d))).slice(0, 4);
-  const about = typeof raw?.about === 'string' && !KIN.test(raw.about) && !honest({}, [raw.about]) && raw.about.split(/\s+/).length <= 16 ? raw.about.trim().replace(/\.$/, '') : null;
+  const about = typeof raw?.about === 'string' && !KIN.test(raw.about) && !dishonest([raw.about], lyrics) && raw.about.split(/\s+/).length <= 16 ? raw.about.trim().replace(/\.$/, '') : null;
   const soundsLike = typeof raw?.sounds_like === 'string' && raw.sounds_like.length <= 40 && !/[<>{}\d]/.test(raw.sounds_like) ? raw.sounds_like.trim() : null;
   return { good, weak, details, about, soundsLike, fits: ['yes', 'partly', 'no'].includes(raw?.fits) ? raw.fits : null, dropped };
 }
 const tidy = (s) => { const t = String(s).trim().replace(/\s+/g, ' ').replace(/ [—–-] /g, ', '); return `${t[0].toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? '' : '.'}`; };
+
+/** The same for the full read: each part's line has to stand in that part, and at most three things to work on are named in all. */
+export function checkDeep(raw, { lyrics, style }) {
+  const blocks = [...new Set(lyrics.lines.map((l) => l.block))], dropped = [], say = (t) => {
+    if (typeof t !== 'string' || t.trim().length < 15 || t.split(/\s+/).length > 45) return null;
+    // "Part 4" is a number it was given.
+    const bad = dishonest([t.replace(/\bparts? (\d+|\w+)\b/gi, 'part')], lyrics) || (/\b(he|him|his|she|her|hers)\b/i.test(t) && 'guesses at he or she');
+    if (bad) { dropped.push({ why: bad, say: t }); return null; }
+    return tidy(t);
+  };
+  const parts = blocks.map((block, i) => {
+    const lines = lyrics.lines.filter((l) => l.block === block), p = (Array.isArray(raw?.parts) ? raw.parts : []).find((x) => Number(x?.part) === i + 1) || {};
+    const one = check({ strong: p.best ? [p.best] : [], weak: p.work ? [p.work] : [] }, { lyrics: { ...lyrics, lines }, style });
+    dropped.push(...one.dropped);
+    return { from: lines[0].n, to: lines.at(-1).n, name: lines[0].part || null, does: say(p.does), best: one.good[0] || null, work: one.weak[0] || null };
+  });
+  let left = 3; for (const p of parts) if (p.work && p.work.what !== 'unclear' && --left < 0) p.work = null;
+  const { about } = check({ about: raw?.about }, { lyrics, style });
+  return { about, path: say(raw?.path), parts, next: say(raw?.next), dropped };
+}

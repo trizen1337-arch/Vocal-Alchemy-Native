@@ -3,8 +3,11 @@
 
 const sum = (dbs) => 10 * Math.log10(dbs.reduce((s, x) => s + 10 ** (x / 10), 0) || 1e-12);
 
-/** {trait: what was measured}. [f] facts, [l] lyrics as read, [h] what was heard against them. */
-export function find(f, l, h) {
+/**
+ * {trait: what was measured}. [f] facts, [l] lyrics as read, [h] what was heard against them. Without [typed] lyrics the
+ * lines are where the recognizer paused, so nothing is counted that hangs on where a line ends.
+ */
+export function find(f, l, h, typed = true) {
   const out = {};
   if (f) {
     const [sub, bass, , mids, , treble, air] = f.bands, low = sum([sub, bass]), top = sum([treble, air]);
@@ -23,10 +26,10 @@ export function find(f, l, h) {
   }
   if (l && !l.short && l.english) {
     if (l.repeated >= 0.4) out.repeats = { share: l.repeated, line: l.mostRepeated?.line, times: l.mostRepeated?.times };
-    if (l.longRhymes >= 0.5 && l.fresh >= 8) out.dense_rhymes = { share: l.longRhymes, run: l.bestRun };
-    if (l.endRhymes < 0.35 && l.fresh >= 8) out.few_rhymes = { share: l.endRhymes, of: l.fresh };
-    if (l.uneven >= 0.4 && l.fresh >= 8) { const s = l.lines.filter((x) => x.syllables).sort((a, b) => a.syllables - b.syllables); out.uneven_lines = { short: s[0], long: s.at(-1) }; }
-    if (!l.hook && l.lines.length >= 12) out.no_hook = {};
+    if (typed && l.longRhymes >= 0.5 && l.fresh >= 8) out.dense_rhymes = { share: l.longRhymes, run: l.bestRun };
+    if (typed && l.endRhymes < 0.35 && l.fresh >= 8) out.few_rhymes = { share: l.endRhymes, of: l.fresh };
+    if (typed && l.uneven >= 0.4 && l.fresh >= 8) { const s = l.lines.filter((x) => x.syllables).sort((a, b) => a.syllables - b.syllables); out.uneven_lines = { short: s[0], long: s.at(-1) }; }
+    if (typed && !l.hook && l.lines.length >= 12) out.no_hook = {};
     if (f && l.count / (f.seconds / 60) < 25) out.few_words = { count: l.count };
   }
   if (h?.words >= 8) {

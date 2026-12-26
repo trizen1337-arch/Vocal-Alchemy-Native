@@ -15,10 +15,10 @@ export const STYLE_OPTIONS = { max_tokens: 700, temperature: 0.2, chat_template_
 
 const SYSTEM = 'You know music of every kind. You are told a style and asked how the people who love that style take certain things in a finished song of it. Answer for that style only: not for music in general, and not for what sounds professional or sells. Answer with one JSON object and nothing else.';
 
-/** [kind] is 'Style' or 'Kind of writing'. */
-export const askStyle = (name, kind = 'Style') => [
+/** [kind] is 'Style' or 'Kind of writing'. A kind of writing is asked about [within] the sound it goes with: "lyrical" by itself is a folk singer, in hip hop it is wordplay. */
+export const askStyle = (name, kind = 'Style', within = null) => [
   { role: 'system', content: SYSTEM },
-  { role: 'user', content: `${kind}: "${name}"\n\nFor each of these say one word:\nwanted = part of what makes the style\nfine = nobody who loves the style minds\nwrong = most who love the style hear a mistake\ndepends = it goes both ways, or you are not sure\n\n${Object.entries(TRAITS).map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nAlso:\nknown: "yes" if this is an established style and you could name several artists of it, "partly" if you know its parts but not the whole, "no" if it isn't one you know. Don't guess.\nclosest: up to two established styles it comes nearest to\ncares: the three things its listeners come for, out of ${Object.keys(CARES).join(', ')}\n\n{"known":"...","closest":[],"cares":[],"takes":{"repeats":"...", ...}}` },
+  { role: 'user', content: `${kind}: "${name}"${within ? `, in ${within}` : ''}\n\nFor each of these say one word:\nwanted = part of what makes the style\nfine = nobody who loves the style minds\nwrong = most who love the style hear a mistake\ndepends = it goes both ways, or you are not sure\n\n${Object.entries(TRAITS).map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nAlso:\nknown: "yes" if this is an established style and you could name several artists of it, "partly" if you know its parts but not the whole, "no" if it isn't one you know. Don't guess.\nclosest: up to two established styles it comes nearest to\ncares: the three things its listeners come for, out of ${Object.keys(CARES).join(', ')}\n\n{"known":"...","closest":[],"cares":[],"takes":{"repeats":"...", ...}}` },
 ];
 
 export const styleKey = (s) => String(s).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}&+\- ]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);

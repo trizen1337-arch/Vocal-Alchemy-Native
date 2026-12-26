@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hear } from './show.js';
 import { CASES, WROTE, MEASURED, styleOf, lyricsOf, yard } from './cases.js';
-import { readLyrics, rhymes, wordsIn } from '../../src/listener/words.js';
+import { readLyrics, rhymes, loose, wordsIn } from '../../src/listener/words.js';
 import { compare } from '../../src/listener/heard.js';
 import { find } from '../../src/listener/found.js';
 import { check } from '../../src/listener/check.js';
 import { yardstick, readStyle } from '../../src/listener/style.js';
-import { hearSong } from '../../src/listener/job.js';
-import { asText } from '../../src/listener/listen.js';
+import { hearSong, readSong } from '../../src/listener/job.js';
+import { listen, asText, deepAsText } from '../../src/listener/listen.js';
 
 const ids = (xs) => xs.map((x) => x.id);
 
@@ -95,10 +95,70 @@ test('rhymes and counting', () => {
   assert.equal(r('the same', 'the same'), 0);
   assert.equal(r('running', 'talking'), 0);
   assert.equal(r('orange', 'table'), 0);
+  // What rap rhymes on: the stressed vowel, and an end of the same kind.
+  const l = (a, b) => loose(wordsIn(a), wordsIn(b));
+  for (const [x, y] of [['path', 'match'], ['past', 'craft'], ['provided', 'hiding'], ['undecided', 'reciting'], ['earth', 'worst'], ['sky', 'tides'], ['peace', 'beat']]) assert.ok(l(x, y), `${x} ${y}`);
+  for (const [x, y] of [['running', 'talking'], ['orange', 'table'], ['same', 'same'], ['sky', 'side by side with time'], ['land', 'path'], ['sun', 'float']]) assert.ok(!l(x, y), `${x} ${y}`);
   const b = readLyrics(lyricsOf({ words: 'breath' }));
   assert.equal(b.mostRepeated.times, 3);
   assert.equal(readLyrics('la la').short, true);
   assert.equal(readLyrics('Yo no quiero que te vayas de mi lado nunca mas\nporque sin ti la noche se me hace muy larga\ny el silencio de la casa ya no me deja dormir').english, false);
+});
+
+test('who sings a verse, written over it, is no line of the song', () => {
+  const r = readLyrics('Marlo\n\nthe kettle sings at seven every morning\nmy mother folds the paper by the door\n\nJune\n\nI count the coins for coffee and a ticket\nand leave the rest of heaven on the floor');
+  assert.equal(r.lines.length, 4);
+  assert.equal(readLyrics('Run\nthe kettle sings at seven every morning\nmy mother folds the paper by the door and waits').lines.length, 3);
+});
+
+test('a verse that was sung and not typed is named, a badly heard one is not', () => {
+  const typed = readLyrics('the kettle sings at seven every morning\nmy mother folds the paper by the door\nI count the coins for coffee and a ticket\nand leave the rest of heaven on the floor\nthe river never asked me for a reason\nit carries every summer to the sea');
+  const seg = (start, text) => ({ start, end: start + 3, text }), own = [seg(0, 'the kettle sings at seven every morning'), seg(3, 'my mother folds the paper by the door'), seg(6, 'I count the coins for coffee and a ticket')], rest = [seg(60, 'and leave the rest of heaven on the floor'), seg(63, 'the river never asked me for a reason'), seg(66, 'it carries every summer to the sea')];
+  const guest = ['who put the lantern under water baby', 'nobody listens when the engine dies', 'we painted numbers over broken windows', 'tomorrow borrowed yesterday’s disguise', 'a hundred pigeons circle round the station', 'her brother gambled everything he owned', 'some letters only travel in december'].map((t, i) => seg(12 + i * 3, t));
+  const u = compare(typed, [...own, ...guest, ...rest], 70).untyped;
+  assert.ok(u && u.from === 12 && u.to === 33);
+  assert.equal(compare(typed, [...own, ...rest], 70).untyped, null);
+  const garbled = 'cattle rings eleven afternoon another moulds favor buy more account groin coughing thick pet cleaver nest eleven door'.split(' ');
+  assert.equal(compare(typed, [seg(0, garbled.slice(0, 9).join(' ')), seg(3, garbled.slice(9).join(' '))], 70).untyped ?? null, null);
+});
+
+test('without typed lyrics there are times instead of line numbers, and nothing is called weak', async () => {
+  const say = (o) => ({ choices: [{ message: { content: JSON.stringify(o) } }] }), heard = MEASURED.kitchen.heard, q = heard.find((s) => s.text.split(' ').length >= 5), quote = q.text.split(' ').slice(0, 5).join(' ');
+  const AI = { run: async (m, { messages }) => (/^(Style: "|Kind)/.test(messages[1].content) ? say({ known: 'yes', cares: [], takes: {} }) : say({ strong: [{ line: 1, quote, why: 'It puts you in the room with the people before anything is explained.' }], weak: [{ line: 1, quote, what: 'loose_end', why: 'It is brought up here and never comes back later on.', try: 'Let it come back near the end.' }] })) };
+  const r = await hearSong({ AI }, { get: async () => null, put: async () => {} }, { facts: MEASURED.kitchen.facts, heard, sound: ['boom bap'] });
+  const p = r.good.find((g) => g.quote);
+  assert.equal(p.line, null);
+  assert.ok(Math.abs(p.at - q.start) < 0.01);
+  assert.ok(!r.fix.some((f) => f.id === 'loose_end') && !r.puzzled.length);
+  assert.doesNotMatch(asText(r), /line \d/);
+});
+
+test('what he can’t place is his limit, not a fault', () => {
+  const c = CASES['kitchen conscious'], lyrics = readLyrics(lyricsOf(c)), style = yard(c), l = lyrics.lines[0];
+  const words = check({ weak: [{ line: 1, quote: l.words.slice(0, 4).join(' '), what: 'unclear', why: 'It could go two ways and nothing near it settles which one.', try: 'Pick the one that is meant.' }] }, { lyrics, style });
+  assert.equal(words.weak.length, 1);
+  const r = listen({ facts: null, lyrics, heard: null, words, style });
+  assert.deepEqual(r.fix.filter((x) => x.id === 'unclear'), []);
+  assert.equal(r.puzzled.length, 1);
+  assert.doesNotMatch(r.puzzled[0].text, /Pick the one/);
+});
+
+test('the full read: every part, lines only from their own part, three things to work on at most, null when the model is down', async () => {
+  const lyrics = lyricsOf(CASES['kitchen conscious']), read = readLyrics(lyrics), blocks = [...new Set(read.lines.map((l) => l.block))], say = (o) => ({ choices: [{ message: { content: JSON.stringify(o) } }] });
+  const at = (b) => read.lines.filter((l) => l.block === b);
+  const parts = blocks.map((b, i) => ({ part: i + 1, does: 'It sets the table for what comes after.', best: { line: at(b)[0].n, quote: at(b)[0].text, why: 'It puts a thing you can touch where a big word would have been.' }, work: { line: at(b).at(-1).n, quote: at(b).at(-1).text, what: 'loose_end', why: 'It is brought up here and nothing later picks it up again.', try: 'Let it come back near the end.' } }));
+  if (parts.length > 1) parts[1].best = { ...parts[0].best };
+  const AI = { run: async (m, { messages }) => (messages[1].content.includes('Part 1\n') ? say({ about: 'mornings in a kitchen', path: 'It goes from the table to the street and back to the table.', parts, next: 'My favorite: bring the table back in the last line.' }) : say({ known: 'yes', cares: [], takes: {} })) };
+  const none = { get: async () => null, put: async () => {} }, song = { facts: MEASURED.kitchen.facts, heard: MEASURED.kitchen.heard, lyrics, sound: ['boom bap'] };
+  const r = await readSong({ AI }, none, song);
+  assert.equal(r.parts.length, blocks.length);
+  assert.ok(r.parts[0].best);
+  if (parts.length > 1) assert.equal(r.parts[1].best, null, 'a line of another part');
+  assert.ok(r.parts.filter((p) => p.work).length <= 3);
+  assert.ok(r.numbers.length >= 4);
+  assert.doesNotMatch(deepAsText(r), /undefined|NaN|null/);
+  assert.equal(await readSong({ AI: { run: async () => { throw new Error('down'); } } }, none, song), null);
+  assert.equal(await readSong({ AI }, none, { ...song, lyrics: '' }), null, 'it needs typed lyrics');
 });
 
 test('a verse nothing was heard of is put down to the ears', () => {

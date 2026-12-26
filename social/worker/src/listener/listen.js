@@ -61,8 +61,8 @@ const ASK = {
  * Everything comes back in pieces, each with where it is from, so that the app can show it and a test can check it.
  */
 export function listen({ facts, lyrics, heard, words, style, typed = true }) {
-  const has = find(facts, lyrics, heard), good = [], fix = [], unsure = [];
-  if (words && lyrics && lyrics.lines.length >= 8 && words.details.length < 2 && !words.failed) has.vague = {};
+  const has = find(facts, lyrics, heard, typed), good = [], fix = [], unsure = [];
+  if (words && typed && lyrics && lyrics.lines.length >= 8 && words.details.length < 2 && !words.failed) has.vague = {};
   if (words?.failed) delete has.vague;
   for (const s of slips(facts, heard)) fix.push({ id: s.id, text: SLIP[s.id](s), at: s.from ?? s.at ?? null });
   for (const [id, d] of Object.entries(has)) {
@@ -75,31 +75,66 @@ export function listen({ facts, lyrics, heard, words, style, typed = true }) {
   const open = Object.keys(ASK).find((id) => has[id] && style.takes[id] === 'depends' && !style.meant.includes(id));
   const ask = open && style.name ? { id: open, text: ASK[open](has[open]) } : null;
   const when = (n) => heard?.at?.[n] ?? null;
-  const fromWords = (words?.good || []).map((p) => ({ id: 'words', line: p.line, quote: p.quote, at: when(p.line), text: p.say }));
-  const weak = (words?.weak || []).filter((p) => !(p.what === 'vague' && has.vague && style.takes.vague === 'wrong')).map((p) => ({ id: p.what, line: p.line, quote: p.quote, at: when(p.line), text: `${p.say} ${p.do}` }));
+  const fromWords = (words?.good || []).map((p) => ({ id: 'words', line: typed ? p.line : null, quote: p.quote, at: when(p.line), text: p.say }));
+  const kept = (words?.weak || []).filter((p) => !(p.what === 'vague' && has.vague && style.takes.vague === 'wrong')).map((p) => ({ id: p.what, line: p.line, quote: p.quote, at: when(p.line), text: p.what === 'unclear' ? p.say : `${p.say} ${p.do}` }));
+  // A line he can't place is his limit first: it may be slang, or mean two things at once.
+  const weak = kept.filter((p) => p.id !== 'unclear'), puzzled = kept.filter((p) => p.id === 'unclear');
 
   if (style.unknown.length) unsure.push(`I don’t know ${list(style.unknown.map((s) => `“${s.name}”`))} well enough to say what’s a fault in it, so I kept to what holds anywhere.`);
   if (!style.name) unsure.push('You didn’t say what style it is, so I kept to what holds anywhere. Tag it and I’ll listen again.');
   if (!lyrics?.lines.length) unsure.push(heard?.words ? 'I had no lyrics to read.' : 'I found no words in it, so this is about the sound alone.');
   else if (!lyrics.english) unsure.push('I only read English so far, so I left the words alone.');
   else if (!typed) unsure.push('I went by the words as I made them out. I get some of them wrong, so add your lyrics and I’ll read those.');
+  if (heard?.untyped) unsure.push(`From ${time(heard.untyped.from)} to ${time(heard.untyped.to)} there are words that aren’t in the lyrics you typed. Add that part and I’ll read it too.`);
   if (heard?.skipped?.length) unsure.push(`I caught nothing of lines ${heard.skipped[0]} to ${heard.skipped.at(-1)}. That can be my ears, so check that spot yourself.`);
   if (words?.failed) unsure.push('I couldn’t get to the lyrics this time.');
   if (!facts) unsure.push('I couldn’t measure the sound this time.');
   // The tag decides, always. Where the words don't go with it, that is said, and the artist can change the one or leave the other.
   const other = words?.fits === 'no' && words.soundsLike && style.name ? `You tagged it ${style.name}, so that’s what I went by. The words read more like ${words.soundsLike} to me. If that’s closer, change the tag and I’ll listen again.` : null;
-  return { by: 'Barvis', wentBy: style.name, other, ask, about: words?.about || null, good: [...fromWords.slice(0, 2), ...good.slice(0, 2), ...fromWords.slice(2)].slice(0, 3), fix: [...fix, ...weak].slice(0, 3), unsure };
+  return { by: 'Barvis', wentBy: style.name, other, ask, about: words?.about || null, good: [...fromWords.slice(0, 2), ...good.slice(0, 2), ...fromWords.slice(2)].slice(0, 3), fix: [...fix, ...weak].slice(0, 3), puzzled, unsure };
+}
+
+const db = (x) => `${x < 0 ? '−' : ''}${Math.abs(x).toFixed(1).replace(/\.0$/, '')} dB`;
+/** What was measured, said as it is. What of it matters, the feedback says; this is for who wants the numbers. */
+function numbers(f, h) {
+  if (!f) return [];
+  const share = (...i) => Math.round(i.reduce((s, k) => s + 10 ** (f.bands[k] / 10), 0) * 100), out = [], over = Math.round(f.lufs + 14);
+  out.push(`Loudness: ${db(f.lufs).replace(' dB', '')} LUFS, with ${db(f.spread)} between its quiet and its loud spots.${over >= 1 ? ` Spotify plays songs at about −14, so it turns yours down by about ${over} dB.` : over <= -2 ? ` Spotify plays songs at about −14, so yours will sit under the others.` : ''}`);
+  if (Number.isFinite(f.peakDb)) out.push(`Highest peak: ${f.peakDb > 0 ? '+' : ''}${db(f.peakDb)}.${f.peakDb > -0.3 ? ' Leave about 1 dB of room at the top, or it can crackle once it’s made into an MP3.' : ''}`);
+  out.push(`Low end: ${share(0, 1)}% of the energy is under 120 Hz, ${share(5, 6)}% over 5 kHz.`);
+  out.push(f.corr < -0.1 ? 'On one speaker parts of it cancel out.' : f.sideDb <= -28 ? 'It’s close to mono.' : 'It holds up on one speaker.');
+  if (h?.first !== null && h?.first !== undefined) out.push(`First words at ${time(h.first)}.${h.of >= 30 ? ` I made out ${Math.round(h.share * 100)}% of the words you typed.` : ''}`);
+  return out;
+}
+
+/** The full read: every part by itself, and the numbers. [words] from checkDeep. */
+export function listenDeep({ facts, lyrics, heard, words, style }) {
+  const when = (n) => heard?.at?.[n] ?? null, line = (p) => p && { line: p.line, quote: p.quote, at: when(p.line), id: p.what || 'words', text: p.what && p.what !== 'unclear' ? `${p.say} ${p.do}` : p.say };
+  const parts = (words?.parts || []).map((p) => {
+    const mine = lyrics.lines.filter((l) => l.n >= p.from && l.n <= p.to), fresh = mine.filter((l) => !l.first), rhymed = fresh.filter((l) => l.rhyme || l.loose).length;
+    const work = line(p.work), at = mine.map((l) => when(l.n)).find((x) => x !== null) ?? null;
+    return { from: p.from, to: p.to, at, name: p.name, first: mine[0].text, does: p.does, rhymes: fresh.length >= 3 && lyrics.english && rhymed >= fresh.length / 2 ? `${rhymed === fresh.length ? `All ${rhymed} lines` : `${rhymed} of ${fresh.length} lines`} rhyme with one near them, loose rhymes counted in.` : null, best: line(p.best), work: work?.id === 'unclear' ? null : work, puzzled: work?.id === 'unclear' ? work : null };
+  });
+  return { by: 'Barvis', wentBy: style.name, about: words?.about || null, path: words?.path || null, parts, next: words?.next || null, numbers: numbers(facts, heard), failed: !words };
+}
+/** It as plain text. */
+export function deepAsText(r) {
+  const where = (p) => `“${p.quote}”${p.at === null ? '' : ` (${time(p.at)})`}`;
+  return [`Barvis’s full read. Went by: ${r.wentBy || 'no style named'}.${r.about ? ` ${r.about}.` : ''}`, ...(r.path ? [r.path] : []),
+    ...r.parts.flatMap((p, i) => [`${p.name || `Part ${i + 1}`}${p.at === null ? '' : ` (${time(p.at)})`}: “${p.first}”`, ...[p.does, p.rhymes, p.best && `Best: ${where(p.best)}: ${p.best.text}`, p.work && `Work on: ${where(p.work)}: ${p.work.text}`, p.puzzled && `Couldn’t place: ${where(p.puzzled)}: ${p.puzzled.text}`].filter(Boolean).map((x) => `- ${x}`)]),
+    ...(r.next ? [`Next draft: ${r.next}`] : []), 'In numbers', ...r.numbers.map((x) => `- ${x}`)].join('\n');
 }
 
 /** The same as plain text, for a notice, a test or a page. */
 export function asText(r) {
-  const where = (p) => (p.quote ? `“${p.quote}” (line ${p.line}${p.at === null ? '' : `, ${time(p.at)}`}): ` : '');
+  const where = (p) => (p.quote ? `“${p.quote}”${p.line || p.at !== null ? ` (${[p.line && `line ${p.line}`, p.at !== null && time(p.at)].filter(Boolean).join(', ')})` : ''}: ` : '');
   return [
     `Barvis listened to your song. Went by: ${r.wentBy || 'no style named'}.${r.about ? ` What I read in it: ${r.about}.` : ''}`,
     ...(r.other ? [r.other] : []),
     'What works', ...(r.good.length ? r.good.map((p) => `- ${where(p)}${p.text}`) : ['- No single line stood out to me yet.']),
     'Worth a look', ...(r.fix.length ? r.fix.map((p) => `- ${where(p)}${p.text}`) : ['- Nothing I can measure or read is in the way.']),
     ...(r.ask ? ['Is this on purpose?', `- ${r.ask.text}`] : []),
+    ...(r.puzzled.length ? ['What I couldn’t place (if it has a second meaning, I missed it)', ...r.puzzled.map((p) => `- ${where(p)}${p.text}`)] : []),
     ...(r.unsure.length ? ['What I couldn’t tell', ...r.unsure.map((u) => `- ${u}`)] : []),
   ].join('\n');
 }

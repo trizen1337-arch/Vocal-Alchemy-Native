@@ -58,6 +58,19 @@ export function rhymes(a, b) {
   while (n < 6 && n < x.vowels.length && n < y.vowels.length && x.vowels.at(-1 - n) === y.vowels.at(-1 - n)) n++;
   return Math.max(x.weak, y.weak) >= n ? 0 : n;
 }
+/**
+ * The loose rhyme rap lives on: "path" and "match", "provided" and "hiding". The stressed vowel is the same, as many
+ * syllables follow, and what closes them is of a kind. Only for saying that a line does rhyme, never for praising it.
+ */
+export function loose(a, b) {
+  const p = a.at(-1), q = b.at(-1), x = p && soundOf(p), y = q && soundOf(q);
+  if (!x || !y || p === q || x.vowels[x.from] !== y.vowels[y.from]) return false;
+  const after = x.vowels.length - 1 - x.from;
+  if (after !== y.vowels.length - 1 - y.from) return false;
+  if (after) return true;
+  const kind = (t) => (!t || /^t?s$/.test(t) ? 'open' : /^[nl]/.test(t) ? t[0] : 'closed'), k = kind(x.tail), l = kind(y.tail);
+  return k === l || (k !== 'n' && k !== 'l' && l !== 'n' && l !== 'l' && !(k === 'open' && !x.tail && l === 'closed') && !(l === 'open' && !y.tail && k === 'closed'));
+}
 /** The last few words of a line as one run of vowels. */
 function ending(words) {
   const w = words.slice(-4), last = w.at(-1), s = last && soundOf(last);
@@ -71,9 +84,11 @@ const SMALL = new Set("a an the and or but if so of to in on at by for from with
 
 /** Lines, parts, what comes back, and how it rhymes. */
 export function readLyrics(text) {
-  const lines = []; let part = null, block = 0, gap = true;
-  for (const raw of String(text || '').split(/\r?\n/)) {
+  const lines = [], all = String(text || '').split(/\r?\n/); let part = null, block = 0, gap = true;
+  for (const [i, raw] of all.entries()) {
     const m = raw.match(LABEL);
+    // "South" on a line of its own, with a verse under it, is who sings it.
+    if (!m && raw.trim() && !all[i - 1]?.trim() && i + 2 < all.length && !all[i + 1].trim() && all[i + 2].trim() && raw.trim().split(/\s+/).length <= 2 && !/[,.!?]$/.test(raw.trim())) { part = null; gap = true; continue; }
     if (m) { part = m[1].toLowerCase().replace('-', ''); block++; gap = true; continue; }
     if (!raw.trim()) { gap = true; continue; }
     if (gap && lines.length && !(lines.at(-1).block === block && !part) && lines.at(-1).block === block) part = null;
@@ -109,7 +124,7 @@ export function readLyrics(text) {
   const fresh = lines.filter((l) => !l.first);
   fresh.forEach((l, i) => {
     let best = 0, on = null;
-    for (const o of [fresh[i - 1], fresh[i - 2], fresh[i - 3], fresh[i + 1], fresh[i + 2], fresh[i + 3]]) if (o && Math.abs(o.block - l.block) < 1) { const r = rhymes(l.words, o.words); if (r > best) { best = r; on = o.n; } }
+    for (const o of [fresh[i - 1], fresh[i - 2], fresh[i - 3], fresh[i + 1], fresh[i + 2], fresh[i + 3]]) if (o && Math.abs(o.block - l.block) < 1) { const r = rhymes(l.words, o.words); if (r > best) { best = r; on = o.n; } if (loose(l.words, o.words)) l.loose = true; }
     l.rhyme = best; l.rhymesWith = on;
   });
   // Inside the lines: words that rhyme with another one in the same line or the one before.
@@ -122,7 +137,7 @@ export function readLyrics(text) {
     inside += l.inside;
   });
   out.fresh = fresh.length;
-  out.endRhymes = fresh.length ? fresh.filter((l) => l.rhyme).length / fresh.length : 0;
+  out.endRhymes = fresh.length ? fresh.filter((l) => l.rhyme || l.loose).length / fresh.length : 0;
   out.longRhymes = fresh.length ? fresh.filter((l) => l.rhyme >= 2).length / fresh.length : 0;
   out.inside = big ? inside / big : 0;
   let runs = []; for (const l of fresh) { const r = runs.at(-1); if (l.rhyme && r?.length && r.at(-1).block === l.block && r.at(-1).n === l.n - 1) r.push(l); else runs.push(l.rhyme ? [l] : []); }
