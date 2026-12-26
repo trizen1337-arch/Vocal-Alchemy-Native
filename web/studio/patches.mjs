@@ -56,6 +56,9 @@ export const patches = {
     { why: 'the page can draw how far it is', find: '            onProgress(i, wanted.size, s.name)\n', put: '            onProgress(i, wanted.size, s.name)\n            kotlinx.coroutines.delay(30)\n' },
     { why: 'nothing here is moved by another app', find: 'Thread.sleep(50)', put: 'Unit' },
   ],
+  'model/Kits.kt': [
+    { why: 'the drum sounds are read from where the site has them: the engine waits for them, the page could not', find: '        val file = File(dir, name)\n', put: '        if (!name.contains("..")) return File("/assets/kits/$name")\n        val file = File(dir, name)\n' },
+  ],
   'model/SoundStore.kt': [
     { why: 'the starter sounds are read from where the site has them, fetched when first played', find: '        if (id == STARTER_FONT) return starterFile()', put: '        if (id == STARTER_FONT) return File("/assets/starter.sf2")' },
     waits('fun patches('), waits('private fun read('), waits('fun import(', 2)],
