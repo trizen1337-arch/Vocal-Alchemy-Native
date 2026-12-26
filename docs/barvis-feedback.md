@@ -8,8 +8,36 @@ the same metrics that it's trying to judge a poppy rap club song"), understand s
 thing"; rock of all kinds, jazz, opera, classical, underground, lyrical, Christian, spiritual, "multitudes"), learn from the
 tags people pick, stay out of the charts for now, and be a system of its own under the same name as the assistant.
 
-*Where it stands:* a test version. New files only, hooked into nothing, never run on a phone or on the live server. The one old
-file that changed is `social/worker/package.json`, so that `npm test` runs the new tests too.
+*Where it stands (26 December 2026):* built into the app, the website and the server, and tested. Not live: the owner says when. The next
+section is how it was built; where it differs from the plan further down, it is the next section that holds.
+
+## How it is built in
+
+| Where | What |
+|---|---|
+| `migrations/0017_barvis.sql` | `barvis_notes`, `styles`, `style_says`, and what a song and a person got: tags, "going for", facts, what was on purpose, off switches |
+| `social/worker/src/barvis.js` | The queue, once a minute, up to two songs; who gets him; what is shown to whom; answers; the learning; the team's styles |
+| `kinds.js` | The two kinds of tags, people's own ones, and the word check on them |
+| `listener/pieces.js` | Cuts the Opus file into pieces of at most 25 seconds at quiet spots, on the server, without decoding it |
+| `RULES.barvis` | 40 songs a day, 5 a day for one member, one free for everybody, full read: 60 credits, or free once in seven days for members |
+| `OpusExport.kt`, `encode.js` | Feed `SongFacts` while the song is made ready. Nothing else is sent: he listens to the song that is there |
+| `social/Listened.kt`, `web/public/js/listened.js` | Tags and "What were you going for?" on the form, the card, the page, the full read, the team's pages. The same words on both (`web/test/same.test.js`) |
+| `Act.Listened` | "What did you think of my song?" to the assistant opens the last one he listened to |
+| `demo/barvis.js` | A stand-in for the models, so tests and pictures need no network |
+
+*What changed against the plan.*
+
+- No small copy for listening is sent. The server cuts the posted song itself, which costs the phone nothing and works for songs that are up already.
+- Rhymes that nearly meet ("home" and "alone") count. A line he can't place is never called weak: it goes under "What I couldn't place", with the note that he missed it if it means two
+  things at once. That came from trying him on the owner's own songs, where he missed one.
+- Recognized words are kept with the feedback, so an edit of the lyrics doesn't make him listen again to the same sound.
+- Feedback that can't be done is not told to anyone, except to whoever used credits or the free one for it: they get it back.
+- Apps from before this ask for activity without `barvis=1`, and the server leaves his notices out for them.
+
+*The full read* goes part by part: what a part does, its rhymes, its best line, what to work on, and the sound in numbers. It needs typed lyrics in English. It takes about 170
+neurons for the reading and up to 160 for the listening, when that isn't there yet: a third of a cent. Sixty credits are the smallest pack, $0.99, of which Stripe's 2.9% + 30¢ leave about 66 cents.
+Credits can also be earned by judging; then it costs a third of a cent and brings in ten judgments or more. A member who takes the free one every week costs less than 2 cents a month for it.
+The website sells the pack. The app only takes credits somebody has, and says how to earn them.
 
 ## The files
 
@@ -93,7 +121,7 @@ that reads like somebody listened. Gemma 4 costs a quarter for the words but sai
 Put a daily cap of our own in `rules.js` (40 songs), because the paid plan has no stop of its own. Forty songs take 8,000 to 13,600 neurons, so a full day costs at most
 4 cents past the free share, or 15 cents if something else on the account has used that share up. The cap can go up later; 100 songs would be at most 26 cents a day past the free share.
 
-## Hooking it in
+## Hooking it in: the plan
 
 **On the device,** where the song is made into Opus (`OpusExport.make`, `encode.js` `make`) the sound is there as stereo at 48 kHz: feed it to `SongFacts` and send
 `json()` along with the song. Compile `listener/` for the website the way `web/studio/ear` does. Also send a small copy to listen to: mono, about 24 kbps (some 0.5 MB for

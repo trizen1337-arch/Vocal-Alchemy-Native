@@ -17,7 +17,7 @@ spoken to, since alpha 25. The owner gave his word for it that evening.
 | `barvis/Talk.kt` | What stands on the card for a line, what the buttons do, steps that wait for the song, the next thing to do, and what a reported miss holds. The same for the app and the website |
 | `barvis/Ears.kt`, `BarvisEars.kt` | Listening while the button is lit; the phone's own recognizer |
 | `BarvisHome.kt` | Loads him once |
-| `barvis/Acts.kt` | The one list of what can be asked for: 92 acts, each with its kind and the wordings it is asked by |
+| `barvis/Acts.kt` | The one list of what can be asked for: 93 acts, each with its kind and the wordings it is asked by |
 | `barvis/HowTo.kt` | 60 how-to answers, and 13 things he says no to |
 | `barvis/Cue.kt` | Reads a line: slang, typos, numbers, names like B£NT$, and the wordings themselves |
 | `barvis/SmallEar.kt`, `assets/barvis/ear.bin` | The trained part: 139 KB, ours |
@@ -37,8 +37,8 @@ spoken to, since alpha 25. The owner gave his word for it that evening.
 
 1. **Wordings.** Every act and topic has patterns with alternatives, gaps and places for a name or number. The notation
    is explained at the top of `Cue.kt`.
-2. **The small ear.** One table from pieces of words to the 154 things he knows, trained on the 1,117 lines in
-   `learned.jsonl` and on about 10,400 lines made from the wordings themselves.
+2. **The small ear.** One table from pieces of words to the 155 things he knows, trained on the 1,133 lines in
+   `learned.jsonl` and on about 10,500 lines made from the wordings themselves.
 3. **Both are added up.** Clearly ahead: he does it. Two close together: he shows two or three buttons and asks. Weak:
    "I didn't get that", with the nearest things as buttons. He never makes up an answer: all he can say is written in
    `HowTo.kt`.
@@ -54,11 +54,11 @@ Right the first time, on lines nothing was learned from:
 
 | | Lines | Right | Asked, right one there | Asked without it, or didn't get it | Wrong |
 |---|---|---|---|---|---|
-| Never used for anything | 203 | *88.6%* | 4.4% | 3.9% | 2.9% |
+| Never used for anything | 203 | *88.6%* | 4.4% | 3.4% | 3.4% |
 | The same, wordings alone, without the ear | 203 | 79.8% | 0 | 7.8% | 12.3% |
-| Of the 203, the 107 least like what it learned | 107 | 80.3% | 7.4% | 7.4% | 4.6% |
-| Set aside to choose the weights by | 197 | 81.2% | 6.5% | 4.5% | 7.6% |
-| Written later: next steps, judge ranks, collaborators, spoken lines | 38 | 84.2% | 5.2% | 7.8% | 2.6% |
+| Of the 203, the 107 least like what it learned | 107 | 81.3% | 5.6% | 6.5% | 6.5% |
+| Set aside to choose the weights by | 197 | 82.7% | 7.6% | 3.0% | 6.5% |
+| Written later: next steps, judge ranks, collaborators, spoken lines, his own feedback | 48 | 85.4% | 8.3% | 2.0% | 4.1% |
 
 As he was handed over the first row was 85.7%. Trainings on nearly the same lines came to 84, 86 and 89%, by chance. He
 now learns from nine made lines per wording instead of three, which moves less; still take two points either way as chance.
