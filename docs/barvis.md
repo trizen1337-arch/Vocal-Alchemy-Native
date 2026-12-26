@@ -7,16 +7,18 @@ sentences. The name is the owner's: Jarvis, but with bars.
 The owner's words: a small open model is fine if it earns its place, nothing massive. His testers leave when an app has
 too many bells and whistles, so Barvis is one row in a menu and a card that closes by itself.
 
-*Where it stands (26 December 2026).* The branch `claude/barvis` starts from `claude/alpha24-projects` at 6fd7c64 and
-has new files only. Nothing in the app opens him yet: the hooks below are yours to add. The understanding part is
-finished and tested. The card and the two doors are written and compile for Android, and nobody has seen them run.
+*Where it stands (26 December 2026).* He is in the app and on the website, on the branch `claude/barvis`, typed to and
+spoken to. Nothing of it is live: that waits for the owner's word. A real phone hasn't tried him yet.
 
 ## The files
 
 | File | What it is |
 |---|---|
-| `barvis/Acts.kt` | The one list of what can be asked for: 91 acts, each with its kind and the wordings it is asked by |
-| `barvis/HowTo.kt` | 58 how-to answers, and 13 things he says no to |
+| `barvis/Talk.kt` | What stands on the card for a line, what the buttons do, steps that wait for the song, the next thing to do, and what a reported miss holds. The same for the app and the website |
+| `barvis/Ears.kt`, `BarvisEars.kt` | Listening while the button is lit; the phone's own recognizer |
+| `BarvisHome.kt` | Loads him once |
+| `barvis/Acts.kt` | The one list of what can be asked for: 92 acts, each with its kind and the wordings it is asked by |
+| `barvis/HowTo.kt` | 60 how-to answers, and 13 things he says no to |
 | `barvis/Cue.kt` | Reads a line: slang, typos, numbers, names like B£NT$, and the wordings themselves |
 | `barvis/SmallEar.kt`, `assets/barvis/ear.bin` | The trained part: 139 KB, ours |
 | `barvis/Barvis.kt` | `hear(line, where, names)`: adds the two up and decides |
@@ -24,8 +26,10 @@ finished and tested. The card and the two doors are written and compile for Andr
 | `ui/BarvisStudio.kt` | Does an act inside a song, by the calls the buttons make |
 | `social/BarvisSocial.kt` | Does an act everywhere else |
 | `ui/BarvisCard.kt` | The card: a line to write in, examples, the answer |
+| `web/public/js/barvis.js`, `ears.js` | The card, the doors and the listening on the website |
+| `web/studio/ear/` | `barvis/` compiled by itself for the website, fetched when he is first opened |
 | `tools/barvis/` | Trains and scores off the phone, in about 20 seconds |
-| `test/.../barvis/`, `test/resources/barvis/` | 11 tests and 1,430 lines people could say |
+| `test/.../barvis/`, `test/resources/barvis/`, `web/test/barvis.test.js` | The tests, the lines people could say, and `heard.txt`: what he takes 438 of them for, which app and website are both held against |
 
 `barvis/` has no Android and no Compose in it, so the phone and the website can use the same files.
 
@@ -39,6 +43,9 @@ finished and tested. The card and the two doors are written and compile for Andr
    "I didn't get that", with the nearest things as buttons. He never makes up an answer: all he can say is written in
    `HowTo.kt`.
 
+Before all that: a line that is the name on a button ("charts", "beat library", "mix for me") goes straight there. Until
+that was so, a quarter of the buttons' own names were heard wrong or asked back about.
+
 With a song open, what belongs to a song is preferred, and "let's record" means this song.
 
 ## The numbers
@@ -47,10 +54,14 @@ Right the first time, on lines nothing was learned from:
 
 | | Lines | Right | Asked, right one there | Asked without it, or didn't get it | Wrong |
 |---|---|---|---|---|---|
-| Never used for anything | 203 | *85.7%* | 7.3% | 3.4% | 3.4% |
+| Never used for anything | 203 | *89.1%* | 4.4% | 3.4% | 2.9% |
 | The same, wordings alone, without the ear | 203 | 79.8% | 0 | 7.8% | 12.3% |
-| Of the 203, the 107 least like what it learned | 107 | 74.7% | 13.0% | 6.5% | 5.6% |
-| Set aside to choose the weights by | 197 | 81.7% | 9.1% | 4.0% | 5.0% |
+| Of the 203, the 107 least like what it learned | 107 | 82.2% | 5.6% | 6.5% | 5.6% |
+| Set aside to choose the weights by | 197 | 80.7% | 7.1% | 4.5% | 7.6% |
+| Written later: next steps, judge ranks, collaborators, spoken lines | 38 | 78.9% | 13.1% | 5.2% | 2.6% |
+
+As he was handed over the first row was 85.7%. Two trainings on nearly the same lines came to 84% and 89%, so take three
+points either way as chance.
 
 What to know about them:
 
@@ -58,7 +69,7 @@ What to know about them:
 - One wording ("how do I trim the start"), one rule ("let's record" in a song) and the lookup of known names were added
   after the 203 lines had been scored once. The score was 85.7% before and after; wrong answers went from 4.9% to 3.4%.
 - A line takes 2 to 4 ms on a desktop. It wasn't timed on a phone.
-- The same 400 lines came to the same answers in Kotlin for the phone and compiled to JavaScript in node.
+- 438 lines come to the same answers in Kotlin for the phone and compiled to JavaScript. That is a test now.
 - The first set of 330 lines scored 70% with wordings alone. It has been learned from since, so it no longer counts.
 
 What he got wrong of the 203: "is there an iphone version" opened Credits, "open up the booth" opened the song list,
@@ -95,35 +106,17 @@ Two that choose an action themselves were read about and not tried here:
 bigger: it would have to be trained again for each change, and it can state wrong things with confidence. Here the
 knowledge is a list in the app's own code. The compiler, the tests and one command keep it right.
 
-## Putting it in
+## Where he is
 
-Load him once, off the main thread, and keep him: `Barvis(SmallEar(assets.open("barvis/ear.bin").use { it.readBytes() }))`.
-If the file can't be read, `Barvis()` works with the wordings alone.
-
-1. **The + menu** (`PlusMenu` in `social/SocialShell.kt`): a last row "Ask Barvis", about "Say what you want, he opens
-   it", that does `session.show { close -> BarvisCard(barvis, Where.App, names, { session.barvis(it, openSongNamed) },
-   { session.message = it }, close) }`. The card closes itself after an act; opening a route closes the sheet as well,
-   and none of the acts opens a sheet of its own.
-2. **The ⋮ menu in a song** (`SongTopBar` in `ui/SongScreen.kt`): "Ask Barvis" above "App settings", and the card in the
-   place where panels go. Its act is `controller.barvis(step, ui, exportMenu = { exportOpen = true })`.
-3. **From a song to somewhere else.** The studio door answers `Done.Elsewhere` for what isn't in a song. `SongScreen`
-   needs one new parameter for it, and `MainActivity` gives `{ step -> leaveSong(); social.barvis(step, ...) }`. Leave it
-   out and he says "That's outside this song".
-4. **Names** (`names`): the handles and names they follow or chat with. "lil parsnip" alone then opens that page.
-5. **Songs by name:** `openSongNamed` looks in `store.list()` with `plainName` on both sides and opens the one that fits.
-6. **The website.** The studio is made from the app's Kotlin, so everything above but `BarvisSocial.kt` comes along:
-   `sync.mjs` takes the Kotlin (it ran here) and `assets.mjs` takes `ear.bin` (it was read, not run). `BarvisCard.kt` and `BarvisStudio.kt` have not been compiled
-   for the browser. The social side there is JavaScript: compile `barvis/` on its own to a module (111 KB zipped,
-   loaded when he is first opened) and write the switch of `BarvisSocial.kt` once more in `web/public/js`. That switch
-   is the only part that exists twice; a test that every `Act` id has a case there keeps them together.
-
-Known gaps in the doors:
-
-- "New song, 92 bpm, then record" from outside a song: the song opens after a moment, and the steps after it find no
-  song. Keep what is left of `Heard.Do` and run it when the song is open, as `openOn` does for the lyrics.
-- "Mix for me" opens the page without the wish. `MixPage` needs a parameter that goes to `desk.ask(words)`.
-- A sound ("dark with a little echo") is put on only where the voice has no effects yet. Otherwise he opens Effects and
-  points at Say it. A parameter that opens Say it with the words in it would be better.
+1. **The + menu**, app and website: the last row, "Ask Barvis", under a line, with a microphone at its right end. Holding
+   the big + for half a second listens at once.
+2. **The ⋮ menu in a song:** "Ask Barvis", with the microphone too. The card lies over the top of the song and closes
+   after what it did.
+3. **From a song to somewhere else:** he leaves the song (it is saved as always) and goes there.
+4. **Names:** who they follow or chat with. "lil parsnip" alone opens that page.
+5. **Steps that need a song** wait until it is open: "new song, 92 bpm, then record" does all three.
+6. **Mix for me and Say it** open with the words filled in, and nothing changes before they tap.
+7. **What now?** looks at the song: no beat, no voice, not mixed, not exported. Outside a song: the one worked on last.
 
 ## What he may do by himself
 
@@ -155,21 +148,21 @@ topics a beginner needs first are RecordSong, AddBeat, MakeBeat, Mix, Export, Po
 
 ## Voice
 
-Second, once typing is liked. Nothing of it is built, and nothing was tried.
+- He listens only while the button is lit, and stops by himself when they do. No wake word.
+- *Android:* the phone's own recognizer, on the device where there is one. Where the phone would send the sound to its
+  maker, a line under the field says so. A phone without one has no button.
+- *Website:* the browser's, on the device where it can; otherwise the same line. A site on an iPhone's Home Screen can't,
+  so there is no button there.
+- The microphone is the studio's: he takes it only with playback stopped and no take running, and gives it back after.
+- He can be given wrong words by the recognizer, so what he heard stands in the field and can be corrected.
+- A model of our own (Vosk small English, 40 MB, about 300 MB of memory, Apache 2.0) works offline everywhere. Only if
+  the phones' own disappoint.
 
-- **Now, for free:** the microphone key on the phone's own keyboard writes into the card.
-- **Android:** a button on the card that uses the system's recognizer on the device (Android 12 and later offer one;
-  the language may have to be fetched, and not every phone has it). No size, nothing leaves the phone. If a phone has
-  none, hide the button.
-- **Chrome and Safari:** the browser's own speech recognition. By default it sends the sound to a server, so say so
-  beside the button. Safari needs Siri or dictation turned on, and WebKit's bug tracker says that it doesn't work in a
-  site added to the Home Screen.
-- **A model of our own** (Vosk small English, 40 MB, about 300 MB of memory, Apache 2.0) works offline everywhere and can
-  be given names, but it is 40 MB for something the phone has. Only if the others disappoint.
-- **The microphone is the studio's.** Android gives it to one app part at a time and the other hears silence. So: no
-  listening during a take, `controller.putMicAway(true)` before and `false` after, playback stopped while he listens (he
-  would hear the beat), and he listens only while the button is held or lit. No wake word: it would keep the microphone
-  open all the time.
+## What he learns from
+
+"That's not what I meant" under an answer, then "Send it": the line, where it was asked and what he took it for go out as
+a problem report, and nothing else. Without the yes nothing leaves the device. They are in the owner's problem list as
+"Barvis misheard". Put them into `learned.jsonl` with what they should have been, then `tools/barvis/run.sh train`.
 
 ## The name
 
@@ -178,20 +171,14 @@ has gone after other companies over "Jarvis": it opposed BlackBerry's mark, and 
 Man, the voice, the look and "like Jarvis" out of the app and out of what is said about it. Ask a lawyer before money
 hangs on the name. In the code only the title in `BarvisCard`, the menu row and one filler word know it.
 
-## In what order, and further
+## Further
 
-1. The hooks above, the pictures in `snap/`, then a real phone. Then his testers, typing.
-2. **What they really say.** A button "That's not what I meant" that, with a yes, sends the line and what it came to
-   with a problem report. A hundred real lines are worth more than any model. Nothing without the yes.
-3. Steps that wait for the song; Mix for me and Say it with the words filled in.
-4. He knows what is on the screen: the chosen track, an empty song. "What now?" gets the next step: no beat, no voice,
-   not mixed, not posted.
-5. Voice, as above.
-6. Spanish: the wordings and answers in a second list, then trained anew.
-7. Needle 2 on the lines he still misses, beside the ear and never alone. Keep it only if it wins on `sealed.jsonl` and
+1. His testers' real lines: a hundred of them are worth more than any model.
+2. Spanish: the wordings and answers in a second list, then trained anew.
+3. Needle 2 on the lines he still misses, beside the ear and never alone. Keep it only if it wins on `sealed.jsonl` and
    on real lines.
 
 ## Not checked
 
-A real phone, how the card looks, the doors in a running app, the card and studio door in the browser build, any voice,
-Needle 2 and FunctionGemma, real users' words.
+A real phone and a real voice (an emulator has neither a recognizer nor somebody speaking), Safari's recognizer, Needle 2
+and FunctionGemma, real users' words.
