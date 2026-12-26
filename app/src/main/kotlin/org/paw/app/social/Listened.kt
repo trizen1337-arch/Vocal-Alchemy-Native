@@ -60,7 +60,7 @@ data class BarvisPoint(val id: String, val key: String, val quote: String, val a
 }
 
 /** One part of the song in the full read. */
-data class BarvisPart(val name: String?, val at: Double?, val first: String, val does: String?, val rhymes: String?, val best: BarvisPoint?, val work: BarvisPoint?, val puzzled: BarvisPoint?)
+data class BarvisPart(val name: String?, val at: Double?, val first: String, val does: String?, val rhymes: String?, val best: BarvisPoint?, val also: BarvisPoint?, val work: BarvisPoint?, val puzzled: BarvisPoint?)
 
 data class BarvisNote(
     val at: Long, val wentBy: List<String>, val other: String?, val about: String?, val good: List<BarvisPoint>, val fix: List<BarvisPoint>, val ask: BarvisPoint?, val puzzled: List<BarvisPoint>, val unsure: List<String>, val useful: Boolean?,
@@ -70,7 +70,7 @@ data class BarvisNote(
         fun from(o: JSONObject) = BarvisNote(
             o.optLong("at"), o.str("wentBy")?.split(", ").orEmpty(), o.str("other"), o.str("about"), o.list("good", BarvisPoint::from), o.list("fix", BarvisPoint::from), o.optJSONObject("ask")?.let(BarvisPoint::from), o.list("puzzled", BarvisPoint::from),
             o.strings("unsure"), if (o.isNull("useful")) null else o.optBoolean("useful"), o.str("path"), o.str("next"),
-            o.list("parts") { p -> BarvisPart(p.str("name"), p.num("at"), p.optString("first"), p.str("does"), p.str("rhymes"), p.optJSONObject("best")?.let(BarvisPoint::from), p.optJSONObject("work")?.let(BarvisPoint::from), p.optJSONObject("puzzled")?.let(BarvisPoint::from)) },
+            o.list("parts") { p -> BarvisPart(p.str("name"), p.num("at"), p.optString("first"), p.str("does"), p.str("rhymes"), p.optJSONObject("best")?.let(BarvisPoint::from), p.optJSONObject("also")?.let(BarvisPoint::from), p.optJSONObject("work")?.let(BarvisPoint::from), p.optJSONObject("puzzled")?.let(BarvisPoint::from)) },
             o.strings("numbers"),
         )
     }
@@ -376,6 +376,7 @@ private fun Full(session: SocialSession, v: BarvisSong, t: Track?, id: String, l
                     p.does?.let { Text(it, style = Type.body) }
                     val head = Type.tiny.copy(color = Colors.text, fontWeight = FontWeight.SemiBold)
                     p.best?.let { Text("Best line", style = head); Point(session, it, t) }
+                    p.also?.let { Point(session, it, t) }
                     p.work?.let { Text("Work on", style = head); Point(session, it, t, how = false, say = say) }
                     p.puzzled?.let { Text("Couldn't place", style = head); Point(session, it, t, how = false, say = say) }
                     p.rhymes?.let { Text(it, style = Type.small) }

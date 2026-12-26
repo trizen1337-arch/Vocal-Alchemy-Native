@@ -34,6 +34,13 @@ section is how it was built; where it differs from the plan further down, it is 
 - Feedback that can't be done is not told to anyone, except to whoever used credits or the free one for it: they get it back.
 - Apps from before this ask for activity without `barvis=1`, and the server leaves his notices out for them.
 
+- **The second look** (`listener/again.js`). Before a line is called weak, or shown as one he couldn't place, the model gets it once more with time to think: say it out loud, what else is
+  it? A real second meaning, reference or twist becomes a strength; a line that is merely in order is left alone; only a worn or empty one is criticised. Without an answer nothing is. On 15 lines, asked twice: "tp",
+  "weighted" and "on read" were right both times, "came from the bottom" and "greatest of all time" stayed worn. An earlier wording excused every cliche. It costs 100 to 300 neurons, only when there is something to look at.
+- **Songs nobody tagged** (`listener/ear.js`). Clef-omni hears half a minute and says the family (hip hop, rock, r&b), and reads the words for the kind of writing. It is told as a guess and never written on the song. The finer
+  sounds it mixed up on the owner's songs, so it isn't asked for them. About 100 neurons.
+- **Songs from before him** are put in the queue once with `why = 'back'`, which uses up nobody's free one. They have no measurements, as those come from the device that posts.
+
 *The full read* goes part by part: what a part does, its rhymes, its best line, what to work on, and the sound in numbers. It needs typed lyrics in English. It takes about 170
 neurons for the reading and up to 160 for the listening, when that isn't there yet: a third of a cent. Sixty credits are the smallest pack, $0.99, of which Stripe's 2.9% + 30¢ leave about 66 cents.
 Credits can also be earned by judging; then it costs a third of a cent and brings in ten judgments or more. A member who takes the free one every week costs less than 2 cents a month for it.

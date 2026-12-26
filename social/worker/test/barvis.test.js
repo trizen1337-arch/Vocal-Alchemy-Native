@@ -337,11 +337,14 @@ test('cutting a song: nothing lost, every piece a file of its own', () => {
 });
 
 test('a line that means two things is a strength, and nobody reads otherwise', async () => {
-  const AI = model({ again: { 4: { holds: 'works', why: "You let 'heaven' sound like the change on the floor and the thing people pray for." } } }), { w, ann } = await people(AI, 'ann'), id = await post(w, ann, 'One');
+  const AI = model({ again: { 4: { holds: 'works', how: 'double', why: "You let 'heaven' sound like the change on the floor and the thing people pray for." } } }), { w, ann } = await people(AI, 'ann'), id = await post(w, ann, 'One');
   await tick(w); const b = await on(w, ann, id);
   assert.ok(!b.short.note.fix.some((p) => p.quote) && !b.short.note.puzzled.length);
   assert.ok(b.short.note.good.some((p) => /rest of heaven/.test(p.quote) && /reads as|sound/.test(p.text)));
   assert.equal(AI.said.again, 1);
+  // One that is only in order is neither praised nor blamed.
+  const fair = await people(model({ again: { 4: { holds: 'works', how: 'link', why: 'You set up the line that comes after it with this one.' } } }), 'cal'), id3 = await post(fair.w, fair.cal, 'Three');
+  await tick(fair.w); const c = (await on(fair.w, fair.cal, id3)).short.note; assert.ok(![...c.fix, ...c.good, ...c.puzzled].some((p) => /rest of heaven/.test(p.quote || '')));
   // Without an answer to the second question the criticism isn't said.
   const quiet = model({ again: { 4: { holds: 'who knows' } } }), x = await people(quiet, 'bob'), id2 = await post(x.w, x.bob, 'Two');
   await tick(x.w); assert.ok(!(await on(x.w, x.bob, id2)).short.note.fix.some((p) => p.quote));
