@@ -46,7 +46,7 @@ data class BeatRecipe(
     val drummer: Boolean = true,
 ) {
     /** Short enough to read out: "Trap 48213", and what was changed since. */
-    val name: String get() = "${style.title} ${seed.toUInt()}" + (if (variant != 0) " v$variant" else "")
+    val name: String get() = "${style.title} ${seed.toUInt()}" + (if (variant != 0) " v${variant + 1}" else "")
 
     /** The dice for one decision. Each has its own, so that one more roll in
      *  one place changes nothing in another. */

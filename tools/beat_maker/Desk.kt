@@ -57,7 +57,7 @@ class Desk(assets: File, private val work: File) {
         Engine.mixdownRun(48000, out.path, bits, 0).let { check(it.isEmpty()) { it } }
     }
 
-    private fun measure(s: Song, master: Track): MixMeasurement { prepare(s, s.tracks, master); return MixMeasurement.parse(Engine.mixdownMeasure(48000, go)) }
+    fun measure(s: Song, master: Track = s.master): MixMeasurement { prepare(s, s.tracks, master); return MixMeasurement.parse(Engine.mixdownMeasure(48000, go)) }
 
     private fun toneOf(f: File): Pair<SongTone, List<Pair<Float, Float>>> {
         val v = Engine.listenTo(f.path, go); val n = SongTone.BANDS_HZ.size

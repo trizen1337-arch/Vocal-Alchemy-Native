@@ -62,6 +62,7 @@ private const val KEEP_AWAKE_WINDOW_MS = 5 * 60_000L
 private class Door {
     var newSong: (title: String?, sound: String?, note: String?, lyrics: Boolean) -> Unit = { _, _, _, _ -> }
     var makeBeat: () -> Unit = {}
+    var beat: () -> String? = { null }
     var settings: () -> Unit = {}
     var leave: () -> Unit = {}
     var state: () -> String = { "songs" }
@@ -210,6 +211,7 @@ private fun Studio() {
             }
         }
         door.makeBeat = { openBeats() }
+        door.beat = { beats?.let { b -> listOf(b.recipe.name, if (b.making) "making" else "made", b.error ?: b.unmixed ?: "", "${b.controller.playheadFrame}").joinToString("|") } }
         door.settings = { nav = Nav.Options(fromSong = false) }
         door.leave = { if (controller != null) leaveSong(); nav = Nav.Projects }
         door.state = { if (controller?.status?.recording == true) "recording" else if (controller != null) "song" else "songs" }
@@ -361,6 +363,7 @@ private suspend fun start(host: dynamic, page: dynamic, element: org.w3c.dom.Ele
     val controls = js("({})")
     controls.newSong = { title: String?, sound: String?, note: String?, lyrics: Boolean -> door.newSong(title, sound, note, lyrics) }
     controls.makeBeat = { door.makeBeat() }
+    controls.beat = { door.beat() }
     // The fingerprint of a beat, for the check that it is the app's to the last hit.
     controls.beatPrint = { style: String, seed: Int, variant: Int, melody: Int, drums: Int, short: Boolean -> beatPrint(style, seed, variant, melody, drums, short) }
     controls.settings = { door.settings() }

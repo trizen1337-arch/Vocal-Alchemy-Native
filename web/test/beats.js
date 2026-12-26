@@ -1,0 +1,61 @@
+// "Make a beat" in a real browser: a number is the same beat as in the app, to
+// the last hit, and one is made, mixed, heard and opened as a song.
+//   node web/test/beats.js <folder for pictures> [webkit|chromium]
+import assert from 'node:assert/strict';
+import { mkdir, readFile } from 'node:fs/promises';
+import path from 'node:path';
+import * as playwright from 'playwright';
+import { start } from './serve.js';
+
+const [out, kind = 'webkit'] = process.argv.slice(2);
+await mkdir(out, { recursive: true });
+const town = await start();
+const browser = await playwright[kind].launch(kind === 'chromium' ? { args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] } : {});
+const page = await (await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: 2, hasTouch: true })).newPage(), wrong = [];
+page.on('pageerror', (e) => wrong.push(`${e.message} ${(e.stack || '').split('\n').slice(0, 8).join(' | ')}`));
+page.setDefaultTimeout(60_000);
+const shot = async (n) => { await page.waitForTimeout(500); await page.screenshot({ path: path.join(out, `web-${n}.png`) }); console.log('SHOT', n); };
+const studio = (f, ...x) => page.evaluate(`import('/js/studio/room.js').then(({ room }) => (${f})(room, ...${JSON.stringify(x)}))`);
+const beat = async () => { const t = await studio((room) => room.controls.beat()); if (!t) return null; const [name, state, error, at] = t.split('|'); return { name, state, error, at: +at }; };
+const made = async (what) => { const t0 = Date.now(); for (;;) { const b = await beat(); if (b?.state === 'made') { assert.equal(b.error, ''); console.log(`DID ${what}: ${b.name} in ${Date.now() - t0} ms`); return b; } assert.ok(Date.now() - t0 < 180_000, `${what} takes for ever: ${JSON.stringify(b)}`); await page.waitForTimeout(100); } };
+let failed = null;
+try {
+  await page.goto(`${town.url}/dev/as/sots?to=/`);
+  // From the big +, as a person would.
+  const t0 = Date.now();
+  await page.getByLabel('Make something').click();
+  await shot('beat-menu');
+  await page.getByText('Make a beat').click();
+  await page.waitForFunction(() => import('/js/studio/room.js').then(({ room }) => room.ready && !!room.controls.beat()), null, { timeout: 90_000 });
+  console.log(`DID open in ${Date.now() - t0} ms`);
+  const first = await made('the first'); await shot('beat');
+  await page.waitForTimeout(1500);
+  const later = await beat(); assert.ok(later.at > first.at, `it plays: ${first.at}, ${later.at}`);
+
+  const lines = (await readFile(new URL('../../app/src/test/resources/beats.txt', import.meta.url), 'utf8')).split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split(' = '));
+  assert.ok(lines.length > 70);
+  const here = await studio((room, all) => all.map(([w]) => { const [style, seed, variant, melody, drums, length] = w.split(' '); return room.controls.beatPrint(style, +seed, +variant, +melody, +drums, length === 'Short'); }), lines);
+  const other = lines.map(([what, print], i) => [what, print, here[i]]).filter(([, a, b]) => a !== b);
+  assert.equal(other.length, 0, `other beats than in the app: ${other.length} of ${lines.length}, ${JSON.stringify(other.slice(0, 4))}`);
+  console.log(`DID compare ${lines.length} beats with the app's: all the same`);
+
+  // Where they are on the page, in points: Close variation, then New melody.
+  const tap = (x, y) => page.touchscreen.tap(x, y);
+  await tap(304, 457); await page.waitForTimeout(150);
+  const close = await made('a close variation'); assert.equal(close.name, `${first.name} v2`);
+  await tap(108, 543); await page.waitForTimeout(150); await made('another melody'); await shot('beat-melody');
+  const songs = () => studio((room) => room.host.store.list('/Documents/VocalAlchemyAlpha'));
+  const had = await songs().catch(() => []);
+  await tap(206, 832);
+  await page.waitForFunction(() => import('/js/studio/room.js').then(({ room }) => room.controls.state() === 'song' && !room.controls.beat()), null, { timeout: 30_000 });
+  await page.waitForTimeout(2500); await shot('beat-opened');
+  const now = (await songs()).filter((n) => !had.includes(n)); assert.deepEqual(now, [close.name]);
+  const song = JSON.parse(await studio(async (room, p) => { await room.host.store.need(p); return new TextDecoder().decode(await room.host.store.bytes(p)); }, `/Documents/VocalAlchemyAlpha/${close.name}/project.json`));
+  assert.equal(song.tracks.length, 5); assert.ok(song.tracks.every((t) => t.clips.length && t.part), 'every track knows its part');
+  assert.ok(song.tracks.some((t) => Math.abs(t.gain - 0.7) > 0.01 && Math.abs(t.gain - 0.8) > 0.01), 'mixed');
+  console.log('DID open it as a song:', song.tracks.map((t) => `${t.name} ${t.part} ${t.gain.toFixed(2)}`).join(', '));
+  assert.deepEqual(wrong, []);
+} catch (e) { failed = e; await shot('beat-failed').catch(() => {}); console.log('WRONG', wrong.join('\n')); }
+await browser.close(); town.stop();
+if (failed) { console.error(failed); process.exit(1); }
+process.exit(0);

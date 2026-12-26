@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.paw.app.BeatRoom
@@ -57,7 +58,7 @@ fun BeatPage(room: BeatRoom, onOpen: () -> Unit, onClose: () -> Unit) {
                 if (room.canGoBack) AppButton("The one before", onClick = { room.back() }, accent = Colors.dim, modifier = Modifier.padding(end = 8.dp).testTag("beat-back"))
             }
             if (short) Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { TheBeat(room) }
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { TheBeat(room, 62.dp) }
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { Rolls(room); VSpace(10.dp); OpenIt(room, onOpen); VSpace(12.dp) }
             } else {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
@@ -74,18 +75,18 @@ fun BeatPage(room: BeatRoom, onOpen: () -> Unit, onClose: () -> Unit) {
 
 /** The styles, what came of it, and the beat to listen to. */
 @Composable
-private fun TheBeat(room: BeatRoom) {
+private fun TheBeat(room: BeatRoom, tall: Dp = 116.dp) {
     Segmented(BeatStyle.entries.map { it.title }, room.recipe.style.ordinal, { room.style(BeatStyle.entries[it]) }, Modifier.fillMaxWidth().testTag("beat-style"))
     VSpace(14.dp)
     val made = room.made
-    Column(Modifier.fillMaxWidth().card().padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().card().padding(horizontal = 14.dp, vertical = if (tall < 100.dp) 10.dp else 14.dp)) {
         Text(room.recipe.name, style = TitleStyle.copy(fontSize = 22.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(
             if (room.making || made == null) "Making it…" else "${made.key}, ${made.song.tempoBpm.toInt()} BPM, ${made.chords}",
             style = DimStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp).testTag("beat-about"),
         )
         VSpace(12.dp)
-        Arrangement(room, made)
+        Arrangement(room, made, tall)
         VSpace(12.dp)
         val error = room.error
         if (error != null) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -98,7 +99,7 @@ private fun TheBeat(room: BeatRoom) {
 
 /** Every track a lane, with what it plays where; a tap goes there. */
 @Composable
-private fun Arrangement(room: BeatRoom, made: MadeBeat?) {
+private fun Arrangement(room: BeatRoom, made: MadeBeat?, tall: Dp) {
     val c = room.controller
     val bars = made?.sections?.sumOf { it.bars } ?: 28
     val now by rememberUpdatedState(made)
@@ -106,7 +107,7 @@ private fun Arrangement(room: BeatRoom, made: MadeBeat?) {
         Row(Modifier.fillMaxWidth().height(20.dp)) {
             for (s in made?.sections.orEmpty()) Text(s.name, style = NumberDimStyle.copy(fontSize = 10.sp), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.weight(s.bars.toFloat()))
         }
-        Box(Modifier.fillMaxWidth().height(116.dp)) {
+        Box(Modifier.fillMaxWidth().height(tall)) {
             // Drawn once a beat. Only the line over it moves.
             Canvas(
                 Modifier.matchParentSize().testTag("beat-picture").semantics { contentDescription = "The beat from start to end" }.pointerInput(Unit) {
@@ -131,7 +132,8 @@ private fun Arrangement(room: BeatRoom, made: MadeBeat?) {
                         fun mark(tick: Int, long: Float, height: Float) {
                             var at = (tick - from).mod(p.lengthTicks.toDouble())  // a long clip goes round more than once
                             while (at < ticks) {
-                                drawRect(color.copy(alpha = 0.9f * dim), Offset(x + (at / ticks * w).toFloat(), i * lane + 5f + inside * height - 1.5f), Size((long / ticks * w).toFloat().coerceIn(1.5f, w), 3f))
+                                val left = (at / ticks * w).toFloat()
+                                drawRect(color.copy(alpha = 0.9f * dim), Offset(x + left, i * lane + 5f + inside * height - 1.5f), Size((long / ticks * w).toFloat().coerceAtMost(w - left).coerceAtLeast(1.5f), 3f))
                                 at += p.lengthTicks
                             }
                         }

@@ -86,6 +86,9 @@ jobs:
       - name: A song in a file
         working-directory: web
         run: node --no-warnings test/project.js /tmp/look ${{ matrix.browser }}
+      - name: Make a beat
+        working-directory: web
+        run: node --no-warnings test/beats.js /tmp/look ${{ matrix.browser }}
       - name: What it exported
         if: always()
         run: sudo apt-get -qq install -y --no-install-recommends ffmpeg unzip > /dev/null; cd /tmp/look; for f in made.wav made.m4a; do echo "DID $f $(ffprobe -v error -show_entries stream=codec_name,sample_rate,channels,duration,start_time -of csv=p=0 $f 2>&1)"; ffmpeg -hide_banner -i $f -af volumedetect -f null - 2>&1 | grep -E 'mean_volume|max_volume' | sed 's/^/DID /'; done; unzip -t made.zip | sed 's/^/DID /'
