@@ -1,0 +1,119 @@
+# Deivox to Google Play's testers. It starts only when someone presses "Run
+# workflow", and sends only when "Send it to Google Play" is picked AND the
+# words are typed. Left as it is, it builds and signs a bundle and stops there.
+# It can't publish to everyone: production isn't a choice. docs/play-beta.md
+name: Google Play beta
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What to do
+        type: choice
+        options:
+          - Only build and check
+          - Send it to Google Play
+        default: Only build and check
+      track:
+        description: Which test
+        type: choice
+        options:
+          - internal (your own phones first)
+          - closed (the beta)
+          - open (needs production access)
+        default: internal (your own phones first)
+      store_page:
+        description: Put up the store page's words and pictures too
+        type: boolean
+        default: false
+      typed:
+        description: 'To send, type SEND DEIVOX and the version number, like: SEND DEIVOX 25'
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: google-play
+  cancel-in-progress: false
+jobs:
+  # A minute, so that a wrong word doesn't cost half an hour.
+  ask:
+    name: Is it meant
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      send: ${{ steps.meant.outputs.send }}
+      track: ${{ steps.meant.outputs.track }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - id: meant
+        shell: bash
+        env:
+          WHAT: ${{ inputs.what }}
+          TRACK: ${{ inputs.track }}
+          TYPED: ${{ inputs.typed }}
+          WHO: ${{ github.triggering_actor }}
+          OWNER: ${{ github.repository_owner }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash play/ask.sh
+  build:
+    needs: ask
+    uses: ./.github/workflows/play-build.yml
+  sign:
+    name: Sign, and send if it is meant
+    needs: [ask, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Its key and its way into Google Play live in this environment, and only this job has it.
+    environment: google-play
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: play-unsigned
+          path: got
+      - name: Sign it with the upload key
+        env:
+          DEIVOX_PLAY_UPLOAD_KEY: ${{ secrets.DEIVOX_PLAY_UPLOAD_KEY }}
+        run: |
+          (cd got && sha256sum -c unsigned.aab.sha256)
+          play/sign.sh got/unsigned.aab got/deivox.aab
+      - name: Keep it, for an upload by hand
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: deivox-play-bundle
+          path: got/deivox.aab
+          retention-days: 30
+          if-no-files-found: error
+      - name: Stop here
+        if: needs.ask.outputs.send != 'yes'
+        run: |
+          echo "Built, checked and signed. Nothing was sent to Google." | tee -a "$GITHUB_STEP_SUMMARY"
+      # No key file: GitHub proves to Google that it is this job, and gets a pass for half an hour.
+      - name: A pass for Google Play
+        id: pass
+        if: needs.ask.outputs.send == 'yes'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
+        with:
+          workload_identity_provider: ${{ vars.PLAY_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_lifetime: 1800s
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          create_credentials_file: false
+      - name: Send it
+        if: needs.ask.outputs.send == 'yes'
+        env:
+          PLAY_TOKEN: ${{ steps.pass.outputs.access_token }}
+          TRACK: ${{ needs.ask.outputs.track }}
+          STORE_PAGE: ${{ inputs.store_page && '--store-page' || '' }}
+        run: python3 play/publish.py --bundle got/deivox.aab --facts got/facts.json --track "$TRACK" $STORE_PAGE

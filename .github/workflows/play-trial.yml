@@ -1,0 +1,110 @@
+# The whole way to Google Play with nothing at the end of it: a real bundle,
+# a key made for this run alone, and a stand-in for Google on the same machine.
+# It has no secrets and no way to reach Google Play.
+name: Google Play trial
+on:
+  push:
+    branches: [claude/play-beta]
+permissions:
+  contents: read
+concurrency:
+  group: play-trial
+  cancel-in-progress: true
+jobs:
+  words:
+    name: What it takes to send
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: bash play/test/ask_test.sh
+  build:
+    if: ${{ !contains(github.event.head_commit.message, '[pictures]') }}
+    uses: ./.github/workflows/play-build.yml
+  pretend:
+    name: Sign and send, to a stand-in
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: play-unsigned
+          path: got
+      - name: The real script, a throwaway key, a pretend Google
+        shell: bash
+        run: |
+          set -eu
+          (cd got && sha256sum -c unsigned.aab.sha256)
+          play/sign.sh --throwaway got/unsigned.aab got/deivox.aab
+          code=$(python3 -c "import json; print(json.load(open('got/facts.json'))['versionCode'])")
+          sed -i "s/self.edits, self.next_code, self.log, self.n = {}, 25/self.edits, self.next_code, self.log, self.n = {}, $code/" play/test/fake_google.py
+          python3 play/test/fake_google.py 8099 --never-out & a=$!
+          python3 play/test/fake_google.py 8100 & b=$!
+          sleep 2
+          echo "--- the very first time"
+          python3 play/publish.py --bundle got/deivox.aab --facts got/facts.json --track internal --store-page --pretend http://127.0.0.1:8099
+          echo "--- every time after that: internal, then the same version to the beta"
+          python3 play/publish.py --bundle got/deivox.aab --facts got/facts.json --track internal --pretend http://127.0.0.1:8100
+          python3 play/publish.py --bundle got/deivox.aab --facts got/facts.json --track closed --pretend http://127.0.0.1:8100
+          kill $a $b
+      # How far the app gets smaller for Google's rule of February 15, 2027.
+  shrunk:
+    if: contains(github.event.head_commit.message, '[shrunk]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Shrink it
+        shell: bash
+        run: |
+          set -eu
+          manager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
+          ./gradlew --no-daemon --max-workers=2 -I play/play.gradle -PplayShrink=true :app:bundleRelease
+          python3 play/bundle.py app/build/outputs/bundle/release/app-release.aab
+  # The store page's screenshots, drawn by the app's own screen tests from the
+  # demo town, with invented names in place of the real ones.
+  pictures:
+    if: contains(github.event.head_commit.message, '[pictures]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-4.15.1-sdk35-v2
+      - name: Draw them
+        shell: bash
+        run: |
+          python3 play/test/town_names.py social/worker/demo/town.js
+          manager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
+          STUCK_AFTER=1500 tools/unit_tests.sh -PvaPreview=true --continue || echo "some tests expect the real names; the pictures are drawn all the same"
+          ls app/snapshots | tr '\n' ' '
+      - name: Print the ones for the store
+        shell: bash
+        run: |
+          python3 -m pip install -q pillow
+          python3 play/test/print_pictures.py app/snapshots

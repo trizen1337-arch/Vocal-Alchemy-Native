@@ -1,0 +1,47 @@
+# Builds the Google Play bundle and checks it against Play's rules. It has no
+# keys and no way to reach Google Play. Only play-beta.yml and the trial use it.
+name: Play bundle
+on:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: The store page and the sending script
+        run: |
+          python3 play/listing.py
+          python3 -m unittest discover -s play/test
+      - name: Android SDK packages
+        shell: bash
+        run: |
+          set -eu
+          manager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
+          test -d "$ANDROID_HOME/ndk/28.2.13676358"
+      - name: Build the bundle
+        run: ./gradlew --no-daemon --max-workers=2 -I play/play.gradle :app:bundleRelease
+      - name: Would Google Play take it
+        shell: bash
+        run: |
+          set -eu
+          aab=app/build/outputs/bundle/release/app-release.aab
+          if unzip -Z1 "$aab" | grep -qE '^META-INF/.*\.(RSA|EC|DSA)$'; then echo "It is signed already, and shouldn't be"; exit 1; fi
+          python3 play/bundle.py "$aab" --json facts.json
+          mkdir -p out && cp "$aab" out/unsigned.aab && mv facts.json out/
+          (cd out && sha256sum unsigned.aab > unsigned.aab.sha256 && cat unsigned.aab.sha256)
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: play-unsigned
+          path: out
+          retention-days: 14
+          if-no-files-found: error

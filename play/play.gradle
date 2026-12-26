@@ -1,0 +1,27 @@
+// The Google Play build: the same app under its Play name, as a bundle nobody
+// has signed yet. Handed to Gradle from outside, so app/build.gradle.kts and
+// the builds people download stay as they are:
+//   ./gradlew -I play/play.gradle :app:bundleRelease
+// Google signs what testers get. play/sign.sh signs what goes up to Google.
+
+def root = gradle.startParameter.currentDir
+def names = new Properties()
+new File(root, 'play/play.properties').withInputStream { names.load(it) }
+def shrink = gradle.startParameter.projectProperties['playShrink'] == 'true'
+
+allprojects { p ->
+    p.pluginManager.withPlugin('com.android.application') {
+        def components = p.extensions.getByName('androidComponents')
+        components.finalizeDsl({ android ->
+            android.defaultConfig.applicationId = names.getProperty('package')
+            def release = android.buildTypes.getByName('release')
+            release.signingConfig = null
+            // So that a crash in the engine reads as a line of code in Play Console.
+            release.ndk.debugSymbolLevel = 'SYMBOL_TABLE'
+            if (shrink) {
+                release.minifyEnabled = true
+                release.proguardFiles.add(android.getDefaultProguardFile('proguard-android-optimize.txt'))
+            }
+        } as org.gradle.api.Action)
+    }
+}
