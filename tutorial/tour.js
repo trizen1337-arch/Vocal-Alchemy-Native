@@ -70,9 +70,9 @@ const PARTS = {
   async join() {
     lesson('1', 'Get in', 'Make your account. You need an invite code from a friend.');
     await page.goto(town.url + '/'); await ready();
-    await step('Open the website and tap Feed.', 'It works on any phone or computer.', nav.feed, { after: 1500 });
+    await step('Open the website, then tap Feed.', 'deivox.risingsunresell.workers.dev', nav.feed, { after: 1500 });
     const { code } = await call('sots', 'POST', '/v1/invites', {});
-    const form = [24, 212, 364, 408];
+    const form = [24, 212, 364, 394];
     for (const [k, v] of [['Handle', 'kidcomet'], ['Artist name', 'Kid Comet'], ['Password', 'three words here'], ['Invite code', code]]) await field(k).fill(v);
     await page.evaluate(() => document.activeElement.blur());
     await step('Fill in these four boxes.', 'The handle is your @name. The invite code comes from your friend.', form, { act: async () => {} });
