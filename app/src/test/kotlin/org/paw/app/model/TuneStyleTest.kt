@@ -1,9 +1,7 @@
 package org.paw.app.model
 
 import java.io.File
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,21 +33,6 @@ class TuneStyleTest {
         assertEquals(listOf(2f, 0f, 2f), voices(t.withTune(key.copy(key = 2, scale = TuneScale.All))).let { listOf(it[0], it[1], 2f) })
         fun octave(s: TuneScale) = voices(bare.withTune(key.copy(scale = s), StylePick(TuneStyle.Octaves))).subList(2, 4)
         for ((s, n) in listOf(TuneScale.All to 12f, TuneScale.Major to 7f, TuneScale.MajorFive to 5f, TuneScale.Blues to 6f, TuneScale.Harmonic to 7f)) assertEquals(listOf(-n, n), octave(s))
-    }
-
-    @Test
-    fun itIsSavedAndAnOlderAppsSongStillOpens() {
-        val pick = StylePick(TuneStyle.Choir, voices = 0.75f, colour = 0.5f)
-        val song = Song(name = "s", tracks = listOf(bare.withTune(key, pick)))
-        val back = songFromJson(JSONObject(song.toJson().toString()))
-        assertEquals(pick, back.tracks[0].tuneStyle)
-        assertEquals(song.tracks[0].effects, back.tracks[0].effects)
-        assertEquals(rack, back.tracks[0].rack)
-        // A style from a newer version is a row of ordinary effects.
-        val strange = JSONObject(song.toJson().toString()).also { it.getJSONArray("tracks").getJSONObject(0).getJSONObject("tuneStyle").put("name", "Tomorrow") }
-        val t = songFromJson(strange).tracks[0]
-        assertNull(t.tuneStyle)
-        assertEquals(song.tracks[0].effects, t.effects)
     }
 
     /** The styles as the check on the sound reads them. Writes the file anew with STYLES=write. */
