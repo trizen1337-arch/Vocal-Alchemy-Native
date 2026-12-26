@@ -2307,6 +2307,7 @@ const LADSPA_Descriptor* pawBuiltinDescriptor(unsigned long index) {
             describeKnobs<Toasty>(0xD0B2E, "paw_toasty", "PAW Toasty"),
             describeKnobs<FineEq>(0xD0B2F, "paw_eq15", "PAW Fine EQ"),
             describeKnobs<Maximizer>(0xD0B30, "paw_maximizer", "PAW Maximizer"),
+            describeKnobs<MakeRoom>(0xD0B31, "paw_make_room", "PAW Make Room"),
     };
     constexpr unsigned long kFirst = 18;
     static_assert(kFirst + std::size(kLibrary) == kPawBuiltinCount, "count them in BuiltinEffects.h");
@@ -2360,6 +2361,12 @@ bool pawFollowsSong(const LADSPA_Descriptor* d) {
 
 void pawSongPosition(const LADSPA_Descriptor* d, LADSPA_Handle handle, int64_t frame) {
     if (int64_t* place = placeIn(d, handle)) *place = frame;
+}
+
+bool pawHearsVoices(const LADSPA_Descriptor* d) { return d->run == &runEffect<MakeRoom>; }
+
+void pawVoices(const LADSPA_Descriptor* d, LADSPA_Handle handle, const float* voices) {
+    if (pawHearsVoices(d)) static_cast<MakeRoom*>(handle)->mVoices = voices;
 }
 
 bool pawTakesAtOnce(const LADSPA_Descriptor* d, unsigned long port) {

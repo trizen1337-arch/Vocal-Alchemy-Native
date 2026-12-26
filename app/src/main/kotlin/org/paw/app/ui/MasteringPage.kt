@@ -226,7 +226,7 @@ private fun Listen(controller: SongController, desk: MasterDesk, onClose: () -> 
         HSpace(14.dp)
         Column(Modifier.weight(1f)) {
             Standing(controller, desk)
-            Player(controller)
+            PagePlayer(controller, "master-seek")
         }
     }
     VSpace(10.dp)
@@ -267,8 +267,9 @@ private fun Standing(controller: SongController, desk: MasterDesk) {
     }
 }
 
+/** Play, the place in the song, and the level: under every page that is judged by ear. */
 @Composable
-private fun Player(controller: SongController) {
+internal fun PagePlayer(controller: SongController, tag: String) {
     val end = controller.song.endFrame.coerceAtLeast(1)
     val rate = controller.song.sampleRate
     var live by remember { mutableStateOf<Float?>(null) }
@@ -281,7 +282,7 @@ private fun Player(controller: SongController) {
         ) { Canvas(Modifier.size(22.dp)) { (if (playing) PauseGlyph else PlayGlyph)(Colors.text) } }
         HSpace(10.dp)
         Column(Modifier.weight(1f)) {
-            MiniSlider(at, { live = it }, Modifier.fillMaxWidth().testTag("master-seek"), onCommit = { live?.let { controller.seek((it * end).toLong()) }; live = null })
+            MiniSlider(at, { live = it }, Modifier.fillMaxWidth().testTag(tag), onCommit = { live?.let { controller.seek((it * end).toLong()) }; live = null })
             Row(Modifier.fillMaxWidth()) {
                 Text(formatShortTime((at * end).toLong(), rate), style = NumberDimStyle, modifier = Modifier.weight(1f))
                 Text(formatShortTime(end, rate), style = NumberDimStyle)

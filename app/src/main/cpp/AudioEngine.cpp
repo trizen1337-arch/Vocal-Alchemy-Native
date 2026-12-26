@@ -62,6 +62,7 @@ AudioEngine& AudioEngine::instance() {
 
 AudioEngine::AudioEngine() {
     mMixBuf.assign(static_cast<size_t>(kMaxBurst) * 2, 0.0f);
+    mSung.assign(static_cast<size_t>(kMaxBurst), 0.0f);
     mClickBuf.assign(static_cast<size_t>(kMaxBurst) * 2, 0.0f);
     mClickHold.prepare();
     mRecRing = std::make_unique<RingBuffer>(1u << 21);
@@ -563,6 +564,14 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool taking, bool inputLiv
     }
     scheduleHits(frames, rolling);
     mVoices.render(frames, into, VoicePool::Which::Song);
+    // What the voices sing, before they wait, so whatever makes room for them
+    // is never late. Only what is on the timeline: a take being sung now would
+    // move the beat in the singer's ears.
+    std::fill_n(mSung.data(), frames, 0.0f);
+    for (TrackRT* tr : arr->tracks) {
+        if (!tr->voice.load(std::memory_order_relaxed) || tr->mute.load(std::memory_order_relaxed) || (anySolo && !tr->solo.load(std::memory_order_relaxed))) continue;
+        for (int i = 0; i < frames; ++i) mSung[i] += 0.5f * (tr->scratch[2 * i] + tr->scratch[2 * i + 1]);
+    }
     for (TrackRT* tr : arr->tracks) tr->hold.run(tr->scratch.data(), frames, waits(tr));
 
     int trackIdx = 0;
@@ -610,7 +619,7 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool taking, bool inputLiv
     for (TrackRT* tr : arr->tracks) {
         // The song's own position in what goes in, for effects that move with it.
         if (tr->nowChain)
-            tr->nowChain->process(tr->scratch.data(), frames, songFrame < 0 ? -1 : std::max<int64_t>(0, songFrame - waits(tr)));
+            tr->nowChain->process(tr->scratch.data(), frames, songFrame < 0 ? -1 : std::max<int64_t>(0, songFrame - waits(tr)), mSung.data());
 
         const bool silent = tr->mute.load(std::memory_order_relaxed) ||
                             (anySolo && !tr->solo.load(std::memory_order_relaxed));
@@ -1223,6 +1232,12 @@ void AudioEngine::setTrackParams(int64_t gen, int trackId, float gain, float pan
     tr->monitor.store(monitor, std::memory_order_relaxed);
     if (trackId != -1 && wasSolo != solo)
         mSoloCount.fetch_add(solo ? 1 : -1, std::memory_order_relaxed);
+}
+
+void AudioEngine::setTrackVoice(int64_t gen, int trackId, bool voice) {
+    PAW_ASSERT_CONTROL();
+    std::lock_guard<std::mutex> lock(mControlMutex);
+    if (acceptGenLocked(gen, "setTrackVoice")) trackForParamsLocked(trackId)->voice.store(voice, std::memory_order_relaxed);
 }
 
 void AudioEngine::setTrackChain(int64_t gen, int trackId, EffectChain* chain) {

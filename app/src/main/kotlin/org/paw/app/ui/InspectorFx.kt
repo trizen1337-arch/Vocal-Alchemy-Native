@@ -64,6 +64,7 @@ import org.paw.app.model.FET_ID
 import org.paw.app.model.FINE_EQ_ID
 import org.paw.app.model.HARMONY_ID
 import org.paw.app.model.LibraryEffect
+import org.paw.app.model.MAKE_ROOM_ID
 import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.MAXIMIZER_ID
 import org.paw.app.model.NOTE_NAMES
@@ -465,7 +466,7 @@ private val KNOB_ROWS = mapOf("builtin:paw_multiband" to listOf(3, 3, 4))
 private val MIDDLE = mapOf("builtin:paw_width" to 0 to 100f, OPTO_ID to 0 to 50f)
 
 /** The effects that say how far they are turning the voice down. */
-private val HOLDS_DOWN = setOf("builtin:paw_comp", OPTO_ID, FET_ID, "builtin:paw_multiband", "builtin:tap_deesser", MAXIMIZER_ID)
+private val HOLDS_DOWN = setOf("builtin:paw_comp", OPTO_ID, FET_ID, "builtin:paw_multiband", "builtin:tap_deesser", MAXIMIZER_ID, MAKE_ROOM_ID)
 
 private val BANDS = mapOf(LibraryEffect.GraphicEq.id to 8, FINE_EQ_ID to 15)
 

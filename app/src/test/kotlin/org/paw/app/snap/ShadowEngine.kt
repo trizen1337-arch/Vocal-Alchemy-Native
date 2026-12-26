@@ -46,6 +46,10 @@ class ShadowEngine {
         /** With this set the mix has a loudness, and a master moves it: gain
          *  one to one, drive by less the harder it is pushed. */
         @Volatile var mixLufs: Double? = null
+
+        /** How loud a track is that is rendered on its own, by its name, and the last one that was. */
+        val trackLufs = java.util.concurrent.ConcurrentHashMap<String, Float>()
+        @Volatile private var lastTrack = ""
         var measureResponse = """{"lufs":-18.2,"samplePeakDbfs":-3.1,"truePeakDbtp":-2.8,"frames":48000,"clippedSamples":0}"""
 
         /** trackId → meter peak (0..1); MASTER_TRACK_ID for the master bus. */
@@ -178,6 +182,7 @@ class ShadowEngine {
             chains.clear()
             mixdownMasterIds = emptyList()
             mixLufs = null
+            trackLufs.clear()
             measureResponse = """{"lufs":-18.2,"samplePeakDbfs":-3.1,"truePeakDbtp":-2.8,"frames":48000,"clippedSamples":0}"""
             transport = 0
             playheadFrame = 0L
@@ -253,6 +258,9 @@ class ShadowEngine {
     fun removeTrack(gen: Long, trackId: Int) {
         captureInputs.remove(trackId)
     }
+
+    @Implementation
+    fun setTrackVoice(gen: Long, trackId: Int, voice: Boolean) {}
 
     @Implementation
     fun setTrackParams(
@@ -593,6 +601,7 @@ class ShadowEngine {
         effectBypasses: BooleanArray,
         effectMixes: FloatArray,
         name: String,
+        voice: Int,
     ) {
         if (isMaster) {
             mixdownMasterIds = effectIds.toList()
@@ -600,6 +609,7 @@ class ShadowEngine {
         }
         else {
             mixdownTracks += "$name fx=${effectIds.size} gain=$gain pan=$pan"
+            lastTrack = name
             mixdownClips[name] = paths.indices.map { Triple(java.io.File(paths[it]).name, timelineStarts[it], lengths[it]) }
         }
     }
@@ -650,6 +660,9 @@ class ShadowEngine {
     /** A minute of an even song, quieter at first. */
     @Implementation
     fun listenTo(path: String, cancel: java.util.concurrent.atomic.AtomicBoolean): FloatArray {
+        if (java.io.File(path).name == "mix-part.wav") trackLufs[lastTrack]?.let { own ->
+            return (listOf(own, -3f, -12f) + List(15) { own - 8f } + (0 until 20).flatMap { listOf(own, -3f) }).toFloatArray()
+        }
         val lufs = (mixLufs ?: return FloatArray(0)).toFloat()
         val stretches = (0 until 20).flatMap { listOf(lufs + (if (it < 4) -6f else 1f), -3f) }
         return (listOf(lufs, -3f, -12f) + List(15) { -28f - it * 0.8f } + stretches).toFloatArray()

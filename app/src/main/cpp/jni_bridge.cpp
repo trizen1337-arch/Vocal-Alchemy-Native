@@ -316,6 +316,10 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_setTrackParams(
                                            monitor);
 }
 
+JNIEXPORT void JNICALL Java_org_paw_app_Engine_setTrackVoice(JNIEnv*, jobject, jlong gen, jint trackId, jboolean voice) {
+    AudioEngine::instance().setTrackVoice(gen, trackId, voice);
+}
+
 JNIEXPORT jint JNICALL Java_org_paw_app_Engine_transportPlayPause(JNIEnv*, jobject) {
     return AudioEngine::instance().transportPlayPause();
 }
@@ -596,7 +600,7 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_mixdownAddTrack(
         jboolean solo, jobjectArray paths, jlongArray srcStarts, jlongArray lengths,
         jlongArray timelineStarts, jlongArray fadeIns, jlongArray fadeOuts,
         jfloatArray clipGains, jobjectArray effectIds, jobjectArray controlValues,
-        jbooleanArray effectBypasses, jfloatArray effectMixes, jstring name) {
+        jbooleanArray effectBypasses, jfloatArray effectMixes, jstring name, jint voice) {
     MixdownTrack t;
     t.id = trackId;
     t.gain = gain;
@@ -605,6 +609,7 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_mixdownAddTrack(
     t.solo = solo;
     t.clips = toClips(env, paths, srcStarts, lengths, timelineStarts, fadeIns, fadeOuts, clipGains);
     t.name = toStdString(env, name);
+    t.voice = static_cast<MixdownTrack::Voice>(std::clamp<int>(voice, 0, 2));
     t.effectIds = toStringVector(env, effectIds);
     t.effectValues = toFloatArrays(env, controlValues);
     t.effectBypasses = toBoolVector(env, effectBypasses);

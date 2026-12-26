@@ -6,6 +6,7 @@ const val REVERSER_ID = "builtin:paw_reverser"
 const val HARMONY_ID = "builtin:paw_harmony"
 const val PICTURE_EQ_ID = "builtin:paw_picture_eq"
 const val FET_ID = "builtin:paw_fet"
+const val MAKE_ROOM_ID = "builtin:paw_make_room"
 
 /** Effects whose first control is a time that can be a note of the song. */
 val TIMED = setOf(DELAY_ID, GATER_ID, PUMPER_ID, REVERSER_ID)
@@ -53,6 +54,7 @@ enum class LibraryEffect(
     MultiBand("paw_multiband", "Multiband compressor", EffectKind.Dynamics, "Holds lows, middle and top each on their own",
         listOf(200f, 3500f, -26f, -24f, -32f, 5f, 5f, 4f, 2.5f)),
     Gate("paw_gate", "Noise gate", EffectKind.Dynamics, "Silence between the words", listOf(-48f, 1f, 120f, 200f), also = "background noise"),
+    MakeRoom("paw_make_room", "Make room", EffectKind.Dynamics, "For the beat: steps back where the words are, only while somebody sings", listOf(4f, 2000f, -34f), also = "sidechain duck voice dynamic eq"),
     Shaper("paw_shaper", "Shaper", EffectKind.Dynamics, "More or less of the start of a sound, and of its tail", listOf(40f, -20f, -2f), also = "transient attack sustain punch"),
     Limiter("paw_limiter", "Limiter", EffectKind.Dynamics, "Louder, up to a ceiling", listOf(-4f, -1f, 80f), also = "loud"),
     CleanLimiter("paw_tplimiter", "Clean limiter", EffectKind.Dynamics, "A ceiling that also holds after MP3. For the end of a mix", listOf(-3f, -1f, 80f), also = "true peak master loud"),

@@ -267,6 +267,10 @@ fun SongScreen(
             Box(Modifier.matchParentSize().blockTouches())
             MasteringPage(controller) { ui.masteringOpen = false }
         }
+        if (ui.mixingOpen) {
+            Box(Modifier.matchParentSize().blockTouches())
+            MixPage(controller, onMaster = { ui.mixingOpen = false; ui.masteringOpen = true }) { ui.mixingOpen = false }
+        }
     }
 }
 
@@ -518,10 +522,9 @@ private fun SongTopBar(
                     if (song.tracks.count { it.kind == TRACK_AUDIO && it.armed } > 1) {
                         item("Record armed tracks") { controller.toggleRecord(armedOnly = true) }
                     }
-                    item(
-                        "Mastering",
-                        enabled = !controller.status.recording && !controller.status.recPending && !controller.startingRecord && !controller.exporting,
-                    ) { ui.masteringOpen = true }
+                    val quiet = !controller.status.recording && !controller.status.recPending && !controller.startingRecord && !controller.exporting
+                    item("Mix for me", enabled = quiet) { ui.mixingOpen = true }
+                    item("Mastering", enabled = quiet) { ui.masteringOpen = true }
                     item("App settings") { onOpenSettings() }
                 }
             }

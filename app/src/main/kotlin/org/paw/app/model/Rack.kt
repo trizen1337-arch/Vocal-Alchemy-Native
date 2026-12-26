@@ -97,6 +97,7 @@ internal fun Effect.scaled(k: Float): Effect {
         "builtin:paw_width" -> if (values.size < 3) this else copy(values = listOf(lin(100f, v(0), k), v(1) * k, v(2)))
         "builtin:paw_vibrato" -> if (values.size < 2) this else copy(values = listOf(v(0), v(1) * k))
         "builtin:paw_crusher" -> if (values.size < 2) this else copy(values = listOf(lin(16f, v(0), k), geo(48_000f, v(1), k)))
+        MAKE_ROOM_ID -> if (values.isEmpty()) this else copy(values = listOf(v(0) * k) + values.drop(1))
         GATER_ID -> if (values.size < 4) this else copy(values = listOf(v(0), v(1), v(2) * k, v(3)))
         PUMPER_ID -> if (values.size < 3) this else copy(values = listOf(v(0), v(1) * k, v(2)))
         // Another note or another singer is one or not: half of it blended in

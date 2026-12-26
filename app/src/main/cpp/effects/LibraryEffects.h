@@ -1034,6 +1034,63 @@ struct Pumper : EffectBase<7> {
     }
 };
 
+// Steps back for the voice: a wide dip where words are understood, only in the
+// middle of the picture, and only while somebody sings. What it listens to is
+// the voices as they were recorded; the host hands them in. With nobody there
+// the sound passes to the bit.
+struct MakeRoom : EffectBase<8> {
+    enum Port { kAmount, kCenter, kFrom, kHolding, kInL, kInR, kOutL, kOutR };
+    static constexpr Knob kKnobs[] = {
+            {"Amount (dB)", kLin | kAtMid, 0.0f, 12.0f}, {"Center (Hz)", kLog | kAtMid, 500.0f, 8000.0f},
+            {"Hears from (dB)", kLin | kAtMid, -70.0f, 0.0f}, {"Holding (dB)", kSays, 0, 0}};
+    static constexpr float kQ = 0.6f, kFullOver = 8.0f;  // dB over the threshold where it is all the way back
+
+    const float* mVoices = nullptr;  // of the next run
+    float mPower = 0.0f, mHeld = 0.0f;
+    Svf mBell;
+    Smooth mHz;
+
+    bool init(float rate) { initBase(rate); mHz.configure(mSmoothCoeff); return true; }
+    void activate() { mVoices = nullptr; mPower = mHeld = 0.0f; mBell.reset(); mSnap = true; }
+
+    void run(unsigned long count) {
+        const float* const voices = mVoices;
+        mVoices = nullptr;
+        const AudioPorts io = ports();
+        if (!io.connected()) return;
+        const float most = clampf(ctl(kAmount), 0.0f, 12.0f), hz = clampf(ctl(kCenter), 300.0f, 8000.0f), from = clampf(ctl(kFrom), -90.0f, 0.0f);
+        snapAll({{&mHz, hz}});
+        // The level of the voice: up with the first consonant, down over the gap between two words.
+        const float rise = ballistic(4.0f), fall = ballistic(120.0f);
+        float deepest = 0.0f;
+        for (unsigned long done = 0; done < count;) {
+            const unsigned long n = std::min<unsigned long>(kChunk, count - done);
+            for (unsigned long i = done; i < done + n; ++i) {
+                const float v = voices ? voices[i] : 0.0f, p = v * v;
+                mPower = flush(p + (p > mPower ? rise : fall) * (mPower - p));
+            }
+            const float want = most * clampf((10.0f * std::log10(std::fmax(mPower, 1e-12f)) - from) / kFullOver, 0.0f, 1.0f);
+            const float glide = std::exp(-1000.0f * static_cast<float>(n) / ((want > mHeld ? 25.0f : 260.0f) * mRate));
+            mHeld = want + glide * (mHeld - want);
+            if (want == 0.0f && mHeld < 0.01f) mHeld = 0.0f;
+            deepest = std::fmax(deepest, mHeld);
+
+            const float a = std::pow(10.0f, -mHeld / 40.0f);
+            mBell.set(mHz.step(hz), kQ * a, mRate);
+            const float take = mBell.k * (a * a - 1.0f);
+            for (unsigned long i = done; i < done + n; ++i) {
+                const float l = io.inL[i], r = io.inR[i];
+                mBell.run(0.5f * (l + r));
+                const float d = take * mBell.band;
+                io.outL[i] = l + d;
+                io.outR[i] = r + d;
+            }
+            done += n;
+        }
+        if (mPort[kHolding]) *mPort[kHolding] = deepest;
+    }
+};
+
 // Plays each slice backwards, a slice late, with soft joints.
 struct Reverser : EffectBase<6> {
     enum Port { kTimeMs, kMix, kInL, kInR, kOutL, kOutR };

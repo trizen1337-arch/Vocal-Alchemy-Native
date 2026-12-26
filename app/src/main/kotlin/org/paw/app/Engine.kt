@@ -70,6 +70,9 @@ object Engine {
 
     external fun removeTrack(gen: Long, trackId: Int)
 
+    /** A voice is what a "Make room" on another track listens to. */
+    external fun setTrackVoice(gen: Long, trackId: Int, voice: Boolean)
+
     /** trackId -1 = master. */
     external fun setTrackParams(
         gen: Long,
@@ -356,7 +359,9 @@ object Engine {
         hitHeld: IntArray,
     )
 
-    /** Clips in song list order, stacked as in [syncClips]. */
+    /** Clips in song list order, stacked as in [syncClips]. [voice]: 1 for one
+     *  that a "Make room" elsewhere listens to, 2 when it is there for that
+     *  alone and not in the mix, 0 for the rest. */
     external fun mixdownAddTrack(
         trackId: Int,
         isMaster: Boolean,
@@ -376,6 +381,7 @@ object Engine {
         effectBypasses: BooleanArray,
         effectMixes: FloatArray,
         name: String,
+        voice: Int,
     )
 
     /** Renders what the calls above described to [outPath]. Blocking. [bits] is

@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import org.paw.app.model.EffectKind
 import org.paw.app.model.GATER_ID
 import org.paw.app.model.LibraryEffect
+import org.paw.app.model.MAKE_ROOM_ID
 import org.paw.app.model.PUMPER_ID
 import org.paw.app.model.REVERSER_ID
 
@@ -101,7 +102,7 @@ internal fun fxGlyph(id: String): Glyph = when (id) {
     LibraryEffect.DeEsser.id -> HissGlyph
     LibraryEffect.GraphicEq.id, LibraryEffect.FineEq.id -> BandsGlyph
     LibraryEffect.Limiter.id, LibraryEffect.CleanLimiter.id, LibraryEffect.Maximizer.id, LibraryEffect.Gain.id -> LoudGlyph
-    PUMPER_ID -> DuckGlyph
+    PUMPER_ID, MAKE_ROOM_ID -> DuckGlyph
     REVERSER_ID -> BackGlyph
     GATER_ID -> BeatGlyph
     else -> LibraryEffect.of(id)?.kind?.let(::kindGlyph) ?: PlugGlyph

@@ -200,6 +200,8 @@ public:
     void removeTrack(int64_t gen, int trackId);
     void setTrackParams(int64_t gen, int trackId, float gain, float pan, bool mute, bool solo,
                         bool armed, int inputMode, bool monitor);
+    // Marks a track as a voice; see EffectChain::process.
+    void setTrackVoice(int64_t gen, int trackId, bool voice);
     // Takes ownership either way: a chain arriving for a stale generation is
     // deleted rather than installed.
     void setTrackChain(int64_t gen, int trackId, EffectChain* chain);
@@ -366,6 +368,7 @@ private:
         std::atomic<bool> solo{false};
         std::atomic<bool> armed{false};
         std::atomic<bool> monitor{false};  // software pass-through when armed
+        std::atomic<bool> voice{false};    // what makes room for voices listens to it
         std::atomic<int> inputMode{kInputCh1};
         std::atomic<EffectChain*> chain{nullptr};
         // Playback ring: dry interleaved stereo float, disk thread -> callback.
@@ -574,6 +577,7 @@ private:
 
     // Mix scratch (callback only).
     std::vector<float> mMixBuf;
+    std::vector<float> mSung;  // the song's voices as they were recorded, mono
 
     // Sampler. The bank is published like the track array; the voices and
     // the trigger queue's read side belong to the callback.

@@ -17,6 +17,7 @@ SHEETS = {
     "sheet": ["inspector-portrait", "inspector-master-portrait", "inspector-fx-empty-portrait", "sheet-tall-portrait", "graphic-eq-portrait"],
     "fx": ["inspector-fx-picker-portrait", "effects-kind-portrait", "effects-search-portrait", "picture-eq-portrait", "one-knob-portrait", "harmony-portrait", "amp-portrait", "gater-portrait"],
     "master": ["mastering-portrait", "mastering-eq-portrait", "mix-mastered-portrait", "mastering-landscape"],
+    "mixforme": ["mix-for-me-portrait", "mix-for-me-more-portrait", "mix-for-me-role-portrait", "mix-portrait", "mix-for-me-landscape"],
     "brand": ["projects-empty-portrait", "projects-portrait", "options-portrait", "fault-card"],
     "keys": ["keys-play-portrait", "keys-notes-portrait", "sounds-portrait", "song-instrument-portrait"],
     "keysmore": ["keys-recording-portrait", "keys-held-portrait", "keys-missing-sound-portrait", "keys-nothing-yet-portrait"],

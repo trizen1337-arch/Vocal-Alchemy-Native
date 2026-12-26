@@ -68,7 +68,10 @@ import org.paw.app.model.INPUT_CH1
 import org.paw.app.model.INPUT_NONE
 import org.paw.app.model.InputDevice
 import org.paw.app.model.InputOption
+import org.paw.app.model.MAKE_ROOM_ID
 import org.paw.app.model.MASTER_TRACK_ID
+import org.paw.app.model.guessRoles
+import org.paw.app.model.isVoice
 import org.paw.app.model.MIN_CLIP_FRAMES
 import org.paw.app.model.PluginInfo
 import org.paw.app.model.ProjectStore
@@ -971,6 +974,7 @@ class SongController(
             gen, track.id, track.gain, track.pan, track.mute, track.solo, track.armed,
             effectiveMode(track), track.monitor,
         )
+        if (track.id != MASTER_TRACK_ID) Engine.setTrackVoice(gen, track.id, track.isVoice)
     }
 
     private fun syncChain(track: Track) {
@@ -1008,7 +1012,7 @@ class SongController(
      *  effectiveMode() derives, not the saved device it derives it from. */
     private fun paramsMatch(a: Track, b: Track): Boolean =
         a.gain == b.gain && a.pan == b.pan && a.mute == b.mute && a.solo == b.solo &&
-            a.armed == b.armed && a.monitor == b.monitor &&
+            a.armed == b.armed && a.monitor == b.monitor && a.isVoice == b.isVoice &&
             effectiveMode(a) == effectiveMode(b)
 
     private fun commit(updated: Song, vararg resync: Track) {
@@ -1514,7 +1518,9 @@ class SongController(
         val trimmed = name.trim().take(24)
         if (trimmed.isEmpty() || trimmed == track.name) return
         pushUndo()
-        commit(song.withTrack(track.copy(name = trimmed)))
+        val renamed = track.copy(name = trimmed)
+        commit(song.withTrack(renamed))
+        syncDiff(track, renamed)  // a "Bass" is no voice
     }
 
     fun removeTrack(trackId: Int) {
@@ -2100,6 +2106,82 @@ class SongController(
 
     internal fun deskWorking(on: Boolean) { measuring = on }
 
+    // Mix for me. As with mastering, what the page tries is only in the
+    // running engine until it puts it on the song. See MixDesk.
+    private var mixHeard: Song? = null
+
+    /** The page's helper; null while nothing may be mixed. The page closes it. */
+    fun openMixDesk(): MixDesk? {
+        val scope = scope ?: return null
+        if (captureActiveNow() || exporting || startingRecord || measuring) {
+            message = "Finish the recording or export first"
+            return null
+        }
+        if (guessRoles(song).values.none { it.voice }) {
+            message = "Record or import a voice first. There is nothing to mix yet"
+            return null
+        }
+        stopComparing()
+        return MixDesk(this, scope, context.cacheDir)
+    }
+
+    /** Has the engine play [next], [quieterDb] down, or the song itself for null. */
+    internal fun playMix(next: Song?, quieterDb: Float = 0f) {
+        val from = mixHeard ?: song
+        val to = next?.let { s -> s.copy(tracks = s.tracks.map { if (it.solo) it.copy(solo = false) else it }) } ?: song
+        mixHeard = to.takeIf { next != null }
+        for (t in to.tracks) syncDiff(from.track(t.id), t)
+        syncParams(to.master.copy(gain = to.master.gain * 10f.pow(-quieterDb / 20f)))
+    }
+
+    /** Puts [next] on the song as one step to undo. */
+    internal fun putMix(next: Song): Boolean {
+        if (captureActiveNow() || exporting || startingRecord) {
+            message = "Finish the recording or export first"
+            return false
+        }
+        playMix(next)
+        pushUndo()
+        saveSettings(next)
+        playMix(null)
+        return true
+    }
+
+    /** One track through its effects, its fader at 0 dB and in the middle,
+     *  from the song's first frame. Blocking, inside [offline]. */
+    internal fun renderAlone(track: Track, out: File, cancel: java.util.concurrent.atomic.AtomicBoolean) {
+        val s = song
+        prepareMixdown(s, bareMaster, listOf(track.copy(gain = 1f, pan = 0f, mute = false, solo = false)))
+        finishRender(s.sampleRate, out, 0, cancel)
+    }
+
+    /** The mix of [s] through the master's own effects, before the mastering. */
+    internal fun measureMix(s: Song, cancel: java.util.concurrent.atomic.AtomicBoolean): MixMeasurement =
+        measureThrough(s.copy(tracks = s.tracks.map { it.copy(solo = false) }), s.master.beforeMastering, cancel)
+
+    /** [track] with [rack] on it, set up for the voice as [tuneRack] does. */
+    internal fun dress(track: Track, rack: Rack, cancel: java.util.concurrent.atomic.AtomicBoolean): Track {
+        val fresh = rack.copy(trimDb = null).inTime(song.tempoBpm)
+        val level = track.withTakeGains(takeGains(track))
+        val trim = trimOf(level, fresh.effects().dropLast(1), cancel)
+        check(!cancel.get()) { "Stopped" }
+        return level.withRack(fresh.copy(trimDb = trim ?: 0f))
+    }
+
+    /** How loud a voice is before its effects, in dBFS while it sounds. */
+    internal fun sungLevel(track: Track): Float {
+        var power = 0.0
+        var length = 0L
+        for (c in track.clips) {
+            if (c.isPattern) continue
+            val level = Engine.voiceLevel(absPath(c.take), c.srcStart, c.length)
+            if (level <= -100f) continue
+            power += c.length * 10.0.pow(level / 10.0) * c.gain * c.gain
+            length += c.length
+        }
+        return if (length == 0L) RACK_VOICE_DB else (10 * log10(power / length)).toFloat()
+    }
+
     internal suspend fun <T> offline(work: suspend () -> T): T = offlineRenderMutex.withLock { work() }
 
     private val bareMaster = Track(id = MASTER_TRACK_ID, name = "Master", inputDevice = InputDevice.None, inputMode = INPUT_NONE)
@@ -2281,25 +2363,10 @@ class SongController(
      */
     private suspend fun matchTakes(trackId: Int) {
         val track = song.track(trackId) ?: return
-        val open = track.clips.filter { !it.isPattern && it.gain == defaultGainOf(it) }
-        if (open.isEmpty()) return
-        val gains = withContext(Dispatchers.IO) {
-            open.groupBy { it.take }.mapNotNull { (take, clips) ->
-                val from = clips.minOf { it.srcStart }
-                val length = clips.maxOf { it.srcStart + it.length } - from
-                val level = Engine.voiceLevel(absPath(take), from, length)
-                if (level <= -100f) return@mapNotNull null
-                val peak = Engine.clipPeak(absPath(take), from, length).coerceAtLeast(1e-5f)
-                // Never so far that its loudest moment would go over full.
-                val gain = minOf(10f.pow((RACK_VOICE_DB - level) / 20f), 0.98f / peak).coerceIn(0.05f, MAX_CLIP_GAIN)
-                take to gain
-            }.toMap()
-        }
+        val gains = withContext(Dispatchers.IO) { takeGains(track) }
+        if (gains.isEmpty()) return
         val now = song.track(trackId) ?: return
-        val updated = now.copy(clips = now.clips.map { c ->
-            val g = gains[c.take]
-            if (g == null || c.isPattern || c.gain != defaultGainOf(c)) c else c.copy(gain = g)
-        })
+        val updated = now.withTakeGains(gains)
         if (updated.clips != now.clips) {
             commit(song.withTrack(updated), updated)
             gains[updated.clips.last().take]?.takeIf { it > HISSY_GAIN }?.let {
@@ -2307,6 +2374,24 @@ class SongController(
             }
         }
     }
+
+    /** What every take still at its own volume needs to come to the level racks are made for. */
+    private fun takeGains(track: Track): Map<String, Float> =
+        track.clips.filter { !it.isPattern && it.gain == defaultGainOf(it) }.groupBy { it.take }.mapNotNull { (take, clips) ->
+            val from = clips.minOf { it.srcStart }
+            val length = clips.maxOf { it.srcStart + it.length } - from
+            val level = Engine.voiceLevel(absPath(take), from, length)
+            if (level <= -100f) return@mapNotNull null
+            val peak = Engine.clipPeak(absPath(take), from, length).coerceAtLeast(1e-5f)
+            // Never so far that its loudest moment would go over full.
+            val gain = minOf(10f.pow((RACK_VOICE_DB - level) / 20f), 0.98f / peak).coerceIn(0.05f, MAX_CLIP_GAIN)
+            take to gain
+        }.toMap()
+
+    private fun Track.withTakeGains(gains: Map<String, Float>) = copy(clips = clips.map { c ->
+        val g = gains[c.take]
+        if (g == null || c.isPattern || c.gain != defaultGainOf(c)) c else c.copy(gain = g)
+    })
 
     /** News about the level of the take that just landed. When recording is
      *  carrying on after a device change that is news too, and whichever comes
@@ -2323,32 +2408,33 @@ class SongController(
         while (captureActiveNow() || startingRecord) delay(300)
         val track = song.track(trackId) ?: return
         val rack = track.rack ?: return
-        // The fullest dozen seconds of the voice stand for all of it.
-        val clip = track.clips.filterNot { it.isPattern }.maxByOrNull { it.length } ?: return
-        val length = minOf(clip.length, 12L * song.sampleRate)
-        val part = clip.copy(id = 1, srcStart = clip.srcStart + (clip.length - length) / 2, length = length, start = 0, fadeIn = 0, fadeOut = 0)
-        val solo = Track(id = 1, name = track.name, clips = listOf(part))
-        val bare = Track(id = MASTER_TRACK_ID, name = "Master", inputDevice = InputDevice.None, inputMode = INPUT_NONE)
         val never = java.util.concurrent.atomic.AtomicBoolean(false)
-        val change = withContext(Dispatchers.IO) {
-            offlineRenderMutex.withLock {
-                fun loudness(effects: List<Effect>): Double? {
-                    prepareMixdown(Song(name = "", sampleRate = song.sampleRate), bare, listOf(solo.copy(effects = effects)))
-                    val data = Engine.mixdownMeasure(song.sampleRate, never)
-                    return if (data.startsWith("{")) runCatching { MixMeasurement.parse(data).lufs }.getOrNull() else null
-                }
-                val dry = loudness(emptyList())
-                val wet = loudness(rack.effects().dropLast(1))
-                if (dry == null || wet == null) null else (dry - wet).toFloat()
-            }
-        } ?: return
-        val trim = (Math.round(change.coerceIn(-18f, 18f) * 10f) / 10f)
+        val trim = withContext(Dispatchers.IO) { offlineRenderMutex.withLock { trimOf(track, rack.effects().dropLast(1), never) } } ?: return
         val now = song.track(trackId) ?: return
         // Changed while this listened: the next round is on its way.
         if (!rack.sameSound(now.rack) || now.rack?.trimDb == trim) return
         val updated = now.withRack(now.rack!!.copy(trimDb = trim))
         saveSettings(song.withTrack(updated))
         Engine.setEffectParam(gen, trackId, updated.effects.lastIndex, 0, trim)
+    }
+
+    /** What takes the loudness [effects] add to this voice back out, in dB.
+     *  Null where there is nothing to go by. Blocking, inside [offline]. */
+    private fun trimOf(track: Track, effects: List<Effect>, cancel: java.util.concurrent.atomic.AtomicBoolean): Float? {
+        // The fullest dozen seconds of the voice stand for all of it.
+        val clip = track.clips.filterNot { it.isPattern }.maxByOrNull { it.length } ?: return null
+        val length = minOf(clip.length, 12L * song.sampleRate)
+        val part = clip.copy(id = 1, srcStart = clip.srcStart + (clip.length - length) / 2, length = length, start = 0, fadeIn = 0, fadeOut = 0)
+        val solo = Track(id = 1, name = track.name, clips = listOf(part))
+        val bare = Track(id = MASTER_TRACK_ID, name = "Master", inputDevice = InputDevice.None, inputMode = INPUT_NONE)
+        fun loudness(effects: List<Effect>): Double? {
+            prepareMixdown(Song(name = "", sampleRate = song.sampleRate), bare, listOf(solo.copy(effects = effects)))
+            val data = Engine.mixdownMeasure(song.sampleRate, cancel)
+            return if (data.startsWith("{")) runCatching { MixMeasurement.parse(data).lufs }.getOrNull() else null
+        }
+        val dry = loudness(emptyList()) ?: return null
+        val wet = loudness(effects) ?: return null
+        return Math.round((dry - wet).toFloat().coerceIn(-18f, 18f) * 10f) / 10f
     }
 
     // ---- with and without ----
@@ -4050,7 +4136,8 @@ class SongController(
         }
     }
 
-    private fun prepareMixdown(snapshot: Song, master: Track, tracks: List<Track> = snapshot.tracks) {
+    /** [heard] are voices that are only listened to and not in the mix. */
+    private fun prepareMixdown(snapshot: Song, master: Track, tracks: List<Track> = snapshot.tracks, heard: List<Track> = emptyList()) {
         Engine.mixdownBegin()
         val bank = bankOf(snapshot)
         val hits = hitsOf(snapshot, bank)
@@ -4063,6 +4150,7 @@ class SongController(
             hits.frames, hits.samples, hits.velocities, hits.held,
         )
         for (t in tracks) mixdownAdd(t, isMaster = false, if (t.kind != TRACK_INSTRUMENT) null else if (t.mute) Frozen.Nothing else freezer.freeze(snapshot, t))
+        for (t in heard) mixdownAdd(t.copy(effects = emptyList(), rack = null, solo = false), isMaster = false, voice = 2)
         mixdownAdd(master, isMaster = true)
     }
 
@@ -4172,7 +4260,9 @@ class SongController(
             java.util.zip.ZipOutputStream(part.outputStream().buffered()).use { zip ->
                 zip.setLevel(1)
                 tracks.forEachIndexed { i, t ->
-                    prepareMixdown(snapshot, bare, listOf(t.copy(solo = false)))
+                    // A beat that makes room for the voices hears them here too, or stem and mix would differ.
+                    val heard = if (dry || t.effects.none { it.pluginId == MAKE_ROOM_ID && !it.bypass }) emptyList() else tracks.filter { it.isVoice && it.id != t.id }
+                    prepareMixdown(snapshot, bare, listOf(t.copy(solo = false)), heard)
                     run(wav, 24, frames)
                     val got = Engine.wavInfo(wav.absolutePath)[0]
                     if (got != frames) throw java.io.IOException("The stem of ${t.name} came out the wrong length")
@@ -4191,7 +4281,7 @@ class SongController(
         }
     }
 
-    private fun mixdownAdd(track: Track, isMaster: Boolean, notes: Frozen? = null) {
+    private fun mixdownAdd(track: Track, isMaster: Boolean, notes: Frozen? = null, voice: Int = if (!isMaster && track.isVoice) 1 else 0) {
         val clips = notes?.let { f -> f.at.indices.map { Clip(id = it, take = f.path, srcStart = f.inFile[it], length = f.frames[it], start = f.at[it]) } }
             ?: track.clips.filterNot { it.isPattern }
         Engine.mixdownAddTrack(
@@ -4210,6 +4300,7 @@ class SongController(
             track.effects.map { it.bypass }.toBooleanArray(),
             track.effects.map { it.mix }.toFloatArray(),
             track.name,
+            voice,
         )
     }
 }

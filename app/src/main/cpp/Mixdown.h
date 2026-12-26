@@ -20,6 +20,9 @@ struct MixdownTrack {
     float pan = 0.0f;
     bool mute = false;
     bool solo = false;
+    // A voice: what makes room for voices listens to it. One that is Heard is
+    // only listened to and is in the mix nowhere, for a stem of the beat alone.
+    enum class Voice { No, Yes, Heard } voice = Voice::No;
     std::vector<std::string> effectIds;
     std::vector<std::vector<float>> effectValues;
     std::vector<uint8_t> effectBypasses;

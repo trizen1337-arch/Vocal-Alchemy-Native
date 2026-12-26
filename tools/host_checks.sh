@@ -35,6 +35,8 @@ g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/recording_sanity.cpp "$c"/{Latency
 g++ -std=c++17 -O2 -pthread -Itools/fakes -I"$c" tools/session_sanity.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/session_sanity
 timeout 120 /tmp/session_sanity
 g++ -std=c++17 -O2 -Wall -Wextra -pthread -Itools/fakes -I"$c" tools/timing_sanity.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/timing_sanity
+g++ -std=c++17 -O2 -Wall -Wextra -pthread -Itools/fakes -I"$c" tools/room_sanity.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/room_sanity
+timeout 60 /tmp/room_sanity
 timeout 240 /tmp/timing_sanity | grep -v "^PASS  paw_[a-z0-9_]*: \(its\|says\|changes\)"
 # FluidSynth as the app builds it, and everything that plays through it.
 cmake -S tools/instrument_checks -B /tmp/va_instruments -DCMAKE_BUILD_TYPE=Release > /dev/null

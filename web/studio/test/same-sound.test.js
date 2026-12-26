@@ -32,7 +32,7 @@ test('every effect sounds as it does in the app', async (t) => {
   const far = []
   for (const [n, [id, v, how]] of mixes.entries()) {
     h.call('mixdownBegin', '', 'v')
-    const some = id === '-' ? [] : [id], add = (track, master, clips, gain, pan, ids) => h.call('mixdownAddTrack', 'izffzzLJJJJJFLAZFs', 'v', track, master, gain, pan, false, false, clips ? ['/songs/in.wav'] : [], clips ? [0] : [], clips ? [96000] : [], clips ? [480] : [], clips ? [960] : [], clips ? [4800] : [], clips ? [1] : [], ids, ids.length ? [v] : [], ids.map(() => false), ids.map(() => 1), 'a')
+    const some = id === '-' ? [] : [id], add = (track, master, clips, gain, pan, ids) => h.call('mixdownAddTrack', 'izffzzLJJJJJFLAZFsi', 'v', track, master, gain, pan, false, false, clips ? ['/songs/in.wav'] : [], clips ? [0] : [], clips ? [96000] : [], clips ? [480] : [], clips ? [960] : [], clips ? [4800] : [], clips ? [1] : [], ids, ids.length ? [v] : [], ids.map(() => false), ids.map(() => 1), 'a', 0)
     add(1, false, true, 0.9, -0.25, some); add(-1, true, false, 1, 0, [])
     assert.equal(await h.callSlow('mixdownRun', 'isij', 's', 48000, '/songs/out.wav', 32, 120000), '')
     const phone = new Uint8Array(readFileSync(join(dir, `${n}.wav`))), site = new Uint8Array(phone.length)

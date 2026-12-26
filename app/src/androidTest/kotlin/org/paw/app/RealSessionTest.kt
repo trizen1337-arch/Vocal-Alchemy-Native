@@ -379,6 +379,61 @@ class RealSessionTest {
         assertEquals(null, c.song.master.mastering)
     }
 
+    /** "Mix for me" on a song nobody has mixed: a voice far under the beat comes
+     *  to stand over it by what was asked, nothing goes over, and it is one step. */
+    @Test
+    fun mixedForMeOnTheRealEngine() = runBlocking {
+        val beat = writeBeat(store.audioDir(c.projectDir))
+        val voice = writeVoice("take_mix_t2.wav", -38.0)
+        val shout = writeVoice("take_mix_t4.wav", -16.0)
+        ui {
+            for (i in 0 until 8) c.addTakeToTrack(1, beat, i * 4 * 48_000L)
+            for (at in listOf(4, 12, 20)) c.addTakeToTrack(2, voice, at * 48_000L)
+            c.addTakeToTrack(4, shout, 12 * 48_000L)
+            c.updateTrack(org.paw.app.model.MASTER_TRACK_ID) { it.copy(effects = emptyList()) }
+            c.updateTrack(2) { it.copy(rack = null, effects = emptyList()) }
+        }
+        Thread.sleep(600)
+        val was = c.song
+        val began = System.nanoTime()
+        val desk = ui { c.openMixDesk()!! }
+        waitFor("the mix", 90_000) { !desk.working }
+        val first = (System.nanoTime() - began) / 1_000_000
+        assertEquals(null, desk.error)
+        assertEquals("only heard so far", was, c.song)
+        // Heard before it is kept, with choices changing under it.
+        ui { c.seek(0); c.playPause() }
+        waitFor("playing") { c.playheadFrame > 24_000 }
+        ui { desk.hearBefore(true) }; Thread.sleep(200)
+        ui { desk.hearBefore(false); desk.place(org.paw.app.model.VoicePlace.Front) }
+        waitFor("up front", 60_000) { !desk.working }
+        ui { c.stopAll(); assertTrue("${desk.plan}", desk.apply()); desk.close() }
+        val mixed = c.song
+        assertTrue(lead().rack != null)
+
+        suspend fun alone(vararg ids: Int): Double {
+            ui { for (t in mixed.tracks) c.updateTrack(t.id) { it.copy(mute = it.id !in ids) } }
+            return c.measureSong().getOrThrow().lufs!!
+        }
+        val over = alone(2) - alone(1)
+        val adlibs = alone(4) - alone(2)
+        ui { for (t in mixed.tracks) c.updateTrack(t.id) { it.copy(mute = false) } }
+        val whole = c.measureSong().getOrThrow()
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("timing", "MIX %.1f dB over the beat, ad-libs %.1f, peak %.1f, %d ms; %s".format(over, adlibs, whole.truePeakDbtp, first, desk.plan!!.moves)) })
+        assertEquals("over the beat", 3.0, over, 1.2)
+        assertEquals("behind the lead", -5.0, adlibs, 1.2)
+        assertTrue("$whole", whole.truePeakDbtp!! <= -0.5)
+        // Asked again there is next to nothing to do.
+        ui { c.updateTrack(1) { it } }
+        val again = ui { c.openMixDesk()!! }
+        ui { again.place(org.paw.app.model.VoicePlace.Front) }
+        waitFor("again", 90_000) { !again.working }
+        ui { again.close() }
+        assertTrue("${again.plan!!.moves}", again.plan!!.moves.size <= 1)
+        ui { repeat(12) { if (c.canUndo && c.song.tracks != was.tracks) c.undo() } }
+        assertEquals(was.tracks.map { it.effects }, c.song.tracks.map { it.effects })
+    }
+
     /** A take over the phone's speaker keeps what was played, as long as it is
      *  and with the beat in it; and that goes back out of a voice it reached. */
     @Test

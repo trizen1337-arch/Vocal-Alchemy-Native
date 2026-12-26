@@ -374,6 +374,48 @@ class PanelSnapshots : SnapshotBase() {
         assertTrue("${m.high}", m.high in 2f..5f)
     }
 
+    private fun mixing(): org.paw.app.SongController {
+        val c = unmixedController(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        songWith(c, SongUi(SongMode.Mix))
+        compose.onNodeWithTag("mix-for-me").performClick()
+        compose.waitUntil(8_000) { compose.onAllNodesWithText("Keep it").fetchSemanticsNodes().isNotEmpty() }
+        settle()
+        return c
+    }
+
+    /** What it did stands there line by line, is taken back one by one, and is one step to undo. */
+    @Test fun mix_for_me_portrait() {
+        val c = mixing()
+        val was = c.song
+        snap("mix-for-me-portrait")
+        compose.onNodeWithTag("mix-move-4-Level").performScrollTo()
+        snap("mix-for-me-more-portrait")
+        compose.onNodeWithTag("mix-move-5-Pan").performScrollTo().performTouchInput { click(centerRight - Offset(30f, 0f)) }
+        compose.waitUntil(8_000) { compose.onAllNodesWithText("Keep it").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("mix-role-3").performScrollTo().performClick()
+        settle()
+        snap("mix-for-me-role-portrait")
+        compose.onNodeWithText("Leave it").performScrollTo().performClick()
+        compose.waitUntil(8_000) { compose.onAllNodesWithText("Keep it").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Before").performClick()
+        settle()
+        compose.onNodeWithText("Your song as it was, as loud as the new mix").assertExists()
+        assertEquals("nothing is on the song yet", was, c.song)
+        compose.onNodeWithText("Keep it").performClick()
+        settle()
+        compose.onNodeWithText("Keep it").assertDoesNotExist()
+        val now = c.song
+        assertEquals("Clean lead", now.track(2)!!.rack!!.name)
+        assertEquals("a pan taken back", 0f, now.track(5)!!.pan)
+        assertEquals("a track left alone", was.track(3), now.track(3))
+        assertTrue("${now.tracks.map { it.gain }}", now.track(1)!!.gain < 0.9f && now.track(2)!!.gain > 1.3f)
+        c.undo()
+        assertEquals(was.tracks, c.song.tracks)
+    }
+
+    @Test @Config(qualifiers = "+land")
+    fun mix_for_me_landscape() { mixing(); snap("mix-for-me-landscape") }
+
     @Test @Config(qualifiers = "+land")
     fun mastering_landscape() {
         mastering()

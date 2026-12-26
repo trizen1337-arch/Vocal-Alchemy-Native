@@ -61,6 +61,7 @@ class SongUi(initialMode: SongMode = SongMode.Tracks) {
     var mode: SongMode by mutableStateOf(initialMode)
     var panel: SongPanel? by mutableStateOf(null)
     var masteringOpen: Boolean by mutableStateOf(false)
+    var mixingOpen: Boolean by mutableStateOf(false)
 
     /** A track's sheet pulled up over the whole workspace. Lasts, so the next
      *  one opens as tall. */

@@ -8,6 +8,7 @@ const waits = (fun, times = 1) => ({ why: `${fun.trim()} can pause`, find: fun, 
 /** What is changed in the app's files: find (once, or `times`), put, and why. */
 export const patches = {
   'MasterDesk.kt': [waits('private fun listen('), waits('internal fun toneOf(')],
+  'MixDesk.kt': [waits('private fun listen(')],
   'NoteFreezer.kt': [
     {
       why: 'one at a time also while it pauses',
@@ -18,6 +19,7 @@ export const patches = {
   ],
   'SongController.kt': [
     waits('internal fun renderBus('), waits('internal fun renderThrough('), waits('private fun finishRender('), waits('internal fun measureThrough('),
+    waits('internal fun renderAlone('), waits('internal fun measureMix('), waits('internal fun dress('), waits('internal fun sungLevel('), waits('private fun takeGains('), waits('private fun trimOf('),
     waits('fun loudness('), waits('private fun prepareMixdown('), waits('private fun run('), waits('private fun renderExport('), waits('private fun renderStems('),
     waits('    fun openStreams('),
   ],

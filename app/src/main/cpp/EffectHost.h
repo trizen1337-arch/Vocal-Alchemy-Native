@@ -67,6 +67,7 @@ public:
     LADSPA_Handle handleL = nullptr;
     LADSPA_Handle handleR = nullptr;
     bool followsSong = false;
+    bool hearsVoices = false;
     // Callback-owned once the chain is published: the storage the plugin's
     // control ports are connected to, stepped toward controlTargets.
     std::vector<float> controlValues;
@@ -114,8 +115,9 @@ public:
     // Real-time safe. stereoInterleaved holds frames*2 floats, processed in
     // place. frames must be <= the maxFrames the chain was built with.
     // songFrame is where in the song they are, -1 while it isn't playing; what
-    // comes out is lateness() frames before that.
-    void process(float* stereoInterleaved, int frames, int64_t songFrame = -1);
+    // comes out is lateness() frames before that. voices is what the song's
+    // voices sing meanwhile, mono, for an effect that makes room for them.
+    void process(float* stereoInterleaved, int frames, int64_t songFrame = -1, const float* voices = nullptr);
 
     void setControl(size_t unitIdx, size_t controlIdx, float value);
     // Live bypass / wet-dry, no rebuild. mix is clamped to [0, 1].

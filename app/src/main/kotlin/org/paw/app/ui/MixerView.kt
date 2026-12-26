@@ -144,7 +144,24 @@ fun MixerView(
                 }
             }
         }
-        if (!short) MasteringRow(controller) { ui.masteringOpen = true }
+        if (!short) {
+            MixForMeRow { ui.mixingOpen = true }
+            MasteringRow(controller) { ui.masteringOpen = true }
+        }
+    }
+}
+
+@Composable
+private fun MixForMeRow(onOpen: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).background(Colors.panel).clickable(onClick = onOpen).testTag("mix-for-me").padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Mix for me", style = NameStyle)
+            Text("Level, place and room for your voice", style = DimStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Canvas(Modifier.size(18.dp)) { ChevronRightGlyph(Colors.dim) }
     }
 }
 

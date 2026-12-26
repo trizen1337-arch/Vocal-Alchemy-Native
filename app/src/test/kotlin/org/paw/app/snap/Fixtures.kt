@@ -20,6 +20,7 @@ import org.paw.app.model.Sample
 import org.paw.app.model.Song
 import org.paw.app.model.TRACK_BEAT
 import org.paw.app.model.Track
+import org.paw.app.model.withRack
 
 // A representative mid-session song, so every screen has something real to
 // show: several tracks in different states, clips with trims and fades,
@@ -253,5 +254,33 @@ fun crowdedController(context: Context): SongController {
         ShadowEngine.playheadFrame = sec(9.0)
         ShadowEngine.meters =
             (1..8).associateWith { 0.15f + (it * 37 % 70) / 100f } + (MASTER_TRACK_ID to 0.93f)
+    }
+}
+
+/** A beat, a lead without effects, two dubs and ad-libs, none of them mixed yet. */
+fun unmixedController(context: Context): SongController {
+    ShadowEngine.reset()
+    val store = ProjectStore(context)
+    val audioDir = store.audioDir(store.dirFor("Porch Light"))
+    val beat = fakeTake(audioDir, "import_porch_light.wav", sec(60.0))
+    fun sung(id: Int, name: String, from: Double, to: Double, rack: org.paw.app.model.VocalRack?): Track {
+        val take = fakeTake(audioDir, "take_20261226-14100${id}_t$id.wav", sec(to - from))
+        ShadowEngine.voiceLevels[take.substringAfterLast('/')] = -34f
+        val t = Track(id = id, name = name, inputDevice = InputDevice.Mic, inputMode = INPUT_CH1, clips = listOf(Clip(id = id, take = take, srcStart = 0, length = sec(to - from), start = sec(from))))
+        return if (rack == null) t else t.withRack(rack.rack().copy(trimDb = 0f))
+    }
+    val song = Song(
+        name = "Porch Light", nextTrackId = 6, nextClipId = 6, tempoBpm = 88f,
+        tracks = listOf(
+            Track(id = 1, name = "Beat", inputDevice = InputDevice.None, inputMode = 0, backing = true, clips = listOf(Clip(id = 1, take = beat, srcStart = 0, length = sec(60.0), start = 0))),
+            sung(2, "Lead", 6.0, 54.0, null),
+            sung(3, "Dub 1", 20.0, 34.0, org.paw.app.model.VocalRack.Doubles),
+            sung(4, "Dub 2", 20.0, 34.0, org.paw.app.model.VocalRack.Doubles),
+            sung(5, "Ad-libs", 8.0, 50.0, org.paw.app.model.VocalRack.SpaciousAdlibs),
+        ),
+    )
+    return startController(context, "Porch Light", song) {
+        ShadowEngine.mixdownError = ""
+        ShadowEngine.trackLufs.putAll(mapOf("Beat" to -10.5f, "Lead" to -20f, "Dub 1" to -19f, "Dub 2" to -21.5f, "Ad-libs" to -20.5f))
     }
 }

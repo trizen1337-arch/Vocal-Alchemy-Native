@@ -65,13 +65,16 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
 
     const bool anySolo =
             std::any_of(tracks.begin(), tracks.end(), [](const MixdownTrack& t) { return t.solo; });
+    using Voice = MixdownTrack::Voice;
+    auto silent = [anySolo](const MixdownTrack& t) { return t.voice == Voice::Heard || t.mute || (anySolo && !t.solo); };
+    auto played = [&silent](const MixdownTrack& t) { return t.voice == Voice::Heard || !silent(t); };
 
     // Refuse incomplete input up front instead of mistaking it for quiet audio.
     auto onTrack = [](const MixdownTrack& t) {
         return t.name.empty() ? std::string() : " on " + t.name;
     };
     for (const MixdownTrack& t : tracks) {
-        if (t.mute || (anySolo && !t.solo)) continue;
+        if (!played(t)) continue;
         for (const ClipRef& c : t.clips) {
             if (cancelled && cancelled()) return kMixdownCancelled;
             WavReader reader;
@@ -90,7 +93,7 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
         const auto& sample = bank.samples[h.sample];
         auto t = std::find_if(tracks.begin(), tracks.end(),
                               [&](const MixdownTrack& track) { return track.id == sample.trackId; });
-        if (t != tracks.end() && !t->mute && (!anySolo || t->solo) && sample.frames <= 0)
+        if (t != tracks.end() && !silent(*t) && sample.frames <= 0)
             return "A beat sample is missing" + onTrack(*t);
     }
 
@@ -113,7 +116,7 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
             st.chain.reset(EffectHost::instance().buildChain(t.effectIds, t.effectValues,
                                                              t.effectBypasses, t.effectMixes,
                                                              sampleRate, kChunk));
-        if (!t.mute && (!anySolo || t.solo) && !t.effectIds.empty() &&
+        if (!silent(t) && !t.effectIds.empty() &&
             (!st.chain || st.chain->unitCount() != t.effectIds.size())) return "An effect is missing" + onTrack(t);
         states.push_back(std::move(st));
     }
@@ -140,7 +143,7 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
     }
     const int64_t late = slowest + (masterChain ? masterChain->lateness() : 0);
 
-    std::vector<float> mixBuf(kChunk * 2);
+    std::vector<float> mixBuf(kChunk * 2), sung(kChunk);
     VoicePool voices;
     voices.adopt(&bank);
 
@@ -159,7 +162,7 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
         // order the callback mixes in.
         for (TrackState& st : states) {
             const bool complete = st.renderer.render(st.model->clips, pos, static_cast<int>(frames), st.buf.data());
-            if (!complete && !st.model->mute && (!anySolo || st.model->solo))
+            if (!complete && played(*st.model))
                 return "A recording" + onTrack(*st.model) + " could not be read";
         }
         voices.startHits(hits, pos, static_cast<int>(frames), 0);
@@ -169,11 +172,17 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
             return nullptr;
         });
 
+        // What the voices sing, before their own effects and faders.
+        std::fill_n(sung.data(), frames, 0.0f);
+        for (const TrackState& st : states)
+            if (st.model->voice != Voice::No && played(*st.model))
+                for (int i = 0; i < frames; ++i) sung[i] += 0.5f * (st.buf[2 * i] + st.buf[2 * i + 1]);
+
         for (TrackState& st : states) {
             const MixdownTrack& t = *st.model;
-            if (t.mute || (anySolo && !t.solo)) continue;
+            if (silent(t)) continue;
             st.hold.run(st.buf.data(), static_cast<int>(frames), st.waits);
-            if (st.chain) st.chain->process(st.buf.data(), static_cast<int>(frames), std::max<int64_t>(0, pos - st.waits));
+            if (st.chain) st.chain->process(st.buf.data(), static_cast<int>(frames), std::max<int64_t>(0, pos - st.waits), sung.data());
             applyGainPan(st.buf.data(), static_cast<int>(frames), t.gain, t.pan);
             for (int i = 0; i < frames * 2; ++i) mixBuf[i] += st.buf[i];
         }
