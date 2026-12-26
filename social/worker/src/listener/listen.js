@@ -61,7 +61,7 @@ const ASK = {
  * [facts] from SongFacts, [lyrics] from readLyrics, [heard] from compare, [words] from check, [style] from yardstick.
  * Everything comes back in pieces, each with where it is from, so that the app can show it and a test can check it.
  */
-export function listen({ facts, lyrics, heard, words, style, typed = true }) {
+export function listen({ facts, lyrics, heard, words, style, typed = true, guessed = null }) {
   const has = find(facts, lyrics, heard, typed), good = [], fix = [], unsure = [];
   if (words && typed && lyrics && lyrics.lines.length >= 8 && words.details.length < 2 && !words.failed) has.vague = {};
   if (words?.failed) delete has.vague;
@@ -82,6 +82,7 @@ export function listen({ facts, lyrics, heard, words, style, typed = true }) {
   const weak = kept.filter((p) => p.id !== 'unclear'), puzzled = kept.filter((p) => p.id === 'unclear');
 
   if (style.unknown.length) unsure.push(`I don’t know ${list(style.unknown.map((s) => `“${s.name}”`))} well enough to say what’s a fault in it, so I kept to what holds anywhere.`);
+  if (guessed && style.name) unsure.push(`${list(guessed.map((x, i) => (i ? x : x[0].toUpperCase() + x.slice(1))))}: that’s my guess at the style, because you didn’t tag it. If it’s off, tag it and I’ll listen again.`);
   if (!style.name) unsure.push('You didn’t say what style it is, so I kept to what holds anywhere. Tag it and I’ll listen again.');
   if (!lyrics?.lines.length) unsure.push(heard?.words ? 'I had no lyrics to read.' : 'I found no words in it, so this is about the sound alone.');
   else if (!lyrics.english) unsure.push('I only read English so far, so I left the words alone.');
@@ -114,7 +115,7 @@ export function listenDeep({ facts, lyrics, heard, words, style }) {
   const parts = (words?.parts || []).map((p) => {
     const mine = lyrics.lines.filter((l) => l.n >= p.from && l.n <= p.to), fresh = mine.filter((l) => !l.first), rhymed = fresh.filter((l) => l.rhyme || l.loose).length;
     const work = line(p.work), at = mine.map((l) => when(l.n)).find((x) => x !== null) ?? null;
-    return { from: p.from, to: p.to, at, name: p.name, first: mine[0].text, does: p.does, rhymes: fresh.length >= 3 && lyrics.english && rhymed >= fresh.length / 2 ? `${rhymed === fresh.length ? `All ${rhymed} lines` : `${rhymed} of ${fresh.length} lines`} rhyme with one near them, loose rhymes counted in.` : null, best: line(p.best), work: work?.id === 'unclear' ? null : work, puzzled: work?.id === 'unclear' ? work : null };
+    return { from: p.from, to: p.to, at, name: p.name, first: mine[0].text, does: p.does, rhymes: fresh.length >= 3 && lyrics.english && rhymed >= fresh.length / 2 ? `${rhymed === fresh.length ? `All ${rhymed} lines` : `${rhymed} of ${fresh.length} lines`} rhyme with one near them, loose rhymes counted in.` : null, best: line(p.best), also: line(p.also) || null, work: work?.id === 'unclear' ? null : work, puzzled: work?.id === 'unclear' ? work : null };
   });
   return { by: 'Barvis', wentBy: style.name, about: words?.about || null, path: words?.path || null, parts, next: words?.next || null, numbers: numbers(facts, heard), failed: !words };
 }
@@ -122,7 +123,7 @@ export function listenDeep({ facts, lyrics, heard, words, style }) {
 export function deepAsText(r) {
   const where = (p) => `“${p.quote}”${p.at === null ? '' : ` (${time(p.at)})`}`;
   return [`Barvis’s full read. Went by: ${r.wentBy || 'no style named'}.${r.about ? ` ${r.about}.` : ''}`, ...(r.path ? [r.path] : []),
-    ...r.parts.flatMap((p, i) => [`${p.name || `Part ${i + 1}`}${p.at === null ? '' : ` (${time(p.at)})`}: “${p.first}”`, ...[p.does, p.rhymes, p.best && `Best: ${where(p.best)}: ${p.best.text}`, p.work && `Work on: ${where(p.work)}: ${p.work.text}`, p.puzzled && `Couldn’t place: ${where(p.puzzled)}: ${p.puzzled.text}`].filter(Boolean).map((x) => `- ${x}`)]),
+    ...r.parts.flatMap((p, i) => [`${p.name || `Part ${i + 1}`}${p.at === null ? '' : ` (${time(p.at)})`}: “${p.first}”`, ...[p.does, p.rhymes, p.best && `Best: ${where(p.best)}: ${p.best.text}`, p.also && `Also: ${where(p.also)}: ${p.also.text}`, p.work && `Work on: ${where(p.work)}: ${p.work.text}`, p.puzzled && `Couldn’t place: ${where(p.puzzled)}: ${p.puzzled.text}`].filter(Boolean).map((x) => `- ${x}`)]),
     ...(r.next ? [`Next draft: ${r.next}`] : []), 'In numbers', ...r.numbers.map((x) => `- ${x}`)].join('\n');
 }
 

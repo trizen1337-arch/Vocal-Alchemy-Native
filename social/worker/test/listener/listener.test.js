@@ -157,7 +157,7 @@ test('the full read: every part, lines only from their own part, three things to
   const at = (b) => read.lines.filter((l) => l.block === b);
   const parts = blocks.map((b, i) => ({ part: i + 1, does: 'It sets the table for what comes after.', best: { line: at(b)[0].n, quote: at(b)[0].text, why: 'It puts a thing you can touch where a big word would have been.' }, work: { line: at(b).at(-1).n, quote: at(b).at(-1).text, what: 'loose_end', why: 'It is brought up here and nothing later picks it up again.', try: 'Let it come back near the end.' } }));
   if (parts.length > 1) parts[1].best = { ...parts[0].best };
-  const AI = { run: async (m, { messages }) => (messages[1].content.includes('Part 1\n') ? say({ about: 'mornings in a kitchen', path: 'It goes from the table to the street and back to the table.', parts, next: 'My favorite: bring the table back in the last line.' }) : say({ known: 'yes', cares: [], takes: {} })) };
+  const AI = { run: async (m, { messages }) => (messages[1].content.includes('look at again') ? say({ lines: read.lines.map((l) => ({ line: l.n, holds: 'weak', why: 'You looked and nothing is there.' })) }) : messages[1].content.includes('Part 1\n') ? say({ about: 'mornings in a kitchen', path: 'It goes from the table to the street and back to the table.', parts, next: 'My favorite: bring the table back in the last line.' }) : say({ known: 'yes', cares: [], takes: {} })) };
   const none = { get: async () => null, put: async () => {} }, song = { facts: MEASURED.kitchen.facts, heard: MEASURED.kitchen.heard, lyrics, sound: ['boom bap'] };
   const r = await readSong({ AI }, none, song);
   assert.equal(r.parts.length, blocks.length);
@@ -181,12 +181,13 @@ test('a verse nothing was heard of is put down to the ears', () => {
 test('the whole job, with a model that behaves, one that rambles and one that is down', async () => {
   const kept = new Map(), styles = { get: async (k) => kept.get(k), put: async (k, v) => { kept.set(k, v); } };
   const say = (o) => ({ choices: [{ message: { content: typeof o === 'string' ? o : JSON.stringify(o) } }] });
-  let asked = 0;
+  let asked = 0, again = 0;
   const AI = { run: async (m, { messages }) => {
     asked++;
     const u = messages[1].content;
     if (u.startsWith('Style: "') || u.startsWith('Kind of writing')) return say({ known: 'yes', cares: ['message'], closest: [], takes: styleOf('conscious rap', 'Kind of writing').takes });
     if (u.startsWith('The artist\'s line')) return say({ meant: ['quiet_parts', 'made_up'] });
+    if (u.includes('look at again')) { asked--; again++; return say({ lines: [] }); }
     return say(WROTE['kitchen conscious']);
   } };
   const song = { facts: MEASURED.kitchen.facts, heard: MEASURED.kitchen.heard, lyrics: lyricsOf(CASES['kitchen conscious']), goal: 'true', sound: ['Boom Bap'], writing: ['conscious'] };

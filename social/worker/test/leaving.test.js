@@ -20,8 +20,10 @@ function search(w) {
 
 /** Stands in for Barvis's model: whatever he keeps has their words in it. */
 const AI = { run: async (m, o) => {
+  if (/clef/.test(m)) return { answers: {} };
   if (/whisper/.test(m)) return { segments: [{ start: 0, end: 3, text: 'zzmark was sung here by somebody and then again tonight' }], transcription_info: { language: 'en' } };
   const say = (x) => ({ choices: [{ message: { content: JSON.stringify(x) } }] });
+  if (o.messages[1].content.includes('look at again')) return say({ lines: [{ line: 1, holds: 'weak', why: 'zzmark is looked at again here' }] });
   return /^(Style|Kind of writing): "/.test(o.messages[1].content) ? say({ known: 'yes', cares: [], takes: {} }) : say({ about: 'zzmark lyrics', strong: [], weak: [{ line: 1, quote: 'zzmark lyrics are here', what: 'loose_end', why: 'It is brought up here and never comes back later on.', try: 'Let it come back near the end.' }] });
 } };
 const LYRICS = 'zzmark lyrics are here for all of you tonight and tomorrow\nand one more line of them to make it long enough for him';

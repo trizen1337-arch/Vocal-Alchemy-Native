@@ -14,7 +14,9 @@ export const HEARD = [[14.2, 17.8, 'Dust on the dash and a prayer in the glove b
 export const model = {
   run: async (name, o) => {
     if (/whisper/.test(name)) return { segments: [], transcription_info: { language: 'en' } };
+    if (/clef/.test(name)) return { answers: {} };
     const u = o.messages[1].content;
+    if (u.includes('Lines to look at again')) return say({ lines: /again: ([\d, ]+)/.exec(u)[1].split(', ').map((n) => ({ line: Number(n), holds: n === '4' ? 'unsure' : 'weak', why: 'You leave it open.' })) });
     if (/^(Style|Kind of writing): "/.test(u)) return say({ known: 'yes', closest: ['boom bap'], cares: ['story', 'wordplay', 'imagery'], takes: TAKES });
     if (u.startsWith("The artist's line")) return say({ meant: [] });
     const wicked = u.includes('glove box');

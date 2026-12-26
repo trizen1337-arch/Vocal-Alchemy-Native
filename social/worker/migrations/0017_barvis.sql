@@ -16,7 +16,7 @@ CREATE TABLE barvis_notes (
   track_id   TEXT NOT NULL,
   user_id    TEXT NOT NULL,                    -- whose song it is
   kind       TEXT NOT NULL,                    -- short | full
-  why        TEXT NOT NULL,                    -- first | member | again | free | credits
+  why        TEXT NOT NULL,                    -- first | member | again | free | credits | back (posted before he came)
   state      TEXT NOT NULL DEFAULT 'waiting',  -- waiting | busy | done | failed | old | gone
   tries      INTEGER NOT NULL DEFAULT 0,
   cost       INTEGER NOT NULL DEFAULT 0,       -- credits paid for it

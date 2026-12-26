@@ -12,13 +12,15 @@ const FACTS = { v: 1, seconds: 60, lufs: -12, peakDb: 0.4, spread: 6, curve: [-1
 const LYRICS = 'the kettle sings at seven every morning\nmy mother folds the paper by the door\nI count the coins for coffee and a ticket\nand leave the rest of heaven on the floor\n\nthe river never asked me for a reason\nit carries every summer to the sea';
 
 /** A model that behaves: [style] says how it takes things, [words] what it says to lyrics. */
-function model({ takes = {}, words = null, deep = null, down = () => false, segments = LYRICS.split('\n').filter(Boolean).map((text, i) => ({ start: i * 4, end: i * 4 + 3, text })) } = {}) {
+function model({ takes = {}, words = null, deep = null, down = () => false, again = null, ear = () => ({}), segments = LYRICS.split('\n').filter(Boolean).map((text, i) => ({ start: i * 4, end: i * 4 + 3, text })) } = {}) {
   const said = { ears: 0, styles: 0, words: 0, deep: 0, asked: [] };
   return { said, run: async (name, o) => {
     if (down(name)) throw new Error('3040: out of capacity');
     if (/whisper/.test(name)) { said.ears++; return { segments: said.ears === 1 ? segments : [], transcription_info: { language: 'en' } }; }
-    const u = o.messages[1].content, back = (x) => ({ choices: [{ message: { content: JSON.stringify(x) } }] });
+    const u = o.messages?.[1].content, back = (x) => ({ choices: [{ message: { content: JSON.stringify(x) } }] });
+    if (/^@?.*clef/.test(name)) { said.ear = (said.ear || 0) + 1; return { answers: ear(o) }; }
     said.asked.push(u);
+    if (u.includes('Lines to look at again')) { said.again = (said.again || 0) + 1; return back({ lines: /again: ([\d, ]+)/.exec(u)[1].split(', ').map((n) => ({ line: Number(n), holds: 'weak', why: 'You looked for more in it and there is nothing.', ...again?.[n] })) }); }
     if (/^(Style|Kind of writing): "/.test(u)) { said.styles++; return back({ known: 'yes', closest: [], cares: ['story'], takes }); }
     if (/^The artist's line/.test(u)) return back({ meant: [] });
     if (u.includes('Part 1\n')) { said.deep++; return back(deep || { about: 'mornings and leaving', path: 'It starts at the table and ends by the water.', parts: [{ part: 1, does: 'It puts you in the kitchen before anything happens.', best: { line: 1, quote: 'the kettle sings at seven', why: 'It puts a time on the day, and says every day is this one.' }, work: { line: 4, quote: 'the rest of heaven on the floor', what: 'loose_end', why: 'Heaven comes up here and nothing before or after picks it up.', try: 'Bring it back once, near the end.' } }, { part: 2, does: 'It leaves the house and hands the talking to the river.', best: { line: 5, quote: 'the river never asked me', why: 'It says who did ask without naming them.' }, work: null }], next: 'Let the kettle come back in the last line.' }); }
@@ -332,4 +334,25 @@ test('cutting a song: nothing lost, every piece a file of its own', () => {
   assert.ok(cut.every((p) => p.seconds <= 3.01 && p.file[0] === 0x4f));
   assert.ok(Math.abs(cut.at(-1).from + cut.at(-1).seconds - (all.length * 20) / 1000) < 0.05);
   assert.deepEqual(pieces(new Uint8Array(100)), []);
+});
+
+test('a line that means two things is a strength, and nobody reads otherwise', async () => {
+  const AI = model({ again: { 4: { holds: 'works', why: "You let 'heaven' sound like the change on the floor and the thing people pray for." } } }), { w, ann } = await people(AI, 'ann'), id = await post(w, ann, 'One');
+  await tick(w); const b = await on(w, ann, id);
+  assert.ok(!b.short.note.fix.some((p) => p.quote) && !b.short.note.puzzled.length);
+  assert.ok(b.short.note.good.some((p) => /rest of heaven/.test(p.quote) && /reads as|sound/.test(p.text)));
+  assert.equal(AI.said.again, 1);
+  // Without an answer to the second question the criticism isn't said.
+  const quiet = model({ again: { 4: { holds: 'who knows' } } }), x = await people(quiet, 'bob'), id2 = await post(x.w, x.bob, 'Two');
+  await tick(x.w); assert.ok(!(await on(x.w, x.bob, id2)).short.note.fix.some((p) => p.quote));
+});
+
+test('nobody tagged it: he goes by his ears, says so, and changes nothing on the song', async () => {
+  const names = ['hip hop'], AI = model({ ear: (o) => (o.audio ? Object.fromEntries(Object.entries(o.questions).map(([k, q]) => [k, { noul: names.some((n) => q.instructions.includes(`loves ${n} `)) ? 0.95 : 0.1 }])) : Object.fromEntries(Object.entries(o.questions).map(([k, q]) => [k, { noul: /mainly personal/.test(q.instructions) ? 0.8 : /mainly storytelling/.test(q.instructions) ? 0.7 : 0.2 }]))) });
+  const { w, ann } = await people(AI, 'ann'), id = await post(w, ann, 'One', { sound: [], writing: [] });
+  await tick(w); const n = (await on(w, ann, id)).short.note;
+  assert.equal(n.wentBy, 'hip hop, personal, storytelling');
+  assert.match(n.unsure.join(' '), /Hip hop, personal and storytelling: that’s my guess/);
+  const t = (await w.get(`/v1/tracks/${id}`, ann)).body.track; assert.deepEqual([t.sound, t.writing], [[], []]);
+  assert.equal(AI.said.ear, 2);
 });

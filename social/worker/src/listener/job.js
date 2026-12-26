@@ -11,6 +11,7 @@ import { readLyrics } from './words.js';
 import { compare, asLines } from './heard.js';
 import { check, checkDeep } from './check.js';
 import { listen, listenDeep } from './listen.js';
+import { askAgain, readAgain, settle, settleDeep, AGAIN_OPTIONS } from './again.js';
 
 const text = (r) => r?.choices?.[0]?.message?.content ?? r?.response ?? '';
 
@@ -44,6 +45,13 @@ async function styleOf(env, styles, name, kind, within = null) {
   return s;
 }
 
+/** Looks once more at every line that would be criticised. An empty Map when there is none, or no answer. */
+async function secondLook(env, points, { lyrics, style, goal, about }) {
+  const seen = points.filter(Boolean);
+  if (!seen.length) return new Map();
+  return readAgain(await ask(env, WORDS_MODEL, askAgain({ style, about, goal, lyrics, lines: seen.map((p) => p.line) }), AGAIN_OPTIONS), seen, { lyrics, style });
+}
+
 /** What a song is held against: its styles, and what its artist meant. */
 async function yardstickOf(env, styles, song, goal) {
   const [sound, writing, meant] = await Promise.all([
@@ -62,7 +70,8 @@ export async function readSong(env, styles, song) {
   const goal = String(song.goal || '').slice(0, 200).trim(), lyrics = readLyrics(song.lyrics || '');
   if (lyrics.count < 12 || !lyrics.english) return null;
   const style = await yardstickOf(env, styles, song, goal), heard = song.heard ? compare(lyrics, song.heard, song.facts?.seconds) : null;
-  const raw = await ask(env, WORDS_MODEL, askDeep({ style, goal, lyrics }), DEEP_OPTIONS), words = raw ? checkDeep(raw, { lyrics, style }) : null;
+  const raw = await ask(env, WORDS_MODEL, askDeep({ style, goal, lyrics }), DEEP_OPTIONS), found = raw ? checkDeep(raw, { lyrics, style }) : null;
+  const words = found && settleDeep(found, await secondLook(env, found.parts.map((p) => p.work), { lyrics, style, goal, about: found.about }));
   if (!words || words.parts.filter((p) => p.does || p.best).length < Math.ceil(words.parts.length / 2)) return null;
   return listenDeep({ facts: song.facts || null, lyrics, heard, words, style });
 }
@@ -84,8 +93,9 @@ export async function hearSong(env, styles, song) {
     const raw = await ask(env, WORDS_MODEL, askWords({ style, goal, lyrics, typed: own }), WORDS_OPTIONS);
     if (raw && !own) raw.weak = [];
     words = raw ? check(raw, { lyrics, style }) : { good: [], weak: [], details: [], failed: true, dropped: [] };
+    if (words.weak.length) words = settle(words, await secondLook(env, words.weak, { lyrics, style, goal, about: words.about }));
   }
-  const r = listen({ facts: song.facts || null, lyrics, heard, words, style, typed: own });
+  const r = listen({ facts: song.facts || null, lyrics, heard, words, style, typed: own, guessed: song.guessed || null });
   // What a model that was away has left out, for whoever wants to try again.
   r.missed = [words?.failed && 'words', [...(song.sound || []), ...(song.writing || [])].length > style.asked && 'style'].filter(Boolean);
   return r;

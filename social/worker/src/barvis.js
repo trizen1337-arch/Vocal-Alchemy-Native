@@ -25,6 +25,7 @@ import { readLyrics, wordsIn } from './listener/words.js';
 import { pieces, base64 } from './listener/pieces.js';
 import { TRAITS, CARES } from './listener/traits.js';
 import { STYLE_MODEL } from './listener/style.js';
+import { hearSound, readWriting } from './listener/ear.js';
 
 const B = RULES.barvis;
 const EARS = '@cf/openai/whisper-large-v3-turbo';
@@ -57,7 +58,7 @@ const waitingRow = (env, { track, user, kind, why, at, cost = 0, id = newId('bv_
   `INSERT OR IGNORE INTO barvis_notes (id, track_id, user_id, kind, why, cost, created_at, due_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE ${only}`,
 ).bind(id, track.id, user.id, kind, why, cost, now(env), at, ...bound);
 
-const FIRSTS = `(SELECT COUNT(DISTINCT track_id) FROM barvis_notes WHERE user_id = ?3 AND kind = 'short' AND state != 'failed' AND track_id != ?2)`;
+const FIRSTS = `(SELECT COUNT(DISTINCT track_id) FROM barvis_notes WHERE user_id = ?3 AND kind = 'short' AND why != 'back' AND state != 'failed' AND track_id != ?2)`;
 const TODAYS = `(SELECT COUNT(*) FROM barvis_notes WHERE user_id = ?3 AND kind = 'short' AND why = 'member' AND state != 'failed' AND created_at > ?9)`;
 
 const hearable = (track) => track.kind === 'song' && !track.battle_only && !track.is_calibration;
@@ -139,6 +140,12 @@ async function hearWords(env, track) {
   }
   return all();
 }
+/** How it sounds, by its middle: half a minute is enough to tell rock from rap. */
+async function hearClip(env, track) {
+  const obj = await bucket(env).get(track.preview_key || track.audio_key).catch(() => null);
+  if (!obj || obj.size > 6e6) return [];
+  return hearSound(env, base64(new Uint8Array(await new Response(obj.body).arrayBuffer())));
+}
 const r1 = (x) => Math.round(x * 10) / 10;
 const asSegments = (heard) => heard?.map(([start, end, text]) => ({ start, end, text })) ?? null;
 
@@ -176,6 +183,14 @@ export async function work(env) {
     if (heard) await env.DB.prepare(`UPDATE barvis_notes SET heard = CASE WHEN id = ?1 THEN ?2 ELSE '' END WHERE track_id = ?3`).bind(n.id, JSON.stringify(heard), track.id).run();
     const kinds = kindsOf(track), meant = parse(track.meant, []);
     const song = { facts: parse(track.facts, null), lyrics: track.lyrics, goal: track.going_for, ...kinds, heard: asSegments(heard), meant: meant.filter((m) => TRAITS[m]) };
+    // Nobody said what kind of song it is: then he goes by his ears, and says so.
+    if (!kinds.sound.length || !kinds.writing.length) {
+      const text = song.lyrics?.trim() || (heard || []).map((h) => h[2]).join('\n');
+      const [s, w] = await Promise.all([kinds.sound.length ? [] : hearClip(env, track), kinds.writing.length ? [] : readWriting(env, text)]);
+      if (s.length) song.sound = s;
+      if (w.length) song.writing = w;
+      if (s.length + w.length) song.guessed = [...s, ...w];
+    }
     const store = styleStore(env);
     const r = n.kind === 'full' ? await readSong(env, store, song) : await hearSong(env, store, song);
     if (!r) throw new Error('the model gave nothing to go by');
@@ -250,7 +265,7 @@ async function view(env, user, track, mine) {
   const member = isMember(env, user);
   // A song from before, or one that went by him: he can be sent to it.
   if (['none', 'failed'].includes(out.short.state)) {
-    const [firsts, today] = [(await env.DB.prepare(`SELECT COUNT(DISTINCT track_id) n FROM barvis_notes WHERE user_id = ? AND kind = 'short' AND state != 'failed' AND track_id != ?`).bind(user.id, track.id).first()).n,
+    const [firsts, today] = [(await env.DB.prepare(`SELECT COUNT(DISTINCT track_id) n FROM barvis_notes WHERE user_id = ? AND kind = 'short' AND why != 'back' AND state != 'failed' AND track_id != ?`).bind(user.id, track.id).first()).n,
       (await env.DB.prepare(`SELECT COUNT(*) n FROM barvis_notes WHERE user_id = ? AND kind = 'short' AND why = 'member' AND state != 'failed' AND created_at > ?`).bind(user.id, t - DAY).first()).n];
     out.ask = member ? { open: today < B.memberPerDay, why: today < B.memberPerDay ? 'member' : 'today' } : { open: firsts < B.freeSongs, why: firsts < B.freeSongs ? 'first' : 'members' };
   }
@@ -333,7 +348,7 @@ export async function mine(request, env) {
       WHERE n.user_id = ? AND n.state IN ('done', 'waiting', 'busy') ORDER BY n.state = 'done' DESC, COALESCE(n.done_at, n.created_at) DESC LIMIT 1`,
   ).bind(user.id).first();
   const t = now(env), member = isMember(env, user);
-  const c = await env.DB.prepare(`SELECT COUNT(DISTINCT CASE WHEN state != 'failed' THEN track_id END) firsts, COALESCE(SUM(why = 'member' AND state != 'failed' AND created_at > ?), 0) today FROM barvis_notes WHERE user_id = ? AND kind = 'short'`).bind(t - DAY, user.id).first();
+  const c = await env.DB.prepare(`SELECT COUNT(DISTINCT CASE WHEN state != 'failed' AND why != 'back' THEN track_id END) firsts, COALESCE(SUM(why = 'member' AND state != 'failed' AND created_at > ?), 0) today FROM barvis_notes WHERE user_id = ? AND kind = 'short'`).bind(t - DAY, user.id).first();
   // What becomes of the next song they post: 'member', 'first', or why he won't come: 'today', 'members'.
   const next = member ? (c.today < B.memberPerDay ? 'member' : 'today') : c.firsts < B.freeSongs ? 'first' : 'members';
   return json({ here: here(env), off: !!user.barvis_off, next, latest: n && !user.barvis_off ? { trackId: n.track_id, title: n.title, done: n.state === 'done', at: n.done_at } : null });
