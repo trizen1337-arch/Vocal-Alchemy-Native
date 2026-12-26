@@ -54,6 +54,9 @@ private sealed interface Nav {
     data object Projects : Nav
     data object Song : Nav
 
+    /** "Make a beat". */
+    data object Beats : Nav
+
     /** Settings, opened from the song list or from inside a song. */
     data class Options(val fromSong: Boolean) : Nav
     /** Both lead back to where they were opened: the settings, or the songs. */
