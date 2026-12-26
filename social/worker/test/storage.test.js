@@ -179,3 +179,16 @@ test('files from before the ledger are counted when it starts', async () => {
   assert.equal(db.prepare(`SELECT COUNT(*) n FROM password_claims`).get().n, 0); // the open window is shut
   assert.equal(db.prepare(`SELECT id FROM sessions`).get().id, '0123456789abcdef');
 });
+
+test("the website's own files count towards the room there is", async () => {
+  const w = world(), said = { size: '3500' }, boss = await w.user('boss');
+  w.env.SITE_FILES = { get: async (k) => (said.broken ? Promise.reject(new Error('busy')) : k in said ? { text: async () => said[k] } : null) };
+  w.env.SITE_STORAGE_CAP_BYTES = '10000';
+  const id = await draft(w, boss);
+  assert.equal((await audio(w, boss, `/v1/tracks/${id}/audio`, 7000)).status, 507);
+  assert.equal((await audio(w, boss, `/v1/tracks/${id}/audio`, 6000)).status < 300, true);
+  assert.equal(balanced(w), 6000);  // the ledger is about songs alone
+  // What it was stays known for a while, also when it can't be read.
+  said.broken = true; w.advance?.(11 * 60_000);
+  assert.equal((await audio(w, boss, `/v1/tracks/${await draft(w, boss)}/audio`, 600)).status, 507);
+});

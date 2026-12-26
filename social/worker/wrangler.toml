@@ -32,3 +32,8 @@ crons = ["* * * * *"]        # the next song for Barvis
 [[r2_buckets]]
 binding = "MEDIA"
 bucket_name = "deivox-media"
+
+# The website's files, only to read how much room they take: it counts towards the storage cap.
+[[r2_buckets]]
+binding = "SITE_FILES"
+bucket_name = "deivox-site"
