@@ -13,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.paw.app.model.realMillis
 import org.paw.app.model.ProjectStore
 import org.paw.app.social.ApiException
 import org.paw.app.social.SocialSession
@@ -24,9 +25,9 @@ import org.robolectric.Shadows.shadowOf
 /** Getting in and staying in, against the real server; and the frame without an account. */
 class SocialSnapshots : SnapshotBase() {
     private fun wait(what: String, until: () -> Boolean) {
-        val end = System.currentTimeMillis() + 20_000
+        val end = realMillis() + 20_000
         while (!until()) {
-            if (System.currentTimeMillis() > end) throw AssertionError("Never came: $what")
+            if (realMillis() > end) throw AssertionError("Never came: $what")
             shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30))
             // Screens that look again every few seconds do so in the test's own time.
             compose.mainClock.advanceTimeBy(60)

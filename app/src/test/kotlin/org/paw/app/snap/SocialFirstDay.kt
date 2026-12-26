@@ -12,6 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.FixMethodOrder
 import org.junit.Test
 import org.junit.runners.MethodSorters
+import org.paw.app.model.realMillis
 import org.paw.app.social.Mixdown
 import org.paw.app.social.Route
 import org.paw.app.social.SocialSession
@@ -37,9 +38,9 @@ class SocialFirstDay : SnapshotBase() {
     private fun there(text: String) = compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
     private fun waitFor(text: String) = wait(text) { there(text) }
     private fun wait(what: String, until: () -> Boolean) {
-        val end = System.currentTimeMillis() + 15_000
+        val end = realMillis() + 15_000
         while (!until()) {
-            if (System.currentTimeMillis() > end) { snap("social-stuck"); throw AssertionError("Never came: $what. Asked: ${FirstDay.log().replace('\n', ',')}") }
+            if (realMillis() > end) { snap("social-stuck"); throw AssertionError("Never came: $what. Asked: ${FirstDay.log().replace('\n', ',')}") }
             shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30))
             compose.mainClock.advanceTimeBy(60)
             compose.waitForIdle()

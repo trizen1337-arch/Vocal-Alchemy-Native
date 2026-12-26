@@ -939,8 +939,8 @@ class ControllerEditsTest {
         ShadowEngine.latencyResult = 2400
         c.runLatencyTest()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
-        val until = System.currentTimeMillis() + 2000
-        while (c.latencyTesting && System.currentTimeMillis() < until) { idle(); Thread.sleep(10) }
+        val until = realMillis() + 2000
+        while (c.latencyTesting && realMillis() < until) { idle(); Thread.sleep(10) }
         assertFalse(c.latencyTesting)
         c.setLatencyTrim(10)
         ShadowEngine.takeFrames["take_l_t1.wav"] = 96000
@@ -956,8 +956,8 @@ class ControllerEditsTest {
 
     /** Waits for the sampler's own thread to push a bank. */
     private fun awaitBank(): Int {
-        val until = System.currentTimeMillis() + 2000
-        while (ShadowEngine.bankSize < 0 && System.currentTimeMillis() < until) {
+        val until = realMillis() + 2000
+        while (ShadowEngine.bankSize < 0 && realMillis() < until) {
             idle()
             Thread.sleep(10)
         }
@@ -1483,9 +1483,9 @@ class ControllerEditsTest {
 
     /** Runs the main thread until work on others has come back to it. */
     private fun until(what: String, test: () -> Boolean) {
-        val end = System.currentTimeMillis() + 5_000
+        val end = realMillis() + 5_000
         while (!test()) {
-            assertTrue("timed out: $what", System.currentTimeMillis() < end)
+            assertTrue("timed out: $what", realMillis() < end)
             Thread.sleep(5)
             idle()
         }
