@@ -7,13 +7,13 @@ import { fileURLToPath } from 'node:url';
 import * as playwright from 'playwright';
 import { start } from './serve.js';
 
-const [out, which = 'live', only = ''] = process.argv.slice(2);
+const [out, which = 'live', dpr = '3', only = ''] = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
 await mkdir(out, { recursive: true });
 const beat = await readFile(path.join(here, 'beat.opus'));
 const town = await start();
 const browser = await playwright.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${path.join(here, 'voice.wav')}`, '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
-const ctx = await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: 3, hasTouch: true, userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Mobile Safari/537.36' });
+const ctx = await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: +dpr, hasTouch: true, userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Mobile Safari/537.36' });
 await ctx.addInitScript(() => { try { localStorage.setItem('dvx.flag.install', 'true'); } catch { /* not a page */ } });
 // The town's songs are only names: this gives them all one tune to play.
 await ctx.route(/\/v1\/(media|beats|judge)\/[^/]+\/(audio|preview)/, (r) => {
@@ -55,14 +55,14 @@ const step = async (say, more, at, { act, before = 500, after = 900, tapOn = 0, 
   const ats = at.length && typeof at[0] === 'number' ? [at] : Array.isArray(at) ? at : [at], boxes = [];
   for (const t of ats) boxes.push(await boxOf(t));
   const id = `${now.id}-${now.steps.length + 1}`;
-  await page.screenshot({ path: path.join(out, `${id}.png`) });
+  await page.screenshot({ path: path.join(out, `${id}.png`), timeout: 60_000 });
   now.steps.push({ id, say, more, boxes, look }); console.log('SHOT', id, JSON.stringify(boxes));
   if (act === null) return;
   if (act) await act(boxes); else { const [x, y, w, h] = boxes[tapOn]; await page.touchscreen.tap(x + w / 2, y + h / 2); }
   await wait(after);
 };
 /** A picture to look at while making this, not part of it. */
-const peek = async (n, ms = 400) => { await wait(ms); await page.screenshot({ path: path.join(out, `x-${n}.png`) }); console.log('SHOT', n); };
+const peek = async (n, ms = 400) => { await wait(ms); await page.screenshot({ path: path.join(out, `x-${n}.png`), timeout: 60_000 }); console.log('SHOT', n); };
 const home = async () => { await page.goto(`${town.url}/`); await text('Judge now').waitFor(); await page.locator('button[aria-label^=Play]').first().waitFor(); await wait(1200); };
 const inStudio = async () => { await page.waitForFunction(() => location.pathname === '/studio/song', null, { timeout: 40_000 }); await wait(5000); };
 
@@ -93,7 +93,7 @@ const PARTS = {
     await step('Headphones on. Tap the red button and go!', 'The beat starts, and everything you say is recorded.', S.red, { after: 11000 });
     await step('Finished? Tap the red button again.', 'The beat keeps playing after that. That is normal.', S.red, { before: 0, after: 2500 });
     await step('Tap this to hear it from the start.', 'Not happy? Tap Retake. It starts recording again right away.', [S.start, S.retake], { before: 0, after: 2500, look: 'second' });
-    await peek('song-playing', 0); await tap(269, 829, 900);
+    await step('Tap here to stop the music.', 'That is a song started! Lesson 3 makes it sound better.', S.play, { before: 0, after: 900 });
   },
   async voice() {
     lesson('3', 'Make your voice sound good', 'You are still in your song. Nothing here can break it.');
@@ -102,7 +102,6 @@ const PARTS = {
     await step('Tap play and listen. Then try another one.', null, S.play, { act: async () => { await tap(269, 829, 2500); await tap(269, 829, 600); await tap(275, 224, 1200); } });
     await step('A bit off key? Tap Tune.', 'Tune pulls your voice onto the right notes.', S.tune, { after: 1500 });
     await step('Flip this switch on.', 'It finds the right notes for you from the beat.', S.switch_, { after: 3000 });
-    await peek('voice-tuned'); await tap(386, 225, 900); await peek('voice-shut');
     await step('Voice too loud or too quiet? Tap the sliders.', null, S.sliders, { after: 1500 });
     await step('Tap Mix for me.', 'Deivox sets how loud everything is.', [8, 632, 396, 44], { after: 7000 });
     await step('Tap Keep it.', 'Press play first if you want to hear it.', [16, 810, 380, 48], { after: 2000 });
@@ -116,40 +115,40 @@ const PARTS = {
     await step('Tap WAV, 16-bit.', 'That saves the whole song as one file.', [110, 56, 256, 46], { after: 9000 });
     await step('Tap Post to Deivox.', null, [66, 390, 280, 52], { after: 3000 });
     await field('Name').fill('First Light'); await page.evaluate(() => document.activeElement.blur()); await text('Ready,', false).waitFor();
-    await step('Give it a name, then tap Post it.', 'Everything else on this page can wait.', [field('Name'), btn('Post it')], { act: async () => { await btn('Post it').click(); await page.waitForURL(/\/track\//); await wait(6500); } });
-    await step("It's up! Now tap Share.", 'Ten people will hear it and score it, without knowing it is yours.', btn('Share'));
+    await step('Give it a name, then tap Post it.', 'Everything else on this page can wait.', [[16, 250, 380, 50], btn('Post it')], { act: async () => { await btn('Post it').click(); await page.waitForURL(/\/track\//); await wait(6500); } });
+    await step("It's up! Now tap Share.", 'Up to ten people will score it, without knowing it is yours.', btn('Share'));
     await step('Tap Send a link and text it to your friends.', 'They can listen without an account.', vis(page.getByRole('button', { name: /^Send a link/ })), { act: null });
   },
   async find() {
     lesson('5', 'Find songs and people', 'Hear what others make, and follow who you like.');
     await home();
     await step('Tap Discover.', null, nav.discover, { after: 1800 });
-    await step('Just want to listen? Tap play on the radio.', null, vis(page.locator('a[href="/radio"], .onair')), { act: async () => {} });
+    await step('Just want to listen? Tap play on the radio.', null, [27, 87, 54, 54], { act: async () => {} });
     await step('Looking for someone? Tap here and type.', 'A person, a song, a beat: it finds them all.', vis(page.locator('.searchbox')), { after: 700 });
     await vis(page.getByPlaceholder('Artists, songs and more')).fill('mina'); await page.evaluate(() => document.activeElement.blur()); await wait(1500);
     const person = vis(page.getByText('Mina Ray', { exact: true })), b = await person.boundingBox();
     await step('Tap the one you want.', null, [12, Math.round(b.y - 14), 388, 60], { act: async () => { await person.click(); await wait(2000); } });
     await step('Tap Follow to keep up with them.', 'Their new songs show up in your Feed, under Following.', btn('Follow'));
     await home();
-    await step('Heard something good? Tap the thumb.', 'Tap Comment further down to tell them why.', vis(page.getByRole('button', { name: /^Like/ })));
+    await step('Back in your Feed, tap the thumb on songs you like.', 'Tap Comment further down to say why.', vis(page.getByRole('button', { name: /^Like/ })));
   },
   async judge() {
     lesson('6', 'Judge songs, get judged', 'Score a song for someone. Then someone scores yours.');
     await home();
-    await step('Tap Judge now.', null, btn('Judge now'), { after: 1500 });
+    await step('Tap Judge now.', 'It is at the top of your Feed.', btn('Judge now'), { after: 1500 });
     await step('Tap Go. A song starts to play.', 'You are not told whose it is, so it stays fair.', btn('Go'), { after: 1800 });
     const marks = [['Bars', 8], ['Delivery', 7], ['Impression', 9]].map(([k, n]) => [vis(page.getByRole('slider', { name: k })), n]), slide = async () => { for (const [s, n] of marks) { const q = await s.boundingBox(); await page.mouse.click(q.x + 14 + ((q.width - 28) * (n - 1)) / 9, q.y + q.height / 2); } };
     await slide();
-    await step('Slide these three to score it.', 'Bars: the words. Delivery: the voice. Impression: does it stick with you?', [12, 352, 388, 214], { act: async () => {} });
+    await step('Slide these three to score it.', 'Bars: the words. Delivery: the voice. Impression: does it stick with you?', [12, 356, 388, 210], { act: async () => {} });
     await vis(page.locator('textarea')).fill('The hook stays in my head. Bring the voice up a little.'); await page.evaluate(() => document.activeElement.blur());
-    await step('Say what works and what could be better.', 'Be honest and kind. The artist reads this.', vis(page.locator('textarea')), { act: async () => {} });
+    await step('Say what works and what could be better.', 'Be honest and kind. The artist reads this.', [20, 557, 372, 84], { act: async () => {} });
     const a = (await mine('POST', '/v1/judge/next')).assignment; await later(200_000); await mine('POST', `/v1/judge/${a.id}/ping`, { positionMs: a.needMs + 1000 }); await btn('Rate it').waitFor();
     await step('Keep listening until this turns gold. Then tap it.', null, btn('Rate it'), { after: 2000 });
     await text("You've earned", false).waitFor();
-    await step('Now you see whose song it was.', 'And you earned a credit. Credits get your own song heard.', [60, 74, 292, 90], { act: null });
+    await step('Now you see whose song it was.', 'And you earned a credit. Credits get your own song heard.', [50, 74, 312, 100], { act: null });
   },
   async quick() {
-    lesson('7', 'Make a beat in one minute', 'No skills needed. Deivox makes it, you pick.');
+    lesson('7', 'Make a beat the easy way', 'No skills needed. Deivox makes it, you pick.');
     await home();
     await step('Tap the big + button.', null, nav.plus);
     await step('Tap Make a beat.', null, vis(page.getByRole('button', { name: /^Make a beat/ })), { act: async ([[x, y, w, h]]) => { await page.touchscreen.tap(x + w / 2, y + h / 2); for (let i = 0; i < 300 && !/\|made\|/.test((await room('(r) => (r.ready && r.controls ? r.controls.beat() : null)').catch(() => '')) || ''); i++) await wait(200); await wait(2500); } });
@@ -164,7 +163,7 @@ const PARTS = {
   async drums() {
     lesson('8', 'Build your own drums', 'Put every hit where you want it. No playing needed.');
     await home(); await btn('Studio').click(); await ready();
-    await step('Tap Studio, then + New song.', null, [nav.studio, [211, 744, 185, 52]], { tapOn: 1 });
+    await step('Tap Studio, then + New song.', 'No songs yet? Then the button is in the middle of the page.', [nav.studio, [211, 744, 185, 52]], { tapOn: 1 });
     await step('Tap Blank project.', 'An empty song. You fill it.', [136, 642, 256, 44], { after: 3500 });
     await step('Tap + Drums.', null, [85, 202, 76, 44], { after: 2500 });
     await peek('drums-pads');
@@ -185,6 +184,7 @@ const PARTS = {
     await step('Tap Piano, then tap the X.', 'Or any other sound you like.', [[8, 396, 396, 42], [366, 60, 44, 44]], { act: async () => { await tap(100, 417, 1500); await tap(388, 82, 1500); } });
     await step('Tap Notes.', 'Play is for playing the keys. Notes is for placing them.', [335, 65, 66, 34], { after: 1200 });
     await step('Tap Draw notes.', null, [146, 460, 120, 52], { after: 1500 });
+    for (let i = 0; i < 5; i++) { const t = Date.now(); const f = await page.evaluate(() => new Promise((ok) => { let n = 0; const t0 = performance.now(); const go = () => { n++; performance.now() - t0 > 1000 ? ok(n) : requestAnimationFrame(go); }; requestAnimationFrame(go); })); console.log('DID frames on the note page', f, 'in', Date.now() - t, 'ms'); }
     await peek('notes-grid'); await tap(150, 300, 700); await peek('notes-one'); await tap(200, 340, 700); await tap(260, 320, 700); await peek('notes-put');
   },
 };
