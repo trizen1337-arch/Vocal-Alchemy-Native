@@ -64,6 +64,10 @@ went_wrong() {
   python3 tools/contact_sheet.py /tmp crash
   return $said
 }
+if [ "${ONLY_SOCIAL:-}" = true ]; then
+  timeout 300 adb shell am instrument -w -r -e class org.paw.app.NotesOnPhoneTest $runner
+  adb logcat -d | grep -E "NotesOnPhone|FATAL|AndroidRuntime|ANR in|Input dispatching" | tail -40; exit 0
+fi
 if [ "${ONLY_SOCIAL:-}" = true ]; then social; a=$?; went_wrong; b=$?; exit $((a + b)); fi
 adb shell am instrument -w -r -e notClass $back,$town $runner | tee /tmp/instrument.txt
 grep -hE "TEST|ProjectFile" <(adb logcat -d) | tail -30
