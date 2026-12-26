@@ -6,12 +6,14 @@ import org.paw.app.SongController
 import org.paw.app.TRANSPORT_STOPPED
 import org.paw.app.barvis.Act
 import org.paw.app.barvis.Done
+import org.paw.app.barvis.Next
 import org.paw.app.barvis.Step
 import org.paw.app.model.MixRole
 import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.TRACK_BEAT
 import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.model.Track
+import org.paw.app.model.readWish
 import org.paw.app.model.roleNamed
 import org.paw.app.model.shownEffects
 
@@ -21,9 +23,11 @@ import org.paw.app.model.shownEffects
 /** How far one "up" or "down" goes, in dB. */
 private const val NUDGE_DB = 3f
 
+/** Something is being recorded, a voice or notes. */
+internal val SongController.taking: Boolean get() = status.recording || status.recPending || startingRecord || recordingNotes != null
+
 /** Does [step] in the open song. */
 internal fun SongController.barvis(step: Step, ui: SongUi, exportMenu: () -> Unit, pickExport: Boolean = true): Done {
-    val taking = status.recording || status.recPending || startingRecord || recordingNotes != null
     // While a take runs, it is the only thing that matters.
     if (taking && step.act != Act.Stop) return Done.Not("You're recording. Say stop, or tap the red button first")
     fun panel(p: SongPanel): Done { ui.open(p); return Done.Yes() }
@@ -41,7 +45,8 @@ internal fun SongController.barvis(step: Step, ui: SongUi, exportMenu: () -> Uni
         Act.Takes -> panel(SongPanel.Takes)
         Act.Effects -> trackPanel(ui, voice, InspectorTab.Fx)
         Act.Tune -> trackPanel(ui, voice, InspectorTab.Tune)
-        Act.MixForMe -> { ui.close(); ui.mixingOpen = true; Done.Yes() }
+        // What was said beside "mix it" goes along, and the page shows what it made of it.
+        Act.MixForMe -> { ui.close(); ui.mixWish = wishIn(step.slot); ui.mixingOpen = true; Done.Yes() }
         Act.Mastering -> { ui.close(); ui.masteringOpen = true; Done.Yes() }
         Act.AddBeat -> { ui.close(); ui.pickBeat(); Done.Yes() }
         Act.Export -> if (song.endFrame == 0L) Done.Not("There's nothing in this song to save yet") else if (pickExport) { exportMenu(); Done.Yes() } else Done.Not("Tap the share button at the top and pick a format")
@@ -80,9 +85,8 @@ internal fun SongController.barvis(step: Step, ui: SongUi, exportMenu: () -> Uni
             val said = readSound(step.slot)
             when {
                 voice == null -> Done.Not(NO_VOICE)
-                // Somebody's own effects aren't thrown out on a word.
-                voice.shownEffects.isNotEmpty() -> { trackPanel(ui, voice, InspectorTab.Fx); Done.Not("This track has effects already. Tap “Say it” there to put a new sound in their place") }
-                said.effects.isEmpty() && said.faderDb == 0f -> { trackPanel(ui, voice, InspectorTab.Fx); Done.Not("I couldn't build a sound from that. Tap “Say it” and try a number or a mood") }
+                // Somebody's own effects aren't thrown out on a word: Say it opens with the words in it, and the tap is theirs.
+                voice.shownEffects.isNotEmpty() || said.effects.isEmpty() && said.faderDb == 0f -> { selectTrack(this, ui, voice.id); ui.open(SongPanel.Inspector(voice.id, InspectorTab.Fx, say = step.slot)); Done.Yes() }
                 else -> { applySaid(voice.id, said, step.slot); trackPanel(ui, voice, InspectorTab.Fx); Done.Yes("“${said.name}” is on ${voice.name}. Undo takes it back") }
             }
         }
@@ -91,12 +95,41 @@ internal fun SongController.barvis(step: Step, ui: SongUi, exportMenu: () -> Uni
         Act.AddTrack -> { addTrack(); selectTrack(this, ui, song.tracks.last().id); mode(SongMode.Tracks); Done.Yes("${song.tracks.last().name} is there, and Record goes to it") }
         Act.DeleteTake -> { ui.open(SongPanel.Takes); Done.Yes("Deleting is yours to do. It stays for 7 days") }
 
+        Act.WhatNow -> Done.Yes(whatNext()?.why)
+
         // Everything else is outside a song: whoever holds the screen leaves it first.
         Act.Feed, Act.Studio, Act.Discover, Act.Me, Act.Search, Act.Person, Act.Followers, Act.MyStats, Act.Charts, Act.CrewClash, Act.Battles, Act.Contests, Act.Beats, Act.BeatDay, Act.Crews, Act.Chats, Act.Chat, Act.Activity, Act.Judge,
         Act.Feedback, Act.Career, Act.Radio, Act.Featured, Act.Playlists, Act.Collabs, Act.EditProfile, Act.Settings, Act.StudioSettings, Act.Membership, Act.Security, Act.Blocked, Act.ReportProblem, Act.CreditsPage, Act.NewSong, Act.Write, Act.MakeBeat,
         Act.PostSong, Act.PostPhoto, Act.ShareBeat, Act.StartBattle, Act.NewCollab, Act.NewCrew, Act.NewRoom, Act.OpenSong, Act.MusicPlay, Act.MusicPause, Act.MusicNext, Act.SendToHot, Act.DeleteSong, Act.DeleteAccount, Act.SignOut, Act.SendMessage, Act.Follow, Act.Block, Act.DeletePost -> Done.Elsewhere
     }
 }
+
+/** What is left of "mix it, but keep the voice up" for the page to read; nothing when that was all of it. */
+private fun wishIn(line: String): String? {
+    val rest = line.replace(Regex("(?i)\\b(hey |yo )?barvis\\b,?"), " ").replace(Regex("(?i)\\b(can you |could you |please |go ahead and )*(auto ?)?(mix|balance|blend)(ing)?( ?down)?\\b( (it|this|that|my|the|song|track|everything|for|me|us|please|plz|down|up))*"), " ").replace(Regex("(?i)^[\\s,.;]*(but|and|so|with|then)?\\b"), "").trim(' ', ',', '.', ';')
+    return rest.takeIf { it.isNotEmpty() && readWish(it).heard.isNotEmpty() }
+}
+
+/** The next thing worth doing in this song, from what is in it: a beat, a voice, a mix, a master, and out. */
+internal fun SongController.whatNext(): Next? {
+    fun one(a: Act) = listOf(Step(a))
+    val voices = song.tracks.filter { it.kind == TRACK_AUDIO && !it.backing }
+    val sung = voices.any { t -> t.clips.isNotEmpty() }
+    val beat = song.tracks.any { t -> t.clips.isNotEmpty() && (t.backing || t.kind == TRACK_BEAT || t.kind == TRACK_INSTRUMENT) }
+    return when {
+        !sung && !beat -> Next("This song is empty. Start with something to rap on, or with your voice.", "Add a beat" to one(Act.AddBeat), "Make drums" to one(Act.AddDrums), "Record" to one(Act.Record))
+        !sung -> if (song.lyrics.isBlank()) Next("The beat is in. Your turn: write it down first, or go straight in.", "Record" to one(Act.Record), "Write the lyrics" to one(Act.Lyrics)) else Next("Beat and words are there. Now your voice.", "Record" to one(Act.Record))
+        !beat -> Next("Your voice is in, with nothing under it yet.", "Add a beat" to one(Act.AddBeat), "Make drums" to one(Act.AddDrums))
+        // "Mix for me" writes down who is who; without that nobody has mixed it with Barvis's help. By hand counts as well.
+        song.tracks.none { it.part != null } && song.tracks.all { it.gain == 1f || it.gain == 0.8f || it.gain == 0.7f } -> Next("Beat and voice are in. Next the levels, so that every word comes through.", "Mix for me" to one(Act.MixForMe), "Another take" to one(Act.AddTrack))
+        song.master.mastering == null -> Next("It's mixed. Mastering makes it loud and even, like a released song.", "Mastering" to one(Act.Mastering))
+        else -> Next("It's mixed and mastered. Save it, then put it out.", "Save the song" to one(Act.Export), "Post it" to one(Act.PostSong))
+    }
+}
+
+/** The same with no song open: go on with the [newest], or begin. */
+fun nextOutside(newest: String?): Next = if (newest == null) Next("Nothing in your studio yet. Have a beat made for you, or record straight away.", "Make a beat" to listOf(Step(Act.MakeBeat)), "Record" to listOf(Step(Act.NewSong)))
+    else Next("You were working on “$newest”. Go on there, or hear what others made and judge it.", "Open “$newest”" to listOf(Step(Act.OpenSong)), "Judge new music" to listOf(Step(Act.Judge)))
 
 private const val NO_VOICE = "This song has no voice track yet. Add one with + Audio"
 

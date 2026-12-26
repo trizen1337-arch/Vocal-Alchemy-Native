@@ -1,16 +1,47 @@
 package org.paw.app.social
 
+import androidx.compose.runtime.Composable
+import kotlinx.coroutines.launch
 import org.paw.app.barvis.Act
 import org.paw.app.barvis.Done
 import org.paw.app.barvis.Step
+import org.paw.app.barvis.Miss
+import org.paw.app.barvis.Where
 import org.paw.app.barvis.plainName
+import org.paw.app.barvis.runSteps
+import org.paw.app.ui.BarvisCard
+import org.paw.app.ui.BarvisHost
 
 // What Barvis does outside a song. It opens screens and starts music. It never
 // posts, sends, follows, blocks, deletes or spends: for those it opens the
 // place where that is done, and says which button.
 
-/** Does [step]. [songs] opens one of their own songs by name; false when there is none like it. */
-fun SocialSession.barvis(step: Step, songs: (String) -> Boolean): Done {
+/** Barvis's card, up from the bottom. [listening] starts with the microphone lit. */
+fun SocialSession.askBarvis(listening: Boolean = false) = show { close ->
+    val people = barvisNames()
+    BarvisCard(
+        BarvisHost(Where.App, run = ::barvisDo, say = { message = it }, names = people, next = { studio?.whatNext() }, send = ::barvisMissed, ears = studio?.ears),
+        onClose = close, listening = listening,
+    )
+}
+
+/** Whoever they follow or write with can be called by name alone. Asked for once, and never waited for. */
+@Composable
+fun SocialSession.barvisNames(): List<String> {
+    val handle = me?.handle ?: return emptyList()
+    return load("barvis-names-$handle") {
+        (api.follows(handle, false) + runCatching { api.chats().rows.mapNotNull { it.person } }.getOrDefault(emptyList())).flatMap { listOf(it.handle, it.displayName) }.filter { it.isNotBlank() }.distinct()
+    }.value.orEmpty()
+}
+
+/** Does what he understood; what needs a song that is only opening waits for it. */
+fun SocialSession.barvisDo(steps: List<Step>): Done = runSteps(steps, act = { barvis(it) }, later = { studio?.later(it) })
+
+/** A line he got wrong, on its way to whoever runs Deivox. They said yes to it. */
+fun SocialSession.barvisMissed(m: Miss) { scope.launch { problems.send(m.title, null, m.details) } }
+
+/** Does [step]. */
+fun SocialSession.barvis(step: Step): Done {
     val who = step.slot.trim().removePrefix("@")
     // The studio, a new song and the settings of both work without an account.
     if (!signedIn && step.act !in WITHOUT_ACCOUNT) { open(Route.Account); return Done.Not("That needs an account. You can join or sign in here") }
@@ -62,7 +93,8 @@ fun SocialSession.barvis(step: Step, songs: (String) -> Boolean): Done {
         Act.NewCollab -> { if (who.isEmpty()) open(Route.NewCollab()) else findPerson(who) { open(Route.NewCollab(it.handle)) }; Done.Yes() }
         Act.NewCrew -> go(Route.NewCrew)
         Act.NewRoom -> go(Route.NewRoom("private"))
-        Act.OpenSong -> if (step.slot.isNotBlank() && songs(step.slot)) Done.Yes() else { select(Tab.Studio); if (step.slot.isBlank()) Done.Yes() else Done.Not("I don't see “${step.slot}” in your songs") }
+        Act.OpenSong -> if (studio?.openSong(step.slot) == true) Done.Yes() else { select(Tab.Studio); if (step.slot.isBlank()) Done.Not("There's no song in your studio yet") else Done.Not("I don't see “${step.slot}” in your songs") }
+        Act.WhatNow -> { select(Tab.Studio); Done.Yes() }
         Act.MusicPause -> { if (player.playing) player.toggle(); Done.Yes() }
         Act.MusicNext -> { if (hasNext) skip(1); Done.Yes() }
 
@@ -82,7 +114,7 @@ fun SocialSession.barvis(step: Step, songs: (String) -> Boolean): Done {
     }
 }
 
-private val WITHOUT_ACCOUNT = Act.entries.filter { it.inSong }.toSet() + setOf(Act.Studio, Act.NewSong, Act.Write, Act.MakeBeat, Act.OpenSong, Act.StudioSettings, Act.ReportProblem, Act.CreditsPage, Act.DeleteSong, Act.MusicPause, Act.MusicNext)
+private val WITHOUT_ACCOUNT = Act.entries.filter { it.inSong }.toSet() + setOf(Act.Studio, Act.NewSong, Act.Write, Act.MakeBeat, Act.OpenSong, Act.StudioSettings, Act.ReportProblem, Act.CreditsPage, Act.DeleteSong, Act.WhatNow, Act.MusicPause, Act.MusicNext)
 
 /** The one artist who is called that; the search with the name in it when there are several, or none. */
 private fun SocialSession.findPerson(name: String, then: (Person) -> Unit) {

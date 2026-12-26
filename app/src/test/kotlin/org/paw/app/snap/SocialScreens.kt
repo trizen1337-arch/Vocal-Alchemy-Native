@@ -17,6 +17,11 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import org.paw.app.social.askBarvis
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -417,6 +422,54 @@ class SocialScreens : SnapshotBase() {
     @Test fun collab() = shot("social-collab", "mina hook take 3", DemoTown.session(Tab.Me, Route.CollabPage(DemoTown.id("remix"))))
 
     // Making, sharing, settings -------------------------------------------------------
+
+    /** Last in the + menu. He opens a place, finds people by name, and never follows or writes by himself. */
+    @Test fun barvis() {
+        val s = DemoTown.session()
+        org.paw.app.BarvisHome.context = androidx.test.core.app.ApplicationProvider.getApplicationContext()
+        org.paw.app.BarvisHome.last = null
+        val ears = FakeEars()
+        val door = object : StudioDoor {
+            var asked = ""
+            override fun record(name: String, beat: Beat?, sound: File?, goal: Goal?) { asked += "record " }
+            override fun write() {}
+            override fun mixes() = mixes
+            override fun settings() {}
+            override fun openSong(name: String): Boolean { asked += "open $name "; return name.isEmpty() }
+            override fun later(steps: List<org.paw.app.barvis.Step>) { asked += "then " + steps.joinToString { it.act.id } }
+            override fun whatNext() = org.paw.app.ui.nextOutside("South Wicked")
+            override val ears get() = ears
+        }
+        s.studio = door
+        content { SocialShell(s) { songs() } }
+        waitFor("Judge now")
+        icon("Make something").performClick()
+        text("Ask Barvis").performScrollTo()
+        look("social-plus-barvis", s)
+        text("Ask Barvis").performClick()
+        wait("him") { org.paw.app.BarvisHome.barvis != null }
+        fun ask(line: String) { compose.onNodeWithTag("barvis-words").performTextReplacement(line); compose.onNodeWithTag("barvis-words").performImeAction(); settle() }
+        fun again() { if (s.sheet == null) { compose.runOnIdle { s.askBarvis() }; settle() } }
+        look("social-barvis", s)
+        ask("what do i do next"); look("social-barvis-next", s)
+        ask("follow kaylo")
+        waitFor("yours to tap")
+        assertTrue(s.stack.isEmpty())
+        ask("open the charts")
+        assertEquals(Route.Charts(), s.stack.last())
+        again(); ask("pull up kay lo")
+        wait("his page") { s.stack.lastOrNull() == Route.ProfilePage("kaylo") }
+        again(); ask("new song, 92 bpm, then record")
+        assertEquals("record then set_tempo, record", door.asked)
+        again(); ask("turn the voice up")
+        waitFor("Open a song first")
+        // Held down, the + listens at once.
+        compose.runOnIdle { s.hideSheet(); s.stack.toList().forEach { _ -> s.back() } }; settle()
+        icon("Make something").performTouchInput { longClick() }
+        wait("the microphone") { ears.open }
+        compose.runOnIdle { ears.done("show me the battles") }
+        wait("the battles") { s.stack.lastOrNull() is Route.Battles }
+    }
 
     @Test fun plus() {
         val s = DemoTown.session()

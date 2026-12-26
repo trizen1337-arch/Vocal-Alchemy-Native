@@ -23,6 +23,8 @@ sealed interface SongPanel {
         val trackId: Int,
         val tab: InspectorTab = InspectorTab.Track,
         val focusInput: Boolean = false,
+        /** Opens "Say it" with these words in it. */
+        val say: String? = null,
     ) : SongPanel
 
     /** Every recording in the song, with import. */
@@ -62,6 +64,13 @@ class SongUi(initialMode: SongMode = SongMode.Tracks) {
     var panel: SongPanel? by mutableStateOf(null)
     var masteringOpen: Boolean by mutableStateOf(false)
     var mixingOpen: Boolean by mutableStateOf(false)
+
+    /** What "Mix for me" is to start with, in words; taken when it opens. */
+    var mixWish: String? = null
+
+    /** Barvis's card over the song, and whether he starts by listening. */
+    var barvisOpen: Boolean by mutableStateOf(false)
+    var barvisListens: Boolean = false
 
     /** A track's sheet pulled up over the whole workspace. Lasts, so the next
      *  one opens as tall. */

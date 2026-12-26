@@ -9,6 +9,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -231,7 +232,7 @@ private fun BottomBar(session: SocialSession) {
         }
         Box(
             Modifier.offset(y = (-16).dp).size(62.dp).clip(CircleShape).background(Colors.panel).padding(4.dp).clip(CircleShape).background(Colors.accent)
-                .clickable { session.show { close -> PlusMenu(session, close) } }.semantics { contentDescription = "Make something" },
+                .combinedClickable(onLongClickLabel = "Speak to Barvis", onLongClick = { session.askBarvis(listening = true) }) { session.show { close -> PlusMenu(session, close) } }.semantics { contentDescription = "Make something" },
             contentAlignment = Alignment.Center,
         ) { Icon(Glyph.Plus, Colors.ink, 28.dp) }
     }
@@ -270,6 +271,11 @@ private fun PlusMenu(session: SocialSession, close: () -> Unit) {
         MenuRow("Post a photo", Glyph.Image) { go(Route.PostPhoto) }
         MenuRow("Share a beat", Glyph.Disc, about = "Others record on it, and you're credited") { go(Route.PostBeat) }
         MenuRow("Work on a song together", Glyph.Handshake) { go(Route.NewCollab()) }
+        // Last and quiet: nobody needs him, and he is where the thumb is.
+        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).height(1.dp).background(Colors.line))
+        MenuRow("Ask Barvis", Glyph.Ask, about = org.paw.app.barvis.BARVIS_LINE, trail = {
+            if (session.studio?.ears?.here == true) IconButton(Glyph.Record, "Speak to Barvis", { session.askBarvis(listening = true) }, tint = Colors.accent)
+        }) { session.askBarvis() }
     }
 }
 

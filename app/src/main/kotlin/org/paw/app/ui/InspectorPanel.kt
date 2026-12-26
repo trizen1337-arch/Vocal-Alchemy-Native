@@ -74,7 +74,7 @@ internal fun InspectorPanel(
         when (tab) {
             InspectorTab.Track -> InspectorTrackTab(controller, ui, p, track, Modifier.weight(1f))
             InspectorTab.Tune -> PanelBody(Modifier.weight(1f)) { TunePage(controller, track) }
-            InspectorTab.Fx -> InspectorFxTab(controller, track.id, Modifier.weight(1f), onClose = if (named) null else ui::close, onMastering = { ui.masteringOpen = true })
+            InspectorTab.Fx -> InspectorFxTab(controller, track.id, Modifier.weight(1f), onClose = if (named) null else ui::close, onMastering = { ui.masteringOpen = true }, say = panel.say)
         }
     }
 }

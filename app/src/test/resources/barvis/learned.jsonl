@@ -1028,3 +1028,81 @@
 {"where": "app", "text": "how do i fix a flat tire", "want": "none", "slot": "", "also": []}
 {"where": "app", "text": "turn on my flashlight", "want": "none", "slot": "", "also": []}
 {"where": "app", "text": "no cap my day been terrible", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "what now", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "ok what do i do next", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "now what", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "whats next for this song", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "im stuck", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "what should i do with this now", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "is this song done", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "what else does this need", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "what am i missing", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "aight i got my vocals down now what", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "next step", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "walk me through it", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "how do i finish this song", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "help me finish this", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "what would you do next", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "i recorded it what do i do now", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "so what comes after this", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "whats left to do", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "guide me", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "idk what to do next", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "what should i do now", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "now what", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "whats next", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "im bored what should i do", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "what do i do first", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "where do i go from here", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "give me something to do", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "what do you think i should do next", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "im lost what now", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "i just joined what do i do", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "how do i get golden ear", "want": "how:judge_rank", "slot": "", "also": []}
+{"where": "app", "text": "what does shaky ear mean", "want": "how:judge_rank", "slot": "", "also": []}
+{"where": "app", "text": "why is my judge rank so low", "want": "how:judge_rank", "slot": "", "also": []}
+{"where": "app", "text": "how do i raise my rank as a judge", "want": "how:judge_rank", "slot": "", "also": []}
+{"where": "app", "text": "what is a sharp ear", "want": "how:judge_rank", "slot": "", "also": []}
+{"where": "app", "text": "why did i get no credit for judging", "want": "how:judge_rank", "slot": "", "also": []}
+{"where": "app", "text": "i wrote a comment and got no credits", "want": "how:judge_rank", "slot": "", "also": []}
+{"where": "app", "text": "how do i become a better judge", "want": "how:judge_rank", "slot": "", "also": []}
+{"where": "app", "text": "what does new judge mean by the comment", "want": "how:judge_rank", "slot": "", "also": []}
+{"where": "app", "text": "how do judge ranks work", "want": "how:judge_rank", "slot": "", "also": []}
+{"where": "app", "text": "my ranking went down why", "want": "how:judge_rank", "slot": "", "also": []}
+{"where": "app", "text": "how do i tag my homie on this song", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "app", "text": "can i tag the producer", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "app", "text": "how do i put my feature on the song", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "app", "text": "i forgot to add the other artist can i still do it", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "app", "text": "how do i credit somebody on a track", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "app", "text": "tag someone on my song", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "app", "text": "my cousin was on this track how do i get it on his page too", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "app", "text": "how do i add a collaborator", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "app", "text": "he aint on deivox can i still put his name on it", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "app", "text": "how do both of us get the song on our page", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "app", "text": "how do i show whos featured", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "app", "text": "where do i list features", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "song", "text": "how do i tag who is on this song", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "song", "text": "can i put the producers name on it when i post", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "song", "text": "barvis turn my voice up a little", "want": "volume", "slot": "voice up", "also": []}
+{"where": "song", "text": "barvis record", "want": "record", "slot": "", "also": []}
+{"where": "song", "text": "barvis stop", "want": "stop", "slot": "", "also": []}
+{"where": "app", "text": "hey barvis lets record", "want": "new_song", "slot": "", "also": []}
+{"where": "app", "text": "hey barvis make me a beat", "want": "make_beat", "slot": "", "also": []}
+{"where": "app", "text": "barvis open the feet", "want": "feed", "slot": "", "also": []}
+{"where": "song", "text": "barvis mix this for me", "want": "mix_for_me", "slot": "", "also": []}
+{"where": "song", "text": "barvis play it back", "want": "play", "slot": "", "also": []}
+{"where": "song", "text": "take that back", "want": "undo", "slot": "", "also": []}
+{"where": "song", "text": "nah bring that back", "want": "undo", "slot": "", "also": []}
+{"where": "song", "text": "oops take it back", "want": "undo", "slot": "", "also": []}
+{"where": "song", "text": "what is this track still missing", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "been stuck on this song for days", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "what does the song need", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "credit the producer", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "app", "text": "i wanna tag my engineer", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "app", "text": "put somebody on it after its posted", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "app", "text": "her name aint on the song she featured on", "want": "how:collaborators", "slot": "", "also": []}
+{"where": "app", "text": "how do i get my judge level up", "want": "how:judge_rank", "slot": "", "also": []}
+{"where": "app", "text": "judge rank went to shaky", "want": "how:judge_rank", "slot": "", "also": []}
+{"where": "app", "text": "is my mom gonna call me", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "is she gonna hit me back", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "you there", "want": "none", "slot": "", "also": []}

@@ -57,6 +57,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import org.paw.app.barvis.Act
+import org.paw.app.barvis.Done
+import org.paw.app.barvis.Ears
+import org.paw.app.barvis.Miss
+import org.paw.app.barvis.Step
+import org.paw.app.barvis.Where
+import org.paw.app.barvis.runSteps
 import kotlinx.coroutines.launch
 import org.paw.app.AppPrefs
 import org.paw.app.ExportKind
@@ -91,6 +99,14 @@ fun SongScreen(
     onProjectFile: () -> Unit = {},
     ui: SongUi = remember(controller) { SongUi() },
     tl: TimelineState = remember(controller) { TimelineState() },
+    /** What Barvis was asked for outside this song: leave it and do that. Null where nothing is outside. */
+    elsewhere: ((List<Step>) -> Done)? = null,
+    /** Steps that waited for this song to open, and that they are taken now. */
+    todo: List<Step> = emptyList(),
+    onTodo: () -> Unit = {},
+    names: Collection<String> = emptyList(),
+    ears: Ears? = null,
+    onMiss: (Miss) -> Unit = {},
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { AppPrefs.of(context) }
@@ -181,14 +197,32 @@ fun SongScreen(
         }
     }
 
+    // Barvis: a step is what the buttons do, and what lies outside the song goes to whoever holds the screen.
+    var exportMenu by remember { mutableStateOf(false) }
+    fun doSteps(steps: List<Step>): Done = runSteps(steps, act = { controller.barvis(it, ui, exportMenu = { exportMenu = true }) }, elsewhere = elsewhere)
+    LaunchedEffect(controller, todo) {
+        if (todo.isEmpty()) return@LaunchedEffect
+        onTodo()
+        for ((i, s) in todo.withIndex()) {
+            // A song that has just opened is still opening its microphone.
+            if (s.act == Act.Record) withTimeoutOrNull(6_000) { snapshotFlow { controller.status.inputOpen && !controller.importing }.first { it } }
+            when (val d = doSteps(listOf(s))) {
+                is Done.Yes -> if (i == todo.lastIndex) d.say?.let { controller.message = it }
+                is Done.Not -> { controller.message = d.why; break }
+                Done.Elsewhere -> break
+            }
+        }
+    }
+
     // Back unwinds the screen one layer at a time before it leaves the song:
     // the panel, then the clip's tool and the clip itself, then back to Tracks. The top bar's
     // back button and the system back take the same steps.
     val clipSelected = controller.selectedClip != null && ui.mode == SongMode.Tracks
     val toolOpen = clipSelected && ui.edit.toolFor(controller.selectedClip?.second) != null
-    val canStepBack = ui.panel != null || clipSelected || ui.mode != SongMode.Tracks
+    val canStepBack = ui.barvisOpen || ui.panel != null || clipSelected || ui.mode != SongMode.Tracks
     val stepBack: () -> Unit = {
         when {
+            ui.barvisOpen -> ui.barvisOpen = false
             ui.panel != null -> ui.close()
             toolOpen -> ui.edit.closeTool()
             clipSelected -> controller.selectedClip = null
@@ -204,7 +238,7 @@ fun SongScreen(
         val panel = ui.panel
 
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            SongTopBar(controller, ui, tl, stepBack, onOpenSettings, onRename, onProjectFile, short = short)
+            SongTopBar(controller, ui, tl, stepBack, onOpenSettings, onRename, onProjectFile, short = short, exportOpen = exportMenu, onExport = { exportMenu = it }, spoken = ears?.here == true)
 
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
@@ -269,7 +303,21 @@ fun SongScreen(
         }
         if (ui.mixingOpen) {
             Box(Modifier.matchParentSize().blockTouches())
-            MixPage(controller, onMaster = { ui.mixingOpen = false; ui.masteringOpen = true }) { ui.mixingOpen = false }
+            MixPage(controller, onMaster = { ui.mixingOpen = false; ui.masteringOpen = true }, wish = remember { ui.mixWish.also { ui.mixWish = null } }) { ui.mixingOpen = false }
+        }
+        if (ui.barvisOpen) {
+            // A tap beside the card closes it.
+            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { ui.barvisOpen = false })
+            Box(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(12.dp).widthIn(max = 520.dp).clip(RoundedCornerShape(22.dp)).background(Colors.panel)) {
+                Box(Modifier.matchParentSize().blockTouches())
+                BarvisCard(
+                    BarvisHost(
+                        Where.Song, run = { doSteps(it) }, say = { controller.message = it }, names = names, next = { controller.whatNext() },
+                        taking = { controller.taking }, send = onMiss, ears = ears,
+                    ),
+                    onClose = { ui.barvisOpen = false }, modifier = Modifier.padding(top = 6.dp), listening = ui.barvisListens,
+                )
+            }
         }
     }
 }
@@ -433,12 +481,14 @@ private fun SongTopBar(
     onRename: (String) -> Boolean,
     onProjectFile: () -> Unit,
     short: Boolean,
+    exportOpen: Boolean,
+    onExport: (Boolean) -> Unit,
+    spoken: Boolean,
 ) {
     val song = controller.song
     val scope = rememberCoroutineScope()
     val hasAudio = remember(song) { song.endFrame > 0 }
     var menuOpen by remember { mutableStateOf(false) }
-    var exportOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<String?>(null) }
 
     Box(Modifier.fillMaxWidth().height(if (short) 48.dp else 56.dp).background(Colors.panel)) {
@@ -469,26 +519,26 @@ private fun SongTopBar(
                 IconButton(
                     ShareGlyph,
                     enabled = hasAudio,
-                    onClick = { exportOpen = true },
+                    onClick = { onExport(true) },
                     modifier = Modifier.testTag("share").semantics { contentDescription = "Export" },
                 )
                 // Export runs for a while on a long song; the button itself says so.
                 if (controller.exporting) ExportSpinner()
-                DropdownMenu(expanded = exportOpen, onDismissRequest = { exportOpen = false }, containerColor = Colors.raised) {
+                DropdownMenu(expanded = exportOpen, onDismissRequest = { onExport(false) }, containerColor = Colors.raised) {
                     if (controller.exporting) {
                         DropdownMenuItem(
                             text = { Text("Cancel export · %.0f%%".format(controller.exportProgress * 100), style = BodyStyle) },
-                            onClick = { exportOpen = false; controller.cancelExport() },
+                            onClick = { onExport(false); controller.cancelExport() },
                         )
                     } else {
                         for (kind in ExportKind.entries) DropdownMenuItem(
                             text = { Text(kind.title, style = BodyStyle) },
-                            onClick = { exportOpen = false; scope.launch { controller.exportMixdown(kind) } },
+                            onClick = { onExport(false); scope.launch { controller.exportMixdown(kind) } },
                         )
                         DropdownMenuItem(
                             text = { Text("Project file, to go on with elsewhere", style = BodyStyle) },
                             onClick = {
-                                exportOpen = false
+                                onExport(false)
                                 if (controller.status.recording || controller.status.recPending || controller.startingRecord) controller.message = "Finish the recording first"
                                 else onProjectFile()
                             },
@@ -525,6 +575,14 @@ private fun SongTopBar(
                     val quiet = !controller.status.recording && !controller.status.recPending && !controller.startingRecord && !controller.exporting
                     item("Mix for me", enabled = quiet) { ui.mixingOpen = true }
                     item("Mastering", enabled = quiet) { ui.masteringOpen = true }
+                    DropdownMenuItem(
+                        text = { Text("Ask Barvis", style = BodyStyle) },
+                        onClick = { menuOpen = false; ui.barvisListens = false; ui.barvisOpen = true },
+                        trailingIcon = if (spoken && quiet) ({
+                            IconButton(MicGlyph, tint = Colors.accent, glyphSize = 18.dp, onClick = { menuOpen = false; ui.barvisListens = true; ui.barvisOpen = true }, modifier = Modifier.semantics { contentDescription = "Speak to Barvis" })
+                        }) else null,
+                        modifier = Modifier.testTag("ask-barvis"),
+                    )
                     item("App settings") { onOpenSettings() }
                 }
             }

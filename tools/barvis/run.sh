@@ -18,4 +18,5 @@ show="${2:-}"
 echo "Set aside for the weights:";                run "$said/tuning.jsonl" "$ear"
 echo "Never used for anything:";                  run "$said/sealed.jsonl" "$ear" $show
 echo "Of those, the ones least like what it learned:"; run "$said/sealed.jsonl" "$ear" far
+echo "What came later (next steps, judge ranks, collaborators, spoken), never used:"; run "$said/fresh.jsonl" "$ear" $show
 echo "Never used, the cues alone:";               run "$said/sealed.jsonl" -

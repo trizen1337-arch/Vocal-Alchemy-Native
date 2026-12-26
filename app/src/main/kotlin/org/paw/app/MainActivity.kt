@@ -71,6 +71,9 @@ class MainActivity : ComponentActivity() {
     /** Bumped by every touch; the five-minute keep-awake counts from here. */
     private var lastInteractionMs by mutableLongStateOf(SystemClock.uptimeMillis())
 
+    /** Who waits to hear whether the microphone was allowed. */
+    private var micAnswer: ((Boolean) -> Unit)? = null
+
     override fun onUserInteraction() {
         lastInteractionMs = SystemClock.uptimeMillis()
     }
@@ -91,6 +94,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) follow(intent)
         val store = ProjectStore(applicationContext)
         val prefs = AppPrefs.of(this)
+        BarvisHome.context = applicationContext
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -130,6 +134,8 @@ class MainActivity : ComponentActivity() {
                 }
                 // What the next song opens on: its lyrics, when that is what was asked for.
                 var openOn by remember { mutableStateOf<org.paw.app.ui.SongPanel?>(null) }
+                // What Barvis was asked to do in the song that is only opening.
+                var todo by remember { mutableStateOf(emptyList<org.paw.app.barvis.Step>()) }
                 val songUi = remember(controller) { org.paw.app.ui.SongUi().also { ui -> openOn?.let { ui.open(it) }; openOn = null } }
                 val songTimeline = remember(controller) { org.paw.app.ui.TimelineState() }
                 // Read after the list shows, so a slow card never holds it up.
@@ -235,7 +241,25 @@ class MainActivity : ComponentActivity() {
                 var hasMic by remember { mutableStateOf(hasMicPermission()) }
                 val permissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
-                ) { granted -> hasMic = granted }
+                ) { granted -> hasMic = granted; micAnswer?.invoke(granted); micAnswer = null }
+                // Barvis is spoken to through the phone's own speech service. The microphone
+                // is the studio's, so it is taken from an open song for that long.
+                fun ears(c: SongController?) = BarvisEars(
+                    applicationContext,
+                    allowed = { then -> if (hasMicPermission()) then(true) else { micAnswer = then; permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) } },
+                    quiet = { then ->
+                        social.stopPlaying()
+                        if (c == null) then() else work.launch {
+                            if (c.status.transport != TRANSPORT_STOPPED) c.stopAll()
+                            c.putMicAway(true)
+                            kotlinx.coroutines.withTimeoutOrNull(2_000) { snapshotFlow { c.status.inputOpen }.first { !it } }
+                            then()
+                        }
+                    },
+                    back = { c?.putMicAway(false) },
+                )
+                val appEars = remember { ears(null) }
+                val songEars = remember(controller) { controller?.let { ears(it) } }
 
                 fun openSong(dir: File) {
                     val song = store.load(dir)
@@ -391,6 +415,17 @@ class MainActivity : ComponentActivity() {
                             if (files.isEmpty()) emptyList() else { val lyrics = store.load(e.dir)?.lyrics ?: ""; files.map { mix(e.name, e.dir, it, lyrics) } }
                         }.sortedByDescending { it.modified }
                         override fun settings() { nav = Nav.Options(fromSong = false) }
+                        override fun openSong(name: String): Boolean {
+                            val said = org.paw.app.barvis.plainName(name)
+                            val all = store.list().sortedByDescending { it.lastModified }
+                            val e = if (said.isEmpty()) all.firstOrNull() else all.firstOrNull { org.paw.app.barvis.plainName(it.name) == said } ?: all.filter { org.paw.app.barvis.plainName(it.name).startsWith(said) }.let { if (said.length >= 3) it.firstOrNull() else null }
+                            social.hideSheet()
+                            if (e != null) openSong(e.dir)
+                            return e != null
+                        }
+                        override fun later(steps: List<org.paw.app.barvis.Step>) { todo = steps }
+                        override fun whatNext() = org.paw.app.ui.nextOutside(store.list().maxByOrNull { it.lastModified }?.name)
+                        override val ears get() = appEars
                     }
                 }
                 // A notification or a deivox:// link: to what it is about, unless a take is running.
@@ -543,6 +578,12 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onOpenSettings = { nav = Nav.Options(fromSong = true) },
                                 onProjectFile = { ProjectDesk.ask(applicationContext, store, c.projectDir, c.song) },
+                                elsewhere = { steps -> leaveSong(); social.barvisDo(steps) },
+                                todo = todo,
+                                onTodo = { todo = emptyList() },
+                                names = social.barvisNames(),
+                                ears = songEars,
+                                onMiss = { social.barvisMissed(it) },
                                 onRename = { newName ->
                                     // The song is its folder: close it, rename, open it again.
                                     val dir = c.projectDir

@@ -51,10 +51,11 @@ import org.paw.app.model.VoicePlace
 // Everything is heard at once and nothing is on the song until Keep it.
 
 @Composable
-internal fun MixPage(controller: SongController, onMaster: () -> Unit, onClose: () -> Unit) {
+internal fun MixPage(controller: SongController, onMaster: () -> Unit, wish: String? = null, onClose: () -> Unit) {
     var desk by remember(controller) { mutableStateOf<MixDesk?>(null) }
     DisposableEffect(controller) {
         val opened = controller.openMixDesk()
+        if (wish != null) opened?.ask(wish)
         desk = opened
         if (opened == null) onClose()
         onDispose { opened?.close() }
