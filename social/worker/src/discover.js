@@ -13,6 +13,7 @@ import { beatOfDay } from './beats.js';
 import { ranking } from './top.js';
 import { contestView } from './contests.js';
 import { setPicture, dropPicture } from './media.js';
+import { closest, much } from './find.js';
 
 /** GET /v1/discover: the same picks for everyone, looked up once every few minutes, then dressed for the viewer. */
 export async function discover(request, env) {
@@ -69,59 +70,106 @@ export async function discover(request, env) {
 
 // Search -------------------------------------------------------------------
 
-const has = (cols) => `(${cols.map((c) => `instr(lower(${c}), ?2) > 0`).join(' OR ')})`;
+// Everything that could be meant is read in its shortest form and compared
+// here (find.js), because a database only finds what is spelled right. What
+// has the words in it as typed comes first, then the best known, so the limit
+// cuts off nothing anybody would look for while the town is this size.
+const MOST = 4000;
+const first = (cols) => cols.map((c) => `instr(lower(${c}), ?2) > 0`).join(' OR ');
+const names = (r, p, weight) => [[r[`${p}handle`], weight], [r[`${p}name`], weight]];
 
+/** For each kind: what is read ([sql], with ?1 the viewer and ?2 the text), what of it is compared, what decides between equals, and how the hits are shown. */
 const FIND = {
-  artists: async (env, q, viewer, n) => {
-    const rows = (await env.DB.prepare(
-      `SELECT ${personCols('u', 'u')}, u.followers_n, u.last_active, u.hide_online FROM users u WHERE u.banned = 0 AND ${has(['u.handle', 'u.display_name'])} ${hiddenFromSql('u.id').replaceAll('?', '?1')}
-        ORDER BY lower(u.handle) = ?2 DESC, instr(lower(u.handle), ?2) = 1 DESC, u.followers_n DESC LIMIT ${n}`,
-    ).bind(viewer.id, q).all()).results;
-    const fresh = now(env) - RULES.onlineMs;
-    return (await withFollowing(env, rows, viewer.id)).map((p, i) => ({ ...p, followers: rows[i].followers_n, online: !rows[i].hide_online && rows[i].last_active > fresh }));
+  artists: {
+    sql: `SELECT u.id, u.handle, u.display_name name, u.followers_n, u.verified, u.last_active, u.hide_online, EXISTS(SELECT 1 FROM follows WHERE follower_id = ?1 AND followee_id = u.id) known
+            FROM users u WHERE u.banned = 0 HIDDEN(u.id) ORDER BY (${first(['u.handle', 'u.display_name'])}) DESC, u.followers_n DESC LIMIT ${MOST}`,
+    fields: (r) => names(r, '', 1),
+    liked: (r) => much(r.followers_n) * 0.4 + r.known * 0.5 + r.verified * 0.1,
+    show: async (env, rows, viewer) => {
+      if (!rows.length) return [];
+      const people = (await env.DB.prepare(`SELECT ${personCols('u', 'u')} FROM users u WHERE u.id IN (${rows.map(() => '?').join(', ')})`).bind(...rows.map((r) => r.id)).all()).results;
+      const fresh = now(env) - RULES.onlineMs, by = new Map(rows.map((r) => [r.id, r]));
+      return (await withFollowing(env, rows.map((r) => people.find((p) => p.u_id === r.id)).filter(Boolean), viewer.id))
+        .map((p) => ({ ...p, followers: by.get(p.id).followers_n, online: !by.get(p.id).hide_online && by.get(p.id).last_active > fresh }));
+    },
   },
-  songs: async (env, q, viewer, n) => trackViews(env, (await env.DB.prepare(
-    `SELECT t.id FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.status = 'live' AND t.kind = 'song' AND t.is_calibration = 0 AND t.battle_only = 0 AND u.banned = 0
-        AND (${has(['t.title', 'u.handle', 'u.display_name'])} OR t.id IN (SELECT track_id FROM track_tags WHERE tag = ?2)) ${hiddenFromSql('t.user_id').replaceAll('?', '?1')}
-      ORDER BY instr(lower(t.title), ?2) = 1 DESC, t.plays_n DESC, t.live_at DESC LIMIT ${n}`,
-  ).bind(viewer.id, q).all()).results.map((r) => r.id), viewer.id),
-  battles: async (env, q, viewer, n) => visibleBattles(env, (await env.DB.prepare(
-    `SELECT b.* FROM battles b JOIN users x ON x.id = b.by_id JOIN users y ON y.id = b.to_id JOIN tracks t ON t.id = b.by_track WHERE b.status IN ('voting', 'done') AND ?1 = ?1
-        AND ${has(['b.title', 'x.handle', 'x.display_name', 'y.handle', 'y.display_name', 't.title'])} ORDER BY b.answered_at DESC LIMIT ${n}`,
-  ).bind(viewer.id, q).all()).results, viewer),
-  beats: async (env, q, viewer, n) => beatViews(env, (await env.DB.prepare(
-    `SELECT b.id FROM beats b JOIN users u ON u.id = b.user_id AND u.banned = 0 WHERE b.status = 'live' AND (${has(['b.title', 'u.handle', 'u.display_name'])} OR b.genre = ?2) ${hiddenFromSql('b.user_id').replaceAll('?', '?1')}
-      ORDER BY b.uses_n DESC, b.live_at DESC LIMIT ${n}`,
-  ).bind(viewer.id, q).all()).results.map((r) => r.id), viewer.id),
-  crews: async (env, q, viewer, n) => (await env.DB.prepare(
-    `SELECT name, slug, picture, about, hiring, members_n FROM crews WHERE status = 'live' AND ?1 = ?1 AND ${has(['name', 'about'])} ORDER BY members_n DESC LIMIT ${n}`,
-  ).bind(viewer.id, q).all()).results.map((r) => ({ name: r.name, slug: r.slug, picture: imagePath(r.picture), about: r.about, hiring: !!r.hiring, members: r.members_n })),
-  playlists: async (env, q, viewer, n) => playlistViews(env, (await env.DB.prepare(
-    `SELECT p.id FROM playlists p WHERE p.status = 'live' AND p.open = 1 AND p.songs_n > 0 AND ${has(['p.title'])} ${hiddenFromSql('p.user_id').replaceAll('?', '?1')} ORDER BY p.official DESC, p.updated_at DESC LIMIT ${n}`,
-  ).bind(viewer.id, q).all()).results.map((r) => r.id), viewer.id),
+  songs: {
+    // A line somebody remembers finds its song too, as it was typed.
+    sql: `SELECT t.id, t.title, t.genre, t.guests, t.plays_n, t.featured_at, u.handle, u.display_name name,
+             (length(?2) >= 10 AND instr(?2, ' ') > 0 AND instr(replace(lower(t.lyrics), char(8217), char(39)), ?2) > 0) sung,
+             (SELECT group_concat(tag, ' ') FROM track_tags WHERE track_id = t.id) tags,
+             (SELECT group_concat(f.handle || ' ' || f.display_name, '|') FROM track_feats x JOIN users f ON f.id = x.user_id AND f.banned = 0 WHERE x.track_id = t.id) feats
+            FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.status = 'live' AND t.kind = 'song' AND t.is_calibration = 0 AND t.battle_only = 0 AND u.banned = 0 HIDDEN(t.user_id)
+            ORDER BY (${first(['t.title', 'u.handle', 'u.display_name'])}) DESC, t.plays_n DESC, t.live_at DESC LIMIT ${MOST}`,
+    fields: (r) => [[r.title, 1], ...names(r, '', 0.88), ...(r.feats || '').split('|').map((f) => [f, 0.84]), ...(r.guests ? JSON.parse(r.guests) : []).map((g) => [g, 0.84]), ...(r.tags || '').split(' ').map((g) => [g, 0.86]), [r.genre, 0.8]],
+    tag: (r, tag) => (r.tags || '').split(' ').includes(tag),
+    also: (r) => r.sung,
+    liked: (r) => much(r.plays_n) * 0.8 + (r.featured_at ? 0.2 : 0),
+    show: (env, rows, viewer) => trackViews(env, rows.map((r) => r.id), viewer.id),
+  },
+  battles: {
+    sql: `SELECT b.*, x.handle x_handle, x.display_name x_name, y.handle y_handle, y.display_name y_name, t.title t_title, s.title s_title
+            FROM battles b JOIN users x ON x.id = b.by_id JOIN users y ON y.id = b.to_id JOIN tracks t ON t.id = b.by_track LEFT JOIN tracks s ON s.id = b.to_track
+           WHERE b.status IN ('voting', 'done') AND ?1 = ?1 ORDER BY (${first(['b.title', 'x.handle', 'x.display_name', 'y.handle', 'y.display_name', 't.title'])}) DESC, b.answered_at DESC LIMIT ${MOST}`,
+    fields: (r) => [[r.title, 1], ...names(r, 'x_', 0.96), ...names(r, 'y_', 0.96), [r.t_title, 0.94], [r.s_title, 0.94]],
+    liked: (r) => (r.status === 'voting' ? 0.6 : 0) + much(r.votes_n) * 0.4,
+    show: (env, rows, viewer) => visibleBattles(env, rows, viewer),
+  },
+  beats: {
+    sql: `SELECT b.id, b.title, b.genre, b.uses_n, u.handle, u.display_name name FROM beats b JOIN users u ON u.id = b.user_id AND u.banned = 0 WHERE b.status = 'live' HIDDEN(b.user_id)
+           ORDER BY (${first(['b.title', 'u.handle', 'u.display_name'])}) DESC, b.uses_n DESC, b.live_at DESC LIMIT ${MOST}`,
+    fields: (r) => [[r.title, 1], ...names(r, '', 0.88), [r.genre, 0.86]],
+    liked: (r) => much(r.uses_n),
+    show: (env, rows, viewer) => beatViews(env, rows.map((r) => r.id), viewer.id),
+  },
+  crews: {
+    sql: `SELECT name, slug, picture, about, hiring, members_n FROM crews WHERE status = 'live' AND ?1 = ?1 ORDER BY (${first(['name', 'about'])}) DESC, members_n DESC LIMIT ${MOST}`,
+    fields: (r) => [[r.name, 1], [r.slug, 0.96], [r.about, 0.7]],
+    liked: (r) => much(r.members_n),
+    show: (env, rows) => rows.map((r) => ({ name: r.name, slug: r.slug, picture: imagePath(r.picture), about: r.about, hiring: !!r.hiring, members: r.members_n })),
+  },
+  playlists: {
+    sql: `SELECT p.id, p.title, p.about, p.official, u.handle, u.display_name name FROM playlists p JOIN users u ON u.id = p.user_id WHERE p.status = 'live' AND p.open = 1 AND p.songs_n > 0 HIDDEN(p.user_id)
+           ORDER BY (${first(['p.title'])}) DESC, p.official DESC, p.updated_at DESC LIMIT ${MOST}`,
+    fields: (r) => [[r.title, 1], ...(r.official ? [] : names(r, '', 0.84)), [r.about, 0.66]],
+    liked: (r) => r.official,
+    show: (env, rows, viewer) => playlistViews(env, rows.map((r) => r.id), viewer.id),
+  },
 };
+for (const k of Object.values(FIND)) k.sql = k.sql.replace(/HIDDEN\(([\w.]+)\)/, (_, col) => hiddenFromSql(col).replaceAll('?', '?1'));
+
+/** What goes with [text], [n] of each of [kinds], best first. */
+async function findIn(env, kinds, text, viewer, n) {
+  const typed = text.trim().toLowerCase().replace(/’/g, "'"), tag = /^#[\p{L}\p{N}_]+$/u.test(typed) ? typed.slice(1) : null, q = typed.replace(/^[@#]+/, '');
+  const out = Object.fromEntries(kinds.map((k) => [k, []]));
+  if (!q) return out;
+  const rows = await env.DB.batch(kinds.map((k) => env.DB.prepare(FIND[k].sql).bind(viewer.id, q)));
+  await Promise.all(kinds.map(async (k, i) => {
+    const F = FIND[k], all = rows[i].results, tagged = tag && F.tag ? all.filter((r) => F.tag(r, tag)) : [];
+    // As it was typed, with its capitals: "SonOfTheSouth" is four words.
+    const hits = tagged.length ? tagged : closest(text.trim().replace(/^[@#]+/, ''), all, F.fields, F.liked);
+    if (F.also) for (const r of all) if (F.also(r) && !hits.includes(r)) hits.push(r);
+    out[k] = await F.show(env, hits.slice(0, n), viewer);
+  }));
+  return out;
+}
 
 /** GET /v1/search?q=&in=artists|songs|battles|beats|crews|playlists ; without "in", a few of each. */
 export async function search(request, env, url) {
   const viewer = await requireUser(request, env);
-  const q = (url.searchParams.get('q') || '').trim().toLowerCase().replace(/^[@#]/, '').slice(0, 60);
   const only = url.searchParams.get('in');
   if (only && !FIND[only]) fail(400, 'bad_field');
-  const kinds = only ? [only] : Object.keys(FIND);
-  const out = Object.fromEntries(kinds.map((k) => [k, []]));
-  if (q.length < 1) return json(out);
-  for (const k of kinds) out[k] = await FIND[k](env, q, viewer, only ? 40 : 6);
-  return json(out);
+  return json(await findIn(env, only ? [only] : Object.keys(FIND), (url.searchParams.get('q') || '').slice(0, 60), viewer, only ? 40 : 6));
 }
 
 /** GET /v1/users?q= : as the first version of the app searched, by name. */
 export async function searchUsers(request, env, url) {
   const viewer = await requireUser(request, env);
-  const q = (url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, '').slice(0, 60);
-  return json({ users: q.length < 2 ? [] : await FIND.artists(env, q, viewer, 20) });
+  const q = (url.searchParams.get('q') || '').trim().slice(0, 60);
+  return json({ users: q.replace(/^@/, '').length < 2 ? [] : (await findIn(env, ['artists'], q, viewer, 20)).artists });
 }
 
-/** GET /v1/suggest?q=ka : handles that start like that, people you know first. */
+/** GET /v1/suggest?q=ka : handles that start like that, people you know first; where nobody's does, whoever comes closest. */
 export async function suggest(request, env, url) {
   const viewer = await requireUser(request, env);
   const q = (url.searchParams.get('q') || '').replace(/^@/, '').toLowerCase();
@@ -131,7 +179,11 @@ export async function suggest(request, env, url) {
     `SELECT ${personCols('u', 'u')} FROM users u WHERE u.handle >= ?2 AND u.handle < ?3 AND u.banned = 0 AND u.id != ?1 ${hiddenFromSql('u.id').replaceAll('?', '?1')}
       ORDER BY EXISTS(SELECT 1 FROM follows WHERE follower_id = ?1 AND followee_id = u.id) DESC, u.followers_n DESC LIMIT 8`,
   ).bind(viewer.id, q, `${q.slice(0, -1)}${String.fromCharCode(q.charCodeAt(q.length - 1) + 1)}`).all()).results;
-  return json({ users: rows.map((r) => person(r, 'u')) });
+  const users = rows.map((r) => person(r, 'u'));
+  if (!users.length && q.length > 2) for (const p of (await findIn(env, ['artists'], q, viewer, 6)).artists) {
+    if (p.id !== viewer.id) users.push({ id: p.id, handle: p.handle, displayName: p.displayName, avatar: p.avatar, verified: p.verified, rookie: p.rookie, member: p.member });
+  }
+  return json({ users });
 }
 
 // News ---------------------------------------------------------------------

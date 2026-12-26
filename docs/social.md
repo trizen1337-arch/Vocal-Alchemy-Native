@@ -109,3 +109,17 @@ for judging and what is won, cyan for on.
 
 `Billing.kt` is the seam only. No Play Billing library, no products, and the server refuses purchases until
 payments are switched on, which it won't do before there is a takedown contact and a secured owner account.
+
+## Search
+
+`social/worker/src/find.js` finds what somebody meant, not only what they typed. Names are brought to one shape: small letters, no accents, look-alike letters
+(`Ɛ`, `£`, `$`, bold and gothic ones) as the letter they stand for, gaps and capitals as word breaks, "five hundred" as 500, "eight oh eight" as 808. Then they are compared as a
+whole without the gaps, and word by word over the title, the artist, who else is on it, the hashtags and the genre. Slips cost by how likely they are: a
+doubled letter or two swapped ones little, a neighbouring key or a wrong vowel a bit more. Where the spelling is far off, the sound decides (`fenix`, `Phoenix`).
+
+Every hit has a score from 0 to 1. The name itself weighs most, a guess never stands above what was typed right, and next to a sure hit the far-fetched ones are left out.
+Between equals, people you follow and what is known better come first. It is behind every search box: artists, songs, battles, beats, crews, playlists, chat
+rooms, and @names. A line of a song's lyrics, typed as it is written, finds the song.
+
+It reads up to 4,000 of each kind for a search and compares them in the server (about 10 ms for 3,000 names). When there are more than that, whatever has the typed
+words in it still comes up; for the slips it would then want an index of its own.
