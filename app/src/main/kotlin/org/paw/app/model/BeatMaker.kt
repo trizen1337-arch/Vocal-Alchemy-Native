@@ -585,7 +585,7 @@ fun makeBeat(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
     var clips = 0
     val made = ArrayList<Pattern>()
     fun pattern(track: Int, name: String, bars: Int, hits: List<Hit> = emptyList(), notes: List<Note> = emptyList()): Pattern =
-        Pattern(id = ++patterns, name = name, track = track, bars = bars, hits = hits, notes = notes).also { made += it }
+        Pattern(id = ++patterns, name = name, track = track, bars = bars, hits = hits, notes = notes.map { it.copy(length = minOf(it.length, bars * BAR * STEP - it.tick)) }).also { made += it }
     fun hits(all: List<Strike>) = all.filter { it.tick < 4 * BAR * STEP }.groupBy { it.place to it.tick }.values.map { same -> same.maxBy { it.loud } }
         .sortedWith(compareBy({ it.tick }, { it.place.ordinal })).map { Hit(it.place.ordinal + 1, it.tick, it.loud / 100f) }
     val crash = Strike(Place.Crash, 0, if (style == BeatStyle.Lofi) 26 else 52)

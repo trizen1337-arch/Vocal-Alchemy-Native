@@ -50,7 +50,7 @@ class BeatMakerTest {
             for (p in s.patterns) {
                 assertTrue("${r.name}, ${p.name}", p.hits.isNotEmpty() || p.notes.isNotEmpty())
                 assertTrue("${r.name}, ${p.name}", p.hits.all { it.sample in pads && it.tick in 0 until p.lengthTicks && it.velocity > 0f && it.velocity <= 1f })
-                assertTrue("${r.name}, ${p.name}", p.notes.all { it.pitch in 21..108 && it.tick in 0 until p.lengthTicks && it.length > 0 && it.velocity in 1..127 })
+                assertTrue("${r.name}, ${p.name}", p.notes.all { it.pitch in 21..108 && it.tick >= 0 && it.length > 0 && it.tick + it.length <= p.lengthTicks && it.velocity in 1..127 })
             }
             assertTrue(r.name, made.hook.bars >= 8)
         }
