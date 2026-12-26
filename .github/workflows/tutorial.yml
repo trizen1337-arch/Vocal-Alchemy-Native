@@ -1,0 +1,40 @@
+# Takes the pictures for the beginner tutorial over the demo town, in Chrome's
+# engine. Reads the site at one commit, never touches the live site or server.
+name: Tutorial pictures
+on:
+  push:
+    branches: ['claude/tutorial-pictures']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: tutorial
+  cancel-in-progress: true
+jobs:
+  pictures:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { which: live, ref: 5c347deaa6a42ccb7ba99c893ef467c0315eecac, built: 6655b3013e125ac006e28705be50f532bee64d87 }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: mine, persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: site, ref: '${{ matrix.ref }}', persist-credentials: false }
+      - uses: actions/checkout@v4
+        with: { path: built, ref: '${{ matrix.built }}', persist-credentials: false }
+      - run: rm -rf site/web/public/studio && cp -r built/studio site/web/public/studio && ls site/web/public/studio
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Browser
+        working-directory: site/web
+        run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps chromium
+      - name: Walk through it
+        working-directory: site/web
+        run: cp ../../mine/tutorial/* test/ && node --no-warnings test/tour.js /tmp/look ${{ matrix.which }}
+      - name: Print them
+        if: always()
+        run: python3 -m pip -q install --break-system-packages pillow && python3 mine/tutorial/print.py /tmp/look
