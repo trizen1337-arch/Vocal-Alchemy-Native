@@ -79,7 +79,7 @@ try {
   await at(200, 810, 3000); await shot('mastered'); console.log('DID master', await page.evaluate(() => window.did.splice(0).join(' | ').slice(0, 3000)));
   // A new session, and a take in it.
   await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.controls.leave())); await page.waitForTimeout(1500); await shot('list');
-  await at(200, 747, 900); await shot('new'); await page.mouse.click(5, 300); await page.waitForTimeout(400);
+  await at(295, 747, 900); await shot('new'); await page.mouse.click(5, 300); await page.waitForTimeout(400);
   await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.controls.newSong('Take test', null, null, false))); await page.waitForTimeout(3000); await shot('session');
   await at(200, 805, 3500); console.log('DID record', JSON.stringify(await state())); await shot('recording'); await at(200, 805, 2500); await shot('recorded');
   console.log('DID keep', JSON.stringify(await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => { const s = room.host.store, d = `/Documents/VocalAlchemyAlpha/${s.list('/Documents/VocalAlchemyAlpha').find((n) => n.startsWith('Take test'))}/audio`; return s.list(d).map((n) => [n, s.size(`${d}/${n}`)]); }))));

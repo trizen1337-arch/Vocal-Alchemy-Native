@@ -251,10 +251,11 @@ fun mixPlan(
             else -> { set(0f); loud(was, now) - loud(tones, db) }
         }
         // One that would hardly move stays where it is, and the rest goes by that.
-        if (lowerDb == 0f && heldLead == null && abs(beat) < if (music.size > 2) 3f else if (music.size > 1) 1.5f else LEAST_DB) beat = 0f
+        if (heldLead == null && abs(beat) < if (music.size > 2) 3f else if (music.size > 1) 1.5f else LEAST_DB) beat = 0f
         set(beat)
         val moved = (leads + helpers + music).filter { it.id !in held && (leads.isNotEmpty() || role(it).music) }
-        val down = maxOf(lowerDb, moved.maxOfOrNull { db.getValue(it.id) - MAX_FADER_DB } ?: 0f, 0f)
+        // Lower is the same mix, that much quieter, or it would peak somewhere else than was measured.
+        val down = lowerDb + maxOf(moved.maxOfOrNull { db.getValue(it.id) - MAX_FADER_DB } ?: 0f, 0f)
         for (t in moved) db[t.id] = Math.round((db.getValue(t.id) - down) * 10f) / 10f
         return db
     }

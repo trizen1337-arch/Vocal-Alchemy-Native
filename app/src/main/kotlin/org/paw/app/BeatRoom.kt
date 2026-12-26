@@ -134,7 +134,7 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
         if (mix == null) unmixed = "Mix for me didn't work here: ${d.error ?: "it heard nothing"}"
         d.close()
         desk = null
-        return beat.song.copy(tracks = beat.song.tracks.map { t -> mix?.track(t.id)?.let { m -> t.copy(gain = m.gain, pan = m.pan, effects = m.effects, part = m.part) } ?: t })
+        return beat.song.copy(tracks = beat.song.tracks.map { t -> mix?.track(t.id)?.let { m -> t.copy(gain = m.gain * HEADROOM, pan = m.pan, effects = m.effects, part = m.part) } ?: t })
     }
 
     /** Makes it a song of its own, ready to be opened, and says where it is. */
@@ -158,6 +158,10 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
     }
 
     companion object {
+        /** 3 dB under the hook's own ceiling: where a verse meets a hook the kick
+         *  falls into the last 808, and a voice still has to go on top. */
+        private const val HEADROOM = 0.708f
+
         /** Short enough to read out to somebody. */
         private fun roll() = Random.nextInt(1, 100_000)
         private var lastStyle = BeatStyle.Trap

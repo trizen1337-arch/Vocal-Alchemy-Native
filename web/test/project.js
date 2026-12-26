@@ -38,8 +38,9 @@ async function phone(name, songs) {
         const bmp = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob()), c = document.createElement('canvas');
         c.width = bmp.width; c.height = bmp.height; const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
         const d = g.getImageData(0, 0, c.width, c.height).data, rows = [];
-        for (let y = 0; y < c.height; y++) { let n = 0; for (let x = 0; x < c.width; x += 4) { const i = (y * c.width + x) * 4; if (d[i] > 150 && d[i] < 175 && d[i + 1] > 130 && d[i + 1] < 165 && d[i + 2] > 240) n++; } if (n * 4 > wide) rows.push(y); }
-        return rows.length > 20 ? { x: c.width / 2, y: (rows[0] + rows[rows.length - 1]) / 2, high: rows[rows.length - 1] - rows[0] } : null;
+        let left = c.width, right = 0;
+        for (let y = 0; y < c.height; y++) { let n = 0, l = c.width, r = 0; for (let x = 0; x < c.width; x += 4) { const i = (y * c.width + x) * 4; if (d[i] > 150 && d[i] < 175 && d[i + 1] > 130 && d[i + 1] < 165 && d[i + 2] > 240) { n++; l = Math.min(l, x); r = x; } } if (n * 4 > wide) { rows.push(y); left = Math.min(left, l); right = Math.max(right, r); } }
+        return rows.length > 20 ? { x: (left + right) / 2, y: (rows[0] + rows[rows.length - 1]) / 2, high: rows[rows.length - 1] - rows[0] } : null;
       }, [png, wide]);
     },
     main: async (what, wait = 60_000) => {

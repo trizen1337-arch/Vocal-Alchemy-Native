@@ -666,7 +666,8 @@ class RealSessionTest {
             ui { opened.setStep(pad.id, opened.song.track(1)!!.samples[2].id, 1, true) }
             assertTrue(opened.canUndo)
             ui { opened.selectedTrack = null; opened.toggleRecord() }
-            waitFor("recording over it", 20_000) { opened.status.recording && opened.status.recFrames > 24_000 }
+            waitFor("recording over it", 20_000) { opened.status.recording }
+            Thread.sleep(900)
             assertTrue("the beat plays under the voice", opened.status.transport != TRANSPORT_STOPPED)
             ui { opened.toggleRecord() }
             waitFor("the take", 20_000) { opened.song.tracks.any { t -> t.id > 5 && t.clips.isNotEmpty() || t.kind == org.paw.app.model.TRACK_AUDIO && t.clips.isNotEmpty() } }

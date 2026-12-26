@@ -132,6 +132,17 @@ class AutoMixTest {
         assertEquals(a.fader(2) - 3f, b.fader(2), 0.11f)
     }
 
+    /** What was measured to go over has to come down by just that, whatever the balance would like. */
+    @Test
+    fun turnedDownItIsTheSameMix() {
+        val parts = song(track(1, "Drums", gainDb = -2f, effects = emptyList()), track(2, "808", gainDb = -3f, effects = emptyList()), track(3, "Keys", gainDb = -3f, effects = emptyList()), track(4, "Bells", gainDb = -3f, effects = emptyList()))
+        for (off in listOf(0f, 1f, 4f)) {
+            val t = mapOf(1 to tone(-14f - off), 2 to tone(-17f), 3 to tone(-20f - off), 4 to tone(-21f))
+            val a = plan(parts, t, style = MixStyle.Trap); val b = plan(parts, t, style = MixStyle.Trap, lower = 3f)
+            for (id in 1..4) if (a.song.track(id)!!.gain != parts.track(id)!!.gain) assertEquals("track $id, $off", a.fader(id) - 3f, b.fader(id), 0.11f)
+        }
+    }
+
     @Test
     fun withoutABeatOnlyTheVoicesAreMeasuredAgainstEachOther() {
         val p = plan(song(lead, track(3, "Hook", from = 16, to = 20)), mapOf(2 to tone(-20f, 4, 16), 3 to tone(-28f, 16, 20)))
