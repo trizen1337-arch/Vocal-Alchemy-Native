@@ -161,7 +161,9 @@ const FLOWS = {
     assert.equal(await p.page.locator('textarea, .inputbar input').first().inputValue(), '', 'nothing is written for them');
     assert.deepEqual((await call('sots', 'GET', '/v1/users/dre_sleep')).user?.youFollow, before?.youFollow);
     // A question, an answer, and what isn't there.
-    await p.page.goto(town.url); await open(); await ask('how do i earn credits'); await card.getByText('Judge songs: words that name').waitFor(); await ask('turn the voice up'); await card.getByText('Open a song first').waitFor();
+    await p.page.goto(town.url); await open(); await ask('how do i earn credits'); await card.getByText('Judge songs: words that name').waitFor();
+    // Cleared, the next words go straight in.
+    await p.press('Clear the words'); await p.page.keyboard.type('turn the voice up'); await box.press('Enter'); await card.getByText('Open a song first').waitFor();
     // He learns from a line only when they say so.
     const told = async () => (await call('sots', 'GET', '/v1/admin/problems')).problems.filter((x) => /Barvis misheard/.test(x.what));
     const had = (await told()).length;

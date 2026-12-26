@@ -129,7 +129,7 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
                 )
                 if (words.isEmpty()) Text(if (lit) "Listening…" else BARVIS_ASKS, style = DimStyle.copy(color = if (lit) Colors.on else Colors.dim), modifier = Modifier.padding(horizontal = 13.dp, vertical = 15.dp))
             }
-            if (words.isNotEmpty() && !lit) IconButton(CloseGlyph, onClick = { words = ""; reply = null; trouble = null; miss = null }, tint = Colors.dim, modifier = Modifier.semantics { contentDescription = "Clear the words" })
+            if (words.isNotEmpty() && !lit) IconButton(CloseGlyph, onClick = { words = ""; reply = null; trouble = null; miss = null; runCatching { focus.requestFocus() } }, tint = Colors.dim, modifier = Modifier.semantics { contentDescription = "Clear the words" })
             if (ears != null) IconButton(
                 if (lit) StopGlyph else MicGlyph, onClick = { if (lit) ears.enough() else listen() }, tint = if (lit) Colors.on else Colors.accent,
                 modifier = Modifier.testTag("barvis-mic").semantics { contentDescription = if (lit) "Done speaking" else "Speak" },

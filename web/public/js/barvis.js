@@ -108,7 +108,7 @@ export function BarvisCard({ close, listening = false }) {
   const examples = b && !lit && (reply?.examples || (!reply && !trouble));
   return html`<${SheetBody} title="Barvis"><div class="barvis" ref=${box}>
     <${Input} value=${words} onInput=${setWords} max=${300} placeholder=${lit ? 'Listening…' : b?.asks || 'Where to, or what do you need?'} onDone=${() => ask(words)}
-      trail=${html`${words && !lit && html`<${IconButton} g="Close" label="Clear the words" size=${40} icon=${16} color="var(--dim)" onClick=${() => { setWords(''); setReply(null); setTrouble(null); setMiss(null); }}/>`}${ears.here && html`<${IconButton} g=${lit ? 'Pause' : 'Record'} label=${lit ? 'Done speaking' : 'Speak'} size=${42} icon=${21} color=${lit ? 'var(--on)' : 'var(--accent)'} onClick=${() => (lit ? ears.enough() : listen())}/>`}`}/>
+      trail=${html`${words && !lit && html`<${IconButton} g="Close" label="Clear the words" size=${40} icon=${16} color="var(--dim)" onClick=${() => { setWords(''); setReply(null); setTrouble(null); setMiss(null); box.current?.querySelector('input')?.focus(); }}/>`}${ears.here && html`<${IconButton} g=${lit ? 'Pause' : 'Record'} label=${lit ? 'Done speaking' : 'Speak'} size=${42} icon=${21} color=${lit ? 'var(--on)' : 'var(--accent)'} onClick=${() => (lit ? ears.enough() : listen())}/>`}`}/>
     ${lit && ears.note && html`<p class="small">${ears.note}</p>`}
     ${trouble && html`<p class="barvissaid">${trouble}</p>`}
     ${reply && html`${reply.title && html`<p class="title">${reply.title}</p>`}<p class="barvissaid">${reply.text}</p>
