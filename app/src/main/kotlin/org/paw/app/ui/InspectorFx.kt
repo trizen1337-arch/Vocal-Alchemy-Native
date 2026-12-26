@@ -159,13 +159,14 @@ private fun RackChips(controller: SongController, track: Track, modifier: Modifi
             Modifier.size(Dimens.touch).clip(RoundedCornerShape(20.dp)).background(Colors.raised).clickable(onClick = onAll).semantics { contentDescription = "All presets" },
             contentAlignment = Alignment.Center,
         ) { Canvas(Modifier.size(18.dp)) { LinesGlyph(Colors.text) } }
+        // Not among the chips: the row scrolls to the chosen one.
+        HSpace(8.dp)
+        SayChip(onClick = onSay)
         Row(
             Modifier.weight(1f).scrollCues(scroll, vertical = false, color = Colors.panel).horizontalScroll(scroll).testTag("rack-chips"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val names = controller.savedRacks.map { it.name } + VocalRack.entries.map { it.title }
-            HSpace(8.dp)
-            SayChip(onClick = onSay)
             HSpace(8.dp)
             if (track.shownEffects.isNotEmpty() && now !in names) { NameChip(track.rack?.takeIf { it.said.isNotEmpty() }?.name?.removeSuffix(CHANGED) ?: "Your chain", true, chosen) { onPicked() }; HSpace(8.dp) }
             @Composable
@@ -184,9 +185,9 @@ private const val CHANGED = ", changed"
 /** To the page where a sound is typed. */
 @Composable
 private fun SayChip(modifier: Modifier = Modifier, onClick: () -> Unit) = Box(
-    modifier.heightIn(min = Dimens.touch).clip(RoundedCornerShape(20.dp)).background(Colors.accent.copy(alpha = 0.22f).compositeOver(Colors.raised)).clickable(onClick = onClick).padding(horizontal = 15.dp).testTag("say-the-sound"),
+    modifier.heightIn(min = Dimens.touch).clip(RoundedCornerShape(20.dp)).background(Colors.accent.copy(alpha = 0.22f).compositeOver(Colors.raised)).clickable(onClick = onClick).padding(horizontal = 14.dp).testTag("say-the-sound").semantics { contentDescription = "Say the sound" },
     contentAlignment = Alignment.Center,
-) { Text("Say the sound", style = ButtonStyle.copy(color = Colors.accent), maxLines = 1, softWrap = false) }
+) { Text("Say it", style = ButtonStyle.copy(color = Colors.accent), maxLines = 1, softWrap = false) }
 
 /** The same with a line about each, to read and to tidy up. */
 @Composable
