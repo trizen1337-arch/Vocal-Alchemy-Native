@@ -314,7 +314,7 @@ private fun CommentRow(x: Comment, c: Comments, session: SocialSession, artist: 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (x.author != null && artist != null && x.author.handle == artist.handle) Text(x.author.label, style = Type.small.copy(color = Colors.ink, fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false).clip(PillShape).background(Colors.accent).padding(horizontal = 9.dp, vertical = 1.dp))
                 else if (x.author != null) Name(x.author, Modifier.weight(1f, fill = false), Type.small.copy(color = Colors.text, fontWeight = FontWeight.SemiBold))
-                else Text(earName(c.rank) ?: "A judge", style = Type.small.copy(color = Colors.warn, fontWeight = FontWeight.SemiBold))
+                else Text(earName(x.rank) ?: "A judge", style = Type.small.copy(color = Colors.warn, fontWeight = FontWeight.SemiBold))
                 Text("  ${ago(x.at)}", style = Type.tiny)
                 if (pinned) { Spacer(Modifier.width(6.dp)); Icon(Glyph.Pin, Colors.dim, 13.dp) }
             }

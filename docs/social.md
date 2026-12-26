@@ -46,7 +46,7 @@ to be, judges it. At most ten people on a song, and 30 asked a day.
 
 ## What a judge's words are worth
 
-*Built, not live: the owner decides after seeing what it gets wrong.* A rating counts for the song whatever is written. The
+Live since 26 December 2026, after the owner had seen what it gets wrong. A rating counts for the song whatever is written. The
 credit is for words that help, sorted by rules (`critique.js`, English only, no language model):
 
 - **pays**: names a part of the song and says what to change or keep, written for this song, and in line with the marks. Harsh
