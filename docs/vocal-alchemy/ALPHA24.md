@@ -45,6 +45,15 @@ one step to undo.
 
 A song with "Make room" in it can be opened by an older build, which plays it without and can't export it.
 
+## Tuning styles
+
+On the Tune card, under Loose, Natural, Tight and Hard: Wide, Airy, Third up, Fifth down, Shadow, Octaves, Choir, Robot and
+Radio (`model/TuneStyle.kt`). One tap sets the speed and brings other singers or a colour along; Voices and Colour are knobs.
+The singers follow the song's key and scale, and a style asks the beat for the key when none is set. Its effects sit between
+the tuning and the rack, so a rack can be changed without losing the style, and are heard live like the tuning. All styles
+are as loud as the plain tuning (`tools/style_sanity.cpp`). An older build plays such a song the same, and shows the
+style's effects in the list.
+
 ## Shared songs on the server
 
 - A turn goes over once. Passing, answering, finishing and filing are each one conditional change, so requests that cross

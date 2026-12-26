@@ -223,6 +223,9 @@ data class Track(
     /** The master only: how the song is finished. While there is one, the last
      *  Mastering.UNITS of [effects] are it: change both with [withMastering]. */
     val mastering: Mastering? = null,
+    /** What goes with the tuning. While there is one, its effects follow the
+     *  tuning in [effects]: change both with [withTune]. */
+    val tuneStyle: StylePick? = null,
 )
 
 data class Song(
@@ -474,6 +477,7 @@ private fun Track.toJson() = JSONObject().apply {
     if (uid.isNotEmpty()) put("uid", uid)
     if (kind == TRACK_AUDIO) put("backing", backing)
     rack?.let { put("rack", it.toJson()) }
+    tuneStyle?.let { put("tuneStyle", it.toJson()) }
     sound?.let { put("sound", it.toJson()) }
     mastering?.let { put("mastering", it.toJson()) }
 }
@@ -595,6 +599,11 @@ private fun trackFromJson(o: JSONObject): Track {
         effects = (0 until effects.length()).map { effectFromJson(effects.getJSONObject(it)) },
         uid = o.optString("uid", ""),
     ).let { t ->
+        // Settings may be those of an older version of the style; the row has to be there.
+        val pick = o.optJSONObject("tuneStyle")?.let(::stylePickFromJson)
+        val like = t.tune?.let { pick?.effects(it) }?.map { it.pluginId }
+        if (like != null && t.effects.drop(1).take(like.size).map { it.pluginId } == like) t.copy(tuneStyle = pick) else t
+    }.let { t ->
         // Saved before tracks said so themselves: the beat was a track with an
         // imported file and nothing to record from. Imported vocals sit on a
         // track with an input, and stay recordable.

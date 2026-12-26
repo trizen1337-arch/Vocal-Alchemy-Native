@@ -514,6 +514,14 @@ class RealSessionTest {
         assertEquals(48f, heard, 0.3f)
         assertEquals(47f, target, 0.05f)
         for (i in 0..30) { ui { c.previewTune(2, tune().copy(amount = i / 30f)) }; Thread.sleep(15) }
+        // Every style while it plays, with its knobs turned.
+        for (s in org.paw.app.model.TuneStyle.entries) {
+            ui { c.pickStyle(2, s) }
+            for (i in 0..6) { ui { c.previewTune(2, tune(), org.paw.app.model.StylePick(s, i / 6f, i / 6f)) }; Thread.sleep(15) }
+            assertEquals(s, c.song.track(2)!!.tuneStyle?.style)
+        }
+        assertTrue("still tuned", tune().scale == org.paw.app.model.TuneScale.MajorFive)
+        ui { c.setTune(2, tune(), null) }
         ui { c.switchTune(2, false) }
         waitFor("off") { c.tuneReadout(2) == 0f to 0f }
         ui { c.stopAll(); c.undo() }

@@ -57,10 +57,15 @@ private fun Effect.toTune(): Tune? {
 
 val Track.tune: Tune? get() = effects.firstOrNull()?.toTune()
 
-/** The tuning as it stands at the front of the chain, or nothing. */
-internal val Track.tuneSlot: List<Effect> get() = if (tune != null) effects.take(1) else emptyList()
+/** The tuning as it stands at the front of the chain with what its style adds, or nothing. */
+internal val Track.tuneSlot: List<Effect> get() = tune?.let { t -> effects.take(1 + (tuneStyle?.effects(t)?.size ?: 0)) } ?: emptyList()
 
-fun Track.withTune(t: Tune?): Track = copy(effects = listOfNotNull(t?.toEffect()) + effects.drop(tuneSlot.size))
+/** [style] sings along in the key of [t] and is off when [t] is. */
+fun Track.withTune(t: Tune?, style: StylePick? = tuneStyle): Track {
+    val rest = effects.drop(tuneSlot.size)
+    return if (t == null) copy(effects = rest, tuneStyle = null)
+    else copy(effects = listOf(t.toEffect()) + style?.effects(t).orEmpty() + rest, tuneStyle = style)
+}
 
 /** "A3", or "A3 +20" with the cents that are over. Empty for no note. */
 fun noteName(midi: Float, cents: Boolean = false): String {

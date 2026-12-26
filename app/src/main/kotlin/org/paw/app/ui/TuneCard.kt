@@ -31,9 +31,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.paw.app.SongController
 import org.paw.app.model.NOTE_NAMES
+import org.paw.app.model.StylePick
 import org.paw.app.model.Track
 import org.paw.app.model.Tune
 import org.paw.app.model.TuneScale
+import org.paw.app.model.TuneStyle
 import org.paw.app.model.noteName
 import org.paw.app.model.tune
 
@@ -48,7 +50,9 @@ internal fun TunePage(controller: SongController, track: Track) {
     val color = trackColor(track.id)
     val turning = remember(track.id) { Turning() }
     var live by remember(track.id) { mutableStateOf<Tune?>(null) }
+    var liveStyle by remember(track.id) { mutableStateOf<StylePick?>(null) }
     val shown = live ?: tune ?: Tune()
+    val pick = liveStyle ?: track.tuneStyle
     Column(Modifier.fillMaxWidth().card().padding(horizontal = 14.dp, vertical = 10.dp).testTag("tune-card")) {
         Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -62,14 +66,22 @@ internal fun TunePage(controller: SongController, track: Track) {
         if (tune == null || !on) return@Column
         NoteReadout(controller, track.id, color)
         KeyRow(controller, track.id, tune, color)
+        // Plain tuning by its feel, then the styles that bring something along.
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (f in TuneFeel.entries) Choice(f.name, TuneFeel.of(shown.speedMs) == f, color, Modifier.weight(1f), "Feel ${f.name}") {
-                controller.setTune(track.id, tune.copy(speedMs = f.ms))
+            for (f in TuneFeel.entries) Choice(f.name, pick == null && TuneFeel.of(shown.speedMs) == f, color, Modifier.weight(1f), "Feel ${f.name}") {
+                controller.setTune(track.id, tune.copy(speedMs = f.ms), null)
             }
         }
+        for (row in TuneStyle.entries.chunked(3)) Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (s in row) Choice(s.title, pick?.style == s, color, Modifier.weight(1f), "Style ${s.title}") { controller.pickStyle(track.id, s) }
+        }
+        if (pick != null) Text(
+            if (pick.style.hasVoices && tune.scale == TuneScale.All && !controller.findingKey) "Choose the key, so the other voices sing the right notes" else pick.style.line,
+            style = DimStyle, modifier = Modifier.padding(top = 8.dp),
+        )
         fun move(t: Tune) {
             live = t
-            controller.previewTune(track.id, t)
+            controller.previewTune(track.id, t, pick)
         }
         fun done() {
             // Only what these two knobs own, onto the settings as they are by
@@ -85,6 +97,23 @@ internal fun TunePage(controller: SongController, track: Track) {
             KnobCell(shown.amount, "Amount", "%.0f%%".format(shown.amount * 100), color, size = 80.dp, turning = turning, dial = Modifier.testTag("tune-Amount"),
                 onChange = { move(shown.copy(amount = it)) }, onCommit = { done() },
                 onReset = { controller.setTune(track.id, tune.copy(amount = 1f)) })
+        }
+        if (pick != null) Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            fun turn(p: StylePick) {
+                liveStyle = p
+                controller.previewTune(track.id, shown, p)
+            }
+            fun keep(p: StylePick?) {
+                val now = controller.song.track(track.id)
+                val t = now?.tune
+                // Another style may have been picked meanwhile.
+                if (p != null && t != null && now.tuneStyle?.style == p.style) controller.setTune(track.id, t, p)
+                liveStyle = null
+            }
+            if (pick.style.hasVoices) KnobCell(pick.voices, "Voices", "%+.0f dB".format((pick.voices - 0.5f) * TuneStyle.VOICES_RANGE_DB), color, size = 80.dp, turning = turning, dial = Modifier.testTag("tune-Voices"),
+                onChange = { turn(pick.copy(voices = it)) }, onCommit = { keep(liveStyle) }, onReset = { keep(pick.copy(voices = 0.5f)) })
+            if (pick.style.hasColour) KnobCell(pick.colour, "Colour", "%.0f%%".format(pick.colour * 100), color, size = 80.dp, turning = turning, dial = Modifier.testTag("tune-Colour"),
+                onChange = { turn(pick.copy(colour = it)) }, onCommit = { keep(liveStyle) }, onReset = { keep(pick.copy(colour = 1f)) })
         }
         SwitchRow("Hear it while you sing", "Wear headphones. The take itself stays untuned", track.monitor) { controller.setMonitor(track.id, it) }
     }

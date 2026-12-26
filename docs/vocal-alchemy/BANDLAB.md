@@ -28,7 +28,7 @@ credits.
    Better: it says what it did, line by line, and each line can be undone; it
    aims at a loudness and at the voice against the beat, both of which we can
    measure already (`MixMeasurement`, take level matching, role presets).
-2. **Tuning styles** (their 18 AutoPitch effects). One tap sets speed, amount,
+2. **Tuning styles** (their 18 AutoPitch effects). *Built, see [ALPHA24.md](ALPHA24.md).* One tap sets speed, amount,
    harmony, voice shift and a little colour: natural, tight, hard, fifth below,
    octave stack, choir, robot and more. Better: every style opens into its
    knobs, and is heard live while singing.
@@ -42,9 +42,9 @@ credits.
    promised, with our own noise tool as the fallback.
 5. **Hum it** (their audio to MIDI). Hum a bass line or beatbox a pattern, and
    it becomes notes or pads. We have the pitch detector and the pads already.
-6. **Voice characters** (their Voice Changer). Deep, bright, radio, giant,
-   whisper, crowd: made with pitch, formant and colour. Not AI voices, and none
-   named after a real artist.
+6. **Voice characters** (their Voice Changer). *On hold.* Only with something
+   open source we can make better than theirs, not with effects that sound less
+   real. None named after a real artist.
 7. **Say the sound** (their preset generator). "Dark, wide, far away" picks and
    sets a rack. Works from a list of words on the phone.
 8. **Splitter**. Demucs is MIT but its smallest good model is about 316 MB, and
@@ -53,13 +53,9 @@ credits.
 
 ## On the social side
 
-- **Free beats of the week, with stems.** A drop the team puts up, straight into
-  the studio. Needs beat makers who agree in writing to how it may be used.
-- **Opportunities.** A board the team runs: features wanted, shows, placements.
-  Answer with a song of yours.
-- **Visitors to your page** as a number, never as names: the privacy page says
-  nobody is told that you visited.
-- **Distribution** needs a partner and contracts. After the app is in the store.
+*On hold (26 December 2026):* free beats of the week with stems, an opportunities
+board, a count of visitors to a page, and distribution, which needs a partner and
+contracts. Several profile photos will not be built: too much to store.
 
 ## What only we can do
 

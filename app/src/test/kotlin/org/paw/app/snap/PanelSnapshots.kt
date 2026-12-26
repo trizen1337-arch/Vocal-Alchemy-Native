@@ -182,6 +182,35 @@ class PanelSnapshots : SnapshotBase() {
         assertEquals("a knob moves nothing but itself", "D# blues", c.song.track(2)!!.tune!!.keyName)
     }
 
+    /** A style is one tap, opens into its knobs, and plain tuning takes it off again. */
+    @Test fun tune_styles_portrait() {
+        val c = rackScreen()
+        compose.onNodeWithContentDescription("Tune").performClick()
+        settle()
+        compose.onNodeWithTag("tune-switch").performClick()
+        c.setTune(2, c.song.track(2)!!.tune!!.copy(key = 9, scale = TuneScale.Minor))
+        settle()
+        val plain = c.song.track(2)!!
+        compose.onNodeWithContentDescription("Style Choir").performScrollTo().performClick()
+        settle()
+        fun pick() = c.song.track(2)!!.tuneStyle!!
+        assertEquals(org.paw.app.model.TuneStyle.Choir, pick().style)
+        assertEquals("the rack is none of it", plain.rack, c.song.track(2)!!.rack)
+        snap("tune-style-portrait")
+        compose.onNodeWithTag("tune-Voices").performScrollTo()
+        turn("tune-Voices", 60f)
+        assertTrue("${pick()}", pick().voices > 0.55f && pick().colour == 1f)
+        turn("tune-Colour", -60f)
+        assertTrue("${pick()}", pick().voices > 0.55f && pick().colour < 0.95f)
+        snap("tune-style-knobs-portrait")
+        c.undo(); c.undo()
+        assertEquals("each turn is one step", org.paw.app.model.StylePick(org.paw.app.model.TuneStyle.Choir), pick())
+        compose.onNodeWithContentDescription("Feel Hard").performScrollTo().performClick()
+        settle()
+        assertEquals(null, c.song.track(2)!!.tuneStyle)
+        assertEquals(plain.shownEffects, c.song.track(2)!!.shownEffects)
+    }
+
     /** Depth by finger, Compare, saving and choosing, on the screen itself. */
     @Test fun rack_real_touch() {
         val c = rackScreen()

@@ -86,7 +86,9 @@ import org.paw.app.model.withRack
 import org.paw.app.model.withTune
 import org.paw.app.model.tune
 import org.paw.app.model.tuneSlot
+import org.paw.app.model.StylePick
 import org.paw.app.model.Tune
+import org.paw.app.model.TuneStyle
 import org.paw.app.model.TuneScale
 import org.paw.app.model.TUNE_ID
 import org.paw.app.model.withShownEffects
@@ -2511,35 +2513,47 @@ class SongController(
         private set
 
     /** While a finger is on a slider: the running voice only. */
-    fun previewTune(trackId: Int, tune: Tune) {
-        if (song.track(trackId)?.tune != null) pushTune(trackId, tune)
+    fun previewTune(trackId: Int, tune: Tune, style: StylePick? = song.track(trackId)?.tuneStyle) {
+        val track = song.track(trackId) ?: return
+        if (track.tune != null && track.tuneStyle?.style == style?.style) pushTune(trackId, tune, style)
     }
 
-    private fun pushTune(trackId: Int, tune: Tune) {
-        val e = tune.toEffect()
-        e.values.forEachIndexed { p, v -> Engine.setEffectParam(gen, trackId, 0, p, v) }
-        Engine.setEffectUnitState(gen, trackId, 0, e.bypass, 1f)
+    /** Only onto a chain that has the tuning and the same style already. */
+    private fun pushTune(trackId: Int, tune: Tune, style: StylePick?) {
+        (listOf(tune.toEffect()) + style?.effects(tune).orEmpty()).forEachIndexed { i, e ->
+            e.values.forEachIndexed { p, v -> Engine.setEffectParam(gen, trackId, i, p, v) }
+            Engine.setEffectUnitState(gen, trackId, i, e.bypass, e.mix)
+        }
     }
 
     /** One step to undo. A change of key goes to every tuned track. */
-    fun setTune(trackId: Int, tune: Tune) {
+    fun setTune(trackId: Int, tune: Tune, style: StylePick? = song.track(trackId)?.tuneStyle) {
         val track = song.track(trackId) ?: return
-        if (track.kind != TRACK_AUDIO || trackId == MASTER_TRACK_ID || track.tune == tune) return
+        if (track.kind != TRACK_AUDIO || trackId == MASTER_TRACK_ID || (track.tune == tune && track.tuneStyle == style)) return
         pushUndo()
-        putTune(trackId, tune)
+        putTune(trackId, tune, style)
     }
 
-    private fun putTune(trackId: Int, tune: Tune) {
+    /** A style with its own speed, all the way. Its singers need to know the
+     *  key: with none set, the beat is asked. */
+    fun pickStyle(trackId: Int, style: TuneStyle) {
+        val tune = song.track(trackId)?.tune ?: return
+        setTune(trackId, tune.copy(speedMs = style.speedMs, amount = 1f), StylePick(style))
+        if (style.hasVoices && tune.scale == TuneScale.All && beatClip() != null) findKey(trackId, undoable = false)
+    }
+
+    private fun putTune(trackId: Int, tune: Tune, style: StylePick? = song.track(trackId)?.tuneStyle) {
         for (t in song.tracks) {
             val was = t.tune
             val next = if (t.id == trackId) tune else was?.inKeyOf(tune) ?: continue
-            if (next == was) {
-                pushTune(t.id, next)  // a preview may have left it elsewhere
+            val along = if (t.id == trackId) style else t.tuneStyle
+            if (next == was && along == t.tuneStyle) {
+                pushTune(t.id, next, along)  // a preview may have left it elsewhere
                 continue
             }
-            val updated = t.withTune(next)
+            val updated = t.withTune(next, along)
             saveSettings(song.withTrack(updated))
-            if (was != null) pushTune(t.id, next) else {
+            if (was != null && along?.style == t.tuneStyle?.style) pushTune(t.id, next, along) else {
                 stopComparing()
                 syncChain(updated)
             }
