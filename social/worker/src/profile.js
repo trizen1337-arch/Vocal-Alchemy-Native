@@ -11,6 +11,7 @@ import { runAll } from './notices.js';
 import { setPicture } from './media.js';
 import { drop, userBytes, storageLimit } from './storage.js';
 import { letGo } from './barvis.js';
+import { forgetTags } from './kinds.js';
 
 const LINKS = { instagram: 'instagram.com', youtube: 'youtube.com', spotify: 'spotify.com', soundcloud: 'soundcloud.com', tiktok: 'tiktok.com', apple: 'music.apple.com', site: null };
 
@@ -180,13 +181,14 @@ export async function deleteMe(request, env) {
   // Nobody goes on paying for an account that is gone.
   await stopRenewing(env, user.id);
   const id = user.id;
-  const [files, crews, rooms] = (await env.DB.batch([
+  const [files, crews, rooms, tagged] = (await env.DB.batch([
     // The ledger knows everything they stored; a contest's beat stays with the contest.
     env.DB.prepare(`SELECT key FROM files WHERE user_id = ? AND kind != 'contest'`).bind(id),
     env.DB.prepare(`SELECT c.id, (SELECT m.user_id FROM crew_members m WHERE m.crew_id = c.id AND m.user_id != ?1 ORDER BY m.role = 'mod' DESC, m.joined_at LIMIT 1) heir
                       FROM crews c WHERE c.owner_id = ?1 AND c.status = 'live'`).bind(id),
     env.DB.prepare(`SELECT r.id, (SELECT m.user_id FROM room_members m WHERE m.room_id = r.id AND m.user_id != ?1 ORDER BY m.role = 'mod' DESC, m.joined_at LIMIT 1) heir
                       FROM rooms r WHERE r.owner_id = ?1 AND r.kind != 'crew' AND r.status = 'live'`).bind(id),
+    env.DB.prepare(`SELECT DISTINCT genre, sound_tags, writing_tags FROM tracks WHERE user_id = ? AND (sound_tags != '' OR writing_tags != '')`).bind(id),
   ])).map((r) => r.results);
   await drop(env, files.map((r) => r.key));
   const q = (sql, ...p) => env.DB.prepare(sql).bind(...p);
@@ -218,6 +220,7 @@ export async function deleteMe(request, env) {
       'DELETE FROM memberships WHERE user_id = ?', 'DELETE FROM subscriptions WHERE user_id = ?', "DELETE FROM orders WHERE user_id = ? AND status = 'open'", 'DELETE FROM hearings WHERE user_id = ?',
       'DELETE FROM radio WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)', 'DELETE FROM career_claims WHERE user_id = ?', 'DELETE FROM checkins WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
       'DELETE FROM password_claims WHERE user_id = ?', 'DELETE FROM barvis_notes WHERE user_id = ?', 'DELETE FROM style_says WHERE user_id = ?', 'DELETE FROM problems WHERE user_id = ?', 'DELETE FROM blocks WHERE blocker_id = ?'].map((sql) => q(sql, id)),
+    ...forgetTags(env, tagged),
     // What they ran goes to whoever has been there longest, or closes.
     ...crews.flatMap((c) => (c.heir
       ? [q(`UPDATE crews SET owner_id = ? WHERE id = ?`, c.heir, c.id), q(`UPDATE crew_members SET role = 'owner' WHERE crew_id = ? AND user_id = ?`, c.id, c.heir)]

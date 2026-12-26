@@ -14,6 +14,7 @@ import { ranking } from './top.js';
 import { contestView } from './contests.js';
 import { setPicture, dropPicture } from './media.js';
 import { closest, much } from './find.js';
+import { kindsOf } from './kinds.js';
 
 /** GET /v1/discover: the same picks for everyone, looked up once every few minutes, then dressed for the viewer. */
 export async function discover(request, env) {
@@ -95,13 +96,13 @@ const FIND = {
   },
   songs: {
     // A line somebody remembers finds its song too, as it was typed.
-    sql: `SELECT t.id, t.title, t.genre, t.guests, t.plays_n, t.featured_at, u.handle, u.display_name name,
+    sql: `SELECT t.id, t.title, t.genre, t.sound_tags, t.writing_tags, t.guests, t.plays_n, t.featured_at, u.handle, u.display_name name,
              (length(?2) >= 10 AND instr(?2, ' ') > 0 AND instr(replace(lower(t.lyrics), char(8217), char(39)), ?2) > 0) sung,
              (SELECT group_concat(tag, ' ') FROM track_tags WHERE track_id = t.id) tags,
              (SELECT group_concat(f.handle || ' ' || f.display_name, '|') FROM track_feats x JOIN users f ON f.id = x.user_id AND f.banned = 0 WHERE x.track_id = t.id) feats
             FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.status = 'live' AND t.kind = 'song' AND t.is_calibration = 0 AND t.battle_only = 0 AND u.banned = 0 HIDDEN(t.user_id)
             ORDER BY (${first(['t.title', 'u.handle', 'u.display_name'])}) DESC, t.plays_n DESC, t.live_at DESC LIMIT ${MOST}`,
-    fields: (r) => [[r.title, 1], ...names(r, '', 0.88), ...(r.feats || '').split('|').map((f) => [f, 0.84]), ...(r.guests ? JSON.parse(r.guests) : []).map((g) => [g, 0.84]), ...(r.tags || '').split(' ').map((g) => [g, 0.86]), [r.genre, 0.8]],
+    fields: (r) => [[r.title, 1], ...names(r, '', 0.88), ...(r.feats || '').split('|').map((f) => [f, 0.84]), ...(r.guests ? JSON.parse(r.guests) : []).map((g) => [g, 0.84]), ...(r.tags || '').split(' ').map((g) => [g, 0.86]), ...Object.values(kindsOf(r)).flat().map((k) => [k, 0.8])],
     tag: (r, tag) => (r.tags || '').split(' ').includes(tag),
     also: (r) => r.sung,
     liked: (r) => much(r.plays_n) * 0.8 + (r.featured_at ? 0.2 : 0),

@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { world } from './harness.js';
 import { oggOpus } from './fakes.js';
+import { scheduled } from '../src/index.js';
 
 // The privacy page says that what someone wrote is gone for good when they
 // delete it, or their account. So: someone writes "zzmark" everywhere there is
@@ -17,6 +18,14 @@ function search(w) {
   return [...new Set(found)].sort();
 }
 
+/** Stands in for Barvis's model: whatever he keeps has their words in it. */
+const AI = { run: async (m, o) => {
+  if (/whisper/.test(m)) return { segments: [{ start: 0, end: 3, text: 'zzmark was sung here by somebody and then again tonight' }], transcription_info: { language: 'en' } };
+  const say = (x) => ({ choices: [{ message: { content: JSON.stringify(x) } }] });
+  return /^(Style|Kind of writing): "/.test(o.messages[1].content) ? say({ known: 'yes', cares: [], takes: {} }) : say({ about: 'zzmark lyrics', strong: [], weak: [{ line: 1, quote: 'zzmark lyrics are here', what: 'loose_end', why: 'It is brought up here and never comes back later on.', try: 'Let it come back near the end.' }] });
+} };
+const LYRICS = 'zzmark lyrics are here for all of you tonight and tomorrow\nand one more line of them to make it long enough for him';
+
 const ok = async (r) => {
   const x = await r;
   assert.ok(x.status < 300, `${x.status} ${JSON.stringify(x.body)}`);
@@ -24,14 +33,17 @@ const ok = async (r) => {
 };
 
 test('nothing someone wrote is left in the database when they delete their account', async () => {
-  const w = world({ AUTH_PEPPER: 'p'.repeat(64) });
+  const w = world({ AUTH_PEPPER: 'p'.repeat(64), AI });
   const boss = await w.user('boss');
   const u = await w.user('leaver');
   const mate = await w.user('mate');
   await w.mutual(u, mate);
   await ok(w.patch('/v1/me', u, { displayName: 'zzmark name', bio: 'zzmark bio', city: 'zzmark city', links: [{ kind: 'site', url: 'zzmark.example.com' }] }));
   const mates = await w.track(mate, 'Mine');
-  const song = await w.track(u, 'zzmark song', 180_000, { description: 'zzmark #zzmarktag @mate', lyrics: 'zzmark lyrics', beatCredit: 'zzmark credit', feats: ['mate'] });
+  const song = await w.track(u, 'zzmark song', 180_000, { description: 'zzmark #zzmarktag @mate', lyrics: LYRICS, beatCredit: 'zzmark credit', feats: ['mate'], sound: ['zzmark drill'], writing: ['zzmark raps'], goingFor: 'zzmark meant it' });
+  await scheduled({}, w.env);
+  assert.ok(search(w).includes('barvis_notes.result'), 'Barvis has said something about it');
+  await ok(w.put(`/v1/tracks/${song}/barvis`, u, { point: 'f0' }));
   await ok(w.post(`/v1/tracks/${mates}/comments`, u, { body: 'zzmark comment @mate' }));
   await ok(w.put(`/v1/tracks/${mates}/like`, u));
 
@@ -67,13 +79,15 @@ test('nothing someone wrote is left in the database when they delete their accou
 });
 
 test('what is deleted one by one is gone too', async () => {
-  const w = world({ AUTH_PEPPER: 'p'.repeat(64) });
+  const w = world({ AUTH_PEPPER: 'p'.repeat(64), AI });
   await w.user('boss');
   const u = await w.user('poster');
   const mate = await w.user('mate');
   await w.mutual(u, mate);
   const mates = await w.track(mate, 'Mine');
-  const song = await w.track(u, 'zzmark song', 180_000, { description: 'zzmark #zzmarktag', lyrics: 'zzmark lyrics', beatCredit: 'zzmark credit' });
+  const song = await w.track(u, 'zzmark song', 180_000, { description: 'zzmark #zzmarktag', lyrics: LYRICS, beatCredit: 'zzmark credit', sound: ['zzmark drill'], goingFor: 'zzmark meant it' });
+  await scheduled({}, w.env);
+  await ok(w.put(`/v1/tracks/${song}/barvis`, u, { point: 'f0' }));
   const comment = (await ok(w.post(`/v1/tracks/${mates}/comments`, u, { body: 'zzmark comment' }))).id;
   const list = (await ok(w.post('/v1/playlists', u, { title: 'zzmark list', about: 'zzmark about' }))).playlist.id;
   await ok(w.post('/v1/messages/mate', u, { body: 'zzmark message' }));

@@ -17,7 +17,7 @@ import { store, incoming, drop, checkRoom } from './storage.js';
 import { rewardInviter } from './career.js';
 import { unjudge } from './judge.js';
 import { queued, again, letGo, cleanFacts, goingFor } from './barvis.js';
-import { cleanTags, genreOf, kindsOf } from './kinds.js';
+import { cleanTags, genreOf, kindsOf, forgetTags } from './kinds.js';
 
 export { trackView };
 
@@ -377,6 +377,7 @@ export async function deleteTrack(request, env, id) {
     env.DB.prepare(`UPDATE tracks SET status = 'removed', title = 'Deleted song', description = '', lyrics = '', beat_credit = '', guests = '', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, shared = 0,
       sound_tags = '', writing_tags = '', going_for = '', facts = '', meant = '' WHERE id = ?`).bind(id),
     ...(await letGo(env, 'track_id = ?', id, { wipe: true })),
+    ...forgetTags(env, [track]),
     env.DB.prepare(`DELETE FROM feat_asks WHERE track_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM notices WHERE track_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM track_tags WHERE track_id = ?`).bind(id),

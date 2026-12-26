@@ -2,7 +2,7 @@
 // writing it is. Anybody can type one of their own; one that three artists
 // have used is offered to everybody.
 
-import { fail, cached } from './util.js';
+import { fail, cached, forget } from './util.js';
 import { GENRES, RULES } from './rules.js';
 import { styleKey } from './listener/style.js';
 import { hateful } from './critique.js';
@@ -44,8 +44,19 @@ export function cleanTags(value) {
 /** What is offered when posting: ours first, then what enough artists have used. */
 export const offered = (env) => cached(env, 'kinds', RULES.chartCacheMs, async () => {
   const used = async (column) => (await env.DB.prepare(
-    `SELECT j.value tag, COUNT(DISTINCT t.user_id) n FROM tracks t, json_each(t.${column}) j WHERE t.status = 'live' AND t.${column} != '' GROUP BY j.value HAVING n >= ? ORDER BY n DESC, tag LIMIT 40`,
+    `SELECT j.value tag, COUNT(DISTINCT t.user_id) n FROM tracks t, json_each(NULLIF(t.${column}, '')) j WHERE t.status = 'live' GROUP BY j.value HAVING n >= ? ORDER BY n DESC, tag LIMIT 40`,
   ).bind(RULES.barvis.offerFrom).all()).results.map((r) => r.tag);
   const [sound, writing] = [await used('sound_tags'), await used('writing_tags')];
   return { sound: [...SOUNDS, ...sound.filter((s) => !SOUNDS.includes(s))], writing: [...WRITING, ...writing.filter((w) => !WRITING.includes(w))] };
 });
+
+/**
+ * Statements that take tags somebody typed themselves out of everything kept about styles, once no song has them any
+ * more. For when songs with these [rows]' tags are deleted: they run after that.
+ */
+export function forgetTags(env, rows) {
+  const own = [...new Set(rows.flatMap((r) => { const k = kindsOf(r); return [...k.sound, ...k.writing]; }))].filter((t) => !SOUNDS.includes(t) && !WRITING.includes(t)).slice(0, 40);
+  const used = ['sound_tags', 'writing_tags'].map((c) => `EXISTS (SELECT 1 FROM tracks t, json_each(NULLIF(t.${c}, '')) j WHERE j.value = ?1)`).join(' OR ');
+  const about = (col) => `(${col} IN ('s:' || ?1, 'w:' || ?1) OR ${col} LIKE 'w:%' AND (substr(${col}, 1, length(?1) + 3) = 'w:' || ?1 || '@' OR substr(${col}, -length(?1) - 1) = '@' || ?1))`;
+  return own.flatMap((t) => ['styles', 'style_says'].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE ${about('key')} AND NOT (${used})`).bind(t))).concat(own.length ? [forget(env, 'kinds')] : []);
+}

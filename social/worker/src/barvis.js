@@ -373,8 +373,8 @@ export async function styles(request, env) {
 async function judgesOn(env, r) {
   const column = r.kind === 'sound' ? 'sound_tags' : 'writing_tags';
   const rows = (await env.DB.prepare(
-    `SELECT j.judge_id, c.body, t.lyrics FROM judgments j JOIN comments c ON c.id = j.comment_id AND c.status = 'live' JOIN tracks t ON t.id = j.track_id AND t.${column} != ''
-      WHERE EXISTS (SELECT 1 FROM json_each(t.${column}) WHERE value = ?) ORDER BY j.created_at DESC LIMIT 300`,
+    `SELECT j.judge_id, c.body, t.lyrics FROM judgments j JOIN comments c ON c.id = j.comment_id AND c.status = 'live' JOIN tracks t ON t.id = j.track_id
+      WHERE EXISTS (SELECT 1 FROM json_each(NULLIF(t.${column}, '')) WHERE value = ?) ORDER BY j.created_at DESC LIMIT 300`,
   ).bind(r.name).all()).results;
   const judges = new Set(rows.map((x) => x.judge_id)).size;
   if (judges < B.judgesFrom) return { judges, needs: B.judgesFrom, asks: null };
