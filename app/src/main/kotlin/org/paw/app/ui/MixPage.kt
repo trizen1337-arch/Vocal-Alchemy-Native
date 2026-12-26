@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,10 +37,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import org.paw.app.MixDesk
 import org.paw.app.SongController
 import org.paw.app.model.MixMove
 import org.paw.app.model.MixRole
+import org.paw.app.model.MixStyle
 import org.paw.app.model.Track
 import org.paw.app.model.VoicePlace
 
@@ -89,13 +92,61 @@ private fun Moves(desk: MixDesk, modifier: Modifier) {
     val scroll = rememberScrollState()
     var asked by remember { mutableStateOf<Int?>(null) }  // the track whose role is being chosen
     Column(modifier.fillMaxWidth().verticalScrollbar(scroll).verticalScroll(scroll).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(Modifier.fillMaxWidth().card().padding(12.dp)) {
+        Wanted(desk)
+        for (t in desk.tracks) TrackCard(desk, t, asked == t.id) { asked = if (asked == t.id) null else t.id }
+        VSpace(6.dp)
+    }
+}
+
+private class Hint(val text: String, val words: String, val needs: List<MixRole>)
+
+private val VOICES = MixRole.entries.filter { it.voice }
+private val HINTS = listOf(
+    Hint("Voice up", "voice up", listOf(MixRole.Lead)), Hint("Clearer words", "clearer words", listOf(MixRole.Lead)), Hint("More space", "more space", VOICES), Hint("Drier", "drier", VOICES),
+    Hint("Wider", "wider", emptyList()), Hint("More bass", "more bass", listOf(MixRole.Bass)), Hint("Punchier", "punchier", listOf(MixRole.Kick, MixRole.Snare, MixRole.Drums)),
+    Hint("Softer hats", "softer hats", listOf(MixRole.Hats)), Hint("Melody back", "melody back", listOf(MixRole.Melody)),
+)
+
+/** What kind of music it is, where the voice goes, and anything else in words. */
+@Composable
+private fun Wanted(desk: MixDesk) {
+    val roles = desk.choice.roles.values
+    var words by remember(desk) { mutableStateOf(desk.choice.words) }
+    LaunchedEffect(words) {
+        if (words.trim() == desk.choice.words) return@LaunchedEffect
+        delay(500)  // still being typed
+        desk.ask(words)
+    }
+    Column(Modifier.fillMaxWidth().card().padding(12.dp)) {
+        val styles = rememberScrollState()
+        Row(Modifier.fillMaxWidth().scrollCues(styles, vertical = false, color = Colors.raised).horizontalScroll(styles), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (s in MixStyle.entries) Toggle(s.title, s == desk.choice.style, Colors.accent, onClick = { desk.style(s) }, modifier = Modifier.testTag("mix-style-$s"))
+        }
+        if (desk.sung) {
+            VSpace(12.dp)
             Text("Your voice", style = NameStyle)
             VSpace(8.dp)
             Segmented(VoicePlace.entries.map { it.title }, desk.choice.place.ordinal, { desk.place(VoicePlace.entries[it]) }, Modifier.fillMaxWidth().testTag("mix-place"))
         }
-        for (t in desk.tracks) TrackCard(desk, t, asked == t.id) { asked = if (asked == t.id) null else t.id }
-        VSpace(6.dp)
+        VSpace(12.dp)
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+            NameField(words, { words = it }, Modifier.fillMaxWidth().testTag("mix-words"), maxLength = 300)
+            if (words.isEmpty()) Text("Say what you want, in your own words", style = DimStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 13.dp))
+            else IconButton(CloseGlyph, onClick = { words = "" }, tint = Colors.dim, modifier = Modifier.align(Alignment.CenterEnd).semantics { contentDescription = "Clear what you asked for" })
+        }
+        VSpace(8.dp)
+        val hints = rememberScrollState()
+        Row(Modifier.fillMaxWidth().scrollCues(hints, vertical = false, color = Colors.raised).horizontalScroll(hints), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (h in HINTS) if (h.needs.isEmpty() && roles.size > 1 || h.needs.any { it in roles }) {
+                val said = words.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                Toggle(h.text, h.words in said, Colors.on, onClick = { words = (if (h.words in said) said - h.words else said + h.words).joinToString(", ") })
+            }
+        }
+        val wish = desk.choice.wish
+        val (can, cant) = wish.sorted(roles)
+        if (can.isNotEmpty()) Text(can.joinToString(", "), style = DimStyle.copy(color = Colors.on), modifier = Modifier.padding(top = 8.dp).testTag("mix-heard"))
+        if (cant.isNotEmpty()) Text("Not on a track of its own here: ${cant.joinToString(", ")}", style = DimStyle.copy(color = Colors.warn), modifier = Modifier.padding(top = 8.dp))
+        if (wish.lost.isNotEmpty()) Text("Not understood: ${wish.lost.joinToString(", ")}", style = DimStyle.copy(color = Colors.warn), modifier = Modifier.padding(top = 8.dp))
     }
 }
 
@@ -114,17 +165,17 @@ private fun TrackCard(desk: MixDesk, track: Track, asked: Boolean, onAsk: () -> 
                 Modifier.heightIn(min = 36.dp).clip(CircleShape).background(Colors.up).clickable(onClick = onAsk).testTag("mix-role-${track.id}").padding(start = 14.dp, end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(role.title, style = ButtonStyle.copy(fontSize = 13.sp), maxLines = 1)
+                Text(if (track.id in desk.unsure) "Listening" else role.title, style = ButtonStyle.copy(fontSize = 13.sp), maxLines = 1)
                 HSpace(6.dp)
                 androidx.compose.foundation.Canvas(Modifier.width(12.dp).height(12.dp)) { strokePath(Colors.dim, 0.12f, 0.34f, 0.5f, 0.7f, 0.88f, 0.34f) }
             }
         }
-        if (asked) {
+        if (asked) for (some in listOf(MixRole.entries.filter { it.voice || it == MixRole.Leave }, MixRole.entries.filter { it.music })) {
             val chips = rememberScrollState()
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 6.dp).scrollCues(chips, vertical = false, color = Colors.raised).horizontalScroll(chips),
+                Modifier.fillMaxWidth().padding(vertical = 4.dp).scrollCues(chips, vertical = false, color = Colors.raised).horizontalScroll(chips),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) { for (r in MixRole.entries) Toggle(r.title, r == role, Colors.accent, onClick = { onAsk(); desk.role(track.id, r) }) }
+            ) { for (r in some) Toggle(r.title, r == role, Colors.accent, onClick = { onAsk(); desk.role(track.id, r) }) }
         }
         for (m in moves) MoveRow(desk, m)
         val word = when {

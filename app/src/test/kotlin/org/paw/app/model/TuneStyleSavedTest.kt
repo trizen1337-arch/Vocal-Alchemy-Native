@@ -30,4 +30,13 @@ class TuneStyleSavedTest {
         assertNull(t.tuneStyle)
         assertEquals(song.tracks[0].effects, t.effects)
     }
+
+    @Test
+    fun whatATrackIsInTheMixIsSaved() {
+        val song = Song(name = "s", tracks = listOf(Track(id = 1, name = "Track 1", part = MixRole.Hats), Track(id = 2, name = "Track 2")))
+        val json = JSONObject(song.toJson().toString())
+        assertEquals(listOf(MixRole.Hats, null), songFromJson(json).tracks.map { it.part })
+        json.getJSONArray("tracks").getJSONObject(0).put("part", "Tomorrow")
+        assertNull(songFromJson(json).tracks[0].part)
+    }
 }

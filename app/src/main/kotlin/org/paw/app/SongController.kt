@@ -70,7 +70,6 @@ import org.paw.app.model.InputDevice
 import org.paw.app.model.InputOption
 import org.paw.app.model.MAKE_ROOM_ID
 import org.paw.app.model.MASTER_TRACK_ID
-import org.paw.app.model.guessRoles
 import org.paw.app.model.isVoice
 import org.paw.app.model.MIN_CLIP_FRAMES
 import org.paw.app.model.PluginInfo
@@ -105,6 +104,7 @@ import org.paw.app.model.Track
 import org.paw.app.model.VocalRack
 import org.paw.app.model.MasterReference
 import org.paw.app.model.beforeMastering
+import org.paw.app.model.castOf
 import org.paw.app.model.toJson
 import org.paw.app.model.MixMeasurement
 import org.paw.app.model.clampFades
@@ -1520,7 +1520,8 @@ class SongController(
         val trimmed = name.trim().take(24)
         if (trimmed.isEmpty() || trimmed == track.name) return
         pushUndo()
-        val renamed = track.copy(name = trimmed)
+        // A name that says what it is counts for more than what was heard.
+        val renamed = track.copy(name = trimmed, part = track.part?.takeIf { org.paw.app.model.roleNamed(trimmed) == null })
         commit(song.withTrack(renamed))
         syncDiff(track, renamed)  // a "Bass" is no voice
     }
@@ -2063,7 +2064,7 @@ class SongController(
         return s.copy(
             name = "", lyrics = "", uid = "", takeOrigins = emptyMap(), takeGains = emptyMap(), renders = emptyMap(),
             loopStart = 0, loopEnd = 0, loopEnabled = false, clickEnabled = false, countInBars = 0, micBoostDb = 0f,
-            tracks = s.tracks.map { it.copy(name = "", uid = "", armed = false, monitor = false, backing = false, inputDevice = InputDevice.None, inputMode = INPUT_NONE, rack = null, samples = it.samples.map { p -> p.copy(uid = "") }) },
+            tracks = s.tracks.map { it.copy(name = "", uid = "", part = null, armed = false, monitor = false, backing = false, inputDevice = InputDevice.None, inputMode = INPUT_NONE, rack = null, samples = it.samples.map { p -> p.copy(uid = "") }) },
             patterns = s.patterns.map { it.copy(uid = "") },
             master = Track(id = MASTER_TRACK_ID, name = "", inputDevice = InputDevice.None, inputMode = INPUT_NONE, effects = s.master.beforeMastering),
         ).toJson().toString().hashCode()
@@ -2119,8 +2120,9 @@ class SongController(
             message = "Finish the recording or export first"
             return null
         }
-        if (guessRoles(song).values.none { it.voice }) {
-            message = "Record or import a voice first. There is nothing to mix yet"
+        val roles = castOf(song).roles
+        if (roles.size < 2 && roles.values.none { it.voice }) {
+            message = "It takes a voice or two tracks. There is nothing to mix yet"
             return null
         }
         stopComparing()

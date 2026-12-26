@@ -11,6 +11,7 @@ import org.paw.app.model.TuneScale
 import org.paw.app.model.shownEffects
 import org.paw.app.model.tune
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -440,6 +441,39 @@ class PanelSnapshots : SnapshotBase() {
         assertTrue("${now.tracks.map { it.gain }}", now.track(1)!!.gain < 0.9f && now.track(2)!!.gain > 1.3f)
         c.undo()
         assertEquals(was.tracks, c.song.tracks)
+    }
+
+    /** A beat in its parts: each is known, goes to its place, and does what was asked for in words. */
+    @Test fun mix_for_me_stems_portrait() {
+        val c = stemsController(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        songWith(c, SongUi(SongMode.Mix).apply { mixingOpen = true })
+        fun heard() { compose.waitUntil(8_000) { compose.onAllNodesWithText("Keep it").fetchSemanticsNodes().isNotEmpty() }; settle() }
+        heard()
+        snap("mix-for-me-stems-portrait")
+        for (role in listOf("Kick", "Snare", "Hats", "Bass", "Lead")) compose.onNodeWithText(role).assertExists()
+        assertEquals("told by its sound", 2, compose.onAllNodesWithText("Melody").fetchSemanticsNodes().size)
+        compose.onNodeWithText("Softer hats").performScrollTo().performClick()
+        compose.mainClock.advanceTimeBy(1_000)
+        heard()
+        compose.onNodeWithText("Hats down 3 dB").assertExists()
+        compose.onNodeWithTag("mix-words").performTextReplacement("voice up, more reverb, make it sparkle, less strings")
+        compose.mainClock.advanceTimeBy(1_000)
+        heard()
+        compose.onNodeWithText("Not understood: make it sparkle").assertExists()
+        snap("mix-for-me-words-portrait")
+        compose.onNodeWithTag("mix-role-6").performScrollTo().performClick()
+        settle()
+        snap("mix-for-me-parts-portrait")
+        compose.onNodeWithTag("mix-role-6").performClick()
+        compose.onNodeWithText("Keep it").performClick()
+        settle()
+        val now = c.song
+        assertEquals(org.paw.app.model.MixRole.Melody, now.track(6)!!.part)
+        assertTrue("no effects for a singer on a hat", now.track(3)!!.effects.isEmpty())
+        assertTrue("${now.tracks.map { it.gain }}", now.track(3)!!.gain < 0.6f && now.track(7)!!.rack != null)
+        assertTrue("the melodies apart", now.track(5)!!.pan * now.track(6)!!.pan < 0f)
+        c.undo()
+        assertEquals(null, c.song.track(6)!!.part)
     }
 
     @Test @Config(qualifiers = "+land")

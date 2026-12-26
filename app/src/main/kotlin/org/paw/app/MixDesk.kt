@@ -20,13 +20,17 @@ import org.paw.app.model.MixChoice
 import org.paw.app.model.MixPlan
 import org.paw.app.model.MixRole
 import org.paw.app.model.MixStep
+import org.paw.app.model.MixStyle
+import org.paw.app.model.Rack
 import org.paw.app.model.Song
+import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.Track
 import org.paw.app.model.TrackTone
 import org.paw.app.model.VocalRack
 import org.paw.app.model.VoicePlace
 import org.paw.app.model.beforeMastering
-import org.paw.app.model.guessRoles
+import org.paw.app.model.castOf
+import org.paw.app.model.hearRoles
 import org.paw.app.model.mixPlan
 import org.paw.app.model.rackFor
 import org.paw.app.model.shownEffects
@@ -41,7 +45,16 @@ class MixDesk internal constructor(private val c: SongController, private val sc
     /** The song as it was when the page opened, its racks set up. */
     private var song: Song = c.song
 
-    var choice: MixChoice by mutableStateOf(MixChoice(guessRoles(song)))
+    private var cast = castOf(song)
+
+    var choice: MixChoice by mutableStateOf(MixChoice(cast.roles, style = lastStyle))
+        private set
+
+    /** The song has somebody to put in front. */
+    val sung: Boolean get() = choice.roles.any { (id, role) -> role.voice && id !in unsure }
+
+    /** Tracks only their sound can tell, until it has been heard. */
+    var unsure: Set<Int> by mutableStateOf(cast.unsure)
         private set
 
     /** What is to be done, and the song with it; null until it has been heard. */
@@ -75,7 +88,7 @@ class MixDesk internal constructor(private val c: SongController, private val sc
 
     private val part = File(cache, "mix-part.wav")
     private val heard = HashMap<Sound, TrackTone?>()
-    private val dressed = HashMap<Pair<Int, VocalRack>, Track>()
+    private val dressed = HashMap<Pair<Int, Rack>, Track>()
     private val overs = HashMap<MixChoice, Float>()
     private var job: Job? = null
     private var stop = AtomicBoolean(false)
@@ -90,8 +103,20 @@ class MixDesk internal constructor(private val c: SongController, private val sc
 
     fun place(p: VoicePlace) = choose(choice.copy(place = p))
 
+    fun style(s: MixStyle) {
+        lastStyle = s
+        choose(choice.copy(style = s))
+    }
+
+    /** What is wanted, in words: see MixWish. */
+    fun ask(words: String) = choose(choice.copy(words = words.trim()))
+
     /** Another role is another job: what was taken back for the old one is forgotten. */
-    fun role(track: Int, role: MixRole) = choose(choice.copy(roles = choice.roles + (track to role), off = choice.off.filterNot { it.first == track }.toSet()))
+    fun role(track: Int, role: MixRole) {
+        cast = cast.copy(roles = cast.roles + (track to role), unsure = cast.unsure - track)
+        unsure = cast.unsure
+        choose(choice.copy(roles = choice.roles + (track to role), off = choice.off.filterNot { it.first == track }.toSet()))
+    }
 
     fun take(track: Int, step: MixStep, on: Boolean) = choose(choice.copy(off = if (on) choice.off - (track to step) else choice.off + (track to step)))
 
@@ -114,7 +139,8 @@ class MixDesk internal constructor(private val c: SongController, private val sc
         halt()
         if (closed) return
         error = null
-        val want = choice
+        var want = choice
+        val open = cast
         val mine = AtomicBoolean(false)
         stop = mine
         working = true
@@ -129,6 +155,17 @@ class MixDesk internal constructor(private val c: SongController, private val sc
                 }
                 withContext(Dispatchers.IO) {
                     c.offline {
+                        if (open.unsure.isNotEmpty()) {
+                            val roles = hearRoles(song, open, tracks.mapNotNull { t -> listen(t, mine)?.let { t.id to it } }.toMap())
+                            withContext(Dispatchers.Main.immediate) {
+                                if (stop === mine) {
+                                    cast = open.copy(roles = roles, unsure = emptySet())
+                                    unsure = emptySet()
+                                    choice = want.copy(roles = roles)
+                                    want = choice
+                                }
+                            }
+                        }
                         val was = HashMap<Int, TrackTone>()
                         val tones = HashMap<Int, TrackTone>()
                         val racks = HashMap<Int, VocalRack>()
@@ -136,16 +173,21 @@ class MixDesk internal constructor(private val c: SongController, private val sc
                         for (t in tracks) {
                             val role = want.roles.getValue(t.id)
                             if (role == MixRole.Leave) continue
-                            val tone = listen(t, role, mine) ?: continue
+                            val tone = listen(t, mine) ?: continue
                             was[t.id] = tone
                             tones[t.id] = tone
-                            // A voice without effects gets some. One that has them keeps them.
-                            if (!role.voice || t.shownEffects.isNotEmpty()) continue
+                            if (!role.voice || role in want.wish.hold) continue
+                            // A voice without effects gets some. One that has them keeps
+                            // them, and only its room is turned when that was asked for.
+                            val bare = t.shownEffects.isEmpty()
                             val rack = rackFor(role, tone)
-                            racks[t.id] = rack
-                            if (!want.has(t.id, MixStep.Effects)) continue
-                            val made = dressed[t.id to rack] ?: c.dress(t, rack.rack(), mine).also { dressed[t.id to rack] = it }
-                            tones[t.id] = listen(made, role, mine) ?: continue
+                            if (bare) racks[t.id] = rack
+                            val had = if (bare) rack.rack() else t.rack?.takeIf { it.hasSpace } ?: continue
+                            val space = (had.space + 0.25f * want.wish.space).coerceIn(0f, 1f)
+                            if ((!bare && space == had.space) || !want.has(t.id, MixStep.Effects)) continue
+                            val wear = had.copy(space = space)
+                            val made = dressed[t.id to wear] ?: c.dress(t, wear, mine).also { dressed[t.id to wear] = it }
+                            tones[t.id] = listen(made, mine) ?: continue
                             clothes[t.id] = made
                         }
                         fun plan(lower: Float) = mixPlan(song, want, was, tones, clothes, racks, lower)
@@ -191,14 +233,14 @@ class MixDesk internal constructor(private val c: SongController, private val sc
     }
 
     /** What a track sounds like through its effects; null when there is too little. */
-    private fun listen(track: Track, role: MixRole, cancel: AtomicBoolean): TrackTone? {
+    private fun listen(track: Track, cancel: AtomicBoolean): TrackTone? {
         val key = Sound(track.id, track.effects, track.clips)
         if (key in heard) return heard[key]
         listeningTo = track.name
         c.renderAlone(track, part, cancel)
         val tone = try {
             val (tone, stretches) = MasterDesk.toneOf(part, cancel)
-            TrackTone(tone.lufs, tone.bandDb, stretches.map { it.first }, if (role.voice) c.sungLevel(track) else 0f)
+            TrackTone(tone.lufs, tone.bandDb, stretches.map { it.first }, if (track.kind == TRACK_AUDIO) c.sungLevel(track) else 0f, tone.sideDb)
         } catch (e: IllegalStateException) {
             if (cancel.get()) throw e
             null
@@ -243,5 +285,8 @@ class MixDesk internal constructor(private val c: SongController, private val sc
 
     companion object {
         const val CEILING_DB = -1f
+
+        /** Somebody who makes house makes it next time as well. */
+        private var lastStyle = MixStyle.Rap
     }
 }

@@ -226,6 +226,8 @@ data class Track(
     /** What goes with the tuning. While there is one, its effects follow the
      *  tuning in [effects]: change both with [withTune]. */
     val tuneStyle: StylePick? = null,
+    /** What it is in the song, once "Mix for me" was told or heard it; null when its name says it. */
+    val part: MixRole? = null,
 )
 
 data class Song(
@@ -478,6 +480,7 @@ private fun Track.toJson() = JSONObject().apply {
     if (kind == TRACK_AUDIO) put("backing", backing)
     rack?.let { put("rack", it.toJson()) }
     tuneStyle?.let { put("tuneStyle", it.toJson()) }
+    part?.let { put("part", it.name) }
     sound?.let { put("sound", it.toJson()) }
     mastering?.let { put("mastering", it.toJson()) }
 }
@@ -598,6 +601,7 @@ private fun trackFromJson(o: JSONObject): Track {
         clips = (0 until clips.length()).map { clipFromJson(clips.getJSONObject(it)) },
         effects = (0 until effects.length()).map { effectFromJson(effects.getJSONObject(it)) },
         uid = o.optString("uid", ""),
+        part = o.optString("part", "").let { p -> MixRole.entries.find { it.name == p } },
     ).let { t ->
         // Settings may be those of an older version of the style; the row has to be there.
         val pick = o.optJSONObject("tuneStyle")?.let(::stylePickFromJson)

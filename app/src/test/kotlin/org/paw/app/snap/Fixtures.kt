@@ -257,6 +257,36 @@ fun crowdedController(context: Context): SongController {
     }
 }
 
+/** A beat in its parts, as somebody brings them from another studio, with a voice: every one
+ *  at its loudest. Some say what they are in the name of their file, one only by its sound. */
+fun stemsController(context: Context): SongController {
+    ShadowEngine.reset()
+    val store = ProjectStore(context)
+    val audioDir = store.audioDir(store.dirFor("Night Bus"))
+    fun shape(low: Float, warm: Float, body: Float, bite: Float, air: Float) = List(15) { i -> if (i < 4) low - 6f else if (i < 6) warm - 3f else if (i < 9) body - 5f else if (i < 12) bite - 5f else air - 5f }
+    fun came(id: Int, file: String) = Track(
+        id = id, name = "Track $id", inputDevice = InputDevice.Mic, inputMode = INPUT_CH1,
+        clips = listOf(Clip(id = id, take = fakeTake(audioDir, "import_$file.wav", sec(60.0)), srcStart = 0, length = sec(60.0), start = 0)),
+    )
+    val take = fakeTake(audioDir, "take_20261226-141001_t7.wav", sec(48.0))
+    ShadowEngine.voiceLevels[take.substringAfterLast('/')] = -30f
+    val song = Song(
+        name = "Night Bus", nextTrackId = 8, nextClipId = 8, tempoBpm = 140f,
+        tracks = listOf(
+            came(1, "01_Kick"), came(2, "02_Claps"), came(3, "03_HiHat1"), came(4, "04_808"), came(5, "05_Keys_L"), came(6, "Audio_6"),
+            Track(id = 7, name = "Track 7", inputDevice = InputDevice.Mic, inputMode = INPUT_CH1, clips = listOf(Clip(id = 7, take = take, srcStart = 0, length = sec(48.0), start = sec(6.0)))),
+        ),
+    )
+    return startController(context, "Night Bus", song) {
+        ShadowEngine.mixdownError = ""
+        ShadowEngine.trackLufs.putAll(mapOf("Track 1" to -12f, "Track 2" to -17f, "Track 3" to -15f, "Track 4" to -20f, "Track 5" to -15f, "Track 6" to -16f, "Track 7" to -23f))
+        ShadowEngine.trackBands.putAll(mapOf(
+            "Track 1" to shape(0f, -10f, -18f, -16f, -16f), "Track 2" to shape(-30f, -24f, -4f, -4f, -8f), "Track 3" to shape(-50f, -40f, -19f, -4f, -3f), "Track 4" to shape(0f, -21f, -30f, -45f, -50f),
+            "Track 5" to shape(-22f, -15f, 0f, -18f, -40f), "Track 6" to shape(-25f, -12f, -1f, -22f, -42f), "Track 7" to shape(-33f, -11f, -1f, -13f, -24f),
+        ))
+    }
+}
+
 /** A beat, a lead without effects, two dubs and ad-libs, none of them mixed yet. */
 fun unmixedController(context: Context): SongController {
     ShadowEngine.reset()

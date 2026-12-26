@@ -49,6 +49,8 @@ class ShadowEngine {
 
         /** How loud a track is that is rendered on its own, by its name, and the last one that was. */
         val trackLufs = java.util.concurrent.ConcurrentHashMap<String, Float>()
+        /** What a track is made of, 15 bands against its loudness; it stands in the middle then. */
+        val trackBands = java.util.concurrent.ConcurrentHashMap<String, List<Float>>()
         @Volatile private var lastTrack = ""
         var measureResponse = """{"lufs":-18.2,"samplePeakDbfs":-3.1,"truePeakDbtp":-2.8,"frames":48000,"clippedSamples":0}"""
 
@@ -183,6 +185,7 @@ class ShadowEngine {
             mixdownMasterIds = emptyList()
             mixLufs = null
             trackLufs.clear()
+            trackBands.clear()
             measureResponse = """{"lufs":-18.2,"samplePeakDbfs":-3.1,"truePeakDbtp":-2.8,"frames":48000,"clippedSamples":0}"""
             transport = 0
             playheadFrame = 0L
@@ -661,7 +664,8 @@ class ShadowEngine {
     @Implementation
     fun listenTo(path: String, cancel: java.util.concurrent.atomic.AtomicBoolean): FloatArray {
         if (java.io.File(path).name == "mix-part.wav") trackLufs[lastTrack]?.let { own ->
-            return (listOf(own, -3f, -12f) + List(15) { own - 4f - it * 2.6f } + (0 until 20).flatMap { listOf(own, -3f) }).toFloatArray()
+            val shape = trackBands[lastTrack]
+            return (listOf(own, -3f, if (shape == null) -12f else -60f) + (shape?.map { own + it } ?: List(15) { own - 4f - it * 2.6f }) + (0 until 20).flatMap { listOf(own, -3f) }).toFloatArray()
         }
         val lufs = (mixLufs ?: return FloatArray(0)).toFloat()
         val stretches = (0 until 20).flatMap { listOf(lufs + (if (it < 4) -6f else 1f), -3f) }

@@ -425,7 +425,8 @@ class RealSessionTest {
         ui { for (t in mixed.tracks) c.updateTrack(t.id) { it.copy(mute = false) } }
         val whole = c.measureSong().getOrThrow()
         InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("timing", "MIX %.1f dB over the beat, ad-libs %.1f, peak %.1f, %d ms; %s".format(over, adlibs, whole.truePeakDbtp, first, desk.plan!!.moves)) })
-        assertEquals("over the beat", 3.0, over, 1.2)
+        // Up front in rap is 5.2 dB(A) over it. This beat is nothing but bass, which counts for 6 dB less at most.
+        assertEquals("over the beat", -0.8, over, 1.2)
         assertEquals("behind the lead", -5.0, adlibs, 1.2)
         assertTrue("$whole", whole.truePeakDbtp!! <= -0.5)
         // Asked again there is next to nothing to do.
