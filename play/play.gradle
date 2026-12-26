@@ -13,7 +13,9 @@ allprojects { p ->
     p.pluginManager.withPlugin('com.android.application') {
         def components = p.extensions.getByName('androidComponents')
         components.finalizeDsl({ android ->
-            android.defaultConfig.applicationId = names.getProperty('package')
+            // A preview keeps its ending, so that it lies beside the other previews in a test.
+            def preview = gradle.startParameter.projectProperties['vaPreview'] == 'true'
+            android.defaultConfig.applicationId = names.getProperty('package') + (preview ? '.preview' : '')
             def release = android.buildTypes.getByName('release')
             release.signingConfig = null
             // So that a crash in the engine reads as a line of code in Play Console.

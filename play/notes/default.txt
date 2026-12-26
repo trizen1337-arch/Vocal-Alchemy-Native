@@ -1,0 +1,5 @@
+A test version of Deivox. Expect rough edges.
+
+The studio works right away, without an account. To post, battle and judge, open Feed and join with your invite code.
+
+Something broken or odd? Settings, “Report a problem”. It reaches us with your phone's model and the app's version, never your songs.

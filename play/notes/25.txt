@@ -1,0 +1,12 @@
+The first Deivox on Google Play.
+
+New in this version:
+• Make a beat: a whole beat from a style, every part yours to change
+• Mix for me, and tuning styles
+• Say how it should sound and get the effects for it
+• Work on songs with others
+• Barvis: tap + and ask where something is or how it works
+
+Tell us what breaks: Settings, “Report a problem”.
+
+Did you have Deivox before? Open Studio and tap “Bring them back”, then remove the old app.

@@ -1,0 +1,29 @@
+Deivox is a recording studio and a place to be heard, in one app.
+
+RECORD
+• Record your voice over a beat, take after take, and keep the good parts
+• Tune your voice lightly or all the way, with ready styles to start from
+• Compressor, EQ, echo, room and more on each track, and ready voice chains for leads, doubles and ad-libs
+• Say how you want it to sound, in your own words, and get a chain set up for it
+• “Mix for me” sets the levels, then you change what you like
+• Master your song and export it as WAV, M4A or stems
+
+MAKE A BEAT
+• Pick a style and get a whole beat with every part yours to change
+• Tap in drums step by step or on pads
+• Play instruments on the screen and draw notes by hand
+
+GET HEARD
+• Post your song and have it judged without your name on it
+• Read what judges say, and see how your songs do
+• Battle someone on the same beat and let people vote
+• Join a crew, work on songs together, and talk in chat rooms
+
+The studio works without an account and without a connection. Your songs stay on your phone until you post them.
+
+No ads and no trackers. Ratings, charts and wins can't be bought.
+
+THIS IS A TEST VERSION
+Expect rough edges, and tell us about them: Settings, “Report a problem”. Posting, judging and battles need an account, and joining takes an invite code for now. The studio doesn't.
+
+Deivox is free software under the GNU General Public License, version 3, and is built on PAW. Its source is linked in the app.

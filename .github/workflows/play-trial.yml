@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: play-trial
+  group: play-trial-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   words:
@@ -21,7 +21,7 @@ jobs:
           persist-credentials: false
       - run: bash play/test/ask_test.sh
   build:
-    if: ${{ !contains(github.event.head_commit.message, '[pictures]') }}
+    if: ${{ !contains(github.event.head_commit.message, '[pictures]') && !contains(github.event.head_commit.message, '[part]') }}
     uses: ./.github/workflows/play-build.yml
   pretend:
     name: Sign and send, to a stand-in
@@ -108,3 +108,45 @@ jobs:
         run: |
           python3 -m pip install -q pillow
           python3 play/test/print_pictures.py app/snapshots
+  # Someone has the app from before and installs the one from Play next to it:
+  # another name to Android, so the songs have to be fetched across.
+  songs:
+    name: Songs come across from the old app
+    if: contains(github.event.head_commit.message, '[songs]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build the old app and the Play one
+        shell: bash
+        run: |
+          set -eu
+          manager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
+          mkdir -p /tmp/old /tmp/new
+          ./gradlew --no-daemon --max-workers=2 -PvaPreview=true -PvaEmulator=true :app:assembleDebug :app:assembleDebugAndroidTest
+          find app/build/outputs/apk -name '*.apk' -exec cp {} /tmp/old/ \;
+          ./gradlew --no-daemon --max-workers=2 -I play/play.gradle -PvaPreview=true -PvaEmulator=true :app:assembleDebug :app:assembleDebugAndroidTest
+          find app/build/outputs/apk -name '*.apk' -exec cp {} /tmp/new/ \;
+          for f in /tmp/old/*.apk /tmp/new/*.apk; do echo "$f $("$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump packagename "$f")"; done
+      - name: Both on one phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio
+          script: bash play/test/side_by_side.sh
