@@ -6,7 +6,7 @@
 
 import { createServer } from 'node:http';
 import { createHmac } from 'node:crypto';
-import { handle } from '../src/index.js';
+import { handle, scheduled } from '../src/index.js';
 import { firstDay, town } from './town.js';
 
 // In the first half hour after midnight UTC the town's evening would lie ahead of
@@ -47,6 +47,8 @@ const server = createServer(async (req, res) => {
     };
     return res.end('{}');
   }
+  // Has Barvis listen to what is waiting: POST /demo/barvis
+  if (req.url === '/demo/barvis') { await scheduled({}, t.w.env); return res.end('{}'); }
   if (req.url === '/demo/now') return res.end(String(Date.now() + ahead));
   if (req.url === '/demo/later') {
     ahead += JSON.parse(body).ms;

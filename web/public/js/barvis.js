@@ -79,7 +79,7 @@ export const missed = (m) => keepProblem(m);
 // The card -------------------------------------------------------------------------
 
 let last = null;
-export function BarvisCard({ close, listening = false }) {
+export function BarvisCard({ close, listening = false, how = null }) {
   useSession();
   const [b, setB] = useState(null), [words, setWords] = useState(''), [reply, setReply] = useState(null), [trouble, setTrouble] = useState(null), [lit, setLit] = useState(false), [miss, setMiss] = useState(null), [thanks, setThanks] = useState(false);
   const box = useRef(null);
@@ -90,7 +90,7 @@ export function BarvisCard({ close, listening = false }) {
   }).value || [];
   const newest = useLoad('barvis-newest', () => studio.newest().catch(() => null)).value ?? null;
   useEffect(() => { askDevice(); load().then(setB, () => setTrouble("He can't be fetched right now. Check your connection")); return () => ears.stop(); }, []);
-  useEffect(() => { if (b) { if (listening && ears.here) listen(); else box.current?.querySelector('input')?.focus(); } }, [b]);
+  useEffect(() => { if (b) { if (how) setReply(b.explain(how)); else if (listening && ears.here) listen(); else box.current?.querySelector('input')?.focus(); } }, [b]);
   const done = (d) => { if (d.not) { setTrouble(d.not); setReply(null); } else { close(); if (d.say) session.say(d.say); } };
   const act = async (steps) => done(await run(steps));
   const ask = (line) => {
@@ -118,5 +118,5 @@ export function BarvisCard({ close, listening = false }) {
       : last && !lit && html`<button type="button" class="barvismiss small" onClick=${() => setMiss(last)}>${!reply && !trouble ? `“${last.line.slice(0, 40)}” wasn't what I meant` : "That's not what I meant"}</button>`}
   </div><//>`;
 }
-/** Up from the bottom. [listening] starts with the microphone lit. */
-export const askBarvis = (listening = false) => session.show(({ close }) => html`<${BarvisCard} close=${close} listening=${listening}/>`);
+/** Up from the bottom. [listening] starts with the microphone lit, [how] with what he knows about that. */
+export const askBarvis = (listening = false, how = null) => session.show(({ close }) => html`<${BarvisCard} close=${close} listening=${listening} how=${how}/>`);

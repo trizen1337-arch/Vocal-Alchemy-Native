@@ -9,6 +9,7 @@ const PERSON = /\b(I (?:felt|feel|cried|love|loved|remember|was|grew|got|can rel
 const HYPE = /\b(amazing|incredible|masterpiece|perfect|perfectly|brilliant|genius|stunning|breathtaking|flawless|unforgettable|10 ?\/ ?10|ten out of ten|world[- ]class|next level|truly|tapestry|testament)\b/i;
 /** Nobody's gender is guessed: he and she only where the quoted line has them. */
 const HE = /\b(he|him|his|himself|she|her|hers|herself)\b/gi, KIN = /\b(son|daughter|man|woman|boy|girl|guy|he|him|his|she|her)\b/i;
+const SHE = /^(she|her|hers|herself|mama|momma|mom|moms|mommy|mother|mothers|ma|madre|grandma|granny|nana|sister|sis|daughter|girl|girls|woman|women|wife|aunt|auntie|queen|lady|miss|mrs|ms)$/, HIM = /^(he|him|his|himself|dad|daddy|pops|papa|father|fathers|grandpa|granddad|brother|bro|son|sons|boy|man|men|husband|uncle|unc|king|mister|mr)$/;
 /** What a weakness is about, by its words, so that one the style has nothing against can't come in under another name. */
 const ABOUT = { repeats: /\brepeti\w*|\brepeat\w*|\bredundan\w*|\bsame (?:line|phrase|word)/i, plain_words: /\bsimpl(?:e|istic)\b|\bbasic\b|\btoo plain\b|\bcommon phras\w*|\bfamiliar phras\w*/i, few_rhymes: /\brhym\w*/i, vague: /\bvague\b|\bspecific\w*|\bconcrete\b|\babstract\b|\bgeneric\b|\bgeneral\b|\bdetails?\b/i, uneven_lines: /\bsyllab\w*|\blonger than\b|\bshorter than\b/i };
 /** A worn phrase is a matter of plain and vague words, which some styles want. */
@@ -46,7 +47,9 @@ export function check(raw, { lyrics, style }) {
     if (!line) return drop(p, 'the quote isn’t in the lyrics');
     const bad = dishonest(texts, lyrics);
     if (bad) return drop(p, bad);
-    if ([...texts.join(' ').matchAll(HE)].some((m) => !line.words.some((w) => w === m[0].toLowerCase() || (/^s?he$|^hi[ms]$|^hers?$/.test(w) && w[0] === m[0].toLowerCase()[0])))) return drop(p, 'guesses at he or she');
+    // Whoever the line itself calls "mama" is a she.
+    const are = new Set(line.words.flatMap((w) => (SHE.test(w) ? ['s'] : HIM.test(w) ? ['h'] : [])));
+    if ([...texts.join(' ').matchAll(HE)].some((m) => !are.has(/^(she|her|hers|herself)$/i.test(m[0]) ? 's' : 'h'))) return drop(p, 'guesses at he or she');
     if (texts.some((t) => String(t).split(/\s+/).length > 40 || String(t).trim().length < 15)) return drop(p, 'too long or too short');
     if (taken.has(line.first || line.n)) return drop(p, 'that line was named already');
     return line;
@@ -61,7 +64,8 @@ export function check(raw, { lyrics, style }) {
     good.push({ line: line.n, quote: String(p.quote).trim().replace(/\s+/g, ' '), say: tidy(p.why) });
   }
   for (const p of Array.isArray(raw?.weak) ? raw.weak.slice(0, 2) : []) {
-    const line = usable(p, [p?.why, p?.try]);
+    // Of a line he can't place only that is said, not what to do about it.
+    const line = usable(p, p?.what === 'unclear' ? [p?.why] : [p?.why, p?.try]);
     if (!line) continue;
     if (COUNTED.includes(p.what)) { drop(p, `${p.what} is counted, not guessed`); continue; }
     const said = `${p.why} ${p.try}`, main = UNDER[p.what] || (style.takes[p.what] ? [p.what] : []), name = style.name || 'a song nobody named the style of';
@@ -70,7 +74,7 @@ export function check(raw, { lyrics, style }) {
     const under = [...main, ...Object.keys(ABOUT).filter((k) => ABOUT[k].test(said))].find((k) => (main.includes(k) ? ['wanted', 'fine'].includes(style.takes[k]) : style.takes[k] !== 'wrong'));
     if (under) { drop(p, `${under} is no fault in ${name}`); continue; }
     taken.add(line.first || line.n);
-    weak.push({ line: line.n, quote: String(p.quote).trim().replace(/\s+/g, ' '), what: p.what, say: tidy(p.why), do: tidy(p.try) });
+    weak.push({ line: line.n, quote: String(p.quote).trim().replace(/\s+/g, ' '), what: p.what, say: tidy(p.why), do: p.what === 'unclear' ? '' : tidy(p.try) });
   }
   const all = joined(lyrics.lines.map((l) => l.text).join(' '));
   const details = (Array.isArray(raw?.details) ? raw.details : []).filter((d) => typeof d === 'string' && joined(d) && all.includes(joined(d))).slice(0, 4);

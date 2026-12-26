@@ -23,6 +23,7 @@ import { TeamPage, TeamLogPage, HelpersPage, MoneyPage, ReportsPage, ProblemsPag
 import { StudioTab, StudioRoom } from './studio/tab.js';
 import { studio } from './door.js';
 import { askBarvis } from './barvis.js';
+import { ListenedPage, StylesPage, StylePage } from './listened.js';
 import { ears } from './ears.js';
 
 // Safari on a phone zooms in on small type when it is written in, and stays
@@ -36,7 +37,7 @@ const ROUTES = [
   ['/verse', GetVersePage], ['/beats', BeatsPage], ['/beat/:id', BeatScreen], ['/post-beat', PostBeatPage], ['/post', PostPage], ['/photo', PostPhotoPage], ['/judge', JudgePage], ['/feedback', FeedbackScreen], ['/feedback/:id', FeedbackScreen], ['/activity', ActivityPage], ['/career', CareerScreen],
   ['/search', SearchPage], ['/tag/:id', TagScreen], ['/featured', FeaturedPage], ['/playlist/:id', PlaylistScreen], ['/playlists', PlaylistsPage], ['/chats', ChatsPage], ['/chat-new', NewChatPage], ['/chat/:id', ChatPage], ['/room-new', NewRoomPage], ['/room-info/:id', RoomInfoPage], ['/room-add/:id', AddToRoomPage], ['/room/:id', RoomScreen],
   ['/collabs', CollabsPage], ['/collab/new', NewCollabPage], ['/collab/:id', CollabScreen], ['/account', AccountScreen, true], ['/settings', SettingsPage], ['/security', SecurityPage], ['/two-step', TwoStepPage], ['/password', NewPasswordPage], ['/blocked', BlockedPage], ['/membership', MembershipPage], ['/store', MembershipPage], ['/shop', ShopPage], ['/radio', RadioPage], ['/radio-picks', RadioPicksPage], ['/stats', MyStatsPage],
-  ['/team', TeamPage], ['/team-log', TeamLogPage], ['/helpers', HelpersPage], ['/money', MoneyPage], ['/reports', ReportsPage], ['/problems', ProblemsPage], ['/reviews', ReviewQueuePage], ['/new-contest', NewContestPage], ['/new-news', NewNewsPage], ['/new-release', NewReleasePage], ['/problem', ProblemPage, true], ['/credits', CreditsPage, true], ['/license', LicensePage, true],
+  ['/listened/:id', ListenedPage], ['/styles', StylesPage], ['/style/:id', StylePage], ['/team', TeamPage], ['/team-log', TeamLogPage], ['/helpers', HelpersPage], ['/money', MoneyPage], ['/reports', ReportsPage], ['/problems', ProblemsPage], ['/reviews', ReviewQueuePage], ['/new-contest', NewContestPage], ['/new-news', NewNewsPage], ['/new-release', NewReleasePage], ['/problem', ProblemPage, true], ['/credits', CreditsPage, true], ['/license', LicensePage, true],
 ].map(([path, Screen, open]) => ({ Screen, open, at: new RegExp(`^${path.replace(/:id/, '([^/]+)')}/?$`) }));
 export function routeOf(path) {
   const u = new URL(path, location.origin);

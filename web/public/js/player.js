@@ -104,6 +104,8 @@ class Player extends Store {
     this.queue = from.filter((x) => x.audio);
     return this.#start(t);
   };
+  /** Plays [t] from so many seconds on. */
+  songAt = async (t, s) => { if (this.current !== t.id) await this.song(t); else if (!this.playing) this.toggle(); if (this.current === t.id) this.seek(s * 1000); };
   /** Whether what's playing is Deivox Radio, which goes on by itself. */
   onAir = false;
   /** Tunes in, or pauses. Starts with what is on now, or with [from] of the [line]. */

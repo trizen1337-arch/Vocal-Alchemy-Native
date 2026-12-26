@@ -18,6 +18,7 @@ import org.paw.app.barvis.plainName
 import org.paw.app.barvis.reply
 import org.paw.app.barvis.runSteps
 import org.paw.app.barvis.unpacked
+import org.paw.app.listener.SongFacts
 
 // What the pages can ask of him, in things JavaScript knows. A step is
 // {id, slot, title, kind, inSong}, a button {label, steps, how, main}.
@@ -34,6 +35,8 @@ private fun Reply.out(): dynamic = obj(
 )
 
 fun main() {
+    // Stereo at 48 kHz, piece by piece, and at the end what was measured.
+    js("globalThis").deivoxSongFacts = { val f = SongFacts(); obj("add" to { both: FloatArray, frames: Int -> f.add(both, frames) }, "json" to { f.finish()?.json() ?: "null" }) }
     js("globalThis").deivoxBarvis = { table: ByteArray? ->
         val b = Barvis(table?.let { t -> runCatching { SmallEar(t) }.getOrNull() })
         obj(

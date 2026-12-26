@@ -6,6 +6,9 @@ import { session, useSession, useLoad, api, count, grouped, longDay, day } from 
 import { Icon, Page, Scroll, Section, Panel, Push, TextAction, SheetBody, Ready, Empty, ask, act } from './look.js';
 
 export const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
+/** To the page to pay on, for one thing, and afterwards back to [where] they were. */
+export const goPay = (item, what, where) => session.show(({ close }) => html`<${SheetBody} title=${what}><div class="pad col"><p class="dim">You need to be 18, or have a parent's okay. You pay on a page of Stripe, and your card number never comes to us. <a class="accent" href="/terms" target="_blank" rel="noopener">What holds when you buy</a></p>
+    <${Push} text="That's fine, go to pay" onClick=${() => { close(); act(async () => { const r = await api.post('/v1/shop/checkout', { item, ageOk: true }); try { sessionStorage.setItem('after-pay', where); } catch { /* then they find back themselves */ } location.href = r.url; }); }}/><${Push} text="Cancel" look="quiet" onClick=${close}/></div><//>`);
 const nameOf = (o) => (o.item === 'member' ? 'Membership, a month' : `${grouped(o.credits)} credits`);
 
 export function ShopPage({ params }) {
@@ -23,7 +26,7 @@ export function ShopPage({ params }) {
         : s.renews ? html`<p>You're a member until ${longDay(s.renews.until)}. It won't renew.</p><${Push} text="Keep it going" look="fame" icon="Star" onClick=${() => act(async () => { await api.put('/v1/shop/renewal'); load.again(); session.say('It renews again'); })}/>`
           : html`<${Push} look="fame" icon="Star" text=${busy === 'member' ? 'One moment' : `Be a member for ${dollars(s.member.cents)} a month`} disabled=${!!busy} onClick=${() => buy('member', `${dollars(s.member.cents)} today, and every month until you stop it`)}/>`}
       <a class="small accent" href="/membership">What members get</a></div></div>
-    <${Section} text="Credits"/><p class="small pad">For a judge session, a boost in Hot, extra listens or membership. They don't run out. You have ${grouped(s.credits)}.</p>
+    <${Section} text="Credits"/><p class="small pad">For a judge session, Barvis's full read, a boost in Hot, extra listens or membership. They don't run out. You have ${grouped(s.credits)}.</p>
     <div class="packs">${s.packs.map((p) => html`<button type="button" class="pack" key=${p.id} disabled=${!!busy} onClick=${() => buy(p.id, `${grouped(p.credits)} credits for ${dollars(p.cents)}, once`)}><${Icon} g="Gem" size=${24} color="var(--warn)"/><b class="h2">${grouped(p.credits)}</b><span class="small">credits</span><span class="price">${busy === p.id ? 'One moment' : dollars(p.cents)}</span></button>`)}</div>
     <p class="small pad">Sold by ${s.seller}. Prices are in US dollars. You pay by card on a page of Stripe. <a class="accent" href="/terms" target="_blank" rel="noopener">What holds when you buy</a></p>
     <${Section} text="What money doesn't buy"/><${Panel}><p>A better rating, a place in a chart, a win or a crown. Judges never know who paid.</p><//>
@@ -43,5 +46,6 @@ function Thanks({ id, then }) {
     look();
     return () => { live = false; };
   }, [id]);
-  return html`<div class="inset paid"><div class="wealth col mid" role="status"><${Icon} g=${o ? 'Check' : 'Clock'} size=${30} color=${o ? 'var(--green)' : 'var(--warn)'}/><p class="h2">${o ? (o.item === 'member' ? "Thank you. You're a member" : `Thank you. ${count(o.credits, 'credit')} are yours`) : slow ? "It's taking longer than usual" : 'Waiting for the payment to come through'}</p>${!o && html`<p class="small">${slow ? "You don't have to stay. You get a note as soon as it's through." : 'This takes a few seconds.'}</p>`}</div></div>`;
+  const back = (() => { try { return sessionStorage.getItem('after-pay'); } catch { return null; } })();
+  return html`<div class="inset paid"><div class="wealth col mid" role="status"><${Icon} g=${o ? 'Check' : 'Clock'} size=${30} color=${o ? 'var(--green)' : 'var(--warn)'}/><p class="h2">${o ? (o.item === 'member' ? "Thank you. You're a member" : `Thank you. ${count(o.credits, 'credit')} are yours`) : slow ? "It's taking longer than usual" : 'Waiting for the payment to come through'}</p>${!o && html`<p class="small">${slow ? "You don't have to stay. You get a note as soon as it's through." : 'This takes a few seconds.'}</p>`}${o && back && html`<${Push} text="Back to your song" icon="Back" onClick=${() => { try { sessionStorage.removeItem('after-pay'); } catch { /* nothing kept */ } session.swap(back); }}/>`}</div></div>`;
 }

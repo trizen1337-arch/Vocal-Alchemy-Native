@@ -1,7 +1,7 @@
 // Songs, battles, pictures, beats, people and crews, as they appear in the feed
 // and in lists. The feed's cards run edge to edge.
 import { html, useState } from './vendor/preact.js';
-import { session, useSession, useStore, api, isPhoto, peopleOn, names, label, genreName, beatFacts, ago, left, count, compact, grouped, clock } from './core.js';
+import { session, useSession, useStore, api, isPhoto, peopleOn, names, label, genreName, kindName, beatFacts, ago, left, count, compact, grouped, clock } from './core.js';
 import { player, playVerse } from './player.js';
 import { cx, Icon, IconButton, Push, Face, Faces, Emblem, Name, Tag, FameTag, Cover, Waveform, PlayDisc, Words, MoreMenu, Bar } from './look.js';
 import { trackMenu, share, shareInChat, addToPlaylist, pushToHot, peopleOf } from './actions.js';
@@ -45,7 +45,7 @@ function SongArt({ t, from }) {
 function SongFoot({ t, whole }) {
   const mine = session.isMe(t.artist);
   const thrown = Object.entries(t.reactions || {}).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  const facts = [t.liveAt ? ago(t.liveAt) : null, isPhoto(t) ? null : count(t.plays || 0, 'play'), t.genre ? genreName(t.genre) : null, t.battleOnly ? 'Battle verse' : null].filter(Boolean).join('\u00a0 ·\u00a0 ');
+  const facts = [t.liveAt ? ago(t.liveAt) : null, isPhoto(t) ? null : count(t.plays || 0, 'play'), [...(t.sound || []), ...(t.writing || [])].map(kindName).join(', ') || (t.genre ? genreName(t.genre) : null), t.battleOnly ? 'Battle verse' : null].filter(Boolean).join('\u00a0 ·\u00a0 ');
   return html`<div class="foot">
     <div class="likes"><button type="button" class=${cx('like', t.youLiked && 'on')} aria-pressed=${!!t.youLiked} aria-label=${t.youLiked ? 'Liked' : 'Like'} onClick=${() => session.like(t)}><${Icon} g=${t.youLiked ? 'LikeFilled' : 'Like'} size=${20}/></button>
       <button type="button" class="title likers" aria-label=${count(t.likes || 0, 'like')} onClick=${() => session.open(`/likes/${t.id}`)}>${compact(t.likes || 0)}</button>

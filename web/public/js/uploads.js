@@ -48,7 +48,7 @@ class Uploads extends Store {
   // Posting -------------------------------------------------------------------
   post(s) {
     const g = s.goal;
-    return this.#add('song', s.title, clean({ title: s.title, description: s.about, lyrics: s.lyrics, genre: s.genre, beatId: s.beat?.id, beatCredit: s.beatCredit, feats: s.feats, guests: s.guests, contestId: g?.kind === 'contest' ? g.contest : null, battle: g?.kind === 'callout' || g?.kind === 'answer' ? true : null }), { explicit: !!s.explicit }, s);
+    return this.#add('song', s.title, clean({ title: s.title, description: s.about, lyrics: s.lyrics, sound: s.sound, writing: s.writing, goingFor: s.goingFor, beatId: s.beat?.id, beatCredit: s.beatCredit, feats: s.feats, guests: s.guests, contestId: g?.kind === 'contest' ? g.contest : null, battle: g?.kind === 'callout' || g?.kind === 'answer' ? true : null }), { explicit: !!s.explicit, ...(s.barvis === false && { barvis: false }) }, s);
   }
   postBeat(b) { return this.#add('beat', b.title, clean({ title: b.title, about: b.about, genre: b.genre, bpm: b.bpm, key: b.key }), { rightsOk: true }, b); }
   postPhoto(about, picture) { return this.#add('photo', 'Photo', clean({ kind: 'photo', bytes: picture.size, description: about }), {}, { cover: picture }); }
@@ -134,7 +134,7 @@ class Uploads extends Store {
     while (!it.done) { p.progress = it.progress * lead; this.emit(); await wait(60); try { on(); } catch (e) { it.stop(); throw e; } }
     const m = await it.made;
     p.parts = [{ name: 'audio', type: 'audio/ogg', blob: m.song }, m.preview && { name: 'preview', type: 'audio/ogg', blob: m.preview }, p.cover && { name: 'cover', type: 'image/jpeg', blob: p.cover }].filter(Boolean);
-    p.body = { ...p.body, durationMs: m.durationMs, peaks: m.peaks, bytes: p.parts.reduce((n, x) => n + x.blob.size, 0) };
+    p.body = { ...p.body, durationMs: m.durationMs, peaks: m.peaks, ...(m.facts && { facts: m.facts }), bytes: p.parts.reduce((n, x) => n + x.blob.size, 0) };
     p.kept = Promise.resolve(p.kept).then(() => this.#write(p));
     return lead;
   }

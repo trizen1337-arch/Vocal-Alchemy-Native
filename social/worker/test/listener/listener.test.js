@@ -133,6 +133,15 @@ test('without typed lyrics there are times instead of line numbers, and nothing 
   assert.doesNotMatch(asText(r), /line \d/);
 });
 
+test('she and he only where the line has one', () => {
+  const lyrics = readLyrics('Mama said walk like you know the road\nthe porch light burned until the morning came\nhe left his boots beside the kitchen stove'), style = yardstick({});
+  const one = (line, quote, why) => check({ strong: [{ line, quote, why }] }, { lyrics, style }).good.length;
+  assert.equal(one(1, 'walk like you know the road', 'Her advice looks easy until you try to follow it.'), 1);
+  assert.equal(one(1, 'walk like you know the road', 'His advice looks easy until you try to follow it.'), 0);
+  assert.equal(one(2, 'burned until the morning came', 'She waited up all night and never says a word about it.'), 0);
+  assert.equal(one(3, 'boots beside the kitchen stove', 'He is gone and his things are still in the way.'), 1);
+});
+
 test('what he can’t place is his limit, not a fault', () => {
   const c = CASES['kitchen conscious'], lyrics = readLyrics(lyricsOf(c)), style = yard(c), l = lyrics.lines[0];
   const words = check({ weak: [{ line: 1, quote: l.words.slice(0, 4).join(' '), what: 'unclear', why: 'It could go two ways and nothing near it settles which one.', try: 'Pick the one that is meant.' }] }, { lyrics, style });

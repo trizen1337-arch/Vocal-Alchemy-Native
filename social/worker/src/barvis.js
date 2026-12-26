@@ -325,14 +325,18 @@ export async function say(request, env, id) {
   return json({ barvis: await view(env, user, track, true) });
 }
 
-/** GET /v1/barvis: the last song he has listened to, for the assistant and the settings. */
+/** GET /v1/barvis: the last song he has listened to, and whether he comes to the next one. */
 export async function mine(request, env) {
   const user = await requireUser(request, env);
   const n = await env.DB.prepare(
     `SELECT n.track_id, n.state, n.done_at, t.title FROM barvis_notes n JOIN tracks t ON t.id = n.track_id AND t.status = 'live' AND t.barvis_off = 0
       WHERE n.user_id = ? AND n.state IN ('done', 'waiting', 'busy') ORDER BY n.state = 'done' DESC, COALESCE(n.done_at, n.created_at) DESC LIMIT 1`,
   ).bind(user.id).first();
-  return json({ here: here(env), off: !!user.barvis_off, latest: n && !user.barvis_off ? { trackId: n.track_id, title: n.title, done: n.state === 'done', at: n.done_at } : null });
+  const t = now(env), member = isMember(env, user);
+  const c = await env.DB.prepare(`SELECT COUNT(DISTINCT CASE WHEN state != 'failed' THEN track_id END) firsts, COALESCE(SUM(why = 'member' AND state != 'failed' AND created_at > ?), 0) today FROM barvis_notes WHERE user_id = ? AND kind = 'short'`).bind(t - DAY, user.id).first();
+  // What becomes of the next song they post: 'member', 'first', or why he won't come: 'today', 'members'.
+  const next = member ? (c.today < B.memberPerDay ? 'member' : 'today') : c.firsts < B.freeSongs ? 'first' : 'members';
+  return json({ here: here(env), off: !!user.barvis_off, next, latest: n && !user.barvis_off ? { trackId: n.track_id, title: n.title, done: n.state === 'done', at: n.done_at } : null });
 }
 
 /** GET /v1/kinds: the tags on offer when posting. */

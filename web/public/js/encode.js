@@ -82,6 +82,23 @@ export function encode(feed, frames, bitrate, { progress = () => {}, signal, ope
     w.postMessage({ command: 'init', encoderApplication: 2049, encoderBitRate: bitrate, encoderFrameSize: 20, encoderComplexity: 10, encoderSampleRate: RATE, originalSampleRate: RATE, maxFramesPerPage: 40, numberOfChannels: 2 });
   });
 }
+/** What can be measured of the song, for Barvis, with the app's own code. Null where that can't be had: a song goes up without it. */
+async function factsOf(left, right, frames, signal) {
+  try {
+    const { id } = await (await fetch('/studio/build.json')).json();
+    await import(`/studio/v/${id}/barvis.js`);
+    const m = globalThis.deivoxSongFacts(), n = RATE / 4, both = new Float32Array(n * 2);
+    let t = performance.now();
+    for (let at = 0; at < frames; at += n) {
+      const c = Math.min(n, frames - at);
+      for (let i = 0; i < c; i++) { both[i * 2] = left[at + i]; both[i * 2 + 1] = right[at + i]; }
+      m.add(both, c);
+      // Between two pieces the page gets to draw.
+      if (performance.now() - t > 20) { await new Promise((ok) => setTimeout(ok, 0)); signal?.throwIfAborted?.(); t = performance.now(); }
+    }
+    return JSON.parse(m.json());
+  } catch (e) { if (e?.name === 'AbortError') throw e; console.warn('not measured', e); return null; }
+}
 /** The whole job for one song. */
 export async function make(blob, withPreview = true, { progress = () => {}, signal } = {}) {
   let pcm;
@@ -90,10 +107,11 @@ export async function make(blob, withPreview = true, { progress = () => {}, sign
   if (frames < RATE) throw new Error("Couldn't read that song: it is shorter than a second");
   signal?.throwIfAborted?.();
   const n = Math.min(PREVIEW_FRAMES, frames), from = previewStart(frames);
-  const [song, preview] = await Promise.all([
+  const [song, preview, facts] = await Promise.all([
     encode(feeder(left, right, 0, frames), frames, SONG_BITRATE, { signal, progress: (p) => progress(p * 0.98) }),
     withPreview ? encode(feeder(left, right, from, n, RATE / 2), n, PREVIEW_BITRATE, { signal }) : null,
+    withPreview ? factsOf(left, right, frames, signal) : null,
   ]);
   progress(1);
-  return { song, preview, durationMs: Math.floor((frames * 1000) / RATE), peaks: shapeOf(left, frames) };
+  return { song, preview, durationMs: Math.floor((frames * 1000) / RATE), peaks: shapeOf(left, frames), facts };
 }

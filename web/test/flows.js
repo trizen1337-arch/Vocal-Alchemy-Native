@@ -29,6 +29,31 @@ function wav(seconds = 10, rate = 44100) {
 const pick = async (p, press, file) => { const [c] = await Promise.all([p.page.waitForEvent('filechooser'), press()]); await c.setFiles(file); };
 
 const FLOWS = {
+  async 'Barvis listens: posted with tags of its own and measured in the browser, read, answered, switched off'() {
+    const p = await person('kaylo', '/post'), words = 'the kettle sings at seven every morning\nmy mother folds the paper by the door\nI count the coins for coffee and a ticket\nand leave the rest of heaven on the floor';
+    await pick(p, () => p.page.getByText('A file on this phone').click(), { name: 'Kettle.wav', mimeType: 'audio/wav', buffer: wav(12) });
+    await p.field('Name').fill('Kettle'); await p.field('Lyrics').fill(words);
+    await p.see('Automatic feedback, free on your first song').waitFor();
+    const sound = p.page.getByRole('group', { name: 'How does it sound?' }), writing = p.page.getByRole('group', { name: 'What kind of writing is it?' });
+    await sound.getByRole('checkbox', { name: 'Hip hop' }).click(); await sound.getByRole('button', { name: 'Your own' }).click();
+    await p.page.getByPlaceholder('Type a style').fill('Velvet drill'); await p.page.getByRole('button', { name: 'Add “velvet drill”' }).click();
+    await sound.getByRole('checkbox', { name: 'Trap' }).click(); await p.see('Two is the most').waitFor(); await writing.getByRole('checkbox', { name: 'Storytelling' }).click();
+    await p.page.getByLabel('What were you going for?').fill('Quiet on purpose'); await p.press('Post it');
+    await p.page.waitForURL(/\/track\//); await p.see('Barvis is listening').waitFor();
+    const id = p.page.url().split('/').pop(), t = (await call('kaylo', 'GET', `/v1/tracks/${id}`)).track;
+    assert.deepEqual([t.sound, t.writing, t.goingFor], [['hip hop', 'velvet drill'], ['storytelling'], 'Quiet on purpose']);
+    await fetch(`http://127.0.0.1:${town.town}/demo/barvis`, { method: 'POST' });
+    await p.page.reload(); await p.see('Automatic feedback, now').click(); await p.page.waitForURL(/\/listened\//);
+    // A tune at 330 Hz has no low end: only what was measured in this browser can tell.
+    await p.see('It will feel light next to other songs').waitFor(); await p.see('He needs your lyrics').waitFor({ state: 'detached' });
+    await p.press("That's on purpose"); await p.see("You said that's on purpose").waitFor(); await p.press('No'); await p.see('Thank you. He learns from that').waitFor();
+    const note = (await call('kaylo', 'GET', `/v1/tracks/${id}/barvis`)).barvis.short.note; assert.deepEqual([note.useful, note.fix.some((x) => x.meant)], [false, true]);
+    await p.press('Show me how').catch(() => {});
+    // Nobody else hears of it, and it can be switched off.
+    const other = await person('nova_slate', `/track/${id}`); await other.see('Kettle').waitFor(); assert.equal(await other.page.getByText('Barvis').count(), 0); await other.done();
+    await p.page.goto(`${town.url}/edit/${id}`); await p.page.getByRole('switch', { name: /Let Barvis listen/ }).click(); await p.press('Save'); await p.see('Saved').waitFor();
+    await p.page.goto(`${town.url}/track/${id}`); await p.see('Lyrics').waitFor(); assert.equal(await p.page.getByText('Barvis listened').count(), 0); await p.done();
+  },
   async 'Deivox Radio: a mod picks a song, everyone hears the same line, and the artist is told'() {
     const m = await person('quietstorm', '/radio-picks');
     await m.see('First week here, and already this').waitFor(); await m.press('Add a song');

@@ -112,6 +112,8 @@ export const peopleOn = (t) => [t.artist, ...(t.feats || [])].filter(Boolean);
 export const names = (t) => [...peopleOn(t).map(label), ...(t.guests || [])].join(', ');
 export const isPhoto = (t) => t.kind === 'photo';
 export const GENRES = [['boom-bap', 'Boom bap'], ['trap', 'Trap'], ['drill', 'Drill'], ['melodic', 'Melodic'], ['lo-fi', 'Lo-fi'], ['conscious', 'Conscious'], ['storytelling', 'Storytelling'], ['freestyle', 'Freestyle'], ['gospel', 'Gospel'], ['r-and-b', 'R&B'], ['rock', 'Rock'], ['electronic', 'Electronic'], ['other', 'Other']];
+/** "west coast" as it is shown. */
+export const kindName = (t) => ({ 'r&b': 'R&B' }[t] || (t ? t[0].toUpperCase() + t.slice(1) : t));
 export const genreName = (k) => (GENRES.find((g) => g[0] === k) || [0, k])[1];
 export const tidy = (n) => (n % 1 === 0 ? String(n) : n.toFixed(1));
 export const beatFacts = (b) => [b.bpm ? `${tidy(b.bpm)} BPM` : null, b.key || null, b.genre ? genreName(b.genre) : null].filter(Boolean).join(' · ');
@@ -268,7 +270,7 @@ class Session extends Store {
     const id = more.join(':');
     const to = {
       track: `/track/${id}`, battle: `/battle/${id}`, contest: `/contest/${id}`, playlist: `/playlist/${id}`, beat: `/beat/${id}`, crew: `/crew/${id}`, user: `/u/${id}`, room: `/room/${id}`,
-      chat: `/chat/${id}`, collab: `/collab/${id}`, beatday: '/beatday', clash: '/charts/crews', top: '/charts/songs', judge: '/judge', chats: '/chats', activity: '/activity', feedback: `/feedback/${id}`,
+      chat: `/chat/${id}`, collab: `/collab/${id}`, beatday: '/beatday', clash: '/charts/crews', top: '/charts/songs', judge: '/judge', chats: '/chats', activity: '/activity', feedback: `/feedback/${id}`, listened: `/listened/${id}`,
       devices: '/security', me: '/me', stats: '/stats', problems: '/problems', membership: '/membership', shop: '/shop', radio: '/radio', reports: '/reports', team: '/team', career: '/career', rules: '/rules',
     }[kind];
     // The rules are a page of their own, outside the app.
@@ -385,7 +387,7 @@ class Session extends Store {
   };
   pulse = async () => {
     if (!this.signedIn) return;
-    const p = await this.quietly(() => api.get('/v1/pulse'));
+    const p = await this.quietly(() => api.get('/v1/pulse?barvis=1'));
     if (!p) return;
     this.unreadChats = p.chats || 0;
     this.unreadActivity = p.activity || 0;

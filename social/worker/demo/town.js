@@ -7,6 +7,8 @@ import { world, keyOf } from '../test/harness.js';
 import { FakeD1, oggOpus } from '../test/fakes.js';
 import { cover, face, peaks } from './paint.js';
 import { dayOf, weekOf } from '../src/util.js';
+import { model, FACTS, HEARD } from './barvis.js';
+import { work } from '../src/barvis.js';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
@@ -294,6 +296,16 @@ export async function town(realNow = Date.now()) {
   await must(w.post('/v1/reports', p.oldtown_jay, { targetType: 'track', targetId: songs.gold, reason: 'copyright', note: 'That hook is off an old record of my uncle’s' }));
   await must(w.post('/v1/reports', p.kaylo, { targetType: 'comment', targetId: (await say(songs.porch, p.big_lenox, 'This is trash and so are you')).id, reason: 'harassment' }));
   w.sql(`INSERT INTO hearings (id, user_id, track_id, wants, got, each, created_at, due_at) VALUES ('hg_demo', ?, ?, 25, 9, 9, ?, ?) RETURNING id`, owner.id, songs.wicked, w.now() - 30 * HOUR, w.now() + 42 * HOUR);
+
+  // Barvis has listened to one song of the owner's, and read it line by line.
+  env.AI = model;
+  await must(w.patch(`/v1/tracks/${songs.wicked}`, owner, { sound: ['southern'], writing: ['storytelling'], goingFor: 'Front porch, no gloss' }));
+  env.DB.db.prepare(`UPDATE tracks SET facts = ? WHERE id = ?`).run(JSON.stringify(FACTS), songs.wicked);
+  const note = env.DB.db.prepare(`INSERT INTO barvis_notes (id, track_id, user_id, kind, why, heard, created_at, due_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+  note.run('bv_demo1', songs.wicked, owner.id, 'short', 'first', JSON.stringify(HEARD), w.now(), w.now());
+  note.run('bv_demo2', songs.wicked, owner.id, 'full', 'free', '', w.now() + 1, w.now());
+  await work(env); await work(env);
+  w.advance(3 * MIN);
 
   // From here on the clock is the real one.
   env.clock = () => Date.now();

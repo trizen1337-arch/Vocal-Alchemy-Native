@@ -8,6 +8,7 @@ const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 const secs = (s) => (s < 10 ? s.toFixed(1).replace(/\.0$/, '') : Math.round(s));
 const list = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
+const minus = (n) => String(n).replace('-', '−');
 const SLIP = {
   silent_start: (d) => `Nothing happens for the first ${secs(d.s)} seconds. Cut that off, or people will think it isn’t playing.`,
   gap: (d) => `It goes fully silent from ${time(d.from)} to ${time(d.to)}. If that’s a leftover from the edit, close it.`,
@@ -22,7 +23,7 @@ const MEANT = (id, d) => `You said the ${{ buried_voice: 'voice is meant to sit 
 
 const SAY = {
   distorted: { wrong: (d) => `The tops are cut off flat in ${d.seconds} of ${d.of} seconds, most around ${time(d.at)}. Turn the mix down before the last limiter and export again.`, wanted: () => `The whole mix runs hot enough to flatten its tops, and here that’s the point. Leave it.` },
-  flat_loud: { wrong: (d) => `It’s very loud (${Math.round(d.lufs)} LUFS)${d.spread < 4.5 ? ` and hardly moves, ${secs(d.spread)} dB from its quiet spots to its loud ones` : ''}. Ease off the limiter so the big moments get bigger.` },
+  flat_loud: { wrong: (d) => `It’s very loud (${minus(Math.round(d.lufs))} LUFS)${d.spread < 4.5 ? ` and hardly moves, ${secs(d.spread)} dB from its quiet spots to its loud ones` : ''}. Ease off the limiter so the big moments get bigger.` },
   quiet_parts: { wrong: (d) => `Quiet and loud parts are ${secs(d.spread)} dB apart, so people will reach for the volume. Bring the quiet ones up.`, wanted: (d) => `You left ${secs(d.spread)} dB between the quiet parts and the loud ones, so the loud ones land.` },
   dark: { wrong: () => `There’s hardly anything up high, so it comes across as if through a blanket. Open up everything over 5 kHz.` },
   bright: { wrong: (d) => `${d.share}% of the energy sits over 5 kHz, which gets sharp on earbuds. Take some off the hats and the s sounds.` },
@@ -53,7 +54,7 @@ const ASK = {
   buried_voice: (d) => `I could make out only ${d.got} of ${d.of} of the words you wrote. Is the voice meant to sit that deep? If not, bring it up a little.`,
   cut_end: (d) => `It stops dead at ${time(d.at)} with the sound still at full level. Is that on purpose, or did the export cut it off?`,
   dark: () => `There’s hardly anything over 5 kHz. Is it meant to be that dark?`,
-  flat_loud: (d) => `It’s very loud (${Math.round(d.lufs)} LUFS)${d.spread < 4.5 ? ' and hardly moves' : ''}. Is that the feeling you want?`,
+  flat_loud: (d) => `It’s very loud (${minus(Math.round(d.lufs))} LUFS)${d.spread < 4.5 ? ' and hardly moves' : ''}. Is that the feeling you want?`,
 };
 
 /**

@@ -22,7 +22,7 @@ export function deedWords(d) {
     unmute: person ? `unmuted ${it}` : `unmuted someone over ${it}`, ban: person ? `banned ${it}` : `banned someone over ${it}`, unban: person ? `let ${it} back in` : `let someone back in`,
     radio: `put ${it} on the radio`, unradio: `took ${it} off the radio`, feature: `featured ${it}`, unfeature: `took ${it} off Featured`, shelf: `put ${it} on a Deivox playlist`, official: `made ${it} a Deivox playlist`, unofficial: `gave ${it} back as a normal playlist`,
     beatday: `made ${it} the beat of the day`, verify: `verified ${it}`, unverify: `took the tick off ${it}`, member: `changed the membership of ${it}`, role: `changed what ${it} can do`, credits: `gave credits to ${it}`, reset_password: `made a reset code for ${it}`,
-    contest: `opened the contest ${it}`, uncontest: `deleted the contest ${it}`, news: `wrote the news ${it}`, unnews: `deleted the news ${it}`,
+    contest: `opened the contest ${it}`, uncontest: `deleted the contest ${it}`, news: `wrote the news ${it}`, unnews: `deleted the news ${it}`, style: 'changed how Barvis hears a style',
   }[d.action] || `${d.action}, ${it}`;
 }
 const ROLES = { mod: 'Now a mod', admin: 'Now an admin', reviewer: 'Now a reviewer', user: 'Nothing special any more' };
