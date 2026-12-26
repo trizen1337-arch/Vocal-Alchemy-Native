@@ -115,7 +115,7 @@ export function Face({ person, size = 44, ring, plain, onClick, className }) {
   const p = person || {};
   const first = [...label(p)].find((c) => /[\p{L}\p{N}]/u.test(c))?.toUpperCase() || '?';
   const member = !plain && !!(p.member || p.premium), kind = cx('face', member ? 'member-ring' : ring && 'ringed', className);
-  const inner = html`<span class="img" style=${`background:${slope(p.handle)};font-size:${size * 0.42}px`}>${p.avatar ? html`<img src=${p.avatar} alt="" loading="lazy"/>` : first}</span>${p.online && html`<i class="online" style=${`--d:${Math.min(22, Math.max(11, size * 0.28))}px`}/>`}${member && size >= 72 && html`<${Halo} handle=${p.handle || ''} size=${size}/>`}`;
+  const inner = html`${member && size >= 72 && html`<${Halo} handle=${p.handle || ''} size=${size}/>`}<span class="img" style=${`background:${slope(p.handle)};font-size:${size * 0.42}px`}>${p.avatar ? html`<img src=${p.avatar} alt="" loading="lazy"/>` : first}</span>${p.online && html`<i class="online" style=${`--d:${Math.min(22, Math.max(11, size * 0.28))}px`}/>`}`;
   const style = `width:${size}px;height:${size}px;${member ? `--rim:${Math.max(1.6, size * 0.034)}px;--off:${Math.max(1, size * 0.022)}px;` : ring ? `--ring:${ring};` : ''}`;
   return onClick ? html`<button type="button" class=${kind} style=${style} aria-label=${label(p)} onClick=${onClick}>${inner}</button>` : html`<span class=${kind} style=${style}>${inner}</span>`;
 }
