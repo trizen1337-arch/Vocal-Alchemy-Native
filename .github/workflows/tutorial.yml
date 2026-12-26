@@ -17,6 +17,7 @@ jobs:
       matrix:
         include:
           - { which: live, ref: 5c347deaa6a42ccb7ba99c893ef467c0315eecac, built: 6655b3013e125ac006e28705be50f532bee64d87 }
+          - { which: next, ref: 62ab212abc4738f8d704501e7b546cad9514e917, built: 738464846badbf3c078ce90e8728d636b2b2c275 }
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -34,7 +35,7 @@ jobs:
         run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps chromium
       - name: Walk through it
         working-directory: site/web
-        run: cp ../../mine/tutorial/* test/ && node --no-warnings test/tour.js /tmp/look ${{ matrix.which }}
+        run: cp ../../mine/tutorial/* test/ && python3 test/town.py ../../site/social/worker/demo/town.js && node --no-warnings test/tour.js /tmp/look ${{ matrix.which }}
       - name: Print them
         if: always()
         run: python3 -m pip -q install --break-system-packages pillow && python3 mine/tutorial/print.py /tmp/look

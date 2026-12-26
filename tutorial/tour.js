@@ -66,29 +66,34 @@ const PARTS = {
     await btn('Record on it').click(); await page.waitForFunction(() => location.pathname === '/studio/song', null, { timeout: 30_000 }); await wait(6000); await shot('song-4-studio');
     await tap(206, 829, 2500); await shot('song-5-counting', {}, 0); await wait(7000); await shot('song-6-recording', {}, 0); await wait(5000);
     await tap(206, 829, 2500); await shot('song-7-recorded');
-    await tap(142, 829, 600); await tap(269, 829, 2500); await shot('song-8-playing', {}, 0); await tap(269, 829, 800);
-    console.log('DID state', JSON.stringify(await room('(r) => r.controls.state()')));
+    console.log('DID going on after the stop', JSON.stringify(await room('(r) => [r.controls.state(), r.host.ctx?.state]')));
+    await tap(142, 829, 2200); await shot('song-8-from-the-top', {}, 0); await tap(269, 829, 900); await shot('song-9-after');
   },
   async voice() {
-    await shot('voice-1-song'); await tap(232, 762, 1300); await shot('voice-2-effects');
-    await tap(230, 210, 1500); await shot('voice-3-tapped'); await tap(120, 210, 1500); await shot('voice-4-tapped');
-    await tap(232, 762, 900); await tap(142, 762, 1300); await shot('voice-5-tune'); await tap(385, 281, 1300); await shot('voice-6-tune-on'); await tap(142, 762, 900); await shot('voice-7-closed');
-    await tap(30, 829, 1200); await shot('voice-8-mixer'); await tap(30, 829, 800);
+    await tap(176, 762, 1500); await shot('voice-1-effects'); await tap(206, 226, 1500); await shot('voice-2-tapped'); await tap(300, 226, 1500); await shot('voice-3-tapped');
+    await tap(108, 762, 1500); await shot('voice-4-tune'); await tap(376, 281, 1500); await shot('voice-5-tune-on'); await tap(108, 762, 1000); await shot('voice-6-closed');
+    await tap(30, 829, 1200); await shot('voice-7-mixer'); await tap(30, 829, 800);
   },
   async post() {
-    await tap(347, 28, 900); await shot('post-1-menu'); await tap(278, 79, 9000); await shot('post-2-saved');
-    await tap(206, 415, 3000); console.log('DID at', page.url()); await shot('post-3-page');
-    const f = page.getByLabel('Name', { exact: true }); if (await f.count()) { await vis(f).fill('First Light'); await shot('post-4-named', { name: vis(f), post: btn('Post it') }); await btn('Post it').scrollIntoViewIfNeeded(); await shot('post-5-ready', { post: btn('Post it') }); await btn('Post it').click(); await page.waitForURL(/\/track\//); await text('Posted', false).waitFor().catch(() => {}); await shot('post-6-up', { share: btn('Share') }); await btn('Share').click(); await wait(600); await shot('post-7-share', { link: vis(page.getByRole('button', { name: /^Send a link/ })) }); }
+    await tap(347, 28, 900); await shot('post-1-menu'); await tap(240, 79, 9000); await shot('post-2-saved');
+    await tap(206, 415, 3000); await shot('post-3-page');
+    await field('Name').fill('First Light'); await page.evaluate(() => document.activeElement.blur()); await text('Ready,', false).waitFor(); await shot('post-4-named', { name: field('Name'), post: btn('Post it'), picture: vis(page.getByRole('button', { name: /Add a picture/ })) }); await btn('Post it').click(); await page.waitForURL(/\/track\//); await text('Posted', false).waitFor().catch(() => {}); await shot('post-5-up', { share: btn('Share') }); await wait(5000);
+    await shot('post-6-song', { share: btn('Share') }); await btn('Share').click(); await wait(600); await shot('post-7-share', { link: vis(page.getByRole('button', { name: /^Send a link/ })) });
   },
   async beat() {
-    await page.goto(`${town.url}/studio`); await ready(); await shot('beat-1-studio'); 
-    await tap(300, 770, 900); await shot('beat-2-new'); await page.mouse.click(5, 300); await wait(400);
-    await room("(r) => r.controls.newSong('My first beat', null, null, false)"); await wait(3500); await shot('beat-3-song');
-    await tap(180, 28, 1200); await shot('beat-4-empty'); await tap(206, 395, 1200); await shot('beat-5-added'); 
-    await tap(206, 445, 1500); await shot('beat-6-kits');
+    await page.goto(`${town.url}/`); await text('Judge now').waitFor(); await btn('Studio').click(); await ready(); await shot('beat-1-studio');
+    if (which === 'live') { await tap(206, 770, 900); await shot('beat-2-new'); await tap(75, 663, 3500); } else { await tap(300, 770, 900); await shot('beat-2-new'); await tap(260, 663, 3500); }
+    await shot('beat-3-song'); await tap(180, 28, 1200); await shot('beat-4-empty'); await tap(206, 359, 1500); await shot('beat-5-added');
+    await tap(206, 407, 1500); await shot('beat-6-kits'); await tap(206, 330, 2500); await shot('beat-7-kit'); await tap(242, 82, 1200); await shot('beat-8-steps');
+  },
+  async quick() {
+    if (which === 'live') return;
+    await page.goto(town.url + '/'); await text('Judge now').waitFor(); await btn('Make something').click(); await wait(500); await shot('quick-1-plus', { make: vis(page.getByRole('button', { name: /^Make a beat/ })) });
+    await vis(page.getByRole('button', { name: /^Make a beat/ })).click(); for (let i = 0; i < 300 && !/\|made\|/.test(await room('(r) => (r.ready && r.controls ? r.controls.beat() : null)') || ''); i++) await wait(200);
+    await shot('quick-2-beat'); await tap(206, 832, 5000); await shot('quick-3-opened');
   },
   async find() {
-    await page.goto(`${town.url}/discover`); await text('Get recognized').waitFor(); await wait(1200);
+    await page.goto(`${town.url}/`); await text('Judge now').waitFor(); await btn('Discover').click(); await text('Get recognized').waitFor(); await wait(1200);
     await shot('find-1-discover', { search: vis(page.locator('.searchbox')), charts: link('Charts'), beats: link(/^Beats/), radio: vis(page.locator('a[href="/radio"]')), judge: link('Judge new music') });
     await vis(page.locator('.searchbox')).click(); await vis(page.getByPlaceholder('Artists, songs and more')).fill('night'); await wait(1500); await shot('find-2-search', { box: vis(page.getByPlaceholder('Artists, songs and more')) });
     await page.goto(`${town.url}/charts/songs`); await wait(1500); await shot('find-3-charts');
@@ -98,7 +103,7 @@ const PARTS = {
     await page.goto(`${town.url}/me`); await wait(1500); await shot('find-7-me');
   },
   async judge() {
-    await page.goto(`${town.url}/judge`); await text('judged today').waitFor(); await shot('judge-1-go', { go: btn('Go'), how: btn('How it works') });
+    await page.goto(`${town.url}/`); await btn('Judge now').click(); await text('judged today').waitFor(); await shot('judge-1-go', { go: btn('Go'), how: btn('How it works') });
     await btn('Go').click(); await text('Impression').waitFor(); await wait(1500); await shot('judge-2-hear');
     for (const [k, n] of [['Bars', 8], ['Delivery', 7], ['Impression', 9]]) { const s = vis(page.getByRole('slider', { name: k })), b = await s.boundingBox(); await page.mouse.click(b.x + 14 + ((b.width - 28) * (n - 1)) / 9, b.y + b.height / 2); }
     await shot('judge-3-marks', { bars: vis(page.getByRole('slider', { name: 'Bars' })), delivery: vis(page.getByRole('slider', { name: 'Delivery' })), impression: vis(page.getByRole('slider', { name: 'Impression' })) });
