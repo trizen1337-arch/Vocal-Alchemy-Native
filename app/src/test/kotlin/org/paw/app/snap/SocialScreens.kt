@@ -362,6 +362,43 @@ class SocialScreens : SnapshotBase() {
         waitFor("Still Raining remix")
         look("social-invites", s)
     }
+    /** On somebody's song, asked first: a yes puts it on your page. */
+    @Test fun asked_onto_a_song() {
+        val s = DemoTown.session(Tab.Feed, Route.Activity)
+        open(s)
+        waitFor("Invites (")
+        compose.onAllNodesWithText("Invites (", substring = true).onFirst().performClick()
+        waitFor("Kay Lo says you're on Gold Teeth")
+        look("social-asked", s)
+        text("Put me on it").performClick()
+        wait("the yes") { s.message == "You're on it. It's on your page now" }
+        s.message = null
+        assertTrue(runBlocking { s.api.userTracks("sots") }.any { it.title == "Gold Teeth" && it.feats.any { f -> f.handle == "sots" } })
+    }
+
+    /** Collaborators of a song that is long up: picked while typing, a name for whoever isn't here, and taken off again. */
+    @Test fun collaborators() {
+        val id = DemoTown.id("wicked")
+        val s = DemoTown.session(Tab.Me, Route.EditTrack(id))
+        open(s)
+        waitFor("Collaborators")
+        icon("A name or a @handle").performScrollTo().performTextInput("mina")
+        waitFor("@minaray")
+        look("social-collaborators-pick", s)
+        text("@minaray").performClick()
+        icon("A name or a @handle").performScrollTo().performTextInput("Big Unc")
+        waitFor("Add “Big Unc” as a name")
+        text("Add “Big Unc” as a name").performClick()
+        settle()
+        look("social-collaborators", s)
+        text("Save").performScrollTo().performClick()
+        wait("saved") { s.message == "Saved" }
+        s.message = null
+        val t = runBlocking { s.api.track(id) }
+        assertEquals(listOf("minaray") to listOf("Big Unc"), t.asked.map { it.handle } to t.guests)
+        assertTrue("not on it before the yes", t.feats.isEmpty())
+        assertTrue(runBlocking { DemoTown.session(handle = "minaray").api.tags() }.any { it.id == id })
+    }
     @Test fun collab() = shot("social-collab", "mina hook take 3", DemoTown.session(Tab.Me, Route.CollabPage(DemoTown.id("remix"))))
 
     // Making, sharing, settings -------------------------------------------------------

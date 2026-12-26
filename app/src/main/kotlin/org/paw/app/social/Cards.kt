@@ -135,14 +135,14 @@ fun SongCard(track: Track, session: SocialSession, from: List<Track> = listOf(tr
     val t = session.now(track)
     val openIt = { if (!whole) session.open(Route.TrackPage(t.id)) }
     Column(Modifier.fillMaxWidth().background(Colors.panel)) {
-        Band(if (t.isPhoto) PhotoColor else if (t.feats.isNotEmpty()) FeatColor else null, if (t.isPhoto) "Photo" else if (t.feats.isNotEmpty()) "Feat" else null) {
-            if (t.feats.isEmpty()) Face(t.artist, 44.dp) { session.open(Route.ProfilePage(t.artist.handle)) }
+        Band(if (t.isPhoto) PhotoColor else if (t.together) FeatColor else null, if (t.isPhoto) "Photo" else if (t.together) "Collab" else null) {
+            if (!t.together) Face(t.artist, 44.dp) { session.open(Route.ProfilePage(t.artist.handle)) }
             else Box(Modifier.clickable { session.peopleOf(t) }) { Faces(t.people, 42.dp) }
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f).clickable { if (t.feats.isEmpty()) session.open(Route.ProfilePage(t.artist.handle)) else session.peopleOf(t) }) {
-                if (t.feats.isEmpty()) Name(t.artist)
-                else Text(t.people.joinToString(" · ") { it.label }, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (t.feats.isEmpty()) Text(if (t.artist.rookie) "New here" else "@${t.artist.handle}", style = Type.tiny.copy(color = if (t.artist.rookie) Colors.green else Colors.dim))
+            Column(Modifier.weight(1f).clickable { if (!t.together) session.open(Route.ProfilePage(t.artist.handle)) else session.peopleOf(t) }) {
+                if (!t.together) Name(t.artist)
+                else Text(t.names(" · "), style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!t.together) Text(if (t.artist.rookie) "New here" else "@${t.artist.handle}", style = Type.tiny.copy(color = if (t.artist.rookie) Colors.green else Colors.dim))
             }
             when (t.slot) {
                 "boost" -> Tag("Boosted", Colors.warn, Glyph.Rocket)
@@ -286,7 +286,7 @@ fun SongRow(track: Track, session: SocialSession, from: List<Track> = listOf(tra
                 Text(if (t.isPhoto) t.description.ifBlank { "Photo" } else t.title, style = Type.title.copy(color = if (here) Colors.accent else Colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (t.explicit) { Spacer(Modifier.width(6.dp)); Explicit() }
             }
-            Text(t.people.joinToString(", ") { it.label }, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(t.names(), style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (about != null) Text(about, style = Type.tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         trail()
@@ -503,7 +503,7 @@ fun SongTile(track: Track, session: SocialSession, from: List<Track>, side: Dp =
             PlayDisc(here && session.player.playing, 40.dp, Modifier.align(Alignment.BottomEnd).padding(0.dp).clip(CircleShape).clickable { session.play(track, from) }, back = Color.Black.copy(alpha = 0.5f))
         }
         Text(track.title, style = Type.title.copy(fontSize = 14.sp, color = if (here) Colors.accent else Colors.text), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
-        Text(track.people.joinToString(", ") { it.label }, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(track.names(), style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

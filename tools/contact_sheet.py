@@ -44,6 +44,7 @@ SHEETS = {
     "socialpeople": ["social-me", "social-me-mixes", "social-someone", "social-edit", "social-crews"],
     "socialcrew": ["social-crew", "social-crew-members", "social-crew-chat", "social-public", "social-dm"],
     "socialtalk": ["social-chats", "social-activity", "social-invites", "social-collab", "social-offline"],
+    "socialtags": ["social-asked", "social-collaborators-pick", "social-collaborators", "social-post", "social-home"],
     "socialmake": ["social-post-pick", "social-post", "social-post-change", "social-post-changed", "social-uploads", "social-settings", "social-security", "social-team"],
     "socialhelp": ["social-settings-help", "social-problem", "social-problem-sent", "social-problem-crash", "social-problem-out", "social-newer"],
     "socialcredits": ["social-credits", "social-license", "social-problems", "social-release", "social-join-links"],

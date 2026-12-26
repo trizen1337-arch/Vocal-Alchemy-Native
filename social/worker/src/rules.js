@@ -25,6 +25,9 @@ export const RULES = {
   lyricsMax: 6000,
   tagsPerTrack: 10,
   featsPerTrack: 9,                   // ten artists on a song, the poster included
+  tagsAsked: 30,                      // people asked onto songs who haven't answered, per poster
+  tagsPerDay: 30,
+  tagAgainDays: 30,                   // before somebody who said no can be asked onto the same song again
   commentsPerMinute: 12,
   rookieDays: 30,
   playMilestones: [10, 50, 100, 250, 500, 1000, 2500, 5000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000],
@@ -80,6 +83,9 @@ export const RULES = {
   // Stage 4
   pushHours: 24,
   hotWindowDays: 14,
+  // A featured song goes into Hot at once and comes back again and again: 36
+  // hours after the first time, then 72, 108, 180, 288 … (1, 2, 3, 5, 8 times 36).
+  featuredHot: { gapHours: 36, hours: 24 },
   boostEvery: 5,                      // at most 1 in 5 Hot feed slots is a boost slot
   pushEvery: 4,                       // every 4th organic slot is a fresh (pushed) slot
   sendsPerWeek: 1,                    // free days in Hot, for everyone

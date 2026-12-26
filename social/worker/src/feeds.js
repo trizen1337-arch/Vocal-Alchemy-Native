@@ -127,17 +127,25 @@ export function interleave(organic, pushed, boosted, length) {
   return out;
 }
 
+/** The turn in Hot that a song featured at [since] has at [t]: when it began, or null between two. */
+export function featuredTurn(since, t) {
+  const gap = RULES.featuredHot.gapHours * HOUR;
+  let start = since;
+  for (let a = 1, b = 2; start + a * gap <= t; [a, b] = [b, a + b]) start += a * gap;
+  return start <= t && t < start + RULES.featuredHot.hours * HOUR ? start : null;
+}
+
 /** Everything that could be in Hot right now, ranked for everyone and kept two minutes. */
 async function hotLine(env) {
   return cached(env, 'hot', RULES.hotCacheMs, async () => {
     const t = now(env);
-    const [songs, pushed, boosted] = (await env.DB.batch([
+    const [songs, pushed, boosted, picked] = (await env.DB.batch([
       env.DB.prepare(
         `SELECT t.id, t.user_id, t.live_at, t.rate_sw sw, t.rate_w w, t.judged_count, t.plays_n - t.boost_plays_n plays, t.likes_n FROM tracks t JOIN users u ON u.id = t.user_id
           WHERE ${LIVE} AND t.kind = 'song' AND t.live_at >= ? ORDER BY t.live_at DESC LIMIT 500`,
       ).bind(t - RULES.hotWindowDays * DAY),
       env.DB.prepare(
-        `SELECT t.id, t.user_id, MAX(p.crew) crew FROM (
+        `SELECT t.id, t.user_id, MAX(p.crew) crew, MAX(p.starts_at) at FROM (
             SELECT track_id, starts_at, 0 crew FROM pushes WHERE starts_at <= ?1 AND ends_at > ?1
             UNION ALL SELECT track_id, starts_at, 1 FROM crew_pushes WHERE starts_at <= ?1 AND ends_at > ?1
             UNION ALL SELECT track_id, starts_at, 0 FROM member_pushes WHERE starts_at <= ?1 AND ends_at > ?1
@@ -149,14 +157,19 @@ async function hotLine(env) {
             UNION ALL SELECT track_id, starts_at FROM credit_pushes WHERE starts_at <= ?1 AND ends_at > ?1
           ) b JOIN tracks t ON t.id = b.track_id JOIN users u ON u.id = t.user_id WHERE ${LIVE} GROUP BY t.id ORDER BY MAX(b.starts_at) DESC`,
       ).bind(t),
+      env.DB.prepare(`SELECT t.id, t.user_id, t.featured_at FROM tracks t JOIN users u ON u.id = t.user_id WHERE ${LIVE} AND t.kind = 'song' AND t.featured_at IS NOT NULL`),
     ])).map((r) => r.results);
+    // The team's picks whose turn it is stand with the songs that were sent, newest turn first.
+    const sent = new Set(pushed.map((c) => c.id));
+    const turns = picked.map((c) => ({ id: c.id, user_id: c.user_id, at: featuredTurn(c.featured_at, t), pick: 1 })).filter((c) => c.at !== null && !sent.has(c.id));
+    const fresh = [...pushed, ...turns].sort((a, b) => b.at - a.at);
     return {
       organic: songs
         .map((c) => ({ id: c.id, by: c.user_id, s: hotScore({ rating: c.w ? c.sw / c.w : null, judged: c.judged_count, plays: c.plays, likes: c.likes_n, ageHours: (t - c.live_at) / HOUR }) }))
         .sort((a, b) => b.s - a.s)
         .slice(0, 300)
         .map((c) => [c.id, c.by]),
-      pushed: pushed.map((c) => [c.id, c.user_id, c.crew]),
+      pushed: fresh.map((c) => [c.id, c.user_id, c.crew || 0, c.pick || 0]),
       boosted: boosted.map((c) => [c.id, c.user_id]),
     };
   });
@@ -170,11 +183,14 @@ export async function feedHot(request, env, url) {
   const ids = (list) => list.filter((e) => !hidden.has(e[1])).map((e) => e[0]);
   const from = Math.max(0, Math.min(400, Number(url.searchParams.get('from')) || 0));
   const crew = new Set(line.pushed.filter((e) => e[2]).map((e) => e[0]));
-  const slots = interleave(ids(line.organic), ids(line.pushed), ids(line.boosted), from + 2 * PAGE + 1).slice(from);
+  const organic = ids(line.organic);
+  // A pick that stands high by itself isn't moved down to a fresh place.
+  const high = new Set(organic.slice(0, RULES.pushEvery - 1)), pick = new Set(line.pushed.filter((e) => e[3]).map((e) => e[0]));
+  const slots = interleave(organic, ids(line.pushed).filter((id) => !(pick.has(id) && high.has(id))), ids(line.boosted), from + 2 * PAGE + 1).slice(from);
   const shown = slots.slice(0, 2 * PAGE);
   const out = {
     tracks: await trackViews(env, shown.map((s) => s.id), viewer.id, {
-      slots: Object.fromEntries(shown.map((s) => [s.id, s.slot === 'push' && crew.has(s.id) ? 'crew' : s.slot])),
+      slots: Object.fromEntries(shown.map((s) => [s.id, s.slot === 'push' && crew.has(s.id) ? 'crew' : s.slot === 'push' && pick.has(s.id) ? 'organic' : s.slot])),
     }),
     next: slots.length > 2 * PAGE ? from + 2 * PAGE : null,
   };

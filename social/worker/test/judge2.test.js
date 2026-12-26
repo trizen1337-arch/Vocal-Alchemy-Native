@@ -95,6 +95,10 @@ test('nobody judges a song they are on, and a serious complaint reaches the revi
   const b = await w.user('guest');
   await w.mutual(a, b);
   await w.track(a, 'ours', 180_000, { feats: ['guest'] });
+  // Neither while they are asked, nor once they said yes.
+  assert.equal((await w.post('/v1/judge/next', b)).body.assignment, null);
+  const [ask] = (await w.get('/v1/tags', b)).body.asks;
+  assert.equal((await w.post(`/v1/tracks/${ask.track.id}/feat`, b)).status, 200);
   assert.equal((await w.post('/v1/judge/next', b)).body.assignment, null);
   const n = (await w.post('/v1/judge/next', boss)).body.assignment;
   await w.post(`/v1/judge/${n.id}/skip`, boss, { why: 'stolen' });

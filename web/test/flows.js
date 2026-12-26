@@ -41,6 +41,18 @@ const FLOWS = {
     await p.press('Next'); await p.page.waitForFunction((t) => document.querySelector('.station a.h1').textContent !== t, first); await p.done();
     const l = await person('big_lenox', '/activity'); await l.see('is on Deivox Radio').waitFor(); await l.done();
   },
+  async 'on somebody\'s song: they ask, a yes puts it on both pages, and a song that is long up gets its people'() {
+    const p = await person('sots', '/activity'); await p.page.getByText('Invites (').click(); await p.see("Kay Lo says you're on Gold Teeth").waitFor();
+    await p.press('Put me on it'); await p.see("You're on it. It's on your page now").waitFor();
+    assert.ok((await call('sots', 'GET', '/v1/users/sots/tracks')).tracks.some((t) => t.id === town.songs.gold));
+    const k = await person('kaylo', '/activity'); await k.see('is on Gold Teeth now').waitFor(); await k.done();
+    await p.page.goto(`${town.url}/track/${town.songs.wicked}`); await p.page.getByRole('button', { name: 'More' }).first().click(); await p.page.getByText('Edit', { exact: true }).click(); await p.see('Collaborators').waitFor();
+    const who = p.page.getByPlaceholder('A name or a @handle'); await who.fill('nova'); await p.page.getByText('@nova_slate').click(); await who.fill('Big Unc'); await p.page.getByText('Add “Big Unc” as a name').click();
+    await p.press('Save'); await p.see('Saved').waitFor(); await p.done();
+    const t = (await call('sots', 'GET', `/v1/tracks/${town.songs.wicked}`)).track; assert.deepEqual([t.feats.length, t.asked.map((u) => u.handle), t.guests], [0, ['nova_slate'], ['Big Unc']]);
+    const n = await person('nova_slate', `/track/${town.songs.wicked}`); await n.see("SotS the Artist says you're on this song").waitFor(); await n.press('No'); await n.see('All right, you stay off it').waitFor(); await n.done();
+    assert.deepEqual((await call('sots', 'GET', `/v1/tracks/${town.songs.wicked}`)).track.asked, []);
+  },
   async 'the team hides a song, its artist hears why, and it comes back'() {
     const id = town.songs.moving, m = await person('quietstorm', `/track/${id}`);
     await m.press('Team tools'); await m.see('Pick it').waitFor(); assert.equal(await m.page.getByText('Take it down for good').count() + await m.page.getByText('Hide it').count(), 0, 'not for a mod');

@@ -694,7 +694,8 @@ class RealSessionTest {
         try {
             ui { opened.openStreams(input.id, output.id, InputDevice.Mic, "phone") }
             waitFor("streams") { opened.status.inputOpen && opened.status.outputOpen }
-            assertEquals("what it was played into came along", emptySet<Int>(), opened.renderingNotes)
+            assertTrue("what its instruments were played into came along", java.io.File(kept, "notes").listFiles().orEmpty().count { it.name.endsWith(".wav") } >= 4)
+            waitFor("its instruments", 10_000) { opened.renderingNotes.isEmpty() }
             val pad = ui { opened.song.patterns.first { it.track == 1 } }
             ui { opened.setStep(pad.id, opened.song.track(1)!!.samples[2].id, 1, true) }
             assertTrue(opened.canUndo)

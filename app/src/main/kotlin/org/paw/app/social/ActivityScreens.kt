@@ -66,6 +66,8 @@ fun Notice.line(): String {
         "comment_like" -> "$by liked what you said on $song"
         "mention" -> "$by mentioned you$said"
         "feat" -> "$by put you on $song"
+        "feat_ask" -> "$by says you're on $song. Say yes, and it's on your page"
+        "feat_yes" -> "$by is on $song now"
         "follow" -> "$by follows you now"
         "judged" -> if (more > 0) "${more + 1} judges heard $song$said" else "A judge heard $song$said"
         "helpful" -> "$by found your words on $song helpful. That's a credit for you"
@@ -147,7 +149,7 @@ private fun Lined(text: String) {
 
 private fun glyphOf(kind: String): Pair<Glyph, Color> = when {
     kind.startsWith("battle") || kind == "called_out" -> Glyph.Battle to BattleColor
-    kind.startsWith("collab") -> Glyph.Handshake to FeatColor
+    kind.startsWith("collab") || kind.startsWith("feat") && kind != "featured" -> Glyph.Handshake to FeatColor
     kind.startsWith("crew") -> Glyph.Group to HiringColor
     kind.startsWith("beat") && kind != "beatday_won" -> Glyph.Beat to Colors.on
     kind.endsWith("_won") || kind == "milestone" || kind == "featured" -> Glyph.Trophy to Colors.warn
@@ -173,10 +175,10 @@ private fun glyphOf(kind: String): Pair<Glyph, Color> = when {
 fun ActivityPage(session: SocialSession) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val pages = session.pages("activity") { session.api.activity(it) }
-    val asked = session.load("invites") { Asks(session.api.battles("mine").first.filter { it.status == "open" && it.yourSide != "by" }, session.api.collabs().filter { it.asked || it.yourTurn }) }
+    val asked = session.load("invites") { Asks(session.api.battles("mine").first.filter { it.status == "open" && it.yourSide != "by" }, session.api.collabs().filter { it.asked || it.yourTurn }, session.api.tags()) }
     // Looking at it is reading it.
     Work(pages.items?.firstOrNull()?.id) { if (pages.items != null) { session.quietly { session.api.post("/v1/activity/seen") }; session.unreadActivity = 0 } }
-    val invites = asked.value?.let { it.battles.size + it.collabs.size } ?: 0
+    val invites = asked.value?.let { it.battles.size + it.collabs.size + it.tags.size } ?: 0
     Page("Activity", session) {
         Tabs(listOf("You", if (invites > 0) "Invites ($invites)" else "Invites"), tab, { tab = it }, color = Colors.warn)
         if (tab == 0) {
@@ -202,8 +204,9 @@ fun ActivityPage(session: SocialSession) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 10.dp)) {
                 val w = asked.value
                 if (w == null) item { Ready(asked) {} }
-                else if (invites == 0) item { Empty(Glyph.Handshake, "Nobody's waiting on you", "Call-outs and invites to work together land here.") }
+                else if (invites == 0) item { Empty(Glyph.Handshake, "Nobody's waiting on you", "Call-outs, invites to work together and songs you're on land here.") }
                 else {
+                    items(w.tags, key = { "tag ${it.id}" }) { t -> Box(Modifier.padding(bottom = 10.dp)) { AskedOn(session, t, song = true) { asked.again() } } }
                     items(w.battles, key = { it.id }) { b ->
                         Box(Modifier.padding(bottom = 10.dp)) {
                             Panel(onClick = { session.open(Route.BattlePage(b.id)) }) {
@@ -223,7 +226,7 @@ fun ActivityPage(session: SocialSession) {
         }
     }
 }
-private data class Asks(val battles: List<Battle>, val collabs: List<Collab>)
+private data class Asks(val battles: List<Battle>, val collabs: List<Collab>, val tags: List<Track>)
 
 @Composable
 private fun NoticeRow(session: SocialSession, n: Notice) {

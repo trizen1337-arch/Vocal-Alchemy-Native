@@ -192,6 +192,7 @@ class Uploads internal constructor(private val context: Context, private val s: 
         song.beat?.id?.ifEmpty { null }?.let { body.put("beatId", it) }
         song.beatCredit.ifBlank { null }?.let { body.put("beatCredit", it) }
         if (song.feats.isNotEmpty()) body.put("feats", JSONArray(song.feats))
+        if (song.guests.isNotEmpty()) body.put("guests", JSONArray(song.guests))
         (song.goal as? Goal.Enter)?.let { body.put("contestId", it.contest) }
         if (song.goal is Goal.CallOut || song.goal is Goal.Answer) body.put("battle", true)
         return add(Parcel.create(folder, "song", song.title, body, song.file, song.cover, song.goal, song.beat))

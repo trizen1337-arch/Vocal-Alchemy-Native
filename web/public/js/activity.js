@@ -7,6 +7,7 @@ import { cx, Icon, IconButton, Push, Page, Scroll, More, Tabs, Chips, Face, Cove
 import { SongRow, REACTIONS, BATTLE, FEAT, PINK, SKY } from './cards.js';
 import { Measure, PlaysByDay } from './feed.js';
 import { MixRow } from './post.js';
+import { AskedOn } from './tagging.js';
 import { studio } from './door.js';
 import { download } from './battles.js';
 import { teamWords } from './tools.js';
@@ -19,7 +20,7 @@ export function noticeLine(n) {
   const place = (s) => ({ 1: 'first', 2: 'second', 3: 'third' }[+s] || `${s}th`), [first, ...rest] = body.split('|'), n1 = /^\d+$/.test(body) ? grouped(+body) : body;
   const words = {
     like: `${by} liked ${song}`, react: `${by} threw ${emoji(body)} at ${song}`, comment: `${by} on ${n.trackId ? song : 'your battle'}${said}`, reply: `${by} answered you${said}`, comment_like: `${by} liked what you said on ${song}`,
-    mention: `${by} mentioned you${said}`, feat: `${by} put you on ${song}`, follow: `${by} follows you now`, judged: more > 0 ? `${more + 1} judges heard ${song}${said}` : `A judge heard ${song}${said}`,
+    mention: `${by} mentioned you${said}`, feat: `${by} put you on ${song}`, feat_ask: `${by} says you're on ${song}. Say yes, and it's on your page`, feat_yes: `${by} is on ${song} now`, follow: `${by} follows you now`, judged: more > 0 ? `${more + 1} judges heard ${song}${said}` : `A judge heard ${song}${said}`,
     helpful: `${by} found your words on ${song} helpful. That's a credit for you`, milestone: `${song} passed *${n1} plays*`, featured: `${song} is *featured* now`, verified: "You're *verified*. The tick is on your name",
     signed_in: `Someone signed in on *${body}*. If that wasn't you, change your password`, friend_joined: `${by} joined with your invite`, friend_posted: `${by} posted a first song. You get ${body} credits for bringing them`,
     beat_used: `${by} made ${song} on your beat *${body}*`, beat_saved: `${by} saved your beat *${body}*`, beatday_won: `${song} came *${place(body)}* on the beat of the day`, chart_won: `${song} finished the week in *${place(body)} place*`,
@@ -46,7 +47,7 @@ export function noticeTarget(n) {
 const HIRING = '#9B4DFF', FIRE = '#FF9A4D';
 function glyphOf(k) {
   if (k.startsWith('battle') || k === 'called_out') return ['Battle', BATTLE];
-  if (k.startsWith('collab')) return ['Handshake', FEAT];
+  if (k.startsWith('collab') || k.startsWith('feat')) return k === 'featured' ? ['Trophy', '#EDBB5F'] : ['Handshake', FEAT];
   if (k.startsWith('crew')) return ['Group', HIRING];
   if (k.startsWith('beat') && k !== 'beatday_won') return ['Beat', '#55D4E6'];
   if (k.endsWith('_won') || k === 'milestone' || k === 'featured') return ['Trophy', '#EDBB5F'];
@@ -62,15 +63,15 @@ export function ActivityPage() {
   useSession(); useStore(player);
   const [tab, setTab] = useState(0);
   const pages = usePages('activity', async (next) => { const r = await api.get(`/v1/activity${next == null ? '' : `?before=${next}`}`); return [r.items, r.next]; });
-  const asked = useLoad('invites', async () => { const [b, c] = await Promise.all([api.get('/v1/battles?tab=mine'), api.get('/v1/collabs')]); return { battles: b.battles.filter((x) => x.status === 'open' && x.yourSide !== 'by'), collabs: c.collabs.filter((x) => x.asked || x.yourTurn) }; });
+  const asked = useLoad('invites', async () => { const [b, c] = await Promise.all([api.get('/v1/battles?tab=mine'), api.get('/v1/collabs')]), tags = (await api.get('/v1/tags').catch(() => ({ asks: [] }))).asks.map((x) => x.track); return { tags, battles: b.battles.filter((x) => x.status === 'open' && x.yourSide !== 'by'), collabs: c.collabs.filter((x) => x.asked || x.yourTurn) }; });
   // Looking at it is reading it.
   useEffect(() => { if (pages.items) { session.quietly(() => api.post('/v1/activity/seen')); session.unreadActivity = 0; session.emit(); } }, [pages.items?.[0]?.id, !!pages.items]);
-  const w = asked.value, invites = w ? w.battles.length + w.collabs.length : 0;
+  const w = asked.value, invites = w ? w.battles.length + w.collabs.length + w.tags.length : 0;
   let part = null;
   return html`<${Page} title="Activity"><${Tabs} options=${['You', invites ? `Invites (${invites})` : 'Invites']} selected=${tab} onSelect=${setTab} color="var(--warn)"/>
     ${tab === 0 ? html`<${Scroll} key="you" again=${pages.again} busy=${pages.busy}><${Ready} load=${pages}>${(l) => (l.length ? html`${l.map((n) => { const p = partOf(n.at), head = p !== part; part = p; return html`<div key=${n.id}>${head && html`<p class="small strong parthead">${p}</p>`}<${NoticeRow} n=${n}/></div>`; })}<${More} pages=${pages}/>` : html`<${Empty} g="Bell" title="Nothing yet" body="Likes, judges, call-outs and answers show up here."/>`)}<//><//>`
-      : html`<${Scroll} key="asks" className="gaps" again=${asked.again} busy=${asked.busy}><${Ready} load=${asked}>${() => (invites ? html`${w.battles.map((b) => html`<${Panel} key=${b.id} onClick=${() => session.open(`/battle/${b.id}`)}><div class="line twelve">${b.by?.artist && html`<${Face} person=${b.by.artist} size=${46}/>`}<span class="grow"><span class="title">${label(b.by?.artist)} calls you out</span><span class="small gold">${left(b.answerBy)} to answer</span></span>${b.by?.audio && html`<button type="button" class="plainb" aria-label="Play" onClick=${() => player.song(b.by)}><${PlayDisc} playing=${player.current === b.by.id && player.playing} size=${44} className="upback"/></button>`}</div><${Push} text="Answer it" look="fame" icon="Mic" onClick=${() => session.open(`/verse?answer=${b.id}&vs=${b.by?.artist?.handle || ''}`)}/><//>`)}
-          ${w.collabs.map((c) => html`<${CollabCard} key=${c.id} c=${c} again=${asked.again}/>`)}` : html`<${Empty} g="Handshake" title="Nobody's waiting on you" body="Call-outs and invites to work together land here."/>`)}<//><//>`}<//>`;
+      : html`<${Scroll} key="asks" className="gaps" again=${asked.again} busy=${asked.busy}><${Ready} load=${asked}>${() => (invites ? html`${w.tags.map((t) => html`<${AskedOn} key=${t.id} t=${t} song then=${asked.again}/>`)}${w.battles.map((b) => html`<${Panel} key=${b.id} onClick=${() => session.open(`/battle/${b.id}`)}><div class="line twelve">${b.by?.artist && html`<${Face} person=${b.by.artist} size=${46}/>`}<span class="grow"><span class="title">${label(b.by?.artist)} calls you out</span><span class="small gold">${left(b.answerBy)} to answer</span></span>${b.by?.audio && html`<button type="button" class="plainb" aria-label="Play" onClick=${() => player.song(b.by)}><${PlayDisc} playing=${player.current === b.by.id && player.playing} size=${44} className="upback"/></button>`}</div><${Push} text="Answer it" look="fame" icon="Mic" onClick=${() => session.open(`/verse?answer=${b.id}&vs=${b.by?.artist?.handle || ''}`)}/><//>`)}
+          ${w.collabs.map((c) => html`<${CollabCard} key=${c.id} c=${c} again=${asked.again}/>`)}` : html`<${Empty} g="Handshake" title="Nobody's waiting on you" body="Call-outs, invites to work together and songs you're on land here."/>`)}<//><//>`}<//>`;
 }
 function NoticeRow({ n }) {
   const [g, color] = glyphOf(n.kind), go = () => session.follow_(noticeTarget(n));

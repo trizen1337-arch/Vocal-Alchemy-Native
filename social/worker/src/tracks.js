@@ -8,7 +8,7 @@ import { logged } from './team.js';
 import { RULES, REACTIONS, GENRES } from './rules.js';
 import { prize } from './rewards.js';
 import { allowance } from './members.js';
-import { hiddenFromSql, canReach } from './graph.js';
+import { hiddenFromSql, blockedEither } from './graph.js';
 import { trackView, trackViews, person, personCols } from './views.js';
 import { notice, runAll, milestone } from './notices.js';
 import { setPicture, dropPicture } from './media.js';
@@ -56,19 +56,52 @@ export const genre = (value) => (value === undefined || value === null || value 
 
 export const peaks = (value) => (typeof value === 'string' && /^[0-9a-z]{0,160}$/.test(value) ? value : '');
 
-/** The people named as being on a song, each one the poster can reach. */
-async function featIds(env, user, list) {
+/** The people named as being on a song. Anyone can be named: it takes their yes to put them on it. */
+async function namedIds(env, user, list) {
   if (!Array.isArray(list) || !list.length) return [];
   if (list.length > RULES.featsPerTrack) fail(400, 'too_many_feats', `Up to ${RULES.featsPerTrack + 1} artists on a song`);
   const out = [];
   for (const h of list) {
-    const u = await env.DB.prepare(`SELECT id, handle FROM users WHERE handle = ? AND banned = 0`).bind(String(h).replace(/^@/, '')).first();
-    if (!u) fail(404, 'no_user', `Nobody is called @${String(h).replace(/^@/, '')}`);
-    if (u.id === user.id) continue;
-    if (!(await canReach(env, user.id, u.id))) fail(403, 'not_connected', `You can add @${u.handle} once you follow each other or share a crew`);
-    if (!out.includes(u.id)) out.push(u.id);
+    const handle = String(h).replace(/^@/, '').toLowerCase();
+    const u = await env.DB.prepare(`SELECT id, handle FROM users WHERE handle = ? AND banned = 0`).bind(handle).first();
+    // Whoever has blocked them, or is blocked, isn't there for them.
+    if (!u || (u.id !== user.id && (await blockedEither(env, user.id, u.id)))) fail(404, 'no_user', `Nobody is called @${handle.slice(0, 30)}`);
+    if (u.id !== user.id && !out.some((x) => x.id === u.id)) out.push(u);
   }
   return out;
+}
+
+/** Names of people on a song who aren't here, as they are kept. */
+function guestNames(list, named = 0) {
+  if (!Array.isArray(list) || !list.length) return '';
+  const out = [];
+  for (const x of list) {
+    const name = str(String(x).replace(/\s+/g, ' ').trim().replace(/^@/, ''), { min: 1, max: 40, name: 'name' });
+    if (!out.some((o) => o.toLowerCase() === name.toLowerCase())) out.push(name);
+  }
+  if (out.length + named > RULES.featsPerTrack) fail(400, 'too_many_feats', `Up to ${RULES.featsPerTrack + 1} artists on a song`);
+  return JSON.stringify(out);
+}
+
+/** Asks [people] onto a song, as statements. [track] is it, or its id while it is being made. */
+async function asking(env, user, id, people, t, live) {
+  if (!people.length) return [];
+  const [open, day, before] = (await env.DB.batch([
+    env.DB.prepare(`SELECT COUNT(*) n FROM feat_asks WHERE by_id = ? AND status = 'asked'`).bind(user.id),
+    env.DB.prepare(`SELECT COUNT(*) n FROM feat_asks WHERE by_id = ? AND created_at > ?`).bind(user.id, t - 24 * HOUR),
+    env.DB.prepare(`SELECT user_id, created_at FROM feat_asks WHERE track_id = ? AND status = 'no'`).bind(id),
+  ])).map((r) => r.results);
+  if (open[0].n + people.length > RULES.tagsAsked) fail(429, 'tag_limit', `${open[0].n} people you asked onto songs haven't answered yet`);
+  if (day[0].n + people.length > RULES.tagsPerDay) fail(429, 'tag_limit', 'That was a lot of people for one day. Try again tomorrow');
+  for (const p of people) {
+    const no = before.find((x) => x.user_id === p.id);
+    if (no && t - no.created_at < RULES.tagAgainDays * 24 * HOUR) fail(409, 'said_no', `@${p.handle} doesn't want to be on this one`);
+  }
+  return people.flatMap((p, i) => [
+    env.DB.prepare(`INSERT INTO feat_asks (track_id, user_id, by_id, status, created_at) VALUES (?1, ?2, ?3, 'asked', ?4)
+                    ON CONFLICT (track_id, user_id) DO UPDATE SET status = 'asked', created_at = excluded.created_at`).bind(id, p.id, user.id, t + i),
+    live && notice(env, { to: p.id, key: `feat:${id}`, kind: 'feat_ask', actor: user.id, track: id }),
+  ]);
 }
 
 const setTags = (env, id, text, t) => [
@@ -78,8 +111,9 @@ const setTags = (env, id, text, t) => [
 
 /**
  * POST /v1/tracks {title, durationMs, description?, lyrics?, genre?, explicit?, peaks?,
- * beatId?, beatCredit?, feats?: [handles], contestId?, battle?}, or {kind: 'photo',
- * description?, feats?} for a post that is only a picture.
+ * beatId?, beatCredit?, feats?: [handles], guests?: [names], contestId?, battle?}, or
+ * {kind: 'photo', description?, feats?, guests?} for a post that is only a picture.
+ * [feats] are asked when it goes up; [guests] are names of people who aren't here.
  */
 export async function createTrack(request, env) {
   const user = await requireUser(request, env);
@@ -101,18 +135,20 @@ export async function createTrack(request, env) {
     const beat = await env.DB.prepare(`SELECT id FROM beats WHERE id = ? AND status = 'live'`).bind(String(b.beatId)).first();
     beatId = beat?.id ?? null; // a beat taken down since is no reason to refuse the song
   }
-  const feats = await featIds(env, user, b.feats);
+  const people = await namedIds(env, user, b.feats);
+  const guests = guestNames(b.guests, people.length);
   // Said before the phone spends its data on sending something that won't fit.
   if (Number(b.bytes) > 0) await checkRoom(env, user, Number(b.bytes));
   const id = newId('t_');
-  await env.DB.batch([
+  const asks = await asking(env, user, id, people, t, false);
+  await runAll(env, [
     env.DB.prepare(
-      `INSERT INTO tracks (id, user_id, title, description, duration_ms, created_at, lyrics, genre, explicit, peaks, beat_id, beat_credit, battle_only, want_contest, kind)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tracks (id, user_id, title, description, duration_ms, created_at, lyrics, genre, explicit, peaks, beat_id, beat_credit, battle_only, want_contest, kind, guests)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, user.id, title, description, durationMs, t, lyrics, genre(b.genre), b.explicit === true ? 1 : 0, peaks(b.peaks),
-      beatId, beatCredit, b.battle === true && !photo ? 1 : 0, b.contestId && !photo ? String(b.contestId) : null, photo ? 'photo' : 'song'),
+      beatId, beatCredit, b.battle === true && !photo ? 1 : 0, b.contestId && !photo ? String(b.contestId) : null, photo ? 'photo' : 'song', guests),
     ...setTags(env, id, description, t),
-    ...feats.map((f, i) => env.DB.prepare(`INSERT INTO track_feats (track_id, user_id, created_at) VALUES (?, ?, ?)`).bind(id, f, t + i)),
+    ...asks,
   ]);
   return json({ id, audioUpload: `/v1/tracks/${id}/audio`, previewUpload: `/v1/tracks/${id}/preview` }, 201);
 }
@@ -173,7 +209,7 @@ export async function publish(request, env, id) {
   if (photo ? !track.cover : !track.audio_key) fail(409, photo ? 'no_picture' : 'no_audio');
   const t = now(env);
   const [feats, beat] = await env.DB.batch([
-    env.DB.prepare(`SELECT user_id FROM track_feats WHERE track_id = ?`).bind(id),
+    env.DB.prepare(`SELECT user_id FROM feat_asks WHERE track_id = ? AND status = 'asked'`).bind(id),
     env.DB.prepare(`SELECT id, user_id, title FROM beats WHERE id = ? AND status = 'live'`).bind(track.beat_id || ''),
   ]);
   const b = beat.results[0];
@@ -188,7 +224,7 @@ export async function publish(request, env, id) {
   await runAll(env, [
     env.DB.prepare(`UPDATE tracks SET status = 'live', live_at = ?, guarantee_until = ?, contest_id = ?, want_contest = NULL WHERE id = ?`)
       .bind(t, track.battle_only || photo ? 0 : t + RULES.guaranteeHours * HOUR, contest?.id ?? null, id),
-    ...feats.results.map((f) => notice(env, { to: f.user_id, key: `feat:${id}`, kind: 'feat', actor: user.id, track: id })),
+    ...feats.results.map((f) => notice(env, { to: f.user_id, key: `feat:${id}`, kind: 'feat_ask', actor: user.id, track: id })),
     b && notice(env, { to: b.user_id, key: `beat:${id}`, kind: 'beat_used', actor: user.id, track: id, ref: b.id, body: b.title }),
     // For the producer, once for every artist who makes something of it.
     b && b.user_id !== user.id && prize(env, b.user_id, RULES.prizes.beatUsed, 'beat_used', `${b.id}:${user.id}`),
@@ -199,7 +235,7 @@ export async function publish(request, env, id) {
   return json({ track: await trackView(env, id, user.id, { lyrics: true }), enteredContest: !!contest });
 }
 
-/** PATCH /v1/tracks/:id {title?, description?, lyrics?, genre?, explicit?, beatCredit?, feats?} */
+/** PATCH /v1/tracks/:id {title?, description?, lyrics?, genre?, explicit?, beatCredit?, feats?, guests?}: with feats, whoever isn't among them is off it. */
 export async function editTrack(request, env, id) {
   const user = await requireUser(request, env);
   const track = await ownTrack(env, user, id);
@@ -215,24 +251,73 @@ export async function editTrack(request, env, id) {
         b.explicit !== undefined ? (b.explicit === true ? 1 : 0) : track.explicit, credit, id),
     ...(description !== track.description ? setTags(env, id, description, track.live_at || t) : []),
   ];
-  if (b.feats !== undefined) {
-    const old = (await env.DB.prepare(`SELECT user_id FROM track_feats WHERE track_id = ?`).bind(id).all()).results.map((r) => r.user_id);
-    const feats = await featIds(env, user, b.feats);
-    for (const f of old.filter((x) => !feats.includes(x))) stmts.push(env.DB.prepare(`DELETE FROM track_feats WHERE track_id = ? AND user_id = ?`).bind(id, f));
-    feats.filter((x) => !old.includes(x)).forEach((f, i) => stmts.push(
-      env.DB.prepare(`INSERT INTO track_feats (track_id, user_id, created_at) VALUES (?, ?, ?)`).bind(id, f, t + i),
-      track.status === 'live' ? notice(env, { to: f, key: `feat:${id}`, kind: 'feat', actor: user.id, track: id }) : null,
-    ));
+  if (b.feats !== undefined || b.guests !== undefined) {
+    const [on, asked] = (await env.DB.batch([
+      env.DB.prepare(`SELECT user_id FROM track_feats WHERE track_id = ?`).bind(id),
+      env.DB.prepare(`SELECT user_id FROM feat_asks WHERE track_id = ? AND status = 'asked'`).bind(id),
+    ])).map((r) => r.results.map((x) => x.user_id));
+    let many = on.length + asked.length;
+    if (b.feats !== undefined) {
+      const people = await namedIds(env, user, b.feats);
+      const wanted = new Set(people.map((p) => p.id));
+      many = wanted.size;
+      for (const f of on.filter((x) => !wanted.has(x))) stmts.push(env.DB.prepare(`DELETE FROM track_feats WHERE track_id = ? AND user_id = ?`).bind(id, f));
+      for (const f of asked.filter((x) => !wanted.has(x))) {
+        stmts.push(env.DB.prepare(`DELETE FROM feat_asks WHERE track_id = ? AND user_id = ? AND status = 'asked'`).bind(id, f), env.DB.prepare(`DELETE FROM notices WHERE user_id = ? AND key = ?`).bind(f, `feat:${id}`));
+      }
+      stmts.push(...(await asking(env, user, id, people.filter((p) => !on.includes(p.id) && !asked.includes(p.id)), t, track.status === 'live')));
+    }
+    const guests = guestNames(b.guests !== undefined ? b.guests : JSON.parse(track.guests || '[]'), many);
+    if (guests !== track.guests) stmts.push(env.DB.prepare(`UPDATE tracks SET guests = ? WHERE id = ?`).bind(guests, id));
   }
   await runAll(env, stmts);
   return json({ track: await trackView(env, id, user.id, { lyrics: true }) });
 }
 
-/** DELETE /v1/tracks/:id/feat: someone takes their own name off a song. */
+/** POST /v1/tracks/:id/feat: a yes to being on a song. It is on their page from here on. */
+export async function acceptFeat(request, env, id) {
+  const user = await requireUser(request, env);
+  const row = await env.DB.prepare(
+    `SELECT a.by_id, t.title, t.kind, EXISTS(SELECT 1 FROM judgments j WHERE j.track_id = a.track_id AND j.judge_id = a.user_id AND j.calibration = 0) judged
+       FROM feat_asks a JOIN tracks t ON t.id = a.track_id AND t.status = 'live' WHERE a.track_id = ? AND a.user_id = ?`,
+  ).bind(id, user.id).first();
+  if (!row || (await blockedEither(env, user.id, row.by_id))) fail(404, 'no_ask', 'Nobody is asking you onto this one any more');
+  // Nobody rates a song they are on, whichever of the two came first.
+  if (row.judged) fail(409, 'you_judged', 'You judged this one, so you can\'t be on it');
+  const t = now(env);
+  await runAll(env, [
+    env.DB.prepare(`INSERT OR IGNORE INTO track_feats (track_id, user_id, created_at) VALUES (?, ?, ?)`).bind(id, user.id, t),
+    env.DB.prepare(`DELETE FROM feat_asks WHERE track_id = ? AND user_id = ?`).bind(id, user.id),
+    env.DB.prepare(`UPDATE notices SET kind = 'feat' WHERE user_id = ? AND key = ?`).bind(user.id, `feat:${id}`),
+    notice(env, { to: row.by_id, key: `feat_yes:${id}:${user.id}`, kind: 'feat_yes', actor: user.id, track: id }),
+  ]);
+  return json({ track: await trackView(env, id, user.id, { lyrics: true }) });
+}
+
+/** DELETE /v1/tracks/:id/feat: a no to being on a song, or someone's own name taken off it. */
 export async function leaveFeat(request, env, id) {
   const user = await requireUser(request, env);
-  await env.DB.prepare(`DELETE FROM track_feats WHERE track_id = ? AND user_id = ?`).bind(id, user.id).run();
+  const t = now(env);
+  await runAll(env, [
+    // Remembered either way, so that nobody is asked the same thing over and over.
+    env.DB.prepare(`UPDATE feat_asks SET status = 'no', created_at = ? WHERE track_id = ? AND user_id = ?`).bind(t, id, user.id),
+    env.DB.prepare(`INSERT OR IGNORE INTO feat_asks (track_id, user_id, by_id, status, created_at)
+                    SELECT f.track_id, f.user_id, t.user_id, 'no', ?1 FROM track_feats f JOIN tracks t ON t.id = f.track_id WHERE f.track_id = ?2 AND f.user_id = ?3`).bind(t, id, user.id),
+    env.DB.prepare(`DELETE FROM track_feats WHERE track_id = ? AND user_id = ?`).bind(id, user.id),
+    env.DB.prepare(`DELETE FROM notices WHERE user_id = ? AND key = ?`).bind(user.id, `feat:${id}`),
+  ]);
   return json({ ok: true });
+}
+
+/** GET /v1/tags: the songs that wait for the viewer's yes, newest first. */
+export async function myAsks(request, env) {
+  const user = await requireUser(request, env);
+  const rows = (await env.DB.prepare(
+    `SELECT a.track_id id, a.created_at at FROM feat_asks a JOIN tracks t ON t.id = a.track_id AND t.status = 'live' AND t.battle_only = 0
+      WHERE a.user_id = ? AND a.status = 'asked' ${hiddenFromSql('a.by_id')} ORDER BY a.created_at DESC LIMIT 50`,
+  ).bind(user.id, user.id, user.id).all()).results;
+  const songs = await trackViews(env, rows.map((r) => r.id), user.id);
+  return json({ asks: songs.map((track) => ({ track, at: rows.find((r) => r.id === track.id).at })) });
 }
 
 export async function visibleTrack(env, id, viewer) {
@@ -269,7 +354,8 @@ export async function deleteTrack(request, env, id) {
   const track = await ownTrack(env, user, id);
   await drop(env, [track.audio_key, track.preview_key]);
   await runAll(env, [
-    env.DB.prepare(`UPDATE tracks SET status = 'removed', title = 'Deleted song', description = '', lyrics = '', beat_credit = '', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, shared = 0 WHERE id = ?`).bind(id),
+    env.DB.prepare(`UPDATE tracks SET status = 'removed', title = 'Deleted song', description = '', lyrics = '', beat_credit = '', guests = '', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, shared = 0 WHERE id = ?`).bind(id),
+    env.DB.prepare(`DELETE FROM feat_asks WHERE track_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM notices WHERE track_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM track_tags WHERE track_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM playlist_tracks WHERE track_id = ?`).bind(id),

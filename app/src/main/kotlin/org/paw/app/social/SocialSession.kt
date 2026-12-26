@@ -133,7 +133,7 @@ interface StudioDoor {
 
 data class NewSong(
     val file: File, val title: String, val about: String = "", val lyrics: String = "", val genre: String = "", val explicit: Boolean = false,
-    val feats: List<String> = emptyList(), val beat: BeatTag? = null, val beatCredit: String = "", val cover: ByteArray? = null, val goal: Goal? = null,
+    val feats: List<String> = emptyList(), val guests: List<String> = emptyList(), val beat: BeatTag? = null, val beatCredit: String = "", val cover: ByteArray? = null, val goal: Goal? = null,
 )
 
 data class NewBeat(
@@ -487,7 +487,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     private fun start(t: Track) {
         val path = t.audio ?: return
         nowPlaying = t
-        player.play(t.id, api.url(path), api.authHeaders(), NowPlaying(t.title, t.people.joinToString(", ") { it.label }, t.cover, t.durationMs)) { skip(1, ended = true) }
+        player.play(t.id, api.url(path), api.authHeaders(), NowPlaying(t.title, t.names(), t.cover, t.durationMs)) { skip(1, ended = true) }
         listenTo(t)
     }
 

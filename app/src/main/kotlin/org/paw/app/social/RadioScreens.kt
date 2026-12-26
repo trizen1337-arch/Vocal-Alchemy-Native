@@ -71,7 +71,7 @@ fun OnAir(session: SocialSession) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Glyph.Radio, Colors.warn, 16.dp); Text("  Deivox Radio", style = Type.title.copy(color = Colors.warn)) }
             Text(t.title, style = Type.title.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(t.people.joinToString(", ") { it.label }, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(t.names(), style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Icon(Glyph.Right, Colors.dim, 18.dp)
     }
@@ -92,7 +92,7 @@ fun RadioPage(session: SocialSession) {
                     ) {
                         Cover(now.cover, now.id, Modifier.size(196.dp), corner = 18.dp, peaks = now.peaks)
                         Text(now.title, style = Type.h1, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp).clickable { session.open(Route.TrackPage(now.id)) })
-                        Text(now.people.joinToString(", ") { it.label }, style = Type.body.copy(color = Colors.dim), textAlign = TextAlign.Center, modifier = Modifier.clickable { session.open(Route.ProfilePage(now.artist.handle)) }.padding(4.dp))
+                        Text(now.names(), style = Type.body.copy(color = Colors.dim), textAlign = TextAlign.Center, modifier = Modifier.clickable { session.open(Route.ProfilePage(now.artist.handle)) }.padding(4.dp))
                         r.picks[now.id]?.let { p -> Text(if (p.note.isBlank()) "Picked by ${p.by?.label ?: "the team"}" else "“${p.note}”  ${p.by?.label ?: "The team"}", style = Type.small.copy(color = Colors.warn), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp)) }
                         Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                             val t = session.now(now)
@@ -122,7 +122,7 @@ private fun RadioRow(session: SocialSession, t: Track, note: String?, trail: @Co
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(t.title, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(t.people.joinToString(", ") { it.label }, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(t.names(), style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (note != null) Text("“$note”", style = Type.tiny.copy(color = Colors.warn), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Text(clock(t.durationMs), style = Type.small.copy(fontFeatureSettings = "tnum"))

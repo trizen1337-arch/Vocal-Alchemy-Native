@@ -151,6 +151,12 @@ data class Track(
     val youLiked: Boolean = false,
     val cover: String? = null,
     val feats: List<Person> = emptyList(),
+    /** Names of people on it who aren't here. */
+    val guests: List<String> = emptyList(),
+    /** Asked to be on it, and not answered yet: only the one whose song it is sees them. */
+    val asked: List<Person> = emptyList(),
+    /** The viewer is one of them. */
+    val asksYou: Boolean = false,
     val genre: String = "",
     val explicit: Boolean = false,
     val peaks: String = "",
@@ -175,6 +181,9 @@ data class Track(
     val boosted: Boolean get() = slot == "boost"
     val isPhoto: Boolean get() = kind == "photo"
     val people: List<Person> get() = listOf(artist) + feats
+    /** Everyone on it, here or not. */
+    val together: Boolean get() = feats.isNotEmpty() || guests.isNotEmpty()
+    fun names(between: String = ", ") = (people.map { it.label } + guests).joinToString(between)
     /** When the server said this, on the phone's running clock; 0 for a copy that was changed here. */
     internal var seen = 0L
 
@@ -195,6 +204,9 @@ data class Track(
             youLiked = o.optBoolean("youLiked"),
             cover = o.str("cover"),
             feats = o.list("feats") { Person.from(it) },
+            guests = o.strings("guests"),
+            asked = o.list("asked") { Person.from(it) },
+            asksYou = o.optBoolean("asksYou"),
             genre = o.optString("genre"),
             explicit = o.optBoolean("explicit"),
             peaks = o.optString("peaks"),

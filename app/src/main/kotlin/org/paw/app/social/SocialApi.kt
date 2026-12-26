@@ -215,6 +215,8 @@ class SocialApi(
         RoomPage(Room.from(r.getJSONObject("room")), r.optInt("online"), r.list("people") { p -> Person.from(p)?.let { RoomPerson(it, p.optString("role")) } })
     }
     suspend fun talk(path: String, since: Long = 0, before: Long = 0) = Talk.from(get(path + if (since > 0) "?since=$since" else if (before > 0) "?before=$before" else ""))
+    /** Songs that wait for a yes to being on them; a server from before that has none. */
+    suspend fun tags(): List<Track> = runCatching { get("/v1/tags").list("asks") { Track.from(it.getJSONObject("track")) } }.getOrElse { if (it is ApiException) emptyList() else throw it }
     suspend fun collabs() = get("/v1/collabs").list("collabs", Collab::from)
     suspend fun collab(id: String) = Collab.from(get("/v1/collabs/$id").getJSONObject("collab"))
     suspend fun playlist(id: String): Pair<Playlist, List<Track>> = get("/v1/playlists/$id").let { Playlist.from(it.getJSONObject("playlist")) to it.list("tracks", Track::from) }

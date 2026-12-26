@@ -194,7 +194,7 @@ class PanelSnapshots : SnapshotBase() {
         c.redo()
         compose.onNodeWithText("Save as mine").performScrollTo().performClick()
         settle()
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Save").performScrollTo().performClick()
         compose.waitUntil(8_000) { c.savedRacks.any { it.name == "Dark and wide" && it.said == "dark and wide, louder" } }
         c.undo(); c.undo()
         assertEquals(before.effects, c.song.track(2)!!.effects)

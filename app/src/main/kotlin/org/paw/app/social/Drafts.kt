@@ -18,9 +18,11 @@ class SongDraft(start: Mixdown? = null) : PostDraft {
     var genre by mutableStateOf("")
     var explicit by mutableStateOf(false)
     var credit by mutableStateOf("")
-    /** Half a name, not added yet. */
-    var who by mutableStateOf("")
-    var feats by mutableStateOf(emptyList<String>())
+    /** Who else is on it. */
+    var on by mutableStateOf(OnSong())
+    var feats: List<String>
+        get() = on.handles
+        set(v) { on = on.copy(people = v.map { Person(it) }) }
     var cover: ByteArray? by mutableStateOf(null)
 
     init { start?.let(::use) }
@@ -82,6 +84,7 @@ internal fun draftOf(x: Parcel): Pair<Route, PostDraft> {
                 title = b.optString("title"); about = b.optString("description"); lyrics = b.optString("lyrics"); genre = b.optString("genre"); explicit = b.optBoolean("explicit")
                 credit = b.optString("beatCredit"); cover = picture
                 feats = b.optJSONArray("feats")?.let { a -> (0 until a.length()).map(a::getString) } ?: emptyList()
+                on = on.copy(guests = b.strings("guests"))
             }
         }
     }

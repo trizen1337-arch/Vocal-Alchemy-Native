@@ -5,7 +5,7 @@ import { player } from './player.js';
 import { cx, Icon, Push, TextAction, Page, Scroll, Input, Labeled, HandleInput, Empty, Waiting, SwitchRow, Section, Cover, PicturePick, SheetBody, act, pickFile, pickPicture, shrink, sizeOf, useUrl } from './look.js';
 import { SongRow, PHOTO } from './cards.js';
 import { GenrePick } from './feed.js';
-import { HandlePill } from './chat.js';
+import { WhoElse, tagged } from './tagging.js';
 import { goalOf, goalQuery, says, isBattle, with_ } from './goals.js';
 import { uploads } from './uploads.js';
 import { studio } from './door.js';
@@ -56,7 +56,7 @@ function SendButton({ text, ok, icon, post }) {
 }
 /** What a studio song would be called out here: without the date the studio puts behind it, and nothing where nobody named it. */
 export const nameFor = (song) => { const s = song.replace(/ \d{1,2} \p{L}+\.?, \d{2}\.\d{2}( \d+)?$/u, ''); return s === 'Vocal Session' || s === 'Idea' ? '' : s; };
-const blank = { title: '', about: '', lyrics: '', genre: '', explicit: false, credit: '', who: '', feats: [], cover: null };
+const blank = { title: '', about: '', lyrics: '', genre: '', explicit: false, credit: '', on: { people: [], guests: [] }, cover: null };
 /** Another song under the same post. Only what came with the last one goes with it; what was typed or picked here stays. */
 const use = (d, m, was) => ({ ...d, title: !d.title.trim() || (was && d.title === nameFor(was.song)) ? nameFor(m.song) : d.title, lyrics: !d.lyrics.trim() || (was && d.lyrics === (was.lyrics || '')) ? m.lyrics || '' : d.lyrics });
 export function PostPage({ params }) {
@@ -79,13 +79,13 @@ function PostForm({ d, set, m, goal, change }) {
   const url = useRef(null);
   useEffect(() => () => { if (url.current) URL.revokeObjectURL(url.current); url.current = null; if (player.current === key) player.stop(); }, [key]);
   const listen = async () => { if (player.current === key) return player.toggle(); player.unlock?.(); url.current ||= URL.createObjectURL(await m.blob()); player.track = null; player.queue = []; return player.play(key, url.current); };
-  const name = d.who.trim().replace(/^@/, '').toLowerCase(), kind = goal?.kind;
+  const kind = goal?.kind;
   return html`<${Page} title=${fight ? 'Your verse' : 'Post a song'} subtitle=${says(goal)} close><${Scroll} className="form loose"><div class="line"><${PicturePick} frame="cover" picked=${d.cover} onPick=${on('cover')} className="p138"/><div class="grow"><p class="title two">${m.name}</p><p class="small" style=${ready.bad ? 'color:var(--warn)' : ''}>${ready.text}</p><div class="line"><${Push} text=${hearing ? 'Pause' : 'Listen'} look="quiet" small icon=${hearing ? 'Pause' : 'Play'} onClick=${listen}/><${TextAction} text="Change" onClick=${change}/></div></div></div>
       <${Labeled} label="Name" value=${d.title} onInput=${on('title')} placeholder="What's it called?" max=${80} capitals/><${Labeled} label="About it" value=${d.about} onInput=${on('about')} placeholder="What it's about. #tags and @names work here" max=${1000} lines=${3}/><${Labeled} label="Lyrics" value=${d.lyrics} onInput=${on('lyrics')} placeholder="Judges read along when you add them" max=${6000} lines=${4}/>
-      ${!fight && html`<${GenrePick} value=${d.genre} onPick=${on('genre')}/><div class="labeled"><span class="small strong">Who else is on it</span>${d.feats.map((f) => html`<${HandlePill} key=${f} text=${f} label=${`Take @${f} off`} onClose=${() => on('feats')(d.feats.filter((x) => x !== f))}/>`)}${d.feats.length < 9 && html`<${HandleInput} value=${d.who} onInput=${on('who')}/>`}${name.length >= 3 && html`<${TextAction} text=${`Add @${name}`} onClick=${() => set((o) => ({ ...o, feats: [...new Set([...o.feats, name])], who: '' }))}/>`}</div>`}
+      ${!fight && html`<${GenrePick} value=${d.genre} onPick=${on('genre')}/><${WhoElse} value=${d.on} onChange=${on('on')}/>`}
       ${m.beat ? html`<span class="beatpill"><${Icon} g="Beat" size=${16} color="var(--on)"/><span class="small bright">${m.beat.title}${m.beat.by ? ` by ${label(m.beat.by)}` : ''}</span></span>` : html`<${Labeled} label="Beat by" value=${d.credit} onInput=${on('credit')} placeholder="Name whoever made it" max=${80}/>`}<${SwitchRow} bare text="Rough words in it" on=${d.explicit} about="Marks it with an E" onChange=${on('explicit')}/><//>
     <div class="bottom panelled"><${SendButton} icon=${fight ? 'Battle' : 'Upload'} ok=${!!d.title.trim() && !ready.bad} text=${kind === 'callout' ? (goal.who ? `Call out @${goal.who}` : 'Open the battle') : kind === 'answer' ? 'Send your answer' : kind === 'contest' ? 'Enter it' : 'Post it'}
-        post=${() => uploads.post({ source: m, title: d.title.trim(), about: d.about.trim(), lyrics: d.lyrics.trim(), genre: d.genre, explicit: d.explicit, feats: d.feats, beat: m.beat, beatCredit: m.beat ? '' : d.credit.trim(), cover: d.cover, goal })}/>
+        post=${() => uploads.post({ source: m, title: d.title.trim(), about: d.about.trim(), lyrics: d.lyrics.trim(), genre: d.genre, explicit: d.explicit, ...tagged(d.on), beat: m.beat, beatCredit: m.beat ? '' : d.credit.trim(), cover: d.cover, goal })}/>
       <p class="tiny">${kind === 'callout' ? (goal.who ? 'They get your verse and have three days to answer on the same beat.' : 'Whoever answers first is in. Voting opens after that.') : kind === 'answer' ? "Voting opens the moment it's up." : 'It goes to Recent right away, and to ten judges as they come by.'}</p></div><//>`;
 }
 /** Puts something that was turned down back on its form, as it was written. */
@@ -94,7 +94,7 @@ export function reopen(p) {
   uploads.forget(p);
   if (p.kind === 'photo') return session.open(`/photo?with=${session.hand({ about: b.description || '', picture: p.cover })}`);
   if (p.kind === 'beat') return session.open(`/post-beat?with=${session.hand({ s: source, d: { title: b.title, about: b.about || '', bpm: b.bpm ? String(b.bpm) : '', key: b.key || '', genre: b.genre || '', mine: true, cover: p.cover } })}`);
-  return session.open(with_('/post', `with=${session.hand({ m: source, draft: { ...blank, title: b.title, about: b.description || '', lyrics: b.lyrics || '', genre: b.genre || '', explicit: !!b.explicit, credit: b.beatCredit || '', feats: b.feats || [], cover: p.cover } })}`, goalQuery(p.goal)));
+  return session.open(with_('/post', `with=${session.hand({ m: source, draft: { ...blank, title: b.title, about: b.description || '', lyrics: b.lyrics || '', genre: b.genre || '', explicit: !!b.explicit, credit: b.beatCredit || '', on: { people: (b.feats || []).map((handle) => ({ handle })), guests: b.guests || [] }, cover: p.cover } })}`, goalQuery(p.goal)));
 }
 
 /** A verse to get: record it on a beat or bare, or send something that is done. */

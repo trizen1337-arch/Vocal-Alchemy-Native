@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -65,7 +66,13 @@ fun SocialSession.trackMenu(t: Track): List<Pair<String, () -> Unit>> = buildLis
 }
 
 /** Everyone on a song with several artists. */
-fun SocialSession.peopleOf(t: Track) = show { SheetBody("On this song") { for (p in t.people) PersonRow(p, this@peopleOf, follow = false) } }
+fun SocialSession.peopleOf(t: Track) = show { SheetBody("On this song") { for (p in t.people) PersonRow(p, this@peopleOf, follow = false)
+    for (g in t.guests) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { NameSpot() }
+        Spacer(Modifier.width(12.dp))
+        Column { Text(g, style = Type.title); Text("Not on Deivox", style = Type.small) }
+    }
+} }
 
 // Sharing --------------------------------------------------------------------
 
@@ -82,7 +89,7 @@ fun SocialSession.share(t: Track) {
                 call {
                     val link = s.link ?: fresh(Track.from(api.put("/v1/tracks/${t.id}/share").getJSONObject("track"))).link ?: return@call
                     close()
-                    sendOut(context, "${t.title} by ${t.people.joinToString(", ") { it.label }}\n${api.url(link)}")
+                    sendOut(context, "${t.title} by ${t.names()}\n${api.url(link)}")
                 }
             }
             if (s.link != null) MenuRow("Copy the link", Glyph.Copy) { close(); copy(context, api.url(s.link)); message = "Copied" }

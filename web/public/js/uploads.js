@@ -48,7 +48,7 @@ class Uploads extends Store {
   // Posting -------------------------------------------------------------------
   post(s) {
     const g = s.goal;
-    return this.#add('song', s.title, clean({ title: s.title, description: s.about, lyrics: s.lyrics, genre: s.genre, beatId: s.beat?.id, beatCredit: s.beatCredit, feats: s.feats, contestId: g?.kind === 'contest' ? g.contest : null, battle: g?.kind === 'callout' || g?.kind === 'answer' ? true : null }), { explicit: !!s.explicit }, s);
+    return this.#add('song', s.title, clean({ title: s.title, description: s.about, lyrics: s.lyrics, genre: s.genre, beatId: s.beat?.id, beatCredit: s.beatCredit, feats: s.feats, guests: s.guests, contestId: g?.kind === 'contest' ? g.contest : null, battle: g?.kind === 'callout' || g?.kind === 'answer' ? true : null }), { explicit: !!s.explicit }, s);
   }
   postBeat(b) { return this.#add('beat', b.title, clean({ title: b.title, about: b.about, genre: b.genre, bpm: b.bpm, key: b.key }), { rightsOk: true }, b); }
   postPhoto(about, picture) { return this.#add('photo', 'Photo', clean({ kind: 'photo', bytes: picture.size, description: about }), {}, { cover: picture }); }

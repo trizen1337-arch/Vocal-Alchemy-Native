@@ -52,7 +52,7 @@ const ELIGIBLE = `
    AND t.user_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1)
    AND t.user_id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?1)
    AND t.user_id NOT IN (SELECT artist_id FROM assignments WHERE judge_id = ?1 AND created_at >= ?2)
-   AND t.id NOT IN (SELECT track_id FROM track_feats WHERE user_id = ?1)
+   AND t.id NOT IN (SELECT track_id FROM track_feats WHERE user_id = ?1 UNION ALL SELECT track_id FROM feat_asks WHERE user_id = ?1 AND status = 'asked')
    AND t.id NOT IN (SELECT track_id FROM assignments WHERE judge_id = ?1)`;
 
 async function pick(env, judgeId, t) {

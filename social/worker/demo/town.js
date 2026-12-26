@@ -116,11 +116,12 @@ export async function town(realNow = Date.now()) {
   };
   await song('wicked', owner, 'South Wicked', { description: 'Wrote this one on the back porch. #southwicked #369', genre: 'boom-bap', explicit: true, beatId: beats.porch, lyrics: 'Dust on the dash and a prayer in the glove box\nMama said walk like you know where the road stops\nI been the storm and the roof and the raindrop\nStill got a verse for the day that the pain stops' }, ['hills', '#ff512f', '#240b36', 2]);
   w.advance(9 * HOUR);
-  await song('gold', p.kaylo, 'Gold Teeth', { genre: 'trap', beatId: beats.booming, description: 'Hook of the summer #goldteeth' }, ['crown', '#2c1a04', '#c98a1b', 3]);
+  await song('gold', p.kaylo, 'Gold Teeth', { genre: 'trap', feats: ['sots'], beatId: beats.booming, description: 'Hook of the summer #goldteeth' }, ['crown', '#2c1a04', '#c98a1b', 3]);
   w.advance(12 * HOUR);
   await song('mecca', p.oldtown_jay, 'Cypher on 5th', { genre: 'boom-bap', feats: ['sots', 'versace_v'], description: 'Three pens, one mic. #cypher #boombap @sots @versace_v', explicit: true }, ['city', '#42275a', '#ff9068', 8]);
+  for (const u of [p.sots, p.versace_v]) await must(w.post(`/v1/tracks/${songs.mecca}/feat`, u));
   w.advance(14 * HOUR);
-  await song('night', p.versace_v, 'Night Shift', { genre: 'drill', beatId: beats.drill, description: 'Clocked in at 2 am.' }, ['city', '#0f2027', '#2c7da0', 3]);
+  await song('night', p.versace_v, 'Night Shift', { genre: 'drill', guests: ['Lil Hollow'], beatId: beats.drill, description: 'Clocked in at 2 am.' }, ['city', '#0f2027', '#2c7da0', 3]);
   w.advance(20 * HOUR);
   await song('porch', p.minaray, 'Still Raining', { genre: 'melodic', beatId: beats.choir }, ['smoke', '#ee6bb0', '#45a6f5', 6]);
   w.advance(18 * HOUR);

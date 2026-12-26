@@ -38,7 +38,7 @@ export function trackMenu(t) {
   return m;
 }
 /** Everyone on a song with several artists. */
-export const peopleOf = (t) => session.show(() => html`<${SheetBody} title="On this song">${peopleOn(t).map((p) => html`<${PersonRow} key=${p.handle} person=${p} follow=${false}/>`)}<//>`);
+export const peopleOf = (t) => session.show(() => html`<${SheetBody} title="On this song">${peopleOn(t).map((p) => html`<${PersonRow} key=${p.handle} person=${p} follow=${false}/>`)}${(t.guests || []).map((g) => html`<div class="row" key=${g}><span class="cspot guestspot"><${Icon} g="Person" size=${20}/></span><span class="grow"><span class="title">${g}</span><span class="small">Not on Deivox</span></span></div>`)}<//>`);
 
 // Sharing ---------------------------------------------------------------------
 

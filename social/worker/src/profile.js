@@ -184,7 +184,7 @@ export async function deleteMe(request, env) {
   await drop(env, files.map((r) => r.key));
   const q = (sql, ...p) => env.DB.prepare(sql).bind(...p);
   await runAll(env, [
-    q(`UPDATE tracks SET status = 'removed', title = 'Deleted song', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, lyrics = '', description = '', beat_credit = '', shared = 0 WHERE user_id = ?`, id),
+    q(`UPDATE tracks SET status = 'removed', title = 'Deleted song', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, lyrics = '', description = '', beat_credit = '', guests = '', shared = 0 WHERE user_id = ?`, id),
     q(`UPDATE beats SET status = 'removed', title = 'Deleted beat', about = '', bytes = 0, audio_key = NULL, cover = NULL WHERE user_id = ?`, id),
     q(`UPDATE battles SET status = 'cancelled' WHERE status IN ('open', 'voting') AND (by_id = ?1 OR to_id = ?1)`, id),
     q(`UPDATE battles SET title = '' WHERE by_id = ? AND title != ''`, id),
@@ -199,7 +199,7 @@ export async function deleteMe(request, env) {
     q(`UPDATE playlists SET status = 'removed', title = 'Deleted playlist', about = '' WHERE user_id = ?`, id),
     ...['crews.picture', 'crews.banner', 'rooms.picture', 'contests.banner', 'news.picture'].map((x) => x.split('.')).map(([table, col]) =>
       q(`UPDATE ${table} SET ${col} = NULL WHERE ${col} IN (SELECT id FROM images WHERE user_id = ?)`, id)),
-    ...['DELETE FROM images WHERE user_id = ?', 'DELETE FROM collab_files WHERE user_id = ?', 'DELETE FROM track_feats WHERE user_id = ?',
+    ...['DELETE FROM images WHERE user_id = ?', 'DELETE FROM collab_files WHERE user_id = ?', 'DELETE FROM track_feats WHERE user_id = ?', 'DELETE FROM feat_asks WHERE user_id = ?', 'DELETE FROM feat_asks WHERE by_id = ?',
       'DELETE FROM track_tags WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)',
       'DELETE FROM notices WHERE user_id = ?', 'DELETE FROM notices WHERE actor_id = ?', 'DELETE FROM follows WHERE follower_id = ?',
       'DELETE FROM follows WHERE followee_id = ?', 'DELETE FROM likes WHERE user_id = ?', 'DELETE FROM reactions WHERE user_id = ?', 'DELETE FROM comment_likes WHERE user_id = ?',

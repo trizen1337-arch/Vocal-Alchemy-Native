@@ -109,7 +109,7 @@ export const api = {
 
 export const label = (p) => (p ? (p.displayName && p.displayName.trim()) || p.handle || '' : '');
 export const peopleOn = (t) => [t.artist, ...(t.feats || [])].filter(Boolean);
-export const names = (t) => peopleOn(t).map(label).join(', ');
+export const names = (t) => [...peopleOn(t).map(label), ...(t.guests || [])].join(', ');
 export const isPhoto = (t) => t.kind === 'photo';
 export const GENRES = [['boom-bap', 'Boom bap'], ['trap', 'Trap'], ['drill', 'Drill'], ['melodic', 'Melodic'], ['lo-fi', 'Lo-fi'], ['conscious', 'Conscious'], ['storytelling', 'Storytelling'], ['freestyle', 'Freestyle'], ['gospel', 'Gospel'], ['r-and-b', 'R&B'], ['rock', 'Rock'], ['electronic', 'Electronic'], ['other', 'Other']];
 export const genreName = (k) => (GENRES.find((g) => g[0] === k) || [0, k])[1];

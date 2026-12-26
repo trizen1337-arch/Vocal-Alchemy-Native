@@ -357,7 +357,7 @@ export async function feature(request, env) {
     env.DB.prepare(`UPDATE tracks SET featured_at = ? WHERE id = ?`).bind(on ? now(env) : null, track.id),
     on && notice(env, { to: track.user_id, key: `featured:${track.id}`, kind: 'featured', track: track.id }),
     logged(env, user, on ? 'feature' : 'unfeature', 'track', track.id),
-    forget(env, 'discover'), forget(env, 'radio'),
+    forget(env, 'discover'), forget(env, 'radio'), forget(env, 'hot'),
   ]);
   return json({ ok: true });
 }

@@ -6,6 +6,7 @@ import { SongCard, BattleCard, PersonRow } from './cards.js';
 import { share, report } from './actions.js';
 import { Shield, teamTools } from './tools.js';
 import { InstallHint } from './install.js';
+import { WhoElse, AskedOn, tagged, onSong } from './tagging.js';
 
 /** Battles between the songs: by time where the feed goes by time, else one after every few songs. */
 function mix(f, kind) {
@@ -80,6 +81,7 @@ export function TrackPage({ id }) {
   return html`<${Page} title=${isPhoto(t) ? 'Photo' : 'Song'} actions=${html`<${Shield} type="track" id=${id} then=${load.again}/><${IconButton} g="Share" label="Share" onClick=${() => share(t)}/>`}>
     <${Scroll} again=${() => { load.again(); talk.load.again(); }} busy=${load.busy}>
       ${t.status !== 'live' && html`<p class="notice">${t.status === 'hidden' ? 'Hidden until the team has decided about it' : "This one isn't out yet"}</p>`}
+      ${t.asksYou && html`<div class="gap"><${AskedOn} t=${t} then=${load.again}/></div>`}
       <${SongCard} track=${t} whole/>
       ${t.battleId && html`<${LeadCard} g="Battle" text="Hear the battle it's from" to=${`/battle/${t.battleId}`}/>`}${t.contestId && html`<${LeadCard} g="Trophy" text="See the contest it's in" to=${`/contest/${t.contestId}`}/>`}
       ${mine && j && !isPhoto(t) && !t.battleOnly && html`<div class="gap"><${Panel} onClick=${() => session.open(`/feedback/${t.id}`)}><div class="line"><${Icon} g="Gem" color="var(--on)"/><div class="grow"><p class="title">${j.count === 0 ? 'Judges are on their way' : `${count(j.count, 'judge')} heard it`}</p>
@@ -176,7 +178,7 @@ export function EditTrackPage({ id }) {
   return html`<${Page} title="Edit" close><${Scroll} className="form"><${Ready} load=${load}>${(t) => html`<${EditForm} key=${t.id} t=${t}/>`}<//><//><//>`;
 }
 function EditForm({ t }) {
-  const [f, set] = useState({ title: t.title || '', description: t.description || '', lyrics: t.lyrics || '', genre: t.genre || '', explicit: !!t.explicit });
+  const [f, set] = useState({ title: t.title || '', description: t.description || '', lyrics: t.lyrics || '', genre: t.genre || '', explicit: !!t.explicit }), [who, setWho] = useState(() => onSong(t));
   const [cover, setCover] = useState(null);
   const [busy, setBusy] = useState(false);
   const on = (k) => (v) => set((o) => ({ ...o, [k]: v }));
@@ -185,7 +187,7 @@ function EditForm({ t }) {
     setBusy(true);
     await act(async () => {
       const fields = photo ? { description: f.description.trim() } : { ...f, title: f.title.trim(), description: f.description.trim(), genre: f.genre || null };
-      session.fresh((await api.patch(`/v1/tracks/${t.id}`, fields)).track);
+      session.fresh((await api.patch(`/v1/tracks/${t.id}`, { ...fields, ...tagged(who) })).track);
       if (cover) await api.picture(`/v1/tracks/${t.id}/cover`, cover);
       session.kept.delete(`track-${t.id}`);
       session.back(); session.say('Saved');
@@ -195,6 +197,7 @@ function EditForm({ t }) {
   return html`${!photo && html`<${PicturePick} frame="cover" picked=${cover} now=${t.cover} seed=${t.id} label="Change the cover" onPick=${setCover} className="mid"/><${Labeled} label="Name" value=${f.title} onInput=${on('title')} max=${80} capitals/>`}
     <${Labeled} label="About it" value=${f.description} onInput=${on('description')} placeholder="#tags and @names work here" max=${1000} lines=${3}/>
     ${!photo && html`<${Labeled} label="Lyrics" value=${f.lyrics} onInput=${on('lyrics')} max=${6000} lines=${5}/><${GenrePick} value=${f.genre} onPick=${on('genre')}/><${SwitchRow} bare text="Rough words in it" on=${f.explicit} about="Marks it with an E" onChange=${on('explicit')}/>`}
+    <${WhoElse} value=${who} onChange=${setWho}/>
     <${Push} text=${busy ? 'Saving' : 'Save'} disabled=${busy || (!photo && !f.title.trim())} onClick=${save}/>`;
 }
 export const GenrePick = ({ value, onPick }) => html`<div class="labeled"><span class="small strong">Kind of rap</span><${Chips} inset=${false} options=${GENRES.map((g) => g[1])} selected=${GENRES.findIndex((g) => g[0] === value)} onSelect=${(i) => onPick(GENRES[i][0] === value ? '' : GENRES[i][0])}/></div>`;

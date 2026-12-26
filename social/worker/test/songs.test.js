@@ -14,7 +14,7 @@ test('a song carries its cover, words, genre, feats, tags and beat credit', asyn
   const c = await w.user('stranger');
   await w.mutual(a, b);
   const song = { lyrics: 'line one\nline two', genre: 'boom-bap', explicit: true, description: 'New one #FreeStyle #freestyle #369 with @guest', feats: ['@guest'], beatCredit: 'prod. Somebody', peaks: '09az' };
-  assert.equal((await w.post('/v1/tracks', a, { title: 'x', durationMs: 60_000, ...song, feats: ['stranger'] })).body.error, 'not_connected');
+  assert.equal((await w.post('/v1/tracks', a, { title: 'x', durationMs: 60_000, ...song, feats: ['nobody_here'] })).body.error, 'no_user');
   assert.equal((await w.post('/v1/tracks', a, { title: 'x', durationMs: 60_000, genre: 'polka' })).body.error, 'bad_genre');
   const id = await w.track(a, 'Title', 60_000, song);
   assert.equal((await pic(w, a, `/v1/tracks/${id}/cover`)).status, 200);
@@ -22,7 +22,11 @@ test('a song carries its cover, words, genre, feats, tags and beat credit', asyn
   const t = (await w.get(`/v1/tracks/${id}`, b)).body.track;
   assert.equal(t.lyrics, song.lyrics);
   assert.deepEqual([t.genre, t.explicit, t.beatCredit, t.peaks, t.kind], ['boom-bap', true, 'prod. Somebody', '09az', 'song']);
-  assert.deepEqual(t.feats.map((f) => f.handle), ['guest']);
+  // Asked first: nobody is put on a song without a yes.
+  assert.deepEqual([t.feats, t.asksYou], [[], true]);
+  assert.deepEqual((await kinds(w, b)).filter((k) => k !== 'follow'), ['feat_ask']);
+  assert.equal((await w.get('/v1/users/guest/tracks', c)).body.tracks.length, 0);
+  assert.deepEqual((await w.post(`/v1/tracks/${id}/feat`, b)).body.track.feats.map((f) => f.handle), ['guest']);
   assert.equal((await w.call('GET', t.cover)).headers.get('content-type'), 'image/jpeg');
   assert.deepEqual((await w.get('/v1/feed/tag/freestyle', c)).body.tracks.map((x) => x.id), [id]);
   // One line for being on it, not a second for the @mention of the same person.

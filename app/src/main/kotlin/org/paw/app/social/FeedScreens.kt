@@ -216,6 +216,7 @@ fun TrackPage(session: SocialSession, id: String) {
             val mine = session.isMe(t.artist)
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = talk.list) {
                 if (t.status != "live") item { Notice(if (t.status == "hidden") "Hidden until the team has decided about it" else "This one isn't out yet") }
+                if (t.asksYou) item { Box(Modifier.padding(vertical = 10.dp)) { AskedOn(session, t, song = false) { load.again() } } }
                 item { SongCard(t, session, whole = true) }
                 if (t.battleId != null) item { Lead(Glyph.Battle, "Hear the battle it's from") { session.open(Route.BattlePage(t.battleId)) } }
                 if (t.contestId != null) item { Lead(Glyph.Trophy, "See the contest it's in") { session.open(Route.ContestPage(t.contestId)) } }
@@ -473,6 +474,7 @@ fun EditTrackPage(session: SocialSession, id: String) {
             var genre by rememberSaveable { mutableStateOf(t.genre) }
             var explicit by rememberSaveable { mutableStateOf(t.explicit) }
             var cover by remember { mutableStateOf<ByteArray?>(null) }
+            var who by remember { mutableStateOf(OnSong.of(t)) }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (!t.isPhoto) {
                     PicturePick(session, Frame.Cover, cover, now = t.cover, seed = t.id, label = "Change the cover", modifier = Modifier.align(Alignment.CenterHorizontally).size(200.dp)) { cover = it }
@@ -484,9 +486,10 @@ fun EditTrackPage(session: SocialSession, id: String) {
                     GenrePick(genre) { genre = it }
                     SwitchRow("Rough words in it", explicit, about = "Marks it with an E") { explicit = it }
                 }
+                WhoElse(session, who) { who = it }
                 Push("Save", {
                     session.call {
-                        session.fresh(Track.from(session.api.patch("/v1/tracks/$id", "title" to if (t.isPhoto) null else title.trim(), "description" to about.trim(), "lyrics" to if (t.isPhoto) null else lyrics, "genre" to genre.ifBlank { null }, "explicit" to explicit).getJSONObject("track")))
+                        session.fresh(Track.from(session.api.patch("/v1/tracks/$id", "feats" to who.handles, "guests" to who.guests, "title" to if (t.isPhoto) null else title.trim(), "description" to about.trim(), "lyrics" to if (t.isPhoto) null else lyrics, "genre" to genre.ifBlank { null }, "explicit" to explicit).getJSONObject("track")))
                         cover?.let { session.api.picture("/v1/tracks/$id/cover", it) }
                         session.back()
                         session.message = "Saved"

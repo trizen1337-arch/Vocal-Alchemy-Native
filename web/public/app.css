@@ -567,6 +567,11 @@ div.under:has(> .comment) { height: auto; }
 .roomhead { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px; text-align: center; }
 .hpill { align-self: flex-start; display: inline-flex; align-items: center; padding-left: 14px; border-radius: 99px; background: var(--raised); }
 .hpill .title { font-size: 14px; }
+.hpills { display: flex; flex-wrap: wrap; gap: 8px; }
+.hpill.person { gap: 9px; padding-left: 7px; }
+.hpill.person .title, .hpill.person .tiny { display: block; line-height: 1.2; }
+.guestspot { background: var(--up); color: var(--dim); }
+.tightrow .guestspot { width: 36px; height: 36px; }
 .inputbar .ib { margin-right: 0; }
 
 /* Activity and statistics */

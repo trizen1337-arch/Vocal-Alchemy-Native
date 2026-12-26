@@ -180,13 +180,7 @@ private fun PostForm(session: SocialSession, d: SongDraft, m: Mixdown, goal: Goa
             Labeled("Lyrics", d.lyrics, { d.lyrics = it }, "Judges read along when you add them", maxLength = 6000, lines = 4)
             if (!battle) {
                 GenrePick(d.genre) { d.genre = it }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Who else is on it", style = Type.small.copy(color = Colors.text, fontWeight = FontWeight.Medium))
-                    for (f in d.feats) Row(Modifier.clip(PillShape).background(Colors.raised).padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) { Text("@$f", style = Type.title.copy(fontSize = 14.sp)); IconButton(Glyph.Close, "Take @$f off", { d.feats = d.feats - f }, size = 40.dp, icon = 15.dp, tint = Colors.dim) }
-                    if (d.feats.size < 9) HandleInput(session, d.who, "@handle") { d.who = it }
-                    val name = d.who.trim().removePrefix("@").lowercase()
-                    if (name.length >= 3) TextAction("Add @$name", { d.feats = (d.feats + name).distinct(); d.who = "" })
-                }
+                WhoElse(session, d.on) { d.on = it }
             }
             if (m.beat != null) Row(Modifier.clip(PillShape).background(Colors.raised).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Glyph.Beat, Colors.on, 16.dp); Spacer(Modifier.width(8.dp)); Text(m.beat.title + (m.beat.by?.let { " by ${it.label}" } ?: ""), style = Type.small.copy(color = Colors.text))
@@ -197,7 +191,7 @@ private fun PostForm(session: SocialSession, d: SongDraft, m: Mixdown, goal: Goa
             SendButton(
                 session, d, when (goal) { is Goal.CallOut -> if (goal.handle != null) "Call out @${goal.handle}" else "Open the battle"; is Goal.Answer -> "Send your answer"; is Goal.Enter -> "Enter it"; null -> "Post it" },
                 ok = d.title.isNotBlank() && !bad, icon = if (battle) Glyph.Battle else Glyph.Upload,
-            ) { session.post(NewSong(m.file, d.title.trim(), d.about.trim(), d.lyrics.trim(), d.genre, d.explicit, d.feats, m.beat, if (m.beat == null) d.credit.trim() else "", d.cover, goal)) }
+            ) { session.post(NewSong(m.file, d.title.trim(), d.about.trim(), d.lyrics.trim(), d.genre, d.explicit, d.on.handles, d.on.guests, m.beat, if (m.beat == null) d.credit.trim() else "", d.cover, goal)) }
             Text(
                 if (goal is Goal.CallOut && goal.handle != null) "They get your verse and have three days to answer on the same beat." else if (goal is Goal.CallOut) "Whoever answers first is in. Voting opens after that."
                 else if (goal is Goal.Answer) "Voting opens the moment it's up." else "It goes to Recent right away, and to ten judges as they come by.",

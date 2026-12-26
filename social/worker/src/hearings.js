@@ -17,7 +17,7 @@ async function couldHear(env, track) {
     `SELECT COUNT(*) n FROM users u WHERE u.banned = 0 AND u.deleted = 0 AND u.id != ?1
         AND EXISTS (SELECT 1 FROM judgments j WHERE j.judge_id = u.id AND j.created_at > ?3)
         AND u.id NOT IN (SELECT judge_id FROM assignments WHERE track_id = ?2) AND u.id NOT IN (SELECT judge_id FROM assignments WHERE artist_id = ?1 AND created_at >= ?4)
-        AND u.id NOT IN (SELECT user_id FROM track_feats WHERE track_id = ?2)
+        AND u.id NOT IN (SELECT user_id FROM track_feats WHERE track_id = ?2 UNION ALL SELECT user_id FROM feat_asks WHERE track_id = ?2 AND status = 'asked')
         AND u.id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1) AND u.id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?1)`,
   ).bind(track.user_id, track.id, t - S.activeDays * DAY, t - RULES.pairCooldownDays * DAY).first()).n;
 }

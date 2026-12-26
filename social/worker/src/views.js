@@ -26,14 +26,14 @@ export function person(r, p, t = 0) {
 
 const TRACK_COLS = `t.id, t.kind, t.user_id, t.title, t.description, t.duration_ms, t.status, t.audio_key, t.preview_key, t.live_at, t.created_at,
   t.judged_count, t.bonus_listens, t.contest_id, t.cover, t.genre, t.explicit, t.peaks, t.beat_id, t.beat_credit, t.battle_only,
-  t.featured_at, t.shared, t.likes_n, t.comments_n, t.plays_n, t.reacts, t.rate_sw, t.rate_w`;
+  t.featured_at, t.shared, t.likes_n, t.comments_n, t.plays_n, t.reacts, t.rate_sw, t.rate_w, t.guests`;
 
 const TRACK_FROM = `FROM tracks t JOIN users u ON u.id = t.user_id
   LEFT JOIN beats b ON b.id = t.beat_id AND b.status = 'live' LEFT JOIN users bu ON bu.id = b.user_id`;
 
 const counts = (text) => Object.fromEntries(Object.entries(JSON.parse(text)).filter(([, n]) => n > 0));
 
-function trackJson(r, viewerId, t, { slot, liked, reacted, feats, rank, lyrics }) {
+function trackJson(r, viewerId, t, { slot, liked, reacted, feats, rank, lyrics, asks }) {
   const out = {
     id: r.id,
     kind: r.kind, // song | photo
@@ -42,6 +42,7 @@ function trackJson(r, viewerId, t, { slot, liked, reacted, feats, rank, lyrics }
     durationMs: r.duration_ms,
     artist: person(r, 'u', t),
     feats,
+    guests: r.guests ? JSON.parse(r.guests) : [], // names of people who aren't here
     status: r.status,
     liveAt: r.live_at,
     likes: r.likes_n,
@@ -68,6 +69,9 @@ function trackJson(r, viewerId, t, { slot, liked, reacted, feats, rank, lyrics }
     out.boosted = slot === 'boost'; // always labeled, never hidden
   }
   if (lyrics !== undefined) out.lyrics = lyrics;
+  // Who was asked to be on it: for the one whose song it is, and whoever is asked.
+  if (asks && viewerId === r.user_id) out.asked = asks.map((a) => person(a, 'u', t));
+  if (asks?.some((a) => a.user_id === viewerId)) out.asksYou = true;
   if (r.shared) out.link = `/s/${r.id}`;
   if (viewerId === r.user_id) {
     // The artist sees how judging went; never who judged.
@@ -91,7 +95,7 @@ export async function trackViews(env, ids, viewerId, { slots = {}, lyrics = fals
   for (let i = 0; i < ids.length; i += 90) {
     const some = ids.slice(i, i + 90);
     const m = marks(some);
-    const [rows, liked, reacted, chart, feats] = await env.DB.batch([
+    const [rows, liked, reacted, chart, feats, asks] = await env.DB.batch([
       env.DB.prepare(
         `SELECT ${TRACK_COLS}${lyrics ? ', t.lyrics' : ''}, b.title beat_title, ${personCols('u', 'u')}, ${personCols('bu', 'bu')} ${TRACK_FROM} WHERE t.id IN (${m})`,
       ).bind(...some),
@@ -99,8 +103,13 @@ export async function trackViews(env, ids, viewerId, { slots = {}, lyrics = fals
       env.DB.prepare(`SELECT track_id, kind FROM reactions WHERE user_id = ? AND track_id IN (${m})`).bind(viewerId || '', ...some),
       env.DB.prepare(`SELECT value FROM cache WHERE key = ?`).bind(`top:songs:${weekOf(t)}`),
       env.DB.prepare(
-        `SELECT f.track_id, ${personCols('u', 'u')} FROM track_feats f JOIN users u ON u.id = f.user_id AND u.banned = 0 WHERE f.track_id IN (${m}) ORDER BY f.created_at`,
+        `SELECT f.track_id, ${personCols('u', 'u')} FROM track_feats f JOIN users u ON u.id = f.user_id AND u.banned = 0 WHERE f.track_id IN (${m}) ORDER BY f.created_at, f.rowid`,
       ).bind(...some),
+      // Only for a song on its own page.
+      ...(lyrics && viewerId ? [env.DB.prepare(
+        `SELECT a.track_id, a.user_id, ${personCols('u', 'u')} FROM feat_asks a JOIN users u ON u.id = a.user_id AND u.banned = 0
+          WHERE a.track_id IN (${m}) AND a.status = 'asked' AND ? IN (a.user_id, a.by_id) ORDER BY a.created_at`,
+      ).bind(...some, viewerId)] : []),
     ]);
     const byId = new Map(rows.results.map((r) => [r.id, r]));
     const likes = new Set(liked.results.map((r) => r.track_id));
@@ -115,6 +124,7 @@ export async function trackViews(env, ids, viewerId, { slots = {}, lyrics = fals
         rank: places.get(id) ?? null,
         feats: feats.results.filter((f) => f.track_id === id).map((f) => person(f, 'u', t)),
         lyrics: lyrics ? r.lyrics : undefined,
+        asks: asks?.results.filter((a) => a.track_id === id),
       }));
     }
   }

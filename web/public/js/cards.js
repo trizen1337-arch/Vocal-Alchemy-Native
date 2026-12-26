@@ -18,13 +18,13 @@ const Band = ({ color, name, children }) => html`<div class=${cx('band', name &&
 export function SongCard({ track, from, whole }) {
   useSession();
   const t = session.now(track);
-  const photo = isPhoto(t), many = (t.feats || []).length > 0;
+  const photo = isPhoto(t), many = (t.feats || []).length + (t.guests || []).length > 0;
   const who = () => (many ? peopleOf(t) : session.open(`/u/${t.artist.handle}`));
   const openIt = () => !whole && session.open(`/track/${t.id}`);
   return html`<article class="card song">
-    <${Band} color=${photo ? PHOTO : many ? FEAT : null} name=${photo ? 'Photo' : many ? 'Feat' : null}>
+    <${Band} color=${photo ? PHOTO : many ? FEAT : null} name=${photo ? 'Photo' : many ? 'Collab' : null}>
       <button type="button" class="who" onClick=${who}>${many ? html`<${Faces} people=${peopleOn(t)} size=${42}/>` : html`<${Face} person=${t.artist} size=${44}/>`}
-        <span class="grow">${many ? html`<span class="title cut">${peopleOn(t).map(label).join(' · ')}</span>` : html`<${Name} person=${t.artist}/><span class="tiny" style=${t.artist.rookie ? 'color:var(--green)' : ''}>${t.artist.rookie ? 'New here' : `@${t.artist.handle}`}</span>`}</span></button>
+        <span class="grow">${many ? html`<span class="title cut">${[...peopleOn(t).map(label), ...(t.guests || [])].join(' · ')}</span>` : html`<${Name} person=${t.artist}/><span class="tiny" style=${t.artist.rookie ? 'color:var(--green)' : ''}>${t.artist.rookie ? 'New here' : `@${t.artist.handle}`}</span>`}</span></button>
       ${t.slot === 'boost' ? html`<${Tag} text="Boosted" color="var(--warn)" icon="Rocket"/>` : t.slot === 'push' ? html`<${Tag} text="Pushed" color=${PHOTO} icon="Fire"/>` : t.slot === 'crew' ? html`<${Tag} text="Crew push" color="var(--accent)" icon="Group"/>` : null}
     <//>
     ${photo ? html`<button type="button" class="photo" onClick=${openIt} aria-label="Open the photo"><img src=${t.cover} alt=${t.description || 'Photo'} loading="lazy"/></button>` : html`<${SongArt} t=${t} from=${from || [t]}/>`}
