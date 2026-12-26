@@ -19,6 +19,7 @@ import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.min
 import kotlin.math.roundToInt
+import org.paw.app.listener.SongFacts
 import org.paw.app.model.Resampler
 import org.paw.app.model.pump
 
@@ -39,8 +40,8 @@ object OpusExport {
     private const val FRAME_BYTES = 4 // stereo, 16-bit
     private const val OPUS_FRAME = 960 // 20 ms at 48 kHz
 
-    /** [peaks] is the song's shape: [BARS] letters or digits, 0 silent to z loudest. */
-    data class Made(val song: File, val preview: File, val durationMs: Long, val peaks: String)
+    /** [peaks] is the song's shape: [BARS] letters or digits, 0 silent to z loudest. [facts] is what was measured of the sound, for Barvis. */
+    data class Made(val song: File, val preview: File, val durationMs: Long, val peaks: String, val facts: String? = null)
     const val BARS = 120
 
     private class Stopped : IOException("Cancelled")
@@ -55,7 +56,9 @@ object OpusExport {
         val beside = Executors.newSingleThreadExecutor()
         try {
             val reading = beside.submit(Callable {
-                val frames = pcm.use { sink -> decode(input, sink) { p -> pcm.share = p; !stop.get() } }
+                // Measured while it is read, before anything is made of it. A beat has no use for it.
+                val facts = if (withPreview) SongFacts() else null
+                val frames = pcm.use { sink -> decode(input, sink, facts) { p -> pcm.share = p; !stop.get() } }
                 if (frames < RATE) throw IOException("it is shorter than a second")
                 val shape = peaks(pcm.file)
                 if (withPreview) {
@@ -64,11 +67,11 @@ object OpusExport {
                     val start = if (frames <= window) 0L else min((frames * 0.3).toLong(), frames - window)
                     encode(pcm.file, preview, PREVIEW_BITRATE, startFrame = start, frames = min(window, frames), fadeFrames = RATE / 2) { !stop.get() }
                 }
-                frames to shape
+                Triple(frames, shape, runCatching { facts?.finish()?.json() }.getOrNull())
             })
             val writing = runCatching { encode(pcm.file, song, SONG_BITRATE, behind = pcm) { p -> progress(p * 0.98f) } }
             if (writing.isFailure) stop.set(true)
-            val (frames, shape) = try {
+            val (frames, shape, facts) = try {
                 reading.get()
             } catch (e: ExecutionException) {
                 // What was wrong with the file says more than what came of it.
@@ -77,7 +80,7 @@ object OpusExport {
             writing.getOrThrow()
             if (!looksLikeOggOpus(song) || (withPreview && !looksLikeOggOpus(preview))) throw IOException("the Opus file didn't come out right")
             progress(1f)
-            return Made(song, preview, frames * 1000 / RATE, shape)
+            return Made(song, preview, frames * 1000 / RATE, shape, facts)
         } finally {
             beside.shutdown()
             pcm.file.delete()
@@ -152,15 +155,16 @@ object OpusExport {
     // ---------------------------------------------------------------- decode --
 
     /** Writes [input] as raw stereo 16-bit 48 kHz to [sink]; returns the frame count. */
-    internal fun decode(input: File, sink: OutputStream, progress: (Float) -> Boolean = { true }): Long {
-        val writer = PcmWriter(sink)
+    internal fun decode(input: File, sink: OutputStream, facts: SongFacts? = null, progress: (Float) -> Boolean = { true }): Long {
+        val writer = PcmWriter(sink, facts)
         if (WavReader.isWav(input)) WavReader.read(input, writer, progress) else decodeWithCodec(input, writer, progress)
         writer.finish()
         return writer.frames
     }
 
-    /** Collects sound at any rate and writes 48 kHz stereo shorts. */
-    internal class PcmWriter(private val sink: OutputStream) {
+    /** Collects sound at any rate and writes 48 kHz stereo shorts. [facts] gets to see all of it, louder than a short can hold where it is. */
+    internal class PcmWriter(private val sink: OutputStream, private val facts: SongFacts? = null) {
+        private var seen = FloatArray(0)
         var frames = 0L
             private set
         private val bytes = ByteArray(FRAME_BYTES * 4096)
@@ -174,6 +178,13 @@ object OpusExport {
             flush()
             sink.write(ready, 0, n)
             frames += n / FRAME_BYTES
+            if (facts != null) {
+                val count = n / 2
+                if (seen.size < count) seen = FloatArray(count)
+                val shorts = ByteBuffer.wrap(ready, 0, n).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                for (i in 0 until count) seen[i] = shorts.get(i) / 32768f
+                facts.add(seen, count / 2)
+            }
         }
 
         /** [count] frames of interleaved floats with [channels] channels at [rate]. Past the first two, channels are left out. */
@@ -210,6 +221,11 @@ object OpusExport {
             }
             fill = o
             frames += count
+            if (facts == null) return
+            if (ch == 2) return facts.add(src, count)
+            if (seen.size < count * 2) seen = FloatArray(count * 2)
+            for (i in 0 until count) { seen[i * 2] = src[i]; seen[i * 2 + 1] = src[i] }
+            facts.add(seen, count)
         }
 
         private fun short(v: Float): Int {

@@ -77,6 +77,7 @@ internal fun Deed.words(): String {
         "uncontest" -> "deleted the contest $it"
         "news" -> "wrote the news $it"
         "unnews" -> "deleted the news $it"
+        "style" -> "changed how Barvis hears a style"
         else -> "$action, $it"
     }
 }

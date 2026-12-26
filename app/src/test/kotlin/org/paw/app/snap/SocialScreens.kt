@@ -198,6 +198,65 @@ class SocialScreens : SnapshotBase() {
 
     @Test fun my_song() = shot("social-my-song", "Send to Hot", DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked"))))
     @Test fun my_song_talk() = shot("social-comments", "Send to Hot", DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked"))), scrollTo = "you wrong for that one")
+    // Barvis listens -------------------------------------------------------------------
+
+    @Test fun barvis_listened() = shot("social-barvis-card", "Barvis listened", DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked"))), scrollTo = "Barvis listened")
+    @Test fun what_barvis_says() {
+        val s = DemoTown.session(Tab.Feed, Route.Listened(DemoTown.song("wicked")))
+        open(s)
+        waitFor("What works")
+        look("social-barvis", s)
+        text("Show me how").performScrollTo().performClick()
+        waitFor("Master your song")
+        settle()
+        look("social-barvis-how", s)
+        compose.runOnIdle { s.hideSheet() }
+        wait("the sheet to go") { s.sheet == null }
+        text("That's on purpose").performScrollTo().performClick()
+        waitFor("You said that's on purpose")
+        text("Yes").performScrollTo().performClick()
+        waitFor("Good, that helps")
+        settle()
+        look("social-barvis-said", s)
+        text("Undo").performScrollTo().performClick()
+        wait("it taken back") { !there("You said that's on purpose") }
+        text("In numbers").performScrollTo()
+        settle()
+        look("social-barvis-full", s)
+    }
+    @Test fun barvis_and_a_song_without_lyrics() = shot("social-barvis-offer", "He needs your lyrics for this one.", DemoTown.session(Tab.Feed, Route.Listened(DemoTown.song("moving"))))
+    @Test fun how_barvis_hears_styles() {
+        val s = DemoTown.session(Tab.Me, Route.Styles)
+        open(s)
+        waitFor("Southern")
+        look("social-styles", s)
+        text("Southern").performClick()
+        waitFor("People come for")
+        look("social-style", s)
+    }
+    /** Two tags of each kind at most, and one of one's own. */
+    @Test fun what_kind_of_song() {
+        val id = DemoTown.song("moving")
+        val s = DemoTown.session(Tab.Me, Route.EditTrack(id))
+        open(s)
+        waitFor("How does it sound?")
+        waitFor("Hip hop")
+        text("Your own").performScrollTo().performClick()
+        icon("Type a style").performScrollTo().performTextInput("Porch Soul")
+        waitFor("Add “porch soul”")
+        settle()
+        look("social-kinds-own", s)
+        text("Add “porch soul”").performScrollTo().performClick()
+        wait("it picked") { !there("Add “porch soul”") && there("Porch soul") }
+        settle()
+        look("social-kinds", s)
+        text("Save").performScrollTo().performClick()
+        wait("saved") { s.message == "Saved" }
+        s.message = null
+        val t = runBlocking { s.api.track(id) }
+        assertEquals(listOf("porch soul") to listOf("conscious"), t.sound to t.writing)
+    }
+
     @Test fun feat_song() = shot("social-feat-song", "Three pens", DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("mecca"))))
     @Test fun numbers() = shot("social-stats", "Plays by day", DemoTown.session(Tab.Feed, Route.StatsPage(DemoTown.song("wicked"))))
 

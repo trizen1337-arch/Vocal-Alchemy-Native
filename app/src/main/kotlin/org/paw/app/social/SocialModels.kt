@@ -73,6 +73,7 @@ data class Profile(
     val hasPassword: Boolean,
     val twoStep: Boolean,
     val hideOnline: Boolean,
+    val barvisOff: Boolean,
     val messagesFrom: String,
     /** Where you stand in the team: 0 not in it, 1 a mod, 2 an admin, 3 the owner. */
     val team: Int = 0,
@@ -119,6 +120,7 @@ data class Profile(
                 hasPassword = o.optBoolean("hasPassword", true),
                 twoStep = o.optBoolean("twoStep"),
                 hideOnline = o.optBoolean("hideOnline"),
+                barvisOff = o.optBoolean("barvisOff"),
                 messagesFrom = o.optString("messagesFrom", "requests"),
                 // A server from before there were mods only says that someone is an admin.
                 team = o.optInt("team", if (o.optBoolean("owner")) 3 else if (o.str("role") == "admin") 2 else 0),
@@ -158,6 +160,12 @@ data class Track(
     /** The viewer is one of them. */
     val asksYou: Boolean = false,
     val genre: String = "",
+    /** What kind of song it is, in its artist's words: how it sounds, and what kind of writing it is. */
+    val sound: List<String> = emptyList(),
+    val writing: List<String> = emptyList(),
+    /** For the artist alone: what they told Barvis they were going for, and whether he leaves this one be. */
+    val goingFor: String = "",
+    val barvisOff: Boolean = false,
     val explicit: Boolean = false,
     val peaks: String = "",
     val lyrics: String = "",
@@ -208,6 +216,10 @@ data class Track(
             asked = o.list("asked") { Person.from(it) },
             asksYou = o.optBoolean("asksYou"),
             genre = o.optString("genre"),
+            sound = o.strings("sound"),
+            writing = o.strings("writing"),
+            goingFor = o.optString("goingFor"),
+            barvisOff = o.optBoolean("barvisOff"),
             explicit = o.optBoolean("explicit"),
             peaks = o.optString("peaks"),
             lyrics = o.optString("lyrics"),

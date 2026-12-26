@@ -75,11 +75,11 @@ class BarvisHost(
     val ears: Ears? = null,
 )
 
-/** [listening] starts with the microphone lit. */
+/** [listening] starts with the microphone lit, [how] with that answer on it. */
 @Composable
-fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modifier, listening: Boolean = false) {
+fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modifier, listening: Boolean = false, how: org.paw.app.barvis.HowTo? = null) {
     var words by rememberSaveable { mutableStateOf("") }
-    var reply by remember { mutableStateOf<Reply?>(null) }
+    var reply by remember { mutableStateOf(how?.let(::explain)) }
     // What didn't work, or why there is nothing to do.
     var trouble by remember { mutableStateOf<String?>(null) }
     var lit by remember { mutableStateOf(false) }
@@ -112,7 +112,7 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
         e.listen(part = { words = it.take(LONGEST) }, done = { lit = false; words = it.take(LONGEST); ask(words) }, trouble = { lit = false; trouble = it })
     }
     DisposableEffect(Unit) { onDispose { ears?.stop() } }
-    LaunchedEffect(barvis != null) { if (barvis != null) { if (listening && ears != null) listen() else runCatching { focus.requestFocus() } } }
+    LaunchedEffect(barvis != null) { if (barvis != null) { if (listening && ears != null) listen() else if (how == null) runCatching { focus.requestFocus() } } }
     val text = BodyStyle.copy(fontSize = 15.sp, lineHeight = 21.sp)
 
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 14.dp).testTag("barvis"), verticalArrangement = Arrangement.spacedBy(10.dp)) {

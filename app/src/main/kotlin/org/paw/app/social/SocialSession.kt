@@ -38,6 +38,10 @@ sealed interface Route {
     data class StatsPage(val id: String) : Route
     data object MyStats : Route
     data class EditTrack(val id: String) : Route
+    /** What Barvis said about a song. */
+    data class Listened(val id: String) : Route
+    data object Styles : Route
+    data class StylePage(val key: String, val name: String) : Route
     data class Likers(val id: String) : Route
     data class ProfilePage(val handle: String) : Route
     data class Follows(val handle: String, val followers: Boolean) : Route
@@ -140,7 +144,7 @@ interface StudioDoor {
 }
 
 data class NewSong(
-    val file: File, val title: String, val about: String = "", val lyrics: String = "", val genre: String = "", val explicit: Boolean = false,
+    val file: File, val title: String, val about: String = "", val lyrics: String = "", val kind: SongKind = SongKind(), val explicit: Boolean = false,
     val feats: List<String> = emptyList(), val guests: List<String> = emptyList(), val beat: BeatTag? = null, val beatCredit: String = "", val cover: ByteArray? = null, val goal: Goal? = null,
 )
 
@@ -272,6 +276,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
             "chats" -> open(Route.Chats)
             "activity" -> open(Route.Activity)
             "feedback" -> open(Route.FeedbackPage(id))
+            "listened" -> open(Route.Listened(id))
             "devices" -> open(Route.Security)
             "me" -> select(Tab.Me)
             "stats" -> open(Route.MyStats)
@@ -467,6 +472,12 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         onAir = false
         queue = from.filter { it.audio != null }
         start(t)
+    }
+
+    /** Plays [t] from so many [seconds] on. */
+    fun playAt(t: Track, seconds: Double) {
+        if (player.current != t.id) play(t) else if (!player.playing) player.resume()
+        if (player.current == t.id) player.seekTo((seconds * 1000).toLong())
     }
 
     /** Whether what's playing is Deivox Radio, which goes on by itself. */
@@ -665,7 +676,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     var unreadActivity: Int by mutableIntStateOf(0)
 
     suspend fun pulse() {
-        val p = quietly { api.get("/v1/pulse") } ?: return
+        val p = quietly { api.get("/v1/pulse?barvis=1") } ?: return
         unreadChats = p.optInt("chats")
         unreadActivity = p.optInt("activity")
         me = me?.copy(credits = p.optInt("credits", me?.credits ?: 0))

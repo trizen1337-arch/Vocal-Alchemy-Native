@@ -120,6 +120,20 @@ class UploadsTest {
     }
 
     @Test
+    fun howItIsMeantGoesAlong() {
+        val s = session()
+        val work = s.uploads.work
+        s.uploads.work = { a, b, c, d -> work(a, b, c, d).copy(facts = "{\"v\":1,\"seconds\":95,\"lufs\":-12}") }
+        val p = s.post(song("meantit").copy(kind = SongKind(listOf("velvet drill"), listOf("lyrical"), " Loud on purpose ", barvis = false)))
+        val body = p.parcel!!.body
+        wait("the song", s) { s.uploads.all.isEmpty() }
+        assertEquals(-12, body.getJSONObject("facts").getInt("lufs"))
+        val t = runBlocking { SocialApi({ DemoTown.url }, { DemoTown.token("sots") }).track(mine("meantit").single().id) }
+        assertEquals(listOf(listOf("velvet drill"), listOf("lyrical"), "Loud on purpose", true), listOf(t.sound, t.writing, t.goingFor, t.barvisOff))
+        runBlocking { SocialApi({ DemoTown.url }, { DemoTown.token("sots") }).delete("/v1/tracks/${t.id}") }
+    }
+
+    @Test
     fun anAnswerThatGotLostDoesNotPostItTwice() {
         val s = session()
         trouble["POST publish"] = "mute"
@@ -322,11 +336,11 @@ class UploadsTest {
         val a = Mixdown("South Wicked 24 Dec, 20.28", File("/x/a.wav"), 0, lyrics = "Dust")
         val b = Mixdown("Night Shift", File("/x/b.wav"), 0, lyrics = "Neon")
         val picture = ByteArray(9)
-        val d = SongDraft(a).apply { about = "New one"; cover = picture; genre = "trap"; feats = listOf("kaylo") }
+        val d = SongDraft(a).apply { about = "New one"; cover = picture; kind = SongKind(listOf("trap", "velvet drill"), listOf("lyrical"), "Loud", barvis = false); feats = listOf("kaylo") }
         assertEquals("South Wicked", d.title)
         d.use(b)
         assertArrayEquals(picture, d.cover)
-        assertEquals(listOf("New one", "trap", "Night Shift", "Neon"), listOf(d.about, d.genre, d.title, d.lyrics))
+        assertEquals(listOf("New one", SongKind(listOf("trap", "velvet drill"), listOf("lyrical"), "Loud", barvis = false), "Night Shift", "Neon"), listOf(d.about, d.kind, d.title, d.lyrics))
         assertEquals(listOf("kaylo"), d.feats)
         // A name and words of one's own stay as well.
         d.title = "My name"

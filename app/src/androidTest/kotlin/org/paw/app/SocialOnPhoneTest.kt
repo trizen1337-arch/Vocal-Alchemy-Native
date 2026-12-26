@@ -253,7 +253,7 @@ class SocialOnPhoneTest {
     @Test
     fun aSongGoesUpAndPlaysBack() {
         val s = join("phone_one")
-        main { s.post(NewSong(wav(14, "phone song.wav"), "Phone Song", "Made on an emulator #phone", lyrics = "One\nTwo", genre = "trap")) }
+        main { s.post(NewSong(wav(14, "phone song.wav"), "Phone Song", "Made on an emulator #phone", lyrics = "One\nTwo", kind = org.paw.app.social.SongKind(listOf("trap"), listOf("lyrical")))) }
         wait("the upload", 90, { "step ${s.posting?.step} ${s.posting?.progress} said ${s.message}" }) { s.posting == null }
         assertEquals("Posted, and up for judging", s.message)
         val t = runBlocking { s.api.track(s.posted.single()) }

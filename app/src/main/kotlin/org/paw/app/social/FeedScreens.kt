@@ -221,6 +221,7 @@ fun TrackPage(session: SocialSession, id: String) {
                 if (t.battleId != null) item { Lead(Glyph.Battle, "Hear the battle it's from") { session.open(Route.BattlePage(t.battleId)) } }
                 if (t.contestId != null) item { Lead(Glyph.Trophy, "See the contest it's in") { session.open(Route.ContestPage(t.contestId)) } }
                 if (mine && t.judged != null && !t.isPhoto && !t.battleOnly) item { JudgedCard(session, t) }
+                if ((mine || t.feats.any { session.isMe(it) }) && !t.isPhoto && !t.battleOnly && t.status == "live") item { ListenedCard(session, t.id) }
                 if (t.lyrics.isNotBlank()) item { LyricsCard(t.lyrics) }
                 comments(talk, session, artist = t.artist, pinned = t.pinnedComment)
             }
@@ -471,7 +472,7 @@ fun EditTrackPage(session: SocialSession, id: String) {
             var title by rememberSaveable { mutableStateOf(t.title) }
             var about by rememberSaveable { mutableStateOf(t.description) }
             var lyrics by rememberSaveable { mutableStateOf(t.lyrics) }
-            var genre by rememberSaveable { mutableStateOf(t.genre) }
+            var kind by remember { mutableStateOf(SongKind.of(t)) }
             var explicit by rememberSaveable { mutableStateOf(t.explicit) }
             var cover by remember { mutableStateOf<ByteArray?>(null) }
             var who by remember { mutableStateOf(OnSong.of(t)) }
@@ -483,13 +484,13 @@ fun EditTrackPage(session: SocialSession, id: String) {
                 Labeled("About it", about, { about = it }, "#tags and @names work here", maxLength = 1000, lines = 3)
                 if (!t.isPhoto) {
                     Labeled("Lyrics", lyrics, { lyrics = it }, maxLength = 6000, lines = 5)
-                    GenrePick(genre) { genre = it }
+                    SongKinds(session, kind) { kind = it }
                     SwitchRow("Rough words in it", explicit, about = "Marks it with an E") { explicit = it }
                 }
                 WhoElse(session, who) { who = it }
                 Push("Save", {
                     session.call {
-                        session.fresh(Track.from(session.api.patch("/v1/tracks/$id", "feats" to who.handles, "guests" to who.guests, "title" to if (t.isPhoto) null else title.trim(), "description" to about.trim(), "lyrics" to if (t.isPhoto) null else lyrics, "genre" to genre.ifBlank { null }, "explicit" to explicit).getJSONObject("track")))
+                        session.fresh(Track.from(session.api.patch("/v1/tracks/$id", "feats" to who.handles, "guests" to who.guests, "title" to if (t.isPhoto) null else title.trim(), "description" to about.trim(), "lyrics" to if (t.isPhoto) null else lyrics, "sound" to if (t.isPhoto) null else kind.sound, "writing" to if (t.isPhoto) null else kind.writing, "goingFor" to if (t.isPhoto) null else kind.goingFor.trim(), "barvis" to if (t.isPhoto) null else kind.barvis, "explicit" to explicit).getJSONObject("track")))
                         cover?.let { session.api.picture("/v1/tracks/$id/cover", it) }
                         session.back()
                         session.message = "Saved"

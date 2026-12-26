@@ -63,6 +63,7 @@ fun TeamPage(session: SocialSession) {
                 Section("Pick what's good")
                 MenuRow("Deivox Radio", Glyph.Radio, detail = count(s.optInt("picks"), "pick"), arrow = true) { session.open(Route.RadioPicks) }
                 MenuRow("Featured", Glyph.Award, arrow = true) { session.open(Route.Featured) }
+                MenuRow("How Barvis hears styles", Glyph.Ear, about = "What counts as a mistake in which style", arrow = true) { session.open(Route.Styles) }
                 MenuRow("Deivox playlists", Glyph.List, detail = s.optInt("shelves").let { if (it > 0) "$it" else "None" }, arrow = true) { session.open(Route.Playlists(true)) }
                 Text("The shield on any song, person, beat or chat has the rest.", style = Type.small, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                 if (rank > 1) {

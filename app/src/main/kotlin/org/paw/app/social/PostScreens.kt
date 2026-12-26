@@ -177,9 +177,9 @@ private fun PostForm(session: SocialSession, d: SongDraft, m: Mixdown, goal: Goa
             }
             Labeled("Name", d.title, { d.title = it }, "What's it called?", maxLength = 80, capitals = true)
             Labeled("About it", d.about, { d.about = it }, "What it's about. #tags and @names work here", maxLength = 1000, lines = 3)
-            Labeled("Lyrics", d.lyrics, { d.lyrics = it }, "Judges read along when you add them", maxLength = 6000, lines = 4)
+            Labeled("Lyrics", d.lyrics, { d.lyrics = it }, "Judges read along, and Barvis's feedback gets much better with them", maxLength = 6000, lines = 4)
             if (!battle) {
-                GenrePick(d.genre) { d.genre = it }
+                SongKinds(session, d.kind, posting = true) { d.kind = it }
                 WhoElse(session, d.on) { d.on = it }
             }
             if (m.beat != null) Row(Modifier.clip(PillShape).background(Colors.raised).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -191,7 +191,7 @@ private fun PostForm(session: SocialSession, d: SongDraft, m: Mixdown, goal: Goa
             SendButton(
                 session, d, when (goal) { is Goal.CallOut -> if (goal.handle != null) "Call out @${goal.handle}" else "Open the battle"; is Goal.Answer -> "Send your answer"; is Goal.Enter -> "Enter it"; null -> "Post it" },
                 ok = d.title.isNotBlank() && !bad, icon = if (battle) Glyph.Battle else Glyph.Upload,
-            ) { session.post(NewSong(m.file, d.title.trim(), d.about.trim(), d.lyrics.trim(), d.genre, d.explicit, d.on.handles, d.on.guests, m.beat, if (m.beat == null) d.credit.trim() else "", d.cover, goal)) }
+            ) { session.post(NewSong(m.file, d.title.trim(), d.about.trim(), d.lyrics.trim(), d.kind, d.explicit, d.on.handles, d.on.guests, m.beat, if (m.beat == null) d.credit.trim() else "", d.cover, goal)) }
             Text(
                 if (goal is Goal.CallOut && goal.handle != null) "They get your verse and have three days to answer on the same beat." else if (goal is Goal.CallOut) "Whoever answers first is in. Voting opens after that."
                 else if (goal is Goal.Answer) "Voting opens the moment it's up." else "It goes to Recent right away, and to ten judges as they come by.",

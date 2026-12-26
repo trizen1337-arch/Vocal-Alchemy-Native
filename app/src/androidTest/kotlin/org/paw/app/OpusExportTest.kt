@@ -75,6 +75,10 @@ class OpusExportTest {
         // The shape of its sound: 120 steps, level for a level tone.
         assertEquals(120, made.peaks.length)
         assertEquals("${made.peaks} is flat", 1, made.peaks.toSet().size)
+        // What Barvis goes by: a level tone, no low end, nothing cut off.
+        val f = org.json.JSONObject(made.facts!!)
+        assertEquals(40.0, f.getDouble("seconds"), 0.2)
+        assertTrue("$f", f.getDouble("spread") < 1 && f.getJSONArray("clipped").length() == 0 && f.getJSONArray("bands").length() == 7)
         // The mixdown itself is untouched.
         assertEquals(44L + 40 * 48_000 * 4, wav.length())
     }

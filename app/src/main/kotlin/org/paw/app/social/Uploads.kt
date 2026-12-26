@@ -110,6 +110,7 @@ internal class Parcel private constructor(val dir: File, private val o: JSONObje
         move(made.song, "song.opus")
         if (kind == "song") move(made.preview, "preview.opus")
         body.put("durationMs", made.durationMs).put("peaks", made.peaks)
+        made.facts?.let { runCatching { body.put("facts", JSONObject(it)) } }
         body.put("bytes", parts.sumOf { it.file.length() })
         save()
     }
@@ -187,7 +188,10 @@ class Uploads internal constructor(private val context: Context, private val s: 
         val body = JSONObject().put("title", song.title)
         song.about.ifBlank { null }?.let { body.put("description", it) }
         song.lyrics.ifBlank { null }?.let { body.put("lyrics", it) }
-        song.genre.ifBlank { null }?.let { body.put("genre", it) }
+        if (song.kind.sound.isNotEmpty()) body.put("sound", JSONArray(song.kind.sound))
+        if (song.kind.writing.isNotEmpty()) body.put("writing", JSONArray(song.kind.writing))
+        song.kind.goingFor.trim().ifEmpty { null }?.let { body.put("goingFor", it) }
+        if (!song.kind.barvis) body.put("barvis", false)
         body.put("explicit", song.explicit)
         song.beat?.id?.ifEmpty { null }?.let { body.put("beatId", it) }
         song.beatCredit.ifBlank { null }?.let { body.put("beatCredit", it) }

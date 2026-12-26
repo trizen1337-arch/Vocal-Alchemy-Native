@@ -16,12 +16,12 @@ import org.paw.app.ui.BarvisHost
 // posts, sends, follows, blocks, deletes or spends: for those it opens the
 // place where that is done, and says which button.
 
-/** Barvis's card, up from the bottom. [listening] starts with the microphone lit. */
-fun SocialSession.askBarvis(listening: Boolean = false) = show { close ->
+/** Barvis's card, up from the bottom. [listening] starts with the microphone lit, [how] with what he knows about that. */
+fun SocialSession.askBarvis(listening: Boolean = false, how: org.paw.app.barvis.HowTo? = null) = show { close ->
     val people = barvisNames()
     BarvisCard(
         BarvisHost(Where.App, run = ::barvisDo, say = { message = it }, names = people, next = { studio?.whatNext() }, send = ::barvisMissed, ears = studio?.ears),
-        onClose = close, listening = listening,
+        onClose = close, listening = listening, how = how,
     )
 }
 

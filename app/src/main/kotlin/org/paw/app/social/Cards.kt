@@ -211,7 +211,7 @@ private fun SongFoot(t: Track, session: SocialSession, whole: Boolean) {
         }
         Column(Modifier.padding(horizontal = 14.dp)) {
             Text(
-                listOfNotNull(if (t.at > 0) ago(t.at) else null, if (t.isPhoto) null else count(t.plays, "play"), t.genre.ifBlank { null }?.let(::genreName), if (t.battleOnly) "Battle verse" else null).joinToString("  ·  "),
+                listOfNotNull(if (t.at > 0) ago(t.at) else null, if (t.isPhoto) null else count(t.plays, "play"), (t.sound + t.writing).joinToString(transform = ::kindName).ifEmpty { t.genre.ifBlank { null }?.let(::genreName) }, if (t.battleOnly) "Battle verse" else null).joinToString("  ·  "),
                 style = Type.small,
             )
             if (t.description.isNotBlank()) {
