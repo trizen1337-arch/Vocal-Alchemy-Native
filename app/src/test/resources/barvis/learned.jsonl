@@ -1,0 +1,1030 @@
+{"where": "app", "text": "lol", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "how do i report someone who stole my song", "want": "how:block_report", "slot": "", "also": []}
+{"where": "app", "text": "i wanna hear that dude kold krushd", "want": "person", "slot": "kold krushd", "also": []}
+{"where": "song", "text": "how do i make a part repeat", "want": "how:loop", "slot": "", "also": []}
+{"where": "app", "text": "i wanna follow dr sleepwalk", "want": "follow", "slot": "dr sleepwalk", "also": []}
+{"where": "app", "text": "i wanna write", "want": "write", "slot": "", "also": []}
+{"where": "app", "text": "how do i add reverd", "want": "how:effects", "slot": "", "also": []}
+{"where": "song", "text": "how do i keep the music out of my mic", "want": "how:hear_beat_in_take", "slot": "", "also": []}
+{"where": "song", "text": "is this sample legal to use", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "bpm 72", "want": "set_tempo", "slot": "72", "also": []}
+{"where": "app", "text": "only one person judged my song how do i get more", "want": "how:more_judges", "slot": "", "also": []}
+{"where": "app", "text": "i wanna be a crew leader", "want": "new_crew", "slot": "", "also": []}
+{"where": "app", "text": "put the radio on", "want": "radio", "slot": "", "also": []}
+{"where": "app", "text": "somthing wrong with the app", "want": "report_problem", "slot": "", "also": []}
+{"where": "app", "text": "time to drop", "want": "post_song", "slot": "", "also": []}
+{"where": "app", "text": "tell trapezoid i want the fade, bar for bar", "want": "start_battle", "slot": "trapezoid", "also": []}
+{"where": "song", "text": "sotp", "want": "stop", "slot": "", "also": []}
+{"where": "song", "text": "my recordings sound like im in a bathroom how do i clean em up", "want": "how:noise", "slot": "", "also": []}
+{"where": "song", "text": "4 bar count before i start", "want": "count_in", "slot": "4", "also": []}
+{"where": "app", "text": "me and my boys wanna start a group on here with a name and all that", "want": "new_crew", "slot": "", "also": []}
+{"where": "song", "text": "that one was garbage delete it", "want": "delete_take", "slot": "", "also": []}
+{"where": "song", "text": "moniter on", "want": "monitor", "slot": "", "also": []}
+{"where": "song", "text": "clear this sample for me", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "can i record on the plane with no signal", "want": "how:offline", "slot": "", "also": []}
+{"where": "song", "text": "are you a real person or a bot", "want": "how:who", "slot": "", "also": []}
+{"where": "app", "text": "pause", "want": "music_pause", "slot": "", "also": []}
+{"where": "app", "text": "my page", "want": "me", "slot": "", "also": []}
+{"where": "song", "text": "that one", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "make a crew", "want": "new_crew", "slot": "", "also": []}
+{"where": "app", "text": "get mango sinatra on a track with me", "want": "new_collab", "slot": "mango sinatra", "also": []}
+{"where": "app", "text": "how do i get a beat from youtube or my phone into this", "want": "how:add_beat", "slot": "", "also": []}
+{"where": "song", "text": "it froze on me and i lost my whole take, who do i tell", "want": "report_problem", "slot": "", "also": []}
+{"where": "app", "text": "how do i add a song to my list", "want": "how:playlist", "slot": "", "also": []}
+{"where": "app", "text": "post a pic", "want": "post_photo", "slot": "", "also": []}
+{"where": "app", "text": "serch for jersey club", "want": "search", "slot": "jersey club", "also": []}
+{"where": "app", "text": "where are the songs ive ben working on", "want": "studio", "slot": "", "also": []}
+{"where": "app", "text": "send a dm to J. Moss 47 saying thanks for the feedback, it really helped me fix the second verse", "want": "send_message", "slot": "J. Moss 47", "also": []}
+{"where": "app", "text": "how do u leave a crew", "want": "how:crews", "slot": "", "also": []}
+{"where": "app", "text": "i need a new profle pic", "want": "edit_profile", "slot": "", "also": []}
+{"where": "song", "text": "my blutooth headphones got a crazy delay", "want": "how:bluetooth", "slot": "", "also": []}
+{"where": "song", "text": "yo press the red button for me", "want": "record", "slot": "", "also": []}
+{"where": "song", "text": "throw a 808 bassline track on", "want": "add_instrument", "slot": "", "also": []}
+{"where": "app", "text": "put my instrumental up so rappers can hop on it", "want": "share_beat", "slot": "", "also": []}
+{"where": "song", "text": "hmm idk", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "did he finish his verse on our joint", "want": "collabs", "slot": "", "also": []}
+{"where": "song", "text": "why am i off beat when i play it back, i know i was on it when i was rapping but then it plays and its all behind", "want": "how:latency", "slot": "", "also": []}
+{"where": "app", "text": "show me what evrybody been droppin", "want": "feed", "slot": "", "also": []}
+{"where": "app", "text": "am i on premium", "want": "membership", "slot": "", "also": []}
+{"where": "app", "text": "lets record", "want": "new_song", "slot": "", "also": []}
+{"where": "app", "text": "was it trash or nah, what they say", "want": "feedback", "slot": "", "also": []}
+{"where": "app", "text": "gimme some tracks to score", "want": "judge", "slot": "", "also": []}
+{"where": "app", "text": "DAW", "want": "studio", "slot": "", "also": []}
+{"where": "app", "text": "my collabs", "want": "collabs", "slot": "", "also": []}
+{"where": "app", "text": "wat did fendi beans say to me", "want": "chat", "slot": "fendi beans", "also": []}
+{"where": "app", "text": "hit play on this song", "want": "music_play", "slot": "", "also": []}
+{"where": "app", "text": "i dont want NVRLATE messaging me no more", "want": "block", "slot": "NVRLATE", "also": []}
+{"where": "song", "text": "auto tone on please", "want": "autotune", "slot": "", "also": []}
+{"where": "app", "text": "how do i delete my account", "want": "how:delete_account", "slot": "", "also": []}
+{"where": "song", "text": "lemme peep how it sound so far", "want": "play", "slot": "", "also": []}
+{"where": "app", "text": "my playlists", "want": "playlists", "slot": "", "also": []}
+{"where": "song", "text": "let me see whats on my vocal chain", "want": "effects", "slot": "", "also": []}
+{"where": "song", "text": "does my focusrite work with this", "want": "how:usb_mic", "slot": "", "also": []}
+{"where": "song", "text": "make me a beat for this", "want": "make_beat", "slot": "", "also": []}
+{"where": "app", "text": "the app keeps chrashing", "want": "report_problem", "slot": "", "also": []}
+{"where": "app", "text": "design my albun cover", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "how do i send ppl a link to my song", "want": "how:share_link", "slot": "", "also": []}
+{"where": "app", "text": "delet my account", "want": "delete_account", "slot": "", "also": []}
+{"where": "song", "text": "i can hear the beat in my vocal track", "want": "how:hear_beat_in_take", "slot": "", "also": []}
+{"where": "app", "text": "whats the wether tomorow", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "you there?", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "search drill", "want": "search", "slot": "drill", "also": []}
+{"where": "song", "text": "how do i do ad libs over my verse", "want": "how:more_tracks", "slot": "", "also": []}
+{"where": "song", "text": "jus make it sound good bro", "want": "mix_for_me", "slot": "", "also": []}
+{"where": "app", "text": "undo", "want": "undo", "slot": "", "also": []}
+{"where": "app", "text": "i wanna drop my trak", "want": "post_song", "slot": "", "also": []}
+{"where": "song", "text": "i jus wanna hear the drums", "want": "solo", "slot": "drums", "also": []}
+{"where": "song", "text": "uhhh", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "who did i block", "want": "blocked", "slot": "", "also": []}
+{"where": "song", "text": "how do i get my song out of here and onto my phone", "want": "how:export", "slot": "", "also": []}
+{"where": "app", "text": "report kold krushd he stole my beat", "want": "block", "slot": "kold krushd", "also": []}
+{"where": "app", "text": "im done with this app wipe everything", "want": "delete_account", "slot": "", "also": []}
+{"where": "app", "text": "how do i post a song i made in fl studio", "want": "how:post", "slot": "", "also": []}
+{"where": "app", "text": "how do i get mroe credits", "want": "how:earn_credits", "slot": "", "also": []}
+{"where": "song", "text": "account options", "want": "settings", "slot": "", "also": []}
+{"where": "app", "text": "unpost my song", "want": "delete_post", "slot": "", "also": []}
+{"where": "app", "text": "is it gonna rain in leeds", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "let me hear somebodys song and tell em what i think, i got a good ear and im bored at work", "want": "judge", "slot": "", "also": []}
+{"where": "song", "text": "play it back", "want": "play", "slot": "", "also": []}
+{"where": "app", "text": "got any uk garage on here", "want": "search", "slot": "uk garage", "also": []}
+{"where": "app", "text": "opne concrete dreams", "want": "open_song", "slot": "concrete dreams", "also": []}
+{"where": "app", "text": "i got bars in my head let me get em out rn before i forget em, been driving all day just rapping to myself", "want": "new_song", "slot": "", "also": []}
+{"where": "app", "text": "how do i make a song with someone who lives far away", "want": "how:collab", "slot": "", "also": []}
+{"where": "app", "text": "where can i put my city and what i do on my page", "want": "how:edit_profile", "slot": "", "also": []}
+{"where": "song", "text": "timeline", "want": "tracks", "slot": "", "also": []}
+{"where": "song", "text": "export", "want": "export", "slot": "", "also": []}
+{"where": "song", "text": "how do i make my own durms", "want": "how:drums", "slot": "", "also": []}
+{"where": "song", "text": "mut the hihats", "want": "mute", "slot": "hihats", "also": []}
+{"where": "app", "text": "what time is it", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "cook something up for me", "want": "make_beat", "slot": "", "also": []}
+{"where": "app", "text": "open source licenses", "want": "credits_page", "slot": "", "also": []}
+{"where": "app", "text": "how many ppl rockin wit me on here", "want": "followers", "slot": "", "also": []}
+{"where": "app", "text": "hop in the booth", "want": "new_song", "slot": "", "also": ["studio"]}
+{"where": "song", "text": "sync this to a video of me rappin", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "make a trap beat", "want": "make_beat", "slot": "", "also": []}
+{"where": "app", "text": "nah not feelin this one next", "want": "music_next", "slot": "", "also": []}
+{"where": "app", "text": "how did my last song do", "want": "my_stats", "slot": "", "also": []}
+{"where": "song", "text": "drum pads", "want": "pads", "slot": "", "also": []}
+{"where": "song", "text": "why is my song so quiet compared to real songs", "want": "how:master", "slot": "", "also": []}
+{"where": "song", "text": "how do you put the beat behind my vioce", "want": "how:add_beat", "slot": "", "also": []}
+{"where": "app", "text": "any compititions going on", "want": "contests", "slot": "", "also": []}
+{"where": "app", "text": "lemme see wavvy crockett songs", "want": "person", "slot": "wavvy crockett", "also": []}
+{"where": "app", "text": "look up sad guitar beats", "want": "search", "slot": "sad guitar beats", "also": []}
+{"where": "app", "text": "you suck", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "how do i mesage someone", "want": "how:message", "slot": "", "also": []}
+{"where": "app", "text": "open up the door i wanna see my songs", "want": "studio", "slot": "", "also": []}
+{"where": "song", "text": "what does a compresser even do", "want": "how:effects", "slot": "", "also": []}
+{"where": "song", "text": "tell me if my flow is wack", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "battel lil receipt", "want": "start_battle", "slot": "lil receipt", "also": []}
+{"where": "song", "text": "i hear myself twice like an echo while im singing", "want": "how:hear_yourself", "slot": "", "also": []}
+{"where": "app", "text": "who follows me", "want": "followers", "slot": "", "also": []}
+{"where": "app", "text": "keep the screen on while im recordin, it keep going black in the middle of my verse", "want": "studio_settings", "slot": "", "also": []}
+{"where": "song", "text": "i dont know how to mix at all i just rap can you do that part so it sounds like a real song", "want": "mix_for_me", "slot": "", "also": []}
+{"where": "app", "text": "where did that list of songs i saved go", "want": "playlists", "slot": "", "also": []}
+{"where": "app", "text": "new song", "want": "new_song", "slot": "", "also": []}
+{"where": "app", "text": "staff picks", "want": "featured", "slot": "", "also": []}
+{"where": "app", "text": "how do i move my unfinished songs with all the tracks to my new phone", "want": "how:project_file", "slot": "", "also": []}
+{"where": "song", "text": "open the notepad so i can read my verse while i rap cause i aint got it memorized yet", "want": "lyrics", "slot": "", "also": []}
+{"where": "song", "text": "i keep hearing myself while i record make it stop", "want": "monitor", "slot": "", "also": []}
+{"where": "song", "text": "redo", "want": "redo", "slot": "", "also": []}
+{"where": "song", "text": "change the words i said without me re recording", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "can my producer open this project on his phone", "want": "how:project_file", "slot": "", "also": []}
+{"where": "song", "text": "share this with my cousin on whatsapp", "want": "export", "slot": "", "also": []}
+{"where": "song", "text": "scrap this lets start a brand new one", "want": "new_song", "slot": "", "also": []}
+{"where": "song", "text": "take the piano out", "want": "mute", "slot": "piano", "also": []}
+{"where": "app", "text": "how can i write my lyrics in here", "want": "how:lyrics", "slot": "", "also": []}
+{"where": "song", "text": "bounce it", "want": "export", "slot": "", "also": []}
+{"where": "song", "text": "wat key is this in", "want": "how:find_key", "slot": "", "also": []}
+{"where": "song", "text": "open NVRLATE's page", "want": "person", "slot": "NVRLATE", "also": []}
+{"where": "app", "text": "messge sosa grande that i need his verse by friday", "want": "send_message", "slot": "sosa grande", "also": []}
+{"where": "song", "text": "how do i hear jus one track", "want": "how:mute_solo", "slot": "", "also": []}
+{"where": "song", "text": "let me name this joint", "want": "song_settings", "slot": "", "also": []}
+{"where": "app", "text": "how does the judging work", "want": "how:judging", "slot": "", "also": []}
+{"where": "app", "text": "surprise me with a beat fam", "want": "make_beat", "slot": "", "also": []}
+{"where": "app", "text": "my profile picture wont change", "want": "how:edit_profile", "slot": "", "also": []}
+{"where": "app", "text": "mute the beat", "want": "mute", "slot": "beat", "also": []}
+{"where": "app", "text": "blocked list", "want": "blocked", "slot": "", "also": []}
+{"where": "app", "text": "buy me some fake plays", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "show me playlists", "want": "playlists", "slot": "", "also": []}
+{"where": "app", "text": "pull up yung tofu", "want": "person", "slot": "yung tofu", "also": []}
+{"where": "app", "text": "can you genarate a sad piano beat", "want": "make_beat", "slot": "", "also": []}
+{"where": "song", "text": "drop the beat in", "want": "add_beat", "slot": "", "also": []}
+{"where": "app", "text": "settings", "want": "settings", "slot": "", "also": []}
+{"where": "song", "text": "how do i shut one track up without deleting it", "want": "how:mute_solo", "slot": "", "also": []}
+{"where": "song", "text": "warm and close like im right in your ear", "want": "say_sound", "slot": "warm and close like im right in your ear", "also": []}
+{"where": "song", "text": "it keeps goin back to the same spot over n over how do i make it quit", "want": "how:loop", "slot": "", "also": []}
+{"where": "app", "text": "why wont my song upolad", "want": "how:post", "slot": "", "also": []}
+{"where": "song", "text": "can the words scroll by themselves while i rap", "want": "how:lyrics", "slot": "", "also": []}
+{"where": "app", "text": "lemme scroll a lil bit", "want": "feed", "slot": "", "also": []}
+{"where": "song", "text": "when i mute the beat its still playing quiet behind my voice", "want": "how:hear_beat_in_take", "slot": "", "also": []}
+{"where": "app", "text": "call my brother", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "my vocals come in late every damn time", "want": "how:latency", "slot": "", "also": []}
+{"where": "song", "text": "slow it donw to eighty five", "want": "set_tempo", "slot": "85", "also": []}
+{"where": "song", "text": "change the key of this project", "want": "song_settings", "slot": "", "also": []}
+{"where": "app", "text": "what's poppin on here this week", "want": "charts", "slot": "", "also": ["featured"]}
+{"where": "app", "text": "is this free", "want": "how:free", "slot": "", "also": []}
+{"where": "song", "text": "how do i chagne the tempo", "want": "how:tempo", "slot": "", "also": []}
+{"where": "app", "text": "how do i record a song", "want": "how:record_song", "slot": "", "also": []}
+{"where": "song", "text": "give me that t pain switch", "want": "autotune", "slot": "", "also": []}
+{"where": "app", "text": "can dis app make beats", "want": "how:make_beat", "slot": "", "also": []}
+{"where": "app", "text": "open my mesages", "want": "chats", "slot": "", "also": []}
+{"where": "app", "text": "let me pen something", "want": "write", "slot": "", "also": []}
+{"where": "song", "text": "ok thats it im done stop recordin", "want": "stop", "slot": "", "also": []}
+{"where": "app", "text": "show me the crew vs crew thing", "want": "crew_clash", "slot": "", "also": []}
+{"where": "app", "text": "play", "want": "music_play", "slot": "", "also": []}
+{"where": "app", "text": "been waiting 3 days and nobody rated me", "want": "how:more_judges", "slot": "", "also": []}
+{"where": "app", "text": "i want to do a sogn with nana voltage", "want": "new_collab", "slot": "nana voltage", "also": []}
+{"where": "song", "text": "sing out", "want": "sign_out", "slot": "", "also": []}
+{"where": "app", "text": "if i delete my post do the plays go too", "want": "how:delete_post", "slot": "", "also": []}
+{"where": "app", "text": "make it 90 bpm", "want": "set_tempo", "slot": "90", "also": []}
+{"where": "app", "text": "what phones am i logged in on", "want": "security", "slot": "", "also": []}
+{"where": "song", "text": "how do i do them fast hi hat rolls", "want": "how:drums", "slot": "", "also": []}
+{"where": "song", "text": "take the autotune off", "want": "autotune", "slot": "", "also": []}
+{"where": "app", "text": "close my acount", "want": "delete_account", "slot": "", "also": []}
+{"where": "song", "text": "im done let me get the finished song on my phone", "want": "export", "slot": "", "also": []}
+{"where": "song", "text": "how do i hear myslef while i record", "want": "how:hear_yourself", "slot": "", "also": []}
+{"where": "song", "text": "show me the tuning settings", "want": "tune", "slot": "", "also": []}
+{"where": "song", "text": "kill the base", "want": "mute", "slot": "base", "also": []}
+{"where": "song", "text": "change the speed to 128 beats per minute", "want": "set_tempo", "slot": "128", "also": []}
+{"where": "app", "text": "sing me out", "want": "sign_out", "slot": "", "also": []}
+{"where": "song", "text": "redo it i undid to much", "want": "redo", "slot": "", "also": []}
+{"where": "app", "text": "copyright my song for me", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "my proflie", "want": "me", "slot": "", "also": []}
+{"where": "song", "text": "get me out of here i wanna vote on battles", "want": "battles", "slot": "", "also": []}
+{"where": "song", "text": "import baet", "want": "add_beat", "slot": "", "also": []}
+{"where": "song", "text": "song settings", "want": "song_settings", "slot": "", "also": []}
+{"where": "song", "text": "mixing board", "want": "mixer", "slot": "", "also": []}
+{"where": "app", "text": "can we get back to my track blood on the timbs", "want": "open_song", "slot": "blood on the timbs", "also": []}
+{"where": "app", "text": "make me a beat", "want": "make_beat", "slot": "", "also": []}
+{"where": "app", "text": "how do i change my rapper name", "want": "how:edit_profile", "slot": "", "also": []}
+{"where": "song", "text": "how do i get rid of the fan noise", "want": "how:noise", "slot": "", "also": []}
+{"where": "song", "text": "go to my profile real quick", "want": "me", "slot": "", "also": []}
+{"where": "app", "text": "hello", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "that ticking is annoying turn it off", "want": "click", "slot": "", "also": []}
+{"where": "song", "text": "trash this whole song", "want": "delete_song", "slot": "", "also": []}
+{"where": "app", "text": "go back to no sleep pt 2", "want": "open_song", "slot": "no sleep pt 2", "also": []}
+{"where": "song", "text": "i want some stings on here", "want": "add_instrument", "slot": "", "also": []}
+{"where": "app", "text": "i forgot my password", "want": "how:password", "slot": "", "also": []}
+{"where": "app", "text": "anything tagged boombap", "want": "search", "slot": "boombap", "also": []}
+{"where": "song", "text": "i want it dark with some echo", "want": "say_sound", "slot": "dark with some echo", "also": []}
+{"where": "song", "text": "new drum track", "want": "add_drums", "slot": "", "also": []}
+{"where": "song", "text": "lets get this verse", "want": "record", "slot": "", "also": []}
+{"where": "app", "text": "what version is this", "want": "credits_page", "slot": "", "also": []}
+{"where": "app", "text": "how does my friend add his verse to my song", "want": "how:collab", "slot": "", "also": []}
+{"where": "app", "text": "i think somebody got in my account lock it down", "want": "security", "slot": "", "also": []}
+{"where": "app", "text": "kjhkjh kj", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "how do songs get on hot", "want": "how:hot", "slot": "", "also": []}
+{"where": "song", "text": "silence the ad libs", "want": "mute", "slot": "ad libs", "also": []}
+{"where": "song", "text": "i wanna finger drum", "want": "pads", "slot": "", "also": []}
+{"where": "song", "text": "lemme hear dat", "want": "play", "slot": "", "also": []}
+{"where": "song", "text": "mixr", "want": "mixer", "slot": "", "also": []}
+{"where": "song", "text": "rap this for me in a girl voice", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "switch to my other song hollow", "want": "open_song", "slot": "hollow", "also": []}
+{"where": "app", "text": "go to big unkle phils page", "want": "person", "slot": "big unkle phil", "also": []}
+{"where": "app", "text": "new colab with 8ctavia", "want": "new_collab", "slot": "8ctavia", "also": []}
+{"where": "app", "text": "what can you do", "want": "how:who", "slot": "", "also": []}
+{"where": "song", "text": "how do i save it as a wave", "want": "how:export", "slot": "", "also": []}
+{"where": "app", "text": "start a room for me and the guys", "want": "new_room", "slot": "", "also": []}
+{"where": "song", "text": "keep playin the hook ova n ova", "want": "loop", "slot": "", "also": []}
+{"where": "app", "text": "play me that beat yall put up every day", "want": "beat_day", "slot": "", "also": []}
+{"where": "song", "text": "i connected my usb mic and it still using the phone one", "want": "how:usb_mic", "slot": "", "also": []}
+{"where": "song", "text": "from the top", "want": "restart", "slot": "", "also": []}
+{"where": "song", "text": "yeah yeah uh huh", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "i wanna play the melody myself", "want": "keys", "slot": "", "also": []}
+{"where": "app", "text": "what can i win on here", "want": "contests", "slot": "", "also": []}
+{"where": "app", "text": "set up a chat with like five people", "want": "new_room", "slot": "", "also": []}
+{"where": "song", "text": "use my headphones mic instead", "want": "input", "slot": "", "also": []}
+{"where": "app", "text": "take me to mc drizzlebone page", "want": "person", "slot": "mc drizzlebone", "also": []}
+{"where": "app", "text": "what does my page look like rn", "want": "me", "slot": "", "also": []}
+{"where": "app", "text": "cancel my subscription", "want": "membership", "slot": "", "also": []}
+{"where": "song", "text": "the metronome dont match my beat how do i line it up", "want": "how:tempo", "slot": "", "also": []}
+{"where": "song", "text": "i need teh ending to fade out how", "want": "how:edit_clip", "slot": "", "also": []}
+{"where": "song", "text": "run it im bout to go in", "want": "record", "slot": "", "also": []}
+{"where": "app", "text": "go live", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "what are my taks this week", "want": "career", "slot": "", "also": []}
+{"where": "song", "text": "mix this for me", "want": "mix_for_me", "slot": "", "also": []}
+{"where": "app", "text": "what happens if the other guy never drops his verse", "want": "how:battles", "slot": "", "also": []}
+{"where": "app", "text": "lost the phone that gets my login codes what do i do", "want": "how:two_step", "slot": "", "also": []}
+{"where": "app", "text": "change my name on here", "want": "edit_profile", "slot": "", "also": []}
+{"where": "song", "text": "mute vocal 2", "want": "mute", "slot": "vocal 2", "also": []}
+{"where": "app", "text": "someone said they invited me to their crew where is it", "want": "activity", "slot": "", "also": []}
+{"where": "app", "text": "got 40 credits saved up what do they do", "want": "how:use_credits", "slot": "", "also": []}
+{"where": "song", "text": "put some tune on my voice bro", "want": "autotune", "slot": "", "also": []}
+{"where": "app", "text": "make me a musci video", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "it keep saying wrong password but i know its right", "want": "how:password", "slot": "", "also": []}
+{"where": "app", "text": "i messed up the last line let me redo the whole take", "want": "retake", "slot": "", "also": []}
+{"where": "app", "text": "can two people work on the same track on here", "want": "how:collab", "slot": "", "also": []}
+{"where": "song", "text": "i press the button and nothing records what am i doing wrong", "want": "how:record_song", "slot": "", "also": []}
+{"where": "song", "text": "turn the durms off for a sec", "want": "mute", "slot": "durms", "also": []}
+{"where": "app", "text": "its done, put it out there for people", "want": "post_song", "slot": "", "also": []}
+{"where": "app", "text": "open the last thing i was wokring on", "want": "open_song", "slot": "", "also": []}
+{"where": "song", "text": "where i progrem the kicks n snares", "want": "pads", "slot": "", "also": []}
+{"where": "song", "text": "how do i play paino in this thing", "want": "how:instrument", "slot": "", "also": []}
+{"where": "song", "text": "how do i get that travis type tune on my vox", "want": "how:autotune", "slot": "", "also": []}
+{"where": "song", "text": "load my fab filter vst", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "where do deleted recordins go", "want": "how:restore_take", "slot": "", "also": []}
+{"where": "app", "text": "pull up that song i was workin on called rent money", "want": "open_song", "slot": "rent money", "also": []}
+{"where": "app", "text": "wich crew is winning", "want": "crew_clash", "slot": "", "also": []}
+{"where": "app", "text": "i need to get out of my account my little brother using this phone now", "want": "sign_out", "slot": "", "also": []}
+{"where": "song", "text": "pull up all the recodrings", "want": "takes", "slot": "", "also": []}
+{"where": "song", "text": "hit rec fam", "want": "record", "slot": "", "also": []}
+{"where": "app", "text": "uprgade me", "want": "membership", "slot": "", "also": []}
+{"where": "app", "text": "put my song on spotifi", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "everything sounds muddy together what do i do", "want": "how:mix", "slot": "", "also": []}
+{"where": "song", "text": "how do i record over just one line i messed up", "want": "how:retake", "slot": "", "also": []}
+{"where": "song", "text": "unod", "want": "undo", "slot": "", "also": []}
+{"where": "app", "text": "how do i blcok someone", "want": "how:block_report", "slot": "", "also": []}
+{"where": "song", "text": "tun the drums down a bit", "want": "volume", "slot": "drums down", "also": []}
+{"where": "app", "text": "text el niño frio yo you still tryna link", "want": "send_message", "slot": "el niño frio", "also": []}
+{"where": "app", "text": "test test", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "if i leave do yall keep my songs", "want": "how:delete_account", "slot": "", "also": []}
+{"where": "app", "text": "did i get any new folowers", "want": "followers", "slot": "", "also": []}
+{"where": "app", "text": "need somewere to type my verse no recording", "want": "write", "slot": "", "also": []}
+{"where": "song", "text": "paly", "want": "play", "slot": "", "also": []}
+{"where": "app", "text": "new group chat", "want": "new_room", "slot": "", "also": []}
+{"where": "song", "text": "how do i loop just the corus while i practice", "want": "how:loop", "slot": "", "also": []}
+{"where": "app", "text": "theres a hiss in the backround of my vocals", "want": "how:noise", "slot": "", "also": []}
+{"where": "app", "text": "does it eat up my data", "want": "how:offline", "slot": "", "also": []}
+{"where": "song", "text": "i need to change a line in the hook", "want": "lyrics", "slot": "", "also": []}
+{"where": "app", "text": "can i use my airpods to record", "want": "how:bluetooth", "slot": "", "also": []}
+{"where": "song", "text": "connect to pro tools on my laptop", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "can u clone my voice", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "put my vocles in a church", "want": "say_sound", "slot": "in a church", "also": []}
+{"where": "app", "text": "i love you", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "wait one sec pause it", "want": "pause", "slot": "", "also": []}
+{"where": "app", "text": "puase the music", "want": "music_pause", "slot": "", "also": []}
+{"where": "song", "text": "load the instramental", "want": "add_beat", "slot": "", "also": []}
+{"where": "song", "text": "mastring", "want": "mastering", "slot": "", "also": []}
+{"where": "song", "text": "split this song into stems", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "???", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "voice is behind the beat how do i fix that", "want": "how:latency", "slot": "", "also": []}
+{"where": "app", "text": "make my voice sound like its coming thru an old phone", "want": "say_sound", "slot": "coming thru an old phone", "also": []}
+{"where": "song", "text": "if i do it again does it erase the old one", "want": "how:retake", "slot": "", "also": []}
+{"where": "app", "text": "whats the catch, do i gotta pay to save my songs", "want": "how:free", "slot": "", "also": []}
+{"where": "app", "text": "thank u", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "grandma reezy", "want": "person", "slot": "grandma reezy", "also": []}
+{"where": "song", "text": "gimme more of me in there", "want": "volume", "slot": "me up", "also": []}
+{"where": "song", "text": "ok im ready go", "want": "record", "slot": "", "also": []}
+{"where": "song", "text": "rename this sogn", "want": "song_settings", "slot": "", "also": []}
+{"where": "song", "text": "make it loud like the songs on the raido", "want": "mastering", "slot": "", "also": []}
+{"where": "app", "text": "ok", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "find that song midnight on mercer", "want": "search", "slot": "midnight on mercer", "also": []}
+{"where": "app", "text": "show me the ppl i blocked", "want": "blocked", "slot": "", "also": []}
+{"where": "app", "text": "daily check in", "want": "career", "slot": "", "also": []}
+{"where": "app", "text": "change the buffer", "want": "studio_settings", "slot": "", "also": []}
+{"where": "app", "text": "who is 8ctavia", "want": "person", "slot": "8ctavia", "also": []}
+{"where": "song", "text": "record", "want": "record", "slot": "", "also": []}
+{"where": "app", "text": "any beef on here lol", "want": "battles", "slot": "", "also": []}
+{"where": "app", "text": "how do i use auto toon", "want": "how:autotune", "slot": "", "also": []}
+{"where": "song", "text": "undo the undo", "want": "redo", "slot": "", "also": []}
+{"where": "song", "text": "bring in my beat", "want": "add_beat", "slot": "", "also": []}
+{"where": "app", "text": "where does the file go after i save my song i cant find it", "want": "how:export", "slot": "", "also": []}
+{"where": "song", "text": "turn the beat donw", "want": "volume", "slot": "beat down", "also": []}
+{"where": "song", "text": "unmute my voice", "want": "mute", "slot": "voice", "also": []}
+{"where": "app", "text": "asdfghjk", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "push my track to teh top", "want": "send_to_hot", "slot": "", "also": []}
+{"where": "song", "text": "nah i didnt mean to do that", "want": "undo", "slot": "", "also": []}
+{"where": "song", "text": "add a piano", "want": "add_instrument", "slot": "", "also": []}
+{"where": "song", "text": "how do i turn just my voice up", "want": "how:volume", "slot": "", "also": []}
+{"where": "app", "text": "my girl left me today man", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "did anyone messge me", "want": "chats", "slot": "", "also": []}
+{"where": "song", "text": "back to the main page where all the posts are", "want": "feed", "slot": "", "also": []}
+{"where": "song", "text": "take it back to the begining", "want": "restart", "slot": "", "also": []}
+{"where": "app", "text": "did anybody rate mine yet", "want": "feedback", "slot": "", "also": []}
+{"where": "song", "text": "paino", "want": "keys", "slot": "", "also": []}
+{"where": "song", "text": "close this and show me my other songs", "want": "studio", "slot": "", "also": []}
+{"where": "song", "text": "final polish so its loud enough", "want": "mastering", "slot": "", "also": []}
+{"where": "song", "text": "make it sound grimey n distorted", "want": "say_sound", "slot": "grimey n distorted", "also": []}
+{"where": "song", "text": "new audio trakc", "want": "add_track", "slot": "", "also": []}
+{"where": "song", "text": "how do i take an effect off my voice", "want": "how:effects", "slot": "", "also": []}
+{"where": "app", "text": "i never get told when someone comments", "want": "how:notifications", "slot": "", "also": []}
+{"where": "song", "text": "how do i redo my verse without starting the whole song over", "want": "how:retake", "slot": "", "also": []}
+{"where": "song", "text": "show me the fadders", "want": "mixer", "slot": "", "also": []}
+{"where": "song", "text": "my drums dont line up when i tap em", "want": "how:drums", "slot": "", "also": []}
+{"where": "song", "text": "whoa whoa stop", "want": "stop", "slot": "", "also": []}
+{"where": "song", "text": "cuont in 1 bar", "want": "count_in", "slot": "1", "also": []}
+{"where": "song", "text": "change my mike", "want": "input", "slot": "", "also": []}
+{"where": "app", "text": "uplod my beat for people to use", "want": "share_beat", "slot": "", "also": []}
+{"where": "app", "text": "show me what Saint Nobody got", "want": "person", "slot": "Saint Nobody", "also": []}
+{"where": "app", "text": "put somethin on while i look around", "want": "music_play", "slot": "", "also": []}
+{"where": "app", "text": "open the mixer", "want": "mixer", "slot": "", "also": []}
+{"where": "song", "text": "how do i find out the bpm of my beat", "want": "how:tempo", "slot": "", "also": []}
+{"where": "app", "text": "follw lil waffle iron", "want": "follow", "slot": "lil waffle iron", "also": []}
+{"where": "app", "text": "why my mic so low bruv", "want": "how:mic_quiet", "slot": "", "also": []}
+{"where": "song", "text": "play", "want": "play", "slot": "", "also": []}
+{"where": "app", "text": "setings", "want": "settings", "slot": "", "also": []}
+{"where": "song", "text": "balance everything out with more bass", "want": "mix_for_me", "slot": "more bass", "also": []}
+{"where": "app", "text": "what can i spend my points on", "want": "how:use_credits", "slot": "", "also": []}
+{"where": "song", "text": "trun on autotune", "want": "autotune", "slot": "", "also": []}
+{"where": "app", "text": "print me some merch", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "how do i dubble my vocals so it sounds thick", "want": "how:more_tracks", "slot": "", "also": []}
+{"where": "app", "text": "the hand picked ones on the front", "want": "featured", "slot": "", "also": []}
+{"where": "song", "text": "take the vocals off this beat so i can rap on it, all i could find was the version with the dude on it", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "shush the music", "want": "music_pause", "slot": "", "also": []}
+{"where": "app", "text": "how do i get to walmart", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "why is his song at the top and mine aint", "want": "how:hot", "slot": "", "also": []}
+{"where": "app", "text": "logout", "want": "sign_out", "slot": "", "also": []}
+{"where": "app", "text": "turn on the metro gnome", "want": "click", "slot": "", "also": []}
+{"where": "app", "text": "pull up all my unfinished stuff", "want": "studio", "slot": "", "also": []}
+{"where": "app", "text": "my projcts", "want": "studio", "slot": "", "also": []}
+{"where": "app", "text": "beat of the day", "want": "beat_day", "slot": "", "also": []}
+{"where": "song", "text": "one more time i choked", "want": "retake", "slot": "", "also": []}
+{"where": "song", "text": "i need the mp3 to send to my enginear", "want": "export", "slot": "", "also": []}
+{"where": "app", "text": "cant find where to remove a song off my page", "want": "how:delete_post", "slot": "", "also": []}
+{"where": "app", "text": "share a picture", "want": "post_photo", "slot": "", "also": []}
+{"where": "song", "text": "count me in two bars", "want": "count_in", "slot": "2", "also": []}
+{"where": "app", "text": "show me the fx", "want": "effects", "slot": "", "also": []}
+{"where": "song", "text": "spin it", "want": "play", "slot": "", "also": []}
+{"where": "app", "text": "my homegirl got an apple phone can she use it", "want": "how:iphone", "slot": "", "also": []}
+{"where": "app", "text": "write me a verse about my ex", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "metranome on", "want": "click", "slot": "", "also": []}
+{"where": "song", "text": "make my voice into a kanye voice", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "run that back so i can hear what i just did", "want": "play", "slot": "", "also": ["restart"]}
+{"where": "song", "text": "check my dms real quick", "want": "chats", "slot": "", "also": []}
+{"where": "app", "text": "sell my beat for 50 dollars", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "i dont make beats i just write, whats there i can use", "want": "beats", "slot": "", "also": []}
+{"where": "app", "text": "let me jugde some songs", "want": "judge", "slot": "", "also": []}
+{"where": "app", "text": "go to my convo w lil receipt", "want": "chat", "slot": "lil receipt", "also": []}
+{"where": "song", "text": "put some drums under this", "want": "add_drums", "slot": "", "also": []}
+{"where": "song", "text": "how do i send the whole session to my engineer not just the mp3", "want": "how:project_file", "slot": "", "also": []}
+{"where": "song", "text": "i need a new track for my ad lips", "want": "add_track", "slot": "", "also": []}
+{"where": "app", "text": "im 54 and never used one of these before where do i even start with my first song", "want": "how:record_song", "slot": "", "also": []}
+{"where": "app", "text": "how do battels work", "want": "how:battles", "slot": "", "also": []}
+{"where": "app", "text": "open late nights", "want": "open_song", "slot": "late nights", "also": []}
+{"where": "song", "text": "run these 8 bars on repeat", "want": "loop", "slot": "", "also": []}
+{"where": "app", "text": "whos nubmer one rn", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "i typed my boys name and he not coming up", "want": "how:find_people", "slot": "", "also": []}
+{"where": "song", "text": "how do i know what key my beat is in", "want": "how:find_key", "slot": "", "also": []}
+{"where": "song", "text": "open the piano", "want": "keys", "slot": "", "also": []}
+{"where": "app", "text": "ima be simon cowell today", "want": "judge", "slot": "", "also": []}
+{"where": "song", "text": "i wanna mess with the revurb knobs", "want": "effects", "slot": "", "also": []}
+{"where": "app", "text": "remvoe the track i posted yesterday", "want": "delete_post", "slot": "", "also": []}
+{"where": "song", "text": "do that ovr", "want": "retake", "slot": "", "also": []}
+{"where": "song", "text": "no tune on this one i want it raw", "want": "autotune", "slot": "", "also": []}
+{"where": "song", "text": "turn my rap into a full orchestra version", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "make a gruop chat", "want": "new_room", "slot": "", "also": []}
+{"where": "song", "text": "what rhymes with orange", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "i need a couple seconds before it starts recording", "want": "count_in", "slot": "", "also": []}
+{"where": "song", "text": "how do i move my verse over a lil", "want": "how:edit_clip", "slot": "", "also": []}
+{"where": "song", "text": "write me a hook that go crazy", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "say something in french", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "i need a tick to stay on time i keep rushin", "want": "click", "slot": "", "also": []}
+{"where": "app", "text": "how do i get it to make a beat for me", "want": "how:make_beat", "slot": "", "also": []}
+{"where": "song", "text": "earbuds sound terrible soon as i start recording why", "want": "how:bluetooth", "slot": "", "also": []}
+{"where": "song", "text": "start over from the start of the song", "want": "restart", "slot": "", "also": []}
+{"where": "song", "text": "oh shoot wrong button", "want": "undo", "slot": "", "also": []}
+{"where": "song", "text": "how do i go back if i mess something up", "want": "how:undo", "slot": "", "also": []}
+{"where": "app", "text": "who are you", "want": "how:who", "slot": "", "also": []}
+{"where": "app", "text": "how do i take a song down after i posted it", "want": "how:delete_post", "slot": "", "also": []}
+{"where": "app", "text": "where do i get my reward for logging in", "want": "career", "slot": "", "also": []}
+{"where": "song", "text": "which take was the good one lemme look", "want": "takes", "slot": "", "also": []}
+{"where": "app", "text": "im bored", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "how do i record a second voice without erasing the first", "want": "how:more_tracks", "slot": "", "also": []}
+{"where": "app", "text": "do people know its me that rated them, dont want no smoke over a low score", "want": "how:judging", "slot": "", "also": []}
+{"where": "app", "text": "is anybody acctually listening to my stuff", "want": "my_stats", "slot": "", "also": []}
+{"where": "app", "text": "how much royalties am i owed", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "put up this photo from my show", "want": "post_photo", "slot": "", "also": []}
+{"where": "app", "text": "whats 15 percent of 80", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "throw away tkae 3", "want": "delete_take", "slot": "", "also": []}
+{"where": "app", "text": "set an alarm for 6", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "put this up on my page", "want": "post_song", "slot": "", "also": []}
+{"where": "song", "text": "puase", "want": "pause", "slot": "", "also": []}
+{"where": "song", "text": "how do i draw the notes in by hand", "want": "how:instrument", "slot": "", "also": []}
+{"where": "song", "text": "i gotta yell for it to pick me up", "want": "how:mic_quiet", "slot": "", "also": []}
+{"where": "app", "text": "do i get anything if i bring people on here", "want": "how:invite", "slot": "", "also": []}
+{"where": "song", "text": "my taeks", "want": "takes", "slot": "", "also": []}
+{"where": "app", "text": "this shit broke", "want": "report_problem", "slot": "", "also": []}
+{"where": "song", "text": "so anyway i told him like whatever you know", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "this dude keeps harassing me get him off my page", "want": "block", "slot": "", "also": []}
+{"where": "app", "text": "find me sumn fresh to listen to, somebody nobody heard of yet", "want": "discover", "slot": "", "also": []}
+{"where": "app", "text": "turn on the living room lights", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "what kinda words can i use to get a vocal effect", "want": "how:say_sound", "slot": "", "also": []}
+{"where": "song", "text": "mix it but keep my voice up front", "want": "mix_for_me", "slot": "keep my voice up front", "also": []}
+{"where": "song", "text": "wat does mastring mean", "want": "how:master", "slot": "", "also": []}
+{"where": "app", "text": "radio", "want": "radio", "slot": "", "also": []}
+{"where": "app", "text": "the songs me n my boy workin on together", "want": "collabs", "slot": "", "also": []}
+{"where": "app", "text": "how do i find my friend on here", "want": "how:find_people", "slot": "", "also": []}
+{"where": "app", "text": "im out of credits what now", "want": "how:earn_credits", "slot": "", "also": []}
+{"where": "app", "text": "load up the one named Mamas Kitchen", "want": "open_song", "slot": "Mamas Kitchen", "also": []}
+{"where": "app", "text": "remove me from here completly", "want": "delete_account", "slot": "", "also": []}
+{"where": "app", "text": "acount settings", "want": "settings", "slot": "", "also": []}
+{"where": "song", "text": "yo get rid of the last thing i recorded, i sound sick on it and not the good sick", "want": "delete_take", "slot": "", "also": []}
+{"where": "app", "text": "stream my studio session to twitch", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "folow this person", "want": "follow", "slot": "", "also": []}
+{"where": "song", "text": "how do i see my lyrics while im recording", "want": "how:lyrics", "slot": "", "also": []}
+{"where": "app", "text": "get me on apple music", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "earse my last take", "want": "delete_take", "slot": "", "also": []}
+{"where": "song", "text": "rewind it all the way", "want": "restart", "slot": "", "also": []}
+{"where": "app", "text": "sing the hook for me i cant sing", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "set the tempo to one forty", "want": "set_tempo", "slot": "140", "also": []}
+{"where": "app", "text": "if i block him can he tell", "want": "how:block_report", "slot": "", "also": []}
+{"where": "song", "text": "sort the levels out for me mate", "want": "mix_for_me", "slot": "", "also": []}
+{"where": "app", "text": "stop the song", "want": "music_pause", "slot": "", "also": []}
+{"where": "app", "text": "i downloaded a beat i wanna rap on it", "want": "add_beat", "slot": "", "also": ["new_song"]}
+{"where": "song", "text": "i got an mp3 of the beat on my phone put it in here", "want": "add_beat", "slot": "", "also": []}
+{"where": "app", "text": "show me songs im doing wit other peeple", "want": "collabs", "slot": "", "also": []}
+{"where": "app", "text": "is premium worth it whats in it", "want": "how:membership", "slot": "", "also": []}
+{"where": "app", "text": "so im a producer right i got like fifty beats sitting on my hard drive and i wanna give some away", "want": "share_beat", "slot": "", "also": []}
+{"where": "app", "text": "what's that red dot for", "want": "activity", "slot": "", "also": []}
+{"where": "song", "text": "how do i type in what sound i want", "want": "how:say_sound", "slot": "", "also": []}
+{"where": "app", "text": "challenge dot matrixx", "want": "start_battle", "slot": "dot matrixx", "also": []}
+{"where": "song", "text": "give me that underwater sound", "want": "say_sound", "slot": "underwater", "also": []}
+{"where": "app", "text": "change my password", "want": "security", "slot": "", "also": []}
+{"where": "app", "text": "write to the real oonagh and ask if she sings hooks", "want": "send_message", "slot": "the real oonagh", "also": []}
+{"where": "song", "text": "808 a lil louder", "want": "volume", "slot": "808 up", "also": []}
+{"where": "app", "text": "show me the most playd tracks", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "take my song down", "want": "delete_post", "slot": "", "also": []}
+{"where": "song", "text": "tempoo 150", "want": "set_tempo", "slot": "150", "also": []}
+{"where": "song", "text": "whats the S and M on the tracks", "want": "how:mute_solo", "slot": "", "also": []}
+{"where": "song", "text": "is there a way to get a few bars before the mic goes live", "want": "how:count_in", "slot": "", "also": []}
+{"where": "song", "text": "i cant hear myself in the headphones turn it on", "want": "monitor", "slot": "", "also": []}
+{"where": "app", "text": "explore", "want": "discover", "slot": "", "also": []}
+{"where": "song", "text": "how do i mix my vocles", "want": "how:mix", "slot": "", "also": []}
+{"where": "app", "text": "save it as an mp3", "want": "export", "slot": "", "also": []}
+{"where": "app", "text": "my voice is to low bring it up", "want": "volume", "slot": "voice up", "also": []}
+{"where": "app", "text": "dms", "want": "chats", "slot": "", "also": []}
+{"where": "app", "text": "rate my song yourself is it good", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "voice needs to be brihgt and crispy", "want": "say_sound", "slot": "bright and crispy", "also": []}
+{"where": "song", "text": "how do i make it count 1 2 3 4 first", "want": "how:count_in", "slot": "", "also": []}
+{"where": "app", "text": "download this song off youtube", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "i wanna here somebody new", "want": "discover", "slot": "", "also": []}
+{"where": "song", "text": "make me sound far away and dreemy", "want": "say_sound", "slot": "far away and dreemy", "also": []}
+{"where": "app", "text": "how do i make a playlsit", "want": "how:playlist", "slot": "", "also": []}
+{"where": "song", "text": "vocals up", "want": "volume", "slot": "vocals up", "also": []}
+{"where": "app", "text": "tell pluto paid me his song is fire", "want": "send_message", "slot": "pluto paid me", "also": []}
+{"where": "song", "text": "where is the undo button at", "want": "how:undo", "slot": "", "also": []}
+{"where": "app", "text": "turn on that code thing when i sign in", "want": "security", "slot": "", "also": []}
+{"where": "app", "text": "add another track", "want": "add_track", "slot": "", "also": []}
+{"where": "app", "text": "uplaod my mixtape track", "want": "post_song", "slot": "", "also": []}
+{"where": "song", "text": "let my girl sing on a separate one", "want": "add_track", "slot": "", "also": []}
+{"where": "app", "text": "whos going at it right now", "want": "battles", "slot": "", "also": []}
+{"where": "app", "text": "whos in my clique", "want": "crews", "slot": "", "also": []}
+{"where": "app", "text": "streams this week??", "want": "my_stats", "slot": "", "also": []}
+{"where": "app", "text": "i got a line in my head need to jot it down", "want": "write", "slot": "", "also": []}
+{"where": "song", "text": "let me pick how strong the auto tuna is", "want": "tune", "slot": "", "also": []}
+{"where": "song", "text": "effcts", "want": "effects", "slot": "", "also": []}
+{"where": "app", "text": "how do i get more ears on my track for feedback", "want": "how:more_judges", "slot": "", "also": []}
+{"where": "app", "text": "what happens to my music if i close my account", "want": "how:delete_account", "slot": "", "also": []}
+{"where": "song", "text": "open serum", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "do it", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "no not that", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "who won the laker game last nite", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "can i just get pinged for messages n nothing else", "want": "how:notifications", "slot": "", "also": []}
+{"where": "song", "text": "where do i change the loudness of one track", "want": "how:volume", "slot": "", "also": []}
+{"where": "app", "text": "tell me a joke", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "mater it", "want": "mastering", "slot": "", "also": []}
+{"where": "app", "text": "start a new sogn", "want": "new_song", "slot": "", "also": []}
+{"where": "song", "text": "nah that was wack lemme run it again", "want": "retake", "slot": "", "also": []}
+{"where": "song", "text": "go back to where i can see my audio", "want": "tracks", "slot": "", "also": []}
+{"where": "app", "text": "any squads lookin for a signer", "want": "crews", "slot": "", "also": []}
+{"where": "song", "text": "search lofi", "want": "search", "slot": "lofi", "also": []}
+{"where": "song", "text": "this needs a kick and snare", "want": "add_drums", "slot": "", "also": []}
+{"where": "app", "text": "can i lisen to the station", "want": "radio", "slot": "", "also": []}
+{"where": "app", "text": "who picks the winner in a battle", "want": "how:battles", "slot": "", "also": []}
+{"where": "app", "text": "take me home", "want": "feed", "slot": "", "also": []}
+{"where": "app", "text": "dayvox radio", "want": "radio", "slot": "", "also": []}
+{"where": "app", "text": "i wanna watch sum people go bar for bar", "want": "battles", "slot": "", "also": []}
+{"where": "app", "text": "how much do it cost", "want": "how:free", "slot": "", "also": []}
+{"where": "app", "text": "plalists", "want": "playlists", "slot": "", "also": []}
+{"where": "app", "text": "i need a drill beat made from scratch asap no cap", "want": "make_beat", "slot": "", "also": []}
+{"where": "song", "text": "cant figure out how to import my beat it dont show up", "want": "how:add_beat", "slot": "", "also": []}
+{"where": "song", "text": "take me back to the wavforms", "want": "tracks", "slot": "", "also": []}
+{"where": "app", "text": "the daily beat pls", "want": "beat_day", "slot": "", "also": []}
+{"where": "app", "text": "start my own crew", "want": "new_crew", "slot": "", "also": []}
+{"where": "app", "text": "order me a pizza", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "dleete that old project", "want": "delete_song", "slot": "", "also": []}
+{"where": "song", "text": "the synth aint making no sound when i press the keys", "want": "how:instrument", "slot": "", "also": []}
+{"where": "app", "text": "who got picked", "want": "featured", "slot": "", "also": []}
+{"where": "app", "text": "skp this song", "want": "music_next", "slot": "", "also": []}
+{"where": "app", "text": "get rid of that song in my studio called test 4", "want": "delete_song", "slot": "", "also": []}
+{"where": "app", "text": "how do i invite my freind", "want": "how:invite", "slot": "", "also": []}
+{"where": "app", "text": "skip", "want": "music_next", "slot": "", "also": []}
+{"where": "app", "text": "is this on iphone", "want": "how:iphone", "slot": "", "also": []}
+{"where": "app", "text": "batles", "want": "battles", "slot": "", "also": []}
+{"where": "song", "text": "my voice is barley there when i record", "want": "how:mic_quiet", "slot": "", "also": []}
+{"where": "app", "text": "where do i set the lateny for the studio", "want": "studio_settings", "slot": "", "also": []}
+{"where": "song", "text": "140", "want": "set_tempo", "slot": "140", "also": []}
+{"where": "song", "text": "give me a synth to play", "want": "add_instrument", "slot": "", "also": []}
+{"where": "app", "text": "can i get credtis for free", "want": "how:earn_credits", "slot": "", "also": []}
+{"where": "app", "text": "yo", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "versoin number", "want": "credits_page", "slot": "", "also": []}
+{"where": "app", "text": "hoem", "want": "feed", "slot": "", "also": []}
+{"where": "song", "text": "start recroding", "want": "record", "slot": "", "also": []}
+{"where": "song", "text": "spacey vocal with loads of reverb pls", "want": "say_sound", "slot": "spacey vocal with loads of reverb", "also": []}
+{"where": "app", "text": "i want smoke with k9 kapo", "want": "start_battle", "slot": "k9 kapo", "also": []}
+{"where": "app", "text": "how do i change the beat it made if i dont like it", "want": "how:make_beat", "slot": "", "also": []}
+{"where": "app", "text": "put me on to some new artits", "want": "discover", "slot": "", "also": []}
+{"where": "song", "text": "let me hear the one i did before this one", "want": "takes", "slot": "", "also": []}
+{"where": "song", "text": "which mic is this even using", "want": "input", "slot": "", "also": []}
+{"where": "app", "text": "what do you get if you win the competition", "want": "how:contests", "slot": "", "also": []}
+{"where": "app", "text": "i wanna post a selfie from the studio", "want": "post_photo", "slot": "", "also": []}
+{"where": "app", "text": "what did i miss", "want": "activity", "slot": "", "also": []}
+{"where": "app", "text": "whats the best pizza topping", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "swich the output to the speaker", "want": "input", "slot": "", "also": []}
+{"where": "song", "text": "turn off my voice in my ears", "want": "monitor", "slot": "", "also": []}
+{"where": "song", "text": "loop this part", "want": "loop", "slot": "", "also": []}
+{"where": "app", "text": "message queen homes and say im ready when she is", "want": "send_message", "slot": "queen homes", "also": []}
+{"where": "song", "text": "downlod this song", "want": "export", "slot": "", "also": []}
+{"where": "app", "text": "what is a crew", "want": "how:crews", "slot": "", "also": []}
+{"where": "app", "text": "blokc trapezoid", "want": "block", "slot": "trapezoid", "also": []}
+{"where": "app", "text": "unblock somebody", "want": "blocked", "slot": "", "also": []}
+{"where": "song", "text": "exprot wav", "want": "export", "slot": "", "also": []}
+{"where": "app", "text": "when does the contest end n how do they choose", "want": "how:contests", "slot": "", "also": []}
+{"where": "song", "text": "bin this one off its rubbish", "want": "delete_song", "slot": "", "also": []}
+{"where": "song", "text": "make me sound like drake", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "post my song", "want": "post_song", "slot": "", "also": []}
+{"where": "song", "text": "pull up me and baby concrete's messages", "want": "chat", "slot": "baby concrete", "also": []}
+{"where": "app", "text": "can i get this on my ipad or laptop", "want": "how:iphone", "slot": "", "also": []}
+{"where": "app", "text": "next", "want": "music_next", "slot": "", "also": []}
+{"where": "app", "text": "get more eyes on my joint, use my creds", "want": "send_to_hot", "slot": "", "also": []}
+{"where": "song", "text": "do the mix automaticly", "want": "mix_for_me", "slot": "", "also": []}
+{"where": "app", "text": "go pro", "want": "membership", "slot": "", "also": []}
+{"where": "song", "text": "finish my second verse for me", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "let me play some ntoes", "want": "keys", "slot": "", "also": []}
+{"where": "app", "text": "the thing", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "can i reverse more than one thing i did", "want": "how:undo", "slot": "", "also": []}
+{"where": "app", "text": "chnage my pfp", "want": "edit_profile", "slot": "", "also": []}
+{"where": "app", "text": "upload a song from my phone", "want": "post_song", "slot": "", "also": []}
+{"where": "song", "text": "autotue on", "want": "autotune", "slot": "", "also": []}
+{"where": "song", "text": "how loud should the finished track be before i put it out", "want": "how:master", "slot": "", "also": []}
+{"where": "app", "text": "can you look for songs about losing your dad, going through it right now and i dont wanna feel like the only one", "want": "search", "slot": "losing your dad", "also": []}
+{"where": "song", "text": "louder", "want": "volume", "slot": "", "also": []}
+{"where": "app", "text": "keep it playing", "want": "music_play", "slot": "", "also": []}
+{"where": "song", "text": "recrod", "want": "record", "slot": "", "also": []}
+{"where": "song", "text": "the autotune sounds like a robot how do i make it chill", "want": "how:autotune", "slot": "", "also": []}
+{"where": "app", "text": "what is two step", "want": "how:two_step", "slot": "", "also": []}
+{"where": "song", "text": "take back wat i just did", "want": "undo", "slot": "", "also": []}
+{"where": "app", "text": "got any free insturmentals", "want": "beats", "slot": "", "also": []}
+{"where": "app", "text": "whats todays beat", "want": "beat_day", "slot": "", "also": []}
+{"where": "song", "text": "it starts recording before im ready how do i get a countdown", "want": "how:count_in", "slot": "", "also": []}
+{"where": "song", "text": "my homie sent me a beat how bout we throw it on here", "want": "add_beat", "slot": "", "also": []}
+{"where": "app", "text": "my feedbak", "want": "feedback", "slot": "", "also": []}
+{"where": "app", "text": "i wanna join a crew", "want": "crews", "slot": "", "also": []}
+{"where": "song", "text": "my voice sound like its sittin on top of the beat not in it feel me", "want": "how:mix", "slot": "", "also": []}
+{"where": "app", "text": "what do i get if i pay", "want": "how:membership", "slot": "", "also": []}
+{"where": "app", "text": "get me 10k followers", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "the hats are killing my ears lower them", "want": "volume", "slot": "hats down", "also": []}
+{"where": "song", "text": "solo my vocals gang", "want": "solo", "slot": "vocals", "also": []}
+{"where": "app", "text": "book me a show in atlanta", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "i wanna put my song in my insta bio how do i get the link", "want": "how:share_link", "slot": "", "also": []}
+{"where": "app", "text": "can i send a voice note to somebody", "want": "how:message", "slot": "", "also": []}
+{"where": "app", "text": "open my chat with queen ohmz", "want": "chat", "slot": "queen ohmz", "also": []}
+{"where": "app", "text": "how many plays i got", "want": "my_stats", "slot": "", "also": []}
+{"where": "song", "text": "tell fendi beans the hook is finished", "want": "send_message", "slot": "fendi beans", "also": []}
+{"where": "song", "text": "how do i cut the silents at the start", "want": "how:edit_clip", "slot": "", "also": []}
+{"where": "app", "text": "rec", "want": "new_song", "slot": "", "also": []}
+{"where": "song", "text": "play my voice by itself no beat", "want": "solo", "slot": "voice", "also": []}
+{"where": "app", "text": "amke a beat", "want": "make_beat", "slot": "", "also": []}
+{"where": "app", "text": "help me wit my math homework", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "how do i plug in a real mike", "want": "how:usb_mic", "slot": "", "also": []}
+{"where": "app", "text": "register me with ascap", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "bruh", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "stop", "want": "stop", "slot": "", "also": []}
+{"where": "song", "text": "autotune is hitting wrong notes i think its the wrong key how do i find it", "want": "how:find_key", "slot": "", "also": []}
+{"where": "song", "text": "let me hear jus the 808", "want": "solo", "slot": "808", "also": []}
+{"where": "song", "text": "i deleted my best take by accident can i get it back", "want": "how:restore_take", "slot": "", "also": []}
+{"where": "song", "text": "why cant i hear my own voice in the headphones", "want": "how:hear_yourself", "slot": "", "also": []}
+{"where": "song", "text": "hold on", "want": "pause", "slot": "", "also": []}
+{"where": "app", "text": "how do i reset my pasword", "want": "how:password", "slot": "", "also": []}
+{"where": "app", "text": "notifications", "want": "activity", "slot": "", "also": []}
+{"where": "song", "text": "change what key the tuner is on", "want": "tune", "slot": "", "also": []}
+{"where": "app", "text": "i cook up beats all day where do i drop em", "want": "share_beat", "slot": "", "also": []}
+{"where": "song", "text": "make it slap in the car fam, do the whole mix", "want": "mix_for_me", "slot": "make it slap in the car", "also": []}
+{"where": "song", "text": "pause", "want": "pause", "slot": "", "also": []}
+{"where": "song", "text": "stop repeating", "want": "loop", "slot": "", "also": []}
+{"where": "song", "text": "can i just describe how i want my vocals to sound", "want": "how:say_sound", "slot": "", "also": []}
+{"where": "song", "text": "um hold up my mom calling me no im recording mom", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "how do i put my music on my page", "want": "how:post", "slot": "", "also": []}
+{"where": "song", "text": "actually put that change back", "want": "redo", "slot": "", "also": []}
+{"where": "app", "text": "block tre-eight tony", "want": "block", "slot": "tre-eight tony", "also": []}
+{"where": "app", "text": "why did i get such a low score who decides that", "want": "how:judging", "slot": "", "also": []}
+{"where": "song", "text": "yo i erased the wrong one plz tell me its not gone", "want": "how:restore_take", "slot": "", "also": []}
+{"where": "song", "text": "the main screen with the waves", "want": "tracks", "slot": "", "also": []}
+{"where": "app", "text": "get me signed", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "i ned a beat to rap on", "want": "beats", "slot": "", "also": []}
+{"where": "app", "text": "can other people see the playlists i make", "want": "how:playlist", "slot": "", "also": []}
+{"where": "app", "text": "where the beats at bruv", "want": "beats", "slot": "", "also": []}
+{"where": "app", "text": "how do i enter a contets", "want": "how:contests", "slot": "", "also": []}
+{"where": "app", "text": "my creds", "want": "career", "slot": "", "also": []}
+{"where": "song", "text": "gimme another lane for the doubles", "want": "add_track", "slot": "", "also": []}
+{"where": "app", "text": "find out if quiet kidd wanna do a feature, start one up", "want": "new_collab", "slot": "quiet kidd", "also": []}
+{"where": "song", "text": "import my ableton project", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "how do i cancle my membership", "want": "how:membership", "slot": "", "also": []}
+{"where": "app", "text": "show me the featured songs", "want": "featured", "slot": "", "also": []}
+{"where": "app", "text": "battle me wit somebody", "want": "start_battle", "slot": "", "also": []}
+{"where": "app", "text": "how do i find other rappers in my ctiy", "want": "how:find_people", "slot": "", "also": []}
+{"where": "song", "text": "oops go bakc", "want": "undo", "slot": "", "also": []}
+{"where": "app", "text": "can my mom hear my song without making an account", "want": "how:share_link", "slot": "", "also": []}
+{"where": "app", "text": "let me fix my page up it looks dry", "want": "edit_profile", "slot": "", "also": []}
+{"where": "app", "text": "what does it cost to push my song", "want": "how:hot", "slot": "", "also": []}
+{"where": "app", "text": "show me the legal stuff and licences", "want": "credits_page", "slot": "", "also": []}
+{"where": "app", "text": "let my crew know the song is done", "want": "send_message", "slot": "my crew", "also": []}
+{"where": "song", "text": "cut", "want": "stop", "slot": "", "also": []}
+{"where": "app", "text": "passwrod", "want": "security", "slot": "", "also": []}
+{"where": "app", "text": "why wont it let me dm this girl", "want": "how:message", "slot": "", "also": []}
+{"where": "app", "text": "the leaderbord for songs", "want": "charts", "slot": "", "also": []}
+{"where": "song", "text": "where my words at", "want": "lyrics", "slot": "", "also": []}
+{"where": "app", "text": "where my crew at on the board", "want": "crew_clash", "slot": "", "also": []}
+{"where": "app", "text": "spend credits to get my song seen", "want": "send_to_hot", "slot": "", "also": []}
+{"where": "app", "text": "dose this work without wifi", "want": "how:offline", "slot": "", "also": []}
+{"where": "app", "text": "how do i make it so nobody can hack my account", "want": "how:two_step", "slot": "", "also": []}
+{"where": "app", "text": "beat libary", "want": "beats", "slot": "", "also": []}
+{"where": "app", "text": "who should i vote for", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "translate my lyrics to spanish", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "post this to my tiktok for me", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "lyrcis", "want": "lyrics", "slot": "", "also": []}
+{"where": "app", "text": "sound settings for the studio", "want": "studio_settings", "slot": "", "also": []}
+{"where": "app", "text": "where do i get an invite code for my cousin", "want": "how:invite", "slot": "", "also": []}
+{"where": "app", "text": "is there a chalenge this week i can enter", "want": "contests", "slot": "", "also": []}
+{"where": "app", "text": "add baby concrete", "want": "follow", "slot": "baby concrete", "also": []}
+{"where": "app", "text": "how do i get my friends in my crew", "want": "how:crews", "slot": "", "also": []}
+{"where": "app", "text": "what did the judges say bout my song", "want": "feedback", "slot": "", "also": []}
+{"where": "song", "text": "open the pitch thing", "want": "tune", "slot": "", "also": []}
+{"where": "app", "text": "my crew page", "want": "crews", "slot": "", "also": []}
+{"where": "app", "text": "hit up tre-eight tony tell him im running late", "want": "send_message", "slot": "tre-eight tony", "also": []}
+{"where": "app", "text": "i dont want people hearing that one anymore pull it", "want": "delete_post", "slot": "", "also": []}
+{"where": "app", "text": "i wanna rate people", "want": "judge", "slot": "", "also": []}
+{"where": "app", "text": "show me my fans", "want": "followers", "slot": "", "also": []}
+{"where": "song", "text": "let me tap out sum drums", "want": "pads", "slot": "", "also": []}
+{"where": "song", "text": "my beat is way louder then me how do i fix it", "want": "how:volume", "slot": "", "also": []}
+{"where": "app", "text": "contests", "want": "contests", "slot": "", "also": []}
+{"where": "app", "text": "how do i stop all these notifications", "want": "how:notifications", "slot": "", "also": []}
+{"where": "song", "text": "add durms", "want": "add_drums", "slot": "", "also": []}
+{"where": "app", "text": "how many credtis do i have", "want": "career", "slot": "", "also": []}
+{"where": "app", "text": "what are credits for", "want": "how:use_credits", "slot": "", "also": []}
+{"where": "app", "text": "inbox", "want": "chats", "slot": "", "also": []}
+{"where": "app", "text": "crew rankings", "want": "crew_clash", "slot": "", "also": []}
+{"where": "app", "text": "good looks bro", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "boost my song", "want": "send_to_hot", "slot": "", "also": []}
+{"where": "app", "text": "ready to lay something down", "want": "new_song", "slot": "", "also": []}
+{"where": "song", "text": "put it at ninety two and a half", "want": "set_tempo", "slot": "92.5", "also": []}
+{"where": "app", "text": "take me home", "want": "feed", "slot": "", "also": []}
+{"where": "app", "text": "lemme see what everybody been droppin", "want": "feed", "slot": "", "also": ["discover"]}
+{"where": "app", "text": "where are all my songs at", "want": "studio", "slot": "", "also": []}
+{"where": "app", "text": "open the dog", "want": "studio", "slot": "", "also": []}
+{"where": "app", "text": "go to the daw", "want": "studio", "slot": "", "also": []}
+{"where": "app", "text": "show me sum new artists i aint heard yet", "want": "discover", "slot": "", "also": []}
+{"where": "app", "text": "find something fresh to listen to", "want": "discover", "slot": "", "also": []}
+{"where": "app", "text": "my page", "want": "me", "slot": "", "also": []}
+{"where": "app", "text": "um can you show me what my profile looks like", "want": "me", "slot": "", "also": []}
+{"where": "app", "text": "look up drill beats", "want": "search", "slot": "drill beats", "also": ["beats"]}
+{"where": "app", "text": "serch for songs called midnight train", "want": "search", "slot": "midnight train", "also": []}
+{"where": "app", "text": "pull up B£NT$", "want": "person", "slot": "B£NT$", "also": []}
+{"where": "app", "text": "yo let me see what Hennessy Beats been cookin up", "want": "person", "slot": "Hennessy Beats", "also": []}
+{"where": "app", "text": "can we uh go to @lil_kay", "want": "person", "slot": "@lil_kay", "also": []}
+{"where": "song", "text": "show me Ju$ice songs real quick", "want": "person", "slot": "Ju$ice", "also": []}
+{"where": "app", "text": "big dre 313", "want": "person", "slot": "big dre 313", "also": ["search"]}
+{"where": "app", "text": "who following me", "want": "followers", "slot": "", "also": []}
+{"where": "app", "text": "how many plays did my song gt", "want": "my_stats", "slot": "", "also": []}
+{"where": "app", "text": "is anybody even listening to my stuff smh", "want": "my_stats", "slot": "", "also": []}
+{"where": "app", "text": "whos number one rn", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "top sngs this week", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "what crew is winning", "want": "crew_clash", "slot": "", "also": []}
+{"where": "app", "text": "show the ranking of the crews pls", "want": "crew_clash", "slot": "", "also": []}
+{"where": "app", "text": "wheres the battels at", "want": "battles", "slot": "", "also": []}
+{"where": "app", "text": "i wanna watch some ppl go at it bar for bar", "want": "battles", "slot": "", "also": []}
+{"where": "app", "text": "any comps running i can enter", "want": "contests", "slot": "", "also": []}
+{"where": "app", "text": "open teh contest page", "want": "contests", "slot": "", "also": []}
+{"where": "app", "text": "i need a beat to spit on", "want": "beats", "slot": "", "also": ["make_beat"]}
+{"where": "app", "text": "instrumentals", "want": "beats", "slot": "", "also": []}
+{"where": "app", "text": "wats todays beat", "want": "beat_day", "slot": "", "also": []}
+{"where": "app", "text": "the daily beat thing", "want": "beat_day", "slot": "", "also": []}
+{"where": "app", "text": "show me crews", "want": "crews", "slot": "", "also": []}
+{"where": "app", "text": "check my dms", "want": "chats", "slot": "", "also": []}
+{"where": "app", "text": "did anybdy hit me back", "want": "chats", "slot": "", "also": ["activity"]}
+{"where": "app", "text": "open my convo with MC Trey", "want": "chat", "slot": "MC Trey", "also": []}
+{"where": "app", "text": "take me to me and @queenvee_ messages", "want": "chat", "slot": "@queenvee_", "also": []}
+{"where": "app", "text": "notifcations", "want": "activity", "slot": "", "also": []}
+{"where": "app", "text": "who liked my stuff", "want": "activity", "slot": "", "also": []}
+{"where": "app", "text": "let me rate some tracks", "want": "judge", "slot": "", "also": []}
+{"where": "app", "text": "how many ppl followin me now", "want": "followers", "slot": "", "also": []}
+{"where": "app", "text": "what did they say about my track", "want": "feedback", "slot": "", "also": []}
+{"where": "app", "text": "see my reviews", "want": "feedback", "slot": "", "also": []}
+{"where": "app", "text": "how many credtis i got left", "want": "career", "slot": "", "also": []}
+{"where": "app", "text": "claim my daily", "want": "career", "slot": "", "also": []}
+{"where": "app", "text": "put the radio on", "want": "radio", "slot": "", "also": []}
+{"where": "app", "text": "deivox raido", "want": "radio", "slot": "", "also": []}
+{"where": "app", "text": "who got feautred", "want": "featured", "slot": "", "also": []}
+{"where": "app", "text": "show us the artists yous picked for the spotlight", "want": "featured", "slot": "", "also": []}
+{"where": "app", "text": "open my playlits", "want": "playlists", "slot": "", "also": []}
+{"where": "app", "text": "that list of songs i saved", "want": "playlists", "slot": "", "also": []}
+{"where": "app", "text": "songs im doing with other people", "want": "collabs", "slot": "", "also": []}
+{"where": "app", "text": "wheres that collab me and jax started", "want": "collabs", "slot": "", "also": []}
+{"where": "app", "text": "Good evening. I would like to change the name and picture people see on my page please", "want": "edit_profile", "slot": "", "also": []}
+{"where": "app", "text": "updte bio", "want": "edit_profile", "slot": "", "also": []}
+{"where": "app", "text": "setings", "want": "settings", "slot": "", "also": []}
+{"where": "app", "text": "where do i change the sound quality and stuff for recording", "want": "studio_settings", "slot": "", "also": []}
+{"where": "song", "text": "stop my screen from going off while im recording where is that setting", "want": "studio_settings", "slot": "", "also": []}
+{"where": "app", "text": "i want to see the premuim plans", "want": "membership", "slot": "", "also": []}
+{"where": "app", "text": "manage my subsciption", "want": "membership", "slot": "", "also": []}
+{"where": "app", "text": "which phones am i logged in on", "want": "security", "slot": "", "also": []}
+{"where": "app", "text": "i think someone got in my account take me to where i can lock it down", "want": "security", "slot": "", "also": ["how:password"]}
+{"where": "app", "text": "show me the ppl i blokced", "want": "blocked", "slot": "", "also": []}
+{"where": "app", "text": "blok list", "want": "blocked", "slot": "", "also": []}
+{"where": "app", "text": "this app keep crashing i need to tell somebody", "want": "report_problem", "slot": "", "also": []}
+{"where": "song", "text": "yo i found a bug where do i send it", "want": "report_problem", "slot": "", "also": []}
+{"where": "app", "text": "what version is this", "want": "credits_page", "slot": "", "also": []}
+{"where": "app", "text": "open sorce licences", "want": "credits_page", "slot": "", "also": []}
+{"where": "app", "text": "lets cook", "want": "new_song", "slot": "", "also": []}
+{"where": "app", "text": "i wanna drop some bars", "want": "new_song", "slot": "", "also": []}
+{"where": "app", "text": "um yeah so i just want to like sing something into it real quick before i forget", "want": "new_song", "slot": "", "also": []}
+{"where": "app", "text": "recrod", "want": "new_song", "slot": "", "also": []}
+{"where": "app", "text": "got some lines in my head need to type em out first", "want": "write", "slot": "", "also": []}
+{"where": "app", "text": "blank page to write a verse", "want": "write", "slot": "", "also": []}
+{"where": "app", "text": "cook me up a trap beat", "want": "make_beat", "slot": "", "also": []}
+{"where": "app", "text": "make somthing with 808s for me", "want": "make_beat", "slot": "", "also": []}
+{"where": "song", "text": "can you just generate me a instrumental", "want": "make_beat", "slot": "", "also": []}
+{"where": "app", "text": "time to drop this song on here", "want": "post_song", "slot": "", "also": []}
+{"where": "app", "text": "upload my track from my files its already mixed in fl studio", "want": "post_song", "slot": "", "also": []}
+{"where": "app", "text": "post a pic", "want": "post_photo", "slot": "", "also": []}
+{"where": "app", "text": "share a foto from the studio session last nite", "want": "post_photo", "slot": "", "also": []}
+{"where": "app", "text": "im a producer i wanna put my beats up for ppl to use", "want": "share_beat", "slot": "", "also": []}
+{"where": "app", "text": "uplaod a beat for the community", "want": "share_beat", "slot": "", "also": []}
+{"where": "app", "text": "i want smoke with Kash Valentino", "want": "start_battle", "slot": "Kash Valentino", "also": []}
+{"where": "app", "text": "challenge somebody", "want": "start_battle", "slot": "", "also": []}
+{"where": "app", "text": "do a sogn with Hennessy Beats", "want": "new_collab", "slot": "Hennessy Beats", "also": []}
+{"where": "app", "text": "start a feature with luna.sings", "want": "new_collab", "slot": "luna.sings", "also": []}
+{"where": "app", "text": "me and my boys wanna make our own team on here", "want": "new_crew", "slot": "", "also": []}
+{"where": "app", "text": "creat crew", "want": "new_crew", "slot": "", "also": []}
+{"where": "app", "text": "make a group chat for the homies", "want": "new_room", "slot": "", "also": []}
+{"where": "app", "text": "nwe room", "want": "new_room", "slot": "", "also": []}
+{"where": "app", "text": "open up that Southside Freestyle i was working on", "want": "open_song", "slot": "Southside Freestyle", "also": []}
+{"where": "app", "text": "play me sum tunes while i look around", "want": "music_play", "slot": "", "also": []}
+{"where": "song", "text": "show me al the layers", "want": "tracks", "slot": "", "also": []}
+{"where": "song", "text": "back to the timeline", "want": "tracks", "slot": "", "also": []}
+{"where": "song", "text": "where the sliders at for all the levels", "want": "mixer", "slot": "", "also": []}
+{"where": "song", "text": "mixr", "want": "mixer", "slot": "", "also": []}
+{"where": "song", "text": "lemme tap out a drum pattern", "want": "pads", "slot": "", "also": ["add_drums"]}
+{"where": "song", "text": "the piano", "want": "keys", "slot": "", "also": ["add_instrument"]}
+{"where": "song", "text": "i wanna play the notes myself on keyboard", "want": "keys", "slot": "", "also": ["add_instrument"]}
+{"where": "song", "text": "show me my words", "want": "lyrics", "slot": "", "also": []}
+{"where": "song", "text": "pull up what i wrote so i can read it while i rap", "want": "lyrics", "slot": "", "also": []}
+{"where": "song", "text": "song setings", "want": "song_settings", "slot": "", "also": []}
+{"where": "song", "text": "change the name and key of this song", "want": "song_settings", "slot": "", "also": []}
+{"where": "song", "text": "which mike is it using", "want": "input", "slot": "", "also": []}
+{"where": "song", "text": "my headphone setup", "want": "input", "slot": "", "also": []}
+{"where": "song", "text": "let me here all the versions i recorded", "want": "takes", "slot": "", "also": []}
+{"where": "song", "text": "all my takes", "want": "takes", "slot": "", "also": []}
+{"where": "song", "text": "put sum revrb and delay on it", "want": "effects", "slot": "", "also": ["say_sound"]}
+{"where": "song", "text": "fx", "want": "effects", "slot": "", "also": []}
+{"where": "song", "text": "how much tuning is on this let me adjust it", "want": "tune", "slot": "", "also": []}
+{"where": "song", "text": "the retune speed knob", "want": "tune", "slot": "", "also": []}
+{"where": "song", "text": "make it sound pro but keep my voice on top", "want": "mix_for_me", "slot": "keep my voice on top", "also": []}
+{"where": "song", "text": "do the mixing for me with more bass and less me", "want": "mix_for_me", "slot": "more bass and less me", "also": []}
+{"where": "song", "text": "mastr it", "want": "mastering", "slot": "", "also": []}
+{"where": "song", "text": "make it loud like the songs on the radio", "want": "mastering", "slot": "", "also": ["how:master"]}
+{"where": "song", "text": "make my voice sound like im on a old telephone", "want": "say_sound", "slot": "like im on a old telephone", "also": []}
+{"where": "song", "text": "i want it wide and dreamy like im underwater", "want": "say_sound", "slot": "wide and dreamy like im underwater", "also": []}
+{"where": "song", "text": "bring in this mp3 my man sent me", "want": "add_beat", "slot": "", "also": []}
+{"where": "song", "text": "load beat from my phone", "want": "add_beat", "slot": "", "also": []}
+{"where": "song", "text": "save it to my phone as a wav", "want": "export", "slot": "", "also": []}
+{"where": "song", "text": "exprt", "want": "export", "slot": "", "also": []}
+{"where": "song", "text": "aight im ready roll it", "want": "record", "slot": "", "also": []}
+{"where": "song", "text": "start recodring", "want": "record", "slot": "", "also": []}
+{"where": "song", "text": "ok ok thats enuff cut", "want": "stop", "slot": "", "also": []}
+{"where": "song", "text": "run it back let me hear it", "want": "play", "slot": "", "also": ["restart"]}
+{"where": "song", "text": "lemme here that", "want": "play", "slot": "", "also": []}
+{"where": "song", "text": "hold up", "want": "pause", "slot": "", "also": ["stop"]}
+{"where": "song", "text": "from teh top", "want": "restart", "slot": "", "also": []}
+{"where": "song", "text": "take it back to the beginin", "want": "restart", "slot": "", "also": []}
+{"where": "song", "text": "nah put it back how it was", "want": "undo", "slot": "", "also": []}
+{"where": "song", "text": "oops", "want": "undo", "slot": "", "also": []}
+{"where": "song", "text": "wait no bring that back i didnt mean to undo", "want": "redo", "slot": "", "also": []}
+{"where": "song", "text": "re do that last change", "want": "redo", "slot": "", "also": []}
+{"where": "song", "text": "make it 140", "want": "set_tempo", "slot": "140", "also": []}
+{"where": "song", "text": "set the speed at like uh eighty five beats per minute", "want": "set_tempo", "slot": "85", "also": []}
+{"where": "song", "text": "turn that ticking off", "want": "click", "slot": "", "also": []}
+{"where": "song", "text": "lemme hit the pads real quick", "want": "pads", "slot": "", "also": []}
+{"where": "song", "text": "give me 2 bars before it starts", "want": "count_in", "slot": "2", "also": []}
+{"where": "app", "text": "find a crew for me to join", "want": "crews", "slot": "", "also": []}
+{"where": "song", "text": "kill the drums", "want": "mute", "slot": "drums", "also": []}
+{"where": "song", "text": "shut the beat off for a sec i just wanna hear nothing but dont delete it", "want": "mute", "slot": "beat", "also": []}
+{"where": "song", "text": "just the vocals", "want": "solo", "slot": "vocals", "also": []}
+{"where": "song", "text": "let me hear only the bass by itself", "want": "solo", "slot": "bass", "also": []}
+{"where": "song", "text": "beet too loud bring it down", "want": "volume", "slot": "beat down", "also": []}
+{"where": "song", "text": "turn me up", "want": "volume", "slot": "voice up", "also": []}
+{"where": "song", "text": "put the t pain on", "want": "autotune", "slot": "", "also": ["tune"]}
+{"where": "song", "text": "take the otto tune off i sound like a robot", "want": "autotune", "slot": "", "also": []}
+{"where": "song", "text": "keep playing this part over and over", "want": "loop", "slot": "", "also": []}
+{"where": "song", "text": "lop off", "want": "loop", "slot": "", "also": []}
+{"where": "song", "text": "need durms on this", "want": "add_drums", "slot": "", "also": []}
+{"where": "song", "text": "throw some drums under it", "want": "add_drums", "slot": "", "also": []}
+{"where": "song", "text": "add a gutar or strings or sum", "want": "add_instrument", "slot": "", "also": []}
+{"where": "song", "text": "i want a sinth on here", "want": "add_instrument", "slot": "", "also": []}
+{"where": "song", "text": "need anotha lane for my dubbles", "want": "add_track", "slot": "", "also": []}
+{"where": "song", "text": "get me to my account setings", "want": "settings", "slot": "", "also": []}
+{"where": "song", "text": "that was doo doo lemme go again", "want": "retake", "slot": "", "also": []}
+{"where": "song", "text": "puase", "want": "pause", "slot": "", "also": []}
+{"where": "song", "text": "i dont wanna hear myself in the headphones", "want": "monitor", "slot": "", "also": []}
+{"where": "song", "text": "let me hear my voice while i rap", "want": "monitor", "slot": "", "also": []}
+{"where": "app", "text": "play some music while i scroll", "want": "music_play", "slot": "", "also": ["radio"]}
+{"where": "app", "text": "shut the music up", "want": "music_pause", "slot": "", "also": []}
+{"where": "app", "text": "pause this song", "want": "music_pause", "slot": "", "also": []}
+{"where": "app", "text": "skip", "want": "music_next", "slot": "", "also": []}
+{"where": "app", "text": "nah next one", "want": "music_next", "slot": "", "also": []}
+{"where": "app", "text": "blast my song to evrybody", "want": "send_to_hot", "slot": "", "also": []}
+{"where": "app", "text": "push my new track i got credits", "want": "send_to_hot", "slot": "", "also": []}
+{"where": "app", "text": "get rid of that old sogn in my studio", "want": "delete_song", "slot": "", "also": []}
+{"where": "app", "text": "trash the project called test 4", "want": "delete_song", "slot": "", "also": []}
+{"where": "song", "text": "delet that take its garbage", "want": "delete_take", "slot": "", "also": []}
+{"where": "song", "text": "bin off the second recording innit", "want": "delete_take", "slot": "", "also": []}
+{"where": "app", "text": "im done with this app wipe my whole account", "want": "delete_account", "slot": "", "also": []}
+{"where": "app", "text": "remove me i dont want have account anymore", "want": "delete_account", "slot": "", "also": []}
+{"where": "app", "text": "log me ot", "want": "sign_out", "slot": "", "also": []}
+{"where": "app", "text": "sing out", "want": "sign_out", "slot": "", "also": []}
+{"where": "app", "text": "tell B£NT$ the hook is done", "want": "send_message", "slot": "B£NT$", "also": []}
+{"where": "app", "text": "hit up @lil_kay and say im down for the feature", "want": "send_message", "slot": "@lil_kay", "also": []}
+{"where": "app", "text": "folow Ju$ice", "want": "follow", "slot": "Ju$ice", "also": []}
+{"where": "app", "text": "add nia-rose on here for me", "want": "follow", "slot": "nia-rose", "also": []}
+{"where": "app", "text": "this dude xXgunnaXx keep harassing me get him off my page", "want": "block", "slot": "xXgunnaXx", "also": []}
+{"where": "app", "text": "report @fakebeats99 he stole my song", "want": "block", "slot": "@fakebeats99", "also": []}
+{"where": "app", "text": "take my song down of the fed", "want": "delete_post", "slot": "", "also": []}
+{"where": "app", "text": "unpost that last track i put up its embarassing", "want": "delete_post", "slot": "", "also": []}
+{"where": "app", "text": "open a new joint and drop in a beat", "want": "new_song+add_beat", "slot": "", "also": []}
+{"where": "app", "text": "make me a beat then let me write to it", "want": "make_beat+write", "slot": "", "also": []}
+{"where": "app", "text": "lets go to the dog and record drop some bars", "want": "studio+new_song", "slot": "", "also": ["new_song"]}
+{"where": "app", "text": "go to MC Trey page and follow him", "want": "person+follow", "slot": "MC Trey", "also": []}
+{"where": "app", "text": "pull up Night Shift and play it", "want": "open_song+play", "slot": "Night Shift", "also": []}
+{"where": "song", "text": "mute teh beat and play", "want": "mute+play", "slot": "beat", "also": []}
+{"where": "song", "text": "turn on the click and give me 1 bar count in then record", "want": "click+count_in+record", "slot": "1", "also": []}
+{"where": "song", "text": "set it to 150 and start recording", "want": "set_tempo+record", "slot": "150", "also": []}
+{"where": "song", "text": "stop and go back to the start", "want": "stop+restart", "slot": "", "also": []}
+{"where": "song", "text": "add another track n hit record", "want": "add_track+record", "slot": "", "also": []}
+{"where": "song", "text": "master it then save it owt", "want": "mastering+export", "slot": "", "also": []}
+{"where": "song", "text": "undo that and lemme do it over", "want": "undo+retake", "slot": "", "also": []}
+{"where": "app", "text": "check my credits then take me to judge some songs", "want": "career+judge", "slot": "", "also": []}
+{"where": "song", "text": "put teh autotune on and play it back", "want": "autotune+play", "slot": "", "also": []}
+{"where": "app", "text": "so like how do i even make a song on this thing", "want": "how:record_song", "slot": "", "also": ["how:who"]}
+{"where": "app", "text": "I have never used one of these programs. Where do I begin if I just want to sing?", "want": "how:record_song", "slot": "", "also": []}
+{"where": "song", "text": "hit the button and nothing is recording what am i doing wrong", "want": "how:record_song", "slot": "", "also": []}
+{"where": "app", "text": "i bought a beat off youtube how i get it in here", "want": "how:add_beat", "slot": "", "also": []}
+{"where": "song", "text": "can it take mp3 for the beat or only wav", "want": "how:add_beat", "slot": "", "also": []}
+{"where": "song", "text": "my voice is behind the beat", "want": "how:latency", "slot": "", "also": []}
+{"where": "song", "text": "bro every single thing i record comes out late i did it like 6 times already im bout to throw this phone", "want": "how:latency", "slot": "", "also": []}
+{"where": "song", "text": "y is my vocals off time when i was on beat", "want": "how:latency", "slot": "", "also": []}
+{"where": "song", "text": "the auto tune sounds wrong notes come out weird", "want": "how:autotune", "slot": "", "also": ["how:find_key"]}
+{"where": "song", "text": "idk what key my beat is in", "want": "how:find_key", "slot": "", "also": []}
+{"where": "song", "text": "how do u no the scale", "want": "how:find_key", "slot": "", "also": []}
+{"where": "song", "text": "whats a compresser do", "want": "how:effects", "slot": "", "also": []}
+{"where": "song", "text": "how i put echo only on last word", "want": "how:effects", "slot": "", "also": []}
+{"where": "song", "text": "can i just describe the sound i want in words", "want": "how:say_sound", "slot": "", "also": []}
+{"where": "song", "text": "my vocals dont sit in the beat they sound on top of it", "want": "how:mix", "slot": "", "also": []}
+{"where": "song", "text": "it souds muddy hlep", "want": "how:mix", "slot": "", "also": []}
+{"where": "song", "text": "i cant hear the words over the music when its all together, how to balance", "want": "how:mix", "slot": "", "also": ["how:volume"]}
+{"where": "song", "text": "why is my song so quiet next to everybody elses", "want": "how:master", "slot": "", "also": []}
+{"where": "song", "text": "how do i get this off the app and onto my computer", "want": "how:export", "slot": "", "also": []}
+{"where": "song", "text": "wheres my file go after i save it", "want": "how:export", "slot": "", "also": []}
+{"where": "app", "text": "is it ok 2 post a song i made in bandlab", "want": "how:post", "slot": "", "also": []}
+{"where": "app", "text": "how to upolad", "want": "how:post", "slot": "", "also": []}
+{"where": "song", "text": "can i see the words scroll while recording", "want": "how:lyrics", "slot": "", "also": []}
+{"where": "app", "text": "does it save my rhymes somewhere if i write them", "want": "how:lyrics", "slot": "", "also": []}
+{"where": "song", "text": "how do i figre out how fast my beat is", "want": "how:tempo", "slot": "", "also": []}
+{"where": "song", "text": "it starts too fast i aint got time to get to the mic", "want": "how:count_in", "slot": "", "also": []}
+{"where": "song", "text": "how make drums i dont have drum machine", "want": "how:drums", "slot": "", "also": []}
+{"where": "song", "text": "the hats sound stiff how do i switch the pattern up", "want": "how:drums", "slot": "", "also": []}
+{"where": "song", "text": "how do i put in notes by hand for the melody", "want": "how:instrument", "slot": "", "also": []}
+{"where": "song", "text": "can i change the piano to like a flute", "want": "how:instrument", "slot": "", "also": []}
+{"where": "app", "text": "does it make beats for you or do i gotta make em", "want": "how:make_beat", "slot": "", "also": []}
+{"where": "app", "text": "who owns the beat if the app made it", "want": "how:make_beat", "slot": "", "also": []}
+{"where": "song", "text": "yo you know how on hooks it sounds like there's three of the same person rapping at once, like how are they doing that", "want": "how:more_tracks", "slot": "", "also": []}
+{"where": "song", "text": "where do add libs go", "want": "how:more_tracks", "slot": "", "also": []}
+{"where": "song", "text": "theres a long silence at the front how do i chop it off", "want": "how:edit_clip", "slot": "", "also": []}
+{"where": "song", "text": "i need to slide my verse over a little", "want": "how:edit_clip", "slot": "", "also": []}
+{"where": "song", "text": "how to make the end faid out slow", "want": "how:edit_clip", "slot": "", "also": []}
+{"where": "song", "text": "messed something up and idk what i pressed how do i go back", "want": "how:undo", "slot": "", "also": ["undo"]}
+{"where": "song", "text": "i deleted my best take by accident PLEASE tell me its not gone", "want": "how:restore_take", "slot": "", "also": []}
+{"where": "song", "text": "can u get back a recroding i threw away yesterday", "want": "how:restore_take", "slot": "", "also": []}
+{"where": "song", "text": "how do i make 4 bars repaet", "want": "how:loop", "slot": "", "also": []}
+{"where": "song", "text": "if i do it over does it erase the first one", "want": "how:retake", "slot": "", "also": []}
+{"where": "song", "text": "whats the lil M and S butons", "want": "how:mute_solo", "slot": "", "also": []}
+{"where": "song", "text": "my voice is way too low compared to everything how fix", "want": "how:volume", "slot": "", "also": ["how:mix"]}
+{"where": "song", "text": "airpods got a delay when i rap", "want": "how:bluetooth", "slot": "", "also": ["how:latency"]}
+{"where": "song", "text": "can i use my wirless headphones", "want": "how:bluetooth", "slot": "", "also": []}
+{"where": "app", "text": "i got a focusrite will it work with my phone", "want": "how:usb_mic", "slot": "", "also": []}
+{"where": "song", "text": "plugged my mic in and its stil using the phone one", "want": "how:usb_mic", "slot": "", "also": ["input"]}
+{"where": "song", "text": "it barely picks me up i gotta scream", "want": "how:mic_quiet", "slot": "", "also": []}
+{"where": "song", "text": "theres a shhhh sound behnd my voice", "want": "how:noise", "slot": "", "also": []}
+{"where": "song", "text": "you can hear my fan and the neighbors dog in it", "want": "how:noise", "slot": "", "also": []}
+{"where": "song", "text": "why can i hear the beat in my vocal track when i solo it", "want": "how:hear_beat_in_take", "slot": "", "also": []}
+{"where": "song", "text": "i cant here myself in my headfones when im recording", "want": "how:hear_yourself", "slot": "", "also": ["monitor"]}
+{"where": "song", "text": "i hear my own voice twice like a echo when im talking in the mic", "want": "how:hear_yourself", "slot": "", "also": ["how:latency"]}
+{"where": "song", "text": "how do i send my engineer the whole session not just the song", "want": "how:project_file", "slot": "", "also": []}
+{"where": "app", "text": "how does the rateing work do they know its me", "want": "how:judging", "slot": "", "also": []}
+{"where": "app", "text": "what am i suppose to write when i judge somebody", "want": "how:judging", "slot": "", "also": []}
+{"where": "app", "text": "im broke how do i get more credits", "want": "how:earn_credits", "slot": "", "also": []}
+{"where": "app", "text": "do i get anythin for judgin", "want": "how:earn_credits", "slot": "", "also": []}
+{"where": "app", "text": "what are credits even for", "want": "how:use_credits", "slot": "", "also": []}
+{"where": "app", "text": "whats that hot thing and why do other peoples songs show up there and not mine", "want": "how:hot", "slot": "", "also": []}
+{"where": "app", "text": "only 2 people judged my song how can i get more", "want": "how:more_judges", "slot": "", "also": []}
+{"where": "app", "text": "if i battle someone who picks the winner", "want": "how:battles", "slot": "", "also": []}
+{"where": "app", "text": "wat do u win in the contests", "want": "how:contests", "slot": "", "also": []}
+{"where": "app", "text": "how mny ppl can be in a crew", "want": "how:crews", "slot": "", "also": []}
+{"where": "app", "text": "can my cousin in atlanta lay a verse on my track from his phone", "want": "how:collab", "slot": "", "also": []}
+{"where": "app", "text": "how do i mesage somebody", "want": "how:message", "slot": "", "also": []}
+{"where": "app", "text": "my boy is on here but i cant find him", "want": "how:find_people", "slot": "", "also": ["search"]}
+{"where": "app", "text": "how do you put songs in a playlist", "want": "how:playlist", "slot": "", "also": []}
+{"where": "app", "text": "i want my friends on here do they need a code", "want": "how:invite", "slot": "", "also": []}
+{"where": "app", "text": "how 2 change my @", "want": "how:edit_profile", "slot": "", "also": ["edit_profile"]}
+{"where": "app", "text": "can my mom listen if she dont have the app", "want": "how:share_link", "slot": "", "also": []}
+{"where": "app", "text": "forgot my pasword", "want": "how:password", "slot": "", "also": ["security"]}
+{"where": "app", "text": "how do i set it so it texts me a code when i log in", "want": "how:two_step", "slot": "", "also": ["security"]}
+{"where": "app", "text": "what do i get if i pay monthly", "want": "how:membership", "slot": "", "also": ["membership"]}
+{"where": "app", "text": "my phone wont stop buzzing from this app", "want": "how:notifications", "slot": "", "also": []}
+{"where": "song", "text": "dose this work with no wifi", "want": "how:offline", "slot": "", "also": []}
+{"where": "app", "text": "got a iphone can i still use this", "want": "how:iphone", "slot": "", "also": []}
+{"where": "app", "text": "is there a catch or is it actually free", "want": "how:free", "slot": "", "also": []}
+{"where": "app", "text": "so i put a song up last week right and now my manager dont want it out there no more, how would i go about getting it down", "want": "how:delete_post", "slot": "", "also": ["delete_post"]}
+{"where": "app", "text": "if i delete my account what happens to my music", "want": "how:delete_account", "slot": "", "also": []}
+{"where": "app", "text": "some creep keeps commenting on my stuff what can i do", "want": "how:block_report", "slot": "", "also": []}
+{"where": "app", "text": "wat r u", "want": "how:who", "slot": "", "also": []}
+{"where": "app", "text": "what all can u do", "want": "how:who", "slot": "", "also": []}
+{"where": "song", "text": "write me a 16 about my ex", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "put my song on spotify and apple music", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "make me sound like drake", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "pull the vocals out of this beat", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "load my waves plugins", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "get me singed", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "what rhymes with orange", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "finish my second verse for me i got writers block", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "make a music vidoe for my song", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "design me a cover art with flames on it", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "buy me 500 plays", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "can u copyright my song", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "sing the hook for me in a girl voice", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "swap my voice for a ai voice", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "import my bandlab acount with everything in it", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "clear this sample for me legally", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "post this on my instagram and tiktok", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "hook it up to ableton on my laptop", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "translate my lyrics in french", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "sell my beats and collect the money for me", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "keep it a buck wit me is this verse fire or trash", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "book me studio time in houston", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "turn this mp3 into sheet music", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "clone 21 savages voice on the hook", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "go live and stream my session to youtube", "want": "cant", "slot": "", "also": []}
+{"where": "app", "text": "whats the weather", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "lol", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "asdfgh", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "order me a pizza", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "yo", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "im bored", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "who won the lakers game", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "do you love me", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "uhhh", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "that thing", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "set an alarm for 7 am", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "bruh", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "whats 18 times 24", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "mom stop im busy hold on she keep talking", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "call my girl", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "thanks", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "ok cool", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "can you do the uh you know the one", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "tell me a joke", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "jajajaja que onda", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "who shot tupac", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "hmm maybe", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "how do i fix a flat tire", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "turn on my flashlight", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "no cap my day been terrible", "want": "none", "slot": "", "also": []}
