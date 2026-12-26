@@ -11,6 +11,7 @@ import { notice, runAll } from './notices.js';
 import { setPicture, dropPicture } from './media.js';
 import { crewRoomJoin, crewRoomLeave } from './rooms.js';
 import { ranking } from './top.js';
+import { closest, much } from './find.js';
 
 const SLUG = /^[a-z0-9-]{3,24}$/i;
 const JOINING = ['open', 'ask', 'code'];
@@ -147,13 +148,14 @@ export async function myCrews(request, env) {
 /** GET /v1/crew-list?q=&hiring=1 : every crew, the ones looking for people and the biggest first. */
 export async function listCrews(request, env, url) {
   const user = await requireUser(request, env);
-  const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 60);
+  const q = (url.searchParams.get('q') || '').trim().slice(0, 60);
   const rows = (await env.DB.prepare(
     `SELECT c.*, m.role FROM crews c LEFT JOIN crew_members m ON m.crew_id = c.id AND m.user_id = ?1
-      WHERE c.status = 'live' AND (?2 = '' OR instr(lower(c.name), ?2) > 0 OR instr(lower(c.about), ?2) > 0) ${url.searchParams.get('hiring') === '1' ? 'AND c.hiring = 1' : ''}
-      ORDER BY c.hiring DESC, c.members_n DESC, c.created_at LIMIT 60`,
-  ).bind(user.id, q).all()).results;
-  return json({ crews: rows.map(card) });
+      WHERE c.status = 'live' ${url.searchParams.get('hiring') === '1' ? 'AND c.hiring = 1' : ''}
+      ORDER BY c.hiring DESC, c.members_n DESC, c.created_at LIMIT ${q ? 4000 : 60}`,
+  ).bind(user.id).all()).results;
+  const found = q ? closest(q, rows, (r) => [[r.name, 1], [r.slug, 0.96], [r.about, 0.7]], (r) => much(r.members_n)).slice(0, 60) : rows;
+  return json({ crews: found.map(card) });
 }
 
 // Coming and going ---------------------------------------------------------

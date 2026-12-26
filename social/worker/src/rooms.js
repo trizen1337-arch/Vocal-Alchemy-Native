@@ -12,6 +12,7 @@ import { runAll } from './notices.js';
 import { setPicture } from './media.js';
 import { attachment, attachViews, lineFor } from './attach.js';
 import { mentions } from './tracks.js';
+import { closest } from './find.js';
 
 async function roomById(env, id) {
   const r = await env.DB.prepare(`SELECT * FROM rooms WHERE id = ? AND status = 'live'`).bind(id).first();
@@ -110,13 +111,14 @@ export async function createRoom(request, env) {
 /** GET /v1/rooms?q= : the public room directory, the team's own first, then the busiest. */
 export async function listRooms(request, env, url) {
   const user = await requireUser(request, env);
-  const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 60);
+  const q = (url.searchParams.get('q') || '').trim().slice(0, 60);
   const rows = (await env.DB.prepare(
-    `SELECT ${LIST} ${LIST_FROM} WHERE r.kind = 'public' AND r.status = 'live' AND (?2 = '' OR instr(lower(r.name), ?2) > 0 OR instr(lower(r.topic), ?2) > 0)
-      ORDER BY r.official DESC, my_role IS NOT NULL DESC, r.last_at DESC LIMIT 60`,
-  ).bind(user.id, q).all()).results;
+    `SELECT ${LIST} ${LIST_FROM} WHERE r.kind = 'public' AND r.status = 'live'
+      ORDER BY r.official DESC, my_role IS NOT NULL DESC, r.last_at DESC LIMIT ${q ? 2000 : 60}`,
+  ).bind(user.id).all()).results;
+  const found = q ? closest(q, rows, (r) => [[r.name, 1], [r.topic, 0.7]], (r) => r.official).slice(0, 60) : rows;
   const hidden = await hiddenIds(env, user.id);
-  return json({ rooms: rows.map((r) => roomJson(r, user, hidden)) });
+  return json({ rooms: found.map((r) => roomJson(r, user, hidden)) });
 }
 
 const ONLINE = `FROM users u JOIN room_members m ON m.user_id = u.id AND m.room_id = ? WHERE u.last_active > ? AND u.hide_online = 0`;
