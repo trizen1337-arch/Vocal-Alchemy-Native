@@ -147,3 +147,32 @@ test('plays a song and records over it, each in its place', async () => {
   assert.ok(worst < 1e-6, 'the take is what the microphone gave: ' + worst)
   s.end(); h.end()
 })
+
+test('past its share of memory, files nobody has open go, and come back whole', async () => {
+  const db = new Memory(), h = await engine(db), m = h.m
+  m._files_most(24 * 1048576)
+  const own = (i) => Float32Array.from({ length: 48000 * 40 }, (_, k) => ((k * (i + 3)) % 997) / 1000)
+  for (let i = 0; i < 6; i++) { put(h, `/songs/a/audio/t${i}.wav`, wav([own(i)])); await h.store.saveAll() }
+  assert.ok(m._files_held() < 30 * 1048576, `${m._files_held()} held`)
+  assert.equal(h.store.kind('/songs/a/audio/t0.wav'), 3)
+  // How long it is can be read by the page at once; the rest comes for whoever can wait.
+  assert.equal(h.call('wavInfo', 's', 'J', '/songs/a/audio/t0.wav')[0], 48000 * 40)
+  assert.ok(Math.abs(await h.callSlow('clipPeak', 'sjj', 'f', '/songs/a/audio/t0.wav', 0, 48000 * 40) - 0.996) < 1e-3)
+  for (let i = 0; i < 6; i++) { await h.store.need(`/songs/a/audio/t${i}.wav`); assert.deepEqual(f32(h, `/songs/a/audio/t${i}.wav`), wav([own(i)])) }
+  h.end()
+})
+
+test('what isn\'t saved yet never goes', async () => {
+  const db = new Memory(), h = await engine(db)
+  h.m._files_most(4 * 1048576)
+  db.full = true
+  const b = wav([tone(220, 48000 * 30)])
+  put(h, '/songs/a/audio/one.wav', b)
+  const was = console.error; console.error = () => {}
+  await h.store.save()
+  h.m._files_full(0)
+  put(h, '/songs/a/audio/two.wav', b)
+  console.error = was
+  assert.deepEqual(f32(h, '/songs/a/audio/one.wav'), b)
+  h.end()
+})

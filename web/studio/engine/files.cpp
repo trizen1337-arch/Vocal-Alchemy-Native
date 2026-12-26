@@ -20,10 +20,12 @@
 #include <wasi/api.h>
 
 #include <algorithm>
+#include <atomic>
 #include <condition_variable>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <set>
 #include <string>
 #include <vector>
@@ -31,6 +33,12 @@
 namespace {
 
 constexpr int64_t kChunk = 256 * 1024;
+constexpr size_t kReserve = 16 << 20;
+
+// malloc, not new: without exceptions even new (std::nothrow) ends the whole
+// engine when nothing is left, and a file that doesn't fit is no reason to.
+struct Give { void operator()(uint8_t* p) const { free(p); } };
+using Chunk = std::unique_ptr<uint8_t, Give>;
 
 int64_t nowMs() { return static_cast<int64_t>(emscripten_date_now()); }
 
@@ -41,10 +49,12 @@ struct Node {
     bool failed = false;  // they couldn't be brought in
     bool asset = false;   // comes with the site, never saved
     int64_t size = 0, mtime = 0;
-    int writers = 0;
-    std::vector<std::unique_ptr<uint8_t[]>> chunks;
+    int writers = 0, opens = 0;
+    int64_t used = 0;     // when it was last asked for; higher is later
+    std::vector<Chunk> chunks;
     std::set<int> dirty;
     bool told = false;    // name, size and time as they are saved
+    bool saving = false;  // on its way to the browser's storage, not there yet
 };
 using Ref = std::shared_ptr<Node>;
 
@@ -62,6 +72,10 @@ std::vector<std::unique_ptr<Open>> gOpen(3);  // 0, 1 and 2 are the console
 std::vector<int> gGone, gWanted;
 int gNextId = 1;
 bool gFull = false;
+int64_t gClock = 0;
+int64_t gMost = INT64_MAX;  // about how much of the memory files may take
+std::atomic<void*> gReserve{nullptr};
+std::atomic<bool> gShort{false};
 
 std::string clean(const char* p) {
     std::string out;
@@ -113,18 +127,73 @@ template <class F> void below(const std::string& p, F&& each) {
     for (auto it = gNodes.lower_bound(head); it != gNodes.end() && it->first.compare(0, head.size(), head) == 0; ++it) each(it->first, it->second);
 }
 
+int64_t held() {
+    int64_t all = 0;
+    for (auto& [p, n] : gNodes) for (auto& c : n->chunks) if (c) all += kChunk;
+    return all;
+}
+
+// Lets the bytes of [n] go when they are safe in the browser's storage (or on
+// the site) and nobody has it open. The first piece stays: the page's thread
+// reads how long a take is from it, and can't wait.
+int64_t letGo(Node& n, bool all = false) {
+    if (n.dir || !n.here || n.size == 0 || n.opens > 0 || n.writers > 0 || (!n.asset && (!n.dirty.empty() || !n.told || n.saving))) return 0;
+    int64_t gone = 0;
+    for (size_t c = all ? 0 : 1; c < n.chunks.size(); ++c) if (n.chunks[c]) { n.chunks[c].reset(); gone += kChunk; }
+    if (!all && gone == 0) return 0;
+    n.chunks.resize(all ? 0 : std::min<size_t>(1, n.chunks.size()));
+    n.here = false;
+    return gone;
+}
+
+// Makes room for at least [bytes] by letting go of what was used longest ago.
+int64_t makeRoom(int64_t bytes, const Node* but = nullptr) {
+    std::vector<Node*> old;
+    for (auto& [p, n] : gNodes) if (n.get() != but && !n->dir && n->here && n->chunks.size() > 1 && p.compare(0, 6, "/cache") != 0) old.push_back(n.get());
+    std::sort(old.begin(), old.end(), [](Node* a, Node* b) { return a->used < b->used; });
+    int64_t gone = 0;
+    for (Node* n : old) { if (gone >= bytes) break; gone += letGo(*n); }
+    return gone;
+}
+
+int64_t gCounted = 0;  // bytes in chunks, looked at anew now and then
+uint8_t* piece(const Node* forWhom) {
+    static int since = 0;
+    if (since++ % 64 == 0) gCounted = held();
+    if (gCounted + kChunk > gMost) { gCounted -= makeRoom(32 * kChunk, forWhom); }
+    auto* p = static_cast<uint8_t*>(malloc(kChunk));
+    if (!p && makeRoom(64 * kChunk, forWhom) > 0) p = static_cast<uint8_t*>(malloc(kChunk));
+    if (!p) { gShort = true; return nullptr; }
+    gCounted += kChunk;
+    return p;
+}
+
+// What new does when nothing is left: old files go first, then a piece that is
+// kept for this. With neither the engine ends, as it always did.
+void whenOut() {
+    {
+        std::unique_lock<std::mutex> lock(gLock, std::try_to_lock);
+        if (lock.owns_lock() && makeRoom(64 * kChunk) > 0) return;
+    }
+    gShort = true;
+    if (void* r = gReserve.exchange(nullptr)) { free(r); return; }
+    abort();
+}
+
 // True when the bytes are there. The page's thread doesn't wait.
 bool bring(std::unique_lock<std::mutex>& lock, const Ref& n) {
+    n->used = ++gClock;
     if (n->here) return true;
     if (n->failed) { n->failed = false; }
     if (std::find(gWanted.begin(), gWanted.end(), n->id) == gWanted.end()) gWanted.push_back(n->id);
-    if (emscripten_is_main_browser_thread()) return false;
+    if (emscripten_is_main_browser_thread()) return !n->chunks.empty() && n->chunks[0];
     gArrived.wait(lock, [&] { return n->here || n->failed; });
     return n->here;
 }
 
 int64_t readAt(const Node& n, uint8_t* to, int64_t count, int64_t pos) {
     count = std::min(count, n.size - pos);
+    if (!n.here) count = std::min(count, kChunk - pos);  // of one that was let go only the start is there
     int64_t done = 0;
     while (done < count) {
         const int64_t at = pos + done;
@@ -146,7 +215,7 @@ int64_t writeAt(Node& n, const uint8_t* from, int64_t count, int64_t pos) {
         const int64_t in = at % kChunk, k = std::min(kChunk - in, count - done);
         if (n.chunks.size() <= c) n.chunks.resize(c + 1);
         if (!n.chunks[c]) {
-            n.chunks[c].reset(new (std::nothrow) uint8_t[kChunk]);
+            n.chunks[c].reset(piece(&n));
             if (!n.chunks[c]) return done ? done : -ENOSPC;
             memset(n.chunks[c].get(), 0, kChunk);
         }
@@ -244,6 +313,7 @@ __wasi_fd_t __syscall_open(long path, long flags, ...) {
     o->write = write;
     o->append = flags & O_APPEND;
     if (write) ++n->writers;
+    ++n->opens;
     for (size_t i = 3; i < gOpen.size(); ++i) if (!gOpen[i]) { gOpen[i] = std::move(o); return static_cast<__wasi_fd_t>(i); }
     gOpen.push_back(std::move(o));
     return static_cast<__wasi_fd_t>(gOpen.size() - 1);
@@ -254,6 +324,7 @@ __wasi_errno_t __wasi_fd_close(__wasi_fd_t fd) {
     Open* o = opened(fd);
     if (!o) return fd < 3 ? __WASI_ERRNO_SUCCESS : __WASI_ERRNO_BADF;
     if (o->write) --o->node->writers;
+    --o->node->opens;
     gOpen[fd].reset();
     return __WASI_ERRNO_SUCCESS;
 }
@@ -263,6 +334,8 @@ __wasi_errno_t __wasi_fd_read(__wasi_fd_t fd, const __wasi_iovec_t* iovs, size_t
     Open* o = opened(fd);
     if (!o) return __WASI_ERRNO_BADF;
     if (o->node->dir) return __WASI_ERRNO_ISDIR;
+    // Opened from the page's thread while its bytes were away: a thread of the engine waits for them here.
+    if (!o->node->here) { const Ref n = o->node; if (!bring(lock, n) || !(o = opened(fd))) return __WASI_ERRNO_IO; }
     int64_t all = 0;
     for (size_t i = 0; i < count; ++i) {
         const int64_t k = readAt(*o->node, iovs[i].buf, static_cast<int64_t>(iovs[i].buf_len), o->pos);
@@ -307,6 +380,7 @@ __wasi_errno_t __wasi_fd_pread(__wasi_fd_t fd, const __wasi_iovec_t* iovs, size_
     Lock lock(gLock);
     Open* o = opened(fd);
     if (!o) return __WASI_ERRNO_BADF;
+    if (!o->node->here) { const Ref n = o->node; if (!bring(lock, n) || !(o = opened(fd))) return __WASI_ERRNO_IO; }
     int64_t all = 0;
     for (size_t i = 0; i < count; ++i) all += readAt(*o->node, iovs[i].buf, static_cast<int64_t>(iovs[i].buf_len), static_cast<int64_t>(at) + all);
     *got = static_cast<__wasi_size_t>(all);
@@ -423,9 +497,12 @@ static Ref byId(int id) { for (auto& [p, n] : gNodes) if (n->id == id) return n;
 PAGE uint8_t* files_room(int id, int c) {
     Lock lock(gLock);
     const Ref n = byId(id);
-    if (!n || n->here) return nullptr;
+    if (!n) return nullptr;
+    if (n->here) return reinterpret_cast<uint8_t*>(-1);  // it came some other way meanwhile
     if (static_cast<int>(n->chunks.size()) <= c) n->chunks.resize(c + 1);
-    n->chunks[c].reset(new (std::nothrow) uint8_t[kChunk]);
+    // The start may have stayed, and somebody may be reading it.
+    if (n->chunks[c]) return n->chunks[c].get();
+    n->chunks[c].reset(piece(n.get()));
     if (n->chunks[c]) memset(n->chunks[c].get(), 0, kChunk);
     return n->chunks[c].get();
 }
@@ -472,7 +549,9 @@ PAGE const char* files_list(const char* path) {
 PAGE int files_read(const char* path, double pos, uint8_t* to, int count) {
     Lock lock(gLock);
     const Ref n = find(clean(path));
-    if (!n || n->dir || !n->here) return -1;
+    if (!n || n->dir) return -1;
+    if (!n->here && (n->chunks.empty() || !n->chunks[0] || pos + count > kChunk)) return -1;
+    n->used = ++gClock;
     return static_cast<int>(readAt(*n, to, count, static_cast<int64_t>(pos)));
 }
 PAGE int files_write(const char* path, double pos, const uint8_t* from, int count) {
@@ -515,6 +594,7 @@ PAGE const char* files_changes() {
         }
         if (n->told && list.empty()) continue;
         n->told = n->writers == 0;
+        n->saving = true;
         gText += std::to_string(n->id) + ' ' + (n->dir ? '1' : '0') + ' ' + std::to_string(n->size) + ' ' + std::to_string(n->mtime) + ' ' + (list.empty() ? "-" : list) + ' ' + p + '\n';
     }
     return gText.c_str();
@@ -533,13 +613,22 @@ PAGE void files_again(int id, int c) {
 // brought in again when they are asked for.
 PAGE void files_let_go(const char* path) {
     Lock lock(gLock);
-    below(clean(path), [&](const std::string&, const Ref& n) {
-        if (n->dir || !n->dirty.empty() || !n->told || n->size == 0) return;
-        for (auto& o : gOpen) if (o && o->node == n) return;
-        n->chunks.clear();
-        n->chunks.shrink_to_fit();
-        n->here = false;
-    });
+    below(clean(path), [&](const std::string&, const Ref& n) { letGo(*n, true); });
+}
+// The page's last save is over; what of it failed was taken back before (files_again).
+PAGE void files_saved() { Lock lock(gLock); for (auto& [p, n] : gNodes) n->saving = false; }
+
+// About how many bytes files may take before old ones are let go, and the piece that is kept for hard times.
+PAGE void files_most(double bytes) {
+    { Lock lock(gLock); gMost = static_cast<int64_t>(bytes); }
+    if (!gReserve) gReserve = malloc(kReserve);
+    std::set_new_handler(whenOut);
+}
+PAGE double files_held() { Lock lock(gLock); return static_cast<double>(held()); }
+// True once after memory ran out; the piece is taken back as soon as there is room for it.
+PAGE int files_short() {
+    if (!gReserve) gReserve = malloc(kReserve);
+    return gShort.exchange(false);
 }
 PAGE int files_chunk_size() { return static_cast<int>(kChunk); }
 

@@ -54,5 +54,15 @@ class Cursor(private val name: String) : AutoCloseable { fun moveToFirst() = tru
 class ContentResolver {
     fun query(uri: Uri, @Suppress("UNUSED_PARAMETER") what: Array<String>, a: Any?, b: Any?, c: Any?): Cursor? = Cursor(uri.path.substringAfterLast('/'))
     fun getType(uri: Uri): String? = web.pickedTypes[uri.path]
-    fun openInputStream(uri: Uri): InputStream? = FileInputStream(File(uri.path))
+    /** Each is read once. Then the copy goes, or every song brought in would take its room twice. */
+    fun openInputStream(uri: Uri): InputStream? = object : InputStream() {
+        private val file = File(uri.path)
+        private val from = FileInputStream(file)
+        override fun read(b: ByteArray, off: Int, len: Int): Int = from.read(b, off, len)
+        override fun available(): Int = from.available()
+        override fun skip(n: Long): Long = from.skip(n)
+        override fun mark(limit: Int) = from.mark(limit)
+        override fun reset() = from.reset()
+        override fun close() { from.close(); if (file.path.startsWith("/cache/picked/")) { file.delete(); file.parentFile?.delete() } }
+    }
 }

@@ -65,7 +65,9 @@ export class Store {
     }
     // An Android app finds these two there; the first is never saved (files.cpp).
     for (const d of ['/cache', '/data']) if (this.kind(d) === 0) this.mkdir(d)
-    this.timer = setInterval(() => { this.serve(); this.save() }, 250)
+    // Until 26 December 2026 every file somebody brought in stayed here a second time.
+    if (this.kind('/picked') === 2) this.sweep('/picked')
+    this.timer = setInterval(() => { this.serve(); this.save(); if (m._files_short()) this.onshort?.() }, 250)
     globalThis.addEventListener?.('pagehide', () => this.save())
     globalThis.document?.addEventListener('visibilitychange', () => { if (document.hidden) this.save() })
     globalThis.navigator?.storage?.persist?.().catch(() => {})
@@ -99,7 +101,7 @@ export class Store {
   }
   async fill(id) {
     const m = this.host.m
-    const put = (c, bytes) => { const at = m._files_room(id, c); if (at) this.host.u8(at, this.chunkSize).set(bytes.subarray(0, this.chunkSize)) }
+    const put = (c, bytes) => { const at = m._files_room(id, c); if (at === -1) return; if (!at) throw new Error('No memory left for that file'); this.host.u8(at, this.chunkSize).set(bytes.subarray(0, this.chunkSize)) }
     try {
       const a = this.assets.get(id)
       if (a) {
@@ -139,6 +141,7 @@ export class Store {
       }
     }
     this.saving = this.db.write(change).then(() => {
+      this.host.m._files_saved()
       for (const id of change.gone) this.sizes.delete(id)
       for (const n of change.names) this.sizes.set(n.id, n.size)
       if (this.full) { this.full = false; this.host.m._files_full(0) }
@@ -147,6 +150,7 @@ export class Store {
       // Kept in memory and tried again; new takes are told there is no room.
       for (const n of change.names) this.host.m._files_again(n.id, -1)
       for (const [id, c] of change.chunks) this.host.m._files_again(id, c)
+      this.host.m._files_saved()
       this.gone = change.gone
       if (!this.full) { this.full = true; this.host.m._files_full(1); this.onfull?.() }
     }).finally(() => {
@@ -164,6 +168,7 @@ export class Store {
   setTime(path, ms) { return !!this.host.withText([path], (p) => this.host.m._files_set_time(p, ms)) }
   mkdir(path) { return !!this.host.withText([path], (p) => this.host.m._files_mkdir(p)) }
   remove(path) { return !!this.host.withText([path], (p) => this.host.m._files_remove(p)) }
+  sweep(path) { for (const n of this.list(path)) if (this.kind(`${path}/${n}`) === 2) this.sweep(`${path}/${n}`); else this.remove(`${path}/${n}`); return this.remove(path) }
   rename(from, to) { return !!this.host.withText([from, to], (a, b) => this.host.m._files_rename(a, b)) }
   list(path) { return this.host.withText([path], (p) => this.host.read(this.host.m._files_list(p))).split('\n').filter(Boolean) }
   empty(path) { return !!this.host.withText([path], (p) => this.host.m._files_empty(p)) }
@@ -171,7 +176,7 @@ export class Store {
   /** Reads into an Int8Array or Uint8Array; how many bytes, -1 when it can't. */
   read(path, pos, to, from, count) {
     const m = this.host.m
-    const at = m._malloc(count || 1)
+    const at = this.host.room(count || 1)
     try {
       const n = this.host.withText([path], (p) => m._files_read(p, pos, at, count))
       if (n > 0) new Uint8Array(to.buffer, to.byteOffset + from, n).set(this.host.u8(at, n))
@@ -179,11 +184,19 @@ export class Store {
     } finally { m._free(at) }
   }
   write(path, pos, bytes, from, count) {
-    const m = this.host.m
-    const at = m._malloc(count || 1)
+    // A piece at a time: a whole song at once would need its size in memory twice.
+    const m = this.host.m, most = Math.min(count, 1 << 20) || 1, at = this.host.room(most)
     try {
-      this.host.u8(at, count).set(new Uint8Array(bytes.buffer, bytes.byteOffset + from, count))
-      return this.host.withText([path], (p) => m._files_write(p, pos, at, count))
+      let done = 0
+      do {
+        const n = Math.min(most, count - done)
+        this.host.u8(at, n).set(new Uint8Array(bytes.buffer, bytes.byteOffset + from + done, n))
+        const k = this.host.withText([path], (p) => m._files_write(p, pos + done, at, n))
+        if (k < 0) return done || k
+        done += k
+        if (k < n) break
+      } while (done < count)
+      return done
     } finally { m._free(at) }
   }
   /** A whole file, for a player, a share sheet or an upload. */

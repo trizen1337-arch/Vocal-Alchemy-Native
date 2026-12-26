@@ -16,7 +16,7 @@ async function current(env) {
   const id = (await (await env.FILES.get('current'))?.text()) || null;
   if (!id) return null;
   if (shown?.id === id) shown.at = Date.now();
-  else shown = { id, rules: read(await (await env.FILES.get(`${id}/_headers`)).text()), at: Date.now() };
+  else shown = { id, before: ((await (await env.FILES.get('before'))?.text()) || '').split('\n').filter(Boolean), rules: read(await (await env.FILES.get(`${id}/_headers`)).text()), at: Date.now() };
   return shown;
 }
 /** What _headers says, as Cloudflare itself reads it. */
@@ -35,6 +35,8 @@ async function file(request, env) {
   if (!now) return new Response('Deivox is on its way', { status: 503, headers: { 'retry-after': '60' } });
   const ask = (name) => env.FILES.get(`${now.id}/${name}`, { onlyIf: request.headers });
   let name = path === '/' ? 'index.html' : path.slice(1), got = name === '_headers' || name === 'files.json' ? null : await ask(name);
+  // A page that was open through an update still needs the studio it came with. Those files carry their version in the name.
+  if (!got && /^\/studio\/v\/[^/]+\/.+/.test(path)) for (const id of now.before) if ((got = await env.FILES.get(`${id}/${name}`, { onlyIf: request.headers }))) break;
   // Any address of the app opens the app. A missing file of the site is missing.
   if (!got) { if (/^\/(js|studio|fonts|icons|licenses|sounds)\/.*\.\w+$/.test(path)) return new Response('Not here', { status: 404 }); name = 'index.html'; got = await ask(name); }
   if (!got) return new Response('Not here', { status: 404 });
@@ -58,6 +60,8 @@ export async function copy(env, ask = fetch) {
     await Promise.all([r.body.pipeTo(writable), env.FILES.put(`${id}/${name}`, readable)]);
   }));
   if (missing.length > now.length) return `${missing.length - now.length} to go`;
+  const was = (await (await env.FILES.get('current'))?.text()) || '', older = ((await (await env.FILES.get('before'))?.text()) || '').split('\n');
+  await env.FILES.put('before', [was, ...older].filter((x, i, all) => x && x !== id && all.indexOf(x) === i).slice(0, 5).join('\n'));
   await env.FILES.put('current', id);
   return 'all there';
 }

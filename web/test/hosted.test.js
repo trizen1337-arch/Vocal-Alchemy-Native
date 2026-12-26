@@ -38,4 +38,16 @@ test('a version is copied in parts and shown when all of it is there', async () 
   env.SITE = B; await copy(env, get);
   assert.equal(await env.FILES.get('current').then((x) => x.text()), A);
   await copy(env, get); assert.equal(await env.FILES.get('current').then((x) => x.text()), B);
+  assert.equal(await env.FILES.get('before').then((x) => x.text()), A);
+});
+
+test('a page that was open through an update still gets the studio it came with, and nothing else of it', async () => {
+  const env = { FILES: new Bucket(), SITE: A, SOCIAL: {} };
+  const one = { ...files('one'), 'studio/v/old/engine.worker.js': 'old thread', 'js/gone.js': 'gone' }, get = github({ [A]: one, [B]: files('two') });
+  while (await copy(env, get) !== 'there');
+  env.SITE = B; while (await copy(env, get) !== 'there');
+  const fresh = (await import('../src/hosted.js?again')).default, at = (p) => fresh.fetch(new Request(`https://deivox.example${p}`), env);
+  const old = await at('/studio/v/old/engine.worker.js');
+  assert.equal(await old.text(), 'old thread'); assert.match(old.headers.get('cache-control'), /immutable/); assert.equal(old.headers.get('cross-origin-embedder-policy'), 'require-corp');
+  assert.equal((await at('/js/gone.js')).status, 404); assert.equal((await at('/studio/v/never/engine.js')).status, 404); assert.equal(await (await at('/')).text(), '<p>two');
 });

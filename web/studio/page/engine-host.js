@@ -21,12 +21,16 @@ export class Host {
   }
   get memory() { return this.m.wasmMemory.buffer }
   u8(at, n) { return new Uint8Array(this.memory, at, n) }
+  /** Room for [n] bytes; free it with m._free. */
+  room(n) { const at = this.m._malloc(n); if (!at) throw new Error('No memory left'); return at }
+  /** For a report when the engine stops: numbers only. */
+  how() { const mb = (n) => Math.round(n / 1048576), t = this.m.PThread; return `memory ${mb(this.memory.byteLength)} of ${this.most ?? '?'} MB, files ${mb(this.filesHeld ?? 0)} MB, threads ${t?.runningWorkers?.length ?? '?'}, jobs ${[...this.running?.values() ?? []].join(' ') || 'none'}` }
 
   // ---- text and arrays ----
   /** Text the engine can read; free it with m._free. */
   text(s) {
     const b = enc.encode(s)
-    const at = this.m._malloc(b.length + 1)
+    const at = this.room(b.length + 1)
     const to = this.u8(at, b.length + 1)
     to.set(b)
     to[b.length] = 0
@@ -111,7 +115,7 @@ export class Host {
   /** One that takes a while, on a thread of the engine. */
   callSlow(name, sig, ret, ...args) {
     const m = this.m
-    const slots = m._malloc(8 * (args.length + 1))
+    const slots = this.room(8 * (args.length + 1))
     const held = []
     args.forEach((v, i) => {
       const c = sig[i]
@@ -123,9 +127,11 @@ export class Host {
       else if (c === 'f' || c === 'd') view.setFloat64(0, v, true)
       else view.setUint32(0, o, true)
     })
-    const id = this.nextJob++
+    const id = this.nextJob++;
+    (this.running ??= new Map()).set(id, name)
     return new Promise((done) => {
       this.jobs.set(id, () => {
+        this.running.delete(id)
         const view = new DataView(this.memory, slots, 8)
         let out
         if (ret === 'i') out = Number(BigInt.asIntN(32, view.getBigInt64(0, true)))
@@ -287,14 +293,18 @@ export async function start(base) {
     fetch(base + 'slow.json').then((r) => r.json()),
     fetch(base + 'engine.wasm').then((r) => r.arrayBuffer()),
   ])
-  let memory
+  let memory, most
   // Phones differ in how much one page may ask for.
-  for (const pages of [32768, 16384, 8192]) try { memory = new WebAssembly.Memory({ initial: 1024, maximum: pages, shared: true }); break } catch { /* less, then */ }
+  for (const pages of [32768, 16384, 8192]) try { memory = new WebAssembly.Memory({ initial: 1024, maximum: pages, shared: true }); most = pages / 16; break } catch { /* less, then */ }
   if (!memory) throw new Error('This browser can\'t run the studio')
   const m = await make({ wasmMemory: memory, wasmBinary: wasm, locateFile: (f) => base + f })
   m.wasmMemory = memory
   const host = new Host(m, slow, { base })
   host.wasm = wasm
+  host.most = most
+  // Files the song isn't playing are let go past this, and come back from the browser's storage when they are needed.
+  m._files_most(Math.min(most * 0.55, (navigator.deviceMemory ?? 4) <= 4 ? 420 : 900) * 1048576)
+  setInterval(() => { host.filesHeld = m._files_held() }, 2000)
   await host.store.open()
   addEventListener('pointerdown', () => { if (host.stream || host.node) host.wake() }, { capture: true, passive: true })
   return host
