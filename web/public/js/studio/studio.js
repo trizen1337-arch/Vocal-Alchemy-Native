@@ -23,4 +23,8 @@ export default {
   /** "Make a beat". */
   async makeBeat() { await start(); room.controls.makeBeat(); },
   async settings() { await start(); room.controls.settings(); },
+  /** Opens a song by name, or the newest; false when there is none like it. [then] is done in it once it is open. */
+  async openSong(name, then) { await start(); if (then) room.controls.later(then); const there = room.controls.openSong(name); if (!there && then) room.controls.later(''); return there; },
+  /** Does these steps in the song that opens next. */
+  async later(steps) { await start(); room.controls.later(steps); },
 };

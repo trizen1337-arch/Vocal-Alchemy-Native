@@ -1,0 +1,38 @@
+{"where": "song", "text": "ok its recorded what do i do", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "what comes next", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "tell me what this song still needs", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "i dont know what to do now", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "is it ready", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "what do i do from here", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "anything else i should do to it", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "finish this with me", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "yo what now", "want": "what_now", "slot": "", "also": []}
+{"where": "song", "text": "im kinda stuck on this one", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "what do i do next", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "so what now", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "i dont know what to do", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "got any ideas what i should do", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "what should i start with", "want": "what_now", "slot": "", "also": []}
+{"where": "app", "text": "what do the ears mean on the judge page", "want": "how:judge_rank", "slot": "", "also": ["how:judging"]}
+{"where": "app", "text": "how do you get to golden", "want": "how:judge_rank", "slot": "", "also": ["how:judging"]}
+{"where": "app", "text": "how come i didnt get a credit for that rating", "want": "how:judge_rank", "slot": "", "also": ["how:judging"]}
+{"where": "app", "text": "my judge level is trash how do i fix it", "want": "how:judge_rank", "slot": "", "also": ["how:judging"]}
+{"where": "app", "text": "who sees my rank", "want": "how:judge_rank", "slot": "", "also": ["how:judging"]}
+{"where": "app", "text": "what makes my rank go up", "want": "how:judge_rank", "slot": "", "also": ["how:judging"]}
+{"where": "app", "text": "can i tag two people", "want": "how:collaborators", "slot": "", "also": ["how:collab"]}
+{"where": "app", "text": "my boy is on the hook how do i put his name", "want": "how:collaborators", "slot": "", "also": ["how:collab"]}
+{"where": "app", "text": "i wanna credit my producer", "want": "how:collaborators", "slot": "", "also": ["how:collab"]}
+{"where": "app", "text": "how do i get a song on both our pages", "want": "how:collaborators", "slot": "", "also": ["how:collab"]}
+{"where": "app", "text": "can i add somebody after i posted it", "want": "how:collaborators", "slot": "", "also": ["how:collab"]}
+{"where": "app", "text": "she says shes on my song but its not on her page", "want": "how:collaborators", "slot": "", "also": ["how:collab"]}
+{"where": "app", "text": "how do i take somebody off a song i tagged", "want": "how:collaborators", "slot": "", "also": ["how:collab"]}
+{"where": "song", "text": "barvis turn the beat down", "want": "volume", "slot": "beat down", "also": []}
+{"where": "song", "text": "can you make me louder barvis", "want": "volume", "slot": "me up", "also": []}
+{"where": "app", "text": "barvis cook something up", "want": "make_beat", "slot": "", "also": []}
+{"where": "app", "text": "barvis i want to rap", "want": "new_song", "slot": "", "also": []}
+{"where": "song", "text": "barvis lets go record it", "want": "record", "slot": "", "also": []}
+{"where": "song", "text": "barvis take that back", "want": "undo", "slot": "", "also": []}
+{"where": "app", "text": "barvis show me the charts", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "barvis let me judge some songs", "want": "judge", "slot": "", "also": []}
+{"where": "song", "text": "barvis can you mix it", "want": "mix_for_me", "slot": "", "also": []}
+{"where": "song", "text": "barvis save it as an mp3", "want": "export", "slot": "", "also": []}

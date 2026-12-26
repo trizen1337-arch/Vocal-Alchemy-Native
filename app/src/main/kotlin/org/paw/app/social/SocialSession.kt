@@ -129,6 +129,14 @@ interface StudioDoor {
     /** Every exported mix, newest first. Reads the disk. */
     fun mixes(): List<Mixdown>
     fun settings()
+    /** Opens a song of theirs that is called [name], or the newest when it is empty; false when there is none. */
+    fun openSong(name: String): Boolean = false
+    /** Does these inside the song that is opening, once it stands there. */
+    fun later(steps: List<org.paw.app.barvis.Step>) {}
+    /** The next thing worth doing, from the songs there are. */
+    fun whatNext(): org.paw.app.barvis.Next? = null
+    /** Null where nothing can be spoken. */
+    val ears: org.paw.app.barvis.Ears? get() = null
 }
 
 data class NewSong(

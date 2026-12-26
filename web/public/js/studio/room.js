@@ -6,6 +6,7 @@ import { faultSaid } from '../team.js';
 import { player } from '../player.js';
 import { goalOf, goalQuery, says, enter, answer, callOut } from '../goals.js';
 import { mixAt } from './shelf.js';
+import { ears } from '../ears.js';
 
 const SONG = '/studio/song', SETTINGS = '/studio/settings';
 let el = null, starting = null, touched = performance.now(), awake = null, wantAwake = false, leaving = false;
@@ -120,6 +121,11 @@ export const page = {
   tellFault: () => session.open(`/problem?with=${session.hand({ fault: keep.get('fault', null) })}`),
   seenFault: () => keep.set('fault', null),
   credits: () => session.open('/credits'),
+  // Barvis inside a song: what he can't do there, and what he needs of the page.
+  barvis: (steps) => { import('../barvis.js').then((b) => b.goOn(steps)); },
+  names: () => session.barvisNames || [],
+  missed: (what, details) => { import('../barvis.js').then((b) => b.missed({ what, details })); },
+  get ears() { return ears; },
 };
 
 // The studio went wrong in a way nobody caught, which on a phone ends the app.

@@ -695,3 +695,13 @@ div.under:has(> .comment) { height: auto; }
 .inset.paid { margin-bottom: 12px; }
 .paid .col { align-items: center; }
 .apart { margin-top: 8px; }
+
+/* Barvis: last in the + menu, and a card that closes by itself. */
+.barvisrow { display: flex; align-items: center; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); padding-right: 10px; }
+.barvisrow > :first-child { flex: 1; min-width: 0; }
+.barvis { display: flex; flex-direction: column; gap: 12px; padding: 0 16px 10px; }
+.barvissaid { font-size: 15px; line-height: 22px; }
+.barvisways { display: flex; flex-direction: column; gap: 8px; }
+.barvistry { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+.barvistry::-webkit-scrollbar { display: none; }
+.barvismiss { align-self: flex-start; padding: 8px 0; color: var(--dim); }

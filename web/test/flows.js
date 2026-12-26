@@ -7,7 +7,7 @@ import * as playwright from 'playwright';
 import { start } from './serve.js';
 
 const [kind = 'webkit', only = ''] = process.argv.slice(2);
-const browser = await playwright[kind].launch(kind === 'chromium' ? { args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] } : {});
+const browser = await playwright[kind].launch(kind === 'chromium' ? { executablePath: process.env.BROWSER_AT, args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] } : {});
 const town = await start();
 const call = (who, method, path, body) => fetch(`http://127.0.0.1:${town.town}${path}`, { method, headers: { authorization: `Bearer ${town.tokens[who]}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
 const later = (ms) => fetch(`http://127.0.0.1:${town.town}/demo/later`, { method: 'POST', body: JSON.stringify({ ms }) });
@@ -148,6 +148,33 @@ const FLOWS = {
     const now = (await call('nova_slate', 'GET', `/v1/tracks/${town.songs.storm}`)).track;
     assert.equal(!!now.youLiked, !was.youLiked); assert.equal(now.comments, (was.comments || 0) + 1); assert.notEqual((now.yourReactions || []).includes('goat'), (was.yourReactions || []).includes('goat'));
     await p.done();
+  },
+  async 'Barvis opens the place, leaves the tap to them, and learns only with a yes'() {
+    const p = await person('sots', '/'), card = p.page.getByRole('dialog'), box = card.getByRole('textbox');
+    const open = async () => { if (!(await card.count())) { await p.press('Make something'); await p.page.getByText('Ask Barvis').click(); } await card.getByText("Let's go record").waitFor(); };
+    const ask = async (l) => { await box.fill(l); await box.press('Enter'); };
+    await p.see('Judge now').waitFor(); await open(); await ask('open the charts'); await p.page.waitForURL(/charts\/songs/); await p.see('Top charts').waitFor(); await card.waitFor({ state: 'detached' });
+    await p.page.goto(town.url); await open(); await ask('pull up kay lo'); await p.page.waitForURL(/\/u\/kaylo/);
+    // Following, writing, sending to Hot: shown, never done.
+    const before = (await call('sots', 'GET', '/v1/users/dre_sleep')).user;
+    await p.page.goto(town.url); await open(); await ask('text nova slate that i love the song'); await p.see('That one is yours to tap').waitFor(); await p.press('Show me'); await p.page.waitForURL(/\/chat\/nova_slate/);
+    assert.equal(await p.page.locator('textarea, .inputbar input').first().inputValue(), '', 'nothing is written for them');
+    assert.deepEqual((await call('sots', 'GET', '/v1/users/dre_sleep')).user?.youFollow, before?.youFollow);
+    // A question, an answer, and what isn't there.
+    await p.page.goto(town.url); await open(); await ask('how do i earn credits'); await card.getByText('Judge songs: words that name').waitFor();
+    // Cleared, the next words go straight in.
+    await p.press('Clear the words'); await p.page.keyboard.type('turn the voice up'); await box.press('Enter'); await card.getByText('Open a song first').waitFor();
+    // He learns from a line only when they say so.
+    const told = async () => (await call('sots', 'GET', '/v1/admin/problems')).problems.filter((x) => /Barvis misheard/.test(x.what));
+    const had = (await told()).length;
+    await ask('asdf qwer'); await p.see("That's not what I meant").click(); await p.see('Only this line and what he made of it go out').waitFor(); await card.getByRole('button', { name: 'No', exact: true }).click(); assert.equal((await told()).length, had);
+    await ask('zxcv poiu'); await p.see("That's not what I meant").click(); await card.getByRole('button', { name: 'Send it' }).click(); await p.see('He learns from it').waitFor();
+    await p.page.waitForTimeout(800); const now = await told(); assert.equal(now.length, had + 1); assert.match(now[0].what, /zxcv poiu/); assert.doesNotMatch(now[0].details, /zxcv/);
+    await p.done();
+  },
+  async 'Barvis works without an account, and says when a place needs one'() {
+    const p = await person(null, '/'); await p.press('Make something'); await p.page.getByText('Ask Barvis').click(); const box = p.page.getByRole('dialog').getByRole('textbox'); await p.see("Let's go record").waitFor();
+    await box.fill('open my chats'); await box.press('Enter'); await p.page.waitForURL(/account/); await p.done();
   },
   async 'back goes where it should, and closes a sheet first'() {
     const p = await person('sots', '/');

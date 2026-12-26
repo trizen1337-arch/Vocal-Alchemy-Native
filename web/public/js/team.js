@@ -25,6 +25,13 @@ export async function sendProblems() {
     if (gone) keep.set('problems', keep.get('problems', []).filter((x) => x.id !== r.id));
   }
 }
+/** Written down and sent, now or as soon as there is a connection. Gives back its id. */
+export async function keepProblem({ kind = 'told', what, details = '' }) {
+  const id = `p_${[...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+  keep.set('problems', [...keep.get('problems', []), { id, kind, what: what.trim(), details, app: APP, phone: machine(), kept: Date.now() }]);
+  await sendProblems();
+  return id;
+}
 /** What the app calls it when it stopped. */
 export const faultSaid = (f) => f && (f.kind === 'engine' ? 'The sound engine stopped' : 'Deivox stopped by itself');
 export function ProblemPage({ params }) {
@@ -34,10 +41,8 @@ export function ProblemPage({ params }) {
   const [details] = useState(() => [fault && `${faultSaid(fault)} ${shortDay(fault.at)}, ${hour(fault.at)}\n${fault.details}`, sound, noted.join('\n')].filter(Boolean).join('\n\n'));
   const send = async () => {
     setBusy(true);
-    const id = `p_${[...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
-    keep.set('problems', [...keep.get('problems', []), { id, kind: fault ? 'crash' : 'told', what: what.trim(), details: along ? details : '', app: APP, phone: machine(), kept: Date.now() }]);
     if (fault) keep.set('fault', null);
-    await sendProblems();
+    const id = await keepProblem({ kind: fault ? 'crash' : 'told', what, details: along ? details : '' });
     setArrived(!keep.get('problems', []).some((x) => x.id === id)); setBusy(false);
   };
   return html`<${Page} title="Report a problem" close>${arrived != null ? html`<${Scroll}>${arrived ? html`<${Empty} g="Check" title="Thank you" body=${session.signedIn ? "Your report arrived. If there's something to ask, you'll get a message in your chats." : 'Your report arrived.'} action="Done" onAction=${session.back}/>` : html`<${Empty} g="Clock" title="It's kept on your phone" body="It couldn't go out right now. It does the next time you open Deivox with a connection." action="Done" onAction=${session.back}/>`}<//>`

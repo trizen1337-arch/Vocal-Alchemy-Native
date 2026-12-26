@@ -9,3 +9,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "deivox-web-studio"
+include(":ear")

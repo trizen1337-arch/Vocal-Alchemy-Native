@@ -45,8 +45,8 @@ private val EXAMPLES = listOf(
 )
 
 @Composable
-internal fun SayTheSound(controller: SongController, track: Track, modifier: Modifier, onCancel: () -> Unit, onMade: () -> Unit) {
-    var words by rememberSaveable(track.id) { mutableStateOf(track.rack?.said ?: "") }
+internal fun SayTheSound(controller: SongController, track: Track, modifier: Modifier, onCancel: () -> Unit, start: String? = null, onMade: () -> Unit) {
+    var words by rememberSaveable(track.id, start) { mutableStateOf(start?.take(MOST_WORDS) ?: track.rack?.said ?: "") }
     val said = remember(words, controller.song.tempoBpm, controller.catalog) { if (words.isBlank()) null else controller.readSound(words) }
     val can = said != null && (said.effects.isNotEmpty() || said.faderDb != 0f)
     PanelBody(modifier) {

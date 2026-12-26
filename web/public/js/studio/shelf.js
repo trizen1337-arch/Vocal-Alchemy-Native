@@ -28,6 +28,11 @@ export async function mixes() {
   const files = [...all.values()].filter((n) => !n.dir && n.path.startsWith(ROOT) && /^[^/]+\/mixdowns\/[^/]+\.(wav|m4a)$/i.test(n.path.slice(ROOT.length)));
   return (await Promise.all(files.map((n) => view(all, n)))).sort((a, b) => b.modified - a.modified);
 }
+/** The song that was saved last, by name; null when there is none. */
+export async function newest() {
+  const songs = [...(await names()).values()].filter((n) => !n.dir && n.path.startsWith(ROOT) && /^[^/]+\/project\.json$/.test(n.path.slice(ROOT.length)));
+  return songs.sort((a, b) => b.time - a.time)[0]?.path.slice(ROOT.length).split('/')[0] ?? null;
+}
 export async function mixAt(path) { const all = await names(), n = all.get(path); return n ? view(all, n) : null; }
 export const mix = mixAt;
 /** It got where it was meant to go, so the song is a song like any other. */

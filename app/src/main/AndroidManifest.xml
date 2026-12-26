@@ -18,6 +18,11 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
+    <!-- Barvis can be spoken to where the phone has something that writes speech down. -->
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService" /></intent>
+    </queries>
+
     <application
         android:label="${appLabel}"
         android:icon="@mipmap/ic_deivox"

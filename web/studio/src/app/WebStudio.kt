@@ -29,6 +29,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.paw.app.barvis.packed
 import org.paw.app.model.InputDevice
 import org.paw.app.model.InputOption
 import org.paw.app.model.BeatLayer
@@ -64,6 +65,9 @@ private class Door {
     var makeBeat: () -> Unit = {}
     var beat: () -> String? = { null }
     var settings: () -> Unit = {}
+    var openSong: (String) -> Boolean = { false }
+    /** What Barvis was asked for in the song that is opening. */
+    var later: (String) -> Unit = {}
     var leave: () -> Unit = {}
     var state: () -> String = { "songs" }
 }
@@ -86,6 +90,7 @@ private fun Studio() {
     var entries by remember { mutableStateOf(store.list()) }
     var opening by remember { mutableStateOf(false) }
     var openOn by remember { mutableStateOf<SongPanel?>(null) }
+    var todo by remember { mutableStateOf(emptyList<org.paw.app.barvis.Step>()) }
     val rescue = RescueDesk.state
     LaunchedEffect(rescue) { if (rescue is org.paw.app.ui.RescueState.Done || rescue is org.paw.app.ui.RescueState.Working) entries = store.list() }
     // Its progress shows over the list.
@@ -213,6 +218,14 @@ private fun Studio() {
         door.makeBeat = { openBeats() }
         door.beat = { beats?.let { b -> listOf(b.recipe.name, if (b.making) "making" else "made", b.error ?: b.unmixed ?: "", "${b.controller.playheadFrame}").joinToString("|") } }
         door.settings = { nav = Nav.Options(fromSong = false) }
+        door.later = { todo = org.paw.app.barvis.unpacked(it) }
+        door.openSong = { name ->
+            val said = org.paw.app.barvis.plainName(name)
+            val all = store.list().sortedByDescending { it.lastModified }
+            val e = if (said.isEmpty()) all.firstOrNull() else all.firstOrNull { org.paw.app.barvis.plainName(it.name) == said } ?: if (said.length >= 3) all.firstOrNull { org.paw.app.barvis.plainName(it.name).startsWith(said) } else null
+            if (e != null) scope.launch { openSong(e.dir) }
+            e != null
+        }
         door.leave = { if (controller != null) leaveSong(); nav = Nav.Projects }
         door.state = { if (controller?.status?.recording == true) "recording" else if (controller != null) "song" else "songs" }
     }
@@ -294,6 +307,25 @@ private fun Studio() {
                         onBack = { leaveSong() },
                         onOpenSettings = { nav = Nav.Options(fromSong = true) },
                         onProjectFile = { ProjectDesk.ask(store, c.projectDir, c.song) },
+                        // As in the app's MainActivity; what lies outside the studio is the page's (js/barvis.js).
+                        elsewhere = { steps -> leaveSong(); page.barvis(steps.packed()); org.paw.app.barvis.Done.Yes() },
+                        todo = todo,
+                        onTodo = { todo = emptyList() },
+                        names = (page.names() as Array<String>).toList(),
+                        ears = remember(c) {
+                            BarvisEars(
+                                quiet = { then ->
+                                    scope.launch {
+                                        if (c.status.transport != TRANSPORT_STOPPED) c.stopAll()
+                                        c.putMicAway(true)
+                                        kotlinx.coroutines.withTimeoutOrNull(2_000) { snapshotFlow { c.status.inputOpen }.first { !it } }
+                                        then()
+                                    }
+                                },
+                                back = { c.putMicAway(false) },
+                            )
+                        },
+                        onMiss = { page.missed(it.title, it.details) },
                         onRename = { newName ->
                             val dir = c.projectDir
                             if (newName == c.song.name || store.exists(newName)) newName == c.song.name
@@ -367,6 +399,10 @@ private suspend fun start(host: dynamic, page: dynamic, element: org.w3c.dom.Ele
     // The fingerprint of a beat, for the check that it is the app's to the last hit.
     controls.beatPrint = { style: String, seed: Int, variant: Int, melody: Int, drums: Int, short: Boolean -> beatPrint(style, seed, variant, melody, drums, short) }
     controls.settings = { door.settings() }
+    controls.later = { steps: String -> door.later(steps) }
+    controls.openSong = { name: String -> door.openSong(name) }
+    // For the check that he hears here what he hears in the app.
+    controls.barvis = { org.paw.app.BarvisHome.barvis != null }
     controls.leave = { door.leave() }
     controls.state = { door.state() }
     controls.back = {

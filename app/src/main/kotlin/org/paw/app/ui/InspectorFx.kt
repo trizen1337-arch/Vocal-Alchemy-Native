@@ -96,10 +96,10 @@ private const val WHOLE = -1
 
 @Composable
 internal fun InspectorFxTab(
-    controller: SongController, trackId: Int, modifier: Modifier, onClose: (() -> Unit)? = null, onMastering: () -> Unit = {},
+    controller: SongController, trackId: Int, modifier: Modifier, onClose: (() -> Unit)? = null, onMastering: () -> Unit = {}, say: String? = null,
 ) {
     val track = controller.song.track(trackId) ?: return
-    var page by remember(trackId) { mutableStateOf(FxPage.Chain) }
+    var page by remember(trackId, say) { mutableStateOf(if (say != null) FxPage.Say else FxPage.Chain) }
     // The bare voice is for listening here; leaving brings the rack back.
     DisposableEffect(controller, trackId) { onDispose { controller.stopComparing() } }
     var picked by remember(trackId) { mutableIntStateOf(WHOLE) }
@@ -110,7 +110,7 @@ internal fun InspectorFxTab(
             page = FxPage.Chain
         }, onCancel = { page = FxPage.Chain })
         FxPage.Racks -> PanelBody(modifier) { RackPicker(controller, track, onSay = { page = FxPage.Say }) { page = FxPage.Chain; picked = WHOLE } }
-        FxPage.Say -> SayTheSound(controller, track, modifier, onCancel = { page = FxPage.Chain }) { page = FxPage.Chain; picked = WHOLE }
+        FxPage.Say -> SayTheSound(controller, track, modifier, onCancel = { page = FxPage.Chain }, start = say) { page = FxPage.Chain; picked = WHOLE }
         FxPage.Chain -> BoxWithConstraints(modifier) { val low = maxHeight < 300.dp; Column(Modifier.fillMaxSize()) {
             val chain = track.shownEffects
             val voice = track.kind == TRACK_AUDIO && track.id != MASTER_TRACK_ID

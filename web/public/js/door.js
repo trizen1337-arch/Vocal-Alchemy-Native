@@ -44,6 +44,11 @@ export const studio = {
   /** A new song in the studio without a beat. */
   bare: (goal = null) => { player.stop(); return session.call(async () => (await open()).record('Acapella', null, null, goal)); },
   write: () => session.call(async () => (await open()).write()),
+  /** For Barvis: a song by name, and what to do in the one that opens next. */
+  openSong: (name, then) => { player.stop(); return session.call(async () => { const s = await open(); s.wake(); return s.openSong(name, then); }); },
+  later: async (steps) => (await open()).later(steps),
+  /** The name of the song that was worked on last, without starting the studio. */
+  newest: async () => (await import('./studio/shelf.js')).newest(),
   /** Called from the tap itself, which is when a browser lets sound begin. */
   makeBeat: () => { player.stop(); return session.call(async () => { const s = await open(); s.wake(); await s.makeBeat(); }); },
   /** Every exported mix, newest first. */
