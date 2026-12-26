@@ -314,7 +314,7 @@ class SocialScreens : SnapshotBase() {
         look("social-me-mixes", s)
     }
     @Test fun someone() = shot("social-someone", "Gold Teeth", DemoTown.session(Tab.Feed, Route.ProfilePage("kaylo")))
-    @Test fun a_member() = shot("social-member-page", "Boom Goes", DemoTown.session(Tab.Feed, Route.ProfilePage("versace_v")))
+    @Test fun a_members_page() = shot("social-member-page", "Boom Goes", DemoTown.session(Tab.Feed, Route.ProfilePage("versace_v")))
     @Test fun someone_menu() {
         val s = DemoTown.session(Tab.Feed, Route.ProfilePage("nova_slate"))
         open(s)
