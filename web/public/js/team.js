@@ -71,6 +71,10 @@ const PARTS = [
   ['Noto', 'Google and the Noto authors', 'Emoji and other alphabets in the studio', 'SIL Open Font License 1.1', 'https://fonts.google.com/noto', 'noto-OFL-1.1.txt'],
   ['DejaVu', 'The DejaVu authors, Bitstream', 'Signs in the studio', 'Bitstream Vera license', 'https://dejavu-fonts.github.io', 'dejavu.txt'],
   ['Groove MIDI Dataset', 'Google LLC', 'How six drummers lean on the beat, in the beats Deivox makes', 'CC BY 4.0', 'https://magenta.tensorflow.org/datasets/groove', 'groove-CC-BY-4.0.txt'],
+  ['CMU Pronouncing Dictionary', 'Carnegie Mellon University', 'How words sound, so Barvis finds the rhymes', 'BSD', 'https://github.com/cmusphinx/cmudict', 'cmudict-BSD.txt'],
+  ['wordfreq', 'Robyn Speer', 'Which words are common', 'CC BY-SA 4.0', 'https://github.com/rspeer/wordfreq', 'wordfreq-CC-BY-SA-4.0.txt'],
+  ['Whisper', 'OpenAI', 'Writes down the words Barvis hears, on the server', 'MIT', 'https://github.com/openai/whisper', 'whisper-MIT.txt'],
+  ['DeepSeek V4.1 Flash', 'DeepSeek', 'Reads the lyrics for Barvis, on the server', 'MIT', 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash', 'deepseek-MIT.txt'],
   ['Lucide', 'Lucide Icons and contributors', 'The icons', 'ISC', 'https://lucide.dev', 'Lucide-LICENSE.txt'],
   ['Onest', 'The Onest Project Authors', 'The lettering', 'SIL Open Font License 1.1', 'https://github.com/googlefonts/onest', 'onest-OFL-1.1.txt'],
 ];

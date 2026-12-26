@@ -42,7 +42,7 @@ export const DOORS = {
   person: (s) => to(s, '/search', (h) => `/u/${h}`),
   followers: () => (session.me ? go(`/follows/${session.me.handle}`) : tab('me', 'Your followers are on your page')),
   my_stats: () => go('/stats'), charts: () => go('/charts/songs'), crew_clash: () => go('/charts/crews'), battles: () => go('/battles'), contests: () => go('/contests'), beats: () => go('/beats'), beat_day: () => go('/beatday'), crews: () => go('/crews'),
-  chats: () => go('/chats'), chat: (s) => to(s, '/chats', (h) => `/chat/${h}`), activity: () => go('/activity'), judge: () => go('/judge'), feedback: () => go('/feedback'), career: () => go('/career'), radio: () => go('/radio'),
+  chats: () => go('/chats'), chat: (s) => to(s, '/chats', (h) => `/chat/${h}`), activity: () => go('/activity'), judge: () => go('/judge'), feedback: () => go('/feedback'), listened: () => { session.hideSheet(); said(); return yes(); }, career: () => go('/career'), radio: () => go('/radio'),
   music_play: () => { if (!player.about) return go('/radio'); if (!player.playing) player.toggle(); return yes(); },
   music_pause: () => { if (player.playing) player.toggle(); return yes(); }, music_next: () => { player.skip(1); return yes(); },
   featured: () => go('/featured'), playlists: () => go('/playlists?by=artists'), collabs: () => go('/collabs'), edit_profile: () => go('/edit-page'), settings: () => go('/settings'),
@@ -59,6 +59,15 @@ export const DOORS = {
   send_message: (s) => to(s, '/chat-new', (h) => `/chat/${h}`, "Write it here. I don't send anything myself"), follow: (s) => to(s, '/search', (h) => `/u/${h}`, 'Tap “Follow” on their page'),
   block: (s) => to(s, '/search', (h) => `/u/${h}`, 'Tap ⋮ on their page, then “Block” or “Report”'),
 };
+/** What he said about the last song he listened to, or how he gets to hear one. */
+const said = () => session.call(async () => {
+  const him = await api.get('/v1/barvis').catch((e) => { if (e.status === 404) return { here: false }; throw e; });
+  if (!him.here) session.open('/feedback');
+  else if (him.off) { session.open('/settings'); session.say('You switched my listening off. “Barvis listens to my songs” turns it back on'); }
+  else if (him.latest) session.open(`/listened/${him.latest.trackId}`);
+  else if (him.next === 'members') { session.open('/membership'); session.say('I listen to every song a member posts'); }
+  else { session.open('/post'); session.say("I haven't heard a song of yours yet. Post one and I listen"); }
+});
 /** What works without an account, as in the app. */
 const FREE = new Set(['studio', 'new_song', 'write', 'make_beat', 'open_song', 'studio_settings', 'report_problem', 'credits_page', 'delete_song', 'what_now', 'music_pause', 'music_next']);
 

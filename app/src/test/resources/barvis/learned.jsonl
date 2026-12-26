@@ -1115,3 +1115,19 @@
 {"where": "song", "text": "lower this one a lil", "want": "volume", "slot": "down", "also": []}
 {"where": "song", "text": "turn this track off", "want": "mute", "slot": "", "also": []}
 {"where": "song", "text": "stop this track", "want": "pause", "slot": "", "also": []}
+{"where": "app", "text": "what did you think of my song", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "did you listen to my track yet", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "barvis did you hear my new joint", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "show me your notes on my song", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "whats your opinion on my last drop", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "you read my lyrics?", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "wat did u say bout my song again", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "lemme see that feedback you gave me", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "how you feel about my track", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "where do i find what barvis said", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "you like my song or nah", "want": "listened", "slot": "", "also": []}
+{"where": "song", "text": "what did you say about the last one i posted", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "can you listen to my song and tell me", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "open the full read", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "what did people say about my song", "want": "feedback", "slot": "", "also": []}
+{"where": "app", "text": "open my feedback from the judges", "want": "feedback", "slot": "", "also": []}

@@ -302,7 +302,7 @@ test('what the shop takes in is for the owner to see, and the pages say what hol
   const s = (await w.get('/v1/admin/stats', a)).body;
   assert.deepEqual([s.rank, s.takings, s.shop, s.payments], [2, undefined, undefined, true]);
   const page = new TextDecoder().decode((await w.get('/terms')).body);
-  for (const x of ['$3.99', '1,200 credits: $9.99', 'Test Seller', 'takedown@example.com', '72 hours']) assert.ok(page.includes(x), x);
+  for (const x of ['$3.99', '1,200 credits: $9.99', 'Test Seller', 'takedown@example.com', '72 hours', '60 credits: $0.99', 'takes 60 credits']) assert.ok(page.includes(x), x);
   assert.match(new TextDecoder().decode((await w.get('/privacy')).body), /Your card number never reaches Deivox/);
   for (let i = 0; i < 9; i++) await buy(a, 'credits_200');
   assert.equal((await w.post('/v1/shop/checkout', a, { item: 'credits_200', ageOk: true })).body.error, 'slow_down');

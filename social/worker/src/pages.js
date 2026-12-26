@@ -8,8 +8,8 @@ import { hasContact } from './moderation.js';
 import { RULES } from './rules.js';
 
 const RULES_DATE = 'December 25, 2026';
-const PRIVACY_DATE = 'December 25, 2026';
-const TERMS_DATE = 'December 25, 2026';
+const PRIVACY_DATE = 'December 26, 2026';
+const TERMS_DATE = 'December 26, 2026';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const contact = (env) => (hasContact(env) ? env.TAKEDOWN_CONTACT : null);
@@ -85,12 +85,17 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <p>When you play a song, the state or country your connection comes from is added to that artist’s total for the month. It isn’t kept with your name. Artists see it only from ${RULES.placesFrom} listeners a month.</p>
 <h2>Your internet address</h2>
 <p>It’s kept only in scrambled form, and only for three things: stopping someone from guessing passwords (one day), counting a listen on a shared link once (as long as the listen counts), and limiting problem reports from people who aren’t signed in.</p>
+<h2>When Barvis listens to a song</h2>
+<p>Barvis is a program that gives automatic feedback. He listens to every song a member posts, to everyone’s first one, and to the ones you send him to. Judges’ words and marks don’t come from him, and nothing he says counts for a chart, a score or a rank.</p>
+<p>For that, your phone or browser measures the sound while you post, things like how loud it is and how much bass there is, and sends the numbers along. On the server, two AI models work on the song: one writes down the words it hears, the other reads those words, your lyrics, your tags, the numbers and what you said you were going for. They aren’t told who you are. Both run at Cloudflare, where the song is stored anyway. Cloudflare’s terms say it keeps none of it once the answer is there, and trains no AI with it.</p>
+<p>Deivox keeps what he said, the numbers, the words he heard, and what you answered, like “That’s on purpose”. Only you and whoever is on the song can see it here. From the answers he learns what is normal in a style, by how many artists said so.</p>
+<p>You can switch him off for one song under “Edit”, or for all of them in Settings. What he said is hidden then. It’s deleted when you delete the song or your account.</p>
 <h2>When you report a problem</h2>
 <p>You see everything that goes along before you send it: what you wrote, the app’s version, your phone’s model and Android version, and where the app stopped if it did. Never your songs. Reports are deleted ${RULES.keepDoneProblemsDays} days after we’re done with them, and after ${RULES.keepProblemsDays} days in any case.</p>
 <h2>When you buy something</h2>
 <p>You pay on a page of Stripe, a payment company. Your card number never reaches Deivox. We tell Stripe your account’s number here and what you’re buying. Stripe tells us that it’s paid, and we keep what you bought, when and for how much. <a href="https://stripe.com/privacy">What Stripe does with your data</a> is on its own page.</p>
 <h2>Who else is involved</h2>
-<p>Deivox runs on Cloudflare, which stores the data and handles every connection, internet addresses included, on our behalf. Stripe handles payments, if you make one. Nobody else gets it, unless the law makes us hand something over.</p>
+<p>Deivox runs on Cloudflare, which stores the data, handles every connection, internet addresses included, and runs the AI models Barvis listens with, on our behalf. Stripe handles payments, if you make one. Nobody else gets it, unless the law makes us hand something over.</p>
 <h2>How long it’s kept</h2>
 <p>As long as you have your account. Page visits go after ${Math.round(RULES.keepVisitsDays / 30.4)} months. A song or beat the team takes down is kept for ${RULES.keepRemovedDays} days, in case that was a mistake.</p>
 <p>You can delete your account in Settings, and it happens right away. Your page, songs, beats, pictures, comments and messages are gone for good. A crew or chat room you ran goes on with whoever has been in it longest. A membership stops renewing. What’s left says “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, reports about broken rules and what the team did about them, and what you bought, for the books. Safety copies of the database are gone within 30 days.</p>
@@ -113,10 +118,12 @@ export const terms = (env) => page('/terms', 'Buying on Deivox', `
 ${RULES.shop.packs.map((p) => `<li>${p.credits.toLocaleString('en-US')} credits: ${money(p.cents)}, once</li>`).join('\n')}
 </ul>
 <p>Prices are in US dollars. You see the full amount before you pay.</p>
+<h2>Barvis’s full read</h2>
+<p>Barvis is a program that gives automatic feedback. What he says about a song in short is free, on every song for members and on the first one for everybody. The full read, part by part, takes ${RULES.barvis.full.credits} credits, and members have one free every seven days. It’s made by a machine and it can be wrong. If he can’t do it, you get the credits back by themselves.</p>
 <h2>Membership renews until you stop it</h2>
 <p>You pay for a month at a time, and it renews by itself every month at the same price. You can stop it whenever you like with one tap on the page you bought it on, and you stay a member until the paid month is over. If the price ever goes up, we tell you at least 30 days before, and you can stop first.</p>
 <h2>What credits are</h2>
-<p>Credits are for spending on Deivox: a day in Hot, a judge session, extra listens, or membership. The ones you buy and the ones you earn are the same, and they don’t run out. They aren’t money, they have no cash value, and they can’t be passed on or paid out.</p>
+<p>Credits are for spending on Deivox: a day in Hot, a judge session, extra listens, a full read by Barvis, or membership. The ones you buy and the ones you earn are the same, and they don’t run out. They aren’t money, they have no cash value, and they can’t be passed on or paid out.</p>
 <h2>What money doesn’t buy</h2>
 <p>A better rating, a place in a chart, a win or a crown. A judge session brings you judges, not marks: they aren’t told that you paid, and they judge you like anyone. If fewer judges than you paid for hear your song within ${RULES.hearing.hours} hours, you get the credits for the missing ones back by themselves.</p>
 <h2>Getting your money back</h2>

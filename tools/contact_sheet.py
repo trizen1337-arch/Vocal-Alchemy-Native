@@ -27,6 +27,8 @@ SHEETS = {
     "panels": ["setup-portrait", "lyrics-portrait", "mix-portrait", "beats-portrait"],
     "barvis": ["barvis-menu", "barvis-song", "barvis-answer", "barvis-which", "barvis-next", "barvis-miss", "barvis-listening", "barvis-say"],
     "socialbarvis": ["social-plus-barvis", "social-barvis", "social-barvis-next"],
+    "sociallistened": ["social-listened-card", "social-listened", "social-listened-how", "social-listened-said", "social-listened-full", "social-listened-offer"],
+    "socialkinds": ["social-kinds-own", "social-kinds", "social-styles", "social-style"],
     "say": ["say-empty-portrait", "say-numbers-portrait", "say-made-portrait", "say-mood-portrait", "inspector-fx-empty-portrait", "rack-picker-portrait"],
     "makebeat": ["make-a-beat-portrait", "make-a-beat-variation-portrait", "make-a-beat-drill-portrait", "projects-portrait", "projects-empty-portrait", "social-plus"],
     "makebeatwide": ["make-a-beat-landscape", "projects-landscape"],

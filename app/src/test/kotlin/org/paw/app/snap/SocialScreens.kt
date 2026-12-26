@@ -200,16 +200,16 @@ class SocialScreens : SnapshotBase() {
     @Test fun my_song_talk() = shot("social-comments", "Send to Hot", DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked"))), scrollTo = "you wrong for that one")
     // Barvis listens -------------------------------------------------------------------
 
-    @Test fun barvis_listened() = shot("social-barvis-card", "Barvis listened", DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked"))), scrollTo = "Barvis listened")
+    @Test fun barvis_listened() = shot("social-listened-card", "Porch Light", DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked"))), scrollTo = "Barvis listened")
     @Test fun what_barvis_says() {
         val s = DemoTown.session(Tab.Feed, Route.Listened(DemoTown.song("wicked")))
         open(s)
         waitFor("What works")
-        look("social-barvis", s)
+        look("social-listened", s)
         text("Show me how").performScrollTo().performClick()
         waitFor("Master your song")
         settle()
-        look("social-barvis-how", s)
+        look("social-listened-how", s)
         compose.runOnIdle { s.hideSheet() }
         wait("the sheet to go") { s.sheet == null }
         text("That's on purpose").performScrollTo().performClick()
@@ -217,14 +217,14 @@ class SocialScreens : SnapshotBase() {
         text("Yes").performScrollTo().performClick()
         waitFor("Good, that helps")
         settle()
-        look("social-barvis-said", s)
+        look("social-listened-said", s)
         text("Undo").performScrollTo().performClick()
         wait("it taken back") { !there("You said that's on purpose") }
         text("In numbers").performScrollTo()
         settle()
-        look("social-barvis-full", s)
+        look("social-listened-full", s)
     }
-    @Test fun barvis_and_a_song_without_lyrics() = shot("social-barvis-offer", "He needs your lyrics for this one.", DemoTown.session(Tab.Feed, Route.Listened(DemoTown.song("moving"))))
+    @Test fun barvis_and_a_song_without_lyrics() = shot("social-listened-offer", "He needs your lyrics for this one.", DemoTown.session(Tab.Feed, Route.Listened(DemoTown.song("moving"))))
     @Test fun how_barvis_hears_styles() {
         val s = DemoTown.session(Tab.Me, Route.Styles)
         open(s)

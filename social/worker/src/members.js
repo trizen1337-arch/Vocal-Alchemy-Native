@@ -37,6 +37,7 @@ async function view(env, user) {
       { id: 'space', from: RULES.freeStorageBytes, to: RULES.premiumStorageBytes },
       { id: 'uploads', from: RULES.uploadsPerDay, to: RULES.member.uploadsPerDay },
       { id: 'checkin', from: 1, to: RULES.member.checkinTimes },
+      ...(env.AI ? [{ id: 'barvis', from: RULES.barvis.freeSongs, to: RULES.barvis.memberPerDay }] : []),
       { id: 'ring', from: 0, to: 1 },
     ],
     earns: [

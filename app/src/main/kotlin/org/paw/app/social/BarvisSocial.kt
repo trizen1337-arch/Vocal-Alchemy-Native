@@ -69,6 +69,7 @@ fun SocialSession.barvis(step: Step): Done {
         Act.Activity -> go(Route.Activity)
         Act.Judge -> go(Route.Judge)
         Act.Feedback -> go(Route.FeedbackPage())
+        Act.Listened -> { whatBarvisSaid(); Done.Yes() }
         Act.Career -> go(Route.CareerPage)
         Act.Radio -> go(Route.Radio)
         Act.MusicPlay -> if (nowPlaying == null) go(Route.Radio) else { if (!player.playing) player.toggle(); Done.Yes() }
@@ -111,6 +112,18 @@ fun SocialSession.barvis(step: Step): Done {
         // Inside a song.
         Act.Tracks, Act.Mixer, Act.Pads, Act.Keys, Act.Lyrics, Act.SongSettings, Act.Input, Act.Takes, Act.Effects, Act.Tune, Act.MixForMe, Act.Mastering, Act.SaySound, Act.AddBeat, Act.Export, Act.Record, Act.Stop, Act.Play, Act.Pause, Act.Restart, Act.Undo,
         Act.Redo, Act.SetTempo, Act.Click, Act.CountIn, Act.Mute, Act.Solo, Act.Volume, Act.Autotune, Act.Loop, Act.AddDrums, Act.AddInstrument, Act.AddTrack, Act.Retake, Act.Monitor, Act.DeleteTake -> Done.Elsewhere
+    }
+}
+
+/** What he said about the last song he listened to, or how he gets to hear one. */
+private fun SocialSession.whatBarvisSaid() = call {
+    val him = api.barvisSelf()
+    when {
+        !him.here -> open(Route.FeedbackPage())
+        him.off -> { open(Route.Settings); message = "You switched my listening off. “Barvis listens to my songs” turns it back on" }
+        him.latest != null -> open(Route.Listened(him.latest))
+        him.next == "members" -> { open(Route.MembershipPage); message = "I listen to every song a member posts" }
+        else -> { open(Route.Post()); message = "I haven't heard a song of yours yet. Post one and I listen" }
     }
 }
 

@@ -119,6 +119,7 @@ test('the public pages', async () => {
   assert.match(privacy, /from 5 listeners a month/);
   assert.match(privacy, /deleted 30 days after we’re done with them, and after 180 days/);
   assert.match(privacy, /after 13 months/);
+  assert.match(privacy, /You can switch him off for one song/);
   for (const html of [rules, privacy, await read('/takedown')]) assert.ok(!/undefined|null|NaN|\$\{/.test(html));
   assert.doesNotMatch(await read('/rules', { TAKEDOWN_CONTACT: '' }), /mailto/);
   assert.equal((await w.call('GET', '/v1/legal')).body.privacyPage, '/privacy');

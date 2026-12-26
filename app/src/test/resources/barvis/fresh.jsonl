@@ -36,3 +36,13 @@
 {"where": "app", "text": "barvis let me judge some songs", "want": "judge", "slot": "", "also": []}
 {"where": "song", "text": "barvis can you mix it", "want": "mix_for_me", "slot": "", "also": []}
 {"where": "song", "text": "barvis save it as an mp3", "want": "export", "slot": "", "also": []}
+{"where": "app", "text": "so what you think about my joint", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "have you heard my song", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "i wanna see your thoughts on my track", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "barvis what was wrong with my last song", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "pull up the review you did", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "did u like it, my new track", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "tell me what you heard in my song", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "show me barvis feedback", "want": "listened", "slot": "", "also": []}
+{"where": "song", "text": "what did you think of my last song", "want": "listened", "slot": "", "also": []}
+{"where": "app", "text": "what did the judges think of my last song", "want": "feedback", "slot": "", "also": []}
