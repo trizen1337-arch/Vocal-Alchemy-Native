@@ -378,7 +378,7 @@ class SocialScreens : SnapshotBase() {
 
     /** Collaborators of a song that is long up: picked while typing, a name for whoever isn't here, and taken off again. */
     @Test fun collaborators() {
-        val id = DemoTown.id("wicked")
+        val id = DemoTown.song("wicked")
         val s = DemoTown.session(Tab.Me, Route.EditTrack(id))
         open(s)
         waitFor("Collaborators")

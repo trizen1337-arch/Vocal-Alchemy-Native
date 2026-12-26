@@ -56,6 +56,19 @@ one step to undo.
 
 A song with "Make room" in it can be opened by an older build, which plays it without and can't export it.
 
+## Say the sound
+
+In a track's effects: "Say it" beside the presets (`model/SaySound.kt`, `ui/SayPage.kt`). What is typed becomes a rack: a
+name, a chain, every part with its knobs.
+
+- **Numbers to the letter.** "Cut 300 Hz by 3 dB, compressor 4:1, a little reverb" is exactly that. "Louder by 2 dB" is the
+  track's fader, not an effect.
+- **Plain words.** Moods ("dark", "wide", "far away"), effects by their usual names, parts of the sound ("less mud", "more
+  air"), how much ("a touch of", "lots of"), and "then" or "into" for the order. Small spelling mistakes are read past.
+- **It says what it heard and what it didn't**, line by line, before anything is on the track. Tuning is pointed to Tune.
+- **It doesn't know** artists' names, "crackle", "slowed", how steep a filter is ("24 dB"), or two of the same compressor.
+- The rack is an ordinary one: change it, save it under "Mine", or open "Change the words" and say it another way.
+
 ## Beats without recording
 
 See [BEATS.md](BEATS.md).

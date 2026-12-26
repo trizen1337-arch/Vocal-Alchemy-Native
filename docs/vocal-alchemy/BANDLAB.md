@@ -46,8 +46,9 @@ credits.
 6. **Voice characters** (their Voice Changer). *On hold.* Only with something
    open source we can make better than theirs, not with effects that sound less
    real. None named after a real artist.
-7. **Say the sound** (their preset generator). "Dark, wide, far away" picks and
-   sets a rack. Works from a list of words on the phone.
+7. **Say the sound** (their preset generator). *Built, 26 December 2026.* Words
+   and exact numbers become a rack you can change, name and save. By rules, on
+   the phone, offline and free. What it knows and doesn't: [ALPHA24.md](ALPHA24.md).
 8. **Splitter**. Demucs is MIT but its smallest good model is about 316 MB, and
    a phone needs minutes for a song. First as an optional download, tested on a
    mid-range phone; on a server only if credits pay for it.

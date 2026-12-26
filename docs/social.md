@@ -23,6 +23,7 @@ what the owner asked for; the look is Deivox's own, and nothing of Rap Fame's re
 | `OpusExport.kt` | A finished mix to Opus (128 kbps, with a 30-second preview at 96) and the shape of its sound |
 | `Uploads.kt`, `UploadService.kt` | Everything on its way up: kept on disk in `files/outbox`, sent one after the other, picked up where it was |
 | `Drafts.kt` | What is written on a form, kept as long as its screen is open |
+| `Tagging.kt` | Who is on a song: the field with its list of people, and the question they get |
 | `Listens.kt` | Listens on their way to the server, kept until it has them |
 | `Problems.kt`, `HelpScreens.kt` | Problem reports, kept until the server has them; credits and licenses; newer versions |
 | `SongNote.kt` | `deivox.json` in a song's folder: the beat it is on and the battle or contest it is for |
@@ -34,6 +35,20 @@ what the owner asked for; the look is Deivox's own, and nothing of Rap Fame's re
 
 `MainActivity` hands the session a `StudioDoor`, the only way from here into the studio: open a new song on a
 beat, open one on its lyrics, list the exported mixes. The studio knows nothing of the rest.
+
+## Who is on a song
+
+"Collaborators", when a song is posted and when it is changed later, wherever it was made. Typing shows people on Deivox;
+whoever isn't here goes on as a name, which can make room for them once they have joined. People are asked first
+(`feat_asks`): the song page and Activity's Invites have "Put me on it" and "No". A yes puts it on their page and shows it as
+a collab everywhere; a no is kept for 30 days. Whoever is on a song can take themselves off, and nobody on it, or asked
+to be, judges it. At most ten people on a song, and 30 asked a day.
+
+## Featured in Hot
+
+A song the team features stands in Hot right away for 24 hours, and comes back 36 hours after it first went in, then after
+72, 108, 180, 288 hours, each gap the sum of the two before. It uses the slots that songs sent to Hot use, so it can't
+crowd anybody out, and comes with no label that says it was bought (`featuredTurn` in `feeds.js`).
 
 ## A verse, from beat to battle
 
