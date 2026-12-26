@@ -41,3 +41,10 @@ alone, and the site is a Worker of its own, `deivox`.
    when it is whole.
 
 Deivox is free software under the GNU GPL, version 3. See `public/licenses`.
+
+## Memory, and updates while somebody is in the studio
+
+- The engine's files are in memory all threads share. Past a share of it (`files_most`), files nobody has open that are saved already go, oldest first, and come back from the browser's storage. With nothing left an import is refused with a message; the song stays.
+- A picked file is copied to `/cache/picked`, which is never saved, and goes once it is read.
+- When the studio stops, the report says how full memory was, and what ran.
+- The bucket keeps the last five versions in `before`. A page that was open through an update still gets the `/studio/v/` files it came with.

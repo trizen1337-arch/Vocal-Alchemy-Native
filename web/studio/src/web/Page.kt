@@ -23,7 +23,7 @@ fun pick(types: Array<String>, many: Boolean, then: (List<Uri>) -> Unit) {
     page.pick(types, many, { names: Array<String>, kinds: Array<String> ->
         names.forEachIndexed { i, n -> pickedTypes[n] = kinds[i] }
         then(names.map { Uri(it) })
-    }, "/picked/${picks++}")
+    }, "/cache/picked/${picks++}")
 }
 
 val LocalContext = staticCompositionLocalOf { Context() }

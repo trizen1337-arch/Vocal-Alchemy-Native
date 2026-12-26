@@ -59,9 +59,11 @@ export const page = {
       const names = [], kinds = [], s = room.host.store;
       for (const [n, f] of files.entries()) {
         const dir = `${folder}/${n}`, path = `${dir}/${f.name.replace(/[/\\]/g, '_')}`;
-        s.mkdir('/picked'); s.mkdir(folder); s.mkdir(dir);
-        const b = new Uint8Array(await f.arrayBuffer());
-        if (!s.empty(path) || s.write(path, 0, b, 0, b.length) !== b.length) { session.say('Storage is full or failing'); continue; }
+        s.mkdir('/cache/picked'); s.mkdir(folder); s.mkdir(dir);
+        let ok = s.empty(path);
+        // A few megabytes at a time, so that a long song doesn't stand in memory twice.
+        try { for (let at = 0; ok && at < f.size; at += 4 << 20) { const b = new Uint8Array(await f.slice(at, at + (4 << 20)).arrayBuffer()); ok = s.write(path, at, b, 0, b.length) === b.length; } } catch (e) { console.warn(e); ok = false; }
+        if (!ok) { s.remove(path); session.say('There isn\'t enough memory for that file. Close other tabs and try again'); continue; }
         names.push(path); kinds.push(f.type);
       }
       if (names.length) then(names, kinds);
@@ -135,13 +137,16 @@ async function stopped(kind, why) {
   if (ended || !room.ready) return;
   ended = true;
   const soon = performance.now() < 20_000;
-  keep.set('fault', { at: Date.now(), kind, details: String(why).replace(/\/(?:Documents|data|picked)\/[^:\n]*/g, '(a file)').slice(0, 10_000) });
+  let how = ''; try { how = `\n${room.host.how()}`; } catch { /* then without */ }
+  keep.set('fault', { at: Date.now(), kind, details: `${why}${how}`.replace(/\/(?:Documents|data|picked|cache)\/[^:\n]*/g, '(a file)').slice(0, 10_000) });
   try { room.controls.leave(); } catch { /* it is past that */ }
   await Promise.race([room.host.store.saveAll().catch(() => {}), new Promise((r) => { setTimeout(r, 4000); })]);
   if (soon) { room.ready = false; room.failed = 'The studio stopped. Close Deivox and open it again'; el.remove(); turn(); } else location.replace('/studio');
 }
 const ours = (at) => /\/studio\/v\//.test(at || '');
-addEventListener('error', (e) => { if (ours(e.filename) || ours(e.error?.stack)) stopped(ours(e.filename) && /engine/.test(e.filename) ? 'engine' : 'app', e.error?.stack || e.message); });
+/** What went wrong, also when it did in a thread of the engine: then the error is that thread's own event. */
+const reason = (e) => { const t = e.error; return t instanceof Event ? (t.message ? `${t.message} (${(t.filename || '').split('/').pop()}:${t.lineno})` : 'A thread of the engine could not be loaded') : t?.stack || e.message; };
+addEventListener('error', (e) => { if (ours(e.filename) || ours(e.error?.stack)) stopped(ours(e.filename) && /engine/.test(e.filename) ? 'engine' : 'app', reason(e)); });
 addEventListener('unhandledrejection', (e) => { if (ours(e.reason?.stack)) stopped('app', e.reason.stack); });
 function listen() { const was = console.error; console.error = (...a) => { was.apply(console, a); if (typeof a[0] === 'string' && /^[\w.]*(Error|Exception)\b/.test(a[0])) stopped('app', a[0]); }; }
 const script = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('The studio could not be fetched. Check your connection')); document.head.append(s); });
@@ -156,6 +161,7 @@ export function start() {
       const [{ start: engine }] = await Promise.all([import(`${base}engine-host.js`), import(`${base}studio.js`), script(`${base}skiko.js`).then(() => globalThis.wasmSetup)]);
       room.host = await engine(base);
       room.host.store.onfull = () => session.say('Storage on this device is full. What you record now can be lost when you close the page');
+      room.host.onshort = () => session.say('Memory is running low. Your song is saved. Close other tabs, or delete takes you don\'t use');
       el = document.createElement('div');
       el.id = 'studio';
       document.body.append(el);

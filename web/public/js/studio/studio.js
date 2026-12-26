@@ -11,8 +11,8 @@ export default {
     let path = null;
     if (sound) {
       const s = room.host.store;
-      path = `/picked/beat/${sound.name}`;
-      s.mkdir('/picked'); s.mkdir('/picked/beat');
+      path = `/cache/picked/beat/${sound.name}`;
+      s.mkdir('/cache/picked'); s.mkdir('/cache/picked/beat');
       const b = new Uint8Array(sound.bytes);
       if (!s.empty(path) || s.write(path, 0, b, 0, b.length) !== b.length) throw new Error('Storage is full or failing');
     }
