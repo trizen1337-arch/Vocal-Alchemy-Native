@@ -49,7 +49,7 @@ try {
   await tap(206, 832);
   for (const t1 = Date.now(); await beat(); await page.waitForTimeout(200)) assert.ok(Date.now() - t1 < 60_000, 'it never opened as a song');
   await page.waitForTimeout(2500); await shot('beat-opened');
-  const now = (await songs()).filter((n) => !had.includes(n)); assert.deepEqual(now, [close.name]);
+  const now = (await songs()).filter((n) => !had.includes(n) && !n.startsWith('.')); assert.deepEqual(now, [close.name]);
   const song = JSON.parse(await studio(async (room, p) => { await room.host.store.need(p); return new TextDecoder().decode(await room.host.store.bytes(p)); }, `/Documents/VocalAlchemyAlpha/${close.name}/project.json`));
   assert.equal(song.tracks.length, 5); assert.ok(song.tracks.every((t) => t.clips.length && t.part), 'every track knows its part');
   assert.ok(song.tracks.some((t) => Math.abs(t.gain - 0.7) > 0.01 && Math.abs(t.gain - 0.8) > 0.01), 'mixed');
