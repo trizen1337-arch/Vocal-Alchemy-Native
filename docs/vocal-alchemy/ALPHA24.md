@@ -1,7 +1,7 @@
 # Alpha 24: songs that travel, and a more giving way to be a member
 
-Branch `claude/alpha24-projects`, on top of alpha 23 and the website. Not merged into the baseline, not signed for release,
-not released. The website and the server have it since 26 December 2026.
+On top of alpha 23 and the website. The website and the server have it since 26 December 2026. It was signed and never
+given out: [alpha 25](ALPHA25.md) came the same evening, with all of this in it.
 
 ## Project files
 

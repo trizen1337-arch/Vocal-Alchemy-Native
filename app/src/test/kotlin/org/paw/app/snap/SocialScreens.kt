@@ -725,7 +725,7 @@ class SocialScreens : SnapshotBase() {
     private fun newer(s: SocialSession) {
         val prefs = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getSharedPreferences(SocialSession.FILE, 0)
         wait("the answer about versions") { prefs.getLong("newest_at", 0L) > 0L }
-        s.newer = Release(99, "0.1.0-alpha.24", "Louder drums and a swing knob", "https://example.com/24")
+        s.newer = Release(99, "0.1.0-alpha.99", "Louder drums and a swing knob", "https://example.com/24")
     }
 
     @Test fun a_newer_version_is_told_over_the_feed() {
@@ -733,7 +733,7 @@ class SocialScreens : SnapshotBase() {
         open(s)
         waitFor("Judge now")
         newer(s)
-        waitFor("0.1.0-alpha.24 is out")
+        waitFor("0.1.0-alpha.99 is out")
         look("social-newer", s)
         icon("Not now").performClick()
         wait("it to go") { !there("is out") }

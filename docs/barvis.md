@@ -7,8 +7,8 @@ sentences. The name is the owner's: Jarvis, but with bars.
 The owner's words: a small open model is fine if it earns its place, nothing massive. His testers leave when an app has
 too many bells and whistles, so Barvis is one row in a menu and a card that closes by itself.
 
-*Where it stands (26 December 2026).* He is in the app and on the website, on the branch `claude/barvis`, typed to and
-spoken to. Nothing of it is live: that waits for the owner's word. A real phone hasn't tried him yet.
+*Where it stands (26 December 2026).* He is in the app and on the website, typed to and
+spoken to, since alpha 25. The owner gave his word for it that evening.
 
 ## The files
 
