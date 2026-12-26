@@ -1,0 +1,484 @@
+{
+ "Style: shoegaze": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "mood",
+   "imagery",
+   "voice"
+  ],
+  "takes": {
+   "vague": "wanted",
+   "buried_voice": "wanted",
+   "repeats": "fine",
+   "plain_words": "fine",
+   "few_rhymes": "fine",
+   "few_words": "fine",
+   "late_hook": "fine",
+   "late_voice": "fine",
+   "hiss": "fine",
+   "cut_end": "fine",
+   "dense_rhymes": "wrong"
+  }
+ },
+ "Style: pop punk": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "hook",
+   "singalong",
+   "attitude"
+  ],
+  "takes": {
+   "repeats": "wanted",
+   "plain_words": "wanted",
+   "bright": "wanted",
+   "dense_rhymes": "fine",
+   "hiss": "fine",
+   "cut_end": "fine",
+   "vague": "wrong",
+   "few_words": "wrong",
+   "no_hook": "wrong",
+   "late_hook": "wrong",
+   "late_voice": "wrong",
+   "buried_voice": "wrong",
+   "dark": "wrong",
+   "big_low": "wrong",
+   "narrow": "wrong",
+   "long": "wrong"
+  }
+ },
+ "Style: garage punk": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "attitude",
+   "playing",
+   "groove"
+  ],
+  "takes": {
+   "repeats": "wanted",
+   "plain_words": "wanted",
+   "distorted": "wanted",
+   "flat_loud": "wanted",
+   "thin_low": "wanted",
+   "cut_end": "wanted",
+   "short": "wanted",
+   "few_rhymes": "fine",
+   "vague": "fine",
+   "uneven_lines": "fine",
+   "few_words": "fine",
+   "buried_voice": "fine",
+   "dark": "fine",
+   "bright": "fine",
+   "narrow": "fine",
+   "hiss": "fine",
+   "dense_rhymes": "wrong",
+   "long": "wrong"
+  }
+ },
+ "Style: progressive rock": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "playing",
+   "mood",
+   "surprise"
+  ],
+  "takes": {
+   "uneven_lines": "wanted",
+   "quiet_parts": "wanted",
+   "long": "wanted",
+   "repeats": "fine",
+   "few_rhymes": "fine",
+   "few_words": "fine",
+   "no_hook": "fine",
+   "late_hook": "fine",
+   "late_voice": "fine",
+   "distorted": "wrong",
+   "flat_loud": "wrong",
+   "short": "wrong"
+  }
+ },
+ "Style: arena rock": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "hook",
+   "singalong",
+   "attitude"
+  ],
+  "takes": {
+   "repeats": "wanted",
+   "plain_words": "wanted",
+   "dense_rhymes": "fine",
+   "vague": "fine",
+   "uneven_lines": "fine",
+   "distorted": "fine",
+   "flat_loud": "fine",
+   "bright": "fine",
+   "big_low": "fine",
+   "cut_end": "fine",
+   "few_rhymes": "wrong",
+   "few_words": "wrong",
+   "no_hook": "wrong",
+   "late_hook": "wrong",
+   "late_voice": "wrong",
+   "buried_voice": "wrong",
+   "dark": "wrong",
+   "thin_low": "wrong",
+   "narrow": "wrong",
+   "hiss": "wrong",
+   "short": "wrong"
+  }
+ },
+ "Style: club rap": {
+  "known": "partly",
+  "closest": [],
+  "cares": [
+   "groove",
+   "hook",
+   "attitude"
+  ],
+  "takes": {
+   "repeats": "wanted",
+   "big_low": "wanted",
+   "plain_words": "fine",
+   "uneven_lines": "fine",
+   "flat_loud": "fine",
+   "bright": "fine",
+   "cut_end": "fine",
+   "short": "fine",
+   "few_rhymes": "wrong",
+   "few_words": "wrong",
+   "no_hook": "wrong",
+   "thin_low": "wrong",
+   "hiss": "wrong"
+  }
+ },
+ "Style: boom bap": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "groove",
+   "rhyme",
+   "attitude"
+  ],
+  "takes": {
+   "dense_rhymes": "wanted",
+   "repeats": "fine",
+   "plain_words": "fine",
+   "hiss": "fine",
+   "few_rhymes": "wrong",
+   "vague": "wrong",
+   "buried_voice": "wrong",
+   "distorted": "wrong",
+   "flat_loud": "wrong",
+   "thin_low": "wrong"
+  }
+ },
+ "Style: trap": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "groove",
+   "mood",
+   "attitude"
+  ],
+  "takes": {
+   "repeats": "wanted",
+   "big_low": "wanted",
+   "plain_words": "fine",
+   "uneven_lines": "fine",
+   "late_voice": "fine",
+   "flat_loud": "fine",
+   "dark": "fine",
+   "cut_end": "fine",
+   "short": "fine",
+   "thin_low": "wrong",
+   "long": "wrong"
+  }
+ },
+ "Style: traditional country": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "story",
+   "honesty",
+   "voice"
+  ],
+  "takes": {
+   "plain_words": "wanted",
+   "repeats": "fine",
+   "few_rhymes": "wrong",
+   "vague": "wrong",
+   "few_words": "wrong",
+   "late_voice": "wrong",
+   "buried_voice": "wrong",
+   "distorted": "wrong",
+   "flat_loud": "wrong",
+   "big_low": "wrong"
+  }
+ },
+ "Style: swamp glimmer sludge-hop": {
+  "known": "no",
+  "closest": [],
+  "cares": [
+   "mood",
+   "groove",
+   "attitude"
+  ],
+  "takes": {
+   "repeats": "wanted",
+   "few_words": "wanted",
+   "buried_voice": "wanted",
+   "distorted": "wanted",
+   "dark": "wanted",
+   "big_low": "wanted",
+   "hiss": "wanted",
+   "plain_words": "fine",
+   "few_rhymes": "fine",
+   "uneven_lines": "fine",
+   "no_hook": "fine",
+   "late_hook": "fine",
+   "late_voice": "fine",
+   "cut_end": "fine",
+   "dense_rhymes": "wrong",
+   "bright": "wrong",
+   "thin_low": "wrong"
+  }
+ },
+ "Style: contemporary christian": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "message",
+   "singalong",
+   "honesty"
+  ],
+  "takes": {
+   "repeats": "wanted",
+   "plain_words": "wanted",
+   "quiet_parts": "wanted",
+   "few_rhymes": "fine",
+   "vague": "fine",
+   "uneven_lines": "fine",
+   "late_hook": "fine",
+   "late_voice": "fine",
+   "flat_loud": "fine",
+   "bright": "fine",
+   "big_low": "fine",
+   "thin_low": "fine",
+   "narrow": "fine",
+   "cut_end": "fine",
+   "long": "fine",
+   "short": "fine",
+   "dense_rhymes": "wrong",
+   "few_words": "wrong",
+   "no_hook": "wrong",
+   "buried_voice": "wrong",
+   "distorted": "wrong",
+   "dark": "wrong",
+   "hiss": "wrong"
+  }
+ },
+ "Style: opera aria": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "voice",
+   "story",
+   "mood"
+  ],
+  "takes": {
+   "no_hook": "wanted",
+   "quiet_parts": "wanted",
+   "repeats": "fine",
+   "plain_words": "fine",
+   "dense_rhymes": "fine",
+   "few_rhymes": "fine",
+   "uneven_lines": "fine",
+   "vague": "wrong",
+   "buried_voice": "wrong",
+   "distorted": "wrong",
+   "flat_loud": "wrong",
+   "dark": "wrong",
+   "big_low": "wrong",
+   "hiss": "wrong"
+  }
+ },
+ "Kind of writing: conscious rap": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "message",
+   "honesty",
+   "wordplay"
+  ],
+  "takes": {
+   "dense_rhymes": "wanted",
+   "late_hook": "fine",
+   "late_voice": "fine",
+   "quiet_parts": "fine",
+   "dark": "fine",
+   "bright": "fine",
+   "narrow": "fine",
+   "hiss": "fine",
+   "long": "fine",
+   "vague": "wrong",
+   "few_words": "wrong",
+   "buried_voice": "wrong",
+   "distorted": "wrong",
+   "flat_loud": "wrong",
+   "short": "wrong"
+  }
+ },
+ "Kind of writing: lyrical rap": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "wordplay",
+   "imagery",
+   "honesty"
+  ],
+  "takes": {
+   "dense_rhymes": "wanted",
+   "late_hook": "fine",
+   "late_voice": "fine",
+   "dark": "fine",
+   "big_low": "fine",
+   "hiss": "fine",
+   "repeats": "wrong",
+   "plain_words": "wrong",
+   "few_rhymes": "wrong",
+   "vague": "wrong",
+   "few_words": "wrong",
+   "buried_voice": "wrong",
+   "distorted": "wrong",
+   "flat_loud": "wrong"
+  }
+ },
+ "Kind of writing: christian worship": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "message",
+   "singalong",
+   "honesty"
+  ],
+  "takes": {
+   "repeats": "wanted",
+   "plain_words": "wanted",
+   "quiet_parts": "wanted",
+   "dense_rhymes": "fine",
+   "few_rhymes": "fine",
+   "uneven_lines": "fine",
+   "late_voice": "fine",
+   "bright": "fine",
+   "big_low": "fine",
+   "thin_low": "fine",
+   "narrow": "fine",
+   "long": "fine",
+   "short": "fine",
+   "no_hook": "wrong",
+   "buried_voice": "wrong",
+   "distorted": "wrong",
+   "dark": "wrong",
+   "hiss": "wrong",
+   "cut_end": "wrong"
+  }
+ },
+ "Style: vocal jazz standards": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "voice",
+   "story",
+   "mood"
+  ],
+  "takes": {
+   "plain_words": "wanted",
+   "quiet_parts": "wanted",
+   "repeats": "fine",
+   "dense_rhymes": "fine",
+   "no_hook": "fine",
+   "few_words": "wrong",
+   "late_voice": "wrong",
+   "buried_voice": "wrong",
+   "distorted": "wrong",
+   "flat_loud": "wrong",
+   "dark": "wrong",
+   "big_low": "wrong",
+   "cut_end": "wrong"
+  }
+ },
+ "Style: underground hip hop": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "wordplay",
+   "rhyme",
+   "honesty"
+  ],
+  "takes": {
+   "dense_rhymes": "wanted",
+   "uneven_lines": "fine",
+   "no_hook": "fine",
+   "late_hook": "fine",
+   "late_voice": "fine",
+   "quiet_parts": "fine",
+   "dark": "fine",
+   "narrow": "fine",
+   "hiss": "fine",
+   "cut_end": "fine",
+   "long": "fine",
+   "short": "fine",
+   "few_rhymes": "wrong",
+   "flat_loud": "wrong"
+  }
+ },
+ "Kind of writing: underground conscious rap": {
+  "known": "yes",
+  "closest": [],
+  "cares": [
+   "message",
+   "wordplay",
+   "honesty"
+  ],
+  "takes": {
+   "dense_rhymes": "wanted",
+   "no_hook": "fine",
+   "late_hook": "fine",
+   "late_voice": "fine",
+   "dark": "fine",
+   "hiss": "fine",
+   "long": "fine",
+   "repeats": "wrong",
+   "plain_words": "wrong",
+   "few_rhymes": "wrong",
+   "vague": "wrong",
+   "few_words": "wrong",
+   "buried_voice": "wrong",
+   "flat_loud": "wrong"
+  }
+ },
+ "Kind of writing: spiritual mantra": {
+  "known": "partly",
+  "closest": [],
+  "cares": [
+   "message",
+   "mood",
+   "voice"
+  ],
+  "takes": {
+   "repeats": "wanted",
+   "plain_words": "wanted",
+   "few_rhymes": "fine",
+   "late_hook": "fine",
+   "late_voice": "fine",
+   "hiss": "fine",
+   "dense_rhymes": "wrong",
+   "distorted": "wrong"
+  }
+ }
+}

@@ -4,7 +4,7 @@
   "type": "module",
   "description": "Deivox social backend (Cloudflare Worker + D1 + R2). Tests run offline with Node 22.5+ and no installs.",
   "scripts": {
-    "test": "node --no-warnings --test test/*.test.js"
+    "test": "node --no-warnings --test test/*.test.js test/listener/*.test.js"
   },
   "engines": { "node": ">=22.5" }
 }

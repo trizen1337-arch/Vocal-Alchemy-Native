@@ -1,0 +1,474 @@
+{
+ "about": "What is plainly so about a style, written down before any model was asked. ok: must not be called a fault. wrong: must be called a fault. Everything not named is a matter of taste and isn't marked. \"sounds later\" and \"writing\" were written down the same way, after the first round.",
+ "styles": {
+  "shoegaze": {
+   "ok": [
+    "buried_voice",
+    "distorted",
+    "vague",
+    "few_words",
+    "repeats"
+   ],
+   "wrong": []
+  },
+  "pop punk": {
+   "ok": [
+    "repeats",
+    "short",
+    "plain_words"
+   ],
+   "wrong": [
+    "buried_voice",
+    "no_hook"
+   ]
+  },
+  "garage punk": {
+   "ok": [
+    "distorted",
+    "hiss",
+    "short",
+    "cut_end",
+    "plain_words"
+   ],
+   "wrong": []
+  },
+  "progressive rock": {
+   "ok": [
+    "long",
+    "quiet_parts",
+    "no_hook",
+    "late_voice"
+   ],
+   "wrong": [
+    "distorted"
+   ]
+  },
+  "arena rock": {
+   "ok": [
+    "repeats",
+    "plain_words"
+   ],
+   "wrong": [
+    "buried_voice",
+    "no_hook"
+   ]
+  },
+  "raw black metal": {
+   "ok": [
+    "hiss",
+    "buried_voice",
+    "distorted",
+    "no_hook",
+    "thin_low"
+   ],
+   "wrong": []
+  },
+  "stoner doom": {
+   "ok": [
+    "long",
+    "late_voice",
+    "big_low",
+    "distorted"
+   ],
+   "wrong": []
+  },
+  "midwest emo": {
+   "ok": [
+    "uneven_lines",
+    "quiet_parts"
+   ],
+   "wrong": []
+  },
+  "southern club rap": {
+   "ok": [
+    "repeats",
+    "plain_words",
+    "vague",
+    "big_low"
+   ],
+   "wrong": [
+    "late_hook",
+    "buried_voice"
+   ]
+  },
+  "conscious rap": {
+   "ok": [
+    "no_hook",
+    "dense_rhymes"
+   ],
+   "wrong": [
+    "vague",
+    "buried_voice"
+   ]
+  },
+  "boom bap": {
+   "ok": [
+    "dense_rhymes",
+    "dark",
+    "repeats"
+   ],
+   "wrong": [
+    "buried_voice",
+    "few_rhymes"
+   ]
+  },
+  "cloud rap": {
+   "ok": [
+    "buried_voice",
+    "vague",
+    "repeats"
+   ],
+   "wrong": []
+  },
+  "rage rap": {
+   "ok": [
+    "distorted",
+    "plain_words",
+    "big_low",
+    "repeats"
+   ],
+   "wrong": []
+  },
+  "traditional country": {
+   "ok": [
+    "plain_words",
+    "quiet_parts"
+   ],
+   "wrong": [
+    "vague",
+    "buried_voice",
+    "distorted"
+   ]
+  },
+  "singer-songwriter folk": {
+   "ok": [
+    "plain_words",
+    "quiet_parts",
+    "thin_low"
+   ],
+   "wrong": [
+    "buried_voice",
+    "distorted"
+   ]
+  },
+  "lo-fi hip hop": {
+   "ok": [
+    "hiss",
+    "dark",
+    "few_words"
+   ],
+   "wrong": []
+  },
+  "techno": {
+   "ok": [
+    "few_words",
+    "repeats",
+    "late_voice",
+    "long",
+    "no_hook"
+   ],
+   "wrong": []
+  },
+  "contemporary gospel": {
+   "ok": [
+    "repeats",
+    "quiet_parts",
+    "plain_words"
+   ],
+   "wrong": [
+    "buried_voice"
+   ]
+  },
+  "ambient": {
+   "ok": [
+    "few_words",
+    "late_voice",
+    "no_hook",
+    "long",
+    "quiet_parts"
+   ],
+   "wrong": [
+    "flat_loud"
+   ]
+  },
+  "hyperpop": {
+   "ok": [
+    "distorted",
+    "bright",
+    "short",
+    "repeats"
+   ],
+   "wrong": []
+  },
+  "reggaeton": {
+   "ok": [
+    "repeats",
+    "plain_words",
+    "big_low"
+   ],
+   "wrong": [
+    "buried_voice"
+   ]
+  },
+  "radio pop": {
+   "ok": [
+    "repeats",
+    "plain_words",
+    "short"
+   ],
+   "wrong": [
+    "buried_voice",
+    "no_hook",
+    "late_hook"
+   ]
+  }
+ },
+ "invented": [
+  "velcro tidecore",
+  "nordic porchgaze trap",
+  "bleep skronk"
+ ],
+ "sounds later": {
+  "vocal jazz standards": {
+   "ok": [
+    "plain_words",
+    "quiet_parts",
+    "few_words"
+   ],
+   "wrong": [
+    "distorted",
+    "buried_voice",
+    "flat_loud"
+   ]
+  },
+  "bebop": {
+   "ok": [
+    "few_words",
+    "no_hook",
+    "long"
+   ],
+   "wrong": [
+    "distorted",
+    "flat_loud"
+   ]
+  },
+  "opera aria": {
+   "ok": [
+    "quiet_parts",
+    "long"
+   ],
+   "wrong": [
+    "buried_voice",
+    "distorted",
+    "flat_loud"
+   ]
+  },
+  "orchestral classical": {
+   "ok": [
+    "few_words",
+    "late_voice",
+    "quiet_parts",
+    "long",
+    "no_hook"
+   ],
+   "wrong": [
+    "distorted",
+    "flat_loud"
+   ]
+  },
+  "underground hip hop": {
+   "ok": [
+    "dense_rhymes",
+    "hiss",
+    "no_hook",
+    "dark"
+   ],
+   "wrong": []
+  },
+  "contemporary christian": {
+   "ok": [
+    "repeats",
+    "plain_words",
+    "quiet_parts"
+   ],
+   "wrong": [
+    "buried_voice"
+   ]
+  },
+  "delta blues": {
+   "ok": [
+    "repeats",
+    "plain_words",
+    "hiss"
+   ],
+   "wrong": []
+  },
+  "bossa nova": {
+   "ok": [
+    "quiet_parts",
+    "plain_words",
+    "thin_low"
+   ],
+   "wrong": [
+    "distorted",
+    "flat_loud"
+   ]
+  },
+  "afrobeats": {
+   "ok": [
+    "repeats",
+    "plain_words",
+    "big_low"
+   ],
+   "wrong": [
+    "no_hook"
+   ]
+  },
+  "drum and bass": {
+   "ok": [
+    "few_words",
+    "big_low",
+    "bright",
+    "repeats"
+   ],
+   "wrong": []
+  },
+  "bluegrass": {
+   "ok": [
+    "thin_low",
+    "narrow",
+    "plain_words"
+   ],
+   "wrong": [
+    "distorted",
+    "big_low",
+    "buried_voice"
+   ]
+  },
+  "dub reggae": {
+   "ok": [
+    "few_words",
+    "big_low",
+    "long",
+    "repeats"
+   ],
+   "wrong": []
+  },
+  "k-pop": {
+   "ok": [
+    "repeats",
+    "bright",
+    "plain_words"
+   ],
+   "wrong": [
+    "no_hook",
+    "buried_voice"
+   ]
+  },
+  "gregorian chant": {
+   "ok": [
+    "few_rhymes",
+    "no_hook",
+    "repeats"
+   ],
+   "wrong": [
+    "distorted",
+    "big_low",
+    "flat_loud"
+   ]
+  }
+ },
+ "writing": {
+  "lyrical rap": {
+   "ok": [
+    "dense_rhymes",
+    "no_hook"
+   ],
+   "wrong": [
+    "few_rhymes"
+   ]
+  },
+  "conscious rap": {
+   "ok": [
+    "dense_rhymes",
+    "no_hook"
+   ],
+   "wrong": [
+    "vague"
+   ]
+  },
+  "underground conscious rap": {
+   "ok": [
+    "dense_rhymes",
+    "no_hook"
+   ],
+   "wrong": [
+    "vague"
+   ]
+  },
+  "christian worship": {
+   "ok": [
+    "repeats",
+    "plain_words"
+   ],
+   "wrong": []
+  },
+  "spiritual mantra": {
+   "ok": [
+    "repeats",
+    "few_words",
+    "few_rhymes",
+    "plain_words",
+    "vague"
+   ],
+   "wrong": []
+  },
+  "storytelling rap": {
+   "ok": [
+    "no_hook",
+    "plain_words"
+   ],
+   "wrong": [
+    "vague"
+   ]
+  },
+  "battle rap": {
+   "ok": [
+    "dense_rhymes",
+    "no_hook"
+   ],
+   "wrong": [
+    "few_rhymes"
+   ]
+  },
+  "protest song": {
+   "ok": [
+    "repeats",
+    "plain_words"
+   ],
+   "wrong": []
+  },
+  "freestyle": {
+   "ok": [
+    "no_hook",
+    "uneven_lines"
+   ],
+   "wrong": []
+  },
+  "love song": {
+   "ok": [
+    "repeats",
+    "plain_words"
+   ],
+   "wrong": []
+  },
+  "spoken word poetry": {
+   "ok": [
+    "no_hook",
+    "few_rhymes",
+    "uneven_lines"
+   ],
+   "wrong": []
+  }
+ }
+}
