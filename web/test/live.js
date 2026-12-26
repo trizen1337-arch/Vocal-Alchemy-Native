@@ -30,6 +30,13 @@ if (kind !== 'plain') await step('a song', async () => {
   const state = await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => [room.controls.state(), room.host.ctx?.state]));
   await page.touchscreen.tap(206, 829); await page.waitForTimeout(2000); await shot('after'); return state;
 });
+// What came last: people on songs, judges' words, and a beat made from scratch. Nothing of it asks for an account.
+await step('collaborators and judges', async () => { const r = await page.request.get(live + '/v1/tags'), f = await page.request.get(live + '/js/tagging.js'), j = await (await page.request.get(live + '/js/judge.js')).text(); if (r.status() !== 401 || f.status() !== 200 || !j.includes('No credit this time')) throw new Error(`${r.status()} ${f.status()}`); return 'there'; });
+if (kind !== 'plain') await step('a beat', async () => {
+  await page.goto(live + '/'); await page.waitForURL('**/studio'); await page.getByRole('button', { name: 'Feed', exact: true }).click(); await page.getByLabel('Make something').click(); await page.getByText('Make a beat').click();
+  const ask = () => page.evaluate(() => import('/js/studio/room.js').then(({ room }) => (room.ready && room.controls ? room.controls.beat() : null)));
+  for (const t = Date.now(); ; await page.waitForTimeout(400)) { const b = await ask(); if (b?.split('|')[1] === 'made') { await shot('beat'); if (b.split('|')[2]) throw new Error(b); return b; } if (Date.now() - t > 120_000) throw new Error(`never made: ${b}`); }
+});
 for (const s of [...new Set(said)].slice(0, 15)) console.log('LIVE said', s);
 await browser.close();
 process.exit(failed.length ? 1 : 0);
