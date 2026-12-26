@@ -374,10 +374,10 @@ class PanelSnapshots : SnapshotBase() {
         assertTrue("${m.high}", m.high in 2f..5f)
     }
 
-    private fun mixing(): org.paw.app.SongController {
+    private fun mixing(tapped: Boolean = true): org.paw.app.SongController {
         val c = unmixedController(androidx.test.core.app.ApplicationProvider.getApplicationContext())
-        songWith(c, SongUi(SongMode.Mix))
-        compose.onNodeWithTag("mix-for-me").performClick()
+        songWith(c, SongUi(SongMode.Mix).apply { mixingOpen = !tapped })
+        if (tapped) compose.onNodeWithTag("mix-for-me").performClick()
         compose.waitUntil(8_000) { compose.onAllNodesWithText("Keep it").fetchSemanticsNodes().isNotEmpty() }
         settle()
         return c
@@ -414,7 +414,7 @@ class PanelSnapshots : SnapshotBase() {
     }
 
     @Test @Config(qualifiers = "+land")
-    fun mix_for_me_landscape() { mixing(); snap("mix-for-me-landscape") }
+    fun mix_for_me_landscape() { mixing(tapped = false); snap("mix-for-me-landscape") }
 
     @Test @Config(qualifiers = "+land")
     fun mastering_landscape() {

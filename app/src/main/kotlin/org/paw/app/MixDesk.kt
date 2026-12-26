@@ -38,8 +38,8 @@ import org.paw.app.model.shownEffects
  */
 @Stable
 class MixDesk internal constructor(private val c: SongController, private val scope: CoroutineScope, cache: File) {
-    /** The song as it was when the page opened. */
-    private val song: Song = c.song
+    /** The song as it was when the page opened, its racks set up. */
+    private var song: Song = c.song
 
     var choice: MixChoice by mutableStateOf(MixChoice(guessRoles(song)))
         private set
@@ -65,7 +65,7 @@ class MixDesk internal constructor(private val c: SongController, private val sc
         private set
 
     /** The tracks that take part. */
-    val tracks: List<Track> = song.tracks.filter { it.id in choice.roles }
+    val tracks: List<Track> get() = song.tracks.filter { it.id in choice.roles }
 
     /** Tracks with too little on them to go by. */
     var silent: Set<Int> by mutableStateOf(emptySet())
@@ -122,6 +122,11 @@ class MixDesk internal constructor(private val c: SongController, private val sc
         job = scope.launch {
             try {
                 if (heard.isNotEmpty()) delay(120)  // the next tap may be on its way
+                if (heard.isEmpty()) {
+                    // A rack that is still being set up for its voice would move the level afterwards.
+                    c.racksReady()
+                    song = c.song
+                }
                 withContext(Dispatchers.IO) {
                     c.offline {
                         val was = HashMap<Int, TrackTone>()

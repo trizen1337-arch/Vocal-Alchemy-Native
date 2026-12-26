@@ -661,7 +661,7 @@ class ShadowEngine {
     @Implementation
     fun listenTo(path: String, cancel: java.util.concurrent.atomic.AtomicBoolean): FloatArray {
         if (java.io.File(path).name == "mix-part.wav") trackLufs[lastTrack]?.let { own ->
-            return (listOf(own, -3f, -12f) + List(15) { own - 8f } + (0 until 20).flatMap { listOf(own, -3f) }).toFloatArray()
+            return (listOf(own, -3f, -12f) + List(15) { own - 4f - it * 2.6f } + (0 until 20).flatMap { listOf(own, -3f) }).toFloatArray()
         }
         val lufs = (mixLufs ?: return FloatArray(0)).toFloat()
         val stretches = (0 until 20).flatMap { listOf(lufs + (if (it < 4) -6f else 1f), -3f) }

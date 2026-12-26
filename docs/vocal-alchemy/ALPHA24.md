@@ -23,6 +23,28 @@ the first time they are opened or packed. An older app that saves such a song dr
 
 A SoundFont that any song plays can't be deleted any more; the app names the songs.
 
+## Mix for me
+
+In the mixer and in the song's menu. It renders every track on its own, listens to it, and works out what the mix needs
+(`model/AutoMix.kt`, only arithmetic; `MixDesk.kt` does the listening). Everything it does is an ordinary fader, pan or
+effect, stands there as one line with the reason, and has a switch. Nothing is on the song until "Keep it", and then it is
+one step to undo.
+
+- **Who is who.** Lead, double, harmony, ad-lib or beat, from the name, the rack and where a track sounds. Can be changed.
+- **Level.** The lead over the beat by 1 LU, measured only where it sings, in stretches of three seconds. "In the beat" is
+  -1, "Up front" is 3. Lead vocals in charting songs have stood about 1 dB over the rest since the seventies, higher in rap
+  (Gerdes and Siedenburg, JASA Express Letters 2023). Doubles 7 under the lead, harmonies 8, ad-libs 5. The song stays as
+  loud as it was, unless it would go over -1 dBTP: then everything goes down together.
+- **Effects** only for a voice that has none: its takes are brought to one level, then Clean lead, Warm lead for a take that
+  is bright already, Doubles or Ad-libs. Effects that are there stay.
+- **Place.** Doubles, harmonies and ad-libs around the lead, unless somebody has panned one of them.
+- **Room.** Where the beat covers the words between 1 and 4 kHz it gets "Make room": a wide dip in the middle of the beat,
+  up to 5 dB, only while somebody sings. It is a new effect in the list as well. It hears the voices as they were recorded,
+  in playback and in exports alike, and a stem of the beat has the same dip (`tools/room_sanity.cpp`).
+- "Before" plays the song as it was, as loud as the new mix, so that only the mix is judged.
+
+A song with "Make room" in it can be opened by an older build, which plays it without and can't export it.
+
 ## Shared songs on the server
 
 - A turn goes over once. Passing, answering, finishing and filing are each one conditional change, so requests that cross

@@ -2125,6 +2125,9 @@ class SongController(
         return MixDesk(this, scope, context.cacheDir)
     }
 
+    /** Waits until every rack has been set up for its voice. */
+    internal suspend fun racksReady() = tuning.values.toList().forEach { it.join() }
+
     /** Has the engine play [next], [quieterDb] down, or the song itself for null. */
     internal fun playMix(next: Song?, quieterDb: Float = 0f) {
         val from = mixHeard ?: song

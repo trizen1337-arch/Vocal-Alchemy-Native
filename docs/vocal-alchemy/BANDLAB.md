@@ -14,7 +14,8 @@ credits.
 | BandLab | Deivox |
 | --- | --- |
 | Mastering presets, intensity, EQ | Eight styles, intensity, three-band EQ, and matching a song you like |
-| Premium effects | 47 effects, all free |
+| Premium effects | 48 effects, all free |
+| AutoMix | Mix for me, see below |
 | Takes | Loop takes, all kept |
 | Verified, statistics | Both |
 | Pitch correction | Live, in key, with speed and amount |
@@ -22,7 +23,7 @@ credits.
 
 ## What we build, in this order
 
-1. **Mix for me** (their AutoMix). Listens to every track and sets level,
+1. **Mix for me** (their AutoMix). *Built, see [ALPHA24.md](ALPHA24.md).* Listens to every track and sets level,
    panning, the rack that fits its role, and room in the beat for the voice.
    Better: it says what it did, line by line, and each line can be undone; it
    aims at a loudness and at the voice against the beat, both of which we can

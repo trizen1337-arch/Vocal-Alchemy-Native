@@ -393,20 +393,22 @@ class RealSessionTest {
             c.updateTrack(org.paw.app.model.MASTER_TRACK_ID) { it.copy(effects = emptyList()) }
             c.updateTrack(2) { it.copy(rack = null, effects = emptyList()) }
         }
-        Thread.sleep(600)
-        val was = c.song
+        // Right away, while the ad-libs' rack is still being set up.
         val began = System.nanoTime()
         val desk = ui { c.openMixDesk()!! }
         waitFor("the mix", 90_000) { !desk.working }
+        assertTrue(c.song.track(4)!!.rack?.trimDb != null)
+        val was = c.song
+        assertTrue(was.track(2)!!.effects.isEmpty())
         val first = (System.nanoTime() - began) / 1_000_000
         assertEquals(null, desk.error)
-        assertEquals("only heard so far", was, c.song)
         // Heard before it is kept, with choices changing under it.
         ui { c.seek(0); c.playPause() }
         waitFor("playing") { c.playheadFrame > 24_000 }
         ui { desk.hearBefore(true) }; Thread.sleep(200)
         ui { desk.hearBefore(false); desk.place(org.paw.app.model.VoicePlace.Front) }
         waitFor("up front", 60_000) { !desk.working }
+        assertEquals("only heard so far", was, c.song)
         ui { c.stopAll(); assertTrue("${desk.plan}", desk.apply()); desk.close() }
         val mixed = c.song
         assertTrue(lead().rack != null)
