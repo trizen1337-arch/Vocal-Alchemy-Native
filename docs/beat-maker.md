@@ -37,6 +37,21 @@ opened to record on wants the mix and not the mastering; one for the library wan
   dice use whole numbers only, so phone
   and website should match, but that has not been run).
 
+## Boom bap, 26 December 2026
+
+The owner: "it dont have that real boom bap sound". What was changed, for this style alone (the others come to the same
+fingerprints as before):
+
+- *Drums.* The kit `boom-bap-2`, "Dusty breaks", is made from recorded drums (Virtuosity Drums, CC0) by
+  `tools/break_kit.py`: played slower than sampled, 12 bits, 26 kHz. `boom-bap-1` stays for songs that have it.
+- *Kicks* are whole lines, an opening bar and an answer (`OPENINGS`, `ANSWERS`), not one roll of the dice for each step.
+  Ghost notes on the snare, no rolls in the fills: the drums drop out, or the snare says it twice.
+- *The music is a chopped record.* `chops` writes a phrase for each bar and plays pieces of it, each cut off by the next.
+  Two bars go round and round more often than four. The melody says something and then leaves room.
+- *Sound.* Everything but the drums goes through a filter, a 12-bit sampler and tape; the drums stand in front.
+
+Measured on the engine, not judged by an ear: that is the owner's to do.
+
 ## Suggested order
 
 1. *Done.* A page behind Make a beat: style, play, then Another, New melody, New drums, Close variation, Open in the studio.

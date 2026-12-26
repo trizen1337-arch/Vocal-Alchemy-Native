@@ -71,6 +71,7 @@ const PARTS = [
   ['Noto', 'Google and the Noto authors', 'Emoji and other alphabets in the studio', 'SIL Open Font License 1.1', 'https://fonts.google.com/noto', 'noto-OFL-1.1.txt'],
   ['DejaVu', 'The DejaVu authors, Bitstream', 'Signs in the studio', 'Bitstream Vera license', 'https://dejavu-fonts.github.io', 'dejavu.txt'],
   ['Groove MIDI Dataset', 'Google LLC', 'How six drummers lean on the beat, in the beats Deivox makes', 'CC BY 4.0', 'https://magenta.tensorflow.org/datasets/groove', 'groove-CC-BY-4.0.txt'],
+  ['Virtuosity Drums', 'Austin McMahon, Virtuosity Musical Instruments', 'The recorded drums in the kit Dusty breaks', 'CC0 1.0', 'https://github.com/sfzinstruments/virtuosity_drums', 'virtuosity-drums-CC0-1.0.txt'],
   ['CMU Pronouncing Dictionary', 'Carnegie Mellon University', 'How words sound, so Barvis finds the rhymes', 'BSD', 'https://github.com/cmusphinx/cmudict', 'cmudict-BSD.txt'],
   ['wordfreq', 'Robyn Speer', 'Which words are common', 'CC BY-SA 4.0', 'https://github.com/rspeer/wordfreq', 'wordfreq-CC-BY-SA-4.0.txt'],
   ['Whisper', 'OpenAI', 'Writes down the words Barvis hears, on the server', 'MIT', 'https://github.com/openai/whisper', 'whisper-MIT.txt'],

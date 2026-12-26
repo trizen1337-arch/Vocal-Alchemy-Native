@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
  *  @param swing where the second of two sixteenths falls, in percent: 50 is straight */
 enum class BeatStyle(val title: String, val tempo: IntRange, val swing: IntRange, val kit: String, val mix: MixStyle) {
     Trap("Trap", 128..152, 50..50, "trap-1", MixStyle.Trap),
-    BoomBap("Boom bap", 84..96, 55..62, "boom-bap-1", MixStyle.BoomBap),
+    BoomBap("Boom bap", 84..96, 57..64, "boom-bap-2", MixStyle.BoomBap),
     Drill("Drill", 138..146, 50..50, "drill-1", MixStyle.Trap),
     Lofi("Lo-fi", 70..86, 56..64, "lofi-1", MixStyle.Lofi);
 
@@ -119,13 +119,17 @@ private fun chordOn(degree: Int, key: Key, size: Int, bright: Boolean): Chord {
 private fun chords(r: BeatRecipe, key: Key): List<Chord> {
     val d = r.dice(BeatLayer.Chords, "walk", big = true)
     val walk = if (key.minor) MINOR_WALK else MAJOR_WALK
-    val size = when (r.style) { BeatStyle.Lofi -> if (d.chance(35)) 5 else 4; BeatStyle.BoomBap -> if (d.chance(70)) 4 else 3; else -> 3 }
+    val size = when (r.style) { BeatStyle.Lofi -> if (d.chance(35)) 5 else 4; BeatStyle.BoomBap -> if (d.chance(30)) 5 else if (d.chance(85)) 4 else 3; else -> 3 }
     val still = r.style.halfTime && d.chance(22)  // two chords, each twice as long
     val bright = d.chance(if (r.style == BeatStyle.Drill) 60 else 40)
     val degrees = ArrayList<Int>()
+    // Two bars off a record, over and over; or one chord held and a turn at the end of it.
+    val loop = if (r.style == BeatStyle.BoomBap) d.pick("two" to 45, "stay" to 20, "four" to 35) else "four"
     degrees += if (d.chance(72)) 0 else if (key.minor) d.pick(5 to 3, 3 to 2) else d.pick(1 to 3, 3 to 3)
     while (degrees.size < 4) {
         if (still && degrees.size % 2 == 1) { degrees += degrees.last(); continue }
+        if (loop == "two" && degrees.size >= 2) { degrees += degrees[degrees.size - 2]; continue }
+        if (loop == "stay" && degrees.size < 3) { degrees += degrees.last(); continue }
         degrees += d.pick(*walk.getValue(degrees.last()).filter { it.first !in degrees.takeLast(2) }.toTypedArray())
     }
     return degrees.map { chordOn(it, key, size, bright) }
@@ -214,7 +218,9 @@ private fun melody(r: BeatRecipe, key: Key, chords: List<Chord>, slot: Int, bars
     fun best(name: String) = r.dice(BeatLayer.Melody, name, big = true).let { d -> List(12) { idea(d, 32, busy) }.maxBy(::appeal) }
     val a = best("a")
     val b = best("b")
-    val plan = big.pick(listOf(listOf(a, a, a, b), listOf(a, b, a, b), listOf(a, a, b, a), listOf(a, b, a, a)))
+    // Over a loop a horn or a flute says something, and then lets the loop talk.
+    val plan = if (r.style == BeatStyle.BoomBap) big.pick(listOf(listOf(a, a, a, b), listOf(a, emptyList(), a, b), listOf(a, emptyList(), a, a), listOf(a, emptyList(), b, a)))
+    else big.pick(listOf(listOf(a, a, a, b), listOf(a, b, a, b), listOf(a, a, b, a), listOf(a, b, a, a)))
     // Over the chords, in whichever octave its middle comes nearest to G5 or so.
     val middle = plan.flatten().map { it.at }.average() * 12 / 7 + key.root
     val base = key.root + 12 * ((if (big.chance(30)) 79.0 else 74.0) - middle).div(12).roundToInt()
@@ -276,14 +282,29 @@ private class Strike(val place: Place, val tick: Int, val loud: Int)
 
 private class Drums(val kick: List<Int>, val bars: List<List<Strike>>)
 
+/** Kicks under a snare on two and four, a bar each: the ones that make a head
+ *  nod. Every line leaves the snare alone and leans on the "and" of three. */
+private val OPENINGS = listOf(listOf(0, 10) to 8, listOf(0, 2, 10) to 9, listOf(0, 7, 10) to 10, listOf(0, 3, 10) to 5, listOf(0, 8, 10) to 5, listOf(0, 6, 10) to 6, listOf(0, 10, 11) to 6, listOf(0, 2, 7, 10) to 5, listOf(0, 7, 8) to 4, listOf(0, 5, 10) to 3, listOf(0, 9, 10) to 4)
+private val ANSWERS = listOf(listOf(0, 7, 10) to 10, listOf(0, 10, 11) to 6, listOf(0, 2, 10) to 6, listOf(2, 7, 10) to 6, listOf(0, 10, 15) to 6, listOf(0, 7, 10, 15) to 5, listOf(0, 6, 10) to 5, listOf(2, 10) to 4, listOf(0, 7, 9, 10) to 4, listOf(0, 10, 14) to 5, listOf(0, 3, 7, 10) to 3)
+
+private fun nods(r: BeatRecipe, loop: Int): List<Int> {
+    val d = r.dice(BeatLayer.Drums, "kick", big = true)
+    val a = d.pick(*OPENINGS.toTypedArray())
+    val b = d.pick(*ANSWERS.filter { it.first != a }.toTypedArray())
+    val small = r.dice(BeatLayer.Drums, "kick turn")
+    // The fourth bar turns the loop round: one kick more, or one less.
+    val c = when (small.of(4)) { 0 -> b; 1 -> (b + 14).distinct().sorted(); 2 -> (b + 15).distinct().sorted(); else -> b.filter { it != 10 } + listOf(11) }.distinct().sorted()
+    return (a + b.map { it + BAR } + a.map { it + 2 * BAR } + c.map { it + 3 * BAR }).filter { it < loop * BAR }
+}
+
 private fun kicks(r: BeatRecipe, loop: Int): List<Int> {
+    if (r.style == BeatStyle.BoomBap) return nods(r, loop)
     val d = r.dice(BeatLayer.Drums, "kick", big = true)
     // Step: how likely, in percent.
     val odds = when (r.style) {
         BeatStyle.Trap -> mapOf(0 to 100, 3 to 22, 6 to 34, 7 to 24, 10 to 52, 11 to 20, 14 to 34, 15 to 10)
         BeatStyle.Drill -> mapOf(0 to 100, 3 to 20, 6 to 30, 7 to 14, 10 to 48, 11 to 26, 13 to 14, 14 to 30)
-        BeatStyle.BoomBap -> mapOf(0 to 100, 2 to 20, 6 to 20, 7 to 38, 8 to 24, 10 to 66, 11 to 20, 14 to 14, 15 to 16)
-        BeatStyle.Lofi -> mapOf(0 to 100, 6 to 18, 7 to 34, 8 to 20, 10 to 58, 14 to 12, 15 to 10)
+        else -> mapOf(0 to 100, 6 to 18, 7 to 34, 8 to 20, 10 to 58, 14 to 12, 15 to 10)
     }
     fun bar(first: Boolean): List<Int> {
         var all: List<Int>
@@ -301,10 +322,15 @@ private fun drums(r: BeatRecipe, feel: Feel, kick: List<Int>, full: Boolean): Li
     val out = ArrayList<Strike>()
     fun hit(p: Place, step: Int, loud: Int, more: Int = 0) { out += Strike(p, (feel.tick(step) + more + feel.off(p.name, step)).coerceAtLeast(0), loud.coerceIn(8, 100)) }
     val big = r.dice(BeatLayer.Drums, "kit", big = true)
-    val clap = big.chance(if (r.style.halfTime) 60 else 25)
+    val clap = big.chance(if (r.style.halfTime) 60 else if (r.style == BeatStyle.BoomBap) 12 else 25)
     val soft = r.style == BeatStyle.Lofi && big.chance(45)  // a stick on the rim for a snare
     val lead = r.dice(BeatLayer.Drums, "ghosts")
-    for (s in kick) hit(Place.Kick, s, if (s % BAR == 0) 100 else 90 - lead.of(10))
+    val boom = r.style == BeatStyle.BoomBap
+    for (s in kick) {
+        // A kick right before another one is the run-up to it.
+        val runUp = boom && s % 2 != 0 && s + 1 in kick
+        hit(Place.Kick, s, if (runUp) 66 - lead.of(8) else if (s % BAR == 0) 100 else if (boom) 96 - lead.of(6) else 90 - lead.of(10))
+    }
     for (bar in 0 until 4) {
         val back = when (r.style) {
             BeatStyle.Trap -> listOf(8)
@@ -313,12 +339,13 @@ private fun drums(r: BeatRecipe, feel: Feel, kick: List<Int>, full: Boolean): Li
         }
         for (s in back) {
             val at = bar * BAR + s
-            hit(if (soft) Place.Snare2 else Place.Snare, at, 96, feel.snareLate)
+            hit(if (soft) Place.Snare2 else Place.Snare, at, if (boom) 100 else 96, feel.snareLate)
             if (clap && (full || r.style == BeatStyle.Trap)) hit(Place.Clap, at, if (full) 82 else 62, feel.snareLate)
         }
         val g = r.dice(BeatLayer.Drums, "ghost $bar")
         when (r.style) {
-            BeatStyle.BoomBap -> for (s in listOf(7, 9, 15)) if (g.chance(24)) hit(Place.Snare2, bar * BAR + s, 24 + g.of(12))
+            // Hardly there, and missed when they are gone. Not on top of a kick.
+            BeatStyle.BoomBap -> for (s in listOf(7, 9, 15)) if (g.chance(if (bar % 2 == 1) 42 else 26) && bar * BAR + s !in kick) hit(Place.Snare2, bar * BAR + s, 20 + g.of(14))
             BeatStyle.Drill -> for (s in listOf(3, 6, 14)) if (g.chance(30)) hit(Place.Rim, bar * BAR + s, 40 + g.of(20))
             BeatStyle.Trap -> if (bar == 3 && g.chance(35)) hit(Place.Snare2, bar * BAR + g.pick(listOf(11, 14, 15)), 55)
             BeatStyle.Lofi -> if (g.chance(25)) hit(Place.Rim, bar * BAR + g.pick(listOf(7, 11, 15)), 26)
@@ -327,10 +354,10 @@ private fun drums(r: BeatRecipe, feel: Feel, kick: List<Int>, full: Boolean): Li
     hats(r, feel, full, ::hit)
     // One more voice, spread evenly and turned to where it isn't in the way.
     val perc = r.dice(BeatLayer.Drums, "perc", big = true)
-    if (perc.chance(if (full) 75 else 40)) {
-        val what = perc.pick(Place.Perc to 3, Place.Rim to 3, Place.Snap to 2, Place.Shaker to if (r.style.halfTime) 1 else 4)
-        val steps = if (what == Place.Shaker) listOf(2, 6, 10, 14) else euclid(perc.pick(listOf(3, 3, 5)), BAR, perc.pick(listOf(2, 3, 6, 7)))
-        for (bar in 0 until 4) for (s in steps) if (s % 8 != 0 && (what == Place.Shaker || bar % 2 == 1 || !perc.chance(40))) hit(what, bar * BAR + s, if (what == Place.Shaker) 40 else 46 + perc.of(14))
+    if (perc.chance(if (boom) (if (full) 45 else 0) else if (full) 75 else 40)) {
+        val what = if (boom) perc.pick(Place.Shaker to 5, Place.Snap to 4, Place.Perc to 2) else perc.pick(Place.Perc to 3, Place.Rim to 3, Place.Snap to 2, Place.Shaker to if (r.style.halfTime) 1 else 4)
+        val steps = if (what == Place.Shaker) listOf(2, 6, 10, 14) else if (boom && what == Place.Snap) listOf(4, 12) else euclid(perc.pick(listOf(3, 3, 5)), BAR, perc.pick(listOf(2, 3, 6, 7)))
+        for (bar in 0 until 4) for (s in steps) if (s % 8 != 0 && (what == Place.Shaker || (boom && what == Place.Snap) || bar % 2 == 1 || !perc.chance(40))) hit(what, bar * BAR + s, if (what == Place.Shaker) 40 else 46 + perc.of(14))
     }
     return out
 }
@@ -363,7 +390,7 @@ private fun hats(r: BeatRecipe, feel: Feel, full: Boolean, hit: (Place, Int, Int
         for (s in steps) {
             if (rolls.any { (at, how) -> s >= at && s < at + how.second }) continue
             if (s == openHere) continue
-            if (!r.style.halfTime && d.chance(5)) continue
+            if (!r.style.halfTime && d.chance(if (r.style == BeatStyle.BoomBap) 0 else 5)) continue
             val accent = feel.hand?.let { 28 + it.hat[s] * 52 / 100 } ?: if (s % 4 == 0) 78 else if (s % 2 == 0) 62 else 46
             hit(Place.Hat, bar * BAR + s, accent + d.of(10) - 5 - if (r.style == BeatStyle.Lofi) 18 else 0, 0)
         }
@@ -383,6 +410,14 @@ private fun fill(r: BeatRecipe, bar: List<Strike>): List<Strike> {
     val from = 3 * BAR * STEP
     val half = from + BAR * STEP / 2
     fun after(t: Int, vararg p: Place) = bar.filterNot { it.tick >= t && it.place in p }
+    // Nobody rolls a fill here: the drums drop out for a moment, or the snare says it twice.
+    if (r.style == BeatStyle.BoomBap) return when (d.of(5)) {
+        0 -> after(half + 4 * STEP, Place.Kick, Place.Hat, Place.OpenHat, Place.Snare, Place.Snare2, Place.Snap, Place.Shaker)
+        1 -> after(half, Place.Kick, Place.Hat, Place.OpenHat, Place.Snare2, Place.Shaker, Place.Snap) + listOf(7 to 74).map { (s, v) -> Strike(Place.Snare, half + s * STEP, v) }
+        2 -> after(half + 2 * STEP, Place.Kick) + listOf(6 to 70, 7 to 88).map { (s, v) -> Strike(Place.Snare, half + s * STEP, v) }
+        3 -> after(half + 4 * STEP, Place.Kick, Place.Hat, Place.OpenHat) + listOf(5 to 60, 6 to 74, 7 to 90).map { (s, v) -> Strike(Place.Tom, half + s * STEP, v) }
+        else -> after(half, Place.Kick, Place.Snare2) + listOf(2, 3, 6).map { Strike(Place.Kick, half + it * STEP, 84 + it * 2) }
+    }
     return when (d.of(4)) {
         0 -> after(half, Place.Kick) + listOf(0, 2, 4, 5, 6, 7).mapIndexed { i, s -> Strike(Place.Snare, half + s * STEP, 45 + i * 9) }
         1 -> after(half + BAR * STEP / 4, Place.Kick, Place.Hat, Place.OpenHat, Place.Snare, Place.Clap)
@@ -437,7 +472,7 @@ private fun comping(r: BeatRecipe, key: Key, chords: List<Chord>, slot: Int, bar
     val how = when (r.style) {
         BeatStyle.Trap -> d.pick("hold" to 4, "broken" to 5, "stabs" to 2)
         BeatStyle.Drill -> d.pick("hold" to 4, "broken" to 3, "stabs" to 4)
-        BeatStyle.BoomBap -> d.pick("stabs" to 6, "hold" to 3, "broken" to 1)
+        BeatStyle.BoomBap -> d.pick("chops" to 8, "stabs" to 2)
         BeatStyle.Lofi -> d.pick("lazy" to 7, "hold" to 3)
     }
     val stabs = when (r.style) {
@@ -447,6 +482,7 @@ private fun comping(r: BeatRecipe, key: Key, chords: List<Chord>, slot: Int, bar
     val lazy = d.pick(listOf(listOf(0, 7), listOf(0, 6, 10), listOf(0, 10), listOf(0, 3, 10)))
     val order = d.pick(listOf(listOf(0, 1, 2, 1), listOf(0, 2, 1, 2), listOf(0, 1, 2, 3), listOf(2, 1, 0, 1)))
     val pace = if (r.style == BeatStyle.Trap && d.chance(35)) 1 else 2
+    if (how == "chops") return chops(r, key, chords, bars)
     for (s in 0 until bars * BAR step slot) {
         val c = chords[s / slot % chords.size]
         val v = voice(c, key, hand, middle)
@@ -465,6 +501,63 @@ private fun comping(r: BeatRecipe, key: Key, chords: List<Chord>, slot: Int, bar
     return out
 }
 
+/** What happens on each eighth of a bar of the record: a chord, its upper half,
+ *  the top note, a step over it; a dash lets it ring. */
+private val PHRASES = listOf("C--UT-P-", "C-T-U-PT", "CT-PC-T-", "C---U-T-", "C-UT--PT", "C-PT-U--", "CT--U-TP")
+
+/** Where the pads are hit, in sixteenths of two bars. */
+private val CHOPS = listOf(listOf(0, 6, 10, 16, 22, 26), listOf(0, 3, 6, 10, 16, 19, 22, 26), listOf(0, 10, 16, 26), listOf(0, 6, 12, 16, 22, 28), listOf(0, 4, 10, 16, 20, 26), listOf(0, 7, 10, 16, 23, 26), listOf(0, 6, 16, 22, 28), listOf(0, 8, 14, 16, 24, 30), listOf(0, 3, 10, 16, 26, 29))
+
+/**
+ * A record that was never pressed, chopped: a phrase is written for every bar,
+ * then only pieces of it play, each from one of its own beginnings, and every
+ * piece ends where the next one starts, whatever was still ringing.
+ */
+private fun chops(r: BeatRecipe, key: Key, chords: List<Chord>, bars: Int): List<Note> {
+    val d = r.dice(BeatLayer.Chords, "record", big = true)
+    val phrases = List(2) { d.pick(PHRASES) }
+    val pads = d.pick(CHOPS)
+    val air = d.chance(45)  // the last piece stops early
+    var hand: List<Int>? = null
+    val voices = chords.map { c -> voice(c, key, hand, 60).also { hand = it } }
+    fun over(pitch: Int): Int { var p = pitch + 1; while ((p - key.root).mod(12) !in key.scale) p++; return p }
+    /** What starts on [eighth] of a bar: pitches and how loud. */
+    fun at(bar: Int, eighth: Int): Pair<List<Int>, Int>? {
+        val v = voices[bar % voices.size]
+        return when (phrases[bar % 2][eighth]) { 'C' -> v to 92; 'U' -> v.takeLast(2) to 78; 'T' -> listOf(v.last() + if (v.last() < 64) 12 else 0) to 84; 'P' -> listOf(over(v.last() + if (v.last() < 64) 12 else 0)) to 76; else -> null }
+    }
+    val out = ArrayList<Note>()
+    fun two(from: Int, what: Dice): List<Pair<Int, Int>> {
+        var last = 0
+        return pads.map { s ->
+            val bar = from + s / BAR
+            val begins = (0 until 8).filter { at(bar, it) != null }
+            val along = begins.last { it <= s % BAR / 2 }
+            last = if (s % BAR == 0) 0 else what.pick(along to 4, 0 to 4, last to 3)
+            s to last
+        }
+    }
+    val same = two(0, d)
+    for (from in 0 until bars step 2) {
+        // The same two bars all along, and the last ones cut another way.
+        val pieces = if (from == bars - 2) two(from, r.dice(BeatLayer.Chords, "chop turn")) else same
+        pieces.forEachIndexed { i, (s, begin) ->
+            val end = pieces.getOrNull(i + 1)?.first ?: (2 * BAR - if (air) 3 else 0)
+            val bar = from + s / BAR
+            val here = (begin until 8).mapNotNull { e -> at(bar, e)?.let { (s + (e - begin) * 2) to it } }.filter { it.first < end }
+            here.forEachIndexed { n, (step, what) ->
+                // A chord rings on under the single notes; those ring until the next one.
+                val until = if (what.first.size > 1) here.drop(n + 1).firstOrNull { it.second.first.size > 1 }?.first ?: end else here.getOrNull(n + 1)?.first ?: end
+                for ((k, p) in what.first.withIndex()) {
+                    if (here.take(n).any { p in it.second.first && it.second.first.size > 1 && what.first.size == 1 }) continue
+                    out += Note((from * BAR + step) * STEP, (until - step) * STEP - STEP / 6, p, what.second - k * 2)
+                }
+            }
+        }
+    }
+    return out
+}
+
 // ---- sounds ----
 
 /** Programs of the starter sounds, by what they are good for here. */
@@ -475,8 +568,8 @@ private fun voicesOf(style: BeatStyle) = when (style) {
         listOf("Bells" to 4, "Pluck" to 3, "Flute" to 3, "Music box" to 2, "Piano" to 2, "Kalimba" to 2, "Square lead" to 1), listOf("Strings" to 3, "Voices ooh" to 3, "Bells" to 2, "Whistle lead" to 1))
     BeatStyle.Drill -> Voices(listOf("808 hard" to 6, "808" to 3), listOf("Strings" to 4, "Piano" to 4, "Choir pad" to 3, "Dark pad" to 2, "Pizzicato" to 2),
         listOf("Piano" to 4, "Violin" to 2, "Bells" to 3, "Pizzicato" to 3, "Flute" to 2, "Koto" to 1), listOf("Short strings" to 3, "Voices ooh" to 2, "Choir pad" to 2))
-    BeatStyle.BoomBap -> Voices(listOf("Upright bass" to 5, "Finger bass" to 4), listOf("Dusty piano" to 5, "Electric keys" to 4, "Organ" to 2, "Clean guitar" to 2),
-        listOf("Vibes" to 3, "Flute" to 3, "Muted guitar" to 2, "Trumpet" to 2, "Dusty piano" to 2, "Pizzicato" to 1), listOf("Strings" to 3, "Low brass" to 2, "Voices ooh" to 2))
+    BeatStyle.BoomBap -> Voices(listOf("Upright bass" to 5, "Finger bass" to 4), listOf("Dusty piano" to 6, "Electric keys" to 5, "Vibes" to 2, "Clean guitar" to 2, "Harp" to 1),
+        listOf("Flute" to 4, "Trumpet" to 3, "Vibes" to 3, "Muted guitar" to 2, "Clarinet" to 1), listOf("Strings" to 4, "Voices ooh" to 3, "Low brass" to 1))
     BeatStyle.Lofi -> Voices(listOf("Upright bass" to 4, "Sub bass" to 4), listOf("Electric keys" to 5, "Dusty piano" to 4, "Soft keys" to 3, "Nylon guitar" to 2),
         listOf("Vibes" to 4, "Kalimba" to 2, "Nylon guitar" to 2, "Flute" to 2, "Clarinet" to 1, "Music box" to 2), listOf("Warm pad" to 4, "Strings" to 2, "Voices ooh" to 2))
 }
@@ -492,10 +585,22 @@ private fun soundOf(name: String) = Sound("starter-1", 0, STARTER_ORDER.indexOf(
 private fun effectsFor(style: BeatStyle, layer: BeatLayer, bpm: Int): List<Effect> {
     fun cut(hz: Float) = Effect("builtin:paw_filter", listOf(1f, hz, 0.707f))
     val beat = 60_000f / bpm
+    if (style == BeatStyle.BoomBap) {
+        // All of it off the same old record: no top, few bits, a tape that has been played.
+        fun top(hz: Float) = Effect("builtin:paw_filter", listOf(0f, hz, 0.8f))
+        fun tape(drive: Float, age: Float, wobble: Float) = Effect("builtin:paw_tape", listOf(drive, age, wobble, 0f))
+        val sampler = Effect("builtin:paw_crusher", listOf(12f, 26_040f))
+        return when (layer) {
+            BeatLayer.Drums -> listOf(Effect("builtin:paw_comp", listOf(-14f, 2.5f, 28f, 90f, 2f)), tape(2f, 0f, 0f))
+            BeatLayer.Bass -> listOf(top(1500f), tape(3f, 20f, 0f))
+            BeatLayer.Chords -> listOf(cut(170f), sampler, top(3600f), tape(4f, 35f, 10f), Effect("builtin:paw_reverb", listOf(30f, 60f, 5f, 9f)))
+            BeatLayer.Melody -> listOf(cut(240f), sampler, top(4800f), tape(3f, 30f, 10f), Effect("builtin:paw_reverb", listOf(45f, 55f, 15f, 18f)))
+            else -> listOf(cut(260f), sampler, top(3400f), tape(3f, 35f, 12f), Effect("builtin:paw_reverb", listOf(50f, 55f, 15f, 22f)))
+        }
+    }
     return when (layer) {
         BeatLayer.Chords -> when (style) {
             BeatStyle.Lofi -> listOf(cut(150f), Effect("builtin:paw_filter", listOf(0f, 3600f, 0.8f)), Effect("builtin:paw_tape", listOf(3f, 40f, 28f, 0f)), Effect("builtin:paw_reverb", listOf(45f, 60f, 10f, 16f)))
-            BeatStyle.BoomBap -> listOf(cut(140f), Effect("builtin:paw_filter", listOf(0f, 5200f, 0.8f)), Effect("builtin:paw_tape", listOf(3.5f, 30f, 8f, 0f)), Effect("builtin:paw_reverb", listOf(35f, 55f, 5f, 12f)))
             else -> listOf(cut(170f), Effect("builtin:paw_plate", listOf(2.4f, 20f, 250f, 6500f, 100f, 24f)))
         }
         BeatLayer.Melody -> listOf(cut(220f), Effect("builtin:paw_delay", listOf((beat * 0.75f).coerceIn(20f, 2000f), 28f, if (style.halfTime) 18f else 12f, 300f, 5000f, 60f, 1f)), Effect("builtin:paw_plate", listOf(2.2f, 25f, 300f, 7000f, 100f, 22f)))
@@ -549,7 +654,7 @@ fun makeBeat(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
     val bpm = r.bpm ?: whole.of(style.tempo).let { if (style.halfTime) it / 2 * 2 else it }
     val minor = whole.chance(when (style) { BeatStyle.Lofi -> 60; BeatStyle.BoomBap -> 85; else -> 97 })
     val key = Key(r.key ?: whole.of(12), minor)
-    val feel = Feel(whole.of(style.swing), loose = when (style) { BeatStyle.BoomBap -> 7; BeatStyle.Lofi -> 11; else -> 0 }, snareLate = when (style) { BeatStyle.Lofi -> 18; BeatStyle.BoomBap -> 8; else -> 0 },
+    val feel = Feel(whole.of(style.swing), loose = when (style) { BeatStyle.BoomBap -> 5; BeatStyle.Lofi -> 11; else -> 0 }, snareLate = when (style) { BeatStyle.Lofi -> 18; BeatStyle.BoomBap -> 8; else -> 0 },
         hand = whole.pick(HANDS).takeIf { r.drummer && !style.halfTime }, r)
     val slot = if (style.halfTime) 2 * BAR else BAR   // how long a chord lasts
     val loop = 8                                      // bars of music before it comes round
@@ -628,10 +733,10 @@ fun makeBeat(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
         }
         bar += s.bars
     }
-    fun played(id: Int, sound: String, layer: BeatLayer, part: MixRole) = Track(id = id, name = sound, kind = TRACK_INSTRUMENT, sound = soundOf(sound), gain = 0.7f, clips = lanes[id].orEmpty(),
+    fun played(id: Int, sound: String, layer: BeatLayer, part: MixRole) = Track(id = id, name = sound, kind = TRACK_INSTRUMENT, sound = soundOf(sound), gain = if (style != BeatStyle.BoomBap) 0.7f else when (layer) { BeatLayer.Bass -> 0.62f; BeatLayer.Chords -> 0.56f; BeatLayer.Melody -> 0.45f; else -> 0.32f }, clips = lanes[id].orEmpty(),
         effects = effectsFor(style, layer, bpm), inputDevice = InputDevice.None, inputMode = INPUT_NONE, part = part)
     val tracks = listOf(
-        Track(id = drumTrack, name = "Drums", kind = TRACK_BEAT, samples = pads, gain = 0.8f, clips = lanes[drumTrack].orEmpty(), inputDevice = InputDevice.None, inputMode = INPUT_NONE, part = MixRole.Drums),
+        Track(id = drumTrack, name = "Drums", kind = TRACK_BEAT, samples = pads, gain = if (style == BeatStyle.BoomBap) 0.95f else 0.8f, clips = lanes[drumTrack].orEmpty(), effects = effectsFor(style, BeatLayer.Drums, bpm), inputDevice = InputDevice.None, inputMode = INPUT_NONE, part = MixRole.Drums),
         played(bassTrack, bassSound, BeatLayer.Bass, MixRole.Bass), played(chordTrack, chordSound, BeatLayer.Chords, MixRole.Melody),
         played(leadTrack, leadSound, BeatLayer.Melody, MixRole.Melody), played(extraTrack, extraSound, BeatLayer.Form, MixRole.Sounds),
     )

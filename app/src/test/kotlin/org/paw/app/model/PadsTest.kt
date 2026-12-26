@@ -59,7 +59,7 @@ class PadsTest {
 
     /** What is promised about every sound is what is in the app. */
     @Test fun everyKitIsWhole() {
-        assertEquals(8, c.kits.kits.size)
+        assertEquals(9, c.kits.kits.size)
         for (kit in c.kits.kits) {
             assertEquals(Place.entries.size, kit.sounds.size)
             assertTrue(kit.name, kit.line.isNotEmpty())

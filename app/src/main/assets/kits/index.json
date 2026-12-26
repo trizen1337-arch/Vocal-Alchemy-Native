@@ -40,6 +40,46 @@
   ]
  },
  {
+  "id": "boom-bap-2",
+  "name": "Dusty breaks",
+  "sounds": [
+   "Kick",
+   "Snare",
+   "Clap",
+   "Hat",
+   "Kick 2",
+   "Soft snare",
+   "Rim",
+   "Open hat",
+   "808",
+   "Tom",
+   "Conga",
+   "Hat 2",
+   "Shaker",
+   "Tambourine",
+   "Crash",
+   "Scratch"
+  ],
+  "frames": [
+   16320,
+   17280,
+   25546,
+   6240,
+   19200,
+   10560,
+   8640,
+   29760,
+   69242,
+   26400,
+   14400,
+   5760,
+   6720,
+   13440,
+   105600,
+   20160
+  ]
+ },
+ {
   "id": "boom-bap-1",
   "name": "Boom bap",
   "sounds": [

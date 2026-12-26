@@ -28,7 +28,7 @@ enum class VoicePlace(val title: String, val over: Float) { In("In the beat", -2
 enum class MixStyle(val title: String, val over: Float, private val kick: Float, private val snare: Float, private val hats: Float, private val drums: Float, private val bass: Float, private val melody: Float) {
     Rap("Rap", 3.2f, -8f, -11f, -18f, -6f, -7f, -8f),
     Trap("Trap and drill", 3.2f, -9f, -11f, -17f, -7f, -6f, -9f),
-    BoomBap("Boom bap", 3.2f, -8f, -9f, -17f, -5f, -9f, -8f),
+    BoomBap("Boom bap", 3.2f, -8f, -9f, -17f, -4.5f, -9f, -9f),
     RnB("R&B", 3f, -10f, -12f, -19f, -7.5f, -7.5f, -7f),
     Pop("Pop", 2.7f, -9.5f, -11f, -18f, -6.5f, -8f, -6f),
     Lofi("Lo-fi", 1f, -10f, -13f, -20f, -8f, -8.5f, -5f),

@@ -24,7 +24,7 @@ enum class Place(val title: String, val group: Int = 0, val cutsItself: Boolean 
  *  @param frames how long each of them is */
 data class Kit(val id: String, val name: String, val sounds: List<String>, val frames: List<Long>) {
     /** A word on what it is for. */
-    val line: String get() = when (id.substringBeforeLast('-')) {
+    val line: String get() = if (id == "boom-bap-2") "Real drums, through an old sampler" else when (id.substringBeforeLast('-')) {
         "trap" -> "Hard kicks, crisp hats, a long 808"
         "boom-bap" -> "Dusty and loud, like an old sampler"
         "drill" -> "Sharp and tight, with a dirty 808"
