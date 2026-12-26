@@ -38,7 +38,8 @@ internal fun SongController.barvis(step: Step, ui: SongUi, exportMenu: () -> Uni
         Act.Tracks -> mode(SongMode.Tracks)
         Act.Mixer -> mode(SongMode.Mix)
         Act.Pads -> { ui.openBeats(song.tracks.find { it.kind == TRACK_BEAT }?.id); ui.beatsTab = BeatsTab.Pads; Done.Yes() }
-        Act.Keys -> song.tracks.find { it.kind == TRACK_INSTRUMENT }.let { t -> if (t != null) ui.openBeats(t.id) else ui.addInstrument(this); Done.Yes() }
+        // With no instrument there are no keys: it does what + Instrument does, and says so.
+        Act.Keys -> song.tracks.find { it.kind == TRACK_INSTRUMENT }.let { t -> if (t != null) { ui.openBeats(t.id); Done.Yes() } else { ui.addInstrument(this); Done.Yes("An instrument is in the song now. Pick its sound, or Undo takes it out") } }
         Act.Lyrics -> panel(SongPanel.Lyrics)
         Act.SongSettings -> panel(SongPanel.Setup)
         Act.Input -> panel(SongPanel.Io)
@@ -73,12 +74,12 @@ internal fun SongController.barvis(step: Step, ui: SongUi, exportMenu: () -> Uni
             setCountIn(bars.coerceIn(0, 2))
             Done.Yes(if (bars == 0) "No count before recording" else if (bars == 1) "One bar before recording" else "Two bars before recording")
         }
-        Act.Mute -> change(step.slot.removeSuffix(" on")) { t -> t.copy(mute = !step.slot.endsWith(" on")) }?.let { Done.Yes("${it.said()} ${if (step.slot.endsWith(" on")) "is back on" else "is muted"}. Undo takes it back") } ?: noSuch(step.slot)
-        Act.Solo -> change(step.slot) { it.copy(solo = true) }?.let { Done.Yes("Only ${it.said()} now. Undo takes it back") } ?: noSuch(step.slot)
+        Act.Mute -> (step.slot == "on" || step.slot.endsWith(" on")).let { back -> change(step.slot.but("on")) { t -> t.copy(mute = !back) }?.let { Done.Yes("${it.said()} ${if (back) "is back on" else "is muted"}. Undo takes it back") } } ?: noSuch(step.slot.but("on", "up", "down"))
+        Act.Solo -> change(step.slot) { it.copy(solo = true) }?.let { Done.Yes("Only ${it.said()} now. Undo takes it back") } ?: noSuch(step.slot.but("on", "up", "down"))
         Act.Volume -> {
             val up = !step.slot.endsWith("down")
             val by = 10f.pow((if (up) NUDGE_DB else -NUDGE_DB) / 20f)
-            change(step.slot.removeSuffix(" up").removeSuffix(" down")) { it.copy(gain = (it.gain * by).coerceIn(0f, 4f)) }?.let { Done.Yes("${it.said()} ${if (up) "up" else "down"} 3 dB. Undo takes it back") } ?: run { mode(SongMode.Mix); noSuch(step.slot) }
+            change(step.slot.but("up", "down")) { it.copy(gain = (it.gain * by).coerceIn(0f, 4f)) }?.let { Done.Yes("${it.said()} ${if (up) "up" else "down"} 3 dB. Undo takes it back") } ?: run { mode(SongMode.Mix); noSuch(step.slot.but("up", "down")) }
         }
         Act.Autotune -> if (voice == null) Done.Not(NO_VOICE) else { switchTune(voice.id, on); trackPanel(ui, voice, InspectorTab.Tune) }
         Act.SaySound -> {
@@ -157,4 +158,6 @@ private fun SongController.change(word: String, to: (Track) -> Track): List<Trac
 }
 
 private fun List<Track>.said(): String = if (size == 1) first().name else "$size tracks"
-private fun noSuch(word: String): Done = Done.Not(if (word.isBlank()) "Tell me which track" else "I don't see a track for “${word.removeSuffix(" up").removeSuffix(" down").removeSuffix(" on")}” in this song")
+/** "Voice up" without the "up"; with nothing before it, it is the track that is chosen. */
+private fun String.but(vararg ends: String): String = ends.firstOrNull { this == it || endsWith(" $it") }?.let { removeSuffix(it).trim() } ?: this
+private fun noSuch(word: String): Done = Done.Not(if (word.isBlank()) "Tell me which track" else "I don't see a track for “$word” in this song")

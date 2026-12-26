@@ -21,6 +21,7 @@ import org.paw.app.barvis.Kind
 import org.paw.app.barvis.Miss
 import org.paw.app.barvis.Step
 import org.paw.app.model.TRACK_AUDIO
+import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.ui.SongPanel
 import org.paw.app.ui.SongScreen
 import org.paw.app.ui.SongUi
@@ -77,6 +78,10 @@ class BarvisSnapshots : SnapshotBase() {
         assertTrue(compose.onAllNodesWithTag("barvis").fetchSemanticsNodes().isEmpty())
         assertTrue(c.song.track(voice.id)!!.gain > voice.gain)
         c.undo(); assertEquals(voice.gain, c.song.track(voice.id)!!.gain, 0.0001f)
+        // "It" is the track that is chosen, also when nothing else is said.
+        for ((slot, up) in listOf("up" to true, "down" to false)) { val d = compose.runOnIdle { c.barvis(Step(Act.Volume, slot), ui, {}) }; assertTrue("$d", d is Done.Yes); assertEquals(up, c.song.track(voice.id)!!.gain > voice.gain); compose.runOnIdle { c.undo() } }
+        compose.runOnIdle { c.barvis(Step(Act.Mute, ""), ui, {}) }; assertTrue(c.song.track(voice.id)!!.mute)
+        compose.runOnIdle { c.barvis(Step(Act.Mute, "on"), ui, {}) }; assertTrue(!c.song.track(voice.id)!!.mute)
     }
 
     /** A line he got wrong leaves only with a yes, and once. */
@@ -134,6 +139,8 @@ class BarvisSnapshots : SnapshotBase() {
             val before = c.song
             val d = compose.runOnIdle { c.barvis(Step(a, slot), ui, {}) }
             assertEquals("$a “$slot”: $d", a.inSong || a == Act.WhatNow, d != Done.Elsewhere)
+            // Keys want an instrument: with none, one comes in, and one Undo takes it out.
+            if (a == Act.Keys && before.tracks.none { it.kind == TRACK_INSTRUMENT }) { assertEquals(before.tracks.size + 1, c.song.tracks.size); assertTrue((d as Done.Yes).say!!.contains("Undo")); compose.runOnIdle { c.undo() } }
             if (a.kind == Kind.Yours || a.kind == Kind.Go) assertEquals("$a “$slot” changed the song", before.tracks.map { it.clips }, c.song.tracks.map { it.clips })
             compose.runOnIdle { c.stopAll(); ui.close(); ui.mixingOpen = false; ui.masteringOpen = false }
         }

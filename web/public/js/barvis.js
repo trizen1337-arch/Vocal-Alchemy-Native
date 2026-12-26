@@ -8,7 +8,7 @@ import { session, useSession, useLoad, api, q, label } from './core.js';
 import { player } from './player.js';
 import { SheetBody, Push, IconButton, Input, cx } from './look.js';
 import { studio } from './door.js';
-import { ears } from './ears.js';
+import { ears, askDevice } from './ears.js';
 import { keepProblem } from './team.js';
 
 let him = null;
@@ -89,7 +89,7 @@ export function BarvisCard({ close, listening = false }) {
     return (session.barvisNames = [...new Set([...f.users, ...c.chats.map((x) => x.dm).filter(Boolean)].flatMap((p) => [p.handle, p.displayName]).filter(Boolean))]);
   }).value || [];
   const newest = useLoad('barvis-newest', () => studio.newest().catch(() => null)).value ?? null;
-  useEffect(() => { load().then(setB, () => setTrouble("He can't be fetched right now. Check your connection")); return () => ears.stop(); }, []);
+  useEffect(() => { askDevice(); load().then(setB, () => setTrouble("He can't be fetched right now. Check your connection")); return () => ears.stop(); }, []);
   useEffect(() => { if (b) { if (listening && ears.here) listen(); else box.current?.querySelector('input')?.focus(); } }, [b]);
   const done = (d) => { if (d.not) { setTrouble(d.not); setReply(null); } else { close(); if (d.say) session.say(d.say); } };
   const act = async (steps) => done(await run(steps));

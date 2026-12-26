@@ -27,5 +27,8 @@ export const ears = {
   enough() { now?.r.stop(); },
   stop() { const n = now; now = null; try { n?.r.abort(); } catch { /* it had stopped */ } },
 };
-// Newer versions of Chrome can keep it on the device, when they have the language.
-if (Rec?.available) Rec.available({ langs: ['en-US'], processLocally: true }).then((a) => { onDevice = a === 'available'; }).catch(() => {});
+/** Whether it can stay on the device. Only Google's own Chrome is asked, and only once he is opened: a Chromium without the service goes down over the question. */
+export async function askDevice() {
+  if (onDevice || !Rec?.available || !globalThis.navigator?.userAgentData?.brands?.some((b) => b.brand === 'Google Chrome')) return;
+  try { onDevice = await Rec.available({ langs: ['en-US'], processLocally: true }) === 'available'; } catch { /* then it goes the usual way */ }
+}

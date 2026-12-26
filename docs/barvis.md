@@ -37,8 +37,8 @@ spoken to. Nothing of it is live: that waits for the owner's word. A real phone 
 
 1. **Wordings.** Every act and topic has patterns with alternatives, gaps and places for a name or number. The notation
    is explained at the top of `Cue.kt`.
-2. **The small ear.** One table from pieces of words to the 151 things he knows, trained on the 1,030 lines in
-   `learned.jsonl` and on about 3,400 lines made from the wordings themselves.
+2. **The small ear.** One table from pieces of words to the 154 things he knows, trained on the 1,117 lines in
+   `learned.jsonl` and on about 10,400 lines made from the wordings themselves.
 3. **Both are added up.** Clearly ahead: he does it. Two close together: he shows two or three buttons and asks. Weak:
    "I didn't get that", with the nearest things as buttons. He never makes up an answer: all he can say is written in
    `HowTo.kt`.
@@ -54,14 +54,14 @@ Right the first time, on lines nothing was learned from:
 
 | | Lines | Right | Asked, right one there | Asked without it, or didn't get it | Wrong |
 |---|---|---|---|---|---|
-| Never used for anything | 203 | *89.1%* | 4.4% | 3.4% | 2.9% |
+| Never used for anything | 203 | *88.6%* | 4.4% | 3.9% | 2.9% |
 | The same, wordings alone, without the ear | 203 | 79.8% | 0 | 7.8% | 12.3% |
-| Of the 203, the 107 least like what it learned | 107 | 82.2% | 5.6% | 6.5% | 5.6% |
-| Set aside to choose the weights by | 197 | 80.7% | 7.1% | 4.5% | 7.6% |
-| Written later: next steps, judge ranks, collaborators, spoken lines | 38 | 78.9% | 13.1% | 5.2% | 2.6% |
+| Of the 203, the 107 least like what it learned | 107 | 80.3% | 7.4% | 7.4% | 4.6% |
+| Set aside to choose the weights by | 197 | 81.2% | 6.5% | 4.5% | 7.6% |
+| Written later: next steps, judge ranks, collaborators, spoken lines | 38 | 84.2% | 5.2% | 7.8% | 2.6% |
 
-As he was handed over the first row was 85.7%. Two trainings on nearly the same lines came to 84% and 89%, so take three
-points either way as chance.
+As he was handed over the first row was 85.7%. Trainings on nearly the same lines came to 84, 86 and 89%, by chance. He
+now learns from nine made lines per wording instead of three, which moves less; still take two points either way as chance.
 
 What to know about them:
 

@@ -20,8 +20,8 @@ for i, (_, _, pieces) in enumerate(rows):
         r.append(i); c.append(x); v.append(1 / np.sqrt(len(p)))
 X = sp.csr_matrix((v, (r, c)), shape=(len(rows), PLACES), dtype=np.float32)
 y = np.array([at[want] for _, want, _ in rows])
-# What somebody wrote counts three times as much as what was made from a cue.
-w = np.array([3.0 if kind == "said" else 1.0 for kind, _, _ in rows], np.float32)
+# What somebody wrote counts as much as all nine that were made from a cue.
+w = np.array([3.0 if kind == "said" else 1 / 3 for kind, _, _ in rows], np.float32)
 
 
 def fit(epochs=25, l2=2e-5, lr=0.03, drop=0.25, batch=128):

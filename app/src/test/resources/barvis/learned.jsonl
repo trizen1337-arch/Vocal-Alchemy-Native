@@ -1106,3 +1106,12 @@
 {"where": "app", "text": "is my mom gonna call me", "want": "none", "slot": "", "also": []}
 {"where": "app", "text": "is she gonna hit me back", "want": "none", "slot": "", "also": []}
 {"where": "app", "text": "you there", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "turn this track up", "want": "volume", "slot": "up", "also": []}
+{"where": "song", "text": "bring this track down a bit", "want": "volume", "slot": "down", "also": []}
+{"where": "song", "text": "crank that track up", "want": "volume", "slot": "up", "also": []}
+{"where": "song", "text": "make this track louder", "want": "volume", "slot": "up", "also": []}
+{"where": "song", "text": "this track is way too quiet", "want": "volume", "slot": "up", "also": []}
+{"where": "song", "text": "turn this track down", "want": "volume", "slot": "down", "also": []}
+{"where": "song", "text": "lower this one a lil", "want": "volume", "slot": "down", "also": []}
+{"where": "song", "text": "turn this track off", "want": "mute", "slot": "", "also": []}
+{"where": "song", "text": "stop this track", "want": "pause", "slot": "", "also": []}
