@@ -70,6 +70,8 @@ jobs:
           python3 tools/verify_launcher_icon.py "$apk" /tmp/va-resources.txt
           sha256sum "$apk"
           git rev-parse HEAD
+      - uses: actions/cache@v4
+        with: { path: ~/.m2/repository/org/robolectric, key: robolectric-15 }
       - name: Fetch and check the test runtime
         run: tools/fetch_test_runtime.sh
       - name: JVM and Compose regressions
