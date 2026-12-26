@@ -167,6 +167,12 @@ jobs:
         with: { name: studio, path: web/public/studio }
       - run: |
           cp -r web/public /tmp/site && cd /tmp/site
+          # The social server of the same commit rides along in one file, so that putting it live takes exactly what was tested.
+          node -e '
+            const fs = require("fs"), p = require("path"), root = process.argv[1], out = {};
+            (function look(d) { for (const e of fs.readdirSync(p.join(root, d), { withFileTypes: true })) { const f = d + "/" + e.name; e.isDirectory() ? look(f) : out[f] = fs.readFileSync(p.join(root, f), "utf8"); } })("src");
+            const moves = {}; for (const f of fs.readdirSync(p.join(root, "migrations"))) moves[f] = fs.readFileSync(p.join(root, "migrations", f), "utf8");
+            fs.writeFileSync("server.json", JSON.stringify({ src: out, migrations: moves }));' "$GITHUB_WORKSPACE/social/worker"
           node -e '
             const fs = require("fs"), p = require("path"), all = [];
             (function look(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = p.join(d, e.name); e.isDirectory() ? look(f) : all.push([f, fs.statSync(f).size]); } })(".");
