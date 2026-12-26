@@ -1,0 +1,179 @@
+// Makes beats on a desktop with the app's own engine, "Mix for me" and
+// mastering: what comes out is what the app would export.
+//
+//   render <assets> <out dir> <style:seed[:variant][:full][:bpm]> ...
+//   stats  <assets> <how many>
+//   open   <assets> <folder> <how many of each>
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.floor
+import kotlinx.coroutines.runBlocking
+import org.paw.app.*
+import org.paw.app.model.*
+
+/** The app's kits, straight from its assets. */
+fun kitsOf(assets: File) = KitStore(android.content.Context(assets, java.nio.file.Files.createTempDirectory("kits").toFile().also { it.deleteOnExit() }))
+
+class Desk(assets: File, private val work: File) {
+    val kits = kitsOf(assets)
+    private val sounds = SoundStore(File(assets, "starter.sf2"))
+    private val freezer = NoteFreezer(work, sounds)
+    private val go = AtomicBoolean(false)
+    init { work.mkdirs(); Engine.scanEffects("") }
+    private fun path(take: String) = if (take.startsWith(KIT_PREFIX)) kits.file(take).path else take
+
+    /** As SongController.prepareMixdown does. */
+    private fun prepare(s: Song, tracks: List<Track>, master: Track) {
+        Engine.mixdownBegin()
+        val bank = s.tracks.filter { it.kind == TRACK_BEAT }.flatMap { t -> t.samples.map { t.id to it } }
+        val shapes = FloatArray(bank.size * SHAPE_STRIDE).also { a -> bank.forEachIndexed { i, b -> b.second.shape().copyInto(a, i * SHAPE_STRIDE) } }
+        class H(val at: Long, val s: Int, val v: Float)
+        val hits = ArrayList<H>()
+        for (t in tracks) if (t.kind == TRACK_BEAT) for (c in t.clips) {
+            val p = s.pattern(c.pattern) ?: continue
+            val len = s.framesOf(p.lengthTicks)
+            for (h in p.hits) {
+                var pos = Math.floorMod(s.framesOf(h.tick) - c.srcStart, len)
+                while (pos < c.length) { hits += H(c.start + pos, bank.indexOfFirst { it.first == t.id && it.second.id == h.sample }, h.velocity); pos += len }
+            }
+        }
+        hits.sortBy { it.at }
+        Engine.mixdownSetSampler(IntArray(bank.size) { bank[it].first }, Array(bank.size) { path(bank[it].second.take) }, LongArray(bank.size) { bank[it].second.srcStart },
+            LongArray(bank.size) { bank[it].second.length }, shapes, LongArray(hits.size) { hits[it].at }, IntArray(hits.size) { hits[it].s }, FloatArray(hits.size) { hits[it].v }, IntArray(hits.size))
+        for (t in tracks) add(t, false, if (t.kind == TRACK_INSTRUMENT) freezer.freeze(s, t) else null)
+        add(master, true, null)
+    }
+
+    private fun add(t: Track, master: Boolean, f: Frozen?) {
+        val clips = f?.let { x -> x.at.indices.map { Clip(it, x.path, x.inFile[it], x.frames[it], x.at[it]) } } ?: t.clips.filterNot { it.isPattern }
+        Engine.mixdownAddTrack(t.id, master, t.gain, t.pan, t.mute, t.solo, clips.map { path(it.take) }.toTypedArray(), clips.map { it.srcStart }.toLongArray(), clips.map { it.length }.toLongArray(),
+            clips.map { it.start }.toLongArray(), clips.map { it.fadeIn }.toLongArray(), clips.map { it.fadeOut }.toLongArray(), clips.map { it.gain }.toFloatArray(),
+            t.effects.map { it.pluginId }.toTypedArray(), t.effects.map { it.values.toFloatArray() }.toTypedArray(), t.effects.map { it.bypass }.toBooleanArray(), t.effects.map { it.mix }.toFloatArray(), t.name, 0)
+    }
+
+    fun render(s: Song, out: File, tracks: List<Track> = s.tracks, master: Track = s.master, bits: Int = 32) {
+        prepare(s, tracks, master)
+        Engine.mixdownRun(48000, out.path, bits, 0).let { check(it.isEmpty()) { it } }
+    }
+
+    private fun measure(s: Song, master: Track): MixMeasurement { prepare(s, s.tracks, master); return MixMeasurement.parse(Engine.mixdownMeasure(48000, go)) }
+
+    private fun toneOf(f: File): Pair<SongTone, List<Pair<Float, Float>>> {
+        val v = Engine.listenTo(f.path, go); val n = SongTone.BANDS_HZ.size
+        check(v.size >= 3 + n) { "Nothing to hear in ${f.name}" }
+        return SongTone(v[0], v[2], v.slice(3 until 3 + n)) to v.drop(3 + n).chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }
+    }
+
+    /** "Mix for me", as MixDesk goes about it. */
+    fun mixed(s: Song, style: MixStyle): Song {
+        val part = File(work, "part.wav")
+        val cast = castOf(s)
+        val tones = s.tracks.filter { it.id in cast.roles }.associate { t ->
+            render(s, part, listOf(t.copy(gain = 1f)), Track(id = MASTER_TRACK_ID, name = "Master"))
+            val (tone, st) = toneOf(part)
+            t.id to TrackTone(tone.lufs, tone.bandDb, st.map { it.first }, 0f, tone.sideDb)
+        }
+        fun plan(lower: Float) = mixPlan(s, MixChoice(cast.roles, style = style), tones, tones, lowerDb = lower).song
+        val rough = plan(0f)
+        val over = (measure(rough, rough.master).truePeakDbtp ?: -99.0) + 1.0
+        return if (over > 0.1) plan((Math.ceil(over * 2) / 2).toFloat()) else rough
+    }
+
+    /** The mastering page. */
+    fun mastered(s: Song, want: Mastering): Pair<Song, LeveledMaster> {
+        val bus = File(work, "bus.wav")
+        render(s, bus, master = Track(id = MASTER_TRACK_ID, name = "Master"))
+        val tone = toneOf(bus).first
+        val frames = Engine.wavInfo(bus.path)[0]
+        val flat = Song(name = "", tracks = listOf(Track(id = 1, name = "Mix", clips = listOf(Clip(1, bus.path, 0, frames, 0)))))
+        fun through(fx: List<Effect>) = Track(id = MASTER_TRACK_ID, name = "Master", effects = fx)
+        val done = runBlocking { levelMaster(want, MasterBench(tone, null, { fx -> File(work, "m.wav").let { render(flat, it, master = through(fx)); toneOf(it).first } }, { fx -> measure(flat, through(fx)) })) }
+        return s.copy(master = s.master.withMastering(done.mastering)) to done
+    }
+}
+
+/** The beat as a file the app and the website open, made by their own packer. */
+fun pack(s: Song, assets: File, out: File) {
+    val dir = File(out.path + ".tmp")
+    val store = ProjectStore(dir)
+    val sounds = SoundStore(File(assets, "starter.sf2"))
+    store.save(File(dir, "a"), s.withUids())
+    val packer = ProjectPacker(store, sounds)
+    out.outputStream().buffered().use { packer.pack(File(dir, "a"), packer.look(File(dir, "a"))!!, false, false, "beat maker prototype", it) }
+    // And opened again the way a stranger's file is, with every check that has.
+    val into = ProjectStore(File(dir, "in"))
+    val opened = out.inputStream().buffered().use { from -> ProjectOpener(into, sounds, KitStore(android.content.Context(assets, File(dir, "files")))).open({ b, at, n -> from.read(b, at, n) }, InputDevice.Mic) }
+    check(opened.notes.isEmpty()) { opened.notes }
+    val back = into.load(opened.dir)!!
+    check(back.patterns == s.patterns.map { p -> p.copy(uid = back.pattern(p.id)!!.uid) }) { "Not the same notes" }
+    dir.deleteRecursively()
+}
+
+private val STYLE_MASTER = mapOf(BeatStyle.Trap to MasterStyle.Punch, BeatStyle.Drill to MasterStyle.Loud, BeatStyle.BoomBap to MasterStyle.Tape, BeatStyle.Lofi to MasterStyle.Tape)
+
+fun recipe(text: String): BeatRecipe {
+    val p = text.split(':')
+    val style = BeatStyle.entries.first { it.name.equals(p[0], true) }
+    var r = BeatRecipe(style, p[1].toInt(), p.getOrNull(2)?.toIntOrNull() ?: 0)
+    for (x in p.drop(3)) r = when {
+        x == "full" -> r.copy(length = BeatLength.Full)
+        x == "machine" -> r.copy(drummer = false)
+        '=' in x -> r.copy(fresh = r.fresh + (BeatLayer.valueOf(x.substringBefore('=')) to x.substringAfter('=').toInt()))
+        else -> r
+    }
+    return r
+}
+
+fun main(args: Array<String>) {
+    val assets = File(args[1])
+    if (args[0] == "stats") return stats(kitsOf(assets), args[2].toInt())
+    val out = File(args[2]).also { it.mkdirs() }
+    if (args[0] == "open") {
+        val kits = kitsOf(assets)
+        var n = 0
+        for (style in BeatStyle.entries) for (seed in 1..args[3].toInt()) { pack(makeBeat(BeatRecipe(style, seed * 7717, length = BeatLength.entries[seed % 2]), kits::kit).song, assets, File(out, "x.deivox")); n++ }
+        return println("$n beats packed, opened again and the same")
+    }
+    val desk = Desk(assets, File(out, ".work"))
+    for (a in args.drop(3)) {
+        val t0 = System.nanoTime()
+        val r = recipe(a)
+        val made = makeBeat(r, desk.kits::kit)
+        val t1 = System.nanoTime()
+        val mix = desk.mixed(made.song, r.style.mix)
+        val (done, m) = desk.mastered(mix, Mastering(style = STYLE_MASTER.getValue(r.style), step = 4))
+        val name = a.replace(':', '-').replace('=', '-')
+        val wav = File(out, "$name.wav")
+        desk.render(done, wav, bits = 16)
+        File(out, "$name.json").writeText(done.toJson().toString())
+        pack(done, assets, File(out, "$name.deivox"))
+        val key = Engine.findKey(wav.path, 0, Engine.wavInfo(wav.path)[0]); val tempo = Engine.findTempo(wav.path, 0, Engine.wavInfo(wav.path)[0])
+        println("$name | ${made.key} | ${done.tempoBpm} BPM | ${made.chords} | ${done.tracks.drop(1).joinToString(", ") { "${it.name} ${"%.1f".format(20 * Math.log10(it.gain.toDouble()))}" }} drums ${"%.1f".format(20 * Math.log10(done.tracks[0].gain.toDouble()))} | " +
+            "heard: ${if (key.size > 3) NOTE_NAMES[key[0].toInt()] + (if (key[1] > .5f) " minor" else " major") else "?"} ${tempo.firstOrNull()} | ${"%.1f".format(m.measured.lufs)} LUFS ${"%.1f".format(m.measured.truePeakDbtp)} dB | make ${(t1 - t0) / 1_000_000} ms, render ${(System.nanoTime() - t1) / 1_000_000} ms")
+    }
+    System.exit(0)
+}
+
+/** What thousands of seeds have in common, where nobody has to listen. */
+fun stats(kits: KitStore, many: Int) {
+    for (style in BeatStyle.entries) {
+        val t0 = System.nanoTime()
+        val all = (1..many).map { makeBeat(BeatRecipe(style, it), kits::kit) }
+        val ms = (System.nanoTime() - t0) / 1e6 / many
+        fun drums(b: MadeBeat) = b.song.patterns.first { it.name == "Hook" }.hits.map { it.sample to it.tick / 240 }.toSet()
+        fun kick(b: MadeBeat) = b.song.patterns.first { it.name == "Hook" }.hits.filter { it.sample == 1 }.map { it.tick / 240 }
+        fun like(a: Set<Any>, b: Set<Any>) = (a intersect b).size.toDouble() / (a union b).size
+        fun notes(b: MadeBeat) = b.song.patterns.first { it.name == "Melody" }.notes.map { it.tick / 240 to it.pitch }.toSet()
+        val pairs = (0 until many - 1).map { all[it] to all[it + 1] }
+        val near = (1..minOf(many, 300)).map { s -> all[s - 1] to makeBeat(BeatRecipe(style, s, variant = 1), kits::kit) }
+        // Melody notes that rub: a semitone from a chord note, for an eighth or longer.
+        var rub = 0; var sung = 0
+        for (b in all) {
+            val chords = b.song.patterns.first { it.name == "Chords" }.notes
+            for (n in b.song.patterns.first { it.name == "Melody" }.notes) { if (n.length < 400) continue; sung++; if (chords.any { c -> c.tick < n.tick + 240 && c.end > n.tick + 60 && (c.pitch - n.pitch).mod(12) in listOf(1, 11) }) rub++ }
+        }
+        println("$style: ${"%.2f".format(ms)} ms each; different kick lines ${all.map(::kick).toSet().size}, chord loops ${all.map { it.chords.split(' ').size to it.song.patterns.first { p -> p.name == "Chords" }.notes.map { n -> n.pitch % 12 } }.toSet().size}, tunes ${all.map { it.print }.toSet().size} of $many; " +
+            "two seeds share ${"%.0f".format(100 * pairs.map { like(drums(it.first), drums(it.second)) }.average())}% of drums and ${"%.0f".format(100 * pairs.map { like(notes(it.first), notes(it.second)) }.average())}% of notes; " +
+            "a variant keeps ${"%.0f".format(100 * near.map { like(drums(it.first), drums(it.second)) }.average())}% and ${"%.0f".format(100 * near.map { like(notes(it.first), notes(it.second)) }.average())}%; long notes that rub ${"%.1f".format(100.0 * rub / sung)}%; same again: ${all.take(200).all { makeBeat(it.recipe, kits::kit).song.patterns == it.song.patterns }}")
+    }
+}
