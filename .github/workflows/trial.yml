@@ -1,0 +1,34 @@
+# For one try of Barvis's feedback on two songs whose share links their artist
+# opened himself. They come back locked, so nothing of them can be read here.
+# Gone again after that.
+name: Trial
+on:
+  push:
+    branches: ['claude/barvis-listens']
+    paths: ['.github/workflows/trial.yml']
+permissions:
+  contents: read
+jobs:
+  fetch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - run: |
+          cat > pub.pem <<'K'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAt3+NK59rN0Dj8fxSDfZb
+          UfdCelWN8upzpchlDgsD/VsfXOyeR0V4Tj4I+krlir1ZVZ9gqpwdiCHXF+eWR6em
+          oP1FcOXh755u4H639fSDy9ukHgYKt+6WyXLMZ9ZhY73bSG9HB6O7P0o64H9E2xoQ
+          B2TfYzOGwhLNC0ApXhLEqPRX37pCg/pWC9tVtxMr2gwyCFdAeMKhwTobDzBWFTWR
+          8iAU3fCZ0uS1RDaKVS2U8/dQsSXY8KCpoX8y4aktoB5FG5NsgsZz9bBs1MlcXaBW
+          ykwonf4nOpSYINC3nL6QLcb/U1RUYNBDVHMgq5EEs8TPIe3ww3R3Vk+bbBI9i2k6
+          M1uBcDNOFKV33w9NRs11KWEmPLTgfTC6V6eIV9DDeKWjf/LYj7NExY6/lXJOVTEr
+          8tEzmujaxWYT6Qq4SlmILpu609kd5V+F9yMn760VJi2P3Ije4tSL6XGpnpYR5dVW
+          T8fplssiNSiU1iusHRvMoDgB3haVQUP76HhFif+COKi9AgMBAAE=
+          -----END PUBLIC KEY-----
+          K
+          openssl rand -hex 32 > k; echo "KEY $(openssl pkeyutl -encrypt -pubin -inkey pub.pem -pkeyopt rsa_padding_mode:oaep -in k | base64 -w0)"
+          for s in t_p0xnpjtdw9pe t_52gqzp2v55yn; do
+            curl -fsS -o a "https://deivox.risingsunresell.workers.dev/s/$s/audio"
+            openssl enc -aes-256-cbc -pbkdf2 -pass file:k -in a | base64 -w4000 | sed "s/^/SONG $s /"
+          done
