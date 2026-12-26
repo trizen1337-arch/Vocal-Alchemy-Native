@@ -17,6 +17,7 @@ jobs:
       matrix:
         include:
           - { which: page, ref: 62ab212abc4738f8d704501e7b546cad9514e917, built: 738464846badbf3c078ce90e8728d636b2b2c275, dpr: 2, parts: '', kind: chromium, script: page }
+          - { which: live, ref: febc4fc31beff74a14a57bdffc1b93ed09efe6b1, built: 6974d482c4f5eb012064652fde11617711637294, dpr: 3, parts: 'join,song,voice,post,find,judge,quick,drums', kind: chromium, script: tour }
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
