@@ -1,0 +1,56 @@
+# Beat maker: handoff
+
+What it is for: a user picks a style, hears a whole beat, and opens it as ordinary tracks they can edit. It is
+made by rules and seeds, offline. The owner also wants to use it to stock the app's beat library.
+
+## What is in this branch
+
+New files only, and no change to existing ones, so it can be cherry-picked:
+
+- `app/src/main/kotlin/org/paw/app/model/BeatMaker.kt`: `makeBeat(BeatRecipe(...), kitOf)` returns a `MadeBeat`
+  whose `song` is a normal `Song` with tracks, patterns, hits, notes, clips and effects. Nothing calls it yet.
+- `tools/beat_maker`: renders beats on a desktop with the app's own engine, Mix for me and mastering.
+
+`BeatRecipe`: `style` (Trap, BoomBap, Drill, Lofi), `seed`, `variant` (0 is the beat, others change about `change`
+percent of the small decisions), `fresh` (new dice for one layer: "keep the drums, another melody"), `length`,
+and optional `bpm` and `key`. The timing, the sounds and the drummer's hand hang on `seed` itself, so a fresh layer keeps
+them: "New melody" plays on the same instrument.
+
+`makeBeat` leaves the faders at rough levels and the master empty. The sample beats the owner heard went through Mix for
+me with `style.mix` and then the app's mastering (`Desk.mixed` and `Desk.mastered` in `tools/beat_maker/Desk.kt`). A beat
+opened to record on wants the mix and not the mastering; one for the library wants both.
+
+## What was checked, and what was not
+
+- 240 beats were packed as project files and reopened by the app's own opener with the same notes. 6,000 seeds in
+  each style gave no repeated melody.
+- The key finder agreed on 5 of 6 sample beats; it heard Drill 4 a fifth away. The tempo finder agreed on all, with
+  Drill at half time.
+- Written against alpha 24 at 4a24a6d. This branch starts from 34fe83d, where the 240 beats were made, packed and
+  reopened again.
+- There are no unit tests for it yet, and nobody has said yet how it sounds. Not run: a real phone, and the website (the
+  dice use whole numbers only, so phone
+  and website should match, but that has not been run).
+
+## Suggested order
+
+1. A page behind Make a beat: style, play, then Another, New melody, New drums, Close variation, Open in the studio.
+2. Tests in the style of `app/src/test/kotlin/org/paw/app/model`: same recipe gives the same song, every hit and
+   note is in range, the song survives save and open. Then the same recipe on the website.
+3. More trap drums first: two random trap beats share about 47% of their drum hits, the most of the four styles.
+   A close variation keeps 86% (drill) to 94% (lo-fi) of its drums, which may be too close; `change` is the setting.
+4. 808 slides between notes, which the note model cannot do today and drill needs most.
+5. A batch tool with a keep or drop page for the beat library. Nothing should post by itself. The server allows 10
+   beats a day per account today.
+
+## Before it ships
+
+- Credits: the drummer's feel in `HANDS` comes from six performances in the Groove MIDI Dataset, Google LLC,
+  CC BY 4.0. It needs a line on the Credits and licenses page.
+- The same recipe gives anyone the same beat, so do not offer these as exclusive.
+- `STARTER_ORDER` in BeatMaker.kt copies the order of the starter instruments. A test should fail if they part.
+
+## Small models, looked at and left out for now
+
+GrooVAE (about 16 MB) could loosen a drum pattern later, if a listener hears the difference. The others were too
+big, not licensed for this, or gave finished audio nobody can edit.
