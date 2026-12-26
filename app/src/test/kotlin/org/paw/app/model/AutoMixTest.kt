@@ -204,6 +204,9 @@ class AutoMixTest {
         val lead = song(track(9, "Lead"), file(5, "Audio_5"), file(4, "Audio_4"))
         assertEquals(MixRole.Double, hearRoles(lead, castOf(lead), t + (9 to mouth))[5])
         assertEquals(MixRole.Melody, hearRoles(lead, castOf(lead), t + (9 to mouth))[4])
+        // And one that was sung here isn't the double of a stranger.
+        val here = song(file(4, "Audio_4"), track(9, "Track 9", from = 2, to = 18, effects = emptyList()))
+        assertEquals(mapOf(4 to MixRole.Melody, 9 to MixRole.Lead), hearRoles(here, castOf(here), t + (9 to mouth)))
         // What was found out is kept with the track, and the next time nobody has to listen.
         val kept = mixPlan(blind, MixChoice(hearRoles(blind, cast, t)), t, t).song
         assertEquals(MixRole.Hats, kept.track(2)!!.part)

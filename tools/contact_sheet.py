@@ -18,6 +18,7 @@ SHEETS = {
     "fx": ["inspector-fx-picker-portrait", "effects-kind-portrait", "effects-search-portrait", "picture-eq-portrait", "one-knob-portrait", "harmony-portrait", "amp-portrait", "gater-portrait"],
     "master": ["mastering-portrait", "mastering-eq-portrait", "mix-mastered-portrait", "mastering-landscape"],
     "styles": ["tune-portrait", "tune-style-portrait", "tune-style-knobs-portrait"],
+    "mixparts": ["mix-for-me-stems-portrait", "mix-for-me-words-portrait", "mix-for-me-parts-portrait"],
     "mixforme": ["mix-for-me-portrait", "mix-for-me-more-portrait", "mix-for-me-role-portrait", "mix-portrait", "mix-for-me-landscape"],
     "brand": ["projects-empty-portrait", "projects-portrait", "options-portrait", "fault-card"],
     "keys": ["keys-play-portrait", "keys-notes-portrait", "sounds-portrait", "song-instrument-portrait"],

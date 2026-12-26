@@ -2120,8 +2120,8 @@ class SongController(
             message = "Finish the recording or export first"
             return null
         }
-        val roles = castOf(song).roles
-        if (roles.size < 2 && roles.values.none { it.voice }) {
+        val cast = castOf(song)
+        if (cast.roles.size < 2 && cast.unsure.isEmpty() && cast.roles.values.none { it.voice }) {
             message = "It takes a voice or two tracks. There is nothing to mix yet"
             return null
         }

@@ -137,9 +137,10 @@ fun castOf(song: Song): MixCast {
     for (t in song.tracks) {
         if (!t.sounds) continue
         val known = t.roleKnown()
-        roles[t.id] = known ?: MixRole.Lead
         // What was sung in here is a voice. What was brought in may be anything.
-        if (known == null) if (t.cameAs().isEmpty()) open += t else unsure += t.id
+        val sungHere = t.cameAs().isEmpty()
+        roles[t.id] = known ?: if (sungHere) MixRole.Lead else MixRole.Melody
+        if (known == null) if (sungHere) open += t else unsure += t.id
     }
     placeVoices(song, roles, open)
     return MixCast(roles, unsure)

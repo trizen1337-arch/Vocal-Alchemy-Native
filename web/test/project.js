@@ -56,9 +56,14 @@ async function phone(name, songs) {
       const b = await it.button(80), empty = b.y < 650;
       await page.touchscreen.tap(b.x, b.y); await page.waitForTimeout(900);
       if (empty) await it.shot('empty-menu');
-      const chooser = page.waitForEvent('filechooser', { timeout: 15_000 });
-      await page.touchscreen.tap(b.x, empty ? b.y + b.high / 2 + 128 : b.y - b.high / 2 - 32);
-      await (await chooser).setFiles(file);
+      // On a busy machine the menu may still be on its way up when it is tapped.
+      let chooser = null;
+      for (let i = 0; !chooser && i < 4; i++) {
+        const coming = page.waitForEvent('filechooser', { timeout: 6_000 }).catch(() => null);
+        await page.touchscreen.tap(b.x, empty ? b.y + b.high / 2 + 128 : b.y - b.high / 2 - 32);
+        chooser = await coming;
+      }
+      await chooser.setFiles(file);
     },
   };
   return it;
