@@ -36,6 +36,10 @@ data class Rack(
     /** Makes up for what the chain does to loudness: on and off sound equally
      *  loud, so the ear judges the sound. Null until it has been measured. */
     val trimDb: Float? = null,
+    /** The words it was made from, if it was: see SaySound. */
+    val said: String = "",
+    /** How far those words moved the track's fader. */
+    val saidDb: Float = 0f,
 ) {
     val hasSpace: Boolean get() = base.any { it.pluginId in SPACE }
 
@@ -49,8 +53,8 @@ data class Rack(
     )
 
     /** Everything that decides the sound but the trim itself. */
-    fun sameSound(other: Rack?): Boolean = other != null && copy(trimDb = null, matchTakes = true, name = "") ==
-        other.copy(trimDb = null, matchTakes = true, name = "")
+    fun sameSound(other: Rack?): Boolean = other != null && copy(trimDb = null, matchTakes = true, name = "", said = "", saidDb = 0f) ==
+        other.copy(trimDb = null, matchTakes = true, name = "", said = "", saidDb = 0f)
 }
 
 private fun lin(from: Float, to: Float, k: Float) = from + (to - from) * k
@@ -155,6 +159,8 @@ internal fun Rack.toJson() = JSONObject().apply {
     put("space", space.toDouble())
     put("matchTakes", matchTakes)
     trimDb?.let { put("trimDb", it.toDouble()) }
+    if (said.isNotEmpty()) put("said", said)
+    if (saidDb != 0f) put("saidDb", saidDb.toDouble())
 }
 
 internal fun rackFromJson(o: JSONObject): Rack {
@@ -166,6 +172,8 @@ internal fun rackFromJson(o: JSONObject): Rack {
         space = o.optDouble("space", 1.0).toFloat().coerceIn(0f, 1f),
         matchTakes = o.optBoolean("matchTakes", true),
         trimDb = if (o.has("trimDb")) o.getDouble("trimDb").toFloat() else null,
+        said = o.optString("said", "").take(300),
+        saidDb = o.optDouble("saidDb", 0.0).toFloat(),
     )
 }
 

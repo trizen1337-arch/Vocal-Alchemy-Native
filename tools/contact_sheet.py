@@ -25,6 +25,7 @@ SHEETS = {
     "keysmore": ["keys-recording-portrait", "keys-held-portrait", "keys-missing-sound-portrait", "keys-nothing-yet-portrait"],
     "keyswide": ["keys-play-landscape", "keys-notes-landscape"],
     "panels": ["setup-portrait", "lyrics-portrait", "mix-portrait", "beats-portrait"],
+    "say": ["say-empty-portrait", "say-numbers-portrait", "say-made-portrait", "say-mood-portrait", "inspector-fx-empty-portrait", "rack-picker-portrait"],
     "makebeat": ["make-a-beat-portrait", "make-a-beat-variation-portrait", "make-a-beat-drill-portrait", "projects-portrait", "projects-empty-portrait", "social-plus"],
     "makebeatwide": ["make-a-beat-landscape", "projects-landscape"],
     "drums": ["drums-steps-portrait", "drums-pads-portrait", "drums-playing-in-portrait", "drums-keep-it-portrait", "sounds-kinds-portrait", "drums-sound-portrait", "kits-portrait", "pad-sounds-portrait"],

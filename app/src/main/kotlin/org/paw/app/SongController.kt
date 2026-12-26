@@ -81,6 +81,8 @@ import org.paw.app.model.ProjectStore
 import org.paw.app.model.RENDER_MARGIN_FRAMES
 import org.paw.app.model.RACK_VOICE_DB
 import org.paw.app.model.Rack
+import org.paw.app.model.SaidSound
+import org.paw.app.model.readSound
 import org.paw.app.model.Render
 import org.paw.app.model.asRack
 import org.paw.app.model.scaled
@@ -2353,6 +2355,33 @@ class SongController(
         saveSettings(song.withTrack(updated))
         syncChain(updated)
         tuneRack(trackId)
+        return true
+    }
+
+    /** What [words] come to on this song: see SaySound. */
+    fun readSound(words: String): SaidSound = readSound(words, song.tempoBpm, { id -> plugin(id)?.ports })
+
+    /** Puts what was typed on a track, as a preset where there are such. One step to undo. */
+    fun applySaid(trackId: Int, said: SaidSound, words: String): Boolean {
+        val track = song.track(trackId) ?: return false
+        if (track.id == MASTER_TRACK_ID || said.effects.isEmpty() && said.faderDb == 0f) return false
+        if (catalog.isNotEmpty() && said.effects.any { plugin(it.pluginId) == null }) {
+            message = "An effect in that is missing. The old chain is kept"
+            return false
+        }
+        val sings = said.effects.any { it.pluginId == HARMONY_ID }
+        val key = songKey()
+        val effects = said.effects.map { if (it.pluginId == HARMONY_ID && key != null) it.sungIn(key) else it }
+        stopComparing()
+        pushUndo()
+        // Made again from other words, the fader starts from where it was before the first.
+        val step = said.faderDb - (track.rack?.saidDb ?: 0f)
+        val faded = if (step == 0f) track else track.copy(gain = (track.gain * 10f.pow(step / 20f)).coerceIn(0f, 10f.pow(org.paw.app.model.MAX_FADER_DB / 20f)))
+        val updated = if (track.kind == TRACK_AUDIO) faded.withRack(said.copy(effects = effects).rack(words).inTime(song.tempoBpm)) else faded.withShownEffects(effects)
+        saveSettings(song.withTrack(updated))
+        syncDiff(track, updated)
+        if (track.kind == TRACK_AUDIO) tuneRack(trackId)
+        if (sings && key == null) keyForHarmonies()
         return true
     }
 

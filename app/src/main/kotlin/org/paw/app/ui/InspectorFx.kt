@@ -89,7 +89,7 @@ import org.paw.app.model.stepName
 // knobs. Removing one is an undo step, so it does not ask. Adding opens the
 // catalog in place of all this.
 
-private enum class FxPage { Chain, Add, Racks }
+private enum class FxPage { Chain, Add, Racks, Say }
 
 /** The rack as a whole stands before its first effect. */
 private const val WHOLE = -1
@@ -109,14 +109,18 @@ internal fun InspectorFxTab(
             picked = controller.song.track(trackId)?.shownEffects?.lastIndex ?: 0
             page = FxPage.Chain
         }, onCancel = { page = FxPage.Chain })
-        FxPage.Racks -> PanelBody(modifier) { RackPicker(controller, track) { page = FxPage.Chain; picked = WHOLE } }
+        FxPage.Racks -> PanelBody(modifier) { RackPicker(controller, track, onSay = { page = FxPage.Say }) { page = FxPage.Chain; picked = WHOLE } }
+        FxPage.Say -> SayTheSound(controller, track, modifier, onCancel = { page = FxPage.Chain }) { page = FxPage.Chain; picked = WHOLE }
         FxPage.Chain -> BoxWithConstraints(modifier) { val low = maxHeight < 300.dp; Column(Modifier.fillMaxSize()) {
             val chain = track.shownEffects
             val voice = track.kind == TRACK_AUDIO && track.id != MASTER_TRACK_ID
             val open = picked.coerceIn(if (voice) WHOLE else 0, maxOf(chain.lastIndex, 0))
             Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (voice) RackChips(controller, track, Modifier.weight(1f), onAll = { page = FxPage.Racks }) { picked = WHOLE }
-                else Text(if (track.id == MASTER_TRACK_ID) "Effects on the whole song" else track.name, style = NameStyle, modifier = Modifier.weight(1f).padding(start = 14.dp))
+                if (voice) RackChips(controller, track, Modifier.weight(1f), onAll = { page = FxPage.Racks }, onSay = { page = FxPage.Say }) { picked = WHOLE }
+                else {
+                    Text(if (track.id == MASTER_TRACK_ID) "Effects on the whole song" else track.name, style = NameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 14.dp))
+                    if (track.id != MASTER_TRACK_ID) SayChip(Modifier.padding(horizontal = 6.dp)) { page = FxPage.Say }
+                }
                 if (onClose != null) IconButton(CloseGlyph, onClick = onClose, tint = Colors.dim, size = 44.dp, modifier = Modifier.padding(end = 4.dp).semantics { contentDescription = "Close" })
             }
             if (chain.isNotEmpty()) ChainRow(controller, track, voice, open, trackColor(track.id), if (low) 50.dp else TILE_H, onPick = { picked = it }) { page = FxPage.Add }
@@ -128,8 +132,8 @@ internal fun InspectorFxTab(
                     VSpace(10.dp)
                 }
                 when {
-                    chain.isEmpty() -> EmptyChain(voice) { page = FxPage.Add }
-                    open == WHOLE -> RackCard(controller, track)
+                    chain.isEmpty() -> EmptyChain(voice, onSay = { page = FxPage.Say }.takeIf { track.id != MASTER_TRACK_ID }) { page = FxPage.Add }
+                    open == WHOLE -> RackCard(controller, track) { page = FxPage.Say }
                     // Keyed so a card's knobs stay with their effect when the
                     // chain is reordered or loses one.
                     else -> key(open, chain[open].pluginId) {
@@ -146,7 +150,7 @@ internal fun InspectorFxTab(
 /** Every rack by name, after the button for the list of them. A tap puts it
  *  on the track; undo takes it off again. */
 @Composable
-private fun RackChips(controller: SongController, track: Track, modifier: Modifier, onAll: () -> Unit, onPicked: () -> Unit) {
+private fun RackChips(controller: SongController, track: Track, modifier: Modifier, onAll: () -> Unit, onSay: () -> Unit, onPicked: () -> Unit) {
     val now = track.rack?.name?.removeSuffix(CHANGED)
     val scroll = rememberScrollState()
     val chosen = keepInSight(scroll, track.id to now)
@@ -161,7 +165,9 @@ private fun RackChips(controller: SongController, track: Track, modifier: Modifi
         ) {
             val names = controller.savedRacks.map { it.name } + VocalRack.entries.map { it.title }
             HSpace(8.dp)
-            if (track.shownEffects.isNotEmpty() && now !in names) { NameChip("Your chain", true, chosen) { onPicked() }; HSpace(8.dp) }
+            SayChip(onClick = onSay)
+            HSpace(8.dp)
+            if (track.shownEffects.isNotEmpty() && now !in names) { NameChip(track.rack?.takeIf { it.said.isNotEmpty() }?.name?.removeSuffix(CHANGED) ?: "Your chain", true, chosen) { onPicked() }; HSpace(8.dp) }
             @Composable
             fun chip(name: String, put: () -> Boolean) {
                 NameChip(name, now == name, if (now == name) chosen else Modifier) { if (put()) onPicked() }
@@ -175,9 +181,16 @@ private fun RackChips(controller: SongController, track: Track, modifier: Modifi
 
 private const val CHANGED = ", changed"
 
+/** To the page where a sound is typed. */
+@Composable
+private fun SayChip(modifier: Modifier = Modifier, onClick: () -> Unit) = Box(
+    modifier.heightIn(min = Dimens.touch).clip(RoundedCornerShape(20.dp)).background(Colors.accent.copy(alpha = 0.22f).compositeOver(Colors.raised)).clickable(onClick = onClick).padding(horizontal = 15.dp).testTag("say-the-sound"),
+    contentAlignment = Alignment.Center,
+) { Text("Say the sound", style = ButtonStyle.copy(color = Colors.accent), maxLines = 1, softWrap = false) }
+
 /** The same with a line about each, to read and to tidy up. */
 @Composable
-private fun RackPicker(controller: SongController, track: Track, done: () -> Unit) {
+private fun RackPicker(controller: SongController, track: Track, onSay: () -> Unit, done: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("Vocal presets", style = TitleStyle.copy(fontSize = 18.sp), modifier = Modifier.weight(1f))
         AppButton("Cancel", accent = Colors.dim, onClick = done)
@@ -188,8 +201,10 @@ private fun RackPicker(controller: SongController, track: Track, done: () -> Uni
     }
     val color = trackColor(track.id)
     val now = track.rack?.name?.removeSuffix(CHANGED)
+    SectionLabel("Mine", Modifier.padding(vertical = 8.dp))
+    RackRow("Say the sound", "Type what you want, and it builds the effects", false, color, onDelete = null, onPick = onSay)
+    VSpace(8.dp)
     if (controller.savedRacks.isNotEmpty()) {
-        SectionLabel("Mine", Modifier.padding(vertical = 8.dp))
         for (r in controller.savedRacks) {
             var asking by remember(r.name) { mutableStateOf(false) }
             if (asking) ConfirmRow(
@@ -295,14 +310,18 @@ private fun Tile(name: String, glyph: Glyph, chosen: Boolean, on: Boolean, color
 }
 
 @Composable
-private fun EmptyChain(voice: Boolean, onAdd: () -> Unit) {
+private fun EmptyChain(voice: Boolean, onSay: (() -> Unit)?, onAdd: () -> Unit) {
     Column(Modifier.fillMaxWidth().card().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("No effects yet", style = TitleStyle.copy(fontSize = 17.sp))
         Text(
             if (voice) "Tap a preset above to hear it on this track, or build your own chain." else "Add the first one.",
             style = DimStyle.copy(textAlign = TextAlign.Center), modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
         )
-        AppButton("Add an effect", onClick = onAdd, accent = Colors.accent, filled = true, height = 46.dp, modifier = Modifier.fillMaxWidth())
+        if (onSay != null) {
+            AppButton("Say the sound", onClick = onSay, accent = Colors.accent, filled = true, height = 46.dp, modifier = Modifier.fillMaxWidth())
+            VSpace(8.dp)
+        }
+        AppButton("Add an effect", onClick = onAdd, accent = if (onSay == null) Colors.accent else Colors.text, filled = onSay == null, height = 46.dp, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -333,7 +352,7 @@ private fun CardTitle(title: String, line: String, turning: Turning, color: Colo
  * difference in sound and not in volume.
  */
 @Composable
-private fun RackCard(controller: SongController, track: Track) {
+private fun RackCard(controller: SongController, track: Track, onSay: () -> Unit) {
     val rack = track.asRack()
     var depth by remember(track.id) { mutableStateOf<Float?>(null) }
     var space by remember(track.id) { mutableStateOf<Float?>(null) }
@@ -378,12 +397,13 @@ private fun RackCard(controller: SongController, track: Track) {
                 naming = rack.name.removeSuffix(CHANGED)
             })
         }
+        if (rack.said.isNotEmpty()) AppButton("Change the words", modifier = Modifier.fillMaxWidth().padding(top = 8.dp), height = 44.dp, onClick = onSay)
         SwitchRow("Match takes", "Evens out quiet and loud takes first", rack.matchTakes, Modifier.padding(top = 6.dp)) { controller.setMatchTakes(track.id, it) }
     }
 }
 
 private fun lineOf(rack: Rack): String =
-    VocalRack.entries.find { it.title == rack.name }?.description ?: if (rack.name.endsWith(CHANGED)) "Tap its name above to put it back" else "All of its effects together"
+    VocalRack.entries.find { it.title == rack.name }?.description ?: if (rack.said.isNotEmpty() && !rack.name.endsWith(CHANGED)) "“${rack.said}”" else if (rack.name.endsWith(CHANGED)) "Tap its name above to put it back" else "All of its effects together"
 
 @Composable
 private fun WholeDial(label: String, value: Float, color: Color, onChange: (Float) -> Unit, onCommit: () -> Unit, onReset: () -> Unit) =

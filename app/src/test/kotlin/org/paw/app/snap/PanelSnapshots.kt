@@ -158,6 +158,48 @@ class PanelSnapshots : SnapshotBase() {
         compose.onNodeWithTag("rack-card").assertIsDisplayed()
     }
 
+    /** Typed, understood out loud, made, renamed and saved like any other preset. */
+    @Test fun say_the_sound_portrait() {
+        val c = rackScreen()
+        val before = c.song.track(2)!!
+        compose.onNodeWithTag("say-the-sound").performClick()
+        settle()
+        snap("say-empty-portrait")
+        compose.onNodeWithTag("say-words").performTextReplacement("cut 300 Hz by 3 dB, compressor 4:1, a little reverb, like Drake")
+        settle()
+        for (line in listOf("Cut 300 Hz by 3 dB", "Compressor: 4:1", "Reverb: a little", "Not understood: drake")) compose.onNodeWithText(line).assertExists()
+        snap("say-numbers-portrait")
+        compose.onNodeWithTag("say-make").performScrollTo().performClick()
+        settle()
+        val made = c.song.track(2)!!
+        assertEquals("EQ, compressor and reverb", made.rack!!.name)
+        assertEquals(listOf("builtin:paw_picture_eq", "builtin:paw_comp", "builtin:paw_reverb"), made.shownEffects.map { it.pluginId })
+        assertEquals(listOf(300f, -3f), made.shownEffects[0].values.slice(3..4))
+        assertEquals(4f, made.shownEffects[1].values[1])
+        snap("say-made-portrait")
+        // Another mood from the same place; undo is one step each.
+        compose.onNodeWithText("Change the words").performScrollTo().performClick()
+        settle()
+        compose.onNodeWithTag("say-words").performTextReplacement("dark and wide, louder")
+        settle()
+        snap("say-mood-portrait")
+        compose.onNodeWithTag("say-make").performScrollTo().performClick()
+        settle()
+        val mood = c.song.track(2)!!
+        assertEquals("Dark and wide", mood.rack!!.name)
+        assertEquals("3 dB at the fader", made.gain * 1.4125f, mood.gain, 0.001f)
+        c.undo()
+        assertEquals(made, c.song.track(2)!!)
+        c.redo()
+        compose.onNodeWithText("Save as mine").performScrollTo().performClick()
+        settle()
+        compose.onNodeWithText("Save").performClick()
+        compose.waitUntil(8_000) { c.savedRacks.any { it.name == "Dark and wide" && it.said == "dark and wide, louder" } }
+        c.undo(); c.undo()
+        assertEquals(before.effects, c.song.track(2)!!.effects)
+        assertEquals(before.gain, c.song.track(2)!!.gain, 0.0001f)
+    }
+
     @Test fun tune_portrait() {
         val c = rackScreen()
         compose.onNodeWithContentDescription("Tune").performClick()

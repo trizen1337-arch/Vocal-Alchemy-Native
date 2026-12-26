@@ -302,6 +302,38 @@ class RealSessionTest {
         assertNotNull(c.message, c.exportMixdown(ExportKind.DryStems))
     }
 
+    /** "Say the sound" on the real engine: what is typed is what the knobs say, the
+     *  voice stays as loud as it was, and it plays. */
+    @Test
+    fun soundsSaidOnTheRealEngine() = runBlocking {
+        val take = writeVoice("take_said_t2.wav", -20.0)
+        ui {
+            c.addTakeToTrack(2, take, 0)
+            c.updateTrack(org.paw.app.model.MASTER_TRACK_ID) { it.copy(effects = emptyList()) }
+            c.updateTrack(2) { it.copy(rack = null, effects = emptyList()) }
+        }
+        suspend fun loudness() = c.measureSong().getOrThrow().lufs!!
+        val dry = loudness()
+        val said = StringBuilder("SAID dry %.1f".format(dry))
+        for (words in listOf("cut 300 Hz by 3 dB, compressor 4:1, a little reverb", "dark and wide", "dreamy", "old radio", "aggressive, 1/8 ping pong delay 20%", "demon", "warm and close", "epic with lots of reverb")) {
+            val sound = ui { c.readSound(words) }
+            assertTrue(words, sound.effects.isNotEmpty() && sound.lost.isEmpty())
+            ui { assertTrue(words, c.applySaid(2, sound, words)) }
+            waitFor("$words tuned", 20_000) { lead().rack?.trimDb != null }
+            Thread.sleep(1_500)
+            assertEquals(words, sound.effects.map { it.pluginId to it.values }, lead().shownEffects.map { it.pluginId to it.values })
+            val wet = loudness()
+            said.append("; $words %.1f".format(wet))
+            assertEquals(words, dry, wet, 1.5)
+        }
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("timing", said.toString()) })
+        ui { c.seek(0); c.playPause() }
+        waitFor("playing") { c.playheadFrame > 24_000 }
+        ui { c.stopAll() }
+        for (i in 1..8) ui { c.undo() }
+        assertEquals(emptyList<org.paw.app.model.Effect>(), lead().effects)
+    }
+
     /** Every effect in the list, as it comes out of it: rendered, and played
      *  while each of its controls goes from end to end. */
     @Test
