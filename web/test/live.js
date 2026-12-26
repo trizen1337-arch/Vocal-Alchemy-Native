@@ -37,6 +37,20 @@ if (kind !== 'plain') await step('a beat', async () => {
   const ask = () => page.evaluate(() => import('/js/studio/room.js').then(({ room }) => (room.ready && room.controls ? room.controls.beat() : null)));
   for (const t = Date.now(); ; await page.waitForTimeout(400)) { const b = await ask(); if (b?.split('|')[1] === 'made') { await shot('beat'); if (b.split('|')[2]) throw new Error(b); return b; } if (Date.now() - t > 120_000) throw new Error(`never made: ${b}`); }
 });
+if (kind !== 'plain') await step('draw notes', async () => {
+  await page.goto(live + '/studio'); await page.waitForFunction(() => document.querySelector('#studio.on'), null, { timeout: 90_000 }); await page.waitForTimeout(1500);
+  await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.controls.newSong('Second try', null, null, false))); await page.waitForTimeout(3500);
+  for (const [x, y, wait] of [[216, 536, 3500], [388, 82, 1500], [366, 82, 1500], [206, 487, 1500]]) { await page.touchscreen.tap(x, y); await page.waitForTimeout(wait); }
+  const alive = await Promise.race([page.evaluate(() => 1), new Promise((ok) => setTimeout(() => ok(0), 12_000))]); if (!alive) throw new Error('the page is stuck');
+  await page.touchscreen.tap(200, 440); await shot('notes'); return 'alive';
+});
+await step('barvis', async () => {
+  await page.goto(live + '/'); await page.waitForURL('**/studio'); await page.getByRole('button', { name: 'Feed', exact: true }).click(); await page.getByLabel('Make something').click(); await page.getByText('Ask Barvis').click(); await page.getByText("Let's go record").waitFor();
+  const box = page.getByRole('dialog').getByRole('textbox'), ask = async (l) => { await box.fill(l); await box.press('Enter'); };
+  await ask('how do i tune my voice'); await page.getByText('Tune your voice', { exact: true }).waitFor(); await shot('barvis');
+  // One that only his trained part gets, so his table came along.
+  await ask('plugged in a usb mic and its not picking it up'); await page.getByText('Plug it in with a USB-C cable').waitFor(); await ask('follow kaylo'); await page.getByText('That one is yours to tap').waitFor(); return 'answers';
+});
 for (const s of [...new Set(said)].slice(0, 15)) console.log('LIVE said', s);
 await browser.close();
 process.exit(failed.length ? 1 : 0);
