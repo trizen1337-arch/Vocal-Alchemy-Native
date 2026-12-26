@@ -637,6 +637,7 @@ class RealSessionTest {
                 assertTrue("no microphone", !b.status.inputOpen)
                 val from = b.song.barStartFrame(room.made!!.hook.bar)
                 waitFor("$style from its hook", 15_000) { b.playheadFrame > from + 24_000 && b.playheadFrame < from + 48_000 * 20 && b.masterPeak > 0.05f }
+                waitFor("measured to its end", 60_000) { room.checked }
                 waitFor("all of it", 30_000) { b.song.tracks.all { (b.meters[it.id] ?: 0f) > 0.003f || it.id == 5 || it.id == 4 } }
                 ui { b.stopAll() }
                 val m = b.measureSong().getOrThrow()

@@ -78,7 +78,7 @@ class SocialFirstDay : SnapshotBase() {
     @Test fun a_beats() = shot("beats", "Share a beat", Tab.Discover, Route.Beats())
     @Test fun a_beatday() = shot("beatday", "No beat today", Tab.Discover, Route.BeatDayPage)
     @Test fun a_contests() = shot("contests", "No contest right now", Tab.Discover, Route.Contests)
-    @Test fun a_chats() = shot("chats", "Public chat", Tab.Feed, Route.Chats)
+    @Test fun a_chats() = shot("chats", "No chats yet", Tab.Feed, Route.Chats)
     @Test fun a_room() = shot("room", "Public chat", Tab.Feed, Route.RoomPage("m_public"))
     @Test fun a_activity() = shot("activity", "Nothing yet", Tab.Feed, Route.Activity)
     @Test fun a_crews() = shot("crews", "No crews yet", Tab.Me, Route.Crews)

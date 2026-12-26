@@ -376,6 +376,13 @@ class SongController(
         swap(next.withUids())
     }
 
+    /** Every fader down by [db], with nothing to undo: for "Make a beat" too. */
+    internal fun turnDown(db: Float) {
+        val was = song
+        saveSettings(was.copy(tracks = was.tracks.map { it.copy(gain = it.gain * 10f.pow(-db / 20f)) }))
+        for (t in song.tracks) syncDiff(was.track(t.id), t)
+    }
+
     private fun swap(s: Song) {
         val prev = song
         // Tracks present in the engine but absent in the snapshot must go.

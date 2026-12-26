@@ -278,7 +278,7 @@ private fun Studio() {
                 if (room == null) nav = Nav.Projects
                 else {
                     BackHandler { leaveSong() }
-                    org.paw.app.ui.BeatPage(room, onOpen = { room.keep()?.let { dir -> scope.launch { openSong(dir) } } }, onClose = { leaveSong() })
+                    org.paw.app.ui.BeatPage(room, onOpen = { room.open { dir -> scope.launch { openSong(dir) } } }, onClose = { leaveSong() })
                 }
             }
 

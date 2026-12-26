@@ -1,7 +1,7 @@
-# Beat maker prototype
+# Beat maker on a desktop
 
 `BeatMaker.kt` (app/src/main/kotlin/org/paw/app/model) turns a style and a number into an ordinary song.
-Nothing in the app calls it yet. This folder runs it on a desktop with the app's own engine, "Mix for me" and
+In the app it is "Make a beat". This folder runs it on a desktop with the app's own engine, "Mix for me" and
 mastering.
 
 1. Build the engine: `cmake -S tools/beat_maker -B /tmp/beat -DJAVA_HOME_DIR=$JAVA_HOME && cmake --build /tmp/beat -j4`
@@ -11,4 +11,4 @@ mastering.
 3. `java -Djava.library.path=/tmp/beat -cp ... DeskKt render app/src/main/assets out Trap:3 Lofi:4`
 
 Groove: lean and accents of six performances from the Groove MIDI Dataset, Google LLC, CC BY 4.0. The app's
-Credits page has to name it before this ships.
+Credits page names it.

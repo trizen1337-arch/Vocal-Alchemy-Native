@@ -113,7 +113,7 @@ export async function listRooms(request, env, url) {
   const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 60);
   const rows = (await env.DB.prepare(
     `SELECT ${LIST} ${LIST_FROM} WHERE r.kind = 'public' AND r.status = 'live' AND (?2 = '' OR instr(lower(r.name), ?2) > 0 OR instr(lower(r.topic), ?2) > 0)
-      ORDER BY r.official DESC, r.last_at DESC LIMIT 60`,
+      ORDER BY r.official DESC, my_role IS NOT NULL DESC, r.last_at DESC LIMIT 60`,
   ).bind(user.id, q).all()).results;
   const hidden = await hiddenIds(env, user.id);
   return json({ rooms: rows.map((r) => roomJson(r, user, hidden)) });

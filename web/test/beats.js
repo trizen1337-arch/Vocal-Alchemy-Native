@@ -16,7 +16,7 @@ page.on('pageerror', (e) => wrong.push(`${e.message} ${(e.stack || '').split('\n
 page.setDefaultTimeout(60_000);
 const shot = async (n) => { await page.waitForTimeout(500); await page.screenshot({ path: path.join(out, `web-${n}.png`) }); console.log('SHOT', n); };
 const studio = (f, ...x) => page.evaluate(`import('/js/studio/room.js').then(({ room }) => (${f})(room, ...${JSON.stringify(x)}))`);
-const beat = async () => { const t = await studio((room) => room.controls.beat()); if (!t) return null; const [name, state, error, at] = t.split('|'); return { name, state, error, at: +at }; };
+const beat = async () => { const t = await studio((room) => (room.ready && room.controls ? room.controls.beat() : null)); if (!t) return null; const [name, state, error, at] = t.split('|'); return { name, state, error, at: +at }; };
 const made = async (what) => { const t0 = Date.now(); for (;;) { const b = await beat(); if (b?.state === 'made') { assert.equal(b.error, ''); console.log(`DID ${what}: ${b.name} in ${Date.now() - t0} ms`); return b; } assert.ok(Date.now() - t0 < 180_000, `${what} takes for ever: ${JSON.stringify(b)}`); await page.waitForTimeout(100); } };
 let failed = null;
 try {
@@ -26,7 +26,7 @@ try {
   await page.getByLabel('Make something').click();
   await shot('beat-menu');
   await page.getByText('Make a beat').click();
-  await page.waitForFunction(() => import('/js/studio/room.js').then(({ room }) => room.ready && !!room.controls.beat()), null, { timeout: 90_000 });
+  while (!(await beat())) { assert.ok(Date.now() - t0 < 90_000, 'the page never opened'); await page.waitForTimeout(200); }
   console.log(`DID open in ${Date.now() - t0} ms`);
   const first = await made('the first'); await shot('beat');
   await page.waitForTimeout(1500);
@@ -47,7 +47,7 @@ try {
   const songs = () => studio((room) => room.host.store.list('/Documents/VocalAlchemyAlpha'));
   const had = await songs().catch(() => []);
   await tap(206, 832);
-  await page.waitForFunction(() => import('/js/studio/room.js').then(({ room }) => room.controls.state() === 'song' && !room.controls.beat()), null, { timeout: 30_000 });
+  for (const t1 = Date.now(); await beat(); await page.waitForTimeout(200)) assert.ok(Date.now() - t1 < 60_000, 'it never opened as a song');
   await page.waitForTimeout(2500); await shot('beat-opened');
   const now = (await songs()).filter((n) => !had.includes(n)); assert.deepEqual(now, [close.name]);
   const song = JSON.parse(await studio(async (room, p) => { await room.host.store.need(p); return new TextDecoder().decode(await room.host.store.bytes(p)); }, `/Documents/VocalAlchemyAlpha/${close.name}/project.json`));

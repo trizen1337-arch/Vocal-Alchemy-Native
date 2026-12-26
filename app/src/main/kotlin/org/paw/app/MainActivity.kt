@@ -512,7 +512,7 @@ class MainActivity : ComponentActivity() {
                             BackHandler { leaveSong() }
                             org.paw.app.ui.BeatPage(
                                 room,
-                                onOpen = { room.keep()?.let { dir -> leaveSong(); openSong(dir) } },
+                                onOpen = { room.open { dir -> leaveSong(); openSong(dir) } },
                                 onClose = { leaveSong() },
                             )
                         }

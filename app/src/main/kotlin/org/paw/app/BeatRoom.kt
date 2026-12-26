@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -63,8 +64,17 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
     var canGoBack: Boolean by mutableStateOf(false)
         private set
 
+    /** Somebody wants it, and it is being looked over a last time. */
+    var opening: Boolean by mutableStateOf(false)
+        private set
+
     private var job: Job? = null
     private var desk: MixDesk? = null
+    private var check: Job? = null
+    private var halt = AtomicBoolean(false)
+
+    /** Whether the whole of it has been measured, not only its hook. */
+    val checked: Boolean get() = check?.isActive != true
 
     init { make() }
 
@@ -97,6 +107,9 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
     private fun make() {
         val r = recipe
         job?.cancel()
+        halt.set(true)
+        if (!checked) Engine.mixdownCancel()
+        check?.cancel()
         desk?.close()
         desk = null
         making = true
@@ -114,6 +127,7 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
                 making = false
                 controller.seek(song.barStartFrame(beat.hook.bar))
                 if (controller.status.transport == TRANSPORT_STOPPED) controller.playPause()
+                look(song)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -137,6 +151,30 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
         return beat.song.copy(tracks = beat.song.tracks.map { t -> mix?.track(t.id)?.let { m -> t.copy(gain = m.gain * HEADROOM, pan = m.pan, effects = m.effects, part = m.part) } ?: t })
     }
 
+    /** Once in fifty beats a kick lands where the hook didn't show it coming.
+     *  The whole of it is measured while it already plays, and turned down by
+     *  what is over. */
+    private fun look(song: Song) {
+        val stop = AtomicBoolean(false)
+        halt = stop
+        check = scope.launch {
+            val peak = withContext(Dispatchers.IO) { runCatching { controller.offline { controller.measureMix(song, stop).truePeakDbtp } }.getOrNull() } ?: return@launch
+            if (!stop.get() && peak > CEILING) controller.turnDown((peak - CEILING).toFloat())
+        }
+    }
+
+    /** Opens it as a song: [done] gets where it is. */
+    fun open(done: (File) -> Unit) {
+        if (making || opening) return
+        opening = true
+        scope.launch {
+            check?.join()
+            val dir = keep()
+            opening = false
+            if (dir != null) done(dir)
+        }
+    }
+
     /** Makes it a song of its own, ready to be opened, and says where it is. */
     fun keep(): File? {
         if (making || made == null) return null
@@ -152,6 +190,8 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
     }
 
     fun close() {
+        halt.set(true)
+        if (!checked) Engine.mixdownCancel()
         scope.cancel()
         desk?.close()
         controller.stop()
@@ -161,6 +201,7 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
         /** 3 dB under the hook's own ceiling: where a verse meets a hook the kick
          *  falls into the last 808, and a voice still has to go on top. */
         private const val HEADROOM = 0.708f
+        private const val CEILING = -0.5
 
         /** Short enough to read out to somebody. */
         private fun roll() = Random.nextInt(1, 100_000)

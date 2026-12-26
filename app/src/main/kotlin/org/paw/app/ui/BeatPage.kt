@@ -184,6 +184,6 @@ private fun Tile(title: String, about: String, modifier: Modifier, onClick: () -
 
 @Composable
 private fun OpenIt(room: BeatRoom, onOpen: () -> Unit) = AppButton(
-    if (room.making) "Making it…" else "Open in the studio", onClick = onOpen, enabled = !room.making && room.error == null, accent = Colors.accent, filled = true,
+    if (room.making) "Making it…" else if (room.opening) "Opening it…" else "Open in the studio", onClick = onOpen, enabled = !room.making && !room.opening && room.error == null, accent = Colors.accent, filled = true,
     height = Dimens.touchBig, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().testTag("beat-open"),
 )

@@ -62,9 +62,10 @@ fun ChatsPage(session: SocialSession) {
     var text by rememberSaveable { mutableStateOf("") }
     val chats = session.load("chats-$asking") { session.api.chats(asking) }
     val rooms = session.load("rooms") { session.api.rooms() }
-    LaunchedEffect(session.unreadChats) { if (chats.value != null) chats.again() }
+    LaunchedEffect(session.unreadChats) { if (chats.value != null) chats.again(); if (rooms.value != null) rooms.again() }
+    val waiting = rooms.value.orEmpty().sumOf { if (it.muted) 0 else it.unread }
     Page("Chats", session, actions = { IconButton(Glyph.Compose, "New chat", { session.show { close -> NewChatChoice(session, close) } }, tint = Colors.warn) }) {
-        Tabs(listOf("Private", "Public"), tab, { tab = it }, color = Colors.warn)
+        Tabs(listOf("Private", if (waiting > 0) "Public ($waiting)" else "Public"), tab, { tab = it }, color = Colors.warn)
         val busy = if (tab == 0) chats.busy else rooms.busy
         Pull(busy, { if (tab == 0) chats.again() else rooms.again() }) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 30.dp)) {
@@ -79,8 +80,9 @@ fun ChatsPage(session: SocialSession) {
                     }
                     if (list == null) item { Ready(chats) {} }
                     else {
-                        val rows = list.rows.filter { text.isBlank() || (it.room?.name ?: it.person?.label ?: "").contains(text.trim(), ignoreCase = true) || it.person?.handle?.contains(text.trim(), ignoreCase = true) == true }
-                        if (rows.isEmpty()) item { if (asking) Empty(Glyph.Chat, "No requests", "First messages from people you don't know wait here.") else if (text.isNotBlank()) Empty(Glyph.Search, "No chat like that", "Try a name or a @handle.") else Empty(Glyph.Chat, "No chats yet", "Write to someone from their page, or join a public chat.", "See public chats") { tab = 1 } }
+                        // A public chat stands under Public, joined or not.
+                        val rows = list.rows.filter { it.room?.kind != "public" }.filter { text.isBlank() || (it.room?.name ?: it.person?.label ?: "").contains(text.trim(), ignoreCase = true) || it.person?.handle?.contains(text.trim(), ignoreCase = true) == true }
+                        if (rows.isEmpty()) item { if (asking) Empty(Glyph.Chat, "No requests", "First messages from people you don't know wait here.") else if (text.isNotBlank()) Empty(Glyph.Search, "No chat like that", "Try a name or a @handle.") else Empty(Glyph.Chat, "No chats yet", "Write to someone from their page. The public chats are next door.", "See public chats") { tab = 1 } }
                         items(rows, key = { it.key }) { ChatLine(session, it) }
                     }
                 } else {

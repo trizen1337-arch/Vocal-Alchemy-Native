@@ -3,12 +3,17 @@
 What it is for: a user picks a style, hears a whole beat, and opens it as ordinary tracks they can edit. It is
 made by rules and seeds, offline. The owner also wants to use it to stock the app's beat library.
 
-## What is in this branch
+*Steps 1 and 2 are done (26 December 2026).* It stands behind Make a beat in the song list and in the big + of the
+social side, in the app and on the website: `BeatRoom.kt` mixes and plays, `ui/BeatPage.kt` shows. "Mix for me" listens
+to the hook only, which takes a fifth of the time, and leaves 3 dB for a voice; the whole beat is measured while it
+plays and turned down if anything goes over. `app/src/test/resources/beats.txt` holds fingerprints of 76 beats: the
+app's tests and the website's (`web/test/beats.js`) both have to come to them. After a change that is meant to change
+beats, `Desk prints` writes the file again. The credit stands on the Credits page in both.
 
-New files only, and no change to existing ones, so it can be cherry-picked:
+## What is in it
 
 - `app/src/main/kotlin/org/paw/app/model/BeatMaker.kt`: `makeBeat(BeatRecipe(...), kitOf)` returns a `MadeBeat`
-  whose `song` is a normal `Song` with tracks, patterns, hits, notes, clips and effects. Nothing calls it yet.
+  whose `song` is a normal `Song` with tracks, patterns, hits, notes, clips and effects.
 - `tools/beat_maker`: renders beats on a desktop with the app's own engine, Mix for me and mastering.
 
 `BeatRecipe`: `style` (Trap, BoomBap, Drill, Lofi), `seed`, `variant` (0 is the beat, others change about `change`
@@ -34,8 +39,8 @@ opened to record on wants the mix and not the mastering; one for the library wan
 
 ## Suggested order
 
-1. A page behind Make a beat: style, play, then Another, New melody, New drums, Close variation, Open in the studio.
-2. Tests in the style of `app/src/test/kotlin/org/paw/app/model`: same recipe gives the same song, every hit and
+1. *Done.* A page behind Make a beat: style, play, then Another, New melody, New drums, Close variation, Open in the studio.
+2. *Done.* Tests in the style of `app/src/test/kotlin/org/paw/app/model`: same recipe gives the same song, every hit and
    note is in range, the song survives save and open. Then the same recipe on the website.
 3. More trap drums first: two random trap beats share about 47% of their drum hits, the most of the four styles.
    A close variation keeps 86% (drill) to 94% (lo-fi) of its drums, which may be too close; `change` is the setting.

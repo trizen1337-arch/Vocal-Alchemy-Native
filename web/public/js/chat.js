@@ -15,15 +15,18 @@ export function ChatsPage() {
   const [text, setText] = useState('');
   const chats = useLoad(`chats-${asking}`, () => api.get(`/v1/chats${asking ? '?box=requests' : ''}`));
   const rooms = useLoad('rooms', async () => (await api.get('/v1/rooms?q=')).rooms);
-  useEffect(() => { if (chats.value) chats.again(); }, [session.unreadChats]);
+  useEffect(() => { if (chats.value) chats.again(); if (rooms.value) rooms.again(); }, [session.unreadChats]);
   const find = text.trim().toLowerCase(), has = (s) => (s || '').toLowerCase().includes(find);
-  const rows = (chats.value?.chats || []).filter((c) => !find || has(c.room ? c.room.name : label(c.dm)) || has(c.dm?.handle));
+  // A public chat stands under Public, joined or not.
+  const mine = (chats.value?.chats || []).filter((c) => c.room?.kind !== 'public');
+  const rows = mine.filter((c) => !find || has(c.room ? c.room.name : label(c.dm)) || has(c.dm?.handle));
+  const waiting = (rooms.value || []).reduce((n, r) => n + (r.muted ? 0 : r.unread || 0), 0);
   const open = rooms.value?.filter((r) => !find || has(r.name) || has(r.topic));
-  return html`<${Page} title="Chats" actions=${html`<${IconButton} g="Compose" label="New chat" color="var(--warn)" onClick=${newChat}/>`}><${Tabs} options=${['Private', 'Public']} selected=${tab} onSelect=${setTab} color="var(--warn)"/>
+  return html`<${Page} title="Chats" actions=${html`<${IconButton} g="Compose" label="New chat" color="var(--warn)" onClick=${newChat}/>`}><${Tabs} options=${['Private', waiting ? `Public (${waiting})` : 'Public']} selected=${tab} onSelect=${setTab} color="var(--warn)"/>
     <${Scroll} key=${tab} again=${tab ? rooms.again : chats.again} busy=${tab ? rooms.busy : chats.busy}><div class="inset gapy"><${Input} value=${text} onInput=${setText} placeholder="Search chats" lead="Search"/></div>
     ${tab === 0 ? html`<div class="line chathead"><span class="title grow">${asking ? 'Asking to write to you' : 'Messages'}</span><${TextAction} text=${asking ? 'Back to messages' : chats.value?.requests > 0 ? `Requests (${chats.value.requests})` : 'Requests'} color="var(--warn)" onClick=${() => setAsking(!asking)}/></div>
         <${Ready} load=${chats}>${() => (rows.length ? rows.map((c) => (c.room ? html`<${RoomLine} key=${c.room.id} r=${c.room}/>` : html`<${TalkRow} key=${c.dm.handle} href=${`/chat/${c.dm.handle}`} face=${html`<${Face} person=${c.dm} size=${54}/>`} name=${label(c.dm)} tick=${c.dm.verified} at=${c.at} said=${(c.dm.last?.mine ? 'You: ' : '') + (c.dm.last?.body?.trim() || 'Sent something')} unread=${c.dm.unread} muted=${c.dm.muted}/>`))
-          : asking ? html`<${Empty} g="Chat" title="No requests" body="First messages from people you don't know wait here."/>` : find ? html`<${Empty} g="Search" title="No chat like that" body="Try a name or a @handle."/>` : html`<${Empty} g="Chat" title="No chats yet" body="Write to someone from their page, or join a public chat." action="See public chats" onAction=${() => setTab(1)}/>`)}<//>`
+          : asking ? html`<${Empty} g="Chat" title="No requests" body="First messages from people you don't know wait here."/>` : find ? html`<${Empty} g="Search" title="No chat like that" body="Try a name or a @handle."/>` : html`<${Empty} g="Chat" title="No chats yet" body="Write to someone from their page. The public chats are next door." action="See public chats" onAction=${() => setTab(1)}/>`)}<//>`
       : html`<${Ready} load=${rooms}>${() => (open.length ? open.map((r) => html`<${RoomLine} key=${r.id} r=${r}/>`) : html`<${Empty} g="Globe" title="No room like that" body="Open one, and anyone can walk in." action="Open a public chat" onAction=${() => session.open('/room-new?kind=public')}/>`)}<//>`}<//><//>`;
 }
 function RoomLine({ r }) {
