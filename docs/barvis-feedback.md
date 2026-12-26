@@ -25,7 +25,7 @@ file that changed is `social/worker/package.json`, so that `npm test` runs the n
 | `check.js` | Drops everything the model says that can't be held against the lyrics or the yardstick |
 | `listen.js` | Puts it together and writes the sentences about the sound |
 | `job.js` | All of it for one song: `hearSong(env, styles, song)` |
-| `tools/listener/`, `test/listener/` | Measuring on a computer; 18 runs over 12 lyrics, 8 of them made into songs, with the model's real answers |
+| `tools/listener/`, `test/listener/` | Measuring on a computer; 18 runs over 12 lyrics, 7 of them made into songs, with the model's real answers |
 
 ## How he gets to a style
 
