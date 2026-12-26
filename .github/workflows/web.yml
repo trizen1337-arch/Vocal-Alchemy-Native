@@ -4,7 +4,7 @@
 name: Website checks
 on:
   push:
-    branches: ['claude/deivox-web**', 'claude/alpha**']
+    branches: ['claude/deivox-web**', 'claude/alpha**', 'claude/barvis']
     paths: ['web/**', '.github/workflows/web.yml']
 permissions:
   contents: read
@@ -60,7 +60,7 @@ jobs:
         with: { name: studio, path: web/public/studio, retention-days: 14 }
       - name: The engine's own checks
         working-directory: web/studio
-        run: node --test --no-warnings test/engine.test.js test/same-sound.test.js test/m4a.test.js
+        run: node --test --no-warnings ../test/barvis.test.js test/engine.test.js test/same-sound.test.js test/m4a.test.js
   tour:
     needs: studio
     if: always()

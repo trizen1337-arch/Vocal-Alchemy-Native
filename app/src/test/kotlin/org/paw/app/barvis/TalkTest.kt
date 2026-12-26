@@ -69,6 +69,12 @@ class TalkTest {
         assertEquals("no", (runSteps(listOf(Step(Act.Undo), Step(Act.Redo)), { Done.Not("no") }) as Done.Not).why)
     }
 
+    /** The website is held against the same file: the same lines come to the same thing there. After a training, tools/barvis/run.sh writes it anew. */
+    @Test fun hearsWhatIsWrittenDown() {
+        val all = listOf("tuning", "sealed", "fresh").flatMap { phrases(File("src/test/resources/barvis/$it.jsonl")) }
+        assertEquals(File("src/test/resources/barvis/heard.txt").readText(), heard(barvis, all))
+    }
+
     @Test fun stepsSurviveTheWayAcross() {
         val steps = listOf(Step(Act.NewSong), Step(Act.SaySound, "dark, \"wide\"\tand\nwarm"), Step(Act.Volume, "voice up"))
         assertEquals(listOf(Act.NewSong, Act.SaySound, Act.Volume) to "dark, \"wide\" and warm", unpacked(steps.packed()).map { it.act } to unpacked(steps.packed())[1].slot)

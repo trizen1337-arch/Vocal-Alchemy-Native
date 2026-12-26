@@ -16,6 +16,9 @@ fun phrases(file: File): List<Phrase> = file.readLines().filter { it.isNotBlank(
     Phrase(s("text"), if (s("where") == "song") Where.Song else Where.App, s("want"), also, s("slot"), s("far") == "yes")
 }
 
+/** One line for each phrase: where it was said, what, and what he took it for. In heard.txt, which the website's test reads too. */
+fun heard(barvis: Barvis, all: List<Phrase>): String = all.joinToString("\n", postfix = "\n") { p -> barvis.reply(p.text, p.where).let { r -> listOf(p.where.name, p.text, r.took, r.go.joinToString("+") { it.slot }).joinToString("\t") } }
+
 fun Heard.id(): String = when (this) {
     is Heard.Do -> steps.joinToString("+") { it.act.id }
     is Heard.Explain -> "how:" + how.id

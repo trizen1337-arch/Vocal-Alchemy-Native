@@ -14,6 +14,7 @@ if [ "${1:-score}" = train ]; then
   run dump "$said/learned.jsonl" "$out/lines.tsv"
   "${PYTHON:-python3}" tools/barvis/train.py "$out/lines.tsv" "$ear"
 fi
+run heard "$ear" "$said/heard.txt" "$said/tuning.jsonl" "$said/sealed.jsonl" "$said/fresh.jsonl"
 show="${2:-}"
 echo "Set aside for the weights:";                run "$said/tuning.jsonl" "$ear"
 echo "Never used for anything:";                  run "$said/sealed.jsonl" "$ear" $show
