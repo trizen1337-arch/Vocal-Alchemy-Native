@@ -644,16 +644,14 @@ class RealSessionTest {
         waitFor("let go", 1_500) { level() < 0.001f }
 
         // Played in: four on the floor, by hand, against the clock of the loop.
-        ui { c.setCountIn(1); c.padsOpen = id to null; c.toggleRecord() }
+        ui { c.toggleBeat(id, null) }
         val pattern = ui { c.partToShow!! }
         val beat = ui { c.song.framesOf(c.song.pattern(pattern)!!.ticksPerBeat) }
-        waitFor("counting in") { c.padCountIn > 0 }
         waitFor("going round", 15_000) { c.previewFrame >= 0 }
         for (n in 1..4) {
             waitFor("beat $n", 15_000) { c.previewFrame in n * beat until n * beat + beat / 2 }
             ui { c.padDown(id, pad(0).id) }
         }
-        ui { c.toggleRecord() }
         val hits = ui { c.song.pattern(pattern)!!.hits }
         // Within a sixteenth of where they were meant: the emulator is no drummer.
         assertEquals(4, hits.size)

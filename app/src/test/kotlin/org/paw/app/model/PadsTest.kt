@@ -183,27 +183,20 @@ class PadsTest {
         val id = c.addBeatTrack()
         val before = c.song
         ShadowEngine.outputLatency = 1000
-        c.setCountIn(1)
+        c.setCountIn(1)  // is for singing: a beat begins at once
         c.selectedTrack = id
-        c.padsOpen = id to null
-        c.toggleRecord()
+        c.toggleBeat(id, null)
         assertEquals(id, c.recordingPads)
         val pattern = c.partToShow!!
         assertEquals(2, c.song.pattern(pattern)!!.bars)
         until("the loop") { ShadowEngine.preview?.loop == 192000L }
         ShadowEngine.preview!!.let {
-            assertEquals(96000L, it.lead)
+            assertEquals(0L, it.lead)
             assertEquals(24000.0, it.clickFrames, 0.0)
             assertTrue(it.clickAlong)  // nothing to play along to yet
         }
-        // Counting in: a stray tap is only heard, one just before the start is it.
-        ShadowEngine.previewPos = -48001
-        idle()
-        assertEquals(2, c.padCountIn)
-        tap(id, 0, -48001)
-        assertTrue(c.song.pattern(pattern)!!.hits.isEmpty())
-        tap(id, 0, -2001)
         fun hits() = c.song.pattern(pattern)!!.hits.map { h -> pads(id).indexOfFirst { it.id == h.sample } to h.tick }
+        tap(id, 0, 1500)
         assertEquals(listOf(0 to 0), hits())
         // Heard a little late, struck a little early: the second beat.
         tap(id, 1, 24000 - 500)
@@ -219,35 +212,48 @@ class PadsTest {
         tap(id, 3, 48000 + 1000 + 500)
         assertEquals(3 to 1940, hits().last())
         c.tidyNotes = true
-        c.toggleRecord()
+        c.toggleBeat(id, pattern)
         assertNull(c.recordingPads)
+        assertNull(c.previewing)
         assertEquals("4 hits in Pattern 1", c.message)
-        // It goes on without the click, and a second go is a step of its own.
-        assertEquals(pattern, c.previewing)
-        until("the click to go") { ShadowEngine.preview!!.clickFrames == 0.0 }
-        c.padsOpen = id to pattern
         val first = c.song
-        c.toggleRecord()
-        until("the click") { ShadowEngine.preview!!.clickFrames > 0 }
+        c.undo()
+        assertTrue("a round is one step", hits().isEmpty())
+        c.redo()
+        assertEquals(first.patterns, c.song.patterns)
+        // Again, and now there is something to play to: no click. Another round is another step.
+        c.toggleBeat(id, pattern)
+        until("the loop without the click") { ShadowEngine.preview?.clickFrames == 0.0 }
         assertFalse(ShadowEngine.preview!!.clickAlong)
-        tap(id, 2, 73000)
-        tap(id, 2, 97000)
+        ShadowEngine.previewPos = 73000
+        val now = SystemClock.uptimeMillis()
+        c.padDown(id, pads(id)[2].id, now)
+        val one = c.song
+        idle(4_100)
+        ShadowEngine.previewPos = 97000
+        c.padDown(id, pads(id)[2].id, SystemClock.uptimeMillis())
         assertEquals(5, hits().size)
-        c.stopPreview()
-        assertNull(c.recordingPads)
+        c.undo()
+        assertEquals(one.patterns, c.song.patterns)
         c.undo()
         assertEquals(first.patterns, c.song.patterns)
-        c.undo()
-        assertEquals(before.patterns, c.song.patterns)
+        // With Write off they are only heard.
+        c.writePads(false)
+        assertNull(c.recordingPads)
+        tap(id, 5, 60000)
+        assertEquals(3, hits().size)
+        c.writePads(true)
+        assertEquals(id, c.recordingPads)
+        c.stopPreview()
+        while (c.canUndo) c.undo()
+        assertTrue(before.patterns.isEmpty() && c.song.patterns.isEmpty())
     }
 
     @Test fun aHeldPadIsWrittenDownAsLongAsItWasHeld() {
         val id = c.addBeatTrack()
         ShadowEngine.outputLatency = 1000
         c.changePad(id, pads(id)[8].copy(hold = true))
-        c.setCountIn(0)
-        c.padsOpen = id to null
-        c.toggleRecord()
+        c.toggleBeat(id, null)
         val pattern = c.partToShow!!
         until("the loop") { ShadowEngine.preview != null }
         ShadowEngine.triggers.clear()
@@ -263,10 +269,87 @@ class PadsTest {
         assertEquals(2, ShadowEngine.triggers.size)
     }
 
-    @Test fun recordNeedsSounds() {
-        val id = c.addBeatTrack(kit = null)
-        c.padsOpen = id to null
+    /** Played before anything was pressed, and kept: at the speed of the hands. */
+    @Test fun whatWasPlayedCanBeKeptAfterwards() {
+        val id = c.addBeatTrack()
+        val from = SystemClock.uptimeMillis() + 1000
+        // Kick, snare and hats at 96, by hands that are a little off.
+        val steps = listOf(0 to 0, 3 to 0, 3 to 2, 1 to 4, 3 to 4, 3 to 6, 0 to 8, 3 to 8, 0 to 10, 3 to 10, 1 to 12, 3 to 12, 3 to 14)
+        val off = listOf(3, -6, 8, 0, -9, 5, 2, -4, 7, -7, 4, -2, 6)
+        for ((i, s) in steps.withIndex()) c.padDown(id, pads(id)[s.first].id, from + Math.round(s.second * 156.25) + off[i])
+        assertEquals(id to 13, c.jamTrack to c.jamCount)
+        assertTrue("nothing is written yet", c.song.patterns.isEmpty())
+        c.keepJam()
+        val p = c.song.patterns.single()
+        assertEquals(96f, c.song.tempoBpm, 1f)
+        assertEquals(1, p.bars)
+        assertEquals(steps.map { (pad, step) -> pads(id)[pad].id to step * 240 }.toSet(), p.hits.map { it.sample to it.tick }.toSet())
+        assertEquals("it goes round", p.id, c.previewing)
+        assertEquals(0, c.jamCount)
+        c.stopPreview()
+        // The song has a speed now, and keeps it. A pause begins something new.
+        val again = from + 60_000
+        c.padDown(id, pads(id)[5].id, again)
+        for (i in 0 until 5) c.padDown(id, pads(id)[0].id, again + 9_000 + i * 750L)
+        assertEquals(5, c.jamCount)
+        val speed = c.song.tempoBpm
+        c.keepJam(p.id)
+        assertEquals(speed, c.song.tempoBpm, 0f)
+        assertEquals("the full one is left alone", 2, c.song.patterns.size)
+        assertEquals(setOf(0, 960, 1920, 2880), c.song.patterns.last().hits.map { it.tick }.toSet())
+        c.forgetJam()
+        c.keepJam()
+        assertEquals(2, c.song.patterns.size)
+    }
+
+    @Test fun keysPlayedFreelyBecomeAPart() {
+        val id = c.addInstrumentTrack()
+        val from = SystemClock.uptimeMillis() + 1000
+        for ((i, pitch) in listOf(60, 63, 67, 63, 60, 63, 67, 70).withIndex()) {
+            c.keyDown(id, pitch, 90, from + i * 300L)
+            c.keyUp(pitch, from + i * 300L + 200)
+        }
+        assertEquals(id to 8, c.jamTrack to c.jamCount)
+        c.keepJam()
+        assertEquals(100f, c.song.tempoBpm, 0.5f)
+        val part = c.song.patterns.single()
+        assertEquals(listOf(60, 63, 67, 63, 60, 63, 67, 70), part.notes.map { it.pitch })
+        assertEquals(List(8) { it * 480 }, part.notes.map { it.tick })
+        assertEquals(part.id, c.song.track(id)!!.clips.single().pattern)
+    }
+
+    /** Record with a beat chosen is no reason to listen to the room. */
+    @Test fun aBeatNeverRecordsTheRoom() {
+        val id = c.addBeatTrack()
+        c.selectedTrack = id
         c.toggleRecord()
+        idle()
+        assertFalse(c.status.recording || c.status.recPending || c.startingRecord)
+        assertNull(c.recordingPads)
+        assertTrue(c.song.tracks.all { it.clips.isEmpty() })
+        assertEquals("Pads need no recording. To record your voice, choose a voice track", c.message)
+    }
+
+    @Test fun theMicrophoneIsAwayWhereBeatsAreMade() {
+        c.openStreams(5, 1, InputDevice.Mic, "speaker")
+        c.putMicAway(true)
+        assertTrue(c.micAway && c.quietNow)
+        c.openStreams(0, 1, InputDevice.None, "speaker")
+        assertEquals(INPUT_NONE, c.effectiveMode(c.song.track(1)!!))
+        c.putMicAway(false)
+        // Record right after, before it is open again: it waits for it, and then runs.
+        c.selectedTrack = 1
+        c.toggleRecord()
+        assertTrue(c.recordWhenOpen && c.quietNow)
+        assertEquals("Opening the microphone…", c.message)
+        c.openStreams(5, 1, InputDevice.Mic, "speaker")
+        assertFalse(c.recordWhenOpen)
+        until("the take") { c.status.recording || c.status.recPending || c.startingRecord }
+    }
+
+    @Test fun aBeatNeedsSounds() {
+        val id = c.addBeatTrack(kit = null)
+        c.toggleBeat(id, null)
         assertNull(c.recordingPads)
         assertTrue(c.song.patterns.isEmpty())
         assertEquals("Choose a kit first", c.message)

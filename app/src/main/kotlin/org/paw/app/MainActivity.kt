@@ -298,6 +298,8 @@ class MainActivity : ComponentActivity() {
                 val outDevice = endpoints.outputs.firstOrNull { it.key == outPref }
                     ?: endpoints.outputs.firstOrNull()
 
+                // Where beats are made there is nothing to sing into: no input is open.
+                val away = controller?.micAway == true
                 fun reopenStreams(c: SongController) {
                     val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
                     // Explicit ids only: Android routes "default" to whatever
@@ -306,17 +308,20 @@ class MainActivity : ComponentActivity() {
                     val outId = outDevice?.id ?: builtinSpeakerId(am)
                     val inId = if (chosenInput == InputDevice.Mic) builtinMicId(am)
                     else usbInputs.first { InputDevice.Usb(it.name) == chosenInput }.id
-                    c.openStreams(inId, outId, chosenInput, outDevice?.key ?: PHONE_SPEAKER)
+                    val listens = hasMic && !c.micAway
+                    c.openStreams(if (listens) inId else 0, outId, if (listens) chosenInput else InputDevice.None, outDevice?.key ?: PHONE_SPEAKER)
                 }
                 val deviceIds = remember(devices) { devices.map { it.id } }
-                LaunchedEffect(
-                    controller, chosenInput, outDevice?.id, hasMic, deviceIds, foregroundEpoch,
-                ) {
+                // Everything the open streams go by but the microphone being away.
+                val route = listOf(controller, chosenInput, outDevice?.id, hasMic, deviceIds, foregroundEpoch)
+                val opened = remember { arrayOfNulls<Any>(1) }
+                LaunchedEffect(route, away) {
                     val c = controller ?: return@LaunchedEffect
-                    if (!hasMic) {
-                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        return@LaunchedEffect
-                    }
+                    // Playing needs no microphone. It is asked for where it is used.
+                    if (!hasMic && !away && opened[0] != route) permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    // Only that changed: whatever plays is not cut off for it.
+                    if (opened[0] == route) snapshotFlow { c.quietNow }.first { it }
+                    opened[0] = route
                     reopenStreams(c)
                     // A yanked cable flags deviceLost; reopen on the devices we
                     // still have. Watched as a flow, not as a composition read:

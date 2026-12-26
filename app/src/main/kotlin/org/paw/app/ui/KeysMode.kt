@@ -193,7 +193,7 @@ internal fun KeysMode(
             ) {
                 Text("No notes yet", style = NameStyle.copy(fontSize = 17.sp))
                 VSpace(8.dp)
-                Text("Press Record and play the keys, or draw the notes by hand", style = DimStyle, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 300.dp))
+                Text("Play the keys and keep it, or draw the notes by hand", style = DimStyle, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 300.dp))
                 VSpace(18.dp)
                 AppButton("Draw notes", accent = Colors.accent, filled = true, height = Dimens.touchBig, padding = 24.dp,
                     onClick = { ui.beatsPattern = controller.newPart(track.id) })
@@ -241,16 +241,19 @@ private fun PlayTools(controller: SongController, track: Track, low: Int, onLow:
         AppButton("+", fontSize = 18.sp, padding = 0.dp, enabled = low < 96, onClick = { onLow(low + 12) },
             modifier = Modifier.width(Dimens.touch).semantics { contentDescription = "Octave up" })
         val taking = controller.recordingNotes == track.id
+        val jammed = controller.jamCount.takeIf { !taking && controller.jamTrack == track.id && it >= LEAST_JAM }
         Text(
             when {
-                !taking -> "Record writes down what you play"
+                jammed != null -> "You played $jammed notes"
+                !taking -> "Just play, and keep it after. Or press Record"
                 controller.status.countdown > 0 -> "Counting in"
                 controller.noteCount == 1 -> "1 note"
                 else -> "${controller.noteCount} notes"
             },
-            style = DimStyle.copy(color = if (taking) Colors.red else Colors.dim, fontSize = 12.sp),
+            style = DimStyle.copy(color = if (taking) Colors.red else if (jammed != null) Colors.on else Colors.dim, fontSize = 12.sp),
             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
         )
+        if (jammed != null) KeepIt(controller) { controller.keepJam() } else
         Toggle("Tidy", controller.tidyNotes, Colors.accent, onClick = {
             controller.tidyNotes = !controller.tidyNotes
             controller.message = if (controller.tidyNotes) "What you record is moved onto the sixteenths" else "What you record stays as you play it"

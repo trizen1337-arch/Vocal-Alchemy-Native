@@ -54,8 +54,9 @@ import org.paw.app.model.framesPerBar
 // with the song's transport still underneath. Portrait has room for one of
 // the grid, the pads and a pad's own settings at a size a finger can use, so
 // it switches between them; landscape is wide enough to keep the pads beside
-// either. Pads and grid rows share one order, the kit's. Record on the
-// transport writes down what is played on the pads, round after round.
+// either. Pads and grid rows share one order, the kit's. Nothing is recorded:
+// the round button sets the beat going, and what is tapped meanwhile joins it.
+// What is played with nothing running can be kept afterwards.
 
 private val BeatsShape = RoundedCornerShape(Dimens.corner)
 private val ROW_H = 52.dp
@@ -73,7 +74,10 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
     val beatTracks = song.tracks.filter { it.kind == TRACK_BEAT }
     val played = song.tracks.filter { it.kind != TRACK_AUDIO }
     // A preview is this mode's sound; leaving the mode ends it.
-    DisposableEffect(Unit) { onDispose { controller.stopPreview() } }
+    DisposableEffect(Unit) {
+        controller.putMicAway(true)
+        onDispose { controller.stopPreview(); controller.forgetJam(); controller.putMicAway(false) }
+    }
 
     val instrument = played.firstOrNull { it.id == ui.beatsTrack && it.kind == TRACK_INSTRUMENT }
         ?: played.firstOrNull().takeIf { beatTracks.isEmpty() }
@@ -119,12 +123,8 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
     val pattern = patterns.firstOrNull { it.id == ui.beatsPattern } ?: patterns.firstOrNull()
     val samples = track.samples
 
-    // Record is about these pads, and the tools below about this track.
+    // The round button is about these pads, and the tools below about this track.
     LaunchedEffect(track.id) { controller.selectedTrack = track.id }
-    DisposableEffect(track.id, pattern?.id) {
-        controller.padsOpen = track.id to pattern?.id
-        onDispose { controller.padsOpen = null }
-    }
     LaunchedEffect(controller.partToShow) {
         controller.partToShow?.let { if (song.pattern(it)?.track == track.id) ui.beatsPattern = it }
         controller.partToShow = null
@@ -232,6 +232,7 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
             if (samples.isEmpty()) {
                 emptyKit(Modifier.weight(1f).fillMaxWidth())
             } else {
+                if (controller.jamTrack == track.id && controller.jamCount >= LEAST_JAM) PadTools(controller, track.id, pattern?.id)
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                     val columns = if (samples.size >= 9) 4 else 2
                     val padsW = if (columns == 4) (maxWidth * 0.42f).coerceIn(240.dp, 380.dp) else (maxWidth * 0.3f).coerceIn(176.dp, 260.dp)
@@ -289,7 +290,10 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
         Divider()
         patternList()
         if (ui.beatsTab == BeatsTab.Pads) {
-            PadTools(controller, track.id)
+            PadTools(controller, track.id, pattern?.id)
+            // What is in the beat, while it is being played in. A tap opens it.
+            PatternStrip(controller, track.id, samples, pattern, Modifier.fillMaxWidth().height(76.dp).clickable { ui.beatsTab = BeatsTab.Steps }.testTag("beat-strip"))
+            Divider()
             BeatsPads(
                 controller, track.id, samples, pattern,
                 columns = if (samples.size >= 9) 4 else if (samples.size >= 7) 3 else 2,
@@ -313,6 +317,7 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
                     )
                     if (padsBelow) {
                         Divider()
+                        PadTools(controller, track.id, pattern?.id)
                         BeatsPads(
                             controller, track.id, samples, pattern, columns = n,
                             modifier = Modifier.weight(1f).fillMaxWidth(), onTouch = touch,
@@ -331,31 +336,75 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
 @Composable
 private fun Divider() = Box(Modifier.fillMaxWidth().height(1.dp).background(Colors.line))
 
-/** What Record does here, how the take is going, and whether it is tidied. */
+/** Fewer than this is trying the pads out, not a beat. */
+internal const val LEAST_JAM = 3
+
+/** What happens to what is played, and whether it is tidied. */
 @Composable
-private fun PadTools(controller: SongController, trackId: Int) {
+private fun PadTools(controller: SongController, trackId: Int, patternId: Int?) {
+    val going = controller.previewing != null
+    val jammed = controller.jamCount.takeIf { controller.jamTrack == trackId && it >= LEAST_JAM }
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).background(Colors.panel).padding(horizontal = Dimens.gap),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        val taking = controller.recordingPads == trackId
         Text(
             when {
-                !taking -> "Press Record and play. The pattern goes round, so add a sound at a time"
-                controller.padCountIn > 0 -> "Counting in"
-                controller.padCount == 0 -> "Play the pads"
-                controller.padCount == 1 -> "1 hit"
-                else -> "${controller.padCount} hits"
+                jammed != null -> "You played $jammed hits"
+                !going -> "Press play and tap along, or play first and keep it after"
+                !controller.writePads -> "Your taps are only heard"
+                controller.padCount == 0 -> "Tap the pads. It all joins the beat"
+                controller.padCount == 1 -> "1 hit joined"
+                else -> "${controller.padCount} hits joined"
             },
-            style = DimStyle.copy(color = if (taking) Colors.red else Colors.dim, fontSize = 12.sp, lineHeight = 15.sp),
+            style = DimStyle.copy(color = if (jammed != null || going && controller.writePads && controller.padCount > 0) Colors.on else Colors.dim, fontSize = 12.sp, lineHeight = 15.sp),
             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
         )
+        if (jammed != null) KeepIt(controller) { controller.keepJam(patternId) }
+        else Toggle("Write", controller.writePads, Colors.accent, onClick = { controller.writePads(!controller.writePads) },
+            modifier = Modifier.semantics { contentDescription = "Taps join the beat" })
         Toggle("Tidy", controller.tidyNotes, Colors.accent, onClick = {
             controller.tidyNotes = !controller.tidyNotes
-            controller.message = if (controller.tidyNotes) "What you record is moved onto the steps" else "What you record stays as you play it"
+            controller.message = if (controller.tidyNotes) "What you play is moved onto the steps" else "What you play stays as you play it"
         }, modifier = Modifier.semantics { contentDescription = "Tidy the timing" })
     }
     Divider()
+}
+
+/** Makes what was just played part of the song. */
+@Composable
+internal fun KeepIt(controller: SongController, onKeep: () -> Unit) {
+    AppButton("Keep it", onClick = onKeep, accent = Colors.accent, filled = true, modifier = Modifier.testTag("keep-jam"))
+    IconButton(CloseGlyph, onClick = { controller.forgetJam() }, tint = Colors.dim, glyphSize = 16.dp, modifier = Modifier.semantics { contentDescription = "Forget it" })
+}
+
+/** The beat as it stands, every sound a line, with where it is. */
+@Composable
+private fun PatternStrip(controller: SongController, trackId: Int, samples: List<org.paw.app.model.Sample>, pattern: Pattern?, modifier: Modifier) {
+    val color = trackColor(trackId)
+    val p = pattern ?: Pattern(id = -1, name = "")
+    val rows = remember(samples) { samples.withIndex().associate { it.value.id to it.index } }
+    Canvas(modifier.background(Colors.bg).padding(horizontal = Dimens.gap, vertical = 6.dp).semantics { contentDescription = "The beat so far" }) {
+        val rowH = size.height / samples.size.coerceAtLeast(4)
+        val perTick = size.width / p.lengthTicks
+        for (beat in 0..p.bars * p.beats) {
+            val x = beat * p.ticksPerBeat * perTick
+            val bar = beat % p.beats == 0
+            drawLine(if (bar) Colors.dim else Colors.line, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), strokeWidth = if (bar) 1.5.dp.toPx() else 1f)
+        }
+        val w = (p.ticksPerStep * perTick - 1.5.dp.toPx()).coerceAtLeast(2.dp.toPx())
+        for (h in p.hits) rows[h.sample]?.let { row ->
+            drawRoundRect(
+                color, androidx.compose.ui.geometry.Offset((h.tick % p.lengthTicks) * perTick, row * rowH + rowH * 0.1f), androidx.compose.ui.geometry.Size(w, (rowH * 0.8f).coerceAtLeast(2.dp.toPx())),
+                androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx()),
+            )
+        }
+        // Read while drawing: only the line moves.
+        if (pattern != null && controller.previewing == p.id && controller.previewFrame >= 0) {
+            val x = ((controller.previewFrame / controller.song.framesPerTick) % p.lengthTicks).toFloat() * perTick
+            drawLine(Colors.text, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), strokeWidth = 2.dp.toPx())
+        }
+    }
 }
 
 /** The tracks that are played by hand, one chip each, and the way to add another. */
@@ -409,10 +458,6 @@ private fun PatternControls(
         meterSummary(pattern), open = false, mono = true,
         onClick = { ui.open(SongPanel.Meter(pattern.id)) },
     )
-    val playing = controller.previewing == pattern.id
-    PreviewButton(playing) {
-        if (playing) controller.stopPreview() else controller.startPreview(trackId, pattern.id)
-    }
 }
 
 /** "7/8 · 2+2+3 · 1 bar": the shape of a pattern in one line. */

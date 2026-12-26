@@ -87,7 +87,7 @@ internal fun BeatsSteps(
             Row(Modifier.fillMaxWidth().scrollCues(vScroll, vertical = true).verticalScroll(vScroll)) {
                 Column(Modifier.padding(start = Dimens.gap, end = Dimens.gap / 2)) {
                     for (s in samples) {
-                        AuditionLabel(s.name, rowH, color) { onTouch(s.id); controller.padDown(trackId, s.id) }
+                        AuditionLabel(s.name, rowH, color) { onTouch(s.id); controller.triggerSample(trackId, s.id) }
                     }
                 }
                 Box(

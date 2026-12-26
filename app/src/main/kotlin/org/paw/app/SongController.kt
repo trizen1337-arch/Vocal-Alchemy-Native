@@ -63,6 +63,10 @@ import org.paw.app.model.barStartFrame
 import org.paw.app.model.framesPerBar
 import org.paw.app.model.framesPerSongBeat
 import org.paw.app.model.defaultGrouping
+import org.paw.app.model.Jammed
+import org.paw.app.model.Struck
+import org.paw.app.model.layDown
+import org.paw.app.model.tempoPlayed
 import org.paw.app.model.Effect
 import org.paw.app.model.INPUT_CH1
 import org.paw.app.model.INPUT_NONE
@@ -234,6 +238,10 @@ class SongController(
 
         /** Finest waveform bucket: enough to see a breath when cutting. */
         const val PEAK_FRAMES = 64
+
+        /** A pause this long, and what is played next is something new. */
+        const val JAM_PAUSE_MS = 4_000L
+        const val MOST_JAMMED = 1_024
 
         /** Longest clip an edit is rendered for: it is held in memory. */
         const val MAX_RENDER_SECONDS = 8 * 60
@@ -927,6 +935,7 @@ class SongController(
         outputRoute: String,
     ) {
         val isMic = input == InputDevice.Mic
+        micComing = false
         val err = Engine.openStreams(inputDeviceId, outputDeviceId, SAMPLE_RATE, isMic)
         if (err.isNotEmpty()) {
             cancelPendingRecord()
@@ -939,7 +948,36 @@ class SongController(
         // Effective input modes depend on the open device; resync them all.
         for (t in song.tracks) syncParams(t)
         startPendingRecordIfReady()
+        if (recordWhenOpen && input != InputDevice.None) {
+            recordWhenOpen = false
+            message = null
+            toggleRecord()
+        }
     }
+
+    /**
+     * The microphone and any other input are closed: there is nothing to sing
+     * into where beats are made, and a phone that isn't listening can't pick
+     * up the room. Set by the screen; whoever opens the streams goes by it.
+     */
+    var micAway: Boolean by mutableStateOf(false)
+        private set
+
+    /** It is wanted again and not open yet. */
+    private var micComing = false
+
+    /** Record was pressed before it was. */
+    var recordWhenOpen: Boolean by mutableStateOf(false)
+        private set
+
+    fun putMicAway(away: Boolean) {
+        if (away == micAway) return
+        micComing = !away && currentInput == InputDevice.None
+        micAway = away
+    }
+
+    /** Opening or closing an input stops what plays, so it waits for this. */
+    val quietNow: Boolean get() = recordWhenOpen || status.transport == TRANSPORT_STOPPED && !status.recording && !status.recPending && previewing == null
 
     // ---- engine sync ----
 
@@ -1140,15 +1178,6 @@ class SongController(
      * Stopping never changes arming, even if the selection changed mid-take.
      */
     fun toggleRecord(armedOnly: Boolean = false) {
-        if (padTake != null) {
-            finishPads()
-            return
-        }
-        val pads = padsOpen
-        if (!armedOnly && pads != null && !captureActiveNow() && noteTake == null && pendingRecordTrack == null) {
-            startPads(pads.first, pads.second)
-            return
-        }
         stopPreview()
         // Mid device change, Record means "that's enough".
         if (cancelResume()) {
@@ -1171,6 +1200,18 @@ class SongController(
         }
         if (!armedOnly) song.track(selectedTrack ?: 0)?.takeIf { it.kind == TRACK_INSTRUMENT }?.let {
             startNotes(it)
+            return
+        }
+        // A beat is made on its pads, and nobody making one means the room.
+        if (!armedOnly && song.track(selectedTrack ?: 0)?.kind == TRACK_BEAT) {
+            message = "Pads need no recording. To record your voice, choose a voice track"
+            return
+        }
+        if (micAway || micComing) {
+            recordWhenOpen = true
+            micAway = false
+            message = "Opening the microphone…"
+            scope?.launch { delay(4000); if (recordWhenOpen) { recordWhenOpen = false; message = "The microphone isn't ready. Try Record again" } }
             return
         }
         if (armedOnly) {
@@ -2937,8 +2978,9 @@ class SongController(
         val take = padTake
         return PreviewArgs(
             all.arrays(), s.framesOf(p.lengthTicks),
-            lead = if (take != null) countInBars * s.framesOf(p.ticksPerBar) else 0L,
-            clickFrames = if (take != null) p.ticksPerBeat * s.framesPerTick else 0.0,
+            lead = 0L,
+            // Something to play along to while there is nothing in it yet.
+            clickFrames = if (clickEnabled || take?.empty == true) p.ticksPerBeat * s.framesPerTick else 0.0,
             clicksPerBar = p.beats, clickAlong = clickEnabled || take?.empty == true,
         )
     }
@@ -2951,9 +2993,11 @@ class SongController(
             return
         }
         if (status.transport != TRANSPORT_STOPPED) stopAll()
-        if (previewing != patternId) finishPads(unless = patternId)
+        if (previewing != patternId) finishPads()
         previewTrack = trackId
         previewing = patternId
+        forgetJam()
+        writeIn()
         syncSampler()
     }
 
@@ -2962,6 +3006,7 @@ class SongController(
         finishPads()
         previewing = null
         syncedHitsKey = null
+        if (status.transport == TRANSPORT_STOPPED) abandonFocus()
         val scope = scope ?: return
         scope.launch(samplerIo) { Engine.setPreview(gen, LongArray(0), IntArray(0), FloatArray(0), IntArray(0), 0, 0, 0.0, 4, false) }
     }
@@ -2994,69 +3039,80 @@ class SongController(
     // The pattern goes round and what is tapped joins it, as often as it takes:
     // the kick on the first pass, the hats on the next. The song stands still.
 
-    /** The beat track on the screen and its pattern: what Record is about. */
-    var padsOpen: Pair<Int, Int?>? = null
+    /** Pads that are tapped while their pattern goes round join it. */
+    var writePads: Boolean by PrefState(prefs.writePads) { prefs.writePads = it }
+        private set
 
-    private class PadTake(val track: Int, val pattern: Int, val empty: Boolean, var undoable: Boolean) {
+    fun writePads(on: Boolean) {
+        writePads = on
+        if (previewing == null) return
+        if (on) writeIn() else finishPads()
+        syncSampler()
+    }
+
+    private class PadTake(val track: Int, val pattern: Int, val empty: Boolean) {
         var count = 0
+        /** When the running step to undo was begun: every round is one. */
+        var stepAt = -1L
+        /** The song has stood still since: when it runs, the take is over. */
+        var still = false
         /** Pads that are down: the tick they were put on, and when. */
         val down = HashMap<Int, Pair<Int, Long>>()
     }
 
     private var padTake: PadTake? = null
 
-    /** The beat track that is being played in, or null. */
+    /** The beat track whose pads are being written down, or null. */
     var recordingPads: Int? by mutableStateOf(null)
         private set
 
-    /** How many hits the running take has. */
+    /** How many hits have joined since the beat was started. */
     var padCount: Int by mutableIntStateOf(0)
         private set
 
     /** Hits played in that the loop has yet to come to, by sample and tick. */
     private var ahead: Set<Pair<Int, Int>> = emptySet()
 
-    /** Beats left of the count-in to a pattern, or 0. */
-    val padCountIn: Int get() {
-        val p = song.pattern(previewing) ?: return 0
-        val left = -(previewFrame + 1)
-        return if (left <= 0) 0 else Math.ceil(left / (p.ticksPerBeat * song.framesPerTick)).toInt()
-    }
-
-    private fun startPads(trackId: Int, patternId: Int?) {
+    /** Starts or stops the beat going round, on a new pattern when there is
+     *  none yet. What is tapped meanwhile joins it; nothing has to be recorded. */
+    fun toggleBeat(trackId: Int, patternId: Int?) {
+        if (previewing != null) return stopPreview()
         val track = song.track(trackId) ?: return
         if (track.samples.isEmpty()) {
             message = "Choose a kit first"
             return
         }
+        if (captureActiveNow()) {
+            message = "Stop recording first"
+            return
+        }
         stopComparing()
         requestFocus()
-        val id = patternId ?: newPattern(trackId).also { new ->
-            // As the song counts, and long enough to get going.
-            editPattern(new, undoable = false) { it.copy(beats = song.beatsPerBar, unit = song.beatUnit, grouping = defaultGrouping(song.beatsPerBar), bars = 2) }
-        }
-        padTake = PadTake(trackId, id, song.pattern(id)?.hits.isNullOrEmpty(), undoable = patternId != null)
-        recordingPads = trackId
-        padCount = 0
+        val id = patternId ?: newBeat(trackId)
         partToShow = id
         startPreview(trackId, id)
-        syncSampler()
     }
 
-    /** Ends the take. The pattern goes on, so that it can be heard and added to. */
-    private fun finishPads(unless: Int? = null) {
+    /** An empty pattern that counts as the song does, and long enough to get going. */
+    private fun newBeat(trackId: Int): Int = newPattern(trackId).also { new ->
+        editPattern(new, undoable = false) { it.copy(beats = song.beatsPerBar, unit = song.beatUnit, grouping = defaultGrouping(song.beatsPerBar), bars = 2) }
+    }
+
+    private fun writeIn() {
+        val id = previewing ?: return
+        if (!writePads || padTake?.pattern == id) return
+        padTake = PadTake(previewTrack, id, song.pattern(id)?.hits.isNullOrEmpty())
+        recordingPads = previewTrack
+        padCount = 0
+    }
+
+    private fun finishPads() {
         val take = padTake ?: return
-        if (take.pattern == unless) return
         padTake = null
         recordingPads = null
         ahead = emptySet()
         val name = song.pattern(take.pattern)?.name
-        message = when {
-            take.count == 0 || name == null -> "Nothing was played"
-            take.count == 1 -> "1 hit in $name"
-            else -> "${take.count} hits in $name"
-        }
-        if (previewing != null) syncSampler()
+        if (take.count > 0 && name != null) message = if (take.count == 1) "1 hit in $name" else "${take.count} hits in $name"
     }
 
     /** Where in the loop the ear was at [atMs], and where the engine is; null
@@ -3082,24 +3138,30 @@ class SongController(
     /** A finger lands on a pad. [atMs] is when, on the clock of uptimeMillis. */
     fun padDown(trackId: Int, sampleId: Int, atMs: Long = android.os.SystemClock.uptimeMillis()) {
         triggerSample(trackId, sampleId)
-        val take = padTake?.takeIf { it.track == trackId } ?: return
+        val take = padTake?.takeIf { it.track == trackId }
+        if (take == null) {
+            if (previewing == null) strike(trackId, sampleId, 100, atMs)
+            return
+        }
         val p = song.pattern(take.pattern) ?: return
         val (at, engine) = loopFrames(p, atMs) ?: return
         val tick = p.tapTick(at, song.framesPerTick, tidyNotes)
         val loop = song.framesOf(p.lengthTicks)
         if (engine < 0 || Math.floorMod(engine - song.framesOf(tick), loop) >= loop / 2) ahead = ahead + (sampleId to tick)
-        if (take.undoable) {
-            pushUndo()
-            take.undoable = false
-        }
         take.down[sampleId] = tick to at
         padCount = ++take.count
+        if (p.hits.any { it.sample == sampleId && it.tick == tick }) return
+        if (take.stepAt < 0 || atMs - take.stepAt >= loop * 1000 / song.sampleRate) {
+            pushUndo()
+            take.stepAt = atMs
+        }
         editPattern(take.pattern, undoable = false) { it.copy(hits = it.hits.filterNot { h -> h.sample == sampleId && h.tick == tick } + Hit(sampleId, tick)) }
     }
 
     fun padUp(trackId: Int, sampleId: Int, atMs: Long = android.os.SystemClock.uptimeMillis()) {
         if (song.track(trackId)?.samples?.find { it.id == sampleId }?.hold != true) return
         triggerSample(trackId, sampleId, -1f)
+        if (padTake == null) release(trackId, sampleId, atMs)
         val take = padTake?.takeIf { it.track == trackId } ?: return
         val (tick, on) = take.down.remove(sampleId) ?: return
         val p = song.pattern(take.pattern) ?: return
@@ -3112,7 +3174,7 @@ class SongController(
 
     /** With every poll: hits the loop has come past sound from now on. */
     private fun followPads() {
-        if (padTake != null && status.transport != TRANSPORT_STOPPED) finishPads()
+        padTake?.let { if (status.transport == TRANSPORT_STOPPED) it.still = true else if (it.still) finishPads() }
         if (ahead.isEmpty() || previewFrame < 0) return
         val p = song.pattern(previewing) ?: return
         val loop = song.framesOf(p.lengthTicks)
@@ -3120,6 +3182,98 @@ class SongController(
         if (left.size == ahead.size) return
         ahead = left
         syncSampler()
+    }
+
+    // ---- playing with nothing running ----
+    //
+    // The best ones come before anybody has pressed anything. What is played is
+    // remembered until a pause, and a tap makes it a pattern: see Jam.kt.
+
+    private class Jam(val track: Int, /** Played along to the song: times are its frames, not ms. */ val along: Boolean) {
+        val struck = ArrayList<Struck>()
+        var lastMs = 0L
+    }
+
+    private var jam: Jam? = null
+
+    /** The track something was just played on, and how much of it could be kept. */
+    var jamTrack: Int? by mutableStateOf(null)
+        private set
+    var jamCount: Int by mutableIntStateOf(0)
+        private set
+
+    fun forgetJam() {
+        jam = null
+        jamTrack = null
+        jamCount = 0
+    }
+
+    private fun strike(track: Int, what: Int, velocity: Int, atMs: Long) {
+        val along = status.transport != TRANSPORT_STOPPED
+        val at = if (along) takeFrame(atMs).toDouble() else atMs.toDouble()
+        val j = jam?.takeIf { it.track == track && it.along == along && atMs - it.lastMs < JAM_PAUSE_MS && at >= (it.struck.lastOrNull()?.on ?: at) } ?: Jam(track, along).also { jam = it }
+        if (j.struck.size >= MOST_JAMMED) j.struck.removeAt(0)
+        j.struck += Struck(what, velocity, at)
+        j.lastMs = atMs
+        jamTrack = track
+        jamCount = j.struck.size
+    }
+
+    private fun release(track: Int, what: Int, atMs: Long) {
+        val j = jam?.takeIf { it.track == track } ?: return
+        j.struck.lastOrNull { it.what == what && it.off < 0 }?.off = if (j.along) takeFrame(atMs).toDouble() else atMs.toDouble()
+    }
+
+    /** Makes what was just played a pattern: [into] if that is empty, else one
+     *  of its own. Played along to the song it goes where it was played. */
+    fun keepJam(into: Int? = null) {
+        val j = jam ?: return
+        val track = song.track(j.track)
+        forgetJam()
+        if (track == null || j.struck.isEmpty()) return
+        // With nothing in the song yet, its speed is the one that was played.
+        val heard = if (j.along) null else tempoPlayed(j.struck.map { it.on })
+        val bare = song.tracks.all { it.clips.isEmpty() } && song.patterns.all { it.hits.isEmpty() && it.notes.isEmpty() }
+        if (heard != null && bare) setTempo(heard)
+        val bpm = heard ?: song.tempoBpm
+        if (track.kind == TRACK_INSTRUMENT) return keepNotes(track, j, bpm)
+        if (track.kind != TRACK_BEAT) return
+        val own = song.pattern(into)?.takeIf { p -> p.track == track.id && p.hits.isEmpty() && song.tracks.none { t -> t.clips.any { it.pattern == p.id } } }?.id
+        val id = own?.also { pushUndo() } ?: newBeat(track.id)
+        val like = song.pattern(id)!!
+        val perMs = song.sampleRate / 1000.0
+        // Along to the song it starts at the bar the first one was in.
+        val near = song.framesOf(like.ticksPerStep / 2)
+        val bar = if (j.along) Math.floor((j.struck[0].on + near) / song.framesPerBar + 1e-6).toInt().coerceAtLeast(0) else 0
+        val from = if (j.along) song.barStartFrame(bar).toDouble() else 0.0
+        val laid = if (!j.along) layDown(j.struck, bpm, like, tidyNotes) else {
+            val at = j.struck.map { s -> s to ((s.on - from) / song.framesPerTick).let { t -> if (tidyNotes) Math.floorDiv(Math.round(t).toInt() + like.ticksPerStep / 2, like.ticksPerStep) * like.ticksPerStep else Math.round(t).toInt() }.coerceAtLeast(0) }
+            Jammed((at.maxOf { it.second } / like.ticksPerBar + 1).coerceAtMost(8), at.filter { it.second < 8 * like.ticksPerBar })
+        }
+        val ticksPerUnit = if (j.along) 1 / song.framesPerTick else bpm * org.paw.app.model.TICKS_PER_QUARTER / 60_000.0
+        val holds = track.samples.filter { it.hold }.map { it.id }.toSet()
+        val hits = laid.at.map { (s, tick) -> Hit(s.what, tick, length = if (s.what in holds && s.off > s.on) ((s.off - s.on) * ticksPerUnit).toInt().coerceAtLeast(MIN_NOTE_TICKS) else 0) }.distinctBy { it.sample to it.tick }
+        editPattern(id, undoable = false) { it.copy(bars = laid.bars, hits = hits) }
+        partToShow = id
+        val name = song.pattern(id)!!.name
+        if (j.along) {
+            placePatternAt(track.id, id, bar, undoable = false)
+            message = "$name is in the song at bar ${bar + 1}"
+        } else {
+            startPreview(track.id, id)
+            message = (if (heard != null && bare) "$name, at ${if (heard % 1f == 0f) heard.toInt().toString() else heard.toString()} BPM" else name) + ". Tap along to add to it"
+        }
+    }
+
+    /** The same for keys: onto the timeline, as a recorded part would be. */
+    private fun keepNotes(track: Track, j: Jam, bpm: Float) {
+        val from = if (j.along) j.struck[0].on.toLong() else song.barStartFrame(Math.floor(livePlayhead() / song.framesPerBar + 1e-6).toInt())
+        val per = if (j.along) 1.0 else bpm * org.paw.app.model.TICKS_PER_QUARTER / 60_000.0 * song.framesPerTick
+        val first = if (j.along) 0.0 else j.struck[0].on
+        val base = if (j.along) 0L else from
+        val take = NoteTake(track.id, from)
+        for (s in j.struck) take.played += NoteTake.Played(base + ((s.on - first) * per).toLong(), s.what, s.velocity, if (s.off > s.on) base + ((s.off - first) * per).toLong() else base + ((s.on - first) * per).toLong() + song.framesOf(240))
+        putNotes(track, take, end = take.played.maxOf { it.off }, looped = false)
     }
 
     // ---- pads and kits ----
@@ -3494,6 +3648,7 @@ class SongController(
     fun keyDown(trackId: Int, pitch: Int, velocity: Int, atMs: Long = android.os.SystemClock.uptimeMillis()) {
         openKeys(trackId)
         Engine.keysNote(pitch, velocity)
+        if (noteTake == null) strike(trackId, pitch, velocity, atMs)
         noteTake?.takeIf { it.track == trackId }?.let { take ->
             val at = takeFrame(atMs)
             take.up(pitch, at)
@@ -3509,6 +3664,7 @@ class SongController(
 
     fun keyUp(pitch: Int, atMs: Long = android.os.SystemClock.uptimeMillis()) {
         Engine.keysNote(pitch, 0)
+        if (noteTake == null) jamTrack?.let { release(it, pitch, atMs) }
         noteTake?.up(pitch, takeFrame(atMs))
     }
 
@@ -3586,6 +3742,7 @@ class SongController(
             return
         }
         if (!rolling) status = status.copy(transport = TRANSPORT_PLAYING)
+        forgetJam()
         noteTake = NoteTake(track.id, from)
         recordingNotes = track.id
         noteCount = 0
@@ -3602,8 +3759,12 @@ class SongController(
             message = "Nothing was played"
             return
         }
+        putNotes(track, take, end)
+    }
+
+    private fun putNotes(track: Track, take: NoteTake, end: Long, looped: Boolean = true) {
         val s = song
-        val loopEnd = if (s.loopEnabled && s.loopEnd > take.from) s.loopEnd else Long.MAX_VALUE
+        val loopEnd = if (looped && s.loopEnabled && s.loopEnd > take.from) s.loopEnd else Long.MAX_VALUE
         // Fingers run ahead of the beat: this close before a bar means the bar.
         val near = s.framesOf(120)
         for (p in take.played) {

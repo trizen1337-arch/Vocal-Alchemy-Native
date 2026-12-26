@@ -63,6 +63,11 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
         }
     }
 
+    /** Pads that are tapped while the beat goes round join it. */
+    var writePads: Boolean
+        get() = prefs.getBoolean(KEY_WRITE_PADS, true)
+        set(value) = prefs.edit().putBoolean(KEY_WRITE_PADS, value).apply()
+
     /** Notes played on the keyboard are moved onto the grid when they land. */
     var tidyNotes: Boolean
         get() = prefs.getBoolean(KEY_TIDY_NOTES, true)
@@ -165,6 +170,7 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
         private const val KEY_CLICK_ENABLED = "clickEnabled"
         private const val KEY_COUNT_IN_BARS = "countInBars"
         private const val KEY_TIDY_NOTES = "tidyNotes"
+        private const val KEY_WRITE_PADS = "writePads"
         private const val KEY_LAST_KIT = "lastKit"
         private const val KEY_STARRED = "starredEffects"
         private const val KEY_METER_HOLD_SECS = "meterHoldSecs"

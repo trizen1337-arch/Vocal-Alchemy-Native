@@ -153,12 +153,18 @@ private fun Studio() {
         // A phone's browser has little memory: the song's sound goes back to storage.
         if (dir != null) scope.launch { waitFor(web.store.saveAll()); if (controller == null) for (d in listOf("audio", "mixdowns")) web.store.letGo("${dir.path}/$d") }
     }
-    LaunchedEffect(controller, chosenInput, outDevice?.id) {
+    // As in the app's MainActivity: no input is open where beats are made.
+    val away = controller?.micAway == true
+    val route = listOf(controller, chosenInput, outDevice?.id)
+    val opened = remember { arrayOfNulls<Any>(1) }
+    LaunchedEffect(route, away) {
         val c = controller ?: return@LaunchedEffect
         suspend fun reopen() = c.openStreams(
-            if (chosenInput == InputDevice.Mic) 1 else usbInputs.first { InputDevice.Usb(it.name) == chosenInput }.id,
-            outDevice?.id ?: 1, chosenInput, outDevice?.key ?: PHONE_SPEAKER,
+            if (c.micAway) 0 else if (chosenInput == InputDevice.Mic) 1 else usbInputs.first { InputDevice.Usb(it.name) == chosenInput }.id,
+            outDevice?.id ?: 1, if (c.micAway) InputDevice.None else chosenInput, outDevice?.key ?: PHONE_SPEAKER,
         )
+        if (opened[0] == route) snapshotFlow { c.quietNow }.first { it }
+        opened[0] = route
         reopen()
         snapshotFlow { c.status.deviceLost }.collect { lost -> if (lost) reopen() }
     }

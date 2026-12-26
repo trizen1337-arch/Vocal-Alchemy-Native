@@ -219,26 +219,48 @@ class BeatsSnapshots : SnapshotBase() {
         assertEquals(pad(c, 5).id, ui.beatsPad)
     }
 
-    /** Record on the transport takes down what the fingers do. */
-    @Test fun drums_recording_portrait() {
-        val c = drums(BeatsTab.Steps)
+    /** The round button sets the beat going, and what the fingers do joins it and is seen at once. */
+    @Test fun drums_playing_in_portrait() {
+        val c = drums(BeatsTab.Pads)
         val p = c.patternsFor(track).single().id
         val before = c.song
-        compose.onNodeWithTag("record").performClick()
+        compose.onNodeWithTag("record").assertDoesNotExist()
+        assertTrue("no microphone here", c.micAway)
+        compose.onNodeWithTag("beat-play").performClick()
         settle()
         assertEquals(track, c.recordingPads)
-        assertEquals(BeatsTab.Pads, ui.beatsTab)
         ShadowEngine.previewPos = c.song.framesOf(4 * 240)
         settle()
         compose.onNodeWithTag("pad-${pad(c, 2).id}").performTouchInput { down(center); up() }
         settle()
         assertEquals(before.pattern(p)!!.hits.size + 1, c.song.pattern(p)!!.hits.size)
-        snap("drums-recording-portrait")
-        compose.onNodeWithTag("record").performClick()
+        compose.onNodeWithText("1 hit joined").assertExists()
+        snap("drums-playing-in-portrait")
+        compose.onNodeWithTag("beat-play").performClick()
         settle()
         assertEquals(null, c.recordingPads)
+        assertEquals(null, c.previewing)
         c.undo()
         assertEquals(before.patterns, c.song.patterns)
+        // The strip is the way to the steps.
+        compose.onNodeWithTag("beat-strip").performClick()
+        settle()
+        assertEquals(BeatsTab.Steps, ui.beatsTab)
+    }
+
+    /** Played with nothing running, and kept. */
+    @Test fun drums_keep_it_portrait() {
+        val c = drums(BeatsTab.Pads)
+        val had = c.song.patterns.size
+        for (i in listOf(0, 3, 1, 3)) compose.onNodeWithTag("pad-${pad(c, i).id}").performTouchInput { down(center); up() }
+        settle()
+        compose.onNodeWithText("You played 4 hits").assertExists()
+        snap("drums-keep-it-portrait")
+        compose.onNodeWithTag("keep-jam").performClick()
+        settle()
+        assertEquals(had + 1, c.song.patterns.size)
+        compose.onNodeWithTag("keep-jam").assertDoesNotExist()
+        assertEquals(c.song.patterns.last().id, ui.beatsPattern)
     }
 
     @Test fun drums_sound_portrait() {
