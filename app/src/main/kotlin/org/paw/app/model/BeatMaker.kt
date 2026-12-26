@@ -631,7 +631,7 @@ fun makeBeat(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
     fun played(id: Int, sound: String, layer: BeatLayer, part: MixRole) = Track(id = id, name = sound, kind = TRACK_INSTRUMENT, sound = soundOf(sound), gain = 0.7f, clips = lanes[id].orEmpty(),
         effects = effectsFor(style, layer, bpm), inputDevice = InputDevice.None, inputMode = INPUT_NONE, part = part)
     val tracks = listOf(
-        Track(id = drumTrack, name = "Drums", kind = TRACK_BEAT, samples = pads, gain = 0.8f, clips = lanes[drumTrack].orEmpty(), inputDevice = InputDevice.None, inputMode = INPUT_NONE),
+        Track(id = drumTrack, name = "Drums", kind = TRACK_BEAT, samples = pads, gain = 0.8f, clips = lanes[drumTrack].orEmpty(), inputDevice = InputDevice.None, inputMode = INPUT_NONE, part = MixRole.Drums),
         played(bassTrack, bassSound, BeatLayer.Bass, MixRole.Bass), played(chordTrack, chordSound, BeatLayer.Chords, MixRole.Melody),
         played(leadTrack, leadSound, BeatLayer.Melody, MixRole.Melody), played(extraTrack, extraSound, BeatLayer.Form, MixRole.Sounds),
     )

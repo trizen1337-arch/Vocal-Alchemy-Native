@@ -1,5 +1,6 @@
 package org.paw.app.snap
 
+import android.os.Looper
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
@@ -8,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -22,6 +24,7 @@ import org.paw.app.model.ProjectStore
 import org.paw.app.model.STARTER_ORDER
 import org.paw.app.model.barStartFrame
 import org.paw.app.ui.BeatPage
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** "Make a beat", from the first beat to the song it becomes. */
@@ -39,7 +42,17 @@ class BeatPageSnapshots : SnapshotBase() {
         content { BeatPage(room, onOpen = { opened++ }, onClose = {}) }
     }
 
-    private fun made() { compose.waitUntil(30_000) { !room.making }; settle() }
+    /** The clock stands still here unless it is pushed, and rendering waits a moment before it starts. */
+    private fun made() {
+        val end = System.currentTimeMillis() + 30_000
+        while (room.making) {
+            assertTrue("still making ${room.recipe.name}, playing ${room.controller.renderingNotes} into files", System.currentTimeMillis() < end)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+            compose.waitForIdle()
+            Thread.sleep(5)
+        }
+        settle()
+    }
 
     private fun tap(tag: String) { compose.onNodeWithTag(tag).performScrollTo().performClick(); made() }
 
