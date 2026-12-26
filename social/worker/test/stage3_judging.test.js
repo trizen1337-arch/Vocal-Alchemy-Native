@@ -124,9 +124,9 @@ test('credits stop at 30 a day', async () => {
     .bind(judge.id, new Date(w.now()).toISOString().slice(0, 10), w.now()).run();
   await w.track(await w.user('art1'));
   await w.track(await w.user('art2'));
-  const r1 = await w.judgeOnce(judge);
+  const r1 = await w.judgeOnce(judge, 7, 'Turn the vocals up, the beat covers them');
   assert.equal(r1.result.body.creditsEarned, 1);
-  const r2 = await w.judgeOnce(judge);
+  const r2 = await w.judgeOnce(judge, 6, 'The hook drags, make it shorter');
   assert.equal(r2.result.body.creditsEarned, 0);
   assert.equal(r2.result.body.capReached, true);
 });

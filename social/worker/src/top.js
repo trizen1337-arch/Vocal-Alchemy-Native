@@ -58,7 +58,7 @@ const MAKE = {
   artists: async (env, week) => ranked(byArtist(await songPoints(env, week))),
   rookies: async (env, week, end) => ranked(byArtist(await songPoints(env, week)).filter((p) => end - p.joined < RULES.rookieDays * DAY)),
   judges: async (env, week) => ranked((await env.DB.prepare(
-    `SELECT j.judge_id id, COUNT(*) + 4 * SUM(COALESCE(c.helpful = 1, 0)) - SUM(COALESCE(c.helpful = -1, 0)) s FROM judgments j JOIN users u ON u.id = j.judge_id AND u.banned = 0
+    `SELECT j.judge_id id, SUM(j.words IS NULL OR j.words = 'useful') + 4 * SUM(COALESCE(c.helpful = 1, 0)) - SUM(COALESCE(c.helpful = -1, 0)) s FROM judgments j JOIN users u ON u.id = j.judge_id AND u.banned = 0
        LEFT JOIN comments c ON c.id = j.comment_id ${week ? 'WHERE j.week = ?' : ''} GROUP BY j.judge_id`,
   ).bind(...(week ? [week] : [])).all()).results),
   // Three for a win, one for standing up; the votes behind it count a little.

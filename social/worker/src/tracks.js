@@ -505,7 +505,7 @@ export async function commentList(env, viewer, id, ownerId) {
   const [rows, liked, byOwner] = await env.DB.batch([
     env.DB.prepare(
       `SELECT c.id, c.body, c.anonymous, c.created_at, c.user_id, c.parent_id, c.likes_n, c.helpful, ${personCols('u', 'u')},
-              j.bars, j.delivery, j.impression, j.score
+              j.bars, j.delivery, j.impression, j.score, j.ear
          FROM comments c JOIN users u ON u.id = c.user_id LEFT JOIN judgments j ON c.anonymous = 1 AND j.comment_id = c.id
         WHERE c.track_id = ? AND c.status = 'live' ${own ? '' : 'AND c.anonymous = 0'}
           ${hiddenFromSql('c.user_id')}
@@ -527,7 +527,7 @@ export async function commentList(env, viewer, id, ownerId) {
     youLiked: mine.has(c.id),
     artistLiked: owners.has(c.id),
     mark: c.anonymous ? c.helpful : 0, // what the artist said about a judge's words
-    ...(c.anonymous ? { bars: c.bars, delivery: c.delivery, impression: c.impression, score: c.score } : {}),
+    ...(c.anonymous ? { bars: c.bars, delivery: c.delivery, impression: c.impression, score: c.score, rank: c.ear } : {}),
   }));
 }
 

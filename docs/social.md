@@ -44,6 +44,26 @@ whoever isn't here goes on as a name, which can make room for them once they hav
 a collab everywhere; a no is kept for 30 days. Whoever is on a song can take themselves off, and nobody on it, or asked
 to be, judges it. At most ten people on a song, and 30 asked a day.
 
+## What a judge's words are worth
+
+*Built, not live: the owner decides after seeing what it gets wrong.* A rating counts for the song whatever is written. The
+credit is for words that help, sorted by rules (`critique.js`, English only, no language model):
+
+- **pays**: names a part of the song and says what to change or keep, written for this song, and in line with the marks. Harsh
+  is fine.
+- **pays nothing**: empty, generic, about a part but saying nothing of it, or the opposite of the marks. The artist's
+  "Helpful" still earns the judge a credit, which is the way back for whatever the rules miss.
+- **lowers the rank**: insults with nothing in them, and the same words pasted on another song.
+
+The rank (`ranks.js`) is 0 to 100 from the last 50 ratings: what the words were worth (55%), how close the marks come on the
+hidden test songs (20%), and what artists say (25%). An artist who waves off all useful but tough feedback counts for less,
+down to a fifth. Names from 0, 40, 60, 71 and 82: Shaky, Fair, Good, Sharp and Golden ear; New judge before ten ratings.
+Artists see the rank a judge had when they wrote, never who, and it stands nowhere else, since in a small town a rank on a
+page would be a name. Ranks and credits are all it touches: weights in the charts, muting and banning are as they were.
+
+`test/comments/` has 496 made-up comments in five sets, sorted by hand first. The fifth had not been seen by the rules:
+22 of 25 useful ones paid, 28 of 28 empty ones not, 4 of 10 insults caught (the others paid nothing but cost no rank).
+
 ## Featured in Hot
 
 A song the team features stands in Hot right away for 24 hours, and comes back 36 hours after it first went in, then after

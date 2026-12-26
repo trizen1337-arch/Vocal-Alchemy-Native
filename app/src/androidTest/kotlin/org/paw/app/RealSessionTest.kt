@@ -23,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.paw.app.model.shownEffects
 import org.paw.app.model.barStartFrame
 import org.paw.app.model.tune
 import org.junit.runner.RunWith

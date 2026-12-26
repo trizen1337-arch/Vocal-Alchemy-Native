@@ -235,12 +235,14 @@ data class Comment(
     val id: String, val body: String, val at: Long, val author: Person?, val parentId: String?, val likes: Int, val youLiked: Boolean, val artistLiked: Boolean,
     /** From a judge, whose name nobody gets; [score] and the rest come with it. */
     val fromJudge: Boolean, val score: Double?, val bars: Int?, val delivery: Int?, val impression: Int?, val mark: Int,
+    /** What the judge ranked when they wrote it, never who it was. */
+    val rank: String? = null,
 ) {
     companion object {
         fun from(o: JSONObject) = Comment(
             o.optString("id"), o.optString("body"), o.optLong("at"), Person.from(o.optJSONObject("author")), o.str("parentId"),
             o.optInt("likes"), o.optBoolean("youLiked"), o.optBoolean("artistLiked"), o.optBoolean("judge"),
-            o.num("score"), o.num("bars")?.toInt(), o.num("delivery")?.toInt(), o.num("impression")?.toInt(), o.optInt("mark"),
+            o.num("score"), o.num("bars")?.toInt(), o.num("delivery")?.toInt(), o.num("impression")?.toInt(), o.optInt("mark"), o.str("rank"),
         )
     }
 }
@@ -251,33 +253,39 @@ data class Comment(
 data class Assignment(
     val id: String, val durationMs: Long, val needMs: Long, val heardMs: Long, val audio: String, val skipsLeft: Int,
     val lyrics: String, val peaks: String, val genre: String, val explicit: Boolean,
+    /** The credit is for what is written, not for being there. */
+    val wordsPay: Boolean = false,
 ) {
     companion object {
         fun from(o: JSONObject) = Assignment(
             o.optString("id"), o.optLong("durationMs"), o.optLong("needMs"), o.optLong("heardMs"), o.optString("audio"), o.optInt("skipsLeft"),
-            o.optString("lyrics"), o.optString("peaks"), o.optString("genre"), o.optBoolean("explicit"),
+            o.optString("lyrics"), o.optString("peaks"), o.optString("genre"), o.optBoolean("explicit"), o.optBoolean("wordsPay"),
         )
     }
 }
 
 /** What a rating brought: whose song it was, and a credit or a listen for your own song. */
-data class Verdict(val track: Track, val creditsEarned: Int, val credits: Int, val capReached: Boolean, val listensFor: String?, val listens: Int) {
+data class Verdict(val track: Track, val creditsEarned: Int, val credits: Int, val capReached: Boolean, val listensFor: String?, val listens: Int, val words: Words? = null) {
+    /** What the server made of the words: useful, thin, generic, insult, hate, pasted, off, unread or none, and the parts of the song it found in them. */
+    data class Words(val kind: String, val parts: List<String>)
+
     companion object {
         fun from(o: JSONObject): Verdict {
             val v = o.getJSONObject("revealed")
             val song = o.optJSONObject("creditsForSong")
             val track = v.optJSONObject("track")?.let(Track::from)
                 ?: Track(v.optString("trackId"), v.optString("title"), Person.from(v.optJSONObject("artist")) ?: Person(""))
-            return Verdict(track, o.optInt("creditsEarned"), o.optInt("credits"), o.optBoolean("capReached"), song?.str("title"), song?.optInt("listens") ?: 0)
+            return Verdict(track, o.optInt("creditsEarned"), o.optInt("credits"), o.optBoolean("capReached"), song?.str("title"), song?.optInt("listens") ?: 0,
+                o.optJSONObject("words")?.let { Words(it.optString("kind"), it.strings("parts")) })
         }
     }
 }
 
-data class JudgeDesk(val credits: Int, val today: Int, val creditsToday: Int, val dailyCap: Int, val respect: Int, val judged: Int, val waiting: Int, val unread: Int, val judgeFor: Track?) {
+data class JudgeDesk(val credits: Int, val today: Int, val creditsToday: Int, val dailyCap: Int, val respect: Int, val judged: Int, val waiting: Int, val unread: Int, val judgeFor: Track?, val rank: String? = null) {
     companion object {
         fun from(o: JSONObject) = JudgeDesk(
             o.optInt("credits"), o.optInt("today"), o.optInt("creditsToday"), o.optInt("dailyCap", 30), o.optInt("respect"), o.optInt("judgments"),
-            o.optInt("waiting"), o.optInt("unread"), o.optJSONObject("judgeFor")?.let(Track::from),
+            o.optInt("waiting"), o.optInt("unread"), o.optJSONObject("judgeFor")?.let(Track::from), o.str("rank"),
         )
     }
 }
@@ -287,11 +295,12 @@ data class Feedback(
     val track: Track, val at: Long, val score: Double, val bars: Int?, val delivery: Int?, val impression: Int?, val commentId: String?, val body: String,
     /** 1 it helped, -1 generic, 0 not said yet. */
     val mark: Int,
+    val rank: String? = null,
 ) {
     companion object {
         fun from(o: JSONObject): Feedback? = o.optJSONObject("track")?.let {
             Feedback(Track.from(it), o.optLong("at"), o.optDouble("score"), o.num("bars")?.toInt(), o.num("delivery")?.toInt(), o.num("impression")?.toInt(),
-                o.str("commentId"), o.optString("body"), o.optInt("mark"))
+                o.str("commentId"), o.optString("body"), o.optInt("mark"), o.str("rank"))
         }
     }
 }

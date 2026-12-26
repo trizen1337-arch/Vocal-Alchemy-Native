@@ -181,6 +181,8 @@ export async function town(realNow = Date.now()) {
     await w.post(`/v1/judge/${a.id}/ping`, u, { positionMs: a.needMs + 500 });
     await must(w.post(`/v1/judge/${a.id}/rate`, u, { bars: 7 + (i + r) % 4, delivery: 6 + (i * 2 + r) % 4, impression: 7 + (i + 2 * r) % 3, comment: WORDS[(i + r) % 4] }));
   }
+  // Some of them have judged for longer than this town stands.
+  for (const [u, ear] of [[p.kaylo, 'golden'], [p.minaray, 'sharp'], [p.beatdoctor, 'good'], [p.oldtown_jay, 'fair']]) w.sql(`UPDATE judgments SET ear = ? WHERE judge_id = ? RETURNING id`, ear, u.id);
   const say = (id, u, body, parentId) => must(w.post(`/v1/tracks/${id}/comments`, u, { body, parentId }));
   const c1 = await say(songs.wicked, p.kaylo, 'This one is my favorite you ever did. Played it four times in the car.');
   w.advance(20 * MIN);

@@ -281,13 +281,27 @@ class SocialScreens : SnapshotBase() {
         for ((mark, n) in listOf("Bars" to 9f, "Delivery" to 7f, "Impression" to 8f)) icon(mark).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(n) }
         compose.waitForIdle()
         look("social-judge-song", s)
+        icon("What works, and what would make it better?").performScrollTo().performTextInput("The hook comes in late, bring it up to the first 20 seconds")
         val a = runBlocking { s.api.judgeNext()!! }
         DemoTown.later(200_000)
         runBlocking { s.api.post("/v1/judge/${a.id}/ping", "positionMs" to a.needMs + 1000) }
         wait("enough heard") { compose.onAllNodesWithText("Rate it").fetchSemanticsNodes().isNotEmpty() }
         text("Rate it").performClick()
         waitFor("You've earned")
+        waitFor("something they can work with")
         look("social-judge-done", s)
+        // Words that say nothing earn nothing, and it says what would.
+        text("Judge again").performClick()
+        waitFor("Impression")
+        for (mark in listOf("Bars", "Delivery", "Impression")) icon(mark).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(7f) }
+        icon("What works, and what would make it better?").performScrollTo().performTextInput("fire bro")
+        val b = runBlocking { s.api.judgeNext()!! }
+        DemoTown.later(200_000)
+        runBlocking { s.api.post("/v1/judge/${b.id}/ping", "positionMs" to b.needMs + 1000) }
+        wait("enough heard") { compose.onAllNodesWithText("Rate it").fetchSemanticsNodes().isNotEmpty() }
+        text("Rate it").performClick()
+        waitFor("No credit this time")
+        look("social-judge-nothing", s)
     }
     @Test fun what_judges_said() = shot("social-feedback", "Helpful", DemoTown.session(Tab.Feed, Route.FeedbackPage()))
 

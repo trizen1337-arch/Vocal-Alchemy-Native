@@ -41,17 +41,17 @@ test('helpful pays the judge a credit and respect, once; generic pays nothing', 
   await w.track(a);
   for (const who of [j, k]) {
     const n = await hear(w, who);
-    await w.post(`/v1/judge/${n.id}/rate`, who, { bars: 7, delivery: 7, impression: 7, comment: `from ${who.handle}` });
+    await w.post(`/v1/judge/${n.id}/rate`, who, { bars: 7, delivery: 7, impression: 7, comment: who === j ? 'The hook comes in late, bring it up' : 'nice one' });
   }
   const list = (await w.get('/v1/judge/feedback?fresh=1', a)).body.feedback;
   assert.equal(list.length, 2);
-  const [good, bad] = [list.find((x) => x.body === 'from judge'), list.find((x) => x.body === 'from judge2')];
+  const [good, bad] = [list.find((x) => x.body.startsWith('The hook')), list.find((x) => x.body === 'nice one')];
   assert.equal((await w.post(`/v1/comments/${good.commentId}/mark`, j, { helpful: true })).status, 404);
   assert.equal((await w.post(`/v1/comments/${good.commentId}/mark`, a, { helpful: true })).body.mark, 1);
   assert.equal((await w.post(`/v1/comments/${good.commentId}/mark`, a, { helpful: false })).body.mark, 1); // said is said
   assert.equal((await w.post(`/v1/comments/${bad.commentId}/mark`, a, { helpful: false })).body.mark, -1);
   assert.deepEqual([(await w.get('/v1/judge/stats', j)).body.respect, (await w.get('/v1/judge/stats', j)).body.credits], [1, 2]);
-  assert.deepEqual([(await w.get('/v1/judge/stats', k)).body.respect, (await w.get('/v1/judge/stats', k)).body.credits], [0, 1]);
+  assert.deepEqual([(await w.get('/v1/judge/stats', k)).body.respect, (await w.get('/v1/judge/stats', k)).body.credits], [0, 0]);
   assert.equal((await w.get('/v1/judge/stats', a)).body.unread, 0);
   assert.ok((await w.get('/v1/activity', j)).body.items.some((x) => x.kind === 'helpful'));
   const top = (await w.get('/v1/top/judges', a)).body.entries;
@@ -67,7 +67,7 @@ test('judge for judge: with a song picked, each rating buys it a listen instead'
   assert.equal((await w.put('/v1/judge/for', a, { trackId: mine })).status, 404);
   assert.equal((await w.put('/v1/judge/for', j, { trackId: mine })).body.judgeFor.id, mine);
   const n = await hear(w, j);
-  const r = (await w.post(`/v1/judge/${n.id}/rate`, j, { bars: 7, delivery: 6, impression: 8 })).body;
+  const r = (await w.post(`/v1/judge/${n.id}/rate`, j, { bars: 7, delivery: 6, impression: 8, comment: 'Turn the vocals up on the second verse' })).body;
   assert.deepEqual([r.creditsForSong.title, r.creditsForSong.listens, r.credits], ['my song', 1, 0]);
   assert.equal((await w.get(`/v1/tracks/${mine}`, j)).body.track.judged.bonusLeft, 1);
   assert.equal((await w.get('/v1/judge/stats', j)).body.judgeFor.id, mine);

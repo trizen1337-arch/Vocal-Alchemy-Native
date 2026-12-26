@@ -122,7 +122,8 @@ const FLOWS = {
     assert.ok(!(await p.page.locator('.layer:not([hidden])').innerText()).includes('@'));
     for (const [k, n] of [['Bars', 9], ['Delivery', 7], ['Impression', 8]]) { const s = p.page.getByRole('slider', { name: k }), b = await s.boundingBox(); await p.page.mouse.click(b.x + 14 + ((b.width - 28) * (n - 1)) / 9, b.y + b.height / 2); assert.equal(await s.getAttribute('aria-valuenow'), String(n)); }
     await later(200_000); await call('rookiemarz', 'POST', `/v1/judge/${a.id}/ping`, { positionMs: a.needMs + 1000 });
-    await p.press('Rate it'); await p.see("You've earned").waitFor(); await p.see('It was').waitFor();
+    await p.page.getByPlaceholder('What works, and what would make it better?').fill('The hook comes in late, bring it up to the first 20 seconds');
+    await p.press('Rate it'); await p.see("You've earned").waitFor(); await p.see('+1 credit').waitFor(); await p.see('It was').waitFor();
     await p.done();
   },
   async 'voting only after both were heard'() {

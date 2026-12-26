@@ -1,0 +1,102 @@
+# Made-up comments, sorted by hand before any rule was written.
+# pays = names a part and says what to change or keep; no = counts as a listen, pays nothing; low = an insult with nothing useful
+# A second column is the marks (bars, delivery, impression), where they matter.
+pays | The hook comes in too late, bring it up to like 30 seconds
+pays | your vocals are buried under the 808s, turn them up a couple db
+pays | Second verse is way stronger than the first, start with that one
+pays | flow gets repetitive by the end of verse 2, switch it up
+pays | bro you off beat at 1:12, punch that in again
+pays | the ad libs are too loud they step on the main vocal
+pays | Mix is muddy around the low end. Cut some of the bass out of your voice.
+pays | that line about the glove box is crazy, keep writing like that
+pays | hook stuck in my head fr, dont touch it
+pays | sounds like you running out of breath on the last 8, leave some space
+pays | trash mix ngl but the bars there. vocals need eq and less reverb
+pays | Mixing is ass. Vocals clipping the whole way thru
+pays | you sound bored on this. put more energy in the delivery
+pays | beat too busy for your voice, take the piano out during the verses
+pays | wordplay in the first four bars was cold, rest of the verse coasted on filler
+pays | this could be a hit with a shorter intro, 40 secs before the first word is too long
+pays | chorus is catchy but the harmonies are off key
+pays | I like how the beat drops out right before the hook, that made it hit harder
+pays | cant understand half of what ur saying, slow down or enunciate more
+pays | rhyme scheme is too simple, cat hat type stuff. try some multis
+pays | the autotune is set too hard, you hear it jump between notes
+pays | u rushed the 2nd verse. let it breathe
+pays | ending just stops outta nowhere, fade it or add an outro
+pays | Best part is the switch up at 2:05. I'd build the whole track around that flow
+pays | snare is louder than you are
+pays | whoever mixed this needs to turn the hi hats down, my ears were ringing
+pays | The storytelling pulls you in because you name real places. More of that in verse two.
+pays | delivery flat on the hook, sing it or stack it
+pays | need doubles on the punchlines so they land
+pays | sample is fire but its fighting with your vocals in the mids
+pays | deadass the worst mix i heard today, no low end at all and the voice is all treble
+pays | You stay in the pocket the whole time, that's rare. Keep that cadence.
+pays | lost me at the bridge, it goes nowhere and kills the energy the verse built
+pays | drop the last verse, you already said everything
+pays | your voice got a nice rasp to it, lean into that and quit doing the drake thing on the hook
+no | fire
+no | 🔥🔥🔥
+no | This go hard
+no | dope song bro keep it up
+no | nice
+no | I like it
+no | W
+no | goated fr fr no cap
+no | You killed this one
+no | bro is sick with it
+no | Good vibes, would listen again
+no | not bad
+no | its ok
+no | mid
+no | not really my style but respect the hustle
+no | this was stupid hard
+no | sheesh
+no | needs work
+no | could be better
+no | the hook is fire
+no | hard beat
+no | bars
+no | love the energy
+no | Great song! Keep going!
+no | nothing to change here
+no | i wouldn't change a thing
+no | follow me back I got heat on my page too
+no | check out my new song on my page and like it
+no | lol
+no | first
+no | heard better heard worse
+no | work on your flow
+no | ugly beat in the best way 😤
+no | this shit crazy
+no | nasty work bro 🥶
+no | you a problem on the mic
+no | wasnt feeling it
+no | kinda boring
+no | sounds like something id hear on the radio
+no | whats the bpm on this
+low | trash
+low | this is garbage
+low | you suck
+low | quit rapping
+low | delete this lol
+low | bro give up
+low | straight booty cheeks
+low | this ass
+low | whoever told you you could rap lied to you
+low | stick to your day job
+low | 🗑️🗑️🗑️
+low | worst song ive ever heard
+low | you sound dumb as hell
+low | get a job clown
+low | nobody wants to hear this wack shit
+low | talentless
+low | my ears are bleeding
+low | L artist L song
+low | waste of my time
+low | kys
+no | the hook is trash | 9 9 9
+no | lyrics were deep and the delivery was amazing, keep that cadence | 1 1 1
+pays | The hook is too long and the mix is muddy but I see the vision | 6 5 6
+pays | Bars were weak, all cliches. Voice is great though, keep that tone | 3 8 6

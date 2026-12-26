@@ -115,6 +115,9 @@ export const GENRES = [['boom-bap', 'Boom bap'], ['trap', 'Trap'], ['drill', 'Dr
 export const genreName = (k) => (GENRES.find((g) => g[0] === k) || [0, k])[1];
 export const tidy = (n) => (n % 1 === 0 ? String(n) : n.toFixed(1));
 export const beatFacts = (b) => [b.bpm ? `${tidy(b.bpm)} BPM` : null, b.key || null, b.genre ? genreName(b.genre) : null].filter(Boolean).join(' · ');
+const EARS = { new: 'New judge', shaky: 'Shaky ear', fair: 'Fair ear', good: 'Good ear', sharp: 'Sharp ear', golden: 'Golden ear' };
+/** What a judge's rank is called. */
+export const earName = (rank) => EARS[rank] || null;
 export const word = (n) => (n <= 2 ? 'Weak' : n <= 4 ? 'Rough' : ['Okay', 'Decent', 'Solid', 'Strong', 'Fire'][n - 5] || 'Perfect');
 
 // Numbers and times ----------------------------------------------------------

@@ -88,14 +88,14 @@ fun JudgePage(session: SocialSession) {
     when (val r = round) {
         is Round.Hear -> Hearing(session, r.a, onSkip = { next() }) { v -> round = Round.Won(v); desk.again(); session.refreshMe() }
         is Round.Won -> Reveal(session, r.v) { next() }
-        else -> Page("Judge", session, close = true, actions = { TextAction("How it works", { howItWorks(session) }) }) {
+        else -> Page("Judge", session, close = true, actions = { TextAction("How it works", { howItWorks(session, desk.value?.rank != null) }) }) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 val d = desk.value
                 if (r == Round.Nothing) Empty(Glyph.Headphones, "You've heard everything", "Nothing new to judge right now. Look again in a while.")
                 else {
                     Spacer(Modifier.height(14.dp))
                     Text("Hear one, get heard", style = Type.h1, textAlign = TextAlign.Center)
-                    Text("Judge a song without knowing whose it is. For every one you judge, someone judges yours.", style = Type.body.copy(color = Colors.dim), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, start = 10.dp, end = 10.dp))
+                    Text(if (d?.rank != null) "Judge a song without knowing whose it is. Say something that helps, and someone judges yours." else "Judge a song without knowing whose it is. For every one you judge, someone judges yours.", style = Type.body.copy(color = Colors.dim), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 6.dp, start = 10.dp, end = 10.dp))
                     Spacer(Modifier.height(30.dp))
                     Box(
                         Modifier.size(172.dp).clip(CircleShape).background(Colors.warn.copy(alpha = 0.14f)).padding(14.dp).clip(CircleShape).background(Gold).clickable(enabled = r == Round.Start) { next() }.semantics { contentDescription = "Go" },
@@ -110,6 +110,19 @@ fun JudgePage(session: SocialSession) {
                         for ((n, label) in listOf("${d.credits}" to "credits", "${d.today}" to "judged today", compact(d.respect) to "respect")) Column(
                             Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(Colors.panel).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally,
                         ) { Text(n, style = Type.h2); Text(label, style = Type.tiny) }
+                    }
+                    val ear = earName(d.rank)
+                    if (ear != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Colors.panel).clickable { howItWorks(session, true) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Glyph.Gem, Colors.warn, 22.dp)
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(ear, style = Type.title.copy(color = Colors.warn))
+                                Text(if (d.rank == "new") "Your rank shows after ten ratings" else "Your rank. Artists see it beside your words, never your name", style = Type.small)
+                            }
+                            Icon(Glyph.Right, Colors.dim, 18.dp)
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Colors.panel).clickable { pickSong(session) { desk.again() } }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -135,14 +148,39 @@ fun JudgePage(session: SocialSession) {
     }
 }
 
-private fun howItWorks(session: SocialSession) = session.show { close ->
+/** What a judge's rank is called. */
+fun earName(rank: String?): String? = when (rank) {
+    "new" -> "New judge"
+    "shaky" -> "Shaky ear"
+    "fair" -> "Fair ear"
+    "good" -> "Good ear"
+    "sharp" -> "Sharp ear"
+    "golden" -> "Golden ear"
+    else -> null
+}
+
+/** What a judge's words brought, and what would have brought more. */
+private fun Verdict.Words.said(): String = when (kind) {
+    "useful" -> "That's something they can work with."
+    "thin" -> "You talked about the ${parts.firstOrNull() ?: "song"}. Say what to change or keep about it, and it earns a credit."
+    "none" -> "Write what to change or keep, and it earns a credit."
+    "insult", "hate" -> "That gives them nothing to work with, and it takes your rank down."
+    "pasted" -> "You wrote that on another song already. Say something about this one."
+    "off" -> "Your words say one thing and your marks another, so there's no credit."
+    "unread" -> "If the artist finds it helpful, you get a credit for it."
+    else -> "Name a part, like the hook or the mix, and say what to change or keep. That earns a credit."
+}
+
+private fun howItWorks(session: SocialSession, ranks: Boolean) = session.show { close ->
     SheetBody("How judging works") {
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            for ((g, text) in listOf(
+            for ((g, text) in listOfNotNull(
                 Glyph.Headphones to "You hear a song with no name on it, so it's about the music and nothing else. Whose it was shows after you rate it.",
                 Glyph.Gem to "New songs go first, whoever made them, to ten judges each. Nobody learns who judged them.",
                 Glyph.Star to "Bars is the writing, delivery is the voice, impression is whether it stays with you.",
-                Glyph.Like to "Artists mark what judges wrote as helpful or generic. Helpful ones earn more, and their marks count for more.",
+                if (ranks) Glyph.Comment to "The credit is for words that help: name a part of the song and say what to change or keep. Harsh is fine. Insults and copied words earn nothing." else null,
+                if (ranks) Glyph.Trophy to "What you write, how well you hear and what artists say about it make your rank. They see the rank and never your name." else null,
+                Glyph.Like to if (ranks) "Artists mark what judges wrote as helpful or generic. A helpful one earns a credit too." else "Artists mark what judges wrote as helpful or generic. Helpful ones earn more, and their marks count for more.",
             )) Row { Icon(g, Colors.warn, 20.dp); Spacer(Modifier.width(13.dp)); Text(text, style = Type.body.copy(color = Colors.dim)) }
             Push("Got it", close, Modifier.fillMaxWidth(), look = Look.Quiet)
         }
@@ -209,6 +247,7 @@ private fun Hearing(session: SocialSession, a: Assignment, onSkip: () -> Unit, o
             MarkSlider("Impression", impression) { impression = it }
             Spacer(Modifier.height(10.dp))
             Input(words, { words = it }, "What works, and what would make it better?", maxLength = 500, lines = 2, back = Colors.panel)
+            if (a.wordsPay) Text("Name a part and say what to change or keep. That earns the credit.", style = Type.small, modifier = Modifier.fillMaxWidth().padding(top = 8.dp, start = 4.dp))
             if (a.lyrics.isNotBlank()) {
                 var all by remember { mutableStateOf(false) }
                 Column(Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(16.dp)).background(Colors.panel).clickable { all = !all }.padding(14.dp)) {
@@ -278,12 +317,14 @@ private fun Reveal(session: SocialSession, v: Verdict, again: () -> Unit) {
     Page("Well done", session, close = true) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Colors.warn.copy(alpha = 0.16f), Color.Transparent))).padding(vertical = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("You've earned", style = Type.title.copy(color = Colors.dim))
-                Text(
+                val nothing = v.words != null && v.creditsEarned == 0 && v.listensFor == null && !v.capReached
+                if (nothing) Text("No credit this time", style = Type.h1.copy(color = Colors.warn)) else Text("You've earned", style = Type.title.copy(color = Colors.dim))
+                if (!nothing) Text(
                     when { v.listensFor != null -> "+${v.listens} ${if (v.listens == 1) "listen" else "listens"}"; v.creditsEarned > 0 -> "+${v.creditsEarned} credit"; else -> "Respect" },
                     style = Type.h1.copy(color = Colors.warn, fontSize = 40.sp, lineHeight = 48.sp, fontWeight = FontWeight.ExtraBold),
                 )
                 Text(when { v.listensFor != null -> "for ${v.listensFor}"; v.capReached -> "Today's credits are all in"; else -> "You have ${v.credits} now" }, style = Type.small.copy(fontSize = 14.sp))
+                if (v.words != null) Text(v.words.said(), style = Type.body.copy(color = Colors.dim), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp, start = 28.dp, end = 28.dp))
             }
             Text("It was", style = Type.small, modifier = Modifier.padding(bottom = 4.dp))
             Box(Modifier.padding(horizontal = 16.dp).clip(RoundedCornerShape(18.dp)).background(Colors.panel)) {
@@ -316,7 +357,7 @@ fun FeedbackCard(session: SocialSession, f: Feedback, done: () -> Unit) {
         Row(Modifier.clickable { session.open(Route.TrackPage(f.track.id)) }, verticalAlignment = Alignment.CenterVertically) {
             Cover(f.track.cover, f.track.id, Modifier.size(44.dp), peaks = f.track.peaks)
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) { Text(f.track.title, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(ago(f.at), style = Type.small) }
+            Column(Modifier.weight(1f)) { Text(f.track.title, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis); Text(listOfNotNull(earName(f.rank), ago(f.at)).joinToString("  ·  "), style = Type.small) }
             Text("%.1f".format(f.score), style = Type.h1.copy(color = Colors.warn))
         }
         for ((label, n) in listOf("Bars" to f.bars, "Delivery" to f.delivery, "Impression" to f.impression)) if (n != null) Row {

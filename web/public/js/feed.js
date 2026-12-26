@@ -1,6 +1,6 @@
 // The feed, a song's own page with its comments, and its numbers.
 import { html, useState, useEffect } from './vendor/preact.js';
-import { session, useSession, useLoad, usePages, useStore, api, q, isPhoto, label, ago, day, shortDay, count, compact, grouped, word, GENRES } from './core.js';
+import { session, useSession, useLoad, usePages, useStore, api, q, isPhoto, label, ago, day, shortDay, count, compact, grouped, word, earName, GENRES } from './core.js';
 import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, More, Tabs, Chips, Empty, Waiting, Ready, Words, Section, Panel, Bar, MoreMenu, Face, Name, InputBar, Input, Labeled, SwitchRow, PicturePick, act, Numbers } from './look.js';
 import { SongCard, BattleCard, PersonRow } from './cards.js';
 import { share, report } from './actions.js';
@@ -125,7 +125,7 @@ function CommentRow({ c, talk, artist, pinned }) {
   if (yours || session.isMe(c.author)) menu.push(['!Delete', () => act(async () => { await api.delete(`/v1/comments/${c.id}`); again(); })]);
   if (session.me?.team > 0 && !session.isMe(c.author)) menu.push(['Team tools', () => teamTools('comment', c.id, again)]);
   return html`<div class="comment">${c.author ? html`<${Face} person=${c.author} size=${38} onClick=${() => session.open(`/u/${c.author.handle}`)}/>` : html`<span class="judgeface"><${Icon} g="Gem" size=${19}/></span>`}
-    <div class="grow"><p class="line">${c.author ? (artist && c.author.handle === artist.handle ? html`<b class="artist cut">${label(c.author)}</b>` : html`<${Name} person=${c.author} className="small strong bright"/>`) : html`<b class="small strong gold">A judge</b>`}<span class="tiny">${ago(c.at)}</span>${pinned && html`<${Icon} g="Pin" size=${13} color="var(--dim)"/>`}</p>
+    <div class="grow"><p class="line">${c.author ? (artist && c.author.handle === artist.handle ? html`<b class="artist cut">${label(c.author)}</b>` : html`<${Name} person=${c.author} className="small strong bright"/>`) : html`<b class="small strong gold">${earName(c.rank) || 'A judge'}</b>`}<span class="tiny">${ago(c.at)}</span>${pinned && html`<${Icon} g="Pin" size=${13} color="var(--dim)"/>`}</p>
       ${c.bars != null && c.delivery != null && c.impression != null && html`<p class="tiny gold">Bars ${word(c.bars)}\u00a0 ·\u00a0 Delivery ${word(c.delivery)}\u00a0 ·\u00a0 Impression ${word(c.impression)}</p>`}
       ${c.body && html`<${Words} text=${c.body}/>`}
       ${me && html`<div class="line acts"><button type="button" class="small strong" onClick=${() => talk.setReplyTo(c)}>Reply</button>${c.artistLiked && artist && html`<span class="line tight"><${Face} person=${artist} size=${18}/><${Icon} g="HeartFilled" size=${11} color="var(--red)"/></span>`}

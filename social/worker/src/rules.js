@@ -77,6 +77,15 @@ export const RULES = {
   flatScoresWindow: 15,               // last N ratings checked for "rates everything the same"
   flatScoresFactor: 0.5,
   minJudgeWeight: 0.1,
+  // A rating pays for what is written, not for being there (critique.js, ranks.js).
+  judgeRank: {
+    over: 50,                         // the last so many ratings make the rank
+    compare: 60,                      // and a comment is held against the last so many
+    newUntil: 10,                     // ratings before there is a rank to show
+    tough: 5,                         // feedback with a rating up to this is tough
+    words: 0.55, ear: 0.2, marks: 0.25,
+    names: [['golden', 82], ['sharp', 71], ['good', 60], ['fair', 40], ['shaky', 0]],
+  },
   creditPerHelpful: 1,                // when the artist marks a judge's words as helpful
   helpfulPerDay: 10,
 

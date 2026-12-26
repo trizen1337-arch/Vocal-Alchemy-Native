@@ -421,6 +421,8 @@ div.under:has(> .comment) { height: auto; }
 .earned { text-align: center; padding: 26px 16px; background: linear-gradient(transparent, #EDBB5F29, transparent); }
 .earned b { display: block; font-size: 40px; line-height: 48px; font-weight: 800; color: var(--warn); }
 .earned .small { font-size: 14px; }
+.wordssaid { padding: 10px 12px 0; max-width: 34ch; margin: 0 auto; }
+.wordspay { padding: 8px 4px 0; text-align: left; width: 100%; }
 .was { margin: 4px 16px 0; border-radius: 18px; background: var(--panel); }
 .small-spot.was { margin: 0; padding: 0; }
 .fact { display: flex; }

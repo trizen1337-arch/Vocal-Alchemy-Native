@@ -47,7 +47,7 @@ async function progress(env, user) {
 async function weekTasks(env, user, t) {
   const start = weekStart(t);
   const r = await env.DB.prepare(
-    `SELECT (SELECT COUNT(*) FROM judgments WHERE judge_id = ?1 AND created_at >= ?2) judge,
+    `SELECT (SELECT COUNT(*) FROM judgments WHERE judge_id = ?1 AND created_at >= ?2 AND (words IS NULL OR words = 'useful')) judge,
             (SELECT COUNT(*) FROM tracks WHERE user_id = ?1 AND status = 'live' AND live_at >= ?2) song,
             (SELECT COUNT(*) FROM battle_votes WHERE user_id = ?1 AND created_at >= ?2) vote,
             (SELECT COUNT(*) FROM comments WHERE user_id = ?1 AND created_at >= ?2 AND anonymous = 0 AND status = 'live') comment`,

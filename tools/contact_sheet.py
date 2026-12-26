@@ -39,7 +39,7 @@ SHEETS = {
     "socialbattle": ["social-battle", "social-battle-voted", "social-battle-called", "social-get-verse", "social-battle-start"],
     "socialbattles": ["social-battles", "social-battle-over", "social-beats", "social-beat", "social-beatday"],
     "socialtop": ["social-charts", "social-charts-battles", "social-charts-crews", "social-contests", "social-contest"],
-    "socialjudge": ["social-judge", "social-judge-song", "social-judge-done", "social-feedback", "social-career"],
+    "socialjudge": ["social-judge", "social-judge-song", "social-judge-done", "social-judge-nothing", "social-feedback", "social-career"],
     "socialfind": ["social-discover", "social-discover-more", "social-search", "social-playlist", "social-share"],
     "socialpeople": ["social-me", "social-me-mixes", "social-someone", "social-edit", "social-crews"],
     "socialcrew": ["social-crew", "social-crew-members", "social-crew-chat", "social-public", "social-dm"],
