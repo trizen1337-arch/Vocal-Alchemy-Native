@@ -47,6 +47,6 @@ Deivox is free software under the GNU GPL, version 3. See `public/licenses`.
 - The engine's files are in memory all threads share. Past a share of it (`files_most`), files nobody has open that are saved already go, oldest first, and come back from the browser's storage. With nothing left an import is refused with a message; the song stays.
 - A picked file is copied to `/cache/picked`, which is never saved, and goes once it is read.
 - When the studio stops, the report says how full memory was, and what ran.
-- The bucket keeps the last five versions in `before`. A page that was open through an update still gets the `/studio/v/` files it came with.
+- The bucket keeps the version shown and the two before it (`before`), for going back and for pages that were open through an update: those still get the `/studio/v/` files they came with. Older ones are deleted by the same run that shows a new one (`tidy` in `src/hosted.js`), and `size` says what is left. The server reads that (`SITE_FILES`) and takes it off the storage songs may use.
 
 - `server.json` in the built site holds the social server of the same commit. It is public code; putting the server live reads it from the bucket, so nothing is retyped.

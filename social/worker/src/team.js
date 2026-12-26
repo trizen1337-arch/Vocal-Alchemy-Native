@@ -12,7 +12,7 @@ import { RULES } from './rules.js';
 import { REASONS, target, setStatus, readiness, signupsOpen } from './moderation.js';
 import { userByHandle } from './graph.js';
 import { notice, runAll } from './notices.js';
-import { siteBytes } from './storage.js';
+import { siteBytes, siteLimit, webBytes } from './storage.js';
 import { person, personCols } from './views.js';
 import { shopOpen, shopReady, takings } from './pay.js';
 
@@ -285,8 +285,8 @@ export async function stats(request, env) {
   ).bind(t).first();
   return json({
     rank: rank(user), ...mine, ...r,
-    bytes: await siteBytes(env),
-    bytesMax: Number(env.SITE_STORAGE_CAP_BYTES) || RULES.siteStorageBytes,
+    bytes: await siteBytes(env) + await webBytes(env),
+    bytesMax: siteLimit(env),
     ready: await readiness(env),
     signups: await signupsOpen(env),
     payments: await shopOpen(env),

@@ -10,7 +10,21 @@ const SITE = '*';
 
 export const storageLimit = (env, user) => (user.premium_until > now(env) ? RULES.premiumStorageBytes : RULES.freeStorageBytes);
 
-const siteCap = (env) => num(env, 'SITE_STORAGE_CAP_BYTES', RULES.siteStorageBytes);
+/** What the website's own files take: its Worker writes that down after every update (web/src/hosted.js, tidy). */
+let web = { of: null, bytes: 0, at: 0 };
+export async function webBytes(env) {
+  if (!env.SITE_FILES) return 0;
+  if (web.of !== env.SITE_FILES || now(env) - web.at > 10 * 60_000 || now(env) < web.at) {
+    // Not to be read just now: what was known a moment ago still goes.
+    const said = Number(await env.SITE_FILES.get('size').then((o) => o?.text()).catch(() => (web.of === env.SITE_FILES ? web.bytes : 0)));
+    web = { of: env.SITE_FILES, bytes: Number.isFinite(said) && said > 0 ? said : 0, at: now(env) };
+  }
+  return web.bytes;
+}
+
+/** All the room there is, and what songs and pictures may take of it. */
+export const siteLimit = (env) => num(env, 'SITE_STORAGE_CAP_BYTES', RULES.siteStorageBytes);
+const siteCap = async (env) => Math.max(0, siteLimit(env) - await webBytes(env));
 
 async function used(env, who) {
   return (await env.DB.prepare(`SELECT bytes FROM usage WHERE who = ?`).bind(who).first())?.bytes ?? 0;
@@ -22,7 +36,7 @@ export const siteBytes = (env) => used(env, SITE);
 /** Whether [bytes] more would fit, asked before a phone starts sending. The answer that counts comes from [reserve]. */
 export async function checkRoom(env, user, bytes) {
   if ((await used(env, user.id)) + bytes > storageLimit(env, user)) fail(413, 'storage_full', 'Your space is full. Take something down to make room');
-  if ((await used(env, SITE)) + bytes > siteCap(env)) fail(507, 'site_full', 'Deivox is out of free space for now');
+  if ((await used(env, SITE)) + bytes > await siteCap(env)) fail(507, 'site_full', 'Deivox is out of free space for now');
 }
 
 /** Takes the space for one file, or refuses. The check and the taking are one transaction. */
@@ -33,7 +47,7 @@ async function reserve(env, user, key, kind, bytes) {
     env.DB.prepare(
       `INSERT INTO files (key, user_id, kind, bytes, created_at) SELECT ?1, ?2, ?3, ?4, ?5
         WHERE (SELECT bytes FROM usage WHERE who = '${SITE}') + ?4 <= ?6 AND (SELECT bytes FROM usage WHERE who = ?2) + ?4 <= ?7`,
-    ).bind(key, user.id, kind, bytes, now(env), siteCap(env), storageLimit(env, user)),
+    ).bind(key, user.id, kind, bytes, now(env), await siteCap(env), storageLimit(env, user)),
     // The key is new every time, so it is there only if the line above let it in.
     env.DB.prepare(`UPDATE usage SET bytes = bytes + ?1 WHERE who IN ('${SITE}', ?2) AND EXISTS (SELECT 1 FROM files WHERE key = ?3)`).bind(bytes, user.id, key),
   ]);
