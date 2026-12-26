@@ -105,11 +105,13 @@ const PARTS = {
     await peek('voice-tuned'); await tap(386, 225, 900); await peek('voice-shut');
     await step('Voice too loud or too quiet? Tap the sliders.', null, S.sliders, { after: 1500 });
     await step('Tap Mix for me.', 'Deivox sets how loud everything is.', [8, 632, 396, 44], { after: 7000 });
-    await peek('voice-mix'); await wait(3000); await peek('voice-mix-2');
+    await step('Tap Keep it.', 'Press play first if you want to hear it.', [16, 810, 380, 48], { after: 2000 });
+    await peek('voice-kept');
   },
   async post() {
     lesson('4', 'Put your song out', 'Save it, name it, and let people hear it.');
     if (!(await room('(r) => r.controls.state()'))?.startsWith?.('song')) console.log('DID state before post', JSON.stringify(await room('(r) => r.controls.state()')));
+    await wait(500);
     await step('Tap the arrow at the top.', 'It means: get this song out of the studio.', S.share);
     await step('Tap WAV, 16-bit.', 'That saves the whole song as one file.', [110, 56, 256, 46], { after: 9000 });
     await step('Tap Post to Deivox.', null, [66, 390, 280, 52], { after: 3000 });
@@ -154,7 +156,10 @@ const PARTS = {
     await step('Pick a style. The beat plays by itself.', 'Trap, boom bap, drill and lo-fi are kinds of rap beats.', [14, 53, 384, 40], { act: async () => {} });
     await step('Not feeling it? Tap Another.', 'Tap it as often as you like.', [16, 417, 186, 76], { act: async ([[x, y, w, h]]) => { await page.touchscreen.tap(x + w / 2, y + h / 2); await wait(500); for (let i = 0; i < 300 && !/\|made\|/.test(await room('(r) => r.controls.beat()') || ''); i++) await wait(200); await wait(2500); } });
     await step('Love it? Tap Open in the studio.', null, [16, 804, 380, 52], { act: async () => { await tap(206, 830); for (let i = 0; i < 200 && await room('(r) => r.controls.beat()'); i++) await wait(200); await wait(4000); } });
-    await peek('quick-opened'); await tap(43, 829, 100).catch(() => {}); await wait(900); await peek('quick-2');
+    await step('Now add your voice. Tap + Audio.', 'It gives your voice its own line under the beat.', [8, 508, 70, 44], { after: 1500 });
+    await peek('quick-audio');
+    await step('Headphones on. Tap the red button and go!', 'Tap it again when you are done. Then do lessons 3 and 4.', S.red, { after: 4000 });
+    await peek('quick-rec', 0); await tap(206, 829, 1500); await tap(269, 829, 600);
   },
   async drums() {
     lesson('8', 'Build your own drums', 'Put every hit where you want it. No playing needed.');
@@ -174,9 +179,12 @@ const PARTS = {
   },
   async notes() {
     lesson('9', 'Add a melody by hand', 'You are still in the song from lesson 8.');
-    await tap(180, 28, 1000); await peek('notes-beats'); await tap(110, 82, 900); await peek('notes-plus');
-    await tap(140, 175, 2500); await peek('notes-added'); await tap(367, 82, 1500); await peek('notes-grid');
-    await tap(150, 300, 500); await tap(200, 340, 500); await peek('notes-put');
+    await tap(180, 28, 1000);
+    await step('Tap the little + and pick Instrument.', 'It is next to Beats 1, on the page with your drums.', [88, 60, 44, 44], { after: 900 });
+    await step('Tap Instrument.', null, [92, 164, 270, 42], { after: 2500 });
+    await step('Pick a sound. Piano is a good first one.', null, [8, 396, 396, 42], { after: 1500 });
+    await peek('notes-piano'); await tap(388, 82, 1500); await peek('notes-shut'); await tap(367, 82, 1500); await peek('notes-grid');
+    await tap(150, 300, 700); await peek('notes-one'); await tap(200, 340, 700); await tap(260, 320, 700); await peek('notes-put');
   },
 };
 for (const [n, run] of Object.entries(PARTS)) {
