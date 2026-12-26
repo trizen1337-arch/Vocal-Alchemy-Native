@@ -193,7 +193,8 @@ workflow "Google Play beta" for me.
    index.js, web/src/worker.js.
 2. Put .github/workflows/play-beta.yml on main too, and nothing else there. GitHub shows the button only then.
 3. Make the fixes in the table "What has to change first": 3, 4, 7, 8 and 9 in the app, the same on the website, with tests.
-   Someone got the app from Play when its installer is com.android.vending.
+   Someone got the app from Play when its installer is com.android.vending. When Barvis's song feedback goes in and a
+   language model writes it, put a "Report this" next to it that reaches the team.
 4. Ask me for the contact address, and whether it's 13 or 18. If it's 18, change it in the join tick, the house rules,
    the privacy page, the server's minimum age and the website together. The address goes on the server as TAKEDOWN_CONTACT.
 5. Then show me /delete-account, /child-safety, /rules and /privacy, and put them live only when I say so.
