@@ -38,7 +38,8 @@ try {
   await tap(388, 28); await shot('barvis-row'); await tap(310, 403, 2500); await shot('barvis-in-song');
   assert.equal(await studio((room) => room.controls.barvis()), true, 'he hears with his table here, too');
   await ask('how do i tune my voice'); await shot('barvis-in-song-how');
-  await tap(355, 92, 500); await ask('turn the voice up'); await shot('barvis-in-song-did');
+  // Beside the microphone, where the browser has one that writes speech down.
+  await tap(await page.evaluate(() => import('/js/ears.js').then((m) => m.ears.here)) ? 323 : 363, 95, 500); await ask('turn the voice up'); await shot('barvis-in-song-did');
   await until('the voice is 3 dB louder', async () => { const now = await saved(name); return now.tracks.filter((t, i) => t.gain > was.tracks[i].gain * 1.35).length > 0; });
   const now = await saved(name); console.log('DID turn up', now.tracks.filter((t, i) => t.gain !== was.tracks[i].gain).map((t) => t.name).join(', '));
   // And out of it.
