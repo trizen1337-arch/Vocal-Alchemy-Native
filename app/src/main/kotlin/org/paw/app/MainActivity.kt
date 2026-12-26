@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
                 // An export waiting for its answer: post it, or send it off the app.
                 var exportChoice by remember { mutableStateOf<File?>(null) }
                 var controller by remember { mutableStateOf<SongController?>(null) }
+                var beats by remember { mutableStateOf<BeatRoom?>(null) }
                 // Empty until songs from older installs have moved out of the
                 // private folder: one opened mid-copy would be removed under
                 // its own controller.
@@ -243,6 +244,8 @@ class MainActivity : ComponentActivity() {
                         ).show()
                         return
                     }
+                    beats?.close()
+                    beats = null
                     controller?.stop()
                     // The studio has the speaker to itself while a song is open.
                     social.stopPlaying()
@@ -339,6 +342,8 @@ class MainActivity : ComponentActivity() {
                 }
                 // Leaves the open song the way its back button does.
                 fun leaveSong() {
+                    beats?.close()
+                    beats = null
                     controller?.stop()
                     Engine.closeStreams()
                     controller = null
@@ -348,6 +353,15 @@ class MainActivity : ComponentActivity() {
                 fun mix(song: String, dir: File, file: File, lyrics: String): Mixdown {
                     val (beat, goal) = SongNote.read(dir)
                     return Mixdown(song, file, file.lastModified(), lyrics, beat, goal)
+                }
+                // "Make a beat" plays through a song of its own, so it has the
+                // controller's place for as long as it is open.
+                fun openBeats() {
+                    if (!songsReady || beats != null) return
+                    controller?.stop()
+                    social.stopPlaying()
+                    beats = BeatRoom(applicationContext, store).also { controller = it.controller }
+                    nav = Nav.Beats
                 }
                 // What the social side can ask of the studio.
                 fun newSong(title: String?, sound: File?, beat: BeatTag?, goal: Goal?, panel: org.paw.app.ui.SongPanel?) {
@@ -367,6 +381,7 @@ class MainActivity : ComponentActivity() {
                         override fun record(name: String, beat: Beat?, sound: File?, goal: Goal?) =
                             newSong(if (sound != null) name else null, sound, beat?.let { BeatTag(it.id, it.title, it.by) }, goal, null)
                         override fun write() = newSong(null, null, null, null, org.paw.app.ui.SongPanel.Lyrics)
+                        override fun makeBeat() = openBeats()
                         override fun mixes(): List<Mixdown> = store.list().flatMap { e ->
                             // Read only: the folder isn't created for songs that have none.
                             val files = (File(e.dir, "mixdowns").listFiles() ?: emptyArray()).filter { it.isFile && it.extension.lowercase() in setOf("wav", "m4a") }
@@ -472,6 +487,7 @@ class MainActivity : ComponentActivity() {
                             store.delete(entry.dir, keepTakes)
                             entries = store.list()
                         },
+                        onMakeBeat = { openBeats() },
                         onOpenSettings = { nav = Nav.Options(fromSong = false) },
                         leftBehind = if (rescueLater) emptyList() else leftBehind,
                         rescue = rescue,
@@ -485,6 +501,19 @@ class MainActivity : ComponentActivity() {
                             }
                         },
                     ) }
+
+                    Nav.Beats -> {
+                        val room = beats
+                        if (room == null) nav = Nav.Projects
+                        else {
+                            BackHandler { leaveSong() }
+                            org.paw.app.ui.BeatPage(
+                                room,
+                                onOpen = { room.keep()?.let { dir -> leaveSong(); openSong(dir) } },
+                                onClose = { leaveSong() },
+                            )
+                        }
+                    }
 
                     Nav.Song -> {
                         val c = controller

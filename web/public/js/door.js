@@ -44,6 +44,8 @@ export const studio = {
   /** A new song in the studio without a beat. */
   bare: (goal = null) => { player.stop(); return session.call(async () => (await open()).record('Acapella', null, null, goal)); },
   write: () => session.call(async () => (await open()).write()),
+  /** Called from the tap itself, which is when a browser lets sound begin. */
+  makeBeat: () => { player.stop(); return session.call(async () => { const s = await open(); s.wake(); await s.makeBeat(); }); },
   /** Every exported mix, newest first. */
   mixes: async () => (await import('./studio/shelf.js')).mixes(),
   mix: async (id) => (await import('./studio/shelf.js')).mix(id),

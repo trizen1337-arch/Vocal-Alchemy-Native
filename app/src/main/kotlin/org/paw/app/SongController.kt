@@ -359,10 +359,25 @@ class SongController(
 
     private fun applySnapshot(snapshot: Song) {
         stopComparing()
-        val prev = song
-        val s = snapshot.keepingSettingsOf(prev)
+        val s = snapshot.keepingSettingsOf(song)
         // A recording deleted since then has to be back before its clips are.
         restoreMissingTakes(s)
+        swap(s)
+    }
+
+    /** Another song altogether in the place of this one, with nothing to undo:
+     *  for "Make a beat", whose song is nobody's yet. */
+    internal fun become(next: Song) {
+        stopComparing()
+        stopPreview()
+        if (status.transport != TRANSPORT_STOPPED) stopAll()
+        undoStack.clear()
+        redoStack.clear()
+        swap(next.withUids())
+    }
+
+    private fun swap(s: Song) {
+        val prev = song
         // Tracks present in the engine but absent in the snapshot must go.
         for (t in prev.tracks) if (s.track(t.id) == null) Engine.removeTrack(gen, t.id)
         song = s
@@ -2155,7 +2170,7 @@ class SongController(
     private var mixHeard: Song? = null
 
     /** The page's helper; null while nothing may be mixed. The page closes it. */
-    fun openMixDesk(): MixDesk? {
+    fun openMixDesk(style: org.paw.app.model.MixStyle? = null): MixDesk? {
         val scope = scope ?: return null
         if (captureActiveNow() || exporting || startingRecord || measuring) {
             message = "Finish the recording or export first"
@@ -2167,7 +2182,7 @@ class SongController(
             return null
         }
         stopComparing()
-        return MixDesk(this, scope, context.cacheDir)
+        return MixDesk(this, scope, context.cacheDir, style)
     }
 
     /** Waits until every rack has been set up for its voice. */

@@ -41,13 +41,13 @@ import org.paw.app.model.shownEffects
  * the song itself changes only with [apply].
  */
 @Stable
-class MixDesk internal constructor(private val c: SongController, private val scope: CoroutineScope, cache: File) {
+class MixDesk internal constructor(private val c: SongController, private val scope: CoroutineScope, cache: File, style: MixStyle? = null) {
     /** The song as it was when the page opened, its racks set up. */
     private var song: Song = c.song
 
     private var cast = castOf(song)
 
-    var choice: MixChoice by mutableStateOf(MixChoice(cast.roles, style = lastStyle))
+    var choice: MixChoice by mutableStateOf(MixChoice(cast.roles, style = style ?: lastStyle))
         private set
 
     /** The song has somebody to put in front. */

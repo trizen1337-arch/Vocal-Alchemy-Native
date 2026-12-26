@@ -4,6 +4,7 @@
 //   render <assets> <out dir> <style:seed[:variant][:full][:bpm]> ...
 //   stats  <assets> <how many>
 //   open   <assets> <folder> <how many of each>
+//   prints <assets> <file>: the fingerprints that the app's and the website's tests expect
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.floor
@@ -127,6 +128,7 @@ fun recipe(text: String): BeatRecipe {
 fun main(args: Array<String>) {
     val assets = File(args[1])
     if (args[0] == "stats") return stats(kitsOf(assets), args[2].toInt())
+    if (args[0] == "prints") return prints(kitsOf(assets), File(args[2]))
     val out = File(args[2]).also { it.mkdirs() }
     if (args[0] == "open") {
         val kits = kitsOf(assets)
@@ -152,6 +154,19 @@ fun main(args: Array<String>) {
             "heard: ${if (key.size > 3) NOTE_NAMES[key[0].toInt()] + (if (key[1] > .5f) " minor" else " major") else "?"} ${tempo.firstOrNull()} | ${"%.1f".format(m.measured.lufs)} LUFS ${"%.1f".format(m.measured.truePeakDbtp)} dB | make ${(t1 - t0) / 1_000_000} ms, render ${(System.nanoTime() - t1) / 1_000_000} ms")
     }
     System.exit(0)
+}
+
+/** Beats of every kind with their fingerprints. Run again only when beats are meant to change. */
+fun prints(kits: KitStore, to: File) {
+    val seeds = listOf(1, 7, 4711, 48213, 99_999)
+    val all = BeatStyle.entries.flatMap { s ->
+        seeds.flatMap { n -> listOf(BeatRecipe(s, n), BeatRecipe(s, n, length = BeatLength.Full)) } + seeds.take(3).flatMap { n ->
+            listOf(BeatRecipe(s, n, variant = 2), BeatRecipe(s, n, fresh = mapOf(BeatLayer.Melody to 123)), BeatRecipe(s, n, fresh = mapOf(BeatLayer.Drums to 321), length = BeatLength.Full))
+        }
+    }
+    to.writeText("# style seed variant melody drums length = fingerprint. Made by tools/beat_maker (prints).\n" + all.joinToString("") { r ->
+        "${r.style} ${r.seed} ${r.variant} ${r.fresh[BeatLayer.Melody] ?: 0} ${r.fresh[BeatLayer.Drums] ?: 0} ${r.length} = ${makeBeat(r, kits::kit).fingerprint()}\n"
+    })
 }
 
 /** What thousands of seeds have in common, where nobody has to listen. */

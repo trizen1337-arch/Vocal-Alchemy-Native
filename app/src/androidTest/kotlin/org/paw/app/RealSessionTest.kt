@@ -23,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.paw.app.model.barStartFrame
 import org.paw.app.model.tune
 import org.junit.runner.RunWith
 import org.paw.app.model.InputDevice
@@ -609,6 +610,71 @@ class RealSessionTest {
         assertTrue(c.sounds.delete(own.id))
         val bad = runCatching { c.sounds.import("RIFF is not enough".byteInputStream(), "bad.sf2") }
         assertTrue("${bad.exceptionOrNull()}", bad.isFailure)
+    }
+
+    /** "Make a beat" on the real engine: every style is mixed, heard from its hook and
+     *  clean, one roll leaves the rest, and what is kept opens as a song to record on. */
+    @Test
+    fun beatsMadeOnTheRealEngine() = runBlocking {
+        ui { c.stop() }
+        Engine.closeStreams()
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val output = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).first { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+        val input = am.getDevices(AudioManager.GET_DEVICES_INPUTS).first { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
+        val room = ui { BeatRoom(context, store, org.paw.app.model.BeatRecipe(org.paw.app.model.BeatStyle.Trap, 48213)) }
+        val said = StringBuilder("BEATS")
+        var kept: java.io.File? = null
+        try {
+            val b = room.controller
+            ui { b.openStreams(0, output.id, InputDevice.None, "phone") }
+            for (style in org.paw.app.model.BeatStyle.entries) {
+                val began = System.nanoTime()
+                if (style != org.paw.app.model.BeatStyle.Trap) ui { room.style(style) }
+                waitFor("a $style beat", 90_000) { !room.making }
+                val ms = (System.nanoTime() - began) / 1_000_000
+                assertEquals(null, room.error)
+                assertEquals(null, room.unmixed)
+                assertTrue("no microphone", !b.status.inputOpen)
+                val from = b.song.barStartFrame(room.made!!.hook.bar)
+                waitFor("$style from its hook", 15_000) { b.playheadFrame > from + 24_000 && b.playheadFrame < from + 48_000 * 20 && b.masterPeak > 0.05f }
+                waitFor("all of it", 30_000) { b.song.tracks.all { (b.meters[it.id] ?: 0f) > 0.003f || it.id == 5 || it.id == 4 } }
+                ui { b.stopAll() }
+                val m = b.measureSong().getOrThrow()
+                said.append("; $style ${room.recipe.seed} %d ms, %.1f LUFS, %.1f dB".format(ms, m.lufs, m.truePeakDbtp))
+                assertTrue("$style ${m.lufs} LUFS", m.lufs!! > -30)
+                assertTrue("$style goes over: ${m.truePeakDbtp}", m.truePeakDbtp!! <= 0.0)
+            }
+            val was = room.made!!.song.patterns.filter { it.track == 1 }.map { it.hits }
+            ui { room.newMelody() }
+            waitFor("another melody", 90_000) { !room.making }
+            assertEquals(was, room.made!!.song.patterns.filter { it.track == 1 }.map { it.hits })
+            kept = ui { room.keep()!! }
+        } finally {
+            ui { room.close() }
+            Engine.closeStreams()
+        }
+        InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("timing", said.toString()) })
+
+        // As any song now, with a track of its own for the voice.
+        val song = store.load(kept!!)!!
+        val opened = ui { SongController(context, store, kept, song).also { it.start() } }
+        try {
+            ui { opened.openStreams(input.id, output.id, InputDevice.Mic, "phone") }
+            waitFor("streams") { opened.status.inputOpen && opened.status.outputOpen }
+            assertEquals("what it was played into came along", emptySet<Int>(), opened.renderingNotes)
+            val pad = ui { opened.song.patterns.first { it.track == 1 } }
+            ui { opened.setStep(pad.id, opened.song.track(1)!!.samples[2].id, 1, true) }
+            assertTrue(opened.canUndo)
+            ui { opened.selectedTrack = null; opened.toggleRecord() }
+            waitFor("recording over it", 20_000) { opened.status.recording && opened.status.recFrames > 24_000 }
+            assertTrue("the beat plays under the voice", opened.status.transport != TRANSPORT_STOPPED)
+            ui { opened.toggleRecord() }
+            waitFor("the take", 20_000) { opened.song.tracks.any { t -> t.id > 5 && t.clips.isNotEmpty() || t.kind == org.paw.app.model.TRACK_AUDIO && t.clips.isNotEmpty() } }
+        } finally {
+            ui { opened.stop() }
+            Engine.closeStreams()
+            kept.deleteRecursively()
+        }
     }
 
     /** Every kit on the real engine: loaded, played by hand and by the grid,

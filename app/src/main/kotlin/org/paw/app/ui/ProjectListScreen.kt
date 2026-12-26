@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,6 +74,8 @@ fun ProjectListScreen(
     /** A song as one file, and one of those as a song. */
     onShare: (ProjectStore.Entry) -> Unit = {},
     onOpenFile: () -> Unit = {},
+    /** Pick a style and hear a whole beat; null where there is none. */
+    onMakeBeat: (() -> Unit)? = null,
 ) {
     val empty = !loading && entries.isEmpty()
     BoxWithConstraints(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding()) {
@@ -94,6 +97,7 @@ fun ProjectListScreen(
                 // instead of taking a row of the list.
                 if (!empty && !compact) {
                     HSpace(8.dp)
+                    onMakeBeat?.let { MakeBeatButton(it, !loading); HSpace(8.dp) }
                     NewProjectButton(onCreate = onCreate, onCreateVocal = onCreateVocal, onOpenFile = onOpenFile, enabled = !loading)
                 }
             }
@@ -106,7 +110,7 @@ fun ProjectListScreen(
             val listState = rememberLazyListState()
             when {
                 loading -> Text("Getting your songs…", style = DimStyle)
-                empty -> FirstRun(onCreate, onCreateVocal, onOpenFile, Modifier.weight(1f).fillMaxWidth(), compact)
+                empty -> FirstRun(onCreate, onCreateVocal, onOpenFile, onMakeBeat, Modifier.weight(1f).fillMaxWidth(), compact)
                 else -> LazyColumn(
                     Modifier.weight(1f).scrollCues(listState, vertical = true),
                     state = listState,
@@ -122,10 +126,13 @@ fun ProjectListScreen(
             // On a phone held upright the one primary action sits under the
             // thumb.
             if (!empty && compact) {
-                NewProjectButton(
-                    onCreate = onCreate, onCreateVocal = onCreateVocal, onOpenFile = onOpenFile, enabled = !loading,
-                    expand = true, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                )
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    onMakeBeat?.let { MakeBeatButton(it, !loading, Modifier.weight(1f)) }
+                    NewProjectButton(
+                        onCreate = onCreate, onCreateVocal = onCreateVocal, onOpenFile = onOpenFile, enabled = !loading,
+                        expand = true, modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }
@@ -133,7 +140,7 @@ fun ProjectListScreen(
 
 /** No songs yet: an empty arrangement and the one thing to do about it. */
 @Composable
-private fun FirstRun(onCreate: () -> Unit, onCreateVocal: () -> Unit, onOpenFile: () -> Unit, modifier: Modifier, compact: Boolean) {
+private fun FirstRun(onCreate: () -> Unit, onCreateVocal: () -> Unit, onOpenFile: () -> Unit, onMakeBeat: (() -> Unit)?, modifier: Modifier, compact: Boolean) {
     Column(
         modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -149,10 +156,16 @@ private fun FirstRun(onCreate: () -> Unit, onCreateVocal: () -> Unit, onOpenFile
         Text("No songs yet", style = TitleStyle.copy(fontSize = 18.sp))
         VSpace(20.dp)
         NewProjectButton(onCreate = onCreate, onCreateVocal = onCreateVocal, onOpenFile = onOpenFile)
+        onMakeBeat?.let { VSpace(12.dp); MakeBeatButton(it) }
         // Keeps the group a little above centre, where the eye lands.
         VSpace(if (compact) 28.dp else 8.dp)
     }
 }
+
+@Composable
+private fun MakeBeatButton(onClick: () -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier) = AppButton(
+    "Make a beat", onClick = onClick, enabled = enabled, height = Dimens.touchBig, fontSize = 15.sp, modifier = modifier.testTag("make-a-beat"),
+)
 
 /** One primary action, with a small popup of choices instead of more home-screen controls. */
 @Composable

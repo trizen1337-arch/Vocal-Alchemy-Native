@@ -264,6 +264,7 @@ private fun PlusMenu(session: SocialSession, close: () -> Unit) {
             BigTile("Write", "Lyrics first", Glyph.Lyrics, Colors.warn) { close(); session.studio?.write() }
         }
         Spacer(Modifier.height(12.dp))
+        MenuRow("Make a beat", Glyph.Music, about = "Pick a style, hear a whole beat, change any of it") { close(); session.studio?.makeBeat() }
         MenuRow("Post a song", Glyph.Upload, about = "A mix from the studio, or a file") { go(Route.Post()) }
         MenuRow("Start a battle", Glyph.Battle, about = "Call someone out, or let anyone step up") { go(Route.GetVerse(Goal.CallOut(null))) }
         MenuRow("Post a photo", Glyph.Image) { go(Route.PostPhoto) }

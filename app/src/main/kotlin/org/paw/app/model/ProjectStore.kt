@@ -183,6 +183,19 @@ class ProjectStore(
         return song
     }
 
+    /** [song] as a new one on the list, under its name or that with a number. */
+    fun createFrom(song: Song): File {
+        val base = song.name.replace(Regex("[^\\p{L}\\p{N} _-]"), "").trim().take(60).ifEmpty { "Song" }
+        var name = base
+        var n = 2
+        while (dirFor(name).exists()) name = "$base, ${n++}"
+        ensureRoot()
+        val dir = dirFor(name)
+        audioDir(dir)
+        save(dir, song.copy(name = name).withUids())
+        return dir
+    }
+
     /** Renames the song and its folder. False if the name is taken or invalid. */
     fun rename(dir: File, newName: String): Boolean {
         val song = load(dir) ?: return false

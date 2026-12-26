@@ -65,6 +65,7 @@ const PARTS = [
   ['VisualOn AAC encoder', 'VisualOn', 'Makes M4A files where the browser can\'t', 'Apache 2.0', 'https://github.com/mstorsjo/vo-aacenc', 'vo-aacenc-Apache-2.0.txt'],
   ['Noto', 'Google and the Noto authors', 'Emoji and other alphabets in the studio', 'SIL Open Font License 1.1', 'https://fonts.google.com/noto', 'noto-OFL-1.1.txt'],
   ['DejaVu', 'The DejaVu authors, Bitstream', 'Signs in the studio', 'Bitstream Vera license', 'https://dejavu-fonts.github.io', 'dejavu.txt'],
+  ['Groove MIDI Dataset', 'Google LLC', 'How six drummers lean on the beat, in the beats Deivox makes', 'CC BY 4.0', 'https://magenta.tensorflow.org/datasets/groove', 'groove-CC-BY-4.0.txt'],
   ['Lucide', 'Lucide Icons and contributors', 'The icons', 'ISC', 'https://lucide.dev', 'Lucide-LICENSE.txt'],
   ['Onest', 'The Onest Project Authors', 'The lettering', 'SIL Open Font License 1.1', 'https://github.com/googlefonts/onest', 'onest-OFL-1.1.txt'],
 ];

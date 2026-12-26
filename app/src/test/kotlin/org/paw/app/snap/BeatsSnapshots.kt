@@ -251,6 +251,7 @@ class BeatsSnapshots : SnapshotBase() {
     /** Horns and strings are two taps away, and can be played at once. */
     @Test fun drums_add_an_instrument_portrait() {
         val c = drums(BeatsTab.Pads)
+        ShadowEngine.fontPatches = org.paw.app.model.STARTER_ORDER.withIndex().joinToString(",", "[", "]") { (i, n) -> "[0,$i,\"$n\"]" }
         compose.onNodeWithTag("add-played").performClick()
         settle()
         compose.onNodeWithText("Instrument").performClick()

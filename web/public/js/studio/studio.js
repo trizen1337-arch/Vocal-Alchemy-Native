@@ -20,5 +20,7 @@ export default {
   },
   /** A new song on its lyrics. */
   async write() { await start(); room.controls.newSong(null, null, null, true); },
+  /** "Make a beat". */
+  async makeBeat() { await start(); room.controls.makeBeat(); },
   async settings() { await start(); room.controls.settings(); },
 };

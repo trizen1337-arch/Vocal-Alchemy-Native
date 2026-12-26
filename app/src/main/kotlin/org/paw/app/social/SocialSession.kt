@@ -124,6 +124,8 @@ interface StudioDoor {
     fun record(name: String, beat: Beat?, sound: File?, goal: Goal?)
     /** Opens a new song on its lyrics. */
     fun write()
+    /** Opens "Make a beat". */
+    fun makeBeat() {}
     /** Every exported mix, newest first. Reads the disk. */
     fun mixes(): List<Mixdown>
     fun settings()

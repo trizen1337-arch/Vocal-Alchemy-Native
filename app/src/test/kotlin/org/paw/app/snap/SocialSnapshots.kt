@@ -43,7 +43,7 @@ class SocialSnapshots : SnapshotBase() {
             SocialShell(s) {
                 ProjectListScreen(
                     entries = listOf(ProjectStore.Entry("South Wicked", File("/x/South Wicked"), 1786043160000L), ProjectStore.Entry("Verse ideas", File("/x/Verse ideas"), 1785743160000L)),
-                    onOpen = {}, onCreate = {}, onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {},
+                    onOpen = {}, onCreate = {}, onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {}, onMakeBeat = {},
                 )
             }
         }

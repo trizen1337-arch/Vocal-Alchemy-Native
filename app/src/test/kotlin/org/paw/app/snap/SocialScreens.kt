@@ -132,7 +132,7 @@ class SocialScreens : SnapshotBase() {
             ProjectStore.Entry("Night Shift", File("/x/Night Shift"), 1785743160000L),
             ProjectStore.Entry("Verse ideas", File("/x/Verse ideas"), 1785443160000L),
         ),
-        onOpen = {}, onCreate = {}, onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {},
+        onOpen = {}, onCreate = {}, onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {}, onMakeBeat = {},
         leftBehind = left, rescue = rescue,
     )
 

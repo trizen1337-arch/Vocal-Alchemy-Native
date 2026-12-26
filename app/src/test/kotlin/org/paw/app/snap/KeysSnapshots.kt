@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -91,6 +92,7 @@ class KeysSnapshots : SnapshotBase() {
         settle()
         snap("sounds-portrait")
         // A tap is the sound, heard and kept; the panel stays for the next one.
+        compose.onNodeWithTag("sounds").performScrollToNode(androidx.compose.ui.test.hasText("808"))
         compose.onNodeWithText("808").performClick()
         settle()
         assertEquals("808", c.song.track(id)!!.sound!!.name)

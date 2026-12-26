@@ -31,7 +31,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.paw.app.model.InputDevice
 import org.paw.app.model.InputOption
+import org.paw.app.model.BeatLayer
+import org.paw.app.model.BeatLength
+import org.paw.app.model.BeatRecipe
+import org.paw.app.model.BeatStyle
 import org.paw.app.model.ProjectStore
+import org.paw.app.model.makeBeat
 import org.paw.app.ui.Colors
 import org.paw.app.ui.ExportChoice
 import org.paw.app.ui.OptionsScreen
@@ -47,6 +52,7 @@ import web.waitFor
 private sealed interface Nav {
     data object Projects : Nav
     data object Song : Nav
+    data object Beats : Nav
     data class Options(val fromSong: Boolean) : Nav
 }
 
@@ -55,6 +61,7 @@ private const val KEEP_AWAKE_WINDOW_MS = 5 * 60_000L
 /** What the page can ask for; filled in once the screen is up. */
 private class Door {
     var newSong: (title: String?, sound: String?, note: String?, lyrics: Boolean) -> Unit = { _, _, _, _ -> }
+    var makeBeat: () -> Unit = {}
     var settings: () -> Unit = {}
     var leave: () -> Unit = {}
     var state: () -> String = { "songs" }
@@ -74,6 +81,7 @@ private fun Studio() {
     var nav by remember { mutableStateOf<Nav>(Nav.Projects) }
     var exportChoice by remember { mutableStateOf<File?>(null) }
     var controller by remember { mutableStateOf<SongController?>(null) }
+    var beats by remember { mutableStateOf<BeatRoom?>(null) }
     var entries by remember { mutableStateOf(store.list()) }
     var opening by remember { mutableStateOf(false) }
     var openOn by remember { mutableStateOf<SongPanel?>(null) }
@@ -87,7 +95,7 @@ private fun Studio() {
     LaunchedEffect(entries) { summaries = entries.mapNotNull { e -> store.summary(e.dir)?.let { e.dir to it } }.toMap() }
     // Writing the app's own face has no letters for.
     LaunchedEffect(Unit) { snapshotFlow { entries.joinToString { it.name } + (controller?.song?.let { s -> s.lyrics + s.name + s.tracks.joinToString { it.name } } ?: "") }.collect { web.Faces.need(it) } }
-    LaunchedEffect(nav) { page.shows(when (nav) { Nav.Projects -> "songs"; Nav.Song -> "song"; is Nav.Options -> "settings" }) }
+    LaunchedEffect(nav) { page.shows(when (nav) { Nav.Projects -> "songs"; Nav.Song, Nav.Beats -> "song"; is Nav.Options -> "settings" }) }
 
     // Keeping the screen on, by the app's own rules.
     val mode = prefs.keepAwakeMode
@@ -133,6 +141,8 @@ private fun Studio() {
             bringSong(dir)
             val song = store.load(dir)
             if (song == null) { toast("Can't open ${dir.name}: song file unreadable"); return }
+            beats?.close()
+            beats = null
             controller?.stop()
             page.stopPlaying()
             val fromBackup = store.opensFromBackup(dir)
@@ -144,7 +154,9 @@ private fun Studio() {
         } finally { opening = false }
     }
     fun leaveSong() {
-        val dir = controller?.projectDir
+        val dir = controller?.projectDir.takeIf { beats == null }
+        beats?.close()
+        beats = null
         controller?.stop()
         Engine.closeStreams()
         controller = null
@@ -152,6 +164,14 @@ private fun Studio() {
         nav = Nav.Projects
         // A phone's browser has little memory: the song's sound goes back to storage.
         if (dir != null) scope.launch { waitFor(web.store.saveAll()); if (controller == null) for (d in listOf("audio", "mixdowns")) web.store.letGo("${dir.path}/$d") }
+    }
+    // "Make a beat" plays through a song of its own.
+    fun openBeats() {
+        if (opening || beats != null) return
+        controller?.stop()
+        page.stopPlaying()
+        beats = BeatRoom(context, store).also { controller = it.controller }
+        nav = Nav.Beats
     }
     // As in the app's MainActivity: no input is open where beats are made.
     val away = controller?.micAway == true
@@ -189,6 +209,7 @@ private fun Studio() {
                 if (sound != null) controller?.importBeat(Uri(sound))
             }
         }
+        door.makeBeat = { openBeats() }
         door.settings = { nav = Nav.Options(fromSong = false) }
         door.leave = { if (controller != null) leaveSong(); nav = Nav.Projects }
         door.state = { if (controller?.status?.recording == true) "recording" else if (controller != null) "song" else "songs" }
@@ -240,6 +261,7 @@ private fun Studio() {
                 onCreateVocal = { create({ store.createVocalSession(micOrUsb) }) { openSong(it) } },
                 onRename = { entry, newName -> store.rename(entry.dir, newName).also { entries = store.list() } },
                 onDelete = { entry, keepTakes -> store.delete(entry.dir, keepTakes); entries = store.list() },
+                onMakeBeat = { openBeats() },
                 onOpenSettings = { nav = Nav.Options(fromSong = false) },
                 leftBehind = emptyList(),
                 rescue = rescue,
@@ -248,6 +270,15 @@ private fun Studio() {
                 onShare = { ProjectDesk.ask(store, it.dir) },
                 onOpenFile = { ProjectDesk.pick(store, micOrUsb) },
             )
+
+            Nav.Beats -> {
+                val room = beats
+                if (room == null) nav = Nav.Projects
+                else {
+                    BackHandler { leaveSong() }
+                    org.paw.app.ui.BeatPage(room, onOpen = { room.keep()?.let { dir -> scope.launch { openSong(dir) } } }, onClose = { leaveSong() })
+                }
+            }
 
             Nav.Song -> {
                 val c = controller
@@ -299,6 +330,13 @@ private fun Studio() {
     }
 }
 
+private fun beatPrint(style: String, seed: Int, variant: Int, melody: Int, drums: Int, short: Boolean): String {
+    val fresh = HashMap<BeatLayer, Int>()
+    if (melody != 0) fresh[BeatLayer.Melody] = melody
+    if (drums != 0) fresh[BeatLayer.Drums] = drums
+    return makeBeat(BeatRecipe(BeatStyle.valueOf(style), seed, variant, fresh = fresh, length = if (short) BeatLength.Short else BeatLength.Full), org.paw.app.model.KitStore(web.context)::kit).fingerprint()
+}
+
 /** For a problem report, as the app words it. No names of songs. */
 private fun soundOf(c: SongController?): String? {
     val st = c?.status ?: return null
@@ -322,6 +360,9 @@ private suspend fun start(host: dynamic, page: dynamic, element: org.w3c.dom.Ele
     ComposeViewport(element) { MaterialTheme(colorScheme = darkColorScheme()) { androidx.compose.runtime.CompositionLocalProvider(web.LocalContext provides web.context, androidx.compose.ui.platform.LocalFontFamilyResolver provides web.Faces.resolver) { Studio() } } }
     val controls = js("({})")
     controls.newSong = { title: String?, sound: String?, note: String?, lyrics: Boolean -> door.newSong(title, sound, note, lyrics) }
+    controls.makeBeat = { door.makeBeat() }
+    // The fingerprint of a beat, for the check that it is the app's to the last hit.
+    controls.beatPrint = { style: String, seed: Int, variant: Int, melody: Int, drums: Int, short: Boolean -> beatPrint(style, seed, variant, melody, drums, short) }
     controls.settings = { door.settings() }
     controls.leave = { door.leave() }
     controls.state = { door.state() }

@@ -122,6 +122,7 @@ private val PARTS = listOf(
     Part("AndroidX and Jetpack Compose", "The Android Open Source Project", "Draws the screens", "Apache 2.0", "https://github.com/androidx/androidx", "gcem-Apache-2.0.txt"),
     Part("Kotlin", "JetBrains and contributors", "The language and its libraries", "Apache 2.0", "https://github.com/JetBrains/kotlin", "gcem-Apache-2.0.txt"),
     Part("libc++", "The LLVM Project", "The engine's C++ library", "Apache 2.0 with LLVM exceptions", "https://libcxx.llvm.org", "gcem-Apache-2.0.txt"),
+    Part("Groove MIDI Dataset", "Google LLC", "How six drummers lean on the beat, in the beats Deivox makes", "CC BY 4.0", "https://magenta.tensorflow.org/datasets/groove", "groove-CC-BY-4.0.txt"),
     Part("Lucide", "Lucide Icons and contributors", "The icons", "ISC", "https://lucide.dev", "Lucide-LICENSE.txt"),
     Part("Onest", "The Onest Project Authors", "The lettering", "SIL Open Font License 1.1", "https://github.com/googlefonts/onest", "onest-OFL-1.1.txt"),
 )

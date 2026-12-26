@@ -57,7 +57,7 @@ class ListSnapshots : SnapshotBase() {
                 entries = entries,
                 summaries = summaries,
                 onOpen = {}, onCreate = {}, onRename = { _, _ -> true },
-                onDelete = { _, _ -> }, onOpenSettings = {},
+                onDelete = { _, _ -> }, onOpenSettings = {}, onMakeBeat = {},
                 initialRow = row,
             )
         }
@@ -154,7 +154,7 @@ class ListSnapshots : SnapshotBase() {
         var opened = false
         val entry = ProjectStore.Entry("Demo Song", File("/x/Demo Song"), 1786043160000L)
         content {
-            ProjectListScreen(entries = listOf(entry), onOpen = {}, onCreate = {}, onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {},
+            ProjectListScreen(entries = listOf(entry), onOpen = {}, onCreate = {}, onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {}, onMakeBeat = {},
                 initialRow = "Demo Song" to SongRowMode.Actions, onShare = { shared = it.name }, onOpenFile = { opened = true })
         }
         snap("project-share-row")
@@ -172,7 +172,7 @@ class ListSnapshots : SnapshotBase() {
             ProjectListScreen(
                 entries = emptyList(),
                 onOpen = {}, onCreate = {}, onRename = { _, _ -> true },
-                onDelete = { _, _ -> }, onOpenSettings = {},
+                onDelete = { _, _ -> }, onOpenSettings = {}, onMakeBeat = {},
             )
         }
         snap("projects-empty-portrait")
@@ -185,7 +185,7 @@ class ListSnapshots : SnapshotBase() {
             ProjectListScreen(
                 entries = emptyList(), onOpen = {}, onCreate = {},
                 onCreateVocal = { selected = true },
-                onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {},
+                onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {}, onMakeBeat = {},
             )
         }
         compose.onNodeWithText("+  New song").performTouchInput { click() }

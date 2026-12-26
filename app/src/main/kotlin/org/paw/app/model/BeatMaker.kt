@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
 // few rules for each style. What comes out is an ordinary song, with tracks,
 // patterns, hits and notes that can be edited like any others.
 //
-// PROTOTYPE. Nothing in the app opens it yet.
+// Behind "Make a beat": BeatRoom.kt mixes and plays it, ui/BeatPage.kt shows it.
 
 /** @param tempo quarter notes a minute
  *  @param swing where the second of two sixteenths falls, in percent: 50 is straight */
@@ -367,7 +367,8 @@ private fun hats(r: BeatRecipe, feel: Feel, full: Boolean, hit: (Place, Int, Int
             val accent = feel.hand?.let { 28 + it.hat[s] * 52 / 100 } ?: if (s % 4 == 0) 78 else if (s % 2 == 0) 62 else 46
             hit(Place.Hat, bar * BAR + s, accent + d.of(10) - 5 - if (r.style == BeatStyle.Lofi) 18 else 0, 0)
         }
-        for ((at, how) in rolls) {
+        // In the order of the bar: a map's own order is another one in a browser, and every roll throws dice.
+        for ((at, how) in rolls.entries.sortedBy { it.key }) {
             val (n, over) = how
             val up = d.chance(60)
             for (i in 0 until n) hit(Place.Hat, bar * BAR + at, 44 + 38 * (if (up) i else n - 1 - i) / (n - 1), i * over * STEP / n)
@@ -508,8 +509,39 @@ private fun effectsFor(style: BeatStyle, layer: BeatLayer, bpm: Int): List<Effec
 private enum class Part { Intro, Hook, Verse, Outro }
 private class Section(val part: Part, val bars: Int)
 
+/** A stretch of a beat: what it is, the bar it starts in and how many it has. */
+data class BeatSection(val name: String, val bar: Int, val bars: Int)
+
 /** What a beat turned out as, for a name, a tag and a check. */
-data class MadeBeat(val song: Song, val recipe: BeatRecipe, val key: String, val chords: String, /** The tune as steps and rhythm, for telling two apart. */ val print: String)
+data class MadeBeat(
+    val song: Song, val recipe: BeatRecipe, val key: String, val chords: String, /** The tune as steps and rhythm, for telling two apart. */ val print: String,
+    val sections: List<BeatSection> = emptyList(),
+) {
+    /** Where everything plays: what a mix has to go by, and what is heard first. */
+    val hook: BeatSection get() = sections.first { it.name == "Hook" }
+
+    /** Everything that was decided, in whole numbers. Two beats with the same
+     *  one are the same beat, whatever made them: a phone, a browser or a test. */
+    fun fingerprint(): String {
+        var h = 0
+        fun add(n: Int) { h = scramble(h xor n) + 1 }
+        fun add(s: String) { for (c in s) add(c.code); add(-1) }
+        fun Float.whole() = (this * 10).roundToInt()
+        add(song.tempoBpm.whole())
+        for (p in song.patterns) {
+            add(p.name); add(p.track); add(p.bars)
+            for (x in p.hits) { add(x.sample); add(x.tick); add((x.velocity * 100).roundToInt()) }
+            for (n in p.notes) { add(n.tick); add(n.length); add(n.pitch); add(n.velocity) }
+        }
+        for (t in song.tracks) {
+            add(t.name); add(t.sound?.program ?: -1); add((t.gain * 100).roundToInt()); add(t.part?.ordinal ?: -1)
+            for (c in t.clips) { add(c.pattern ?: -1); add((c.start / 16).toInt()); add((c.length / 16).toInt()); add((c.srcStart / 16).toInt()) }
+            for (e in t.effects) { add(e.pluginId); e.values.forEach { add(it.whole()) } }
+            for (s in t.samples) add(s.take)
+        }
+        return "$key, ${song.tempoBpm.roundToInt()}, ${song.patterns.sumOf { it.hits.size }} hits, ${song.patterns.sumOf { it.notes.size }} notes, ${h.toUInt()}"
+    }
+}
 
 fun makeBeat(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
     val style = r.style
@@ -605,5 +637,12 @@ fun makeBeat(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
     )
     val full = song.copy(tracks = tracks, patterns = made, nextTrackId = 6, nextClipId = clips + 1, nextPatternId = patterns + 1, nextSampleId = pads.size + 1)
     return MadeBeat(full, r, key.name, chords.joinToString(" ") { c -> NOTE_NAMES[(c.root + key.root) % 12] + (if ((c.pcs[1] - c.root).mod(12) == 3) "m" else "") + (if (c.pcs.size > 3) "7" else "") },
-        plain.zipWithNext { a, b -> "${b.pitch - a.pitch}:${(b.tick - a.tick) / STEP}" }.joinToString(" "))
+        plain.zipWithNext { a, b -> "${b.pitch - a.pitch}:${(b.tick - a.tick) / STEP}" }.joinToString(" "),
+        sections.mapIndexed { i, s -> BeatSection(s.part.name, sections.take(i).sumOf { it.bars }, s.bars) })
+}
+
+/** The stretch [from] here to [bars] later as a song of its own. */
+fun Song.cutOut(from: Int, bars: Int): Song {
+    val a = barStartFrame(from); val b = barStartFrame(from + bars)
+    return copy(tracks = tracks.map { t -> t.copy(clips = t.clips.filter { it.start >= a && it.end <= b }.map { it.copy(start = it.start - a) }) })
 }
