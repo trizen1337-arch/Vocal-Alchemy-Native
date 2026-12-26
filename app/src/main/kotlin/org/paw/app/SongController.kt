@@ -3211,10 +3211,10 @@ class SongController(
     private fun strike(track: Int, what: Int, velocity: Int, atMs: Long) {
         val along = status.transport != TRANSPORT_STOPPED
         val at = if (along) takeFrame(atMs).toDouble() else atMs.toDouble()
-        val j = jam?.takeIf { it.track == track && it.along == along && atMs - it.lastMs < JAM_PAUSE_MS && at >= (it.struck.lastOrNull()?.on ?: at) } ?: Jam(track, along).also { jam = it }
+        val j = jam?.takeIf { it.track == track && it.along == along && atMs - it.lastMs < JAM_PAUSE_MS && (!along || at > it.struck.last().on - song.sampleRate / 4) } ?: Jam(track, along).also { jam = it }
         if (j.struck.size >= MOST_JAMMED) j.struck.removeAt(0)
         j.struck += Struck(what, velocity, at)
-        j.lastMs = atMs
+        j.lastMs = maxOf(j.lastMs, atMs)
         jamTrack = track
         jamCount = j.struck.size
     }
@@ -3244,7 +3244,7 @@ class SongController(
         val perMs = song.sampleRate / 1000.0
         // Along to the song it starts at the bar the first one was in.
         val near = song.framesOf(like.ticksPerStep / 2)
-        val bar = if (j.along) Math.floor((j.struck[0].on + near) / song.framesPerBar + 1e-6).toInt().coerceAtLeast(0) else 0
+        val bar = if (j.along) Math.floor((j.struck.minOf { it.on } + near) / song.framesPerBar + 1e-6).toInt().coerceAtLeast(0) else 0
         val from = if (j.along) song.barStartFrame(bar).toDouble() else 0.0
         val laid = if (!j.along) layDown(j.struck, bpm, like, tidyNotes) else {
             val at = j.struck.map { s -> s to ((s.on - from) / song.framesPerTick).let { t -> if (tidyNotes) Math.floorDiv(Math.round(t).toInt() + like.ticksPerStep / 2, like.ticksPerStep) * like.ticksPerStep else Math.round(t).toInt() }.coerceAtLeast(0) }
@@ -3267,9 +3267,10 @@ class SongController(
 
     /** The same for keys: onto the timeline, as a recorded part would be. */
     private fun keepNotes(track: Track, j: Jam, bpm: Float) {
-        val from = if (j.along) j.struck[0].on.toLong() else song.barStartFrame(Math.floor(livePlayhead() / song.framesPerBar + 1e-6).toInt())
+        val start = j.struck.minOf { it.on }
+        val from = if (j.along) start.toLong() else song.barStartFrame(Math.floor(livePlayhead() / song.framesPerBar + 1e-6).toInt())
         val per = if (j.along) 1.0 else bpm * org.paw.app.model.TICKS_PER_QUARTER / 60_000.0 * song.framesPerTick
-        val first = if (j.along) 0.0 else j.struck[0].on
+        val first = if (j.along) 0.0 else start
         val base = if (j.along) 0L else from
         val take = NoteTake(track.id, from)
         for (s in j.struck) take.played += NoteTake.Played(base + ((s.on - first) * per).toLong(), s.what, s.velocity, if (s.off > s.on) base + ((s.off - first) * per).toLong() else base + ((s.on - first) * per).toLong() + song.framesOf(240))

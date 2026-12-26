@@ -344,7 +344,7 @@ class PadsTest {
         assertEquals("Opening the microphone…", c.message)
         c.openStreams(5, 1, InputDevice.Mic, "speaker")
         assertFalse(c.recordWhenOpen)
-        until("the take") { c.status.recording || c.status.recPending || c.startingRecord }
+        assertTrue("it goes on by itself", "Recording to Vox" in c.message.orEmpty() || ShadowEngine.recordRequests.isNotEmpty())
     }
 
     @Test fun aBeatNeedsSounds() {
