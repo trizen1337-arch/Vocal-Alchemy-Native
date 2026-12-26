@@ -30,15 +30,26 @@ In the mixer and in the song's menu. It renders every track on its own, listens 
 effect, stands there as one line with the reason, and has a switch. Nothing is on the song until "Keep it", and then it is
 one step to undo.
 
-- **Who is who.** Lead, double, harmony, ad-lib or beat, from the name, the rack and where a track sounds. Can be changed.
-- **Level.** The lead over the beat by 1 LU, measured only where it sings, in stretches of three seconds. "In the beat" is
-  -1, "Up front" is 3. Lead vocals in charting songs have stood about 1 dB over the rest since the seventies, higher in rap
-  (Gerdes and Siedenburg, JASA Express Letters 2023). Doubles 7 under the lead, harmonies 8, ad-libs 5. The song stays as
-  loud as it was, unless it would go over -1 dBTP: then everything goes down together.
+- **Who is who** (`model/MixParts.kt`). Lead, double, harmony, ad-lib; whole beat, drums, kick, snare, hats, bass, melody,
+  sounds. From the track's name, then from the name of the file it came in ("02_HiHat1"), then from its sound. What was
+  recorded here and says nothing is a voice; what was brought in and says nothing is one only if the song has no other or it
+  sounds like the one there is. A tap changes it, and it is saved with the track (`part`).
+- **The parts of a beat against each other.** Every style has a place for each part against the whole mix, starting from
+  what finished songs measure: drums -6.5, bass -8.1, the rest -5 LU (Ward and others 2017), a kick -13 with a spread of 4
+  between songs (De Man and others 2014). A part within 3 dB of its place is taste and stays. Drums, bass and the first
+  melody are moved up or down; everything else only down, unless it is 9 dB under and lost. Several hats share the place of one.
+- **The voice over the beat** in dB(A), as it was measured in released songs: rap 3.2, pop 2.7, country 3.9, rock 0.2
+  (Gerdes and Siedenburg 2023); the other styles are ours. "In the beat" is 2 less, "Up front" 2 more. Measured only where
+  it sings. LUFS alone put a voice over an 808 beat 3 dB too high. The lows are let off for 6 dB at most. Doubles stand 7 under
+  the lead, harmonies 8, ad-libs 5. The song stays as loud as it was, unless it would go over -1 dBTP.
+- **In words** (`model/MixWish.kt`). "Voice up, softer hats, more space, don't touch the drums". On the device, by rules. What
+  was understood is shown with its size, and so is what wasn't, and what has no track of its own to do it on.
+- **Songs without a voice** are mixed too, from two tracks on.
 - **Effects** only for a voice that has none: its takes are brought to one level, then Clean lead, Warm lead for a take that
   is bright already, Doubles or Ad-libs. Effects that are there stay.
-- **Place.** Doubles, harmonies and ad-libs around the lead, unless somebody has panned one of them.
-- **Room.** Where the beat covers the words between 1 and 4 kHz it gets "Make room": a wide dip in the middle of the beat,
+- **Place.** Doubles, harmonies and ad-libs around the lead, melodies and hats that stand in the middle by themselves out of
+  it, never the lows. Unless somebody has panned one of them.
+- **Room.** Where the beat covers the words between 1 and 4 kHz it gets "Make room": a wide dip in the middle of the beat (its melodies, if it is in parts),
   up to 5 dB, only while somebody sings. It is a new effect in the list as well. It hears the voices as they were recorded,
   in playback and in exports alike, and a stem of the beat has the same dip (`tools/room_sanity.cpp`).
 - "Before" plays the song as it was, as loud as the new mix, so that only the mix is judged.

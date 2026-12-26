@@ -23,11 +23,12 @@ credits.
 
 ## What we build, in this order
 
-1. **Mix for me** (their AutoMix). *Built, see [ALPHA24.md](ALPHA24.md).* Listens to every track and sets level,
-   panning, the rack that fits its role, and room in the beat for the voice.
-   Better: it says what it did, line by line, and each line can be undone; it
-   aims at a loudness and at the voice against the beat, both of which we can
-   measure already (`MixMeasurement`, take level matching, role presets).
+1. **Mix for me** (their AutoMix). *Built, see [ALPHA24.md](ALPHA24.md).* Theirs, going by their help page and blog in
+   December 2026: volume and panning of two or more tracks, eight genres, a prompt of up to 500 characters, in Pro and Max.
+   Ours: the same for every part of a beat, eleven styles, and words, plus effects for a bare voice, takes brought to one
+   level, room in the beat while somebody sings, a guard against clipping, and Before at the same loudness. Every change
+   is a line with its reason and a switch. Works offline and is free. Theirs may understand freer wording: ours goes by
+   rules and says what it didn't get. How theirs sounds next to ours has not been compared yet.
 2. **Tuning styles** (their 18 AutoPitch effects). *Built, see [ALPHA24.md](ALPHA24.md).* One tap sets speed, amount,
    harmony, voice shift and a little colour: natural, tight, hard, fifth below,
    octave stack, choir, robot and more. Better: every style opens into its
