@@ -50,6 +50,9 @@ internal class RollState {
     var drawLength by mutableStateOf(0)
     internal var fitted = -1
 
+    /** Before the first [fit] a row is nothing high and a tick nothing wide, and there is no end to how many go into a view. */
+    val ready: Boolean get() = pxPerTick > 0f && rowPx > 0f
+
     /** One bar across, the notes that are there in the middle. */
     fun fit(p: Pattern, laneW: Float, laneH: Float, row: Float, home: Int) {
         if (fitted == p.id || laneW <= 0f || laneH <= 0f) return
@@ -67,7 +70,7 @@ internal class RollState {
     }
 
     fun keepIn(p: Pattern, laneW: Float, laneH: Float) {
-        rowPx = rowPx.coerceIn(10f, laneH / 6)
+        rowPx = rowPx.coerceIn(10f, max(10f, laneH / 6))
         pxPerTick = pxPerTick.coerceIn(laneW / p.lengthTicks.coerceAtLeast(p.ticksPerBar), laneW / 480f)
         left = left.coerceIn(0f, max(0f, p.lengthTicks - laneW / pxPerTick))
         val rows = laneH / rowPx
@@ -111,9 +114,11 @@ internal fun NoteEditor(
     )
 
     var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    remember(pattern.id, box) { state.fit(pattern, box.width - gutter, box.height - ruler, row, home) }
+    fun fit() = state.fit(pattern, box.width - gutter, box.height - ruler, row, home)
+    remember(pattern.id, box) { fit() }
     Canvas(
-        modifier.fillMaxSize().onSizeChanged { box = it }.pointerInput(pattern.id, trackId) {
+        // Fitted as soon as the size is known: this frame is drawn before anything is composed again.
+        modifier.fillMaxSize().onSizeChanged { box = it; fit() }.pointerInput(pattern.id, trackId) {
             fun laneW() = size.width - gutter
             fun laneH() = size.height - ruler
             fun tickAt(x: Float) = state.left + (x - gutter) / state.pxPerTick
@@ -130,6 +135,7 @@ internal fun NoteEditor(
                 val first = awaitFirstDown()
                 val start = first.position
                 first.consume()
+                if (!state.ready) return@awaitEachGesture
                 if (start.x < gutter && start.y > ruler) {
                     // The keys: one finger plays up and down them.
                     var pitch = pitchAt(start.y).coerceIn(0, 127)
@@ -255,13 +261,14 @@ internal fun NoteEditor(
             }
         },
     ) {
+        if (!state.ready) return@Canvas
         val laneW = size.width - gutter
         val laneH = size.height - ruler
         val px = state.pxPerTick
         fun xOf(tick: Float) = gutter + (tick - state.left) * px
         fun yOf(pitch: Int) = ruler + (state.top - pitch - 1) * state.rowPx
-        val lowest = floor(state.top - laneH / state.rowPx).toInt()
-        val highest = state.top.toInt()
+        val lowest = floor(state.top - laneH / state.rowPx).toInt().coerceAtLeast(0)
+        val highest = state.top.toInt().coerceAtMost(127)
 
         clipRect(gutter, ruler, size.width, size.height) {
             for (n in lowest..highest) {
@@ -273,7 +280,7 @@ internal fun NoteEditor(
             }
             // Lines no closer than a finger can tell apart.
             var step = if (grid == NoteGrid.Free) pattern.ticksPerBeat else grid.ticks
-            while (step * px < 7f) step *= 2
+            while (step * px < 7f && step < pattern.lengthTicks) step *= 2
             var t = floor(state.left / step).toInt() * step
             while (t <= pattern.lengthTicks && xOf(t.toFloat()) <= size.width) {
                 val a = if (t % pattern.ticksPerBar == 0) 0.9f else if (t % pattern.ticksPerBeat == 0) 0.5f else 0.2f
