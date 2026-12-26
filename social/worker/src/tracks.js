@@ -16,6 +16,8 @@ import { placeOf } from './stats.js';
 import { store, incoming, drop, checkRoom } from './storage.js';
 import { rewardInviter } from './career.js';
 import { unjudge } from './judge.js';
+import { queued, again, letGo, cleanFacts, goingFor } from './barvis.js';
+import { cleanTags, genreOf, kindsOf } from './kinds.js';
 
 export { trackView };
 
@@ -105,6 +107,8 @@ async function asking(env, user, id, people, t, live) {
   ]);
 }
 
+const tagText = (list) => (list.length ? JSON.stringify(list) : '');
+
 const setTags = (env, id, text, t) => [
   env.DB.prepare(`DELETE FROM track_tags WHERE track_id = ?`).bind(id),
   ...tagsIn(text).map((tag) => env.DB.prepare(`INSERT OR IGNORE INTO track_tags (tag, track_id, created_at) VALUES (?, ?, ?)`).bind(tag, id, t)),
@@ -112,7 +116,8 @@ const setTags = (env, id, text, t) => [
 
 /**
  * POST /v1/tracks {title, durationMs, description?, lyrics?, genre?, explicit?, peaks?,
- * beatId?, beatCredit?, feats?: [handles], guests?: [names], contestId?, battle?}, or
+ * beatId?, beatCredit?, feats?: [handles], guests?: [names], contestId?, battle?, sound?: [tags],
+ * writing?: [tags], goingFor?, facts?, barvis?: false}, or
  * {kind: 'photo', description?, feats?, guests?} for a post that is only a picture.
  * [feats] are asked when it goes up; [guests] are names of people who aren't here.
  */
@@ -136,6 +141,8 @@ export async function createTrack(request, env) {
     const beat = await env.DB.prepare(`SELECT id FROM beats WHERE id = ? AND status = 'live'`).bind(String(b.beatId)).first();
     beatId = beat?.id ?? null; // a beat taken down since is no reason to refuse the song
   }
+  const kinds = { sound: photo ? [] : cleanTags(b.sound ?? []), writing: photo ? [] : cleanTags(b.writing ?? []) }, tagged = b.sound !== undefined || b.writing !== undefined;
+  const goal = photo ? '' : goingFor(b.goingFor);
   const people = await namedIds(env, user, b.feats);
   const guests = guestNames(b.guests, people.length);
   // Said before the phone spends its data on sending something that won't fit.
@@ -144,10 +151,11 @@ export async function createTrack(request, env) {
   const asks = await asking(env, user, id, people, t, false);
   await runAll(env, [
     env.DB.prepare(
-      `INSERT INTO tracks (id, user_id, title, description, duration_ms, created_at, lyrics, genre, explicit, peaks, beat_id, beat_credit, battle_only, want_contest, kind, guests)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, user.id, title, description, durationMs, t, lyrics, genre(b.genre), b.explicit === true ? 1 : 0, peaks(b.peaks),
-      beatId, beatCredit, b.battle === true && !photo ? 1 : 0, b.contestId && !photo ? String(b.contestId) : null, photo ? 'photo' : 'song', guests),
+      `INSERT INTO tracks (id, user_id, title, description, duration_ms, created_at, lyrics, genre, explicit, peaks, beat_id, beat_credit, battle_only, want_contest, kind, guests, sound_tags, writing_tags, going_for, facts, barvis_off)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, user.id, title, description, durationMs, t, lyrics, tagged ? genreOf(kinds) : genre(b.genre), b.explicit === true ? 1 : 0, peaks(b.peaks),
+      beatId, beatCredit, b.battle === true && !photo ? 1 : 0, b.contestId && !photo ? String(b.contestId) : null, photo ? 'photo' : 'song', guests,
+      tagText(kinds.sound), tagText(kinds.writing), goal, photo ? '' : cleanFacts(b.facts), b.barvis === false ? 1 : 0),
     ...setTags(env, id, description, t),
     ...asks,
   ]);
@@ -230,13 +238,14 @@ export async function publish(request, env, id) {
     // For the producer, once for every artist who makes something of it.
     b && b.user_id !== user.id && prize(env, b.user_id, RULES.prizes.beatUsed, 'beat_used', `${b.id}:${user.id}`),
     ...(await mentions(env, track.description, user, { key: id, track: id, skip: feats.results.map((f) => f.user_id) })),
+    queued(env, user, track),
     forget(env, 'hot'),
   ]);
   await rewardInviter(env, user);
   return json({ track: await trackView(env, id, user.id, { lyrics: true }), enteredContest: !!contest });
 }
 
-/** PATCH /v1/tracks/:id {title?, description?, lyrics?, genre?, explicit?, beatCredit?, feats?, guests?}: with feats, whoever isn't among them is off it. */
+/** PATCH /v1/tracks/:id {title?, description?, lyrics?, genre?, explicit?, beatCredit?, sound?, writing?, goingFor?, barvis?, feats?, guests?}: with feats, whoever isn't among them is off it. */
 export async function editTrack(request, env, id) {
   const user = await requireUser(request, env);
   const track = await ownTrack(env, user, id);
@@ -246,10 +255,20 @@ export async function editTrack(request, env, id) {
   const description = b.description !== undefined ? str(b.description, { max: 1000, name: 'description' }) : track.description;
   const lyrics = b.lyrics !== undefined ? str(b.lyrics, { max: RULES.lyricsMax, name: 'lyrics' }) : track.lyrics;
   const credit = b.beatCredit !== undefined ? str(b.beatCredit, { max: 80, name: 'beat credit' }) : track.beat_credit;
+  const song = track.kind === 'song', was = kindsOf(track), tagged = song && (b.sound !== undefined || b.writing !== undefined);
+  const kinds = tagged ? { sound: b.sound !== undefined ? cleanTags(b.sound) : was.sound, writing: b.writing !== undefined ? cleanTags(b.writing) : was.writing } : was;
+  // An older app knows only the one genre: where that changes, it decides again.
+  const plain = !tagged && b.genre !== undefined ? genre(b.genre) : null, fresh = plain !== null && plain !== track.genre;
+  const goal = song && b.goingFor !== undefined ? goingFor(b.goingFor) : track.going_for;
+  const off = b.barvis !== undefined ? (b.barvis === false ? 1 : 0) : track.barvis_off;
+  const next = { ...track, lyrics, going_for: goal, barvis_off: off, genre: tagged ? genreOf(kinds) : plain ?? track.genre, sound_tags: tagged ? tagText(kinds.sound) : fresh ? '' : track.sound_tags, writing_tags: tagged ? tagText(kinds.writing) : fresh ? '' : track.writing_tags };
+  const heardOther = lyrics !== track.lyrics || goal !== track.going_for || JSON.stringify(kindsOf(next)) !== JSON.stringify(was);
   const stmts = [
-    env.DB.prepare(`UPDATE tracks SET title = ?, description = ?, lyrics = ?, genre = ?, explicit = ?, beat_credit = ? WHERE id = ?`)
-      .bind(title, description, lyrics, b.genre !== undefined ? genre(b.genre) : track.genre,
-        b.explicit !== undefined ? (b.explicit === true ? 1 : 0) : track.explicit, credit, id),
+    env.DB.prepare(`UPDATE tracks SET title = ?, description = ?, lyrics = ?, genre = ?, explicit = ?, beat_credit = ?, sound_tags = ?, writing_tags = ?, going_for = ?, barvis_off = ? WHERE id = ?`)
+      .bind(title, description, lyrics, next.genre,
+        b.explicit !== undefined ? (b.explicit === true ? 1 : 0) : track.explicit, credit, next.sound_tags, next.writing_tags, goal, off, id),
+    ...(off && !track.barvis_off ? await letGo(env, 'track_id = ?', id) : []),
+    heardOther && (await again(env, user, next)),
     ...(description !== track.description ? setTags(env, id, description, track.live_at || t) : []),
   ];
   if (b.feats !== undefined || b.guests !== undefined) {
@@ -355,7 +374,9 @@ export async function deleteTrack(request, env, id) {
   const track = await ownTrack(env, user, id);
   await drop(env, [track.audio_key, track.preview_key]);
   await runAll(env, [
-    env.DB.prepare(`UPDATE tracks SET status = 'removed', title = 'Deleted song', description = '', lyrics = '', beat_credit = '', guests = '', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, shared = 0 WHERE id = ?`).bind(id),
+    env.DB.prepare(`UPDATE tracks SET status = 'removed', title = 'Deleted song', description = '', lyrics = '', beat_credit = '', guests = '', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, shared = 0,
+      sound_tags = '', writing_tags = '', going_for = '', facts = '', meant = '' WHERE id = ?`).bind(id),
+    ...(await letGo(env, 'track_id = ?', id, { wipe: true })),
     env.DB.prepare(`DELETE FROM feat_asks WHERE track_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM notices WHERE track_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM track_tags WHERE track_id = ?`).bind(id),

@@ -3,6 +3,7 @@
 
 import { marks, now, weekOf, DAY } from './util.js';
 import { RULES } from './rules.js';
+import { kindsOf } from './kinds.js';
 
 /** The columns a person needs, under [p]_ names, from a users table called [u]. */
 export const personCols = (u, p) =>
@@ -26,7 +27,7 @@ export function person(r, p, t = 0) {
 
 const TRACK_COLS = `t.id, t.kind, t.user_id, t.title, t.description, t.duration_ms, t.status, t.audio_key, t.preview_key, t.live_at, t.created_at,
   t.judged_count, t.bonus_listens, t.contest_id, t.cover, t.genre, t.explicit, t.peaks, t.beat_id, t.beat_credit, t.battle_only,
-  t.featured_at, t.shared, t.likes_n, t.comments_n, t.plays_n, t.reacts, t.rate_sw, t.rate_w, t.guests`;
+  t.featured_at, t.shared, t.likes_n, t.comments_n, t.plays_n, t.reacts, t.rate_sw, t.rate_w, t.guests, t.sound_tags, t.writing_tags, t.going_for, t.barvis_off`;
 
 const TRACK_FROM = `FROM tracks t JOIN users u ON u.id = t.user_id
   LEFT JOIN beats b ON b.id = t.beat_id AND b.status = 'live' LEFT JOIN users bu ON bu.id = b.user_id`;
@@ -50,6 +51,7 @@ function trackJson(r, viewerId, t, { slot, liked, reacted, feats, rank, lyrics, 
     plays: r.plays_n,
     cover: imagePath(r.cover),
     genre: r.genre,
+    ...kindsOf(r), // sound: [], writing: []
     explicit: !!r.explicit,
     peaks: r.peaks,
     beat: r.beat_title ? { id: r.beat_id, title: r.beat_title, by: person(r, 'bu', t) } : null,
@@ -74,6 +76,7 @@ function trackJson(r, viewerId, t, { slot, liked, reacted, feats, rank, lyrics, 
   if (asks?.some((a) => a.user_id === viewerId)) out.asksYou = true;
   if (r.shared) out.link = `/s/${r.id}`;
   if (viewerId === r.user_id) {
+    if (lyrics !== undefined) { out.goingFor = r.going_for; out.barvisOff = !!r.barvis_off; }
     // The artist sees how judging went; never who judged.
     out.judged = {
       count: r.judged_count,

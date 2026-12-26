@@ -74,6 +74,11 @@ export function plain(text) {
 const hits = (re, s) => { re.lastIndex = 0; return [...s.matchAll(re)].map((m) => m[0].trim()); };
 const has = (re, s) => { re.lastIndex = 0; return re.test(s); };
 
+/** Whether a short text has something in it that is never all right. */
+export const hateful = (text) => has(HATE, plain(text));
+/** Which of the three marks these parts of a song belong to: bars, delivery, the song as a whole. */
+export const belongs = (parts) => PART.map((re) => parts.some((p) => has(re, p)));
+
 /** Words that carry a comment, for telling whether two of them are the same one. */
 export const wordsOf = (text) => (plain(text).match(/[\p{L}\p{N}]+/gu) ?? []);
 

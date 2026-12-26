@@ -28,11 +28,17 @@ async function ask(env, model, messages, options) {
 /** Under which name a style is kept. */
 export const keyOf = (name, kind, within = null) => `${kind === 'Style' ? 's' : 'w'}:${styleKey(name)}${within ? `@${styleKey(within)}` : ''}`;
 
+/** What to call a tag when asking about it: people here say "melodic" and mean rap, a model may think of a choir. */
+const CALLED = {
+  melodic: 'melodic rap', 'lo-fi': 'lo-fi hip hop', underground: 'underground hip hop', club: 'club rap', 'west coast': 'west coast hip hop', southern: 'southern hip hop', rage: 'rage rap', gospel: 'contemporary gospel',
+  latin: 'latin urban', alternative: 'alternative rock', indie: 'indie rock', emo: 'midwest emo', country: 'country', folk: 'singer-songwriter folk',
+};
+
 async function styleOf(env, styles, name, kind, within = null) {
   const key = keyOf(name, kind, within);
   const kept = await styles.get(key);
   if (kept) return kept;
-  const s = readStyle(name, await ask(env, STYLE_MODEL, askStyle(styleKey(name), kind, within && styleKey(within)), STYLE_OPTIONS));
+  const s = readStyle(name, await ask(env, STYLE_MODEL, askStyle((kind === 'Style' && CALLED[styleKey(name)]) || styleKey(name), kind, within ? CALLED[styleKey(within)] || styleKey(within) : kind === 'Style' ? null : 'hip hop'), STYLE_OPTIONS));
   // One it doesn't know is asked about again another time.
   if (s && s.known !== 'no') await styles.put(key, s);
   return s;
@@ -45,7 +51,7 @@ async function yardstickOf(env, styles, song, goal) {
     Promise.all((song.writing || []).slice(0, 2).map((n) => styleOf(env, styles, n, 'Kind of writing', song.sound?.[0] || null))),
     goal ? ask(env, STYLE_MODEL, askMeant(goal), MEANT_OPTIONS) : null,
   ]);
-  return yardstick({ sound: sound.filter(Boolean), writing: writing.filter(Boolean), meant: [...(song.meant || []), ...(Array.isArray(meant?.meant) ? meant.meant : []).slice(0, 4)].filter((t) => TRAITS[t]) });
+  return { asked: [...sound, ...writing].filter(Boolean).length, ...yardstick({ sound: sound.filter(Boolean), writing: writing.filter(Boolean), meant: [...(song.meant || []), ...(Array.isArray(meant?.meant) ? meant.meant : []).slice(0, 4)].filter((t) => TRAITS[t]) }) };
 }
 
 /**
@@ -79,5 +85,8 @@ export async function hearSong(env, styles, song) {
     if (raw && !own) raw.weak = [];
     words = raw ? check(raw, { lyrics, style }) : { good: [], weak: [], details: [], failed: true, dropped: [] };
   }
-  return listen({ facts: song.facts || null, lyrics, heard, words, style, typed: own });
+  const r = listen({ facts: song.facts || null, lyrics, heard, words, style, typed: own });
+  // What a model that was away has left out, for whoever wants to try again.
+  r.missed = [words?.failed && 'words', [...(song.sound || []), ...(song.writing || [])].length > style.asked && 'style'].filter(Boolean);
+  return r;
 }

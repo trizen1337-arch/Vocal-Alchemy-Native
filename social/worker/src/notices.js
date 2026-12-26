@@ -32,6 +32,9 @@ const FROM = `FROM notices n LEFT JOIN users u ON u.id = n.actor_id AND u.banned
 const NOT_BLOCKED = `(n.actor_id IS NULL OR (n.actor_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?)
   AND n.actor_id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?)))`;
 
+/** An app from before Barvis would call him "someone", and he is nobody's stand-in. So he is left out unless the app says it knows him. */
+const knows = (url) => (url.searchParams.get('barvis') === '1' ? '' : ` AND n.kind NOT LIKE 'barvis%'`);
+
 function view(r, seenAt, t) {
   return {
     id: r.id,
@@ -53,8 +56,9 @@ function view(r, seenAt, t) {
 export async function activity(request, env, url) {
   const user = await requireUser(request, env);
   const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
+  const known = knows(url);
   const rows = (await env.DB.prepare(
-    `SELECT ${COLS} ${FROM} WHERE n.user_id = ? AND n.created_at < ? AND ${NOT_BLOCKED} ORDER BY n.created_at DESC LIMIT 40`,
+    `SELECT ${COLS} ${FROM} WHERE n.user_id = ? AND n.created_at < ? AND ${NOT_BLOCKED}${known} ORDER BY n.created_at DESC LIMIT 40`,
   ).bind(user.id, before, user.id, user.id).all()).results;
   const t = now(env);
   return json({
@@ -77,10 +81,10 @@ export async function seen(request, env) {
 export async function pulse(request, env, url) {
   const user = await requireUser(request, env);
   await housekeeping(env);
-  const detail = url.searchParams.get('detail') === '1';
+  const detail = url.searchParams.get('detail') === '1', known = knows(url);
   const t = now(env);
   const stmts = [
-    env.DB.prepare(`SELECT COUNT(*) n FROM notices n WHERE n.user_id = ? AND n.created_at > ? AND ${NOT_BLOCKED}`)
+    env.DB.prepare(`SELECT COUNT(*) n FROM notices n WHERE n.user_id = ? AND n.created_at > ? AND ${NOT_BLOCKED}${known}`)
       .bind(user.id, user.notices_seen_at, user.id, user.id),
     env.DB.prepare(`SELECT COUNT(*) n FROM dm_threads WHERE user_id = ? AND unread > 0 AND muted = 0 AND request < 2
         AND other_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1)
@@ -92,7 +96,7 @@ export async function pulse(request, env, url) {
   ];
   if (detail) {
     stmts.push(
-      env.DB.prepare(`SELECT ${COLS} ${FROM} WHERE n.user_id = ? AND n.created_at > ? AND ${NOT_BLOCKED} ORDER BY n.created_at DESC LIMIT 5`)
+      env.DB.prepare(`SELECT ${COLS} ${FROM} WHERE n.user_id = ? AND n.created_at > ? AND ${NOT_BLOCKED}${known} ORDER BY n.created_at DESC LIMIT 5`)
         .bind(user.id, user.notices_seen_at, user.id, user.id),
       env.DB.prepare(
         `SELECT d.last_at, d.last_body, d.unread, ${personCols('u', 'a')} FROM dm_threads d JOIN users u ON u.id = d.other_id AND u.banned = 0

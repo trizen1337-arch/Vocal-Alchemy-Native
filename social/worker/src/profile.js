@@ -10,6 +10,7 @@ import { imagePath, trackView, person, personCols } from './views.js';
 import { runAll } from './notices.js';
 import { setPicture } from './media.js';
 import { drop, userBytes, storageLimit } from './storage.js';
+import { letGo } from './barvis.js';
 
 const LINKS = { instagram: 'instagram.com', youtube: 'youtube.com', spotify: 'spotify.com', soundcloud: 'soundcloud.com', tiktok: 'tiktok.com', apple: 'music.apple.com', site: null };
 
@@ -102,6 +103,7 @@ export async function profileOf(env, id, viewerId) {
     out.credits = u.credits;
     out.memberUntil = u.premium_until > t ? u.premium_until : null;
     out.hideOnline = !!u.hide_online;
+    out.barvisOff = !!u.barvis_off;
     out.messagesFrom = u.dm_from;
     out.storageUsed = await userBytes(env, id);
     out.storageLimit = storageLimit(env, u);
@@ -122,7 +124,7 @@ export async function me(request, env) {
   return json({ user: await profileOf(env, user.id, user.id), open: await signupsOpen(env) });
 }
 
-/** PATCH /v1/me {displayName?, bio?, city?, links?, pinnedTrackId?, hideOnline?, messagesFrom?} */
+/** PATCH /v1/me {displayName?, bio?, city?, links?, pinnedTrackId?, hideOnline?, messagesFrom?, barvisOff?} */
 export async function updateMe(request, env) {
   const user = await requireUser(request, env);
   const b = await body(request);
@@ -131,6 +133,7 @@ export async function updateMe(request, env) {
   const city = b.city !== undefined ? str(b.city, { max: 40, name: 'place' }) : user.city;
   const links = b.links !== undefined ? JSON.stringify(cleanLinks(b.links)) : user.links;
   const hide = b.hideOnline !== undefined ? (b.hideOnline === true ? 1 : 0) : user.hide_online;
+  const quiet = b.barvisOff !== undefined ? (b.barvisOff === true ? 1 : 0) : user.barvis_off;
   const from = b.messagesFrom !== undefined ? (['requests', 'connected'].includes(b.messagesFrom) ? b.messagesFrom : fail(400, 'bad_field')) : user.dm_from;
   let pinned = user.pinned_track;
   if (b.pinnedTrackId !== undefined) {
@@ -138,8 +141,12 @@ export async function updateMe(request, env) {
       : (await env.DB.prepare(`SELECT id FROM tracks WHERE id = ? AND user_id = ? AND status = 'live'`).bind(String(b.pinnedTrackId), user.id).first())?.id;
     if (pinned === undefined) fail(404, 'no_track');
   }
-  await env.DB.prepare(`UPDATE users SET display_name = ?, bio = ?, city = ?, links = ?, hide_online = ?, dm_from = ?, pinned_track = ? WHERE id = ?`)
-    .bind(name, bio, city, links, hide, from, pinned, user.id).run();
+  await runAll(env, [
+    env.DB.prepare(`UPDATE users SET display_name = ?, bio = ?, city = ?, links = ?, hide_online = ?, dm_from = ?, pinned_track = ?, barvis_off = ? WHERE id = ?`)
+      .bind(name, bio, city, links, hide, from, pinned, quiet, user.id),
+    // Switched off for good: nothing more waits, and what was paid for it comes back.
+    ...(quiet && !user.barvis_off ? await letGo(env, 'user_id = ?', user.id) : []),
+  ]);
   return json({ user: await profileOf(env, user.id, user.id) });
 }
 
@@ -184,7 +191,8 @@ export async function deleteMe(request, env) {
   await drop(env, files.map((r) => r.key));
   const q = (sql, ...p) => env.DB.prepare(sql).bind(...p);
   await runAll(env, [
-    q(`UPDATE tracks SET status = 'removed', title = 'Deleted song', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, lyrics = '', description = '', beat_credit = '', guests = '', shared = 0 WHERE user_id = ?`, id),
+    q(`UPDATE tracks SET status = 'removed', title = 'Deleted song', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, lyrics = '', description = '', beat_credit = '', guests = '', shared = 0,
+         sound_tags = '', writing_tags = '', going_for = '', facts = '', meant = '' WHERE user_id = ?`, id),
     q(`UPDATE beats SET status = 'removed', title = 'Deleted beat', about = '', bytes = 0, audio_key = NULL, cover = NULL WHERE user_id = ?`, id),
     q(`UPDATE battles SET status = 'cancelled' WHERE status IN ('open', 'voting') AND (by_id = ?1 OR to_id = ?1)`, id),
     q(`UPDATE battles SET title = '' WHERE by_id = ? AND title != ''`, id),
@@ -209,7 +217,7 @@ export async function deleteMe(request, env) {
       'DELETE FROM visits WHERE visitor_id = ?', 'DELETE FROM visits WHERE user_id = ?', 'DELETE FROM play_places WHERE user_id = ?',
       'DELETE FROM memberships WHERE user_id = ?', 'DELETE FROM subscriptions WHERE user_id = ?', "DELETE FROM orders WHERE user_id = ? AND status = 'open'", 'DELETE FROM hearings WHERE user_id = ?',
       'DELETE FROM radio WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)', 'DELETE FROM career_claims WHERE user_id = ?', 'DELETE FROM checkins WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
-      'DELETE FROM password_claims WHERE user_id = ?', 'DELETE FROM problems WHERE user_id = ?', 'DELETE FROM blocks WHERE blocker_id = ?'].map((sql) => q(sql, id)),
+      'DELETE FROM password_claims WHERE user_id = ?', 'DELETE FROM barvis_notes WHERE user_id = ?', 'DELETE FROM style_says WHERE user_id = ?', 'DELETE FROM problems WHERE user_id = ?', 'DELETE FROM blocks WHERE blocker_id = ?'].map((sql) => q(sql, id)),
     // What they ran goes to whoever has been there longest, or closes.
     ...crews.flatMap((c) => (c.heir
       ? [q(`UPDATE crews SET owner_id = ? WHERE id = ?`, c.heir, c.id), q(`UPDATE crew_members SET role = 'owner' WHERE crew_id = ? AND user_id = ?`, c.id, c.heir)]

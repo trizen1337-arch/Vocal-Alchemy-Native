@@ -150,10 +150,10 @@ export const RULES = {
   },
 
   // The shop on the website. The least that is left after the payment fee
-  // decides the smallest pack: of $1.99 about $1.63 arrives.
+  // decides the smallest pack: of $0.99 about $0.66 arrives, of $1.99 about $1.63.
   shop: {
     memberCents: 399,                 // a month
-    packs: [{ id: 'credits_200', credits: 200, cents: 199 }, { id: 'credits_550', credits: 550, cents: 499 }, { id: 'credits_1200', credits: 1200, cents: 999 }],
+    packs: [{ id: 'credits_60', credits: 60, cents: 99 }, { id: 'credits_200', credits: 200, cents: 199 }, { id: 'credits_550', credits: 550, cents: 499 }, { id: 'credits_1200', credits: 1200, cents: 999 }],
     graceDays: 3,                     // while a card that didn't go through is tried again
     triesPerHour: 10,
   },
@@ -164,6 +164,20 @@ export const RULES = {
     sizes: [{ judges: 10, each: 10 }, { judges: 25, each: 9 }, { judges: 50, each: 8 }],
     hours: 72,
     activeDays: 14,                   // who judged this lately counts as around
+  },
+
+  // Barvis listens (barvis.js). A song costs about a fifth to a third of a
+  // cent, so a full day costs at most some 15 cents.
+  barvis: {
+    perDay: 40,                       // songs a day for everyone together; the rest wait for tomorrow
+    memberPerDay: 5, freeSongs: 1,    // members on every song, everybody else on their first
+    tries: 3, againMs: 2 * 60_000, lostMs: 10 * 60_000,
+    listenMs: 8 * 60_000,             // longer songs are read and measured, not listened to for words
+    tagsEach: 2, offerFrom: 3,        // a tag this many artists have used is offered to everyone
+    goalMax: 200,
+    learnFrom: 5,                     // artists of a style who say it's no mistake, and more than half of those it was said to
+    judgesFrom: 10,                   // judges before the team sees how a style's judges see it
+    full: { credits: 60, cents: 99 }, // the full read; members have one free every seven days
   },
 
   radio: { picksMax: 100, size: 40, ahead: 20, cacheMs: 5 * 60_000 },

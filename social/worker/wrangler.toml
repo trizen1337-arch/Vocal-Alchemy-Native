@@ -21,6 +21,14 @@ database_name = "deivox-social"
 database_id = "e2b10f15-d21e-42e4-ac58-0aee6e0722d9"
 migrations_dir = "migrations"
 
+# Barvis listens: speech recognition and one language model. 10,000 neurons a day are
+# free, then $0.011 for 1,000; RULES.barvis.perDay is what keeps it small.
+[ai]
+binding = "AI"
+
+[triggers]
+crons = ["* * * * *"]        # the next song for Barvis
+
 [[r2_buckets]]
 binding = "MEDIA"
 bucket_name = "deivox-media"

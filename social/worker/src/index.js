@@ -1,5 +1,5 @@
 // Deivox social backend: one Worker, D1 for data, R2 for sound and pictures.
-// Bindings (wrangler.toml): DB (D1), MEDIA (R2).
+// Bindings (wrangler.toml): DB (D1), MEDIA (R2), AI (Workers AI, for Barvis).
 // Vars: OPEN_SIGNUPS, PAYMENTS_ENABLED, TAKEDOWN_CONTACT, COPYRIGHT_AGENT.
 // SELLER_NAME and SITE_URL for the shop.
 // Secrets: AUTH_PEPPER, OWNER_CODE while there is no account yet, and
@@ -35,6 +35,7 @@ import * as team from './team.js';
 import * as pay from './pay.js';
 import * as hearings from './hearings.js';
 import * as radio from './radio.js';
+import * as barvis from './barvis.js';
 import { picture } from './media.js';
 
 // [method, pattern, handler(request, env, url, ...params)]
@@ -163,6 +164,16 @@ const ROUTES = [
   ['GET', '/v1/radio/picks', (r, env) => radio.picks(r, env)],
   ['PUT', '/v1/radio/:id', (r, env, u, id) => radio.pick(r, env, id, true)],
   ['DELETE', '/v1/radio/:id', (r, env, u, id) => radio.pick(r, env, id, false)],
+
+  // Barvis listens: automatic feedback, for the artist and who is on the song
+  ['GET', '/v1/barvis', (r, env) => barvis.mine(r, env)],
+  ['GET', '/v1/kinds', (r, env) => barvis.kinds(r, env)],
+  ['GET', '/v1/tracks/:id/barvis', (r, env, u, id) => barvis.onSong(r, env, id)],
+  ['POST', '/v1/tracks/:id/barvis', (r, env, u, id) => barvis.send(r, env, id)],
+  ['PUT', '/v1/tracks/:id/barvis', (r, env, u, id) => barvis.say(r, env, id)],
+  ['GET', '/v1/admin/styles', (r, env) => barvis.styles(r, env)],
+  ['GET', '/v1/admin/styles/:key', (r, env, u, key) => barvis.style(r, env, key, false)],
+  ['PATCH', '/v1/admin/styles/:key', (r, env, u, key) => barvis.style(r, env, key, true)],
 
   // The shop on the website
   ['GET', '/v1/shop', (r, env) => pay.shop(r, env)],
@@ -342,6 +353,12 @@ export async function handle(request, env) {
   return json({ error: pathMatched ? 'method_not_allowed' : 'not_found' }, pathMatched ? 405 : 404);
 }
 
+/** Once a minute (wrangler.toml): the next song for Barvis, and a second one while there is time. */
+export async function scheduled(event, env) {
+  for (let i = 0; i < 2; i++) if (!(await barvis.work(env))) break;
+}
+
 export default {
   fetch: (request, env) => handle(request, env),
+  scheduled,
 };
