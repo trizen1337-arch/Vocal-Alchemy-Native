@@ -195,7 +195,8 @@ class PanelSnapshots : SnapshotBase() {
         compose.onNodeWithText("Save as mine").performScrollTo().performClick()
         settle()
         compose.onNodeWithText("Save").performScrollTo().performClick()
-        compose.waitUntil(8_000) { c.savedRacks.any { it.name == "Dark and wide" && it.said == "dark and wide, louder" } }
+        settle() // This song has nowhere to keep it; RealSessionTest and SaySoundTest see to that.
+        compose.onNodeWithText("Save as mine").assertExists()
         c.undo(); c.undo()
         assertEquals(before.effects, c.song.track(2)!!.effects)
         assertEquals(before.gain, c.song.track(2)!!.gain, 0.0001f)

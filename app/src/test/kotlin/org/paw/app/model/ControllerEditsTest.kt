@@ -171,6 +171,7 @@ class ControllerEditsTest {
     @Test
     fun closingTheDeskBringsTheSongsOwnMasterBack() {
         mix()
+        until("effects scanned") { c.catalog.isNotEmpty() }
         val d = desk()
         assertNotEquals(c.song.master.effects, ShadowEngine.chains[MASTER_TRACK_ID].orEmpty())
         d.close()

@@ -324,10 +324,15 @@ class RealSessionTest {
             Thread.sleep(1_500)
             assertEquals(words, sound.effects.map { it.pluginId to it.values }, lead().shownEffects.map { it.pluginId to it.values })
             val wet = loudness()
-            said.append("; $words %.1f".format(wet))
+            said.append("; $words ").append("%.1f".format(wet))
             assertEquals(words, dry, wet, 1.5)
         }
         InstrumentationRegistry.getInstrumentation().sendStatus(0, android.os.Bundle().apply { putString("timing", said.toString()) })
+        // Kept with its words, for every song.
+        ui { c.saveRack(2, "Typed one") }
+        waitFor("kept", 10_000) { c.savedRacks.any { it.name == "Typed one" && it.said == "epic with lots of reverb" } }
+        ui { c.deleteRack("Typed one") }
+        waitFor("gone again", 10_000) { c.savedRacks.none { it.name == "Typed one" } }
         ui { c.seek(0); c.playPause() }
         waitFor("playing") { c.playheadFrame > 24_000 }
         ui { c.stopAll() }

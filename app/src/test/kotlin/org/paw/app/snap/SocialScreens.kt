@@ -399,10 +399,11 @@ class SocialScreens : SnapshotBase() {
         icon("A name or a @handle").performScrollTo().performTextInput("mina")
         waitFor("@minaray")
         look("social-collaborators-pick", s)
-        text("@minaray").performClick()
+        text("@minaray").performScrollTo().performClick()
+        wait("her on it") { compose.onAllNodesWithContentDescription("Take Mina Ray off").fetchSemanticsNodes().isNotEmpty() }
         icon("A name or a @handle").performScrollTo().performTextInput("Big Unc")
         waitFor("Add “Big Unc” as a name")
-        text("Add “Big Unc” as a name").performClick()
+        text("Add “Big Unc” as a name").performScrollTo().performClick()
         settle()
         look("social-collaborators", s)
         text("Save").performScrollTo().performClick()
