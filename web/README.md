@@ -19,7 +19,7 @@ Chromium; GitHub runs them on every push (`.github/workflows/web.yml`).
   (`studio/build.sh`), so what is new in the app's studio, like Mix for me with its styles, the tuning styles and beats made without recording, is
   there with the next build. What a browser needs different is listed, each with its
   reason, in `studio/patches.mjs`, and a change in the app that no longer fits
-  stops the build.
+  stops the build. Where beats are made no microphone is open, as in the app.
 
 ## Putting it live
 
