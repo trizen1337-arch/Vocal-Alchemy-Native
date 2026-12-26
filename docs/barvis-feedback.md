@@ -76,8 +76,8 @@ mistakes with Black speakers as with white ones (35 against 19 in 100). So:
 
 ## Cost
 
-Workers AI prices of 26 December 2026. Cloudflare gives every account 10,000 neurons a day; past that it is $0.011 for 1,000 on the paid plan, and
-on the free plan it stops. A three-minute song:
+Workers AI prices of 26 December 2026. Cloudflare gives every account 10,000 neurons a day; past that it is $0.011 for 1,000. The account is on the
+Workers Paid plan, so songs past the free share are billed and don't stop. A three-minute song:
 
 | | Neurons |
 |---|---|
@@ -90,8 +90,8 @@ About 200, up to 340 when a hole in the recognition is asked about again: *a fif
 member who posts 30 songs a month costs 7 to 11 cents of $3.99. Rules alone (no model) cost nothing but have no word on the meaning, which is the part
 that reads like somebody listened. Gemma 4 costs a quarter for the words but said less and called a good club line worn out.
 
-Put a daily cap of our own in `rules.js` (40 songs), so that it can never run into money by surprise. Whether the account is on the free or the paid plan
-couldn't be seen from here.
+Put a daily cap of our own in `rules.js` (40 songs), because the paid plan has no stop of its own. Forty songs take 8,000 to 13,600 neurons, so a full day costs at most
+4 cents past the free share, or 15 cents if something else on the account has used that share up. The cap can go up later; 100 songs would be at most 26 cents a day past the free share.
 
 ## Hooking it in
 
@@ -105,9 +105,8 @@ three minutes), in pieces of at most 25 seconds cut at quiet spots. It is delete
   `style_says(key, trait, user_id, says, created_at)`, and on tracks `sound_tags`, `writing_tags`, `going_for`, `barvis_off`.
 - `[ai] binding = "AI"` in `wrangler.toml`, and a cron trigger once a minute that takes the oldest waiting song. A row in the database rather than
   `waitUntil`, so nothing is lost. Three tries, then the parts that did work are shown and `unsure` says what is missing.
-- The free plan allows 10 ms of computing for each run. Waiting for a model doesn't count. Counted from cold on a desktop, reading lyrics took about
-  12 ms and holding them against what was heard 12 to 55 ms, which is *over the limit*. Either do these two on the device (`words.js` and `heard.js` run in a browser as
-  they are) or be on the paid plan. This has to be settled before anything goes live.
+- Computing time is no obstacle on the paid plan: 30 seconds for each run by default, and waiting for a model doesn't count. Counted from cold on a desktop,
+  reading lyrics took about 12 ms and holding them against what was heard 12 to 55 ms, so both can stay on the server. (The free plan's 10 ms would have been too little.)
 - Facts come from the person's own device, so they can be faked. That only fools the person who sent them, as long as nothing counts on them.
 - `/privacy`: say that Barvis reads the lyrics and listens, that it runs on Cloudflare, which already has the song, that Cloudflare keeps none of it and trains on
   none of it (their words for Workers AI), what is kept (the feedback, the numbers), and how to switch it off. `test/leaving.test.js` needs the new text fields.
