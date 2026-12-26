@@ -243,13 +243,15 @@ private fun AddRow(controller: SongController, ui: SongUi, modifier: Modifier) {
             controller.song.tracks.lastOrNull()?.let { selectTrack(controller, ui, it.id) }
         })
         AppButton("+ Drums", accent = Colors.text, padding = 11.dp, height = 44.dp, onClick = {
-            selectTrack(controller, ui, controller.addBeatTrack())
+            val id = controller.addBeatTrack()
+            selectTrack(controller, ui, id)
+            ui.openBeats(id)
+            ui.beatsTab = BeatsTab.Pads
         })
         // Straight to the keys: an instrument is there to be played.
         AppButton("+ Instrument", accent = Colors.text, padding = 11.dp, height = 44.dp, onClick = {
-            val id = controller.addInstrumentTrack()
-            selectTrack(controller, ui, id)
-            ui.openBeats(id)
+            ui.addInstrument(controller)
+            selectTrack(controller, ui, ui.beatsTrack!!)
         })
         AppButton("Takes", accent = Colors.dim, padding = 11.dp, height = 44.dp, onClick = { ui.open(SongPanel.Takes) })
     }

@@ -56,6 +56,10 @@ one step to undo.
 
 A song with "Make room" in it can be opened by an older build, which plays it without and can't export it.
 
+## Beats without recording
+
+See [BEATS.md](BEATS.md).
+
 ## Tuning styles
 
 On the Tune card, under Loose, Natural, Tight and Hard: Wide, Airy, Third up, Fifth down, Shadow, Octaves, Choir, Robot and

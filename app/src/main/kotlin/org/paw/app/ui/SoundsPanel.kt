@@ -4,10 +4,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,6 +60,7 @@ internal class FontList(val font: SoundFont, val patches: List<Patch>, val probl
  * and the musician's own SoundFonts. A tap gives the track the sound and lets
  * it be heard; the panel stays, to try the next one.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SoundsPanel(controller: SongController, ui: SongUi, trackId: Int, modifier: Modifier) {
     val track = controller.song.track(trackId)
@@ -83,14 +84,6 @@ internal fun SoundsPanel(controller: SongController, ui: SongUi, trackId: Int, m
 
     Column(modifier.background(Colors.panel)) {
         PanelHeader("Sound of ${track.name}", onClose = ui::close)
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            AppButton(
-                if (controller.importingFont) "Adding…" else "+ Add a SoundFont", enabled = !controller.importingFont, accent = Colors.accent, filled = true,
-                onClick = { picker.launch(arrayOf("*/*")) },
-            )
-            HSpace(10.dp)
-            Text("Any .sf2 file you have", style = DimStyle, maxLines = 2, modifier = Modifier.weight(1f))
-        }
         val all = lists.value
         if (all == null) {
             Text("Reading the sounds…", style = DimStyle, modifier = Modifier.padding(16.dp))
@@ -104,13 +97,24 @@ internal fun SoundsPanel(controller: SongController, ui: SongUi, trackId: Int, m
                 if (find.isNotEmpty()) IconButton(CloseGlyph, onClick = { find = "" }, tint = Colors.dim, glyphSize = 16.dp)
             }
         }
-        val chips = rememberScrollState()
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 6.dp).scrollCues(chips, vertical = false, color = Colors.panel).horizontalScroll(chips).padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
+        // All kinds at once: a row that scrolls away hides the horns from who looks for them.
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             NameChip("All", kind == null) { kind = null }
-            for (k in InstrumentKind.entries) NameChip(k.title, k == kind) { kind = k.takeIf { kind != k } }
+            for (k in InstrumentKind.entries) NameChip(k.title, k == kind) {
+                kind = k.takeIf { kind != k }
+                // With nothing written for it yet, the first of the kind can be played at once.
+                if (kind != null && controller.patternsFor(trackId).all { it.notes.isEmpty() }) all.find { it.font.builtIn }?.let { own ->
+                    own.patches.find { it.name == k.sounds[0] }?.let { p -> Sound(own.font.id, p.bank, p.program, p.name).let { controller.setSound(trackId, it); controller.auditionSound(trackId, it) } }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            AppButton(
+                if (controller.importingFont) "Adding…" else "+ Add a SoundFont", enabled = !controller.importingFont, accent = Colors.accent, filled = true,
+                onClick = { picker.launch(arrayOf("*/*")) },
+            )
+            HSpace(10.dp)
+            Text("Any .sf2 file you have", style = DimStyle, maxLines = 2, modifier = Modifier.weight(1f))
         }
         val words = find.trim().lowercase().split(' ').filter { it.isNotEmpty() }
         LazyColumn(Modifier.weight(1f).fillMaxWidth().testTag("sounds")) {

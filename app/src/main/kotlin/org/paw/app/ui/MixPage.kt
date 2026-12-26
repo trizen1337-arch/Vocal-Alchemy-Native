@@ -130,7 +130,7 @@ private fun Wanted(desk: MixDesk) {
         }
         VSpace(12.dp)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-            NameField(words, { words = it }, Modifier.fillMaxWidth().testTag("mix-words"), maxLength = 300)
+            NameField(words, { words = it }, Modifier.fillMaxWidth().padding(end = if (words.isEmpty()) 0.dp else 48.dp).testTag("mix-words"), maxLength = 300)
             if (words.isEmpty()) Text("Say what you want, in your own words", style = DimStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 13.dp))
             else IconButton(CloseGlyph, onClick = { words = ""; desk.ask("") }, tint = Colors.dim, modifier = Modifier.align(Alignment.CenterEnd).semantics { contentDescription = "Clear what you asked for" })
         }

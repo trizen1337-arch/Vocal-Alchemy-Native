@@ -248,6 +248,22 @@ class BeatsSnapshots : SnapshotBase() {
         assertEquals(BeatsTab.Steps, ui.beatsTab)
     }
 
+    /** Horns and strings are two taps away, and can be played at once. */
+    @Test fun drums_add_an_instrument_portrait() {
+        val c = drums(BeatsTab.Pads)
+        compose.onNodeWithTag("add-played").performClick()
+        settle()
+        compose.onNodeWithText("Instrument").performClick()
+        settle()
+        val made = c.song.tracks.last()
+        assertEquals(SongPanel.Sounds(made.id), ui.panel)
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("Brass and winds").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithText("Brass and winds")[0].performClick()
+        settle()
+        assertEquals("Brass", c.song.track(made.id)!!.sound!!.name)
+        snap("sounds-kinds-portrait")
+    }
+
     /** Played with nothing running, and kept. */
     @Test fun drums_keep_it_portrait() {
         val c = drums(BeatsTab.Pads)

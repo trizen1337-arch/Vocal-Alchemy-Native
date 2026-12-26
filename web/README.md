@@ -16,7 +16,7 @@ Chromium; GitHub runs them on every push (`.github/workflows/web.yml`).
 
 - `studio/` turns the app's own studio into the website's: its C++ engine and its
   Kotlin screens, taken from `../app` as they are when it is built
-  (`studio/build.sh`), so what is new in the app's studio, like Mix for me with its styles and the tuning styles, is
+  (`studio/build.sh`), so what is new in the app's studio, like Mix for me with its styles, the tuning styles and beats made without recording, is
   there with the next build. What a browser needs different is listed, each with its
   reason, in `studio/patches.mjs`, and a change in the app that no longer fits
   stops the build.

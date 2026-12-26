@@ -102,6 +102,13 @@ class SongUi(initialMode: SongMode = SongMode.Tracks) {
         panel = null
     }
 
+    /** A new instrument, with every kind of sound there is to choose from. */
+    fun addInstrument(controller: org.paw.app.SongController) {
+        openBeats(controller.addInstrumentTrack())
+        beatsPattern = null
+        open(SongPanel.Sounds(beatsTrack!!))
+    }
+
     /** Beats mode on [trackId] (or the last one shown), optionally on a pattern. */
     fun openBeats(trackId: Int?, patternId: Int? = null) {
         if (trackId != null) beatsTrack = trackId

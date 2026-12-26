@@ -95,9 +95,8 @@ fun MixerView(
         Unit
     }
     val addInstrument = {
-        val id = controller.addInstrumentTrack()
-        selectTrack(controller, ui, id)
-        ui.openBeats(id)
+        ui.addInstrument(controller)
+        selectTrack(controller, ui, ui.beatsTrack!!)
     }
     val addBeat = {
         selectTrack(controller, ui, controller.addBeatTrack())

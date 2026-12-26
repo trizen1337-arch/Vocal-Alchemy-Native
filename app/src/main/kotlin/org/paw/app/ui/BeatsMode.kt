@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -88,7 +90,7 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
                 played.map { it.id to it.name }, instrument.id,
                 onSelect = { ui.beatsTrack = it; ui.beatsPattern = null },
                 onAdd = { ui.beatsTrack = controller.addBeatTrack(); ui.beatsPattern = null },
-                onAddInstrument = { ui.beatsTrack = controller.addInstrumentTrack(); ui.beatsPattern = null },
+                onAddInstrument = { ui.addInstrument(controller) },
                 m,
             )
         }
@@ -107,13 +109,14 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
             )
             AppButton(
                 "+ Instrument",
-                onClick = { ui.beatsTrack = controller.addInstrumentTrack(); ui.beatsPattern = null },
+                onClick = { ui.addInstrument(controller) },
                 accent = Colors.accent,
                 filled = true,
                 height = Dimens.touchBig,
                 fontSize = 15.sp,
                 padding = 28.dp,
             )
+            Text("Keys, bass, strings, horns, guitars, bells and synths", style = DimStyle, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 260.dp))
         }
         return
     }
@@ -154,8 +157,7 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
     }
     val addInstrument = {
         controller.stopPreview()
-        ui.beatsTrack = controller.addInstrumentTrack()
-        ui.beatsPattern = null
+        ui.addInstrument(controller)
         listOpen = false
     }
     // Picking a pattern while one previews keeps the music going on the new one.
@@ -420,16 +422,30 @@ private fun TrackChips(
 ) {
     val scroll = rememberScrollState()
     val chosen = keepInSight(scroll, selected)
-    Row(
-        modifier.scrollCues(scroll, vertical = false, color = Colors.panel).horizontalScroll(scroll),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        for ((id, name) in tracks) {
-            NameChip(name, id == selected, if (id == selected) chosen else Modifier) { onSelect(id) }
+    var adding by remember { mutableStateOf(false) }
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.weight(1f, fill = false).scrollCues(scroll, vertical = false, color = Colors.panel).horizontalScroll(scroll),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            for ((id, name) in tracks) {
+                NameChip(name, id == selected, if (id == selected) chosen else Modifier) { onSelect(id) }
+            }
         }
-        AppButton("+ Beat track", onClick = onAdd, accent = Colors.dim, padding = 12.dp)
-        AppButton("+ Instrument", onClick = onAddInstrument, accent = Colors.dim, padding = 12.dp)
+        // Stays in sight however many tracks there are.
+        Box {
+            IconButton(PlusGlyph, onClick = { adding = true }, tint = Colors.accent, glyphSize = 20.dp, modifier = Modifier.testTag("add-played").semantics { contentDescription = "Add drums or an instrument" })
+            DropdownMenu(expanded = adding, onDismissRequest = { adding = false }, containerColor = Colors.raised) {
+                for ((title, about, add) in listOf(
+                    Triple("Drums", "Eight kits, or your own sounds", onAdd),
+                    Triple("Instrument", "Keys, bass, strings, horns, guitars, synths", onAddInstrument),
+                )) DropdownMenuItem(
+                    text = { Column(Modifier.padding(vertical = 6.dp)) { Text(title, style = NameStyle); Text(about, style = DimStyle) } },
+                    onClick = { adding = false; add() },
+                )
+            }
+        }
     }
 }
 
