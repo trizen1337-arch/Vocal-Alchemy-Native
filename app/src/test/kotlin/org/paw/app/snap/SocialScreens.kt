@@ -599,7 +599,7 @@ class SocialScreens : SnapshotBase() {
         text("Visited your page").performScrollTo()
         look("social-mystats-2", s)
         text("Where your listeners are").performScrollTo()
-        compose.onAllNodesWithText("Each listener counts once a day", substring = true).onFirst().performScrollTo()
+        compose.onAllNodesWithText("Charts count each listener", substring = true).onFirst().performScrollTo()
         look("social-mystats-3", s)
         // The month before, with its own songs and places.
         val before = java.time.YearMonth.now().minusMonths(1).let { m -> m.format(java.time.format.DateTimeFormatter.ofPattern(if (m.year == java.time.YearMonth.now().year) "LLLL" else "LLLL yyyy")) }
