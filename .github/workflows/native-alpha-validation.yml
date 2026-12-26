@@ -65,6 +65,9 @@ jobs:
           grep -F "package: name='com.vocalalchemy.nativealpha'" /tmp/va-badging.txt
           grep -F 'arm64-v8a' /tmp/va-badging.txt
           if grep '^application-debuggable' /tmp/va-badging.txt; then echo "This is a debug build"; exit 1; fi
+          # Here already, so a missing icon is known before the long part.
+          "$tools/aapt2" dump resources "$apk" > /tmp/va-resources.txt
+          python3 tools/verify_launcher_icon.py "$apk" /tmp/va-resources.txt
           sha256sum "$apk"
           git rev-parse HEAD
       - name: Fetch and check the test runtime
@@ -108,7 +111,7 @@ jobs:
           grep -E "android:icon.*$icon_id" "$RUNNER_TEMP/va-manifest.txt"
           grep -E "android:roundIcon.*$icon_id" "$RUNNER_TEMP/va-manifest.txt"
           grep -F 'drawable/deivox_foreground' "$RUNNER_TEMP/va-resources.txt"
-          python3 tools/verify_launcher_icon.py "$signed"
+          python3 tools/verify_launcher_icon.py "$signed" "$RUNNER_TEMP/va-resources.txt"
           unzip -Z1 "$signed" | grep -Fx "assets/third-party-licenses/libebur128.txt"
           (cd "$RUNNER_TEMP" && sha256sum Deivox-0.1.0-alpha.24.apk > Deivox-0.1.0-alpha.24.apk.sha256)
           cat "$RUNNER_TEMP/Deivox-0.1.0-alpha.24.apk.sha256"
