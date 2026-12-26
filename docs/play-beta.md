@@ -147,7 +147,7 @@ Measured on the bundle of the trial run; see “The trial”.
 | Android version it is made for | 36, since August 31, 2026 | 36 |
 | 64-bit | needed | arm64 only, fine |
 | 16 KB memory pages | needed for native code | every library fits |
-| Size | 200 MB to download | about 60 MB |
+| Size | 200 MB to download | about 45 MB |
 | Shrunk code | from February 15, 2027 an app with more than 10 MB of code has to be shrunk for at least a quarter; else fewer people may see it, or updates and installs may stop | about 27 MB, not shrunk: **to do** |
 
 ## What has to change first
@@ -164,7 +164,8 @@ In order. “Site” means the website and server, so that both stay the same.
 | 6 | Social apps publish what they do against child abuse | Written on this branch as `/child-safety`, not live | Put it live, with the contact |
 | 7 | People accept the rules before they post | “Joining means you keep to the house rules” stands under the button | Make it part of the tick, with a link |
 | 8 | Data safety and the privacy policy have to say everything | “The microphone is on only while a song is open in the studio” isn't true any more: Barvis listens too, through the phone's own speech service, which may use the internet | Say so on `/privacy` |
-| 9 | Shrunk code by February 15, 2027 | See above | Turn on R8 and test on a phone |
+| 9 | No other brand's name where it looks like theirs | The list of vocal presets has a heading “From your BandLab presets”, for everyone | Call it something of Deivox's own |
+| 10 | Shrunk code by February 15, 2027 | See above | Turn on R8 and test on a phone |
 
 **Fine as it is:** reporting and blocking for songs, comments, rooms, messages and people; hiding after several reports;
 a team that looks; takedown requests; microphone asked for when it's needed; the three background services, each for
@@ -181,6 +182,27 @@ simple way.
 **Contests:** keep prizes to credits and crowns. Credits can be bought, and a prize with real value on top makes it
 something Google treats like gambling.
 
+### For the chat that owns the app
+
+```
+Deivox is getting ready for Google Play's beta. All of it is on branch claude/play-beta (made from 040d626).
+Read docs/play-beta.md there first. Nothing goes to Google until I press the button myself, so never start the
+workflow "Google Play beta" for me.
+
+1. Merge claude/play-beta into your branch. It is almost all new files. Changed ones: social/worker/src/pages.js and
+   index.js, web/src/worker.js.
+2. Put .github/workflows/play-beta.yml on main too, and nothing else there. GitHub shows the button only then.
+3. Make the fixes in the table "What has to change first": 3, 4, 7, 8 and 9 in the app, the same on the website, with tests.
+   Someone got the app from Play when its installer is com.android.vending.
+4. Ask me for the contact address, and whether it's 13 or 18. If it's 18, change it in the join tick, the house rules,
+   the privacy page, the server's minimum age and the website together. The address goes on the server as TAKEDOWN_CONTACT.
+5. Then show me /delete-account, /child-safety, /rules and /privacy, and put them live only when I say so.
+6. After that, turn on shrinking (R8) for the release build and run every phone test on it. It builds already:
+   -I play/play.gradle -PplayShrink=true. Google wants it by February 15, 2027.
+7. With every new version raise versionCode and write play/notes/<versionCode>.txt, 500 characters at most.
+Never put a key, a password or a tester's address in the repo or in this chat.
+```
+
 ## Ages
 
 The rules say 13. Google counts 13 to 15 as children in some countries. Deivox has private messages and rooms with strangers, and judges whose names are hidden. **18 and over for
@@ -193,3 +215,19 @@ own and closed, and Deivox is under the GPL, so whether the two may go together 
 for someone who knows the law. They don't stop a test on the owner's own phones.
 
 ## The trial
+
+On December 26, 2026, on GitHub's machines, with version 25. No secrets, and nothing sent to Google.
+
+- **The bundle** builds under the new name and passes every check in `play/bundle.py`: Android 36, 64-bit, 16 KB pages, not
+  a debug build, only the ten permissions written down there.
+- **Signing** works with a key made for that run alone. The real upload key doesn't exist yet.
+- **Sending** works against a stand-in that behaves like Google in what matters here: an app that was never out takes only
+  a draft, a number can't be used twice, and nothing changes before the last call. The real Google may still say
+  something new the first time.
+- **Not meaning it**: fourteen ways of filling in the form, eleven of which must send nothing, and don't.
+- **Songs** made in the old app came across into the one with the new name, both installed on one Android 14 emulator. Not
+  tried on a real phone.
+- **Shrinking** brings the code from 27 to 4.4 MB and the download from about 45 to about 38 MB. It builds; the shrunk app has not been
+  started yet.
+
+To run it again: push to `claude/play-beta`. `[songs]`, `[shrunk]` and `[pictures]` in the commit message add the longer parts.
