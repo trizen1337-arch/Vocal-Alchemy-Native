@@ -10,7 +10,8 @@ accounts, songs, crews, judging and chats.
   `npm run dev`, then open http://localhost:8788/dev/as/sots
 
 `npm test` checks the Worker and that both versions come to the same answers
-and say the same words. `test/flows.js` and `test/look.js` drive WebKit and
+and say the same words. A member's sound wave is worked out twice too, in
+`public/js/look.js` and `Look.kt`, and `HaloTest.kt` holds them together. `test/flows.js` and `test/look.js` drive WebKit and
 Chromium; GitHub runs them on every push (`.github/workflows/web.yml`).
 
 - `studio/` turns the app's own studio into the website's: its C++ engine and its

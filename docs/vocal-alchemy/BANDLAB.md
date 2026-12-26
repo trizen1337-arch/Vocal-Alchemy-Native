@@ -62,5 +62,7 @@ credits.
 
 ## What only we can do
 
-The studio and the judges are in one app. When judges rate a song's sound low,
-"Mix for me" can open that very song and work on what they said.
+The studio and the judges are in one app. Judges score bars, delivery and
+impression, and write what they heard. From that feedback one tap can open the
+song in the studio, with "Mix for me" at hand, and the next version goes back in
+front of judges.
