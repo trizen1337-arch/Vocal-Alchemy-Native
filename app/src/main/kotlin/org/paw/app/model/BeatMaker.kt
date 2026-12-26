@@ -612,7 +612,7 @@ fun makeBeat(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
     var bar = 0
     for ((n, s) in sections.withIndex()) {
         when (s.part) {
-            Part.Intro -> { put(if (form.chance(60)) pTune else pChords, bar, s.bars, 0); if (form.chance(75) && lanes[chordTrack] == null) put(pChords, bar, s.bars); put(pIntro, bar, s.bars) }
+            Part.Intro -> { put(if (form.chance(60)) pTune else pChords, bar, s.bars, 0); if (form.chance(75) && lanes[chordTrack] == null) put(pChords, bar, s.bars); if (pIntro.hits.isNotEmpty()) put(pIntro, bar, s.bars) }
             Part.Hook -> {
                 for (b in 0 until s.bars step 4) put(if (b == 0) pHookIn else if (b + 4 >= s.bars) pHookFill else pHook, bar + b, 4)
                 put(pBass, bar, s.bars); put(pChords, bar, s.bars); put(pTune, bar, s.bars); put(pExtra, bar, s.bars)
@@ -635,7 +635,7 @@ fun makeBeat(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
         played(bassTrack, bassSound, BeatLayer.Bass, MixRole.Bass), played(chordTrack, chordSound, BeatLayer.Chords, MixRole.Melody),
         played(leadTrack, leadSound, BeatLayer.Melody, MixRole.Melody), played(extraTrack, extraSound, BeatLayer.Form, MixRole.Sounds),
     )
-    val full = song.copy(tracks = tracks, patterns = made, nextTrackId = 6, nextClipId = clips + 1, nextPatternId = patterns + 1, nextSampleId = pads.size + 1)
+    val full = song.copy(tracks = tracks, patterns = made.filter { it.hits.isNotEmpty() || it.notes.isNotEmpty() }, nextTrackId = 6, nextClipId = clips + 1, nextPatternId = patterns + 1, nextSampleId = pads.size + 1)
     return MadeBeat(full, r, key.name, chords.joinToString(" ") { c -> NOTE_NAMES[(c.root + key.root) % 12] + (if ((c.pcs[1] - c.root).mod(12) == 3) "m" else "") + (if (c.pcs.size > 3) "7" else "") },
         plain.zipWithNext { a, b -> "${b.pitch - a.pitch}:${(b.tick - a.tick) / STEP}" }.joinToString(" "),
         sections.mapIndexed { i, s -> BeatSection(s.part.name, sections.take(i).sumOf { it.bars }, s.bars) })

@@ -19,10 +19,12 @@ import org.paw.app.BeatRoom
 import org.paw.app.model.BeatLayer
 import org.paw.app.model.BeatRecipe
 import org.paw.app.model.BeatStyle
+import org.paw.app.model.KitStore
 import org.paw.app.model.MixRole
 import org.paw.app.model.ProjectStore
 import org.paw.app.model.STARTER_ORDER
 import org.paw.app.model.barStartFrame
+import org.paw.app.model.makeBeat
 import org.paw.app.ui.BeatPage
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -37,8 +39,9 @@ class BeatPageSnapshots : SnapshotBase() {
         ShadowEngine.reset()
         ShadowEngine.mixdownError = ""
         ShadowEngine.fontPatches = STARTER_ORDER.withIndex().joinToString(",", "[", "]") { (i, n) -> "[0,$i,\"$n\"]" }
-        ShadowEngine.trackLufs.putAll(mapOf("Drums" to -12f, "808" to -20f, "Bass" to -20f))
-        room = BeatRoom(app, store, BeatRecipe(style, seed))
+        val first = BeatRecipe(style, seed)
+        makeBeat(first, KitStore(app)::kit).song.tracks.forEachIndexed { i, t -> ShadowEngine.trackLufs[t.name] = listOf(-12f, -20f, -24f, -17f, -26f)[i] }
+        room = BeatRoom(app, store, first)
         content { BeatPage(room, onOpen = { opened++ }, onClose = {}) }
     }
 
