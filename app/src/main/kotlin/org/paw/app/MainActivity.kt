@@ -427,7 +427,7 @@ class MainActivity : ComponentActivity() {
                             return e != null
                         }
                         override fun later(steps: List<org.paw.app.barvis.Step>) { todo = steps }
-                        override fun whatNext() = org.paw.app.ui.nextOutside(store.list().maxByOrNull { it.lastModified }?.name)
+                        override fun whatNext() = org.paw.app.barvis.nextOutside(store.list().maxByOrNull { it.lastModified }?.name)
                         override val ears get() = appEars
                     }
                 }

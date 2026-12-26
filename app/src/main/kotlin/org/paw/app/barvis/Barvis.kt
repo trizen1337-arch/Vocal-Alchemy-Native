@@ -122,6 +122,8 @@ class Barvis(private val ear: SmallEar? = null) {
 
     private fun listen(line: String, where: Where, names: Collection<String>): Heard {
         val ts = reader.read(line)
+        // What stands on a button is what it is called: nothing to guess there.
+        CALLED[called(line)]?.firstOrNull { if (where == Where.App) !it.inSong else it.inSong || it !in ELSEWHERE }?.let { return Heard.Do(listOf(Step(it, slotOf(it, "", ts, line, reader)))) }
         // Somebody they know, called by a name that means nothing else.
         known(line, ts, names)?.takeIf { ts.any { t -> t.fixed || !reader.knows(t.w) } }?.let { return Heard.Do(listOf(Step(Act.Person, it))) }
         val all = guesses(line, where, names)
@@ -188,6 +190,16 @@ class Barvis(private val ear: SmallEar? = null) {
         private val ELSEWHERE = setOf(Act.MusicPlay, Act.MusicPause, Act.MusicNext, Act.NewSong, Act.Search, Act.Judge, Act.Write, Act.Beats, Act.DeletePost, Act.Settings, Act.Studio)
         /** Another song is meant, also with one open. */
         private val ANEW = setOf("new", "fresh", "another", "brand_new", "blank", "empty", "over", "scrap", "different", "song", "songs", "project", "session")
+        /** The names on the buttons, for whoever says just that. "That song" and "them" are no names. */
+        private val CALLED: Map<String, List<Act>> by lazy { Act.entries.filter { it !in setOf(Act.OpenSong, Act.Chat, Act.Person, Act.SendMessage, Act.SaySound, Act.Follow) }.groupBy { called(it.title) } + ("chat" to listOf(Act.Chats)) }
+        private val ASKING = Regex("^(can|could|would|will) (you|u|i|we) (please |just )?(?=(open|see|show|go|get|bring|pull|take|have|check)\\b)|^(please|just|barvis|yo|hey|ok|okay) ")
+        private val OPENING = Regex("^(open up|open|go to|go into|go|show me|show|take me to|get me to|get to|bring up|pull up|see|check out|check|have) ")
+        private val POINTING = Regex("\\b(the|a|an|my|your|please) |( please| page| screen)$")
+        private fun called(line: String): String {
+            var s = line.lowercase().replace('’', '\'').replace(Regex("[^a-z0-9' -]"), " ").replace(Regex("\\s+"), " ").trim()
+            repeat(2) { s = s.replace(ASKING, "").trim() }
+            return s.replace(OPENING, "").replace(POINTING, "").replace(POINTING, "").trim()
+        }
         private val LEAD = setOf("yo", "um", "uh", "so", "hey", "ok", "okay", "barvis", "please", "bro", "and", "but", "well", "hi", "like", "wait", "man")
         private val HOW = listOf("how do", "how does", "how to", "how can", "how could", "how would", "how should", "how come", "how you", "how i", "how we", "how it", "why", "what does", "what do", "what happens", "what are", "what is the difference", "way to", "figure out", "possible to", "explain", "teach me", "tutorial", "confused", "dont understand", "do not understand", "not understand", "no idea how", "dont know how", "do not know how", "not know how", "help me with", "what if", "supposed to", "where do i", "where can i", "where do", "do you have to", "does it", "does this", "does that", "do i need", "do i have to", "is it possible", "am i able", "how long", "how much", "how many", "how loud", "how often", "can people", "can someone", "can other", "can he", "can she", "can they", "can my", "is there a way", "will it", "how fast", "how 2", "am i doing wrong", "show me how", "tell me how", "how")
         private val WHAT = listOf("what", "who", "when", "where", "which", "is", "can i", "can", "does", "do", "are", "will", "am i", "if")

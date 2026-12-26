@@ -127,10 +127,6 @@ internal fun SongController.whatNext(): Next? {
     }
 }
 
-/** The same with no song open: go on with the [newest], or begin. */
-fun nextOutside(newest: String?): Next = if (newest == null) Next("Nothing in your studio yet. Have a beat made for you, or record straight away.", "Make a beat" to listOf(Step(Act.MakeBeat)), "Record" to listOf(Step(Act.NewSong)))
-    else Next("You were working on “$newest”. Go on there, or hear what others made and judge it.", "Open “$newest”" to listOf(Step(Act.OpenSong)), "Judge new music" to listOf(Step(Act.Judge)))
-
 private const val NO_VOICE = "This song has no voice track yet. Add one with + Audio"
 
 private fun SongController.trackPanel(ui: SongUi, track: Track?, tab: InspectorTab): Done {

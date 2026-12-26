@@ -22,6 +22,8 @@ import { ShopPage } from './shop.js';
 import { TeamPage, TeamLogPage, HelpersPage, MoneyPage, ReportsPage, ProblemsPage, ProblemPage, CreditsPage, LicensePage, NewReleasePage, NewContestPage, NewNewsPage, ReviewQueuePage, sendProblems } from './team.js';
 import { StudioTab, StudioRoom } from './studio/tab.js';
 import { studio } from './door.js';
+import { askBarvis } from './barvis.js';
+import { ears } from './ears.js';
 
 // Safari on a phone zooms in on small type when it is written in, and stays
 // there. It doesn't when told how far; pinching still works in it.
@@ -87,13 +89,22 @@ function GoingUp({ p, down }) {
 }
 function BottomBar() {
   const item = ([key, name, g]) => { const on = session.tab === key, me = session.me; return html`<button type="button" class=${cx('baritem', on && 'on')} key=${key} aria-label=${name} aria-current=${on ? 'page' : undefined} onClick=${() => session.select(key)}><span class="bi">${key === 'me' && me ? html`<span class="meface"><${Face} person=${{ ...me, online: false }} size=${24}/></span>` : html`<${Icon} g=${g} size=${24}/>`}</span><span class="tiny">${name}</span></button>`; };
-  return html`<nav class="bottombar panelled"><div>${TABS_.slice(0, 2).map(item)}<span class="plusroom"/>${TABS_.slice(2).map(item)}</div><button type="button" class="plus" aria-label="Make something" onClick=${() => session.show(PlusMenu)}><${Icon} g="Plus" size=${28}/></button></nav>`;
+  return html`<nav class="bottombar panelled"><div>${TABS_.slice(0, 2).map(item)}<span class="plusroom"/>${TABS_.slice(2).map(item)}</div><button type="button" class="plus" aria-label="Make something" ...${held(() => askBarvis(true))} onClick=${() => session.show(PlusMenu)}><${Icon} g="Plus" size=${28}/></button></nav>`;
+}
+/** Held down for half a second, a button does [what] instead of what it does when tapped. */
+function held(what) {
+  let t = null, did = false;
+  const off = () => { clearTimeout(t); t = null; };
+  return {
+    onPointerDown: () => { did = false; off(); t = setTimeout(() => { did = true; what(); }, 500); }, onPointerUp: off, onPointerLeave: off, onPointerCancel: off, onContextMenu: (e) => e.preventDefault(),
+    onClickCapture: (e) => { if (did) { did = false; e.stopPropagation(); e.preventDefault(); e.stopImmediatePropagation(); } },
+  };
 }
 /** Everything that can be made, behind the big +. */
 function PlusMenu({ close }) {
   const big = (title, about, g, color, on) => html`<button type="button" class="bigtile" onClick=${on}><span class="cspot" style=${`color:${color};background:color-mix(in srgb,${color} 20%,transparent)`}><${Icon} g=${g} size=${21}/></span><span class="title cut">${title}</span><span class="tiny two">${about}</span></button>`;
   return html`<div class="sheetlist plusmenu"><div class="bigtiles">${big('Record', 'A new song in the studio', 'Record', 'var(--red)', () => { close(); studio.bare(null); })}${big('Find a beat', 'And rap on it', 'Beat', 'var(--on)', () => session.go('/beats'))}${big('Write', 'Lyrics first', 'Lyrics', 'var(--warn)', () => { close(); studio.write(); })}</div>
-    <${MenuRow} text="Make a beat" g="Music" about="Pick a style, hear a whole beat, change any of it" onClick=${() => { close(); studio.makeBeat(); }}/><${MenuRow} text="Post a song" g="Upload" about="A mix from the studio, or a file" onClick=${() => session.go('/post')}/><${MenuRow} text="Start a battle" g="Battle" about="Call someone out, or let anyone step up" onClick=${() => session.go('/verse?call=')}/><${MenuRow} text="Post a photo" g="Image" onClick=${() => session.go('/photo')}/><${MenuRow} text="Share a beat" g="Disc" about="Others record on it, and you're credited" onClick=${() => session.go('/post-beat')}/><${MenuRow} text="Work on a song together" g="Handshake" onClick=${() => session.go('/collab/new')}/></div>`;
+    <${MenuRow} text="Make a beat" g="Music" about="Pick a style, hear a whole beat, change any of it" onClick=${() => { close(); studio.makeBeat(); }}/><${MenuRow} text="Post a song" g="Upload" about="A mix from the studio, or a file" onClick=${() => session.go('/post')}/><${MenuRow} text="Start a battle" g="Battle" about="Call someone out, or let anyone step up" onClick=${() => session.go('/verse?call=')}/><${MenuRow} text="Post a photo" g="Image" onClick=${() => session.go('/photo')}/><${MenuRow} text="Share a beat" g="Disc" about="Others record on it, and you're credited" onClick=${() => session.go('/post-beat')}/><${MenuRow} text="Work on a song together" g="Handshake" onClick=${() => session.go('/collab/new')}/><div class="barvisrow"><${MenuRow} text="Ask Barvis" g="Ask" about="Say what you want, he opens it" onClick=${() => askBarvis()}/>${ears.here && html`<${IconButton} g="Record" label="Speak to Barvis" size=${48} icon=${21} color="var(--accent)" onClick=${() => askBarvis(true)}/>`}</div></div>`;
 }
 /** The code that brings an account back, shown once until it is written down. */
 const RecoveryCard = ({ code }) => html`<div class="recovery"><div><span class="bigspot raised"><${Icon} g="Key" color="var(--warn)" size=${32}/></span><h1 class="h1">Write this down</h1><p class="dim mid">If you ever lose your password or your phone, this code and your handle get you back in. Nobody can send it to you again, us included.</p><b class="codebox">${code}</b><${Push} text="Copy it" look="quiet" icon="Copy" onClick=${() => { copy(code); session.say('Copied'); }}/><${Push} text="I have it somewhere safe" onClick=${() => session.keepRecovery(null)}/></div></div>`;

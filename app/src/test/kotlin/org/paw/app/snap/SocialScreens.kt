@@ -437,7 +437,7 @@ class SocialScreens : SnapshotBase() {
             override fun settings() {}
             override fun openSong(name: String): Boolean { asked += "open $name "; return name.isEmpty() }
             override fun later(steps: List<org.paw.app.barvis.Step>) { asked += "then " + steps.joinToString { it.act.id } }
-            override fun whatNext() = org.paw.app.ui.nextOutside("South Wicked")
+            override fun whatNext() = org.paw.app.barvis.nextOutside("South Wicked")
             override val ears get() = ears
         }
         s.studio = door

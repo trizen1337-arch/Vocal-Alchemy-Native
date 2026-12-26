@@ -21,6 +21,10 @@ class Reply(
 /** The next thing worth doing, from what is in the song or in the studio: why, and one or two ways to do it. */
 class Next(val why: String, vararg ways: Pair<String, List<Step>>) { val ways: List<Pair<String, List<Step>>> = ways.toList() }
 
+/** With no song open: go on with the [newest], or begin. */
+fun nextOutside(newest: String?): Next = if (newest == null) Next("Nothing in your studio yet. Have a beat made for you, or record straight away.", "Make a beat" to listOf(Step(Act.MakeBeat)), "Record" to listOf(Step(Act.NewSong)))
+    else Next("You were working on “$newest”. Go on there, or hear what others made and judge it.", "Open “$newest”" to listOf(Step(Act.OpenSong)), "Judge new music" to listOf(Step(Act.Judge)))
+
 /** One of each kind: a place, a thing to do and a question. */
 val EXAMPLES_IN_APP = listOf("Let's go record", "Make a beat", "What did judges say?", "How do I tune my voice?")
 val EXAMPLES_IN_SONG = listOf("Turn the voice up", "Mix for me", "Dark with a little echo", "How do I cut the start?")

@@ -29,6 +29,13 @@ class TalkTest {
         for (p in all) assertTrue(p.text, ask(p.text, p.where).go.none { it.act.kind == Kind.Yours })
     }
 
+    /** What stands on a button is understood without guessing: "charts" is the charts. */
+    @Test fun knowsTheNamesOnTheButtons() {
+        val said = Act.entries.filter { it !in setOf(Act.OpenSong, Act.Chat, Act.Person, Act.SendMessage, Act.SaySound, Act.Follow) }
+        for (a in said) for (l in listOf(a.title, a.title.lowercase(), "please " + a.title.lowercase())) assertEquals(l, a.id, ask(l, if (a.inSong) Where.Song else Where.App).took)
+        for ((l, a) in listOf("charts" to Act.Charts, "chat" to Act.Chats, "my page" to Act.Me, "can you open the charts" to Act.Charts, "settings" to Act.Settings)) assertEquals(l, a.id, ask(l).took)
+    }
+
     @Test fun onlyStopsWhileATakeRuns() {
         for (l in listOf("stop", "barvis stop")) assertEquals(l, listOf(Act.Stop), ask(l, Where.Song, taking = true).go.map { it.act })
         for (l in listOf("turn the voice up", "how do i tune my voice", "open the feed", "stop and open the mixer", "undo", "what now", "blah")) {
