@@ -15,6 +15,7 @@ import { setPicture, dropPicture } from './media.js';
 import { placeOf } from './stats.js';
 import { store, incoming, drop, checkRoom } from './storage.js';
 import { rewardInviter } from './career.js';
+import { unjudge } from './judge.js';
 
 export { trackView };
 
@@ -278,14 +279,14 @@ export async function editTrack(request, env, id) {
 export async function acceptFeat(request, env, id) {
   const user = await requireUser(request, env);
   const row = await env.DB.prepare(
-    `SELECT a.by_id, t.title, t.kind, EXISTS(SELECT 1 FROM judgments j WHERE j.track_id = a.track_id AND j.judge_id = a.user_id AND j.calibration = 0) judged
+    `SELECT a.by_id, EXISTS(SELECT 1 FROM assignments s WHERE s.track_id = a.track_id AND s.judge_id = a.user_id AND s.status IN ('open', 'rated')) judged
        FROM feat_asks a JOIN tracks t ON t.id = a.track_id AND t.status = 'live' WHERE a.track_id = ? AND a.user_id = ?`,
   ).bind(id, user.id).first();
   if (!row || (await blockedEither(env, user.id, row.by_id))) fail(404, 'no_ask', 'Nobody is asking you onto this one any more');
-  // Nobody rates a song they are on, whichever of the two came first.
-  if (row.judged) fail(409, 'you_judged', 'You judged this one, so you can\'t be on it');
   const t = now(env);
   await runAll(env, [
+    // Nobody rates a song they are on, whichever of the two came first.
+    ...(row.judged ? unjudge(env, id, user.id) : []),
     env.DB.prepare(`INSERT OR IGNORE INTO track_feats (track_id, user_id, created_at) VALUES (?, ?, ?)`).bind(id, user.id, t),
     env.DB.prepare(`DELETE FROM feat_asks WHERE track_id = ? AND user_id = ?`).bind(id, user.id),
     env.DB.prepare(`UPDATE notices SET kind = 'feat' WHERE user_id = ? AND key = ?`).bind(user.id, `feat:${id}`),

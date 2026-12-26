@@ -44,6 +44,11 @@ whoever isn't here goes on as a name, which can make room for them once they hav
 a collab everywhere; a no is kept for 30 days. Whoever is on a song can take themselves off, and nobody on it, or asked
 to be, judges it. At most ten people on a song, and 30 asked a day.
 
+Somebody who judged the song before can still say yes (`unjudge` in `judge.js`). Their marks and words come off it and its
+score is counted again from the others. The credit, their rank and the week's tasks stay theirs, and the song isn't served
+to them again, also if they leave it. The artist isn't told, in no notice and no answer. What the artist can see is that
+the song has one rating less, so whoever watches the number while the yes comes in could guess.
+
 ## What a judge's words are worth
 
 Live since 26 December 2026, after the owner had seen what it gets wrong. A rating counts for the song whatever is written. The

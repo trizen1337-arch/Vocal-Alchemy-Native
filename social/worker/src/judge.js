@@ -397,6 +397,33 @@ export async function markFeedback(request, env, cid) {
   return json({ mark: r.meta.changes > 0 ? mark : c.helpful });
 }
 
+/**
+ * Takes what [judgeId] said as a judge off a song they are going to be on, as
+ * statements for a batch: their marks, their words, and the line about it in
+ * the artist's activity, with the score counted anew from who is left. What
+ * they earned stays: the credit, their rank, and the week's tasks. For that the
+ * rating is kept with no song and no artist to it, so nothing on the artist's
+ * side can find it. The artist is told nothing. The assignment stays as well,
+ * so the song is never served to them again, should they leave it.
+ */
+export function unjudge(env, trackId, judgeId) {
+  const theirs = `track_id = ?1 AND judge_id = ?2`, left = `FROM judgments j WHERE j.track_id = ?1 AND j.calibration = 0`;
+  return [
+    env.DB.prepare(`UPDATE assignments SET status = 'expired' WHERE ${theirs} AND status = 'open'`).bind(trackId, judgeId),
+    env.DB.prepare(`UPDATE tracks SET pinned_comment = NULL WHERE id = ?1 AND pinned_comment IN (SELECT comment_id FROM judgments WHERE ${theirs})`).bind(trackId, judgeId),
+    env.DB.prepare(`UPDATE comments SET status = 'removed', body = '' WHERE id IN (SELECT comment_id FROM judgments WHERE ${theirs})`).bind(trackId, judgeId),
+    env.DB.prepare(`UPDATE judgments SET track_id = '', artist_id = '' WHERE ${theirs}`).bind(trackId, judgeId),
+    env.DB.prepare(
+      `UPDATE tracks SET judged_count = (SELECT COUNT(*) ${left}), rate_sw = (SELECT COALESCE(SUM(j.score * j.weight), 0) ${left}), rate_w = (SELECT COALESCE(SUM(j.weight), 0) ${left}) WHERE id = ?1`,
+    ).bind(trackId),
+    // Judges somebody paid for: one is missing again, so another is found, or that credit goes back.
+    env.DB.prepare(`UPDATE hearings SET got = MIN(got, (SELECT COUNT(*) ${left} AND j.created_at >= hearings.created_at)) WHERE track_id = ?1 AND status = 'open'`).bind(trackId),
+    // "Somebody judged your song" holds the newest words. Its time stays, so it doesn't light up again.
+    env.DB.prepare(`UPDATE notices SET body = COALESCE((SELECT substr(c.body, 1, 200) ${left.replace(' WHERE', " LEFT JOIN comments c ON c.id = j.comment_id AND c.status = 'live' WHERE")} ORDER BY j.created_at DESC LIMIT 1), '') WHERE key = ?2`).bind(trackId, `judged:${trackId}`),
+    env.DB.prepare(`DELETE FROM notices WHERE key = ?2 AND NOT EXISTS (SELECT 1 ${left})`).bind(trackId, `judged:${trackId}`),
+  ];
+}
+
 /** The artist's word goes into the judge's rank, as far as it counts. */
 async function weighMark(env, artistId, judgeId, cid, mark) {
   const tough = await env.DB.prepare(
