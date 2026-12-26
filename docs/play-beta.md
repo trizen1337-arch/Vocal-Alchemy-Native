@@ -42,7 +42,8 @@ Testers need an Android phone with Android 12 or newer and a Google account. An 
 ## The name and the key
 
 Play Console asks for the package name when the app is made. It can never be changed, deleted or used again.
-`play/play.properties` holds it, now `com.deivox.app`. If Play says it is taken, use `com.trizenstudios.deivox`.
+**It is `com.deivox.app`: the owner's choice, December 26, 2026.** `play/play.properties` holds it. If Play Console says it
+is taken, stop and ask the owner for another one.
 
 | | New name, `com.deivox.app` | Old name, `com.vocalalchemy.nativealpha` |
 |---|---|---|
