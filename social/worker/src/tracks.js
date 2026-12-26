@@ -318,17 +318,33 @@ function parseRange(header) {
   return m[2] ? { offset, length: Number(m[2]) - offset + 1 } : { offset };
 }
 
-/** POST /v1/tracks/:id/play {source}: one counted play per listener per track per day. */
+/** POST /v1/tracks/:id/play {source}: every listen counts for the number people see; for charts the first of a listener's day, and never the artist's own. */
 export async function play(request, env, id) {
   const viewer = await requireUser(request, env);
   const track = await visibleTrack(env, id, viewer);
   const b = await body(request);
   const source = ['organic', 'push', 'crew', 'boost', 'radio'].includes(b.source) ? b.source : 'organic';
-  if (track.user_id === viewer.id || track.kind !== 'song') return json({ counted: false, plays: track.plays_n });
+  if (track.kind !== 'song') return json({ counted: false, plays: track.plays_n });
   // Heard on a train, told later: it counts for the day it was heard.
   const t = now(env);
   const at = Number(b.at);
-  return json(await countPlay(env, track, viewer.id, source, at <= t && at > t - RULES.latePlayMs ? at : t, placeOf(request)));
+  const when = Math.floor(at <= t && at > t - RULES.latePlayMs ? at : t);
+  const first = track.user_id === viewer.id ? null : await countPlay(env, track, viewer.id, source, when, placeOf(request));
+  return json(first?.counted ? first : await countAgain(env, track, viewer.id, when));
+}
+
+/** A listen that isn't the listener's first of the day, or is the artist's own. */
+async function countAgain(env, track, who, at) {
+  const [put, last] = await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO replays (track_id, user_id, day, n, last_at)
+         SELECT ?1, ?2, ?3, 1, ?4 WHERE NOT EXISTS (SELECT 1 FROM plays WHERE track_id = ?1 AND user_id = ?2 AND day = ?3 AND ABS(?4 - created_at) < ?5)
+         ON CONFLICT (track_id, user_id, day) DO UPDATE SET n = n + 1, last_at = MAX(last_at, excluded.last_at)
+           WHERE ABS(excluded.last_at - last_at) >= ?5 AND n < ?6`,
+    ).bind(track.id, who, dayOf(at), at, RULES.replay.gapMs, RULES.replay.perDay),
+    env.DB.prepare(`SELECT plays_n FROM tracks WHERE id = ?`).bind(track.id),
+  ]);
+  return { counted: put.meta.changes > 0, plays: last.results[0].plays_n };
 }
 
 /** One play for each listener, song and day, however often it runs. From where it came is counted apart, for the artist's own songs all together. */
@@ -544,8 +560,8 @@ export async function stats(request, env, id) {
   const track = await ownTrack(env, user, id);
   const t = now(env);
   const [days, sources, people, judged] = await env.DB.batch([
-    env.DB.prepare(`SELECT day, COUNT(*) n FROM plays WHERE track_id = ? AND created_at > ? GROUP BY day ORDER BY day`).bind(id, t - 14 * 24 * HOUR),
-    env.DB.prepare(`SELECT source, COUNT(*) n FROM plays WHERE track_id = ? GROUP BY source`).bind(id),
+    env.DB.prepare(`SELECT day, SUM(n) n FROM (SELECT day, 1 n FROM plays WHERE track_id = ?1 AND created_at > ?2 UNION ALL SELECT day, n FROM replays WHERE track_id = ?1 AND last_at > ?2) GROUP BY day ORDER BY day`).bind(id, t - 14 * 24 * HOUR),
+    env.DB.prepare(`SELECT source, COUNT(*) n FROM plays WHERE track_id = ?1 GROUP BY source UNION ALL SELECT CASE WHEN user_id = ?2 THEN 'own' ELSE 'again' END s, SUM(n) FROM replays WHERE track_id = ?1 GROUP BY s`).bind(id, track.user_id),
     env.DB.prepare(`SELECT COUNT(DISTINCT user_id) n FROM plays WHERE track_id = ?`).bind(id),
     env.DB.prepare(
       `SELECT COUNT(*) n, SUM(bars * weight) b, SUM(delivery * weight) d, SUM(impression * weight) i, SUM(CASE WHEN bars IS NOT NULL THEN weight ELSE 0 END) w

@@ -4,8 +4,8 @@
 const live = (x) => `${x}.status = 'live'`;
 
 export const COUNTS = {
-  'plays of a song': ['tracks', 'plays_n', `SELECT COUNT(*) FROM plays WHERE track_id = x.id`],
-  "plays that don't chart": ['tracks', 'boost_plays_n', `SELECT COUNT(*) FROM plays WHERE track_id = x.id AND source IN ('boost', 'link', 'radio')`],
+  'plays of a song': ['tracks', 'plays_n', `SELECT (SELECT COUNT(*) FROM plays WHERE track_id = x.id) + (SELECT COALESCE(SUM(n), 0) FROM replays WHERE track_id = x.id)`],
+  "plays that don't chart": ['tracks', 'boost_plays_n', `SELECT (SELECT COUNT(*) FROM plays WHERE track_id = x.id AND source IN ('boost', 'link', 'radio')) + (SELECT COALESCE(SUM(n), 0) FROM replays WHERE track_id = x.id)`],
   'likes of a song': ['tracks', 'likes_n', `SELECT COUNT(*) FROM likes WHERE track_id = x.id`],
   'comments on a song': ['tracks', 'comments_n', `SELECT COUNT(*) FROM comments c WHERE c.track_id = x.id AND ${live('c')} AND c.anonymous = 0`],
   'judges of a song': ['tracks', 'judged_count', `SELECT COUNT(*) FROM judgments WHERE track_id = x.id AND calibration = 0`],

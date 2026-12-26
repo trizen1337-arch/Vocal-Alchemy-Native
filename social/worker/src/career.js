@@ -25,7 +25,7 @@ export async function rewardInviter(env, user) {
 async function progress(env, user) {
   const r = await env.DB.prepare(
     `SELECT (SELECT COUNT(*) FROM tracks WHERE user_id = ?1 AND status = 'live' AND kind = 'song') songs,
-            (SELECT COALESCE(SUM(plays_n), 0) FROM tracks WHERE user_id = ?1 AND status = 'live') plays,
+            (SELECT COUNT(*) FROM plays p JOIN tracks t ON t.id = p.track_id WHERE t.user_id = ?1 AND t.status = 'live') plays,
             EXISTS(SELECT 1 FROM crew_members WHERE user_id = ?1) crew,
             EXISTS(SELECT 1 FROM battles WHERE (by_id = ?1 OR to_id = ?1) AND status IN ('voting', 'done')) battle,
             EXISTS(SELECT 1 FROM tracks WHERE user_id = ?1 AND beat_id IS NOT NULL AND status = 'live') OR EXISTS(SELECT 1 FROM beats WHERE user_id = ?1 AND status = 'live') beat,

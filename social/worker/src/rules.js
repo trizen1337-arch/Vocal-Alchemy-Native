@@ -10,6 +10,7 @@ export const RULES = {
   statsMs: 60_000,                    // how old an artist's own statistics may be
   placesFrom: 5,                      // listeners in a month before it shows where they are
   keepVisitsDays: 400,
+  replay: { gapMs: 5_000, perDay: 200 }, // one song by one listener: a listen takes this long, and a day has an end
   latePlayMs: 3 * 86400_000,          // how long after a listen a phone may still tell of it
   uploadsPerDay: 10,
   maxTrackMs: 15 * 60_000,

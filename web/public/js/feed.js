@@ -148,14 +148,14 @@ export function LikersPage({ id }) {
 
 // A song's numbers ------------------------------------------------------------
 
-const SOURCES = { organic: 'Feed, charts and pages', link: 'Shared links', push: 'While it was in Hot', crew: 'Crew push', boost: 'Boosts' };
+const SOURCES = { organic: 'Feed, charts and pages', link: 'Shared links', push: 'While it was in Hot', crew: 'Crew push', boost: 'Boosts', radio: 'Deivox Radio', again: 'Played again', own: 'You' };
 export function NumbersPage({ id }) {
   const load = useLoad(`stats-${id}`, () => api.get(`/v1/tracks/${id}/stats`));
   return html`<${Page} title="Numbers" subtitle=${load.value?.track?.title}><${Scroll} className="gaps" again=${load.again} busy=${load.busy}><${Ready} load=${load}>${(s) => {
     const t = s.track, j = s.judged || {}, from = Object.entries(s.sources || {}).filter((x) => x[1] > 0 && SOURCES[x[0]]).sort((a, b) => b[1] - a[1]), most = Math.max(1, ...from.map((x) => x[1]));
     return html`<div class="inset"><${Numbers} items=${[[t.plays || 0, 'plays'], [s.listeners || 0, 'listeners'], [t.likes || 0, 'likes'], [t.comments || 0, 'comments']]}/></div>
-      <${Panel}><${PlaysByDay} days=${s.days || []}/><p class="small">Each listener counts once a day, after five seconds. Your own listens don't count.</p><//>
-      ${s.nextMilestone && html`<${Panel}><p class="title">${compact(s.nextMilestone - t.plays)} to ${grouped(s.nextMilestone)} plays</p><${Bar} value=${t.plays / s.nextMilestone} color="var(--warn)" height=${7}/><//>`}
+      <${Panel}><${PlaysByDay} days=${s.days || []}/><p class="small">Every listen of five seconds counts, yours too. Charts count each listener once a day, and never your own.</p><//>
+      ${s.nextMilestone && html`<${Panel}><p class="title">${compact(s.nextMilestone - t.plays)} more to reach ${grouped(s.nextMilestone)} plays</p><${Bar} value=${t.plays / s.nextMilestone} color="var(--warn)" height=${7}/><//>`}
       ${from.length > 0 && html`<${Panel}><p class="title">Where people heard it</p>${from.map(([k, n]) => html`<${Measure} key=${k} name=${SOURCES[k]} said=${compact(n)} value=${n / most}/>`)}<//>`}
       ${j.count > 0 && html`<${Panel} onClick=${() => session.open(`/feedback/${id}`)}><p class="title">What ${count(j.count, 'judge')} thought</p>${[['Bars', j.bars], ['Delivery', j.delivery], ['Impression', j.impression]].filter((x) => x[1] != null).map(([n, v]) => html`<${Measure} key=${n} name=${n} said=${`${word(Math.round(v))}\u00a0 ${v.toFixed(1)}`} value=${v / 10} color="var(--warn)"/>`)}<p class="title t14 accent">Read what they said</p><//>`}`;
   }}<//><//><//>`;

@@ -149,7 +149,7 @@ fun MyStatsPage(session: SocialSession) {
                         else Column { s.top.forEachIndexed { i, (t, n) -> SongRow(t, session, s.top.map { it.first }, rank = i + 1, about = "${count(n, "play")} in ${m.name}", trail = { IconButton(Glyph.Chart, "Numbers of ${t.title}", { session.open(Route.StatsPage(t.id)) }, tint = Colors.warn, icon = 19.dp) }) } }
                     } else Waiting(3)
                 }
-                Text("A play is five seconds of a song. Each listener counts once a day for each song, and your own listens don't count.", style = Type.small, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
+                Text("A play is five seconds of a song, and every one counts, yours too. Charts count each listener once a day, and never your own.", style = Type.small, modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp))
             }
         }
     }

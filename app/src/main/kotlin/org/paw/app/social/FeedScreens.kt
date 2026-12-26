@@ -388,7 +388,7 @@ fun LikersPage(session: SocialSession, id: String) {
 
 // A song's numbers -----------------------------------------------------------
 
-private val SOURCES = listOf("organic" to "Feed, charts and pages", "link" to "Shared links", "push" to "While it was in Hot", "crew" to "Crew push", "boost" to "Boosts")
+private val SOURCES = listOf("organic" to "Feed, charts and pages", "link" to "Shared links", "push" to "While it was in Hot", "crew" to "Crew push", "boost" to "Boosts", "radio" to "Deivox Radio", "again" to "Played again", "own" to "You")
 
 @Composable
 fun StatsPage(session: SocialSession, id: String) {
@@ -403,10 +403,10 @@ fun StatsPage(session: SocialSession, id: String) {
                 }
                 Panel {
                     PlaysByDay(s.days)
-                    Text("Each listener counts once a day, after five seconds. Your own listens don't count.", style = Type.small)
+                    Text("Every listen of five seconds counts, yours too. Charts count each listener once a day, and never your own.", style = Type.small)
                 }
                 if (s.nextMilestone != null) Panel {
-                    Text("${compact(s.nextMilestone - s.track.plays)} to ${"%,d".format(s.nextMilestone)} plays", style = Type.title)
+                    Text("${compact(s.nextMilestone - s.track.plays)} more to reach ${"%,d".format(s.nextMilestone)} plays", style = Type.title)
                     Bar(s.track.plays.toFloat() / s.nextMilestone, color = Colors.warn, height = 7.dp)
                 }
                 val from = SOURCES.mapNotNull { (k, label) -> s.sources[k]?.takeIf { it > 0 }?.let { label to it } }.sortedByDescending { it.second }

@@ -10,8 +10,8 @@ import org.json.JSONObject
 /**
  * Listens on their way to the server. Each stays on the phone until the server
  * has it, so a song heard without a connection counts too, for the day it was
- * heard. The server decides what counts: one a day for each listener, and none
- * for the artist.
+ * heard. The server decides what each counts for: every one is a play, and for
+ * the charts one a day for each listener and none for the artist.
  */
 class Listens internal constructor(private val prefs: SharedPreferences, private val s: SocialSession) {
     private class One(val id: String, val source: String, val at: Long)

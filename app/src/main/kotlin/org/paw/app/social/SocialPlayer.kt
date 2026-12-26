@@ -124,6 +124,7 @@ class SocialPlayer(private val context: Context, private val scope: CoroutineSco
             if (file == null && song?.broken == true) return@setOnCompletionListener fail()
             playing = false
             positionMs = durationMs
+            heardMs = 0
             // What comes next is told, not the silence before it: a service that steps back in the background may not step up again.
             onEnded?.invoke() ?: onChange()
         }

@@ -486,6 +486,10 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         val path = t.audio ?: return
         nowPlaying = t
         player.play(t.id, api.url(path), api.authHeaders(), NowPlaying(t.title, t.people.joinToString(", ") { it.label }, t.cover, t.durationMs)) { skip(1, ended = true) }
+        listenTo(t)
+    }
+
+    private fun listenTo(t: Track) {
         // Counted once it was really heard, not for a tap past it, a pause or a slow line.
         val enough = if (t.durationMs in 1 until 2 * Listens.HEARD_MS) t.durationMs / 2 else Listens.HEARD_MS
         listening?.cancel()
@@ -500,7 +504,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun skip(by: Int, ended: Boolean = false) {
         val at = queue.indexOfFirst { it.id == player.current }
         val next = queue.getOrNull(at + by)
-        if (at >= 0 && next != null) start(next) else if (onAir && by > 0) stayTuned() else if (ended) player.pause()
+        if (at >= 0 && next != null) start(next) else if (onAir && by > 0) stayTuned() else if (ended) { player.pause(); nowPlaying?.let(::listenTo) } // played again, it counts again
     }
     val hasNext: Boolean get() = onAir || queue.indexOfFirst { it.id == nowPlaying?.id }.let { it >= 0 && it < queue.size - 1 }
 

@@ -277,8 +277,8 @@ class SocialOnPhoneTest {
         wait("the end", 30, ::how) { s.player.positionMs >= 13_000 && !s.player.playing }
         main { s.stopPlaying() }
         wait("the notification to go", 20) { notes.activeNotifications.none { it.notification.channelId == "playing" } }
-        // Listened to, so it counts, but not for its own artist.
-        assertEquals(0, runBlocking { s.api.track(t.id) }.plays)
+        // Listened to, so it counts, for its own artist as well.
+        wait("the listen", 20) { runBlocking { s.api.track(t.id) }.plays == 1 }
     }
 
     /** Five seconds of sound make a listen, wherever it is played from; a tap and a pause don't. */

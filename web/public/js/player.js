@@ -42,7 +42,7 @@ class Player extends Store {
       this.positionMs = a.currentTime * 1000;
       this.#count();
     }));
-    a.addEventListener('ended', same(() => { this.playing = false; this.onEnded(); }));
+    a.addEventListener('ended', same(() => { this.playing = false; this.heardMs = 0; this.#counted = null; this.onEnded(); }));  // played again, it counts again
     a.addEventListener('error', same(() => { if (this.loading || this.playing) this.#fail(); }));
     return a;
   }

@@ -148,13 +148,13 @@ test('a hundred people at once, and not one is lost', async () => {
   assert.equal(w.sql(`SELECT body FROM notices WHERE user_id = ? AND kind = 'milestone'`, a.id)?.body, '100');
 });
 
-test('a play counts once a day for each listener, never for the artist, and for the day it was heard', async () => {
+test('every listen counts, for the day it was heard, and for charts only the first of a listener’s day', async () => {
   const w = world();
   const a = await w.user('artist');
   const b = await w.user('bfan');
   const id = await w.track(a);
   const play = (u, more = {}) => w.post(`/v1/tracks/${id}/play`, u, more).then((r) => r.body);
-  assert.deepEqual(await play(a), { counted: false, plays: 0 });
+  const charting = () => w.sql(`SELECT plays_n - boost_plays_n n FROM tracks WHERE id = ?`, id).n;
   assert.deepEqual(await play(b), { counted: true, plays: 1 });
   assert.deepEqual(await play(b), { counted: false, plays: 1 });
   w.advance(2 * 86400_000);
@@ -168,6 +168,27 @@ test('a play counts once a day for each listener, never for the artist, and for 
   assert.deepEqual(s.days.slice(-3).map((x) => x.plays), [1, 1, 1]);
   assert.equal(s.listeners, 1);
   assert.equal(s.track.plays, 3);
+  // Again: not the same moment told twice, but every listen after it. The artist's own as well.
+  w.advance(4_000);
+  assert.deepEqual(await play(b), { counted: false, plays: 3 });
+  w.advance(20_000);
+  assert.deepEqual(await play(b), { counted: true, plays: 4 });
+  assert.deepEqual(await play(b), { counted: false, plays: 4 });
+  w.advance(20_000);
+  assert.deepEqual(await play(b, { source: 'boost' }), { counted: true, plays: 5 });
+  assert.deepEqual(await play(a), { counted: true, plays: 6 });
+  w.advance(20_000);
+  assert.deepEqual(await play(a), { counted: true, plays: 7 });
+  assert.equal(charting(), 3);
+  const now = (await w.get(`/v1/tracks/${id}/stats`, a)).body;
+  assert.deepEqual([now.listeners, now.days.at(-1).plays, now.sources], [1, 5, { organic: 3, again: 2, own: 2 }]);
+  const mine = (await w.get('/v1/me/stats?tz=0', a)).body;
+  assert.deepEqual([mine.plays, mine.week.plays, mine.months[0].plays + (mine.months[1]?.plays ?? 0), mine.top[0].plays > 0], [7, 7, 7, true]);
+  // Ten listens of one's own do nothing for the step that wants listeners.
+  assert.equal((await w.get('/v1/career', a)).body.steps.find((x) => x.id === 'tenListens').have, 3);
+  for (let i = 0; i < 230; i++) { w.advance(6_000); await play(a); }
+  assert.ok(w.sql(`SELECT MAX(n) n FROM replays`).n <= 200);
+  assert.deepEqual(wrongCounts(w.env.DB.db), []);
 });
 
 test('a listen on the shared page is a play of its own kind', async () => {

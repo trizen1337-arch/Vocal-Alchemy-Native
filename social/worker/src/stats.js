@@ -32,17 +32,20 @@ export async function myStats(request, env, url) {
 
   const data = await cached(env, `stats:${user.id}:${month}:${tz}`, RULES.statsMs, async () => {
     const at = (col) => `strftime('%Y-%m', (${col} + ?2) / 1000, 'unixepoch') m`;
+    // First listens and the ones after them. Only a first one says who.
+    const heard = (when) => `(SELECT track_id, user_id, created_at, 1 n FROM plays WHERE track_id IN (${SONGS}) AND created_at ${when}
+       UNION ALL SELECT track_id, NULL, last_at, n FROM replays WHERE track_id IN (${SONGS}) AND last_at ${when})`;
     const q = (sql, ...p) => env.DB.prepare(sql).bind(user.id, ...p);
     const [sums, plays, likes, comments, followers, visitors, days, week, songs, places, own] = (await env.DB.batch([
       q(`SELECT COALESCE(SUM(plays_n), 0) plays, COALESCE(SUM(likes_n), 0) likes, COUNT(*) songs FROM tracks WHERE id IN (${SONGS})`),
-      q(`SELECT ${at('created_at')}, COUNT(*) n, COUNT(DISTINCT user_id) who FROM plays WHERE track_id IN (${SONGS}) AND created_at >= ?3 GROUP BY m`, shift, from),
+      q(`SELECT ${at('created_at')}, SUM(n) n, COUNT(DISTINCT user_id) who FROM ${heard('>= ?3')} GROUP BY m`, shift, from),
       q(`SELECT ${at('created_at')}, COUNT(*) n FROM likes WHERE track_id IN (${SONGS}) AND created_at >= ?3 GROUP BY m`, shift, from),
       q(`SELECT ${at('created_at')}, COUNT(*) n FROM comments WHERE track_id IN (${SONGS}) AND status = 'live' AND anonymous = 0 AND created_at >= ?3 GROUP BY m`, shift, from),
       q(`SELECT ${at('created_at')}, COUNT(*) n FROM follows WHERE followee_id = ?1 AND created_at >= ?3 GROUP BY m`, shift, from),
       q(`SELECT ${at('created_at')}, COUNT(DISTINCT visitor_id) n FROM visits WHERE user_id = ?1 AND created_at >= ?3 GROUP BY m`, shift, from),
-      q(`SELECT strftime('%Y-%m-%d', (created_at + ?2) / 1000, 'unixepoch') d, COUNT(*) n FROM plays WHERE track_id IN (${SONGS}) AND created_at >= ?3 GROUP BY d`, shift, t - DAYS * DAY),
-      q(`SELECT COALESCE(SUM(created_at >= ?2), 0) n, COALESCE(SUM(created_at < ?2), 0) before FROM plays WHERE track_id IN (${SONGS}) AND created_at >= ?3`, t - 7 * DAY, t - 14 * DAY),
-      q(`SELECT track_id id, COUNT(*) n FROM plays WHERE track_id IN (${SONGS}) AND created_at >= ?2 AND created_at < ?3 GROUP BY track_id ORDER BY n DESC, MAX(created_at) DESC LIMIT 5`, start, end),
+      q(`SELECT strftime('%Y-%m-%d', (created_at + ?2) / 1000, 'unixepoch') d, SUM(n) n FROM ${heard('>= ?3')} GROUP BY d`, shift, t - DAYS * DAY),
+      q(`SELECT COALESCE(SUM(n * (created_at >= ?2)), 0) n, COALESCE(SUM(n * (created_at < ?2)), 0) before FROM ${heard('>= ?3')}`, t - 7 * DAY, t - 14 * DAY),
+      q(`SELECT track_id id, SUM(n) n FROM ${heard('>= ?2')} WHERE created_at < ?3 GROUP BY track_id ORDER BY n DESC, MAX(created_at) DESC LIMIT 5`, start, end),
       q(`SELECT country, region, n FROM play_places WHERE user_id = ?1 AND month = ?2 ORDER BY n DESC, region LIMIT 8`, month),
       q(`SELECT followers_n followers, props respect, created_at since FROM users WHERE id = ?1`),
     ])).map((r) => r.results);
