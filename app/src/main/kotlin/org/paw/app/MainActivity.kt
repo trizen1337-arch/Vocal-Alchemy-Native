@@ -43,6 +43,9 @@ import org.paw.app.social.SocialSession
 import org.paw.app.social.SocialShell
 import org.paw.app.social.SongNote
 import org.paw.app.social.StudioDoor
+import org.paw.app.social.barvisDo
+import org.paw.app.social.barvisMissed
+import org.paw.app.social.barvisNames
 import org.paw.app.social.says
 import org.paw.app.ui.ExportChoice
 import org.paw.app.ui.OptionsScreen
