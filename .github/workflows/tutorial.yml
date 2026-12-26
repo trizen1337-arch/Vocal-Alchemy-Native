@@ -16,9 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { which: nc2, ref: 62ab212abc4738f8d704501e7b546cad9514e917, built: 738464846badbf3c078ce90e8728d636b2b2c275, dpr: 2, parts: '', kind: chromium, script: notes }
-          - { which: nc1, ref: 62ab212abc4738f8d704501e7b546cad9514e917, built: 738464846badbf3c078ce90e8728d636b2b2c275, dpr: 1, parts: '', kind: chromium, script: notes }
-          - { which: nw2, ref: 62ab212abc4738f8d704501e7b546cad9514e917, built: 738464846badbf3c078ce90e8728d636b2b2c275, dpr: 2, parts: '', kind: webkit, script: notes }
+          - { which: page, ref: 62ab212abc4738f8d704501e7b546cad9514e917, built: 738464846badbf3c078ce90e8728d636b2b2c275, dpr: 2, parts: '', kind: chromium, script: page }
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -36,7 +34,7 @@ jobs:
         run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.kind }}
       - name: Walk through it
         working-directory: site/web
-        run: cp ../../mine/tutorial/* test/ && python3 test/town.py ../../site/social/worker/demo/town.js && if [ '${{ matrix.script }}' = notes ]; then node --no-warnings test/notes.js /tmp/look ${{ matrix.kind }} ${{ matrix.dpr }}; else node --no-warnings test/tour.js /tmp/look ${{ matrix.which }} ${{ matrix.dpr }} ${{ matrix.parts }}; fi
+        run: cp ../../mine/tutorial/* test/ && python3 test/town.py ../../site/social/worker/demo/town.js && if [ '${{ matrix.script }}' = page ]; then node test/page.js /tmp/look; elif [ '${{ matrix.script }}' = notes ]; then node --no-warnings test/notes.js /tmp/look ${{ matrix.kind }} ${{ matrix.dpr }}; else node --no-warnings test/tour.js /tmp/look ${{ matrix.which }} ${{ matrix.dpr }} ${{ matrix.parts }}; fi
       - name: Print them
         if: always()
         run: python3 -m pip -q install --break-system-packages pillow && python3 mine/tutorial/print.py /tmp/look
