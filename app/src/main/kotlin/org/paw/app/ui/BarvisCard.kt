@@ -141,7 +141,7 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
         if (r != null) {
             r.title?.let { Text(it, style = NameStyle) }
             Text(r.text, style = text, modifier = Modifier.testTag("barvis-answer"))
-            for (c in r.buttons) AppButton(c.label, accent = Colors.accent, filled = c.main, modifier = if (c.main) Modifier else Modifier.fillMaxWidth(), onClick = { c.tap(::run) { reply = explain(it) } })
+            for (c in r.buttons) AppButton(c.label, accent = Colors.accent, filled = c.main, modifier = Modifier.fillMaxWidth(), onClick = { c.tap(::run) { reply = explain(it) } })
         }
         if (!lit && (r?.examples == true || r == null && trouble == null)) Examples(host.where) { words = it; ask(it) }
         val last = BarvisHome.last

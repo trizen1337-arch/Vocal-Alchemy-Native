@@ -20,6 +20,8 @@ import org.paw.app.barvis.Ears
 import org.paw.app.barvis.Kind
 import org.paw.app.barvis.Miss
 import org.paw.app.barvis.Step
+import org.paw.app.barvis.Where
+import org.paw.app.barvis.reply
 import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.ui.SongPanel
@@ -66,7 +68,9 @@ class BarvisSnapshots : SnapshotBase() {
         compose.onNodeWithTag("ask-barvis").performClick(); compose.waitUntil(20_000) { BarvisHome.barvis != null }
         snap("barvis-song")
         ask("how do i tune my voice"); snap("barvis-answer")
-        ask("turn it up or down"); snap("barvis-which")
+        // Two things it could be: which line that is, a new training may change.
+        val either = listOf("turn this track off", "cut the noise", "drums off or on", "go back", "make it bigger").first { l -> BarvisHome.barvis!!.reply(l, Where.Song).let { it.go.isEmpty() && it.buttons.size > 1 } }
+        ask(either); snap("barvis-which")
         ask("what now"); snap("barvis-next")
         ask("delete this take")
         compose.onNodeWithText("That one is yours to tap. I'll show you where.").assertExists()
