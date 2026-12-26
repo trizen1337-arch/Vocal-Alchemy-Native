@@ -666,6 +666,10 @@ div.under:has(> .comment) { height: auto; }
 
 /* Deivox Radio, the team's sheet, the shop */
 .tune { flex: none; width: var(--s); height: var(--s); border-radius: 50%; background: var(--warn); color: var(--ink); display: flex; align-items: center; justify-content: center; }
+.tune.art { position: relative; }
+.tune.art > .cover, .tune.art > .shade { position: absolute; inset: 2px; width: auto; border-radius: 50%; }
+.tune.art > .shade { background: radial-gradient(circle closest-side, #090C15B8 58%, #090C1540); }
+.tune.art > svg { position: relative; }
 .onair { --dial: linear-gradient(120deg, color-mix(in srgb, var(--warn) 30%, transparent), color-mix(in srgb, var(--accent) 26%, transparent), transparent); display: flex; align-items: center; gap: 14px; margin: 6px 14px; padding: 14px; border-radius: 20px; background: var(--dial), var(--panel); color: var(--text); }
 .onair .grow { display: flex; flex-direction: column; min-width: 0; }
 .station { display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 8px 16px; padding: 20px; border-radius: 24px; background: linear-gradient(160deg, color-mix(in srgb, var(--warn) 30%, transparent), color-mix(in srgb, var(--accent) 26%, transparent), transparent), var(--panel); }

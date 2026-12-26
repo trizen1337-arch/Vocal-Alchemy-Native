@@ -546,6 +546,7 @@ class SocialScreens : SnapshotBase() {
         val s = DemoTown.session(Tab.Me, Route.Team)
         open(s)
         waitFor("Look after it")
+        waitFor("Joining")
         compose.onAllNodesWithText("Joining", substring = true).onFirst().performScrollTo()
         look("social-team-more", s)
     }

@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -47,13 +48,24 @@ private val Dial = Brush.linearGradient(listOf(Colors.warn.copy(alpha = 0.30f), 
 /** The song that is on for you: the one in the player when you're tuned in, or what the line starts with. */
 private fun SocialSession.onNow(line: List<Track>): Track? = if (onAir) nowPlaying ?: line.firstOrNull() else line.firstOrNull()
 
+/** Dark where the icon is, and hardly there at the rim. */
+private val Shade = Brush.radialGradient(0f to Colors.bg.copy(alpha = 0.72f), 0.58f to Colors.bg.copy(alpha = 0.72f), 1f to Colors.bg.copy(alpha = 0.25f))
+
+/** With [art] the song's cover fills the button, darkened in the middle so that play can be read on any picture. */
 @Composable
-private fun TuneButton(session: SocialSession, line: List<Track>, size: Int) {
+private fun TuneButton(session: SocialSession, line: List<Track>, size: Int, art: Track? = null) {
     val busy = session.onAir && (session.player.playing || session.player.loading)
     Box(
         Modifier.size(size.dp).clip(CircleShape).background(Colors.warn).clickable { session.tuneIn(line) }.semantics { contentDescription = if (busy) "Pause the radio" else "Play the radio" },
         contentAlignment = Alignment.Center,
-    ) { Icon(if (busy) Glyph.Pause else Glyph.Play, Colors.ink, (size * 0.42f).dp) }
+    ) {
+        if (art != null) {
+            // What is left of the gold is a ring around it.
+            Cover(art.cover, art.id, Modifier.matchParentSize().padding(2.dp), corner = size.dp, peaks = art.peaks)
+            Box(Modifier.matchParentSize().padding(2.dp).clip(CircleShape).background(Shade))
+        }
+        Icon(if (busy) Glyph.Pause else Glyph.Play, if (art != null) Color.White else Colors.ink, (size * 0.42f).dp)
+    }
 }
 
 /** On Discover: what is on, and a button to tune in. Not there while nothing is on. */
@@ -66,7 +78,7 @@ fun OnAir(session: SocialSession) {
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).clip(RoundedCornerShape(20.dp)).background(Colors.panel).background(Dial).clickable { session.open(Route.Radio) }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TuneButton(session, line, 52)
+        TuneButton(session, line, 56, t)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Glyph.Radio, Colors.warn, 16.dp); Text("  Deivox Radio", style = Type.title.copy(color = Colors.warn)) }

@@ -9,9 +9,10 @@ import { teamTools } from './tools.js';
 
 /** The song that is on for you: the one in the player when you're tuned in, or what the line starts with. */
 const onNow = (line) => (player.onAir && player.track) || line[0];
-const TuneButton = ({ line, size }) => {
+/** With [art] the song's cover fills the button, darkened in the middle so that play can be read on any picture. */
+const TuneButton = ({ line, size, art }) => {
   const busy = player.onAir && (player.playing || player.loading);
-  return html`<button type="button" class="tune" style=${`--s:${size}px`} aria-label=${busy ? 'Pause the radio' : 'Play the radio'} onClick=${(e) => { e.preventDefault(); e.stopPropagation(); player.tuneIn(line); }}><${Icon} g=${busy ? 'Pause' : 'Play'} size=${Math.round(size * 0.42)} color="var(--ink)"/></button>`;
+  return html`<button type="button" class=${art ? 'tune art' : 'tune'} style=${`--s:${size}px`} aria-label=${busy ? 'Pause the radio' : 'Play the radio'} onClick=${(e) => { e.preventDefault(); e.stopPropagation(); player.tuneIn(line); }}>${art && html`<${Cover} key=${art.id} path=${art.cover} seed=${art.id} peaks=${art.peaks}/><i class="shade"/>`}<${Icon} g=${busy ? 'Pause' : 'Play'} size=${Math.round(size * 0.42)} color=${art ? '#fff' : 'var(--ink)'}/></button>`;
 };
 /** On Discover: what is on, and a button to tune in. Not there while nothing is on. */
 export function OnAir() {
@@ -19,7 +20,7 @@ export function OnAir() {
   const [line, setLine] = useState([]);
   useEffect(() => { session.quietly(() => api.get('/v1/radio')).then((r) => r && setLine(r.line)); }, []);
   const t = onNow(line);
-  return t && html`<a class="onair press" href="/radio"><${TuneButton} line=${line} size=${52}/><span class="grow"><span class="title gold line tight"><${Icon} g="Radio" size=${16}/>Deivox Radio</span><span class="title t16 cut">${t.title}</span><span class="small cut">${names(t)}</span></span><${Icon} g="Right" size=${18} color="var(--dim)"/></a>`;
+  return t && html`<a class="onair press" href="/radio"><${TuneButton} line=${line} size=${56} art=${t}/><span class="grow"><span class="title gold line tight"><${Icon} g="Radio" size=${16}/>Deivox Radio</span><span class="title t16 cut">${t.title}</span><span class="small cut">${names(t)}</span></span><${Icon} g="Right" size=${18} color="var(--dim)"/></a>`;
 }
 export function RadioPage() {
   useSession(); useStore(player);
