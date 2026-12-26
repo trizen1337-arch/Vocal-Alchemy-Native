@@ -174,17 +174,18 @@ const PARTS = {
     await step('Tap a box and the sound plays at that moment.', 'Each row is one sound. Left to right is time.', [7, 184, 398, 42], { act: async () => { await put('snare', 4, 12); await put('hat', 0, 2, 4, 6, 8, 10, 12, 14); } });
     await step('Tap the purple button to hear it go round.', 'Change boxes while it plays. Tap a box again to clear it.', S.red, { before: 700, after: 2600 });
     await peek('drums-going', 0); await tap(206, 829, 700);
-    await step('Tap Place at bar 1 to put it in your song.', 'Tap it again to make it go on for longer.', [8, 681, 396, 42], { after: 1200 });
-    await peek('drums-placed'); await tap(206, 701, 700); await tap(206, 701, 700); await tap(206, 701, 700); await peek('drums-placed-4'); await tap(131, 28, 1200); await peek('drums-tracks');
+    await step('Tap Place at bar 1. Then tap it three more times.', 'Now your drums play four times in a row in your song.', [8, 681, 396, 42], { act: async () => { for (let i = 0; i < 4; i++) await tap(206, 701, 700); } });
+    await peek('drums-placed-4', 3000);
   },
   async notes() {
     lesson('9', 'Add a melody by hand', 'You are still in the song from lesson 8.');
     await tap(180, 28, 1000);
-    await step('Tap the little + and pick Instrument.', 'It is next to Beats 1, on the page with your drums.', [88, 60, 44, 44], { after: 900 });
-    await step('Tap Instrument.', null, [92, 164, 270, 42], { after: 2500 });
-    await step('Pick a sound. Piano is a good first one.', null, [8, 396, 396, 42], { after: 1500 });
-    await peek('notes-piano'); await tap(388, 82, 1500); await peek('notes-shut'); await tap(367, 82, 1500); await peek('notes-grid');
-    await tap(150, 300, 700); await peek('notes-one'); await tap(200, 340, 700); await tap(260, 320, 700); await peek('notes-put');
+    await step('Tap the little + next to Beats 1.', null, [88, 60, 44, 44], { after: 900 });
+    await step('Tap Instrument.', 'Piano, bass, bells, strings and many more.', [92, 164, 270, 42], { after: 2500 });
+    await step('Tap Piano, then tap the X.', 'Or any other sound you like.', [[8, 396, 396, 42], [366, 60, 44, 44]], { act: async () => { await tap(100, 417, 1500); await tap(388, 82, 1500); } });
+    await step('Tap Notes.', 'Play is for playing the keys. Notes is for placing them.', [335, 65, 66, 34], { after: 1200 });
+    await step('Tap Draw notes.', null, [146, 460, 120, 52], { after: 1500 });
+    await peek('notes-grid'); await tap(150, 300, 700); await peek('notes-one'); await tap(200, 340, 700); await tap(260, 320, 700); await peek('notes-put');
   },
 };
 for (const [n, run] of Object.entries(PARTS)) {
