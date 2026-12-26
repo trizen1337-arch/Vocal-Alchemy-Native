@@ -15,6 +15,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.paw.app.model.realMillis
 import org.paw.app.BeatRoom
 import org.paw.app.model.BeatLayer
 import org.paw.app.model.BeatRecipe
@@ -47,9 +48,9 @@ class BeatPageSnapshots : SnapshotBase() {
 
     /** The clock stands still here unless it is pushed, and rendering waits a moment before it starts. */
     private fun made() {
-        val end = System.currentTimeMillis() + 30_000
+        val end = realMillis() + 30_000
         while (room.making) {
-            assertTrue("still making ${room.recipe.name}, playing ${room.controller.renderingNotes} into files", System.currentTimeMillis() < end)
+            assertTrue("still making ${room.recipe.name}, playing ${room.controller.renderingNotes} into files", realMillis() < end)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
             compose.waitForIdle()
             Thread.sleep(5)

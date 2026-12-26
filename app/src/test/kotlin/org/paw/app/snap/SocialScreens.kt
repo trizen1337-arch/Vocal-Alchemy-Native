@@ -36,6 +36,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.paw.app.model.realMillis
 import org.paw.app.model.ProjectStore
 import org.paw.app.Fault
 import org.paw.app.model.Rescued
@@ -86,9 +87,9 @@ class SocialScreens : SnapshotBase() {
 
     /** Lets the network and the screen take turns until [until], and says what was on the screen if it never comes. */
     private fun wait(what: String, until: () -> Boolean) {
-        val end = System.currentTimeMillis() + 15_000
+        val end = realMillis() + 15_000
         while (!until()) {
-            if (System.currentTimeMillis() > end) {
+            if (realMillis() > end) {
                 snap("social-stuck")
                 val busy = Thread.getAllStackTraces().values.filter { t -> t.any { it.className.startsWith("org.paw.app.social") } }.map { t -> t.take(14).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" } }
                 throw AssertionError("Never came: $what. On the screen: ${words()}. Asked: ${DemoTown.log().replace('\n', ',')}. Still at it: $busy")

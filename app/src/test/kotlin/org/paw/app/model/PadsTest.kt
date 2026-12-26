@@ -48,9 +48,9 @@ class PadsTest {
 
     private fun idle(ms: Long = 100) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     private fun until(what: String, done: () -> Boolean) {
-        val end = System.currentTimeMillis() + 15_000
+        val end = realMillis() + 15_000
         while (!done()) {
-            assertTrue("waited for $what", System.currentTimeMillis() < end)
+            assertTrue("waited for $what", realMillis() < end)
             idle(20)
             Thread.sleep(5)
         }

@@ -61,11 +61,11 @@ class InstrumentTest {
 
     private fun until(what: String, test: () -> Boolean) {
         // The first one unpacks the sounds.
-        val end = System.currentTimeMillis() + 20_000
+        val end = realMillis() + 20_000
         while (true) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
             if (test()) return
-            assertTrue("timed out: $what. ${c.message}", System.currentTimeMillis() < end)
+            assertTrue("timed out: $what. ${c.message}", realMillis() < end)
             Thread.sleep(10)
         }
     }

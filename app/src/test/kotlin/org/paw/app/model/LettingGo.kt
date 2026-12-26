@@ -18,10 +18,17 @@ import org.robolectric.Shadows.shadowOf
 internal fun SongController.letGo() {
     stop()
     val free = CoroutineScope(Dispatchers.IO).async { offline { } }
-    val end = System.currentTimeMillis() + 20_000
+    val end = realMillis() + 20_000
     while (!free.isCompleted) {
-        check(System.currentTimeMillis() < end) { "Something still renders for a song that is closed" }
+        check(realMillis() < end) { "Something still renders for a song that is closed" }
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
         Thread.sleep(2)
     }
 }
+
+/**
+ * The time on the wall, for how long a test waits. System.currentTimeMillis is
+ * Android's own clock here, which idleFor turns ahead: twenty seconds of it
+ * were over in two, and a slow machine failed for it.
+ */
+internal fun realMillis(): Long = java.time.Clock.systemUTC().millis()
