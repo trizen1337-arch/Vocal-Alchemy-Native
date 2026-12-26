@@ -1,0 +1,193 @@
+// The studio on the page: it is the app's own (web/studio), drawn on one canvas
+// that lives as long as the page does. The tab and the open song only say where
+// it stands.
+import { session, keep } from '../core.js';
+import { faultSaid } from '../team.js';
+import { player } from '../player.js';
+import { goalOf, goalQuery, says, enter, answer, callOut } from '../goals.js';
+import { mixAt } from './shelf.js';
+
+const SONG = '/studio/song', SETTINGS = '/studio/settings';
+let el = null, starting = null, touched = performance.now(), awake = null, wantAwake = false, leaving = false;
+export const room = { ready: false, failed: null, step: 0, controls: null, host: null, shown: 'songs' };
+const turn = () => session.emit();
+
+/** The note a song keeps of what it is for, word for word as the app writes it. */
+export function toNote(beat, goal) {
+  const o = {};
+  if (beat) o.beat = { id: beat.id, title: beat.title, by: beat.by?.handle || '', name: beat.by?.displayName || '' };
+  if (goal?.kind === 'callout') Object.assign(o, { goal: 'callout', who: goal.who || '' });
+  if (goal?.kind === 'answer') Object.assign(o, { goal: 'answer', battle: goal.battle, who: goal.who });
+  if (goal?.kind === 'contest') Object.assign(o, { goal: 'contest', contest: goal.contest, goalTitle: goal.title });
+  return Object.keys(o).length ? JSON.stringify(o) : null;
+}
+export function fromNote(text) {
+  let o;
+  try { o = JSON.parse(text); } catch { return { beat: null, goal: null }; }
+  const b = o?.beat;
+  return {
+    beat: b ? { id: b.id, title: b.title, by: b.by ? { handle: b.by, displayName: b.name } : null } : null,
+    goal: o?.goal === 'callout' ? callOut(o.who) : o?.goal === 'answer' ? answer(o.battle, o.who) : o?.goal === 'contest' ? enter(o.contest, o.goalTitle || o.title) : null,
+  };
+}
+
+/** What the studio asks of the page around it. */
+export const page = {
+  toast: (t) => session.say(t),
+  signedIn: () => session.signedIn,
+  stopPlaying: () => player.stop(),
+  touched: () => touched,
+  says: (note) => (note ? says(fromNote(note).goal) : null),
+  shows(what) {
+    room.shown = what;
+    const top = session.stack[session.stack.length - 1]?.path, want = what === 'song' ? SONG : what === 'settings' ? SETTINGS : null;
+    if (want) { if (top !== want) { if (top === SONG || top === SETTINGS) session.swap(want); else session.open(want); } } else if (top === SONG || top === SETTINGS) { leaving = true; session.back(); }
+    turn();
+  },
+  keepAwake(on) {
+    wantAwake = on;
+    if (on && !awake && document.visibilityState === 'visible') { awake = navigator.wakeLock?.request('screen').then((l) => { l.addEventListener('release', () => { awake = null; }); if (!wantAwake) l.release(); return l; }).catch(() => { awake = null; }); }
+    if (!on && awake) awake.then((l) => l?.release());
+  },
+  pick(types, many, then, folder) {
+    const i = document.createElement('input');
+    i.type = 'file'; i.multiple = many; i.hidden = true;
+    document.body.append(i);
+    i.addEventListener('change', async () => {
+      const files = [...i.files]; i.remove();
+      const names = [], kinds = [], s = room.host.store;
+      for (const [n, f] of files.entries()) {
+        const dir = `${folder}/${n}`, path = `${dir}/${f.name.replace(/[/\\]/g, '_')}`;
+        s.mkdir('/picked'); s.mkdir(folder); s.mkdir(dir);
+        const b = new Uint8Array(await f.arrayBuffer());
+        if (!s.empty(path) || s.write(path, 0, b, 0, b.length) !== b.length) { session.say('Storage is full or failing'); continue; }
+        names.push(path); kinds.push(f.type);
+      }
+      if (names.length) then(names, kinds);
+    });
+    i.addEventListener('cancel', () => i.remove());
+    i.click();
+  },
+  /** A whole folder: [then] gets what is in it, each file read only when it is asked for. */
+  pickFolder(then) {
+    const i = document.createElement('input');
+    if (!('webkitdirectory' in i)) { session.say('This phone has no folder picker'); return; }
+    i.type = 'file'; i.webkitdirectory = true; i.multiple = true; i.hidden = true;
+    document.body.append(i);
+    i.addEventListener('change', () => {
+      const files = [...i.files].map((f) => ({ path: f.webkitRelativePath || `songs/${f.name}`, size: f.size, time: f.lastModified, read: () => f.arrayBuffer().then((b) => new Int8Array(b)) }));
+      i.remove();
+      if (files.length) then(files);
+    });
+    i.addEventListener('cancel', () => i.remove());
+    i.click();
+  },
+  /** One file of any kind, read piece by piece when it is asked for. */
+  pickFile(then) {
+    const i = document.createElement('input');
+    i.type = 'file'; i.hidden = true;
+    document.body.append(i);
+    i.addEventListener('change', () => {
+      const f = i.files[0]; i.remove();
+      if (f) then({ name: f.name, size: f.size, read: (at, n) => f.slice(at, at + n).arrayBuffer().then((b) => new Int8Array(b)) });
+    });
+    i.addEventListener('cancel', () => i.remove());
+    i.click();
+  },
+  /** A file made piece by piece, in blobs that a browser may keep on disk. */
+  newFile() {
+    const blobs = []; let some = [], held = 0;
+    const tuck = () => { if (held) blobs.push(new Blob(some)); some = []; held = 0; };
+    return {
+      add(b, from, n) { some.push(new Uint8Array(b.buffer, b.byteOffset + from, n).slice()); held += n; if (held > 8e6) tuck(); },
+      done(name) { tuck(); return new File(blobs, name, { type: 'application/octet-stream' }); },
+    };
+  },
+  saveFile(file) { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000); },
+  async sendFile(file) {
+    try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+    page.saveFile(file); // a browser that shares no files of this kind: it is in the downloads, to send from there
+  },
+  async share(path) {
+    const name = path.split('/').pop(), type = { m4a: 'audio/mp4', zip: 'application/zip' }[name.split('.').pop()] || 'audio/wav';
+    const file = new File([await room.host.store.bytes(path)], name, { type });
+    try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (e) { if (e.name === 'AbortError') return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  },
+  async post(path) { await room.host.store.saveAll(); const m = await mixAt(path); if (m) session.open(`/post?with=${session.hand(m)}`); },
+  problem: (sound) => session.open(`/problem?with=${session.hand({ sound })}`),
+  fault: () => faultSaid(keep.get('fault', null)),
+  tellFault: () => session.open(`/problem?with=${session.hand({ fault: keep.get('fault', null) })}`),
+  seenFault: () => keep.set('fault', null),
+  credits: () => session.open('/credits'),
+};
+
+// The studio went wrong in a way nobody caught, which on a phone ends the app.
+// Here the page starts over: what was made is saved, and it asks as the app does.
+let ended = false;
+async function stopped(kind, why) {
+  if (ended || !room.ready) return;
+  ended = true;
+  const soon = performance.now() < 20_000;
+  keep.set('fault', { at: Date.now(), kind, details: String(why).replace(/\/(?:Documents|data|picked)\/[^:\n]*/g, '(a file)').slice(0, 10_000) });
+  try { room.controls.leave(); } catch { /* it is past that */ }
+  await Promise.race([room.host.store.saveAll().catch(() => {}), new Promise((r) => { setTimeout(r, 4000); })]);
+  if (soon) { room.ready = false; room.failed = 'The studio stopped. Close Deivox and open it again'; el.remove(); turn(); } else location.replace('/studio');
+}
+const ours = (at) => /\/studio\/v\//.test(at || '');
+addEventListener('error', (e) => { if (ours(e.filename) || ours(e.error?.stack)) stopped(ours(e.filename) && /engine/.test(e.filename) ? 'engine' : 'app', e.error?.stack || e.message); });
+addEventListener('unhandledrejection', (e) => { if (ours(e.reason?.stack)) stopped('app', e.reason.stack); });
+function listen() { const was = console.error; console.error = (...a) => { was.apply(console, a); if (typeof a[0] === 'string' && /^[\w.]*(Error|Exception)\b/.test(a[0])) stopped('app', a[0]); }; }
+const script = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('The studio could not be fetched. Check your connection')); document.head.append(s); });
+/** Starts it, once. */
+export function start() {
+  return (starting ||= (async () => {
+    try {
+      if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined' || !globalThis.AudioWorkletNode) throw new Error('The studio needs a newer browser. On an iPhone, update iOS in Settings');
+      if (!document.createElement('canvas').getContext('webgl2')) throw new Error("This browser can't draw the studio. Try another one");
+      if (navigator.locks) await new Promise((ok, no) => { navigator.locks.request('deivox-studio', { ifAvailable: true }, (l) => { if (!l) { no(new Error('The studio is open in another tab')); return undefined; } ok(); return new Promise(() => {}); }).catch(no); });
+      const { id } = await (await fetch('/studio/build.json')).json(), base = `/studio/v/${id}/`;
+      const [{ start: engine }] = await Promise.all([import(`${base}engine-host.js`), import(`${base}studio.js`), script(`${base}skiko.js`).then(() => globalThis.wasmSetup)]);
+      room.host = await engine(base);
+      room.host.store.onfull = () => session.say('Storage on this device is full. What you record now can be lost when you close the page');
+      el = document.createElement('div');
+      el.id = 'studio';
+      document.body.append(el);
+      place();
+      room.host.onStopped = (why) => stopped('engine', why);
+      listen();
+      room.controls = await globalThis.deivoxStudio(room.host, page, el, base);
+      room.ready = true;
+    } catch (e) { console.error(e); room.failed = e.message || 'The studio could not start'; starting = null; throw e; } finally { turn(); }
+  })());
+}
+export function again() { room.failed = null; turn(); return start().catch(() => {}); }
+
+// Where it stands: over the box the tab or the open song leaves for it.
+let box = null, size = '';
+const seen = new ResizeObserver(() => place());
+function place() {
+  if (!el) return;
+  const r = box?.getBoundingClientRect(), on = !!r && r.width > 0 && r.height > 0;
+  el.classList.toggle('on', on);
+  if (!on) return;
+  Object.assign(el.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+  // The studio's canvas looks for a new size only when the window says so.
+  const now = `${Math.round(r.width)} ${Math.round(r.height)}`;
+  if (now !== size) { size = now; dispatchEvent(new Event('resize')); }
+}
+export function stand(b) { if (box) seen.unobserve(box); box = b; if (b) seen.observe(b); place(); }
+addEventListener('resize', place);
+addEventListener('pointerdown', () => { touched = performance.now(); }, { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wantAwake) page.keepAwake(true); });
+addEventListener('beforeunload', (e) => { if (room.controls?.state() === 'recording') { e.preventDefault(); e.returnValue = ''; } });
+
+/** The open song's screen went away. By the browser's own back, the studio goes one step back too, which may be only a panel. */
+export function wentAway() {
+  if (leaving) { leaving = false; return; }
+  if (!room.controls || room.shown === 'songs' || session.stack.some((s) => s.path === SONG || s.path === SETTINGS)) return;
+  // To another tab or a link: a song isn't kept open behind it.
+  if (!session.stack.length && session.tab !== 'studio' && !room.under) { leaving = true; room.controls.leave(); leaving = false; return; }
+  room.controls.back();
+  setTimeout(() => { if (room.shown !== 'songs' && ![SONG, SETTINGS].includes(session.stack[session.stack.length - 1]?.path)) session.open(room.shown === 'song' ? SONG : SETTINGS); }, 60);
+}

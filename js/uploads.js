@@ -1,0 +1,216 @@
+// Everything on its way up, one after the other. Each post is written down on
+// this device before anything is sent and crossed off as it goes, so it
+// outlives a lost connection and the page itself, and nothing is sent twice.
+import { api, session, ApiError, Store } from './core.js';
+import * as db from './db.js';
+import { make } from './encode.js';
+import { studio } from './door.js';
+
+const PATIENCE = 5 * 60_000, FIRST_WAIT = 1000;
+const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)));
+
+/** A song being made small enough to send. It starts when the song is picked. */
+class Shrink {
+  progress = 0; size = null; trouble = null; done = false;
+  #stop = new AbortController();
+  constructor(key, blob, preview) {
+    this.key = key; this.preview = preview;
+    this.made = (async () => {
+      try {
+        const m = await make(await blob(), preview, { signal: this.#stop.signal, progress: (p) => { this.progress = p; uploads.emit(); } });
+        this.size = m.song.size + (m.preview?.size || 0);
+        return m;
+      } catch (e) {
+        if (e.name === 'AbortError') throw e;
+        console.error(e);
+        this.trouble = /^Couldn't/.test(e.message) ? e.message : "Couldn't read that song. Try a WAV or MP3";
+        throw new ApiError(-1, 'bad_audio', this.trouble);
+      } finally { this.done = true; uploads.emit(); }
+    })();
+    this.made.catch(() => {});
+  }
+  fits(key, preview) { return this.key === key && this.preview === preview && !this.trouble && !this.#stop.signal.aborted; }
+  stop() { this.#stop.abort(); }
+}
+
+class Uploads extends Store {
+  all = [];
+  shrink = null;
+  #going = false;
+  /** The one that is being sent, or is next. */
+  get current() { return this.all.find((p) => !p.failed); }
+
+  prepare(key, blob, preview) { if (this.shrink?.fits(key, preview)) return; this.shrink?.stop(); this.shrink = new Shrink(key, blob, preview); this.emit(); }
+  /** The form is closed: a song that isn't done yet needn't be. */
+  leave(key) { if (this.shrink?.key === key && !this.shrink.done) { this.shrink.stop(); this.shrink = null; this.emit(); } }
+
+  // Posting -------------------------------------------------------------------
+  post(s) {
+    const g = s.goal;
+    return this.#add('song', s.title, clean({ title: s.title, description: s.about, lyrics: s.lyrics, genre: s.genre, beatId: s.beat?.id, beatCredit: s.beatCredit, feats: s.feats, contestId: g?.kind === 'contest' ? g.contest : null, battle: g?.kind === 'callout' || g?.kind === 'answer' ? true : null }), { explicit: !!s.explicit }, s);
+  }
+  postBeat(b) { return this.#add('beat', b.title, clean({ title: b.title, about: b.about, genre: b.genre, bpm: b.bpm, key: b.key }), { rightsOk: true }, b); }
+  postPhoto(about, picture) { return this.#add('photo', 'Photo', clean({ kind: 'photo', bytes: picture.size, description: about }), {}, { cover: picture }); }
+  #add(kind, title, body, more, { source, cover, goal, beat }) {
+    const p = { kind, title, body: { ...body, ...more }, progress: 0, step: 'Getting it ready', failed: null, refused: false, sent: [], id: null, live: false, at: Date.now(), key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, goal: goal || null, beat: beat || null, source, cover, parts: null };
+    this.all = [...this.all, p];
+    p.kept = this.#write(p);
+    this.#go();
+    return p;
+  }
+  /** Down on this device: the words, and the files as they are. */
+  async #write(p) {
+    try {
+      const bytes = async (b) => (b ? await b.arrayBuffer() : null);
+      if (p.source && !p.sourceBytes) p.sourceBytes = p.parts ? null : await bytes(await p.source.blob());
+      if (p.cover && !p.coverBytes) p.coverBytes = await bytes(p.cover);
+      const { kind, title, body, sent, id, live, at, key, goal, beat, why } = p;
+      if (!this.all.includes(p)) return;
+      await db.put('outbox', key, { kind, title, body, sent, id, live, at, key, goal, beat, why, who: session.me?.handle, source: p.source && { name: p.source.name, song: p.source.song, mix: p.source.mix, bytes: p.sourceBytes }, cover: p.coverBytes, parts: p.parts && (await Promise.all(p.parts.map(async (x) => ({ name: x.name, type: x.type, bytes: await bytes(x.blob) })))) });
+      p.sourceBytes = p.sourceBytes && true;
+    } catch (e) { console.warn('kept in memory only', e); }
+  }
+  #note = (p) => { p.kept = Promise.resolve(p.kept).then(async () => { const was = await db.get('outbox', p.key).catch(() => null); if (was && this.all.includes(p)) await db.put('outbox', p.key, { ...was, sent: p.sent, id: p.id, live: p.live, why: p.why, body: p.body }); }).catch(() => {}); };
+
+  again(p) { p.failed = null; p.refused = false; p.why = null; this.emit(); this.#go(); }
+  /** Someone is looking again: whatever the connection held up gets another try. */
+  resume() { for (const p of this.all) if (p.failed && !p.refused) p.failed = null; this.emit(); this.#go(); }
+  /** What the last visit left behind. A post from days ago waits for a word first. */
+  async restore() {
+    if (!session.signedIn) return;
+    for (const o of (await db.all('outbox').catch(() => [])).sort((a, b) => a.at - b.at)) {
+      if (o.who !== session.me.handle || this.all.some((p) => p.key === o.key)) continue;
+      const blobOf = (b, type) => (b ? new Blob([b], { type }) : null);
+      this.all.push({ ...o, progress: 0, step: 'Getting it ready', refused: !!o.why, failed: o.why || (Date.now() - o.at > 86400_000 ? 'It was still waiting to be sent' : null), source: o.source && { ...o.source, blob: async () => { if (!o.source.bytes) throw new ApiError(-1, 'no_file', "The song isn't on this phone any more"); return blobOf(o.source.bytes); } }, cover: blobOf(o.cover, 'image/jpeg'), parts: o.parts?.map((x) => ({ name: x.name, type: x.type, blob: blobOf(x.bytes, x.type) })) });
+    }
+    this.all = [...this.all]; this.emit(); this.#go();
+  }
+  /** Off the list, with nothing on the server to clear up. */
+  forget(p) { this.all = this.all.filter((x) => x !== p); Promise.resolve(p.kept).then(() => db.del('outbox', p.key)).catch(() => {}); this.emit(); }
+  /** Takes it away, and what the server has of it so far. */
+  drop(p) { this.forget(p); p.stop?.abort(); if (p.id && (!p.live || battle(p))) session.quietly(() => api.delete(`${base(p)}/${p.id}`)); }
+  /** Signed out: nothing of this account stays on its way. */
+  clear() { for (const p of this.all) p.stop?.abort(); this.all = []; this.shrink?.stop(); this.shrink = null; db.clear('outbox').catch(() => {}); this.emit(); }
+
+  // Sending -------------------------------------------------------------------
+  async #go() {
+    this.emit();
+    if (this.#going) return;
+    this.#going = true;
+    while (this.current) await this.#send(this.current);
+    this.#going = false;
+  }
+  async #send(p) {
+    p.stop = new AbortController();
+    const on = () => { if (p.stop.signal.aborted || !this.all.includes(p)) throw new ApiError(-1, 'cancelled', ''); };
+    try {
+      const lead = p.kind === 'photo' || p.parts ? 0 : await this.#ready(p, on);
+      if (p.kind === 'photo') p.parts ||= [{ name: 'cover', type: 'image/jpeg', blob: p.cover }];
+      const [route, words] = await this.#deliver(p, lead, on);
+      this.forget(p);
+      if (p.goal && p.source?.mix) studio.reached(p.source.mix);
+      if (p.kind === 'song') session.posted++;
+      session.say(words); session.refreshMe(); arriveAt(route);
+    } catch (e) {
+      if (e.code === 'cancelled' || !this.all.includes(p)) return;
+      const real = e instanceof ApiError ? e : (console.error(e), new ApiError(0, 'offline', '')), why = session.trouble(real), no = !real.passing;
+      p.refused = no; p.failed = no ? why : 'The connection was lost';
+      if (no) {
+        // Nothing half done stays on the server, and no verse without its battle.
+        if (p.id && (!p.live || battle(p))) session.quietly(() => api.delete(`${base(p)}/${p.id}`));
+        p.sent = []; p.live = false; p.id = null; p.why = why; this.#note(p);
+        this.onRefused?.(p);
+      }
+      this.emit();
+    }
+  }
+  /** Waits for the converted song, and says how much of the bar that took. */
+  async #ready(p, on) {
+    const preview = p.kind === 'song', it = this.shrink?.fits(p.source.key, preview) ? this.shrink : new Shrink(p.source.key, p.source.blob, preview);
+    if (this.shrink === it) this.shrink = null;
+    const lead = it.done ? 0 : 0.5;
+    p.step = 'Getting it ready';
+    while (!it.done) { p.progress = it.progress * lead; this.emit(); await wait(60); try { on(); } catch (e) { it.stop(); throw e; } }
+    const m = await it.made;
+    p.parts = [{ name: 'audio', type: 'audio/ogg', blob: m.song }, m.preview && { name: 'preview', type: 'audio/ogg', blob: m.preview }, p.cover && { name: 'cover', type: 'image/jpeg', blob: p.cover }].filter(Boolean);
+    p.body = { ...p.body, durationMs: m.durationMs, peaks: m.peaks, bytes: p.parts.reduce((n, x) => n + x.blob.size, 0) };
+    p.kept = Promise.resolve(p.kept).then(() => this.#write(p));
+    return lead;
+  }
+  async #deliver(p, lead, on) {
+    p.step = 'Sending'; p.progress = lead; this.emit();
+    const g = p.goal, ask = (block) => this.#patiently(p, block, on);
+    // No use sending a verse to a battle that closed in the meantime.
+    if (g?.kind === 'answer' && !p.live && (await ask(() => api.get(`/v1/battles/${g.battle}`))).battle.status !== 'open') throw new ApiError(409, 'battle_closed', "This battle isn't open any more");
+    try { await this.#put(p, lead, ask); } catch (e) {
+      // The server clears away what was left half sent for a day.
+      if (e.code !== 'no_track' && e.code !== 'no_beat') throw e;
+      p.sent = []; p.live = false; p.id = null; await this.#put(p, lead, ask);
+    }
+    const id = p.id;
+    if (p.kind === 'photo') return [`/track/${id}`, 'Posted'];
+    if (p.kind === 'beat') return [`/beat/${id}`, "Your beat is up. You'll hear when someone gets on it"];
+    if (g?.kind === 'callout') return [`/battle/${await this.#callOut(id, g, ask)}`, g.who ? `@${g.who} has been called out` : 'Your battle is open'];
+    if (g?.kind === 'answer') { await this.#answer(id, g, ask); return [`/battle/${g.battle}`, 'Your answer is in. Voting is open']; }
+    if (g?.kind === 'contest') { const t = (await ask(() => api.get(`/v1/tracks/${id}`))).track; return [`/contest/${g.contest}`, t.contestId === g.contest ? `You're in ${g.title}` : `Posted, but ${g.title} is closed`]; }
+    return [`/track/${id}`, 'Posted, and up for judging'];
+  }
+  /** The post itself, its files side by side, and then live. Each step that was done before is skipped. */
+  async #put(p, lead, ask) {
+    if (!p.id) { p.id = (await ask(() => api.post(base(p), p.body))).id; this.#note(p); }
+    const total = Math.max(1, p.parts.reduce((n, x) => n + x.blob.size, 0)), moved = {}, show = () => { p.progress = lead + (1 - lead) * 0.96 * (Object.values(moved).reduce((a, b) => a + b, 0) / total); this.emit(); };
+    await Promise.all(p.parts.map(async (x) => {
+      const size = x.blob.size;
+      if (p.sent.includes(x.name)) { moved[x.name] = size; show(); return; }
+      await ask(() => api.upload(`${base(p)}/${p.id}/${x.name}`, x.blob, x.type, (f) => { moved[x.name] = f * size; show(); }, p.stop.signal));
+      p.sent.push(x.name); this.#note(p);
+    }));
+    if (!p.live) {
+      // It may have gone live and only the answer was lost.
+      try { await ask(() => api.post(`${base(p)}/${p.id}/publish`)); } catch (e) { if (e.code !== 'already_published') throw e; }
+      p.live = true; this.#note(p);
+    }
+    p.progress = 0.98; this.emit();
+  }
+  async #callOut(id, g, ask) {
+    try { return (await ask(() => api.post('/v1/battles', { trackId: id, to: g.who }))).battle.id; } catch (e) {
+      // Called out already, on a try whose answer was lost.
+      const mine = e.code === 'track_in_battle' && (await api.get('/v1/battles?tab=mine')).battles.find((b) => b.by?.id === id);
+      if (!mine) throw e;
+      return mine.id;
+    }
+  }
+  async #answer(id, g, ask) {
+    try { await ask(() => api.post(`/v1/battles/${g.battle}/answer`, { trackId: id })); } catch (e) { if (e.code !== 'battle_closed' || (await api.get(`/v1/battles/${g.battle}`)).battle.to?.id !== id) throw e; }
+  }
+  /** Tries [block] again as long as only the connection stands in its way. */
+  async #patiently(p, block, on) {
+    const since = Date.now();
+    for (let pause = FIRST_WAIT; ; pause = Math.min(20_000, pause * 2)) {
+      on();
+      try { const r = await block(); p.step = 'Sending'; return r; } catch (e) {
+        on();
+        if (!(e instanceof ApiError) || !e.passing || Date.now() - since > PATIENCE) throw e;
+        p.step = navigator.onLine === false ? 'Waiting for a connection' : 'Trying again'; this.emit();
+        const before = navigator.onLine, end = Date.now() + pause;
+        // A new connection ends the wait.
+        while (Date.now() < end && !(navigator.onLine && !before)) { await wait(Math.min(pause, 300)); on(); }
+      }
+    }
+  }
+}
+const base = (p) => (p.kind === 'beat' ? '/v1/beats' : '/v1/tracks');
+const battle = (p) => p.goal?.kind === 'callout' || p.goal?.kind === 'answer';
+const FORMS = /^\/(post|photo|post-beat|verse|beats)(\?|$)/;
+/** After an upload: to what came of it, unless the person has gone on to something else. */
+function arriveAt(route) {
+  const top = session.stack[session.stack.length - 1];
+  if (!top) { if (session.tab !== 'studio') session.open(route); return; }
+  if (!/^\/(post|photo|post-beat|verse)(\?|$)/.test(top.path)) return;
+  let n = 0;
+  while (n < session.stack.length && FORMS.test(session.stack[session.stack.length - 1 - n].path)) n++;
+  session.arriveOver(n, route);
+}
+export const uploads = new Uploads();
+session.leaving.push(() => uploads.clear());
