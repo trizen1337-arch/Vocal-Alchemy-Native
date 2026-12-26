@@ -19,10 +19,10 @@ INK, DIM, NIGHT = (244, 242, 250), (169, 176, 205), (9, 12, 24)
 # The screen, what stands over it, and the light behind it.
 SHOTS = [
     ("song-portrait", "Your studio,\nin your pocket", (160, 141, 255)),
+    ("tune-portrait", "Tune your voice,\na little or all the way", (255, 112, 96)),
     ("make-a-beat-portrait", "Pick a style,\nget a whole beat", (239, 104, 175)),
-    ("say-made-portrait", "Say how it should sound", (86, 211, 228)),
+    ("mix-for-me-portrait", "Mix for me,\nthen make it yours", (86, 211, 228)),
     ("drums-steps-portrait", "Drums, step by step\nor on pads", (239, 104, 175)),
-    ("mix-for-me-portrait", "Mix for me,\nthen make it yours", (240, 200, 120)),
     ("social-judge-song", "Judged without\nyour name on it", (240, 200, 120)),
     ("social-battle", "Same beat, two verses.\nPeople vote", (239, 90, 95)),
     ("social-home", "Hear what\nothers make", (160, 141, 255)),
