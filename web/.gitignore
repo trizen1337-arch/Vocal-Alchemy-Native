@@ -5,3 +5,4 @@ studio/.gradle/
 studio/.kotlin/
 studio/kotlin-js-store/
 public/studio/
+node_modules
