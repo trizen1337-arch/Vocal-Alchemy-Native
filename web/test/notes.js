@@ -21,7 +21,7 @@ const studio = (f, ...x) => soon('asking the studio', page.evaluate(`import('/js
 const tap = async (x, y, wait = 800) => { await soon(`a tap at ${x}, ${y}`, page.touchscreen.tap(x, y)); await page.waitForTimeout(wait); };
 const ROOT = '/Documents/VocalAlchemyAlpha';
 const notes = async () => (await studio(async (room, root) => {
-  const all = []; for (const n of room.host.store.list(root)) { const p = `${root}/${n}/project.json`; if (n.startsWith('.') || room.host.store.kind(p) !== 'file') continue; await room.host.store.need(p); all.push(new TextDecoder().decode(await room.host.store.bytes(p))); } return all;
+  const all = []; for (const n of room.host.store.list(root)) { const p = `${root}/${n}/project.json`; if (n.startsWith('.') || !room.host.store.kind(p)) continue; await room.host.store.need(p); all.push(new TextDecoder().decode(await room.host.store.bytes(p))); } return all;
 }, ROOT)).flatMap((t) => JSON.parse(t).patterns ?? []).flatMap((p) => p.notes ?? []).length;
 const until = async (what, ok) => { for (const t0 = Date.now(); !(await ok()); await page.waitForTimeout(300)) assert.ok(Date.now() - t0 < 20_000, what); };
 let failed = null;
