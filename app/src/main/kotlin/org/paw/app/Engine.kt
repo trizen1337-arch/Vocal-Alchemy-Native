@@ -73,6 +73,9 @@ object Engine {
     /** A voice is what a "Make room" on another track listens to. */
     external fun setTrackVoice(gen: Long, trackId: Int, voice: Boolean)
 
+    /** One atomic route + automation snapshot for this strip. */
+    external fun setRouting(gen: Long, trackId: Int, routing: IntArray)
+
     /** trackId -1 = master. */
     external fun setTrackParams(
         gen: Long,
@@ -382,6 +385,7 @@ object Engine {
         effectMixes: FloatArray,
         name: String,
         voice: Int,
+        routing: IntArray,
     )
 
     /** Renders what the calls above described to [outPath]. Blocking. [bits] is
