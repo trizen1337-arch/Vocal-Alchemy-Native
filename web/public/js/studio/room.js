@@ -14,6 +14,8 @@ const SONG = '/studio/song', SETTINGS = '/studio/settings';
 let el = null, starting = null, touched = performance.now(), awake = null, wantAwake = false, leaving = false;
 export const room = { ready: false, failed: null, step: 0, controls: null, host: null, shown: 'songs' };
 const turn = () => session.emit();
+/** The song's screen has been told to go back, and hasn't yet. */
+export const goingBack = () => leaving;
 
 /** The note a song keeps of what it is for, word for word as the app writes it. */
 export function toNote(beat, goal) {

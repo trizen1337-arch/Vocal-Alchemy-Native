@@ -70,7 +70,7 @@ try {
   await g.page.getByPlaceholder('Write your part').fill('Late train, last car\nWe ride it to the end'); await g.page.getByText('Send my lyrics').click(); await g.page.getByText('Goes in when Kay Lo saves').waitFor(); await g.shot('together-words');
   await until('him hearing of them', async () => { await rest(42_000); return true; }); await h.shot('together-new-words');
   await h.page.goBack(); const saved = await until('the save on the way out', async () => { const s = await song(); return s.version === 2 && !s.inStudio && s; });
-  assert.match(saved.lyrics, /\[Hook: Mina Ray\]\nLate train, last car\nWe ride it to the end/); assert.equal(saved.words.length, 0); console.log('DID put the words in on leaving');
+  assert.match(saved.lyrics, /\[Hook: Mina Ray\]\nLate train, last car\nWe ride it to the end/); assert.equal(saved.words.length, 0); await rest(1500); assert.ok(h.page.url().endsWith(`/collab/${id}`) && g.page.url().endsWith(`/collab/${id}`), `back is one step, not to ${h.page.url()} and ${g.page.url()}`); console.log('DID put the words in on leaving');
 
   // Now it is her turn. She records over it.
   await g.page.reload(); await g.page.getByText('Open in the studio').click(); await g.page.waitForURL('**/studio/song');

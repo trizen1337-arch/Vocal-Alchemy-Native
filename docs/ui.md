@@ -70,8 +70,8 @@ level meter down the right edge. In landscape the input button and the four togg
 make one row under the name. A beat track's header has its name, how
 many sounds its kit holds, mute and solo. Tapping anywhere else on a header, or on
 empty lane space, selects the track, which is what Beats, Takes and new samples act on.
-The add row (+ Audio track, + Beat track, Takes) comes after the last lane and
-scrolls with the lanes.
+One plus comes after the last lane; it opens the window with everything that can be added (`AddTrack.kt`): voice, beat, instrument, drums, sampler, group, import and takes. It
+scrolls with the lanes. A track's sign opens its menu: rename, copy, move, remove.
 
 Clips: tap to select, drag the body to move, the lower edges to trim, the top corners
 to fade. Moving an audio clip snaps the distance it moves, so the take stays in time
