@@ -23,7 +23,6 @@ const song = () => studio(async (room, root) => { const s = room.host.store; awa
 const files = async (sub) => studio((room, d) => room.host.store.list(d), `${ROOT}/${await folder()}/${sub}`);
 const enter = async () => {
   page = await ctx.newPage(); page.setDefaultTimeout(60_000);
-  page.on('console', (m) => { if (['error', 'info', 'warning'].includes(m.type()) && !/401|GPU stall|GL Driver|interactive/.test(m.text())) console.log('SAID', m.text().slice(0, 300)); });
   page.on('pageerror', (e) => wrong.push(`${e.message} ${(e.stack || '').split('\n').slice(0, 6).join(' | ')}`));
   await page.goto(`${town.url}/studio`); await until('the studio', () => studio((room) => !!(room.ready && room.controls)), 90_000);
 };
@@ -42,11 +41,6 @@ try {
   await page.goto('chrome://crash').catch(() => {}); void targetInfos; await rest(1500); await page.close().catch(() => {});
 
   await enter(); await rest(1500);
-  console.log('PROBE', JSON.stringify(await studio(async (room, d) => {
-    const s = room.host.store, w = s.list(d).find((x) => x.endsWith('.wav')), j = `${d}/${w}.rec`; await s.need(j); await s.need(`${d}/${w}`);
-    const head = [...(await s.bytes(`${d}/${w}`)).subarray(0, 64)];
-    return [s.list(d), new TextDecoder().decode(await s.bytes(j)), head, await room.host.callSlow('recoverTake', 'ss', 'J', j, '/cache/x.wav').then((x) => [...x].map(String), (e) => String(e))];
-  }, `${ROOT}/${await folder()}/audio`)));
   // Into the song: the first in the list.
   await page.touchscreen.tap(170, 111); await rest(3500);
   console.log('DID find', JSON.stringify(await studio((room, d) => room.host.store.list(d).map((x) => [x, room.host.store.kind(`${d}/${x}`), room.host.store.size(`${d}/${x}`)]), `${ROOT}/${await folder()}/audio`)));
@@ -54,7 +48,7 @@ try {
   await shot('found-take');
   const before = await song();
   assert.equal(before.tracks.flatMap((t) => t.clips ?? []).filter((c) => c.take).length, 0, 'nothing on the timeline by itself');
-  await page.touchscreen.tap(...(JSON.parse(process.env.FOUND_AT || '[206,652]'))); await rest(1500); await shot('found-placed');
+  await page.touchscreen.tap(...(JSON.parse(process.env.FOUND_AT || '[206,685]'))); await rest(1500); await shot('found-placed');
   const clip = await until('it is on the timeline', async () => (await song()).tracks.flatMap((t) => t.clips ?? []).find((c) => c.take));
   const kept = held.find(([n]) => n.endsWith('.wav'))[1];
   console.log('DID place', clip.length / 48000, 'seconds; on the disk were', kept);
