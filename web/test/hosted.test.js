@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import worker, { copy, tidy } from '../src/hosted.js';
 
 globalThis.FixedLengthStream ||= class extends TransformStream { constructor(n) { let had = 0; super({ transform(b, c) { had += b.length; c.enqueue(b); }, flush() { if (had !== n) throw new TypeError(`${had} of ${n}`); } }); } };
@@ -74,4 +75,27 @@ test('nothing goes that is coming in, is not a version, or when it is not sure w
   assert.equal(await tidy(env, t), ''); assert.equal(F.m.size, 6);
   await F.put('current', A); assert.match(await tidy(env, t), /1 old/);
   assert.deepEqual([...F.m.keys()].sort(), [`${A}/index.html`, 'abc123/x', 'current', `${half}/index.html`, 'notes/keep.txt', 'size'].sort());
+});
+
+test('the app comes from us: brought over once, checked, handed out whole or from where a line broke', async () => {
+  const apk = 'PK' + 'deivox '.repeat(500), print = createHash('sha256').update(apk).digest('hex'); let asked = 0;
+  class Real extends Bucket {
+    async get(k, { onlyIf, range } = {}) {
+      const b = this.m.get(k); if (!b) return null;
+      const x = await super.get(k, { onlyIf }), r = /^bytes=(\d+)-(\d*)$/.exec(range?.get('range') || ''), at = r ? { offset: +r[1], length: (r[2] ? +r[2] + 1 : b.length) - r[1] } : undefined, cut = at ? b.slice(at.offset, at.offset + at.length) : b;
+      return { ...x, size: b.length, range: at, json: async () => JSON.parse(new TextDecoder().decode(b)), body: x.body && new Response(cut).body };
+    }
+    async put(k, v, o) { const b = new Uint8Array(await new Response(v).arrayBuffer()); if (o?.sha256 && createHash('sha256').update(b).digest('hex') !== o.sha256) throw new Error('wrong print'); await super.put(k, b); }
+  }
+  const about = (o) => JSON.stringify({ name: 'Beta 1', file: 'Deivox-beta-1.apk', from: 'https://files.example/a.apk', bytes: apk.length, sha256: print, ...o });
+  const sites = { [A]: { ...files('one'), 'get.json': about({ sha256: 'f'.repeat(64) }) }, [B]: { ...files('two'), 'get.json': about() } }, hub = github(sites), get = async (u) => (u.startsWith('https://files.') ? (asked++, new Response(apk)) : hub(u));
+  const env = { FILES: new Real(), SITE: A, SOCIAL: {} }, at = (h = {}, name = 'Deivox-beta-1.apk') => worker.fetch(new Request(`https://deivox.example/v1/app/${name}`, { headers: h }), env);
+  await env.FILES.put('app/Deivox-old.apk', 'old');
+  await assert.rejects((async () => { for (let i = 0; i < 9; i++) await copy(env, get); })(), /wrong print/);
+  assert.equal((await at()).status, 404); assert.ok(env.FILES.m.has('app/Deivox-old.apk'));
+  env.SITE = B; asked = 0; for (let i = 0; i < 9; i++) await copy(env, get);
+  assert.equal(asked, 1); assert.ok(!env.FILES.m.has('app/Deivox-old.apk'));
+  const all = await at(); assert.equal(all.status, 200); assert.equal(await all.text(), apk); assert.equal(all.headers.get('content-length'), String(apk.length)); assert.match(all.headers.get('content-disposition'), /Deivox-beta-1\.apk/);
+  const rest = await at({ range: 'bytes=1000-' }); assert.equal(rest.status, 206); assert.equal(rest.headers.get('content-range'), `bytes 1000-${apk.length - 1}/${apk.length}`); assert.equal(await rest.text(), apk.slice(1000));
+  assert.equal((await at({}, '..%2Fcurrent')).status, 404); assert.equal((await at({}, 'other.apk')).status, 404);
 });
