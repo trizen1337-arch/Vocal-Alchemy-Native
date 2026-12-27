@@ -51,6 +51,7 @@ import org.paw.app.model.buildVocalStack
 import org.paw.app.model.VocalPhrase
 import org.paw.app.model.compPhrase
 import org.paw.app.model.cuesFor
+import org.paw.app.model.matchCues
 import org.paw.app.model.inPhrase
 import org.paw.app.model.validLyricCues
 import org.paw.app.model.HARMONY_ID
@@ -137,7 +138,7 @@ import org.paw.app.model.beforeMastering
 import org.paw.app.model.castOf
 import org.paw.app.model.toJson
 import org.paw.app.model.MixMeasurement
-import org.paw.app.model.clampFades
+import org.paw.app.model.MAX_CLIP_GAIN
 import org.paw.app.model.cutTake
 import org.paw.app.model.encodeM4a
 import org.paw.app.model.songTitle
@@ -302,10 +303,6 @@ class SongController(
         val offlineRenderMutex = Mutex()
     }
 
-    /** +54 dB. A phone hears a voice at arm's length near -65 dBFS, and the
-     *  racks are set for one at -20: with less, their compressors never act. */
-    private val MAX_CLIP_GAIN = 501f
-
     /** Turned up by more than this, a take brings the room's hiss along. */
     private val HISSY_GAIN = 63f
 
@@ -433,7 +430,9 @@ class SongController(
 
     /** Words others wrote, put into the lyrics; what is timed stays timed. */
     internal fun addWords(words: List<org.paw.app.model.SharedWords>) {
-        if (words.isNotEmpty() && lookOnly == null) setLyrics(org.paw.app.model.mergedWords(song.lyrics, words))
+        if (words.isEmpty() || lookOnly != null) return
+        setLyrics(org.paw.app.model.mergedWords(song.lyrics, words))
+        wordsDone()
     }
 
     /** The song as it sounds, into [out], for the others to hear without the studio. */
@@ -467,19 +466,29 @@ class SongController(
     fun undo() {
         val prev = undoStack.removeLastOrNull() ?: return
         redoStack.addLast(song)
-        applySnapshot(prev)
+        step(prev)
     }
 
     fun redo() {
         val next = redoStack.removeLastOrNull() ?: return
         undoStack.addLast(song)
-        applySnapshot(next)
+        step(next)
     }
 
-    private fun applySnapshot(snapshot: Song) {
+    private fun step(to: Song) {
+        val words = wordSteps.any { it === to }
+        // The way back has to know the words as well.
+        if (words) wordSteps += song
+        while (wordSteps.size > 40) wordSteps.removeAt(0)
+        wordsFrom = null
+        timingAsked = null
+        applySnapshot(to, words)
+    }
+
+    private fun applySnapshot(snapshot: Song, words: Boolean = false) {
         endAudition()
         stopComparing()
-        val s = snapshot.keepingSettingsOf(song)
+        val s = snapshot.keepingSettingsOf(song).let { if (words) it.copy(lyrics = snapshot.lyrics, lyricCues = snapshot.lyricCues) else it }
         // A recording deleted since then has to be back before its clips are.
         restoreMissingTakes(s)
         swap(s)
@@ -588,7 +597,41 @@ class SongController(
 
     /** Text is project metadata, not a timeline edit; audio keeps running. */
     fun setLyrics(text: String) {
-        if (song.lyrics != text) saveSettings(song.copy(lyrics = text, lyricCues = song.cuesFor(text)))
+        if (song.lyrics == text) return
+        // Always from the words as they were before this round of writing: what is taken out and
+        // written in again a moment later is the same line, with its timing.
+        val from = wordsFrom ?: song.also { wordsFrom = it }
+        timingAsked = null
+        saveSettings(song.copy(lyrics = text, lyricCues = from.cuesFor(text)))
+    }
+    private var wordsFrom: Song? = null
+
+    /** Whether the timing of these lines still holds, or the words of timed lines are gone: for who wrote them to say.
+     *  Until then nothing is taken off. */
+    data class TimingAsked(val unclear: List<Int>, val lost: Int)
+    var timingAsked: TimingAsked? by mutableStateOf(null)
+        private set
+
+    /** The writing is done, for now. What it did to the timing can be undone, words and all. */
+    fun wordsDone() {
+        val from = wordsFrom ?: return
+        wordsFrom = null
+        val now = from.matchCues(song.lyrics)
+        if (now.unclear.isEmpty() && now.lost == 0) return
+        val before = song.copy(lyrics = from.lyrics, lyricCues = from.lyricCues)
+        pushUndo(before)
+        wordSteps += before
+        if (now.unclear.isNotEmpty() || now.lostUnclear > 0) timingAsked = TimingAsked(now.unclear, now.lostUnclear)
+    }
+    /** Steps back that bring the words back too. Every other one leaves them alone. */
+    private val wordSteps = ArrayList<Song>()
+
+    fun keepTiming() { timingAsked = null }
+    fun dropTiming() {
+        val lines = timingAsked?.unclear ?: return
+        timingAsked = null
+        pushUndo()
+        saveSettings(song.copy(lyricCues = song.lyricCues.filterNot { it.line in lines }))
     }
 
     /** Use the position the singer heard, including Bluetooth and effect delay. */
@@ -604,6 +647,7 @@ class SongController(
             return false
         }
         if (song.lyricCues != next.lyricCues) {
+            wordsFrom = null
             pushUndo()
             saveSettings(next)
         }

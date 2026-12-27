@@ -19,6 +19,11 @@ const val MASTER_TRACK_ID = -1
 /** Minimum clip length after a trim or a split: 10 ms. */
 const val MIN_CLIP_FRAMES = 480L
 
+/** As far as a clip can be turned up, 54 dB. A phone hears a voice at arm's length near -65 dBFS, and the racks are
+ *  set for one at -20: with less, their compressors never act. One limit for editing, for the level a take was
+ *  recorded at, and for what a project file may bring in. */
+const val MAX_CLIP_GAIN = 501f
+
 data class Clip(
     val id: Int,
     val take: String,      // path relative to the project dir, e.g. "audio/x.wav"

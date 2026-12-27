@@ -57,25 +57,134 @@ internal fun JSONObject.readLyricCues(): List<LyricCue> {
     }
 }
 
-/** Keep cue positions on a rewrite of one line. Across inserts/deletes keep
- *  the unchanged prefix and suffix. Don't assign a deleted line to its neighbour. */
-internal fun Song.cuesFor(text: String): List<LyricCue> {
-    if (lyricCues.isEmpty() || text == lyrics) return lyricCues
-    val old = lyrics.lines()
-    val new = text.lines()
-    val limit = minOf(old.size, new.size)
-    var head = 0
-    var tail = 0
-    while (head < limit && old[head] == new[head]) head++
-    while (tail < limit - head && old[old.lastIndex - tail] == new[new.lastIndex - tail]) tail++
-    return lyricCues.mapNotNull { cue ->
-        when {
-            cue.line < head -> cue
-            cue.line >= old.size - tail -> cue.copy(line = cue.line + new.size - old.size)
-            old.size == new.size && old.size - head - tail == 1 && new[cue.line].isNotBlank() -> cue
-            else -> null
-        }
+/** What became of the timing when the words changed. [unclear] are lines of the new text that kept a timing only as a
+ *  guess, for whoever wrote them to say; [lost] had one and have no line any more, [lostUnclear] of them because
+ *  lines were rewritten and not simply taken out. */
+data class CueMatch(val cues: List<LyricCue>, val unclear: List<Int> = emptyList(), val lost: Int = 0, val lostUnclear: Int = 0)
+
+/** The timing for a new text: see [matchCues]. */
+internal fun Song.cuesFor(text: String): List<LyricCue> = if (lyricCues.isEmpty() || text == lyrics) lyricCues else matchCues(text).cues
+
+/**
+ * Finds the lines of these lyrics again in [text], wherever they are now, and takes their timing along. The order of a
+ * song stays, so what was moved up past something else counts as rewritten. Of lines that come more than once, a hook
+ * above all, the one with the same lines around it is meant; where two would do as well, it is unclear. A single line
+ * rewritten in its place keeps its timing, and so does one that still has half of its words.
+ */
+internal fun Song.matchCues(text: String): CueMatch {
+    if (lyricCues.isEmpty() || text == lyrics) return CueMatch(lyricCues)
+    val was = lyrics.lines(); val now = text.lines()
+    // Blank lines are only space between the others.
+    val a = was.indices.filter { was[it].isNotBlank() }; val b = now.indices.filter { now[it].isNotBlank() }
+    val old = a.map { was[it].trim() }; val new = b.map { now[it].trim() }
+    val to = IntArray(old.size) { -1 }
+    val sure = BooleanArray(old.size)
+    // Something as long as a book: only what is around a change is looked at closely.
+    var head = 0; var tail = 0
+    if (old.size.toLong() * new.size > MOST_PAIRS) {
+        val limit = minOf(old.size, new.size)
+        while (head < limit && old[head] == new[head]) { to[head] = head; sure[head] = true; head++ }
+        while (tail < limit - head && old[old.lastIndex - tail] == new[new.lastIndex - tail]) { to[old.lastIndex - tail] = new.lastIndex - tail; sure[old.lastIndex - tail] = true; tail++ }
     }
+    val n = old.size - head - tail; val m = new.size - head - tail
+    if (n.toLong() * m <= MOST_PAIRS) align(n, m) { i, k ->
+        if (old[head + i] == new[head + k]) 8 else 0
+    }.forEach { (i, k, only) -> to[head + i] = head + k; sure[head + i] = only }
+
+    // Between those are the lines that were rewritten, taken out or put in.
+    var lostUnclear = 0
+    val timed = lyricCues.mapTo(HashSet()) { it.line }
+    var i = 0; var k = 0
+    while (i < old.size) {
+        if (to[i] >= 0) { k = to[i] + 1; i++; continue }
+        var end = i; while (end < old.size && to[end] < 0) end++
+        val until = if (end < old.size) to[end] else new.size
+        rewritten(old, i, end, new, k, until, to, sure)
+        if (until > k) for (x in i until end) if (to[x] < 0 && a[x] in timed) {
+            // Its place was taken by something else, or there is nothing left for it.
+            if ((k until until).any { y -> (i until end).none { to[it] == y } } || (i until end).any { to[it] >= 0 && !sure[it] }) lostUnclear++
+        }
+        i = end
+    }
+    val at = a.withIndex().associate { (n, line) -> line to n }
+    val cues = ArrayList<LyricCue>(); val unclear = ArrayList<Int>()
+    for (cue in lyricCues) {
+        val x = at[cue.line] ?: continue
+        if (to[x] < 0) continue
+        cues += cue.copy(line = b[to[x]])
+        if (!sure[x]) unclear += b[to[x]]
+    }
+    return CueMatch(cues, unclear, lyricCues.size - cues.size, lostUnclear)
+}
+
+private const val MOST_PAIRS = 4_000_000L
+
+/** The best way to lay one row of lines beside another in order, by what each pair is worth (0: never) and with
+ *  lines that stay together staying together; and whether each pair is the only one that is as good. */
+private inline fun align(n: Int, m: Int, worth: (Int, Int) -> Int): List<Triple<Int, Int, Boolean>> {
+    if (n == 0 || m == 0) return emptyList()
+    val w = m + 2
+    // Up to and with this pair, and the best up to here; then the same from the other side.
+    val pair = IntArray((n + 2) * w); val upTo = IntArray((n + 2) * w)
+    val from = IntArray((n + 2) * w); val rest = IntArray((n + 2) * w)
+    val value = IntArray((n + 2) * w)
+    for (i in 1..n) for (k in 1..m) {
+        val at = i * w + k; val v = worth(i - 1, k - 1); value[at] = v
+        if (v > 0) pair[at] = v + maxOf(upTo[at - w - 1], if (pair[at - w - 1] > 0) pair[at - w - 1] + TOGETHER else 0)
+        upTo[at] = maxOf(upTo[at - w], upTo[at - 1], pair[at])
+    }
+    for (i in n downTo 1) for (k in m downTo 1) {
+        val at = i * w + k; val v = value[at]
+        if (v > 0) from[at] = v + maxOf(rest[at + w + 1], if (from[at + w + 1] > 0) from[at + w + 1] + TOGETHER else 0)
+        rest[at] = maxOf(rest[at + w], rest[at + 1], from[at])
+    }
+    val best = rest[w + 1]
+    val out = ArrayList<Triple<Int, Int, Boolean>>()
+    var sum = 0; var last = 0; var lastLine = -1
+    for (i in 1..n) {
+        var first = 0; var count = 0; var gets = 0
+        for (k in 1..m) {
+            val at = i * w + k
+            if (value[at] <= 0) continue
+            if (pair[at] + from[at] - value[at] == best) count++
+            val next = if (lastLine == i - 1 && last == k - 1 && lastLine > 0) TOGETHER else 0
+            if (first == 0 && k > last && sum + next + from[at] == best) { first = k; gets = next + value[at] }
+        }
+        if (first == 0) continue
+        sum += gets; last = first; lastLine = i
+        out += Triple(i - 1, first - 1, count == 1)
+    }
+    return out
+}
+private const val TOGETHER = 3
+
+/** Lines [i] until [end] of the old text against [k] until [until] of the new one, none of them the same. */
+private fun rewritten(old: List<String>, i: Int, end: Int, new: List<String>, k: Int, until: Int, to: IntArray, sure: BooleanArray) {
+    val n = end - i; val m = until - k
+    if (n == 0 || m == 0) return
+    if (n.toLong() * m <= MOST_PAIRS) {
+        val x = List(n) { words(old[i + it]) }; val y = List(m) { words(new[k + it]) }
+        align(n, m) { p, q -> alike(x[p], y[q]) }.forEach { (p, q, _) -> to[i + p] = k + q; sure[i + p] = true }
+    }
+    // What has nothing in common, in the order it stands there: one for one is a line said another way.
+    var p = i; var q = k
+    while (p < end) {
+        if (to[p] >= 0) { q = to[p] + 1; p++; continue }
+        var stop = p; while (stop < end && to[stop] < 0) stop++
+        val room = (if (stop < end) to[stop] else until) - q
+        for (r in 0 until minOf(stop - p, room)) { to[p + r] = q + r; sure[p + r] = stop - p == 1 && room == 1 }
+        p = stop
+    }
+}
+
+private val WORDS = Regex("[^\\p{L}\\p{N}']+")
+private fun words(line: String): List<String> = line.lowercase().split(WORDS).filter { it.isNotEmpty() }
+/** How much two lines have in common, from half of their words up; else 0. */
+private fun alike(a: List<String>, b: List<String>): Int {
+    if (a.isEmpty() || b.isEmpty()) return 0
+    val left = a.toMutableList()
+    val same = b.count { left.remove(it) }
+    return if (4 * same >= a.size + b.size) 200 * same / (a.size + b.size) else 0
 }
 
 internal fun Song.fourBarsFrom(start: Long): VocalPhrase? {

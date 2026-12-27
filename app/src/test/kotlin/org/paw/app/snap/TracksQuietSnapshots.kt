@@ -26,6 +26,7 @@ class TracksQuietSnapshots : SnapshotBase() {
         card { Column { QuietSettings(prefs, allowed = true) {}; QuietSettings(prefs, allowed = false) {} } }
         snap("quiet-settings")
     }
+    @Test fun lyric_timing() { card { org.paw.app.ui.TimingCard(listOf("completely new words here", "and not the same at all", "x"), 2, {}, {}, {}) }; snap("quiet-timing") }
     @Test fun found_take() { card { org.paw.app.ui.FoundTakesCard("0:23 on Lead", {}, {}) }; snap("quiet-found") }
     @Test fun cut_off() {
         val c = controller()

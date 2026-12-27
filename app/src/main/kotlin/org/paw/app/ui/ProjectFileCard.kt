@@ -94,6 +94,7 @@ fun ProjectFileCard(state: ProjectState, does: ProjectActions, saves: String = "
                 ) { fonts = it }
                 if (c.spare.isNotEmpty()) SwitchRow("Takes the song doesn't use", "${recordings(c.spare.size)} · ${SongRescue.size(c.spare.sumOf { it.length() })}", spare) { spare = it }
                 if (c.lost.isNotEmpty()) Text("${recordings(c.lost.size)} ${if (c.lost.size == 1) "is" else "are"} missing on this device and can't go along.", style = DimStyle.copy(color = Colors.warn))
+                if (c.newestOnly) Text("One of its clips is turned up very far. Whoever gets it needs the newest Deivox, an older one says to update. On the website it always opens.", style = DimStyle.copy(color = Colors.warn))
                 Text("About ${SongRescue.size(c.bytes(fonts, spare))}", style = NumberDimStyle)
                 main("Make the file") { does.make(fonts, spare) }
                 quiet("Not now", does.close)

@@ -59,7 +59,7 @@ class RecoveredTakesTest {
         val c = open()
         until("found") { c.foundTakes.isNotEmpty() }
         assertEquals("audio/$back", c.foundTakes.single().rel)
-        assertEquals(song.tracks.map { it.clips }, c.song.tracks.map { it.clips })
+        assertEquals(song.tracks.map { t -> t.clips }, c.song.tracks.map { t -> t.clips.map { it.copy(uid = "") } })
         assertTrue(c.allTakes().any { it.rel == "audio/$back" })
         assertEquals(96_000L, c.originalStartOf("audio/$back"))
         assertFalse("nothing to undo", c.canUndo)

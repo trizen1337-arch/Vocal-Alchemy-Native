@@ -27,7 +27,7 @@ SHEETS = {
     "keyswide": ["keys-play-landscape", "keys-notes-landscape"],
     "panels": ["setup-portrait", "lyrics-portrait", "mix-portrait", "beats-portrait"],
     "barvis": ["barvis-menu", "barvis-song", "barvis-answer", "barvis-which", "barvis-next", "barvis-miss", "barvis-listening", "barvis-say"],
-    "quiet": ["quiet-ask", "quiet-remind", "quiet-cut-off", "quiet-settings", "quiet-found"],
+    "quiet": ["quiet-ask", "quiet-remind", "quiet-cut-off", "quiet-settings", "quiet-found", "quiet-timing"],
     "hush": [f"hush-{n}" for n in range(1, 8)],
     "socialbarvis": ["social-plus-barvis", "social-barvis", "social-barvis-next"],
     "sociallistened": ["social-listened-card", "social-listened", "social-listened-how", "social-listened-said", "social-listened-full", "social-listened-offer"],

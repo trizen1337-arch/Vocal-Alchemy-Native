@@ -28,7 +28,7 @@ written and read front to back:
 ```json
 {
   "format": "deivox-project",
-  "version": 2,
+  "version": 3,
   "needs": 1,
   "app": "0.1.0-alpha.24",
   "made": 1766700000000,
@@ -53,6 +53,16 @@ written and read front to back:
 - `beat`: whose beat the song was made on, to be named when it is posted.
 - Drum kits (`kit/<id>/<nn>.wav`) and the starter sounds (`starter-1`) come with
   every Deivox. What an id stands for never changes.
+
+## Version 3
+
+A clip, or the level a take was recorded at (`takeGains`), may be up to 501, which
+is 54 dB. A song that goes above 64 needs reader 3. Readers of version 2 refused
+such a song without saying why; with `needs` at 3 they ask for an update.
+
+A fade may be longer than the clip that carries it while the next clip carries on
+the same recording at the same level: the two are one clip that was cut, and the
+fade goes on in the next. Readers of versions 1 and 2 shorten it to the clip.
 
 ## Version 2
 

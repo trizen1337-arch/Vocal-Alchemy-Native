@@ -46,7 +46,7 @@ extern const char* const kMixdownCancelled;
 
 // Blocking; call off the UI thread. Renders from frame 0 to the last clip end
 // or the last hit's end, plus the effect tail: at least one second, and then on
-// until the mix has rung out, up to kMaxTailSeconds. The sampler's hits play
+// until the mix has rung out and no effect has more to come, up to kMaxTailSeconds. The sampler's hits play
 // through the same voice pool the callback uses, into their track ahead of its
 // chain. Returns "" on success, else an error to show.
 //

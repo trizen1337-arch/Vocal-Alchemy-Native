@@ -62,6 +62,8 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
     val song = controller.song
     val lines = remember(song.lyrics) { song.lyrics.lines() }
     val empty = remember(lines) { lines.all { it.isBlank() } }
+    // Closed in the middle of writing, it is done as well.
+    androidx.compose.runtime.DisposableEffect(controller) { onDispose { controller.wordsDone() } }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = ui.lyricsScrollPosition.coerceIn(lines.indices))
     var editing by remember { mutableStateOf(false) }
     var sheet by remember { mutableStateOf(Sheet.Read) }
@@ -125,7 +127,7 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
                 modifier = Modifier.padding(horizontal = 4.dp).testTag("lyrics-edit-toggle"),
                 accent = Colors.accent, filled = editing, padding = 10.dp,
                 onClick = {
-                    if (editing) focus.clearFocus()
+                    if (editing) { focus.clearFocus(); controller.wordsDone() }
                     // In a song made together one's own part waits for whoever is in the studio.
                     if (!editing && controller.lookOnly != null) ui.writing = true else editing = !editing
                 },
@@ -138,6 +140,9 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
             val status = if (controller.status.countdown > 0) "Count-in" else "Pass $pass of $goal"
             Text("$status  ·  Stops automatically", style = NameStyle.copy(color = Colors.on),
                 modifier = Modifier.padding(12.dp).testTag("lyric-pass"))
+        }
+        controller.timingAsked?.takeIf { !editing && !capturing }?.let { q ->
+            TimingCard(q.unclear.mapNotNull { lines.getOrNull(it) }, q.lost, { controller.keepTiming() }, { controller.dropTiming() }, { controller.undo() })
         }
         if (editing) {
             OutlinedTextField(
@@ -208,6 +213,24 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
         }
     }
 }
+
+/** The words changed so much that nobody can tell for some lines whether they are still sung where they were. */
+@Composable
+internal fun TimingCard(unclear: List<String>, lost: Int, onKeep: () -> Unit, onDrop: () -> Unit, onUndo: () -> Unit) =
+    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(Colors.raised).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (unclear.isNotEmpty()) {
+            Text(if (unclear.size == 1) "Is this line still sung at the same spot?" else "Are these ${unclear.size} lines still sung at the same spots?", style = BodyStyle)
+            Text(unclear.take(2).joinToString("\n") { "“${it.trim()}”" } + if (unclear.size > 2) "\nand ${unclear.size - 2} more" else "", style = DimStyle, maxLines = 5, overflow = TextOverflow.Ellipsis)
+        }
+        if (lost > 0) Text(if (lost == 1) "One timed line is gone, and its timing with it." else "$lost timed lines are gone, and their timing with them.", style = if (unclear.isEmpty()) BodyStyle else DimStyle)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (unclear.isNotEmpty()) {
+                AppButton("Yes, keep it", accent = Colors.accent, filled = true, padding = 12.dp, onClick = onKeep)
+                AppButton("Take it off", padding = 12.dp, onClick = onDrop)
+            } else AppButton("OK", accent = Colors.accent, filled = true, padding = 14.dp, onClick = onKeep)
+            AppButton("Undo", padding = 12.dp, onClick = onUndo)
+        }
+    }
 
 @Composable
 private fun TimeLine(c: SongController, line: Int, phrase: VocalPhrase?, advances: Boolean, adjust: (VocalPhrase) -> Unit, onMarked: () -> Unit) {

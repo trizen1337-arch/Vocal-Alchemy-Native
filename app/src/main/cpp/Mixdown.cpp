@@ -164,12 +164,25 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
     VoicePool voices;
     voices.adopt(&bank);
 
+    // An echo is quiet between two repeats, on a track, on a return or on the
+    // whole song: the effects themselves say when there is none left to come.
+    for (auto& st : states) if (st.chain) st.chain->listen(sampleRate);
+    if (masterChain) masterChain->listen(sampleRate);
+    auto moreToCome = [&] {
+        for (const auto& st : states)
+            if (st.chain && node(*st.model).audible && st.chain->stillToCome()) return true;
+        return masterChain && masterChain->stillToCome();
+    };
+
     int64_t quiet = 0;  // frames since the mix last made a sound
+    // Silence that is only part of the song if something comes after it.
+    std::vector<float> maybe;
     for (int64_t pos = 0, frames = 0; pos < lastFrame + late; pos += frames) {
-        // Past the shortest tail, half a second of silence means it is over.
-        // The dry end is not enough on its own: a long delay is quiet between
-        // two repeats.
-        if (pos >= endFrame + late && quiet >= sampleRate / 2) break;
+        // Past the shortest tail, half a second of silence means it is over,
+        // unless an effect has more. What is silent until then is kept back, so
+        // that waiting for nothing makes no file longer.
+        const bool waiting = pos >= endFrame + late && quiet >= sampleRate / 2;
+        if (waiting && !moreToCome()) break;
         const int64_t until = (pos < endFrame + late ? endFrame : lastFrame) + late;
         if (cancelled && cancelled()) return kMixdownCancelled;
         frames = std::min<int64_t>(kChunk, until - pos);
@@ -226,6 +239,16 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
             const float l = mixBuf[2 * i], r = mixBuf[2 * i + 1];
             if (!std::isfinite(l) || !std::isfinite(r)) return "An effect produced invalid audio";
             quiet = std::max(std::fabs(l), std::fabs(r)) > kTailSilence ? 0 : quiet + 1;
+        }
+        if (waiting) {
+            if (quiet >= frames) {
+                maybe.insert(maybe.end(), mixBuf.begin(), mixBuf.begin() + 2 * frames);
+                continue;
+            }
+            for (size_t at = 0; at < maybe.size(); at += 2 * kChunk)
+                if (!sink(maybe.data() + at, static_cast<int>(std::min<size_t>(kChunk, (maybe.size() - at) / 2))))
+                    return "mixdown sink failed";
+            maybe.clear();
         }
         const int64_t early = std::clamp<int64_t>(late - pos, 0, frames);
         if (early < frames && !sink(mixBuf.data() + 2 * early, static_cast<int>(frames - early)))
