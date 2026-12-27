@@ -1,0 +1,30 @@
+name: Small models
+on: { push: { branches: ['claude/barvis-small'] } }
+permissions: { contents: read }
+jobs:
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        repo: [unsloth/Qwen3.5-0.8B-GGUF, unsloth/Qwen3.5-2B-GGUF, unsloth/gemma-4-E2B-it-GGUF, unsloth/Qwen3.5-4B-GGUF, unsloth/gemma-4-E4B-it-GGUF]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Runtime and model
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          mkdir -p /tmp/l /tmp/m
+          gh release download -R ggml-org/llama.cpp -p '*-bin-ubuntu-x64.*' -D /tmp/l || gh release download -R ggml-org/llama.cpp -p '*ubuntu-x64*' -D /tmp/l
+          ls -la /tmp/l; cd /tmp/l; for f in *; do case "$f" in *.zip) unzip -q "$f";; *.tar.gz) tar xzf "$f";; esac; done
+          f=$(curl -fsSL "https://huggingface.co/api/models/${{ matrix.repo }}" | jq -r '[.siblings[].rfilename | select(test("Q4_K_M.*gguf$"))][0]')
+          echo "file $f"; curl -fsSL -o /tmp/m/m.gguf "https://huggingface.co/${{ matrix.repo }}/resolve/main/$f"; ls -la /tmp/m
+      - name: Bars
+        run: |
+          S=$(find /tmp/l -name llama-server -type f | head -1); chmod +x "$S"
+          LD_LIBRARY_PATH=$(dirname "$S") "$S" -m /tmp/m/m.gguf --port 8080 -c 4096 --jinja > /tmp/server.log 2>&1 &
+          for i in $(seq 90); do curl -fs http://127.0.0.1:8080/health > /dev/null && break; sleep 2; done
+          node tools/small/try.mjs "${{ matrix.repo }}" || (tail -40 /tmp/server.log; exit 1)
+          ps -o rss= -p $(pgrep -f llama-server | head -1) | awk '{print "memory " $1/1024 " MB"}'
