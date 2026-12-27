@@ -29,6 +29,21 @@ function wav(seconds = 10, rate = 44100) {
 const pick = async (p, press, file) => { const [c] = await Promise.all([p.page.waitForEvent('filechooser'), press()]); await c.setFiles(file); };
 
 const FLOWS = {
+  async 'A song on a line that goes dead: it says so, asks again, and never waits for Barvis'() {
+    const p = await person('big_lenox', '/post'); let asked = 0;
+    // The first try gets no answer at all, neither a yes nor a no.
+    await p.page.route('**/js/vendor/opus-encoder.js', (r) => (asked++ ? r.continue() : undefined));
+    await p.page.route('**/studio/build.json', () => {});
+    await pick(p, () => p.page.getByText('A file on this phone').click(), { name: 'Dead air.wav', mimeType: 'audio/wav', buffer: wav(20) });
+    await p.field('Name').fill('Dead air');
+    await p.press('Post it');
+    await p.see('Weak connection, still trying').first().waitFor({ timeout: 30_000 });
+    await p.see(/Posted, and up for judging/).waitFor({ timeout: 60_000 });
+    assert.ok(asked >= 2, String(asked));
+    const said = await p.page.evaluate(() => JSON.parse(localStorage.getItem('dvx.postlog')).join(' | '));
+    assert.match(said, /picked, .* read .* encoder .*weak line .* make .* ready, .* up/); assert.ok(!said.includes('Dead air'));
+    await p.done();
+  },
   async 'A song on a bad line: it comes in pieces, and what came through is not sent again'() {
     const p = await person('big_lenox', '/post'), size = wav(90), seen = []; let sent = 0, n = 0;
     await p.page.route(/\/audio\/piece\?at=/, async (r) => {
