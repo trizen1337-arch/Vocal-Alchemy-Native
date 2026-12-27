@@ -35,6 +35,7 @@ import * as problems from './problems.js';
 import * as pages from './pages.js';
 import * as team from './team.js';
 import * as pay from './pay.js';
+import * as play from './play.js';
 import * as hearings from './hearings.js';
 import * as reviews from './teamreviews.js';
 import * as gifts from './gifts.js';
@@ -193,6 +194,8 @@ const ROUTES = [
   // The shop on the website
   ['GET', '/v1/shop', (r, env) => pay.shop(r, env)],
   ['POST', '/v1/shop/checkout', (r, env) => pay.checkout(r, env)],
+  ['POST', '/v1/play/orders', (r, env) => play.order(r, env)],
+  ['POST', '/v1/play/purchases', (r, env) => play.bought(r, env)],
   ['GET', '/v1/shop/orders/:id', (r, env, u, id) => pay.order(r, env, id)],
   ['PUT', '/v1/shop/renewal', (r, env) => pay.renewal(r, env, true)],
   ['DELETE', '/v1/shop/renewal', (r, env) => pay.renewal(r, env, false)],
@@ -356,8 +359,6 @@ const ROUTES = [
   ['DELETE', '/v1/rooms/:id/messages/:mid', (r, env, u, id, m) => rooms.removeRoomMessage(r, env, id, m)],
 
   // Buying inside the app, which stays shut
-  ['GET', '/v1/store', (r, env) => money.store(r, env)],
-  ['POST', '/v1/purchases', (r, env) => money.purchase(r, env)],
   ['GET', '/v1/reviews/queue', (r, env) => money.reviewQueue(r, env)],
   ['POST', '/v1/reviews/:id', (r, env, u, id) => money.deliverReview(r, env, id)],
   ['GET', '/v1/tracks/:id/reviews', (r, env, u, id) => money.myReviews(r, env, id)],
@@ -423,8 +424,9 @@ export async function handle(request, env) {
   return json({ error: pathMatched ? 'method_not_allowed' : 'not_found' }, pathMatched ? 405 : 404);
 }
 
-/** Once a minute (wrangler.toml): the next song for Barvis, and a second one while there is time. */
+/** Once a minute (wrangler.toml): what was bought through Google Play, then the next song for Barvis, and a second one while there is time. */
 export async function scheduled(event, env) {
+  await play.lookAfter(env).catch((e) => console.error(JSON.stringify({ at: 'play', error: String(e?.message || e) })));
   for (let i = 0; i < 2; i++) if (!(await barvis.work(env))) break;
 }
 

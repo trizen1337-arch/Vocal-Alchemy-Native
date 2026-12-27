@@ -228,18 +228,6 @@ export const RULES = {
 
   playlistsPerUser: 30,
   playlistMax: 200,
-
-  // Stage 7
-  boostHours: { boost_24h: 24, boost_72h: 72, boost_7d: 168 },
-  reviewDays: 7,
-};
-
-export const PRODUCTS = {
-  premium_monthly: { kind: 'subscription' },
-  boost_24h: { kind: 'boost' },
-  boost_72h: { kind: 'boost' },
-  boost_7d: { kind: 'boost' },
-  pro_review: { kind: 'review' },
 };
 
 /** One-tap reactions. The app has the words and pictures for each. */

@@ -84,13 +84,13 @@ fun MembershipPage(session: SocialSession) {
                             Text("You pay for it with credits, and you earn those by taking part.", style = Type.body.copy(color = Colors.dim))
                         }
                         val shop = session.load("shop") { session.shop() }.value
-                        if (shop?.open == true) Push(if (shop.renews == true) "Your membership and credits" else shop.price("member")?.let { "Be a member for $it a month" } ?: "Get more", { session.open(Route.ShopPage) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Star)
+                        if (shop?.open == true && shop.renews != true) Push("Be a member for ${shop.price("member")} a month", { session.open(Route.ShopPage) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Star)
                         if (m.weekOpen) {
                             for ((days, cost) in listOf(m.monthDays to m.monthCost, m.weekDays to m.weekCost)) if (days > 0) Push(if (until != null) "Another ${count(days, "day")} for $cost credits" else "${count(days, "day")} for $cost credits", {
                                 session.ask("Spend $cost credits?", "You'll have ${m.credits - cost} left.", "Be a member", danger = false) {
                                     session.call { session.api.post("/v1/membership", "with" to "credits", "days" to days); load.again(); session.refreshMe(); session.message = "You're a member" }
                                 }
-                            }, Modifier.fillMaxWidth(), look = if (days == m.monthDays && shop?.open != true) Look.Fame else Look.Quiet, enabled = m.credits >= cost, icon = Glyph.Star)
+                            }, Modifier.fillMaxWidth(), look = if (days == m.monthDays && (shop?.open != true || shop.renews == true)) Look.Fame else Look.Quiet, enabled = m.credits >= cost, icon = Glyph.Star)
                             Text("You have ${count(m.credits, "credit")}.", style = Type.small)
                         }
                     }

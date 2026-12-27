@@ -128,7 +128,7 @@ fun Notice.line(): String {
         "teamreview_late" -> body.split('|').let { "${if (it.getOrNull(1) == "gone") "$song came down before the team got to it" else "The team didn't get to $song in time"}. You got *${it[0]} credits* back" }
         "teamreview_new" -> "An artist asked for a *team review*"
         "teamreview_helped" -> "$by says your review of $song helped"
-        "card" -> "Your card didn't go through for your *membership*. Change it in the shop on the website to stay a member"
+        "card" -> "Your card didn't go through for your *membership*. Change it to stay a member"
         "fraud" -> "$by may have paid with a *stolen card*. Refund it in Stripe before the bank takes it back"
         "gift" -> "$by gave you *${body.substringBefore('|')} credits*" + body.substringAfter('|', "").let { if (it.isNotBlank()) ": ${it.replace("*", "")}" else "" }
         "session" -> body.split('|').let { (heard, of, back) -> if (back == "0") "All *$of judges* heard $song" else "*$heard of $of* judges heard $song. You got *$back credits* back" }

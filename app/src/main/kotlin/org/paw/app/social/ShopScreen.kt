@@ -41,25 +41,26 @@ import org.paw.app.ui.Colors
 
 /** Where the money goes through. */
 interface Till {
-    /** What each thing costs, as it will be charged, by "member", "gift" and "credits_60". Empty while nothing can be bought. */
-    suspend fun prices(session: SocialSession, packs: List<Pack>): Map<String, String>
+    /** What each thing costs, as it will be charged, by "member", "gift" and "credits_60". Empty while nothing can be bought. [said] is the server's word on the shop. */
+    suspend fun prices(session: SocialSession, packs: List<Pack>, said: JSONObject): Map<String, String>
     /** Off to pay for one of them. What comes of it shows in [SocialSession.payment]. */
     suspend fun pay(session: SocialSession, activity: Activity, item: String, to: String?, quiet: Boolean)
     /** Back in the app: whatever was paid and not told to the server yet. */
     suspend fun settle(session: SocialSession)
     /** Said before anybody pays. */
     val how: String
-    /** Whether membership that renews is stopped here and not somewhere else. */
-    val stopsHere: Boolean
-    /** Opens where it is stopped, when that is somewhere else. */
-    fun manage(context: Context) {}
+    /** "card" or "play", as the server calls the ways to pay. */
+    val via: String
 }
+
+/** Where Google lets people see, change and stop what they pay for every month. */
+private const val PLAY_SUBSCRIPTION = "https://play.google.com/store/account/subscriptions?sku=member&package=com.deivox"
 
 data class Pack(val id: String, val credits: Int, val cents: Int)
 data class Bought(val item: String, val credits: Int, val cents: Int, val at: Long, val refunded: Boolean, val back: Int, val to: String?)
 
 /** What is for sale, what renews and what was bought before. */
-class Shop(val packs: List<Pack>, val prices: Map<String, String>, val credits: Int, val renews: Boolean?, val until: Long?, val seller: String?, val bought: List<Bought>) {
+class Shop(val packs: List<Pack>, val prices: Map<String, String>, val credits: Int, val renews: Boolean?, val until: Long?, val via: String, val seller: String?, val bought: List<Bought>) {
     val open: Boolean get() = prices.isNotEmpty()
     fun price(item: String) = prices[item]
 }
@@ -68,11 +69,11 @@ class Shop(val packs: List<Pack>, val prices: Map<String, String>, val credits: 
 data class Payment(val order: String, val item: String, val done: String? = null, val slow: Boolean = false)
 
 suspend fun SocialSession.shop(): Shop {
-    val o = api.get("/v1/shop?app=1")
+    val o = api.get("/v1/shop")
     val packs = o.list("packs") { Pack(it.optString("id"), it.optInt("credits"), it.optInt("cents")) }
     val renews = o.optJSONObject("renews")
     return Shop(
-        packs, till.prices(this, packs), o.optInt("credits"), renews?.optBoolean("on"), renews?.optLong("until"), o.str("seller"),
+        packs, till.prices(this, packs, o), o.optInt("credits"), renews?.optBoolean("on"), renews?.optLong("until"), renews?.str("via") ?: "card", o.str("seller"),
         o.list("orders") { Bought(it.optString("item"), it.optInt("credits"), it.optInt("cents"), it.optLong("at"), it.optBoolean("refunded"), it.optInt("back"), it.str("to")) },
     )
 }
@@ -130,12 +131,13 @@ fun ShopPage(session: SocialSession) {
                     if (member != null) Text("$member a month. It renews every month until you stop it.", style = Type.body.copy(color = Colors.dim))
                     if (s.renews != null && s.until != null) {
                         Text(if (s.renews) "You're a member, and it renews on ${day(s.until, "d MMMM")}." else "You're a member until ${day(s.until, "d MMMM")}. It won't renew.", style = Type.body)
-                        if (!session.till.stopsHere) Push("Manage it", { session.till.manage(context) }, Modifier.fillMaxWidth(), look = Look.Quiet)
+                        if (s.via == "play") Push("Manage it in Google Play", { openLink(context, PLAY_SUBSCRIPTION) }, Modifier.fillMaxWidth(), look = Look.Quiet)
                         else if (s.renews) Push("Stop renewing", {
                             session.ask("Stop renewing?", "You stay a member until ${day(s.until, "d MMMM")}, and nothing more is charged.", "Stop it") { session.call { session.api.delete("/v1/shop/renewal"); load.again(); session.message = "It won't renew" } }
                         }, Modifier.fillMaxWidth(), look = Look.Quiet)
-                        else Push("Keep it going", { session.call { session.api.put("/v1/shop/renewal"); load.again(); session.message = "It renews again" } }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Star)
+                        else if (s.via == session.till.via) Push("Keep it going", { session.call { session.api.put("/v1/shop/renewal"); load.again(); session.message = "It renews again" } }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Star)
                     } else if (member != null) Push("Be a member for $member a month", { session.goPay("member", "$member today, and every month until you stop it") }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Star)
+                    if (s.renews == true && s.via == "card" && session.till.via == "card") TextAction("Change the card", { session.call { openLink(context, session.api.post("/v1/shop/card").getString("url")) } })
                     TextAction("What members get", { session.open(Route.MembershipPage) })
                 }
                 Section("Credits")

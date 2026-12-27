@@ -222,7 +222,7 @@ test('membership: the first month, renewing, stopping, starting again, and weeks
   assert.equal(await until(), w.now() + (10 + 30 + 3) * DAY);
   assert.equal((await w.get('/v1/membership', a)).body.membership.how, 'paid');
   assert.equal((await w.get(`/v1/shop/orders/${order}`, a)).body.order.paid, true);
-  assert.deepEqual((await w.get('/v1/shop', a)).body.renews, { on: true, until: Math.floor(w.now() / 1000) * 1000 + 30 * DAY });
+  assert.deepEqual((await w.get('/v1/shop', a)).body.renews, { on: true, until: Math.floor(w.now() / 1000) * 1000 + 30 * DAY, via: 'card' });
   assert.equal((await w.post('/v1/shop/checkout', a, { item: 'member', ageOk: true })).body.error, 'already_renews');
   const was = await until();
   w.advance(30 * DAY);

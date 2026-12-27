@@ -139,6 +139,8 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("com.google.oboe:oboe:1.10.0")
+    // Only in the copy for Google Play: what is sold there goes through Google.
+    if (play) implementation("com.android.billingclient:billing:9.2.1")
 
     androidTestImplementation("androidx.test:core-ktx:1.6.1")
     androidTestImplementation("androidx.test:runner:1.6.2")

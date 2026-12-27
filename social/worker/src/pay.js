@@ -1,7 +1,8 @@
 // The shop on the website. Two things cost money: a month of membership and
 // credits; everything else costs credits. Nobody's card comes near this
 // server: Stripe takes the payment on its own page and says so in a signed
-// message, and only that message gives anything out.
+// message, and only that message gives anything out. What people buy in the
+// app from Google Play comes in through play.js and is given out here too.
 //
 // It opens when the owner has turned payments on and everything is in place:
 // a way to be reached, an owner with a password, a seller's name, the keys.
@@ -13,6 +14,7 @@ import { readiness } from './moderation.js';
 import { notice, runAll } from './notices.js';
 import { giftFor, told } from './gifts.js';
 import { leadBack } from './pages.js';
+import { playOpen, stopPlay } from './play.js';
 import { RULES } from './rules.js';
 
 const SHOP = RULES.shop;
@@ -38,7 +40,7 @@ export async function shopOpen(env, user) {
   return flag(env, 'PAYMENTS_ENABLED') && r.contact && r.ownerPassword;
 }
 
-const itemOf = (id) => (id === 'member' ? { id, cents: SHOP.memberCents, credits: 0, name: 'Deivox membership' } : id === 'gift' ? { id, cents: SHOP.memberCents, credits: 0, name: 'A month of Deivox membership, as a gift' } : (() => {
+export const itemOf = (id) => (id === 'member' ? { id, cents: SHOP.memberCents, credits: 0, name: 'Deivox membership' } : id === 'gift' ? { id, cents: SHOP.memberCents, credits: 0, name: 'A month of Deivox membership, as a gift' } : (() => {
   const p = SHOP.packs.find((x) => x.id === id);
   return p && { ...p, name: `${p.credits} Deivox credits` };
 })());
@@ -67,7 +69,10 @@ async function stripe(env, method, path, { form, key, gone, unless } = {}) {
 }
 
 const mode = (env) => (testing(env) ? 1 : 0);
-const running = async (env, userId) => (await env.DB.prepare(`SELECT * FROM subscriptions WHERE user_id = ? AND status != 'ended' AND test = ? ORDER BY status = 'on' DESC, paid_until DESC`).bind(userId, mode(env)).all()).results;
+const running = async (env, userId) => (await env.DB.prepare(`SELECT * FROM subscriptions WHERE user_id = ? AND status != 'ended' AND (test = ? OR via = 'play') ORDER BY status = 'on' DESC, paid_until DESC`).bind(userId, mode(env)).all()).results;
+
+/** What renews, until when, and where it is stopped. */
+const said = (sub) => (sub ? { on: sub.status === 'on', until: sub.paid_until, via: sub.via } : null);
 
 /** GET /v1/shop */
 export async function shop(request, env) {
@@ -81,7 +86,9 @@ export async function shop(request, env) {
     open, test: open && testing(env), seller: env.SELLER_NAME || null, credits: user.credits, memberUntil: user.premium_until > now(env) ? user.premium_until : null,
     member: { cents: SHOP.memberCents, days: RULES.member.monthDays, credits: RULES.member.monthCost },
     packs: SHOP.packs,
-    renews: sub ? { on: sub.status === 'on', until: sub.paid_until } : null,
+    renews: said(sub),
+    // Whether the app from Google Play can sell. It isn't told what stands above, which is for the page of Stripe.
+    play: await playOpen(env),
     orders: orders.map((o) => ({ id: o.id, item: o.item, cents: o.cents, credits: o.credits, refunded: o.status === 'refunded', back: o.back_cents, at: o.created_at, to: o.handle ?? null })),
   });
 }
@@ -89,14 +96,8 @@ export async function shop(request, env) {
 // The apps that pay on Stripe's page, and are gone back to from there. The one from Google Play isn't one of them: it can't get here.
 const APPS = /^com\.deivox(\.preview)?$/;
 
-/**
- * POST /v1/shop/checkout {item, ageOk, to?, quiet?, app?}: a line for it here, and the page to pay on. [to] and [quiet]
- * are for a gift, [app] is which Android app asks, so that people land in it again.
- */
-export async function checkout(request, env) {
-  const user = await requireUser(request, env);
-  if (!(await shopOpen(env, user))) fail(403, 'payments_disabled', 'The shop isn’t open yet');
-  const b = await body(request);
+/** A line for something that is about to be paid, once everything about it holds. */
+export async function newOrder(env, user, b, via) {
   const item = itemOf(String(b.item || '')) || fail(400, 'bad_product');
   if (b.ageOk !== true) fail(400, 'age', 'You have to be 18, or have a parent’s okay');
   const t = now(env);
@@ -106,13 +107,25 @@ export async function checkout(request, env) {
   const lately = (await env.DB.prepare(`SELECT COUNT(*) n FROM orders WHERE user_id = ? AND created_at > ?`).bind(user.id, t - HOUR).first()).n;
   if (lately >= SHOP.triesPerHour) fail(429, 'slow_down', 'That was a lot of tries. Wait an hour');
   const id = newId('or_');
-  await env.DB.prepare(`INSERT INTO orders (id, user_id, item, cents, credits, test, created_at, for_user, quiet) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(id, user.id, item.id, item.cents, item.credits, testing(env) ? 1 : 0, t, to?.id ?? null, to && b.quiet === true ? 1 : 0).run();
+  await env.DB.prepare(`INSERT INTO orders (id, user_id, item, cents, credits, test, created_at, for_user, quiet, via) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, user.id, item.id, item.cents, item.credits, via === 'card' && testing(env) ? 1 : 0, t, to?.id ?? null, to && b.quiet === true ? 1 : 0, via).run();
+  return { id, item, to };
+}
+
+/**
+ * POST /v1/shop/checkout {item, ageOk, to?, quiet?, app?}: a line for it here, and the page to pay on. [to] and [quiet]
+ * are for a gift, [app] is which Android app asks, so that people land in it again.
+ */
+export async function checkout(request, env) {
+  const user = await requireUser(request, env);
+  if (!(await shopOpen(env, user))) fail(403, 'payments_disabled', 'The shop isn’t open yet');
+  const b = await body(request);
+  const { id, item, to } = await newOrder(env, user, b, 'card');
   const month = item.id === 'member';
   const app = APPS.exec(String(b.app || ''))?.[0];
   const back = (how) => `${new URL(request.url).origin}/paid/${id}?app=${app}${how}`;
   // Whoever was a member before keeps their card and receipts in one place.
-  const known = month ? await env.DB.prepare(`SELECT customer FROM subscriptions WHERE user_id = ? AND test = ? ORDER BY updated_at DESC LIMIT 1`).bind(user.id, mode(env)).first() : null;
+  const known = month ? await env.DB.prepare(`SELECT customer FROM subscriptions WHERE user_id = ? AND test = ? AND via = 'card' ORDER BY updated_at DESC LIMIT 1`).bind(user.id, mode(env)).first() : null;
   const form = {
     mode: month ? 'subscription' : 'payment',
     client_reference_id: id,
@@ -140,7 +153,8 @@ export async function checkout(request, env) {
 export function backToApp(url, order) {
   const app = APPS.exec(url.searchParams.get('app') || '')?.[0];
   if (!app || !/^or_\w{1,60}$/.test(order)) fail(404, 'not_found');
-  return leadBack(`intent://paid/${order}#Intent;scheme=deivox;package=${app};end`, url.searchParams.has('not'));
+  const not = url.searchParams.has('not');
+  return leadBack(`intent://${not ? 'unpaid' : 'paid'}/${order}#Intent;scheme=deivox;package=${app};end`, not);
 }
 
 /** GET /v1/shop/orders/:id: whether it has come through, for the page someone comes back to. */
@@ -155,23 +169,25 @@ export async function order(request, env, id) {
 /** PUT and DELETE /v1/shop/renewal: goes on every month, or stops at the end of the one that's paid. */
 export async function renewal(request, env, on) {
   const user = await requireUser(request, env);
-  if (!env.STRIPE_KEY) fail(403, 'payments_disabled');
   const subs = await running(env, user.id);
   if (!subs.length) fail(404, 'no_subscription', 'There’s no membership that renews');
+  if (on && subs[0].via === 'play') fail(409, 'in_play', 'You pay for it through Google Play. It goes on from your subscriptions there');
+  if (!env.STRIPE_KEY && subs.some((x) => x.via !== 'play')) fail(403, 'payments_disabled');
   // Stopping stops all there are, should someone have paid in two windows; going on needs only one.
   for (const sub of on ? subs.slice(0, 1) : subs) {
-    const o = await stripe(env, 'POST', `/v1/subscriptions/${encodeURIComponent(sub.id)}`, { form: { cancel_at_period_end: String(!on) }, gone: true });
+    if (sub.via === 'play') await stopPlay(env, sub.id);
+    const o = sub.via === 'play' ? { cancel_at_period_end: true } : await stripe(env, 'POST', `/v1/subscriptions/${encodeURIComponent(sub.id)}`, { form: { cancel_at_period_end: String(!on) }, gone: true });
     await env.DB.prepare(`UPDATE subscriptions SET status = ?, updated_at = ? WHERE id = ?`).bind(stateOf(o), now(env), sub.id).run();
   }
   const [left] = await running(env, user.id);
   if (on && left?.status !== 'on') fail(409, 'over', 'That membership has ended. Start a new one');
-  return json({ renews: left ? { on: left.status === 'on', until: left.paid_until } : null });
+  return json({ renews: said(left) });
 }
 
 /** POST /v1/shop/card: Stripe's own page to change the card and see the receipts. */
 export async function card(request, env) {
   const user = await requireUser(request, env);
-  const [sub] = await running(env, user.id);
+  const sub = (await running(env, user.id)).find((x) => x.via === 'card');
   if (!sub) fail(404, 'no_subscription', 'There’s no membership that renews');
   if (!env.STRIPE_KEY || !site(env)) fail(403, 'payments_disabled');
   const o = await stripe(env, 'POST', '/v1/billing_portal/sessions', { form: { customer: sub.customer, return_url: `${site(env)}/shop` } });
@@ -181,15 +197,16 @@ export async function card(request, env) {
 /** Whoever deletes their account isn't charged again. Refuses to go on when that can't be made sure of. */
 export async function stopRenewing(env, userId) {
   for (const s of await running(env, userId)) {
-    await stripe(env, 'DELETE', `/v1/subscriptions/${encodeURIComponent(s.id)}`, { gone: true });
+    if (s.via === 'play') await stopPlay(env, s.id, 'DEVELOPER_REQUESTED_STOP_PAYMENTS');
+    else await stripe(env, 'DELETE', `/v1/subscriptions/${encodeURIComponent(s.id)}`, { gone: true });
     await env.DB.prepare(`UPDATE subscriptions SET status = 'ended', updated_at = ? WHERE id = ?`).bind(now(env), s.id).run();
   }
 }
 
 /** Nobody pays for an account that was closed either. Tried again until Stripe has heard of it. */
 export async function stopForBanned(env) {
-  if (!env.STRIPE_KEY) return;
-  const due = (await env.DB.prepare(`SELECT DISTINCT s.user_id id FROM subscriptions s JOIN users u ON u.id = s.user_id WHERE s.status != 'ended' AND s.test = ? AND u.banned = 1 LIMIT 5`).bind(mode(env)).all()).results;
+  if (!env.STRIPE_KEY && !env.PLAY_SERVICE_ACCOUNT) return;
+  const due = (await env.DB.prepare(`SELECT DISTINCT s.user_id id FROM subscriptions s JOIN users u ON u.id = s.user_id WHERE s.status != 'ended' AND (s.test = ? OR s.via = 'play') AND u.banned = 1 LIMIT 5`).bind(mode(env)).all()).results;
   for (const u of due) await stopRenewing(env, u.id).catch((e) => console.error(JSON.stringify({ at: 'stop renewing', user: u.id, code: e.code })));
 }
 
@@ -216,7 +233,7 @@ async function signed(env, header, text) {
  * runs into itself and nothing happens. [what] is the thing itself, an order or
  * a month, not the message: Stripe can tell of one thing in two messages.
  */
-async function once(env, what, stmts) {
+export async function once(env, what, stmts) {
   try {
     await env.DB.batch([env.DB.prepare(`INSERT INTO pay_events (id, at) VALUES (?, ?)`).bind(what, now(env)), ...stmts.filter(Boolean)]);
     return true;
@@ -228,16 +245,21 @@ async function once(env, what, stmts) {
 
 const idOf = (x) => (typeof x === 'string' ? x : x?.id ?? null);
 
-/** Credits for a paid order. The order is asked again inside the batch, so what was refunded meanwhile gives nothing. */
+/** What Stripe says was paid for an order, once the amount is the one asked for. */
 async function giveCredits(env, s) {
   const o = await env.DB.prepare(`SELECT * FROM orders WHERE id = ?`).bind(String(s.client_reference_id || s.metadata?.order || '')).first();
   if (!o || !(o.credits || o.item === 'gift')) return 'no such order';
   // Sales tax, should there ever be any, comes on top of the price.
   if ((s.amount_subtotal ?? s.amount_total) !== o.cents || s.amount_total < o.cents || s.currency !== 'usd') { console.error(JSON.stringify({ at: 'pay', order: o.id, odd: [s.amount_total, s.currency] })); return 'another amount'; }
+  return give(env, o, { payment: idOf(s.payment_intent), checkout: s.id });
+}
+
+/** Credits, or a gift, for a paid order. The order is asked again inside the batch, so what was refunded meanwhile gives nothing. */
+export async function give(env, o, s) {
   if (o.item === 'gift') return giveGift(env, o, s);
   const t = now(env);
   const did = await once(env, `paid:${o.id}`, [
-    env.DB.prepare(`UPDATE orders SET status = 'paid', paid_at = ?, payment = ?, checkout = ? WHERE id = ? AND status = 'open'`).bind(t, idOf(s.payment_intent), s.id, o.id),
+    env.DB.prepare(`UPDATE orders SET status = 'paid', paid_at = ?, payment = ?, checkout = ? WHERE id = ? AND status = 'open'`).bind(t, s.payment, s.checkout, o.id),
     env.DB.prepare(
       `INSERT OR IGNORE INTO credit_ledger (id, user_id, delta, reason, day, created_at, ref) SELECT ?1, user_id, credits, 'bought', ?2, ?3, id FROM orders WHERE id = ?4 AND status = 'paid'`,
     ).bind(newId('l_'), dayOf(t), t, o.id),
@@ -253,7 +275,7 @@ async function giveCredits(env, s) {
 async function giveGift(env, o, s) {
   const t = now(env), days = RULES.member.monthDays;
   const to = await env.DB.prepare(`SELECT id FROM users WHERE id = ? AND deleted = 0 AND banned = 0`).bind(o.for_user).first();
-  const paid = env.DB.prepare(`UPDATE orders SET status = 'paid', paid_at = ?, payment = ?, checkout = ?, credits = ? WHERE id = ? AND status = 'open'`).bind(t, idOf(s.payment_intent), s.id, to ? 0 : RULES.member.monthCost, o.id);
+  const paid = env.DB.prepare(`UPDATE orders SET status = 'paid', paid_at = ?, payment = ?, checkout = ?, credits = ? WHERE id = ? AND status = 'open'`).bind(t, s.payment, s.checkout, to ? 0 : RULES.member.monthCost, o.id);
   const did = await once(env, `paid:${o.id}`, to ? [
     paid,
     env.DB.prepare(`INSERT INTO memberships (id, user_id, how, days, by_user, created_at, ends_at) SELECT ?1, id, 'gift', ?2, ?3, ?4, MAX(premium_until, ?4) + ?5 FROM users WHERE id = ?6`).bind(`mb_${o.id}`, days, o.user_id, t, days * DAY, to.id),
@@ -268,35 +290,38 @@ async function giveGift(env, o, s) {
   return did ? (to ? 'gift' : 'credits') : 'again';
 }
 
-/** A month that was paid, the first or a later one. */
-async function giveMonth(env, v) {
+/** A month that Stripe says was paid. */
+async function monthPaid(env, v) {
   const about = v.parent?.subscription_details ?? v.subscription_details ?? {};
   const sub = idOf(about.subscription ?? v.subscription);
   const customer = idOf(v.customer);
   if (!sub || !customer) return 'not a membership';
-  const known = await env.DB.prepare(`SELECT user_id FROM subscriptions WHERE id = ?`).bind(sub).first();
-  const userId = known?.user_id ?? about.metadata?.user;
-  const user = userId && await env.DB.prepare(`SELECT id, premium_until FROM users WHERE id = ? AND deleted = 0`).bind(userId).first();
-  if (!user) return 'no such person';
   const span = (v.lines?.data ?? []).map((l) => l.period).filter((p) => p?.end > p?.start).sort((a, b) => b.end - a.end)[0];
   if (!span) return 'no month in it';
-  const [end, long] = [span.end * 1000, (span.end - span.start) * 1000];
-  const t = now(env);
-  const orderId = about.metadata?.order;
+  return giveMonth(env, { sub, customer, userId: about.metadata?.user, via: 'card', key: v.id, start: span.start * 1000, end: span.end * 1000, order: about.metadata?.order, cents: v.amount_paid ?? 0, payment: null, test: mode(env) });
+}
+
+/** A month that was paid, the first or a later one, by whichever way: [key] is that one payment's own name. */
+export async function giveMonth(env, { sub, customer, userId: said, via, key, start, end, order, cents, payment, test }) {
+  const known = await env.DB.prepare(`SELECT user_id FROM subscriptions WHERE id = ?`).bind(sub).first();
+  const userId = known?.user_id ?? said;
+  const user = userId && await env.DB.prepare(`SELECT id, premium_until FROM users WHERE id = ? AND deleted = 0`).bind(userId).first();
+  if (!user) return 'no such person';
+  const t = now(env), long = end - start;
   // Goes on top of what they have, so weeks paid with credits aren't lost. The
   // first month has some days more: a card that needs a second try later
   // doesn't end it on the day.
   const until = Math.max(t, user.premium_until) + long + (known ? 0 : SHOP.graceDays * DAY);
-  const did = await once(env, `month:${v.id}`, [
+  const did = await once(env, `month:${key}`, [
     env.DB.prepare(
-      `INSERT INTO subscriptions (id, user_id, customer, status, paid_until, created_at, updated_at, test) VALUES (?1, ?2, ?3, 'on', ?4, ?5, ?5, ?6)
+      `INSERT INTO subscriptions (id, user_id, customer, status, paid_until, created_at, updated_at, test, via) VALUES (?1, ?2, ?3, 'on', ?4, ?5, ?5, ?6, ?7)
          ON CONFLICT (id) DO UPDATE SET paid_until = MAX(paid_until, excluded.paid_until), updated_at = excluded.updated_at`,
-    ).bind(sub, user.id, customer, end, t, mode(env)),
+    ).bind(sub, user.id, customer, end, t, via === 'card' ? test : 0, via),
     env.DB.prepare(`UPDATE users SET premium_until = ? WHERE id = ?`).bind(until, user.id),
     env.DB.prepare(`INSERT INTO memberships (id, user_id, how, days, created_at, ends_at) VALUES (?, ?, 'paid', ?, ?, ?)`).bind(newId('mb_'), user.id, Math.round(long / DAY), t, until),
-    known ? env.DB.prepare(`INSERT INTO orders (id, user_id, item, cents, status, test, checkout, created_at, paid_at) VALUES (?, ?, 'member', ?, 'paid', ?, ?, ?, ?)`)
-      .bind(newId('or_'), user.id, v.amount_paid ?? 0, testing(env) ? 1 : 0, v.id, t, t)
-      : orderId && env.DB.prepare(`UPDATE orders SET status = 'paid', paid_at = ? WHERE id = ? AND user_id = ? AND status = 'open'`).bind(t, orderId, user.id),
+    known ? env.DB.prepare(`INSERT INTO orders (id, user_id, item, cents, status, test, checkout, created_at, paid_at, payment, via) VALUES (?, ?, 'member', ?, 'paid', ?, ?, ?, ?, ?, ?)`)
+      .bind(newId('or_'), user.id, cents, test, via === 'card' ? key : null, t, t, payment, via)
+      : order && env.DB.prepare(`UPDATE orders SET status = 'paid', paid_at = ?, payment = ? WHERE id = ? AND user_id = ? AND status = 'open'`).bind(t, payment, order, user.id),
   ]);
   if (did && !known) await runAll(env, [notice(env, { to: user.id, key: 'member', kind: 'bought', body: '' })]);
   return did ? 'month' : 'again';
@@ -307,7 +332,7 @@ async function giveMonth(env, v) {
  * it bought goes as well, as far as it is still there. [part] is how much of
  * the price went back in all, up to 1: half the money takes half of it.
  */
-async function takeBack(env, charge, part = 1) {
+export async function takeBack(env, charge, part = 1) {
   if (!(part > 0)) return 'nothing';
   const all = part >= 1;
   const payment = idOf(charge.payment_intent);
@@ -335,14 +360,24 @@ async function takeBack(env, charge, part = 1) {
   const m = await env.DB.prepare(`SELECT id, cents FROM orders WHERE user_id = ? AND item = 'member' AND status = 'paid' ORDER BY paid_at DESC LIMIT 1`).bind(sub.user_id).first();
   if (!m && !all) return 'nothing of ours';
   const back = m && (all ? m.cents : Math.min(m.cents, Math.round(m.cents * part)));
-  const days = (31 + SHOP.graceDays) * DAY;
+  return monthBack(env, charge.id, sub.user_id, m, back, all);
+}
+
+/** The same for a month from Google Play, where every month is an order with a name of its own. */
+export async function takeBackMonth(env, id) {
+  const m = await env.DB.prepare(`SELECT id, user_id, cents FROM orders WHERE id = ? AND item = 'member' AND status = 'paid'`).bind(id).first();
+  return m ? monthBack(env, id, m.user_id, m, m.cents, true) : 'nothing of ours';
+}
+
+async function monthBack(env, key, userId, m, back, all) {
+  const t = now(env), days = (31 + SHOP.graceDays) * DAY;
   // The month that was paid goes, or its share, not weeks they have from credits.
-  return (await once(env, all ? `back:${charge.id}` : `back:${charge.id}:${back}`, [
+  return (await once(env, all ? `back:${key}` : `back:${key}:${back}`, [
     m ? env.DB.prepare(
       `UPDATE users SET premium_until = MAX(?1, premium_until - (SELECT CAST(?2 AS INTEGER) * MAX(0, CAST(?3 AS INTEGER) - back_cents) / MAX(1, cents) FROM orders WHERE id = ?4)) WHERE id = ?5 AND premium_until > ?1`,
-    ).bind(t, days, back, m.id, sub.user_id)
-      : env.DB.prepare(`UPDATE users SET premium_until = MAX(?1, premium_until - ?2) WHERE id = ?3 AND premium_until > ?1`).bind(t, days, sub.user_id),
-    all && env.DB.prepare(`INSERT INTO memberships (id, user_id, how, days, created_at, ends_at) SELECT ?1, id, 'ended', 0, ?2, premium_until FROM users WHERE id = ?3`).bind(newId('mb_'), t, sub.user_id),
+    ).bind(t, days, back, m.id, userId)
+      : env.DB.prepare(`UPDATE users SET premium_until = MAX(?1, premium_until - ?2) WHERE id = ?3 AND premium_until > ?1`).bind(t, days, userId),
+    all && env.DB.prepare(`INSERT INTO memberships (id, user_id, how, days, created_at, ends_at) SELECT ?1, id, 'ended', 0, ?2, premium_until FROM users WHERE id = ?3`).bind(newId('mb_'), t, userId),
     m && gone(env, m.id, back, all, t),
   ])) ? 'taken back' : 'again';
 }
@@ -389,7 +424,7 @@ export async function hook(request, env) {
   if (['checkout.session.completed', 'checkout.session.async_payment_succeeded'].includes(e.type)) {
     if (x.mode === 'payment' && x.payment_status === 'paid') did = await giveCredits(env, x);
   } else if (e.type === 'invoice.paid') {
-    did = await giveMonth(env, x);
+    did = await monthPaid(env, x);
   } else if (['customer.subscription.updated', 'customer.subscription.deleted'].includes(e.type)) {
     // These come in any order, so what holds is asked for. An ended one never comes back to life.
     did = stateOf(e.type.endsWith('deleted') ? null : await stripe(env, 'GET', `/v1/subscriptions/${encodeURIComponent(x.id)}`, { gone: true }));

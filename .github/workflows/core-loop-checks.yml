@@ -33,6 +33,9 @@ jobs:
           node-version: '22'
       - name: Compile the app's Kotlin
         run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:compileDebugKotlin
+      # The copy for Google Play has another shop in it (app/src/play), and only that.
+      - name: Compile the one for Google Play
+        run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaPlay=true :app:compileDebugKotlin
       - uses: actions/cache/restore@v4
         if: contains(github.event.head_commit.message, '[look]') || contains(github.event.head_commit.message, '[model]')
         with:
@@ -151,6 +154,8 @@ jobs:
         run: ./gradlew --no-daemon --max-workers=2 -PvaPreview=true :app:assembleDebug
       - name: Name, icon and ID as packaged
         run: |
+          # Google's shop is in the other copy, and nothing of it in this one.
+          ! "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -i "vending.BILLING"
           "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E "^package|^application-label:|^application:|launchable" | sed 's/^/BADGE /'
           "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -q "^application-label:'Deivox'"
           "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -q "^package: name='com.deivox.preview'"

@@ -132,14 +132,14 @@ class SocialScreens : SnapshotBase() {
     private fun icon(t: String): SemanticsNodeInteraction = compose.onAllNodesWithContentDescription(t).onFirst()
 
     @androidx.compose.runtime.Composable
-    private fun songs(left: List<String> = emptyList(), rescue: RescueState? = null) = ProjectListScreen(
+    private fun songs(left: List<String> = emptyList(), rescue: RescueState? = null, oldApp: Boolean = false) = ProjectListScreen(
         entries = if (left.isNotEmpty() && rescue == null) emptyList() else listOf(
             ProjectStore.Entry("South Wicked", File("/x/South Wicked"), 1786043160000L),
             ProjectStore.Entry("Night Shift", File("/x/Night Shift"), 1785743160000L),
             ProjectStore.Entry("Verse ideas", File("/x/Verse ideas"), 1785443160000L),
         ),
         onOpen = {}, onCreate = {}, onRename = { _, _ -> true }, onDelete = { _, _ -> }, onOpenSettings = {}, onMakeBeat = {},
-        leftBehind = left, rescue = rescue,
+        leftBehind = left, rescue = rescue, oldApp = oldApp,
     )
 
     // The feed ------------------------------------------------------------------
@@ -611,6 +611,57 @@ class SocialScreens : SnapshotBase() {
             look("social-hot-member", s)
         }
     }
+    // The shop, reviews by the team and presents ----------------------------------------------
+
+    private fun demo(path: String, vararg f: Pair<String, Any?>) = kotlinx.coroutines.runBlocking { DemoTown.session().api.post("/demo/$path", *f) }
+    /** With things for sale, paid for on a page that isn't really Stripe's. */
+    private fun selling(then: () -> Unit) { demo("shop", "site" to DemoTown.url); try { then() } finally { demo("shop", "site" to "") } }
+
+    @Test fun the_shop() = selling { shot("social-shop", "Credits", DemoTown.session(Tab.Me, Route.ShopPage)) }
+    @Test fun the_shop_is_closed() = shot("social-shop-closed", "Nothing for sale yet", DemoTown.session(Tab.Me, Route.ShopPage))
+    @Test fun getting_feedback() = shot("social-get-feedback", "Team review", DemoTown.session(Tab.Feed, Route.GetFeedback(DemoTown.song("wicked"))))
+    @Test fun buying_credits_for_a_review() = selling {
+        val s = DemoTown.session(Tab.Feed, Route.GetFeedback(DemoTown.song("wicked")))
+        val had = kotlinx.coroutines.runBlocking { s.api.get("/v1/me").getJSONObject("user").getInt("credits") }
+        demo("credits", "handle" to "sots", "credits" to 20)
+        try {
+            open(s)
+            waitFor("credits for \$1.99")
+            compose.onAllNodesWithText("credits for \$1.99", substring = true).onFirst().performScrollTo().performClick()
+            waitFor("go to pay")
+            settle()
+            look("social-buy", s)
+            compose.onAllNodesWithText("go to pay", substring = true).onFirst().performClick()
+            // The demo's payment company says it was paid a second later; the app asks until it hears it.
+            wait("the credits") { s.payment != null }
+            wait("the page to pay on") { shadowOf(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()).peekNextStartedActivity() != null || s.payment?.order != null }
+            kotlinx.coroutines.runBlocking { Thread.sleep(1500); s.till.settle(s) }
+            assertEquals("Thank you. 200 credits are yours", s.payment?.done)
+            s.message = null
+        } finally { demo("credits", "handle" to "sots", "credits" to had) }
+    }
+    @Test fun a_review_by_the_team() = shot("social-team-review", "Fix this first", DemoTown.session(Tab.Feed, Route.GetFeedback(DemoTown.song("moving"))))
+    @Test fun team_reviews_to_write() = shot("social-review-queue", "Waiting, the oldest first", DemoTown.session(Tab.Me, Route.ReviewQueue, handle = "quietstorm"))
+    @Test fun writing_a_team_review() = shot("social-review-write", "Moments", DemoTown.session(Tab.Me, Route.WriteReview("tr_demo3"), handle = "quietstorm"), scrollTo = null)
+    @Test fun giving_membership() = selling {
+        val s = DemoTown.session(Tab.Feed, Route.ProfilePage("kaylo"))
+        open(s)
+        waitFor("Kaylo")
+        s.giftTo(Person("kaylo", "Kaylo"))
+        waitFor("A month for")
+        settle()
+        look("social-gift", s)
+    }
+    @Test fun sending_somebody_elses_song() {
+        val s = DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("gold")))
+        open(s)
+        waitFor("Send it to Hot")
+        icon("Send it to Hot").performScrollTo().performClick()
+        waitFor("It counts as your send")
+        settle()
+        look("social-hot-theirs", s)
+    }
+
     // Deivox Radio, judge sessions and the team ----------------------------------------------
 
     @Test fun radio() = shot("social-radio", "Coming up", DemoTown.session(Tab.Discover, Route.Radio))
@@ -917,6 +968,18 @@ class SocialScreens : SnapshotBase() {
         val s = DemoTown.session(Tab.Studio)
         content { SocialShell(s) { songs(listOf("Night Shift", "South Wicked", "Verse ideas")) } }
         snap("rescue-offer")
+    }
+
+    @Test fun songs_in_the_old_app() {
+        val s = DemoTown.session(Tab.Studio)
+        content { SocialShell(s) { songs(listOf("Night Shift", "South Wicked", "Verse ideas"), oldApp = true) } }
+        snap("rescue-old-app")
+    }
+
+    @Test fun songs_that_came_over() {
+        val s = DemoTown.session(Tab.Studio)
+        content { SocialShell(s) { songs(emptyList(), RescueState.Done(Rescued(listOf("Night Shift", "South Wicked", "Verse ideas"), from = "VocalAlchemyAlpha"))) } }
+        snap("rescue-old-done")
     }
 
     @Test fun songs_being_copied() {

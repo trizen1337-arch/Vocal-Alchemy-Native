@@ -218,7 +218,7 @@ class Pages<T : Any>(start: List<T>?, internal var next: Long?) {
  * preferences file; the studio's settings are never touched by it.
  */
 class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPreferences? = null, server: String = BuildDefaults.SERVER) {
-    private val appContext = context.applicationContext
+    internal val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences = prefs ?: appContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     /** Where Deivox lives. Built in, never shown: people only ever see "Deivox". */
@@ -303,7 +303,12 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
             "teamreviews" -> open(Route.ReviewQueue)
             "shop" -> open(Route.ShopPage)
             // Back from the page to pay on. Whether it was paid is asked, not believed.
-            "paid" -> if (stack.lastOrNull() != Route.ShopPage && stack.lastOrNull() !is Route.GetFeedback) open(Route.ShopPage)
+            "paid" -> {
+                if (payment == null && id.isNotEmpty()) { payment = Payment(id, ""); scope.launch { quietly { till.settle(this@SocialSession) } } }
+                if (stack.lastOrNull() != Route.ShopPage && stack.lastOrNull() !is Route.GetFeedback) open(Route.ShopPage)
+            }
+            // Back without having paid.
+            "unpaid" -> if (payment?.done == null) payment = null
             "listened" -> open(Route.Listened(id))
             "devices" -> open(Route.Security)
             "me" -> select(Tab.Me)
@@ -767,6 +772,8 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         uploads.resume()
         listens.send()
         scope.launch { problems.sendAll() }
+        // What was paid in another app's window, or while this one was gone.
+        scope.launch { quietly { till.settle(this@SocialSession) } }
     }
 
     /** Makes the song small enough to send, sends it and publishes it, and brings it where it was meant to go. The file itself is only read. */
