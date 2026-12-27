@@ -86,7 +86,7 @@ went_wrong() {
   return $said
 }
 if [ "${ONLY_SOCIAL:-}" = true ]; then social; a=$?; went_wrong; b=$?; exit $((a + b)); fi
-adb shell am instrument -w -r -e notClass $back,$town,org.paw.app.InterruptionsTest $runner | tee /tmp/instrument.txt
+adb shell am instrument -w -r -e notClass $back,$town,org.paw.app.InterruptionsTest,org.paw.app.MoveTest $runner | tee /tmp/instrument.txt
 grep -hE "TEST|ProjectFile" <(adb logcat -d) | tail -30
 social || social_failed=1
 went_wrong || social_failed=1

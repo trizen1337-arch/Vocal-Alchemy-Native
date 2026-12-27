@@ -283,3 +283,50 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -audio pa -allow-host-audio
           script: bash tools/emulator_test.sh
+
+  # Songs out of the released app, which had another ID, into this one, with
+  # both on the phone: for a commit that says [move], and before a release.
+  move:
+    if: contains(github.event.head_commit.message, '[move]') || contains(github.event.head_commit.message, '[release]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: native-alpha-v0.1.0-alpha.26
+          path: old
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android SDK packages
+        shell: bash
+        run: |
+          set -eu
+          manager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
+      - name: Build the old one and the new one
+        run: |
+          cp tools/move/OldSongs.kt old/app/src/androidTest/kotlin/org/paw/app/
+          (cd old && ./gradlew --no-daemon --max-workers=4 -PvaEmulator=true :app:assembleDebug :app:assembleDebugAndroidTest)
+          ./gradlew --no-daemon --max-workers=4 -PvaEmulator=true :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Both on one phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio
+          script: bash tools/move_check.sh old

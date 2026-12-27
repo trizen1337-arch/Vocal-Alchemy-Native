@@ -51,9 +51,14 @@ jobs:
           set -o pipefail
           "$manager" --sdk_root="$sdk" --list_installed
       # What other people install: the release build, which Android runs at full
-      # speed and nobody can look into over a cable.
-      - name: Compile the isolated arm64 alpha
-        run: ./gradlew --no-daemon --max-workers=2 :app:assembleRelease
+      # speed and nobody can look into over a cable. Two of them: the one we hand
+      # out, and the bundle for Google Play, which sells through Google.
+      - name: Compile the copy for Google Play
+        run: |
+          ./gradlew --no-daemon --max-workers=2 -PvaPlay=true :app:bundleRelease
+          mv app/build/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/play.aab"
+      - name: Compile the one we hand out
+        run: ./gradlew --no-daemon --max-workers=2 -PvaPlay=false :app:assembleRelease
       - name: Verify package and APK signature
         shell: bash
         run: |
@@ -62,8 +67,14 @@ jobs:
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" verify --print-certs "$apk"
           "$tools/aapt2" dump badging "$apk" > /tmp/va-badging.txt
-          grep -F "package: name='com.vocalalchemy.nativealpha'" /tmp/va-badging.txt
+          grep -F "package: name='com.deivox'" /tmp/va-badging.txt
           grep -F 'arm64-v8a' /tmp/va-badging.txt
+          # Nothing of Google's shop is in this one, and nothing of Stripe's page in the other.
+          if grep -i 'vending.BILLING' /tmp/va-badging.txt; then echo "Google's shop is in the copy we hand out"; exit 1; fi
+          mkdir -p /tmp/apk /tmp/aab && unzip -qo "$apk" 'classes*.dex' -d /tmp/apk && unzip -qo "$RUNNER_TEMP/play.aab" 'base/dex/*' -d /tmp/aab
+          if cat /tmp/apk/classes*.dex | grep -qa 'com/android/billingclient'; then echo "Google's library is in the copy we hand out"; exit 1; fi
+          if cat /tmp/aab/base/dex/*.dex | grep -qa '/v1/shop/checkout'; then echo "The page of Stripe is in the copy for Google Play"; exit 1; fi
+          cat /tmp/aab/base/dex/*.dex | grep -qa '/v1/play/orders'
           if grep '^application-debuggable' /tmp/va-badging.txt; then echo "This is a debug build"; exit 1; fi
           # Here already, so a missing icon is known before the long part.
           "$tools/aapt2" dump resources "$apk" > /tmp/va-resources.txt
@@ -96,13 +107,13 @@ jobs:
           unset VA_ALPHA_SIGNING_BUNDLE
           cp "$keydir/pass.txt" "$keydir/key-pass.txt"
           apk=app/build/outputs/apk/release/app-release.apk
-          signed="$RUNNER_TEMP/Deivox-0.1.0-alpha.26.apk"
+          signed="$RUNNER_TEMP/Deivox-0.1.0-beta.1.apk"
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" sign --ks "$keydir/key.p12" --ks-type PKCS12 --ks-key-alias vocal-alchemy-alpha --ks-pass "file:$keydir/pass.txt" --key-pass "file:$keydir/key-pass.txt" --v4-signing-enabled false --out "$signed" "$apk"
           "$tools/apksigner" verify --print-certs "$signed" > "$RUNNER_TEMP/va-cert.txt"
           grep -F 'Signer #1 certificate SHA-256 digest: f133296c255f7dee79a067378a390007854f784d6b6695216215e6a9cb74a7e8' "$RUNNER_TEMP/va-cert.txt"
           "$tools/aapt2" dump badging "$signed" > "$RUNNER_TEMP/va-signed-badging.txt"
-          grep -F "package: name='com.vocalalchemy.nativealpha' versionCode='26' versionName='0.1.0-alpha.26'" "$RUNNER_TEMP/va-signed-badging.txt"
+          grep -F "package: name='com.deivox' versionCode='27' versionName='0.1.0-beta.1'" "$RUNNER_TEMP/va-signed-badging.txt"
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/va-signed-badging.txt"
           grep -F "application-label:'Deivox'" "$RUNNER_TEMP/va-signed-badging.txt"
           # Verify compiled icon resources AND manifest references on the signed APK.
@@ -115,8 +126,19 @@ jobs:
           grep -F 'drawable/deivox_foreground' "$RUNNER_TEMP/va-resources.txt"
           python3 tools/verify_launcher_icon.py "$signed" "$RUNNER_TEMP/va-resources.txt"
           unzip -Z1 "$signed" | grep -Fx "assets/third-party-licenses/libebur128.txt"
-          (cd "$RUNNER_TEMP" && sha256sum Deivox-0.1.0-alpha.26.apk > Deivox-0.1.0-alpha.26.apk.sha256)
-          cat "$RUNNER_TEMP/Deivox-0.1.0-alpha.26.apk.sha256"
+          # The bundle carries the same key, so that Google Play can go on where this one stops.
+          jarsigner -keystore "$keydir/key.p12" -storetype PKCS12 -storepass:file "$keydir/pass.txt" -keypass:file "$keydir/key-pass.txt" -sigalg SHA256withRSA -digestalg SHA-256 "$RUNNER_TEMP/play.aab" vocal-alchemy-alpha > /dev/null
+          jarsigner -verify "$RUNNER_TEMP/play.aab" | head -2
+          mkdir -p "$RUNNER_TEMP/for-play" && mv "$RUNNER_TEMP/play.aab" "$RUNNER_TEMP/for-play/Deivox-0.1.0-beta.1-google-play.aab"
+          (cd "$RUNNER_TEMP" && sha256sum Deivox-0.1.0-beta.1.apk > Deivox-0.1.0-beta.1.apk.sha256)
+          cat "$RUNNER_TEMP/Deivox-0.1.0-beta.1.apk.sha256"
+      - name: Keep the bundle for Google Play
+        if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
+        uses: actions/upload-artifact@v4
+        with:
+          name: for-google-play
+          path: ${{ runner.temp }}/for-play/
+          if-no-files-found: error
       - name: Create unpublished private alpha draft
         if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
         shell: bash
@@ -124,7 +146,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=native-alpha-v0.1.0-alpha.26
+          tag=deivox-v0.1.0-beta.1
           repo="$GITHUB_REPOSITORY"
           tags=$(gh api "repos/$repo/releases?per_page=100" --paginate --jq '.[].tag_name')
           if grep -Fxq "$tag" <<< "$tags"; then
@@ -132,20 +154,20 @@ jobs:
             exit 0
           fi
           cat > "$RUNNER_TEMP/notes.md" <<EOF
-          Deivox for Android 12 and newer. A test version: expect rough edges, and tell us about them.
+          Deivox for Android 12 and newer. A beta: expect rough edges, and tell us about them.
 
           1. Download the .apk below and open it. Android asks once whether your browser may install apps.
-          2. The studio works right away, without an account and without a connection.
-          3. To post, battle and judge: open Feed and join. Your beta key goes in the Invite code box.
+          2. Had an older Deivox? This one is installed beside it. Keep the old one for now. Open the new one, go to Studio and
+             tap Bring your songs over, then Use this folder and Allow. Open your songs and check them before you remove the old app.
+          3. Sign in again with your handle and password. New here: open Feed and join, your beta key goes in the Invite code box.
 
-          New: songs go up in pieces and pick up where the line broke, and only songs that went up count towards a day.
-          Barvis listens to a song you post and tells you, and nobody else, what works and what to look at. Search finds what
-          you meant. Make a beat: boom bap from real drums and instruments, and rock, metal, country and R&B. New sounds in
-          the studio: Rhodes, real piano, basses, guitars, strings, horns, sax and fiddle.
+          New: texts and calls stay out of your takes. Five fixes in the studio, from takes after a crash to words that keep
+          their time. Trap, drill, lo-fi and R&B beats from new kits and instruments, with 808s that slide. A review of your
+          song by a person from the team. Send songs you like to Hot, give somebody membership, and get credits in the app.
 
           Free software under GPL-3.0, built on PAW. Source: https://github.com/$repo/tree/$GITHUB_SHA
           EOF
-          gh release create "$tag" "$RUNNER_TEMP/Deivox-0.1.0-alpha.26.apk" "$RUNNER_TEMP/Deivox-0.1.0-alpha.26.apk.sha256" --repo "$repo" --target "$GITHUB_SHA" --draft --prerelease --title 'Deivox beta (alpha 26)' --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" "$RUNNER_TEMP/Deivox-0.1.0-beta.1.apk" "$RUNNER_TEMP/Deivox-0.1.0-beta.1.apk.sha256" --repo "$repo" --target "$GITHUB_SHA" --draft --prerelease --title 'Deivox beta 1' --notes-file "$RUNNER_TEMP/notes.md"
           gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease,tagName,targetCommitish,assets,url > "$RUNNER_TEMP/va-draft.json"
-          jq -e '.isDraft == true and .isPrerelease == true and .tagName == "native-alpha-v0.1.0-alpha.26" and (.assets | map(.name) | index("Deivox-0.1.0-alpha.26.apk") != null) and (.assets | map(.name) | index("Deivox-0.1.0-alpha.26.apk.sha256") != null)' "$RUNNER_TEMP/va-draft.json"
+          jq -e '.isDraft == true and .isPrerelease == true and .tagName == "deivox-v0.1.0-beta.1" and (.assets | map(.name) | index("Deivox-0.1.0-beta.1.apk") != null) and (.assets | map(.name) | index("Deivox-0.1.0-beta.1.apk.sha256") != null)' "$RUNNER_TEMP/va-draft.json"
           jq -r '.url' "$RUNNER_TEMP/va-draft.json"

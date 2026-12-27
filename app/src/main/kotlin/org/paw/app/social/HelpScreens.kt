@@ -134,7 +134,7 @@ private val PARTS = listOf(
     Part("DeepSeek V4.1 Flash", "DeepSeek", "Reads the lyrics for Barvis, on the server", "MIT", "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash", "deepseek-MIT.txt"),
     Part("Lucide", "Lucide Icons and contributors", "The icons", "ISC", "https://lucide.dev", "Lucide-LICENSE.txt"),
     Part("Onest", "The Onest Project Authors", "The lettering", "SIL Open Font License 1.1", "https://github.com/googlefonts/onest", "onest-OFL-1.1.txt"),
-)
+) + if (BuildConfig.PLAY) listOf(Part("Google Play Billing Library", "Google LLC", "Buying in the app", "Android Software Development Kit License", "https://developer.android.com/studio/terms")) else emptyList()
 
 /** What Deivox is built on, under which licenses, and where its own source is. */
 @Composable
@@ -162,7 +162,7 @@ fun CreditsPage(onBack: () -> Unit) {
             }
             Section("Also in here")
             for (p in PARTS) Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { reading = listOf(p.name) + p.texts }) {
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { if (p.texts.isEmpty()) openLink(context, p.link) else reading = listOf(p.name) + p.texts }) {
                     Text(p.name, style = Type.title)
                     Text(p.by, style = Type.small)
                     Text("${p.what}. ${p.license}", style = Type.small)

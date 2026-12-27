@@ -41,6 +41,7 @@ import org.paw.app.model.ProjectStore
 import org.paw.app.Fault
 import org.paw.app.model.Rescued
 import org.paw.app.social.addToPlaylist
+import org.paw.app.social.giftTo
 import org.paw.app.social.Beat
 import org.paw.app.social.BeatTag
 import org.paw.app.social.Goal
@@ -643,7 +644,7 @@ class SocialScreens : SnapshotBase() {
     @Test fun a_review_by_the_team() = shot("social-team-review", "Fix this first", DemoTown.session(Tab.Feed, Route.GetFeedback(DemoTown.song("moving"))))
     @Test fun team_reviews_to_write() = shot("social-review-queue", "Waiting, the oldest first", DemoTown.session(Tab.Me, Route.ReviewQueue, handle = "quietstorm"))
     @Test fun writing_a_team_review() = shot("social-review-write", "Moments", DemoTown.session(Tab.Me, Route.WriteReview("tr_demo3"), handle = "quietstorm"), scrollTo = null)
-    @Test fun giving_membership() = selling {
+    @Test fun giving_membership_to_somebody() = selling {
         val s = DemoTown.session(Tab.Feed, Route.ProfilePage("kaylo"))
         open(s)
         waitFor("Kaylo")

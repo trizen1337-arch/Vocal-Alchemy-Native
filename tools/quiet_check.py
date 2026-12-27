@@ -43,6 +43,8 @@ def wait_zen(want, why, seconds=15):
     print(shell("dumpsys notification --zen")[:3000]); fail(why)
 def start(): shell("am", "start", "-W", "-n", f"{app}/org.paw.app.MainActivity"); time.sleep(4)
 
+# As on the first day: whoever was here before has answered the question already, and it is asked once.
+shell("pm", "clear", app)
 for p in ("POST_NOTIFICATIONS", "RECORD_AUDIO"): shell("pm", "grant", app, f"android.permission.{p}")
 shell("cmd", "notification", "disallow_dnd", app)
 shell("am", "force-stop", app); start()

@@ -27,6 +27,7 @@ android {
             else -> ""
         }
         buildConfigField("boolean", "OFFLINE_PREVIEW", offline.toString())
+        buildConfigField("boolean", "PLAY", play.toString())
         manifestPlaceholders["appLabel"] = if (offline) "Deivox Studio Preview" else "Deivox"
         minSdk = 31
         targetSdk = 36

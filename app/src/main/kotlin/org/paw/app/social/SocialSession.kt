@@ -745,6 +745,8 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** Asks for the newest version, twice a day at most unless [now]. */
     suspend fun lookForNewer(now: Boolean = false) {
+        // The copy from Google Play is brought up to date by Google Play, and by nothing else.
+        if (org.paw.app.BuildConfig.PLAY) return
         val at = System.currentTimeMillis()
         if (!now && at - prefs.getLong(KEY_NEWEST_AT, 0L) in 0 until 12 * 3600_000L) return
         val said = quietly { api.get("/v1/app") } ?: return
