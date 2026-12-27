@@ -1,44 +1,44 @@
-App	is there a song on here called petrol station roses	nothing, near search or radio or collabs	
+App	is there a song on here called petrol station roses	which post_song or open_song or search	
 App	why does my bell have a red dot	activity	
 App	mesages	chats	
-Song	i sound of key fix it	which how:autotune or undo or tune	
+Song	i sound of key fix it	which song_settings or undo or how:autotune	
 Song	undo	undo	
-App	judge a couple songs then show me the battles	which judge or battles or feedback	
+App	judge a couple songs then show me the battles	judge+battles	+
 App	tel me a jok	cant	
 App	top 10 songs rn	charts	
 App	got any beets i can hop on	beats	
-App	good morning baby how you doing today	nothing, near contests or new_room or battles	
+App	good morning baby how you doing today	nothing, near my_stats or music_play or beat_day	
 App	bruh	nothing	
 App	who won the lakers game	nothing	
-App	notepad for a new song	write	
+App	notepad for a new song	new_song	
 App	notifcations	activity	
-App	show me something new, i'm bored	which feed or discover	
+App	show me something new, i'm bored	discover	
 Song	mastering	mastering	
 Song	hit rec	record	
 Song	oops i didnt mean to do that	undo	
 App	whats the weather tmrw	nothing	
 App	next one this is mid	music_next	
-Song	bought a beat online how i load it	which how:offline or how:add_beat or add_beat	
+Song	bought a beat online how i load it	how:add_beat	
 Song	bump the drums up	volume	drums up
 App	i wana jugde	judge	
 App	write me a sixteen about my ex	cant:Words	
 Song	take back that last thing i did	undo	
 Song	sing the chorus for me with an ai voice	cant:Impression	
 Song	show me all the tracks lined up	tracks	
-App	i need to get this hook out before i forget it hurry	which record or new_song	
+App	i need to get this hook out before i forget it hurry	which new_song or record	
 App	start a collab with Peaches Von Static	new_collab	Peaches Von
 App	how do i cut the silence at the start	how:edit_clip	
 App	any contsets i can enter with prizes	contests	
 Song	log me out	sign_out	
 App	how many plays did i get this week	my_stats	
-App	lemme hear what glockodile dundee been dropping	play	
-Song	wheres the eq	which how:effects or effects or contests	
+App	lemme hear what glockodile dundee been dropping	which person or play or how:mic_quiet	
+Song	wheres the eq	which effects or how:effects or tracks	
 Song	hold up pause	pause	
 Song	switch to my headphone mic	input	
 App	mute my doubels	mute	doubles
 Song	why does the pitch thing keep going to wrong notes	how:find_key	
 App	i forgt my password	how:password	
-App	aint nobody judging my song bruh its been days	which how:hot or judge or open_song	
+App	aint nobody judging my song bruh its been days	which how:more_judges or judge or open_song	
 App	i got bars but no beat just let me write	solo	beat
 App	see what devices im logged in on	security	
 App	open my convo with teeth mcgraw	chat	teeth mcgraw
@@ -46,15 +46,15 @@ App	um okay so I would like to sing something new today please	new_song
 App	songs im doing with other people	collabs	
 App	get rid of my old demo in the studio	delete_song	
 Song	load my waves plug ins	cant:Plugins	
-Song	can i record over the first voice without erasing it	which how:more_tracks or how:retake or how:record_song	
+Song	can i record over the first voice without erasing it	how:more_tracks	
 App	psuh my track to hot	send_to_hot	
 Song	upload my song	post_song	
 App	show me what my profile looks like	me	
 App	post a pic from last nights show	post_photo	
-App	my song is way quieter than everybody elses	how:master	
+App	my song is way quieter than everybody elses	which volume or how:master or open_song	
 App	this app keeps crashing wtf	report_problem	
 App	im outta credits what now	how:earn_credits	
-App	new vocal idea	new_song	
+App	new vocal idea	which new_song or how:more_tracks	
 App	take down the song i postd yesterday	delete_post	
 Song	ok go im ready	record	
 App	asdfkjh	nothing	
@@ -66,7 +66,7 @@ Song	run that back for me	play
 Song	master this and post it up	mastering+post_song	+
 Song	save this as an mp3	export	
 Song	spacey ass vocals plz	say_sound	spacey ass vocals plz
-Song	just make it sound good idk how	mix_for_me	just make it sound good idk how
+Song	just make it sound good idk how	how:mix	
 App	time to cook, get me in da booth fam	new_song	
 App	follow tuna deluxe	follow	
 Song	make a beat for this song	make_beat	
@@ -80,19 +80,19 @@ App	this guy NoNeckNorman keeps harassing me report him	block
 Song	how do i kno what key to pick	how:find_key	
 Song	can i play a bass line with my fingers in here	which add_instrument or how:instrument or how:latency	
 App	any crews lookin for a new spitter innit	crews	
-Song	testing testing one two	nothing, near retake	
+Song	testing testing one two	nothing, near input or takes or retake	
 Song	show me every take i did	takes	
 App	search midnight on the ringroad	search	midnight on the ringroad
 App	my page	me	
 Song	start recordign now please	record	
 Song	add a lil slapback and some grit	say_sound	add a lil slapback and some grit
-Song	how does the autotone work	which how:autotune or how:record_song or tune	
+Song	how does the autotone work	which how:autotune or how:record_song or how:judging	
 Song	mute the drums and play it from the start	mute+restart	drums+
 App	can my friend open this project on his phone	how:project_file	
 Song	how do i make 4 bars repeat	how:loop	
-Song	delete that and go again	delete_song	
+Song	delete that and go again	which delete_take or retake or delete_song	
 App	desing me an album cover	cant:Pictures	
-App	call my wife	cant	
+App	call my wife	nothing, near delete_account or settings or song_settings	
 Song	translate my lyrics into french	cant:Words	
 Song	stopp it	stop	
 Song	fnd me some boom bap	cant:Money	
@@ -102,13 +102,13 @@ App	somebody is being nasty in my comments what can i do	what_now
 App	it wont let me log in with my password no more	how:password	
 App	mak a beat for me plz	make_beat	
 Song	turn the beat down then record me again	volume+retake	beat down+
-App	whos folowing me	which person or followers or how:judging	
-App	who is dj wet sock	which person or charts	
-App	autotune off	how:autotune	
+App	whos folowing me	followers	
+App	who is dj wet sock	which person or blocked	
+App	autotune off	which how:autotune or autotune	
 Song	crap, wrong button, go back a step	undo	
 Song	can u do the mixing i dont have time	mix_for_me	can u do the mixing i dont have time
 Song	piano keys	keys	
-Song	i dont hear my voice when im recording is that normal	which how:hear_yourself or monitor or how:mic_quiet	
+Song	i dont hear my voice when im recording is that normal	how:hear_yourself	
 App	go back to my track Rainy Tuesday demo 2	open_song	Rainy Tuesday demo 2
 Song	quit playin my voice back in my ears while i rap	monitor	off
 App	take me to my songs the ones im working on	studio	
@@ -117,7 +117,7 @@ App	do my daily check in	career
 Song	import my ableton project	cant:Plugins	
 App	show the featured artists	featured	
 Song	split the vocals out of this song	cant:Stems	
-Song	i need to right down this next verse	which what_now or write or lyrics	
+Song	i need to right down this next verse	what_now	
 Song	open the effects	effects	
 App	wanna rec somthing	new_song	
 App	who's beefin on here lol show me the battles	battles	
@@ -128,15 +128,15 @@ App	copyright my song for me	cant:Money
 Song	crispy radio vocal with no mud	say_sound	crispy radio vocal with no mud
 Song	find drill tunes	search	drill tunes
 App	how do i find my friend on here	how:find_people	
-Song	que mi voz suene más brillante	cant	
-App	i make beats and want others to rap on mine	which make_beat or share_beat or how:make_beat	
+Song	que mi voz suene más brillante	nothing, near record or add_instrument or effects	
+App	i make beats and want others to rap on mine	cant:Words	
 Song	improt a beat from my files	add_beat	
 Song	solo the lead vocal	solo	lead
 Song	balance everything out but keep my voice on top	mix_for_me	balance everything out but keep my voice on top
 Song	change the key of the song to a minor	song_settings	minor
 App	my cousin wants in how do i invite him	how:invite	
 Song	play dat back	play	
-Song	cant hear my voice over the music	how:mix	
+Song	cant hear my voice over the music	which how:hear_yourself or monitor or how:mix	
 App	how to make a playlist	how:playlist	
 App	time to releese it	post_song	
 App	account settings	settings	
@@ -144,9 +144,9 @@ Song	clean this mix up its a mess	mix_for_me	clean this mix up its a mess
 Song	one more time that take was bad	retake	
 Song	need a beet under this	which add_beat or volume or add_drums	
 Song	no no not that uh the other one you know	nothing, near takes or music_next	
-App	whats K1DNEYSTONE got out	which person or how:delete_post or delete_account	
+App	whats K1DNEYSTONE got out	which what_now or person	
 App	text marrow queen and say the hook is fire	send_message	
-App	quiero un beat para rapear	nothing, near make_beat or volume or mute	
+App	quiero un beat para rapear	which add_beat or click	
 App	you suck	nothing, near what_now	
 Song	can i use my beats headphones wireless for this	how:bluetooth	
 App	change my profile pic	edit_profile	
@@ -162,15 +162,15 @@ Song	i wanna hear myself in the headphones	monitor	on
 App	put on the radio	radio	
 Song	my voice comes in late after the beat evry time	how:latency	
 Song	how do i make just one track louder	how:volume	
-App	anything with rage in the tags	which activity or collabs or how:collaborators	
-Song	beat 2 loud	how:volume	
+App	anything with rage in the tags	nothing, near activity or crew_clash or report_problem	
+Song	beat 2 loud	add_beat	
 App	pause this song	music_pause	
 Song	delete that last take	delete_take	
 Song	kill the auto tune it sounds fake	autotune	off
 App	how can i do a song with someone who lives in another country	how:collab	
 App	set an alarm for 6	nothing	
 Song	can i undo more then one thing	how:undo	
-App	show me bigg plankton	person	bigg plankton
+App	show me bigg plankton	which charts or person or membership	
 App	how do i cancle my subscripton	how:membership	
 Song	plugged in a usb mic and its not picking it up	how:usb_mic	
 App	sell my beats for money on here	cant:Money	
@@ -180,7 +180,7 @@ App	open a new song and generate me a beat	new_song+make_beat	+
 Song	export	export	
 App	i want smoke with grandpa voltage	start_battle	grandpa voltage
 Song	i need to slide my verse over a little how	how:edit_clip	
-App	pull up my own songs that i put out	which post_song or person or studio	
+App	pull up my own songs that i put out	which person or post_song or studio	
 Song	my mic is super low even when i yell	how:mic_quiet	
 Song	my airpods lag when i record	how:bluetooth	
 App	my grandmother doesn't have an account, can she still listen to my song?	how:share_link	
@@ -188,26 +188,26 @@ Song	i deleted my best take by accident pls tell me its not gone	how:restore_tak
 Song	actually no bring back what i just undid	redo	
 Song	how do rappers get those yeah and uh voices behind em	how:latency	
 Song	turn the beat down	volume	beat down
-Song	i wanna put reverb and stuff on it myself	say_sound	i wanna put reverb and stuff on it myself
-Song	yung tax refund songs	person	refund
-Song	you can barely hear me on the recording	volume	me up
+Song	i wanna put reverb and stuff on it myself	effects	
+Song	yung tax refund songs	which person or play	
+Song	you can barely hear me on the recording	which how:mic_quiet or volume or takes	
 App	who did i block	blocked	
 App	make me a beat	make_beat	
 Song	it starts recording before im ready i need a second	how:count_in	
 App	look up songs tagged gospel	search	tagged gospel
 App	wheres all my unfinshed stuff at	studio	
-App	is this free or am i gonna get charged	cant	
+App	is this free or am i gonna get charged	which charts or how:free	
 App	do people know it was me that rated them	how:judging	
 Song	dowload the song	export	
-App	i just wanna put my voice over a beat whats the steps	which how:volume or solo or how:mute_solo	
+App	i just wanna put my voice over a beat whats the steps	which how:volume or solo or share_beat	
 Song	vocls up a bit	volume	vocals up
 App	studio	studio	
-App	quiero grabar a new song	new_song	
+App	quiero grabar a new song	which new_song or discover or my_stats	
 Song	mix it for me	mix_for_me	mix it for me
 App	make a music video for my track	cant:Pictures	
 App	audio setings for the studio	studio_settings	
 Song	yeah yeah uh huh	nothing	
-App	open cracked mirror and play it	which open_song or contests or play	
+App	open cracked mirror and play it	which play or open_song or report_problem	
 Song	put that t pain thing on my voice	autotune	on
 Song	undoo that	undo	
 App	how do i do doubles	how:more_tracks	
@@ -222,14 +222,14 @@ App	how do i make my account safer so nobody hacks it	how:two_step
 App	show me the paid plan	membership	
 Song	how do i see my lyrics while im recording	how:lyrics	
 Song	how do i mix my vocals so they sit in the beat	how:mix	
-App	pul up lil parsnip real quik	chat	pul
+App	pul up lil parsnip real quik	nothing, near chat or person or volume	
 Song	make me sound like drake	cant:Impression	
-App	is my ex gonna text me back	which send_message or feedback	
+App	is my ex gonna text me back	send_message	
 App	how do i entre a contest	how:contests	
 Song	show me the fx on this trakc	effects	
 App	battles	battles	
 Song	kill the beat just wanna hear me rn	solo	beat
-Song	mix it then export it plz	mix_for_me	mix it then export it plz
+Song	mix it then export it plz	mix_for_me+export	mix it+
 Song	gimme a new lane for adlibs fam	add_track	
 App	never used an app like this where do i even start with singing	how:record_song	
 App	open up the booth	new_song	
@@ -242,18 +242,18 @@ App	check my messages and then go to my page	chats+me	+
 App	show me my saved projcts	studio	
 Song	print the sheet music for the choir	cant:Orchestra	
 App	can u generate an instrumentl	make_beat	
-Song	theres a cough in the middle can i chop just that	how:instrument	
+Song	theres a cough in the middle can i chop just that	nothing	
 Song	can i just tell you what sound i want in words	how:say_sound	
 App	tell gravy bishop im running late for the session	send_message	
 Song	yo can u make me sound deeper n darker	say_sound	yo can u make me sound deeper n darker
 Song	gimme a piano track	add_instrument	
 Song	how do i get the song out of the app onto my phone	how:export	
-Song	i need the finishd file on my phone	which add_beat or export or open_song	
+Song	i need the finishd file on my phone	add_beat	
 Song	atuotune on	autotune	on
 Song	recrod	record	
-App	how i get this thing to cook me up a beat	which how:make_beat or make_beat or how:export	
+App	how i get this thing to cook me up a beat	make_beat	
 App	pull up vanta granny and follow her	follow	
-Song	graba ya	nothing, near record or say_sound or restart	
+Song	graba ya	nothing, near effects or monitor or say_sound	
 App	play some music	music_play	
 App	i want to fix my bio it has a mistkae	edit_profile	
 Song	need anohter track for my backgrounds	add_track	
@@ -287,44 +287,44 @@ Song	tak the drums out for a sec	mute	drums
 Song	make it slap like a real record master it	mastering	
 App	how does judging work	how:judging	
 App	what are credits even for	how:use_credits	
-App	como subo mi canción	nothing, near new_song or beats or studio_settings	
+App	como subo mi canción	nothing, near membership or activity or contests	
 Song	are you a real person	how:who	
 Song	auto toon on and lets record	autotune+record	on+
 Song	sound like an old vinyl recrod	say_sound	sound like an old vinyl recrod
 Song	lyrics	lyrics	
 Song	play the song from where we are	play	
-App	listen to other poeples music n score it	judge	
+App	listen to other poeples music n score it	nothing, near judge or listened or play	
 App	whats 18 percent of 240	nothing	
 App	open that song i saved called burnt toast	open_song	i saved called burnt toast
 App	bak to the feed	feed	
-Song	there's a delay on my recording and its driving me nuts	which how:latency or record or takes	
-Song	hold on mom im coming	which pause or click	
+Song	there's a delay on my recording and its driving me nuts	which how:latency or how:more_tracks or record	
+Song	hold on mom im coming	how:latency	
 Song	speed it up to a hundred and fifty	set_tempo	50
 App	how do i remove a song i uploaded	how:delete_post	
 Song	paly	play	
-App	go to the page of Señor Trueno please	nothing, near delete_post or block or open_song	
+App	go to the page of Señor Trueno please	which delete_post or edit_profile or person	
 Song	the metrognome dont match my beat	how:tempo	
-Song	give it a fone call sound	say_sound	give it a fone call sound
+Song	give it a fone call sound	nothing, near say_sound or studio_settings or mix_for_me	
 App	home	feed	
 App	daw	studio	
 Song	loop this part	loop	on
-App	k	nothing	
+App	k	nothing, near chats or listened	
 Song	nah that was trash lemme do it over	retake	
 Song	turn on auto tuna	autotune	on
 Song	put sum strings on it	add_instrument	
 App	take me to beats then i wanna record on one	beats+new_song	+
-Song	more echo on the voice	which say_sound or effects or how:effects	
+Song	more echo on the voice	say_sound	more echo on the voice
 App	whats todays beat	beat_day	
 Song	mke the hook louder	volume	hook up
 Song	give me a 2 bar count in	count_in	2
 Song	lets run it im bout to spit	record	
 Song	do an automatc mix with more bass	mix_for_me	do an automatc mix with more bass
-Song	para	delete_take	
+Song	para	retake	
 Song	tmepo 140	set_tempo	140
 App	how do i dm somebody	how:message	
 App	did anyone mesage me	chats	
 App	start fresh track	new_song	
-App	whats the point of crews tho	which how:crews or crew_clash or crews	
+App	whats the point of crews tho	how:crews	
 App	how do i add reverb	how:effects	
 Song	stop	stop	
 App	keep the screen from going off while im recording	studio_settings	
@@ -340,7 +340,7 @@ App	put my song on spotfy n apple music	cant:Stores
 Song	can i use a beat i got off youtube	how:add_beat	
 Song	lemme hear that	play	
 App	boost my song so more ppl see it	send_to_hot	
-App	Could you please set me up to record a hymn?	which volume or new_song or set_tempo	
+App	Could you please set me up to record a hymn?	which volume or new_song or record	
 App	my playlsits	playlists	
 App	make a group chat for the choir	new_room	
 Song	make it slowr	set_tempo	slower
@@ -356,13 +356,13 @@ Song	what does a compressor even do	how:effects
 App	how do songs get on the hot page	how:hot	
 Song	where are all the faders	mixer	
 Song	how do i put my song up so people hear it	how:post	
-App	is there an iphone version	how:iphone	
+App	is there an iphone version	which how:iphone or credits_page	
 App	get me on tour with someone	cant:Money	
 Song	trun up the 808	volume	808 up
 Song	send me the final wav so i can text it to my cousin	export	
 App	change my pasword	security	
 App	the thing	nothing	
-Song	im happy w this one put it out	which post_song or export	
+Song	im happy w this one put it out	which export or post_song or say_sound	
 Song	turn off that annoying ticking	click	off
 Song	how do i find out the speed of the beat	how:tempo	
 Song	why r my vocals off beat when i play it back i was on time	how:latency	
@@ -390,10 +390,10 @@ App	where the free beats at	beats
 App	can you uh take me to that dude skeng teapot his page	person	skeng teapot his
 Song	from the top	restart	
 App	add drums	add_drums	
-App	show me instrumentels	beats	
+App	show me instrumentels	which beats or add_instrument or person	
 Song	whats evrybody droppin today	feed	
 Song	what key is my beat in	how:find_key	
-App	go 2 my profle	which me or person	
+App	go 2 my profle	which me or person or edit_profile	
 App	how do i close my account for good	how:delete_account	
 App	drum pads	pads	
 App	what did moss pharaoh write me back	chat	moss pharaoh
@@ -412,15 +412,15 @@ App	what do i do next	what_now
 App	so what now	what_now	
 App	i dont know what to do	what_now	
 App	got any ideas what i should do	what_now	
-App	what should i start with	cant	
+App	what should i start with	what_now	
 App	what do the ears mean on the judge page	how:judge_rank	
 App	how do you get to golden	nothing	
 App	how come i didnt get a credit for that rating	how:judge_rank	
-App	my judge level is trash how do i fix it	which how:judging or how:restore_take or how:volume	
-App	who sees my rank	how:judge_rank	
+App	my judge level is trash how do i fix it	which how:judging or how:volume or how:restore_take	
+App	who sees my rank	which how:judge_rank or charts	
 App	what makes my rank go up	how:judge_rank	
-App	can i tag two people	which how:collaborators or how:more_tracks or how:collab	
-App	my boy is on the hook how do i put his name	how:collaborators	
+App	can i tag two people	how:collaborators	
+App	my boy is on the hook how do i put his name	which how:collaborators or how:edit_profile	
 App	i wanna credit my producer	how:collaborators	
 App	how do i get a song on both our pages	how:collaborators	
 App	can i add somebody after i posted it	how:collaborators	
@@ -439,8 +439,8 @@ Song	barvis save it as an mp3	export
 App	so what you think about my joint	listened	
 App	have you heard my song	listened	
 App	i wanna see your thoughts on my track	listened	
-App	barvis what was wrong with my last song	which listened or how:undo	
-App	pull up the review you did	which feedback or person or listened	
+App	barvis what was wrong with my last song	undo	
+App	pull up the review you did	feedback	
 App	did u like it, my new track	listened	
 App	tell me what you heard in my song	listened	
 App	show me barvis feedback	listened	

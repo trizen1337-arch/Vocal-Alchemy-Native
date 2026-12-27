@@ -16,6 +16,7 @@ const browser = await playwright[kind].launch(kind === 'chromium' ? { executable
 const wrong = [], rest = (ms) => new Promise((r) => setTimeout(r, ms));
 async function someone(handle) {
   const page = await (await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: 2, hasTouch: true })).newPage();
+  await page.addInitScript(() => { try { localStorage.setItem('deivox.studio.paw.quietReminder', 'false'); } catch {} });  // quiet.js is about that
   page.on('pageerror', (e) => wrong.push(`${handle}: ${e.message} ${(e.stack || '').split('\n').slice(0, 6).join(' | ')}`)); page.setDefaultTimeout(60_000);
   const studio = (f, ...x) => page.evaluate(`import('/js/studio/room.js').then(({ room }) => (${f})(room, ...${JSON.stringify(x)}))`);
   return {

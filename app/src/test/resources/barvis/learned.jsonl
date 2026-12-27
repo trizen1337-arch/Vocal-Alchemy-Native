@@ -1131,3 +1131,21 @@
 {"where": "app", "text": "open the full read", "want": "listened", "slot": "", "also": []}
 {"where": "app", "text": "what did people say about my song", "want": "feedback", "slot": "", "also": []}
 {"where": "app", "text": "open my feedback from the judges", "want": "feedback", "slot": "", "also": []}
+{"where": "app", "text": "whats my rank?", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "what's my rank", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "my rank", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "where do i rank", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "where am i ranked", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "show me my rank", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "what rank am i", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "check my ranking", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "what's my spot on the charts", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "how do i rank against everybody", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "see where i rank", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "take me to the rankings", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "am i ranked", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "what number am i", "want": "charts", "slot": "", "also": []}
+{"where": "app", "text": "what's my judge rank", "want": "how:judge_rank", "slot": "", "also": ["how:judging"]}
+{"where": "app", "text": "how do i get my judge rank up", "want": "how:judge_rank", "slot": "", "also": ["how:judging"]}
+{"where": "app", "text": "what is my rank as a judge", "want": "how:judge_rank", "slot": "", "also": ["how:judging"]}
+{"where": "app", "text": "why did my judge rank drop", "want": "how:judge_rank", "slot": "", "also": ["how:judging"]}

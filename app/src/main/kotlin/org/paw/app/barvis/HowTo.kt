@@ -144,7 +144,7 @@ enum class HowTo(val title: String, val answer: String, val act: Act?, vararg va
     ),
     JudgeRank(
         "Your rank as a judge", "Your rank comes from what you write, how well you hear and what artists say about your feedback. It goes from “New judge” to “Golden ear” and shows after ten ratings. Harsh is fine. Insults and copied words take it down. Artists see the rank beside your words, never your name.", Act.Judge,
-        "+rank|ranking|level|ear|ears * judge|judging|judges|golden|sharp|shaky|mean|go|up|down|raise|get", "+golden|sharp|shaky|fair|good ear|ears", "!+rank|ranking * low|down|dropped|bad|wrong|unfair|shaky", "!+why|how|come * no|not|dont|didnt|zero credit|credits * judge|judged|judging|rating|feedback|comment|wrote", "+better|good|best|top judge|judging", "+new judge * mean|why|say|says|long",
+        "+rank|ranking|level|ear|ears * judge|judging|judges|golden|sharp|shaky|mean|go|up|down|raise|get", "+who|can|does|do * see|sees|know|knows * rank|ranking", "+what|how|why|makes * rank|ranking * go|goes|going|went|move|up|down|higher|lower", "+golden|sharp|shaky|fair|good ear|ears", "!+rank|ranking * low|down|dropped|bad|wrong|unfair|shaky", "!+why|how|come * no|not|dont|didnt|zero credit|credits * judge|judged|judging|rating|feedback|comment|wrote", "+better|good|best|top judge|judging", "+new judge * mean|why|say|says|long",
     ),
     EarnCredits(
         "Earn credits", "Judge songs: words that name a part of the song and say what to change or keep are a credit. Check in every day and finish the week's tasks in “Your career”, win contests and battles, or bring a friend. When artists mark your words as helpful, that's one more.", Act.Career,
