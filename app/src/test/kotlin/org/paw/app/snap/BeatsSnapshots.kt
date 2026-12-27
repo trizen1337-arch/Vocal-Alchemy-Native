@@ -219,12 +219,12 @@ class BeatsSnapshots : SnapshotBase() {
         assertEquals(pad(c, 5).id, ui.beatsPad)
     }
 
-    /** The round button sets the beat going, and what the fingers do joins it and is seen at once. */
+    /** The green button sets the beat going, and what the fingers do joins it and is seen at once. Record is there too, for the voice. */
     @Test fun drums_playing_in_portrait() {
         val c = drums(BeatsTab.Pads)
         val p = c.patternsFor(track).single().id
         val before = c.song
-        compose.onNodeWithTag("record").assertDoesNotExist()
+        compose.onNodeWithTag("record").assertExists()
         assertTrue("no microphone here", c.micAway)
         compose.onNodeWithTag("beat-play").performClick()
         settle()

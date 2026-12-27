@@ -79,7 +79,7 @@ internal fun KeysMode(
     val song = controller.song
     val parts = controller.patternsFor(track.id)
     val part = parts.firstOrNull { it.id == ui.beatsPattern } ?: parts.firstOrNull()
-    var notes by rememberSaveable { mutableStateOf(false) }
+    var notes by ui::keysNotes
     var listOpen by rememberSaveable { mutableStateOf(false) }
     var low by rememberSaveable(track.id) { mutableIntStateOf(homeKey(track.sound)) }
     var grid by rememberSaveable { mutableStateOf(NoteGrid.Sixteenth) }

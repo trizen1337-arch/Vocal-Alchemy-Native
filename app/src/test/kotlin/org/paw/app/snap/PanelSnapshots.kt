@@ -730,9 +730,9 @@ class PanelSnapshots : SnapshotBase() {
         c.setLyrics("")
         songWith(c)
         compose.onNodeWithTag("lyrics-tab").performTouchInput { click() }
-        compose.onNodeWithTag("lyrics-reader").assertIsDisplayed()
+        // With no words yet it is a page to write on, with Record where it always is.
+        compose.onNodeWithTag("lyrics-editor").assertIsDisplayed()
         compose.onNodeWithTag("record").assertIsDisplayed()
-        compose.onNodeWithTag("lyrics-edit-toggle").performTouchInput { click() }
         compose.onNodeWithTag("lyrics-editor").performTextInput("Read while recording")
         compose.onNodeWithTag("lyrics-edit-toggle").performTouchInput { click() }
         compose.onNodeWithText("Read while recording").assertIsDisplayed()
@@ -748,6 +748,21 @@ class PanelSnapshots : SnapshotBase() {
         assertEquals(setOf(1), ShadowEngine.recordRequests.single())
         compose.onNodeWithTag("lyrics-reader").assertIsDisplayed()
     }
+
+    /** Record used to throw people out of their words onto the pads when a beat was chosen. */
+    @Test fun record_from_lyrics_with_a_beat_chosen_takes_the_voice_and_stays() {
+        val c = emptyController(app)
+        c.setLyrics("One line\nAnother line")
+        val beat = c.addBeatTrack()
+        c.selectedTrack = beat
+        songWith(c, panel(SongPanel.Lyrics))
+        snap("lyrics-over-a-beat-portrait")
+        compose.onNodeWithTag("record").performTouchInput { click() }
+        assertEquals(setOf(1), ShadowEngine.recordRequests.single())
+        compose.onNodeWithTag("lyrics-reader").assertIsDisplayed()
+    }
+
+    @Test fun lyrics_empty_portrait() { val c = emptyController(app); c.setLyrics(""); songWith(c, panel(SongPanel.Lyrics)); snap("lyrics-empty-portrait") }
 
     @Test fun lyrics_workspace_portrait() = verifyLyricsWorkspace()
 

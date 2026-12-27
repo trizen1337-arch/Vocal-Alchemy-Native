@@ -138,10 +138,19 @@ class KeysSnapshots : SnapshotBase() {
         assertEquals(60, ShadowEngine.played.first().first)
     }
 
-    @Test fun recordFromTheTracksBringsTheKeys() {
+    /** Away from the keys there is nothing to play, so Record takes the voice and stays on its page. */
+    @Test fun recordFromTheTracksIsForTheVoice() {
         open(notes = null)
         compose.runOnUiThread { ui.mode = SongMode.Tracks }
         compose.waitForIdle()
+        compose.onNodeWithTag("record").performClick()
+        settle()
+        assertEquals(SongMode.Tracks, ui.mode)
+        assertEquals(null, c.recordingNotes)
+    }
+
+    @Test fun recordOnTheKeysTakesWhatIsPlayed() {
+        open(notes = null)
         compose.onNodeWithTag("record").performClick()
         settle()
         assertEquals(SongMode.Beats, ui.mode)

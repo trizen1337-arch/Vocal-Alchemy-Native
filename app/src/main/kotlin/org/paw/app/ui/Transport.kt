@@ -71,9 +71,7 @@ internal fun TransportBar(
         }
         Control("Undo", UndoGlyph, enabled = controller.canUndo) { controller.undo() }
         Control("Back to the start", ToStartGlyph) { motion.jumpTo(0) }
-        val beat = beatHere(controller, ui)
-        if (beat != null) BeatButton(controller, ui, beat, if (short) 48.dp else 60.dp)
-        else RecordButton(controller, ui, if (short) 48.dp else 60.dp)
+        RecordButton(controller, ui, if (short) 48.dp else 60.dp)
         val rolling = controller.status.transport != TRANSPORT_STOPPED
         Control(if (rolling) "Pause" else "Play", if (rolling) PauseGlyph else PlayGlyph, tag = "play") {
             motion.halt()
@@ -98,7 +96,8 @@ internal fun TransportBar(
                 Row(Modifier.width(380.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, content = transport)
             }
         } else {
-            TrackTools(controller, ui, Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp))
+            // With the keyboard open every line of the words counts.
+            if (!ui.typing) TrackTools(controller, ui, Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 6.dp))
             Row(
                 Modifier.fillMaxWidth().height(76.dp).padding(horizontal = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -122,41 +121,19 @@ private fun Control(
     modifier = Modifier.testTag(tag).semantics { contentDescription = name },
 )
 
-/** The beat track the Beats screen shows, or null when Record has something to do there. */
-private fun beatHere(controller: SongController, ui: SongUi): Track? {
-    if (ui.mode != SongMode.Beats || controller.status.recording || controller.status.recPending || controller.recordingNotes != null) return null
-    val played = controller.song.tracks.filter { it.kind != TRACK_AUDIO }
-    val shown = played.find { it.id == ui.beatsTrack } ?: played.find { it.kind == TRACK_BEAT } ?: played.firstOrNull()
-    return if (shown == null) NoBeat else shown.takeIf { it.kind == TRACK_BEAT }
+/** What Beats mode has on its screen: a beat, an instrument, or nothing yet. */
+private fun playedHere(controller: SongController, ui: SongUi): Track? {
+    if (ui.mode != SongMode.Beats || ui.panel != null) return null
+    val played = controller.song.tracks.filter { it.kind == TRACK_BEAT || it.kind == TRACK_INSTRUMENT }
+    return played.find { it.id == ui.beatsTrack } ?: played.find { it.kind == TRACK_BEAT } ?: played.firstOrNull()
 }
 
-private val NoBeat = Track(id = 0, name = "", kind = TRACK_BEAT)
-
-/** Where beats are made it is no red one: it sets the beat going, and what is
- *  tapped joins it. Nothing here listens to the room. */
-@Composable
-private fun BeatButton(controller: SongController, ui: SongUi, track: Track, size: Dp) {
-    val going = controller.previewing != null
-    Box(
-        Modifier
-            .size(size)
-            .border(2.5.dp, if (going) Colors.accent else RingAround, CircleShape)
-            .padding(5.dp)
-            .clip(CircleShape)
-            .background(if (going) Colors.accent.copy(alpha = 0.25f) else Colors.accent)
-            .clickable {
-                if (track === NoBeat) { ui.beatsTrack = controller.addBeatTrack(); ui.beatsPattern = null }
-                else controller.toggleBeat(track.id, (controller.patternsFor(track.id).let { all -> all.find { it.id == ui.beatsPattern } ?: all.firstOrNull() })?.id)
-            }
-            .testTag("beat-play")
-            .semantics { contentDescription = if (track === NoBeat) "Add a beat track" else if (going) "Stop the beat" else "Play the beat" },
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.size(size * 0.4f)) { (if (track === NoBeat) PlusGlyph else if (going) StopGlyph else PlayGlyph)(if (going) Colors.accent else Colors.ink) }
-    }
-}
-
-/** The round red one. A square while it runs, the beats left while it counts. */
+/**
+ * The round red one, on every page and in the same place. It takes the voice,
+ * whatever track is chosen, and the page stays where it is: the words stay open,
+ * and so do the pads. Only with the keys of an instrument under the fingers it
+ * takes what they play. A square while it runs, the beats left while it counts.
+ */
 @Composable
 private fun RecordButton(controller: SongController, ui: SongUi, size: Dp) {
     val st = controller.status
@@ -175,13 +152,13 @@ private fun RecordButton(controller: SongController, ui: SongUi, size: Dp) {
             .clip(CircleShape)
             .background(if (active) Colors.red.copy(alpha = 0.25f) else Colors.red)
             .clickable {
-                // An instrument is recorded by playing it: bring the keys.
-                val track = controller.song.track(controller.selectedTrack ?: 0)
-                if (!active && track?.kind == TRACK_INSTRUMENT && (ui.mode != SongMode.Beats || ui.panel != null)) ui.openBeats(track.id)
-                // A beat is made on its pads: bring those, and record nothing.
-                val pads = !active && track?.kind == TRACK_BEAT
-                if (pads) { ui.openBeats(track!!.id); ui.beatsTab = BeatsTab.Pads }
-                controller.toggleRecord()
+                val here = playedHere(controller, ui)
+                val keys = here?.kind == TRACK_INSTRUMENT && !ui.keysNotes
+                if (keys && !active) controller.selectedTrack = here?.id
+                // A beat that isn't in the song yet can't be heard under a take.
+                val unheard = !active && !keys && controller.song.tracks.none { it.clips.isNotEmpty() } && controller.song.patterns.any { it.hits.isNotEmpty() || it.notes.isNotEmpty() }
+                controller.toggleRecord(voice = !keys)
+                if (unheard) controller.message = "Your beat isn't in the song yet, so you won't hear it. Place it first"
             }
             .testTag("record")
             .semantics { contentDescription = name },
@@ -222,7 +199,8 @@ internal fun currentTrack(controller: SongController): Track? {
 @Composable
 private fun TrackTools(controller: SongController, ui: SongUi, modifier: Modifier) {
     val panel = ui.panel as? SongPanel.Inspector
-    val track = panel?.let { controller.song.track(it.trackId) } ?: currentTrack(controller) ?: return
+    // Where beats and keys are made it is about what is on the screen, also when the voice was recorded last.
+    val track = panel?.let { controller.song.track(it.trackId) } ?: playedHere(controller, ui) ?: currentTrack(controller) ?: return
     val master = track.id == MASTER_TRACK_ID
     val beat = track.kind == TRACK_BEAT
     val keys = track.kind == TRACK_INSTRUMENT

@@ -56,9 +56,10 @@ import org.paw.app.model.framesPerBar
 // with the song's transport still underneath. Portrait has room for one of
 // the grid, the pads and a pad's own settings at a size a finger can use, so
 // it switches between them; landscape is wide enough to keep the pads beside
-// either. Pads and grid rows share one order, the kit's. Nothing is recorded:
-// the round button sets the beat going, and what is tapped meanwhile joins it.
-// What is played with nothing running can be kept afterwards.
+// either. Pads and grid rows share one order, the kit's. A beat needs no
+// recording: the green button sets it going, and what is tapped meanwhile joins
+// it. What is played with nothing running can be kept afterwards. Record is for
+// the voice here as well.
 
 private val BeatsShape = RoundedCornerShape(Dimens.corner)
 private val ROW_H = 52.dp
@@ -126,7 +127,7 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
     val pattern = patterns.firstOrNull { it.id == ui.beatsPattern } ?: patterns.firstOrNull()
     val samples = track.samples
 
-    // The round button is about these pads, and the tools below about this track.
+    // The tools below are about this track.
     LaunchedEffect(track.id) { controller.selectedTrack = track.id }
     LaunchedEffect(controller.partToShow) {
         controller.partToShow?.let { if (song.pattern(it)?.track == track.id) ui.beatsPattern = it }
@@ -172,6 +173,10 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
     }
     val patternRow: @Composable () -> Unit = {
         PatternControls(controller, ui, track.id, pattern, listOpen, onToggleList = { listOpen = !listOpen }, selectPattern)
+    }
+    val playBeat: @Composable () -> Unit = {
+        val going = controller.previewing != null
+        PreviewButton(going, Modifier.testTag("beat-play").semantics { contentDescription = if (going) "Stop the beat" else "Play the beat" }) { controller.toggleBeat(track.id, pattern?.id) }
     }
     val patternList: @Composable () -> Unit = {
         if (listOpen && pattern != null) {
@@ -224,6 +229,7 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
                 trackChips(Modifier.widthIn(max = 240.dp))
                 if (samples.isNotEmpty()) {
                     tabs(listOf(BeatsTab.Steps, BeatsTab.Sound), Modifier.width(150.dp))
+                    playBeat()
                     kitChip()
                     patternRow()
                     if (pattern != null) PlaceButton(controller, track.id, pattern)
@@ -274,23 +280,24 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
             emptyKit(Modifier.weight(1f).fillMaxWidth().padding(24.dp))
             return@Column
         }
-        if (ui.beatsTab == BeatsTab.Sound) {
-            Divider()
-            PadSound(controller, ui, track, strip = true, Modifier.weight(1f).fillMaxWidth())
-            return@Column
-        }
         val rowScroll = rememberScrollState()
-        Row(
-            Modifier.fillMaxWidth().height(ROW_H).background(Colors.panel)
-                .scrollCues(rowScroll, vertical = false, color = Colors.panel).horizontalScroll(rowScroll).padding(horizontal = Dimens.gap),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            kitChip()
-            patternRow()
+        Row(Modifier.fillMaxWidth().height(ROW_H).background(Colors.panel).padding(end = Dimens.gap), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).scrollCues(rowScroll, vertical = false, color = Colors.panel).horizontalScroll(rowScroll).padding(horizontal = Dimens.gap),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                kitChip()
+                patternRow()
+            }
+            playBeat()
         }
         Divider()
         patternList()
+        if (ui.beatsTab == BeatsTab.Sound) {
+            PadSound(controller, ui, track, strip = true, Modifier.weight(1f).fillMaxWidth())
+            return@Column
+        }
         if (ui.beatsTab == BeatsTab.Pads) {
             PadTools(controller, track.id, pattern?.id)
             // What is in the beat, while it is being played in. A tap opens it.
@@ -521,9 +528,9 @@ internal fun BeatsChip(
 
 /** Plays the pattern alone, looped; green, so it never reads as the song's Play. */
 @Composable
-internal fun PreviewButton(playing: Boolean, onClick: () -> Unit) {
+internal fun PreviewButton(playing: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        Modifier
+        modifier
             .size(width = 48.dp, height = Dimens.touch)
             .clip(BeatsShape)
             .background(if (playing) Colors.green else Colors.green.copy(alpha = 0.18f))

@@ -52,7 +52,7 @@ internal fun SongController.barvis(step: Step, ui: SongUi, exportMenu: () -> Uni
         Act.AddBeat -> { ui.close(); ui.pickBeat(); Done.Yes() }
         Act.Export -> if (song.endFrame == 0L) Done.Not("There's nothing in this song to save yet") else if (pickExport) { exportMenu(); Done.Yes() } else Done.Not("Tap the share button at the top and pick a format")
 
-        Act.Record -> { if (ui.mode == SongMode.Beats || song.track(selectedTrack ?: 0)?.kind == TRACK_BEAT) voice?.let { selectTrack(this, ui, it.id) }; mode(SongMode.Tracks); toggleRecord(); Done.Yes() }
+        Act.Record -> { if (ui.mode == SongMode.Beats || song.track(selectedTrack ?: 0)?.kind == TRACK_BEAT) voice?.let { selectTrack(this, ui, it.id) }; mode(SongMode.Tracks); toggleRecord(voice = true); Done.Yes() }
         Act.Stop -> { if (taking) toggleRecord() else stopAll(); Done.Yes() }
         Act.Play -> { if (status.transport == TRANSPORT_STOPPED) playPause(); Done.Yes() }
         Act.Pause -> { if (status.transport != TRANSPORT_STOPPED) playPause(); Done.Yes() }

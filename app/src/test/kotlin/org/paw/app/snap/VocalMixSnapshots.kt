@@ -64,7 +64,7 @@ class VocalMixSnapshots : SnapshotBase() {
         assertTrue(c.setLyricCue(1, 336_000))
         val before = c.song.track(2)!!.clips
         songWith(c, SongUi().apply { open(SongPanel.Lyrics) })
-        compose.onNodeWithText("Record").performClick()
+        compose.onNodeWithText("Line by line").performClick()
         snap("vocal-lines")
         compose.onNodeWithTag("lyric-takes").performClick()
         snap("vocal-comp")
@@ -104,7 +104,7 @@ class VocalMixSnapshots : SnapshotBase() {
         assertTrue(c.setLyricCue(1, 336_000, 432_000))
         val before = c.song.track(2)!!.clips
         songWith(c, SongUi().apply { open(SongPanel.Lyrics) })
-        compose.onNodeWithText("Record").performClick()
+        compose.onNodeWithText("Line by line").performClick()
         compose.onNodeWithTag("lyric-bars").performClick()
         compose.onNodeWithTag("lyric-takes").performClick()
         compose.onNodeWithTag("comp-line-0").performClick()
@@ -133,7 +133,7 @@ class VocalMixSnapshots : SnapshotBase() {
         c.setLyrics("I catch the last train\nEvery window holds a light\nI write my name in rain\nAnd let it ride into the night")
         repeat(4) { assertTrue(c.setLyricCue(it, it * 96_000L)) }
         songWith(c, SongUi().apply { open(SongPanel.Lyrics) })
-        compose.onNodeWithText("Record").performClick()
+        compose.onNodeWithText("Line by line").performClick()
         compose.onNodeWithTag("lyric-bars").performClick()
         snap("vocal-four-bars")
         compose.onNodeWithTag("lyric-takes").performClick()
@@ -165,7 +165,7 @@ class VocalMixSnapshots : SnapshotBase() {
         compose.onNodeWithText("Time lines").performClick()
         compose.onNodeWithTag("lyric-mark").performClick()
         compose.onNodeWithTag("lyric-line-0").performClick()
-        compose.onNodeWithText("Record").performClick()
+        compose.onNodeWithText("Line by line").performClick()
         compose.onNodeWithTag("lyric-record").performClick()
         compose.runOnIdle {
             assertEquals(setOf(1), ShadowEngine.recordRequests.single())

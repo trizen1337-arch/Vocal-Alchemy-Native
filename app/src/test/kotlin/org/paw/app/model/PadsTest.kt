@@ -318,16 +318,19 @@ class PadsTest {
         assertEquals(part.id, c.song.track(id)!!.clips.single().pattern)
     }
 
-    /** Record with a beat chosen is no reason to listen to the room. */
-    @Test fun aBeatNeverRecordsTheRoom() {
+    /** Record is for the voice whatever is chosen, and never lands on the beat. */
+    @Test fun withABeatChosenRecordTakesTheVoice() {
+        c.openStreams(5, 1, InputDevice.Mic, "speaker")
+        val voice = c.song.tracks.first { it.kind == TRACK_AUDIO }.id
         val id = c.addBeatTrack()
         c.selectedTrack = id
+        ShadowEngine.recordRequests.clear()
         c.toggleRecord()
         idle()
-        assertFalse(c.status.recording || c.status.recPending || c.startingRecord)
+        assertEquals(listOf(setOf(voice)), ShadowEngine.recordRequests.toList())
         assertNull(c.recordingPads)
-        assertTrue(c.song.tracks.all { it.clips.isEmpty() })
-        assertEquals("Pads need no recording. To record your voice, choose a voice track", c.message)
+        assertEquals(voice, c.selectedTrack)
+        assertTrue(c.song.track(id)!!.clips.isEmpty())
     }
 
     @Test fun theMicrophoneIsAwayWhereBeatsAreMade() {

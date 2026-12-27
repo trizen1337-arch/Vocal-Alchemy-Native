@@ -278,7 +278,11 @@ fun SongScreen(
                         // It owns taps on the panel's empty space, while buttons, scrolling
                         // and other gestures on the panel receive unconsumed pointer events.
                         Box(Modifier.matchParentSize().blockTouches())
-                        PanelHost(controller, ui, compact, onOpenSettings, Modifier.fillMaxSize())
+                        Column(Modifier.fillMaxSize()) {
+                            // The words are written to the song, so where it stands stays in sight over them.
+                            if (panel == SongPanel.Lyrics) RulerRow(controller, ui, tl, motion, tracksHeaderWidth(compact))
+                            PanelHost(controller, ui, compact, onOpenSettings, Modifier.weight(1f).fillMaxWidth())
+                        }
                     }
                     Column(
                         Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 12.dp),

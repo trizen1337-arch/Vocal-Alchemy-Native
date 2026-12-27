@@ -55,7 +55,7 @@ enum class HowTo(val title: String, val answer: String, val act: Act?, vararg va
         "+post|upload|publish|release|share|put|drop|uploading|posting * song|track|music|it|page|songs|file|here|feed|made|fl|people", "!+song|upload|post * wont|not|stuck|fail|failed|failing|doesnt", "upload|post", "people|others|everyone hear|listen my?",
     ),
     Lyrics(
-        "Write and read lyrics", "The “Lyrics” tab at the top of a song holds your words. Tap “Edit” to write or paste them. They stay on the screen while you record, and “A+” makes them bigger. Under “Time lines” you mark where each line begins, and then you can sing one line at a time.", Act.Lyrics,
+        "Write and read lyrics", "The “Lyrics” tab at the top of a song holds your words. Write or paste them there, and “Edit” opens them again. They stay on the screen while you record, and “A+” makes them bigger. Under “Time lines” you mark where each line begins, and under “Line by line” you record one at a time.", Act.Lyrics,
         "+lyrics", "+write|see|read|put|type|add|look|have my|the|down? words|lyrics|verse|bars|rhymes|text", "words * screen|while|recording|scroll", "teleprompter|notepad|scroll", "+save|keep|store my|the? lyrics|rhymes|words|bars|verse", "+write|type * rhymes|lyrics|words|bars",
     ),
     Tempo(

@@ -251,7 +251,7 @@ internal fun TracksView(
 /** The clock and the loop switch over the headers, the ruler over the lanes,
  *  and the magnet at the end of it. */
 @Composable
-private fun RulerRow(controller: SongController, ui: SongUi, tl: TimelineState, motion: TimelineMotion, headerW: Dp) {
+internal fun RulerRow(controller: SongController, ui: SongUi, tl: TimelineState, motion: TimelineMotion, headerW: Dp) {
     Row(Modifier.fillMaxWidth().height(RULER_H).background(Colors.panel), verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.width(headerW).fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
             Clock(controller, ui, tl, Modifier.weight(1f).fillMaxHeight())

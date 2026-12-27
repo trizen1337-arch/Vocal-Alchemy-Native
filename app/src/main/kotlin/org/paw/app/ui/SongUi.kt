@@ -105,6 +105,12 @@ class SongUi(initialMode: SongMode = SongMode.Tracks) {
 
     var beatsTab: BeatsTab by mutableStateOf(BeatsTab.Steps)
 
+    /** An instrument shows its notes instead of its keys. */
+    var keysNotes: Boolean by mutableStateOf(false)
+
+    /** Somebody is typing words, with the phone's keyboard in the way. */
+    var typing: Boolean by mutableStateOf(false)
+
     /** The pad whose sound is on the screen: the last one touched. */
     var beatsPad: Int? by mutableStateOf(null)
 

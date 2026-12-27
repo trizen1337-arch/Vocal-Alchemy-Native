@@ -1499,7 +1499,7 @@ class SongController(
             message = null
             val phrase = phraseWhenOpen
             phraseWhenOpen = null
-            startOrStopRecording(false, phrase)
+            startOrStopRecording(false, phrase, voice = true)
         }
     }
 
@@ -1742,10 +1742,11 @@ class SongController(
      * occupied one (takes are placed non-destructively). Explicitly recording
      * several armed tracks is available from the advanced song menu.
      * Stopping never changes arming, even if the selection changed mid-take.
+     * [voice]: with an instrument chosen it is the voice all the same, not its notes.
      */
-    fun toggleRecord(armedOnly: Boolean = false) = startOrStopRecording(armedOnly, null)
+    fun toggleRecord(armedOnly: Boolean = false, voice: Boolean = false) = startOrStopRecording(armedOnly, null, voice)
 
-    private fun startOrStopRecording(armedOnly: Boolean, phrase: LyricRun?) {
+    private fun startOrStopRecording(armedOnly: Boolean, phrase: LyricRun?, voice: Boolean = false) {
         if (!captureActiveNow() && notMyTurn()) return
         endAudition()
         stopPreview()
@@ -1768,20 +1769,11 @@ class SongController(
             finishNotes()
             return
         }
-        if (!armedOnly) song.track(selectedTrack ?: 0)?.takeIf { it.kind == TRACK_INSTRUMENT }?.let {
+        if (!armedOnly && !voice) song.track(selectedTrack ?: 0)?.takeIf { it.kind == TRACK_INSTRUMENT }?.let {
             startNotes(it)
             return
         }
-        if (!armedOnly && song.track(selectedTrack ?: 0)?.isBus == true) {
-            message = "Choose a vocal track to record. A bus mixes its inputs."
-            return
-        }
-        // A beat is made on its pads, and nobody making one means the room.
-        if (!armedOnly && song.track(selectedTrack ?: 0)?.kind == TRACK_BEAT) {
-            message = "Pads need no recording. To record your voice, choose a voice track"
-            return
-        }
-        if (beforeTake { startOrStopRecording(armedOnly, phrase) }) return
+        if (beforeTake { startOrStopRecording(armedOnly, phrase, voice) }) return
         if (micAway || micComing) {
             recordWhenOpen = true
             phraseWhenOpen = phrase
@@ -1806,6 +1798,7 @@ class SongController(
         }
         val target = chooseRecordTarget() ?: return
         selectedTrack = target.id
+        lastVoice = target.id
         if (selectedClip?.first != target.id) selectedClip = null
         if (effectiveMode(target) == INPUT_NONE &&
             inputOptions.none { sameInput(it.device, target.inputDevice) }) {
@@ -1833,11 +1826,14 @@ class SongController(
         }
     }
 
+    private var lastVoice: Int? = null
+
     private fun chooseRecordTarget(): Track? {
         // Never onto the beat: the newest clip is the one heard, so a take there
         // would play instead of it.
         val selected = song.tracks.firstOrNull { it.id == selectedTrack && it.kind == TRACK_AUDIO && !it.backing }
-        val existing = selected ?: song.tracks.firstOrNull {
+        // With a beat, an instrument or a bus chosen it is where the voice went last.
+        val existing = selected ?: song.tracks.firstOrNull { it.id == lastVoice && it.kind == TRACK_AUDIO && !it.backing } ?: song.tracks.firstOrNull {
             it.kind == TRACK_AUDIO && it.armed && !it.backing && effectiveMode(it) != INPUT_NONE
         } ?: song.tracks.firstOrNull {
             it.kind == TRACK_AUDIO && it.clips.isEmpty() &&

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -16,9 +17,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +33,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
@@ -54,7 +57,8 @@ private enum class Sheet { Read, Time, Record }
 
 private data class Review(val line: Int, val phrase: VocalPhrase, val trackId: Int? = null)
 
-/** The reader follows the song. Timing follows the finger, so the next line can
+/** With no words yet it is a page to write on; with words it is a reader, which
+ *  Edit turns into the page again. The reader follows the song. Timing follows the finger, so the next line can
  *  be marked with the same thumb even when the performer is ahead of the beat.
  *  Selecting a line never seeks beneath a running recording. */
 @Composable
@@ -63,9 +67,9 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
     val lines = remember(song.lyrics) { song.lyrics.lines() }
     val empty = remember(lines) { lines.all { it.isBlank() } }
     // Closed in the middle of writing, it is done as well.
-    androidx.compose.runtime.DisposableEffect(controller) { onDispose { controller.wordsDone() } }
+    androidx.compose.runtime.DisposableEffect(controller) { onDispose { controller.wordsDone(); ui.typing = false } }
     val list = rememberLazyListState(initialFirstVisibleItemIndex = ui.lyricsScrollPosition.coerceIn(lines.indices))
-    var editing by remember { mutableStateOf(false) }
+    var editing by remember(controller) { mutableStateOf(empty && controller.lookOnly == null) }
     var sheet by remember { mutableStateOf(Sheet.Read) }
     var follow by remember { mutableStateOf(true) }
     var line by remember(lines) { mutableIntStateOf(lines.indexOfFirst { it.isNotBlank() }.coerceAtLeast(0)) }
@@ -105,6 +109,10 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
     LaunchedEffect(capturing, opened) {
         if (capturing || opened?.trackId != null) review = null
     }
+    // A take is sung from the words, not into the keyboard. An empty page stays one to write on.
+    LaunchedEffect(capturing) {
+        if (capturing && editing) { focus.clearFocus(); if (!empty) { controller.wordsDone(); editing = false } }
+    }
     val reading = sheet == Sheet.Read || capturing
     val cursor = if (reading) now.takeIf { rolling && follow } else line
     LaunchedEffect(cursor, editing) {
@@ -122,7 +130,7 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
             }
             AppButton("A−", enabled = ui.lyricsFontSp > 16, padding = 10.dp, onClick = { ui.lyricsFontSp -= 2 })
             AppButton("A+", enabled = ui.lyricsFontSp < 36, padding = 10.dp, onClick = { ui.lyricsFontSp += 2 })
-            AppButton(
+            if (!editing || !empty) AppButton(
                 if (editing) "Done" else "Edit",
                 modifier = Modifier.padding(horizontal = 4.dp).testTag("lyrics-edit-toggle"),
                 accent = Colors.accent, filled = editing, padding = 10.dp,
@@ -145,15 +153,20 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
             TimingCard(q.unclear.mapNotNull { lines.getOrNull(it) }, q.lost, { controller.keepTiming() }, { controller.dropTiming() }, { controller.undo() })
         }
         if (editing) {
-            OutlinedTextField(
+            BasicTextField(
                 value = song.lyrics, onValueChange = controller::setLyrics,
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(12.dp).testTag("lyrics-editor"),
-                textStyle = style, placeholder = { Text("Paste or write your lyrics here", style = DimStyle) },
-                singleLine = false, minLines = 4,
+                modifier = Modifier.weight(1f).fillMaxWidth().onFocusChanged { ui.typing = it.isFocused }.testTag("lyrics-editor"),
+                textStyle = style.copy(color = Colors.text), cursorBrush = SolidColor(Colors.accent),
+                decorationBox = { field ->
+                    Box(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
+                        if (song.lyrics.isEmpty()) Text("Write your lyrics here, or paste them", style = style.copy(color = Colors.dim))
+                        field()
+                    }
+                },
             )
         } else {
             if (!empty && !capturing) {
-                Segmented(listOf("Read", "Time lines", "Record"), sheet.ordinal, {
+                Segmented(listOf("Read", "Time lines", "Line by line"), sheet.ordinal, {
                     if (sheet == Sheet.Read && now != null) line = now ?: line
                     sheet = Sheet.entries[it]
                 }, Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp))
