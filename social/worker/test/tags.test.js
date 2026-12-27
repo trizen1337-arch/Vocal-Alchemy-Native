@@ -135,7 +135,7 @@ test('who judged a song and says yes to being on it: their marks and words come 
 test('who is asked onto a song hears it wherever the song is shown, and nobody else does', async () => {
   const w = world(), a = await w.user('artist'), b = await w.user('bee'), c = await w.user('cee');
   const id = await w.track(a, 'Ours', 60_000, { feats: ['bee', 'cee'] });
-  const inFeed = async (u) => (await w.get('/v1/feed/recent', u)).body.tracks.find((t) => t.id === id);
+  const inFeed = async (u) => (await w.get('/v1/feed/new', u)).body.tracks.find((t) => t.id === id);
   assert.equal((await inFeed(b)).asksYou, true); assert.equal((await inFeed(b)).asked, undefined);
   const own = await inFeed(a); assert.equal(own.asksYou, undefined); assert.equal(own.asked, undefined);
   await w.post(`/v1/tracks/${id}/feat`, c);
