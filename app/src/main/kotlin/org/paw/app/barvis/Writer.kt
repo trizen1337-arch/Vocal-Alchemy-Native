@@ -6,6 +6,7 @@ import org.paw.app.model.Song
 import org.paw.app.model.TRACK_BEAT
 import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.model.framesPerBar
+import org.paw.app.model.tune
 
 // Barvis beside somebody who writes. Everything here is worked out on the phone,
 // without a line, and nothing of what is written goes anywhere. He knows the
