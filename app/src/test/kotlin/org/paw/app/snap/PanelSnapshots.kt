@@ -742,6 +742,7 @@ class PanelSnapshots : SnapshotBase() {
 
     @Test fun record_from_lyrics_uses_selected_track() {
         val c = emptyController(app)
+        c.setLyrics("One line")
         c.selectedTrack = 1
         songWith(c, panel(SongPanel.Lyrics))
         compose.onNodeWithTag("record").performTouchInput { click() }
