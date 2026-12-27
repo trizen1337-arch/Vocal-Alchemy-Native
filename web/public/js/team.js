@@ -7,6 +7,7 @@ import { SongRow, PersonRow, BATTLE, FEAT } from './cards.js';
 import { teamTools, why, thing, reasonWords, DeedLine, roleChoice, resetCode } from './tools.js';
 import { dollars } from './shop.js';
 import { APP, SOURCE, VERSION } from './version.js';
+import { postLog } from './uploads.js';
 
 // Problems --------------------------------------------------------------------
 
@@ -38,7 +39,7 @@ export function ProblemPage({ params }) {
   useSession();
   const [{ fault, sound }] = useState(() => session.handed.get(params?.get('with')) || {});
   const [what, setWhat] = useState(''), [along, setAlong] = useState(true), [open, setOpen] = useState(false), [busy, setBusy] = useState(false), [arrived, setArrived] = useState(null);
-  const [details] = useState(() => [fault && `${faultSaid(fault)} ${shortDay(fault.at)}, ${hour(fault.at)}\n${fault.details}`, sound, noted.join('\n')].filter(Boolean).join('\n\n'));
+  const [details] = useState(() => [fault && `${faultSaid(fault)} ${shortDay(fault.at)}, ${hour(fault.at)}\n${fault.details}`, sound, noted.join('\n'), postLog().length && `Posting\n${postLog().join('\n')}`].filter(Boolean).join('\n\n'));
   const send = async () => {
     setBusy(true);
     if (fault) keep.set('fault', null);

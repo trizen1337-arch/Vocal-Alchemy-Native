@@ -1,35 +1,49 @@
 // Everything on its way up, one after the other. Each post is written down on
 // this device before anything is sent and crossed off as it goes, so it
 // outlives a lost connection and the page itself, and nothing is sent twice.
-import { api, inPieces, session, ApiError, Store } from './core.js';
+import { api, inPieces, session, keep, hour, ApiError, Store } from './core.js';
 import * as db from './db.js';
-import { make } from './encode.js';
+import { make, NoLine } from './encode.js';
 import { studio } from './door.js';
 
 const PATIENCE = 5 * 60_000, FIRST_WAIT = 1000;
 const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length)));
 
+/** What the last posts went through, kept for a report: when, which step, how big. No titles and no words. */
+export const postLog = () => keep.get('postlog', []);
+const jot = (what) => keep.set('postlog', [...postLog().slice(-39), `${hour(Date.now())}:${String(new Date().getSeconds()).padStart(2, '0')} ${what}`]);
+const mb = (n) => `${(n / 1e6).toFixed(1)} MB`;
+
 /** A song being made small enough to send. It starts when the song is picked. */
 class Shrink {
-  progress = 0; size = null; trouble = null; done = false;
+  progress = 0; size = null; trouble = null; done = false; stage = 'read'; weak = false;
   #stop = new AbortController();
   constructor(key, blob, preview) {
     this.key = key; this.preview = preview;
     this.made = (async () => {
       try {
-        const m = await make(await blob(), preview, { signal: this.#stop.signal, progress: (p) => { this.progress = p; uploads.emit(); } });
+        const file = await blob();
+        jot(`picked, ${mb(file.size)} ${file.type || ''}`);
+        const m = await make(file, preview, {
+          signal: this.#stop.signal, progress: (p) => { this.progress = p; uploads.emit(); },
+          stage: (s) => { this.stage = s; jot(s); uploads.emit(); }, weak: (is) => { if (is !== this.weak) { this.weak = is; if (is) jot('weak line'); uploads.emit(); } },
+        });
         this.size = m.song.size + (m.preview?.size || 0);
+        jot(`ready, ${mb(this.size)}, ${Math.round(m.durationMs / 1000)} s`);
         return m;
       } catch (e) {
-        if (e.name === 'AbortError') throw e;
-        console.error(e);
+        if (e.name === 'AbortError') { jot('left'); throw e; }
+        console.error(e); jot(`stopped at ${this.stage}: ${e.message}`);
+        if (e instanceof NoLine) { this.trouble = 'The connection is too weak right now'; throw new ApiError(0, 'offline', ''); }
         this.trouble = /^Couldn't/.test(e.message) ? e.message : "Couldn't read that song. Try a WAV or MP3";
         throw new ApiError(-1, 'bad_audio', this.trouble);
       } finally { this.done = true; uploads.emit(); }
     })();
     this.made.catch(() => {});
   }
+  /** What it is doing, in words. */
+  get says() { return this.done ? 'Getting it ready' : this.stage === 'read' ? 'Opening the song' : this.stage === 'encoder' && this.weak ? 'Weak connection, still trying' : 'Getting it ready'; }
   fits(key, preview) { return this.key === key && this.preview === preview && !this.trouble && !this.#stop.signal.aborted; }
   stop() { this.#stop.abort(); }
 }
@@ -38,6 +52,7 @@ class Uploads extends Store {
   all = [];
   shrink = null;
   #going = false;
+  #lock = null;
   /** The one that is being sent, or is next. */
   get current() { return this.all.find((p) => !p.failed); }
 
@@ -102,8 +117,19 @@ class Uploads extends Store {
     this.emit();
     if (this.#going) return;
     this.#going = true;
+    this.awake();
     while (this.current) await this.#send(this.current);
     this.#going = false;
+    this.awake();
+  }
+  /** The screen stays on while something goes up: a phone that goes to sleep stops it half way. */
+  async awake() {
+    try {
+      if (!this.#going) { const was = this.#lock; this.#lock = null; await was?.release(); return; }
+      if (document.visibilityState !== 'visible' || !navigator.wakeLock || (this.#lock && !this.#lock.released)) return;
+      const lock = await navigator.wakeLock.request('screen');
+      if (this.#going) this.#lock = lock; else await lock.release();
+    } catch { /* low battery, or a browser without it */ }
   }
   async #send(p) {
     p.stop = new AbortController();
@@ -115,10 +141,12 @@ class Uploads extends Store {
       this.forget(p);
       if (p.goal && p.source?.mix) studio.reached(p.source.mix);
       if (p.kind === 'song') session.posted++;
+      jot('up');
       session.say(words); session.refreshMe(); arriveAt(route);
     } catch (e) {
       if (e.code === 'cancelled' || !this.all.includes(p)) return;
       const real = e instanceof ApiError ? e : (console.error(e), new ApiError(0, 'offline', '')), why = session.trouble(real), no = !real.passing;
+      jot(`${no ? 'refused' : 'lost'} at ${Math.floor(p.progress * 100)}%: ${real.code} ${real.status}`);
       p.refused = no; p.failed = no ? why : 'The connection was lost';
       if (no) {
         // Nothing half done stays on the server, and no verse without its battle.
@@ -134,8 +162,8 @@ class Uploads extends Store {
     const preview = p.kind === 'song', it = this.shrink?.fits(p.source.key, preview) ? this.shrink : new Shrink(p.source.key, p.source.blob, preview);
     if (this.shrink === it) this.shrink = null;
     const lead = it.done ? 0 : 0.5;
+    while (!it.done) { p.step = it.says; p.progress = it.progress * lead; this.emit(); await wait(60); try { on(); } catch (e) { it.stop(); throw e; } }
     p.step = 'Getting it ready';
-    while (!it.done) { p.progress = it.progress * lead; this.emit(); await wait(60); try { on(); } catch (e) { it.stop(); throw e; } }
     const m = await it.made;
     p.parts = [{ name: 'audio', type: 'audio/ogg', blob: m.song }, m.preview && { name: 'preview', type: 'audio/ogg', blob: m.preview }, p.cover && { name: 'cover', type: 'image/jpeg', blob: p.cover }].filter(Boolean);
     p.body = { ...p.body, durationMs: m.durationMs, peaks: m.peaks, ...(m.facts && { facts: m.facts }), bytes: p.parts.reduce((n, x) => n + x.blob.size, 0) };
@@ -143,7 +171,7 @@ class Uploads extends Store {
     return lead;
   }
   async #deliver(p, lead, on) {
-    p.step = 'Sending'; p.progress = lead; this.emit();
+    p.step = 'Sending'; p.progress = lead; this.emit(); jot('sending');
     const g = p.goal, ask = (block) => this.#patiently(p, block, on);
     // No use sending a verse to a battle that closed in the meantime.
     if (g?.kind === 'answer' && !p.live && (await ask(() => api.get(`/v1/battles/${g.battle}`))).battle.status !== 'open') throw new ApiError(409, 'battle_closed', "This battle isn't open any more");
@@ -203,7 +231,7 @@ class Uploads extends Store {
       try { const r = await block(); p.step = 'Sending'; return r; } catch (e) {
         on();
         if (!(e instanceof ApiError) || !e.passing || Date.now() - since > PATIENCE) throw e;
-        p.step = navigator.onLine === false ? 'Waiting for a connection' : 'Trying again'; this.emit();
+        p.step = navigator.onLine === false ? 'Waiting for a connection' : 'Trying again'; this.emit(); jot(`again at ${Math.floor(p.progress * 100)}%: ${e.code} ${e.status}`);
         const before = navigator.onLine, end = Date.now() + pause;
         // A new connection ends the wait.
         while (Date.now() < end && !(navigator.onLine && !before)) { await wait(Math.min(pause, 300)); on(); }
@@ -225,3 +253,4 @@ function arriveAt(route) {
 }
 export const uploads = new Uploads();
 session.leaving.push(() => uploads.clear());
+document.addEventListener('visibilitychange', () => uploads.awake());

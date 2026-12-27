@@ -3,7 +3,7 @@
 // is one: what is kept is only for when the network isn't there. Nothing of
 // anyone's (songs, chats, accounts) goes in here.
 const KEPT = 'deivox-1';
-const SHELL = ['/', '/app.css', '/js/app.js', '/fonts/onest.woff2', '/icons/mark.png', '/icons/wordmark.svg'];
+const SHELL = ['/', '/app.css', '/js/app.js', '/js/vendor/opus-encoder.js', '/fonts/onest.woff2', '/icons/mark.png', '/icons/wordmark.svg'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(KEPT).then((c) => Promise.allSettled(SHELL.map((u) => c.add(u))))); });
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((all) => Promise.all(all.filter((k) => k !== KEPT).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
@@ -12,7 +12,7 @@ self.addEventListener('fetch', (e) => {
   // Every screen is the same page; which one it shows is its own business.
   const key = r.mode === 'navigate' ? '/' : url.pathname;
   // These never change under the same name.
-  const still = /^\/(fonts|studio\/(v|a|fonts))\//.test(url.pathname);
+  const still = /^\/(fonts|js\/vendor|studio\/(v|a|fonts))\//.test(url.pathname);
   e.respondWith((async () => {
     const c = await caches.open(KEPT), had = await c.match(key);
     if (still && had) return had;

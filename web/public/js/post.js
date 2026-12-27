@@ -8,6 +8,7 @@ import { GenrePick } from './feed.js';
 import { WhoElse, tagged } from './tagging.js';
 import { SongKinds, noKinds } from './listened.js';
 import { goalOf, goalQuery, says, isBattle, with_ } from './goals.js';
+import { encoderHere } from './encode.js';
 import { uploads } from './uploads.js';
 import { studio } from './door.js';
 import { SOUNDS, titleOf } from './team.js';
@@ -43,9 +44,10 @@ function SongChoices({ onPick }) {
 /** Has the song on the form made ready while the rest is filled in, and says how far that is. */
 export function useReady(s, preview) {
   useStore(uploads);
+  useEffect(() => { encoderHere().catch(() => {}); }, []);
   useEffect(() => { if (!s) return undefined; uploads.prepare(s.key, s.blob, preview); return () => uploads.leave(s.key); }, [s?.key]);
   const now = s && uploads.shrink?.key === s.key ? uploads.shrink : null, mb = (n) => `${(n / 1e6).toFixed(1)} MB`;
-  return { bad: !!now?.trouble, text: !s ? '' : now?.trouble || (now?.size != null ? `Ready, ${mb(now.size)} to send` : now ? `Getting it ready ${Math.floor(now.progress * 100)}%` : mb(s.size)) };
+  return { bad: !!now?.trouble, text: !s ? '' : now?.trouble || (now?.size != null ? `Ready, ${mb(now.size)} to send` : now ? (now.progress ? `Getting it ready ${Math.floor(now.progress * 100)}%` : now.says) : mb(s.size)) };
 }
 /** The button that sends a form. It knows whether that is under way. */
 export function SendButton({ text, ok, icon, post }) {
