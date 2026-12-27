@@ -531,8 +531,9 @@ private fun SongTopBar(
                             onClick = { onExport(false); controller.cancelExport() },
                         )
                     } else {
-                        for (kind in ExportKind.entries) DropdownMenuItem(
-                            text = { Text(kind.title, style = BodyStyle) },
+                        // In a song for a cypher, what it is for comes first.
+                        for (kind in ExportKind.entries.filter { it != ExportKind.Verse || controller.cypher != null }.sortedByDescending { it == ExportKind.Verse }) DropdownMenuItem(
+                            text = { Text(kind.title, style = BodyStyle.copy(color = if (kind == ExportKind.Verse) Colors.accent else Colors.text)) },
                             onClick = { onExport(false); scope.launch { controller.exportMixdown(kind) } },
                         )
                         DropdownMenuItem(

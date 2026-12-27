@@ -75,7 +75,7 @@ fun TeamPage(session: SocialSession) {
                     Section("Run it")
                     MenuRow("Who helps", Glyph.Shield, about = "Mods, admins and reviewers", arrow = true) { session.open(Route.Helpers) }
                     MenuRow("Help someone back in", Glyph.Key, about = "Makes a reset code that works for a day") {
-                        session.askLine("Reset code", "@handle", yes = "Make it", maxLength = 21, about = "Be sure it's really them. Whoever has this code can take the account.") { who -> session.resetCode(who.removePrefix("@").lowercase()) }
+                        session.askWho("Whose code?", "Make it", "Be sure it's really them. Whoever has this code can take the account.") { who -> session.resetCode(who) }
                     }
                     if (rank > 2) MenuRow("Money", Glyph.Wallet, about = "What came in, and what's missing before anything can be sold", detail = s.optJSONObject("takings")?.let { dollars(it.optInt("monthCents")) }, arrow = true) { session.open(Route.Money) }
                     Section("Right now")

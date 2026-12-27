@@ -285,6 +285,12 @@ export function HandleInput({ value, onInput, placeholder = '@handle' }) {
     ${(found.value || []).filter((p) => p.handle !== start).slice(0, 4).map((p) => html`<button type="button" class="row tightrow" key=${p.handle} onClick=${() => onInput('@' + p.handle)}><${Face} person=${p} size=${34}/><${Name} person=${p}/><span class="small cut">@${p.handle}</span></button>`)}</div>`;
 }
 
+/** One person, looked for while you type. [onYes] gets the handle. */
+export const askWho = (title, onYes, { yes = 'OK', about } = {}) => session.show(({ close }) => {
+  const [who, set] = useState(''), h = who.trim().replace(/^@/, '').toLowerCase();
+  return html`<${SheetBody} title=${title} about=${about}><div class="pad col"><${HandleInput} value=${who} onInput=${set}/><${Push} text=${yes} disabled=${!h} onClick=${() => { close(); onYes(h); }}/></div><//>`;
+});
+
 // Sheets ----------------------------------------------------------------------
 
 export function SheetBody({ title, about, children }) {

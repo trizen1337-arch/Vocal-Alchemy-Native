@@ -303,6 +303,18 @@ fun HandleInput(session: SocialSession, value: String, placeholder: String = "@h
     }
 }
 
+/** One person, looked for while you type. [onYes] gets the handle. */
+fun SocialSession.askWho(title: String, yes: String, about: String? = null, onYes: (String) -> Unit) = show { close ->
+    var who by remember { mutableStateOf("") }
+    val handle = who.trim().removePrefix("@").lowercase()
+    SheetBody(title, about) {
+        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            HandleInput(this@askWho, who) { who = it }
+            Push(yes, { close(); onYes(handle) }, Modifier.fillMaxWidth(), enabled = handle.isNotEmpty())
+        }
+    }
+}
+
 // Keeping it clean -----------------------------------------------------------
 
 internal val REASONS = listOf(

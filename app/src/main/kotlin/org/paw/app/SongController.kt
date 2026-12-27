@@ -37,6 +37,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.paw.app.model.Clip
+import org.paw.app.model.CypherLoop
+import org.paw.app.model.CypherPlan
+import org.paw.app.model.CypherVerse
+import org.paw.app.model.asCypher
+import org.paw.app.model.findCypherLoop
+import org.paw.app.model.under
 import org.paw.app.model.LyricCue
 import org.paw.app.model.VocalProfile
 import org.paw.app.model.VocalRead
@@ -213,12 +219,17 @@ const val PHONE_SPEAKER = "phone"
 private const val RESUME_WAIT_MS = 5_000L
 
 /** What the share button can make. */
+/** How a verse for a cypher is told from a mix, by its name. */
+internal const val VERSE_FILE = " verse.wav"
+
 enum class ExportKind(val title: String) {
     Wav16("WAV, 16-bit"),
     Wav24("WAV, 24-bit"),
     M4a("M4A, small to send"),
     Stems("Stems, one WAV per track or group"),
     DryStems("Dry stems, no effects"),
+    /** Only in a song made for a cypher: the voice with its effects, as long as everybody's. */
+    Verse("Your verse, for the cypher"),
 }
 
 // Owns the open song: every edit rewrites the immutable model, saves the
@@ -4457,6 +4468,76 @@ class SongController(
      * vocal track. A tempo in the file's name sets the song's, while it has
      * none of its own yet. One undo step.
      */
+    /** The cypher this song is a verse for. Whoever opens the song says so. */
+    var cypher: CypherPlan? by mutableStateOf(null)
+
+    /** The stretch of the beat, found again from the song itself: the middle one of its three pieces. */
+    private fun Song.cypherLoop(plan: CypherPlan): CypherLoop? = tracks.firstOrNull { it.backing }?.clips?.getOrNull(1)
+        ?.let { CypherLoop(it.srcStart, it.length, plan.bars) }
+
+    private suspend fun loopIn(take: String, plan: CypherPlan): Pair<CypherLoop, Long>? {
+        val peaks = peaksFor(take) ?: return null
+        val shape = FloatArray(peaks.data.size / 2) { i ->
+            val root = maxOf(abs(peaks.data[2 * i].toInt()), abs(peaks.data[2 * i + 1].toInt())) / PeakData.FULL
+            root * root
+        }
+        return findCypherLoop(plan, shape, peaks.bucketFrames, peaks.frames) to peaks.frames
+    }
+
+    /** Puts a cypher's beat under a verse: two bars to come in, the stretch, two bars after it. */
+    fun importCypher(uri: Uri, plan: CypherPlan) = bringIn {
+        val take = "audio/" + withContext(Dispatchers.IO) { importTake(context, uri, audioDir) }.name
+        val (loop, _) = loopIn(take, plan) ?: return@bringIn "Can't read that beat"
+        val clips = loop.under(take, song.nextClipId)
+        val track = Track(id = song.nextTrackId, name = "Beat", gain = 0.75f, inputDevice = InputDevice.None, inputMode = INPUT_NONE, clips = clips, backing = true)
+        // The session's empty beat track is this one's place.
+        val rest = song.tracks.filterNot { it.kind == TRACK_AUDIO && it.clips.isEmpty() && !recordsFrom(it) }
+        cypher = plan
+        pushUndo()
+        commit(song.copy(tracks = listOf(track) + rest, nextTrackId = song.nextTrackId + 1, nextClipId = song.nextClipId + clips.size, tempoBpm = loop.bpm, takeOrigins = song.takeOrigins + (take to 0L)).inTime(), track)
+        syncMetronome()
+        selectedClip = null
+        selectedTrack = song.tracks.filter { it.kind == TRACK_AUDIO && !it.backing && recordsFrom(it) }.let { all -> all.firstOrNull { it.armed } ?: all.firstOrNull() }?.id
+        seek(0)
+        "Your ${plan.bars} bars start at bar ${1 + loop.around / loop.bar}"
+    }
+
+    /** Puts everybody's verse after one another on the beat, in the order of [verses]: who, and the file. */
+    fun assembleCypher(beat: Uri, plan: CypherPlan, verses: List<Pair<String, Uri>>) = bringIn {
+        val take = "audio/" + withContext(Dispatchers.IO) { importTake(context, beat, audioDir) }.name
+        val (loop, frames) = loopIn(take, plan) ?: return@bringIn "Can't read that beat"
+        val came = verses.map { (who, uri) ->
+            val file = "audio/" + withContext(Dispatchers.IO) { importTake(context, uri, audioDir) }.name
+            CypherVerse(who, file, takeFrames(file))
+        }
+        pushUndo()
+        val made = song.asCypher(take, loop, came, frames)
+        commit(made, *made.tracks.toTypedArray())
+        syncMetronome()
+        selectedClip = null
+        selectedTrack = song.tracks.getOrNull(1)?.id
+        seek(0)
+        "All ${came.size} verses are in. Mix it, then export it to post"
+    }
+
+    /** One import at a time; [work] says how it went. */
+    private fun bringIn(work: suspend () -> String) {
+        val scope = scope ?: return
+        if (importing) return
+        importing = true
+        scope.launch {
+            try {
+                message = work()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                message = e.message ?: "Import failed"
+            } finally {
+                importing = false
+            }
+        }
+    }
+
     fun importBeat(uri: Uri) {
         val scope = scope ?: return
         if (importing) return
@@ -4640,7 +4721,7 @@ class SongController(
         // The renderer reports from its own thread; the bar follows it here.
         val follow = scope?.launch {
             while (isActive) {
-                if (kind == ExportKind.Wav16 || kind == ExportKind.Wav24) exportProgress = Engine.mixdownPermille() / 1000f
+                if (kind == ExportKind.Wav16 || kind == ExportKind.Wav24 || kind == ExportKind.Verse) exportProgress = Engine.mixdownPermille() / 1000f
                 delay(100)
             }
         }
@@ -4699,6 +4780,16 @@ class SongController(
         }
         ExportKind.Stems -> renderStems(snapshot, dry = false)
         ExportKind.DryStems -> renderStems(snapshot, dry = true)
+        ExportKind.Verse -> {
+            val loop = cypher?.let { snapshot.cypherLoop(it) } ?: throw java.io.IOException("This song isn't for a cypher any more")
+            if (snapshot.tracks.none { !it.backing && !it.mute && it.clips.isNotEmpty() }) throw java.io.IOException("Record your verse first")
+            exportFile(VERSE_FILE).also {
+                // Without the beat and without mastering: the host mixes them all together.
+                val voices = snapshot.tracks.map { t -> if (t.backing) t.copy(mute = true, solo = false) else t }
+                prepareMixdown(snapshot, Track(id = MASTER_TRACK_ID, name = "Master", inputDevice = InputDevice.None, inputMode = INPUT_NONE), voices)
+                run(it, 24, loop.verse)
+            }
+        }
     }
 
     /** One file per audible output into the master, including shared buses.

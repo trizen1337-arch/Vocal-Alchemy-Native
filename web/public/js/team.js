@@ -2,7 +2,7 @@
 // runs Deivox needs: reports, contests, news, and who may help.
 import { html, useState, useEffect } from './vendor/preact.js';
 import { session, useSession, useLoad, usePages, api, q, ago, left, day, shortDay, hour, count, compact, copy, keep, device, sendOut, ApiError } from './core.js';
-import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, More, Input, Labeled, HandleInput, Empty, Ready, Tag, Tabs, Chips, MenuRow, SwitchRow, Section, Panel, Bar, Tile, Tiles, SheetBody, PicturePick, ask, askLine, act, pickFile } from './look.js';
+import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, More, Input, Labeled, HandleInput, askWho, Empty, Ready, Tag, Tabs, Chips, MenuRow, SwitchRow, Section, Panel, Bar, Tile, Tiles, SheetBody, PicturePick, ask, act, pickFile } from './look.js';
 import { SongRow, PersonRow, BATTLE, FEAT } from './cards.js';
 import { teamTools, why, thing, reasonWords, DeedLine, roleChoice, resetCode } from './tools.js';
 import { dollars } from './shop.js';
@@ -126,7 +126,7 @@ export function TeamPage() {
     ${rank > 1 && html`<${Section} text="Get things going"/><${MenuRow} text="New contest" g="Trophy" arrow href="/new-contest"/><${MenuRow} text="Write news" g="News" arrow href="/new-news"/>
       <${MenuRow} text="Invite people" g="Follow" about="One code for up to 25 people" onClick=${() => act(async () => { const c = (await api.post('/v1/invites', { uses: 25 })).code; sendOut(`Join me on Deivox. Invite code: ${c}`); })}/>${rank > 2 && html`<${MenuRow} text="Tell people of a new version" g="Download" about="A note over the feed, with the link" arrow href="/new-release"/>`}
       <${Section} text="Run it"/><${MenuRow} text="Who helps" g="Shield" about="Mods, admins and reviewers" arrow href="/helpers"/>
-      <${MenuRow} text="Help someone back in" g="Key" about="Makes a reset code that works for a day" onClick=${() => askLine('Reset code', '@handle', (who) => resetCode(who.replace(/^@/, '').toLowerCase()), { yes: 'Make it', max: 21, about: "Be sure it's really them. Whoever has this code can take the account." })}/>
+      <${MenuRow} text="Help someone back in" g="Key" about="Makes a reset code that works for a day" onClick=${() => askWho('Whose code?', resetCode, { yes: 'Make it', about: "Be sure it's really them. Whoever has this code can take the account." })}/>
       ${rank > 2 && html`<${MenuRow} text="Money" g="Wallet" about="What came in, and what's missing before anything can be sold" detail=${s.takings && dollars(s.takings.monthCents)} arrow href="/money"/>`}
       <${Section} text="Right now"/><${Tiles}><${Tile} value=${compact(s.users)} label="people" icon="Person" color="var(--accent)"/><${Tile} value=${compact(s.week)} label="this week" icon="Eye" color="var(--on)"/><${Tile} value=${compact(s.members)} label="members" icon="Star" color="var(--warn)"/><${Tile} value=${compact(s.songs)} label="songs" icon="Music" color="var(--warn)"/><${Tile} value=${compact(s.beats)} label="beats" icon="Beat" color="var(--on)"/><${Tile} value=${compact(s.battles)} label="battles" icon="Battle" color=${BATTLE}/><${Tile} value=${compact(s.crews)} label="crews" icon="Group" color=${FEAT}/><//>
       <div class="gapy"><${Panel}><p class="line"><span class="title grow">Storage</span><span class="small">${(used / 1e9).toFixed(2)} of ${(most / 1e9).toFixed(0)} GB</span></p><${Bar} value=${used / most} color=${used > most * 0.85 ? 'var(--red)' : 'var(--on)'} height=${7}/><p class="small">${count(s.files, 'file')}${s.uploading > 0 ? `, ${s.uploading} going up` : ''}</p><//></div>

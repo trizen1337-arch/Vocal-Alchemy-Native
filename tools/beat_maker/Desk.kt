@@ -49,7 +49,7 @@ class Desk(assets: File, private val work: File) {
         val clips = f?.let { x -> x.at.indices.map { Clip(it, x.path, x.inFile[it], x.frames[it], x.at[it]) } } ?: t.clips.filterNot { it.isPattern }
         Engine.mixdownAddTrack(t.id, master, t.gain, t.pan, t.mute, t.solo, clips.map { path(it.take) }.toTypedArray(), clips.map { it.srcStart }.toLongArray(), clips.map { it.length }.toLongArray(),
             clips.map { it.start }.toLongArray(), clips.map { it.fadeIn }.toLongArray(), clips.map { it.fadeOut }.toLongArray(), clips.map { it.gain }.toFloatArray(),
-            t.effects.map { it.pluginId }.toTypedArray(), t.effects.map { it.values.toFloatArray() }.toTypedArray(), t.effects.map { it.bypass }.toBooleanArray(), t.effects.map { it.mix }.toFloatArray(), t.name, 0)
+            t.effects.map { it.pluginId }.toTypedArray(), t.effects.map { it.values.toFloatArray() }.toTypedArray(), t.effects.map { it.bypass }.toBooleanArray(), t.effects.map { it.mix }.toFloatArray(), t.name, 0, IntArray(0))
     }
 
     fun render(s: Song, out: File, tracks: List<Track> = s.tracks, master: Track = s.master, bits: Int = 32) {
