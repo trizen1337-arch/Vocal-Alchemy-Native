@@ -64,9 +64,9 @@ page = [label(n) for n in nodes()]; print("Android's page:", [p for p in page if
 switch = next((n for n in nodes() if n.get("checkable") == "true"), None)
 if switch is not None: tap_node(switch); time.sleep(1); picture(); tap("Allow", whole=True)
 else: print("no switch on that page; allowed from outside"); shell("cmd", "notification", "allow_dnd", app)
-shell("input", "keyevent", "KEYCODE_BACK"); time.sleep(1)
-if not any("quiet from now on" in label(n) for n in nodes()): start()
-find("quiet from now on"); picture()
+shell("input", "keyevent", "KEYCODE_BACK"); time.sleep(1.2)
+picture()  # it says so for a moment: too short for a look at the nodes
+find("Record", whole=True)
 
 def take():
     tap("Record", whole=True); wait_zen(True, "the phone isn't quiet during a take"); picture()

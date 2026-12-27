@@ -1087,7 +1087,7 @@ class SongController(
     private fun cutTakeOff(why: CutWhy) {
         if (!captureActiveNow()) return
         if (cutWhy == null) cutWhy = whyCut(why)
-        android.util.Log.i("Takes", "cut off: $why, phone mode ${audioManager.mode}, silenced ${micWatch.taken}, nothing heard for ${stateBuf[ST_REC_SILENT]} frames")
+        android.util.Log.w("Takes", "cut off: $why, phone mode ${audioManager.mode}, silenced ${micWatch.taken}, nothing heard for ${stateBuf[ST_REC_SILENT]} frames")
         stopAll()
     }
 
@@ -1550,8 +1550,9 @@ class SongController(
     private var focusForTake = false
     private val onFocus = AudioManager.OnAudioFocusChangeListener { change ->
         if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-            hasFocus = false
-            focusForTake = false
+            // Given up for good: it isn't wanted back when the call is over, and a request left waiting
+            // is told again of every later take, this song's or another's, and would end that one too.
+            abandonFocus()
             if (captureActiveNow()) cutTakeOff(CutWhy.App) else if (status.transport != TRANSPORT_STOPPED) stopAll()
         }
     }

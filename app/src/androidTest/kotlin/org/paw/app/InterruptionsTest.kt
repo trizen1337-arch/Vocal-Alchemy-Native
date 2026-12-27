@@ -87,7 +87,7 @@ class InterruptionsTest {
     private fun allow(yes: Boolean) { outside("allow?to=${if (yes) "yes" else "no"}"); waitFor("the permission") { c.quiet.look(); c.quiet.allowed == yes }; ui { c.quiet.watch() } }
     private fun capturing() = try { waitFor("capture") { c.status.recording && c.recFrames > 0 } } catch (e: AssertionError) {
         say("no capture: mode ${am.mode}, silenced ${am.activeRecordingConfigurations.map { "${it.clientAudioSource} ${it.isClientSilenced}" }}, service ${RecordingService.state}, cut ${ui { c.cutOff }}")
-        say(outside("audio")); say(outside("zen")); throw e
+        throw e
     }
     private fun startTake() { ui { c.message = null; c.selectedTrack = c.song.tracks.first { it.kind == org.paw.app.model.TRACK_AUDIO }.id; c.toggleRecord() }; capturing() }
     private fun endTake() { ui { c.stopAll() }; waitFor("the end of the take") { !c.status.recording && !c.status.recPending } }

@@ -90,7 +90,7 @@ internal fun CutOffCard(said: String, onGoOn: () -> Unit, onClose: () -> Unit, m
             IconButton(CloseGlyph, onClick = onClose, tint = Colors.dim)
         }
         Text("Everything up to there is saved, and the spot is marked.", style = DimStyle, modifier = Modifier.padding(end = 10.dp, bottom = 10.dp))
-        AppButton("Go on from there", modifier = Modifier.fillMaxWidth().padding(end = 10.dp), accent = Colors.accent, filled = true, onClick = onGoOn)
+        AppButton("Punch in from there", modifier = Modifier.fillMaxWidth().padding(end = 10.dp), accent = Colors.accent, filled = true, onClick = onGoOn)
     }
 
 /** In the settings. On the website only the reminder is there to switch. */
