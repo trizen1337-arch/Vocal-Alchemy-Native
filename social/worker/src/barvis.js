@@ -14,6 +14,7 @@ import { fail, json, body, now, newId, dayOf, str, bucket, HOUR, DAY } from './u
 import { requireUser, requireTeam, requireAdmin, rank } from './auth.js';
 import { logged } from './team.js';
 import { isMember } from './members.js';
+import { run, canHear } from './ai.js';
 import { notice, runAll } from './notices.js';
 import { prize } from './rewards.js';
 import { RULES } from './rules.js';
@@ -27,7 +28,6 @@ import { TRAITS, CARES } from './listener/traits.js';
 import { STYLE_MODEL } from './listener/style.js';
 import { hearSound, readWriting } from './listener/ear.js';
 import { learn as learnDepth } from './writer.js';
-import { run, canHear } from './ai.js';
 
 const B = RULES.barvis;
 const EARS = '@cf/openai/whisper-large-v3-turbo';

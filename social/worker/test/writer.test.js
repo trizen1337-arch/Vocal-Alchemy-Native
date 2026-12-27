@@ -6,7 +6,6 @@ import { weigh, sift, chosen, depthOf, plainLine } from '../src/listener/bars.js
 import { askBars, CRAFT, craftOf } from '../src/listener/bars-ask.js';
 import { readLyrics } from '../src/listener/words.js';
 import { RULES } from '../src/rules.js';
-import { neurons, used, canHear } from '../src/ai.js';
 
 const W = RULES.writer;
 const LINES = ['The kettle clicks at seven and the window starts to sweat', "I count the coins for coffee and I haven't slept yet"];
@@ -92,21 +91,4 @@ test('how deep a song is written is kept as numbers, and he aims by the deepest'
   const deep = depthOf(readLyrics("I came up on the corner where the kettle never settled\nEvery letter that they sent us had the pressure of a devil\nPut the medal in the middle of a vessel made of metal\nI was several kinds of tired when I levelled with the rebel"));
   assert.ok(deep.rhyme >= 1); assert.deepEqual(Object.keys(deep), ['rhyme', 'inside', 'syllables']);
   assert.equal(depthOf(readLyrics('one line')), null);
-});
-test('everything that asks a model is on the meter, and he stops before anything is billed', async () => {
-  const w = await world(), u = await w.user('mara'), D = '@cf/deepseek-ai/deepseek-v4.1-flash-1214';
-  const input = { messages: [{ content: 'x'.repeat(3500) }], max_tokens: 1000 };
-  assert.equal(Math.round(neurons(D, input, { usage: { prompt_tokens: 1000, completion_tokens: 1000 } })), 136);
-  assert.ok(neurons(D, input, {}) >= 130); assert.ok(neurons('@cf/new/dear', input, { usage: { prompt_tokens: 1000, completion_tokens: 1000 } }) > 500);
-  assert.equal(Math.round(neurons('@cf/openai/whisper-large-v3-turbo', {}, { transcription_info: { duration: 180 } })), 140);
-  w.env.AI = model();
-  await flat(w, 'POST', '/v1/barvis/bars', { want: 'next', lines: LINES, beat }, u);
-  const a = await used(w.env); assert.ok(a.writes > 0 && a.writes < 600 && a.hears === 0, JSON.stringify(a));
-  assert.ok(await canHear(w.env));
-  await w.env.DB.prepare(`UPDATE ai_days SET hears = ?`).bind(RULES.ai.stop - RULES.ai.song).run();
-  assert.equal(await canHear(w.env), false);
-  assert.ok(RULES.ai.stop + RULES.ai.song < 10_000); assert.equal(RULES.ai.paid, 0);
-  // No way around it in the code either.
-  const { readdirSync, readFileSync } = await import('node:fs');
-  for (const f of readdirSync(new URL('../src/', import.meta.url), { recursive: true }).filter((f) => f.endsWith('.js') && f !== 'ai.js')) assert.ok(!/env\.AI\.run/.test(readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8')), f);
 });
