@@ -86,9 +86,20 @@ export async function feedFeatured(request, env, url) {
 }
 
 /** How hot an organic track is: judged rating, judged reach, organic plays and likes, cooling with age. */
-export function hotScore({ rating, judged, plays, likes = 0, ageHours }) {
-  const r = rating ?? 5;
-  return (r * Math.log2(2 + judged) + 0.5 * Math.log2(1 + plays) + 0.5 * Math.log2(1 + likes)) / (1 + ageHours / 48);
+export function hotScore({ rating, weight = 0, judged, plays, likes, ageHours }) {
+  const { coolHours, coolPower, sureAt } = RULES.hot;
+  // One judge's ten is a start and no verdict: it takes a few before a rating says all it says.
+  const r = rating === null ? 5 : (rating * weight + 5 * sureAt) / (weight + sureAt);
+  return (r * Math.log2(4 + judged) / 2 + 0.5 * Math.log2(1 + plays) + 0.5 * Math.log2(1 + likes)) / (1 + (Math.max(0, ageHours) / coolHours) ** coolPower);
+}
+
+/** Songs that are as good as level take turns: a little up or down, another way every few hours and the same for everyone. */
+export function turn(id, t) {
+  const round = Math.floor(t / (RULES.hot.turnHours * HOUR));
+  let h = 2166136261;
+  for (const c of `${id}:${round}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13;
+  return 1 + RULES.hot.turnBy * (2 * ((h >>> 0) / 4294967296) - 1);
 }
 
 /** The slot layout: every 5th slot may be a boost, every 4th a fresh pushed track. */
@@ -163,19 +174,26 @@ async function hotLine(env) {
     const sent = new Set(pushed.map((c) => c.id));
     const turns = picked.map((c) => ({ id: c.id, user_id: c.user_id, at: featuredTurn(c.featured_at, t), pick: 1 })).filter((c) => c.at !== null && !sent.has(c.id));
     const fresh = [...pushed, ...turns].sort((a, b) => b.at - a.at);
+    // Nobody can find a song that starts at the bottom. Its artist's newest, and after the ones somebody sent.
+    const had = new Set(fresh.map((c) => c.id)), by = new Set(fresh.map((c) => c.user_id));
+    for (const c of songs) {
+      if (t - c.live_at > RULES.hot.newHours * HOUR || c.judged_count >= RULES.hot.newJudged || had.has(c.id) || by.has(c.user_id)) continue;
+      by.add(c.user_id);
+      fresh.push({ id: c.id, user_id: c.user_id, pick: 1 });
+    }
     return {
       organic: songs
-        .map((c) => ({ id: c.id, by: c.user_id, s: hotScore({ rating: c.w ? c.sw / c.w : null, judged: c.judged_count, plays: c.plays, likes: c.likes_n, ageHours: (t - c.live_at) / HOUR }) }))
+        .map((c) => ({ id: c.id, by: c.user_id, s: turn(c.id, t) * hotScore({ rating: c.w ? c.sw / c.w : null, weight: c.w || 0, judged: c.judged_count, plays: c.plays, likes: c.likes_n, ageHours: (t - c.live_at) / HOUR }) }))
         .sort((a, b) => b.s - a.s)
         .slice(0, 300)
-        .map((c) => [c.id, c.by]),
+        .map((c) => [c.id, c.by, Math.round(c.s * 1e6) / 1e6]),
       pushed: fresh.map((c) => [c.id, c.user_id, c.crew || 0, c.pick || 0]),
       boosted: boosted.map((c) => [c.id, c.user_id]),
     };
   });
 }
 
-/** GET /v1/feed/hot?from=0. With battles=1 the first page brings the busiest live ones too. */
+/** GET /v1/feed/hot?from=0&asof=. What you heard before [asof], which the first page says, moves down. With battles=1 the first page brings the busiest live ones too. */
 export async function feedHot(request, env, url) {
   const viewer = await requireUser(request, env);
   const line = await hotLine(env);
@@ -183,7 +201,12 @@ export async function feedHot(request, env, url) {
   const ids = (list) => list.filter((e) => !hidden.has(e[1])).map((e) => e[0]);
   const from = Math.max(0, Math.min(400, Number(url.searchParams.get('from')) || 0));
   const crew = new Set(line.pushed.filter((e) => e[2]).map((e) => e[0]));
-  const organic = ids(line.organic);
+  const t = now(env), asof = Number(url.searchParams.get('asof')), at = asof > t - DAY && asof <= t ? asof : t;
+  const heard = new Set((await env.DB.prepare(`SELECT DISTINCT track_id FROM plays WHERE user_id = ? AND created_at > ? AND created_at < ?`)
+    .bind(viewer.id, at - RULES.hot.heardDays * DAY, at).all()).results.map((r) => r.track_id));
+  // One's own songs are no news either.
+  const known = (e) => heard.has(e[0]) || e[1] === viewer.id;
+  const organic = ids(line.organic.map((e) => [e[0], e[1], e[2] * (known(e) ? RULES.hot.heardFactor : 1)]).sort((a, b) => b[2] - a[2]));
   // A pick that stands high by itself isn't moved down to a fresh place.
   const high = new Set(organic.slice(0, RULES.pushEvery - 1)), pick = new Set(line.pushed.filter((e) => e[3]).map((e) => e[0]));
   const slots = interleave(organic, ids(line.pushed).filter((id) => !(pick.has(id) && high.has(id))), ids(line.boosted), from + 2 * PAGE + 1).slice(from);
@@ -193,6 +216,7 @@ export async function feedHot(request, env, url) {
       slots: Object.fromEntries(shown.map((s) => [s.id, s.slot === 'push' && crew.has(s.id) ? 'crew' : s.slot === 'push' && pick.has(s.id) ? 'organic' : s.slot])),
     }),
     next: slots.length > 2 * PAGE ? from + 2 * PAGE : null,
+    asof: at,
   };
   if (!from && url.searchParams.get('battles') === '1') {
     const rows = (await env.DB.prepare(`SELECT * FROM battles WHERE status = 'voting' ORDER BY votes_n DESC, answered_at DESC LIMIT 5`).all()).results;

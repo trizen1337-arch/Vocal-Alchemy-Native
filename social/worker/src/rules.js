@@ -110,6 +110,12 @@ export const RULES = {
   // Stage 4
   pushHours: 24,
   hotWindowDays: 14,
+  // How Hot moves. A rating counts for half of what it says once judges worth
+  // [sureAt] have given it, and for all of it after many. A song cools to a third in a day and to a tenth in three;
+  // songs that stand close to each other take turns; what somebody has heard
+  // makes room for what they haven't; and a new song has one of the fresh
+  // places for its first day, or until enough judges have heard it.
+  hot: { sureAt: 1, coolHours: 24, coolPower: 1.6, turnHours: 3, turnBy: 0.4, heardDays: 7, heardFactor: 0.3, newHours: 24, newJudged: 5 },
   // A featured song goes into Hot at once and comes back again and again: 36
   // hours after the first time, then 72, 108, 180, 288 … (1, 2, 3, 5, 8 times 36).
   featuredHot: { gapHours: 36, hours: 24 },

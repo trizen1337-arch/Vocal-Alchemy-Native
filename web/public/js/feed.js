@@ -25,7 +25,8 @@ function FeedList({ pages, children, head }) {
     ${!items ? html`<${Ready} load=${pages} big>${() => null}<//>` : !items.length ? children : items.map((x) => (x.track ? html`<${SongCard} key=${x.key} track=${x.track} from=${songs}/>` : html`<${BattleCard} key=${x.key} battle=${x.battle}/>`))}
     ${items?.length > 0 && html`<${More} pages=${pages}/>`}<//>`;
 }
-const feedPage = (kind) => async (next) => { const r = await api.get(`/v1/feed/${kind}?photos=1&battles=1${next == null ? '' : kind === 'hot' ? `&from=${next}` : `&before=${next}`}`); return [mix(r, kind), r.next]; };
+// Hot goes on by the order its first page had, whatever was heard in between.
+const feedPage = (kind) => async (next) => { const r = await api.get(`/v1/feed/${kind}?photos=1&battles=1${next == null ? '' : kind === 'hot' ? `&from=${next}` : `&before=${next}`}`); return [mix(r, kind), r.next != null && r.asof ? `${r.next}&asof=${r.asof}` : r.next]; };
 const listPage = (path) => async (next) => { const r = await api.get(path + (next == null ? '' : `?before=${next}`)); return [r.tracks.map((t) => ({ key: t.id, at: t.liveAt, track: t })), r.next]; };
 
 const KINDS = ['hot', 'new', 'following'];
