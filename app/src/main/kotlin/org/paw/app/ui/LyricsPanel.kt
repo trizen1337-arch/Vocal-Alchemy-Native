@@ -33,6 +33,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
@@ -113,7 +114,12 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
     }
     // The words with the cursor in them. An undo, or somebody else's lines coming in, changes them from outside.
     var page by remember(controller) { mutableStateOf(TextFieldValue(song.lyrics, TextRange(song.lyrics.length))) }
-    LaunchedEffect(song.lyrics) { if (page.text != song.lyrics) page = TextFieldValue(song.lyrics, TextRange(page.selection.min.coerceAtMost(song.lyrics.length))) }
+    LaunchedEffect(song.lyrics) {
+        // As they are now, not as they were when this was called: fast fingers are a letter or two ahead of it.
+        val words = controller.song.lyrics
+        if (page.text != words) page = TextFieldValue(words, TextRange(page.selection.min.coerceAtMost(words.length)))
+    }
+    val pen = remember { androidx.compose.ui.focus.FocusRequester() }
     var writer by remember { mutableStateOf(false) }
     // A take is sung from the words, not into the keyboard. An empty page stays one to write on.
     LaunchedEffect(capturing) {
@@ -161,7 +167,7 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
         if (editing) {
             Box(Modifier.weight(1f).fillMaxWidth()) { BasicTextField(
                 value = page, onValueChange = { page = it; if (it.text != song.lyrics) controller.setLyrics(it.text) },
-                modifier = Modifier.fillMaxSize().onFocusChanged { ui.typing = it.isFocused }.testTag("lyrics-editor"),
+                modifier = Modifier.fillMaxSize().focusRequester(pen).onFocusChanged { ui.typing = it.isFocused }.testTag("lyrics-editor"),
                 textStyle = style.copy(color = Colors.text), cursorBrush = SolidColor(Colors.accent),
                 decorationBox = { field ->
                     Box(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
@@ -170,9 +176,9 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
                     }
                 },
             )
-                if (!writer && !capturing) WriterPill(Modifier.align(Alignment.BottomStart)) { writer = true }
+                if (!writer && !capturing) WriterPill(Modifier.align(Alignment.BottomStart)) { writer = true; pen.requestFocus() }
             }
-            if (writer && !capturing) WriterTray(controller, page, { page = it; controller.setLyrics(it.text) }) { writer = false }
+            if (writer && !capturing) WriterTray(controller, page, { page = it; controller.setLyrics(it.text); pen.requestFocus() }) { writer = false }
         } else {
             if (!empty && !capturing) {
                 Segmented(listOf("Read", "Time lines", "Line by line"), sheet.ordinal, {
