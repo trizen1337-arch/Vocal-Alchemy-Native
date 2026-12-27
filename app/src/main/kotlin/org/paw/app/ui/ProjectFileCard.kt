@@ -84,7 +84,8 @@ fun ProjectFileCard(state: ProjectState, does: ProjectActions, saves: String = "
             is ProjectState.Asking -> {
                 val c = state.contents
                 var fonts by remember { mutableStateOf(true) }
-                var spare by remember { mutableStateOf(false) }
+                // The other takes go along unless told otherwise: whoever chose between them here wants to go on choosing there.
+                var spare by remember { mutableStateOf(true) }
                 Text("Project file", style = title)
                 Text("All of ${c.song.name} in one file, to go on with on another phone, on the website or with someone else.", style = BodyStyle)
                 if (c.fonts.isNotEmpty()) SwitchRow(
@@ -92,7 +93,7 @@ fun ProjectFileCard(state: ProjectState, does: ProjectActions, saves: String = "
                     c.fonts.joinToString(", ") { it.name } + " · " + SongRescue.size(c.fonts.sumOf { it.file.length() }) + ". Leave out what you may not pass on",
                     fonts,
                 ) { fonts = it }
-                if (c.spare.isNotEmpty()) SwitchRow("Takes the song doesn't use", "${recordings(c.spare.size)} · ${SongRescue.size(c.spare.sumOf { it.length() })}", spare) { spare = it }
+                if (c.spare.isNotEmpty()) SwitchRow("Takes the song doesn't use", "${recordings(c.spare.size)} · ${SongRescue.size(c.spare.sumOf { it.length() })}. With them you can still pick another take there", spare) { spare = it }
                 if (c.lost.isNotEmpty()) Text("${recordings(c.lost.size)} ${if (c.lost.size == 1) "is" else "are"} missing on this device and can't go along.", style = DimStyle.copy(color = Colors.warn))
                 if (c.newestOnly) Text("One of its clips is turned up very far. Whoever gets it needs the newest Deivox, an older one says to update. On the website it always opens.", style = DimStyle.copy(color = Colors.warn))
                 Text("About ${SongRescue.size(c.bytes(fonts, spare))}", style = NumberDimStyle)

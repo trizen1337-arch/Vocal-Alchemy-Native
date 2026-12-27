@@ -93,7 +93,8 @@ much it is boosted, what is armed or heard while recording, the click, the
 measured delay. The one who opens it records with their own.
 
 Exports, the trash and the audio made from notes stay behind too. Recordings the
-song doesn't use go along when asked for.
+song doesn't use, the takes that weren't picked, go along unless they are
+switched off, each with where it was recorded and how loud it was.
 
 ## Opening one
 

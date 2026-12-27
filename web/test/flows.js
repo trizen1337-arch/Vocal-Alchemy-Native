@@ -141,8 +141,9 @@ const FLOWS = {
   },
   async 'a review by the team: paid for, heard to its end, written, read'() {
     const S = town.songs, later = (ms) => fetch(`http://127.0.0.1:${town.town}/demo/later`, { method: 'POST', body: JSON.stringify({ ms }) });
+    await fetch(`http://127.0.0.1:${town.town}/demo/credits`, { method: 'POST', body: JSON.stringify({ handle: 'sots', credits: 392 }) });
     const { credits } = (await call('sots', 'GET', '/v1/me')).user;
-    const p = await person('sots', `/track/${S.wicked}`); await p.press('Get feedback'); await p.see('Being featured').waitFor().catch(() => {}); await p.press('Get a review for 200 credits'); await p.press('Send it'); await p.see("It's in the line").waitFor();
+    const p = await person('sots', `/track/${S.wicked}`); await p.press('Get feedback'); await p.press('Get a review for 200 credits'); await p.press('Send it'); await p.see("It's in the line").waitFor();
     assert.equal((await call('sots', 'GET', '/v1/me')).user.credits, credits - 200);
     // The mod has one in hand already: gives it back, then takes this one.
     const m = await person('quietstorm', '/team'); await m.page.getByRole('link', { name: /Team reviews/ }).click(); await m.press('Go on'); await m.page.getByRole('button', { name: 'More', exact: true }).locator('visible=true').first().click(); await m.page.getByText('Give it back', { exact: true }).click(); await m.page.getByRole('dialog').getByRole('button', { name: 'Give it back' }).click();

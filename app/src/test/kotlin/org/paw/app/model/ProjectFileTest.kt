@@ -191,6 +191,51 @@ class ProjectFileTest {
         assertTrue(read.validMixRouting())
     }
 
+    /** A comp: three takes of one verse, cut together from two of them, and all that was done to it since. On to a second phone, on to a third. */
+    @Test fun aCompStaysACompHoweverOftenItMoves() {
+        val dir = song()
+        for ((n, seed) in listOf("take_a_t1" to 11, "take_b_t1" to 12, "take_c_t1" to 13)) File(dir, "audio/$n.wav").writeBytes(wav(2.0, seed))
+        val s = here.load(dir)!!
+        val bus = Track(4, "Space", TRACK_BUS, inputDevice = InputDevice.None, inputMode = INPUT_NONE, effects = listOf(Effect("builtin:paw_comp", listOf(-20f, 2f, 5f, 80f, 0f))))
+        val lead = s.tracks.first().copy(
+            clips = listOf(
+                Clip(10, "audio/take_a_t1.wav", 0, 96_000, 192_000, gain = 1.5f),                       // lies underneath
+                Clip(11, "audio/take_b_t1.wav", 24_000, 30_000, 216_000, fadeIn = 240, fadeOut = 240),   // the line that was picked
+            ),
+            sends = listOf(Send(4, .3f, automation = listOf(MixPoint(0, 0f), MixPoint(96_000, .8f)))),
+            gainAutomation = listOf(MixPoint(192_000, 1f), MixPoint(210_000, .4f), MixPoint(240_000, 1.2f)), panAutomation = listOf(MixPoint(200_000, -.5f)),
+        )
+        val was = s.copy(
+            tracks = listOf(lead) + s.tracks.drop(1) + bus, nextTrackId = 5, nextClipId = 12, lyrics = "one\ntwo\nthree", lyricCues = listOf(LyricCue(0, 192_000), LyricCue(1, 216_000, 246_000), LyricCue(2, 250_000)),
+            // The third was sung and not picked. It is in the list of takes all the same, with its place and its level.
+            takeOrigins = mapOf("audio/take_a_t1.wav" to 192_000L, "audio/take_b_t1.wav" to 192_000L, "audio/take_c_t1.wav" to 192_000L), takeGains = mapOf("audio/take_a_t1.wav" to 1.5f, "audio/take_c_t1.wav" to 3f),
+        )
+        here.save(dir, was)
+        val all = ProjectPacker(here, sounds(here)).look(dir)!!
+        assertTrue("It is known that there is another take", all.spare.any { it.name == "take_c_t1.wav" })
+        val second = there.load(open(pack(dir, spare = true)).dir)!!
+        val third = ProjectStore(context, File(base, "third").apply { mkdirs() })
+        val last = opener(third).open(feed(pack(there.dirFor(second.name), spare = true, from = there)), InputDevice.Mic)
+        for (now in listOf(second, third.load(last.dir)!!)) {
+            assertEquals(here.load(dir)!!.portable(), now.portable())
+            assertEquals(was.takeOrigins, now.takeOrigins)
+            assertEquals(was.takeGains, now.takeGains)
+            assertEquals(was.lyricCues, now.lyricCues)
+            assertEquals(listOf(lead.gainAutomation, lead.panAutomation), listOf(now.tracks[0].gainAutomation, now.tracks[0].panAutomation))
+            assertEquals(lead.sends, now.tracks[0].sends)
+        }
+        for (n in listOf("a", "b", "c")) assertArrayEquals("take $n", File(dir, "audio/take_${n}_t1.wav").readBytes(), File(last.dir, "audio/take_${n}_t1.wav").readBytes())
+    }
+
+    /** Written by Deivox 0.1.0-alpha.24, before buses, before very loud clips: it opens for good. */
+    @Test fun aFileFromAnOlderDeivoxOpens() {
+        val r = open(javaClass.getResourceAsStream("/from-alpha-24.deivox")!!.use { it.readBytes() })
+        val now = there.load(r.dir)!!
+        assertEquals(listOf("Lead", "Beat", "Keys"), now.tracks.map { it.name })
+        assertEquals(listOf(Effect("builtin:paw_comp", listOf(-24.5f, 3f, 10f, 120f, 5.1f), mix = 0.7f)), now.tracks[0].effects)
+        assertEquals(2, now.tracks[0].clips.size)
+    }
+
     @Test fun itIsAPlainZipThatAnyProgramOpens() {
         val dir = song()
         val all = files(pack(dir, spare = true))

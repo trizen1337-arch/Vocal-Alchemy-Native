@@ -28,6 +28,8 @@ const server = createServer(async (req, res) => {
     t.w.env.DB.db.prepare(`UPDATE users SET premium_until = ? WHERE handle = ?`).run(days ? Date.now() + ahead + days * 86400_000 : 0, who);
     return res.end('{}');
   }
+  // Or has so many credits: POST /demo/credits {"handle": "sots", "credits": 500}
+  if (req.url === '/demo/credits') { const { handle: who, credits } = JSON.parse(body); t.w.env.DB.db.prepare(`UPDATE users SET credits = ? WHERE handle = ?`).run(credits, who); return res.end('{}'); }
   // Opens the shop, with a stand-in for the payment company where whoever goes to pay has paid: POST /demo/shop {"site": "http://localhost:8788"}
   if (req.url === '/demo/shop') {
     const { site } = JSON.parse(body), { env } = t.w, SECRET = 'whsec_demo';
