@@ -26,6 +26,7 @@ import * as notices from './notices.js';
 import * as messages from './messages.js';
 import * as rooms from './rooms.js';
 import * as collab from './collab.js';
+import * as cyphers from './cyphers.js';
 import * as money from './money.js';
 import * as share from './share.js';
 import * as stats from './stats.js';
@@ -261,6 +262,22 @@ const ROUTES = [
   ['POST', '/v1/contests/:id/enter', (r, env, u, id) => contests.enterContest(r, env, id)],
 
   // Making a song together
+  ['POST', '/v1/cyphers', (r, env) => cyphers.createCypher(r, env)],
+  ['GET', '/v1/cyphers', (r, env, u) => cyphers.listCyphers(r, env, u)],
+  ['GET', '/v1/cyphers/:id', (r, env, u, id) => cyphers.getCypher(r, env, id)],
+  ['DELETE', '/v1/cyphers/:id', (r, env, u, id) => cyphers.endCypher(r, env, id)],
+  ['POST', '/v1/cyphers/:id/join', (r, env, u, id) => cyphers.joinCypher(r, env, id)],
+  ['POST', '/v1/cyphers/:id/leave', (r, env, u, id) => cyphers.leaveCypher(r, env, id)],
+  ['POST', '/v1/cyphers/:id/invite', (r, env, u, id) => cyphers.inviteTo(r, env, id)],
+  ['PUT', '/v1/cyphers/:id/order', (r, env, u, id) => cyphers.orderCypher(r, env, id)],
+  ['POST', '/v1/cyphers/:id/person', (r, env, u, id) => cyphers.onPerson(r, env, id)],
+  ['GET', '/v1/cyphers/:id/beat', (r, env, u, id) => cyphers.cypherBeat(r, env, id)],
+  ['GET', '/v1/cyphers/:id/verses/:handle', (r, env, u, id, h) => cyphers.getVerse(r, env, id, h)],
+  ...['beat', 'verse'].flatMap((part) => [
+    ['PUT', `/v1/cyphers/:id/${part}`, (r, env, u, id) => cyphers.sendTo(r, env, u, id, part, false)],
+    ['PUT', `/v1/cyphers/:id/${part}/piece`, (r, env, u, id) => cyphers.sendTo(r, env, u, id, part, true)],
+    ['GET', `/v1/cyphers/:id/${part}/piece`, (r, env, u, id) => cyphers.sendTo(r, env, u, id, part, true, false)],
+  ]),
   ['POST', '/v1/collabs', (r, env) => collab.createCollab(r, env)],
   ['GET', '/v1/collabs', (r, env) => collab.listCollabs(r, env)],
   ['GET', '/v1/collabs/:id', (r, env, u, id) => collab.getCollab(r, env, id)],

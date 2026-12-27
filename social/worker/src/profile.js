@@ -199,6 +199,8 @@ export async function deleteMe(request, env) {
     q(`UPDATE battles SET status = 'cancelled' WHERE status IN ('open', 'voting') AND (by_id = ?1 OR to_id = ?1)`, id),
     q(`UPDATE battles SET title = '' WHERE by_id = ? AND title != ''`, id),
     q(`UPDATE collabs SET title = 'A song together' WHERE owner_id = ?`, id),
+    q(`UPDATE cyphers SET status = 'removed', title = 'A cypher', beat_title = '', beat_key = NULL WHERE host_id = ?`, id),
+    q(`DELETE FROM cypher_spots WHERE user_id = ?`, id),
     q(`UPDATE comments SET status = 'removed', body = '' WHERE user_id = ?`, id),
     q(`UPDATE messages SET status = 'removed', body = '' WHERE from_id = ?`, id),
     q(`UPDATE room_messages SET status = 'removed', body = '', touched_at = ? WHERE user_id = ?`, now(env), id),

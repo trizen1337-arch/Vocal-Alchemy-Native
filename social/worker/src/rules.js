@@ -18,6 +18,14 @@ export const RULES = {
   maxTrackMs: 15 * 60_000,
   // R2's free tier is 10 GB. Uploads stop for everyone past this, so the bill stays $0.
   siteStorageBytes: 9 * 1000 ** 3,
+  cypher: {
+    spots: 10, bars: [4, 8, 12, 16, 24, 32], openPerHost: 3, spotsHeld: 5, invites: 20,
+    holdHours: 48,                    // a spot without a verse
+    openDays: 14, lateDays: 30,       // how long people can join, and the host may still finish it after
+    keepDays: 14,                     // the verses, after the song is out
+    aroundBars: 6,                    // sent with a verse: the lead-in and its tail
+    longestMs: 13 * 60_000, verseBytes: 6 * 1024 ** 2,
+  },
   heldUploadMs: 3600_000,             // an upload not finished by then was cut off
   keepRemovedDays: 30,                // files of songs a moderator took down, in case it was a mistake
   keepCollabDays: 30,                 // files of a collab after it is marked done

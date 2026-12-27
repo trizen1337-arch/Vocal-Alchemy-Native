@@ -33,7 +33,7 @@ const NOT_BLOCKED = `(n.actor_id IS NULL OR (n.actor_id NOT IN (SELECT blocked_i
   AND n.actor_id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?)))`;
 
 /** An app from before Barvis would call him "someone", and he is nobody's stand-in. So he is left out unless the app says it knows him. */
-const knows = (url) => (url.searchParams.get('barvis') === '1' ? '' : ` AND n.kind NOT LIKE 'barvis%'`);
+const knows = (url) => (url.searchParams.get('barvis') === '1' ? '' : ` AND n.kind NOT LIKE 'barvis%'`) + (url.searchParams.get('cypher') === '1' ? '' : ` AND n.kind NOT LIKE 'cypher%'`);
 
 function view(r, seenAt, t) {
   return {

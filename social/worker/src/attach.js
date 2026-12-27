@@ -7,6 +7,7 @@ const KINDS = {
   track: { table: 'tracks', title: 't.title', cover: 't.cover', live: `t.status = 'live' AND t.battle_only = 0`, by: 't.user_id', ms: 't.duration_ms' },
   beat: { table: 'beats', title: 't.title', cover: 't.cover', live: `t.status = 'live'`, by: 't.user_id', ms: 't.duration_ms' },
   playlist: { table: 'playlists', title: 't.title', cover: 't.cover', live: `t.status = 'live' AND t.open = 1`, by: 't.user_id', ms: '0' },
+  cypher: { table: 'cyphers', title: 't.title', cover: 'NULL', live: `t.status IN ('open', 'posted') AND t.anyone = 1`, by: 't.host_id', ms: '0' },
   battle: { table: 'battles', title: 't.title', cover: 'NULL', live: `t.status IN ('open', 'voting', 'done')`, by: 't.by_id', ms: '0' },
 };
 
