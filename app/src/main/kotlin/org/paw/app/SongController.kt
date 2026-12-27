@@ -213,7 +213,7 @@ enum class ExportKind(val title: String) {
     Wav16("WAV, 16-bit"),
     Wav24("WAV, 24-bit"),
     M4a("M4A, small to send"),
-    Stems("Stems, direct tracks and buses"),
+    Stems("Stems, one WAV per track or group"),
     DryStems("Dry stems, no effects"),
 }
 

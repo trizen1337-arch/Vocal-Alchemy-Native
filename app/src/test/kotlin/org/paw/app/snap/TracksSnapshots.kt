@@ -179,7 +179,7 @@ class TracksSnapshots : SnapshotBase() {
     @Test fun song_export_menu_portrait() {
         songWith(controller())
         compose.onNodeWithTag("share").performClick()
-        compose.onNodeWithText("Stems, one WAV per track").assertExists()
+        compose.onNodeWithText("Stems, one WAV per track or group").assertExists()
     }
 
     @Test fun song_message_portrait() {
