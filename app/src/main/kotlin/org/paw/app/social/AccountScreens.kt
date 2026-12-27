@@ -65,6 +65,8 @@ fun AccountScreen(session: SocialSession) {
     var old by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var wrong by remember { mutableStateOf<String?>(null) }
+    // What was wrong is about what stood there then.
+    LaunchedEffect(handle, password, code, invite) { if (!busy) wrong = null }
     val context = LocalContext.current
     val h = handle.trim().removePrefix("@").lowercase()
     val ready = h.length >= 3 && password.length >= PasswordKey.SHORTEST && when (way) { Way.Join -> old; Way.In -> !needCode || code.length >= 6; Way.Back -> code.isNotBlank() }

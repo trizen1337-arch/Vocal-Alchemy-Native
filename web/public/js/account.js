@@ -18,7 +18,7 @@ export function AccountScreen({ params }) {
   const [way, setWay] = useState('join');
   const [f, set] = useState({ handle: '', name: '', invite: params?.get('invite') || '', password: '', code: '' });
   const [needCode, setNeed] = useState(false), [old, setOld] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(null);
-  const on = (k) => (v) => set((o) => ({ ...o, [k]: v })), to = (w) => { setWay(w); setWrong(null); if (w !== 'join') on('code')(''); };
+  const on = (k) => (v) => { setWrong(null); set((o) => ({ ...o, [k]: v })); }, to = (w) => { setWay(w); setWrong(null); if (w !== 'join') on('code')(''); };
   const h = f.handle.trim().replace(/^@/, '').toLowerCase(), join = way === 'join', into = way === 'in', back = way === 'back';
   const ready = h.length >= 3 && f.password.length >= MIN_PASSWORD && (join ? old : into ? !needCode || f.code.length >= 6 : !!f.code.trim());
   const go = async () => {
