@@ -55,6 +55,13 @@ fingerprints as before):
 
 Measured on the engine, not judged by an ear: that is the owner's to do.
 
+## Bands, 26 December 2026
+
+R&B, rock, metal and country are in `model/BandMaker.kt`: `makeBeat` hands them over by `BeatStyle.band`. Same recipes, same
+dice, but written from the riff: the drums and the bass follow it, there is a guitar on each side, and verse and hook are
+played differently. Every part is a `Player` with its own sound, chain and level. A new style goes to the end of `BeatStyle`,
+since a recipe counts by its place. The owner has not said yet how these sound.
+
 ## Suggested order
 
 1. *Done.* A page behind Make a beat: style, play, then Another, New melody, New drums, Close variation, Open in the studio.
