@@ -62,6 +62,22 @@ dice, but written from the riff: the drums and the bass follow it, there is a gu
 played differently. Every part is a `Player` with its own sound, chain and level. A new style goes to the end of `BeatStyle`,
 since a recipe counts by its place. The owner has not said yet how these sound.
 
+*After reading up on how these are played and recorded (27 December 2026).* Each style now has kinds, by the seed (`"kind"`):
+
+- *Country.* Two-step, train beat or a shuffle with a walking bass (`lilt`: the second eighth comes late). A pedal steel lies
+  under the voice on two notes and moves as little as it can; every fourth bar it is pulled up into the next chord ("Steel bend"
+  starts a whole tone low). Honky-tonk piano between the beats, or the picked guitar. Fiddle, steel or Telecaster in front, the
+  last two in sixths. Upright bass in some.
+- *R&B.* Either a band behind the beat (snare 12 to 30 ms late, hats on time, ghost notes, recorded drums, bass slides on a
+  track of their own) or a machine and a sub. A clean guitar in two voices where the singer breathes, from the second verse on.
+- *Rock.* The verse is muted eighths, a clean picked guitar with an echo between the eighths, or bass and drums alone, and the
+  second verse gets a guitar more. The tune sometimes in octaves.
+- *Metal.* Thrash, modern (low, broken up, half time) or, from 150 up, a blast beat with the chord picked in sixteenths. The bass
+  is split: clean below 320 Hz, and once more through an amp above 380 Hz.
+
+`second` on a `Player` keeps it out of the first verse. Not done: brushes (no recording at hand), four rhythm guitars at once
+(two more tracks for a phone to carry), a bass that ducks under the kick.
+
 ## Suggested order
 
 1. *Done.* A page behind Make a beat: style, play, then Another, New melody, New drums, Close variation, Open in the studio.

@@ -642,7 +642,7 @@ internal val STARTER_ORDER = ("Piano|Soft keys|808|808 hard|Sub bass|Pluck|Nylon
     "Harpsichord|Church organ|Marimba|Vibes|Kalimba|Glockenspiel|Steel drum|Upright bass|Finger bass|Synth bass|Reese bass|Steel guitar|Clean guitar|Muted guitar|Harp|Koto|Sitar|" +
     "Violin|Cello|Pizzicato|Short strings|Tremolo strings|Voices ooh|Trumpet|Low brass|Clarinet|Pan flute|Whistle lead|Square lead|Saw lead|Super saw|Synth brass|Warm pad|Glass pad|Dark pad|Sweep pad|" +
     "Real piano|Rhodes|Double bass|Soul strings|Horn section|Alto sax|Muted trumpet|Jazz guitar|" +
-    "Electric guitar|Palm mute|Acoustic guitar|Electric bass|Fiddle").split('|')
+    "Electric guitar|Palm mute|Acoustic guitar|Electric bass|Fiddle|Pedal steel|Steel bend|Slide bass").split('|')
 
 internal fun soundOf(name: String) = Sound("starter-1", 0, STARTER_ORDER.indexOf(name).also { check(it >= 0) { name } }, name)
 

@@ -22,9 +22,9 @@ def listchunk(kind, *c): return chunk(b'LIST', kind + b''.join(c))
 def name20(s): return s.encode('ascii')[:19].ljust(20, b'\0')
 def tc(sec): return int(round(1200 * math.log2(max(sec, 0.001))))        # seconds as timecents
 def fc(f): return int(round(1200 * math.log2(f / 8.176)))                # Hz as absolute cents
-G = dict(start_loop=2, lfo_pitch=6, cutoff=8, q=9, lfo2_cutoff=10, env_cutoff=11, lfo2_vol=13, pan=17, lfo2_delay=21, lfo2_rate=22, lfo_delay=23, lfo_rate=24, m_attack=26, m_hold=27, m_decay=28,
+G = dict(start_loop=2, lfo_pitch=6, env_pitch=7, cutoff=8, q=9, lfo2_cutoff=10, env_cutoff=11, lfo2_vol=13, pan=17, lfo2_delay=21, lfo2_rate=22, lfo_delay=23, lfo_rate=24, m_attack=26, m_hold=27, m_decay=28,
          m_sustain=29, m_release=30, attack=34, hold=35, decay=36, sustain=37, release=38, key_decay=40, key_range=43, attenuation=48,
-         fine=52, sample=53, loop=54, root=58)
+         coarse=51, fine=52, sample=53, loop=54, root=58)
 
 class Tone:
     """One pitch of a sound: [attack] seconds, then a loop of [loop] seconds."""

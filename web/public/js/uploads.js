@@ -212,12 +212,12 @@ class Uploads extends Store {
 }
 const base = (p) => (p.kind === 'beat' ? '/v1/beats' : p.kind === 'verse' || p.kind === 'cypher' ? '/v1/cyphers' : '/v1/tracks');
 const battle = (p) => p.goal?.kind === 'callout' || p.goal?.kind === 'answer';
-const FORMS = /^\/(post|photo|post-beat|verse|beats)(\?|$)/;
+const FORMS = /^\/(post|photo|post-beat|verse|new-cypher|beats)(\?|$)/;
 /** After an upload: to what came of it, unless the person has gone on to something else. */
 function arriveAt(route) {
   const top = session.stack[session.stack.length - 1];
   if (!top) { if (session.tab !== 'studio') session.open(route); return; }
-  if (!/^\/(post|photo|post-beat|verse)(\?|$)/.test(top.path)) return;
+  if (!/^\/(post|photo|post-beat|verse|new-cypher)(\?|$)/.test(top.path)) return;
   let n = 0;
   while (n < session.stack.length && FORMS.test(session.stack[session.stack.length - 1 - n].path)) n++;
   session.arriveOver(n, route);

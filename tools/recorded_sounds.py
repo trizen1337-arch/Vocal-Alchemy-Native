@@ -63,6 +63,7 @@ def guitar(): return zones(K + 'emilyguitar', r'notes/\w+_mf_rr1', 0, 4, 36, 86)
 def electric(): return zones(K + 'shinyguitar', r'electric/\w+_vl3_rr1_2', 0, 4, 36, 86)
 def acoustic(): return zones(K + 'shinyguitar', r'acoustic/\w+_vl3_rr1_1', 0, 4, 36, 86)
 def babyblue(): return zones(K + 'black-and-blue-basses', r'babyblue/reg/\w+_f_rr1', -1, 4, 22, 56)
+def steel(): return zones(K + 'shinyguitar', r'electric/\w+_vl3_rr1_2', 0, 3, 45, 86)
 def fiddle(): return zones(V, r'Solo Violin/Arco Vib/.*_f\.wav', 0, 3, 55, 92)
 def bass(): return zones(K + 'meatbass', r'pizz/\w+_vl3_rr1', 0, 3, 24, 60)
 
@@ -84,7 +85,14 @@ SOUNDS = [
     ('Acoustic guitar', acoustic, 2.6, 26000, False, dict(release=.10)),
     ('Electric bass', babyblue, 2.4, 16000, False, dict(release=.08)),
     ('Fiddle', fiddle, 2.1, 24000, True, dict(attack=.01, release=.10)),
+    # The same guitar the way a steel is played: a bar that sways instead of frets, and a foot on the volume that
+    # brings the note in and keeps it up. The second one starts a whole tone low and is pulled up to its note.
+    ('Pedal steel', steel, 2.4, 24000, True, dict(attack=.05, release=.35, lfo_pitch=11, lfo_delay=.35, lfo_rate=5.2)),
+    ('Steel bend', steel, 2.4, 24000, True, dict(attack=.03, release=.35, lfo_pitch=11, lfo_delay=.55, lfo_rate=5.2, coarse=-2, env_pitch=200, m_attack=.16, m_sustain=0)),
+    # A finger that slides up into the note.
+    ('Slide bass', babyblue, 2.4, 16000, False, dict(release=.08, coarse=-3, env_pitch=300, m_attack=.13, m_sustain=0)),
 ]
+LEVELLED = {steel}
 
 def cut(x, r, held):
     """From where the note speaks. A recording that breathes in first is no use to a beat."""
@@ -97,6 +105,9 @@ def looped(x, r, long):
     best = max(range(-r // 90, r // 90), key=lambda k: float(np.dot(x[b - fade:b], x[a - fade + k:a + k]))); a += best
     w = np.linspace(0, 1, fade); x[b - fade:b] = x[b - fade:b] * np.sqrt(1 - w) + x[a - fade:a] * np.sqrt(w)
     return np.concatenate([x[:b], x[a:a + 8]]), a, b
+def level(x, r):
+    """The foot on the volume pedal: what the string loses, the pedal gives back."""
+    n = int(.12 * r); e = np.sqrt(np.convolve(x ** 2, np.hanning(n) / np.hanning(n).sum(), 'same')); top = e.max(); return x * (top / np.maximum(e, top * .03)) ** .92
 def loud(x, r): n = int(.4 * r); b, a = signal.butter(2, [150 / (r / 2), min(4000, r * .45) / (r / 2)], 'band'); y = signal.lfilter(b, a, x[:n]); return np.sqrt(np.mean(y ** 2)) + np.sqrt(np.mean(x[:n] ** 2)) * .15 + 1e-9
 
 def make():
@@ -119,6 +130,7 @@ def make():
             k = int(.002 * r); x[:k] *= np.linspace(0, 1, k)
             # What the ear takes for the pitch is what it hears after the start: vibrato and three players wander.
             if held: real = note_of(np.concatenate([x, np.zeros(r)]), r, real - 1, real + 1, .25, .28) or real
+            if notes in LEVELLED: x = level(x, r)
             if held: x, a, b = looped(x, r, long)
             else: x = x[:int(long * r)].copy(); f = int(len(x) * .45); x[-f:] *= np.linspace(1, 0, f) ** 1.5; a = b = 0
             out.append([m, real, x / loud(x, r), a, b]); print(f'  {name} {m}: named {m}, heard {real:.2f}, {len(x) / r:.1f} s'); assert abs(real - m) < 1.2, (name, m, real)

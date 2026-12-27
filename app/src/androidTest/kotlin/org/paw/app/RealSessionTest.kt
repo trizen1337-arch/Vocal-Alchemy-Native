@@ -167,6 +167,8 @@ class RealSessionTest {
                     assertEquals(2L, info[1])
                 }
                 ExportKind.M4a -> assertEquals("m4a", file.extension)
+                // For a cypher: the voices alone, one channel is enough.
+                ExportKind.Verse -> assertTrue(Engine.wavInfo(file.path)[0] >= 48_000L)
                 ExportKind.Stems, ExportKind.DryStems -> ZipFile(file).use { z ->
                     assertEquals("$kind", listOf("01 Beat.wav", "02 Lead.wav"), z.entries().toList().map { it.name })
                     // A four second beat and a shorter vocal, the same length.
@@ -641,7 +643,7 @@ class RealSessionTest {
 
         // A font of one's own: copied, opened, gone again.
         val own = c.sounds.import(context.assets.open("starter.sf2"), "My keys.sf2")
-        assertEquals(67, c.sounds.patches(own.id).size)
+        assertEquals(70, c.sounds.patches(own.id).size)
         ui { c.setSound(id, Sound(own.id, 0, 3, "808 hard")) }
         waitFor("own font frozen", 30_000) { id !in c.renderingNotes }
         assertEquals(null, ui { c.soundProblems[id] })

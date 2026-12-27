@@ -47,14 +47,14 @@ try {
   assert.ok(Math.abs(L - 8 * 48000) < 200, `four bars at 120 are eight seconds, not ${L / 48000}`); assert.deepEqual(beat.clips.map((c) => c.start), [0, L / 2, L / 2 + L].map(Math.round)); assert.ok(Math.abs(s.tempoBpm - 120) < 0.1);
   await page.waitForTimeout(1500); await shot('cypher-verse');
   if (kind === 'chromium') {
-  await page.touchscreen.tap(200, 805); await page.waitForTimeout(5000); await page.touchscreen.tap(200, 805); await page.waitForTimeout(2500);
+  await page.touchscreen.tap(206, 830); await page.waitForTimeout(5000); await page.touchscreen.tap(206, 830); await page.waitForTimeout(2500);
   await page.touchscreen.tap(337, 27); await page.waitForTimeout(700); await shot('cypher-export');
   await page.touchscreen.tap(270, 77);
   const file = await until('the verse as a file', () => studio((room, root) => { const st = room.host.store, d = `${root}/${st.list(root).find((x) => x.startsWith('Test round'))}/mixdowns`, n = st.list(d).find((x) => x.endsWith(' verse.wav')); return n && !n.endsWith('.part') ? [n, st.size(`${d}/${n}`)] : null; }, ROOT));
   await page.waitForTimeout(1500); await shot('cypher-send');
   assert.ok(Math.abs(file[1] - 16 * 48000 * 6) < 8000, `sixteen seconds in 24 bits and two channels, not ${file[1]}`);
-  await page.touchscreen.tap(200, 412); await page.getByText('Send my verse').waitFor(); await shot('cypher-verse-page');
-  await page.getByText('Send my verse').click(); await page.waitForURL(`**/cypher/${id}`); await page.getByText('Verse is in').waitFor();
+  await page.touchscreen.tap(200, 430); await page.getByText('Send my verse').waitFor(); await shot('cypher-verse-page');
+  await page.getByText('Send my verse').click(); await page.waitForURL(`**/cypher/${id}`); await page.getByText('Verse is in', { exact: true }).waitFor();
   console.log('DID record a verse and send it', JSON.stringify(file));
   } else {
     // WebKit on a server has no microphone: the beat stands in for a voice.
@@ -73,7 +73,7 @@ try {
   for (let i = 1; i < under.clips.length; i++) assert.equal(under.clips[i].start, under.clips[i - 1].start + under.clips[i - 1].length, 'the beat goes on without a gap');
   console.log('DID put both together:', all.tracks.map((t) => `${t.name} ${t.clips.map((c) => (c.start / 48000).toFixed(2)).join('/')}`).join(', '));
   // Mixed and posted, it's on both pages.
-  await page.touchscreen.tap(337, 27); await page.waitForTimeout(700); await page.touchscreen.tap(270, 77); await page.waitForTimeout(8000); await shot('cypher-made'); await page.touchscreen.tap(200, 412);
+  await page.touchscreen.tap(337, 27); await page.waitForTimeout(700); await page.touchscreen.tap(270, 77); await page.waitForTimeout(8000); await shot('cypher-made'); await page.touchscreen.tap(200, 430);
   await page.getByText('Post the cypher').waitFor(); await shot('cypher-post'); await page.getByText('Post the cypher').click(); await page.waitForURL('**/track/*');
   const t = (await (await call('minaray', 'GET', `/v1/tracks/${page.url().split('/').pop()}`)).json()).track; assert.deepEqual(t.feats.map((p) => p.handle), ['minaray']); await shot('cypher-up');
   console.log('DID post it, with everyone on it');
