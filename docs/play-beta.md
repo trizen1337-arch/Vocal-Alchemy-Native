@@ -49,8 +49,8 @@ heading “From your BandLab presets”, and shrinking.
 
 Beta 1 and beta 2 are signed with the RSA key in `tools/keys` on the app's branch, locked with the signing secret. Someone
 who has them goes on to Google's copy in place only if Google signs with **that same key**. So in Play Console, before the
-first release goes out: App signing, use your own key, not one Google makes. After an open test or production starts,
-that can't be changed any more. How the key gets to Google is in `docs/google-play.md` on the app's branch.
+first release goes out: App signing, “Provide a copy of your app signing key”, not the one Google makes. How it is made,
+locked and handed over is in `docs/google-play.md` on the app's branch, and that file goes before this one.
 
 The first bundle goes up by hand, from the app's own release run. The button here signs with the **upload key** from step 3
 below. Google takes that one only after its certificate is registered on the same App signing page, so do that before the
@@ -183,7 +183,8 @@ no workflows. `play-beta.yml` has to be put there once, next to the branch it bu
 
 ## Where Deivox stands
 
-Measured on the bundle of the trial run; see “The trial”.
+Measured on Deivox 0.1.0-beta.2, on the bundle that the app's own release run made for Google Play. The same check that the
+release button uses found nothing that would stop it.
 
 | What | Rule | Deivox |
 |---|---|---|
@@ -191,8 +192,8 @@ Measured on the bundle of the trial run; see “The trial”.
 | Android version it is made for | 36, since August 31, 2026 | 36 |
 | 64-bit | needed | arm64 only, fine |
 | 16 KB memory pages | needed for native code | every library fits |
-| Size | 200 MB to download | about 45 MB |
-| Shrunk code | from February 15, 2027 an app with more than 10 MB of code has to be shrunk for at least a quarter; else fewer people may see it, or updates and installs may stop | about 27 MB, not shrunk: **to do** |
+| Size | 200 MB to download | about 77 MB |
+| Shrunk code | from February 15, 2027 an app with more than 10 MB of code has to be shrunk for at least a quarter; else fewer people may see it, or updates and installs may stop | about 30 MB, not shrunk: **to do** |
 
 ## What has to change first
 
@@ -202,8 +203,8 @@ In order. “Site” means the website and server, so that both stay the same.
 |---|---|---|---|
 | 1 | The privacy policy and the reports need a contact | `TAKEDOWN_CONTACT` is empty, so the pages say “the contact listed in the app”, and there is none | The owner picks an address, and it goes on the server |
 | 2 | Reviewers have to get in, any time, without a code sent to them | Joining takes an invite | An account for reviewers without two-step sign-in, and an invite code with enough uses for testers |
-| 3 | An app from Play may not update itself any other way | “Get Deivox …” over the feed and in Settings opens a download link | In the app from Play it opens Deivox in the Play Store, or isn't there |
-| 4 | The app may not lead people to another way of paying for digital goods | Nothing is sold in the app. But the note about a failed card says “Change it in the shop on the website”, Barvis says membership can be paid “with money on the website”, and the rules and privacy pages opened from the app link to “Buying on Deivox” | Take those words out of the Android app, and leave that link out when the app opens the pages |
+| 3 | An app from Play may not update itself any other way | The copy for Play no longer asks for newer versions (beta 1 and later) | Done |
+| 4 | The app may not lead people to another way of paying for digital goods | The copy for Play sells through Google. But Barvis still says there that membership can be paid “with money on the website” (`HowTo.kt`), and the rules and privacy pages opened from the app link to “Buying on Deivox” | Leave both out of the copy for Play |
 | 5 | Accounts can be deleted in the app and from a web page | In the app: yes. Web page: written on this branch, not live | Put `/delete-account` live |
 | 6 | Social apps publish what they do against child abuse | Written on this branch as `/child-safety`, not live | Put it live, with the contact |
 | 7 | People accept the rules before they post | “Joining means you keep to the house rules” stands under the button | Make it part of the tick, with a link |
@@ -218,10 +219,6 @@ something a person started; no ads; GPL with a link to the source.
 **No rule yet, but close:** the beat maker works from rules and chance, and Barvis picks from written answers. Google's
 rule for made-up content is about chatbots, pictures and voices made by a model. If song feedback from Barvis gets
 written by a language model, it needs a “Report this” next to it.
-
-**Selling in the app later:** in the US an app may link to its own shop, but only after joining Google's program,
-through Google's screens, and for a fee. Elsewhere it is Google Play's billing. Leaving the shop out of the app is the
-simple way.
 
 **Contests:** keep prizes to credits and crowns. Credits can be bought, and a prize with real value on top makes it
 something Google treats like gambling.
@@ -252,9 +249,9 @@ for someone who knows the law. They don't stop a test on the owner's own phones.
 
 ## The trial
 
-On December 26, 2026, on GitHub's machines, with version 25. No secrets, and nothing sent to Google.
+Run again on December 27 under `com.deivox`, with the same result. First on December 26, 2026, on GitHub's machines, with version 25. No secrets, and nothing sent to Google.
 
-- **The bundle** builds under the new name and passes every check in `play/bundle.py`: Android 36, 64-bit, 16 KB pages, not
+- **The bundle** builds under the Play name and passes every check in `play/bundle.py`: Android 36, 64-bit, 16 KB pages, not
   a debug build, only the ten permissions written down there.
 - **Signing** works with a key made for that run alone. The real upload key doesn't exist yet.
 - **Sending** works against a stand-in that behaves like Google in what matters here: an app that was never out takes only
