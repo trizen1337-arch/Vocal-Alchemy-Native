@@ -32,6 +32,7 @@ sums VocalAlchemyAlpha > /tmp/before.txt
 cat /tmp/before.txt
 [ "$(grep -c '\.wav' /tmp/before.txt)" -ge 9 ] || { echo "There is nothing to compare"; failed=1; }
 echo "---- the new one beside it ----"
+for p in RECORD_AUDIO POST_NOTIFICATIONS; do adb shell pm grant $is android.permission.$p; done
 # More than once: what goes wrong one time in five goes wrong on somebody's phone.
 for round in $(seq 1 "${ROUNDS:-6}"); do
   # Only its songs go. Taken off and put back, or emptied by Android, it would no
