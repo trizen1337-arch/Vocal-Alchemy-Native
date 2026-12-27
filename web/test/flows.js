@@ -29,6 +29,25 @@ function wav(seconds = 10, rate = 44100) {
 const pick = async (p, press, file) => { const [c] = await Promise.all([p.page.waitForEvent('filechooser'), press()]); await c.setFiles(file); };
 
 const FLOWS = {
+  async 'A song on a bad line: it comes in pieces, and what came through is not sent again'() {
+    const p = await person('big_lenox', '/post'), size = wav(90), seen = []; let sent = 0, n = 0;
+    await p.page.route(/\/audio\/piece\?at=/, async (r) => {
+      const long = r.request().postDataBuffer()?.length ?? 0; n++;
+      if (n === 2) { seen.push('cut'); return r.abort('connectionreset'); }
+      sent += long;
+      if (n === 4) { await r.fetch(); seen.push('unheard'); return r.abort('connectionreset'); }
+      seen.push(new URL(r.request().url()).searchParams.get('at')); return r.continue();
+    });
+    let whole = 0; p.page.on('request', (r) => { if (r.method() === 'PUT' && /\/audio$/.test(r.url())) whole++; });
+    await pick(p, () => p.page.getByText('A file on this phone').click(), { name: 'Slow road.wav', mimeType: 'audio/wav', buffer: size });
+    await p.field('Name').fill('Slow road');
+    await p.press('Post it');
+    await p.see(/Posted, and up for judging/).waitFor({ timeout: 60_000 });
+    const t = (await call('big_lenox', 'GET', '/v1/users/big_lenox/tracks')).tracks.find((x) => x.title === 'Slow road'), bytes = (await (await fetch(`http://127.0.0.1:${town.town}/v1/media/${t.id}/audio`, { headers: { authorization: `Bearer ${town.tokens.big_lenox}` } })).arrayBuffer()).byteLength;
+    assert.ok(seen.includes('cut') && seen.includes('unheard'), String(seen));
+    assert.equal(sent, bytes, `sent ${sent} for ${bytes}: ${seen}`); assert.equal(whole, 0);
+    await p.done();
+  },
   async 'Barvis listens: posted with tags of its own and measured in the browser, read, answered, switched off'() {
     const p = await person('kaylo', '/post'), words = 'the kettle sings at seven every morning\nmy mother folds the paper by the door\nI count the coins for coffee and a ticket\nand leave the rest of heaven on the floor';
     await pick(p, () => p.page.getByText('A file on this phone').click(), { name: 'Kettle.wav', mimeType: 'audio/wav', buffer: wav(12) });

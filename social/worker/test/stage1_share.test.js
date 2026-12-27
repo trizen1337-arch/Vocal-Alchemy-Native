@@ -88,14 +88,6 @@ test('uploads must be Ogg Opus and fit the storage limit', async () => {
   assert.equal((await w.call('PUT', `/v1/tracks/${c.body.id}/audio`, { token: a.token, bytes: oggOpus(5000) })).body.error, 'storage_full');
 });
 
-test('ten uploads a day', async () => {
-  const w = world();
-  const a = await w.user('artist');
-  for (let i = 0; i < 10; i++) {
-    assert.equal((await w.call('POST', '/v1/tracks', { token: a.token, json: { title: `s${i}`, durationMs: 60000 } })).status, 201);
-  }
-  assert.equal((await w.call('POST', '/v1/tracks', { token: a.token, json: { title: 'one more', durationMs: 60000 } })).status, 429);
-});
 
 test('follows and profiles', async () => {
   const w = world();

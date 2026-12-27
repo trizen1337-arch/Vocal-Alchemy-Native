@@ -77,9 +77,12 @@ function upload(path, blob, type, progress = () => {}, signal) {
     x.open('PUT', path);
     x.setRequestHeader('content-type', type);
     x.responseType = 'text';
-    // Writing has no limit of its own; on a dead line it would sit there for ever.
-    let stalled = setTimeout(() => x.abort(), 45_000);
-    x.upload.onprogress = (e) => { clearTimeout(stalled); stalled = setTimeout(() => x.abort(), 45_000); if (e.total) progress(e.loaded / e.total); };
+    // Writing has no limit of its own; on a dead line it would sit there for ever. "All of it is sent" only means that
+    // the phone has it in hand: on a slow line most of it is still on its way, and nothing more is heard until the answer.
+    let stalled, done = false;
+    const patience = () => { clearTimeout(stalled); stalled = setTimeout(() => x.abort(), done ? 150_000 : 60_000); };
+    patience();
+    x.upload.onprogress = (e) => { done = !!e.total && e.loaded >= e.total; patience(); if (e.total) progress(e.loaded / e.total); };
     x.onload = () => {
       clearTimeout(stalled);
       let a = {}; try { a = JSON.parse(x.responseText); } catch { /* no words */ }
@@ -89,6 +92,38 @@ function upload(path, blob, type, progress = () => {}, signal) {
     signal?.addEventListener('abort', () => x.abort());
     x.send(blob);
   });
+}
+
+const PIECE = { first: 256 * 1024, least: 32 * 1024, most: 1024 * 1024, quick: 5000 };
+/**
+ * Sends a file so that a line that breaks costs one piece and never all of it. The
+ * pieces shrink where it is bad and grow where it is good. [ask] runs one step again
+ * for as long as only the connection is in its way; [path] is where the whole file would go.
+ */
+export async function inPieces(path, blob, type, progress, signal, ask) {
+  const size = blob.size, whole = () => ask(() => upload(path, blob, type, progress, signal));
+  if (size <= PIECE.first) return whole();
+  let long = PIECE.first, got = null;
+  for (;;) {
+    let a;
+    try {
+      a = await ask(async () => {
+        try {
+          // After a break the server knows best what came through.
+          if (got === null) { got = (await call('GET', `${path}/piece?size=${size}`)).got; progress(got / size); }
+          const from = got, part = blob.slice(from, Math.min(size, from + long)), t = performance.now();
+          const r = await upload(`${path}/piece?at=${from}&size=${size}`, part, 'application/octet-stream', (f) => progress((from + f * part.size) / size), signal);
+          if (performance.now() - t < PIECE.quick) long = Math.min(PIECE.most, long * 2);
+          return r;
+        } catch (e) { got = null; long = Math.max(PIECE.least, long / 2); throw e; }
+      });
+    } catch (e) {
+      if (e.code === 'not_found') return whole();  // a server from before the pieces
+      throw e;
+    }
+    got = a.got; progress(got / size);
+    if (a.done) return a;
+  }
 }
 const bare = (o) => { const r = {}; for (const k in o) if (o[k] !== undefined && o[k] !== '') r[k] = o[k]; return r; };
 export const q = encodeURIComponent;

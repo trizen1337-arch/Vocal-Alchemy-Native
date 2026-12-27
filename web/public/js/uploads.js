@@ -1,7 +1,7 @@
 // Everything on its way up, one after the other. Each post is written down on
 // this device before anything is sent and crossed off as it goes, so it
 // outlives a lost connection and the page itself, and nothing is sent twice.
-import { api, session, ApiError, Store } from './core.js';
+import { api, inPieces, session, ApiError, Store } from './core.js';
 import * as db from './db.js';
 import { make } from './encode.js';
 import { studio } from './door.js';
@@ -160,12 +160,13 @@ class Uploads extends Store {
   async #put(p, lead, ask) {
     if (!p.id) { p.id = (await ask(() => api.post(base(p), p.body))).id; this.#note(p); }
     const total = Math.max(1, p.parts.reduce((n, x) => n + x.blob.size, 0)), moved = {}, show = () => { p.progress = lead + (1 - lead) * 0.96 * (Object.values(moved).reduce((a, b) => a + b, 0) / total); this.emit(); };
-    await Promise.all(p.parts.map(async (x) => {
-      const size = x.blob.size;
-      if (p.sent.includes(x.name)) { moved[x.name] = size; show(); return; }
-      await ask(() => api.upload(`${base(p)}/${p.id}/${x.name}`, x.blob, x.type, (f) => { moved[x.name] = f * size; show(); }, p.stop.signal));
+    // One after the other: on a slow line two at once only make each other late.
+    for (const x of p.parts) {
+      const size = x.blob.size, at = `${base(p)}/${p.id}/${x.name}`, on = (f) => { moved[x.name] = f * size; show(); };
+      if (p.sent.includes(x.name)) { on(1); continue; }
+      if (x.name === 'cover') await ask(() => api.upload(at, x.blob, x.type, on, p.stop.signal)); else await inPieces(at, x.blob, x.type, on, p.stop.signal, ask);
       p.sent.push(x.name); this.#note(p);
-    }));
+    }
     if (!p.live) {
       // It may have gone live and only the answer was lost.
       try { await ask(() => api.post(`${base(p)}/${p.id}/publish`)); } catch (e) { if (e.code !== 'already_published') throw e; }

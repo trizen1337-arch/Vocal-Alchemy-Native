@@ -385,15 +385,14 @@ class Uploads internal constructor(private val context: Context, private val s: 
         val total = x.parts.sumOf { it.file.length() }.coerceAtLeast(1).toFloat()
         val moved = java.util.concurrent.ConcurrentHashMap<String, Float>()
         fun show() { p.progress = lead + (1 - lead) * 0.96f * moved.values.sum() / total }
-        coroutineScope {
-            for (part in x.parts) {
-                val size = part.file.length()
-                if (x.isSent(part)) { moved[part.name] = size.toFloat(); show(); continue }
-                launch {
-                    patiently(p) { s.api.upload("${x.base}/$id/${part.name}", part.file, part.type) { moved[part.name] = it * size; show() } }
-                    x.sent(part)
-                }
-            }
+        // One after the other: on a slow line two at once only make each other late.
+        for (part in x.parts) {
+            val size = part.file.length()
+            val at = "${x.base}/$id/${part.name}"
+            val on = { f: Float -> moved[part.name] = f * size; show() }
+            if (x.isSent(part)) { on(1f); continue }
+            if (part.name == "cover") patiently(p) { s.api.upload(at, part.file, part.type, on) } else s.api.inPieces(at, part.file, part.type, on) { patiently(p, it) }
+            x.sent(part)
         }
         if (!x.live) {
             try { patiently(p) { s.api.post("${x.base}/$id/publish") } } catch (e: ApiException) {

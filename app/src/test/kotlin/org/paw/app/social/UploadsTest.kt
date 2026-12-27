@@ -108,15 +108,28 @@ class UploadsTest {
     @Test
     fun aCutLineIsPickedUpWhereItWas() {
         val s = session()
-        trouble["PUT audio"] = "cut"
+        trouble["PUT piece"] = "cut"
         s.post(song("cutline"))
         wait("the song", s) { s.uploads.all.isEmpty() }
         assertEquals("Posted, and up for judging", s.message)
         assertEquals("One song, not two", 1, mine("cutline").size)
         assertEquals("Made once", 1, seen.count { it == "POST tracks" })
-        assertEquals("What was there is not sent again", listOf(1, 1, 1), listOf("PUT audio", "PUT preview", "PUT cover").map { k -> seen.count { it == k } })
-        assertTrue(seen.contains("PUT audio cut"))
+        assertEquals("What was there is not sent again", listOf(0, 1, 1), listOf("PUT audio", "PUT preview", "PUT cover").map { k -> seen.count { it == k } })
+        assertTrue("The song came in pieces: $seen", seen.contains("PUT piece cut") && seen.count { it == "PUT piece" } in 2..4)
         assertTrue("Nothing left behind", File(context.filesDir, "outbox").list().isNullOrEmpty())
+    }
+
+    /** The answer to a piece got lost: it is there, and only the rest is sent. */
+    @Test
+    fun aPieceWhoseAnswerGotLostIsNotSentAgain() {
+        val s = session()
+        trouble["PUT piece"] = "mute"
+        s.post(song("mutepiece"))
+        wait("the song", s) { s.uploads.all.isEmpty() }
+        assertEquals("Posted, and up for judging", s.message)
+        assertEquals("$seen", 2, seen.count { it == "GET piece" })
+        assertEquals("$seen", 1, seen.count { it == "PUT piece unheard" })
+        runBlocking { SocialApi({ DemoTown.url }, { DemoTown.token("sots") }).delete("/v1/tracks/${mine("mutepiece").single().id}") }
     }
 
     @Test
@@ -241,9 +254,9 @@ class UploadsTest {
     @Test
     fun theXTakesItOffTheServerToo() {
         val s = session()
-        trouble["PUT audio"] = "cut"
+        trouble["PUT piece"] = "cut"
         val p = s.post(song("tookback"))
-        wait("the first part", s) { seen.contains("PUT cover") || seen.contains("PUT preview") }
+        wait("the first part", s) { seen.contains("PUT piece cut") }
         s.cancel(p)
         assertTrue(s.uploads.all.isEmpty())
         wait("the server to hear of it", s) { seen.any { it.startsWith("DELETE t_") } }

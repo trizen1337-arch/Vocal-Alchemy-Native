@@ -14,6 +14,7 @@ import { notice, runAll, milestone } from './notices.js';
 import { setPicture, dropPicture } from './media.js';
 import { placeOf } from './stats.js';
 import { store, incoming, drop, checkRoom } from './storage.js';
+import { addPiece, dropPieces, piecesSoFar } from './pieces.js';
 import { rewardInviter } from './career.js';
 import { unjudge } from './judge.js';
 import { queued, again, letGo, cleanFacts, goingFor } from './barvis.js';
@@ -131,11 +132,8 @@ export async function createTrack(request, env) {
   const beatCredit = b.beatCredit ? str(b.beatCredit, { max: 80, name: 'beat credit' }) : '';
   const durationMs = photo ? 0 : int(b.durationMs, { min: 1000, max: RULES.maxTrackMs, name: 'length' });
   const t = now(env);
-  const today = (await env.DB.prepare(
-    `SELECT COUNT(*) n FROM tracks WHERE user_id = ? AND created_at >= ?`,
-  ).bind(user.id, t - 24 * HOUR).first()).n;
-  const most = allowance(env, user).uploads;
-  if (today >= most) fail(429, 'upload_limit', `Up to ${most} songs a day`);
+  await room24(env, user, t);
+  if ((await env.DB.prepare(`SELECT COUNT(*) n FROM tracks WHERE user_id = ? AND created_at >= ?`).bind(user.id, t - 24 * HOUR).first()).n >= RULES.draftsPerDay) fail(429, 'upload_limit', 'That was a lot of tries for one day. Try again tomorrow');
   let beatId = null;
   if (b.beatId) {
     const beat = await env.DB.prepare(`SELECT id FROM beats WHERE id = ? AND status = 'live'`).bind(String(b.beatId)).first();
@@ -162,6 +160,13 @@ export async function createTrack(request, env) {
   return json({ id, audioUpload: `/v1/tracks/${id}/audio`, previewUpload: `/v1/tracks/${id}/preview` }, 201);
 }
 
+/** Whether one more song may go up today. What counts is what went up: a try the line cut short doesn't, a song taken down again does. */
+async function room24(env, user, t) {
+  const most = allowance(env, user).uploads;
+  const up = (await env.DB.prepare(`SELECT COUNT(*) n FROM tracks WHERE user_id = ? AND live_at >= ?`).bind(user.id, t - 24 * HOUR).first()).n;
+  if (up >= most) fail(429, 'upload_limit', `Up to ${most} songs a day`);
+}
+
 /** An Ogg page that carries an Opus stream: "OggS" then "OpusHead" in the first page. */
 export function looksLikeOggOpus(bytes) {
   if (bytes.length < 47) return false;
@@ -172,7 +177,8 @@ export function looksLikeOggOpus(bytes) {
 }
 
 /** An upload that has to be Ogg Opus of at most [limit] bytes. */
-export const incomingOpus = (request, limit) => incoming(request, limit, (head) => { if (!looksLikeOggOpus(head)) fail(415, 'not_opus', 'Songs go up as Ogg Opus'); });
+export const isOpus = (head) => { if (!looksLikeOggOpus(head)) fail(415, 'not_opus', 'Songs go up as Ogg Opus'); };
+export const incomingOpus = (request, limit) => incoming(request, limit, isOpus);
 
 async function ownTrack(env, user, id) {
   const track = await env.DB.prepare(`SELECT * FROM tracks WHERE id = ?`).bind(id).first();
@@ -186,8 +192,24 @@ export async function uploadPart(request, env, id, part) {
   const user = await requireUser(request, env);
   const track = await ownTrack(env, user, id);
   if (track.status !== 'uploading') fail(409, 'already_published');
-  const audio = part === 'audio';
-  const upload = await incomingOpus(request, audio ? RULES.maxUploadBytes : RULES.maxPreviewBytes);
+  const upload = await incomingOpus(request, partMost(part));
+  await keepPart(env, user, track, part, upload);
+  return json({ ok: true, bytes: upload.size });
+}
+
+const partMost = (part) => (part === 'audio' ? RULES.maxUploadBytes : RULES.maxPreviewBytes);
+
+/** GET and PUT /v1/tracks/:id/audio/piece and /preview/piece: the same file a piece at a time (pieces.js). */
+export async function partPiece(request, env, url, id, part, put) {
+  const user = await requireUser(request, env);
+  const track = await ownTrack(env, user, id);
+  if (track.status !== 'uploading') fail(409, 'already_published');
+  if (!put) return piecesSoFar(env, id, part, url);
+  return addPiece(request, env, id, part, url, { most: partMost(part), check: isOpus, whole: (u, upload) => keepPart(env, u, track, part, upload) });
+}
+
+async function keepPart(env, user, track, part, upload) {
+  const audio = part === 'audio', { id } = track;
   await store(env, user, {
     kind: audio ? 'song' : 'preview',
     upload,
@@ -197,7 +219,6 @@ export async function uploadPart(request, env, id, part) {
       : env.DB.prepare(`UPDATE tracks SET preview_key = ? WHERE id = ?`).bind(key, id)],
   });
   await drop(env, [audio ? track.audio_key : track.preview_key]); // sent again: the first one goes
-  return json({ ok: true, bytes: upload.size });
 }
 
 /** PUT /v1/tracks/:id/cover, body is the picture; DELETE takes it off. */
@@ -217,6 +238,7 @@ export async function publish(request, env, id) {
   const photo = track.kind === 'photo';
   if (photo ? !track.cover : !track.audio_key) fail(409, photo ? 'no_picture' : 'no_audio');
   const t = now(env);
+  await room24(env, user, t);
   const [feats, beat] = await env.DB.batch([
     env.DB.prepare(`SELECT user_id FROM feat_asks WHERE track_id = ? AND status = 'asked'`).bind(id),
     env.DB.prepare(`SELECT id, user_id, title FROM beats WHERE id = ? AND status = 'live'`).bind(track.beat_id || ''),
@@ -373,6 +395,7 @@ export async function deleteTrack(request, env, id) {
   const user = await requireUser(request, env);
   const track = await ownTrack(env, user, id);
   await drop(env, [track.audio_key, track.preview_key]);
+  if (track.status === 'uploading') await dropPieces(env, id);
   await runAll(env, [
     env.DB.prepare(`UPDATE tracks SET status = 'removed', title = 'Deleted song', description = '', lyrics = '', beat_credit = '', guests = '', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, shared = 0,
       sound_tags = '', writing_tags = '', going_for = '', facts = '', meant = '' WHERE id = ?`).bind(id),

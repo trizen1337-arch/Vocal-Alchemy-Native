@@ -12,7 +12,9 @@ export const RULES = {
   keepVisitsDays: 400,
   replay: { gapMs: 5_000, perDay: 200 }, // one song by one listener: a listen takes this long, and a day has an end
   latePlayMs: 3 * 86400_000,          // how long after a listen a phone may still tell of it
-  uploadsPerDay: 10,
+  uploadsPerDay: 15,                  // songs that went up; tries that came to nothing are free
+  draftsPerDay: 150,                  // and these are the tries
+  maxPieceBytes: 2 * 1024 ** 2,       // of a song that comes in pieces
   maxTrackMs: 15 * 60_000,
   // R2's free tier is 10 GB. Uploads stop for everyone past this, so the bill stays $0.
   siteStorageBytes: 9 * 1000 ** 3,
@@ -143,7 +145,7 @@ export const RULES = {
 
   // Membership. Never anything that decides how a song does.
   member: {
-    sendsPerWeek: 3, uploadsPerDay: 20, checkinTimes: 2,
+    sendsPerWeek: 3, uploadsPerDay: 30, checkinTimes: 2,
     weekCost: 120, weekDays: 7,       // for credits, for whoever would rather earn it
     monthCost: 400, monthDays: 30,
     aheadDays: 60,                    // and not further ahead than this

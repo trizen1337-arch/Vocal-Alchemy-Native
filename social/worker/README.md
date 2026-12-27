@@ -64,6 +64,9 @@ the account, and searches the whole database for it; a new text field belongs in
 
 - Every object in R2 has a row in `files`: songs, previews, beats, pictures, collab files, contest beats. A
   person's total and the site's total are kept in `usage` by the same statements that add or drop a row.
+- Songs and beats over 256 KB come in pieces (`src/pieces.js`, `GET` and `PUT …/audio/piece`): the phone asks how much is there
+  and goes on from it. Each piece is a row in `files`, so its space counts; `sweepPieces` takes what nobody came back for in a day.
+- A day's limit counts songs that went up. Tries that came to nothing are free, up to `draftsPerDay`.
 - Space is reserved in one statement before the bytes are written, so uploads at the same moment can't pass
   a cap together. Caps: 1 GB a person (5 GB with Premium) and 9 GB for the site, inside R2's free 10 GB.
 - An upload that was cut off keeps its reservation for an hour and is then deleted. Songs taken down by a

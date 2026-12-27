@@ -38,10 +38,45 @@ class SocialApi(
     /** PUT where [on], DELETE where not: likes, follows, saves, mutes. */
     suspend fun set(path: String, on: Boolean): JSONObject = call(if (on) "PUT" else "DELETE", path)
     suspend fun upload(path: String, file: File, type: String, sent: (Float) -> Unit = {}): JSONObject = call("PUT", path, file = file, contentType = type, sent = sent)
+    /**
+     * Sends [file] so that a line that breaks costs one piece and never all of it. The
+     * pieces shrink where it is bad and grow where it is good. [ask] runs one step again
+     * for as long as only the connection is in its way; [path] is where the whole file would go.
+     */
+    suspend fun inPieces(path: String, file: File, type: String, sent: (Float) -> Unit, ask: suspend (suspend () -> JSONObject) -> JSONObject): JSONObject {
+        val size = file.length()
+        suspend fun whole() = ask { upload(path, file, type, sent) }
+        if (size <= PIECE) return whole()
+        var long = PIECE
+        var got = -1L
+        while (true) {
+            val a = try {
+                ask {
+                    try {
+                        // After a break the server knows best what came through.
+                        if (got < 0) got = get("$path/piece?size=$size").getLong("got")
+                        sent(got.toFloat() / size)
+                        val part = withContext(Dispatchers.IO) { java.io.RandomAccessFile(file, "r").use { f -> f.seek(got); ByteArray(minOf(long, size - got).toInt()).also { f.readFully(it) } } }
+                        val t = System.nanoTime()
+                        val from = got
+                        call("PUT", "$path/piece?at=$from&size=$size", streamed = part, contentType = "application/octet-stream", sent = { sent((from + it * part.size) / size) })
+                            .also { if (System.nanoTime() - t < 5_000_000_000L) long = minOf(4 * PIECE, long * 2) }
+                    } catch (e: IOException) { got = -1; long = maxOf(PIECE / 8, long / 2); throw e }
+                }
+            } catch (e: ApiException) {
+                if (e.code == "not_found") return whole()  // a server from before the pieces
+                throw e
+            }
+            got = a.getLong("got")
+            sent(got.toFloat() / size)
+            if (a.optBoolean("done")) return a
+        }
+    }
+
     suspend fun picture(path: String, jpeg: ByteArray): JSONObject = call("PUT", path, bytes = jpeg, contentType = "image/jpeg")
 
     private suspend fun call(
-        method: String, path: String, json: JSONObject? = null, file: File? = null, bytes: ByteArray? = null, contentType: String? = null, sent: (Float) -> Unit = {},
+        method: String, path: String, json: JSONObject? = null, file: File? = null, bytes: ByteArray? = null, contentType: String? = null, streamed: ByteArray? = null, sent: (Float) -> Unit = {},
     ): JSONObject = withContext(Dispatchers.IO) {
         if (baseUrl().isBlank()) throw ApiException(0, "no_server", "Can't reach Deivox right now")
         val conn = URL(url(path)).openConnection() as HttpURLConnection
@@ -49,7 +84,8 @@ class SocialApi(
         conn.requestMethod = if (method == "PATCH") "POST" else method
         if (method == "PATCH") conn.setRequestProperty("X-HTTP-Method-Override", "PATCH")
         conn.connectTimeout = 15_000
-        conn.readTimeout = 60_000
+        // A file is in the phone's own buffer long before it is through.
+        conn.readTimeout = if (file != null || streamed != null) 150_000 else 60_000
         conn.setRequestProperty("Accept", "application/json")
         token()?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
         val out = json?.toString()?.toByteArray() ?: bytes
@@ -60,8 +96,8 @@ class SocialApi(
                 conn.setRequestProperty("Content-Type", contentType ?: "application/json")
                 conn.outputStream.use { it.write(out) }
             }
-            file != null -> {
-                val size = file.length()
+            file != null || streamed != null -> {
+                val size = streamed?.size?.toLong() ?: file!!.length()
                 conn.doOutput = true
                 conn.setRequestProperty("Content-Type", contentType ?: "application/octet-stream")
                 conn.setFixedLengthStreamingMode(size)
@@ -77,7 +113,7 @@ class SocialApi(
                 }
                 try {
                     conn.outputStream.use { o ->
-                        file.inputStream().use { i ->
+                        (streamed?.inputStream() ?: file!!.inputStream()).use { i ->
                             val buf = ByteArray(1 shl 14)
                             var done = 0L
                             while (true) {
@@ -246,7 +282,9 @@ class SocialApi(
     suspend fun membership() = Membership.from(get("/v1/membership").getJSONObject("membership"))
 
     companion object {
-        private const val STALLED_NS = 30_000_000_000L
+        private const val STALLED_NS = 60_000_000_000L
+        /** How long a piece of a song is at first. */
+        private const val PIECE = 256L * 1024
         fun q(s: String): String = URLEncoder.encode(s, "UTF-8")
 
         /** Words for the codes the server sends, where it sends none of its own. */

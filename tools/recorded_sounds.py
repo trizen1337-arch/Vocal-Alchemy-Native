@@ -27,9 +27,9 @@ def load(repo, path):
     raw = subprocess.run(['git', '-C', f'{SRC}/{repo}', 'show', f'HEAD:{path}'], capture_output=True, check=True).stdout
     x, r = sf.read(io.BytesIO(raw), always_2d=True); return x.mean(1), r
 def rate(x, a, b): g = gcd(int(a), int(b)); return signal.resample_poly(x, b // g, a // g)
-def note_of(x, r, lo, hi):
+def note_of(x, r, lo, hi, after=.1, long=.75):
     """The pitch as a MIDI number with a fraction: where the wave is most like itself a moment later."""
-    y = rate(x, r, 16000); e = np.abs(y); s = int(np.argmax(e > e.max() * .3)) + 1600; y = y[s:s + 12000] * np.hanning(len(y[s:s + 12000])); y = y - y.mean()
+    y = rate(x, r, 16000); e = np.abs(y); s = int(np.argmax(e > e.max() * .3)) + int(16000 * after); y = y[s:s + int(16000 * long)]; y = y * np.hanning(len(y)); y = y - y.mean()
     n = 1 << 16; p = np.abs(np.fft.rfft(y, n)) ** 2; a = np.fft.irfft(p); a /= a[0]
     l0, l1 = int(16000 / (440 * 2 ** ((hi - 69) / 12))), int(16000 / (440 * 2 ** ((lo - 69) / 12))) + 2
     seg = a[l0:l1] * np.linspace(1, .9, l1 - l0); peaks = signal.argrelmax(seg)[0]
@@ -56,7 +56,7 @@ def rhodes(): return [(int(f.split('__')[0][-3:]), [('jlearman.jRhodes3d', f)]) 
 def upright(): return [(m, [(V, f'Keys/Upright Piano/Player_dyn2_rr1_{i:03d}.wav')]) for i, m in ((i, 21 + 2 * i) for i in (4, 8, 10, 12, 14, 16, 18, 20, 22, 26, 30)) ]
 def strings(): return together(zones(V, r'Violin Section/susVib/.*_v1\.wav', 1, 3, 55, 88), zones(V, r'Viola Section/susvib/.*_v1_1\.wav', 1, 1, 48, 88))
 def cellos(): return zones(V, r'Cello Section/susvib/.*_v1_1\.wav', 1, 4, 36, 54)
-def horns(): return together(zones(V, r'Trumpet/sus/.*_v3_rr1\.wav', 1, 3, 52, 84), zones(V, r'Tenor Trombone/sus/.*_v3_1\.wav', 1, 1, 40, 70), zones(K + 'weresax', r'alto/\w+_f_rr1_cnd', 0, 1, 40, 90))
+def horns(): return together(zones(V, r'Tenor Trombone/sus/.*_v3_1\.wav', 1, 4, 40, 50), zones(K + 'weresax', r'alto/\w+_f_rr1_cnd', 0, 1, 40, 90)) + together(zones(V, r'Trumpet/sus/.*_v3_rr1\.wav', 1, 3, 52, 84), zones(V, r'Tenor Trombone/sus/.*_v3_1\.wav', 1, 1, 40, 70), zones(K + 'weresax', r'alto/\w+_f_rr1_cnd', 0, 1, 40, 90))
 def sax(): return zones(K + 'weresax', r'alto/\w+_f_rr1_cnd', 0, 3, 40, 90)
 def mute(): return zones(V, r'harmonM-sus/.*_v1_rr1\.wav', 1, 3, 52, 84)
 def guitar(): return zones(K + 'emilyguitar', r'notes/\w+_mf_rr1', 0, 4, 36, 86)
@@ -95,7 +95,7 @@ def make():
             sum_ = None; real = None
             for p in parts:
                 repo, path = p[0], p[1]; away = p[2] if len(p) > 2 else 0
-                x, from_ = load(repo, path); x = cut(x, from_, held); at = note_of(x, from_, m + away - 4, m + away + 4)
+                x, from_ = load(repo, path); x = cut(x, from_, held); at = note_of(x, from_, m + away - 4, m + away + 4, *((.27, .3) if held else ()))
                 assert at is not None, (name, m, path)
                 target = m if real is None else real
                 if real is None: real = at  # the first sets the pitch, the others are tuned to it
@@ -104,6 +104,8 @@ def make():
                 sum_ = y if sum_ is None else sum_[:min(len(sum_), n)] + y[:min(len(sum_), n)] * .75
             x = signal.sosfilt(signal.butter(2, 35 / (r / 2), 'high', output='sos'), sum_)
             k = int(.002 * r); x[:k] *= np.linspace(0, 1, k)
+            # Several players come out where their sound does, not where the first of them stands.
+            if len(parts) > 1: real = note_of(np.concatenate([x, np.zeros(r)]), r, real - 1, real + 1, .27, .3) or real
             if held: x, a, b = looped(x, r, long)
             else: x = x[:int(long * r)].copy(); f = int(len(x) * .45); x[-f:] *= np.linspace(1, 0, f) ** 1.5; a = b = 0
             out.append([m, real, x / loud(x, r), a, b]); print(f'  {name} {m}: named {m}, heard {real:.2f}, {len(x) / r:.1f} s'); assert abs(real - m) < 1.2, (name, m, real)

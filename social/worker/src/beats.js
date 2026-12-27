@@ -9,7 +9,8 @@ import { beatViews, trackViews } from './views.js';
 import { notice, runAll } from './notices.js';
 import { setPicture, dropPicture } from './media.js';
 import { store, drop, checkRoom } from './storage.js';
-import { incomingOpus, genre, peaks, serveObject } from './tracks.js';
+import { addPiece, dropPieces, piecesSoFar } from './pieces.js';
+import { incomingOpus, isOpus, genre, peaks, serveObject } from './tracks.js';
 import { blockedEither, hiddenFromSql } from './graph.js';
 import { chartScore } from './top.js';
 import { crown, prize } from './rewards.js';
@@ -49,7 +50,7 @@ export async function createBeat(request, env) {
   const about = b.about ? str(b.about, { max: 300, name: 'about' }) : '';
   const durationMs = int(b.durationMs, { min: 1000, max: RULES.maxTrackMs, name: 'length' });
   const t = now(env);
-  const today = (await env.DB.prepare(`SELECT COUNT(*) n FROM beats WHERE user_id = ? AND created_at >= ?`).bind(user.id, t - DAY).first()).n;
+  const today = (await env.DB.prepare(`SELECT COUNT(*) n FROM beats WHERE user_id = ? AND live_at >= ?`).bind(user.id, t - DAY).first()).n; // what went up, not what was tried
   if (today >= RULES.beatsPerDay) fail(429, 'upload_limit', `Up to ${RULES.beatsPerDay} beats a day`);
   if (Number(b.bytes) > 0) await checkRoom(env, user, Number(b.bytes));
   const id = newId('e_');
@@ -64,12 +65,25 @@ export async function uploadBeatAudio(request, env, id) {
   const beat = await ownBeat(env, user, id);
   if (beat.status !== 'uploading') fail(409, 'already_published');
   const upload = await incomingOpus(request, RULES.maxBeatBytes);
+  await keepBeat(env, user, beat, upload);
+  return json({ ok: true, bytes: upload.size });
+}
+
+/** GET and PUT /v1/beats/:id/audio/piece: the same a piece at a time (pieces.js). */
+export async function beatPiece(request, env, url, id, put) {
+  const user = await requireUser(request, env);
+  const beat = await ownBeat(env, user, id);
+  if (beat.status !== 'uploading') fail(409, 'already_published');
+  if (!put) return piecesSoFar(env, id, 'audio', url);
+  return addPiece(request, env, id, 'audio', url, { most: RULES.maxBeatBytes, check: isOpus, whole: (u, upload) => keepBeat(env, u, beat, upload) });
+}
+
+async function keepBeat(env, user, beat, upload) {
   await store(env, user, {
     kind: 'beat', upload, type: 'audio/ogg',
-    link: (key) => [env.DB.prepare(`UPDATE beats SET audio_key = ?, bytes = ? WHERE id = ?`).bind(key, upload.size, id)],
+    link: (key) => [env.DB.prepare(`UPDATE beats SET audio_key = ?, bytes = ? WHERE id = ?`).bind(key, upload.size, beat.id)],
   });
   await drop(env, [beat.audio_key]);
-  return json({ ok: true, bytes: upload.size });
 }
 
 export async function beatCover(request, env, id, on) {
@@ -116,7 +130,9 @@ async function clearBeat(env, beat) {
 /** DELETE /v1/beats/:id. Songs already made on it stay up. */
 export async function deleteBeat(request, env, id) {
   const user = await requireUser(request, env);
-  await clearBeat(env, await ownBeat(env, user, id));
+  const beat = await ownBeat(env, user, id);
+  await clearBeat(env, beat);
+  if (beat.status === 'uploading') await dropPieces(env, id);
   return json({ ok: true });
 }
 
