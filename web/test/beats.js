@@ -21,6 +21,8 @@ const made = async (what) => { const t0 = Date.now(); for (;;) { const b = await
 let failed = null;
 try {
   await page.goto(`${town.url}/dev/as/sots?to=/`);
+  // As on a phone that had the studio before an update: the old sounds are still kept there, under the old names.
+  await page.evaluate(async () => { const c = await caches.open('deivox-1'); for (const p of ['/studio/kits/index.json', '/studio/starter.sf2.0', '/studio/starter.sf2.1', '/studio/kits/trap-1/00.wav']) await c.put(p, new Response('[]')); });
   // From the big +, as a person would.
   const t0 = Date.now();
   await page.getByLabel('Make something').click();
@@ -54,6 +56,8 @@ try {
   assert.equal(song.tracks.length, 5); assert.ok(song.tracks.every((t) => t.clips.length && t.part), 'every track knows its part');
   assert.ok(song.tracks.some((t) => Math.abs(t.gain - 0.7) > 0.01 && Math.abs(t.gain - 0.8) > 0.01), 'mixed');
   console.log('DID open it as a song:', song.tracks.map((t) => `${t.name} ${t.part} ${t.gain.toFixed(2)}`).join(', '));
+  const kept = await page.evaluate(async () => (await (await caches.open('deivox-1')).keys()).map((r) => new URL(r.url).pathname).filter((p) => /^\/studio\/(kits|starter)/.test(p)));
+  assert.deepEqual(kept, [], 'the old ones are gone');
   assert.deepEqual(wrong, []);
 } catch (e) { failed = e; await shot('beat-failed').catch(() => {}); console.log('WRONG', wrong.join('\n')); }
 await browser.close(); town.stop();

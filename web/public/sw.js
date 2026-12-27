@@ -11,17 +11,26 @@ self.addEventListener('fetch', (e) => {
   if (r.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/v1/') || url.pathname.startsWith('/dev/') || r.headers.has('range')) return;
   // Every screen is the same page; which one it shows is its own business.
   const key = r.mode === 'navigate' ? '/' : url.pathname;
-  const still = /^\/(fonts|studio\/(v|kits|fonts))\/|^\/studio\/starter\./.test(url.pathname);
+  // These never change under the same name.
+  const still = /^\/(fonts|studio\/(v|a|fonts))\//.test(url.pathname);
   e.respondWith((async () => {
     const c = await caches.open(KEPT), had = await c.match(key);
     if (still && had) return had;
     try {
       const got = await fetch(r);
-      if (got.ok && got.status === 200 && !got.redirected) e.waitUntil(c.put(key, got.clone()).then(() => older(c, url.pathname)).catch(() => {}));
+      if (got.ok && got.status === 200 && !got.redirected) { const copy = got.clone(), list = url.pathname === '/studio/assets.json' ? got.clone().json() : null; e.waitUntil(c.put(key, copy).then(() => older(c, url.pathname)).then(async () => list && unused(c, await list)).catch(() => {})); }
       return got;
     } catch (x) { if (had) return had; throw x; }
   })());
 });
+// Sounds the studio no longer has. Until 26 December 2026 they were kept by plain names, old ones under new lists.
+async function unused(c, list) {
+  const now = new Set(list.map(([p, , , print]) => `/studio/a/${print}/${p}`));
+  for (const r of await c.keys()) {
+    const at = new URL(r.url).pathname;
+    if (/^\/studio\/(kits\/|starter\.)/.test(at) || (at.startsWith('/studio/a/') && !now.has(at) && !now.has(at.replace(/\.\d+$/, '')))) await c.delete(r);
+  }
+}
 // A newer studio takes the place of the one before it.
 async function older(c, path) {
   const v = /^\/studio\/v\/([^/]+)\/studio\.js$/.exec(path)?.[1];

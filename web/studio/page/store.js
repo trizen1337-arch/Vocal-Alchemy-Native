@@ -50,18 +50,18 @@ export class Store {
     await this.db.open()
     this.sizes = new Map()
     for (const n of await this.db.names()) { know(n.path, n.id, n.dir, n.size, n.time, false); this.sizes.set(n.id, n.size) }
-    // What comes with the site: [path, size, parts].
+    // What comes with the site: [path, size, parts, print]. It lies under a/<print>/<path>.
     const list = JSON.parse(new TextDecoder().decode(await this.fetchBytes('assets.json')))
     let id = ASSET
     const folders = new Set()
-    for (const [path, size, parts] of list) {
+    for (const [path, size, parts, print] of list) {
       const full = '/assets/' + path
       for (let at = full.indexOf('/', 1); at > 0; at = full.indexOf('/', at + 1)) {
         const f = full.slice(0, at)
         if (!folders.has(f)) { folders.add(f); know(f, ++id, true, 0, 0, true) }
       }
       know(full, ++id, false, size, 0, true)
-      this.assets.set(id, { path, size, parts })
+      this.assets.set(id, { path: `a/${print}/${path}`, size, parts })
     }
     // An Android app finds these two there; the first is never saved (files.cpp).
     for (const d of ['/cache', '/data']) if (this.kind(d) === 0) this.mkdir(d)
