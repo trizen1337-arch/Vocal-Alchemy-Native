@@ -72,7 +72,7 @@ jobs:
           set -eu
           manager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
           yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
-          ./gradlew --no-daemon --max-workers=2 -I play/play.gradle -PplayShrink=true :app:bundleRelease
+          ./gradlew --no-daemon --max-workers=2 -I play/play.gradle -PvaPlay=true -PplayShrink=true :app:bundleRelease
           python3 play/bundle.py app/build/outputs/bundle/release/app-release.aab
   # The store page's screenshots, drawn by the app's own screen tests from the
   # demo town, with invented names in place of the real ones.
@@ -150,3 +150,28 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -noaudio
           script: bash play/test/side_by_side.sh
+  # The bundle the app's own release run made for Google Play, looked at by the
+  # same check: [theirs] in the commit message. Only reads it.
+  theirs:
+    name: The bundle from the app's release run
+    if: contains(github.event.head_commit.message, '[theirs]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Would Google Play take it
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/native-alpha-validation.yml/runs?branch=vocal-alchemy/phase0-native-baseline&status=success&per_page=1" --jq '.workflow_runs[0].id')
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --name for-google-play --dir "$RUNNER_TEMP/theirs"
+          aab=$(ls "$RUNNER_TEMP"/theirs/*.aab); basename "$aab"
+          keytool -printcert -jarfile "$aab" | grep -E "Owner:|SHA256:|Public Key"
+          python3 play/bundle.py "$aab"

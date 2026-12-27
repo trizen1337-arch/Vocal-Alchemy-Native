@@ -29,7 +29,7 @@ jobs:
           yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
           test -d "$ANDROID_HOME/ndk/28.2.13676358"
       - name: Build the bundle
-        run: ./gradlew --no-daemon --max-workers=2 -I play/play.gradle :app:bundleRelease
+        run: ./gradlew --no-daemon --max-workers=2 -I play/play.gradle -PvaPlay=true :app:bundleRelease
       - name: Would Google Play take it
         shell: bash
         run: |

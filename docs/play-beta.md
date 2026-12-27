@@ -23,57 +23,38 @@ words fit that version. It also refuses when someone other than the owner starts
 on that commit, or when they haven't finished. Production isn't among the choices. The trial (`play-trial.yml`) has no
 keys at all and talks to a stand-in on its own machine.
 
-## Where it stands: December 27, 2026
+## Where it stands: December 27, 2026, evening
 
-Compared with `claude/barvis-quiet` at d9f8be4, the branch with **Deivox 0.1.0-beta.1**. This part goes before anything
-older below that says something else.
+Compared with `claude/barvis-quiet` at 5ce5f12, **Deivox 0.1.0-beta.2** (version 28), which people have since that day.
+This part goes before anything older below that says something else.
 
 | | On the app's branch | Here | So |
 |---|---|---|---|
-| App ID | `com.deivox` | `com.deivox.app` | **Has to be one.** The owner said `com.deivox.app` on December 26, and `com.deivox` to the app's chat on December 27. The last word is the owner's, before the app is made in Play Console |
-| Signing key | the alpha's key, elliptic curve P-256, for both copies | an RSA key | **The alpha's key can't go to Google.** See below |
+| App ID | `com.deivox` | `com.deivox` | Settled by the owner on December 27, and the same everywhere now |
+| Signing key | RSA, 4096 bits, made that day, in both copies | an upload key of its own | **Never make another app key.** See below |
 | Release button | none | `play-beta.yml` | Take it from here, and put it on `main` too |
 | Store page, forms, tester invite | none | `play/` | Take them from here |
-| Buying | Google Play in one copy, Stripe's page in the other | “nothing is sold in the app” | The app's branch is right; the forms here follow it now |
-| Version | 27 | 25 | The app's branch |
+| Buying | Google Play in one copy, Stripe's page in the other | built with `-PvaPlay=true`, and stops at the copy with Stripe's page | Nothing to do |
+| Version | 28 | 25 | The app's branch |
 
 Merging this branch into it collides in two files, `social/worker/src/index.js` and `pages.js`, where both added pages.
-Keep both sides.
+Keep both sides. The job `songs` in `play-trial.yml` can go then: the app's branch has `tools/move_check.sh`.
 
-**In already:** the five studio fixes from the stress test (ebb9f10); updates only through Play, and Google's own
-billing, in the copy for Play. **Not in yet:** 18 and over (it still says 13), the contact address, `/delete-account`,
-`/child-safety`, the house rules as part of the tick, the line about the microphone on `/privacy`, the heading “From your
-BandLab presets”, and shrinking.
+**In already:** the five studio fixes from the stress test; updates only through Play, and Google's own billing, in the
+copy for Play; a signing key that Google takes. **Not in yet:** 18 and over (it still says 13), the contact address,
+`/delete-account`, `/child-safety`, the house rules as part of the tick, the line about the microphone on `/privacy`, the
+heading “From your BandLab presets”, and shrinking.
 
-### One new key, before anybody gets the beta
+### The key, and why there may never be a second one
 
-The plan for two copies is that someone with the handed-out one goes on to Google's in place. That works only when both
-carry the same key, and Google takes no other than RSA with 2048 bits or more. So today's key can't be that one, and the
-release run stops on it: `key algorithm not compatible with signature algorithm`.
+Beta 1 and beta 2 are signed with the RSA key in `tools/keys` on the app's branch, locked with the signing secret. Someone
+who has them goes on to Google's copy in place only if Google signs with **that same key**. So in Play Console, before the
+first release goes out: App signing, use your own key, not one Google makes. After an open test or production starts,
+that can't be changed any more. How the key gets to Google is in `docs/google-play.md` on the app's branch.
 
-Under a new app ID nothing holds on to the old key: to Android it is a new app anyway. Make the RSA key now, sign the
-first copy that goes out with it, and give Google a copy of the same key. **Once people have a copy signed with the old
-key, they would have to remove the app to get Google's.**
-
-In Termux, once:
-
-```bash
-mkdir -p ~/deivox-app-key && cd ~/deivox-app-key && umask 077 && if [ -e key.p12 ]; then echo "There is a key already"; else
-head -c 24 /dev/urandom | base64 > pass
-keytool -genkeypair -keystore key.p12 -storetype PKCS12 -storepass:file pass -alias deivox \
-  -keyalg RSA -keysize 4096 -validity 10950 -dname "CN=Deivox"
-(cat pass; base64 key.p12) > ~/storage/downloads/deivox-app-key.txt && echo "Made"; fi
-keytool -list -keystore key.p12 -storetype PKCS12 -storepass:file pass -alias deivox | grep SHA-256
-```
-
-- GitHub, the repository, Settings, Secrets and variables, Actions, **New repository secret** `DEIVOX_SIGNING_BUNDLE`:
-  everything in that text file. Leave the old secret where it is.
-- The last line it prints, the fingerprint, isn't secret. The release workflow checks for it.
-- Keep a copy where you keep passwords, and one more somewhere else. Then delete it from Downloads. **If this key is lost,
-  nobody with the handed-out copy can be updated any more.** Never paste it into a chat.
-- In Play Console, before the first release: App signing, “Provide a copy of your app signing key”. Google shows a small
-  program that wraps the key for the way there.
-- The upload key further down stays a second one, so that this one is used less often.
+The first bundle goes up by hand, from the app's own release run. The button here signs with the **upload key** from step 3
+below. Google takes that one only after its certificate is registered on the same App signing page, so do that before the
+button is used the first time.
 
 ### Two Google accounts for programs
 
@@ -105,23 +86,22 @@ Testers need an Android phone with Android 12 or newer and a Google account. An 
 ## The name and the key
 
 Play Console asks for the package name when the app is made. It can never be changed, deleted or used again.
-It was settled as `com.deivox.app` on December 26, 2026, and is open again, see “Where it stands”. `play/play.properties` holds it. If Play Console says it
+**It is `com.deivox`, all in small letters: the owner's choice, December 27, 2026** (`com.deivox.app` the day before is
+off the table). `play/play.properties` holds it, and beta 1 and beta 2 are built with it. If Play Console says it
 is taken, stop and ask the owner for another one.
 
-| | New name, `com.deivox.app` | Old name, `com.vocalalchemy.nativealpha` |
+| | New name, `com.deivox` | Old name, `com.vocalalchemy.nativealpha` |
 |---|---|---|
-| People with today's app | install a second app, fetch their songs with one button, remove the old one | have to remove the old app first, then fetch their songs the same way |
+| People with an alpha | install a second app, fetch their songs with one button, remove the old one | have to remove the old app first, then fetch their songs the same way |
 | Making the app in Play Console | the name registers itself | Google wants proof that today's key is yours |
 | What the store's address says forever | Deivox | Vocal Alchemy, native alpha |
 
-The old name would be worth it if people could simply update. They can't: today's key is an elliptic curve key (P-256),
-and Google takes only RSA keys of 2048 bits or more, both to sign for testers and to upload. So Google would sign with
-another key under either name, and Android doesn't let one replace the other.
+The old name would be worth it if people could simply update. They can't: the alphas' key is an elliptic curve key
+(P-256), and Google takes only RSA keys of 2048 bits or more.
 
-Google makes and keeps the key that signs what testers get. We need only an **upload key**, which says that a bundle is
-from us. If it is lost, Google can take a new one.
+### What to tell people who have an alpha
 
-### What to tell people who have Deivox already
+Beta 1 and later update in place, if Google signs with the same key. This is for the alphas.
 
 1. Install Deivox from Google Play. Don't remove the old one yet.
 2. Open Studio. It says that songs from before are still on this phone. Tap **Bring them back**, then **Use this
@@ -248,24 +228,16 @@ something Google treats like gambling.
 
 ### For the chat that owns the app
 
-```
-Before anyone gets Deivox 0.1.0-beta.1: the release run fails because the alpha signing key is elliptic curve, and
-Google Play takes only RSA 2048 or bigger. Don't get round it by signing the two copies differently.
+What is left there, in order. The owner gets the words to paste elsewhere.
 
-Read docs/play-beta.md on branch claude/play-beta first, from "Where it stands: December 27, 2026".
-
-1. Walk me through "One new key" there. I make the key and add the secret DEIVOX_SIGNING_BUNDLE myself. Then sign both
-   copies with it, alias deivox, and check for its fingerprint instead of the old one.
-2. Ask me to confirm the app ID, com.deivox or com.deivox.app, then use that one everywhere, play/play.properties too.
-3. Merge claude/play-beta. It collides in social/worker/src/index.js and pages.js: keep the pages from both sides. Put
-   .github/workflows/play-beta.yml on main too, and nothing else there.
-4. Still missing in the app, on the website and on the server: 18 and over instead of 13; the contact address as
-   TAKEDOWN_CONTACT (ask me); /delete-account and /child-safety; the house rules as part of the join tick; on /privacy,
-   that Barvis listens too; another heading for "From your BandLab presets".
-5. Tell me what you think about Google's closed billing library next to PAW's GPL code, before the Play copy goes out.
-
-Show me before anything goes live or out to people. Send nothing to Google. No key or password in the repo or this chat.
-```
+1. Get the key of `com.deivox` to Google before the first release. Don't make a new one.
+2. Merge `claude/play-beta`, keep the pages from both sides, and put `.github/workflows/play-beta.yml` on `main`, and
+   nothing else there.
+3. 18 and over instead of 13, in the app, on the website and on the server; the contact address as `TAKEDOWN_CONTACT`;
+   `/delete-account` and `/child-safety`; the house rules as part of the join tick; on `/privacy`, that Barvis listens too;
+   another heading for “From your BandLab presets”.
+4. The question about Google's billing library and the GPL, before the copy for Play goes to people.
+5. With every new version raise `versionCode` and write `play/notes/<versionCode>.txt`, 500 characters at most.
 
 ## Ages
 

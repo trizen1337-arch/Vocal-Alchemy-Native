@@ -132,6 +132,11 @@ def look(path, package):
     facts["libsUncompressed"], facts["libsAlignment"] = bool(first(un, 1, 0)), {0: "4K unless said", 1: "4K", 2: "16K", 3: "64K"}.get(first(un, 2, 0), "?")
     if facts["libsUncompressed"] and first(un, 2, 0) == 1: wrong.append("the libraries are lined up to 4 KB")
 
+    # The copy handed out by link sells over the website's page. That one may never go to Google.
+    code = [z.read(n) for n in names if n.startswith("base/dex/")]
+    if any(b"/v1/shop/checkout" in c for c in code): wrong.append("this is the copy with the website's shop in it; the one for Google Play is built with -PvaPlay=true")
+    facts["googleBilling"] = any(b"com/android/billingclient" in c for c in code)
+
     dex = sum(z.getinfo(n).file_size for n in names if n.startswith("base/dex/"))
     facts["dexBytes"] = dex
     shrunk = "BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map" in names

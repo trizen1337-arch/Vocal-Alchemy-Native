@@ -2,7 +2,7 @@
 # The old app makes songs; the Play one, installed beside it, brings them over.
 set -uo pipefail
 adb shell settings put global hide_error_dialogs 1
-old=com.vocalalchemy.nativealpha.preview; new=com.deivox.app.preview; back=org.paw.app.SongsBackTest
+old=com.vocalalchemy.nativealpha.preview; new=com.deivox.preview; back=org.paw.app.SongsBackTest
 adb install -t /tmp/old/app-debug.apk && adb install -t /tmp/old/app-debug-androidTest.apk || exit 1
 adb install -t /tmp/new/app-debug.apk && adb install -t /tmp/new/app-debug-androidTest.apk || exit 1
 adb shell pm list packages | grep -E "deivox|vocalalchemy"

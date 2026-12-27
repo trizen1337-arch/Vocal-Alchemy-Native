@@ -12,7 +12,7 @@ import publish  # noqa: E402
 from fake_google import World, serve  # noqa: E402
 from listing import Listing, notes_for  # noqa: E402
 
-FACTS = {"package": "com.deivox.app", "versionCode": 25, "versionName": "0.1.0-alpha.25"}
+FACTS = {"package": "com.deivox", "versionCode": 25, "versionName": "0.1.0-alpha.25"}
 
 
 class Sending(unittest.TestCase):
@@ -24,7 +24,7 @@ class Sending(unittest.TestCase):
         w = World(**k); s = serve(w)
         threading.Thread(target=s.serve_forever, daemon=True).start()
         self.addCleanup(s.server_close); self.addCleanup(s.shutdown)
-        return w, publish.Play("com.deivox.app", "t", f"http://127.0.0.1:{s.server_port}")
+        return w, publish.Play("com.deivox", "t", f"http://127.0.0.1:{s.server_port}")
 
     def send(self, play, track="closed", facts=FACTS, **k): return publish.send(play, facts, self.bundle, track, notes="Hello", say=lambda *_: None, **k)
 

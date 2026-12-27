@@ -1,7 +1,8 @@
 // The Google Play build: the same app under its Play name, as a bundle nobody
 // has signed yet. Handed to Gradle from outside, so app/build.gradle.kts and
 // the builds people download stay as they are:
-//   ./gradlew -I play/play.gradle :app:bundleRelease
+//   ./gradlew -I play/play.gradle -PvaPlay=true :app:bundleRelease
+// vaPlay picks Google's shop on the app's branch (0.1.0-beta.1 and later).
 // Google signs what testers get. play/sign.sh signs what goes up to Google.
 
 def root = gradle.startParameter.currentDir

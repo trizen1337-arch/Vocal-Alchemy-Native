@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlparse
 
 
 class World:
-    def __init__(self, package="com.deivox.app", never_out=False, known=True, by_hand=False, reviewing=False):
+    def __init__(self, package="com.deivox", never_out=False, known=True, by_hand=False, reviewing=False):
         self.package, self.never_out, self.known, self.by_hand, self.reviewing = package, never_out, known, by_hand, reviewing
         self.tracks = {t: [] for t in ("internal", "alpha", "beta", "production")}
         self.codes, self.listing, self.images = set(), None, {}
