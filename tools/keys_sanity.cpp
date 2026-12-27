@@ -151,6 +151,9 @@ int main(int argc, char** argv) {
         check(e.openStreams(1, 1, 48000, true).empty(), "streams open");
         keys.select(font, 0, 0, 0.5f);
         for (int i = 0; i < 300 && !keys.ready(); ++i) nap(5);
+        // The fader glides from the middle to where the track has it; on a slow machine that isn't over yet.
+        nap(150);
+        oboe::FakeAir::reset();
         keys.note(60, 100);
         nap(400);
         auto side = [](int c) {
