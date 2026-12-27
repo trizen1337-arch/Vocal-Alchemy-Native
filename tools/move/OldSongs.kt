@@ -3,7 +3,6 @@ package org.paw.app
 import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import java.io.ByteArrayInputStream
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -37,7 +36,7 @@ class OldSongs {
         File(dir, "audio/import_beat.wav").writeBytes(wav(3.0, 5, 2))
         File(dir, "mixdowns").mkdirs(); File(dir, "mixdowns/South Wicked 25 Dec 10.10.wav").writeBytes(wav(1.5, 9, 2))
         File(dir, "deivox.json").writeText("""{"beat":{"id":"b1","title":"Night","by":"prod","name":"Prod"}}""")
-        val font = SoundStore(context, store.root).import(ByteArrayInputStream(context.assets.open("starter.sf2").use { a -> ByteArray(400_000).also { var n = 0; while (n < it.size) { val r = a.read(it, n, it.size - n); if (r < 0) break; n += r } } }), "My Rhodes.sf2")
+        val font = SoundStore(context, store.root).import(File("/data/local/tmp/moving-font.sf2").inputStream(), "My Rhodes.sf2")
         store.save(dir, Song(
             name = "South Wicked", nextTrackId = 4, nextClipId = 6, nextPatternId = 3, nextSampleId = 3, tempoBpm = 93.7f, countInBars = 2, lyrics = "line one\nline two",
             tracks = listOf(

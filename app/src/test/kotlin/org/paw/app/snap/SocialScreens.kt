@@ -647,8 +647,8 @@ class SocialScreens : SnapshotBase() {
     @Test fun giving_membership_to_somebody() = selling {
         val s = DemoTown.session(Tab.Feed, Route.ProfilePage("kaylo"))
         open(s)
-        waitFor("Kaylo")
-        s.giftTo(Person("kaylo", "Kaylo"))
+        waitFor("Kay Lo")
+        s.giftTo(Person("kaylo", "Kay Lo"))
         waitFor("A month for")
         settle()
         look("social-gift", s)

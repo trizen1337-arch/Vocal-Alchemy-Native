@@ -22,13 +22,16 @@ echo "---- a song with everything in it, by today's code ----"
 half $is org.paw.app.MoveTest#makesOneWithEverything /tmp/move-1.txt
 adb shell "rm -rf /data/local/tmp/moving; cp -r /sdcard/Android/data/$is/files/moving /data/local/tmp/moving; chmod -R a+rX /data/local/tmp/moving; ls -R /data/local/tmp/moving | head -20"
 adb uninstall $is; adb uninstall $is.test
+python3 tools/diagnostic_sf2.py /tmp/moving-font.sf2
+adb push /tmp/moving-font.sf2 /data/local/tmp/moving-font.sf2 > /dev/null; adb shell chmod a+r /data/local/tmp/moving-font.sf2
 echo "---- the app people have, with two songs ----"
 adb install -r -t "$old/app/build/outputs/apk/debug/app-debug.apk"
 adb install -r -t "$old/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
 half $was org.paw.app.OldSongs#makesSongs /tmp/move-2.txt
-sums() { adb shell "cd '/sdcard/Documents/$1' && find . -type f ! -name '.*' | sort | xargs -d '\n' sha256sum" | tr -d '\r'; }
+sums() { adb shell "cd /sdcard/Documents/$1 && find . -type f -exec sha256sum {} +" | tr -d '\r' | sort -k 2; }
 sums VocalAlchemyAlpha > /tmp/before.txt
-wc -l /tmp/before.txt
+cat /tmp/before.txt
+[ "$(grep -c '\.wav' /tmp/before.txt)" -ge 9 ] || { echo "There is nothing to compare"; failed=1; }
 echo "---- the new one beside it ----"
 adb install -t app/build/outputs/apk/debug/app-debug.apk
 adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
