@@ -51,6 +51,12 @@ Deivox is free software under the GNU GPL, version 3. See `public/licenses`.
 - When the studio stops, the report says how full memory was, and what ran.
 - The bucket keeps the version shown and the two before it (`before`), for going back and for pages that were open through an update: those still get the `/studio/v/` files they came with. Older ones are deleted by the same run that shows a new one (`tidy` in `src/hosted.js`), and `size` says what is left. The server reads that (`SITE_FILES`) and takes it off the storage songs may use.
 
+- `/get` is the one address to hand to people. What there is to download stands in `get.json`; a copy put
+  into the bucket as `app/get.json` wins over the site's own, so a new app needs no new site. With the schedule
+  on, the Worker brings the file over from the published release (`bring`), checks its print and hands it out
+  under `/v1/app/`.
+- Live since the evening of 27 December 2026: site `1236760` (the site of the morning with the posting fix and
+  `/get`, built from `claude/deivox-web-post`) on the server of `931cd35`, migrations up to 0025.
 - `server.json` in the built site holds the social server of the same commit. It is public code; putting the server live reads it from the bucket, so nothing is retyped.
 
 
