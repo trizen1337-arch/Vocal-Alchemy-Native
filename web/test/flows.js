@@ -45,7 +45,9 @@ const FLOWS = {
     await p.see(/Posted, and up for judging/).waitFor({ timeout: 60_000 });
     const t = (await call('big_lenox', 'GET', '/v1/users/big_lenox/tracks')).tracks.find((x) => x.title === 'Slow road'), bytes = (await (await fetch(`http://127.0.0.1:${town.town}/v1/media/${t.id}/audio`, { headers: { authorization: `Bearer ${town.tokens.big_lenox}` } })).arrayBuffer()).byteLength;
     assert.ok(seen.includes('cut') && seen.includes('unheard'), String(seen));
-    assert.equal(sent, bytes, `sent ${sent} for ${bytes}: ${seen}`); assert.equal(whole, 0);
+    // Safari's engine doesn't show what a request carries; where each piece starts it does show, and no start may come twice.
+    if (sent) assert.equal(sent, bytes, `sent ${sent} for ${bytes}: ${seen}`);
+    const at = seen.map(Number).filter((x) => x >= 0); assert.deepEqual(at, [...new Set(at)].sort((a, b) => a - b), String(seen)); assert.equal(whole, 0);
     await p.done();
   },
   async 'Barvis listens: posted with tags of its own and measured in the browser, read, answered, switched off'() {
