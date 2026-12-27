@@ -33,7 +33,7 @@ class TalkTest {
     @Test fun knowsTheNamesOnTheButtons() {
         val said = Act.entries.filter { it !in setOf(Act.OpenSong, Act.Chat, Act.Person, Act.SendMessage, Act.SaySound, Act.Follow) }
         for (a in said) for (l in listOf(a.title, a.title.lowercase(), "please " + a.title.lowercase())) assertEquals(l, a.id, ask(l, if (a.inSong) Where.Song else Where.App).took)
-        for ((l, a) in listOf("charts" to Act.Charts, "chat" to Act.Chats, "my page" to Act.Me, "can you open the charts" to Act.Charts, "settings" to Act.Settings)) assertEquals(l, a.id, ask(l).took)
+        for ((l, a) in listOf("charts" to Act.Charts, "chat" to Act.Chats, "my page" to Act.Me, "can you open the charts" to Act.Charts, "settings" to Act.Settings, "whats my rank?" to Act.Charts, "what's my rank" to Act.Charts, "where do I rank" to Act.Charts)) assertEquals(l, a.id, ask(l).took)
     }
 
     @Test fun onlyStopsWhileATakeRuns() {

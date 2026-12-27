@@ -1087,6 +1087,7 @@ class SongController(
     private fun cutTakeOff(why: CutWhy) {
         if (!captureActiveNow()) return
         if (cutWhy == null) cutWhy = whyCut(why)
+        android.util.Log.i("Takes", "cut off: $why, phone mode ${audioManager.mode}, silenced ${micWatch.taken}, nothing heard for ${stateBuf[ST_REC_SILENT]} frames")
         stopAll()
     }
 

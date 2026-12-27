@@ -16,7 +16,7 @@ calls() {
   adb reverse tcp:8799 tcp:8799
   adb logcat -c
   adb shell am instrument -w -r -e class org.paw.app.InterruptionsTest com.vocalalchemy.nativealpha.preview.test/androidx.test.runner.AndroidJUnitRunner > /tmp/calls.txt
-  adb logcat -d -s Interruptions:I | grep "Interruptions" | sed 's/^.*Interruptions: /CALLS /'
+  adb logcat -d -s Interruptions:I Takes:I QuietTakes:I PAW:W | grep -E "Interruptions|Takes|PAW" | sed 's/^.*Interruptions: /CALLS /; s/^.* Takes *: /CALLS (app) /'
   grep -vE "INSTRUMENTATION_STATUS(_CODE)?: ?(numtests|current|id|stream|class|1$|0$)|^$" /tmp/calls.txt | head -80
   cat /tmp/events.txt
   grep -q "^OK (" /tmp/calls.txt; local said=$?

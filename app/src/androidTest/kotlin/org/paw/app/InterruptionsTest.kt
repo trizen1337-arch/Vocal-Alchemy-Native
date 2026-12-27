@@ -66,7 +66,7 @@ class InterruptionsTest {
     private fun during(name: String, vararg events: String) {
         say("==== $name")
         ui { c.message = null; c.toggleRecord() }
-        waitFor("capture") { c.status.recording && c.recFrames > 0 }
+        capturing()
         Thread.sleep(2_000)
         val from = System.currentTimeMillis()
         var was = ""
@@ -85,7 +85,11 @@ class InterruptionsTest {
     private val loudNow get() = notes.currentInterruptionFilter == android.app.NotificationManager.INTERRUPTION_FILTER_ALL
     private val prefs get() = AppPrefs.of(context)
     private fun allow(yes: Boolean) { outside("allow?to=${if (yes) "yes" else "no"}"); waitFor("the permission") { c.quiet.look(); c.quiet.allowed == yes }; ui { c.quiet.watch() } }
-    private fun startTake() { ui { c.message = null; c.selectedTrack = c.song.tracks.first { it.kind == org.paw.app.model.TRACK_AUDIO }.id; c.toggleRecord() }; waitFor("capture") { c.status.recording && c.recFrames > 0 } }
+    private fun capturing() = try { waitFor("capture") { c.status.recording && c.recFrames > 0 } } catch (e: AssertionError) {
+        say("no capture: mode ${am.mode}, silenced ${am.activeRecordingConfigurations.map { "${it.clientAudioSource} ${it.isClientSilenced}" }}, service ${RecordingService.state}, cut ${ui { c.cutOff }}")
+        say(outside("audio")); say(outside("zen")); throw e
+    }
+    private fun startTake() { ui { c.message = null; c.selectedTrack = c.song.tracks.first { it.kind == org.paw.app.model.TRACK_AUDIO }.id; c.toggleRecord() }; capturing() }
     private fun endTake() { ui { c.stopAll() }; waitFor("the end of the take") { !c.status.recording && !c.status.recPending } }
     private val clips get() = ui { c.song.tracks.flatMap { t -> t.clips } }
     private fun still(what: String, ms: Long, test: () -> Boolean) { val until = System.currentTimeMillis() + ms; while (System.currentTimeMillis() < until) { if (!ui(test)) throw AssertionError("No longer: $what. ${ui { "${c.status} ${c.message}" }}"); Thread.sleep(50) } }

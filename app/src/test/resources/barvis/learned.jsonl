@@ -1149,3 +1149,23 @@
 {"where": "app", "text": "how do i get my judge rank up", "want": "how:judge_rank", "slot": "", "also": ["how:judging"]}
 {"where": "app", "text": "what is my rank as a judge", "want": "how:judge_rank", "slot": "", "also": ["how:judging"]}
 {"where": "app", "text": "why did my judge rank drop", "want": "how:judge_rank", "slot": "", "also": ["how:judging"]}
+{"where": "app", "text": "qwerty uiop", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "asdf jkl", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "zxcvb", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "qwer tyui", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "hjkl hjkl", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "dfgh rtyu", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "xcvb nmgh", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "wertyu", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "poiu lkjh", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "fghj", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "asdfg hjkl qwert", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "sdfsdf", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "ghghgh jkjk", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "qweqwe asdasd", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "zzxx ccvv", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "blarg fnord", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "gribble wozzle", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "wertz plok", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "mnbv cxz", "want": "none", "slot": "", "also": []}
+{"where": "app", "text": "tyghbn uijk", "want": "none", "slot": "", "also": []}
