@@ -120,7 +120,7 @@ private fun metal(r: BeatRecipe, key: Key, bpm: Int): Band {
             r.dice(BeatLayer.Drums, "accent $bar").let { x -> if (x.chance(40)) hit(x.pick(listOf(Place.Tom, Place.Snare, Place.Fx)), bar * B + x.pick(listOf(7, 14, 15)), 74) }
         }
     }
-    val tune = melody(r, key, chords, B, 8).let { t -> val down = if (t.map { it.pitch }.average() > 74) 12 else 0; val h = Hand2(r, BeatLayer.Melody, "lead", 6); t.map { h.note(it.tick / S, it.length / S.toFloat(), it.pitch - down, 104) } }
+    val tune = Hand2(r, BeatLayer.Melody, "lead", 6).let { h -> tune(r, key, chords, B, 71, RIFFS, 8).map { h.note(it.tick / S, it.length / S.toFloat(), it.pitch, it.velocity + 12) } }
     val wall = listOf(fx("paw_gain", 12f), lowCut(95f), fx("paw_amp", 8f, 2.5f, -2f, 2.5f, 2f, -9f), highCut(8200f))
     return Band(chords, verse, hook, listOf(
         Player(2, "Electric bass", MixRole.Bass, bassVerse, bassHook, listOf(fx("paw_comp", -26f, 5f, 8f, 90f, 5f), highCut(320f)), 0.62f),
@@ -178,7 +178,7 @@ private fun rock(r: BeatRecipe, key: Key, bpm: Int): Band {
             if (full && bar == 0) hit(Place.Crash, 0, 82)
         }
     }
-    val tune = melody(r, key, chords, B, 8).let { t -> val down = if (t.map { it.pitch }.average() > 74) 12 else 0; val h = Hand2(r, BeatLayer.Melody, "lead", 8); t.map { h.note(it.tick / S, it.length / S.toFloat(), it.pitch - down, 102) } }
+    val tune = Hand2(r, BeatLayer.Melody, "lead", 8).let { h -> tune(r, key, chords, B, 69, RIFFS, 8).map { h.note(it.tick / S, it.length / S.toFloat(), it.pitch, it.velocity + 10) } }
         .let { all -> if (!octaves) all else all.flatMap { listOf(it, it.copy(pitch = it.pitch - 12, velocity = it.velocity - 4)) } }
     // The amp turned down: the chord picked apart, one string over the other, and its echo between the eighths.
     val arp = d.pick(listOf(listOf(0, 2, 3, 2, 1, 2, 3, 2), listOf(0, 1, 2, 3, 2, 1, 2, 1), listOf(3, 2, 1, 2, 0, 2, 1, 2), listOf(0, 2, 1, 3, 0, 2, 1, 3)))
@@ -263,9 +263,9 @@ private fun country(r: BeatRecipe, key: Key, bpm: Int): Band {
     }
     val pick = r.dice(BeatLayer.Song, "sounds", big = true)
     val who = pick.pick(Lead.Steel to 4, Lead.Fiddle to 4, Lead.Tele to 3); val fiddle = who == Lead.Fiddle
-    val raw = melody(r, key, chords, B, 8)
+    val raw = tune(r, key, chords, B, if (fiddle) 76 else 69, RIFFS, 8)
     val lh = Hand2(r, BeatLayer.Melody, "lead", 9)
-    val tune = raw.map { lh.note(it.tick / S, it.length / S.toFloat(), it.pitch - if (!fiddle && raw.map { n -> n.pitch }.average() > 74) 12 else 0, 100) }
+    val tune = raw.map { lh.note(it.tick / S, it.length / S.toFloat(), it.pitch, it.velocity + 8) }
         // A guitar and a steel say the long notes in two voices, a sixth apart.
         .let { all -> if (who == Lead.Fiddle) all else all.flatMap { n -> if (n.length < 3 * S) listOf(n) else listOf(n, n.copy(pitch = under(n.pitch, key, 5), velocity = n.velocity - 12)) } }
     // Behind the voice the steel lies on two notes of the chord and moves only as far as it has to. In the last
@@ -344,22 +344,22 @@ private fun rnb(r: BeatRecipe, key: Key, bpm: Int): Band {
         Strike(n.place, n.tick + (if (n.place == Place.Clap || n.place == Place.Snap || n.place == Place.Snare) drag else 0) + late(step), n.loud)
     }
     val pick = r.dice(BeatLayer.Song, "sounds", big = true)
-    val keySound = pick.pick("Rhodes" to 6, "Real piano" to 3, "Jazz guitar" to 3)
-    val lead = pick.pick("Alto sax" to 4, "Jazz guitar" to 3, "Muted trumpet" to 3).let { if (it == keySound) "Alto sax" else it }
-    val low = pick.pick("Sub bass" to if (soul) 1 else 7, "Electric bass" to if (soul) 7 else 2)
+    val keySound = if (soul) pick.pick("Rhodes" to 6, "Real piano" to 3, "Jazz guitar" to 3) else pick.pick("FM keys" to 5, "Felt piano" to 4, "Rhodes" to 2, "Night pad" to 3)
+    val lead = (if (soul) pick.pick("Alto sax" to 4, "Jazz guitar" to 3, "Muted trumpet" to 3) else pick.pick("Night bells" to 4, "Real flute" to 3, "Analog pluck" to 3, "Jazz guitar" to 2)).let { if (it == keySound) "Alto sax" else it }
+    val low = if (soul) pick.pick("Electric bass" to 7, "Round bass" to 2) else pick.pick("Slide 808" to 5, "Round bass" to 3, "Sub bass" to 2)
     val sh = Hand2(r, BeatLayer.Chords, "bows", 6)
     // Into a new chord the finger slides, now and then. Its own track, so that it can be taken out.
-    val slid = if (low == "Sub bass") emptyList() else bass.filter { n -> n.tick % (B * S) < S && r.dice(BeatLayer.Bass, "slide ${n.tick / (B * S)}", big = true).chance(45) }
+    val slid = if (low != "Electric bass") emptyList() else bass.filter { n -> n.tick % (B * S) < S && r.dice(BeatLayer.Bass, "slide ${n.tick / (B * S)}", big = true).chance(45) }
     // A clean guitar with two fingers, only where the voice breathes.
     val gh = Hand2(r, BeatLayer.Chords, "guitar", 8); val lick = d.pick(listOf(listOf(10, 11, 14), listOf(6, 7, 10), listOf(11, 12, 14), listOf(7, 10, 13)))
     val chime = (0 until 8).flatMap { bar -> if (bar % 2 == 0) emptyList() else { val top = gripped(chords[bar % 4], key, GRIPS[0].first).last().let { if (it < 64) it + 12 else it }
         lick.flatMapIndexed { i, s -> val p = under(top, key, i); listOf(p, under(p, key, 2)).map { gh.note(bar * B + s, if (i == lick.lastIndex) 3f else 1.3f, it, 84 - i * 4, late(s) + drag / 2) } } } }
     val pad = (0 until 8).flatMap { bar -> val v = gripped(chords[bar % 4], key, GRIPS[0].first); listOf(v[1] + 12, v[3] + 12).map { sh.note(bar * B, 15.6f, it, 72) } }
     return Band(chords, drums("verse", false), drums("hook", true), listOf(
-        Player(2, low, MixRole.Bass, bass - slid.toSet(), bass - slid.toSet(), if (low == "Sub bass") listOf(fx("paw_tape", 2.5f, 0f, 0f, 0f)) else listOf(fx("paw_comp", -22f, 3.5f, 14f, 120f, 3f), highCut(1800f)), if (low == "Sub bass") 0.62f else 0.72f),
-        Player(3, keySound, MixRole.Melody, keys(false), keys(true), listOf(lowCut(120f), highCut(6500f), fx("paw_chorus", 0.5f, 35f, 28f), fx("paw_plate", 2f, 20f, 250f, 6500f, 100f, 18f)), if (keySound == "Rhodes") 0.72f else 0.9f, intro = true),
-        Player(4, lead, MixRole.Melody, emptyList(), answers(r, key, chords, 8), listOf(lowCut(200f), highCut(6500f), fx("paw_delay", (45_000f / bpm).coerceIn(20f, 2000f), 25f, 16f, 300f, 4000f, 60f, 1f), fx("paw_plate", 2.6f, 25f, 300f, 6000f, 100f, 26f)), 0.6f),
-        Player(5, "Soul strings", MixRole.Sounds, emptyList(), pad, listOf(lowCut(260f), highCut(5000f), fx("paw_plate", 2.8f, 20f, 300f, 6000f, 100f, 26f)), 0.5f),
+        Player(2, low, MixRole.Bass, bass - slid.toSet(), bass - slid.toSet(), if (low != "Electric bass") listOf(fx("paw_tape", 2.5f, 0f, 0f, 0f)) else listOf(fx("paw_comp", -22f, 3.5f, 14f, 120f, 3f), highCut(1800f)), if (low != "Electric bass") 0.62f else 0.72f),
+        Player(3, keySound, MixRole.Melody, keys(false), keys(true), listOf(lowCut(120f), highCut(9000f), fx("paw_chorus", 0.5f, 35f, 30f), fx("paw_width", 125f, 0f, 160f), fx("paw_plate", 2f, 20f, 250f, 7500f, 100f, 18f)), when (keySound) { "Real piano" -> 0.95f; "Jazz guitar" -> 1.3f; else -> 0.8f }, intro = true),
+        Player(4, lead, MixRole.Melody, emptyList(), answers(r, key, chords, 8), listOf(lowCut(200f), highCut(6500f), fx("paw_delay", (45_000f / bpm).coerceIn(20f, 2000f), 25f, 16f, 300f, 4000f, 60f, 1f), fx("paw_plate", 2.6f, 25f, 300f, 7500f, 100f, 26f)), if (lead == "Jazz guitar") 1.05f else 0.72f),
+        Player(5, if (soul) "Soul strings" else "Dark choir", MixRole.Sounds, emptyList(), pad, listOf(lowCut(260f), highCut(6500f), fx("paw_width", 140f, 0f, 160f), fx("paw_plate", 2.8f, 20f, 300f, 6000f, 100f, 26f)), 0.5f),
         Player(6, "Electric guitar", MixRole.Sounds, chime, chime, listOf(fx("paw_gain", 3f), lowCut(220f), fx("paw_comp", -24f, 3f, 8f, 120f, 3f), fx("paw_chorus", 0.6f, 40f, 35f), highCut(6000f), fx("paw_plate", 2f, 25f, 300f, 6500f, 100f, 22f)), 0.95f, 0.45f, name = "Clean guitar", second = true),
     ) + (if (slid.isEmpty()) emptyList() else listOf(Player(7, "Slide bass", MixRole.Bass, slid, slid, listOf(fx("paw_comp", -22f, 3.5f, 14f, 120f, 3f), highCut(1800f)), 0.72f, name = "Bass slides"))),
         listOf(fx("paw_comp", -16f, 2f, 20f, 110f, 2f)) + if (soul) listOf(fx("paw_tape", 1.5f, 0f, 0f, 0f)) else emptyList(), kit = if (soul) "boom-bap-2" else null)
@@ -411,6 +411,12 @@ internal fun makeBand(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
     }
     val verse = pattern(1, "Verse", 4, hits(band.verse)); val verseTurn = pattern(1, "Verse, fill", 4, hits(turn(r, band.verse)))
     val hook = pattern(1, "Hook", 4, hits(band.hook)); val hookTurn = pattern(1, "Hook, fill", 4, hits(turn(r, band.hook)))
+    // From the second hook on there is one hand more: a tambourine, or a stick between the beats.
+    val extra = when (style) { BeatStyle.Rock -> (0 until 16).filter { it % 2 == 1 }.map { Strike(Place.Snap, it * 4 * S, 50) }; BeatStyle.Country -> (0 until 32).map { Strike(Place.Shaker, it * 2 * S, if (it % 2 == 1) 46 else 32) }
+        BeatStyle.RnB -> listOf(3, 6, 11, 19, 22, 27, 35, 38, 43, 51, 54, 59).map { Strike(Place.Rim, it * S, 34) }; else -> emptyList() }
+    val hookMore = if (extra.isEmpty()) hook else pattern(1, "Hook, more", 4, hits(band.hook + extra)); val moreTurn = if (extra.isEmpty()) hookTurn else pattern(1, "Hook, more, fill", 4, hits(turn(r, band.hook + extra)))
+    // Chimes run down into a slow hook.
+    val verseInto = if (style != BeatStyle.RnB || band.kit != null) verseTurn else pattern(1, "Verse, chimes", 4, hits(turn(r, band.verse) + Strike(Place.Fx, (3 * B + 8) * S, 44)))
     // Four bars with the band: sticks on the hat, and a run into the first beat.
     val count = pattern(1, "Intro", 4, hits(if (style == BeatStyle.RnB) band.verse.filter { it.place == Place.Hat || it.place == Place.Rim } else turn(r, (0 until 16).map { Strike(Place.Hat2, it * 4 * S, 44) })))
     val played = band.players.associateWith { p ->
@@ -425,8 +431,8 @@ internal fun makeBand(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
         val before = sections.getOrNull(n + 1) != null
         when (s.name) {
             "Hook", "Verse" -> {
-                val full = s.name == "Hook"
-                for (b in 0 until s.bars step 4) put(if (b + 4 >= s.bars && before) (if (full) hookTurn else verseTurn) else if (full) hook else verse, s.bar + b, 4)
+                val full = s.name == "Hook"; val again = full && s != sections.first { it.name == "Hook" }
+                for (b in 0 until s.bars step 4) put(if (b + 4 >= s.bars && before) (if (full) (if (again) moreTurn else hookTurn) else if (sections[n + 1].name == "Hook") verseInto else verseTurn) else if (full) (if (again) hookMore else hook) else verse, s.bar + b, 4)
                 for (p in band.players) if (full || !p.second || verses.size == 1 || s != verses.first()) put(played.getValue(p).let { if (full) it.second else it.first }, s.bar, s.bars)
             }
             "Intro" -> { put(count, s.bar + s.bars - 4, 4); for (p in band.players) if (p.intro) put(played.getValue(p).first, s.bar, s.bars) }

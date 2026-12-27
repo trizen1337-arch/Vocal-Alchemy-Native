@@ -41,7 +41,7 @@ class BeatPageSnapshots : SnapshotBase() {
         ShadowEngine.mixdownError = ""
         ShadowEngine.fontPatches = STARTER_ORDER.withIndex().joinToString(",", "[", "]") { (i, n) -> "[0,$i,\"$n\"]" }
         val first = BeatRecipe(style, seed)
-        makeBeat(first, KitStore(app)::kit).song.tracks.forEachIndexed { i, t -> ShadowEngine.trackLufs[t.name] = listOf(-12f, -20f, -24f, -17f, -26f)[i] }
+        makeBeat(first, KitStore(app)::kit).song.tracks.forEachIndexed { i, t -> ShadowEngine.trackLufs[t.name] = listOf(-12f, -14f, -24f, -20f, -26f, -30f, -27f, -38f)[i] }
         room = BeatRoom(app, store, first)
         content { BeatPage(room, onOpen = { opened++ }, onClose = {}) }
     }

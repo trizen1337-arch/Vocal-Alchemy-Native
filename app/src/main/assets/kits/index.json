@@ -40,6 +40,46 @@
   ]
  },
  {
+  "id": "trap-2",
+  "name": "Night trap",
+  "sounds": [
+   "Kick",
+   "Snare",
+   "Clap",
+   "Hat",
+   "Kick 2",
+   "Snare 2",
+   "Rim",
+   "Open hat",
+   "808",
+   "Tom",
+   "Block",
+   "Hat 2",
+   "Shaker",
+   "Snap",
+   "Crash",
+   "Swell"
+  ],
+  "frames": [
+   13614,
+   16532,
+   17892,
+   3996,
+   23718,
+   9525,
+   5758,
+   18222,
+   112610,
+   22670,
+   7538,
+   4673,
+   6386,
+   4088,
+   107400,
+   76800
+  ]
+ },
+ {
   "id": "boom-bap-2",
   "name": "Dusty breaks",
   "sounds": [
@@ -160,6 +200,46 @@
   ]
  },
  {
+  "id": "drill-2",
+  "name": "Drill, tight",
+  "sounds": [
+   "Kick",
+   "Snare",
+   "Clap",
+   "Hat",
+   "Kick 2",
+   "Snare 2",
+   "Rim",
+   "Open hat",
+   "808",
+   "Tom",
+   "Triangle",
+   "Hat 2",
+   "Shaker",
+   "Snap",
+   "Crash",
+   "Swell"
+  ],
+  "frames": [
+   13627,
+   13261,
+   13985,
+   3154,
+   28390,
+   8598,
+   6069,
+   14281,
+   122292,
+   17943,
+   46828,
+   2400,
+   5094,
+   3712,
+   99879,
+   76800
+  ]
+ },
+ {
   "id": "lofi-1",
   "name": "Lo-fi",
   "sounds": [
@@ -197,6 +277,86 @@
    26098,
    96000,
    24000
+  ]
+ },
+ {
+  "id": "lofi-2",
+  "name": "Dusty room",
+  "sounds": [
+   "Kick",
+   "Snare",
+   "Clap",
+   "Hat",
+   "Kick 2",
+   "Soft snare",
+   "Rim",
+   "Open hat",
+   "808",
+   "Tom",
+   "Block",
+   "Hat 2",
+   "Shaker",
+   "Tambourine",
+   "Crash",
+   "Swell"
+  ],
+  "frames": [
+   17671,
+   18526,
+   16699,
+   5749,
+   19143,
+   9530,
+   12715,
+   27047,
+   78555,
+   22110,
+   9344,
+   5280,
+   9417,
+   13720,
+   99722,
+   82476
+  ]
+ },
+ {
+  "id": "rnb-1",
+  "name": "Slow jam",
+  "sounds": [
+   "Kick",
+   "Snare",
+   "Clap",
+   "Hat",
+   "Kick 2",
+   "Soft snare",
+   "Rim",
+   "Open hat",
+   "808",
+   "Tom",
+   "Triangle",
+   "Hat 2",
+   "Shaker",
+   "Snap",
+   "Crash",
+   "Bell tree"
+  ],
+  "frames": [
+   22536,
+   30138,
+   31493,
+   3749,
+   31080,
+   8905,
+   21376,
+   19913,
+   130282,
+   31213,
+   23152,
+   4163,
+   6103,
+   26178,
+   108208,
+   98326
   ]
  },
  {

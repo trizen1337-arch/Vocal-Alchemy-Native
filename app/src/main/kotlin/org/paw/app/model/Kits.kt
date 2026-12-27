@@ -24,18 +24,25 @@ enum class Place(val title: String, val group: Int = 0, val cutsItself: Boolean 
  *  @param frames how long each of them is */
 data class Kit(val id: String, val name: String, val sounds: List<String>, val frames: List<Long>) {
     /** A word on what it is for. */
-    val line: String get() = if (id == "boom-bap-2") "Real drums, through an old sampler" else when (id.substringBeforeLast('-')) {
-        "trap" -> "Hard kicks, crisp hats, a long 808"
-        "boom-bap" -> "Dusty and loud, like an old sampler"
-        "drill" -> "Sharp and tight, with a dirty 808"
-        "lofi" -> "Soft, dark and worn"
-        "analog" -> "The sound of early drum machines"
-        "club" -> "Big and clean, four to the floor"
-        "live" -> "A drummer in a room"
-        "studio" -> "Real drums, close and clean"
-        "heavy" -> "Real drums, hard and tight, for loud guitars"
-        "hands" -> "Congas, bongos, shakers and blocks"
-        else -> ""
+    val line: String get() = when (id) {
+        "boom-bap-2" -> "Real drums, through an old sampler"
+        "trap-2" -> "Real claps and snares on heavy kicks, dark"
+        "drill-2" -> "Dry and tight, room for a sliding 808"
+        "lofi-2" -> "Real drums, soft and far away"
+        else -> when (id.substringBeforeLast('-')) {
+            "trap" -> "Hard kicks, crisp hats, a long 808"
+            "boom-bap" -> "Dusty and loud, like an old sampler"
+            "drill" -> "Sharp and tight, with a dirty 808"
+            "lofi" -> "Soft, dark and worn"
+            "analog" -> "The sound of early drum machines"
+            "club" -> "Big and clean, four to the floor"
+            "live" -> "A drummer in a room"
+            "studio" -> "Real drums, close and clean"
+            "heavy" -> "Real drums, hard and tight, for loud guitars"
+            "hands" -> "Congas, bongos, shakers and blocks"
+            "rnb" -> "Round kick, snaps and claps, chimes"
+            else -> ""
+        }
     }
 
     fun take(place: Int): String = "$KIT_PREFIX$id/%02d.wav".format(place)

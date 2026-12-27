@@ -25,6 +25,14 @@ struct Instrument::Impl {
     std::vector<Event> events;
     std::vector<float> block; // allocated once at open, reused
     std::array<std::array<bool,128>,16> held{};
+    // A sound whose name starts with "Slide 808" is one voice, the way an 808 is
+    // played: a note that starts before the last one has ended isn't struck again,
+    // the pitch goes there and takes as long as the two of them overlap.
+    static constexpr int kReach=24;      // semitones the wheel can go
+    bool slides=false;
+    std::vector<int> down;               // keys that are held, the newest last
+    int voice=0,struck=0;                // the channel it sounds on, and the key that was struck there
+    double at=0,to=0,step=0;             // semitones from there: now, where to, for each block
     size_t next=0;
     uint64_t played=0,rendered=0;
     int used=0;
@@ -41,11 +49,50 @@ struct Instrument::Impl {
                 err="Initial patch unavailable";return false;
             }
         }
+        slides=std::any_of(patches.begin(),patches.end(),[&](const Patch& x){return x.bank==bank&&x.program==program&&x.name.rfind("Slide 808",0)==0;});
+        if(slides)for(int ch=0;ch<2;++ch)fluid_synth_pitch_wheel_sens(synth.get(),ch,kReach);
+        down.clear(); voice=0; at=to=step=0;
         held={}; next=0; played=rendered=0; used=q;
         running=true;
         return true;
     }
+    void bend(){
+        fluid_synth_pitch_bend(synth.get(),voice,std::clamp(static_cast<int>(std::lround(8192+at*8192/kReach)),0,16383));
+    }
+    void slideTo(int key,uint64_t frames){
+        to=std::clamp(key-struck,-kReach,kReach);
+        step=(to-at)/std::max<double>(1.0,static_cast<double>(frames)/q);
+    }
+    bool letGo(int key){
+        const auto k=std::find(down.begin(),down.end(),key);
+        if(k==down.end())return false;
+        down.erase(k);return true;
+    }
+    bool slide(const Event& e){
+        auto* s=synth.get();
+        if(e.type==EventType::NoteOn&&e.b>0){
+            const int last=down.empty()?-1:down.back();
+            letGo(e.a);down.push_back(e.a);
+            if(last>=0){
+                // Until the key it comes from is let go; played by hand, a moment.
+                uint64_t long_=3840;
+                for(size_t i=next;i<events.size()&&events[i].frame<e.frame+48000;++i)
+                    if(events[i].a==last&&(events[i].type==EventType::NoteOff||(events[i].type==EventType::NoteOn&&events[i].b==0))){long_=events[i].frame-e.frame;break;}
+                slideTo(e.a,std::clamp<uint64_t>(long_,480,48000));
+                return true;
+            }
+            // The next strike sounds on the other channel, so that what still rings there keeps its pitch.
+            voice=1-voice;struck=e.a;at=to=step=0;bend();
+            return fluid_synth_noteon(s,voice,struck,e.b)==FLUID_OK;
+        }
+        const bool top=!down.empty()&&down.back()==e.a;
+        if(!letGo(e.a))return true;
+        if(down.empty())(void)fluid_synth_noteoff(s,voice,struck);
+        else if(top)slideTo(down.back(),3840);  // back to the one that was held all along
+        return true;
+    }
     bool apply(const Event& e) {
+        if(slides&&(e.type==EventType::NoteOn||e.type==EventType::NoteOff))return slide(e);
         int rc=FLUID_FAILED;
         auto* s=synth.get();
         switch(e.type){
@@ -65,7 +112,7 @@ struct Instrument::Impl {
         case EventType::Program:
             rc=fluid_synth_program_select(s,e.channel,font,e.a,e.b);break;
         case EventType::AllSoundsOff:
-            rc=fluid_synth_all_sounds_off(s,e.channel);held[e.channel]={};break;
+            rc=fluid_synth_all_sounds_off(s,e.channel);held[e.channel]={};if(slides)fluid_synth_all_sounds_off(s,1-voice),fluid_synth_all_sounds_off(s,voice),down.clear();break;
         }
         return rc==FLUID_OK;
     }
@@ -74,6 +121,10 @@ struct Instrument::Impl {
         // internal block boundary, not at arbitrary caller buffer boundaries.
         while(next<events.size()&&events[next].frame<=rendered)
             if(!apply(events[next++])){err="Instrument event failed";running=false;return false;}
+        if(slides&&at!=to){
+            at=std::abs(to-at)<=std::abs(step)?to:at+step;
+            bend();
+        }
         if(fluid_synth_write_float(synth.get(),q,block.data(),0,2,block.data(),1,2)!=FLUID_OK){
             err="Instrument render failed";running=false;return false;
         }
@@ -178,7 +229,7 @@ bool Instrument::seek(uint64_t frame,std::string& err,const std::function<bool()
 void Instrument::stop()noexcept{
     if(!p)return;
     if(p->synth)for(int c=0;c<16;++c)fluid_synth_all_sounds_off(p->synth.get(),c);
-    p->running=false;p->events.clear();p->held={};p->used=p->q;p->played=p->rendered=0;p->next=0;
+    p->running=false;p->events.clear();p->held={};p->down.clear();p->used=p->q;p->played=p->rendered=0;p->next=0;
 }
 uint64_t Instrument::position()const noexcept{return p->played;}
 uint64_t Instrument::silence()const noexcept{
@@ -201,6 +252,6 @@ void Instrument::noteLive(int note,int velocity)noexcept{
     (void)p->apply({p->rendered,velocity>0?EventType::NoteOn:EventType::NoteOff,0,note,std::clamp(velocity,0,127)});
 }
 void Instrument::sustainLive(bool down)noexcept{
-    if(p->running)(void)fluid_synth_cc(p->synth.get(),0,64,down?127:0);
+    if(p->running)for(int ch=0;ch<(p->slides?2:1);++ch)(void)fluid_synth_cc(p->synth.get(),ch,64,down?127:0);
 }
 }

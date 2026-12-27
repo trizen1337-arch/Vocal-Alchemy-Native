@@ -40,7 +40,7 @@ class BeatMakerTest {
             val bars = made.sections.sumOf { it.bars }
             assertTrue(r.name, s.tempoBpm.toInt() in r.style.tempo)
             assertEquals(r.name, listOf(TRACK_BEAT) + List(s.tracks.size - 1) { TRACK_INSTRUMENT }, s.tracks.map { it.kind })
-            assertTrue("${r.name}: ${s.tracks.map { it.name }}", s.tracks.size in (if (r.style.band) 5..8 else 4..5) && s.tracks.all { it.part != null })
+            assertTrue("${r.name}: ${s.tracks.map { it.name }}", s.tracks.size in (if (r.style.band) 5..8 else 6..8) && s.tracks.all { it.part != null })
             for (t in s.tracks) {
                 assertTrue(r.name, t.clips.isNotEmpty() && t.clips.first().start >= 0 && t.clips.last().end <= s.barStartFrame(bars))
                 assertTrue("${r.name}, ${t.name}: clips over each other", t.clips.sortedBy { it.start }.zipWithNext { a, b -> a.end <= b.start }.all { it })
