@@ -43,8 +43,6 @@ def wait_zen(want, why, seconds=15):
     print(shell("dumpsys notification --zen")[:3000]); fail(why)
 def start(): shell("am", "start", "-W", "-n", f"{app}/org.paw.app.MainActivity"); time.sleep(4)
 
-# As on the first day: whoever was here before has answered the question already, and it is asked once.
-shell("pm", "clear", app)
 for p in ("POST_NOTIFICATIONS", "RECORD_AUDIO"): shell("pm", "grant", app, f"android.permission.{p}")
 shell("cmd", "notification", "disallow_dnd", app)
 shell("am", "force-stop", app); start()
@@ -60,8 +58,11 @@ def into_song():
     fail("no song to record in")
 into_song()
 tap("Record", whole=True)
-find("Keep texts and calls out"); picture()
-tap("Yes, set it up"); time.sleep(2); picture()
+# Asked once. Whoever was here before and said no gets the reminder, which leads to the same place.
+end = time.time() + 30
+while not (said := [s for n in nodes() for s in [label(n)] if "Keep texts and calls out" in s or s == "Let Deivox do it"]) and time.time() < end: time.sleep(0.5)
+picture()
+tap("Let Deivox do it" if "Let Deivox do it" in said else "Yes, set it up"); time.sleep(2); picture()
 page = [label(n) for n in nodes()]; print("Android's page:", [p for p in page if p][:12])
 switch = next((n for n in nodes() if n.get("checkable") == "true"), None)
 if switch is not None: tap_node(switch); time.sleep(1); picture(); tap("Allow", whole=True)

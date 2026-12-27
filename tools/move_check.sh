@@ -34,9 +34,9 @@ cat /tmp/before.txt
 echo "---- the new one beside it ----"
 # More than once: what goes wrong one time in five goes wrong on somebody's phone.
 for round in $(seq 1 "${ROUNDS:-6}"); do
-  # Emptied, and not taken off and put back: Android tidies up after an app that
-  # is gone for a while, and takes the new one's files for the old one's.
-  adb shell rm -rf /sdcard/Documents/Deivox; adb shell pm clear $is > /dev/null; sleep 2
+  # Only its songs go. Taken off and put back, or emptied by Android, it would no
+  # longer own what it writes: Android tidies up after that in its own time.
+  adb shell am force-stop $is; adb shell rm -rf /sdcard/Documents/Deivox; sleep 1
   adb logcat -c
   echo "round $round"
   before=$failed
