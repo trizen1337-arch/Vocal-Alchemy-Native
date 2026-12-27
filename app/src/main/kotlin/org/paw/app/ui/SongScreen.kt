@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -326,7 +327,7 @@ fun SongScreen(
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.55f)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { ui.adding = false })
             Box(Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Colors.panel).testTag("add-window")) {
                 Box(Modifier.matchParentSize().blockTouches())
-                AddCard(controller, ui, short, Modifier.safeDrawingPadding())
+                AddCard(controller, ui, short, Modifier.navigationBarsPadding())
             }
         }
         if (ui.barvisOpen) {
