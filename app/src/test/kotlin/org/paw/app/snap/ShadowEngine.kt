@@ -415,6 +415,7 @@ class ShadowEngine {
     @Implementation
     fun toggleRecordSession(gen: Long, dir: String, baseName: String, countInFramesIfStopped: Long, frameLimit: Long): Int {
         recordLimit = frameLimit
+        countIn = countInFramesIfStopped
         recordRequests += captureInputs.filterValues { it }.keys.toSet()
         return recordToggle
     }

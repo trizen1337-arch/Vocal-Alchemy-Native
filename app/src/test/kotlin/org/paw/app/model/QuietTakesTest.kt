@@ -131,7 +131,7 @@ class QuietTakesTest {
         c.toggleRecord()
         ShadowEngine.recording = true; idle()
         ShadowEngine.recSilent = silent
-        cut()
+        cut(); idle()
         ShadowEngine.recording = false
         // The file takes a moment longer than the recording.
         idle()
