@@ -6,6 +6,7 @@ import { SongRow, BattleRow, PersonRow, PlaylistRow, FollowButton, BATTLE, FEAT,
 import { trackMenu, personMenu, newPlaylist } from './actions.js';
 import { Shield } from './tools.js';
 import { MixList } from './post.js';
+import { TitleTags } from './title.js';
 
 const LINKS = { instagram: 'Instagram', youtube: 'YouTube', spotify: 'Spotify', soundcloud: 'SoundCloud', tiktok: 'TikTok', apple: 'Apple Music', site: 'Website' };
 const GLASS = 'rgba(0,0,0,.45)';
@@ -49,9 +50,9 @@ function Head({ p, mine, back, actions }) {
   const on = session.following(p) === true, you = mine ? 0 : (on ? 1 : 0) - (p.youFollow ? 1 : 0);
   return html`<div class="head"><div class="banner" style=${`background:linear-gradient(135deg,#${a}8C,var(--bg),#${b}59)`}>${p.banner && html`<img src=${p.banner} alt=""/>`}</div><div class="shade"/>
     <div class="headtop">${back && html`<${IconButton} g="Back" label="Back" back=${GLASS} onClick=${session.back}/>`}${mine && html`<${IconButton} g="Chart" label="Statistics" back=${GLASS} onClick=${() => session.open('/stats')}/>`}<span class="title grow cut">@${p.handle}</span>${actions}</div>
-    <div class="headmid"><span class="facewrap"><${Face} person=${mine ? { ...p, online: false } : p} size=${100} ring="var(--accent)" onClick=${mine ? () => session.open('/edit-page') : undefined}/>${p.crew && html`<a class="crewon" href=${`/crew/${p.crew.slug}`} aria-label=${p.crew.name}><${Emblem} picture=${p.crew.picture} name=${p.crew.name} size=${34}/></a>`}</span>
-      <div class="grow">${p.city && html`<p class="small bright line tight"><${Icon} g="Place" size=${13}/><span class="cut">${p.city}</span></p>`}<h1><${Name} person=${p} className="h1"/></h1>
-        ${p.crew ? html`<a class="small strong gold line tight" href=${`/crew/${p.crew.slug}`}><span class="cut">${p.crew.name}</span>${p.crew.hiring && html`<${Tag} text="Hiring" color="#BE93FF" icon="Group"/>`}</a>` : p.rookie ? html`<p class="small" style="color:var(--green)">New here</p>` : null}</div></div>
+    <div class="headmid"><span class="facewrap"><${Face} person=${mine ? { ...p, online: false } : p} size=${100} ring="var(--accent)" onClick=${mine ? () => session.open('/edit-page') : undefined}/>${p.crew && !p.title && html`<a class="crewon" href=${`/crew/${p.crew.slug}`} aria-label=${p.crew.name}><${Emblem} picture=${p.crew.picture} name=${p.crew.name} size=${34}/></a>`}</span>
+      <div class="grow">${p.city && html`<p class="small bright line tight"><${Icon} g="Place" size=${13}/><span class="cut">${p.city}</span></p>`}<h1><${Name} person=${p} className="h1"/></h1><${TitleTags} list=${p.tags}/>
+        ${p.crew ? html`<a class="small strong gold line tight" href=${`/crew/${p.crew.slug}`}>${p.title && html`<${Emblem} picture=${p.crew.picture} name=${p.crew.name} size=${22}/>`}<span class="cut">${p.crew.name}</span>${p.crew.hiring && html`<${Tag} text="Hiring" color="#BE93FF" icon="Group"/>`}</a>` : p.rookie ? html`<p class="small" style="color:var(--green)">New here</p>` : null}</div></div>
     <div class="headlow"><a class="stat plain" href=${`/follows/${p.handle}`}><b>${compact((p.followers || 0) + you)}</b><span class="small">followers</span></a><a class="stat plain" href=${`/follows/${p.handle}?who=following`}><b>${compact(p.following || 0)}</b><span class="small">following</span></a><span class="grow"/>
       ${mine ? html`<${IconButton} g="Edit" label="Edit your page" back="var(--up)" icon=${19} onClick=${() => session.open('/edit-page')}/><${IconButton} g="Bell" label="Activity" back="var(--up)" badge=${session.unreadActivity} onClick=${() => session.open('/activity')}/><${IconButton} g="Chat" label="Chats" back="var(--up)" badge=${session.unreadChats} onClick=${() => session.open('/chats')}/>`
         : html`<${IconButton} g="Battle" label="Call to battle" back="var(--up)" color="#FF8A8F" onClick=${() => session.open(`/verse?call=${p.handle}`)}/><${IconButton} g="Chat" label="Message" back="var(--up)" onClick=${() => session.open(`/chat/${p.handle}`)}/><span class="bigfollow"><${FollowButton} person=${p}/></span>`}</div>

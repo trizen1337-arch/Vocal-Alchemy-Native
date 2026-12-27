@@ -446,6 +446,8 @@ class SocialOnPhoneTest {
         see("Ad-libs", 60)
         phone.wait(Until.hasObject(By.desc("Export").enabled(true)), 60_000)
         press("Record")
+        // Before the first take ever, it asks about a quiet phone. Recording works without a yes.
+        phone.wait(Until.findObject(By.text("Not now, just record")), 15_000)?.click()
         assertTrue("It records", phone.wait(Until.hasObject(By.desc("Stop recording")), 30_000) == true)
         Thread.sleep(2_500)
         press("Stop recording")

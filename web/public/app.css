@@ -723,7 +723,7 @@ div.under:has(> .comment) { height: auto; }
 .point { display: flex; flex-direction: column; gap: 4px; }
 .point.meant > p { opacity: .5; }
 .quoted { font-weight: 600; }
-.when { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px 0 7px; border-radius: 99px; background: var(--raised); color: var(--on); font-size: 12px; font-weight: 600; font-feature-settings: 'tnum'; vertical-align: 1px; }
+.playat { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px 0 7px; border-radius: 99px; background: var(--raised); color: var(--on); font-size: 12px; font-weight: 600; font-feature-settings: 'tnum'; vertical-align: 1px; }
 .pointways { margin: 2px 0 -8px -10px; }
 .pointways > .grow { padding-left: 10px; }
 .ownkind { display: inline-flex; align-items: center; gap: 6px; background: none; box-shadow: inset 0 0 0 1.5px var(--up); }
@@ -765,3 +765,22 @@ div.under:has(> .comment) { height: auto; }
 .hearfirst .wave { height: 44px; }
 .stepn { flex: none; width: 22px; text-align: center; color: var(--dim); font-variant-numeric: tabular-nums; }
 .choices button[aria-checked=true] .stepn { color: var(--warn); }
+
+/* Titles around a picture */
+.worn { position: absolute; pointer-events: none; max-width: none; overflow: visible; }
+.titletext { font-family: Onest, sans-serif; font-weight: 800; text-anchor: middle; user-select: none; }
+.wornbadge { position: absolute; display: block; line-height: 0; }
+.titlebadge { display: block; flex: none; overflow: visible; }
+.face.titlerim { padding: calc(var(--rim) + 1.5px); background: var(--ring); }
+.face.titlerim::before { content: ''; position: absolute; inset: var(--rim); border-radius: 50%; background: var(--bg); }
+.face.titlerim .img { position: relative; }
+.face.titled > .online { bottom: auto; top: 3%; }
+.face.yearly > .online { top: 58%; right: -19%; }
+.facewrap:has(.titled) { margin: 0 14px 14px 10px; }
+.facewrap:has(.yearly) { margin: 0 18px 18px 14px; }
+.titletags { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 0 3px; }
+.titletag { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 4px; border-radius: 99px; background: color-mix(in srgb, var(--t) 13%, #101626); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t) 42%, transparent); color: var(--t); font-size: 12px; line-height: 16px; font-weight: 650; white-space: nowrap; }
+.glint { animation: title-glint 9s cubic-bezier(.4, 0, .3, 1) infinite; }
+@keyframes title-glint { 0%, 34% { transform: rotate(-150deg); opacity: 0; } 42% { opacity: 1; } 88% { opacity: 1; } 100% { transform: rotate(150deg); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .glint { animation: none; opacity: 0; } }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

@@ -68,7 +68,7 @@ const HOW = { buried_voice: 'mix', dip: 'mix', one_sided: 'mix', cancels: 'effec
 function When({ t, at }) {
   useStore(player);
   if (at === null || at === undefined || !t?.audio) return null;
-  return html`<button type="button" class="when" aria-label=${`Play from ${clock(at * 1000)}`} onClick=${() => player.songAt(t, Math.max(0, at - 0.6))}><${Icon} g="Play" size=${11}/>${clock(at * 1000)}</button>`;
+  return html`<button type="button" class="playat" aria-label=${`Play from ${clock(at * 1000)}`} onClick=${() => player.songAt(t, Math.max(0, at - 0.6))}><${Icon} g="Play" size=${11}/>${clock(at * 1000)}</button>`;
 }
 /** One thing he says. [say] keeps "That's on purpose"; without it, it can only be read. */
 function Point({ p, t, say, how = true }) {

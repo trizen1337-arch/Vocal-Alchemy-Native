@@ -28,6 +28,7 @@ import { askBarvis } from './barvis.js';
 import { GetFeedbackPage, ReviewQueuePage, WriteReviewPage } from './reviews.js';
 import { ListenedPage, StylesPage, StylePage } from './listened.js';
 import { ears } from './ears.js';
+import { TitlePaints } from './title.js';
 
 // Safari on a phone zooms in on small type when it is written in, and stays
 // there. It doesn't when told how far; pinching still works in it.
@@ -64,7 +65,7 @@ function App() {
   if (bar) been.current.add(session.tab);
   const mini = !!player.about && r?.name !== 'judge' && !(r?.name === 'track' && r.id === player.current) && r?.name !== 'studio';
   const known = session.me !== null;
-  return html`<div class="frame"><main class=${cx('stage', (bar ? session.tab : r?.name) === 'studio' && 'wide')}>
+  return html`<${TitlePaints}/><div class="frame"><main class=${cx('stage', (bar ? session.tab : r?.name) === 'studio' && 'wide')}>
       ${TABS_.map(([key, , , Tab]) => been.current.has(key) && html`<${Front.Provider} key=${key} value=${bar && session.tab === key}><section class="layer" hidden=${!(bar && session.tab === key)}>${key === 'studio' ? html`<${Tab}/>` : !known ? html`<div class="page splash"/>` : session.signedIn ? html`<${Tab}/>` : html`<${AccountScreen}/>`}</section><//>`)}
       ${known && session.stack.map((s, i) => html`<${Layer} key=${s.key} path=${s.path} front=${i === session.stack.length - 1}/>`)}</main>
     ${uploads.all.slice(0, 3).map((p) => html`<${GoingUp} key=${p.key} p=${p}/>`)}${studio.fetching && html`<${GoingUp} p=${studio.fetching} down/>`}${mini && html`<${MiniPlayer}/>`}${bar && html`<${BottomBar}/>`}<div class=${cx('under', bar ? 'panelled' : (mini || uploads.all.length > 0) && 'raised')}/></div>

@@ -3,6 +3,7 @@
 import { html, useState, useEffect, useRef, useLayoutEffect } from './vendor/preact.js';
 import { GLYPHS } from './glyphs.js';
 import { session, useSession, useLoad, useFront, api, q, label, compact } from './core.js';
+import { Worn, LETTERED, rimOf, spoken } from './title.js';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
@@ -112,12 +113,12 @@ function Halo({ handle, size }) {
 }
 /** Someone's picture. A member's has a gold ring, and where it is large their sound wave around it. [plain] leaves that away, where gold says who won. */
 export function Face({ person, size = 44, ring, plain, onClick, className }) {
-  const p = person || {};
+  const p = person || {}, t = plain ? null : p.title, large = size >= LETTERED, yearly = t?.kind === 'year' || t?.kind === 'nominee';
   const first = [...label(p)].find((c) => /[\p{L}\p{N}]/u.test(c))?.toUpperCase() || '?';
-  const member = !plain && !!(p.member || p.premium), kind = cx('face', member ? 'member-ring' : ring && 'ringed', className);
-  const inner = html`${member && size >= 72 && html`<${Halo} handle=${p.handle || ''} size=${size}/>`}<span class="img" style=${`background:${slope(p.handle)};font-size:${size * 0.42}px`}>${p.avatar ? html`<img src=${p.avatar} alt="" loading="lazy"/>` : first}</span>${p.online && html`<i class="online" style=${`--d:${Math.min(22, Math.max(11, size * 0.28))}px`}/>`}`;
-  const style = `width:${size}px;height:${size}px;${member ? `--rim:${Math.max(1.6, size * 0.034)}px;--off:${Math.max(1, size * 0.022)}px;` : ring ? `--ring:${ring};` : ''}`;
-  return onClick ? html`<button type="button" class=${kind} style=${style} aria-label=${label(p)} onClick=${onClick}>${inner}</button>` : html`<span class=${kind} style=${style}>${inner}</span>`;
+  const member = !plain && !!(p.member || p.premium), rim = t && !large && !member ? rimOf(t) : null, kind = cx('face', member ? 'member-ring' : rim ? 'titlerim' : ring && !(t && large) && 'ringed', t && large && 'titled', t && large && yearly && 'yearly', className);
+  const inner = html`${member && size >= 72 && !(large && yearly) && html`<${Halo} handle=${p.handle || ''} size=${size}/>`}<span class="img" style=${`background:${slope(p.handle)};font-size:${size * 0.42}px`}>${p.avatar ? html`<img src=${p.avatar} alt="" loading="lazy"/>` : first}</span>${t && html`<${Worn} t=${t} size=${size}/>`}${p.online && html`<i class="online" style=${`--d:${Math.min(22, Math.max(11, size * 0.28))}px`}/>`}`;
+  const style = `width:${size}px;height:${size}px;${member ? `--rim:${Math.max(1.6, size * 0.034)}px;--off:${Math.max(1, size * 0.022)}px;` : rim ? `--ring:${rim};--rim:${Math.max(1.6, size * 0.045)}px;` : ring ? `--ring:${ring};` : ''}`;
+  return onClick ? html`<button type="button" class=${kind} style=${style} aria-label=${[label(p), spoken(t)].filter(Boolean).join(', ')} onClick=${onClick}>${inner}</button>` : html`<span class=${kind} style=${style}>${inner}${t && html`<span class="unseen">${spoken(t)}</span>`}</span>`;
 }
 export function Faces({ people, size = 40, most = 2 }) {
   const step = size * 0.62;

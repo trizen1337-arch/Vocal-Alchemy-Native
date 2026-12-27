@@ -11,7 +11,7 @@ import { Missing } from './shop.js';
 const FAIR = "You're paying to be heard and reviewed. Being featured can't be bought.";
 
 /** A place in the song, to go there. */
-const Moment = ({ t, at }) => html`<button type="button" class="when" aria-label=${`Play from ${clock(at)}`} onClick=${() => player.songAt(t, Math.max(0, at / 1000 - 1))}><${Icon} g="Play" size=${11}/>${clock(at)}</button>`;
+const Moment = ({ t, at }) => html`<button type="button" class="playat" aria-label=${`Play from ${clock(at)}`} onClick=${() => player.songAt(t, Math.max(0, at / 1000 - 1))}><${Icon} g="Play" size=${11}/>${clock(at)}</button>`;
 /** How far up of five it stands, and what that means in a sentence. */
 const Steps = ({ step, of }) => html`<span class="rungs" role="img" aria-label=${`${step} of ${of}`}>${Array.from({ length: of }, (_, i) => html`<i key=${i} class=${i < step ? 'on' : ''}/>`)}</span>`;
 
