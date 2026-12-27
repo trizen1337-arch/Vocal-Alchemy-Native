@@ -6,6 +6,7 @@ import { html, render, useState, useEffect, useRef, useLayoutEffect } from './ve
 import { session, useSession, useStore, Front, copy } from './core.js';
 import { player, listens } from './player.js';
 import { uploads } from './uploads.js';
+import { moveWith } from './beat.js';
 import { cx, Icon, IconButton, Push, TextAction, Face, Cover, Bar, MenuRow, Page, Scroll, Empty } from './look.js';
 import { FeedScreen, TagScreen, FeaturedPage, TrackPage, LikersPage, NumbersPage, EditTrackPage } from './feed.js';
 import { DiscoverScreen, SearchPage, PlaylistsPage, PlaylistScreen, CareerScreen } from './discover.js';
@@ -84,8 +85,9 @@ function Sheet() {
 }
 /** What's playing, over the tabs, so a song keeps going while you look around. */
 function MiniPlayer() {
-  const a = player.about, t = player.track, busy = player.playing || player.loading;
-  return html`<div class="mini raised"><${Bar} value=${player.progress} height=${2} back="var(--line)"/><div class="line"><button type="button" class="plainb line grow" disabled=${!t} onClick=${() => session.open(`/track/${t.id}`)}><${Cover} className="c42" path=${a.cover} seed=${(player.current || '').split(':').pop()} peaks=${t?.peaks}/><span class="grow"><span class="title cut">${a.title}</span><span class="small cut">${a.artist}</span></span></button>
+  const a = player.about, t = player.track, busy = player.playing || player.loading, box = useRef(null);
+  useEffect(() => (player.playing && t ? moveWith(box.current?.querySelector('.cover'), t) : undefined), [player.playing, t?.id]);
+  return html`<div class="mini raised" ref=${box}><${Bar} value=${player.progress} height=${2} back="var(--line)"/><div class="line"><button type="button" class="plainb line grow" disabled=${!t} onClick=${() => session.open(`/track/${t.id}`)}><${Cover} className="c42" path=${a.cover} seed=${(player.current || '').split(':').pop()} peaks=${t?.peaks}/><span class="grow"><span class="title cut">${a.title}</span><span class="small cut">${a.artist}</span></span></button>
     ${player.onAir && html`<a class="ontag" href="/radio"><${Icon} g="Radio" size=${12}/>Radio</a>`}${busy && player.hasNext && html`<${IconButton} g="Next" label="Next" icon=${20} onClick=${() => player.skip(1)}/>`}<${IconButton} g=${busy ? 'Pause' : 'Play'} label=${busy ? 'Pause' : 'Play'} icon=${24} onClick=${player.toggle}/>${!busy && html`<${IconButton} g="Close" label="Stop" color="var(--dim)" icon=${20} onClick=${player.stop}/>`}</div></div>`;
 }
 /** An upload on its way, or one that didn't get there, whatever screen is open. */

@@ -2,6 +2,7 @@
 // Android app does: Ogg Opus at 128 kbps for the song and a 30-second preview
 // at 96 kbps, and the song's shape for the waveform everyone sees.
 import { oggToCaf } from './caf.js';
+import { hitsOf } from './hits.js';
 
 export const RATE = 48_000;
 const SONG_BITRATE = 128_000, PREVIEW_BITRATE = 96_000, PREVIEW_FRAMES = 30 * RATE, BARS = 120;
@@ -113,5 +114,5 @@ export async function make(blob, withPreview = true, { progress = () => {}, sign
     withPreview ? factsOf(left, right, frames, signal) : null,
   ]);
   progress(1);
-  return { song, preview, durationMs: Math.floor((frames * 1000) / RATE), peaks: shapeOf(left, frames), facts };
+  return { song, preview, durationMs: Math.floor((frames * 1000) / RATE), peaks: shapeOf(left, frames), hits: hitsOf(left, right, frames), facts };
 }

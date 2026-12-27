@@ -1,6 +1,7 @@
 // Getting in, staying in and keeping others out.
 import { html, useState } from './vendor/preact.js';
 import { session, useSession, useLoad, api, ago, copy, count, shortDay, longDay, ApiError } from './core.js';
+import { moves, letMove } from './beat.js';
 import { cx, Face, Icon, Push, TextAction, Page, Scroll, Input, Labeled, PasswordInput, Empty, Ready, Tag, MenuRow, SwitchRow, Section, Panel, Bar, ask, act, SheetBody } from './look.js';
 import { PersonRow } from './cards.js';
 import { block } from './actions.js';
@@ -51,13 +52,14 @@ export const Wordmark = ({ width = 150 }) => html`<img class="wordmark" src="/ic
 
 export function SettingsPage() {
   useSession();
-  const p = session.me, offer = useInstall(), him = useLoad('barvis', () => api.get('/v1/barvis')).value;
+  const [, redraw] = useState(0), p = session.me, offer = useInstall(), him = useLoad('barvis', () => api.get('/v1/barvis')).value;
   const set = (body) => act(async () => { session.me = (await api.patch('/v1/me', body)).user; session.emit(); });
   const used = p.storageUsed || 0, limit = Math.max(1, p.storageLimit || 0);
   return html`<${Page} title="Settings"><${Scroll}>${!p.hasPassword && html`<button type="button" class="warning" onClick=${() => session.open('/password')}><${Icon} g="Key" size=${26}/><span class="grow"><b class="title">Your account has no password</b><span class="small">If you lose this phone or uninstall the app, you're locked out. Set one now.</span></span><${Icon} g="Right" size=${20}/></button>`}
     <${Section} text="You"/><${MenuRow} text="Your page" g="Person" about="Picture, name, motto, links" arrow href="/edit-page"/><${MenuRow} text="Sign-in and safety" g="Shield" about=${p.twoStep ? 'Two-step sign-in is on' : 'Password, two-step sign-in, devices'} arrow href="/security"/>
     <${SwitchRow} text="Show when I'm around" on=${!p.hideOnline} about="The green dot on your picture" g="Eye" onChange=${(x) => set({ hideOnline: !x })}/><${SwitchRow} text="Take messages from anyone" on=${p.messagesFrom === 'requests'} about="First messages wait as requests. Off, only people you follow back can write" g="Chat" onChange=${(x) => set({ messagesFrom: x ? 'requests' : 'connected' })}/>
     <${SwitchRow} text="Others can send my songs to Hot" on=${p.othersMaySend !== false} about="With their own free sends or credits. You hear who it was" g="Rocket" onChange=${(x) => set({ othersMaySend: x })}/>
+    <${SwitchRow} text="Covers move with the music" on=${moves()} about="On this device" g="Disc" onChange=${(x) => { letMove(x); redraw((n) => n + 1); }}/>
     <${SwitchRow} text="Barvis can suggest me" on=${p.suggestMe !== false} about="When somebody looks for people to make a song with. They see one of your songs, and he writes to nobody" g="Follow" onChange=${(x) => set({ suggestMe: x })}/>
     ${him?.here && html`<${SwitchRow} text="Barvis listens to my songs" on=${!p.barvisOff} about="Automatic feedback. Off, he leaves all of them alone, and what he said is hidden" g="Ear" onChange=${(x) => set({ barvisOff: !x }).then(() => { for (const k of [...session.kept.keys()]) if (k.startsWith('barvis')) session.kept.delete(k); })}/>`}
     <${MenuRow} text="Blocked people" g="Block" arrow href="/blocked"/>

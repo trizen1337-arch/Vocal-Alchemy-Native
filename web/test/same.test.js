@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { passwordKey } from '../public/js/password.js';
 import { oggPackets, packetFrames, oggToCaf } from '../public/js/caf.js';
+import { hitsOf, readHits, writeHits, swayAt } from '../public/js/hits.js';
 import { pageSum, endAt, feeder, previewStart, shapeOf } from '../public/js/encode.js';
 
 const kotlin = (f) => readFile(new URL(`../../app/src/main/kotlin/org/paw/app/${f}`, import.meta.url), 'utf8');
@@ -33,6 +34,28 @@ test('pages end where the song ends', () => {
 });
 test('an Opus packet is as long as it says', () => {
   assert.equal(packetFrames(new Uint8Array([0xfc])), 960); assert.equal(packetFrames(new Uint8Array([0xfd])), 1920); assert.equal(typeof oggPackets, 'function'); assert.equal(typeof oggToCaf, 'function');
+});
+/** Four bars of a beat at 90: kicks, hats all the way through, a pad and a voice over it. */
+function beat(rate, { drums = true } = {}) {
+  const n = Math.round(rate * 60 / 90 * 16), l = new Float32Array(n), kicks = []; let seed = 7; const noise = () => (((seed = (seed * 48271) % 2147483647) / 2147483647) * 2 - 1);
+  for (let i = 0; i < n; i++) { const t = i / rate; l[i] = 0.05 * Math.sin(2 * Math.PI * 220 * t) + 0.12 * Math.sin(2 * Math.PI * 330 * t) * (Math.sin(2 * Math.PI * 1.7 * t) > 0 ? 1 : 0); }
+  if (drums) for (let bar = 0; bar < 4; bar++) for (const at of [0, 1.75, 2.5]) { const s = Math.round((bar * 4 + at) * 60 / 90 * rate); kicks.push((s / rate) * 1000); for (let j = 0; j < rate * 0.25 && s + j < n; j++) { const t = j / rate; l[s + j] += 0.7 * Math.sin(2 * Math.PI * (50 * t + 4 * (1 - Math.exp(-t * 40)))) * Math.exp(-t * 14); } }
+  for (let k = 0; drums && k < 32; k++) { const s = Math.round(k * 30 / 90 * rate); for (let j = 0; j < rate * 0.03 && s + j < n; j++) l[s + j] += 0.2 * noise() * Math.exp(-j / (rate * 0.008)); }
+  return { l, n, kicks };
+}
+test('a cover moves on the kicks, and not on the hats or the voice', () => {
+  for (const rate of [48_000, 8000]) {
+    const { l, n, kicks } = beat(rate), hits = readHits(hitsOf(l, l, n, rate)), strong = hits.filter(([, h]) => h > 0.4);
+    for (const k of kicks) assert.ok(strong.some(([ms]) => Math.abs(ms - k) <= 30), `${rate}: the kick at ${k} is missing: ${JSON.stringify(strong.slice(0, 8))}`);
+    assert.ok(strong.length <= kicks.length + 1, `${rate}: ${strong.length} hits for ${kicks.length} kicks`);
+  }
+  const { l, n } = beat(48_000, { drums: false });
+  assert.ok(readHits(hitsOf(l, l, n)).length > 5, 'without drums it goes by the voice');
+  assert.equal(hitsOf(new Float32Array(96_000), new Float32Array(96_000), 96_000), '', 'nothing in silence');
+  const far = [[120, 0.5], [90_000, 1]]; assert.deepEqual(readHits(writeHits(far)).map(([ms, h]) => [ms, Math.round(h * 10) / 10]), far);
+  assert.match(writeHits(Array.from({ length: 5000 }, (_, i) => [i * 300, 1])), /^([\w-]{3}){2000}$/);
+  assert.deepEqual(swayAt([], 500), { out: 0, side: 1 }); assert.equal(swayAt([[1000, 1]], 900).out, 0);
+  assert.ok(swayAt([[1000, 1]], 1040).out > 0.7 && swayAt([[1000, 1]], 1600).out < 0.05);
 });
 test('every word of a screen that both have is the same', async () => {
   // The app's own words, screen by screen: whatever stands in quotes there and is a sentence has to be somewhere here too.

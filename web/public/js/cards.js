@@ -1,6 +1,7 @@
 // Songs, battles, pictures, beats, people and crews, as they appear in the feed
 // and in lists. The feed's cards run edge to edge.
-import { html, useState } from './vendor/preact.js';
+import { html, useState, useEffect, useRef } from './vendor/preact.js';
+import { moveWith } from './beat.js';
 import { session, useSession, useStore, api, isPhoto, peopleOn, names, label, genreName, kindName, beatFacts, ago, left, count, compact, grouped, clock } from './core.js';
 import { player, playVerse } from './player.js';
 import { cx, Icon, IconButton, Push, Face, Faces, Emblem, Name, Tag, FameTag, Cover, Waveform, PlayDisc, Words, MoreMenu, Bar } from './look.js';
@@ -33,10 +34,12 @@ export function SongCard({ track, from, whole }) {
 export const Explicit = () => html`<abbr class="explicit" title="Explicit">E</abbr>`;
 function SongArt({ t, from }) {
   useStore(player);
-  const here = player.current === t.id, on = here && player.playing;
+  const here = player.current === t.id, on = here && player.playing, art = useRef(null);
+  // The picture moves with the beat while it plays.
+  useEffect(() => (on ? moveWith(art.current?.querySelector('.cover'), t) : undefined), [on, t.id, t.cover]);
   const mark = PLAY_MARKS.find((n) => (t.plays || 0) >= n);
   return html`<div class="songbar"><span class="title cut">${t.title}</span>${t.explicit && html`<${Explicit}/>`}<span class="tiny num">${here && player.positionMs > 0 ? `${clock(player.positionMs)} / ${clock(t.durationMs)}` : clock(t.durationMs)}</span></div>
-    <div class="art"><${Cover} big path=${t.cover} seed=${t.id} peaks=${t.peaks} label=${on ? `Pause ${t.title}` : `Play ${t.title}`} onClick=${() => player.song(t, from)}>
+    <div class="art" ref=${art}><${Cover} big path=${t.cover} seed=${t.id} peaks=${t.peaks} label=${on ? `Pause ${t.title}` : `Play ${t.title}`} onClick=${() => player.song(t, from)}>
       <span class="scrim"/>${t.audio && html`<${PlayDisc} playing=${on || (here && player.loading)} size=${72}/>`}<//>
       ${t.rank != null && html`<a class="rankpill" href="/charts/songs"><${Icon} g="Chart" size=${14} color="var(--warn)"/>#${t.rank}</a>`}
       <span class="corner">${t.featured && html`<${FameTag} text="Featured" icon="Award"/>`}${mark && html`<b class="plays">${grouped(mark)} plays</b>`}</span>

@@ -138,7 +138,7 @@ class Uploads extends Store {
     while (!it.done) { p.progress = it.progress * lead; this.emit(); await wait(60); try { on(); } catch (e) { it.stop(); throw e; } }
     const m = await it.made;
     p.parts = [{ name: 'audio', type: 'audio/ogg', blob: m.song }, m.preview && { name: 'preview', type: 'audio/ogg', blob: m.preview }, p.cover && { name: 'cover', type: 'image/jpeg', blob: p.cover }].filter(Boolean);
-    p.body = { ...p.body, durationMs: m.durationMs, peaks: m.peaks, ...(m.facts && { facts: m.facts }), bytes: p.parts.reduce((n, x) => n + x.blob.size, 0) };
+    p.body = { ...p.body, durationMs: m.durationMs, peaks: m.peaks, ...(m.hits && { hits: m.hits }), ...(m.facts && { facts: m.facts }), bytes: p.parts.reduce((n, x) => n + x.blob.size, 0) };
     p.kept = Promise.resolve(p.kept).then(() => this.#write(p));
     return lead;
   }

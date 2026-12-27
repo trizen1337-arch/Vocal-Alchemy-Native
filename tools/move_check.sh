@@ -33,11 +33,18 @@ sums VocalAlchemyAlpha > /tmp/before.txt
 cat /tmp/before.txt
 [ "$(grep -c '\.wav' /tmp/before.txt)" -ge 9 ] || { echo "There is nothing to compare"; failed=1; }
 echo "---- the new one beside it ----"
-adb install -t app/build/outputs/apk/debug/app-debug.apk
-adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb logcat -c
-half $is org.paw.app.MoveTest#bringsThemOver /tmp/move-3.txt
-adb logcat -d | grep -E "MoveTest|AndroidRuntime|FATAL" | tail -30
+# More than once: what goes wrong one time in five goes wrong on somebody's phone.
+for round in $(seq 1 "${ROUNDS:-4}"); do
+  adb shell rm -rf /sdcard/Documents/Deivox; adb uninstall $is > /dev/null; adb uninstall $is.test > /dev/null
+  adb install -t app/build/outputs/apk/debug/app-debug.apk
+  adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+  adb logcat -c
+  echo "round $round"
+  before=$failed
+  half $is org.paw.app.MoveTest#bringsThemOver /tmp/move-3.txt
+  adb logcat -d | grep -E "MoveTest|SongRescue|AndroidRuntime: (FATAL|java)|FATAL" | cut -c1-260 | tail -70
+  if [ "$failed" != "$before" ]; then adb logcat -d | grep -iE "MediaProvider|ExternalStorage|fuse|anr|slow|StrictMode|lowmemory|vold" | cut -c1-220 | tail -60; break; fi
+done
 echo "---- every file, there and here ----"
 sums Deivox > /tmp/after.txt
 sums VocalAlchemyAlpha > /tmp/still.txt

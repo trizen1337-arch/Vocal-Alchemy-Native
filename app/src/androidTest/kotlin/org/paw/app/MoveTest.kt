@@ -83,7 +83,15 @@ class MoveTest {
         picture("2-folder")
         tap("Use this folder")
         tap("Allow")
-        assertTrue("It says they're here", phone.wait(Until.hasObject(By.text("2 songs are here")), 90_000) == true)
+        if (phone.wait(Until.hasObject(By.text("2 songs are here")), 60_000) != true) {
+            picture("lost")
+            Log.e("MoveTest", "On the screen: ${phone.currentPackageName} ${phone.findObjects(By.text(Pattern.compile(".+"))).mapNotNull { it.text }}")
+            repeat(2) {
+                for ((thread, at) in Thread.getAllStackTraces()) if (at.any { it.className.startsWith("org.paw.app") }) Log.e("MoveTest", "${thread.name} ${thread.state}\n" + at.take(24).joinToString("\n") { "   $it" })
+                Thread.sleep(3_000)
+            }
+            throw AssertionError("It never said they're here")
+        }
         picture("3-here")
 
         assertEquals(setOf("Everything in it", "South Wicked"), store.list().map { it.name }.toSet())
