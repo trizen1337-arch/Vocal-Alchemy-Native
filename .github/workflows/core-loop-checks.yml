@@ -37,10 +37,15 @@ jobs:
       - name: Compile the one for Google Play
         run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaPlay=true :app:compileDebugKotlin
       - uses: actions/cache/restore@v4
+        id: runtime
         if: contains(github.event.head_commit.message, '[look]') || contains(github.event.head_commit.message, '[model]')
         with:
           path: ~/.m2/repository/org/robolectric
           key: robolectric-4.15.1-sdk35-v2
+      # Asked for by the tests themselves it is turned away when many ask at once; this tries again until it is here.
+      - name: Fetch the test runtime where it wasn't kept
+        if: steps.runtime.outcome == 'success' && steps.runtime.outputs.cache-hit != 'true'
+        run: tools/fetch_test_runtime.sh
       - name: Draw the social screens
         if: contains(github.event.head_commit.message, '[look]')
         run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:testDebugUnitTest --tests 'org.paw.app.social.*' --tests 'org.paw.app.snap.Social*'

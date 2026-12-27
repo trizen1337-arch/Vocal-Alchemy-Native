@@ -657,7 +657,7 @@ class SocialScreens : SnapshotBase() {
         val s = DemoTown.session(Tab.Discover, Route.NewCollab())
         open(s)
         waitFor("Barvis thinks they could fit")
-        pictures(s)
+        compose.onAllNodesWithText("Add").onLast().performScrollTo()
         look("social-fits", s)
         compose.onAllNodesWithText("Add").onFirst().performScrollTo().performClick()
         wait("the one who was added") { compose.onAllNodesWithContentDescription("Take @", substring = true).fetchSemanticsNodes().size == 1 }
