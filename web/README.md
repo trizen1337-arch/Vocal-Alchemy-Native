@@ -29,7 +29,9 @@ radio and the team's tools, and since the 26th with part refunds and card notice
 (built from `claude/alpha24-projects`, which holds all
 of `claude/deivox-web`; go on from there). A commit with `[live]` in its message
 looks at it from outside (`test/live.js`). Either way the social server is left
-alone, and the site is a Worker of its own, `deivox`.
+alone, and the site is a Worker of its own, `deivox`. Since 27 December with
+cyphers, the vocal studio, the mixer and the new shelves (site and server of
+`f7e46dc`, migrations up to 0020).
 
 1. With a computer signed in to Cloudflare: `studio/build.sh`, then
    `npx wrangler deploy` here.

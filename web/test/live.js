@@ -32,6 +32,7 @@ if (kind !== 'plain') await step('a song', async () => {
 });
 // What came last: people on songs, judges' words, and a beat made from scratch. Nothing of it asks for an account.
 await step('collaborators and judges', async () => { const r = await page.request.get(live + '/v1/tags'), f = await page.request.get(live + '/js/tagging.js'), j = await (await page.request.get(live + '/js/judge.js')).text(); if (r.status() !== 401 || f.status() !== 200 || !j.includes('No credit this time')) throw new Error(`${r.status()} ${f.status()}`); return 'there'; });
+await step('cyphers and the new shelves', async () => { const r = await page.request.get(live + '/v1/cyphers'), f = await (await page.request.get(live + '/js/cyphers.js')).text(), d = await (await page.request.get(live + '/js/discover.js')).text(); if (r.status() !== 401 || !f.includes('Record my verse') || !d.includes('First listens')) throw new Error(`${r.status()}`); return 'there'; });
 // A phone that had the studio before: the old sounds lie in its cache under their old names.
 if (kind !== 'plain') await step('as a returning phone', () => page.evaluate(async () => { await navigator.serviceWorker.ready; const c = await caches.open('deivox-1'); for (const p of ['/studio/kits/index.json', '/studio/starter.sf2.0', '/studio/starter.sf2.1']) await c.put(p, new Response('[]')); return 'old ones put in'; }));
 if (kind !== 'plain') await step('a beat', async () => {
