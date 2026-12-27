@@ -266,6 +266,9 @@ class ShadowEngine {
     fun setTrackVoice(gen: Long, trackId: Int, voice: Boolean) {}
 
     @Implementation
+    fun setRouting(gen: Long, trackId: Int, routing: IntArray) {}
+
+    @Implementation
     fun setTrackParams(
         gen: Long,
         trackId: Int,
@@ -605,6 +608,7 @@ class ShadowEngine {
         effectMixes: FloatArray,
         name: String,
         voice: Int,
+        routing: IntArray,
     ) {
         if (isMaster) {
             mixdownMasterIds = effectIds.toList()

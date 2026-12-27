@@ -28,7 +28,7 @@ written and read front to back:
 ```json
 {
   "format": "deivox-project",
-  "version": 1,
+  "version": 2,
   "needs": 1,
   "app": "0.1.0-alpha.24",
   "made": 1766700000000,
@@ -53,6 +53,28 @@ written and read front to back:
 - `beat`: whose beat the song was made on, to be named when it is posted.
 - Drum kits (`kit/<id>/<nn>.wav`) and the starter sounds (`starter-1`) come with
   every Deivox. What an id stands for never changes.
+
+## Version 2
+
+Projects with group buses, sends or mixer automation require reader 2. A
+straight mix keeps `needs` at 1. Older readers can play a song with timed
+lyrics but discard the marks if they save it again.
+
+- `lyricCues` is an ordered list of `[line, start, end]` entries. The line
+  number is zero-based and counts blank lines. A zero end follows the next
+  start or one bar for the last line. Times are frames at the project rate.
+- A track with `kind` 3 is a bus. It has no clips, input or sends and goes
+  to the master. A source track's `output` is a bus ID or -1 for the master
+  (the default). Each entry in `sends` has a `bus`, a linear `gain`, a
+  boolean `pre` and optional `automation`. A send and the main output cannot
+  address the same bus. A project supports up to eight buses.
+- `gainAutomation` multiplies the fader by 0–2. `panAutomation` adds an offset
+  of −2 to +2, with the result limited to full left or right. A send curve
+  supplies its absolute level from 0–1. A curve contains up to 2,048
+  `[frame, value]` pairs in strictly increasing order. Playback interpolates
+  linearly and holds the first and last values outside that interval.
+- Comp selections use the existing clip stack and source offsets. Switching
+  takes and saving a comp requires no additional audio files.
 
 ## What stays behind
 

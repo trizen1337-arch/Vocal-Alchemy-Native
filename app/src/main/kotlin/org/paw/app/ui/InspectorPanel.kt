@@ -65,7 +65,11 @@ internal fun InspectorPanel(
         LaunchedEffect(p.trackId) { ui.close() }
         return
     }
-    val tab = if (p.tab == InspectorTab.Tune && track.kind != TRACK_AUDIO) InspectorTab.Track else p.tab
+    val tab = when {
+        p.tab == InspectorTab.Tune && (track.kind != TRACK_AUDIO || track.id == MASTER_TRACK_ID) -> InspectorTab.Track
+        track.id == MASTER_TRACK_ID && p.tab in listOf(InspectorTab.Automation, InspectorTab.Routing) -> InspectorTab.Track
+        else -> p.tab
+    }
     // Next to the timeline the lit track says whose effects these are, and the
     // presets take the line.
     val named = !(ui.mode == SongMode.Tracks && track.id != MASTER_TRACK_ID && tab == InspectorTab.Fx && track.kind == TRACK_AUDIO)
@@ -75,6 +79,7 @@ internal fun InspectorPanel(
             InspectorTab.Track -> InspectorTrackTab(controller, ui, p, track, Modifier.weight(1f))
             InspectorTab.Tune -> PanelBody(Modifier.weight(1f)) { TunePage(controller, track) }
             InspectorTab.Fx -> InspectorFxTab(controller, track.id, Modifier.weight(1f), onClose = if (named) null else ui::close, onMastering = { ui.masteringOpen = true }, say = p.say)
+            InspectorTab.Automation, InspectorTab.Routing -> MixInspector(controller, ui, p, track, Modifier.weight(1f))
         }
     }
 }
@@ -126,6 +131,10 @@ private fun InspectorTrackTab(
     ) {
         LevelCard(controller, track, withPan = !isMaster)
         VSpace(10.dp)
+        if (!isMaster) {
+            MixLinks(controller, ui, track)
+            VSpace(10.dp)
+        }
         when {
             isMaster -> PanelGroup {
                 val route = controller.outputOptions.find { it.key == controller.activeOutputRoute }?.label
@@ -140,7 +149,7 @@ private fun InspectorTrackTab(
                 PanelLinkRow("Sound", track.sound?.name ?: "None", onClick = { ui.open(SongPanel.Sounds(track.id)) })
                 PanelLinkRow("Open the keys", "", onClick = { ui.openBeats(track.id) })
             }
-            else -> {
+            track.kind == TRACK_AUDIO -> {
                 PanelGroup(Modifier.bringIntoViewRequester(inputView)) { InputList(controller, ui, track) }
                 VSpace(10.dp)
                 PanelGroup {
@@ -308,7 +317,7 @@ private fun RemoveRow(controller: SongController, ui: SongUi, track: Track) {
                 onCancel = { confirming = false },
             )
         } else {
-            AppButton("Remove track", accent = Colors.red, onClick = { confirming = true })
+            AppButton(if (track.isBus) "Remove bus" else "Remove track", accent = Colors.red, onClick = { confirming = true })
         }
     }
 }

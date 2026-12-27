@@ -12,7 +12,7 @@ import org.paw.app.model.SnapGrid
 
 enum class SongMode { Tracks, Mix, Beats }
 
-enum class InspectorTab { Track, Tune, Fx }
+enum class InspectorTab { Track, Tune, Fx, Automation, Routing }
 
 /** What Beats mode shows of a beat track: its grid, its pads, or one pad's sound. */
 enum class BeatsTab { Steps, Pads, Sound }

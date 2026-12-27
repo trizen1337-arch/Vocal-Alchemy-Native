@@ -4,6 +4,7 @@
 #include <functional>
 #include <vector>
 
+#include "Routing.h"
 #include "Sampler.h"
 #include "Timeline.h"
 #include "MasteringMeter.h"
@@ -28,6 +29,7 @@ struct MixdownTrack {
     std::vector<uint8_t> effectBypasses;
     std::vector<float> effectMixes;
     std::string name;  // only for messages the user reads
+    Routing routing;
 };
 
 struct MixdownOptions {
