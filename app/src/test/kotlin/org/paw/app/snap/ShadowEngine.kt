@@ -126,6 +126,8 @@ class ShadowEngine {
 
         /** Why the parked recording stopped: REC_END_ASKED or REC_END_ROUTE. */
         var recEndReason = 0
+        /** ST_REC_SILENT: how much of the take's end is nothing at all. */
+        var recSilent = 0L
 
         /** Every renderClip call: the frames asked for and what to do. */
         val renders = mutableListOf<String>()
@@ -165,6 +167,7 @@ class ShadowEngine {
             outputLatency = 0
             songLate = 0
             recEndReason = 0
+            recSilent = 0L
             playedDir = ""
             mixdownTracks.clear()
             measureQueue.clear()
@@ -457,6 +460,7 @@ class ShadowEngine {
         dst[ST_PREVIEW_POS] = previewPos
         dst[ST_REC_RESULT_READY] = if (recordResult != null) 1L else 0L
         dst[org.paw.app.ST_REC_END_REASON] = recEndReason.toLong()
+        dst[org.paw.app.ST_REC_SILENT] = recSilent
     }
 
     @Implementation

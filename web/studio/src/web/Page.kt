@@ -10,6 +10,8 @@ fun toast(text: String) { page.toast(text) }
 
 /** Set while the studio has the sound. */
 var onSoundTaken: (() -> Unit)? = null
+/** Set while a take is recorded. */
+var onMicTaken: (() -> Unit)? = null
 
 val backs = ArrayList<() -> Unit>()
 

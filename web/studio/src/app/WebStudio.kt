@@ -178,6 +178,7 @@ private fun Studio() {
             page.stopPlaying()
             val fromBackup = store.opensFromBackup(dir)
             controller = SongController(context, store, dir, song).also {
+                it.asksAboutQuiet = true
                 it.start()
                 it.cypher = planOf(page.cypher(runCatching { File(dir, NOTE).readText() }.getOrNull(), "verse"))
                 if (fromBackup) it.message = "Opened the last good copy of this song. The newest edit may be missing"
@@ -468,6 +469,7 @@ private suspend fun start(host: dynamic, page: dynamic, element: org.w3c.dom.Ele
     web.host = host
     web.page = page
     host.onSoundTaken = { web.onSoundTaken?.invoke() }
+    host.onMicTaken = { web.onMicTaken?.invoke() }
     web.fetchResources(base, listOf(R.drawable.deivox_mark, R.drawable.deivox_lockup))
     // The list reads the songs' small files; their sound waits until one opens.
     waitFor(web.store.needAll("/Documents", { p: String -> p.endsWith(".json") || p.endsWith(".bak") }))

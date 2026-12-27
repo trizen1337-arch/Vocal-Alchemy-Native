@@ -449,7 +449,9 @@ const val ST_MONITOR_CUSHION = 21
 const val ST_MONITOR_FILL = 22
 /** Why the last take stopped: REC_END_ASKED or REC_END_ROUTE. */
 const val ST_REC_END_REASON = 23
-const val ENGINE_STATE_SLOTS = 24
+/** Frames at the end of the running take, or the last one, that hold nothing at all. */
+const val ST_REC_SILENT = 24
+const val ENGINE_STATE_SLOTS = 25
 
 /** The take stopped because it was asked to: punch-out, stop, a call. */
 const val REC_END_ASKED = 0

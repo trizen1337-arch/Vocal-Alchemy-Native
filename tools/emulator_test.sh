@@ -19,8 +19,12 @@ calls() {
   adb logcat -d -s Interruptions:I | grep "Interruptions" | sed 's/^.*Interruptions: /CALLS /'
   grep -vE "INSTRUMENTATION_STATUS(_CODE)?: ?(numtests|current|id|stream|class|1$|0$)|^$" /tmp/calls.txt | head -80
   cat /tmp/events.txt
+  grep -q "^OK (" /tmp/calls.txt; local said=$?
+  # The way somebody goes through it, and the app going down under a take.
+  python3 tools/quiet_check.py com.vocalalchemy.nativealpha.preview || said=1
   kill $events
-  grep -q "^OK (" /tmp/calls.txt
+  python3 -m pip install -q pillow > /dev/null 2>&1; python3 tools/contact_sheet.py /tmp hush
+  return $said
 }
 if [ "${ONLY_CALLS:-}" = true ]; then calls; exit $?; fi
 # FluidSynth and the instrument code by themselves on this Android, built by

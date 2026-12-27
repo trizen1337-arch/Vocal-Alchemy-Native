@@ -127,7 +127,10 @@ internal fun TakesPanel(controller: SongController, ui: SongUi, modifier: Modifi
             player.release()
         }
     }
+    val taking = controller.status.recording || controller.status.recPending
+    LaunchedEffect(taking) { if (taking && auditioning != null) { player.reset(); auditioning = null } }
     fun toggleAudition(entry: TakeEntry) {
+        if (auditioning != entry.rel && controller.soundsWait()) return
         if (auditioning == entry.rel) {
             player.reset()
             auditioning = null

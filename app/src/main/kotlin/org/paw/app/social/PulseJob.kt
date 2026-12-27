@@ -33,6 +33,8 @@ class PulseJob : JobService() {
         val prefs = getSharedPreferences(SocialSession.FILE, Context.MODE_PRIVATE)
         val token = prefs.getString(SocialSession.KEY_TOKEN, null)
         if (token == null || !allowed(this)) return false
+        // Not into a take. What there is to tell is still there the next time.
+        if (RecordingService.state != RecordingService.State.Down) return false
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main).also { scope = it }
         s.launch {
             runCatching {
@@ -71,6 +73,7 @@ class PulseJob : JobService() {
 
         /** One notification for what happened and one for messages, each only when there is something newer than last time. */
         internal fun show(context: Context, pulse: org.json.JSONObject, prefs: android.content.SharedPreferences) {
+            if (RecordingService.state != RecordingService.State.Down) return  // begun while this asked the server
             val notes = context.getSystemService(NotificationManager::class.java)
             notes.createNotificationChannel(NotificationChannel(NEWS, "Battles, judges and likes", NotificationManager.IMPORTANCE_DEFAULT))
             notes.createNotificationChannel(NotificationChannel(TALK, "Messages", NotificationManager.IMPORTANCE_HIGH))

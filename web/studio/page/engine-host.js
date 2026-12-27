@@ -175,7 +175,13 @@ export class Host {
         const set = track.getSettings?.() ?? {}
         channels = Math.min(2, Math.max(1, set.channelCount ?? 1))
         inMs = (set.latency > 0 ? set.latency : 0.01) * 1000
-        track.addEventListener('ended', () => { if (this.stream === stream) this.m._web_sound_lost() })
+        this.micGone = false
+        // The microphone is taken away: for a call, by another app, or because it was unplugged. What
+        // was sung up to then is kept, so the studio hears of it before the sound is opened anew.
+        track.addEventListener('ended', () => { if (this.stream !== stream) return; this.micGone = true; this.onMicTaken?.(); this.m._web_sound_lost() })
+        // It can also only go dead, and come back. A short blink is nobody's business.
+        track.addEventListener('mute', () => setTimeout(() => { if (this.stream === stream && track.muted) { this.micGone = true; this.onMicTaken?.() } }, 250))
+        track.addEventListener('unmute', () => { if (this.stream === stream) this.micGone = false })
         this.stream = stream
         this.lookAgain?.()  // names are only told once the microphone is allowed
         this.source = this.ctx.createMediaStreamSource(stream)

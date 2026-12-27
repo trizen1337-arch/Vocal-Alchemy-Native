@@ -218,6 +218,15 @@ const val PHONE_SPEAKER = "phone"
  *  can take seconds to settle. */
 private const val RESUME_WAIT_MS = 5_000L
 
+/** Three tenths of a second of nothing at all: longer than any hiccup, shorter than a word. */
+private const val DEAD_FRAMES = 14_400L
+
+/** Before a take: the question about "Quiet while recording", or a word about Do Not Disturb. */
+enum class QuietQuestion { Ask, Remind }
+
+/** Said once for as long as the app runs, or the page is open. */
+internal var quietSaid = false
+
 /** What the share button can make. */
 /** How a verse for a cypher is told from a mix, by its name. */
 internal const val VERSE_FILE = " verse.wav"
@@ -885,6 +894,8 @@ class SongController(
         // after that the engine ignores the previous song's controller. Without
         // the wipe its tracks keep playing through still-open readers, even
         // from deleted takes.
+        rememberCut()
+        quiet.watch()
         Engine.openSong(gen)
         syncAllToEngine()
         syncMetronome()
@@ -989,6 +1000,138 @@ class SongController(
 
     /** The app is not on screen; set by the activity. */
     var hidden = false
+        set(away) {
+            val back = field && !away
+            field = away
+            if (back) cameBack()
+        }
+
+    // ---- quiet while recording ----
+
+    /** Keeps texts and calls out of a take, where the phone lets it. */
+    val quiet = QuietTakes(context)
+
+    /** What stands between the red button and the take: a question that comes once, or a word about Do Not Disturb. */
+    var quietQuestion: QuietQuestion? by mutableStateOf(null)
+        private set
+    private var afterQuiet: (() -> Unit)? = null
+    private var settingUpQuiet = false
+
+    /** Only a screen can ask. Set by whoever shows [quietQuestion]. */
+    var asksAboutQuiet = false
+
+    /** True when there is something to say first; [then] is the take it holds up. */
+    private fun beforeTake(then: () -> Unit): Boolean {
+        if (!asksAboutQuiet || quietSaid) return false
+        quiet.look()
+        val q = when {
+            // Switched off in the settings, or quiet as it is.
+            QuietTakes.POSSIBLE && (!prefs.quietOn || quiet.allowed) || quiet.already -> return false
+            QuietTakes.POSSIBLE && !prefs.quietAsked -> QuietQuestion.Ask
+            prefs.quietReminder -> QuietQuestion.Remind
+            else -> return false
+        }
+        afterQuiet = then
+        quietQuestion = q
+        return true
+    }
+
+    /** Yes: on to Android's own page. The take waits for another tap on Record, since nobody sings on the way back. */
+    fun setUpQuiet(from: Context) {
+        prefs.quietAsked = true
+        prefs.updateQuietOn(true)
+        quietQuestion = null
+        afterQuiet = null
+        settingUpQuiet = true
+        quiet.openSettings(from)
+    }
+
+    /** On with the take as it is. [never]: this isn't to be said again. */
+    fun recordAsItIs(never: Boolean = false) {
+        prefs.quietAsked = true
+        if (never) prefs.updateQuietReminder(false)
+        quietSaid = true
+        quietQuestion = null
+        afterQuiet.also { afterQuiet = null }?.invoke()
+    }
+
+    /** Neither: back to the song. */
+    fun leaveQuietQuestion() { quietQuestion = null; afterQuiet = null }
+
+    private fun cameBack() {
+        quiet.look()
+        quiet.watch()
+        if (!settingUpQuiet) return
+        settingUpQuiet = false
+        message = if (quiet.allowed) "Your takes are quiet from now on. Tap Record when you're ready" else "Not switched on yet. Recording works all the same"
+    }
+
+    // ---- takes that are cut off ----
+
+    /** Where a take ended that nobody had stopped: a call, another app, the microphone gone. */
+    data class CutOff(val track: Int, val clip: Int, val at: Long, val why: CutWhy)
+    enum class CutWhy(val said: String) {
+        Call("A call cut your take off"), App("Another app cut your take off"), Mic("The microphone cut out")
+    }
+    private var heldCut: CutOff? by mutableStateOf(null)
+    /** Stands until it is sung on from there, put away, or its clip is gone. */
+    val cutOff: CutOff? get() = heldCut?.takeIf { c -> song.track(c.track)?.clips?.any { it.id == c.clip } == true }
+
+    /** Why the take that is ending wasn't ended by hand. */
+    private var cutWhy: CutWhy? = null
+
+    /** Looks for itself what took the sound: a call has the phone in a mode of its own. */
+    private fun whyCut(or: CutWhy): CutWhy = if (audioManager.mode != AudioManager.MODE_NORMAL) CutWhy.Call else or
+
+    /** Ends the running take, keeping what was sung, and remembers that it was cut off. */
+    private fun cutTakeOff(why: CutWhy) {
+        if (!captureActiveNow()) return
+        if (cutWhy == null) cutWhy = whyCut(why)
+        stopAll()
+    }
+
+    private val micWatch by lazy { MicWatch(audioManager) { cutTakeOff(CutWhy.Mic) } }
+
+    /** Everything that is only for as long as the microphone records. */
+    private fun takeOver() {
+        micWatch.end()
+        quiet.end()
+        // From here on other apps may be heard again.
+        if (focusForTake) { if (status.transport == TRANSPORT_STOPPED) abandonFocus() else requestFocus() }
+    }
+
+    private val cutNote = File(projectDir, "cut.json")
+    private fun holdCut(c: CutOff?) {
+        heldCut = c
+        runCatching {
+            if (c == null) cutNote.delete()
+            else cutNote.writeText(org.json.JSONObject().put("track", c.track).put("clip", c.clip).put("at", c.at).put("why", c.why.name).toString())
+        }
+    }
+    /** A call can last long enough for Android to put the app away. */
+    private fun rememberCut() {
+        if (!cutNote.isFile) return
+        heldCut = runCatching {
+            val o = org.json.JSONObject(cutNote.readText())
+            CutOff(o.getInt("track"), o.getInt("clip"), o.getLong("at"), CutWhy.valueOf(o.getString("why")))
+        }.getOrNull()
+    }
+    fun forgetCut() = holdCut(null)
+
+    /** Sings on from where it was cut off, on the same track, with a bar to come in on. */
+    fun punchInAtCut() {
+        val c = cutOff ?: return
+        if (captureActiveNow() || notMyTurn()) return
+        if (status.transport != TRANSPORT_STOPPED) stopAll()
+        selectedClip = null
+        selectedTrack = c.track
+        seek(c.at)
+        playheadFrame = c.at
+        comeInOn = 1
+        startOrStopRecording(false, null)
+    }
+    /** At least this many bars are counted before the next take. */
+    private var comeInOn = 0
 
     // ---- takes across a device change ----
 
@@ -1116,6 +1259,7 @@ class SongController(
         }
         val wasRolling = status.transport != TRANSPORT_STOPPED
         val wasRecording = status.recording || status.recPending
+        val onlyCounting = !status.recording
         if (next != status) status = next
         val health = AudioHealth(
             dropouts = stateBuf[ST_XRUNS],
@@ -1126,7 +1270,14 @@ class SongController(
         if (health != audioHealth) audioHealth = health
         resumeTakeIfReady(next)
         guardCapture(next.recording || next.recPending)
-        if (wasRecording && !next.recording && !next.recPending) RecordingService.stop(context)
+        // The take has gone dead. Android says why, or a call does; a room that is just quiet is never exactly nothing.
+        if (next.recording && stateBuf[ST_REC_SILENT] > DEAD_FRAMES && (micWatch.taken || audioManager.mode != AudioManager.MODE_NORMAL)) cutTakeOff(CutWhy.Mic)
+        if (wasRecording && !next.recording && !next.recPending) {
+            RecordingService.stop(context)
+            takeOver()
+            // Cut off while it was still being counted in: there is no take to come. Otherwise it is on its way.
+            if (onlyCounting) cutWhy?.let { message = "${it.said} before it began"; cutWhy = null }
+        }
         if (next.transport != TRANSPORT_STOPPED) noteTake?.seen = playheadFrame
         followPads()
         if (wasRolling && next.transport == TRANSPORT_STOPPED) abandonFocus()
@@ -1179,6 +1330,8 @@ class SongController(
         }
         abandonFocus()
         RecordingService.stop(context)
+        micWatch.end()
+        quiet.close()
     }
 
     fun openStreams(
@@ -1393,32 +1546,42 @@ class SongController(
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private var hasFocus = false
-    private val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+    private var focusForTake = false
+    private val onFocus = AudioManager.OnAudioFocusChangeListener { change ->
+        if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            hasFocus = false
+            focusForTake = false
+            if (captureActiveNow()) cutTakeOff(CutWhy.App) else if (status.transport != TRANSPORT_STOPPED) stopAll()
+        }
+    }
+    // Both with the same listener, so that Android takes the second for the first one changing its mind.
+    private val focusRequest = focusAs(AudioManager.AUDIOFOCUS_GAIN)
+    /** During a take nothing else may sound: Android then keeps notifications silent too, with or without
+     *  Do Not Disturb, and doesn't turn the beat down for one. */
+    private val takeFocusRequest = focusAs(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+    private fun focusAs(kind: Int) = AudioFocusRequest.Builder(kind)
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                 .build(),
         )
-        .setOnAudioFocusChangeListener { change ->
-            if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                hasFocus = false
-                val recording = captureActiveNow()
-                if (recording || status.transport != TRANSPORT_STOPPED) stopAll()
-                if (recording) message = "Recording stopped: another app took the audio. The take is saved"
-            }
-        }
+        .setWillPauseWhenDucked(kind != AudioManager.AUDIOFOCUS_GAIN)
+        .setOnAudioFocusChangeListener(onFocus)
         .build()
 
-    private fun requestFocus(): Boolean {
-        if (!hasFocus) hasFocus = audioManager.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    private fun requestFocus(forTake: Boolean = false): Boolean {
+        if (hasFocus && focusForTake == forTake) return true
+        hasFocus = audioManager.requestAudioFocus(if (forTake) takeFocusRequest else focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        focusForTake = hasFocus && forTake
         return hasFocus
     }
 
     private fun abandonFocus() {
         if (!hasFocus) return
         hasFocus = false
-        audioManager.abandonAudioFocusRequest(focusRequest)
+        audioManager.abandonAudioFocusRequest(if (focusForTake) takeFocusRequest else focusRequest)
+        focusForTake = false
     }
 
     fun stopAll() {
@@ -1477,6 +1640,7 @@ class SongController(
             message = "Pads need no recording. To record your voice, choose a voice track"
             return
         }
+        if (beforeTake { startOrStopRecording(armedOnly, phrase) }) return
         if (micAway || micComing) {
             recordWhenOpen = true
             phraseWhenOpen = phrase
@@ -1597,9 +1761,15 @@ class SongController(
      *  Returns true when a take started. */
     private fun toggleNativeRecord(targetName: String? = null, countIn: Boolean = true, phrase: LyricRun? = null): Boolean {
         val starting = !captureActiveNow()
-        if (starting && !requestFocus()) {
+        val comeIn = comeInOn
+        comeInOn = 0
+        if (starting && !requestFocus(forTake = true)) {
             message = "Can't record while a call or another app holds the audio"
             return false
+        }
+        if (starting) {
+            quiet.begin()
+            cutWhy = null
         }
         if (starting && phrase != null && countIn) {
             // Do this after the input has opened, so a cancelled route
@@ -1624,7 +1794,7 @@ class SongController(
         val howls = open && song.tracks.any { it.armed && it.monitor && effectiveMode(it) != INPUT_NONE }
         Engine.setPlayedDir(if (open && !howls) playedDir.apply { mkdirs() }.absolutePath else "")
         sungOpen = null
-        val bars = if (phrase != null) countInBars.coerceAtLeast(1) else countInBars
+        val bars = if (phrase != null) countInBars.coerceAtLeast(1) else countInBars.coerceAtLeast(comeIn)
         val countInFrames = if (countIn) bars * song.beatsPerBar * framesPerBeat else 0L
         // Freeze latency once for both the native stop point and the edit.
         val latency = if (starting) Latency.frames(context, activeOutputRoute, Engine.routeLatencyFrames(), currentInput) else 0L
@@ -1633,8 +1803,11 @@ class SongController(
         val goal = phrase?.passes ?: 0
         val limit = if (goal > 0) length * goal + latency + late else 0L
         val result = Engine.toggleRecordSession(gen, audioDir.absolutePath, base, countInFrames, limit)
+        if (starting && result != REC_TOGGLE_STARTED) takeOver()
         if (result == REC_TOGGLE_ERROR) message = Engine.lastRecordError()
         else if (result == REC_TOGGLE_STARTED) {
+            micWatch.begin()
+            holdCut(null)
             // Read now, while the route the take is sung through is the open one.
             takeRoute = TakeRoute(activeOutputRoute, currentInput, latency, late, phrase)
             passDelay = latency + late
@@ -1672,6 +1845,12 @@ class SongController(
         // Why it stopped: a device change under it, or not.
         Engine.engineState(stateBuf)
         val endedByRoute = stateBuf[ST_REC_END_REASON] == REC_END_ROUTE.toLong()
+        // A call moves the sound to the earpiece as well: that is no change of headphones to carry on over.
+        if (endedByRoute && cutWhy == null && audioManager.mode != AudioManager.MODE_NORMAL) cutWhy = CutWhy.Call
+        val cut = cutWhy?.let { whyCut(it) }
+        cutWhy = null
+        // What came after the microphone had gone is nothing, and isn't kept on the timeline.
+        val dead = if (cut != null) stateBuf[ST_REC_SILENT] else 0L
         // A take is placed with the delay of the route it was sung through.
         // Once a device change has moved the streams on, the open route is
         // the wrong one to ask.
@@ -1688,7 +1867,7 @@ class SongController(
             (started?.songLate ?: Engine.songLateFrames())
         if (endedByRoute && (started?.phrase?.passes ?: 0) > 0) {
             message = "Audio device changed. Check your saved passes before recording again."
-        } else if (endedByRoute && started != null && result[RR_COUNT] > 0 && scope != null) {
+        } else if (endedByRoute && cut == null && started != null && result[RR_COUNT] > 0 && scope != null) {
             // Carried on by resumeTakeIfReady once the streams are back.
             resumeTake = ResumeTake(started.route, android.os.SystemClock.uptimeMillis() + RESUME_WAIT_MS, started.phrase)
             message = "The audio device changed. Recording carries on in a moment"
@@ -1701,7 +1880,7 @@ class SongController(
         var passCount = 0
         for (i in 0 until minOf(count, paths.size)) {
             val trackId = result[RR_TAKES + 2 * i].toInt()
-            val frames = result[RR_TAKES + 2 * i + 1]
+            val frames = result[RR_TAKES + 2 * i + 1].let { if (dead in 1 until it) it - dead else it }
             if (frames <= 0 || startFrame < 0) continue
             val track = s.track(trackId) ?: continue
             // Latency compensation and, for a take recorded over the loop, one
@@ -1739,13 +1918,17 @@ class SongController(
         val again = retakeWhenPlaced
         retakeWhenPlaced = false
         for (t in touched) if (t.rack?.let { it.matchTakes || it.trimDb == null } == true) tuneRack(t.id)
+        if (cut != null && top == null) message = "${cut.said} before anything was sung"
         val clip = top ?: return
         val trackId = touched.last().id
         if (again) {
             retake()
             return
         }
-        if (passCount > 1) {
+        if (cut != null) {
+            holdCut(CutOff(trackId, clip.id, clip.end, cut))
+            message = null
+        } else if (passCount > 1) {
             selectClip(trackId, clip.id)
             message = "$passCount takes. Open Takes to compare them."
         }
@@ -1777,6 +1960,13 @@ class SongController(
             if (peak < 0.003f) withContext(Dispatchers.IO) { played.delete() }
             else if (song.track(trackId)?.clips?.any { it.id == clip.id } == true && !captureActiveNow()) sungOpen = trackId to clip.id
         }
+    }
+
+    /** While the microphone records, the song is all that sounds. */
+    fun soundsWait(): Boolean {
+        if (!status.recording && !status.recPending) return false
+        message = "The microphone is recording. Listen to this after the take"
+        return true
     }
 
     fun forgetSungOpen() {
@@ -3383,6 +3573,7 @@ class SongController(
 
     /** Plays one of [trackId]'s samples now; the finger-drumming path. */
     fun triggerSample(trackId: Int, sampleId: Int, velocity: Float = 1f) {
+        if (soundsWait()) return
         val idx = bankIndex(bankOf(song), trackId, sampleId)
         if (idx >= 0) Engine.triggerSample(idx, velocity)
     }
@@ -4009,6 +4200,7 @@ class SongController(
 
     /** Lets a sound be heard before it is chosen, through the track it is for. */
     fun auditionSound(trackId: Int, sound: Sound) {
+        if (soundsWait()) return
         // The keyboard needs its own sound back, unless this is it now.
         keysOn = (trackId to sound).takeIf { song.track(trackId)?.sound == sound }
         val low = Regex("bass|808", RegexOption.IGNORE_CASE).containsMatchIn(sound.name)
@@ -4017,6 +4209,7 @@ class SongController(
 
     /** [atMs] is when the finger landed, on the clock of uptimeMillis. */
     fun keyDown(trackId: Int, pitch: Int, velocity: Int, atMs: Long = android.os.SystemClock.uptimeMillis()) {
+        if (soundsWait()) return
         openKeys(trackId)
         Engine.keysNote(pitch, velocity)
         if (noteTake == null) strike(trackId, pitch, velocity, atMs)

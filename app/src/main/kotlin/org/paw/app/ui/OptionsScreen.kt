@@ -17,6 +17,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -91,6 +93,13 @@ fun OptionsScreen(
                         modifier = Modifier.weight(1f),
                     )
                 }
+            }
+
+            Section("Recording") {
+                val quiet = remember(controller) { controller?.quiet ?: org.paw.app.QuietTakes(context) }
+                // Back from Android's own page, it may be allowed.
+                LaunchedEffect(quiet) { while (true) { quiet.look(); delay(1_000) } }
+                QuietSettings(prefs, quiet.allowed) { quiet.openSettings(context) }
             }
 
             Section("Meters") {

@@ -19,10 +19,12 @@ def hum(on):
         with wave.open("/tmp/hum.wav", "wb") as w:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(48000)
             w.writeframes(b"".join(struct.pack("<h", int(600 * math.sin(2 * math.pi * 300 * i / 48000))) for i in range(48000 * 120)))
+        adb("emu", "avd", "hostmicon")
         tone = subprocess.Popen(["paplay", "/tmp/hum.wav"])
+        time.sleep(1); print("hum", tone.poll(), subprocess.run("pactl list short sink-inputs; pactl list short source-outputs", shell=True, capture_output=True, text=True).stdout, flush=True)
 def zen():
     d = shell("dumpsys notification --zen 2>/dev/null || dumpsys notification")
-    keep = [l.strip()[:600] for l in d.splitlines() if any(k in l for k in ("mZenMode", "mInterruptionFilter", "mConsolidatedPolicy", "automaticRules", "Deivox", APP))]
+    keep = [l.strip()[:600] for l in d.splitlines() if any(k in l for k in ("mZenMode", "mInterruptionFilter", "mConsolidatedPolicy", "Deivox", APP))]
     return "\n".join(["setting " + shell("settings get global zen_mode")] + keep[:20])
 DO = {
     "sms": lambda q: adb("emu", "sms", "send", "5551234", "hello from outside"),

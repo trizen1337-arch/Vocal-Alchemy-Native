@@ -94,6 +94,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Faults.watch(this)
+        // A take that ended with the app may have left the phone quiet.
+        if (alive == 0) QuietTakes.clearLeftover(this)
         alive++
         if (savedInstanceState == null) follow(intent)
         val store = ProjectStore(applicationContext)
@@ -136,6 +138,10 @@ class MainActivity : ComponentActivity() {
                     controller?.hidden = hidden
                     onDispose { shown = null }
                 }
+                // Nothing in the app buzzes while the microphone records: the phone shakes, and that is in the take.
+                val here = androidx.compose.ui.platform.LocalView.current
+                val taping = controller?.status?.let { it.recording || it.recPending } == true
+                androidx.compose.runtime.SideEffect { here.isHapticFeedbackEnabled = !taping }
                 // What the next song opens on: its lyrics, when that is what was asked for.
                 var openOn by remember { mutableStateOf<org.paw.app.ui.SongPanel?>(null) }
                 // What Barvis was asked to do in the song that is only opening.
@@ -290,6 +296,7 @@ class MainActivity : ComponentActivity() {
                     // runs on the composition scope.
                     val fromBackup = store.opensFromBackup(dir)
                     controller = SongController(applicationContext, store, dir, song).also {
+                        it.asksAboutQuiet = true
                         it.start()
                         it.cypher = (SongNote.read(dir).second as? Goal.Verse)?.cypher
                         if (fromBackup) it.message = "Opened the last good copy of this song. The newest edit may be missing"

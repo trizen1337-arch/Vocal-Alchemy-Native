@@ -16,6 +16,9 @@ import kotlin.time.Duration.Companion.seconds
  */
 enum class KeepAwakeMode { Off, FiveMinutes, On }
 
+/** Whose calls still ring while a take is recorded. Repeat callers ring twice within fifteen minutes: that may be an emergency. */
+enum class QuietCallers { Nobody, Repeat, Favorites }
+
 class AppPrefs private constructor(private val prefs: SharedPreferences) {
 
     var vocalProfile: org.paw.app.model.VocalProfile
@@ -70,6 +73,26 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
             KeepAwakeMode.Off
         }
     }
+
+    // ---- quiet while recording ----
+
+    var quietOn: Boolean by mutableStateOf(prefs.getBoolean("quietTakes", true))
+        private set
+    fun updateQuietOn(on: Boolean) { quietOn = on; prefs.edit().putBoolean("quietTakes", on).apply() }
+
+    var quietCallers: QuietCallers by mutableStateOf(QuietCallers.entries.firstOrNull { it.name == prefs.getString("quietCallers", null) } ?: QuietCallers.Repeat)
+        private set
+    fun updateQuietCallers(who: QuietCallers) { quietCallers = who; prefs.edit().putString("quietCallers", who.name).apply() }
+
+    /** The question before the first take was answered, whichever way. It comes once. */
+    var quietAsked: Boolean
+        get() = prefs.getBoolean("quietAsked", false)
+        set(value) = prefs.edit().putBoolean("quietAsked", value).apply()
+
+    /** Whether a take may begin with a word about Do Not Disturb, where the phone isn't quiet by itself. */
+    var quietReminder: Boolean by mutableStateOf(prefs.getBoolean("quietReminder", true))
+        private set
+    fun updateQuietReminder(on: Boolean) { quietReminder = on; prefs.edit().putBoolean("quietReminder", on).apply() }
 
     /** Pads that are tapped while the beat goes round join it. */
     var writePads: Boolean

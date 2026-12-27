@@ -139,7 +139,11 @@ public:
     // teardown) or kRecEndRoute (the audio device changed under it: a route
     // reopened, or the stream was lost). Reset when a take starts.
     static constexpr int kStRecEndReason = 23;
-    static constexpr int kStateSlots = 24;
+    // Frames at the end of the running take, or of the last one, that hold
+    // nothing at all. A microphone in a room is never exactly zero: this is
+    // what Android hands an app whose microphone a call has taken.
+    static constexpr int kStRecSilent = 24;
+    static constexpr int kStateSlots = 25;
 
     static constexpr int kRecEndAsked = 0;
     static constexpr int kRecEndRoute = 1;
@@ -636,6 +640,7 @@ private:
     std::atomic<int64_t> mRecFramesCaptured{0};
     std::atomic<int64_t> mRecFrameLimit{0};  // zero for open-ended takes
     std::atomic<int64_t> mRecDropped{0};
+    std::atomic<int64_t> mRecSilent{0};
     std::atomic<RecordSession*> mRecSession{nullptr};
     std::unique_ptr<RecordSession> mRecSessionOwned;  // under mControlMutex
     std::atomic<bool> mRecPending{false};             // a session is live or finalizing

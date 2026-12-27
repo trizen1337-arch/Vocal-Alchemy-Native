@@ -15,6 +15,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Keeps texts and calls out of a take, with a Do Not Disturb rule of its own; its owner says yes on Android's own page. -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
@@ -74,6 +76,12 @@
             android:name=".RecordingService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- Turns that rule off if the app goes down under a take. A process of its own, or it would go down with it. -->
+        <service
+            android:name=".QuietGuard"
+            android:exported="false"
+            android:process=":quiet" />
 
         <service
             android:name=".social.PlaybackService"

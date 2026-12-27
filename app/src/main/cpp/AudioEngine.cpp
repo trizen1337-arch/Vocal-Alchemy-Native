@@ -472,6 +472,8 @@ void AudioEngine::captureInput(oboe::AudioStream* in, bool mayStart) {
     } else {
         mRecDropped.fetch_add(static_cast<int64_t>(frames), std::memory_order_relaxed);
     }
+    if (pl == 0.0f && pr == 0.0f) mRecSilent.fetch_add(static_cast<int64_t>(frames), std::memory_order_relaxed);
+    else mRecSilent.store(0, std::memory_order_relaxed);
     if (limit > 0 && left <= got) {
         mRecStopTick.store(mTicks.load(std::memory_order_relaxed), std::memory_order_relaxed);
         if (mRecCapture.exchange(false, std::memory_order_acq_rel)) {
@@ -1464,6 +1466,7 @@ std::string AudioEngine::startRecordLocked(const std::string& dir, const std::st
     mRecStartFrame.store(-1, std::memory_order_relaxed);
     mRecFrameLimit.store(frameLimit, std::memory_order_relaxed);
     mRecFramesCaptured.store(0, std::memory_order_relaxed);
+    mRecSilent.store(0, std::memory_order_relaxed);
     mRecDropped.store(0, std::memory_order_relaxed);
     // With the loop on and its end still ahead, the take records in cycles.
     // Otherwise the loop is off for the take. (That includes a playhead past
@@ -1844,6 +1847,7 @@ void AudioEngine::stateSnapshot(int64_t* out) {
     out[kStPlayhead] = mPlayhead.load(std::memory_order_relaxed);
     out[kStCountdown] = mCountdown.load(std::memory_order_relaxed);
     out[kStRecStartFrame] = mRecStartFrame.load(std::memory_order_relaxed);
+    out[kStRecSilent] = mRecSilent.load(std::memory_order_relaxed);
     out[kStRecFrames] = mRecFramesCaptured.load(std::memory_order_relaxed);
     out[kStRecording] = mRecCapture.load(std::memory_order_relaxed) ? 1 : 0;
     out[kStRecPending] = mRecPending.load(std::memory_order_acquire) ? 1 : 0;

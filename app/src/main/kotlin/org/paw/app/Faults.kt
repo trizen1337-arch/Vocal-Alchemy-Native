@@ -29,12 +29,12 @@ object Faults {
     fun watch(context: Context) {
         val before = Thread.getDefaultUncaughtExceptionHandler()
         if (before is Watch) return
-        Thread.setDefaultUncaughtExceptionHandler(Watch(note(context), before))
+        Thread.setDefaultUncaughtExceptionHandler(Watch(context.applicationContext, note(context), before))
     }
 
     private fun note(context: Context) = File(context.applicationContext.filesDir, "faults/last.txt")
 
-    private class Watch(private val note: File, private val next: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
+    private class Watch(private val app: Context, private val note: File, private val next: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
         override fun uncaughtException(t: Thread, e: Throwable) {
             try {
                 note.parentFile?.mkdirs()
@@ -42,6 +42,8 @@ object Faults {
             } catch (_: Throwable) {
                 // Nothing here may get in the way of the end itself.
             }
+            // A phone must not stay silent because an app has gone.
+            QuietTakes.clear(app)
             next?.uncaughtException(t, e)
         }
     }

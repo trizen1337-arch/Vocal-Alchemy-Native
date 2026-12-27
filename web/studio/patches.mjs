@@ -1,5 +1,5 @@
 /** Files with nothing for a browser in them, or done anew in src/. */
-export const skip = ['MainActivity.kt', 'RecordingService.kt', 'Faults.kt', 'AudioDevices.kt', 'BarvisEars.kt', 'Engine.kt', 'ProjectDesk.kt', 'model/AacEncoder.kt', 'model/CodecPump.kt']
+export const skip = ['MainActivity.kt', 'RecordingService.kt', 'QuietTakes.kt', 'Faults.kt', 'AudioDevices.kt', 'BarvisEars.kt', 'Engine.kt', 'ProjectDesk.kt', 'model/AacEncoder.kt', 'model/CodecPump.kt']
 
 // The app blocks a background thread on the slow calls of the engine. A page
 // has no thread to block, so what makes them can pause instead.

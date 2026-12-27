@@ -238,7 +238,9 @@ fun SongScreen(
     }
     BackHandler(enabled = canStepBack, onBack = stepBack)
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Colors.bg)) {
+    val touch = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val still = remember(touch, controller) { QuietHaptics(touch) { controller.status.recording || controller.status.recPending } }
+    androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalHapticFeedback provides still) { BoxWithConstraints(Modifier.fillMaxSize().background(Colors.bg)) {
         val compact = maxWidth < COMPACT_WIDTH
         val short = maxHeight < SHORT_HEIGHT
         val panel = ui.panel
@@ -283,7 +285,8 @@ fun SongScreen(
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         MessageBanner(controller, Modifier)
-                        if (ui.mode == SongMode.Tracks && panel == null) {
+                        if (panel == null) CutOffBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                        if (ui.mode == SongMode.Tracks && panel == null && controller.cutOff == null) {
                             SungOpenBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
                             BeatBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
                         }
@@ -323,6 +326,7 @@ fun SongScreen(
             MixPage(controller, onMaster = { ui.mixingOpen = false; ui.masteringOpen = true }, wish = remember { ui.mixWish.also { ui.mixWish = null } }) { ui.mixingOpen = false }
         }
         TrackNaming(controller, ui)
+        QuietDialog(controller)
         if (ui.adding) {
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.55f)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { ui.adding = false })
             Box(Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Colors.panel).testTag("add-window")) {
@@ -344,7 +348,7 @@ fun SongScreen(
                 )
             }
         }
-    }
+    } }
 }
 
 /**

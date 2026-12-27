@@ -331,6 +331,15 @@ internal fun Ruler(
                 drawRect(bracket, Offset(x1 - tabW / 2f, 0f), Size(tabW, size.height))
             }
 
+            // Where a take was cut off: a flag that stays until it is sung on from there.
+            controller.cutOff?.let { cut ->
+                val x = tl.pxOf(cut.at)
+                if (x in 0f..size.width) {
+                    drawRect(Colors.red, Offset(x - 1.dp.toPx(), 0f), Size(2.dp.toPx(), size.height))
+                    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(x, size.height * 0.42f); lineTo(x + 11.dp.toPx(), size.height * 0.6f); lineTo(x, size.height * 0.78f); close() }, Colors.red)
+                }
+            }
+
             val tickH = 6.dp.toPx()
             // Numbers under the clear button would read as part of it.
             val clearAt = if (loopDrag == null && song.loopEnd > song.loopStart) {
