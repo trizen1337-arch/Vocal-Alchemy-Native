@@ -6,6 +6,7 @@ import { player } from './player.js';
 import { SheetBody, MenuRow, Bar, Push, Input, Ready, Face, Emblem, Icon, Tag, HandleInput, PasswordInput, ask, askLine, act } from './look.js';
 import { PersonRow, PlaylistArt } from './cards.js';
 import { teamTools } from './tools.js';
+import { AskedOn } from './tagging.js';
 
 /** The ⋯ of a song. */
 export function trackMenu(t) {
@@ -38,7 +39,8 @@ export function trackMenu(t) {
   return m;
 }
 /** Everyone on a song with several artists. */
-export const peopleOf = (t) => session.show(() => html`<${SheetBody} title="On this song">${peopleOn(t).map((p) => html`<${PersonRow} key=${p.handle} person=${p} follow=${false}/>`)}${(t.guests || []).map((g) => html`<div class="row" key=${g}><span class="cspot guestspot"><${Icon} g="Person" size=${20}/></span><span class="grow"><span class="title">${g}</span><span class="small">Not on Deivox</span></span></div>`)}<//>`);
+// Asked, and looking for themselves here: this is where they say yes.
+export const peopleOf = (t) => session.show(({ close }) => html`<${SheetBody} title="On this song">${session.now(t).asksYou && html`<div class="gap"><${AskedOn} t=${t} then=${close}/></div>`}${peopleOn(t).map((p) => html`<${PersonRow} key=${p.handle} person=${p} follow=${false}/>`)}${(t.guests || []).map((g) => html`<div class="row" key=${g}><span class="cspot guestspot"><${Icon} g="Person" size=${20}/></span><span class="grow"><span class="title">${g}</span><span class="small">Not on Deivox</span></span></div>`)}<//>`);
 
 // Sharing ---------------------------------------------------------------------
 
@@ -118,11 +120,11 @@ export const moreJudges = (t) => session.show(() => {
   const spend = (cost, what, about, go) => ask(what, `${about} It takes ${cost} of your ${count(desk.value.credits, 'credit')}.`, 'Yes, get them', () => act(async () => { await go(); session.refreshMe(); }), false);
   return html`<${SheetBody} title=${`More judges for ${t.title}`}><${Ready} load=${desk} rows=${3}>${(d) => { const on = d.running, last = d.last, none = d.sizes.every((s) => !s.open); return html`<div class="pad col sheetlist tall">
     ${on ? html`<p class="title">Your judge session is on</p><${Bar} value=${on.heard / Math.max(1, on.judges)} color="var(--warn)" height=${7}/><p class="small">${on.heard} of ${on.judges} judges heard it, ${left(on.endsAt)} to go. If some are missing at the end, you get their credits back.</p>` : html`<p class="title">Judge session</p>
-      <p class="dim">Your song goes to the front of the line, and that many judges hear it within ${d.hours} hours. For every judge that's missing you get the credits back.</p>
+      <p class="dim">Free first listens go first. Your session runs for ${d.hours} hours. For every judge that's missing you get the credits back.</p>
       ${d.sizes.map((s) => html`<${Push} key=${s.judges} look="fame" icon="Gem" text=${`${s.judges} judges for ${s.credits} credits`} disabled=${!s.open || d.credits < s.credits} onClick=${() => spend(s.credits, `Get ${s.judges} judges?`, `They hear it within ${d.hours} hours, or you get credits back.`, async () => { await api.post(`/v1/tracks/${t.id}/session`, { judges: s.judges }); session.say('Your judge session is on'); })}/>`)}
       ${none ? html`<p class="small">There aren't enough judges around for a session yet. It opens when ${d.sizes[0]?.judges} of them can hear you.</p>` : d.sizes.some((s) => !s.open) && html`<p class="small">${d.judgesAround} judges can hear you right now, so the bigger ones have to wait.</p>`}
       ${last && html`<p class="small">${last.back > 0 ? `Last time ${last.heard} of ${last.judges} judges heard it, and ${last.back} credits came back.` : `Last time all ${last.judges} judges heard it.`}</p>`}`}
-    <p class="small">Judges aren't told that you paid, and nobody can buy a rating.</p><p class="title apart">Extra listens</p><p class="dim">One credit brings one more judge, whenever one comes by.</p>
+    <p class="small">${d.feedbackOnly ? 'Sessions and extra listens give you feedback. These scores stay out of charts and contests.' : "Judges aren't told that you paid."}</p><p class="title apart">Extra listens</p><p class="dim">One credit brings one more judge, whenever one comes by.</p>
     <div class="three">${[5, 10, 20].map((n) => html`<${Push} key=${n} text=${`${n}`} look="quiet" disabled=${d.credits < n} onClick=${() => spend(n, `Get ${n} more listens?`, 'They come one by one, without a set time.', async () => { await api.post(`/v1/tracks/${t.id}/listens`, { count: n }); session.say(`${n} more judges will hear it`); })}/>`)}</div><p class="small">You have ${count(d.credits, 'credit')}. <a class="accent" href="/shop">Get more</a></p>
     ${d.credits < 5 && html`<${Push} text="Judge songs to earn credits" look="quiet" icon="Gem" onClick=${() => session.open('/judge')}/>`}</div>`; }}<//><//>`;
 });

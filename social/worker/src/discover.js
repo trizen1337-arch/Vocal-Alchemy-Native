@@ -10,6 +10,7 @@ import { hiddenIds, hiddenFromSql, withFollowing } from './graph.js';
 import { playlistViews } from './playlists.js';
 import { visibleBattles } from './battles.js';
 import { beatOfDay } from './beats.js';
+import { discoveryShelves } from './discoveryShelves.js';
 import { ranking } from './top.js';
 import { contestView } from './contests.js';
 import { setPicture, dropPicture } from './media.js';
@@ -55,6 +56,7 @@ export async function discover(request, env) {
   const battles = picks.battles.length
     ? (await env.DB.prepare(`SELECT * FROM battles WHERE id IN (${picks.battles.map(() => '?').join(', ')}) ORDER BY votes_n DESC`).bind(...picks.battles).all()).results : [];
   return json({
+    ...await discoveryShelves(env, viewer.id, t),
     contests: picks.contests.map((c) => contestView(c, t)),
     beatDay: day ? (await beatViews(env, [day.beatId], viewer.id))[0] : null,
     clash: { endsAt: weekStart(t) + 7 * DAY, leader: crew ? { name: crew.name, slug: crew.slug, picture: imagePath(crew.picture), points: Math.round(crews[0].s) } : null, crews: crews.length },

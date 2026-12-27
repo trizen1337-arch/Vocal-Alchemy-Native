@@ -506,7 +506,13 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     private fun start(t: Track) {
         val path = t.audio ?: return
         nowPlaying = t
-        player.play(t.id, api.url(path), api.authHeaders(), NowPlaying(t.title, t.names(), t.cover, t.durationMs)) { skip(1, ended = true) }
+        player.play(t.id, api.url(path), api.authHeaders(), NowPlaying(t.title, t.names(), t.cover, t.durationMs)) {
+            val heard = player.lastHeardMs
+            if (t.canFinish && (t.slot == null || t.slot == "organic") && t.durationMs > 0 && heard * 10 >= t.durationMs * 9 && signedIn) {
+                scope.launch { quietly { api.post("/v1/tracks/${t.id}/finish", "heardMs" to heard) } }
+            }
+            skip(1, ended = true)
+        }
         listenTo(t)
     }
 
@@ -815,5 +821,5 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
 /** The deployed social backend. Built into the app; there is no setting for it. */
 object BuildDefaults {
-    const val SERVER = "https://deivox-social.risingsunresell.workers.dev"
+    val SERVER = if (org.paw.app.BuildConfig.OFFLINE_PREVIEW) "" else "https://deivox-social.risingsunresell.workers.dev"
 }

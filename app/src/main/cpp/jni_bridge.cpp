@@ -383,10 +383,10 @@ JNIEXPORT jlong JNICALL Java_org_paw_app_Engine_playheadFrame(JNIEnv*, jobject) 
 
 JNIEXPORT jint JNICALL Java_org_paw_app_Engine_toggleRecordSession(
         JNIEnv* env, jobject, jlong gen, jstring dir, jstring baseName,
-        jlong countInFramesIfStopped) {
+        jlong countInFramesIfStopped, jlong frameLimit) {
     return AudioEngine::instance().toggleRecordSession(gen, toStdString(env, dir),
                                                        toStdString(env, baseName),
-                                                       countInFramesIfStopped);
+                                                       countInFramesIfStopped, frameLimit);
 }
 
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_setPlayedDir(JNIEnv* env, jobject, jstring dir) {

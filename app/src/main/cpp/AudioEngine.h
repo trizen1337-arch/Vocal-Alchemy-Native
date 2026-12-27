@@ -280,7 +280,7 @@ public:
     // punch-in mid-play must not freeze the transport under the musician.
     // kRecToggleError leaves a message in lastRecordError().
     int toggleRecordSession(int64_t gen, const std::string& dir, const std::string& baseName,
-                            int64_t countInFramesIfStopped);
+                            int64_t countInFramesIfStopped, int64_t frameLimit = 0);
     std::string lastRecordError();
 
     // Result contract. finishRecordAsync flips capture off, sets the transport
@@ -479,7 +479,7 @@ private:
     void playLocked();
     void stopAllLocked();
     std::string startRecordLocked(const std::string& dir, const std::string& baseName,
-                                  int64_t countInFrames);
+                                  int64_t countInFrames, int64_t frameLimit);
     bool finishRecordAsyncLocked(bool keepRolling);
     void buildClickBuffersLocked();
     void renderClickInto(float* stereoOut, int frames, int64_t gridStart);
@@ -634,6 +634,7 @@ private:
     std::atomic<uint64_t> mRecStopTick{0};
     std::atomic<int64_t> mRecStartFrame{-1};
     std::atomic<int64_t> mRecFramesCaptured{0};
+    std::atomic<int64_t> mRecFrameLimit{0};  // zero for open-ended takes
     std::atomic<int64_t> mRecDropped{0};
     std::atomic<RecordSession*> mRecSession{nullptr};
     std::unique_ptr<RecordSession> mRecSessionOwned;  // under mControlMutex

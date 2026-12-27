@@ -39,17 +39,21 @@ server's own calls and paints their pictures; the app's screen tests run against
 
 ## Rules worth knowing
 
-**Judging.** The server picks the song. New songs get ten listens within 72 hours whoever made them. No
+**Judging.** The server picks the song. New songs get priority for ten free reviews for 72 hours, subject to available judges. No
 title, artist or song id until it is rated; the artist never learns who judged. 60% or 90 seconds must be
 heard, and heard time can't run ahead of the clock. Three marks (bars, delivery, impression), weighted by how
 the judge has been judging. A credit a judgment, 30 a day, or a listen for a song of your own.
+
+Sessions and extra listens are feedback only. Assignment purpose is fixed when the song is offered.
+Free reviews come first. Feedback scores cannot change song ratings, chart positions, contest eligibility or results.
+The rotation and scoring rules for Discover are in [the social guide](../../docs/social.md).
 
 **Battles.** Someone is called out by name (72 hours to answer) or anyone (14 days). Both verses must be heard
 before a vote counts, the score is hidden until you vote, and voting lasts 48 hours. Votes from the crew of
 one side count half. Fewer than three votes pay no crowns.
 
 **Hot.** Organic places, every fourth one a pushed song, at most every fifth a marked boost. One free push a
-week for everyone; more cost credits earned by judging. Boosted plays never count for charts.
+week for everyone; more cost credits earned by judging. Charts count only organic plays. All placement plays still appear in the public total.
 
 **Reports.** Three separate reports hide something until a person looks. Blocks hide both ways everywhere.
 

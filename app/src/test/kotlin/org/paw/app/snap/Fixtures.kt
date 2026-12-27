@@ -191,6 +191,19 @@ fun demoController(context: Context, configureShadow: () -> Unit = {}): SongCont
     })
 }
 
+/** Five passes in a single file, as the loop recorder would place them. */
+fun fiveVocals(context: Context): SongController {
+    ShadowEngine.reset()
+    val store = ProjectStore(context)
+    val name = "Five passes"
+    val dir = store.audioDir(store.dirFor(name))
+    val take = fakeTake(dir, "take_loops_t1.wav", sec(40.0))
+    val clips = List(5) { i -> Clip(i + 1, take, sec(8.0) * i, sec(8.0), 0) }
+    val track = Track(1, "Lead", clips = clips, inputDevice = InputDevice.Usb("M-Track Duo"))
+    val song = Song(name, tracks = listOf(track), nextClipId = 6, nextTrackId = 2)
+    return startController(context, name, song) {}
+}
+
 /** A brand-new song exactly as ProjectStore.create makes it: two default
  *  tracks, no clips, transport stopped. */
 fun emptyController(context: Context): SongController {

@@ -61,6 +61,8 @@ internal fun Deed.words(): String {
         "unban" -> if (type == "user") "let $it back in" else "let someone back in"
         "radio" -> "put $it on the radio"
         "unradio" -> "took $it off the radio"
+        "spotlight" -> "featured the artist behind $it"
+        "unspotlight" -> "ended the artist feature for $it"
         "feature" -> "featured $it"
         "unfeature" -> "took $it off Featured"
         "shelf" -> "put $it on a Deivox playlist"
@@ -173,7 +175,18 @@ private fun Picking(session: SocialSession, type: String, id: String, c: TeamCar
         }
         SwitchRow("Deivox Radio", c.onRadio, about = if (c.onRadio && c.radioNote.isNotBlank()) "“${c.radioNote}”" else "Plays for everyone who tunes in", g = Glyph.Radio) { radio(it) }
         if (c.onRadio) Row(Modifier.padding(start = 44.dp)) { TextAction(if (c.radioNote.isBlank()) "Say why you picked it" else "Change what you said", { session.askLine("Why this one?", "Listeners see it while it plays", c.radioNote, maxLength = 140, lines = 2) { radio(true, it.ifBlank { null }) } }) }
-        SwitchRow("Featured", c.featured, about = "On Discover, where everyone looks first", g = Glyph.Award) { on ->
+        if (c.canSpotlight) {
+            fun spotlight(on: Boolean, note: String = "") = session.call {
+                session.api.post("/v1/admin/spotlight", "trackId" to id, "on" to on, "note" to note)
+                load.again(); then()
+                session.message = if (on) "Artist featured for 7 days" else "Artist feature ended"
+            }
+            SwitchRow("Feature artist", c.spotlightNote != null, about = c.spotlightNote ?: "Show this song on Discover for 7 days. Replaces their current feature.", g = Glyph.Star) { on ->
+                if (!on) spotlight(false)
+                else session.askLine("Why this artist?", "Introduce them to listeners", maxLength = 140, lines = 2) { spotlight(true, it) }
+            }
+        }
+        SwitchRow("Featured song", c.featured, about = "On Discover, where everyone looks first", g = Glyph.Award) { on ->
             session.call { session.api.post("/v1/admin/feature", "trackId" to id, "on" to on); load.again(); then(); session.message = if (on) "Featured" else "Not featured any more" }
         }
         MenuRow("Add to a playlist", Glyph.AddToList, about = if (c.shelves.isEmpty()) "One of Deivox's, or your own" else "On ${c.shelves.joinToString(", ")}", arrow = true) { session.call { session.addToPlaylist(session.api.track(id)) } }

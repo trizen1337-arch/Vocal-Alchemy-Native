@@ -29,15 +29,15 @@ async function songPoints(env, week) {
   const rows = week
     ? (await env.DB.prepare(
       `SELECT t.id, t.user_id, u.created_at joined, SUM(x.sw) sw, SUM(x.w) w, SUM(x.p) p FROM (
-          SELECT track_id, SUM(score * weight) sw, SUM(weight) w, 0 p FROM judgments WHERE week = ?1 AND calibration = 0 GROUP BY track_id
-          UNION ALL SELECT track_id, 0, 0, COUNT(*) FROM plays WHERE week = ?1 AND source NOT IN ('boost', 'link') GROUP BY track_id
+          SELECT track_id, SUM(score * weight) sw, SUM(weight) w, 0 p FROM judgments WHERE week = ?1 AND calibration = 0 AND feedback_only = 0 GROUP BY track_id
+          UNION ALL SELECT track_id, 0, 0, COUNT(*) FROM plays WHERE week = ?1 AND source = 'organic' GROUP BY track_id
         ) x JOIN tracks t ON t.id = x.track_id JOIN users u ON u.id = t.user_id
         WHERE t.status = 'live' AND t.is_calibration = 0 AND t.battle_only = 0 AND u.banned = 0 GROUP BY t.id`,
     ).bind(week).all()).results
     : (await env.DB.prepare(
       `SELECT t.id, t.user_id, u.created_at joined, t.rate_sw sw, t.rate_w w, t.plays_n - t.boost_plays_n p FROM tracks t JOIN users u ON u.id = t.user_id
         WHERE t.status = 'live' AND t.is_calibration = 0 AND t.battle_only = 0 AND u.banned = 0 AND (t.rate_w > 0 OR t.plays_n > t.boost_plays_n)
-        ORDER BY t.plays_n DESC LIMIT 2000`,
+        ORDER BY (t.plays_n - t.boost_plays_n) DESC LIMIT 2000`,
     ).all()).results;
   return rows.map((r) => ({ id: r.id, by: r.user_id, joined: r.joined, s: chartScore(r.sw, r.w, r.p) }));
 }
@@ -59,7 +59,7 @@ const MAKE = {
   rookies: async (env, week, end) => ranked(byArtist(await songPoints(env, week)).filter((p) => end - p.joined < RULES.rookieDays * DAY)),
   judges: async (env, week) => ranked((await env.DB.prepare(
     `SELECT j.judge_id id, SUM(j.words IS NULL OR j.words = 'useful') + 4 * SUM(COALESCE(c.helpful = 1, 0)) - SUM(COALESCE(c.helpful = -1, 0)) s FROM judgments j JOIN users u ON u.id = j.judge_id AND u.banned = 0
-       LEFT JOIN comments c ON c.id = j.comment_id ${week ? 'WHERE j.week = ?' : ''} GROUP BY j.judge_id`,
+       LEFT JOIN comments c ON c.id = j.comment_id WHERE j.feedback_only = 0 ${week ? 'AND j.week = ?' : ''} GROUP BY j.judge_id`,
   ).bind(...(week ? [week] : [])).all()).results),
   // Three for a win, one for standing up; the votes behind it count a little.
   battlers: async (env, week, end) => ranked((await env.DB.prepare(

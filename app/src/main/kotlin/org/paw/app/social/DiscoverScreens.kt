@@ -63,6 +63,7 @@ fun DiscoverScreen(session: SocialSession) {
         Pull(load.busy, { load.again() }) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
                 OnAir(session)
+                if (d != null) DiscoveryShelves(d, session)
                 Section("Get recognized")
                 val prize = d?.contests?.firstOrNull()
                 Lead(Glyph.Trophy, "Contests", Colors.warn, if (prize != null) if (d.contests.size == 1) prize.prize.ifBlank { "1 open" } else "${d.contests.size} open" else null) { session.open(Route.Contests) }
@@ -102,6 +103,37 @@ private fun Lead(g: Glyph, text: String, color: Color, detail: String? = null, d
         }
         Spacer(Modifier.width(6.dp))
         Icon(Glyph.Right, Colors.dim, 18.dp)
+    }
+}
+
+@Composable
+private fun DiscoveryShelves(d: Discover, session: SocialSession) {
+    if (d.spotlights.isNotEmpty()) {
+        Section("Featured artists", icon = Glyph.Star)
+        val queue = d.spotlights.map { it.track }
+        Shelf {
+            for (pick in d.spotlights) {
+                val artist = pick.track.artist
+                Column(Modifier.width(300.dp).clip(RoundedCornerShape(16.dp)).background(Colors.raised).padding(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        ArtistTile(artist, session)
+                        SongTile(pick.track, session, queue, 144.dp)
+                    }
+                    Text("Team pick, ${left(pick.endsAt)} left", style = Type.small.copy(color = Colors.accent), modifier = Modifier.padding(top = 8.dp))
+                    Text(pick.note, style = Type.body)
+                }
+            }
+        }
+    }
+    if (d.firstListen.isNotEmpty()) {
+        Section("First listens", "Judge new music", Glyph.Gem) { session.open(Route.Judge) }
+        Text("New songs that fewer than ten people have heard.", style = Type.small, modifier = Modifier.padding(16.dp, 4.dp))
+        Shelf { for (t in d.firstListen) SongTile(t, session, d.firstListen) }
+    }
+    if (d.emerging.isNotEmpty()) {
+        Section("Emerging artists", icon = Glyph.Chart)
+        Text("Artists under 500 followers, picked by how often listeners finish, return and like.", style = Type.small, modifier = Modifier.padding(16.dp, 4.dp))
+        Shelf { for (t in d.emerging) SongTile(t, session, d.emerging) }
     }
 }
 

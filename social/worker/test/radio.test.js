@@ -116,12 +116,11 @@ test('a full session ends by itself, a deleted song gives the rest back, and fre
   await w.post(`/v1/tracks/${id}/session`, a, { judges: 10 });
   const b = await w.user('newbie');
   const fresh = await w.track(b, 'First one', 60_000);
-  // Heads: the session first. Tails: whoever is owed their first ten.
-  w.randoms(0.9, 0.2, 0, 0.9, 0.7, 0);
-  assert.equal((await w.judgeOnce(list[0], 5)).result.body.revealed.trackId, id);
-  assert.equal((await w.judgeOnce(list[1], 5)).result.body.revealed.trackId, fresh);
+  // No paid session can jump the line ahead of a new artist.
+  assert.equal((await w.judgeOnce(list[0], 5)).result.body.revealed.trackId, fresh);
   w.env.DB.db.exec(`UPDATE tracks SET guarantee_until = 0 WHERE id = '${fresh}'`);
-  for (const j of list.slice(1, 10)) await w.judgeOnce(j, 8);
+  for (const j of list.slice(1)) assert.equal((await w.judgeOnce(j, 8)).result.body.revealed.trackId, id);
+  assert.deepEqual(Object.values(w.sql('SELECT judged_count, feedback_n, rate_w FROM tracks WHERE id = ?', id)), [10, 10, 0]);
   assert.equal(w.sql(`SELECT got g FROM hearings`).g, 10);
   w.advance(4 * 60_000);
   await w.get('/v1/pulse', a);

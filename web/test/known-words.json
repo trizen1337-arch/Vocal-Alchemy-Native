@@ -94,5 +94,17 @@
  {
   "words": "There isn't enough free space on this phone",
   "why": "The website converts songs in memory and needs no free space for it."
+ },
+ {
+  "words": "Studio preview",
+  "why": "The preview build without a server: only the app has one"
+ },
+ {
+  "words": "Recording and mixing work offline. Social features are disconnected in this preview.",
+  "why": "The preview build without a server: only the app has one"
+ },
+ {
+  "words": "Open Studio",
+  "why": "The preview build without a server: only the app has one"
  }
 ]

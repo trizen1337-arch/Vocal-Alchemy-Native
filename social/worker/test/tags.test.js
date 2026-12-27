@@ -81,7 +81,6 @@ test('who judged a song and says yes to being on it: their marks and words come 
   const id = await w.track(a, 'Ours'), other = await w.track(a, 'Another');
   // Both on the one song; [score] of the first will go.
   const judge = async (u, score, words) => { await w.env.DB.db.exec(`UPDATE tracks SET status = 'draft' WHERE id = '${other}'`); const r = await w.judgeOnce(u, score, words); await w.env.DB.db.exec(`UPDATE tracks SET status = 'live' WHERE id = '${other}'`); return r.result.body; };
-  w.env.DB.db.exec(`INSERT INTO hearings (id, user_id, track_id, wants, each, status, created_at, due_at) VALUES ('hg_1', '${a.id}', '${id}', 10, 10, 'open', ${w.now()}, ${w.now() + 72 * 3_600_000})`);
   const kay = await judge(k, 9, 'Drums hit hard and the flow on verse one is clean, but the mix buries the ad-libs, lift them');
   const jay = await judge(j, 3, WORDS);
   assert.equal(jay.creditsEarned, 1);
@@ -89,12 +88,12 @@ test('who judged a song and says yes to being on it: their marks and words come 
   await w.post(`/v1/comments/${words.id}/mark`, a, { helpful: true });
   const artist = async () => ({
     judged: (await w.get(`/v1/tracks/${id}`, a)).body.track.judged, feedback: (await w.get('/v1/judge/feedback', a)).body.feedback.map((f) => f.score), comments: (await w.get(`/v1/tracks/${id}/comments`, a)).body.comments.length,
-    marks: (await w.get(`/v1/tracks/${id}/stats`, a)).body.judged.count, session: (await w.get(`/v1/tracks/${id}/session`, a)).body.running.heard,
+    marks: (await w.get(`/v1/tracks/${id}/stats`, a)).body.judged.count,
   });
   const theirs = async () => { const s = (await w.get('/v1/judge/stats', j)).body, c = (await w.get('/v1/career', j)).body; return { credits: s.credits, judgments: s.judgments, today: s.today, respect: s.respect, rank: s.rank, exact: w.sql('SELECT judge_rank r FROM users WHERE id = ?', j.id).r, week: JSON.stringify(c).match(/"id":"judge"[^}]*/g) }; };
   const had = await artist(), earned = await theirs();
   assert.ok(earned.week?.length && earned.today === 1 && earned.respect === 1 && earned.credits >= 1, JSON.stringify(earned));
-  assert.deepEqual([had.judged.count, had.feedback, had.comments, had.marks, had.session], [2, [3, 9], 2, 2, 2]);
+  assert.deepEqual([had.judged.count, had.feedback, had.comments, had.marks], [2, [3, 9], 2, 2]);
 
   // One who judged and one who never did are asked, and both say yes.
   await w.patch(`/v1/tracks/${id}`, a, { feats: ['jay', 'nina'] });
@@ -106,7 +105,7 @@ test('who judged a song and says yes to being on it: their marks and words come 
 
   // Off the song, and counted anew from who is left.
   const has = await artist();
-  assert.deepEqual([has.judged.count, has.judged.rating, has.feedback, has.comments, has.marks, has.session], [1, 9, [9], 1, 1, 1]);
+  assert.deepEqual([has.judged.count, has.judged.rating, has.feedback, has.comments, has.marks], [1, 9, [9], 1, 1]);
   assert.deepEqual(w.sql('SELECT rate_sw sw, rate_w w FROM tracks WHERE id = ?', id), w.sql('SELECT SUM(score * weight) sw, SUM(weight) w FROM judgments WHERE track_id = ?', id));
   assert.equal(w.sql('SELECT COUNT(*) n FROM judgments WHERE judge_id = ? AND (track_id = ? OR artist_id = ?)', j.id, id, a.id).n, 0);
   assert.equal(w.sql('SELECT COUNT(*) n FROM comments WHERE body = ?', WORDS).n, 0);
@@ -131,6 +130,27 @@ test('who judged a song and says yes to being on it: their marks and words come 
   assert.deepEqual([(await artist()).judged.count, (await artist()).judged.rating], [0, null]);
   assert.ok(!(await w.get('/v1/activity', a)).body.items.some((i) => i.kind === 'judged'));
   assert.ok(kay.credits > 0);
+});
+
+test('who is asked onto a song hears it wherever the song is shown, and nobody else does', async () => {
+  const w = world(), a = await w.user('artist'), b = await w.user('bee'), c = await w.user('cee');
+  const id = await w.track(a, 'Ours', 60_000, { feats: ['bee', 'cee'] });
+  const inFeed = async (u) => (await w.get('/v1/feed/new', u)).body.tracks.find((t) => t.id === id);
+  assert.equal((await inFeed(b)).asksYou, true); assert.equal((await inFeed(b)).asked, undefined);
+  const own = await inFeed(a); assert.equal(own.asksYou, undefined); assert.equal(own.asked, undefined);
+  await w.post(`/v1/tracks/${id}/feat`, c);
+  assert.equal((await inFeed(c)).asksYou, undefined); assert.equal((await inFeed(b)).asksYou, true);
+});
+
+test('a judge of a paid session who says yes to being on the song is missing from the session again, so another is found', async () => {
+  const w = world(), a = await w.user('artist'), j = await w.user('jay'), k = await w.user('kay'), id = await w.track(a, 'Ours');
+  w.env.DB.db.exec(`UPDATE tracks SET guarantee_until = 0 WHERE id = '${id}'`);
+  w.env.DB.db.exec(`INSERT INTO hearings (id, user_id, track_id, wants, each, status, created_at, due_at) VALUES ('hg_1', '${a.id}', '${id}', 10, 10, 'open', ${w.now()}, ${w.now() + 72 * 3_600_000})`);
+  await w.judgeOnce(j, 3); await w.judgeOnce(k, 9);
+  const seen = async () => { const d = (await w.get(`/v1/tracks/${id}`, a)).body.track.judged; return [d.count, d.feedbackOnly, d.rating, (await w.get(`/v1/tracks/${id}/session`, a)).body.running.heard]; };
+  assert.deepEqual(await seen(), [2, 2, null, 2]);
+  await w.patch(`/v1/tracks/${id}`, a, { feats: ['jay'] }); assert.equal((await w.post(`/v1/tracks/${id}/feat`, j)).status, 200);
+  assert.deepEqual(await seen(), [1, 1, null, 1]);
 });
 
 test('who has the song open to judge it and says yes can\'t rate it any more', async () => {

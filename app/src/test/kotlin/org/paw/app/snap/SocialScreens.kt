@@ -175,6 +175,17 @@ class SocialScreens : SnapshotBase() {
         look("social-news", s)
     }
 
+    @Test fun rotating_artist_features() {
+        val s = DemoTown.session(Tab.Discover)
+        open(s)
+        waitFor("Featured artists")
+        waitFor("First listens")
+        waitFor("Emerging artists")
+        look("social-artists", s)
+        text("Get recognized").performScrollTo()
+        look("social-emerging", s)
+    }
+
     @Test fun playing_goes_on() {
         val s = DemoTown.session()
         open(s)

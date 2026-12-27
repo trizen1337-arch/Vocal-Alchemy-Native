@@ -169,6 +169,7 @@ object Engine {
         dir: String,
         baseName: String,
         countInFramesIfStopped: Long,
+        frameLimit: Long,
     ): Int
 
     /** Where takes started from now on also keep what the speaker played, frame

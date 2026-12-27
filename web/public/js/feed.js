@@ -86,8 +86,8 @@ export function TrackPage({ id }) {
       <${SongCard} track=${t} whole/>
       ${t.battleId && html`<${LeadCard} g="Battle" text="Hear the battle it's from" to=${`/battle/${t.battleId}`}/>`}${t.contestId && html`<${LeadCard} g="Trophy" text="See the contest it's in" to=${`/contest/${t.contestId}`}/>`}
       ${mine && j && !isPhoto(t) && !t.battleOnly && html`<div class="gap"><${Panel} onClick=${() => session.open(`/feedback/${t.id}`)}><div class="line"><${Icon} g="Gem" color="var(--on)"/><div class="grow"><p class="title">${j.count === 0 ? 'Judges are on their way' : `${count(j.count, 'judge')} heard it`}</p>
-        <p class="small">${j.count < j.guaranteed ? `The first ${j.guaranteed} come by themselves. Judging others brings more` : j.bonusLeft > 0 ? `${j.bonusLeft} more on the way` : 'Only you see this. Judges stay hidden.'}</p></div>${j.rating != null && html`<b class="h1 gold">${j.rating.toFixed(1)}</b>`}</div>
-        ${j.count < j.guaranteed && html`<${Bar} value=${j.count / j.guaranteed} color="var(--on)"/>`}<//></div>`}
+        <p class="small">${j.count - (j.feedbackOnly || 0) < j.guaranteed ? `New songs get priority for their first ${j.guaranteed} free reviews while judges are available.` : j.bonusLeft > 0 ? `${j.bonusLeft} more on the way` : 'Only you see this. Judges stay hidden.'}</p></div>${j.rating != null && html`<b class="h1 gold">${j.rating.toFixed(1)}</b>`}</div>
+        ${j.feedbackOnly > 0 && html`<p class="small">${count(j.feedbackOnly, 'extra review')} for you alone, not in your score</p>`}${j.count - (j.feedbackOnly || 0) < j.guaranteed && html`<${Bar} value=${(j.count - (j.feedbackOnly || 0)) / j.guaranteed} color="var(--on)"/>`}<//></div>`}
       ${(mine || (t.feats || []).some((p) => session.isMe(p))) && !isPhoto(t) && !t.battleOnly && t.status === 'live' && html`<${ListenedCard} t=${t}/>`}
       ${t.lyrics && html`<${LyricsCard} text=${t.lyrics}/>`}
       <${Comments} talk=${talk} artist=${t.artist} pinned=${t.pinnedComment}/><//>

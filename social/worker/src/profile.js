@@ -205,6 +205,7 @@ export async function deleteMe(request, env) {
     q(`UPDATE rooms SET last_body = '', last_by = NULL WHERE last_by = ?`, id),
     // Deivox's own playlists stay Deivox's when whoever made them goes.
     q(`UPDATE playlists SET user_id = COALESCE((SELECT id FROM users WHERE owner = 1 AND id != ?1), user_id) WHERE user_id = ?1 AND official = 1`, id),
+    q(`DELETE FROM artist_spotlights WHERE artist_id = ?1 OR added_by = ?1`, id),
     q(`UPDATE radio SET note = '' WHERE added_by = ?`, id),
     q(`UPDATE playlists SET status = 'removed', title = 'Deleted playlist', about = '' WHERE user_id = ?`, id),
     ...['crews.picture', 'crews.banner', 'rooms.picture', 'contests.banner', 'news.picture'].map((x) => x.split('.')).map(([table, col]) =>

@@ -489,6 +489,8 @@ div.under:has(> .comment) { height: auto; }
 .atile { flex: none; width: 112px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .atile .member-ring { margin: 10px; } /* with its wave as large as the others */
 .atile .name { max-width: 100%; font-size: 13.5px; }
+.intro { flex: none; width: 300px; background: var(--raised); border-radius: 16px; padding: 12px; }
+.introrow { display: flex; gap: 14px; margin-bottom: 8px; }
 .tagpill { flex: none; padding: 11px 14px; border-radius: 99px; background: var(--raised); color: var(--on); font-size: 13px; line-height: 17px; font-weight: 600; white-space: pre; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 18px 14px; padding: 16px; }
 .grid .stile { width: auto; }

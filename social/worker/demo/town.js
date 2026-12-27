@@ -231,6 +231,7 @@ export async function town(realNow = Date.now()) {
   await must(w.post('/v1/admin/news', owner, { title: 'Battles are here', body: 'Call somebody out from their page. You both get the same beat, and people vote once they heard both of you.', target: '' }));
   await must(w.post('/v1/admin/beatday', owner, { beatId: beats.booming, day: new Date(realNow).toISOString().slice(0, 10) }));
   await song('today', p.versace_v, 'Boom Goes', { beatId: beats.booming, genre: 'trap' }, ['record', '#ff4e50', '#1a1a2e', 9]);
+  await song('debut', p.beatdoctor, 'The Last Bus', { genre: 'boom-bap' }, ['hills', '#3a1c71', '#ff9068', 4]);
   await song('today2', p.big_lenox, 'Hard Hat', { beatId: beats.booming, genre: 'trap' }, ['sun', '#3a1c71', '#ff512f', 9]);
   for (const u of [p.kaylo, p.minaray, owner]) { await w.put(`/v1/tracks/${songs.today}/like`, u); await w.post(`/v1/tracks/${songs.today}/play`, u, { source: 'organic' }); }
   const list = async (u, title, tracks, official, about) => {
@@ -309,6 +310,8 @@ export async function town(realNow = Date.now()) {
 
   // From here on the clock is the real one.
   env.clock = () => Date.now();
+  await must(w.post('/v1/admin/spotlight', mod, { trackId: songs.porch, note: 'Listen for the harmony that comes in on the second hook.' }));
+  await must(w.post('/v1/admin/spotlight', owner, { trackId: songs.rookie, note: 'A debut freestyle with a sharp change of pace halfway through.' }));
   env.DB.db.exec(`DELETE FROM cache`);
   await w.get('/v1/top/songs?when=now', owner); // places in the chart show on the songs
   return { w, people: p, songs, beats, contest: contest.id, live, over, called: called.id, lists, remix, unity: unity.id, plaza: plaza.id, flyer: flyer.id };
