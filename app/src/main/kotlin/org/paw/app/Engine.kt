@@ -172,6 +172,16 @@ object Engine {
         frameLimit: Long,
     ): Int
 
+    /** One line that goes into the journal beside every take started from now on
+     *  (<take>.rec, there until the song the take is in has been saved). */
+    external fun setTakeNote(note: String)
+
+    /** Makes a whole WAV at [out] of a take the app went down under, from its
+     *  [journal]. The take itself is only read. Frames (0 for nothing there, -1
+     *  for no room), the playhead at the first of them or -1, loop start and end,
+     *  the track, and 1 when the take is whole as it is and nothing was made. */
+    external fun recoverTake(journal: String, out: String): LongArray
+
     /** Where takes started from now on also keep what the speaker played, frame
      *  for frame with the take, as "<baseName>.wav"; "" for nowhere. */
     external fun setPlayedDir(dir: String)

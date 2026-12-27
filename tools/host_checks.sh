@@ -31,9 +31,15 @@ g++ -std=c++17 -O2 -I"$c" -I"$c/effects/signalsmith" tools/clipfx_sanity.cpp "$c
 g++ -std=c++17 -O2 -Wall -Wextra -I"$c" -I"$c/effects/signalsmith" tools/tune_sanity.cpp "$c"/{KeyFinder,TempoFinder,WavFile}.cpp -o /tmp/tune_sanity
 /tmp/tune_sanity
 g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/recording_sanity.cpp "$c"/{LatencyProbe,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/recording_sanity
+g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/tail_sanity.cpp "$c"/{LatencyProbe,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/tail_sanity
+/tmp/tail_sanity
 /tmp/recording_sanity
 g++ -std=c++17 -O2 -pthread -Itools/fakes -I"$c" tools/session_sanity.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/session_sanity
 timeout 120 /tmp/session_sanity
+g++ -std=c++17 -O2 -Wall -Wextra -pthread -Itools/fakes -I"$c" tools/recovery_sanity.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/recovery_sanity
+timeout 120 /tmp/recovery_sanity
+g++ -std=c++17 -O2 -Wall -Wextra -pthread -Itools/fakes -I"$c" tools/split_sanity.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/split_sanity
+timeout 120 /tmp/split_sanity
 g++ -std=c++17 -O2 -Wall -Wextra -pthread -Itools/fakes -I"$c" tools/timing_sanity.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/timing_sanity
 g++ -std=c++17 -O2 -Wall -Wextra -pthread -Itools/fakes -I"$c" tools/room_sanity.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/room_sanity
 timeout 60 /tmp/room_sanity

@@ -55,6 +55,8 @@ struct Node {
     std::set<int> dirty;
     bool told = false;    // name, size and time as they are saved
     bool saving = false;  // on its way to the browser's storage, not there yet
+    int64_t safe = 0;     // the size it was last saved with
+    int64_t grew = 0;     // when the chunk it is growing in was last saved
 };
 using Ref = std::shared_ptr<Node>;
 
@@ -586,16 +588,24 @@ PAGE const char* files_changes() {
         if (n->asset || (n->told && n->dirty.empty()) || p.compare(0, 6, "/cache") == 0) continue;  // what is only passing through
         std::string list;
         const int last = static_cast<int>((n->size - 1) / kChunk);
+        bool growing = false;
         for (auto it = n->dirty.begin(); it != n->dirty.end();) {
-            // The chunk a take is growing in is saved when it is full.
-            if (n->writers > 0 && *it == last && n->size % kChunk != 0) { ++it; continue; }
+            // The chunk a take is growing in is saved once a second: that is
+            // the most a page can lose that goes down under one.
+            if (n->writers > 0 && *it == last && n->size % kChunk != 0) {
+                if (nowMs() - n->grew < 1000) { growing = true; ++it; continue; }
+                n->grew = nowMs();
+            }
             list += (list.empty() ? "" : ",") + std::to_string(*it);
             it = n->dirty.erase(it);
         }
         if (n->told && list.empty()) continue;
         n->told = n->writers == 0;
         n->saving = true;
-        gText += std::to_string(n->id) + ' ' + (n->dir ? '1' : '0') + ' ' + std::to_string(n->size) + ' ' + std::to_string(n->mtime) + ' ' + (list.empty() ? "-" : list) + ' ' + p + '\n';
+        // Never longer than what is there: a page that went down in between
+        // would find silence at the end that nobody recorded.
+        n->safe = growing ? std::min(n->size, std::max(n->safe, last * kChunk)) : n->size;
+        gText += std::to_string(n->id) + ' ' + (n->dir ? '1' : '0') + ' ' + std::to_string(n->safe) + ' ' + std::to_string(n->mtime) + ' ' + (list.empty() ? "-" : list) + ' ' + p + '\n';
     }
     return gText.c_str();
 }

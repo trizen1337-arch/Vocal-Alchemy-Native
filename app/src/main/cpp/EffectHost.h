@@ -103,6 +103,9 @@ public:
     // when the sound passes as it came, else 1, and never at one jump.
     float turn = 0.0f;
     bool turns = false;
+    // Frames since anything went in or came out, while the chain listens.
+    int64_t quiet = 0;
+    bool asleep = false;  // bypassed: it neither hears nor sounds
     // Control-side memory of the two knobs behind wetTarget.
     std::atomic<bool> bypass{false};
     std::atomic<float> mix{1.0f};
@@ -128,6 +131,12 @@ public:
     float readout(size_t unitIdx, int which) const;
     // How many frames later the sound comes out than it went in.
     int lateness() const { return mLate; }
+    // Offline only, before the first process(): keeps track of what goes in and
+    // comes out of every unit, for stillToCome().
+    void listen(int sampleRate) { mListenRate = sampleRate; }
+    // Whether any of the units may still have sound in it that nobody has heard:
+    // a delay between two repeats. False is certain, true is only possible.
+    bool stillToCome() const;
     // The last n frames out of a unit that keeps them for a picture.
     bool scope(size_t unitIdx, float* out, unsigned n) const;
 
@@ -159,6 +168,7 @@ private:
     std::vector<float> mTurned[2];  // and around one that turns the phase
     int mLate = 0;
     int mMaxFrames = 0;
+    int mListenRate = 0;  // 0: nobody asks
     float mCtlCoef = 0.1f;  // per-kCtlBlock one-pole toward targets
 };
 

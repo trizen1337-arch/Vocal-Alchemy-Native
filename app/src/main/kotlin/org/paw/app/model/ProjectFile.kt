@@ -33,7 +33,17 @@ private const val FORMAT = "deivox-project"
 /** What this app writes, and the newest it can read. A file says itself how
  *  new an app has to be to open it, so a small addition doesn't lock out all
  *  that came before. */
-private const val VERSION = 2
+private const val VERSION = 3
+
+/** A Deivox from before 3 opens no song with a clip above this, whoever turned it up. */
+private const val OLD_CLIP_GAIN = 64f
+
+/** What opening this song takes: 1 since the first, 2 for buses, sends and curves, 3 for very loud clips. */
+internal fun Song.needs(): Int = when {
+    tracks.any { t -> t.clips.any { it.gain > OLD_CLIP_GAIN } } || takeGains.values.any { it > OLD_CLIP_GAIN } -> 3
+    tracks.any { it.hasMixRouting } -> 2
+    else -> 1
+}
 
 private const val MANIFEST = "manifest.json"
 private const val SONG = "project.json"
@@ -72,6 +82,9 @@ data class ProjectContents(
     /** Used by the song and not there, or not something that plays. */
     val lost: List<String>,
 ) {
+    /** Only the newest Deivox opens it, and whoever sends it should know. */
+    val newestOnly: Boolean get() = song.needs() > 2
+
     fun bytes(withFonts: Boolean, withSpare: Boolean): Long =
         takes.sumOf { it.length() } + (if (withSpare) spare.sumOf { it.length() } else 0L) + (if (withFonts) fonts.sumOf { it.file.length() } else 0L)
 }
@@ -215,6 +228,12 @@ class ProjectPacker(private val store: ProjectStore, private val sounds: SoundSt
         val song = what.song.portable().withTakes(takes.mapTo(HashSet()) { "audio/" + it.name })
         val text = song.toJson().apply { for (k in DEVICE_KEYS) remove(k) }.toString(2).encodeToByteArray()
         if (text.size > MAX_SONG) throw IOException("This song has more in it than a project file can hold")
+        // Looked at as whoever opens it will: what they would be refused isn't sent off.
+        try {
+            songFromJson(parsed(text.decodeToString())).portable().checked(takes.mapTo(HashSet()) { "audio/" + it.name }, what.lost.toSet())
+        } catch (e: Exception) {
+            throw IOException("There is something in this song that no Deivox could open again, so no file was made. Your song is safe here. Tell us under “Report a problem” and we'll find it")
+        }
         val items = ArrayList<Item>()
         items += Item(SONG, null, text)
         for (t in takes) items += Item("audio/" + t.name, t)
@@ -239,7 +258,7 @@ class ProjectPacker(private val store: ProjectStore, private val sounds: SoundSt
         )
         val manifest = JSONObject()
             .put("format", FORMAT).put("version", VERSION)
-            .put("needs", if (song.tracks.any { it.hasMixRouting }) 2 else 1)
+            .put("needs", song.needs())
             .put("app", app).put("made", System.currentTimeMillis())
             .put("song", JSONObject().put("name", song.name).put("uid", song.uid).put("tracks", song.tracks.size)
                 .put("seconds", song.endFrame.toDouble() / song.sampleRate).put("bpm", song.tempoBpm.toDouble()))
@@ -535,7 +554,7 @@ internal fun Song.checked(takes: Set<String>, lost: Set<String> = emptySet()): S
         }
         for (c in t.clips) {
             need(c.start in 0..MAX_FRAMES && c.length in 1..MAX_FRAMES && c.srcStart in -MAX_FRAMES..MAX_FRAMES)
-            fine(c.gain, 0f, 64f)
+            fine(c.gain, 0f, MAX_CLIP_GAIN)
             if (c.isPattern) {
                 val p = byId[c.pattern] ?: no()
                 played += (c.length / framesOf(p.lengthTicks).coerceAtLeast(1).toDouble() + 1) * (p.hits.size + p.notes.size)
@@ -545,7 +564,7 @@ internal fun Song.checked(takes: Set<String>, lost: Set<String> = emptySet()): S
     // A short pattern under a clip of hours is more notes than any phone holds.
     need(played <= 3_000_000)
     for ((_, frame) in takeOrigins) need(frame in 0..MAX_FRAMES)
-    for ((_, gain) in takeGains) fine(gain, 0f, 64f)
+    for ((_, gain) in takeGains) fine(gain, 0f, MAX_CLIP_GAIN)
     for ((_, r) in renders) {
         need(r.srcFrom in 0..MAX_FRAMES && r.srcLength in 0..MAX_FRAMES)
         fine(r.semitones, -96f, 96f); fine(r.stretch, 0.01f, 100f)
@@ -555,7 +574,7 @@ internal fun Song.checked(takes: Set<String>, lost: Set<String> = emptySet()): S
         nextClipId = maxOf(nextClipId, (tracks.maxOfOrNull { t -> t.clips.maxOfOrNull { it.id } ?: 0 } ?: 0) + 1),
         nextPatternId = maxOf(nextPatternId, (patterns.maxOfOrNull { it.id } ?: 0) + 1),
         nextSampleId = maxOf(nextSampleId, (tracks.maxOfOrNull { t -> t.samples.maxOfOrNull { it.id } ?: 0 } ?: 0) + 1),
-        tracks = tracks.map { t -> t.copy(name = t.name.take(200), clips = t.clips.map { it.clampFades() }) },
+        tracks = tracks.map { t -> t.copy(name = t.name.take(200), clips = t.clips.clampFades()) },
     )
 }
 

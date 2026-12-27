@@ -273,7 +273,7 @@ class ProjectFileTest {
         // One bit, anywhere in what matters.
         for (at in listOf(b.size / 3, b.size / 2, b.size * 3 / 4)) refused(b.copyOf().also { it[at] = (it[at].toInt() xor 4).toByte() }, "damaged")
         val all = files(b)
-        refused(again(all, honest = true) { it.put("needs", 3).put("version", 3) }, "newer Deivox")
+        refused(again(all, honest = true) { it.put("needs", 4).put("version", 4) }, "newer Deivox")
         refused(again(all, honest = true) { it.put("format", "else") }, "isn't a Deivox project")
         // Packed again, squeezed, by some other program.
         val out = ByteArrayOutputStream()
@@ -357,10 +357,37 @@ class ProjectFileTest {
         assertEquals(copied, songFromJson(copied.toJson()))
     }
 
+    /** Whatever the editor lets somebody do can be sent and opened again, and sounds the same there. */
+    @Test fun everyLimitOfTheEditorTravels() {
+        val dir = song(); val s = here.load(dir)!!
+        fun needs(b: ByteArray) = JSONObject(files(b).getValue("manifest.json").decodeToString()).getInt("needs")
+        val lead = s.tracks[0]; val fader = Math.pow(10.0, MAX_FADER_DB / 20.0).toFloat()
+        for ((gain, want) in listOf(0f to 1, 1f to 1, 64f to 1, 65f to 3, 89.125f to 3, MAX_CLIP_GAIN to 3)) {
+            val loud = s.copy(
+                tempoBpm = 300f, beatsPerBar = 12, takeGains = mapOf(lead.clips[0].take to gain),
+                tracks = s.tracks.map { t -> if (t.id != lead.id) t.copy(gain = fader, pan = 1f) else t.copy(gain = 0f, pan = -1f, clips = t.clips.map { it.copy(gain = gain, fadeIn = it.length, fadeOut = it.length) }) },
+            ).withUids()
+            here.save(dir, loud)
+            val b = pack(dir); assertEquals("$gain", want, needs(b))
+            val r = open(b); val back = there.load(r.dir)!!
+            assertEquals("$gain", loud.tracks.map { t -> t.gain to t.clips.map { listOf(it.gain, it.fadeIn, it.fadeOut) } }, back.tracks.map { t -> t.gain to t.clips.map { listOf(it.gain, it.fadeIn, it.fadeOut) } })
+            assertEquals(loud.takeGains, back.takeGains); assertEquals(listOf(300f, 12), listOf(back.tempoBpm, back.beatsPerBar))
+            r.dir.deleteRecursively()
+        }
+        // What can't be a level is still refused, and noticed before anything is sent.
+        for (bad in listOf(MAX_CLIP_GAIN + 1, -1f)) {
+            refused(withSong(pack(song())) { it.getJSONArray("tracks").getJSONObject(0).getJSONArray("clips").getJSONObject(0).put("gain", bad.toDouble()) }, "the song in the file")
+            here.save(dir, s.copy(tracks = s.tracks.map { t -> if (t.id == lead.id) t.copy(clips = t.clips.map { it.copy(gain = bad) }) else t }))
+            try { pack(dir); throw AssertionError("packed with a gain of $bad") } catch (e: java.io.IOException) { assertTrue(e.message!!, e.message!!.contains("no file was made")) }
+        }
+    }
+
     /** What the site's test opens, web/test/from-the-app.deivox: made here and printed, to be put there. */
     @Test fun aFileForTheSite() {
         val dir = song("Made in the app — ünï")
         for ((n, s) in listOf("take_1_t1" to 0.05, "edit-20261225-101010-a" to 0.03, "import_beat" to 0.06)) File(dir, "audio/$n.wav").writeBytes(wav(s, 3))
+        // As loud as clips get, for both sides to agree on.
+        here.load(dir)!!.let { s -> here.save(dir, s.copy(takeGains = s.takeGains + (s.tracks[0].clips[0].take to MAX_CLIP_GAIN), tracks = s.tracks.map { t -> if (t.id == 1) t.copy(clips = t.clips.mapIndexed { i, c -> c.copy(gain = if (i == 0) MAX_CLIP_GAIN else 89.125f) }) else t })) }
         val b = pack(dir)
         assertEquals(1, open(b).name.length.coerceAtMost(1))
         java.util.Base64.getEncoder().encodeToString(b).chunked(4000).forEach { println("FILE $it") }
@@ -373,7 +400,7 @@ class ProjectFileTest {
         val now = there.load(r.dir)!!
         assertEquals(listOf("Lead", "Beat", "Keys"), now.tracks.map { it.name })
         assertEquals("line one\n“two” — ünï", now.lyrics)
-        assertEquals(listOf(93.7f, 0.8f, -0.25f, 2.5f), listOf(now.tempoBpm, now.tracks[0].gain, now.tracks[0].pan, now.tracks[0].clips[0].gain))
+        assertEquals(listOf(93.7f, 0.8f, -0.25f, MAX_CLIP_GAIN, 89.125f), listOf(now.tempoBpm, now.tracks[0].gain, now.tracks[0].pan, now.tracks[0].clips[0].gain, now.tracks[0].clips[1].gain))
         assertEquals(listOf(Effect("builtin:paw_comp", listOf(-24.5f, 3f, 10f, 120f, 5.1f), mix = 0.7f)), now.tracks[0].effects)
         assertEquals(listOf(Note(0, 960, 60), Note(960, 480, 64, 90)), now.patterns[1].notes)
         assertEquals(InputDevice.Usb("Their box"), now.tracks[0].inputDevice)

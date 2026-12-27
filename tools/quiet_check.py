@@ -51,7 +51,7 @@ def into_song():
     for _ in range(8):
         now = nodes(); said = [label(n) for n in now]
         if any(s == "Record" for s in said) and any("Mix" in s for s in said): return
-        for want in ("Not now", "Vocal session", "Leave it", "+  New song", "Studio"):
+        for want in ("Wait", "Not now", "Vocal session", "Leave it", "+  New song", "Studio"):
             hit = next((n for n in now if label(n) == want), None)
             if hit is not None: tap_node(hit); time.sleep(1.5); break
         else: time.sleep(1)
@@ -73,7 +73,7 @@ def take():
 for how in ("Kotlin", "C++"):
     take()
     pid = shell("pidof", app).strip().split()[0]
-    if how == "Kotlin": shell("am", "crash", app)
+    if how == "Kotlin": shell("am", "crash", pid)
     else: shell("run-as", app, "kill", "-SEGV", pid)
     print(f"{how}: down under a take; it rings again after {wait_zen(False, f'the phone stays quiet after a crash in {how}')} s, with the app still closed")
     shell("am", "force-stop", app); start(); into_song()

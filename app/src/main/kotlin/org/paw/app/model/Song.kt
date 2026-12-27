@@ -19,6 +19,11 @@ const val MASTER_TRACK_ID = -1
 /** Minimum clip length after a trim or a split: 10 ms. */
 const val MIN_CLIP_FRAMES = 480L
 
+/** As far as a clip can be turned up, 54 dB. A phone hears a voice at arm's length near -65 dBFS, and the racks are
+ *  set for one at -20: with less, their compressors never act. One limit for editing, for the level a take was
+ *  recorded at, and for what a project file may bring in. */
+const val MAX_CLIP_GAIN = 501f
+
 data class Clip(
     val id: Int,
     val take: String,      // path relative to the project dir, e.g. "audio/x.wav"
@@ -50,6 +55,52 @@ data class Clip(
 fun Clip.clampFades(): Clip =
     if (fadeIn <= length && fadeOut <= length) this
     else copy(fadeIn = fadeIn.coerceAtMost(length), fadeOut = fadeOut.coerceAtMost(length))
+
+/** A stretch of one recording that was cut and hasn't been touched since: it sounds as if it had never been,
+ *  so its fades are the ones that count, whichever piece of it they lie over. */
+data class Run(val start: Long, val end: Long, val fadeIn: Long, val fadeOut: Long)
+
+/**
+ * The run each clip is a piece of, or null for a clip by itself. Pieces carry on one another: the same recording
+ * at the same level, no fade at the cut, and nothing of another take in between in the stack. The engine has the
+ * same rule in Timeline.cpp, joinRuns(); tools/split_sanity.cpp holds it to the sample.
+ */
+fun List<Clip>.runs(): List<Run?> {
+    val out = arrayOfNulls<Run>(size)
+    if (size < 2) return out.asList()
+    val startingAt = HashMap<Long, MutableList<Int>>()
+    forEachIndexed { i, c -> if (!c.isPattern && c.length > 0 && c.fadeIn == 0L) startingAt.getOrPut(c.start) { ArrayList(1) } += i }
+    val after = IntArray(size) { -1 }
+    val follows = BooleanArray(size)
+    forEachIndexed { i, a ->
+        if (a.isPattern || a.length <= 0 || a.fadeOut != 0L) return@forEachIndexed
+        val j = startingAt[a.end]?.firstOrNull { j ->
+            val b = this[j]
+            !follows[j] && b.srcStart == a.srcStart + a.length && b.gain == a.gain && b.take == a.take &&
+                (minOf(i, j) + 1 until maxOf(i, j)).none { k -> this[k].let { !it.isPattern && it.start < a.end + TAKE_CROSSFADE && a.end - TAKE_CROSSFADE < it.end } }
+        } ?: return@forEachIndexed
+        after[i] = j
+        follows[j] = true
+    }
+    for (i in indices) {
+        if (follows[i] || after[i] < 0) continue
+        val pieces = generateSequence(i) { after[it].takeIf { n -> n >= 0 } }.toList()
+        val first = this[i]; val last = this[pieces.last()]
+        val run = Run(first.start, last.end, first.fadeIn.coerceAtMost(last.end - first.start), last.fadeOut.coerceAtMost(last.end - first.start))
+        for (k in pieces) out[k] = run
+    }
+    return out.asList()
+}
+
+/** The engine's kTakeCrossfadeFrames. */
+private const val TAKE_CROSSFADE = 240L
+
+/** Fades that outlast their clip stay only while the cut that made them so is whole. */
+fun List<Clip>.clampFades(): List<Clip> {
+    if (all { it.fadeIn <= it.length && it.fadeOut <= it.length }) return this
+    val runs = runs()
+    return mapIndexed { i, c -> runs[i]?.let { r -> c.copy(fadeIn = c.fadeIn.coerceAtMost(r.end - r.start), fadeOut = c.fadeOut.coerceAtMost(r.end - r.start)) } ?: c.clampFades() }
+}
 
 /** Slide the whole clip; the timeline has no negative side. */
 fun Clip.movedTo(newStart: Long): Clip = copy(start = newStart.coerceAtLeast(0))

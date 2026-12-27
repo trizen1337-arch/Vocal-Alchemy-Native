@@ -2387,6 +2387,20 @@ int pawLateness(const LADSPA_Descriptor* d, double rate) {
     return 0;
 }
 
+int64_t pawKeeps(const LADSPA_Descriptor* d, const float* controls, double rate) {
+    auto ms = [&](float v, float most) { return 0.001 * clampf(v, 0.0f, most) * rate; };
+    const auto spare = static_cast<int64_t>(0.05 * rate);
+    // The later pair of Spread, and the bounce to the other side and back, come on top of the time.
+    if (d->run == &runEffect<Delay>)
+        return static_cast<int64_t>(ms(controls[Delay::kTimeMs], kMaxDelaySec * 1000.0f) * (controls[Delay::kBounce] >= 0.5f ? 2.0 : 1.0) + kDelaySpreadSec * rate) + spare;
+    // What went in at the start of a slice comes out at the end of the next.
+    if (d->run == &runEffect<Reverser>) return static_cast<int64_t>(2.0 * ms(controls[Reverser::kTimeMs], kSliceMaxMs) + 0.012 * rate) + spare;
+    for (unsigned long i = 0; i < kPawBuiltinCount; ++i)
+        // The rooms and everything short: dense from the first moment on.
+        if (pawBuiltinDescriptor(i) == d) return static_cast<int64_t>(0.5 * rate);
+    return -1;
+}
+
 bool pawDrySide(const LADSPA_Descriptor* d, LADSPA_Handle handle, float* l, float* r, unsigned long n) {
     if (n == 0) return d->run == &runEffect<MultiBand> || d->run == &runEffect<Maximizer> || d->run == &runEffect<Amp>;
     const DrySide* dry = d->run == &runEffect<MultiBand>   ? &static_cast<const MultiBand*>(handle)->mDry

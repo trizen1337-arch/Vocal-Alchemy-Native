@@ -128,6 +128,9 @@ class ShadowEngine {
         var recEndReason = 0
         /** ST_REC_SILENT: how much of the take's end is nothing at all. */
         var recSilent = 0L
+        var takeNote = ""
+        /** What recoverTake finds behind a journal, by its name. */
+        val recovered = HashMap<String, LongArray>()
 
         /** Every renderClip call: the frames asked for and what to do. */
         val renders = mutableListOf<String>()
@@ -168,6 +171,8 @@ class ShadowEngine {
             songLate = 0
             recEndReason = 0
             recSilent = 0L
+            takeNote = ""
+            recovered.clear()
             playedDir = ""
             mixdownTracks.clear()
             measureQueue.clear()
@@ -418,6 +423,16 @@ class ShadowEngine {
         countIn = countInFramesIfStopped
         recordRequests += captureInputs.filterValues { it }.keys.toSet()
         return recordToggle
+    }
+
+    @Implementation
+    fun setTakeNote(note: String) { takeNote = note }
+
+    @Implementation
+    fun recoverTake(journal: String, out: String): LongArray {
+        val r = recovered[java.io.File(journal).name] ?: return LongArray(6)
+        if (r[0] > 0 && r[5] == 0L) { java.io.File(out).writeText("whole"); takeFrames[java.io.File(out).name] = r[0] }
+        return r
     }
 
     @Implementation

@@ -60,6 +60,12 @@ public:
     // still count bytes the C library buffered and then lost, so a take that
     // finalized with an error is measured with a WavReader instead.
     int64_t framesWritten() const { return static_cast<int64_t>(mDataBytes) / mBytesPerFrame; }
+    // What a TakeJournal needs to find the audio again without the header.
+    int64_t dataOffset() const { return mDataSizePos + 4; }
+    int sampleRate() const { return mSampleRate; }
+    int channels() const { return mChannels; }
+    int bits() const { return mBytesPerFrame / mChannels * 8; }
+    bool isFloat() const { return mFloat; }
     ~WavWriter();
 
 private:
@@ -70,8 +76,50 @@ private:
     long mRiffSizePos = 0;
     size_t mDataBytes = 0;
     int mBytesPerFrame = 1;
+    int mSampleRate = 0;
+    int mChannels = 1;
+    bool mFloat = false;
     bool mIoError = false;
 };
+
+// Lies beside a take of ours for as long as it isn't safely in a song:
+// <take>.rec, a few lines of text saying what the bytes are and where in the
+// song they belong. Lines are only ever added, so a process that dies while
+// writing one leaves the ones before it whole.
+class TakeJournal {
+public:
+    // Reads the format off [wav], which is open. No journal is no reason to
+    // stop a take: every call does nothing then.
+    void open(const std::string& takePath, const WavWriter& wav, int trackId,
+              int64_t loopStart, int64_t loopEnd, const std::string& note);
+    void start(int64_t songFrame);  // once, as soon as the first frame is in
+    void frames(int64_t count);     // that many are on the disk
+    void done();                    // the take is finished and its header right
+    void close();
+    // For a take that came to nothing.
+    void drop();
+    ~TakeJournal() { close(); }
+
+private:
+    void line(const char* key, int64_t value);
+    FILE* mFile = nullptr;
+    std::string mPath;
+};
+
+struct RecoveredTake {
+    int64_t frames = 0;  // 0: there is nothing to recover, and no file
+    int64_t start = -1;  // the playhead at the first frame, -1 when it never came to that
+    int64_t loopStart = -1, loopEnd = -1;
+    int trackId = 0;
+    bool complete = false;  // the take itself is whole: path is the take, nothing was copied
+    std::string note, path;
+};
+
+// Reads a journal and makes a whole WAV at [out] of every complete frame its
+// take has on the disk, header or no header. The take is only read. Never for
+// a file without a journal: what follows the audio in somebody else's WAV may
+// be anything.
+RecoveredTake recoverTake(const std::string& journalPath, const std::string& out);
 
 // Seekable streaming reader for the take files the engine plays back:
 // PCM 16/24-packed/32-bit int and 32-bit float, any channel count.

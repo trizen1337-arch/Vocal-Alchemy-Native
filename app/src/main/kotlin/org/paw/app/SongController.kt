@@ -51,6 +51,7 @@ import org.paw.app.model.buildVocalStack
 import org.paw.app.model.VocalPhrase
 import org.paw.app.model.compPhrase
 import org.paw.app.model.cuesFor
+import org.paw.app.model.matchCues
 import org.paw.app.model.inPhrase
 import org.paw.app.model.validLyricCues
 import org.paw.app.model.HARMONY_ID
@@ -137,6 +138,7 @@ import org.paw.app.model.beforeMastering
 import org.paw.app.model.castOf
 import org.paw.app.model.toJson
 import org.paw.app.model.MixMeasurement
+import org.paw.app.model.MAX_CLIP_GAIN
 import org.paw.app.model.clampFades
 import org.paw.app.model.cutTake
 import org.paw.app.model.encodeM4a
@@ -221,6 +223,9 @@ private const val RESUME_WAIT_MS = 5_000L
 /** Three tenths of a second of nothing at all: longer than any hiccup, shorter than a word. */
 private const val DEAD_FRAMES = 14_400L
 
+/** Behind the name of a take that isn't safely in a saved song yet: see TakeJournal in WavFile.h. */
+private const val JOURNAL = ".rec"
+
 /** Before a take: the question about "Quiet while recording", or a word about Do Not Disturb. */
 enum class QuietQuestion { Ask, Remind }
 
@@ -298,10 +303,6 @@ class SongController(
         // even when a closed project still has analysis finishing on IO.
         val offlineRenderMutex = Mutex()
     }
-
-    /** +54 dB. A phone hears a voice at arm's length near -65 dBFS, and the
-     *  racks are set for one at -20: with less, their compressors never act. */
-    private val MAX_CLIP_GAIN = 501f
 
     /** Turned up by more than this, a take brings the room's hiss along. */
     private val HISSY_GAIN = 63f
@@ -430,7 +431,9 @@ class SongController(
 
     /** Words others wrote, put into the lyrics; what is timed stays timed. */
     internal fun addWords(words: List<org.paw.app.model.SharedWords>) {
-        if (words.isNotEmpty() && lookOnly == null) setLyrics(org.paw.app.model.mergedWords(song.lyrics, words))
+        if (words.isEmpty() || lookOnly != null) return
+        setLyrics(org.paw.app.model.mergedWords(song.lyrics, words))
+        wordsDone()
     }
 
     /** The song as it sounds, into [out], for the others to hear without the studio. */
@@ -464,19 +467,29 @@ class SongController(
     fun undo() {
         val prev = undoStack.removeLastOrNull() ?: return
         redoStack.addLast(song)
-        applySnapshot(prev)
+        step(prev)
     }
 
     fun redo() {
         val next = redoStack.removeLastOrNull() ?: return
         undoStack.addLast(song)
-        applySnapshot(next)
+        step(next)
     }
 
-    private fun applySnapshot(snapshot: Song) {
+    private fun step(to: Song) {
+        val words = wordSteps.any { it === to }
+        // The way back has to know the words as well.
+        if (words) wordSteps += song
+        while (wordSteps.size > 40) wordSteps.removeAt(0)
+        wordsFrom = null
+        timingAsked = null
+        applySnapshot(to, words)
+    }
+
+    private fun applySnapshot(snapshot: Song, words: Boolean = false) {
         endAudition()
         stopComparing()
-        val s = snapshot.keepingSettingsOf(song)
+        val s = snapshot.keepingSettingsOf(song).let { if (words) it.copy(lyrics = snapshot.lyrics, lyricCues = snapshot.lyricCues) else it }
         // A recording deleted since then has to be back before its clips are.
         restoreMissingTakes(s)
         swap(s)
@@ -585,7 +598,41 @@ class SongController(
 
     /** Text is project metadata, not a timeline edit; audio keeps running. */
     fun setLyrics(text: String) {
-        if (song.lyrics != text) saveSettings(song.copy(lyrics = text, lyricCues = song.cuesFor(text)))
+        if (song.lyrics == text) return
+        // Always from the words as they were before this round of writing: what is taken out and
+        // written in again a moment later is the same line, with its timing.
+        val from = wordsFrom ?: song.also { wordsFrom = it }
+        timingAsked = null
+        saveSettings(song.copy(lyrics = text, lyricCues = from.cuesFor(text)))
+    }
+    private var wordsFrom: Song? = null
+
+    /** Whether the timing of these lines still holds, or the words of timed lines are gone: for who wrote them to say.
+     *  Until then nothing is taken off. */
+    data class TimingAsked(val unclear: List<Int>, val lost: Int)
+    var timingAsked: TimingAsked? by mutableStateOf(null)
+        private set
+
+    /** The writing is done, for now. What it did to the timing can be undone, words and all. */
+    fun wordsDone() {
+        val from = wordsFrom ?: return
+        wordsFrom = null
+        val now = from.matchCues(song.lyrics)
+        if (now.unclear.isEmpty() && now.lost == 0) return
+        val before = song.copy(lyrics = from.lyrics, lyricCues = from.lyricCues)
+        pushUndo(before)
+        wordSteps += before
+        if (now.unclear.isNotEmpty() || now.lostUnclear > 0) timingAsked = TimingAsked(now.unclear, now.lostUnclear)
+    }
+    /** Steps back that bring the words back too. Every other one leaves them alone. */
+    private val wordSteps = ArrayList<Song>()
+
+    fun keepTiming() { timingAsked = null }
+    fun dropTiming() {
+        val lines = timingAsked?.unclear ?: return
+        timingAsked = null
+        pushUndo()
+        saveSettings(song.copy(lyricCues = song.lyricCues.filterNot { it.line in lines }))
     }
 
     /** Use the position the singer heard, including Bluetooth and effect delay. */
@@ -601,6 +648,7 @@ class SongController(
             return false
         }
         if (song.lyricCues != next.lyricCues) {
+            wordsFrom = null
             pushUndo()
             saveSettings(next)
         }
@@ -905,6 +953,9 @@ class SongController(
         // can't take the poll down with it.
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         this.scope = scope
+        // Looked for before a new take can begin one.
+        val journals = audioDir.listFiles { f -> f.name.endsWith(".wav$JOURNAL") }.orEmpty().toList()
+        journalsLeft = journals.isNotEmpty()
         // openSong emptied the engine's sample bank, so whatever was pushed
         // before (by an earlier start of this same song) is gone. The sampler
         // loads on this scope, so it has to exist first.
@@ -927,6 +978,7 @@ class SongController(
                 try {
                     store.save(projectDir, it.song, it.seq)
                     saveError = null
+                    closeJournals(it.song)
                 } catch (e: Exception) {
                     saveError = e.message ?: "storage error"
                 }
@@ -962,11 +1014,12 @@ class SongController(
             audioDir.listFiles { f -> isRenderedTake(f.name) }?.forEach { f ->
                 if ("audio/" + f.name !in used && f.lastModified() < opened - 60_000) store.trashTake(projectDir, f)
             }
+            recoverTakes(journals, used)
             // Every take that lands gets an origin, so a recording without one
-            // was running when the app died. It is whole; only its place on
-            // the timeline is lost.
+            // was running when the app died, before takes had journals. Only
+            // its place on the timeline is lost.
             val lost = audioDir.listFiles { f -> LIVE_TAKE.matches(f.name) }.orEmpty().filter {
-                "audio/" + it.name !in used && "audio/" + it.name !in song.takeOrigins &&
+                "audio/" + it.name !in used && "audio/" + it.name !in song.takeOrigins && !File(it.path + JOURNAL).exists() &&
                     Engine.wavInfo(it.absolutePath)[0] > 0
             }
             if (lost.isNotEmpty()) {
@@ -1133,6 +1186,91 @@ class SongController(
     }
     /** At least this many bars are counted before the next take. */
     private var comeInOn = 0
+
+    // ---- takes the app went down under ----
+
+    /** A take that was still running when the app went down. It is in Takes, with its place known. Nothing on
+     *  the timeline changes until whoever sang it says so. */
+    data class FoundTake(val track: Int, val rel: String, val frames: Long, val start: Long, val delay: Long, val loopStart: Long, val loopEnd: Long, val gain: Float)
+    var foundTakes: List<FoundTake> by mutableStateOf(emptyList())
+        private set
+    /** Whether there may be journals beside takes that the saved song has by now. */
+    @Volatile private var journalsLeft = false
+
+    /** A journal goes once the song that was saved knows its take. Until then the take isn't safe yet. */
+    private fun closeJournals(saved: Song) {
+        if (!journalsLeft || saved.takeOrigins.isEmpty()) return
+        val all = audioDir.listFiles { f -> f.name.endsWith(".wav$JOURNAL") }.orEmpty()
+        val known = all.filter { "audio/" + it.name.removeSuffix(JOURNAL) in saved.takeOrigins }
+        known.forEach { it.delete() }
+        if (known.size == all.size && !status.recording && !status.recPending) journalsLeft = false
+    }
+
+    private suspend fun recoverTakes(journals: List<File>, used: Set<String>) {
+        val found = ArrayList<FoundTake>()
+        val placed = HashMap<String, Long>()
+        var noRoom = false
+        for (j in journals) {
+            val take = File(j.path.removeSuffix(JOURNAL))
+            val rel = "audio/" + take.name
+            if (rel in used || rel in song.takeOrigins) { j.delete(); continue }
+            val fixed = File(audioDir, take.name.substringBeforeLast("_t") + "r_t" + take.name.substringAfterLast("_t"))
+            val r = Engine.recoverTake(j.absolutePath, fixed.absolutePath)
+            if (r[0] < 0) { noRoom = true; continue }  // the journal stays, for when there is room
+            if (r[0] == 0L) { j.delete(); continue }
+            val whole = r[5] != 0L
+            val note = runCatching { org.json.JSONObject(j.readText().split('\n').first { it.startsWith("note ") }.substring(5)) }.getOrNull()
+            val delay = note?.optLong("delay") ?: 0L
+            val at = "audio/" + if (whole) take.name else fixed.name
+            // The one that was cut off is kept as it is, for a week and where deleted takes are.
+            if (!whole && Engine.wavInfo(fixed.absolutePath)[0] == r[0]) store.trashTake(projectDir, take)
+            placed[rel] = (r[1] - delay).coerceAtLeast(0)
+            placed[at] = placed.getValue(rel)
+            found += FoundTake(r[4].toInt(), at, r[0], r[1].coerceAtLeast(0), delay, r[2], r[3], (note?.optDouble("gain", 1.0) ?: 1.0).toFloat())
+        }
+        if (found.isEmpty() && !noRoom) return
+        withContext(Dispatchers.Main) {
+            // Only what is known about them. The song sounds as it did.
+            if (found.isNotEmpty()) commit(song.copy(
+                takeOrigins = song.takeOrigins + placed,
+                takeGains = song.takeGains + found.filter { it.gain != 1f }.associate { it.rel to it.gain },
+            ))
+            foundTakes = found
+            if (noRoom) message = "There is part of a take here that isn't lost. Free some storage and open the song again to get it back"
+        }
+    }
+
+    fun forgetFound() { foundTakes = emptyList() }
+
+    /** Onto the timeline where they were sung: on their track where nothing is in the way, else on one of their own below it. */
+    fun placeFoundTakes() {
+        if (notMyTurn()) return
+        val found = foundTakes
+        foundTakes = emptyList()
+        if (found.isEmpty()) return
+        pushUndo()
+        var s = song
+        val touched = LinkedHashMap<Int, Track>()
+        var last: Pair<Int, Int>? = null
+        for (f in found) {
+            val passes = cutTake(f.start, f.frames, f.delay, f.loopStart, f.loopEnd)
+            if (passes.isEmpty()) continue
+            val clips = passes.mapIndexed { n, p -> Clip(id = s.nextClipId + n, take = f.rel, srcStart = p.srcStart, length = p.length, start = p.start, gain = f.gain) }
+            val own = s.track(f.track)?.takeIf { it.kind == TRACK_AUDIO }
+            val free = own != null && own.clips.none { c -> passes.any { p -> c.start < p.start + p.length && p.start < c.end } }
+            val track = if (free) own!!.copy(clips = own.clips + clips)
+            else (own?.copy(uid = "", armed = false, solo = false, backing = false) ?: Track(id = 0, name = "Take", inputDevice = inputOptions.firstOrNull()?.device ?: InputDevice.Mic, inputMode = INPUT_CH1))
+                .let { it.copy(id = s.nextTrackId, name = it.name.take(18).trim() + " found", clips = clips) }
+            s = (if (free) s.withTrack(track) else {
+                val at = s.tracks.indexOfFirst { it.id == f.track }.let { if (it < 0) s.tracks.size else it + 1 }
+                s.copy(tracks = s.tracks.take(at) + track + s.tracks.drop(at), nextTrackId = s.nextTrackId + 1)
+            }).copy(nextClipId = s.nextClipId + clips.size)
+            touched[track.id] = track
+            last = track.id to clips.last().id
+        }
+        commit(s, *touched.values.toTypedArray())
+        last?.let { (track, clip) -> selectedTrack = track; selectClip(track, clip) }
+    }
 
     // ---- takes across a device change ----
 
@@ -1323,6 +1461,7 @@ class SongController(
         // passing problem; a second failure is the user's to know about,
         // because the song leaves the screen now.
         val saved = lookOnly != null || (1..2).any { runCatching { store.save(projectDir, song) }.isSuccess }
+        if (saved && lookOnly == null) closeJournals(song)
         if (!saved) {
             android.widget.Toast.makeText(
                 context, "${song.name} could not be saved. Free some storage before you close the app",
@@ -1472,7 +1611,7 @@ class SongController(
     private fun commit(updated: Song, vararg resync: Track) {
         if (!mayBecome(updated)) return
         val prev = song
-        song = updated.withUids()
+        song = updated.withUids().let { s -> if (s.tracks.all { it.clips.clampFades() === it.clips }) s else s.copy(tracks = s.tracks.map { t -> t.clips.clampFades().let { if (it === t.clips) t else t.copy(clips = it) } }) }
         queueSave(song)
         syncSampler()
         syncInstruments()
@@ -1804,10 +1943,12 @@ class SongController(
         val length = phrase?.words?.loopRange(song.sampleRate)?.length ?: 0L
         val goal = phrase?.passes ?: 0
         val limit = if (goal > 0) length * goal + latency + late else 0L
+        if (starting) Engine.setTakeNote(org.json.JSONObject().put("delay", latency + late).put("gain", takeGain.toDouble()).toString())
         val result = Engine.toggleRecordSession(gen, audioDir.absolutePath, base, countInFrames, limit)
         if (starting && result != REC_TOGGLE_STARTED) takeOver()
         if (result == REC_TOGGLE_ERROR) message = Engine.lastRecordError()
         else if (result == REC_TOGGLE_STARTED) {
+            journalsLeft = true
             micWatch.begin()
             holdCut(null)
             // Read now, while the route the take is sung through is the open one.
@@ -2240,9 +2381,10 @@ class SongController(
         val offset = atFrame - clip.start
         if (offset < MIN_CLIP_FRAMES || clip.length - offset < MIN_CLIP_FRAMES) return
         pushUndo()
-        // The cut edges get no fade, so a split renders identically to the
-        // original.
-        val left = clip.copy(length = offset, fadeOut = 0).clampFades()
+        // A cut is no edge: the two carry on one another and sound as the one
+        // did, fades and all (see List<Clip>.runs). A fade may reach past the
+        // cut for as long as nobody touches either half.
+        val left = clip.copy(length = offset, fadeOut = 0)
         val right = Clip(
             id = song.nextClipId,
             take = clip.take,
@@ -2250,7 +2392,7 @@ class SongController(
             length = clip.length - offset,
             start = clip.start + offset,
             fadeIn = 0,
-            fadeOut = clip.fadeOut.coerceAtMost(clip.length - offset),
+            fadeOut = clip.fadeOut,
             pattern = clip.pattern,
             gain = clip.gain,
         )

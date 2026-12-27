@@ -82,15 +82,28 @@ internal fun CutOffBanner(controller: SongController, modifier: Modifier) {
     CutOffCard("${cut.why.said} at bar ${at.bar}.${at.beat}", onGoOn = { controller.punchInAtCut() }, onClose = { controller.forgetCut() }, modifier)
 }
 
+/** The app went down under a take. What was sung is back, and it is for its singer to say where it goes. */
 @Composable
-internal fun CutOffCard(said: String, onGoOn: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) =
+internal fun FoundTakesBanner(controller: SongController, modifier: Modifier) {
+    val found = controller.foundTakes
+    if (found.isEmpty() || controller.status.recording || controller.status.recPending) return
+    val names = found.map { f -> controller.song.track(f.track)?.name ?: "a track that is gone" }.distinct()
+    FoundTakesCard("${formatShortTime(found.maxOf { it.frames }, controller.song.sampleRate)} on ${names.joinToString(" and ")}", onPlace = { controller.placeFoundTakes() }, onClose = { controller.forgetFound() }, modifier)
+}
+
+@Composable
+internal fun FoundTakesCard(what: String, onPlace: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) =
+    CutOffCard("Deivox closed in the middle of a take", onPlace, onClose, modifier, about = "We got it back: $what. It's in Takes, and nothing in your song has changed.", go = "Put it where it was")
+
+@Composable
+internal fun CutOffCard(said: String, onGoOn: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier, about: String = "Everything up to there is saved, and the spot is marked.", go: String = "Punch in from there") =
     Column(modifier.background(Colors.raised, RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(said, style = BodyStyle, maxLines = 2, modifier = Modifier.weight(1f))
             IconButton(CloseGlyph, onClick = onClose, tint = Colors.dim)
         }
-        Text("Everything up to there is saved, and the spot is marked.", style = DimStyle, modifier = Modifier.padding(end = 10.dp, bottom = 10.dp))
-        AppButton("Punch in from there", modifier = Modifier.fillMaxWidth().padding(end = 10.dp), accent = Colors.accent, filled = true, onClick = onGoOn)
+        Text(about, style = DimStyle, modifier = Modifier.padding(end = 10.dp, bottom = 10.dp))
+        AppButton(go, modifier = Modifier.fillMaxWidth().padding(end = 10.dp), accent = Colors.accent, filled = true, onClick = onGoOn)
     }
 
 /** In the settings. On the website only the reminder is there to switch. */
@@ -106,7 +119,7 @@ internal fun QuietSettings(prefs: AppPrefs, allowed: Boolean, onAllow: () -> Uni
         Text("Android hasn't allowed it yet.", style = DimStyle.copy(color = Colors.warn))
         AppButton("Allow it", accent = Colors.accent, filled = true, onClick = onAllow, modifier = Modifier.padding(vertical = 8.dp))
     }
-    Text("Who can still ring", style = BodyStyle)
+    Text("Who can still ring", style = BodyStyle, modifier = Modifier.padding(top = 10.dp))
     Segmented(listOf("Nobody", "Repeat callers", "Favorites"), selected = prefs.quietCallers.ordinal, onSelect = { prefs.updateQuietCallers(QuietCallers.entries[it]) }, modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 6.dp))
     Text(
         when (prefs.quietCallers) {

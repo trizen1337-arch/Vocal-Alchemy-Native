@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <unordered_map>
 
 WavReader* TimelineRenderer::readerFor(const std::string& path) {
     auto it = mReaders.find(path);
@@ -40,7 +41,58 @@ bool coveredBelow(const std::vector<ClipRef>& clips, size_t top, int64_t edge) {
     return false;
 }
 
+// A clip from below [top] and above [low] in the stack that sounds around frame
+// `edge`: then one take gives way to another there after all.
+bool parted(const std::vector<ClipRef>& clips, size_t low, size_t top, int64_t edge) {
+    constexpr int64_t near = TimelineRenderer::kTakeCrossfadeFrames;
+    for (size_t j = low + 1; j < top; ++j) {
+        const ClipRef& c = clips[j];
+        if (c.length > 0 && c.timelineStart < edge + near && edge - near < c.timelineStart + c.length) return true;
+    }
+    return false;
+}
+
 }  // namespace
+
+void joinRuns(std::vector<ClipRef>& clips) {
+    const size_t n = clips.size(), none = n;
+    std::unordered_multimap<int64_t, size_t> startingAt;
+    for (size_t i = 0; i < n; ++i) {
+        clips[i].runStart = clips[i].runLength = clips[i].runFadeIn = clips[i].runFadeOut = 0;
+        if (clips[i].length > 0 && clips[i].fadeIn == 0) startingAt.emplace(clips[i].timelineStart, i);
+    }
+    std::vector<size_t> after(n, none);
+    std::vector<bool> follows(n, false);
+    for (size_t i = 0; i < n; ++i) {
+        const ClipRef& a = clips[i];
+        if (a.length <= 0 || a.fadeOut != 0) continue;
+        const int64_t edge = a.timelineStart + a.length;
+        const auto [from, to] = startingAt.equal_range(edge);
+        for (auto it = from; it != to; ++it) {
+            const size_t j = it->second;
+            const ClipRef& b = clips[j];
+            if (follows[j] || b.srcStart != a.srcStart + a.length || b.gain != a.gain || b.path != a.path) continue;
+            if (parted(clips, std::min(i, j), std::max(i, j), edge)) continue;
+            after[i] = j;
+            follows[j] = true;
+            break;
+        }
+    }
+    for (size_t i = 0; i < n; ++i) {
+        if (follows[i] || after[i] == none) continue;
+        size_t last = i;
+        while (after[last] != none) last = after[last];
+        const int64_t start = clips[i].timelineStart;
+        const int64_t length = clips[last].timelineStart + clips[last].length - start;
+        const int64_t in = std::min(clips[i].fadeIn, length), out = std::min(clips[last].fadeOut, length);
+        for (size_t k = i; k != none; k = after[k]) {
+            clips[k].runStart = start;
+            clips[k].runLength = length;
+            clips[k].runFadeIn = in;
+            clips[k].runFadeOut = out;
+        }
+    }
+}
 
 bool TimelineRenderer::render(const std::vector<ClipRef>& clips, int64_t startFrame,
                               int numFrames, float* dstStereo) {
@@ -81,18 +133,22 @@ bool TimelineRenderer::render(const std::vector<ClipRef>& clips, int64_t startFr
         // a click. A longer fade there is itself the crossfade: the take
         // underneath is revealed by it rather than the track dipping to
         // silence. An edge with nothing under it keeps exactly its own fade.
-        const int64_t minRamp = std::min<int64_t>(kTakeCrossfadeFrames, clip.length / 2);
-        int64_t rampIn = clip.fadeIn;
-        int64_t rampOut = clip.fadeOut;
-        if (rampIn < minRamp && coveredBelow(clips, k, clip.timelineStart)) rampIn = minRamp;
-        if (rampOut < minRamp && coveredBelow(clips, k, clipEnd)) rampOut = minRamp;
+        // A clip that was only cut has the edges of the whole it is a piece of.
+        const bool piece = clip.runLength > 0;
+        const int64_t wholeStart = piece ? clip.runStart : clip.timelineStart;
+        const int64_t wholeLength = piece ? clip.runLength : clip.length;
+        const int64_t minRamp = std::min<int64_t>(kTakeCrossfadeFrames, wholeLength / 2);
+        int64_t rampIn = piece ? clip.runFadeIn : std::min(clip.fadeIn, clip.length);
+        int64_t rampOut = piece ? clip.runFadeOut : std::min(clip.fadeOut, clip.length);
+        if (rampIn < minRamp && coveredBelow(clips, k, wholeStart)) rampIn = minRamp;
+        if (rampOut < minRamp && coveredBelow(clips, k, wholeStart + wholeLength)) rampOut = minRamp;
 
         if (rampIn == 0 && rampOut == 0) {
             std::memcpy(out, mScratch.data(), sizeof(float) * 2 * got);
             continue;
         }
-        const int64_t rel0 = s - clip.timelineStart;
-        const int64_t lastRel = clip.length - 1;
+        const int64_t rel0 = s - wholeStart;
+        const int64_t lastRel = wholeLength - 1;
         for (int64_t i = 0; i < got; ++i) {
             const int64_t p = rel0 + i;
             float g = 1.0f;

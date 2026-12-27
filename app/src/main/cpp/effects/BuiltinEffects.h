@@ -60,6 +60,13 @@ bool pawTakesAtOnce(const LADSPA_Descriptor* d, unsigned long port);
 // movers wander around this figure by half a cycle of the voice.
 int pawLateness(const LADSPA_Descriptor* d, double rate);
 
+// The longest an effect can keep sound to itself, in frames, as its controls
+// stand (one value per control port, in port order): a delay is silent from one
+// repeat to the next, and by then nobody can hear that there is more to come.
+// Once nothing went in and nothing came out for this long, it is empty.
+// -1 for one that isn't ours: it might keep anything.
+int64_t pawKeeps(const LADSPA_Descriptor* d, const float* controls, double rate);
+
 // The sound as it went in, as late as pawLateness says and with its phase
 // turned as the effect turns it, for blending the two: beside the last run of
 // n frames. False for effects that leave the phase alone; n = 0 only asks.

@@ -89,6 +89,32 @@ class ControllerEditsTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
 
     @Test
+    fun timingLostWithTheWordsComesBackWithUndo() {
+        val verse = List(8) { "line $it is what I say" }
+        c.setLyrics(verse.joinToString("\n")); c.wordsDone()
+        for (i in verse.indices) assertTrue(c.setLyricCue(i, i * 48_000L))
+        // Two lines far apart: nothing is asked and nothing is lost.
+        c.setLyrics(verse.toMutableList().also { it[1] = "other words"; it[6] = "and others here" }.joinToString("\n")); c.wordsDone()
+        assertEquals(8, c.song.lyricCues.size); assertNull(c.timingAsked)
+        c.setLyrics(verse.joinToString("\n")); c.wordsDone()
+        // Taken out and written in again before it is done: the same line.
+        c.setLyrics(verse.drop(3).joinToString("\n")); assertEquals(5, c.song.lyricCues.size)
+        c.setLyrics(verse.joinToString("\n")); c.wordsDone()
+        assertEquals(8, c.song.lyricCues.size)
+        // A verse written anew: the timing stays until somebody says, and one step back brings it all.
+        c.setLyrics((listOf("completely new", "not the same at all") + verse.drop(4)).joinToString("\n")); c.wordsDone()
+        assertEquals(listOf(0, 1) to 2, c.timingAsked!!.let { it.unclear to it.lost })
+        assertEquals(6, c.song.lyricCues.size)
+        c.dropTiming(); assertEquals(4, c.song.lyricCues.size); assertNull(c.timingAsked)
+        c.undo(); assertEquals(6, c.song.lyricCues.size)
+        c.undo(); assertEquals(verse.joinToString("\n"), c.song.lyrics); assertEquals(List(8) { it * 48_000L }, c.song.lyricCues.map { it.start })
+        c.redo(); assertEquals(6, c.song.lyricCues.size); assertTrue(c.song.lyrics.startsWith("completely new"))
+        // Any other step leaves the words alone.
+        c.renameTrack(1, "Voice"); c.setLyrics(c.song.lyrics + "\nmore"); c.wordsDone(); c.undo()
+        assertTrue(c.song.lyrics.endsWith("more"))
+    }
+
+    @Test
     fun vocalSessionTemplateIsIndependentAndSaved() {
         val store = ProjectStore(context)
         val session = store.createVocalSession(InputDevice.Mic)

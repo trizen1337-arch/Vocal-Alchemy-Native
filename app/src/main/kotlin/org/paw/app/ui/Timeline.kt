@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
@@ -57,6 +58,7 @@ import org.paw.app.model.Song
 import org.paw.app.model.barStartFrame
 import org.paw.app.model.framesPerBar
 import org.paw.app.model.framesPerSongBeat
+import org.paw.app.model.runs
 import org.paw.app.model.snapFrame
 import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.model.Track
@@ -593,20 +595,26 @@ internal fun ClipLane(
 
             // The part a fade takes away is shaded, so it reads as a region
             // and not a stray diagonal.
-            val fxL = x0 + clip.fadeIn / tl.framesPerPx
-            val fxR = x1 - clip.fadeOut / tl.framesPerPx
+            // One that was cut through goes on in the next piece.
+            val run = if (drag == null && track.clips.any { it.fadeIn > 0 || it.fadeOut > 0 }) track.clips.let { all -> all.runs().getOrNull(all.indexOfFirst { it.id == clip.id }) } else null
+            val fadeIn = run?.fadeIn ?: clip.fadeIn
+            val fadeOut = run?.fadeOut ?: clip.fadeOut
+            val inAt = if (run == null) x0 else tl.pxOf(run.start)
+            val outAt = if (run == null) x1 else tl.pxOf(run.end)
+            val fxL = inAt + fadeIn / tl.framesPerPx
+            val fxR = outAt - fadeOut / tl.framesPerPx
             val shade = Colors.bg.copy(alpha = 0.5f)
-            if (clip.fadeIn > 0) drawPath(
-                Path().apply { moveTo(x0, top); lineTo(fxL, top); lineTo(x0, bot); close() }, shade,
-            )
-            if (clip.fadeOut > 0) drawPath(
-                Path().apply { moveTo(x1, top); lineTo(fxR, top); lineTo(x1, bot); close() }, shade,
-            )
+            if (fadeIn > 0 && fxL > x0) clipRect(x0, top, x1, bot) { drawPath(
+                Path().apply { moveTo(inAt, top); lineTo(fxL, top); lineTo(inAt, bot); close() }, shade,
+            ) }
+            if (fadeOut > 0 && fxR < x1) clipRect(x0, top, x1, bot) { drawPath(
+                Path().apply { moveTo(outAt, top); lineTo(fxR, top); lineTo(outAt, bot); close() }, shade,
+            ) }
             // A hairline where one clip meets the next: a cut has to show.
             drawRoundRect(Colors.bg, box, boxSize, corner, style = Stroke(1.dp.toPx()))
             if (!isSel) return
-            if (clip.fadeIn > 0) drawLine(Colors.text, Offset(x0, bot), Offset(fxL, top), strokeWidth = 1.5.dp.toPx())
-            if (clip.fadeOut > 0) drawLine(Colors.text, Offset(fxR, top), Offset(x1, bot), strokeWidth = 1.5.dp.toPx())
+            if (fadeIn > 0 && fxL > x0) clipRect(x0, top, x1, bot) { drawLine(Colors.text, Offset(inAt, bot), Offset(fxL, top), strokeWidth = 1.5.dp.toPx()) }
+            if (fadeOut > 0 && fxR < x1) clipRect(x0, top, x1, bot) { drawLine(Colors.text, Offset(fxR, top), Offset(outAt, bot), strokeWidth = 1.5.dp.toPx()) }
             drawRoundRect(Colors.text, box, boxSize, corner, style = Stroke(2.dp.toPx()))
             if (drag is ClipDrag.Move) return
             val cy = (top + bot) / 2f

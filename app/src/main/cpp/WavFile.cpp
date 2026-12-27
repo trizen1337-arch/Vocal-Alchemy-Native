@@ -1,6 +1,7 @@
 #include "WavFile.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 namespace {
@@ -86,6 +87,9 @@ bool WavWriter::open(const std::string& path, int sampleRate, Format fmt, int ch
     }
     const uint16_t blockAlign = static_cast<uint16_t>(bits / 8 * channels);
     mBytesPerFrame = blockAlign;
+    mSampleRate = sampleRate;
+    mChannels = channels;
+    mFloat = tag == 3;
 
     fwrite("RIFF", 4, 1, mFile);
     mRiffSizePos = ftell(mFile);
@@ -157,6 +161,133 @@ bool WavWriter::finalize() {
 
 WavWriter::~WavWriter() {
     if (mFile) fclose(mFile);
+}
+
+void TakeJournal::open(const std::string& takePath, const WavWriter& wav, int trackId,
+                       int64_t loopStart, int64_t loopEnd, const std::string& note) {
+    close();
+    mPath = takePath + ".rec";
+    mFile = fopen(mPath.c_str(), "wb");
+    if (!mFile) return;
+    const size_t slash = takePath.find_last_of('/');
+    std::string oneLine = note;
+    std::replace(oneLine.begin(), oneLine.end(), '\n', ' ');
+    fprintf(mFile, "deivox take 1\nfile %s\nfloat %d\nbits %d\nchannels %d\nrate %d\ndata %lld\ntrack %d\n",
+            takePath.substr(slash == std::string::npos ? 0 : slash + 1).c_str(), wav.isFloat() ? 1 : 0, wav.bits(),
+            wav.channels(), wav.sampleRate(), static_cast<long long>(wav.dataOffset()), trackId);
+    if (loopStart >= 0 && loopEnd > loopStart)
+        fprintf(mFile, "loop %lld\nloopend %lld\n", static_cast<long long>(loopStart), static_cast<long long>(loopEnd));
+    if (!oneLine.empty()) fprintf(mFile, "note %s\n", oneLine.c_str());
+    fflush(mFile);
+}
+
+void TakeJournal::line(const char* key, int64_t value) {
+    if (!mFile) return;
+    fprintf(mFile, "%s %lld\n", key, static_cast<long long>(value));
+    fflush(mFile);
+}
+void TakeJournal::start(int64_t songFrame) { line("start", songFrame); }
+void TakeJournal::frames(int64_t count) { line("frames", count); }
+void TakeJournal::done() { line("done", 1); close(); }
+void TakeJournal::close() {
+    if (mFile) fclose(mFile);
+    mFile = nullptr;
+}
+void TakeJournal::drop() {
+    close();
+    if (!mPath.empty()) std::remove(mPath.c_str());
+}
+
+RecoveredTake recoverTake(const std::string& journalPath, const std::string& out) {
+    RecoveredTake r;
+    FILE* j = fopen(journalPath.c_str(), "rb");
+    if (!j) return r;
+    std::string text;
+    char buf[4096];
+    for (size_t n; (n = fread(buf, 1, sizeof buf, j)) > 0;) text.append(buf, n);
+    fclose(j);
+
+    std::string file;
+    int64_t isFloat = 0, bits = 0, channels = 0, rate = 0, data = 0, done = 0, track = 0;
+    bool ours = false;
+    size_t at = 0;
+    // Only lines that were finished.
+    for (size_t end; (end = text.find('\n', at)) != std::string::npos; at = end + 1) {
+        const std::string l = text.substr(at, end - at);
+        if (at == 0) {
+            ours = l == "deivox take 1";
+            if (!ours) return r;
+            continue;
+        }
+        const size_t gap = l.find(' ');
+        if (gap == std::string::npos) continue;
+        const std::string key = l.substr(0, gap), v = l.substr(gap + 1);
+        const int64_t n = strtoll(v.c_str(), nullptr, 10);
+        if (key == "file") file = v;
+        else if (key == "note") r.note = v;
+        else if (key == "float") isFloat = n;
+        else if (key == "bits") bits = n;
+        else if (key == "channels") channels = n;
+        else if (key == "rate") rate = n;
+        else if (key == "data") data = n;
+        else if (key == "track") track = n;
+        else if (key == "loop") r.loopStart = n;
+        else if (key == "loopend") r.loopEnd = n;
+        else if (key == "start") r.start = n;
+        else if (key == "done") done = n;
+    }
+    r.trackId = static_cast<int>(track);
+    const bool known = isFloat ? bits == 32 : (bits == 16 || bits == 24 || bits == 32);
+    if (!ours || file.empty() || file.find('/') != std::string::npos || !known || channels < 1 || channels > 2 ||
+        rate < 8000 || rate > 384000 || data < 44 || data > 4096) return r;
+    const size_t slash = journalPath.find_last_of('/');
+    const std::string take = (slash == std::string::npos ? std::string() : journalPath.substr(0, slash + 1)) + file;
+
+    if (done) {
+        WavReader w;
+        std::string err;
+        if (w.open(take, err)) {
+            r.frames = w.frames();
+            r.complete = r.frames > 0;
+            r.path = take;
+        }
+        return r;
+    }
+    FILE* in = fopen(take.c_str(), "rb");
+    if (!in) return r;
+    char id[4];
+    const int64_t perFrame = bits / 8 * channels;
+    int64_t left = 0;
+    // The journal and the file have to agree on where the audio begins.
+    if (fseek(in, static_cast<long>(data - 8), SEEK_SET) == 0 && readExact(in, id, 4) && memcmp(id, "data", 4) == 0 &&
+        fseek(in, 0, SEEK_END) == 0) left = (ftell(in) - data) / perFrame * perFrame;
+    if (left <= 0 || fseek(in, static_cast<long>(data), SEEK_SET) != 0) {
+        fclose(in);
+        return r;
+    }
+    const std::string part = out + ".part";
+    WavWriter w;
+    const WavWriter::Format f = isFloat ? WavWriter::Format::Float32 : bits == 16 ? WavWriter::Format::I16
+                                : bits == 24 ? WavWriter::Format::I24Packed : WavWriter::Format::I32;
+    bool ok = w.open(part, static_cast<int>(rate), f, static_cast<int>(channels));
+    const int64_t frames = left / perFrame;
+    std::vector<uint8_t> piece(1u << 16);
+    while (ok && left > 0) {
+        const size_t n = static_cast<size_t>(std::min<int64_t>(left, static_cast<int64_t>(piece.size())));
+        ok = readExact(in, piece.data(), n);
+        if (ok) w.writeSamples(piece.data(), n);
+        left -= static_cast<int64_t>(n);
+    }
+    fclose(in);
+    ok = w.finalize() && ok;
+    if (!ok || rename(part.c_str(), out.c_str()) != 0) {
+        std::remove(part.c_str());
+        r.frames = -1;  // the take is there, the room for a copy isn't
+        return r;
+    }
+    r.frames = frames;
+    r.path = out;
+    return r;
 }
 
 bool WavReader::open(const std::string& path, std::string& err) {

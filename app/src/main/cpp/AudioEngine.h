@@ -216,6 +216,8 @@ public:
     // Where takes started from now on also keep what was played during them, as
     // "<base>.wav"; "" for nowhere. It runs from the take's first frame.
     void setPlayedDir(const std::string& dir);
+    // Goes into the journal of the takes that start from now on, for whoever recovers one.
+    void setTakeNote(const std::string& note);
     // A source that is mixed into [trackId] from now on, for the life of the
     // process: it must outlive the engine. The track may change at any time.
     void setLiveSource(LiveSource* source) { mLive.store(source, std::memory_order_release); }
@@ -406,6 +408,7 @@ private:
         int mode = kInputCh1;
         std::string path;
         WavWriter wav;
+        TakeJournal journal;
         std::vector<uint8_t> staging;
         int64_t frames = 0;
     };
@@ -440,6 +443,7 @@ private:
         int inChannels = 1;
         std::atomic<bool> finalizing{false};  // claims the finalize, once
         std::atomic<bool> done{false};
+        bool startNoted = false;  // record thread
         RecordResultData result;
     };
 
@@ -632,6 +636,7 @@ private:
     std::unique_ptr<RingBuffer> mPlayedRing;
     std::atomic<bool> mKeepPlayed{false};    // for the take that is running
     std::atomic<bool> mPlayedBroken{false};  // a gap: the file would be out of step
+    std::string mTakeNote;                   // under mControlMutex
     std::string mPlayedDir;                  // under mControlMutex
     std::atomic<bool> mRecCapture{false};
     std::atomic<int> mRecEndReason{kRecEndAsked};

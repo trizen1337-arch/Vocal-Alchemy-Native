@@ -320,6 +320,15 @@ float EffectChain::readout(size_t unitIdx, int which) const {
     return mUnits[unitIdx]->readouts[which].load(std::memory_order_relaxed);
 }
 
+bool EffectChain::stillToCome() const {
+    for (const auto& unit : mUnits) {
+        if (unit->asleep) continue;
+        const int64_t keeps = pawKeeps(unit->info->descriptor, unit->controlValues.data(), mListenRate);
+        if (keeps < 0 || unit->quiet < keeps) return true;
+    }
+    return false;
+}
+
 bool EffectChain::settled(const EffectUnit& unit) {
     if (unit.wet != unit.wetTarget.load(std::memory_order_relaxed)) return false;
     for (size_t ci = 0; ci < unit.controlValues.size(); ++ci) {
@@ -399,6 +408,7 @@ void EffectChain::process(float* stereoInterleaved, int frames, int64_t songFram
             unit.wakes = kWakeFrames + unit.late;
             if (unit.late > 0) for (int c = 0; c < 2; ++c) std::copy_n(dry[c], frames, src[c]);
             late += unit.late;
+            unit.asleep = true;
             continue;
         }
 
@@ -458,6 +468,15 @@ void EffectChain::process(float* stereoInterleaved, int frames, int64_t songFram
         }
         for (int k = 0; k < unit.readoutCount; ++k)
             unit.readouts[k].store(unit.controlOutputs[unit.readoutPort[k]], std::memory_order_relaxed);
+        if (mListenRate > 0) {
+            // Well below what an export calls silence: it may be made louder further on.
+            constexpr float kAnything = 2e-5f;
+            unit.asleep = false;
+            for (int i = 0; i < frames; ++i) {
+                const float most = std::max(std::max(std::fabs(src[0][i]), std::fabs(src[1][i])), std::max(std::fabs(dst[0][i]), std::fabs(dst[1][i])));
+                unit.quiet = most > kAnything ? 0 : unit.quiet + 1;
+            }
+        }
         std::swap(src[0], dst[0]);
         std::swap(src[1], dst[1]);
         late += unit.late;

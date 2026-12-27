@@ -146,6 +146,7 @@ std::vector<ClipRef> toClips(JNIEnv* env, jobjectArray paths, jlongArray srcStar
     for (size_t i = 0; i < n; ++i)
         clips.push_back({p[i], ss[i], ln[i], ts[i], i < fi.size() ? fi[i] : 0,
                          i < fo.size() ? fo[i] : 0, i < g.size() ? g[i] : 1.0f});
+    joinRuns(clips);
     return clips;
 }
 
@@ -387,6 +388,19 @@ JNIEXPORT jint JNICALL Java_org_paw_app_Engine_toggleRecordSession(
     return AudioEngine::instance().toggleRecordSession(gen, toStdString(env, dir),
                                                        toStdString(env, baseName),
                                                        countInFramesIfStopped, frameLimit);
+}
+
+JNIEXPORT void JNICALL Java_org_paw_app_Engine_setTakeNote(JNIEnv* env, jobject, jstring note) {
+    AudioEngine::instance().setTakeNote(toStdString(env, note));
+}
+
+// Frames, start, loop start, loop end, track, whether the take itself is whole.
+JNIEXPORT jlongArray JNICALL Java_org_paw_app_Engine_recoverTake(JNIEnv* env, jobject, jstring journal, jstring out) {
+    const RecoveredTake r = recoverTake(toStdString(env, journal), toStdString(env, out));
+    const jlong vals[6] = {r.frames, r.start, r.loopStart, r.loopEnd, r.trackId, r.complete ? 1 : 0};
+    jlongArray a = env->NewLongArray(6);
+    env->SetLongArrayRegion(a, 0, 6, vals);
+    return a;
 }
 
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_setPlayedDir(JNIEnv* env, jobject, jstring dir) {
