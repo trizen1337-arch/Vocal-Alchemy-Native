@@ -23,7 +23,9 @@ async function phone(name, songs) {
   page.on('pageerror', (e) => said.push(`${name}: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && !/401|favicon|WebGL|GPU stall|interactive-widget/.test(m.text()) && said.push(`${name}: ${m.text().slice(0, 500)}`));
   await page.goto(`${town.url}/dev/as/sots?to=/credits`); await page.getByText('Built on PAW').waitFor();
-  if (songs) await page.evaluate(seed, { song, takes });
+  // One clip as loud as the editor lets it be: that has to travel as well.
+  const loud = { ...song, tracks: song.tracks.map((t, i) => (i === 0 ? { ...t, clips: t.clips.map((c, k) => (k === 0 ? { ...c, gain: 501 } : c)) } : t)) };
+  if (songs) await page.evaluate(seed, { song: loud, takes });
   await page.goto(`${town.url}/studio`);
   await page.waitForFunction(() => document.querySelector('#studio.on'), null, { timeout: 60_000 }); await page.waitForTimeout(2000);
   const it = {

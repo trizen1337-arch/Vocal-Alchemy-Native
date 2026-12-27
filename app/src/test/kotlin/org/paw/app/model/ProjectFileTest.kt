@@ -400,7 +400,7 @@ class ProjectFileTest {
         val now = there.load(r.dir)!!
         assertEquals(listOf("Lead", "Beat", "Keys"), now.tracks.map { it.name })
         assertEquals("line one\n“two” — ünï", now.lyrics)
-        assertEquals(listOf(93.7f, 0.8f, -0.25f, 2.5f), listOf(now.tempoBpm, now.tracks[0].gain, now.tracks[0].pan, now.tracks[0].clips[0].gain))
+        assertEquals(listOf(93.7f, 0.8f, -0.25f, MAX_CLIP_GAIN, 89.125f), listOf(now.tempoBpm, now.tracks[0].gain, now.tracks[0].pan, now.tracks[0].clips[0].gain, now.tracks[0].clips[1].gain))
         assertEquals(listOf(Effect("builtin:paw_comp", listOf(-24.5f, 3f, 10f, 120f, 5.1f), mix = 0.7f)), now.tracks[0].effects)
         assertEquals(listOf(Note(0, 960, 60), Note(960, 480, 64, 90)), now.patterns[1].notes)
         assertEquals(InputDevice.Usb("Their box"), now.tracks[0].inputDevice)

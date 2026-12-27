@@ -55,7 +55,7 @@ class InterruptionsTest {
     private fun le(b: ByteArray, o: Int) = java.nio.ByteBuffer.wrap(b, o, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).int
     /** What is in a take: its level every tenth of a second, and where it holds nothing at all. */
     private fun heard(): String {
-        val f = File(store.audioDir(c.projectDir).path).listFiles().orEmpty().filter { it.name.startsWith("take_") }.maxByOrNull { it.lastModified() } ?: return "no take"
+        val f = File(store.audioDir(c.projectDir).path).listFiles().orEmpty().filter { it.name.startsWith("take_") && it.name.endsWith(".wav") }.maxByOrNull { it.lastModified() } ?: return "no take"
         val b = f.readBytes(); var fmt = 12; while (String(b, fmt, 4) != "fmt ") fmt += 8 + le(b, fmt + 4); var data = 12; while (String(b, data, 4) != "data") data += 8 + le(b, data + 4) + (le(b, data + 4) and 1)
         val ch = b[fmt + 10].toInt(); val bits = b[fmt + 22].toInt(); val step = ch * bits / 8; val from = data + 8; val n = (b.size - from) / step
         fun at(i: Int): Double { val o = from + i * step; return when (bits) { 16 -> ((b[o].toInt() and 255) or (b[o + 1].toInt() shl 8)) / 32768.0; 24 -> ((b[o].toInt() and 255) or ((b[o + 1].toInt() and 255) shl 8) or (b[o + 2].toInt() shl 16)) / 8388608.0; else -> java.nio.ByteBuffer.wrap(b, o, 4).order(java.nio.ByteOrder.LITTLE_ENDIAN).float.toDouble() } }
