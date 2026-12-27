@@ -136,8 +136,8 @@ class SongRescue(private val store: ProjectStore) {
     /** One song, whole and checked before it counts, and only then under its
      *  name. Returns its folder and whether the one from before was moved. */
     private fun copy(song: Doc, beside: Doc?): Pair<File, Boolean> {
-        val temp = File(root, TEMP)
-        temp.deleteRecursively()
+        // One that was left by an install that is gone can't be cleared away by this one, and nothing would ever get past it.
+        val temp = generateSequence(1) { it + 1 }.map { File(root, if (it == 1) TEMP else "$TEMP $it") }.first { it.deleteRecursively(); !it.exists() }
         try {
             copyInto(song, temp)
             Log.i(TAG, "copied, reading it")

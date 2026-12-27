@@ -152,6 +152,18 @@ class SongRescueTest {
         assertTrue(File(root, "Night Shift/audio/lost.wav").exists())
     }
 
+    @Test fun whatAnEarlierInstallLeftHalfDoneIsNotInTheWay() {
+        val old = ProjectStore(ApplicationProvider.getApplicationContext<Context>(), File(base, ProjectStore.OLD_FOLDER))
+        song(old, "South Wicked")
+        val stuck = File(root, ".bringing back").apply { mkdirs() }
+        File(stuck, "project.json").writeText("half")
+        org.junit.Assume.assumeTrue(stuck.setWritable(false) && !File(stuck, "x").let { runCatching { it.createNewFile() }.getOrDefault(false) })
+        try {
+            assertEquals(listOf("South Wicked"), SongRescue(store).bring(FileDoc(old.root, null)).songs)
+            assertTrue("It isn't ours to delete", stuck.exists())
+        } finally { stuck.setWritable(true) }
+    }
+
     @Test fun songsComeOverFromTheAppFromBefore() {
         val old = ProjectStore(ApplicationProvider.getApplicationContext<Context>(), File(base, ProjectStore.OLD_FOLDER))
         song(old, "South Wicked", 93f)

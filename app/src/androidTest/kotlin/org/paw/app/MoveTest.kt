@@ -115,8 +115,11 @@ class MoveTest {
         // And both open in the studio.
         tap("OK")
         for ((name, track) in listOf("South Wicked" to "Keys", "Everything in it" to "Space")) {
-            tap(name)
-            assertTrue("$name opens", phone.wait(Until.hasObject(By.textStartsWith(track)), 60_000) == true)
+            // A tap while the app is still coming up goes nowhere, for a test as for a person: then it's tapped again.
+            var opens = false
+            for (go in 1..4) if (!opens) { tap(name); opens = phone.wait(Until.hasObject(By.textStartsWith(track)), 20_000) == true }
+            if (!opens) picture("lost")
+            assertTrue("$name opens", opens)
             picture("4-${name.lowercase().replace(' ', '-')}")
             start()
         }
