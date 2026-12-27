@@ -101,6 +101,10 @@ jobs:
         if: always()
         working-directory: web
         run: node --no-warnings test/stems.js /tmp/look ${{ matrix.browser }}
+      - name: A browser that goes down under a take
+        if: always()
+        working-directory: web
+        run: node --no-warnings test/found.js /tmp/look ${{ matrix.browser }}
       - name: Quiet, and a microphone that goes
         if: always()
         working-directory: web
