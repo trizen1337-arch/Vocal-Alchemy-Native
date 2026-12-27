@@ -10,6 +10,8 @@ adb install -r -t "$apk"
 adb install -r -t "app/build/outputs/apk/androidTest/$build/app-$build-androidTest.apk"
 # Texts and calls in the middle of a take, from this machine.
 calls() {
+  # The launcher of a busy emulator likes to say that it isn't responding.
+  adb shell settings put global hide_error_dialogs 1
   echo "---- texts and calls during a take ----"
   python3 tools/phone_events.py com.vocalalchemy.nativealpha.preview > /tmp/events.txt 2>&1 &
   events=$!
