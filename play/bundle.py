@@ -32,6 +32,8 @@ PERMISSIONS = {
     "WAKE_LOCK": "the phone stays awake during a take",
     "POST_NOTIFICATIONS": "news from battles, judges and chats",
     "RECEIVE_BOOT_COMPLETED": "looks for news again after a restart",
+    "ACCESS_NOTIFICATION_POLICY": "quiet while recording, if someone turns it on",
+    "com.android.vending.BILLING": "credits, gifts and membership through Google Play",
 }
 
 

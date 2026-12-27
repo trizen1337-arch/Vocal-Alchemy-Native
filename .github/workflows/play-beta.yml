@@ -105,7 +105,7 @@ jobs:
         uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3
         with:
           workload_identity_provider: ${{ vars.PLAY_IDENTITY_PROVIDER }}
-          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          service_account: ${{ vars.PLAY_RELEASE_ACCOUNT }}
           token_format: access_token
           access_token_lifetime: 1800s
           access_token_scopes: https://www.googleapis.com/auth/androidpublisher

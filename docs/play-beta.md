@@ -23,6 +23,69 @@ words fit that version. It also refuses when someone other than the owner starts
 on that commit, or when they haven't finished. Production isn't among the choices. The trial (`play-trial.yml`) has no
 keys at all and talks to a stand-in on its own machine.
 
+## Where it stands: December 27, 2026
+
+Compared with `claude/barvis-quiet` at d9f8be4, the branch with **Deivox 0.1.0-beta.1**. This part goes before anything
+older below that says something else.
+
+| | On the app's branch | Here | So |
+|---|---|---|---|
+| App ID | `com.deivox` | `com.deivox.app` | **Has to be one.** The owner said `com.deivox.app` on December 26, and `com.deivox` to the app's chat on December 27. The last word is the owner's, before the app is made in Play Console |
+| Signing key | the alpha's key, elliptic curve P-256, for both copies | an RSA key | **The alpha's key can't go to Google.** See below |
+| Release button | none | `play-beta.yml` | Take it from here, and put it on `main` too |
+| Store page, forms, tester invite | none | `play/` | Take them from here |
+| Buying | Google Play in one copy, Stripe's page in the other | “nothing is sold in the app” | The app's branch is right; the forms here follow it now |
+| Version | 27 | 25 | The app's branch |
+
+Merging this branch into it collides in two files, `social/worker/src/index.js` and `pages.js`, where both added pages.
+Keep both sides.
+
+**In already:** the five studio fixes from the stress test (ebb9f10); updates only through Play, and Google's own
+billing, in the copy for Play. **Not in yet:** 18 and over (it still says 13), the contact address, `/delete-account`,
+`/child-safety`, the house rules as part of the tick, the line about the microphone on `/privacy`, the heading “From your
+BandLab presets”, and shrinking.
+
+### One new key, before anybody gets the beta
+
+The plan for two copies is that someone with the handed-out one goes on to Google's in place. That works only when both
+carry the same key, and Google takes no other than RSA with 2048 bits or more. So today's key can't be that one, and the
+release run stops on it: `key algorithm not compatible with signature algorithm`.
+
+Under a new app ID nothing holds on to the old key: to Android it is a new app anyway. Make the RSA key now, sign the
+first copy that goes out with it, and give Google a copy of the same key. **Once people have a copy signed with the old
+key, they would have to remove the app to get Google's.**
+
+In Termux, once:
+
+```bash
+mkdir -p ~/deivox-app-key && cd ~/deivox-app-key && umask 077 && if [ -e key.p12 ]; then echo "There is a key already"; else
+head -c 24 /dev/urandom | base64 > pass
+keytool -genkeypair -keystore key.p12 -storetype PKCS12 -storepass:file pass -alias deivox \
+  -keyalg RSA -keysize 4096 -validity 10950 -dname "CN=Deivox"
+(cat pass; base64 key.p12) > ~/storage/downloads/deivox-app-key.txt && echo "Made"; fi
+keytool -list -keystore key.p12 -storetype PKCS12 -storepass:file pass -alias deivox | grep SHA-256
+```
+
+- GitHub, the repository, Settings, Secrets and variables, Actions, **New repository secret** `DEIVOX_SIGNING_BUNDLE`:
+  everything in that text file. Leave the old secret where it is.
+- The last line it prints, the fingerprint, isn't secret. The release workflow checks for it.
+- Keep a copy where you keep passwords, and one more somewhere else. Then delete it from Downloads. **If this key is lost,
+  nobody with the handed-out copy can be updated any more.** Never paste it into a chat.
+- In Play Console, before the first release: App signing, “Provide a copy of your app signing key”. Google shows a small
+  program that wraps the key for the way there.
+- The upload key further down stays a second one, so that this one is used less often.
+
+### Two Google accounts for programs
+
+The app's branch has `PLAY_SERVICE_ACCOUNT`: a key file on the server, to look up purchases. The one here only sends
+versions and has no key file. It is called `PLAY_RELEASE_ACCOUNT` since today, so that nobody mixes them up.
+
+### Not settled: Google's billing library and the GPL
+
+Deivox holds code from PAW, by somebody else, under the GPL. Google's billing library is closed. Whether a copy with both
+may be given out isn't sure. Ways out: ask PAW's author for permission in writing, replace what is left of PAW, or send
+Google a copy that sells nothing. It's a question for someone who knows the law, before the copy for Play goes to people.
+
 ## Which test
 
 | | People | Google looks at it first | Counts toward going public |
@@ -42,7 +105,7 @@ Testers need an Android phone with Android 12 or newer and a Google account. An 
 ## The name and the key
 
 Play Console asks for the package name when the app is made. It can never be changed, deleted or used again.
-**It is `com.deivox.app`: the owner's choice, December 26, 2026.** `play/play.properties` holds it. If Play Console says it
+It was settled as `com.deivox.app` on December 26, 2026, and is open again, see “Where it stands”. `play/play.properties` holds it. If Play Console says it
 is taken, stop and ask the owner for another one.
 
 | | New name, `com.deivox.app` | Old name, `com.vocalalchemy.nativealpha` |
@@ -101,11 +164,11 @@ gcloud iam service-accounts add-iam-policy-binding deivox-play@$P.iam.gserviceac
   --role=roles/iam.workloadIdentityUser \
   --member="principalSet://iam.googleapis.com/projects/$N/locations/global/workloadIdentityPools/github/attribute.repository_id/1508859347" > /dev/null
 echo; echo "PLAY_IDENTITY_PROVIDER = projects/$N/locations/global/workloadIdentityPools/github/providers/deivox"
-echo "PLAY_SERVICE_ACCOUNT   = deivox-play@$P.iam.gserviceaccount.com"
+echo "PLAY_RELEASE_ACCOUNT   = deivox-play@$P.iam.gserviceaccount.com"
 ```
 
 The two last lines aren't secret. Then in Play Console, **Users and permissions, Invite new users**: the
-`PLAY_SERVICE_ACCOUNT` address, for Deivox alone, with *View app information*, *Release apps to testing tracks* and
+`PLAY_RELEASE_ACCOUNT` address, for Deivox alone, with *View app information*, *Release apps to testing tracks* and
 *Manage store presence*. Leave everything about production off. It can take a day until it works.
 
 ### 3. The upload key
@@ -123,7 +186,7 @@ keytool -genkeypair -keystore key.p12 -storetype PKCS12 -storepass:file pass -al
 Then GitHub, the repository, **Settings, Environments, New environment**, named `google-play`:
 
 - **Add environment secret** `DEIVOX_PLAY_UPLOAD_KEY`: everything in that text file.
-- **Add environment variable** `PLAY_IDENTITY_PROVIDER` and `PLAY_SERVICE_ACCOUNT`: the two lines from step 2.
+- **Add environment variable** `PLAY_IDENTITY_PROVIDER` and `PLAY_RELEASE_ACCOUNT`: the two lines from step 2.
 
 Keep a copy of the file where you keep passwords, and delete it from Downloads. Never paste it into a chat.
 
@@ -186,28 +249,27 @@ something Google treats like gambling.
 ### For the chat that owns the app
 
 ```
-Deivox is getting ready for Google Play's beta. All of it is on branch claude/play-beta (made from 040d626).
-Read docs/play-beta.md there first. Nothing goes to Google until I press the button myself, so never start the
-workflow "Google Play beta" for me.
+Before anyone gets Deivox 0.1.0-beta.1: the release run fails because the alpha signing key is elliptic curve, and
+Google Play takes only RSA 2048 or bigger. Don't get round it by signing the two copies differently.
 
-1. Merge claude/play-beta into your branch. It is almost all new files. Changed ones: social/worker/src/pages.js and
-   index.js, web/src/worker.js.
-2. Put .github/workflows/play-beta.yml on main too, and nothing else there. GitHub shows the button only then.
-3. Make the fixes in the table "What has to change first": 3, 4, 7, 8 and 9 in the app, the same on the website, with tests.
-   Someone got the app from Play when its installer is com.android.vending. When Barvis's song feedback goes in and a
-   language model writes it, put a "Report this" next to it that reaches the team.
-4. Ask me for the contact address, and whether it's 13 or 18. If it's 18, change it in the join tick, the house rules,
-   the privacy page, the server's minimum age and the website together. The address goes on the server as TAKEDOWN_CONTACT.
-5. Then show me /delete-account, /child-safety, /rules and /privacy, and put them live only when I say so.
-6. After that, turn on shrinking (R8) for the release build and run every phone test on it. It builds already:
-   -I play/play.gradle -PplayShrink=true. Google wants it by February 15, 2027.
-7. With every new version raise versionCode and write play/notes/<versionCode>.txt, 500 characters at most.
-Never put a key, a password or a tester's address in the repo or in this chat.
+Read docs/play-beta.md on branch claude/play-beta first, from "Where it stands: December 27, 2026".
+
+1. Walk me through "One new key" there. I make the key and add the secret DEIVOX_SIGNING_BUNDLE myself. Then sign both
+   copies with it, alias deivox, and check for its fingerprint instead of the old one.
+2. Ask me to confirm the app ID, com.deivox or com.deivox.app, then use that one everywhere, play/play.properties too.
+3. Merge claude/play-beta. It collides in social/worker/src/index.js and pages.js: keep the pages from both sides. Put
+   .github/workflows/play-beta.yml on main too, and nothing else there.
+4. Still missing in the app, on the website and on the server: 18 and over instead of 13; the contact address as
+   TAKEDOWN_CONTACT (ask me); /delete-account and /child-safety; the house rules as part of the join tick; on /privacy,
+   that Barvis listens too; another heading for "From your BandLab presets".
+5. Tell me what you think about Google's closed billing library next to PAW's GPL code, before the Play copy goes out.
+
+Show me before anything goes live or out to people. Send nothing to Google. No key or password in the repo or this chat.
 ```
 
 ## Ages
 
-The rules say 13. Google counts 13 to 15 as children in some countries. Deivox has private messages and rooms with strangers, and judges whose names are hidden. **18 and over for
+**Settled on December 27, 2026: 18 and over for now.** The app still says 13. Google counts 13 to 15 as children in some countries. Deivox has private messages and rooms with strangers, and judges whose names are hidden. **18 and over for
 the beta** is the least work, and can be widened later. If it stays at 13, `play/forms.md` says what changes.
 
 **A law, not a Play rule:** California's Digital Age Assurance Act holds from January 1, 2027. As summed up in public

@@ -1,5 +1,8 @@
 # Drafts for the forms in Play Console
 
+**Looked at again on December 27, 2026,** for version 0.1.0-beta.1: the copy for Google Play now sells credits, gifts and
+membership through Google. Ages are 18 and over, the owner's word that day.
+
 Drafts, written from what the code and the privacy page say on December 26, 2026. **They are the owner's to check, change
 and send in.** Google holds the account to them. The wording of the questions in Play Console may differ a little.
 
@@ -22,8 +25,7 @@ No.
 
 ## Target audience
 
-- If you go with 18: only **18 and over**, and tick “Restrict minor access”. The app's own tick and the house rules then say 18 too.
-- If you stay with 13: 13–15, 16–17 and 18 and over. Google then may hold it to its rules for families where 13 to 15 are children.
+- Only **18 and over**, and tick “Restrict minor access”. The app's own tick and the house rules have to say 18 too.
 - Could it appeal to children by accident? No.
 
 ## Content rating
@@ -38,7 +40,7 @@ Category: social networking or communication, if Google offers it, or else “al
 | Violence, sex, drugs, or strong language made by us | No |
 | Strong language or grown-up themes from users | Yes, it can be in lyrics |
 | Does it show where someone is to others? | No |
-| Can digital goods be bought in the app? | No |
+| Can digital goods be bought in the app? | Yes: credits, gifts and a monthly membership, through Google Play |
 | Gambling, or prizes worth money | No |
 
 ## Data safety
@@ -62,10 +64,14 @@ Someone who uses only the studio has nothing collected, so everything is **optio
 | Files and docs | files shared while working on a song together | app functionality |
 | App interactions | listens, likes, votes, ratings, follows, page visits | app functionality, analytics, fraud prevention |
 | Other user-generated content | lyrics, comments | app functionality |
+| Purchase history | what was bought and when, and whether someone is a member | app functionality, fraud prevention, account management |
 | Crash logs, diagnostics | only what someone sends with “Report a problem” | app functionality |
 
-Left out on purpose: email address, phone number, contacts, precise location and device IDs aren't collected. Payments happen
-only on the website, on Stripe's page. If the forms ask about purchase history, say yes once the shop is open: the app shows that someone is a member.
+Left out on purpose: email address, phone number, contacts, precise location and device IDs aren't collected. In
+the copy for Google Play, Google takes the payment, so Deivox never sees a card.
+
+**If Barvis's song feedback is in the version you send:** the song goes to a model that runs on Cloudflare, on Deivox's
+behalf. That still isn't sharing, but `/privacy` has to say it, and a “Report this” belongs next to what it writes.
 
 ## Background services
 
@@ -96,6 +102,8 @@ Asked when the category is Social, and good to have in any case.
 | Tags | music making, recording |
 | News app, health, financial features, government | No to each |
 | Uses the advertising ID | No |
+| Do Not Disturb access | Quiet while recording. Only when someone turns it on, and it's put back after the take |
+| Things to sell | the list in `docs/google-play.md` on the app's branch, with a price for each |
 | Contact email, website | your address; `https://deivox.risingsunresell.workers.dev` |
 
 Trader status is about selling to people in Europe. That's yours to answer.
