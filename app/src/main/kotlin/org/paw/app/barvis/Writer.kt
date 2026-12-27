@@ -1,16 +1,10 @@
 package org.paw.app.barvis
 
 import kotlin.math.roundToInt
-import org.paw.app.model.BeatStyle
-import org.paw.app.model.Song
-import org.paw.app.model.TRACK_BEAT
-import org.paw.app.model.TRACK_INSTRUMENT
-import org.paw.app.model.framesPerBar
-import org.paw.app.model.tune
 
 // Barvis beside somebody who writes. Everything here is worked out on the phone,
 // without a line, and nothing of what is written goes anywhere. He knows the
-// beat, because it is in the song: how fast, in what key, what style, and which
+// beat, because it is in the song (model/SongFacts.kt): how fast, in what key, what style, and which
 // part is where. And he knows how words sound, from the same list the server
 // counts rhymes with (tools/listener/rhymes.py), so both come to the same answer.
 
@@ -19,7 +13,7 @@ data class SongPart(val name: String, val bar: Int, val bars: Int)
 
 /** What the song is, as far as whoever writes to it cares. */
 data class BeatFacts(
-    val bpm: Int, val beatsPerBar: Int, val key: String?, val style: BeatStyle?, val parts: List<SongPart>,
+    val bpm: Int, val beatsPerBar: Int, val key: String?, val style: String?, val parts: List<SongPart>,
 ) {
     /** How many syllables sit well in a bar: a voice gets out four to six in a second, and past sixteen a bar has no place left. */
     val room: IntRange get() {
@@ -31,32 +25,7 @@ data class BeatFacts(
     fun partAt(bar: Int): SongPart? = parts.lastOrNull { bar >= it.bar && bar < it.bar + it.bars }
 
     /** "Trap, 140 BPM, F# minor" */
-    val line: String get() = listOfNotNull(style?.title, "$bpm BPM", key).joinToString(", ")
-}
-
-private val PARTS = listOf("Intro", "Verse", "Hook", "Chorus", "Bridge", "Break", "Drop", "Outro")
-
-/** Reads the beat out of the song itself: its tempo, the key its voices are tuned to, and the names of its patterns. */
-fun Song.beatFacts(): BeatFacts {
-    val style = BeatStyle.entries.firstOrNull { name.startsWith(it.title + " ") }
-    val bar = framesPerBar
-    // Every name a pattern has where it plays; "Hook 2" is a hook.
-    val named = tracks.filter { it.kind == TRACK_BEAT || it.kind == TRACK_INSTRUMENT }.flatMap { t ->
-        t.clips.mapNotNull { c ->
-            val called = patterns.firstOrNull { it.id == c.pattern }?.name ?: return@mapNotNull null
-            val part = PARTS.firstOrNull { called.startsWith(it, ignoreCase = true) } ?: return@mapNotNull null
-            SongPart(part, (c.start / bar).roundToInt(), (c.length / bar).roundToInt().coerceAtLeast(1))
-        }
-    }
-    val parts = mutableListOf<SongPart>()
-    for (p in named.distinct().sortedWith(compareBy({ it.bar }, { -it.bars }))) {
-        val last = parts.lastOrNull()
-        when {
-            last == null || p.bar >= last.bar + last.bars -> if (last != null && last.name == p.name && p.bar == last.bar + last.bars) parts[parts.lastIndex] = last.copy(bars = last.bars + p.bars) else parts += p
-            last.name == p.name && p.bar + p.bars > last.bar + last.bars -> parts[parts.lastIndex] = last.copy(bars = p.bar + p.bars - last.bar)
-        }
-    }
-    return BeatFacts(tempoBpm.roundToInt(), beatsPerBar, tracks.firstNotNullOfOrNull { it.tune }?.keyName, style, parts)
+    val line: String get() = listOfNotNull(style, "$bpm BPM", key).joinToString(", ")
 }
 
 /** How a word sounds: its vowels front to back, what closes the last one, and which vowel is stressed. */

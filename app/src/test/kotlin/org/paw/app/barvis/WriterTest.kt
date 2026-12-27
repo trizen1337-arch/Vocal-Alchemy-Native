@@ -7,6 +7,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.paw.app.model.Song
+import org.paw.app.model.beatFacts
 
 class WriterTest {
     private val w = Writer(File("src/main/assets/barvis/rhymes.txt").takeIf { it.exists() }?.readText() ?: File("app/src/main/assets/barvis/rhymes.txt").readText())
@@ -22,7 +23,7 @@ class WriterTest {
     }
 
     @Test fun wordsAsTheyAreWritten() {
-        assertEquals("going", w.plain("goin’"))
+        assertEquals("hollering", w.plain("Hollerin’"))
         assertEquals("street", w.lastWord("City lights on the wet street,  "))
         assertNull(w.lastWord("  … "))
         assertEquals(8, w.syllables("Late night, city lights on the street"))

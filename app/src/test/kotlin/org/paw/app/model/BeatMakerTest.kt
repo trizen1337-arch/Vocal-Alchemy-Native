@@ -6,7 +6,6 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
-import org.paw.app.barvis.beatFacts
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -123,7 +122,7 @@ class BeatMakerTest {
     @Test fun aMadeBeatSaysWhatItIsAndWhereItsPartsAre() {
         for (style in BeatStyle.entries) {
             val made = make(BeatRecipe(style, seed = 14786)); val f = made.song.copy(name = "${style.title} 14786").beatFacts()
-            assertEquals(style, f.style)
+            assertEquals(style.title, f.style)
             assertEquals(made.song.tempoBpm, f.bpm.toFloat(), 1f)
             assertEquals("$style", "Hook", f.partAt(made.hook.bar)?.name)
             assertEquals("$style", "Verse", made.sections.firstOrNull { it.name == "Verse" }?.let { f.partAt(it.bar)?.name } ?: "Verse")

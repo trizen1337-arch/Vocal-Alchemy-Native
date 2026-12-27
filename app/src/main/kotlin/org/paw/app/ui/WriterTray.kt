@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.paw.app.SongController
 import org.paw.app.WriterHome
-import org.paw.app.barvis.beatFacts
+import org.paw.app.model.beatFacts
 import org.paw.app.model.framesPerBar
 
 // Barvis under the words while they are written: what the beat is, how the line
