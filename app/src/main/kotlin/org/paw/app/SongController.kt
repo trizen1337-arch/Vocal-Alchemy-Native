@@ -139,6 +139,7 @@ import org.paw.app.model.castOf
 import org.paw.app.model.toJson
 import org.paw.app.model.MixMeasurement
 import org.paw.app.model.MAX_CLIP_GAIN
+import org.paw.app.model.clampFades
 import org.paw.app.model.cutTake
 import org.paw.app.model.encodeM4a
 import org.paw.app.model.songTitle
