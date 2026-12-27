@@ -11,6 +11,7 @@ import { fail, json, body, now, newId, flag, dayOf, HOUR, DAY } from './util.js'
 import { requireUser } from './auth.js';
 import { readiness } from './moderation.js';
 import { notice, runAll } from './notices.js';
+import { giftFor, told } from './gifts.js';
 import { RULES } from './rules.js';
 
 const SHOP = RULES.shop;
@@ -36,7 +37,7 @@ export async function shopOpen(env, user) {
   return flag(env, 'PAYMENTS_ENABLED') && r.contact && r.ownerPassword;
 }
 
-const itemOf = (id) => (id === 'member' ? { id, cents: SHOP.memberCents, credits: 0, name: 'Deivox membership' } : (() => {
+const itemOf = (id) => (id === 'member' ? { id, cents: SHOP.memberCents, credits: 0, name: 'Deivox membership' } : id === 'gift' ? { id, cents: SHOP.memberCents, credits: 0, name: 'A month of Deivox membership, as a gift' } : (() => {
   const p = SHOP.packs.find((x) => x.id === id);
   return p && { ...p, name: `${p.credits} Deivox credits` };
 })());
@@ -72,7 +73,7 @@ export async function shop(request, env) {
   const user = await requireUser(request, env);
   const open = await shopOpen(env, user);
   const [orders, sub] = [
-    (await env.DB.prepare(`SELECT id, item, cents, credits, status, back_cents, created_at FROM orders WHERE user_id = ? AND status != 'open' ORDER BY created_at DESC LIMIT 20`).bind(user.id).all()).results,
+    (await env.DB.prepare(`SELECT o.id, o.item, o.cents, o.credits, o.status, o.back_cents, o.created_at, u.handle FROM orders o LEFT JOIN users u ON u.id = o.for_user AND u.deleted = 0 WHERE o.user_id = ? AND o.status != 'open' ORDER BY o.created_at DESC LIMIT 20`).bind(user.id).all()).results,
     (await running(env, user.id))[0],
   ];
   return json({
@@ -80,11 +81,11 @@ export async function shop(request, env) {
     member: { cents: SHOP.memberCents, days: RULES.member.monthDays, credits: RULES.member.monthCost },
     packs: SHOP.packs,
     renews: sub ? { on: sub.status === 'on', until: sub.paid_until } : null,
-    orders: orders.map((o) => ({ id: o.id, item: o.item, cents: o.cents, credits: o.credits, refunded: o.status === 'refunded', back: o.back_cents, at: o.created_at })),
+    orders: orders.map((o) => ({ id: o.id, item: o.item, cents: o.cents, credits: o.credits, refunded: o.status === 'refunded', back: o.back_cents, at: o.created_at, to: o.handle ?? null })),
   });
 }
 
-/** POST /v1/shop/checkout {item, ageOk}: a line for it here, and the page to pay on. */
+/** POST /v1/shop/checkout {item, ageOk, to?, quiet?}, the last two for a gift: a line for it here, and the page to pay on. */
 export async function checkout(request, env) {
   const user = await requireUser(request, env);
   if (!(await shopOpen(env, user))) fail(403, 'payments_disabled', 'The shop isn’t open yet');
@@ -93,11 +94,13 @@ export async function checkout(request, env) {
   if (b.ageOk !== true) fail(400, 'age', 'You have to be 18, or have a parent’s okay');
   const t = now(env);
   if (item.id === 'member' && (await running(env, user.id))[0]?.status === 'on') fail(409, 'already_renews', 'Your membership renews by itself already');
+  const to = item.id === 'gift' ? await giftFor(env, user, b.to) : null;
+  if (to && to.premium_until > t + RULES.gift.aheadDays * DAY) fail(409, 'far_enough', 'They are a member for a good while already');
   const lately = (await env.DB.prepare(`SELECT COUNT(*) n FROM orders WHERE user_id = ? AND created_at > ?`).bind(user.id, t - HOUR).first()).n;
   if (lately >= SHOP.triesPerHour) fail(429, 'slow_down', 'That was a lot of tries. Wait an hour');
   const id = newId('or_');
-  await env.DB.prepare(`INSERT INTO orders (id, user_id, item, cents, credits, test, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-    .bind(id, user.id, item.id, item.cents, item.credits, testing(env) ? 1 : 0, t).run();
+  await env.DB.prepare(`INSERT INTO orders (id, user_id, item, cents, credits, test, created_at, for_user, quiet) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(id, user.id, item.id, item.cents, item.credits, testing(env) ? 1 : 0, t, to?.id ?? null, to && b.quiet === true ? 1 : 0).run();
   const month = item.id === 'member';
   // Whoever was a member before keeps their card and receipts in one place.
   const known = month ? await env.DB.prepare(`SELECT customer FROM subscriptions WHERE user_id = ? AND test = ? ORDER BY updated_at DESC LIMIT 1`).bind(user.id, mode(env)).first() : null;
@@ -110,11 +113,11 @@ export async function checkout(request, env) {
     'line_items[0][quantity]': '1',
     'line_items[0][price_data][currency]': 'usd',
     'line_items[0][price_data][unit_amount]': String(item.cents),
-    'line_items[0][price_data][product_data][name]': item.name,
+    'line_items[0][price_data][product_data][name]': to ? `A month of Deivox membership for @${to.handle}` : item.name,
     ...(month && { 'line_items[0][price_data][recurring][interval]': 'month' }),
     ...(known && { customer: known.customer }),
     success_url: `${site(env)}/shop?done=${id}`,
-    cancel_url: `${site(env)}/shop`,
+    cancel_url: to ? `${site(env)}/u/${to.handle}` : `${site(env)}/shop`,
   };
   // New accounts have Stripe sell in its own name unless told otherwise, and
   // then nothing without a tax category can be paid for. Deivox sells itself.
@@ -129,7 +132,8 @@ export async function order(request, env, id) {
   const user = await requireUser(request, env);
   const o = await env.DB.prepare(`SELECT * FROM orders WHERE id = ?`).bind(id).first();
   if (!o || o.user_id !== user.id) fail(404, 'no_order');
-  return json({ order: { id: o.id, item: o.item, credits: o.credits, paid: o.status === 'paid' }, credits: user.credits });
+  const to = o.for_user && (await env.DB.prepare(`SELECT handle FROM users WHERE id = ? AND deleted = 0`).bind(o.for_user).first())?.handle;
+  return json({ order: { id: o.id, item: o.item, credits: o.credits, paid: o.status === 'paid', to: to || null }, credits: user.credits });
 }
 
 /** PUT and DELETE /v1/shop/renewal: goes on every month, or stops at the end of the one that's paid. */
@@ -211,9 +215,10 @@ const idOf = (x) => (typeof x === 'string' ? x : x?.id ?? null);
 /** Credits for a paid order. The order is asked again inside the batch, so what was refunded meanwhile gives nothing. */
 async function giveCredits(env, s) {
   const o = await env.DB.prepare(`SELECT * FROM orders WHERE id = ?`).bind(String(s.client_reference_id || s.metadata?.order || '')).first();
-  if (!o || !o.credits) return 'no such order';
+  if (!o || !(o.credits || o.item === 'gift')) return 'no such order';
   // Sales tax, should there ever be any, comes on top of the price.
   if ((s.amount_subtotal ?? s.amount_total) !== o.cents || s.amount_total < o.cents || s.currency !== 'usd') { console.error(JSON.stringify({ at: 'pay', order: o.id, odd: [s.amount_total, s.currency] })); return 'another amount'; }
+  if (o.item === 'gift') return giveGift(env, o, s);
   const t = now(env);
   const did = await once(env, `paid:${o.id}`, [
     env.DB.prepare(`UPDATE orders SET status = 'paid', paid_at = ?, payment = ?, checkout = ? WHERE id = ? AND status = 'open'`).bind(t, idOf(s.payment_intent), s.id, o.id),
@@ -223,6 +228,28 @@ async function giveCredits(env, s) {
   ]);
   if (did) await runAll(env, [notice(env, { to: o.user_id, key: `order:${o.id}`, kind: 'bought', body: String(o.credits) })]);
   return did ? 'credits' : 'again';
+}
+
+/**
+ * A month for somebody else, paid once. Whoever isn't there any more can't have
+ * it: then the one who paid gets what it costs in credits.
+ */
+async function giveGift(env, o, s) {
+  const t = now(env), days = RULES.member.monthDays;
+  const to = await env.DB.prepare(`SELECT id FROM users WHERE id = ? AND deleted = 0 AND banned = 0`).bind(o.for_user).first();
+  const paid = env.DB.prepare(`UPDATE orders SET status = 'paid', paid_at = ?, payment = ?, checkout = ?, credits = ? WHERE id = ? AND status = 'open'`).bind(t, idOf(s.payment_intent), s.id, to ? 0 : RULES.member.monthCost, o.id);
+  const did = await once(env, `paid:${o.id}`, to ? [
+    paid,
+    env.DB.prepare(`INSERT INTO memberships (id, user_id, how, days, by_user, created_at, ends_at) SELECT ?1, id, 'gift', ?2, ?3, ?4, MAX(premium_until, ?4) + ?5 FROM users WHERE id = ?6`).bind(`mb_${o.id}`, days, o.user_id, t, days * DAY, to.id),
+    env.DB.prepare(`UPDATE users SET premium_until = MAX(premium_until, ?1) + ?2 WHERE id = ?3`).bind(t, days * DAY, to.id),
+    told(env, o.user_id, to.id, days, !!o.quiet, o.id),
+    notice(env, { to: o.user_id, key: `order:${o.id}`, kind: 'gift_sent', actor: to.id, body: String(days) }),
+  ] : [
+    paid,
+    env.DB.prepare(`INSERT OR IGNORE INTO credit_ledger (id, user_id, delta, reason, day, created_at, ref) SELECT ?1, user_id, credits, 'bought', ?2, ?3, id FROM orders WHERE id = ?4 AND status = 'paid'`).bind(newId('l_'), dayOf(t), t, o.id),
+    notice(env, { to: o.user_id, key: `order:${o.id}`, kind: 'bought', body: String(RULES.member.monthCost) }),
+  ]);
+  return did ? (to ? 'gift' : 'credits') : 'again';
 }
 
 /** A month that was paid, the first or a later one. */
@@ -280,6 +307,10 @@ async function takeBack(env, charge, part = 1) {
            SELECT ?1, u.id, -MIN(u.credits, o.credits * CAST(?2 AS INTEGER) / o.cents - o.credits * o.back_cents / o.cents), 'refund', ?3, ?4, ?5
              FROM orders o JOIN users u ON u.id = o.user_id WHERE o.id = ?6 AND o.status = 'paid' AND o.back_cents < ?2`,
       ).bind(newId('l_'), back, dayOf(t), t, all ? o.id : `${o.id}:${back}`, o.id),
+      // A gift's days go from whoever has them, as far as they still have them.
+      o.item === 'gift' && !o.credits && o.for_user && env.DB.prepare(
+        `UPDATE users SET premium_until = MAX(?1, premium_until - (SELECT CAST(?2 AS INTEGER) * MAX(0, CAST(?3 AS INTEGER) - back_cents) / MAX(1, cents) FROM orders WHERE id = ?4)) WHERE id = ?5 AND premium_until > ?1`,
+      ).bind(t, RULES.member.monthDays * DAY, back, o.id, o.for_user),
       gone(env, o.id, back, all, t),
     ])) ? 'taken back' : 'again';
   }

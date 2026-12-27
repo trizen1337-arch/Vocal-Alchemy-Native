@@ -301,7 +301,7 @@ test('Hot: a free push a week, then credits, and never twice at once', async () 
   w.env.DB.db.exec(`UPDATE users SET credits = 50 WHERE handle = 'artist'`);
   assert.equal((await w.post(`/v1/tracks/${two}/push`, a, { with: 'credits' })).body.credits, 30);
   const s = (await w.get('/v1/push', a)).body;
-  assert.deepEqual([s.available, s.credits, s.creditPushesLeft, s.running.length], [false, 30, 1, 2]);
+  assert.deepEqual([s.available, s.credits, s.creditPushesLeft, s.running.length], [false, 30, 4, 2]);
   // The free one sits among the fresh ones, the one for credits is marked as what it is.
   assert.deepEqual((await w.get('/v1/feed/hot', b)).body.tracks.filter((t) => t.slot !== 'organic').map((t) => [t.title, t.slot]), [['one', 'push'], ['two', 'boost']]);
 });

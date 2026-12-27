@@ -9,7 +9,8 @@ import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
 import { allowance } from './members.js';
 import { trackViews } from './views.js';
-import { hiddenFromSql, hiddenIds } from './graph.js';
+import { hiddenFromSql, hiddenIds, blockedEither } from './graph.js';
+import { notice, runAll } from './notices.js';
 import { visibleBattles } from './battles.js';
 import { spend } from './judge.js';
 
@@ -225,34 +226,50 @@ export async function feedHot(request, env, url) {
   return json(out);
 }
 
-/** POST /v1/tracks/:id/push {with?: 'credits'}: a day in Hot. Free once a week (three times for members) in the fresh slots, or for credits as a labeled boost. */
+const RUNNING = `SELECT user_id, track_id, starts_at, ends_at, 'free' how FROM pushes UNION ALL SELECT user_id, track_id, starts_at, ends_at, 'credits' FROM credit_pushes UNION ALL SELECT user_id, track_id, starts_at, ends_at, 'free' FROM member_pushes`;
+
+/**
+ * Whether [user] can send this song: their own, or anybody's that is out for
+ * everyone, unless that artist doesn't want it. One artist gets only so many
+ * free sends a week from others, or second accounts would fill Hot.
+ */
+async function sending(env, user, trackId, t) {
+  const track = await env.DB.prepare(`SELECT t.*, u.no_sends, u.handle FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.id = ? AND ${LIVE} AND t.kind = 'song'`).bind(trackId).first();
+  if (!track || track.battle_only || (track.user_id !== user.id && (await blockedEither(env, user.id, track.user_id)))) fail(404, 'no_track');
+  const mine = track.user_id === user.id;
+  const [on, others] = (await env.DB.batch([
+    env.DB.prepare(`SELECT ends_at FROM (${RUNNING}) WHERE track_id = ? AND ends_at > ? ORDER BY ends_at DESC LIMIT 1`).bind(trackId, t),
+    env.DB.prepare(`SELECT COUNT(*) n FROM (${RUNNING}) p JOIN tracks t ON t.id = p.track_id WHERE t.user_id = ?1 AND p.user_id != ?1 AND p.how = 'free' AND p.starts_at >= ?2`).bind(track.user_id, weekStart(t)),
+  ])).map((r) => r.results);
+  // Nobody pays for a place that won't come up.
+  const line = await hotLine(env), boosted = new Set(line.boosted.map((e) => e[0]));
+  const room = line.organic.filter((e) => e[0] !== trackId && !boosted.has(e[0])).length >= (RULES.boostEvery - 1) * (boosted.size + 1);
+  return { track, mine, endsAt: on[0]?.ends_at ?? null, room, allowed: mine || !track.no_sends, freeOk: mine || others[0].n < RULES.sentByOthersPerWeek };
+}
+const sentUp = (env, user, s) => (s.mine ? null : notice(env, { to: s.track.user_id, key: `sentup:${s.track.id}`, kind: 'sentup', actor: user.id, track: s.track.id }));
+
+/** POST /v1/tracks/:id/push {with?: 'credits'}: a day in the Hot feed, for one's own song or somebody else's. */
 export async function push(request, env, trackId) {
   const user = await requireUser(request, env);
   const b = await body(request);
-  const track = await env.DB.prepare(`SELECT * FROM tracks WHERE id = ?`).bind(trackId).first();
-  if (!track || track.user_id !== user.id || track.status !== 'live' || track.kind !== 'song' || track.battle_only) fail(404, 'no_track');
   const t = now(env);
+  const s = await sending(env, user, trackId, t);
   const ends = t + RULES.pushHours * HOUR;
-  const running = await env.DB.prepare(
-    `SELECT 1 FROM pushes WHERE track_id = ?1 AND ends_at > ?2 UNION ALL SELECT 1 FROM credit_pushes WHERE track_id = ?1 AND ends_at > ?2
-     UNION ALL SELECT 1 FROM member_pushes WHERE track_id = ?1 AND ends_at > ?2`,
-  ).bind(trackId, t).first();
-  if (running) fail(409, 'already_pushed', 'This song is in Hot right now');
+  if (!s.allowed) fail(403, 'not_wanted', 'This artist would rather send their songs themselves');
+  if (s.endsAt) fail(409, 'already_pushed', 'This song is in Hot right now');
   if (b.with === 'credits') {
     const used = (await env.DB.prepare(`SELECT COUNT(*) n FROM credit_pushes WHERE user_id = ? AND starts_at >= ?`).bind(user.id, weekStart(t)).first()).n;
-    if (used >= RULES.creditPushesPerWeek) fail(409, 'push_used', `Up to ${RULES.creditPushesPerWeek} pushes with credits a week`);
-    // Nobody pays for a slot that won't come up.
-    const line = await hotLine(env);
-    const boosted = new Set(line.boosted.map((e) => e[0]));
-    const others = line.organic.filter((e) => e[0] !== trackId && !boosted.has(e[0])).length;
-    if (user.credits >= RULES.creditPushCost && others < (RULES.boostEvery - 1) * (boosted.size + 1)) fail(409, 'hot_small', 'Hot has too few songs for a boost to show right now. Your credits stay');
+    if (used >= RULES.creditPushesPerWeek) fail(409, 'push_used', `Up to ${RULES.creditPushesPerWeek} sends with credits a week`);
+    if (user.credits >= RULES.creditPushCost && !s.room) fail(409, 'hot_small', 'Hot has too few songs for a boost to show right now. Your credits stay');
     await spend(env, user, RULES.creditPushCost, 'spent_push');
-    await env.DB.batch([
+    await runAll(env, [
       env.DB.prepare(`INSERT INTO credit_pushes (id, user_id, track_id, starts_at, ends_at) VALUES (?, ?, ?, ?, ?)`).bind(newId('h_'), user.id, trackId, t, ends),
+      sentUp(env, user, s),
       forget(env, 'hot'),
     ]);
     return json({ endsAt: ends, credits: user.credits - RULES.creditPushCost }, 201);
   }
+  if (!s.freeOk) fail(409, 'enough_others', `Others have sent this artist’s songs ${RULES.sentByOthersPerWeek} times this week. It goes on Monday, or with credits`);
   const week = weekOf(t);
   let r = await env.DB.prepare(
     `INSERT OR IGNORE INTO pushes (user_id, week, track_id, starts_at, ends_at) VALUES (?, ?, ?, ?, ?)`,
@@ -266,13 +283,15 @@ export async function push(request, env, trackId) {
     ).bind(user.id, week, trackId, t, ends, more).run();
   }
   if (!r.meta.changes) fail(409, 'push_used', more > 0 ? 'Your free sends for this week are used; new ones come Monday' : 'Your free push for this week is used; a new one comes Monday');
-  await forget(env, 'hot').run();
+  await runAll(env, [sentUp(env, user, s), forget(env, 'hot')]);
   return json({ week, endsAt: ends }, 201);
 }
 
-export async function pushStatus(request, env) {
+export async function pushStatus(request, env, url) {
   const user = await requireUser(request, env);
   const t = now(env);
+  const id = url?.searchParams.get('track');
+  const song = id ? await sending(env, user, id, t) : null;
   const [free, paid, running, extra] = (await env.DB.batch([
     env.DB.prepare(`SELECT * FROM pushes WHERE user_id = ? AND week = ?`).bind(user.id, weekOf(t)),
     env.DB.prepare(`SELECT COUNT(*) n FROM credit_pushes WHERE user_id = ? AND starts_at >= ?`).bind(user.id, weekStart(t)),
@@ -297,5 +316,6 @@ export async function pushStatus(request, env) {
     creditCost: RULES.creditPushCost,
     creditPushesLeft: Math.max(0, RULES.creditPushesPerWeek - paid[0].n),
     running: running.map((r) => ({ trackId: r.track_id, endsAt: r.ends_at })),
+    song: song && { mine: song.mine, title: song.track.title, artist: song.track.handle, endsAt: song.endsAt, allowed: song.allowed, freeOk: song.freeOk, room: song.room },
   });
 }

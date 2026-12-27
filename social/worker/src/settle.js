@@ -14,6 +14,7 @@ import { sweepCyphers } from './cyphers.js';
 import { sweepShared } from './shared.js';
 import { tidyProblems } from './problems.js';
 import { settleHearings } from './hearings.js';
+import { settleReviews } from './teamreviews.js';
 import { stopForBanned } from './pay.js';
 
 export async function housekeeping(env) {
@@ -23,6 +24,7 @@ export async function housekeeping(env) {
     await settleWeek(env);
     await settleBeatDays(env);
     await settleHearings(env);
+    await settleReviews(env);
     await stopForBanned(env);
     await sweepStorage(env);
     await sweepPieces(env);

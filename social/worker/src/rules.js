@@ -123,7 +123,10 @@ export const RULES = {
   pushEvery: 4,                       // every 4th organic slot is a fresh (pushed) slot
   sendsPerWeek: 1,                    // free days in Hot, for everyone
   creditPushCost: 20,                 // a day in Hot for credits earned by judging
-  creditPushesPerWeek: 2,
+  creditPushesPerWeek: 5,
+  // Other people's songs: one artist gets so many sends a week from others, so
+  // that nobody fills Hot with second accounts.
+  sentByOthersPerWeek: 3,
   hotCacheMs: 2 * 60_000,
   chartCacheMs: 10 * 60_000,
   settleEveryMs: 3 * 60_000,          // how often results that fell due are looked for
@@ -189,6 +192,20 @@ export const RULES = {
     hours: 72,
     activeDays: 14,                   // who judged this lately counts as around
   },
+
+  // A review by a person of the team (teamreviews.js). About $2.75 in credits.
+  teamReview: {
+    credits: 300,
+    hours: 72,                        // done by then, or the credits go back
+    finishHours: 2,                   // more, for one that somebody is writing right then
+    holdHours: 24,                    // with whoever took it, without a sign of life
+    openMost: 12,                     // in the line at once: more than the team can hear isn't sold
+    hear: 0.95,                       // of the song, before there is a page to write on
+    wordsLeast: 6, endLeast: 5, wordsMax: 600, momentsMax: 12,
+    alike: 0.5,                       // to what the same person wrote about another song
+  },
+  // Membership for somebody else, for credits or by card on the website.
+  gift: { aheadDays: 180, perDay: 10 },
 
   // Barvis listens (barvis.js). A song costs about a fifth to a third of a
   // cent, so a full day costs at most some 15 cents.

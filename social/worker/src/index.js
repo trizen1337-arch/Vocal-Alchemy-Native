@@ -36,6 +36,8 @@ import * as pages from './pages.js';
 import * as team from './team.js';
 import * as pay from './pay.js';
 import * as hearings from './hearings.js';
+import * as reviews from './teamreviews.js';
+import * as gifts from './gifts.js';
 import * as radio from './radio.js';
 import * as barvis from './barvis.js';
 import { picture } from './media.js';
@@ -153,7 +155,7 @@ const ROUTES = [
   ['GET', '/v1/feed/featured', (r, env, u) => feeds.feedFeatured(r, env, u)],
   ['GET', '/v1/feed/tag/:tag', (r, env, u, t) => feeds.feedTag(r, env, t, u)],
   ['POST', '/v1/tracks/:id/push', (r, env, u, id) => feeds.push(r, env, id)],
-  ['GET', '/v1/push', (r, env) => feeds.pushStatus(r, env)],
+  ['GET', '/v1/push', (r, env, u) => feeds.pushStatus(r, env, u)],
   ['GET', '/v1/charts', (r, env, u) => top.charts(r, env, u)],
   ['GET', '/v1/top/:kind', (r, env, u, k) => top.top(r, env, k, u)],
   ['GET', '/v1/discover', (r, env) => discover.discover(r, env)],
@@ -167,6 +169,11 @@ const ROUTES = [
   ['POST', '/v1/membership', (r, env) => members.spendOnIt(r, env)],
   ['GET', '/v1/tracks/:id/session', (r, env, u, id) => hearings.hearing(r, env, id)],
   ['POST', '/v1/tracks/:id/session', (r, env, u, id) => hearings.askHearing(r, env, id)],
+  ['GET', '/v1/tracks/:id/review', (r, env, u, id) => reviews.reviews(r, env, id)],
+  ['POST', '/v1/tracks/:id/review', (r, env, u, id) => reviews.ask(r, env, id)],
+  ['DELETE', '/v1/tracks/:id/review', (r, env, u, id) => reviews.callOff(r, env, id)],
+  ['GET', '/v1/gift/:handle', (r, env, u, h) => gifts.gift(r, env, h)],
+  ['POST', '/v1/gift/:handle', (r, env, u, h) => gifts.give(r, env, h)],
   ['GET', '/v1/radio', (r, env) => radio.radio(r, env)],
   ['GET', '/v1/radio/picks', (r, env) => radio.picks(r, env)],
   ['PUT', '/v1/radio/:id', (r, env, u, id) => radio.pick(r, env, id, true)],
@@ -361,6 +368,14 @@ const ROUTES = [
   ['GET', '/v1/admin/stats', (r, env) => team.stats(r, env)],
   ['GET', '/v1/admin/log', (r, env, u) => team.log(r, env, u)],
   ['GET', '/v1/admin/team', (r, env) => team.people(r, env)],
+  ['GET', '/v1/team/reviews', (r, env) => reviews.queue(r, env)],
+  ['GET', '/v1/team/reviews/:id', (r, env, u, id) => reviews.open(r, env, id)],
+  ['POST', '/v1/team/reviews/:id', (r, env, u, id) => reviews.deliver(r, env, id)],
+  ['DELETE', '/v1/team/reviews/:id', (r, env, u, id) => reviews.giveBack(r, env, id)],
+  ['POST', '/v1/team/reviews/:id/take', (r, env, u, id) => reviews.take(r, env, id)],
+  ['POST', '/v1/team/reviews/:id/ping', (r, env, u, id) => reviews.ping(r, env, id)],
+  ['PUT', '/v1/team/reviews/:id/helped', (r, env, u, id) => reviews.helped(r, env, id)],
+  ['DELETE', '/v1/team/shortlist/:id', (r, env, u, id) => reviews.pass(r, env, id)],
   ['GET', '/v1/team/:type/:id', (r, env, u, type, id) => team.card(r, env, type, id)],
   ['POST', '/v1/admin/credits', (r, env) => team.giveCredits(r, env)],
   ['GET', '/v1/admin/problems', (r, env, u) => problems.listProblems(r, env, u)],
