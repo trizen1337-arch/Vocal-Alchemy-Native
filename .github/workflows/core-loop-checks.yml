@@ -268,6 +268,7 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ONLY_SOCIAL: ${{ contains(github.event.head_commit.message, '[quick]') }}
+          ONLY_CALLS: ${{ contains(github.event.head_commit.message, '[calls]') }}
         with:
           api-level: 34
           target: google_apis

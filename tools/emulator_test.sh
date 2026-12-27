@@ -8,6 +8,21 @@ apk=app/build/outputs/apk/$build/app-$build.apk
 echo "---- the $build build"
 adb install -r -t "$apk"
 adb install -r -t "app/build/outputs/apk/androidTest/$build/app-$build-androidTest.apk"
+# Texts and calls in the middle of a take, from this machine.
+calls() {
+  echo "---- texts and calls during a take ----"
+  python3 tools/phone_events.py com.vocalalchemy.nativealpha.preview > /tmp/events.txt 2>&1 &
+  events=$!
+  adb reverse tcp:8799 tcp:8799
+  adb logcat -c
+  adb shell am instrument -w -r -e class org.paw.app.InterruptionsTest com.vocalalchemy.nativealpha.preview.test/androidx.test.runner.AndroidJUnitRunner > /tmp/calls.txt
+  adb logcat -d -s Interruptions:I | grep "Interruptions" | sed 's/^.*Interruptions: /CALLS /'
+  grep -vE "INSTRUMENTATION_STATUS(_CODE)?: ?(numtests|current|id|stream|class|1$|0$)|^$" /tmp/calls.txt | head -80
+  cat /tmp/events.txt
+  kill $events
+  grep -q "^OK (" /tmp/calls.txt
+}
+if [ "${ONLY_CALLS:-}" = true ]; then calls; exit $?; fi
 # FluidSynth and the instrument code by themselves on this Android, built by
 # tools/instrument_checks. The first two are what the experiment was judged by.
 if [ -d /tmp/va_instruments_android ]; then
@@ -65,10 +80,11 @@ went_wrong() {
   return $said
 }
 if [ "${ONLY_SOCIAL:-}" = true ]; then social; a=$?; went_wrong; b=$?; exit $((a + b)); fi
-adb shell am instrument -w -r -e notClass $back,$town $runner | tee /tmp/instrument.txt
+adb shell am instrument -w -r -e notClass $back,$town,org.paw.app.InterruptionsTest $runner | tee /tmp/instrument.txt
 grep -hE "TEST|ProjectFile" <(adb logcat -d) | tail -30
 social || social_failed=1
 went_wrong || social_failed=1
+calls || social_failed=1
 # The app removed and put back: its songs stay on the phone, and Android locks
 # them. The second half brings them back through the system's folder picker.
 echo "---- songs after a reinstall ----"
