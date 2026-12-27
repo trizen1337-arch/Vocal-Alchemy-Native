@@ -4,7 +4,9 @@
 //   render <assets> <out dir> <style:seed[:variant][:full][:bpm]> ...
 //   stats  <assets> <how many>
 //   open   <assets> <folder> <how many of each>
-//   prints <assets> <file>: the fingerprints that the app's and the website's tests expect
+//   levels <assets> <folder> <beat>: every fader, from a mix of all of it and from the eight bars the app goes by
+//   scout  <assets> <style> <how many>: what is known about each without playing it, a line a seed, for picking
+//   prints <assets> <file>: the fingerprints that the app's and the website's tests expect (run from the top of the repository)
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.floor
@@ -133,6 +135,7 @@ fun main(args: Array<String>) {
     val assets = File(args[1])
     if (args[0] == "stats") return stats(kitsOf(assets), args[2].toInt())
     if (args[0] == "prints") return prints(kitsOf(assets), File(args[2]))
+    if (args[0] == "scout") return scout(kitsOf(assets), BeatStyle.entries.first { it.name.equals(args[2], true) }, args[3].toInt())
     val out = File(args[2]).also { it.mkdirs() }
     if (args[0] == "open") {
         val kits = kitsOf(assets)
@@ -141,6 +144,11 @@ fun main(args: Array<String>) {
         return println("$n beats packed, opened again and the same")
     }
     val desk = Desk(assets, File(out, ".work"))
+    if (args[0] == "levels") {  // the app mixes by eight bars and the desk by all of it: do they agree?
+        fun db(s: Song) = desk.mixed(s, recipe(args[3]).style.mix).tracks.associate { it.name to 20 * Math.log10(it.gain.toDouble()) }
+        val made = makeBeat(recipe(args[3]), desk.kits::kit); val whole = db(made.song); val eight = db(made.forMixing())
+        println(args[3] + ": " + whole.keys.joinToString(", ") { "$it %.1f %.1f".format(whole[it], eight[it]) }); System.exit(0)
+    }
     for (a in args.drop(3)) {
         val t0 = System.nanoTime()
         val r = recipe(a)
@@ -169,7 +177,9 @@ fun prints(kits: KitStore, to: File) {
             listOf(BeatRecipe(s, n, variant = 2), BeatRecipe(s, n, fresh = mapOf(BeatLayer.Melody to 123)), BeatRecipe(s, n, fresh = mapOf(BeatLayer.Drums to 321), length = BeatLength.Full))
         }
     }
-    to.writeText("# style seed variant melody drums length = fingerprint. Made by tools/beat_maker (prints).\n" + all.joinToString("") { r ->
+    // And the ones that are put in the library: the number has to stay the beat that was heard.
+    val first = org.json.JSONArray(File("tools/beat_maker/first-beats.json").readText()).let { a -> List(a.length()) { a.getJSONObject(it) } }.map { BeatRecipe(BeatStyle.valueOf(it.getString("style")), it.getInt("seed"), length = BeatLength.valueOf(it.getString("length"))) }
+    to.writeText("# style seed variant melody drums length = fingerprint. Made by tools/beat_maker (prints).\n" + (all + first).joinToString("") { r ->
         "${r.style} ${r.seed} ${r.variant} ${r.fresh[BeatLayer.Melody] ?: 0} ${r.fresh[BeatLayer.Drums] ?: 0} ${r.length} = ${makeBeat(r, kits::kit).fingerprint()}\n"
     })
 }
@@ -180,8 +190,8 @@ fun stats(kits: KitStore, many: Int) {
         val t0 = System.nanoTime()
         val all = (1..many).map { makeBeat(BeatRecipe(style, it), kits::kit) }
         val ms = (System.nanoTime() - t0) / 1e6 / many
-        fun drums(b: MadeBeat) = b.song.patterns.first { it.name == "Hook" }.hits.map { it.sample to it.tick / 240 }.toSet()
-        fun kick(b: MadeBeat) = b.song.patterns.first { it.name == "Hook" }.hits.filter { it.sample == 1 }.map { it.tick / 240 }
+        fun drums(b: MadeBeat) = b.song.patterns.first { it.name.startsWith("Hook") }.hits.map { it.sample to it.tick / 240 }.toSet()
+        fun kick(b: MadeBeat) = b.song.patterns.first { it.name.startsWith("Hook") }.hits.filter { it.sample == 1 }.map { it.tick / 240 }
         fun like(a: Set<Any>, b: Set<Any>) = (a intersect b).size.toDouble() / (a union b).size
         fun notes(b: MadeBeat) = b.song.patterns.first { it.name == "Melody" }.notes.map { it.tick / 240 to it.pitch }.toSet()
         val pairs = (0 until many - 1).map { all[it] to all[it + 1] }
@@ -195,5 +205,21 @@ fun stats(kits: KitStore, many: Int) {
         println("$style: ${"%.2f".format(ms)} ms each; different kick lines ${all.map(::kick).toSet().size}, chord loops ${all.map { it.chords.split(' ').size to it.song.patterns.first { p -> p.name == "Chords" }.notes.map { n -> n.pitch % 12 } }.toSet().size}, tunes ${all.map { it.print }.toSet().size} of $many; " +
             "two seeds share ${"%.0f".format(100 * pairs.map { like(drums(it.first), drums(it.second)) }.average())}% of drums and ${"%.0f".format(100 * pairs.map { like(notes(it.first), notes(it.second)) }.average())}% of notes; " +
             "a variant keeps ${"%.0f".format(100 * near.map { like(drums(it.first), drums(it.second)) }.average())}% and ${"%.0f".format(100 * near.map { like(notes(it.first), notes(it.second)) }.average())}%; long notes that rub ${"%.1f".format(100.0 * rub / sung)}%; same again: ${all.take(200).all { makeBeat(it.recipe, kits::kit).song.patterns == it.song.patterns }}")
+    }
+}
+
+/** What can be said of a beat without an ear: where to begin listening. */
+fun scout(kits: KitStore, style: BeatStyle, many: Int) {
+    println("seed\tkey\tbpm\tchords\tsounds\trub\ttune\trange\tair\trepeat\tkicks\tslides\tsection")
+    for (seed in 1..many) {
+        val b = makeBeat(BeatRecipe(style, seed, length = BeatLength.Full), kits::kit); val s = b.song
+        fun of(name: String) = s.patterns.firstOrNull { it.name == name }?.notes.orEmpty()
+        val tune = of("Melody"); val chords = of("Chords"); val low = of("Bass"); val on = tune.map { it.tick / 240 }.distinct()
+        val rub = tune.count { n -> n.length >= 400 && chords.any { c -> c.tick < n.tick + 240 && c.end > n.tick + 60 && (c.pitch - n.pitch).mod(12) in listOf(1, 11) } }
+        val holes = (listOf(0) + on + 128).zipWithNext { a, c -> c - a }.filter { it >= 6 }.sum()
+        val first = tune.filter { it.tick < 32 * 240 }.map { it.tick / 240 }; val again = tune.filter { it.tick in 64 * 240 until 96 * 240 }.map { it.tick / 240 - 64 }
+        val kick = s.patterns.first { it.track == 1 && it.name.startsWith("Hook") }.hits.count { it.sample == 1 }
+        println(listOf(seed, b.key, s.tempoBpm.toInt(), b.chords, s.tracks.drop(1).joinToString(", ") { it.name }, rub, on.size, if (tune.isEmpty()) 0 else tune.maxOf { it.pitch } - tune.minOf { it.pitch }, holes, (first intersect again.toSet()).size * 100 / (first union again).size.coerceAtLeast(1), kick,
+            low.sortedBy { it.tick }.zipWithNext().count { (a, c) -> c.tick < a.end }, b.sections.joinToString(" ") { "${it.name[0]}${it.bars}" }).joinToString("\t"))
     }
 }

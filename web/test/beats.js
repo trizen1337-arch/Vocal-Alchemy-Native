@@ -56,7 +56,7 @@ try {
   await page.waitForTimeout(2500); await shot('beat-opened');
   const now = (await songs()).filter((n) => !had.includes(n) && !n.startsWith('.')); assert.deepEqual(now, [close.name]);
   const song = JSON.parse(await studio(async (room, p) => { await room.host.store.need(p); return new TextDecoder().decode(await room.host.store.bytes(p)); }, `/Documents/VocalAlchemyAlpha/${close.name}/project.json`));
-  assert.equal(song.tracks.length, 5); assert.ok(song.tracks.every((t) => t.clips.length && t.part), 'every track knows its part');
+  assert.ok(song.tracks.length >= 5 && song.tracks.length <= 8, `${song.tracks.length} tracks`); assert.ok(song.tracks.every((t) => t.clips.length && t.part), 'every track knows its part');
   assert.ok(song.tracks.some((t) => Math.abs(t.gain - 0.7) > 0.01 && Math.abs(t.gain - 0.8) > 0.01), 'mixed');
   console.log('DID open it as a song:', song.tracks.map((t) => `${t.name} ${t.part} ${t.gain.toFixed(2)}`).join(', '));
   await page.waitForTimeout(1000);

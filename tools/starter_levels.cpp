@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <string>
 #include <vector>
@@ -36,6 +37,18 @@ double pitch(const std::vector<float>& x, int from, double expect) {
     const double a = c(at - 1), d = c(at + 1), L = at + 0.5 * (a - d) / (a - 2 * best + d);
     return 1200 * std::log2(48000.0 / (L / k) / expect);
 }
+// Bells and wood ring with tones that fit nothing, and short ones are over before the other one listens:
+// where the strongest tone around the note is, in cents.
+double tone(const std::vector<float>& x, int from, int n, double expect) {
+    double best = -1, at = 0;
+    for (double c = -60; c <= 60; c += 2) {
+        const double w = 2 * M_PI * expect * std::pow(2, c / 1200) / 48000; double re = 0, im = 0;
+        for (int i = 0; i < n; i += 4) { const double v = (x[2 * (from + i)] + x[2 * (from + i) + 1]) * (0.5 - 0.5 * std::cos(2 * M_PI * i / n)); re += v * std::cos(w * i); im += v * std::sin(w * i); }
+        if (const double p = re * re + im * im; p > best) { best = p; at = c; }
+    }
+    return at;
+}
+const char* const kStruck[] = {"Grand piano", "Felt piano", "Vibraphone", "Night bells", "Thumb piano", "Spiccato", "Plucked strings", "Brass hits", "Ocarina", "Analog pluck"};
 }
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
@@ -51,11 +64,12 @@ int main(int argc, char** argv) {
         const double l = loud(x, 0, 28800);
         level[p.name] = l;
         double off = 0, seam = 0, spread = 0, peak = 0;
+        const bool struck = std::any_of(std::begin(kStruck), std::end(kStruck), [&](const char* s) { return p.name == s; });
         for (int n = bass ? 24 : 42; n <= (bass ? 55 : 90); n += 3) {
             const auto y = play(s, p.program, n, 100, 120000, 144000);
             const double f = 440 * std::pow(2, (n - 69) / 12.0);
             // Vibrato and ensembles swing around the note; only the plain ones are held to a cent or two.
-            if (n < 80) off = std::max(off, std::fabs(pitch(y, 14400, f)));
+            if (n < 80 && p.name != "Vinyl") off = std::max(off, std::fabs(struck ? tone(y, 1200, 16000, f) : pitch(y, 14400, f)));
             spread = std::max(spread, std::fabs(loud(y, 0, 28800) - l));
             for (float v : y) peak = std::max<double>(peak, std::fabs(v));
             // A seam is a jump that the sound around it doesn't make.
@@ -67,7 +81,19 @@ int main(int argc, char** argv) {
         }
         const auto soft = play(s, p.program, middle, 40, 48000, 96000);
         if (!json) std::printf("%-13s %6.1f dB, soft %5.1f lower, keys within %4.1f dB, %4.1f cents off, corner %5.1f, peak %.2f, ends at %6.1f dB\n", p.name.c_str(), l, l - loud(soft, 0, 28800), spread, off, seam, peak, loud(x, 90000, 96000));
-        if (off > 9 || spread > 14) ++bad;
+        if (off > (struck ? 30 : 9) || spread > 14) ++bad;  // a room, three players and a wooden key are no tuning fork
+    }
+    // An 808 that slides: struck once, on its way while the two notes overlap, there when they don't, and
+    // two notes that don't touch are two notes.
+    for (const Patch& p : s.patches()) if (p.name.rfind("Slide 808", 0) == 0) {
+        auto line = [&](uint64_t off) { std::vector<float> x(2 * 96000); s.start(0, p.program, {{0, EventType::NoteOn, 0, 31, 110}, {24000, EventType::NoteOn, 0, 38, 110}, {off, EventType::NoteOff, 0, 31, 0}, {90000, EventType::NoteOff, 0, 38, 0}}, e); s.render(x.data(), 96000, e); return x; };
+        const auto one = line(30000);
+        const double before = std::fabs(pitch(one, 12000, 440 * std::pow(2, -38 / 12.0))), after = std::fabs(pitch(one, 40000, 440 * std::pow(2, -31 / 12.0))), half = tone(one, 26000, 2000, 440 * std::pow(2, -34.5 / 12.0));
+        auto edge = [&](const std::vector<float>& x, int at) { double most = 0; for (int i = at; i < at + 600; ++i) most = std::max(most, static_cast<double>(std::fabs(x[2 * i] - x[2 * i - 2]))); return most; };
+        std::vector<float> two(2 * 96000); s.start(0, p.program, {{0, EventType::NoteOn, 0, 31, 110}, {24000, EventType::NoteOff, 0, 31, 0}, {24000, EventType::NoteOn, 0, 38, 110}, {90000, EventType::NoteOff, 0, 38, 0}}, e); s.render(two.data(), 96000, e);
+        const bool ok = before < 9 && after < 9 && std::fabs(half) < 60 && edge(two, 24000) > 1.5 * edge(one, 24000);
+        if (!json) std::printf("%s: %.1f cents off before the slide, %.1f after, halfway %.0f; struck again %.1f times as hard without one\n", p.name.c_str(), before, after, half, edge(two, 24000) / edge(one, 24000));
+        if (!ok) ++bad;
     }
     if (json) {
         // Next to a sound nothing is taken off.

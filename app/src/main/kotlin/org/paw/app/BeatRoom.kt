@@ -26,7 +26,6 @@ import org.paw.app.model.MadeBeat
 import org.paw.app.model.ProjectStore
 import org.paw.app.model.Song
 import org.paw.app.model.barStartFrame
-import org.paw.app.model.cutOut
 import org.paw.app.model.makeBeat
 
 /**
@@ -137,10 +136,10 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
         }
     }
 
-    /** With "Mix for me" on it. It listens to the hook alone: that is where
-     *  everything plays, and it is a fraction of the wait. */
+    /** With "Mix for me" on it. It listens to eight bars with everything in
+     *  them, which is a fraction of the wait. */
     private suspend fun mixed(beat: MadeBeat): Song {
-        controller.become(beat.song.cutOut(beat.hook.bar, 8))
+        controller.become(beat.forMixing())
         val d = controller.openMixDesk(beat.recipe.style.mix) ?: return beat.song
         desk = d
         snapshotFlow { d.working }.first { !it }

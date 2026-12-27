@@ -40,7 +40,7 @@ class BeatMakerTest {
             val bars = made.sections.sumOf { it.bars }
             assertTrue(r.name, s.tempoBpm.toInt() in r.style.tempo)
             assertEquals(r.name, listOf(TRACK_BEAT) + List(s.tracks.size - 1) { TRACK_INSTRUMENT }, s.tracks.map { it.kind })
-            assertTrue("${r.name}: ${s.tracks.map { it.name }}", s.tracks.size in (if (r.style.band) 5..8 else 4..5) && s.tracks.all { it.part != null })
+            assertTrue("${r.name}: ${s.tracks.map { it.name }}", s.tracks.size in (if (r.style.band) 5..8 else 6..8) && s.tracks.all { it.part != null })
             for (t in s.tracks) {
                 assertTrue(r.name, t.clips.isNotEmpty() && t.clips.first().start >= 0 && t.clips.last().end <= s.barStartFrame(bars))
                 assertTrue("${r.name}, ${t.name}: clips over each other", t.clips.sortedBy { it.start }.zipWithNext { a, b -> a.end <= b.start }.all { it })
@@ -91,9 +91,18 @@ class BeatMakerTest {
     @Test fun aStretchOfItIsASongOfItsOwn() {
         val made = make(BeatRecipe(BeatStyle.Drill, 5, length = BeatLength.Full))
         val hook = made.song.cutOut(made.hook.bar, 8)
-        assertTrue(hook.tracks.all { it.clips.isNotEmpty() })
-        assertEquals(0, hook.tracks.minOf { it.clips.minOf { c -> c.start } })
-        assertEquals(made.song.barStartFrame(made.hook.bar + 8) - made.song.barStartFrame(made.hook.bar), hook.tracks.maxOf { it.clips.maxOf { c -> c.end } })
+        assertEquals(0, hook.tracks.flatMap { it.clips }.minOf { it.start })
+        assertEquals(made.song.barStartFrame(made.hook.bar + 8) - made.song.barStartFrame(made.hook.bar), hook.tracks.flatMap { it.clips }.maxOf { it.end })
+    }
+
+    /** A track the mix never hears would stay as loud as it was written down. */
+    @Test fun aMixHearsEveryTrack() {
+        for (r in some()) {
+            val made = make(r)
+            val s = made.forMixing()
+            assertEquals(r.name, made.song.tracks.map { it.id }, s.tracks.map { it.id })
+            assertTrue(r.name, s.tracks.all { t -> t.clips.isNotEmpty() && t.clips.all { it.start >= 0 && it.end <= s.barStartFrame(8) + 1 } })
+        }
     }
 
     /** Sounds are asked for by their place in the file: this is that file. */

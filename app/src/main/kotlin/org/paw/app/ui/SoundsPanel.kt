@@ -42,14 +42,14 @@ import org.paw.app.model.SoundFont
 /** The sounds that come with the app by what they are, each kind in the order
  *  it is shown. */
 internal enum class InstrumentKind(val title: String, vararg val sounds: String) {
-    Keys("Keys", "Real piano", "Rhodes", "Piano", "Dusty piano", "Soft keys", "Electric keys", "Clav", "Harpsichord", "Organ", "Church organ"),
-    Bass("Bass", "808", "808 hard", "Sub bass", "Electric bass", "Slide bass", "Double bass", "Synth bass", "Reese bass", "Finger bass", "Upright bass"),
-    Bells("Bells", "Bells", "Music box", "Kalimba", "Glockenspiel", "Marimba", "Vibes", "Steel drum"),
-    Plucked("Guitars and plucks", "Electric guitar", "Palm mute", "Acoustic guitar", "Pedal steel", "Steel bend", "Jazz guitar", "Pluck", "Nylon guitar", "Steel guitar", "Clean guitar", "Muted guitar", "Harp", "Koto", "Sitar"),
-    Strings("Strings and voices", "Soul strings", "Fiddle", "Strings", "Short strings", "Tremolo strings", "Pizzicato", "Violin", "Cello", "Choir pad", "Voices ooh"),
-    Winds("Brass and winds", "Horn section", "Alto sax", "Muted trumpet", "Brass", "Low brass", "Trumpet", "Synth brass", "Flute", "Pan flute", "Clarinet"),
+    Keys("Keys", "Grand piano", "Felt piano", "FM keys", "Real piano", "Rhodes", "Piano", "Dusty piano", "Soft keys", "Electric keys", "Clav", "Harpsichord", "Organ", "Church organ"),
+    Bass("Bass", "Slide 808", "Slide 808 dirty", "Round bass", "808", "808 hard", "Sub bass", "Electric bass", "Slide bass", "Double bass", "Synth bass", "Reese bass", "Finger bass", "Upright bass"),
+    Bells("Bells", "Night bells", "Vibraphone", "Thumb piano", "Bells", "Music box", "Kalimba", "Glockenspiel", "Marimba", "Vibes", "Steel drum"),
+    Plucked("Guitars and plucks", "Concert harp", "Analog pluck", "Electric guitar", "Palm mute", "Acoustic guitar", "Pedal steel", "Steel bend", "Jazz guitar", "Pluck", "Nylon guitar", "Steel guitar", "Clean guitar", "Muted guitar", "Harp", "Koto", "Sitar"),
+    Strings("Strings and voices", "Soul strings", "Spiccato", "Plucked strings", "Dark choir", "Fiddle", "Strings", "Short strings", "Tremolo strings", "Pizzicato", "Violin", "Cello", "Choir pad", "Voices ooh"),
+    Winds("Brass and winds", "Brass hits", "Real flute", "Ocarina", "Horn section", "Alto sax", "Muted trumpet", "Brass", "Low brass", "Trumpet", "Synth brass", "Flute", "Pan flute", "Clarinet"),
     Leads("Leads", "Lead", "Whistle lead", "Square lead", "Saw lead", "Super saw"),
-    Pads("Pads", "Warm pad", "Glass pad", "Dark pad", "Sweep pad"),
+    Pads("Pads", "Night pad", "Warm pad", "Glass pad", "Dark pad", "Sweep pad", "Vinyl"),
 }
 
 /** A font with what is in it, or why it can't be read. */
