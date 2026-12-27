@@ -141,6 +141,7 @@ fun SettingsPage(session: SocialSession) {
             MenuRow("Sign-in and safety", Glyph.Shield, about = if (p.twoStep) "Two-step sign-in is on" else "Password, two-step sign-in, devices", arrow = true) { session.open(Route.Security) }
             SwitchRow("Show when I'm around", !p.hideOnline, about = "The green dot on your picture", g = Glyph.Eye) { set("hideOnline" to !it) }
             SwitchRow("Take messages from anyone", p.messagesFrom == "requests", about = "First messages wait as requests. Off, only people you follow back can write", g = Glyph.Chat) { set("messagesFrom" to if (it) "requests" else "connected") }
+            SwitchRow("Others can send my songs to Hot", p.othersMaySend, about = "With their own free sends or credits. You hear who it was", g = Glyph.Rocket) { set("othersMaySend" to it) }
             if (session.load("barvis") { session.api.barvisSelf() }.value?.here == true) SwitchRow("Barvis listens to my songs", !p.barvisOff, about = "Automatic feedback. Off, he leaves all of them alone, and what he said is hidden", g = Glyph.Ear) { set("barvisOff" to !it) }
             MenuRow("Blocked people", Glyph.Block, arrow = true) { session.open(Route.Blocked) }
             MenuRow("Phone notifications", Glyph.Bell, detail = if (PulseJob.allowed(context)) "On" else "Off", arrow = true) {

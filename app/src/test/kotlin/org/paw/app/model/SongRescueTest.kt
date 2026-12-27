@@ -54,7 +54,7 @@ class SongRescueTest {
     @Before
     fun setUp() {
         base = File.createTempFile("rescue", "").apply { delete(); mkdirs() }
-        root = File(base, "VocalAlchemyPreview")
+        root = File(base, "DeivoxPreview")
         store = ProjectStore(ApplicationProvider.getApplicationContext<Context>(), root)
     }
 
@@ -150,6 +150,28 @@ class SongRescueTest {
         assertEquals(listOf("Night Shift"), r.failed)
         assertEquals(listOf("Night Shift"), store.leftBehind())
         assertTrue(File(root, "Night Shift/audio/lost.wav").exists())
+    }
+
+    @Test fun songsComeOverFromTheAppFromBefore() {
+        val old = ProjectStore(ApplicationProvider.getApplicationContext<Context>(), File(base, ProjectStore.OLD_FOLDER))
+        song(old, "South Wicked", 93f)
+        song(old, "Night Shift")
+        old.saveRacks(listOf(Rack("My lead", emptyList())))
+        assertEquals("They aren't mistaken for an earlier install's", emptyList<String>(), store.leftBehind())
+        assertEquals(listOf("Night Shift", "South Wicked"), store.inOldApp())
+        assertEquals("The one that owns them has nothing to bring", emptyList<String>(), old.inOldApp())
+        val r = SongRescue(store).bring(FileDoc(old.root, null))
+        assertEquals(setOf("South Wicked", "Night Shift"), r.songs.toSet())
+        assertEquals(ProjectStore.OLD_FOLDER, r.from)
+        assertEquals(0L, r.asideBytes)
+        assertEquals(emptyList<String>(), store.inOldApp())
+        assertEquals(93f, store.load(store.dirFor("South Wicked"))!!.tempoBpm)
+        assertArrayEquals(take, File(store.dirFor("South Wicked"), "audio/take 1.wav").readBytes())
+        assertEquals(listOf("My lead"), store.loadRacks()!!.map { it.name })
+        assertEquals("The old app has all of its own still", setOf("South Wicked", "Night Shift"), old.list().map { it.name }.toSet())
+        // One made there since is offered alone.
+        song(old, "Later")
+        assertEquals(listOf("Later"), store.inOldApp())
     }
 
     @Test fun aBackupFromSomewhereElseIsCopiedAndNotTouched() {

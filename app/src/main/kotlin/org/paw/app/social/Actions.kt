@@ -50,6 +50,7 @@ fun SocialSession.trackMenu(t: Track): List<Pair<String, () -> Unit>> = buildLis
             add((if (me?.pinned?.id == t.id) "Take off the top of my page" else "Pin to my page") to {
                 call { me = Profile.from(api.patch("/v1/me", "pinnedTrackId" to if (me?.pinned?.id == t.id) org.json.JSONObject.NULL else t.id).getJSONObject("user")); message = "Done" }
             })
+            add("Get feedback" to { open(Route.GetFeedback(t.id)) })
             add("Get more judges" to { moreJudges(t) })
         }
         add("!Delete" to {
@@ -59,6 +60,7 @@ fun SocialSession.trackMenu(t: Track): List<Pair<String, () -> Unit>> = buildLis
         })
     } else {
         if (t.feats.any { isMe(it) }) add("Take me off this song" to { ask("Take your name off?", "The song stays up without you on it.", "Take me off") { call { api.delete("/v1/tracks/${t.id}/feat"); message = "You're off it" } } })
+        if (!t.isPhoto && !t.battleOnly) add("Send it to Hot" to { pushToHot(t) })
         if (!t.isPhoto) add("Call ${t.artist.label} to battle" to { open(Route.GetVerse(Goal.CallOut(t.artist.handle))) })
         add("Report" to { report("track", t.id) })
     }
@@ -193,34 +195,40 @@ fun SocialSession.newPlaylist(first: String? = null, official: Boolean = false) 
 
 // Being seen -----------------------------------------------------------------
 
-/** A day at the front of Hot: one a week is free. More are boosts, for credits. */
+/** A day at the front of Hot, for your song or somebody else's: with a free send, and when those are used, for credits. */
 fun SocialSession.pushToHot(t: Track) = show { close ->
-    val desk = load("push") { api.pushDesk() }
+    val desk = load("push-${t.id}") { api.pushDesk(t.id) }
+    val mine = isMe(t.artist)
+    val who = t.artist.label
     SheetBody("Send ${t.title} to Hot") {
         Ready(desk) { d ->
-            val running = d.running[t.id]
-            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            val ends = d.endsAt ?: d.running[t.id]
+            Column(Modifier.heightIn(max = 600.dp).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (ends != null) { Text("It's in Hot now, for ${left(ends)} more.", style = Type.body.copy(color = Colors.dim)); return@Column }
+                if (!d.allowed) { Text("$who would rather send their songs themselves.", style = Type.body.copy(color = Colors.dim)); return@Column }
                 Text(
-                    if (running != null) "It's in Hot now, for ${left(running)} more." else "For ${d.hours} hours your song gets fresh places near the top of Hot. " + if (d.freeEach > 1) "As a member you have ${d.freeEach} free sends a week." else "Everyone has one free send a week, whoever they are.",
+                    "For ${d.hours} hours ${if (mine) "your song" else "it"} gets fresh places near the top of Hot. " + if (d.freeEach > 1) "As a member you have ${d.freeEach} free sends a week." else "Everyone has one free send a week, whoever they are.",
                     style = Type.body.copy(color = Colors.dim),
                 )
-                if (running == null) {
-                    if (d.available) {
-                        Push(if (d.freeEach > 1) "Use a free send" else "Use this week's free send", { close(); push(t, false) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Fire)
-                        if (d.freeEach > 1) Text("${d.freeLeft} of ${d.freeEach} left this week.", style = Type.small)
-                    } else {
-                        Text(if (d.freeEach > 1) "Your free sends are used. New ones come ${day(d.nextAt, "EEEE")}." else "Your free send is used. The next one comes ${day(d.nextAt, "EEEE")}.", style = Type.small)
-                        val can = d.credits >= d.cost && d.left > 0
-                        Push("Boost it for ${d.cost} credits", { close(); push(t, true) }, Modifier.fillMaxWidth(), look = Look.Fame, enabled = can, icon = Glyph.Rocket)
-                        Text("A boost gets one place in five and is marked as one. Its plays count for you, but for no chart.", style = Type.small)
-                        Text(
-                            if (d.left == 0) "That was the last one for this week." else if (d.credits < d.cost) "You have ${d.credits}. Judging other people's songs earns one each." else "You have ${d.credits}. ${count(d.left, "boost")} left this week.",
-                            style = Type.small,
-                        )
-                        if (d.credits < d.cost) Push("Judge now", { open(Route.Judge) }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Gem)
-                        if (d.freeEach < d.memberEach) Push("Members have ${d.memberEach} free sends a week", { close(); open(Route.MembershipPage) }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Star)
+                if (!mine) Text("It counts as your send, and $who hears that it was you.", style = Type.small)
+                if (d.available && d.freeOk) {
+                    Push(if (d.freeEach > 1) "Use a free send" else "Use this week's free send", { close(); push(t, false) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Fire)
+                    if (d.freeEach > 1) Text("${d.freeLeft} of ${d.freeEach} left this week.", style = Type.small)
+                    return@Column
+                }
+                Text(if (d.available) "$who had enough free sends from others this week" else if (d.freeEach > 1) "Your free sends are used" else "Your free send is used", style = Type.title)
+                Text("${if (d.freeEach > 1 && !d.available) "New ones come" else "A new one comes"} ${day(d.nextAt, "EEEE")}. You can send it now for ${d.cost} credits.", style = Type.small)
+                when {
+                    d.left == 0 -> Text("That was the last one for credits this week.", style = Type.small)
+                    !d.room -> Text("Hot has too few songs right now for a boost to show. Your credits stay with you.", style = Type.small)
+                    d.credits < d.cost -> Missing(this@pushToHot, d.cost, d.credits) { desk.again() }
+                    else -> {
+                        Push("Send it for ${d.cost} credits", { close(); push(t, true) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Rocket)
+                        Text("You have ${d.credits}. ${count(d.left, "send")} for credits left this week.", style = Type.small)
                     }
                 }
+                Text("A boost gets one place in five and is marked as one. Its plays count for ${if (mine) "you" else "them"}, but for no chart.", style = Type.small)
+                if (d.freeEach < d.memberEach) Push("Members have ${d.memberEach} free sends a week", { close(); open(Route.MembershipPage) }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Star)
             }
         }
     }
@@ -342,6 +350,7 @@ fun SocialSession.personMenu(p: Profile): List<Pair<String, () -> Unit>> = build
     add("Call to battle" to { open(Route.GetVerse(Goal.CallOut(p.handle))) })
     add("Invite to collab" to { open(Route.NewCollab(p.handle)) })
     add("Message" to { open(Route.Chat(p.handle)) })
+    add("Give membership" to { giftTo(p.person) })
     add("Report" to { report("user", p.person.id) })
     add((if (p.youBlocked) "Unblock" else "!Block") to {
         if (p.youBlocked) block(p.handle, false)

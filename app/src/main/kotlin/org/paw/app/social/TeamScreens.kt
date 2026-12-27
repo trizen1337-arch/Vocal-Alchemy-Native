@@ -302,21 +302,3 @@ fun NewNewsPage(session: SocialSession) {
     }
 }
 
-/** Reviews that were ordered, for the people who write them. */
-@Composable
-fun ReviewQueuePage(session: SocialSession) {
-    val load = session.load("reviews") { session.api.get("/v1/reviews/queue").list("reviews") { it } }
-    Page("Reviews to write", session) {
-        Ready(load) { list ->
-            if (list.isEmpty()) Empty(Glyph.Edit, "Nothing to write", "Ordered reviews show up here.")
-            else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                for (o in list) Panel {
-                    var text by rememberSaveable(o.optString("id")) { mutableStateOf("") }
-                    SongRow(Track(o.optString("trackId"), o.optString("title"), Person(""), audio = o.str("audio")), session, about = "Due in ${left(o.optLong("dueAt"))}", inset = 0.dp)
-                    Input(text, { text = it }, "At least 200 characters: what works, what doesn't, what to try", maxLength = 5000, lines = 5, back = Colors.raised)
-                    Push("Send it", { session.call { session.api.post("/v1/reviews/${o.optString("id")}", "body" to text.trim()); load.again(); session.message = "Sent" } }, Modifier.fillMaxWidth(), enabled = text.trim().length >= 200)
-                }
-            }
-        }
-    }
-}

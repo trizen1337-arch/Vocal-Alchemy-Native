@@ -244,11 +244,12 @@ private fun SongFoot(t: Track, session: SocialSession, whole: Boolean) {
             FootAction(Glyph.Comment, if (t.comments > 0) compact(t.comments) else "Comment") { if (!whole) session.open(Route.TrackPage(t.id)) }
             FootAction(Glyph.Share, "Share") { session.share(t) }
             Spacer(Modifier.weight(1f))
+            if (!mine && session.signedIn && !t.isPhoto && !t.battleOnly) IconButton(Glyph.Rocket, "Send it to Hot", { session.pushToHot(t) }, icon = 22.dp)
             if (!t.isPhoto) IconButton(Glyph.AddToList, "Add to a playlist", { session.addToPlaylist(t) }, icon = 22.dp)
         }
         if (mine && !t.isPhoto && !t.battleOnly) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Glyph.Chart, "Numbers", { session.open(Route.StatsPage(t.id)) }, size = 46.dp, back = Colors.up, tint = Colors.warn)
-            IconButton(Glyph.Gem, "What judges said", { session.open(Route.FeedbackPage(t.id)) }, size = 46.dp, back = Colors.up, tint = Colors.on)
+            Push("Get feedback", { session.open(Route.GetFeedback(t.id)) }, Modifier.weight(1f), look = Look.Quiet, height = 46.dp)
             Push("Send to Hot", { session.pushToHot(t) }, Modifier.weight(1f), look = Look.Fame, icon = Glyph.Fire, height = 46.dp)
         }
     }

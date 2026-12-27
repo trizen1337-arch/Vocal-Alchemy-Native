@@ -120,6 +120,14 @@ fun Notice.line(): String {
         "problem" -> "$by reported a problem$said"
         "member" -> "You're a member for *$body days*. $by gave it to you"
         "bought" -> if (body.isBlank()) "Thank you. You're a *member* now" else "Thank you. *$body credits* are yours"
+        "gifted" -> "$by gave you *${long(body)}* of membership"
+        "gifted_quiet" -> "Somebody gave you *${long(body)}* of membership"
+        "gift_sent" -> "Thank you. $by is a *member* now, and hears about it"
+        "sentup" -> "$by sent $song to *Hot*"
+        "teamreview" -> "$by from the team reviewed $song" + if (body == "shortlist") ", and put it on the *shortlist for featuring*" else ""
+        "teamreview_late" -> body.split('|').let { "${if (it.getOrNull(1) == "gone") "$song came down before the team got to it" else "The team didn't get to $song in time"}. You got *${it[0]} credits* back" }
+        "teamreview_new" -> "An artist asked for a *team review*"
+        "teamreview_helped" -> "$by says your review of $song helped"
         "card" -> "Your card didn't go through for your *membership*. Change it in the shop on the website to stay a member"
         "fraud" -> "$by may have paid with a *stolen card*. Refund it in Stripe before the bank takes it back"
         "gift" -> "$by gave you *${body.substringBefore('|')} credits*" + body.substringAfter('|', "").let { if (it.isNotBlank()) ": ${it.replace("*", "")}" else "" }
@@ -144,6 +152,11 @@ fun Notice.target(): String = when (kind) {
     "crew_ask", "crew_in", "crew_joined", "crew_owner", "clash_won" -> "crew:$ref"
     "follow", "friend_joined", "friend_posted" -> "user:${who?.handle}"
     "beat_saved" -> "beat:$ref"
+    "sentup" -> "track:$trackId"
+    "gifted", "gift_sent" -> "user:${who?.handle}"
+    "gifted_quiet" -> "membership"
+    "teamreview", "teamreview_late" -> "getfeedback:$trackId"
+    "teamreview_new", "teamreview_helped" -> "teamreviews"
     "contest_won" -> "contest:$ref"
     "judged", "review" -> "feedback:$trackId"
     "signed_in" -> "devices"
@@ -168,7 +181,12 @@ private fun Lined(text: String) {
     Text(buildAnnotatedString { text.split('*').forEachIndexed { i, part -> if (i % 2 == 1) withStyle(SpanStyle(color = Colors.text, fontWeight = FontWeight.SemiBold)) { append(part) } else append(part) } }, style = Type.body.copy(color = Color(0xFFC3CADF), fontSize = 14.5.sp), maxLines = 4, overflow = TextOverflow.Ellipsis)
 }
 
+private fun long(days: String) = when (days) { "30" -> "a month"; "7" -> "a week"; else -> "$days days" }
+
 private fun glyphOf(kind: String): Pair<Glyph, Color> = when {
+    kind == "sentup" -> Glyph.Rocket to Colors.warn
+    kind.startsWith("teamreview") -> Glyph.Shield to Colors.warn
+    kind.startsWith("gift") -> Glyph.Star to Colors.warn
     kind.startsWith("battle") || kind == "called_out" -> Glyph.Battle to BattleColor
     kind.startsWith("collab") || kind.startsWith("feat") && kind != "featured" -> Glyph.Handshake to FeatColor
     kind.startsWith("crew") -> Glyph.Group to HiringColor

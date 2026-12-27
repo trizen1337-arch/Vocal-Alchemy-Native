@@ -82,7 +82,7 @@ class ListSnapshots : SnapshotBase() {
         content {
             OptionsScreen(
                 prefs = org.paw.app.AppPrefs.of(ApplicationProvider.getApplicationContext()),
-                songsPath = "Internal storage / Documents / VocalAlchemyAlpha",
+                songsPath = "Internal storage / Documents / Deivox",
                 effectsPath = "/storage/emulated/0/Android/data/org.paw.app/files/effects",
                 onBack = {},
                 backLabel = "Song",
@@ -100,7 +100,7 @@ class ListSnapshots : SnapshotBase() {
         content {
             OptionsScreen(
                 prefs = org.paw.app.AppPrefs.of(ApplicationProvider.getApplicationContext()),
-                songsPath = "Internal storage / Documents / VocalAlchemyAlpha",
+                songsPath = "Internal storage / Documents / Deivox",
                 effectsPath = "/storage/emulated/0/Android/data/org.paw.app/files/effects",
                 onBack = {},
                 backLabel = "Song",

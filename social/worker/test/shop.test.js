@@ -84,6 +84,23 @@ test('the shop is shut until everything is in place, and with test keys it is op
   assert.equal((await w.get('/v1/shop')).status, 401);
 });
 
+test('paying from the app leads back into it, and into no other', async () => {
+  const { w, a, asked } = await shop();
+  const go = async (app) => { const r = await w.post('/v1/shop/checkout', a, { item: 'credits_200', ageOk: true, app }); return { order: r.body.order, form: asked.at(-1).form }; };
+  const read = async (path) => { const r = await w.get(path); return { ...r, text: typeof r.body === 'object' && r.body.byteLength !== undefined ? new TextDecoder().decode(r.body) : JSON.stringify(r.body) }; };
+  const { order, form } = await go('com.deivox');
+  const there = new URL(form.success_url), left = new URL(form.cancel_url);
+  assert.equal(there.pathname, `/paid/${order}`);
+  const { status, headers, text } = await read(there.pathname + there.search);
+  assert.equal(status, 200);
+  assert.ok(text.includes(`href="intent://paid/${order}#Intent;scheme=deivox;package=com.deivox;end"`), text);
+  assert.equal(headers.get('cache-control'), 'no-store');
+  assert.match((await read(left.pathname + left.search)).text, /Nothing was charged/);
+  // Another app's name is as good as none: it's the website then.
+  assert.equal((await go('com.other.app')).form.success_url.startsWith('https://site.test/shop?done='), true);
+  for (const bad of [`/paid/${order}?app=com.other.app`, `/paid/${order}`, '/paid/x%22onload?app=com.deivox']) assert.equal((await read(bad)).status, 404, bad);
+});
+
 test('credits: an order, a page to pay on, and the credits only when Stripe says so, once', async () => {
   const { w, a, say, buy, paidFor, asked } = await shop();
   assert.equal((await w.post('/v1/shop/checkout', a, { item: 'credits_200' })).body.error, 'age');

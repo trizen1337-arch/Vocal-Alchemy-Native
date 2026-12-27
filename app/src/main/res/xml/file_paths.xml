@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- Mixdown WAVs in each song's folder under Documents/VocalAlchemyAlpha, for the share sheet. -->
-    <external-path name="songs" path="Documents/VocalAlchemyAlpha" />
-    <external-path name="previewSongs" path="Documents/VocalAlchemyPreview" />
+    <!-- Mixdown WAVs in each song's folder under Documents/Deivox, for the share sheet. -->
+    <external-path name="songs" path="Documents/Deivox" />
+    <external-path name="previewSongs" path="Documents/DeivoxPreview" />
     <!-- A project file while it is being sent. -->
     <cache-path name="projects" path="projects" />
     <!-- Songs not yet moved out of app-specific external files. -->

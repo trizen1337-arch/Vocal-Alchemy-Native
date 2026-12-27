@@ -80,6 +80,8 @@ data class Profile(
     /** How much waits for you there. */
     val waiting: Int = 0,
     val mutedUntil: Long? = null,
+    /** Whether other people can send your songs to Hot. */
+    val othersMaySend: Boolean = true,
 ) {
     val handle: String get() = person.handle
     val isTeam: Boolean get() = team > 0
@@ -122,6 +124,7 @@ data class Profile(
                 hideOnline = o.optBoolean("hideOnline"),
                 barvisOff = o.optBoolean("barvisOff"),
                 messagesFrom = o.optString("messagesFrom", "requests"),
+                othersMaySend = o.optBoolean("othersMaySend", true),
                 // A server from before there were mods only says that someone is an admin.
                 team = o.optInt("team", if (o.optBoolean("owner")) 3 else if (o.str("role") == "admin") 2 else 0),
                 waiting = o.optInt("waiting"),
@@ -738,12 +741,15 @@ data class SongStats(
     }
 }
 
-data class PushDesk(val available: Boolean, val nextAt: Long, val hours: Int, val credits: Int, val cost: Int, val left: Int, val running: Map<String, Long>, val freeLeft: Int, val freeEach: Int, val memberEach: Int) {
+data class PushDesk(val available: Boolean, val nextAt: Long, val hours: Int, val credits: Int, val cost: Int, val left: Int, val running: Map<String, Long>, val freeLeft: Int, val freeEach: Int, val memberEach: Int,
+    /** About the one song it was asked for: whether it can be sent, by this person and right now. */
+    val endsAt: Long? = null, val allowed: Boolean = true, val freeOk: Boolean = true, val room: Boolean = true) {
     companion object {
         fun from(o: JSONObject) = PushDesk(
             o.optBoolean("available"), o.optLong("nextAt"), o.optInt("hours", 24), o.optInt("credits"), o.optInt("creditCost", 20), o.optInt("creditPushesLeft"),
             o.list("running") { it.optString("trackId") to it.optLong("endsAt") }.toMap(),
             o.optInt("freeLeft", if (o.optBoolean("available")) 1 else 0), o.optInt("freeEach", 1), o.optInt("memberEach"),
+            o.optJSONObject("song")?.let { if (it.isNull("endsAt")) null else it.optLong("endsAt") }, o.optJSONObject("song")?.optBoolean("allowed", true) ?: true, o.optJSONObject("song")?.optBoolean("freeOk", true) ?: true, o.optJSONObject("song")?.optBoolean("room", true) ?: true,
         )
     }
 }

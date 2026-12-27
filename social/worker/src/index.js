@@ -50,6 +50,7 @@ const ROUTES = [
   ['GET', '/privacy', (r, env) => pages.privacy(env)],
   ['GET', '/takedown', (r, env) => pages.takedown(env)],
   ['GET', '/terms', (r, env) => pages.terms(env)],
+  ['GET', '/paid/:id', (r, env, u, id) => pay.backToApp(u, id)],
   ['GET', '/v1/app', (r, env) => problems.newest(env)],
   ['POST', '/v1/problems', (r, env) => problems.tellProblem(r, env)],
   ['GET', '/i/:id', (r, env, u, id) => picture(r, env, id)],

@@ -5,29 +5,33 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val play = providers.gradleProperty("vaPlay").orNull == "true"
+
 android {
     namespace = "org.paw.app"
     compileSdk = 36
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
-        // -PvaPreview=true builds a copy that installs beside the signed alpha,
+        // -PvaPreview=true builds a copy that installs beside the signed one,
         // with its own name and its own songs folder (ProjectStore.folderName).
         val preview = providers.gradleProperty("vaPreview").orNull == "true"
         val offline = providers.gradleProperty("vaOfflinePreview").orNull == "true"
-        applicationId = "com.vocalalchemy.nativealpha" + when {
+        // The same for the copy we hand out and the one from Google Play, and both
+        // signed with the same key, so that one goes over the other. Up to alpha 26
+        // it was com.vocalalchemy.nativealpha: to Android that is another app, and
+        // songs come over from it by hand (ProjectStore.inOldApp).
+        applicationId = "com.deivox" + when {
             offline -> ".studio.preview"
             preview -> ".preview"
             else -> ""
         }
         buildConfigField("boolean", "OFFLINE_PREVIEW", offline.toString())
-        // The name is Deivox. The IDs and the song folders keep their old names:
-        // with new ones Android would see another app, and the songs stay behind.
         manifestPlaceholders["appLabel"] = if (offline) "Deivox Studio Preview" else "Deivox"
         minSdk = 31
         targetSdk = 36
-        versionCode = 26
-        versionName = "0.1.0-alpha.26"
+        versionCode = 27
+        versionName = "0.1.0-beta.1"
 
         // The license asks for the source of this very version, so the app links to the commit it was built from.
         val repo = "https://github.com/trizen1337-arch/Vocal-Alchemy-Native"
@@ -94,6 +98,11 @@ android {
 
     // The phone tests on the build other people get instead of the debug one.
     if (providers.gradleProperty("vaTestRelease").orNull == "true") testBuildType = "release"
+
+    // How the shop is paid for. The copy we hand out opens the page of Stripe
+    // that the website uses; -PvaPlay=true makes the one for Google Play, which
+    // sells only through Google. Neither has the other's code in it.
+    sourceSets.getByName("main").kotlin.srcDir(if (play) "src/play/kotlin" else "src/early/kotlin")
 
     buildFeatures {
         compose = true

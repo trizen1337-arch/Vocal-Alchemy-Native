@@ -290,7 +290,7 @@ internal fun RoleChoice(session: SocialSession, close: () -> Unit, start: String
     val roles = listOf(
         Triple("mod", "Mod", "Picks for the radio, Featured and Deivox's playlists. Hides things, warns and mutes. All of it can be undone"),
         Triple("admin", "Admin", "Also takes things down for good, bans, verifies, and runs contests and news. Only the owner makes admins"),
-        Triple("reviewer", "Reviewer", "Writes the reviews people order. Nothing else"),
+        Triple("reviewer", "Reviewer", "Writes team reviews. Nothing else"),
         Triple("user", "Nobody special", "Like everyone else here"),
     ).filter { it.first != "admin" || session.me?.owner == true }
     var role by remember { mutableIntStateOf(roles.indexOfFirst { it.first == now }.let { if (it < 0 || start.isEmpty()) 0 else it }) }

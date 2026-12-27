@@ -16,6 +16,7 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 // open what is in them. Pointing at the folder once in the system's folder
 // picker lets the app read it, and everything is copied so it is the app's own
 // again. The files from before are only ever moved to one side, never deleted.
+// Songs come over from the app's older self the same way (ProjectStore.inOldApp).
 
 /** A file or folder as the system's folder picker hands it over. */
 interface Doc {
@@ -44,6 +45,8 @@ data class Rescued(
     val extras: Int = 0,
     /** How much the files from before still take, now in [SongRescue.ASIDE]. */
     val asideBytes: Long = 0,
+    /** The folder they were copied from, when that is another one than the app's own. */
+    val from: String? = null,
 )
 
 class SongRescue(private val store: ProjectStore) {
@@ -124,7 +127,7 @@ class SongRescue(private val store: ProjectStore) {
             aside += moved
         }
         onProgress(wanted.size, wanted.size, "")
-        return Rescued(back, failed, mine.size, extras, aside)
+        return Rescued(back, failed, mine.size, extras, aside, beside?.takeIf { it.path?.absoluteFile != root.absoluteFile }?.name)
     }
 
     /** One song, whole and checked before it counts, and only then under its

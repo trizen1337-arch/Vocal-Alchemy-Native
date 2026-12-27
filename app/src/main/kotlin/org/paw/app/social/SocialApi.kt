@@ -208,7 +208,7 @@ class SocialApi(
         val at = next?.let { if (kind == "hot") "&from=$it" else "&before=$it" } ?: ""
         return Feed.from(get("/v1/feed/$kind?photos=1&battles=1$at"))
     }
-    suspend fun pushDesk() = PushDesk.from(get("/v1/push"))
+    suspend fun pushDesk(track: String) = PushDesk.from(get("/v1/push?track=$track"))
 
     // Judging ------------------------------------------------------------------
     suspend fun judgeDesk() = JudgeDesk.from(get("/v1/judge/stats"))
@@ -268,7 +268,7 @@ class SocialApi(
     suspend fun news(next: Long? = null) = get("/v1/news" + (next?.let { "?before=$it" } ?: "")).list("news", News::from)
     suspend fun pinnedNews() = get("/v1/news?pinned=1").list("news", News::from).firstOrNull()
     suspend fun activity(next: Long? = null): Pair<List<Notice>, Long?> {
-        val r = get("/v1/activity?barvis=1&cypher=1&shared=1" + (next?.let { "&before=$it" } ?: ""))
+        val r = get("/v1/activity?barvis=1&cypher=1&shared=1&feedback=1" + (next?.let { "&before=$it" } ?: ""))
         return r.list("items", Notice::from) to if (r.isNull("next")) null else r.optLong("next")
     }
     suspend fun career() = Career.from(get("/v1/career"))

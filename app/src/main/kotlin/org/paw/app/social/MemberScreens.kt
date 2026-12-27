@@ -28,7 +28,7 @@ import org.paw.app.ui.Colors
 
 // Membership: what it brings and what it takes in credits, and every way to
 // come by credits. All numbers are the server's, so they can change without an
-// app. Nothing is sold in the app, and it says nothing about where it is.
+// app. What is for sale is in ShopScreen.kt.
 
 /** What a member has, and what everyone has, in words. Null for something a newer server made up. */
 private fun givesWords(g: Give): Triple<String, String?, Glyph>? = when (g.id) {
@@ -83,12 +83,14 @@ fun MembershipPage(session: SocialSession) {
                             Text("More room on Deivox", style = Type.h1)
                             Text("You pay for it with credits, and you earn those by taking part.", style = Type.body.copy(color = Colors.dim))
                         }
+                        val shop = session.load("shop") { session.shop() }.value
+                        if (shop?.open == true) Push(if (shop.renews == true) "Your membership and credits" else shop.price("member")?.let { "Be a member for $it a month" } ?: "Get more", { session.open(Route.ShopPage) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Star)
                         if (m.weekOpen) {
                             for ((days, cost) in listOf(m.monthDays to m.monthCost, m.weekDays to m.weekCost)) if (days > 0) Push(if (until != null) "Another ${count(days, "day")} for $cost credits" else "${count(days, "day")} for $cost credits", {
                                 session.ask("Spend $cost credits?", "You'll have ${m.credits - cost} left.", "Be a member", danger = false) {
                                     session.call { session.api.post("/v1/membership", "with" to "credits", "days" to days); load.again(); session.refreshMe(); session.message = "You're a member" }
                                 }
-                            }, Modifier.fillMaxWidth(), look = if (days == m.monthDays) Look.Fame else Look.Quiet, enabled = m.credits >= cost, icon = Glyph.Star)
+                            }, Modifier.fillMaxWidth(), look = if (days == m.monthDays && shop?.open != true) Look.Fame else Look.Quiet, enabled = m.credits >= cost, icon = Glyph.Star)
                             Text("You have ${count(m.credits, "credit")}.", style = Type.small)
                         }
                     }
@@ -107,8 +109,10 @@ fun MembershipPage(session: SocialSession) {
                 }
                 item { Section("What credits are for") }
                 item {
+                    Line("A review by the team", "A person hears your song and writes to you about it. Under Get feedback on your song", Glyph.Shield)
                     Line("A judge session", "So many judges within three days, or credits back. In the menu of your song", Glyph.Gem)
-                    Line("A boost in Hot", "When your free send for the week is used", Glyph.Rocket)
+                    Line("A boost in Hot", "When your free send for the week is used. For your song or somebody else's", Glyph.Rocket)
+                    Line("Membership for somebody else", "In the menu on their page", Glyph.Star)
                     Line("Extra listens", "One credit, one more judge", Glyph.Headphones)
                 }
                 item { Section("How to earn credits") }

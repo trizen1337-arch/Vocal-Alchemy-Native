@@ -152,8 +152,10 @@ class MainActivity : ComponentActivity() {
                 var summaries by remember { mutableStateOf(emptyMap<File, ProjectStore.Summary>()) }
                 // Songs an earlier install left in the folder; see SongRescue.
                 var leftBehind by remember { mutableStateOf(emptyList<String>()) }
+                // And songs in the app from before it was com.deivox, when there are none of the first kind.
+                var oldApp by remember { mutableStateOf(false) }
                 LaunchedEffect(entries, songsReady) {
-                    if (songsReady) leftBehind = withContext(Dispatchers.IO) { store.leftBehind() }
+                    if (songsReady) withContext(Dispatchers.IO) { store.leftBehind().ifEmpty { null } to store.inOldApp() }.let { (mine, old) -> leftBehind = mine ?: old; oldApp = mine == null && old.isNotEmpty() }
                 }
                 // "Not now" is for this visit; Settings has the button as well.
                 var rescueLater by remember { mutableStateOf(false) }
@@ -191,7 +193,7 @@ class MainActivity : ComponentActivity() {
                     nav = Nav.Projects
                     social.select(org.paw.app.social.Tab.Studio)
                     try {
-                        songsFolder.launch(PickedDoc.startAt(ProjectStore.folderName(this)))
+                        songsFolder.launch(PickedDoc.startAt(if (oldApp) ProjectStore.OLD_FOLDER else ProjectStore.folderName(this)))
                     } catch (e: android.content.ActivityNotFoundException) {
                         Toast.makeText(this, "This phone has no folder picker", Toast.LENGTH_LONG).show()
                     }
@@ -613,6 +615,7 @@ class MainActivity : ComponentActivity() {
                         onMakeBeat = { openBeats() },
                         onOpenSettings = { nav = Nav.Options(fromSong = false) },
                         leftBehind = if (rescueLater) emptyList() else leftBehind,
+                        oldApp = oldApp,
                         rescue = rescue,
                         onBringSongs = { bringSongs() },
                         onRescueSeen = { if (rescue == null) rescueLater = true else RescueDesk.seen() },

@@ -68,6 +68,8 @@ fun ProjectListScreen(
     onCreateVocal: () -> Unit = onCreate,
     /** Songs an earlier install left here, and how bringing them in is going. */
     leftBehind: List<String> = emptyList(),
+    /** Whether those are in the folder of the app from before it was com.deivox. */
+    oldApp: Boolean = false,
     rescue: RescueState? = null,
     onBringSongs: () -> Unit = {},
     onRescueSeen: () -> Unit = {},
@@ -103,7 +105,7 @@ fun ProjectListScreen(
             }
             VSpace(16.dp)
             if (rescue != null || (leftBehind.isNotEmpty() && !loading)) {
-                SongRescueCard(leftBehind, rescue, onBringSongs, onRescueSeen)
+                SongRescueCard(leftBehind, rescue, onBringSongs, onRescueSeen, oldApp)
                 VSpace(12.dp)
             }
 

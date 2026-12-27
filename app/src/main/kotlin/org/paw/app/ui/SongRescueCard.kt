@@ -31,9 +31,9 @@ sealed interface RescueState {
 
 private fun songs(n: Int) = if (n == 1) "1 song" else "$n songs"
 
-/** Over the song list: songs from an earlier install, and getting them back. */
+/** Over the song list: songs from an earlier install, or from the app it was before, and getting them here. */
 @Composable
-fun SongRescueCard(leftBehind: List<String>, state: RescueState?, onBring: () -> Unit, onSeen: () -> Unit) {
+fun SongRescueCard(leftBehind: List<String>, state: RescueState?, onBring: () -> Unit, onSeen: () -> Unit, oldApp: Boolean = false) {
     Column(
         Modifier.fillMaxWidth().card().padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -41,14 +41,15 @@ fun SongRescueCard(leftBehind: List<String>, state: RescueState?, onBring: () ->
         val title = NameStyle.copy(fontSize = 16.sp)
         when (state) {
             null -> {
-                Text("${songs(leftBehind.size)} from before ${if (leftBehind.size == 1) "is" else "are"} still on this phone", style = title)
+                Text(if (oldApp) "${songs(leftBehind.size)} from the Deivox you had before" else "${songs(leftBehind.size)} from before ${if (leftBehind.size == 1) "is" else "are"} still on this phone", style = title)
                 Text(leftBehind.joinToString(", "), style = DimStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "Android locked them when the app was reinstalled. On the next screen, tap Use this folder, then Allow.",
+                    (if (oldApp) "This is a new app, so Android asks you first. Your songs are copied, with every take, and the old app keeps its own. " else "Android locked them when the app was reinstalled. ") +
+                        "On the next screen, tap Use this folder, then Allow.",
                     style = BodyStyle.copy(fontSize = 13.sp),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppButton("Bring them back", accent = Colors.accent, filled = true, modifier = Modifier.weight(1f), onClick = onBring)
+                    AppButton(if (oldApp) "Bring your songs over" else "Bring them back", accent = Colors.accent, filled = true, modifier = Modifier.weight(1f), onClick = onBring)
                     AppButton("Not now", accent = Colors.dim, onClick = onSeen)
                 }
             }
@@ -63,9 +64,9 @@ fun SongRescueCard(leftBehind: List<String>, state: RescueState?, onBring: () ->
                 val r = state.result
                 Text(
                     when {
-                        r.songs.isNotEmpty() -> "${songs(r.songs.size)} ${if (r.songs.size == 1) "is" else "are"} back"
+                        r.songs.isNotEmpty() -> "${songs(r.songs.size)} ${if (r.songs.size == 1) "is" else "are"} ${if (r.from != null) "here" else "back"}"
                         r.failed.isEmpty() && r.here > 0 -> "Those songs are here already"
-                        r.failed.isEmpty() -> "Presets and sounds are back"
+                        r.failed.isEmpty() -> "Presets and sounds are ${if (r.from != null) "here" else "back"}"
                         else -> "Those songs couldn't be copied"
                     },
                     style = title,
@@ -79,6 +80,9 @@ fun SongRescueCard(leftBehind: List<String>, state: RescueState?, onBring: () ->
                             "Once you've checked your songs, you can delete that folder in Files.",
                         style = BodyStyle.copy(fontSize = 13.sp),
                     )
+                }
+                if (r.from != null && r.songs.isNotEmpty()) {
+                    Text("They're copies. The ones from before are still in “${r.from}”. Open your songs and check them before you remove the old app or that folder.", style = BodyStyle.copy(fontSize = 13.sp))
                 }
                 AppButton("OK", onClick = onSeen)
             }

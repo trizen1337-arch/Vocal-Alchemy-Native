@@ -68,6 +68,10 @@ sealed interface Route {
     data object PostPhoto : Route
     data object Judge : Route
     data class FeedbackPage(val track: String? = null) : Route
+    /** Judges, the team and Barvis: every way to be heard, for one song. */
+    data class GetFeedback(val id: String) : Route
+    data class WriteReview(val id: String) : Route
+    data object ShopPage : Route
     data object Activity : Route
     data object CareerPage : Route
     data class Search(val text: String = "") : Route
@@ -295,6 +299,11 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
             "chats" -> open(Route.Chats)
             "activity" -> open(Route.Activity)
             "feedback" -> open(Route.FeedbackPage(id))
+            "getfeedback" -> open(Route.GetFeedback(id))
+            "teamreviews" -> open(Route.ReviewQueue)
+            "shop" -> open(Route.ShopPage)
+            // Back from the page to pay on. Whether it was paid is asked, not believed.
+            "paid" -> if (stack.lastOrNull() != Route.ShopPage && stack.lastOrNull() !is Route.GetFeedback) open(Route.ShopPage)
             "listened" -> open(Route.Listened(id))
             "devices" -> open(Route.Security)
             "me" -> select(Tab.Me)
@@ -695,13 +704,19 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     /** Fetched again beside whatever is open, which says for itself when there is no connection. */
     fun refreshMe(): Job = scope.launch { quietly { if (signedIn) me = Profile.from(api.me().getJSONObject("user")) } }
 
+    // Paying --------------------------------------------------------------------
+
+    val till: Till = OurTill()
+    /** What was just paid for, or is about to be. */
+    var payment: Payment? by mutableStateOf(null)
+
     // The badges ----------------------------------------------------------------
 
     var unreadChats: Int by mutableIntStateOf(0)
     var unreadActivity: Int by mutableIntStateOf(0)
 
     suspend fun pulse() {
-        val p = quietly { api.get("/v1/pulse?barvis=1&cypher=1&shared=1") } ?: return
+        val p = quietly { api.get("/v1/pulse?barvis=1&cypher=1&shared=1&feedback=1") } ?: return
         unreadChats = p.optInt("chats")
         unreadActivity = p.optInt("activity")
         me = me?.copy(credits = p.optInt("credits", me?.credits ?: 0))

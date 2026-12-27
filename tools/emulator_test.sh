@@ -13,17 +13,17 @@ calls() {
   # The launcher of a busy emulator likes to say that it isn't responding.
   adb shell settings put global hide_error_dialogs 1
   echo "---- texts and calls during a take ----"
-  python3 tools/phone_events.py com.vocalalchemy.nativealpha.preview > /tmp/events.txt 2>&1 &
+  python3 tools/phone_events.py com.deivox.preview > /tmp/events.txt 2>&1 &
   events=$!
   adb reverse tcp:8799 tcp:8799
   adb logcat -c
-  adb shell am instrument -w -r -e class org.paw.app.InterruptionsTest com.vocalalchemy.nativealpha.preview.test/androidx.test.runner.AndroidJUnitRunner > /tmp/calls.txt
+  adb shell am instrument -w -r -e class org.paw.app.InterruptionsTest com.deivox.preview.test/androidx.test.runner.AndroidJUnitRunner > /tmp/calls.txt
   adb logcat -d -s Interruptions:I Takes:I QuietTakes:I PAW:W | grep -E "Interruptions|Takes|PAW" | sed 's/^.*Interruptions: /CALLS /; s/^.* Takes *: /CALLS (app) /'
   grep -vE "INSTRUMENTATION_STATUS(_CODE)?: ?(numtests|current|id|stream|class|1$|0$)|^$" /tmp/calls.txt | head -80
   cat /tmp/events.txt
   grep -q "^OK (" /tmp/calls.txt; local said=$?
   # The way somebody goes through it, and the app going down under a take.
-  python3 tools/quiet_check.py com.vocalalchemy.nativealpha.preview || said=1
+  python3 tools/quiet_check.py com.deivox.preview || said=1
   kill $events
   python3 -m pip install -q pillow > /dev/null 2>&1; python3 tools/contact_sheet.py /tmp hush
   return $said
@@ -54,7 +54,7 @@ fi
 # The launcher of a busy emulator likes to say that it isn't responding.
 adb shell settings put global hide_error_dialogs 1
 adb logcat -c
-app=com.vocalalchemy.nativealpha.preview
+app=com.deivox.preview
 runner=$app.test/androidx.test.runner.AndroidJUnitRunner
 back=org.paw.app.SongsBackTest
 town=org.paw.app.SocialOnPhoneTest
@@ -97,10 +97,10 @@ echo "---- songs after a reinstall ----"
 adb shell am instrument -w -r -e class "$back#leavesSongsBehind" $runner | tee /tmp/leave.txt
 adb uninstall $app
 adb install -t "$apk"
-adb shell ls -laR "/sdcard/Documents/VocalAlchemyPreview/South\ Wicked" | head -20
+adb shell ls -laR "/sdcard/Documents/DeivoxPreview/South\ Wicked" | head -20
 adb shell am instrument -w -r -e class "$back#bringsThemBack" $runner | tee /tmp/back.txt
 grep -h "SongsBack" <(adb logcat -d) | tail -30
-adb shell ls -R /sdcard/Documents/VocalAlchemyPreview | head -60
+adb shell ls -R /sdcard/Documents/DeivoxPreview | head -60
 if grep -q "^OK (" /tmp/instrument.txt && [ -z "${social_failed:-}" ] && grep -q "^OK (" /tmp/leave.txt && grep -q "^OK (" /tmp/back.txt; then exit "${native_failed:-0}"; fi
 echo "---- app log ----"
 adb logcat -d | grep -E "paw|AndroidRuntime|FATAL|DEBUG  |libc |vocalalchemy" | tail -150

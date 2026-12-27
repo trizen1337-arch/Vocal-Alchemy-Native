@@ -12,6 +12,7 @@ import { requireUser } from './auth.js';
 import { readiness } from './moderation.js';
 import { notice, runAll } from './notices.js';
 import { giftFor, told } from './gifts.js';
+import { leadBack } from './pages.js';
 import { RULES } from './rules.js';
 
 const SHOP = RULES.shop;
@@ -85,7 +86,13 @@ export async function shop(request, env) {
   });
 }
 
-/** POST /v1/shop/checkout {item, ageOk, to?, quiet?}, the last two for a gift: a line for it here, and the page to pay on. */
+// The apps that pay on Stripe's page, and are gone back to from there. The one from Google Play isn't one of them: it can't get here.
+const APPS = /^com\.deivox(\.preview)?$/;
+
+/**
+ * POST /v1/shop/checkout {item, ageOk, to?, quiet?, app?}: a line for it here, and the page to pay on. [to] and [quiet]
+ * are for a gift, [app] is which Android app asks, so that people land in it again.
+ */
 export async function checkout(request, env) {
   const user = await requireUser(request, env);
   if (!(await shopOpen(env, user))) fail(403, 'payments_disabled', 'The shop isn’t open yet');
@@ -102,6 +109,8 @@ export async function checkout(request, env) {
   await env.DB.prepare(`INSERT INTO orders (id, user_id, item, cents, credits, test, created_at, for_user, quiet) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .bind(id, user.id, item.id, item.cents, item.credits, testing(env) ? 1 : 0, t, to?.id ?? null, to && b.quiet === true ? 1 : 0).run();
   const month = item.id === 'member';
+  const app = APPS.exec(String(b.app || ''))?.[0];
+  const back = (how) => `${new URL(request.url).origin}/paid/${id}?app=${app}${how}`;
   // Whoever was a member before keeps their card and receipts in one place.
   const known = month ? await env.DB.prepare(`SELECT customer FROM subscriptions WHERE user_id = ? AND test = ? ORDER BY updated_at DESC LIMIT 1`).bind(user.id, mode(env)).first() : null;
   const form = {
@@ -116,8 +125,8 @@ export async function checkout(request, env) {
     'line_items[0][price_data][product_data][name]': to ? `A month of Deivox membership for @${to.handle}` : item.name,
     ...(month && { 'line_items[0][price_data][recurring][interval]': 'month' }),
     ...(known && { customer: known.customer }),
-    success_url: `${site(env)}/shop?done=${id}`,
-    cancel_url: to ? `${site(env)}/u/${to.handle}` : `${site(env)}/shop`,
+    success_url: app ? back('') : `${site(env)}/shop?done=${id}`,
+    cancel_url: app ? back('&not=1') : to ? `${site(env)}/u/${to.handle}` : `${site(env)}/shop`,
   };
   // New accounts have Stripe sell in its own name unless told otherwise, and
   // then nothing without a tax category can be paid for. Deivox sells itself.
@@ -125,6 +134,13 @@ export async function checkout(request, env) {
     ?? await stripe(env, 'POST', '/v1/checkout/sessions', { key: `${id}:plain`, form });
   await env.DB.prepare(`UPDATE orders SET checkout = ? WHERE id = ?`).bind(o.id, id).run();
   return json({ order: id, url: o.url }, 201);
+}
+
+/** GET /paid/:order?app=: where Stripe sends people who came from the app. All it does is lead back into it, which asks for itself whether it was paid. */
+export function backToApp(url, order) {
+  const app = APPS.exec(url.searchParams.get('app') || '')?.[0];
+  if (!app || !/^or_\w{1,60}$/.test(order)) fail(404, 'not_found');
+  return leadBack(`intent://paid/${order}#Intent;scheme=deivox;package=${app};end`, url.searchParams.has('not'));
 }
 
 /** GET /v1/shop/orders/:id: whether it has come through, for the page someone comes back to. */

@@ -17,21 +17,27 @@ const write = (env) => (contact(env) ? `<a href="mailto:${esc(contact(env))}">${
 
 const LINKS = [['/rules', 'House rules'], ['/privacy', 'Privacy'], ['/terms', 'Buying on Deivox'], ['/takedown', 'Takedown requests']];
 
-const page = (path, title, inside) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+const page = (path, title, inside, kept = true) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}, Deivox</title><style>
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0f0e14;color:#d9d5e6;font:17px/1.6 system-ui,sans-serif}
 main{max-width:38em;margin:0 auto;padding:32px 20px 64px}h1{font-size:30px;line-height:1.15;color:#f4f2fa;margin:0 0 4px}h2{font-size:20px;line-height:1.3;color:#f4f2fa;margin:34px 0 6px}
 p{margin:0 0 12px}ul{margin:0 0 12px;padding-left:1.2em}li{margin:0 0 7px}a{color:#a496ff}.date{color:#a9a4bd;font-size:15px;margin-bottom:22px}nav{margin-top:44px;display:flex;flex-wrap:wrap;gap:8px 22px;font-size:15px}
 </style></head><body><main><h1>${title}</h1>${inside}
-<nav>${LINKS.filter(([p]) => p !== path).map(([p, name]) => `<a href="${p}">${name}</a>`).join('')}</nav></main></body></html>`, {
+${kept ? `<nav>${LINKS.filter(([p]) => p !== path).map(([p, name]) => `<a href="${p}">${name}</a>`).join('')}</nav>` : ''}</main></body></html>`, {
   headers: {
     'content-type': 'text/html; charset=utf-8',
-    'cache-control': 'public, max-age=300',
+    'cache-control': kept ? 'public, max-age=300' : 'no-store',
     'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
   },
 });
+
+/** Where paying ends for somebody who came from the app. */
+export const leadBack = (to, not) => page('/paid', not ? 'Nothing was charged' : 'Thank you', `
+<p>${not ? 'You left before paying.' : 'What you bought is in the app. If it isn’t there right away, give it a minute.'}</p>
+<p style="margin:26px 0"><a href="${esc(to)}" style="display:block;text-align:center;background:#a496ff;color:#0f0e14;font-weight:600;text-decoration:none;border-radius:16px;padding:17px">Back to Deivox</a></p>
+<p>You can also just switch back to the app yourself.</p>`, false);
 
 /** GET /rules */
 export const rules = (env) => page('/rules', 'House rules', `

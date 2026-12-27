@@ -16,7 +16,7 @@ import org.json.JSONObject
 // is no explicit save. Writes go through a temp file so a crash mid-write
 // can't corrupt the last good manifest, and takes are never touched here.
 //
-// Songs live in Documents/VocalAlchemyAlpha, where the Files app and a computer over USB
+// Songs live in Documents/Deivox, where the Files app and a computer over USB
 // can find them. Older installs kept them in the app's private folder;
 // migrate() brings those over.
 class ProjectStore(
@@ -81,6 +81,18 @@ class ProjectStore(
             !opens(d) && (File(d, "project.json").exists() || File(d, "project.json.bak").exists())
         }
         .map { it.name }.sorted()
+
+    /**
+     * Songs in the folder of the app from before it was com.deivox. That one is
+     * another app to Android, still there or not, so its songs can be seen and
+     * not opened. [SongRescue] copies them, and they stay there as well. One
+     * that has come over already isn't named again.
+     */
+    fun inOldApp(): List<String> {
+        val old = File(root.parentFile ?: return emptyList(), OLD_FOLDER)
+        if (old.absoluteFile == root.absoluteFile) return emptyList()
+        return songDirs(old).map { it.name }.filter { it != SongRescue.ASIDE && !File(root, it).exists() }.sorted()
+    }
 
     fun list(): List<Entry> {
         // A song that failed to migrate is still listed from where it is.
@@ -401,12 +413,17 @@ class ProjectStore(
         /** The place in line of an edit made now; see [save]. */
         fun nextSave(): Long = saves.incrementAndGet()
 
-        /** Preview builds install beside the alpha and keep to a folder of
-         *  their own, so neither can touch the other's songs. */
-        fun folderName(context: Context): String = when {
-            context.packageName.endsWith(".studio.preview") -> "DeivoxStudioPreview"
-            context.packageName.endsWith(".preview") -> "VocalAlchemyPreview"
-            else -> "VocalAlchemyAlpha"
+        /** The songs folder of the app from before it was com.deivox. */
+        const val OLD_FOLDER = "VocalAlchemyAlpha"
+
+        /** Preview builds install beside the real one and keep to a folder of
+         *  their own, so neither can touch the other's songs. The website runs
+         *  this too, and people's songs there are where they always were. */
+        fun folderName(context: Context): String = when (context.packageName) {
+            "com.deivox" -> "Deivox"
+            "com.deivox.preview" -> "DeivoxPreview"
+            "com.deivox.studio.preview" -> "DeivoxStudioPreview"
+            else -> OLD_FOLDER
         }
     }
 
