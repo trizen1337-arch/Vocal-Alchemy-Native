@@ -148,7 +148,7 @@ fun ShopPage(session: SocialSession) {
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp),
                     ) {
                         Icon(Glyph.Gem, Colors.warn, 24.dp)
-                        Text("${p.credits}", style = Type.h2)
+                        Text("%,d".format(java.util.Locale.US, p.credits), style = Type.h2)
                         Text("credits", style = Type.small)
                         Box(Modifier.padding(top = 6.dp).clip(PillShape).background(Gold).padding(horizontal = 14.dp, vertical = 6.dp)) { Text(s.price(p.id)!!, style = Type.title.copy(color = Colors.ink)) }
                     }

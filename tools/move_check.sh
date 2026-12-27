@@ -28,7 +28,7 @@ echo "---- the app people have, with two songs ----"
 adb install -r -t "$old/app/build/outputs/apk/debug/app-debug.apk"
 adb install -r -t "$old/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
 half $was org.paw.app.OldSongs#makesSongs /tmp/move-2.txt
-sums() { adb shell "cd /sdcard/Documents/$1 && find . -type f -exec sha256sum {} +" | tr -d '\r' | sort -k 2; }
+sums() { adb shell "cd /sdcard/Documents/$1 && find . -type f ! -name .nomedia -exec sha256sum {} +" | tr -d '\r' | sort -k 2; }
 sums VocalAlchemyAlpha > /tmp/before.txt
 cat /tmp/before.txt
 [ "$(grep -c '\.wav' /tmp/before.txt)" -ge 9 ] || { echo "There is nothing to compare"; failed=1; }

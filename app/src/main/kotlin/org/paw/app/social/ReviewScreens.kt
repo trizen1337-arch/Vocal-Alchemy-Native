@@ -197,7 +197,9 @@ fun GetFeedbackPage(session: SocialSession, id: String) {
                         }
                     }
                 }
-                if (him) Panel(onClick = { session.open(Route.Listened(id)) }) { Way(Glyph.Ear, Colors.accent, "Barvis", "Automatic, and here in minutes.") }
+                if (him) Panel(onClick = { session.open(Route.Listened(id)) }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Way(Glyph.Ear, Colors.accent, "Barvis", "Automatic, and here in minutes.") }; Icon(Glyph.Right, Colors.dim, 18.dp) }
+                }
             }
         }
     }

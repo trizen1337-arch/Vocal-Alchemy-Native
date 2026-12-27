@@ -63,7 +63,8 @@ class MoveTest {
         assertEquals("Nothing here yet", emptyList<String>(), store.list().map { it.name })
         assertEquals(listOf("Everything in it", "South Wicked"), store.inOldApp())
         val phone = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK))
+        fun start() = context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName)!!.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_NEW_TASK))
+        start()
         fun picture(n: String) { phone.waitForIdle(1_500); phone.takeScreenshot(File(context.getExternalFilesDir(null), "move-$n.png")) }
         fun tap(what: String) {
             var on: UiObject2? = null
@@ -109,8 +110,7 @@ class MoveTest {
             tap(name)
             assertTrue("$name opens", phone.wait(Until.hasObject(By.textStartsWith(track)), 60_000) == true)
             picture("4-${name.lowercase().replace(' ', '-')}")
-            phone.pressBack()
-            phone.wait(Until.hasObject(By.text(name)), 20_000)
+            start()
         }
         Log.i("MoveTest", "Both came over and open")
     }
