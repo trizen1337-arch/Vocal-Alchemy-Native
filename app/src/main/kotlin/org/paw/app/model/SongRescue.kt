@@ -5,7 +5,6 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
-import android.util.Log
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -105,13 +104,11 @@ class SongRescue(private val store: ProjectStore) {
         wanted.forEachIndexed { i, s ->
             onProgress(i, wanted.size, s.name)
             val bytes = weight(s)
-            Log.i(TAG, "${i + 1} of ${wanted.size}: $bytes bytes")
             try {
                 val (dir, moved) = copy(s, beside)
                 back += dir.name
                 if (moved) aside += bytes
             } catch (e: Exception) {
-                Log.w(TAG, "${i + 1} of ${wanted.size} couldn't be copied: ${e.message}")
                 failed += s.name
             }
         }
@@ -140,7 +137,6 @@ class SongRescue(private val store: ProjectStore) {
         val temp = generateSequence(1) { it + 1 }.map { File(root, if (it == 1) TEMP else "$TEMP $it") }.first { it.deleteRecursively(); !it.exists() }
         try {
             copyInto(song, temp)
-            Log.i(TAG, "copied, reading it")
             if (store.load(temp) == null) throw IOException("The song file can't be read")
             // The old folder has this song's name. Out of its way first.
             val moved = beside != null && inPlace(song) && beside.setAside(song, ASIDE)
@@ -148,9 +144,7 @@ class SongRescue(private val store: ProjectStore) {
             var dir = store.dirFor(song.name)
             var n = 2
             while (dir.exists()) dir = store.dirFor("${song.name} ${n++}")
-            Log.i(TAG, "putting it in place")
             if (!temp.renameTo(dir)) throw IOException("Can't put ${song.name} in place")
-            Log.i(TAG, "in place")
             // The folder carries the name; the one inside follows it.
             if (dir.name != song.name) store.load(dir)?.let { s ->
                 val at = File(dir, "project.json").lastModified()
@@ -234,7 +228,6 @@ class SongRescue(private val store: ProjectStore) {
         /** Where the files from before go, inside the songs folder. */
         const val ASIDE = "Old copies"
         private const val TEMP = ".bringing back"
-        private const val TAG = "SongRescue"
         private const val SOUNDS = "sounds"
         private const val RACKS = "vocal-racks.json"
         private val LISTS = setOf(RACKS, "references.json")
