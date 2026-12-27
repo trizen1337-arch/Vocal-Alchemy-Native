@@ -178,7 +178,7 @@ private fun MiniPlayer(session: SocialSession, last: Boolean) {
             Modifier.fillMaxWidth().height(MINI - 2.dp).clickable(enabled = t != null) { session.open(Route.TrackPage(t!!.id)) }.padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Cover(about.cover, player.current?.substringAfter(':') ?: "", Modifier.size(42.dp), corner = 8.dp, peaks = t?.peaks ?: "")
+            Cover(about.cover, player.current?.substringAfter(':') ?: "", Modifier.size(42.dp), corner = 8.dp, peaks = t?.peaks ?: "", art = swaying(session, t?.id, player.playing))
             Spacer(Modifier.width(11.dp))
             Column(Modifier.weight(1f)) {
                 Text(about.title, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)

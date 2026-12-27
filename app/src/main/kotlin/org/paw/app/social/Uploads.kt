@@ -110,6 +110,7 @@ internal class Parcel private constructor(val dir: File, private val o: JSONObje
         move(made.song, "song.opus")
         if (kind == "song") move(made.preview, "preview.opus")
         body.put("durationMs", made.durationMs).put("peaks", made.peaks)
+        if (made.hits.isNotEmpty()) body.put("hits", made.hits)
         made.facts?.let { runCatching { body.put("facts", JSONObject(it)) } }
         body.put("bytes", parts.sumOf { it.file.length() })
         save()

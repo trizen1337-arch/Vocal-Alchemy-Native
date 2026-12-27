@@ -41,7 +41,7 @@ object OpusExport {
     private const val OPUS_FRAME = 960 // 20 ms at 48 kHz
 
     /** [peaks] is the song's shape: [BARS] letters or digits, 0 silent to z loudest. [facts] is what was measured of the sound, for Barvis. */
-    data class Made(val song: File, val preview: File, val durationMs: Long, val peaks: String, val facts: String? = null)
+    data class Made(val song: File, val preview: File, val durationMs: Long, val peaks: String, val facts: String? = null, /** When it hits, for its cover to move with. */ val hits: String = "")
     const val BARS = 120
 
     private class Stopped : IOException("Cancelled")
@@ -67,11 +67,11 @@ object OpusExport {
                     val start = if (frames <= window) 0L else min((frames * 0.3).toLong(), frames - window)
                     encode(pcm.file, preview, PREVIEW_BITRATE, startFrame = start, frames = min(window, frames), fadeFrames = RATE / 2) { !stop.get() }
                 }
-                Triple(frames, shape, runCatching { facts?.finish()?.json() }.getOrNull())
+                listOf(frames, shape, runCatching { facts?.finish()?.json() }.getOrNull(), if (withPreview) runCatching { Hits.of(pcm.file) }.getOrDefault("") else "")
             })
             val writing = runCatching { encode(pcm.file, song, SONG_BITRATE, behind = pcm) { p -> progress(p * 0.98f) } }
             if (writing.isFailure) stop.set(true)
-            val (frames, shape, facts) = try {
+            val (frames, shape, facts, hits) = try {
                 reading.get()
             } catch (e: ExecutionException) {
                 // What was wrong with the file says more than what came of it.
@@ -80,7 +80,7 @@ object OpusExport {
             writing.getOrThrow()
             if (!looksLikeOggOpus(song) || (withPreview && !looksLikeOggOpus(preview))) throw IOException("the Opus file didn't come out right")
             progress(1f)
-            return Made(song, preview, frames * 1000 / RATE, shape, facts)
+            return Made(song, preview, (frames as Long) * 1000 / RATE, shape as String, facts as String?, hits as String)
         } finally {
             beside.shutdown()
             pcm.file.delete()

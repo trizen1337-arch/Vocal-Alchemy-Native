@@ -34,7 +34,7 @@ async function measure(t) {
 export function moveWith(el, t) {
   const pic = el?.querySelector(':scope > img, :scope > .record');
   if (!pic || calm.matches || !moves()) return () => {};
-  let on = true, lean = 0, hits = known.get(t.id) || [];
+  let on = true, lean = 0, up = 0, hits = known.get(t.id) || [];
   hitsFor(t).then((h) => { hits = h; });
   pic.style.willChange = 'transform';
   const step = () => {
@@ -43,7 +43,8 @@ export function moveWith(el, t) {
     if (!document.hidden && player.current === t.id) {
       const { out, side } = swayAt(hits, (player.el?.currentTime ?? 0) * 1000);
       lean += (side * out - lean) * 0.35;
-      pic.style.transform = `scale(${(1.04 + 0.06 * out).toFixed(4)}) rotate(${(0.9 * lean).toFixed(3)}deg) translateY(${(-0.8 * out).toFixed(3)}%)`;
+      if (hits.length) up += (1 - up) * 0.08;  // a little larger while it moves, so that no edge shows, and it grows into that
+      pic.style.transform = `scale(${(1 + (0.04 + 0.06 * out) * up).toFixed(4)}) rotate(${(0.9 * lean * up).toFixed(3)}deg) translateY(${(-0.8 * out * up).toFixed(3)}%)`;
     }
     requestAnimationFrame(step);
   };

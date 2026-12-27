@@ -65,6 +65,8 @@ class SocialPlayer(private val context: Context, private val scope: CoroutineSco
     val progress: Float get() = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
 
     private var player: MediaPlayer? = null
+    /** Where it is this very moment, for what moves with it. */
+    val nowMs: Long get() = runCatching { player?.takeIf { playing }?.currentPosition?.toLong() }.getOrNull() ?: positionMs
     /** The song [player] plays, when it comes from Deivox; and what it reads of it as long as it isn't whole. */
     private var song: Incoming? = null
     private var reading: MediaDataSource? = null

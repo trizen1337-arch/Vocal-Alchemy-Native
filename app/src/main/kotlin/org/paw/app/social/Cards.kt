@@ -64,9 +64,9 @@ private fun bars(peaks: String, seed: String, n: Int): FloatArray =
 
 /** A song's picture. One without gets a record drawn from its own sound, so no two look the same. */
 @Composable
-fun Cover(path: String?, seed: String, modifier: Modifier = Modifier, corner: Dp = 10.dp, peaks: String = "", content: @Composable BoxScope.() -> Unit = {}) {
+fun Cover(path: String?, seed: String, modifier: Modifier = Modifier, corner: Dp = 10.dp, peaks: String = "", art: Modifier = Modifier, content: @Composable BoxScope.() -> Unit = {}) {
     Box(modifier.clip(RoundedCornerShape(corner)), contentAlignment = Alignment.Center) {
-        Picture(path, Modifier.matchParentSize().background(Colors.raised)) { Record(seed, peaks) }
+        Picture(path, Modifier.matchParentSize().then(art).background(Colors.raised)) { Record(seed, peaks) }
         content()
     }
 }
@@ -174,7 +174,7 @@ private fun SongArt(t: Track, session: SocialSession, from: List<Track>) {
         Spacer(Modifier.width(10.dp))
         Text(if (here && player.positionMs > 0) "${clock(player.positionMs)} / ${clock(t.durationMs)}" else clock(t.durationMs), style = Type.tiny.copy(fontFeatureSettings = "tnum"))
     }
-    Cover(t.cover, t.id, Modifier.fillMaxWidth().aspectRatio(1f).clickable { session.play(t, from) }, corner = 0.dp, peaks = t.peaks) {
+    Cover(t.cover, t.id, Modifier.fillMaxWidth().aspectRatio(1f).clickable { session.play(t, from) }, corner = 0.dp, peaks = t.peaks, art = swaying(session, t.id, on)) {
         Scrim(0.6f)
         if (t.rank != null) {
             Row(Modifier.align(Alignment.TopStart).padding(12.dp).clip(PillShape).background(Color.Black.copy(alpha = 0.55f)).clickable { session.open(Route.Charts()) }.padding(horizontal = 10.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
