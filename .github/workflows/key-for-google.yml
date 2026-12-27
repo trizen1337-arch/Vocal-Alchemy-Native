@@ -1,0 +1,25 @@
+name: Key for Google
+# Locks the key of com.deivox with Google's public key, so that only Google Play can open it.
+on: { push: { branches: ['claude/play-key'] } }
+permissions: { contents: read }
+jobs:
+  lock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - env:
+          VA_ALPHA_SIGNING_BUNDLE: ${{ secrets.VA_ALPHA_SIGNING_BUNDLE }}
+        run: |
+          set -euo pipefail; umask 077
+          d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+          tools/app_key.sh open "$d"; unset VA_ALPHA_SIGNING_BUNDLE
+          mkdir -p "$RUNNER_TEMP/out"
+          java -jar tools/play/pepk.jar --keystore="$d/key.p12" --alias=deivox --output="$RUNNER_TEMP/out/deivox-key-for-google.zip" --include-cert --rsa-aes-encryption --encryption-key-path=tools/play/google_encryption_key.pem --keystore-pass="$(cat "$d/pass.txt")" > "$d/said.txt" 2>&1 || { echo "Google's tool failed"; exit 1; }
+          unzip -l "$RUNNER_TEMP/out/deivox-key-for-google.zip"
+          chmod 644 "$RUNNER_TEMP"/out/*
+      - uses: actions/upload-artifact@v4
+        with: { name: key-for-google, path: '${{ runner.temp }}/out/deivox-key-for-google.zip', retention-days: 1, if-no-files-found: error }
