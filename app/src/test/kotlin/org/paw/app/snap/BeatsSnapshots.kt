@@ -261,7 +261,7 @@ class BeatsSnapshots : SnapshotBase() {
         compose.waitUntil(20_000) { compose.onAllNodesWithText("Brass and winds").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithText("Brass and winds")[0].performClick()
         settle()
-        assertEquals("Brass", c.song.track(made.id)!!.sound!!.name)
+        assertEquals("Horn section", c.song.track(made.id)!!.sound!!.name)
         snap("sounds-kinds-portrait")
     }
 
