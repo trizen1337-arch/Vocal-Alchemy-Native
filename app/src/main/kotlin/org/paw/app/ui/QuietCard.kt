@@ -28,6 +28,7 @@ import org.paw.app.QuietCallers
 import org.paw.app.QuietQuestion
 import org.paw.app.QuietTakes
 import org.paw.app.SongController
+import org.paw.app.model.barBeatAt
 
 // Texts and calls against a take: what is asked before the first one, what is
 // said when one was cut off all the same, and the settings.

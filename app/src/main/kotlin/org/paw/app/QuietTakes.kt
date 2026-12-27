@@ -75,16 +75,13 @@ class QuietTakes(context: Context) {
 
     /** The rule as it should be, made or brought up to date. Null when its owner has switched it off in Android's settings. */
     private fun rule(): String? {
-        val want = AutomaticZenRule(
+        val plain = AutomaticZenRule(
             "Deivox, while recording", null, ComponentName(context, MainActivity::class.java), CONDITION, policy(prefs.quietCallers),
             NotificationManager.INTERRUPTION_FILTER_PRIORITY, true,
         )
-        if (Build.VERSION.SDK_INT >= 35) {
-            want.type = AutomaticZenRule.TYPE_OTHER
-            want.triggerDescription = "While a take is being recorded"
-            want.iconResId = R.drawable.ic_note
-            want.isManualInvocationAllowed = false
-        }
+        val want = if (Build.VERSION.SDK_INT < 35) plain else AutomaticZenRule.Builder(plain)
+            .setType(AutomaticZenRule.TYPE_OTHER).setTriggerDescription("While a take is being recorded")
+            .setIconResId(R.drawable.ic_note).setManualInvocationAllowed(false).build()
         val (id, was) = ours(notes) ?: return notes.addAutomaticZenRule(want)
         if (!was.isEnabled) return null
         if (was.zenPolicy != want.zenPolicy) notes.updateAutomaticZenRule(id, want)
