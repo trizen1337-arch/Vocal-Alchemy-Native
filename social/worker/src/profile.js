@@ -10,6 +10,7 @@ import { imagePath, trackView, person, personCols } from './views.js';
 import { runAll } from './notices.js';
 import { setPicture } from './media.js';
 import { drop, userBytes, storageLimit } from './storage.js';
+import { leavingShared } from './shared.js';
 import { letGo } from './barvis.js';
 import { forgetTags } from './kinds.js';
 
@@ -190,6 +191,7 @@ export async function deleteMe(request, env) {
                       FROM rooms r WHERE r.owner_id = ?1 AND r.kind != 'crew' AND r.status = 'live'`).bind(id),
     env.DB.prepare(`SELECT DISTINCT genre, sound_tags, writing_tags FROM tracks WHERE user_id = ? AND (sound_tags != '' OR writing_tags != '')`).bind(id),
   ])).map((r) => r.results);
+  await leavingShared(env, id);
   await drop(env, files.map((r) => r.key));
   const q = (sql, ...p) => env.DB.prepare(sql).bind(...p);
   await runAll(env, [

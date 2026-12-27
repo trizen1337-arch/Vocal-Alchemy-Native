@@ -16,6 +16,7 @@ import { placeOf } from './stats.js';
 import { store, incoming, drop, checkRoom } from './storage.js';
 import { addPiece, dropPieces, piecesSoFar } from './pieces.js';
 import { cypherFor, cypherSong } from './cyphers.js';
+import { sharedFor, sharedSong } from './shared.js';
 import { rewardInviter } from './career.js';
 import { unjudge } from './judge.js';
 import { queued, again, letGo, cleanFacts, goingFor } from './barvis.js';
@@ -143,6 +144,7 @@ export async function createTrack(request, env) {
   const kinds = { sound: photo ? [] : cleanTags(b.sound ?? []), writing: photo ? [] : cleanTags(b.writing ?? []) }, tagged = b.sound !== undefined || b.writing !== undefined;
   const goal = photo ? '' : goingFor(b.goingFor);
   const cypher = b.cypherId && !photo ? await cypherFor(env, user, b.cypherId) : null;
+  const shared = b.sharedId && !photo ? await sharedFor(env, user, b.sharedId) : null;
   if (cypher?.beat_id) beatId = cypher.beat_id;
   const people = await namedIds(env, user, b.feats);
   const guests = guestNames(b.guests, people.length);
@@ -152,11 +154,11 @@ export async function createTrack(request, env) {
   const asks = await asking(env, user, id, people, t, false);
   await runAll(env, [
     env.DB.prepare(
-      `INSERT INTO tracks (id, user_id, title, description, duration_ms, created_at, lyrics, genre, explicit, peaks, beat_id, beat_credit, battle_only, want_contest, kind, guests, sound_tags, writing_tags, going_for, facts, barvis_off, cypher_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tracks (id, user_id, title, description, duration_ms, created_at, lyrics, genre, explicit, peaks, beat_id, beat_credit, battle_only, want_contest, kind, guests, sound_tags, writing_tags, going_for, facts, barvis_off, cypher_id, shared_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, user.id, title, description, durationMs, t, lyrics, tagged ? genreOf(kinds) : genre(b.genre), b.explicit === true ? 1 : 0, peaks(b.peaks),
       beatId, beatCredit, b.battle === true && !photo ? 1 : 0, b.contestId && !photo ? String(b.contestId) : null, photo ? 'photo' : 'song', guests,
-      tagText(kinds.sound), tagText(kinds.writing), goal, photo ? '' : cleanFacts(b.facts), b.barvis === false ? 1 : 0, cypher?.id ?? null),
+      tagText(kinds.sound), tagText(kinds.writing), goal, photo ? '' : cleanFacts(b.facts), b.barvis === false ? 1 : 0, cypher?.id ?? null, shared?.id ?? null),
     ...setTags(env, id, description, t),
     ...asks,
   ]);
@@ -264,6 +266,7 @@ export async function publish(request, env, id) {
     b && b.user_id !== user.id && prize(env, b.user_id, RULES.prizes.beatUsed, 'beat_used', `${b.id}:${user.id}`),
     ...(await mentions(env, track.description, user, { key: id, track: id, skip: feats.results.map((f) => f.user_id) })),
     ...(await cypherSong(env, user, track, t)),
+    ...(await sharedSong(env, user, track, t)),
     queued(env, user, track),
     forget(env, 'hot'),
   ]);

@@ -30,6 +30,7 @@ const TARGETS = {
   room_message: { table: 'room_messages', owner: 'user_id', touched: true },
   battle: { table: 'battles', owner: 'by_id' },
   cypher: { table: 'cyphers', owner: 'host_id' },
+  shared: { table: 'shared_songs', owner: 'host_id' },
   playlist: { table: 'playlists', owner: 'user_id' },
   crew: { table: 'crews', owner: 'owner_id' },
   room: { table: 'rooms', owner: 'owner_id' },

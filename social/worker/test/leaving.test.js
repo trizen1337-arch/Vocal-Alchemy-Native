@@ -74,6 +74,13 @@ test('nothing someone wrote is left in the database when they delete their accou
   await ok(w.post('/v1/problems', u, { id: 'p_aaaaaaaaaaaaaa', kind: 'told', what: 'zzmark problem', details: 'zzmark details', phone: 'zzmark phone' }));
 
   assert.ok(search(w).length > 20, `only found in ${search(w)}`);
+  // A song of their own made together, and a place on somebody else's.
+  const own = (await ok(w.post('/v1/shared', u, { title: 'zzmark together', needs: ['zzmark hook'] }))).song.id;
+  await ok(w.post(`/v1/shared/${own}/studio`, u, { token: 'device-one' }));
+  await ok(w.post(`/v1/shared/${own}/versions`, u, { token: 'device-one', base: 0, project: JSON.stringify({ tracks: [{ uid: 'x', name: 'zzmark verse', clips: [{ start: 0, length: 9, take: '' }] }], lyrics: 'zzmark in the studio' }) }));
+  await ok(w.put(`/v1/shared/${own}/words`, u, { heading: 'zzmark', body: 'zzmark waits' }));
+  const theirs = (await ok(w.post('/v1/shared', mate, { title: 'Ours', invite: ['leaver'] }))).song.id;
+  await ok(w.post(`/v1/shared/${theirs}/join`, u, { what: 'zzmark part' })); await ok(w.put(`/v1/shared/${theirs}/words`, u, { heading: 'Verse', body: 'zzmark waits here too' }));
   await ok(w.del('/v1/me', u));
   assert.deepEqual(search(w), []);
   assert.equal(w.sql(`SELECT COUNT(*) n FROM users WHERE handle = 'leaver'`).n, 0);

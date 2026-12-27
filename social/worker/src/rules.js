@@ -26,6 +26,14 @@ export const RULES = {
     aroundBars: 6,                    // sent with a verse: the lead-in and its tail
     longestMs: 13 * 60_000, verseBytes: 6 * 1024 ** 2,
   },
+  shared: {
+    people: 10, openPerHost: 8, invites: 20, needs: 6,
+    awayMs: 10 * 60_000,              // in the studio and not heard of for this long: the next one may go in
+    projectBytes: 3 * 1024 ** 2, fileBytes: 24 * 1024 ** 2, files: 300,
+    songBytes: 160 * 1024 ** 2,       // all the recordings of one song
+    keepVersions: 8, wordsMax: 4000, wordsWaiting: 5,
+    keepDays: 30,                     // its files, after it is published or called off
+  },
   heldUploadMs: 3600_000,             // an upload not finished by then was cut off
   keepRemovedDays: 30,                // files of songs a moderator took down, in case it was a mistake
   keepCollabDays: 30,                 // files of a collab after it is marked done

@@ -11,6 +11,7 @@ import { settleBeatDays } from './beats.js';
 import { sweepStorage } from './storage.js';
 import { sweepPieces } from './pieces.js';
 import { sweepCyphers } from './cyphers.js';
+import { sweepShared } from './shared.js';
 import { tidyProblems } from './problems.js';
 import { settleHearings } from './hearings.js';
 import { stopForBanned } from './pay.js';
@@ -26,6 +27,7 @@ export async function housekeeping(env) {
     await sweepStorage(env);
     await sweepPieces(env);
     await sweepCyphers(env);
+    await sweepShared(env);
     await env.DB.batch([
       env.DB.prepare(`DELETE FROM login_failures WHERE at < ?`).bind(now(env) - DAY),
       env.DB.prepare(`DELETE FROM artist_spotlights WHERE ends_at <= ?`).bind(now(env)),

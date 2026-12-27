@@ -27,6 +27,7 @@ import * as messages from './messages.js';
 import * as rooms from './rooms.js';
 import * as collab from './collab.js';
 import * as cyphers from './cyphers.js';
+import * as shared from './shared.js';
 import * as money from './money.js';
 import * as share from './share.js';
 import * as stats from './stats.js';
@@ -278,6 +279,34 @@ const ROUTES = [
     ['PUT', `/v1/cyphers/:id/${part}/piece`, (r, env, u, id) => cyphers.sendTo(r, env, u, id, part, true)],
     ['GET', `/v1/cyphers/:id/${part}/piece`, (r, env, u, id) => cyphers.sendTo(r, env, u, id, part, true, false)],
   ]),
+  // Songs made together. /v1/collabs below is the two-person way before it, for apps up to alpha 26.
+  ['POST', '/v1/shared', (r, env) => shared.createShared(r, env)],
+  ['GET', '/v1/shared', (r, env, u) => shared.listShared(r, env, u)],
+  ['GET', '/v1/shared/:id', (r, env, u, id) => shared.getShared(r, env, id)],
+  ['PATCH', '/v1/shared/:id', (r, env, u, id) => shared.changeShared(r, env, id)],
+  ['DELETE', '/v1/shared/:id', (r, env, u, id) => shared.endShared(r, env, id)],
+  ['POST', '/v1/shared/:id/join', (r, env, u, id) => shared.joinShared(r, env, id)],
+  ['POST', '/v1/shared/:id/leave', (r, env, u, id) => shared.leaveShared(r, env, id)],
+  ['POST', '/v1/shared/:id/invite', (r, env, u, id) => shared.inviteShared(r, env, id)],
+  ['POST', '/v1/shared/:id/person', (r, env, u, id) => shared.onSharedPerson(r, env, id)],
+  ['POST', '/v1/shared/:id/studio', (r, env, u, id) => shared.enterStudio(r, env, id)],
+  ['GET', '/v1/shared/:id/studio', (r, env, u, id) => shared.lookAtStudio(r, env, id)],
+  ['POST', '/v1/shared/:id/studio/beat', (r, env, u, id) => shared.stillInStudio(r, env, id)],
+  ['POST', '/v1/shared/:id/studio/leave', (r, env, u, id) => shared.leaveStudio(r, env, id)],
+  ['POST', '/v1/shared/:id/studio/ask', (r, env, u, id) => shared.askForStudio(r, env, id)],
+  ['GET', '/v1/shared/:id/project', (r, env, u, id) => shared.sharedProject(r, env, u, id)],
+  ['POST', '/v1/shared/:id/versions', (r, env, u, id) => shared.saveShared(r, env, id)],
+  ['POST', '/v1/shared/:id/back', (r, env, u, id) => shared.backShared(r, env, id)],
+  ['PUT', '/v1/shared/:id/words', (r, env, u, id) => shared.writeWords(r, env, id)],
+  ['DELETE', '/v1/shared/:id/words/:word', (r, env, u, id, w) => shared.dropWords(r, env, id, w)],
+  ['GET', '/v1/shared/:id/mix', (r, env, u, id) => shared.sharedMix(r, env, id)],
+  ['PUT', '/v1/shared/:id/mix', (r, env, u, id) => shared.sendMix(r, env, u, id, false)],
+  ['PUT', '/v1/shared/:id/mix/piece', (r, env, u, id) => shared.sendMix(r, env, u, id, true)],
+  ['GET', '/v1/shared/:id/mix/piece', (r, env, u, id) => shared.sendMix(r, env, u, id, true, false)],
+  ['GET', '/v1/shared/:id/files/:name', (r, env, u, id, n) => shared.sharedFile(r, env, id, n)],
+  ['PUT', '/v1/shared/:id/files/:name', (r, env, u, id, n) => shared.sendShared(r, env, u, id, n, false)],
+  ['PUT', '/v1/shared/:id/files/:name/piece', (r, env, u, id, n) => shared.sendShared(r, env, u, id, n, true)],
+  ['GET', '/v1/shared/:id/files/:name/piece', (r, env, u, id, n) => shared.sendShared(r, env, u, id, n, true, false)],
   ['POST', '/v1/collabs', (r, env) => collab.createCollab(r, env)],
   ['GET', '/v1/collabs', (r, env) => collab.listCollabs(r, env)],
   ['GET', '/v1/collabs/:id', (r, env, u, id) => collab.getCollab(r, env, id)],
