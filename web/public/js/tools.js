@@ -126,7 +126,7 @@ export const resetCode = (handle) => session.guarded(async () => {
 /** Makes someone part of the team, or not any more. */
 export const roleChoice = (start = '', now = 'user', then) => session.show(({ close }) => {
   const roles = [['mod', 'Mod', "Picks for the radio, Featured and Deivox's playlists. Hides things, warns and mutes. All of it can be undone"], ['admin', 'Admin', 'Also takes things down for good, bans, verifies, and runs contests and news. Only the owner makes admins'],
-    ['reviewer', 'Reviewer', 'Writes the reviews people order. Nothing else'], ['user', 'Nobody special', 'Like everyone else here']].filter(([k]) => k !== 'admin' || session.me?.owner);
+    ['reviewer', 'Reviewer', 'Writes team reviews. Nothing else'], ['user', 'Nobody special', 'Like everyone else here']].filter(([k]) => k !== 'admin' || session.me?.owner);
   const [who, setWho] = useState(start), [role, setRole] = useState(start && roles.some(([k]) => k === now) ? now : 'mod');
   return html`<${SheetBody} title=${start ? `What ${start} can do` : 'Who helps?'}><div class="pad col">${!start && html`<${HandleInput} value=${who} onInput=${setWho}/>`}<div class="choices" role="radiogroup">${roles.map(([k, name, about]) => html`<button type="button" role="radio" aria-checked=${role === k} key=${k} onClick=${() => setRole(k)}><span class="grow"><span>${name}</span><span class="small">${about}</span></span>${role === k && html`<${Icon} g="Check" size=${20} color="var(--accent)"/>`}</button>`)}</div>
     <${Push} text="Save" disabled=${who.trim().length <= 2} onClick=${() => { close(); session.guarded(async () => { await api.post('/v1/admin/roles', { handle: who.trim().replace(/^@/, '').toLowerCase(), role }); session.say('Done'); then?.(); }); }}/></div><//>`;

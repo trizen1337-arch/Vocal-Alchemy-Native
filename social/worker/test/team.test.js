@@ -38,7 +38,7 @@ test('who can do what: mods undoable things, admins the rest, the owner money an
   assert.equal((await w.post('/v1/admin/roles', admin, { handle: 'fan', role: 'admin' })).body.error, 'owner_only');
   assert.equal((await w.post('/v1/admin/roles', admin, { handle: 'fan', role: 'mod' })).status, 200);
   // Mods see what is theirs to do, and no more.
-  assert.deepEqual(Object.keys((await w.get('/v1/admin/stats', mod)).body).sort(), ['picks', 'rank', 'reports', 'shelves', 'week']);
+  assert.deepEqual(Object.keys((await w.get('/v1/admin/stats', mod)).body).sort(), ['picks', 'rank', 'reports', 'reviews', 'shelves', 'week']);
   assert.deepEqual((await w.get('/v1/admin/team', admin)).body.people.map((p) => [p.handle, p.role]).slice(0, 2), [['boss', 'owner'], ['admin', 'admin']]);
   assert.deepEqual([(await w.get('/v1/me', mod)).body.user.team, (await w.get('/v1/me', b)).body.user.team, (await w.get('/v1/me', a)).body.user.team], [1, 1, undefined]);
 });

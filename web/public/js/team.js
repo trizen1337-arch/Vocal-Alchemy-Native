@@ -120,7 +120,7 @@ export function TeamPage() {
   useSession();
   const load = useLoad('team', () => api.get('/v1/admin/stats')), waits = (n) => (n > 0 ? `${n} waiting` : 'None'), rank = session.me?.team ?? 1;
   return html`<${Page} title="The team" subtitle=${rank === 3 ? 'You own this place' : rank === 2 ? "You're an admin" : "You're a mod"}><${Scroll}><${Ready} load=${load}>${(s) => { const r = s.ready || {}, used = s.bytes || 0, most = Math.max(1, s.bytesMax || 0); return html`
-    <${Section} text="Look after it"/><${MenuRow} text="Reports" g="Flag" detail=${waits(s.reports)} arrow href="/reports"/>${rank > 1 && html`<${MenuRow} text="Problems" g="Info" about="What people say went wrong with the app" detail=${waits(s.problems)} arrow href="/problems"/>`}<${MenuRow} text="What the team did" g="Clock" arrow href="/team-log"/>
+    <${Section} text="Look after it"/><${MenuRow} text="Reports" g="Flag" detail=${waits(s.reports)} arrow href="/reports"/><${MenuRow} text="Team reviews" g="Edit" about="Artists who paid to be heard, and the shortlist" detail=${waits(s.reviews)} arrow href="/reviews"/>${rank > 1 && html`<${MenuRow} text="Problems" g="Info" about="What people say went wrong with the app" detail=${waits(s.problems)} arrow href="/problems"/>`}<${MenuRow} text="What the team did" g="Clock" arrow href="/team-log"/>
     <${Section} text="Pick what's good"/><${MenuRow} text="Deivox Radio" g="Radio" detail=${count(s.picks ?? 0, 'pick')} arrow href="/radio-picks"/><${MenuRow} text="Featured" g="Award" arrow href="/featured"/><${MenuRow} text="How Barvis hears styles" g="Ear" about="What counts as a mistake in which style" arrow href="/styles"/><${MenuRow} text="Deivox playlists" g="List" detail=${s.shelves > 0 ? `${s.shelves}` : 'None'} arrow href="/playlists"/>
     <p class="small pad">The shield on any song, person, beat or chat has the rest.</p>
     ${rank > 1 && html`<${Section} text="Get things going"/><${MenuRow} text="New contest" g="Trophy" arrow href="/new-contest"/><${MenuRow} text="Write news" g="News" arrow href="/new-news"/>
@@ -188,13 +188,4 @@ export function NewNewsPage() {
   const [f, set] = useState({ title: '', body: '', target: '', pinned: false }), [picture, setPicture] = useState(null), on = (k) => (v) => set((o) => ({ ...o, [k]: v }));
   return html`<${Page} title="Write news" close><${Scroll} className="form"><${PicturePick} frame="banner" picked=${picture} onPick=${setPicture}/><${Labeled} label="Headline" value=${f.title} onInput=${on('title')} max=${80} capitals/><${Labeled} label="Text" value=${f.body} onInput=${on('body')} max=${2000} lines=${5}/><${Labeled} label="Leads to" value=${f.target} onInput=${on('target')} placeholder="contest:c_…, battle:w_…, top, clash, beatday, judge" max=${60} hint="Leave it empty if it's only to read"/><${SwitchRow} bare text="Keep it at the top of the feed" on=${f.pinned} about="Until people close it" onChange=${on('pinned')}/><//>
     <div class="bottom"><${Push} text="Put it out" disabled=${f.title.trim().length < 2} onClick=${() => act(async () => { const { id } = await api.post('/v1/admin/news', { title: f.title.trim(), body: f.body.trim(), target: f.target.trim(), pinned: f.pinned }); if (picture) await api.picture(`/v1/admin/news/${id}/picture`, picture); session.back(); session.say("It's out"); })}/></div><//>`;
-}
-/** Reviews that were ordered, for the people who write them. */
-export function ReviewQueuePage() {
-  const load = useLoad('reviews', async () => (await api.get('/v1/reviews/queue')).reviews);
-  return html`<${Page} title="Reviews to write"><${Scroll} className="gaps"><${Ready} load=${load}>${(l) => (l.length ? l.map((o) => html`<${ReviewCard} key=${o.id} o=${o} again=${load.again}/>`) : html`<${Empty} g="Edit" title="Nothing to write" body="Ordered reviews show up here."/>`)}<//><//><//>`;
-}
-function ReviewCard({ o, again }) {
-  const [text, set] = useState('');
-  return html`<${Panel}><${SongRow} track=${{ id: o.trackId, title: o.title, artist: { handle: '' }, audio: o.audio }} about=${`Due in ${left(o.dueAt)}`}/><${Input} className="onraised" value=${text} onInput=${set} placeholder="At least 200 characters: what works, what doesn't, what to try" max=${5000} lines=${5}/><${Push} text="Send it" disabled=${text.trim().length < 200} onClick=${() => act(async () => { await api.post(`/v1/reviews/${o.id}`, { body: text.trim() }); again(); session.say('Sent'); })}/><//>`;
 }

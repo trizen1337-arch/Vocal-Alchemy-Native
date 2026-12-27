@@ -280,6 +280,7 @@ export async function stats(request, env) {
     `SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM reports WHERE status = 'open' GROUP BY target_type, target_id)) reports, (SELECT COUNT(*) FROM radio) picks,
             (SELECT COUNT(*) FROM playlists WHERE official = 1 AND status = 'live') shelves, (SELECT COUNT(*) FROM users WHERE last_active > ?1 AND deleted = 0) week`,
   ).bind(t - 7 * DAY).first();
+  mine.reviews = await waitingReviews(env, user);
   if (rank(user) < 2) return json({ rank: rank(user), ...mine });
   const r = await env.DB.prepare(
     `SELECT (SELECT COUNT(*) FROM users WHERE deleted = 0) users,

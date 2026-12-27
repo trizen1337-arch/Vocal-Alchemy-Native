@@ -8,7 +8,7 @@
 // page to write on.
 
 import { fail, json, body, int, str, now, newId, dayOf, HOUR } from './util.js';
-import { requireUser, requireTeam, requireAdmin } from './auth.js';
+import { requireUser, requireAdmin, rank } from './auth.js';
 import { person, personCols, imagePath } from './views.js';
 import { notice, runAll } from './notices.js';
 import { prize } from './rewards.js';
@@ -21,7 +21,9 @@ const T = RULES.teamReview;
 /** Nobody reviews their own song, one they are on, or one by somebody they have blocked or who blocked them. */
 const FITS = (u, artist, track) => `${u} != ${artist} AND ${u} NOT IN (SELECT user_id FROM track_feats WHERE track_id = ${track} UNION ALL SELECT user_id FROM feat_asks WHERE track_id = ${track} AND status = 'asked')
   AND ${u} NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ${artist}) AND ${u} NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ${artist})`;
-const team = async (env, artist, track) => (await env.DB.prepare(`SELECT u.id FROM users u WHERE (u.role IN ('mod', 'admin') OR u.owner = 1) AND u.banned = 0 AND u.deleted = 0 AND ${FITS('u.id', '?1', '?2')} LIMIT 50`).bind(artist, track).all()).results.map((u) => u.id);
+const team = async (env, artist, track) => (await env.DB.prepare(`SELECT u.id FROM users u WHERE (u.role IN ('mod', 'admin', 'reviewer') OR u.owner = 1) AND u.banned = 0 AND u.deleted = 0 AND ${FITS('u.id', '?1', '?2')} LIMIT 50`).bind(artist, track).all()).results.map((u) => u.id);
+/** Mods, admins, and whoever was made a reviewer and nothing else. */
+const requireReviewer = (user) => { if (rank(user) < 1 && user.role !== 'reviewer') fail(403, 'team_only', 'Only the team can do that'); };
 const needMs = (track) => Math.floor(track.duration_ms * T.hear);
 
 async function mine(request, env, trackId) {
@@ -109,18 +111,18 @@ export async function helped(request, env, id) {
 
 // The team's side ----------------------------------------------------------
 
-const ROW = `r.id, r.status, r.track_id, r.created_at, r.due_at, r.by_id, r.taken_at, r.heard_ms, r.ping_at, r.user_id, r.cost, t.title, t.duration_ms, t.genre, t.cover, t.lyrics, t.going_for, t.live_at, t.status live, ${personCols('u', 'a')}`;
+const ROW = `r.id, r.status, r.track_id, r.created_at, r.due_at, r.by_id, r.taken_at, r.heard_ms, r.ping_at, r.user_id, r.cost, t.title, t.duration_ms, t.genre, t.cover, t.peaks, t.lyrics, t.going_for, t.live_at, t.status live, ${personCols('u', 'a')}`;
 const FROM = `FROM team_reviews r JOIN tracks t ON t.id = r.track_id JOIN users u ON u.id = r.user_id`;
-const item = (r) => ({ id: r.id, trackId: r.track_id, title: r.title, cover: imagePath(r.cover), artist: person(r, 'a'), durationMs: r.duration_ms, askedAt: r.created_at, dueAt: r.due_at, status: r.status });
+const item = (r) => ({ id: r.id, trackId: r.track_id, title: r.title, cover: imagePath(r.cover), artist: person(r, 'a'), audio: `/v1/media/${r.track_id}/audio`, peaks: r.peaks || null, durationMs: r.duration_ms, askedAt: r.created_at, dueAt: r.due_at, status: r.status });
 
 /** GET /v1/team/reviews: what waits, the oldest first, and what I have. */
 export async function queue(request, env) {
   const user = await requireUser(request, env);
-  requireTeam(user);
+  requireReviewer(user);
   await settleReviews(env);
   const rows = (await env.DB.prepare(`SELECT ${ROW} ${FROM} WHERE (r.status = 'waiting' AND ${FITS('?1', 'r.user_id', 'r.track_id')}) OR (r.status = 'taken' AND r.by_id = ?1) ORDER BY r.created_at`).bind(user.id).all()).results;
   const list = (await env.DB.prepare(
-    `SELECT r.*, t.title, t.cover, t.duration_ms, ${personCols('u', 'a')}, ${personCols('b', 'b')} ${FROM} JOIN users b ON b.id = r.by_id WHERE r.status = 'done' AND r.shortlist = 1 AND t.status = 'live' AND t.featured_at IS NULL ORDER BY r.done_at DESC LIMIT 60`,
+    `SELECT r.*, t.title, t.cover, t.peaks, t.duration_ms, ${personCols('u', 'a')}, ${personCols('b', 'b')} ${FROM} JOIN users b ON b.id = r.by_id WHERE r.status = 'done' AND r.shortlist = 1 AND t.status = 'live' AND t.featured_at IS NULL ORDER BY r.done_at DESC LIMIT 60`,
   ).all()).results;
   return json({
     mine: rows.filter((r) => r.status === 'taken').map(item), waiting: rows.filter((r) => r.status === 'waiting').map(item),
@@ -133,7 +135,7 @@ export const waitingReviews = async (env, user) => (await env.DB.prepare(`SELECT
 
 async function held(request, env, id) {
   const user = await requireUser(request, env);
-  requireTeam(user);
+  requireReviewer(user);
   const r = await env.DB.prepare(`SELECT ${ROW} ${FROM} WHERE r.id = ?`).bind(id).first();
   if (!r || r.by_id !== user.id || r.status !== 'taken') fail(404, 'no_review', 'This one isn’t yours any more. Take it again from the list');
   if (r.live !== 'live') fail(409, 'gone', 'The song was taken down. The artist gets the credits back');
@@ -147,7 +149,7 @@ const page = (r) => {
 /** POST /v1/team/reviews/:id/take. One at a time, and it stays with whoever has it for a day. */
 export async function take(request, env, id) {
   const user = await requireUser(request, env);
-  requireTeam(user);
+  requireReviewer(user);
   const t = now(env);
   const mine = await env.DB.prepare(`SELECT id FROM team_reviews WHERE by_id = ? AND status = 'taken'`).bind(user.id).first();
   if (mine && mine.id !== id) fail(409, 'one_at_a_time', 'Finish the one you have first, or give it back');

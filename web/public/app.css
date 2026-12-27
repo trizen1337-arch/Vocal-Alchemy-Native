@@ -358,6 +358,7 @@ button.strip { padding-right: 16px; }
 .fa { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 9px; font-size: 14px; font-weight: 500; }
 .yours { display: flex; align-items: center; gap: 10px; padding: 4px 12px; }
 .push.h46 { min-height: 46px; }
+.yours > .push { padding: 0 10px; }
 .pair > .push { flex: 1 1 0; }
 .pair.low > .push { min-height: 42px; padding: 0 14px; font-size: 13px; }
 .pair.low > .push svg { width: 15px; height: 15px; }
@@ -745,3 +746,22 @@ div.under:has(> .comment) { height: auto; }
 .cypherhead { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; padding-bottom: 12px; }
 .turn { flex: none; width: 20px; text-align: center; color: var(--dim); font-weight: 600; font-variant-numeric: tabular-nums; }
 .warned { color: var(--warn); }
+
+/* Getting heard, and the team's reviews */
+.panel .h2 + .dim { margin-top: 6px; }
+.panel > .ta { align-self: flex-start; margin-left: -12px; }
+.shortlist { display: flex; flex-direction: column; gap: 18px; padding-top: 8px; }
+.shortlist .inset { padding: 6px 12px 10px; }
+.gets { margin: 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 6px; color: var(--dim); font-size: 14px; line-height: 20px; }
+.gets li::marker { color: var(--warn); }
+.verdict { border-radius: 14px; background: var(--raised); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.verdict.fix { box-shadow: inset 3px 0 0 var(--warn); }
+
+.rungs { display: inline-flex; gap: 4px; }
+.rungs i { width: 14px; height: 6px; border-radius: 99px; background: var(--up); }
+.rungs i.on { background: var(--warn); }
+.part { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line, #ffffff14); }
+.hearfirst { flex: none; gap: 8px; padding-bottom: 10px; }
+.hearfirst .wave { height: 44px; }
+.stepn { flex: none; width: 22px; text-align: center; color: var(--dim); font-variant-numeric: tabular-nums; }
+.choices button[aria-checked=true] .stepn { color: var(--warn); }

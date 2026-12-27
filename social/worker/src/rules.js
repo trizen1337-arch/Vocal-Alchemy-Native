@@ -193,9 +193,9 @@ export const RULES = {
     activeDays: 14,                   // who judged this lately counts as around
   },
 
-  // A review by a person of the team (teamreviews.js). About $2.75 in credits.
+  // A review by a person of the team (teamreviews.js). As many credits as the $1.99 pack has.
   teamReview: {
-    credits: 300,
+    credits: 200,
     hours: 72,                        // done by then, or the credits go back
     finishHours: 2,                   // more, for one that somebody is writing right then
     holdHours: 24,                    // with whoever took it, without a sign of life

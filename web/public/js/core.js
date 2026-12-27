@@ -306,7 +306,7 @@ class Session extends Store {
     const id = more.join(':');
     const to = {
       track: `/track/${id}`, battle: `/battle/${id}`, cypher: `/cypher/${id}`, contest: `/contest/${id}`, playlist: `/playlist/${id}`, beat: `/beat/${id}`, crew: `/crew/${id}`, user: `/u/${id}`, room: `/room/${id}`,
-      shared: `/collab/${id}`, chat: `/chat/${id}`, collab: `/collab/${id}`, beatday: '/beatday', clash: '/charts/crews', top: '/charts/songs', judge: '/judge', chats: '/chats', activity: '/activity', feedback: `/feedback/${id}`, listened: `/listened/${id}`,
+      shared: `/collab/${id}`, chat: `/chat/${id}`, collab: `/collab/${id}`, beatday: '/beatday', clash: '/charts/crews', top: '/charts/songs', judge: '/judge', chats: '/chats', activity: '/activity', feedback: `/feedback/${id}`, getfeedback: `/get-feedback/${id}`, teamreviews: '/reviews', listened: `/listened/${id}`,
       devices: '/security', me: '/me', stats: '/stats', problems: '/problems', membership: '/membership', shop: '/shop', radio: '/radio', reports: '/reports', team: '/team', career: '/career', rules: '/rules',
     }[kind];
     // The rules are a page of their own, outside the app.
@@ -423,7 +423,7 @@ class Session extends Store {
   };
   pulse = async () => {
     if (!this.signedIn) return;
-    const p = await this.quietly(() => api.get('/v1/pulse?barvis=1&cypher=1&shared=1'));
+    const p = await this.quietly(() => api.get('/v1/pulse?barvis=1&cypher=1&shared=1&feedback=1'));
     if (!p) return;
     this.unreadChats = p.chats || 0;
     this.unreadActivity = p.activity || 0;

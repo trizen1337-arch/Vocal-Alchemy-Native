@@ -120,6 +120,47 @@ const FLOWS = {
     await p.press('Stop renewing'); await p.press('Stop it'); await p.see("It won't renew").waitFor(); await p.press('Keep it going'); await p.press('Stop renewing');
     await p.page.goto(`${town.url}/terms`); await p.see('Membership renews until you stop it').waitFor(); await open(null); await p.done();
   },
+  async 'out of free sends: for credits, and for those who are short, a pack and back again'() {
+    const open = (site) => fetch(`http://127.0.0.1:${town.town}/demo/shop`, { method: 'POST', body: JSON.stringify({ site }) }), S = town.songs; await open(town.url);
+    // Somebody else's song, with one's own free send; the artist hears who it was.
+    const p = await person('oldtown_jay', `/track/${S.gold}`); await p.page.getByRole('button', { name: 'Send it to Hot' }).first().click(); await p.see('Kay Lo hears that it was you').waitFor(); await p.press("Use this week's free send"); await p.see('Gold Teeth is in Hot').waitFor();
+    const k = await person('kaylo', '/activity'); await k.page.getByText('sent Gold Teeth to Hot').waitFor(); await k.done();
+    // The next one costs credits, and there aren't enough.
+    await p.page.goto(`${town.url}/track/${S.porch}`); await p.page.getByRole('button', { name: 'Send it to Hot' }).first().click(); await p.see('Your free send is used').waitFor(); await p.page.getByText(/credits are missing/).waitFor();
+    await p.press('Get 60 credits for $0.99'); await p.press("That's fine, go to pay"); await p.see('Thank you. 60 credits are yours').waitFor();
+    await p.page.goto(`${town.url}/track/${S.porch}`); await p.page.getByRole('button', { name: 'Send it to Hot' }).first().click(); await p.press('Send it for 20 credits'); await p.see('Still Raining is in Hot').waitFor();
+    await open(null); await p.done();
+  },
+  async 'membership for somebody else, with credits and by card'() {
+    const open = (site) => fetch(`http://127.0.0.1:${town.town}/demo/shop`, { method: 'POST', body: JSON.stringify({ site }) }); await open(town.url);
+    const p = await person('sots', '/u/versace_v'), gift = async () => { await p.page.getByRole('button', { name: 'More', exact: true }).first().click(); await p.page.getByText('Give membership', { exact: true }).click(); };
+    await gift(); await p.press('A week for 120 credits'); await p.press('Give it'); await p.page.getByText('is a member now').waitFor();
+    await p.page.reload(); await gift(); await p.page.getByRole('switch', { name: 'Leave my name out' }).click(); await p.press('A month for $3.99'); await p.press("That's fine, go to pay"); await p.see('Thank you. @versace_v is a member now').waitFor();
+    const v = await person('versace_v', '/activity'); await v.page.getByText('gave you a week of membership').waitFor(); await v.page.getByText('Somebody gave you a month of membership').waitFor(); await v.done();
+    await open(null); await p.done();
+  },
+  async 'a review by the team: paid for, heard to its end, written, read'() {
+    const S = town.songs, later = (ms) => fetch(`http://127.0.0.1:${town.town}/demo/later`, { method: 'POST', body: JSON.stringify({ ms }) });
+    const { credits } = (await call('sots', 'GET', '/v1/me')).user;
+    const p = await person('sots', `/track/${S.wicked}`); await p.press('Get feedback'); await p.see('Being featured').waitFor().catch(() => {}); await p.press('Get a review for 200 credits'); await p.press('Send it'); await p.see("It's in the line").waitFor();
+    assert.equal((await call('sots', 'GET', '/v1/me')).user.credits, credits - 200);
+    // The mod has one in hand already: gives it back, then takes this one.
+    const m = await person('quietstorm', '/team'); await m.page.getByRole('link', { name: /Team reviews/ }).click(); await m.press('Go on'); await m.page.getByRole('button', { name: 'More', exact: true }).locator('visible=true').first().click(); await m.page.getByText('Give it back', { exact: true }).click(); await m.page.getByRole('dialog').getByRole('button', { name: 'Give it back' }).click();
+    await m.see('Waiting, the oldest first').waitFor(); await m.page.locator('.row', { hasText: 'South Wicked' }).getByRole('button', { name: 'Take it' }).click(); await m.see('Hear all of it first').waitFor();
+    assert.equal(await m.page.getByText('Rapped', { exact: true }).count(), 0, 'nothing to write on before it is heard');
+    const id = /review\/(\w+)/.exec(m.page.url())[1]; let ms = 0, form = null;
+    for (let i = 0; i < 30 && !form; i++) { await later(25_000); ms += 25_000; form = (await call('quietstorm', 'POST', `/v1/team/reviews/${id}/ping`, { positionMs: Math.min(ms, 210_000) })).form; }
+    await m.page.reload(); await m.see('Rapped').waitFor();
+    const SAY = ['The glove box line tells you who he is in six words', 'You talk the verse and only sing where it hurts', 'You wait for the snare every time, change that once before the last hook', 'The steel guitar leaves a hole just as wide as your voice', 'The low end of the guitar covers your first words in every verse', 'I would play it again on a long drive, for the second verse'];
+    for (const [i, box] of (await m.page.getByPlaceholder('About this song, in a sentence or two').all()).entries()) { await m.page.getByRole('radiogroup').nth(i + 1).getByRole('radio').nth(3).click(); await box.fill(SAY[i]); }
+    await m.page.getByRole('button', { name: /^Mark / }).click(); await m.page.getByPlaceholder('What happens there').fill('the slide guitar answers you');
+    await m.page.getByPlaceholder('So they keep it').fill('The second verse, from the porch to the road'); await m.page.getByPlaceholder('Something they can do').fill('Turn the guitar down where you start to talk');
+    // What is written is still there after the phone went off.
+    await m.page.reload(); await m.see('Rapped').waitFor(); assert.equal(await m.page.getByPlaceholder('Something they can do').inputValue(), 'Turn the guitar down where you start to talk');
+    await m.page.getByRole('switch', { name: 'Put this up for featuring?' }).click(); await m.page.getByRole('button', { name: /^Send it to/ }).click(); await m.page.getByText('has your review').waitFor(); await m.done();
+    await p.page.goto(`${town.url}/activity`); await p.page.getByText('shortlist for featuring').first().click(); await p.see('Turn the guitar down where you start to talk').waitFor(); await p.see('Shortlisted for featuring').waitFor();
+    await p.press('Read all 6 parts'); await p.see(SAY[4]).waitFor(); await p.press('It did'); await p.see('You said it helped. They hear about that.').waitFor(); await p.done();
+  },
   async 'join, write the code down, leave, come back'() {
     const { code } = await call('sots', 'POST', '/v1/invites', {});
     const p = await person(null, `/account?invite=${code}`);
