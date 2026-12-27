@@ -68,7 +68,7 @@ test('a cypher from an open call to one song on everybody\'s page', async () => 
   const done = await get(w, out, id); assert.deepEqual([done.status, done.trackId], ['posted', t]);
   assert.equal((await send(w, one, id)).body.error, 'cypher_done');
   // The verses go after two weeks, the song stays.
-  await w.advance((RULES.cypher.keepDays + 1) * DAY); await w.get('/v1/activity', out);
+  await w.advance((RULES.cypher.keepDays + 1) * DAY); await w.get('/v1/pulse', out);
   assert.equal(w.sql(`SELECT COUNT(*) n FROM files WHERE kind = 'cypher'`).n, 0);
   assert.equal((await w.get(`/v1/tracks/${t}`, out)).status, 200);
 });
