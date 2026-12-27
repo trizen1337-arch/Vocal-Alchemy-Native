@@ -28,6 +28,9 @@ locked with the signing secret `VA_ALPHA_SIGNING_BUNDLE`; the certificate beside
 it is public. Whoever loses that secret loses the key, unless Google has a copy.
 The alphas keep their old key: they are another app.
 
+Made on 27 December 2026. SHA-256 of the certificate:
+`C1:85:F7:A7:A9:DD:DC:AB:F7:B7:34:1B:F0:85:E2:C1:1F:0D:DB:B6:4B:1C:18:63:A5:25:A6:EB:12:A0:78:68`
+
 ## Buying through Google
 
 1. The app asks the server for an order (`POST /v1/play/orders`) and opens
