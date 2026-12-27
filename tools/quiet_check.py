@@ -73,7 +73,7 @@ def take():
 for how in ("Kotlin", "C++"):
     take()
     pid = shell("pidof", app).strip().split()[0]
-    if how == "Kotlin": shell("am", "crash", app)
+    if how == "Kotlin": shell("am", "crash", pid)
     else: shell("run-as", app, "kill", "-SEGV", pid)
     print(f"{how}: down under a take; it rings again after {wait_zen(False, f'the phone stays quiet after a crash in {how}')} s, with the app still closed")
     shell("am", "force-stop", app); start(); into_song()

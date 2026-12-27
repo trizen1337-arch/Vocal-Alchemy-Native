@@ -273,7 +273,7 @@ class ProjectFileTest {
         // One bit, anywhere in what matters.
         for (at in listOf(b.size / 3, b.size / 2, b.size * 3 / 4)) refused(b.copyOf().also { it[at] = (it[at].toInt() xor 4).toByte() }, "damaged")
         val all = files(b)
-        refused(again(all, honest = true) { it.put("needs", 3).put("version", 3) }, "newer Deivox")
+        refused(again(all, honest = true) { it.put("needs", 4).put("version", 4) }, "newer Deivox")
         refused(again(all, honest = true) { it.put("format", "else") }, "isn't a Deivox project")
         // Packed again, squeezed, by some other program.
         val out = ByteArrayOutputStream()
