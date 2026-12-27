@@ -56,10 +56,10 @@ class RealSessionTest {
         return out!!.getOrThrow()
     }
 
-    private fun waitFor(what: String, ms: Long = 8_000, test: () -> Boolean) {
+    private fun waitFor(what: String, ms: Long = 8_000, more: () -> String = { "" }, test: () -> Boolean) {
         val until = System.currentTimeMillis() + ms
         while (!ui(test)) {
-            if (System.currentTimeMillis() > until) throw AssertionError("Timed out: $what. ${ui { "playhead ${c.playheadFrame} meters ${c.meters.toMap()} ${c.status} ${c.message}" }}")
+            if (System.currentTimeMillis() > until) throw AssertionError("Timed out: $what ${ui(more)}. ${ui { "playhead ${c.playheadFrame} meters ${c.meters.toMap()} ${c.status} ${c.message}" }}")
             Thread.sleep(20)
         }
     }
@@ -679,7 +679,11 @@ class RealSessionTest {
                 val from = b.song.barStartFrame(room.made!!.hook.bar)
                 waitFor("$style from its hook", 15_000) { b.playheadFrame > from + 24_000 && b.playheadFrame < from + 48_000 * 20 && b.masterPeak > 0.05f }
                 waitFor("measured to its end", 60_000) { room.checked }
-                waitFor("all of it", 30_000) { b.song.tracks.all { (b.meters[it.id] ?: 0f) > 0.003f || it.id == 5 || it.id == 4 } }
+                // Once more from the hook: whoever has something to play in it is heard, each at their own moment.
+                val hookAt = room.made!!.hook; val end = b.song.barStartFrame(hookAt.bar + hookAt.bars)
+                val due = b.song.tracks.filter { t -> t.id != 4 && t.id != 5 && t.clips.any { it.start < end && it.end > from } }.map { it.id }.toMutableSet()
+                ui { b.seek(from); if (b.status.transport == TRANSPORT_STOPPED) b.playPause() }
+                waitFor("$style: everybody in the hook", 60_000, { "still waiting for $due at ${b.playheadFrame} of $from to $end, ${b.meters.toMap()} ${b.status}" }) { due.removeAll { (b.meters[it] ?: 0f) > 0.003f }; due.isEmpty() }
                 ui { b.stopAll() }
                 val m = b.measureSong().getOrThrow()
                 said.append("; $style ${room.recipe.seed} %d ms, %.1f LUFS, %.1f dB".format(ms, m.lufs, m.truePeakDbtp))

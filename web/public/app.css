@@ -135,6 +135,8 @@ h1, h2, .h1, .h2 { font-size: 18px; line-height: 24px; font-weight: 700; }
 .mini .bar, .going .bar { border-radius: 0; }
 .going > .line { padding: 0 4px 0 16px; min-height: 44px; gap: 11px; }
 .toast { position: fixed; z-index: 60; left: 50%; bottom: calc(96px + var(--bottom)); transform: translateX(-50%); width: max-content; max-width: min(480px, calc(100vw - 32px)); padding: 13px 18px; border-radius: 16px; background: var(--up); text-align: center; animation: rise .16s ease-out; }
+/* Two buttons at the foot of the page: over them, not on them. */
+body:has(.layer:not([hidden]) .bottom .push ~ .push) .toast { bottom: calc(176px + var(--bottom)); }
 @keyframes rise { from { opacity: 0; transform: translate(-50%, 8px); } }
 
 /* Sheets */
