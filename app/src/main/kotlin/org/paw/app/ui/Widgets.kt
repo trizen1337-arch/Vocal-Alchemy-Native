@@ -694,7 +694,9 @@ fun MeterBar(
                 topLeft = Offset(0f, clipY),
                 size = Size(size.width, size.height - clipY),
             )
-            drawRect(Colors.red.copy(alpha = 0.16f), size = Size(size.width, clipY))
+            // The red end shows once there is something to read; on a silent track it would look like a warning.
+            val live = shown > 0f || held > 0f
+            if (live) drawRect(Colors.red.copy(alpha = 0.16f), size = Size(size.width, clipY))
             val y = yOf(levelFrac(shown))
             drawRect(
                 Colors.green,
@@ -711,7 +713,7 @@ fun MeterBar(
             if (y < clipY) {
                 drawRect(Colors.red, topLeft = Offset(0f, y), size = Size(size.width, clipY - y))
             }
-            drawLine(Colors.red, Offset(0f, clipY), Offset(size.width, clipY), strokeWidth = 2f)
+            if (live) drawLine(Colors.red, Offset(0f, clipY), Offset(size.width, clipY), strokeWidth = 2f)
             if (hold != null && held > 0f) {
                 val hy = yOf(levelFrac(held))
                 drawLine(
@@ -967,6 +969,23 @@ private fun DrawScope.curvedArrow(c: Color, mirror: Boolean) {
 
 val UndoGlyph: Glyph = { c -> curvedArrow(c, mirror = false) }
 val RedoGlyph: Glyph = { c -> curvedArrow(c, mirror = true) }
+
+/** Something coming down into the song. */
+val ImportGlyph: Glyph = { c ->
+    val w = size.width
+    val h = size.height
+    drawLine(c, Offset(w * 0.5f, h * 0.1f), Offset(w * 0.5f, h * 0.6f), strokeWidth = w * 0.11f, cap = StrokeCap.Round)
+    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.3f, h * 0.42f); lineTo(w * 0.5f, h * 0.62f); lineTo(w * 0.7f, h * 0.42f) }, c, style = glyphStroke())
+    drawPath(androidx.compose.ui.graphics.Path().apply { moveTo(w * 0.12f, h * 0.62f); lineTo(w * 0.12f, h * 0.88f); lineTo(w * 0.88f, h * 0.88f); lineTo(w * 0.88f, h * 0.62f) }, c, style = glyphStroke())
+}
+
+/** Takes lying on each other. */
+val RecordingsGlyph: Glyph = { c ->
+    val w = size.width
+    val h = size.height
+    for ((y, from) in listOf(0.18f to 0.26f, 0.38f to 0.16f)) drawLine(c, Offset(w * from, h * y), Offset(w * (1 - from), h * y), strokeWidth = w * 0.09f, cap = StrokeCap.Round)
+    drawRoundRect(c, topLeft = Offset(w * 0.08f, h * 0.56f), size = Size(w * 0.84f, h * 0.34f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.09f), style = glyphStroke())
+}
 
 /** An arrow leaving a tray: share the mixdown. */
 val ShareGlyph: Glyph = { c ->

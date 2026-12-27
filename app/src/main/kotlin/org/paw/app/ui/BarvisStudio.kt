@@ -38,7 +38,7 @@ internal fun SongController.barvis(step: Step, ui: SongUi, exportMenu: () -> Uni
         Act.Tracks -> mode(SongMode.Tracks)
         Act.Mixer -> mode(SongMode.Mix)
         Act.Pads -> { ui.openBeats(song.tracks.find { it.kind == TRACK_BEAT }?.id); ui.beatsTab = BeatsTab.Pads; Done.Yes() }
-        // With no instrument there are no keys: it does what + Instrument does, and says so.
+        // With no instrument there are no keys: it does what adding an instrument does, and says so.
         Act.Keys -> song.tracks.find { it.kind == TRACK_INSTRUMENT }.let { t -> if (t != null) { ui.openBeats(t.id); Done.Yes() } else { ui.addInstrument(this); Done.Yes("An instrument is in the song now. Pick its sound, or Undo takes it out") } }
         Act.Lyrics -> panel(SongPanel.Lyrics)
         Act.SongSettings -> panel(SongPanel.Setup)
@@ -128,7 +128,7 @@ internal fun SongController.whatNext(): Next? {
     }
 }
 
-private const val NO_VOICE = "This song has no voice track yet. Add one with + Audio"
+private const val NO_VOICE = "This song has no voice track yet. Add one with the + under the tracks"
 
 private fun SongController.trackPanel(ui: SongUi, track: Track?, tab: InspectorTab): Done {
     if (track == null) return Done.Not(NO_VOICE)

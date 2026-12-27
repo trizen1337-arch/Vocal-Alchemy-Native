@@ -336,6 +336,7 @@ export async function town(realNow = Date.now()) {
   await must(w.put(`/v1/shared/${night}/words`, p.versace_v, { heading: 'Verse', body: 'Coffee gone cold on the dash since eleven\nRadio low and the streetlights are kin\nEverybody I know is a number I\'ll text in the morning\nTell them I made it again' }));
   await must(w.post(`/v1/shared/${night}/join`, p.kaylo, { what: 'Guitar' }));
   await turn(night, p.minaray);
+  env.DB.db.exec(`UPDATE shared_songs SET in_seen = ${Date.now() + 86_400_000} WHERE id = '${night}'`); // she stays in there however long the pictures take
   const rivers = (await must(w.post('/v1/shared', p.big_lenox, { title: 'Two rivers', needs: ['A verse'], invite: ['sots'] }))).song.id;
   const looking = (await must(w.post('/v1/shared', p.rookiemarz, { title: 'First snow', needs: ['A hook', 'Keys'], anyone: true }))).song.id;
   env.DB.db.exec(`DELETE FROM cache`);

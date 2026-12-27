@@ -78,6 +78,15 @@ class SongUi(initialMode: SongMode = SongMode.Tracks) {
      *  one opens as tall. */
     var sheetTall: Boolean by mutableStateOf(false)
 
+    /** The window with everything that can be added to the song. */
+    var adding: Boolean by mutableStateOf(false)
+
+    /** The track whose name is being changed over the timeline. */
+    var naming: Int? by mutableStateOf(null)
+
+    /** Opens the file picker for tracks and stems; set by the song screen. */
+    var pickTracks: () -> Unit = {}
+
     /** Opens the phone's file picker for the beat; set by the song screen. */
     var pickBeat: () -> Unit = {}
 

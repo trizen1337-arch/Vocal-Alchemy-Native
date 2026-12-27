@@ -468,7 +468,7 @@ class SocialScreens : SnapshotBase() {
         waitFor("On it right now")
         assertEquals(null, s.message)
     }
-    @Test fun activity() = shot("social-activity", "calls you out", DemoTown.session(Tab.Feed, Route.Activity))
+    @Test fun activity() = shot("social-activity", "wants you on the song", DemoTown.session(Tab.Feed, Route.Activity))
     @Test fun invites() {
         val s = DemoTown.session(Tab.Feed, Route.Activity)
         open(s)

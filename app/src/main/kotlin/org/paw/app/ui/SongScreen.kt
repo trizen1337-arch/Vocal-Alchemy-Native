@@ -133,6 +133,8 @@ fun SongScreen(
     val beatPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { controller.importBeat(it) }
     }
+    val trackPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris -> controller.importTracks(uris) }
+    ui.pickTracks = { trackPicker.launch(arrayOf("*/*")) }
     ui.pickBeat = { beatPicker.launch(arrayOf("*/*")) }
 
     // Waveform peaks, loaded off the UI thread and keyed by take path.
@@ -219,10 +221,11 @@ fun SongScreen(
     // back button and the system back take the same steps.
     val clipSelected = controller.selectedClip != null && ui.mode == SongMode.Tracks
     val toolOpen = clipSelected && ui.edit.toolFor(controller.selectedClip?.second) != null
-    val canStepBack = ui.barvisOpen || ui.panel != null || clipSelected || ui.mode != SongMode.Tracks
+    val canStepBack = ui.barvisOpen || ui.adding || ui.panel != null || clipSelected || ui.mode != SongMode.Tracks
     val stepBack: () -> Unit = {
         when {
             ui.barvisOpen -> ui.barvisOpen = false
+            ui.adding -> ui.adding = false
             ui.panel != null -> ui.close()
             toolOpen -> ui.edit.closeTool()
             clipSelected -> controller.selectedClip = null
@@ -315,6 +318,14 @@ fun SongScreen(
         if (ui.mixingOpen) {
             Box(Modifier.matchParentSize().blockTouches())
             MixPage(controller, onMaster = { ui.mixingOpen = false; ui.masteringOpen = true }, wish = remember { ui.mixWish.also { ui.mixWish = null } }) { ui.mixingOpen = false }
+        }
+        TrackNaming(controller, ui)
+        if (ui.adding) {
+            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.55f)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { ui.adding = false })
+            Box(Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp).fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(Colors.panel).testTag("add-window")) {
+                Box(Modifier.matchParentSize().blockTouches())
+                AddCard(controller, ui, short, Modifier.safeDrawingPadding())
+            }
         }
         if (ui.barvisOpen) {
             // A tap beside the card closes it.
@@ -572,8 +583,9 @@ private fun SongTopBar(
                         modifier = Modifier.widthIn(max = 240.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                     item("Rename song") { renaming = song.name }
+                    item("Import tracks or stems", enabled = !controller.importing) { ui.pickTracks() }
                     item("Add beat", enabled = !controller.importing) { ui.pickBeat() }
-                    item("Takes and import") { ui.open(SongPanel.Takes) }
+                    item("Takes") { ui.open(SongPanel.Takes) }
                     item("Show whole song", enabled = hasAudio) {
                         ui.close()
                         ui.mode = SongMode.Tracks

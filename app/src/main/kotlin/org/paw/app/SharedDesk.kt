@@ -224,7 +224,7 @@ class SharedDesk(
             var since = 0L
             while (isActive) {
                 delay(2_000)
-                if (turn) withContext(Dispatchers.Default) { runCatching { look() } }
+                if (turn) withContext(Dispatchers.Default) { look() }
                 since += 2
                 if (since < (if (turn) 40 else 15) || step != null) continue
                 since = 0
@@ -240,7 +240,8 @@ class SharedDesk(
         val s = c.song
         if (s === lookedAt) return
         lookedAt = s
-        changed = printOf(s.sharedText(title)) != (dir?.let { SharedLink.of(it) }?.print ?: "")
+        // When in doubt it is sent: saying it is safe when it isn't would lose somebody's work.
+        changed = runCatching { printOf(s.sharedText(title)) != (dir?.let { SharedLink.of(it) }?.print ?: "") }.getOrDefault(true)
     }
 
     /** Still here, or: is it free yet? */
@@ -419,7 +420,7 @@ class SharedDesk(
     /** Saves and gives the studio free. False when it didn't get through. */
     suspend fun close(): Boolean {
         if (!turn) { pulse?.cancel(); return true }
-        withContext(Dispatchers.Default) { runCatching { look() } }
+        withContext(Dispatchers.Default) { look() }
         val ok = if (changed || waiting.isNotEmpty() && version > 0) save(leave = true) else { leaveQuietly(); true }
         if (ok) { turn = false; pulse?.cancel() }
         return ok

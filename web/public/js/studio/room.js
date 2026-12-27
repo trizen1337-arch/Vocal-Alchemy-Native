@@ -39,6 +39,8 @@ export function fromNote(text) {
 export const goalFor = (goal, file) => (goal?.kind === 'verse' && !/ verse( \(\d+\))?\.wav$|\(\d+\) verse\.wav$/i.test(file || '') ? null : goal);
 
 /** What the studio asks of the page around it. */
+/** The song's own screen has gone back. What is opened before that would go back with it. */
+const gone = async () => { for (let i = 0; i < 100 && [SONG, SETTINGS].includes(session.stack[session.stack.length - 1]?.path); i++) await new Promise((r) => setTimeout(r, 50)); };
 export const page = {
   toast: (t) => session.say(t),
   signedIn: () => session.signedIn,
@@ -126,7 +128,7 @@ export const page = {
     try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (e) { if (e.name === 'AbortError') return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
   },
-  async post(path) { await room.host.store.saveAll(); const m = await mixAt(path); if (m) session.open(`/post?with=${session.hand(m)}`); },
+  async post(path) { await room.host.store.saveAll(); const m = await mixAt(path); await gone(); if (m) session.open(`/post?with=${session.hand(m)}`); },
   // A song made together: the way to the server. Every answer is text, {ok} or {no}.
   call: (method, path, body) => sayingWhy(async () => ({ ok: await ({ GET: () => api.get(path), POST: () => api.post(path, body ? JSON.parse(body) : {}), PUT: () => api.put(path, body ? JSON.parse(body) : undefined), DELETE: () => api.delete(path) })[method]() })),
   text: (path) => sayingWhy(async () => { const r = await reach(path); return { ok: { text: await r.text() } }; }),
@@ -149,7 +151,7 @@ export const page = {
   seenFault: () => keep.set('fault', null),
   credits: () => session.open('/credits'),
   // Barvis inside a song: what he can't do there, and what he needs of the page.
-  barvis: (steps) => { import('../barvis.js').then((b) => b.goOn(steps)); },
+  barvis: (steps) => { gone().then(() => import('../barvis.js')).then((b) => b.goOn(steps)); },
   names: () => session.barvisNames || [],
   missed: (what, details) => { import('../barvis.js').then((b) => b.missed({ what, details })); },
   get ears() { return ears; },

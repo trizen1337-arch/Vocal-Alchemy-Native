@@ -8,6 +8,7 @@ from PIL import Image
 
 SHEETS = {
     "tracks": ["song-vocal-session-portrait", "song-portrait", "song-selected-portrait", "song-recording-portrait"],
+    "adding": ["song-vocal-session-portrait", "song-add-portrait", "song-track-menu-portrait", "song-stems-portrait"],
     "tools": ["song-clip-menu-portrait", "song-clip-level-portrait", "song-clip-pitch-portrait", "song-clip-takes-portrait"],
     "more": ["song-crowded-portrait", "song-zoomed-in-portrait", "song-pattern-selected-portrait", "song-clip-fade-portrait"],
     "waves": ["song-quiet-take-portrait", "song-portrait", "song-zoomed-in-portrait", "takes-portrait"],

@@ -56,6 +56,12 @@ fun importTake(context: Context, uri: Uri, audioDir: File): File {
     return input.use { importTake(it, name, mimeType, audioDir, context.cacheDir) }
 }
 
+/** What a picked file is called. */
+internal fun fileName(context: Context, uri: Uri): String = (runCatching {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+}.getOrNull() ?: uri.lastPathSegment ?: "take").substringAfterLast('/')
+
 /** What a song somebody picked is called, without the ending. */
 fun songTitle(context: Context, uri: Uri): String = (runCatching {
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)

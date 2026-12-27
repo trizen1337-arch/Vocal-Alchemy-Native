@@ -4538,6 +4538,116 @@ class SongController(
         }
     }
 
+    /** How far an import is, for the timeline to say. */
+    var importStep: String? by mutableStateOf(null)
+        private set
+
+    /**
+     * Tracks from files: every one gets a track of its own, all of them from
+     * bar 1, which is how stems line up. A zip of stems counts as its files.
+     * A single file in a song with nothing in it is the beat. One undo step.
+     */
+    fun importTracks(uris: List<Uri>) {
+        val scope = scope ?: return
+        if (importing || uris.isEmpty() || notMyTurn()) return
+        importing = true
+        importStep = "Importing"
+        scope.launch {
+            val scratch = File(context.cacheDir, "stems")
+            try {
+                val came = ArrayList<Pair<String, String>>()  // the take, and what the file was called
+                var trouble: String? = null
+                withContext(Dispatchers.IO) {
+                    scratch.deleteRecursively()
+                    scratch.mkdirs()
+                    val files = ArrayList<Pair<String, () -> Uri>>()
+                    for ((i, uri) in uris.withIndex()) try {
+                        val name = org.paw.app.model.fileName(context, uri)
+                        if (!name.endsWith(".zip", ignoreCase = true)) { files += name to { uri }; continue }
+                        val zip = File(scratch, "stems-$i.zip")
+                        (context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Could not open $name")).use { from -> zip.outputStream().use { to -> val b = ByteArray(1 shl 16); while (true) { val n = from.read(b, 0, b.size); if (n < 0) break; to.write(b, 0, n) } } }
+                        if (!org.paw.app.model.isZip(zip)) throw java.io.IOException("$name isn't a zip that can be opened")
+                        val inside = org.paw.app.model.soundsIn(zip)
+                        if (inside.isEmpty()) throw java.io.IOException("There are no sounds in $name")
+                        for (x in inside) files += x.name to {
+                            val out = File(scratch, x.name)
+                            org.paw.app.model.unzip(zip, x, out)
+                            Uri.fromFile(out)
+                        }
+                    } catch (e: Exception) { trouble = e.message ?: "Import failed" }
+                    for ((i, f) in files.withIndex()) {
+                        if (files.size > 1) importStep = "Importing ${i + 1} of ${files.size}"
+                        try { came += ("audio/" + importTake(context, f.second(), audioDir).name) to f.first } catch (e: Exception) { trouble = e.message ?: "Import failed" }
+                    }
+                }
+                if (came.isEmpty()) { message = trouble ?: "Import failed"; return@launch }
+                if (came.size == 1 && song.tracks.all { it.clips.isEmpty() }) placeBeat(came[0].first) else placeTracks(came)
+                if (trouble != null) message = "$message. One didn't work: $trouble"
+            } finally {
+                importing = false
+                importStep = null
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { scratch.deleteRecursively() }
+            }
+        }
+    }
+
+    internal fun placeTracks(files: List<Pair<String, String>>) {
+        val there = files.map { Triple(it.first, it.second, takeFrames(it.first)) }.filter { it.third > 0 }
+        if (there.isEmpty()) { message = "Can't read ${if (files.size == 1) "that file" else "those files"}"; return }
+        val names = org.paw.app.model.trackNames(there.map { it.second })
+        // One of them can be what the others go over; a song has one of those.
+        val beat = if (there.size > 1 && song.tracks.none { it.backing }) there.indexOfFirst { org.paw.app.model.saysBeat(it.second) } else -1
+        val input = inputOptions.firstOrNull()?.device ?: InputDevice.Mic
+        val fresh = song.tracks.all { it.clips.isEmpty() } && song.tempoBpm == Song(name = "").tempoBpm
+        val bpm = there.firstNotNullOfOrNull { org.paw.app.model.tempoIn(it.second) }
+        pushUndo()
+        val before = song
+        val made = there.mapIndexed { i, (take, _, frames) ->
+            val clip = Clip(id = song.nextClipId + i, take = take, srcStart = 0, length = frames, start = 0)
+            val t = Track(id = song.nextTrackId + i, name = names[i], inputDevice = input, inputMode = INPUT_CH1, clips = listOf(clip))
+            if (i == beat) t.copy(name = "Beat", inputDevice = InputDevice.None, inputMode = INPUT_NONE, backing = true) else t
+        }
+        val (under, rest) = made.partition { it.backing }
+        commit(
+            song.copy(
+                tracks = under + song.tracks + rest, nextTrackId = song.nextTrackId + made.size, nextClipId = song.nextClipId + made.size,
+                takeOrigins = song.takeOrigins + there.associate { it.first to 0L }, tempoBpm = if (fresh && bpm != null) bpm else song.tempoBpm,
+            ).inTime(),
+            *made.toTypedArray(),
+        )
+        pushEchoTimes(before)
+        syncMetronome()
+        selectedClip = null
+        selectedTrack = (rest.firstOrNull() ?: made.first()).id
+        seek(0)
+        message = if (made.size == 1) "${made[0].name} has a track of its own, from bar 1" else "${made.size} tracks added, all from bar 1"
+    }
+
+    /** The same track once more, with its recordings and effects: for a double, or to try something. */
+    fun duplicateTrack(trackId: Int) {
+        val track = song.track(trackId)?.takeIf { it.kind == TRACK_AUDIO } ?: return
+        pushUndo()
+        val copy = track.copy(
+            id = song.nextTrackId, uid = "", name = (track.name.take(19).trim() + " copy"), armed = false, solo = false, backing = false,
+            clips = track.clips.mapIndexed { i, c -> c.copy(id = song.nextClipId + i, uid = "") },
+        )
+        val at = song.tracks.indexOfFirst { it.id == trackId } + 1
+        commit(song.copy(tracks = song.tracks.take(at) + copy + song.tracks.drop(at), nextTrackId = song.nextTrackId + 1, nextClipId = song.nextClipId + track.clips.size), copy)
+        selectedClip = null
+        selectedTrack = copy.id
+    }
+
+    /** One place up or down in the list. It sounds the same wherever it stands. */
+    fun moveTrack(trackId: Int, by: Int) {
+        val list = song.tracks.toMutableList()
+        val i = list.indexOfFirst { it.id == trackId }
+        val to = i + by
+        if (i < 0 || to !in list.indices) return
+        pushUndo()
+        list.add(to, list.removeAt(i))
+        commit(song.copy(tracks = list))
+    }
+
     /**
      * Brings in one audio file as the beat: onto the song's empty backing
      * track (or a new one at the top), at bar 1, with Record pointed at the

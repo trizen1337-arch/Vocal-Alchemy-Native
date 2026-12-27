@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasScrollAction
@@ -32,6 +33,57 @@ class TracksSnapshots : SnapshotBase() {
         val ui = org.paw.app.ui.SongUi().apply { edit.laneScale = 2.5f }
         songWith(c, ui)
         snap("song-quiet-take-portrait")
+    }
+
+    /** Everything there is to add, behind the plus. */
+    @Test fun song_add_portrait() {
+        val c = emptyController(app)
+        val were = c.song.tracks.size
+        songWith(c)
+        compose.onNodeWithTag("add-track").performScrollTo().performClick()
+        compose.onNodeWithTag("import-tracks").assertIsDisplayed()
+        snap("song-add-portrait")
+        compose.onNodeWithText("Voice").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("add-window").assertDoesNotExist()
+        org.junit.Assert.assertEquals("a track more", were + 1, c.song.tracks.size)
+    }
+
+    @Test @Config(qualifiers = "+land")
+    fun song_add_landscape() {
+        songWith(emptyController(app), org.paw.app.ui.SongUi().apply { adding = true })
+        compose.onNodeWithTag("import-tracks").assertIsDisplayed()
+        snap("song-add-landscape")
+    }
+
+    /** What a tap on a track's sign offers. */
+    @Test fun song_track_menu_portrait() {
+        val c = controller()
+        songWith(c)
+        val names = c.song.tracks.map { it.name }
+        compose.onNodeWithTag("track-menu-${c.song.tracks[0].id}").performClick()
+        compose.onNodeWithText("Move down").assertExists()
+        snap("song-track-menu-portrait")
+        compose.onNodeWithText("Move down").performClick()
+        compose.waitForIdle()
+        org.junit.Assert.assertEquals(listOf(names[1], names[0]) + names.drop(2), c.song.tracks.map { it.name })
+    }
+
+    /** Stems that came in together. */
+    @Test fun song_stems_portrait() {
+        val c = emptyController(app)
+        val stems = listOf("Night Shift_beat 92bpm.wav", "Night Shift_Lead.wav", "Night Shift_Hook.wav", "Night Shift_Ad-libs.wav")
+        for (i in stems.indices) ShadowEngine.takeFrames["import_$i.wav"] = 40L * c.song.sampleRate
+        c.placeTracks(stems.mapIndexed { i, n -> "audio/import_$i.wav" to n })
+        org.junit.Assert.assertEquals("Beat", c.song.tracks.first().name)
+        org.junit.Assert.assertTrue(c.song.tracks.first().backing)
+        org.junit.Assert.assertEquals(listOf("Lead", "Hook", "Ad-libs"), c.song.tracks.takeLast(3).map { it.name })
+        org.junit.Assert.assertTrue(c.song.tracks.flatMap { it.clips }.all { it.start == 0L })
+        org.junit.Assert.assertEquals(92f, c.song.tempoBpm, 0.01f)
+        songWith(c)
+        snap("song-stems-portrait")
+        c.undo()
+        org.junit.Assert.assertTrue("one step back takes them all", c.song.tracks.all { it.clips.isEmpty() })
     }
 
     @Test fun song_portrait() { songWith(controller()); snap("song-portrait") }

@@ -84,7 +84,7 @@ try {
     assert.equal((await call('minaray', 'POST', '/v1/tracks', { title: TITLE, durationMs: 16000, sharedId: id })).error !== undefined, true);
     await h.page.goto(`${town.url}/collab/${id}`); await h.page.getByText('Mina Ray, ').first().waitFor(); await h.shot('together-done'); await h.page.getByText('Open in the studio').click(); await h.page.waitForURL('**/studio/song');
     await until('her take on his device', async () => (await h.song()).tracks.filter((t) => t.clips.length).length > 1); await rest(2000); await h.shot('together-both');
-    await h.tap(337, 27); await h.tap(270, 77, 9000); await h.shot('together-export'); await h.tap(200, 430);
+    await h.tap(337, 27); await h.tap(270, 77, 9000); await h.shot('together-export'); await h.tap(200, 438);
     await h.page.getByText('Publish it').waitFor(); await h.shot('together-publish'); await h.page.getByText('Publish it').click(); await h.page.waitForURL('**/track/*');
     const t = (await call('minaray', 'GET', `/v1/tracks/${h.page.url().split('/').pop()}`)).track; assert.deepEqual(t.feats.map((p) => p.handle), ['minaray']); assert.equal((await song()).status, 'posted'); console.log('DID publish it, with both on it');
   }

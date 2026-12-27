@@ -46,7 +46,7 @@ data class SharedWords(val id: String, val who: String, val heading: String, val
     val title: String get() = "[${heading.trim()}: $who]"
 }
 
-private val HEADING = Regex("\\[[^\\[\\]]{1,120}]")
+private val HEADING = Regex("\\[[^\\[\\]]{1,120}\\]")
 
 /**
  * [lyrics] with [words] in them. Whoever wrote that part before gets it

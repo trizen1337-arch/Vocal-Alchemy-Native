@@ -4,7 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -26,12 +26,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -74,8 +77,8 @@ import org.paw.app.model.barStartFrame
 import org.paw.app.model.fxOn
 import org.paw.app.model.hasFx
 
-// The Tracks mode: the ruler row, the lanes with their headers, and the add
-// row after the last lane. The playhead stands in the middle of the lanes and
+// The Tracks mode: the ruler row, the lanes with their headers, and the
+// plus after the last lane. The playhead stands in the middle of the lanes and
 // the song slides under it.
 
 internal fun tracksHeaderWidth(compact: Boolean): Dp = if (compact) 128.dp else 168.dp
@@ -216,7 +219,8 @@ internal fun TracksView(
                         }
                     }
                 }
-                AddRow(controller, ui, Modifier.fillMaxWidth().height(ADD_ROW_H))
+                // Beside it the grid and the line go on: only the button itself covers anything.
+                AddButton(controller, ui, Modifier.height(ADD_ROW_H))
                 // Room to scroll the last track clear of the floating tools.
                 Spacer(Modifier.height(56.dp))
             }
@@ -227,36 +231,6 @@ internal fun TracksView(
                 ClipToolbar(controller, ui, tl, laneScroll, laneHPx, viewportPx)
             }
         }
-    }
-}
-
-/** New tracks are made where the tracks end. */
-@Composable
-private fun AddRow(controller: SongController, ui: SongUi, modifier: Modifier) {
-    // Opaque, so the grid and the line stop at it instead of running through
-    // the buttons.
-    Row(
-        modifier.background(Colors.bg).horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        AppButton("+ Audio", accent = Colors.text, padding = 11.dp, height = 44.dp, onClick = {
-            controller.addTrack()
-            controller.song.tracks.lastOrNull()?.let { selectTrack(controller, ui, it.id) }
-        })
-        AppButton("+ Drums", accent = Colors.text, padding = 11.dp, height = 44.dp, onClick = {
-            val id = controller.addBeatTrack()
-            selectTrack(controller, ui, id)
-            ui.openBeats(id)
-            ui.beatsTab = BeatsTab.Pads
-        })
-        // Straight to the keys: an instrument is there to be played.
-        AppButton("+ Instrument", accent = Colors.text, padding = 11.dp, height = 44.dp, onClick = {
-            ui.addInstrument(controller)
-            selectTrack(controller, ui, ui.beatsTrack!!)
-        })
-        AppButton("Takes", accent = Colors.dim, padding = 11.dp, height = 44.dp, onClick = { ui.open(SongPanel.Takes) })
-        AppButton("+ Bus", accent = Colors.on, padding = 11.dp, height = 44.dp, onClick = { controller.openNewBus(ui) })
     }
 }
 
@@ -322,17 +296,22 @@ private fun TrackHeader(track: Track, controller: SongController, ui: SongUi, se
     val color = trackColor(track.id)
     val beat = track.kind == TRACK_BEAT
     val armed = track.armed && track.kind == TRACK_AUDIO
+    var menu by remember { mutableStateOf(false) }
     Row(
         modifier
             .background(Colors.bg)
             .background(color.copy(alpha = if (selected) 0.20f else 0f))
-            .clickable {
+            .combinedClickable(onLongClickLabel = "Rename, copy, move or remove", onLongClick = { menu = true }) {
                 if (selected) ui.open(SongPanel.Inspector(track.id)) else selectTrack(controller, ui, track.id)
             }
             .testTag("track-${track.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(34.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.width(34.dp).fillMaxHeight().clickable { selectTrack(controller, ui, track.id); menu = true }.testTag("track-menu-${track.id}").semantics { contentDescription = "What to do with ${track.name}" },
+            contentAlignment = Alignment.Center,
+        ) {
+            TrackMenu(track, controller, ui, menu) { menu = false }
             Canvas(Modifier.size(20.dp)) {
                 val tint = if (armed) Colors.red else color
                 when {
@@ -364,6 +343,28 @@ private fun TrackHeader(track: Track, controller: SongController, ui: SongUi, se
         }
         LiveMeter(controller, track.id, Modifier.fillMaxHeight().padding(vertical = 4.dp), vertical = true, thickness = 3.dp)
         Spacer(Modifier.width(3.dp))
+    }
+}
+
+/** What is done with a track as a whole. */
+@Composable
+private fun TrackMenu(track: Track, controller: SongController, ui: SongUi, open: Boolean, onClose: () -> Unit) {
+    DropdownMenu(expanded = open, onDismissRequest = onClose, containerColor = Colors.raised) {
+        @Composable
+        fun item(label: String, color: Color = Colors.text, enabled: Boolean = true, onClick: () -> Unit) = DropdownMenuItem(
+            text = { Text(label, style = BodyStyle.copy(color = if (enabled) color else Colors.dim)) }, enabled = enabled, onClick = { onClose(); onClick() },
+        )
+        val at = controller.song.tracks.indexOfFirst { it.id == track.id }
+        Text(track.name, style = NameStyle.copy(color = trackColor(track.id)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp).padding(horizontal = 12.dp, vertical = 8.dp))
+        item("Rename") { ui.naming = track.id }
+        item("Level, input and more") { ui.open(SongPanel.Inspector(track.id)) }
+        if (track.kind == TRACK_AUDIO) item("Make a copy") { controller.duplicateTrack(track.id) }
+        item("Move up", enabled = at > 0) { controller.moveTrack(track.id, -1) }
+        item("Move down", enabled = at in 0 until controller.song.tracks.lastIndex) { controller.moveTrack(track.id, 1) }
+        item("Remove", Colors.red, enabled = !controller.status.recording && !controller.status.recPending) {
+            controller.removeTrack(track.id)
+            if (controller.song.track(track.id) == null) controller.message = "${track.name} is gone. Undo brings it back"
+        }
     }
 }
 

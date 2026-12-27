@@ -15,7 +15,7 @@ enum class HowTo(val title: String, val answer: String, val act: Act?, vararg va
         "record|make|start|do|recording|begin|sing a|my|first|the? song|vocals|voice|verse|music|track|recording|something|rap", "+where|how do|to|can? i|you|we? even? start", "use|work this|the|it? app|thing|studio|daw?", "^ how|where * record $", "!nothing|not|wont|doesnt * records|recording|record", "!never used|recorded|done|made", "!press|hit|pressed|tap * nothing|not", "get started|going", "new|beginner|newbie|noob",
     ),
     AddBeat(
-        "Rap over a beat you have", "Open your song and tap “+ Add beat”, then pick the file on your phone: MP3, WAV and M4A all work. Its speed is found for you. No beat yet? The + menu has “Find a beat”, and “Make a beat” makes you one.", Act.AddBeat,
+        "Rap over a beat you have", "Open your song and tap “+ Add beat”, then pick the file on your phone: MP3, WAV and M4A all work. Its speed is found for you. For stems or a single track, tap the + under the tracks and “Import”. No beat yet? The + menu has “Find a beat”, and “Make a beat” makes you one.", Act.AddBeat,
         "+get|put|add|import|bring|load|use|find|upload|drop|place|insert|open|download a|my|the|own|his|this|that|in|own? beat|beats|mp3|instrumental|track|file from|on|in|into|to|behind|under|here|off|onto|for?", "import", "record|rap|sing over|on|to|with a|my|the? beat|instrumental", "beat from youtube", "!beat * not|wont|dont|cant * show|load|import|work|open", "youtube", "+put|get|have * beat behind|under|with|over my|the? voice|vocals|me|it", "!+bought|downloaded|got|have a|my|the|this? beat * get|here|in|into|use", "+mp3|wav|file|format * beat",
     ),
     Latency(
@@ -67,11 +67,11 @@ enum class HowTo(val title: String, val answer: String, val act: Act?, vararg va
         "+countin|countdown", "+count * 1|one|first|before|me|bars|bar|beats|four", "!+starts|start|record|recording|begins|goes|live * before|early|soon|fast|immediately|ready|quick", "+bars|seconds|time|second|moment|beat * before|ready * record|recording|starts|mic|start", "one two three",
     ),
     Drums(
-        "Make drums", "In a song, tap “+ Drums”. Tap steps in the grid, or play the pads: press play and tap along, and it all joins the beat. “Tidy” moves your taps onto the grid. “Place at bar” puts the pattern in the song.", Act.Pads,
+        "Make drums", "In a song, tap the + under the tracks and “Drums”. Tap steps in the grid, or play the pads: press play and tap along, and it all joins the beat. “Tidy” moves your taps onto the grid. “Place at bar” puts the pattern in the song.", Act.Pads,
         "+drums|drum|kick|kicks|snare|snares|hats|pads|pad|grid|steps|pattern|patterns|kit|clap|rolls|roll", "!+taps|tap|drums|pads * off|line|late|sloppy|timing|nothing", "own drums|pattern|kit|sounds", "beat myself|by_hand|manually|own|by_myself",
     ),
     Instrument(
-        "Play an instrument", "In a song, tap “+ Instrument” and pick a sound. Play the keys, or tap “Notes” and draw the notes by hand. Press Record to keep what you play, or just play and keep it after.", Act.Keys,
+        "Play an instrument", "In a song, tap the + under the tracks, then “Instrument”, and pick a sound. Play the keys, or tap “Notes” and draw the notes by hand. Press Record to keep what you play, or just play and keep it after.", Act.Keys,
         "+play|add|use|get|put|find|record|have * piano|instrument|instruments|keys|synth|guitar|bass|melody|strings|808|chords", "+draw|write|place|put|edit|enter|delete|move|change * notes|note|melody|chords|midi", "!+synth|keys|piano|instrument|keyboard * no|not|nothing|sound|silent|wont", "notes|midi|chords|melody|soundfont|sf2|piano|keyboard", "+change|switch|swap|different the|my|to? piano|instrument|sound|synth|keys",
     ),
     MakeBeat(
@@ -79,7 +79,7 @@ enum class HowTo(val title: String, val answer: String, val act: Act?, vararg va
         "+make|create|generate|get|making|produce|build * beat|beats", "beat maker|generator", "+change|edit|different|not * beat * made|make|like|it", "app|it|this|you make|generate beats|beat", "+who|own|owns|rights|mine * beat * made|app", "+own|owns|use|rights|sell * beat * app|made|deivox",
     ),
     MoreTracks(
-        "Doubles, ad-libs and more voices", "Tap “+ Audio” for another voice track and choose it before you record. The first take stays where it is, and both play together. A vocal session has tracks for doubles and ad-libs already.", Act.AddTrack,
+        "Doubles, ad-libs and more voices", "Tap the + under the tracks and “Voice” for another voice track and choose it before you record. The first take stays where it is, and both play together. A vocal session has tracks for doubles and ad-libs already.", Act.AddTrack,
         "+adlibs|doubles|double|harmony|harmonies|backing|background|stack|layer|layers|overdub|dub|dubs", "+second|another|more|two|new|other|extra|different|separate voice|track|tracks|vocals|layer|person|part|singer", "+record|add|sing|rap|put * without|over|same|top|again * erasing|erase|deleting|losing|first|voice|vocals|verse|time", "thick|thicker vocals|voice", "two people|voices|tracks", "+how|do|make|record|add|get * doubles|double|adlibs|harmonies|harmony|stacks|thick|thicker", "+sounds|sound|like * two|three|many|more|same|several people|person|voices|times * rap|rapping|singing|once|sing?", "where * adlibs|doubles",
     ),
     EditClip(
