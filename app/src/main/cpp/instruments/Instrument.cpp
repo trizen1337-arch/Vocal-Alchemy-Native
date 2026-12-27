@@ -51,6 +51,7 @@ struct Instrument::Impl {
         }
         slides=std::any_of(patches.begin(),patches.end(),[&](const Patch& x){return x.bank==bank&&x.program==program&&x.name.rfind("Slide 808",0)==0;});
         if(slides)for(int ch=0;ch<2;++ch)fluid_synth_pitch_wheel_sens(synth.get(),ch,kReach);
+        down.reserve(128); // keys pressed by hand come from the thread that plays: nothing to fetch there
         down.clear(); voice=0; at=to=step=0;
         held={}; next=0; played=rendered=0; used=q;
         running=true;
