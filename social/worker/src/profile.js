@@ -230,7 +230,7 @@ export async function deleteMe(request, env) {
       'DELETE FROM visits WHERE visitor_id = ?', 'DELETE FROM visits WHERE user_id = ?', 'DELETE FROM play_places WHERE user_id = ?',
       'DELETE FROM memberships WHERE user_id = ?', 'DELETE FROM subscriptions WHERE user_id = ?', "DELETE FROM orders WHERE user_id = ? AND status = 'open'", 'DELETE FROM hearings WHERE user_id = ?', 'DELETE FROM team_reviews WHERE user_id = ?',
       'DELETE FROM radio WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)', 'DELETE FROM career_claims WHERE user_id = ?', 'DELETE FROM checkins WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
-      'DELETE FROM password_claims WHERE user_id = ?', 'DELETE FROM barvis_notes WHERE user_id = ?', 'DELETE FROM style_says WHERE user_id = ?', 'DELETE FROM problems WHERE user_id = ?', 'DELETE FROM blocks WHERE blocker_id = ?'].map((sql) => q(sql, id)),
+      'DELETE FROM password_claims WHERE user_id = ?', 'DELETE FROM barvis_notes WHERE user_id = ?', 'DELETE FROM style_says WHERE user_id = ?', 'DELETE FROM writer_days WHERE user_id = ?', 'DELETE FROM writer_depth WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)', 'DELETE FROM problems WHERE user_id = ?', 'DELETE FROM blocks WHERE blocker_id = ?'].map((sql) => q(sql, id)),
     ...forgetTags(env, tagged),
     // What they ran goes to whoever has been there longest, or closes.
     ...crews.flatMap((c) => (c.heir

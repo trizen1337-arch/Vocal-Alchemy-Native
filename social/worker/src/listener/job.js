@@ -16,7 +16,7 @@ import { askAgain, readAgain, settle, settleDeep, AGAIN_OPTIONS } from './again.
 const text = (r) => r?.choices?.[0]?.message?.content ?? r?.response ?? '';
 
 /** Asks for JSON, and once more if what comes back isn't. */
-async function ask(env, model, messages, options) {
+export async function ask(env, model, messages, options) {
   for (let i = 0; i < 2; i++) {
     try {
       const t = text(await env.AI.run(model, { messages, response_format: { type: 'json_object' }, ...options })), j = typeof t === 'object' ? t : jsonIn(t);

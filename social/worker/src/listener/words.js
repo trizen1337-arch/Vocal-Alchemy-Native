@@ -80,7 +80,7 @@ function ending(words) {
 
 const ENGLISH = new Set('the and you my it that with for of is on this they what your i we was'.split(' '));
 const LABEL = /^\s*[[(]?\s*(intro|verse|hook|chorus|refrain|bridge|outro|pre-?chorus|pre-?hook|post-?chorus|break|drop|interlude)\b[^\])]{0,24}[\])]?\s*:?\s*$/i;
-const SMALL = new Set("a an the and or but if so of to in on at by for from with as is it its im i me my we us our you your u ur he she they them his her their this that these those be been am are was were do does did dont not no yeah oh ooh ayy uh huh la na hey got get just like all up out off down what when who how why".split(' '));
+export const SMALL = new Set("a an the and or but if so of to in on at by for from with as is it its im i me my we us our you your u ur he she they them his her their this that these those be been am are was were do does did dont not no yeah oh ooh ayy uh huh la na hey got get just like all up out off down what when who how why".split(' '));
 
 /** Lines, parts, what comes back, and how it rhymes. */
 export function readLyrics(text) {

@@ -42,6 +42,7 @@ import * as reviews from './teamreviews.js';
 import * as gifts from './gifts.js';
 import * as radio from './radio.js';
 import * as barvis from './barvis.js';
+import * as writer from './writer.js';
 import { picture } from './media.js';
 
 // [method, pattern, handler(request, env, url, ...params)]
@@ -187,6 +188,7 @@ const ROUTES = [
 
   // Barvis listens: automatic feedback, for the artist and who is on the song
   ['GET', '/v1/barvis', (r, env) => barvis.mine(r, env)],
+  ['POST', '/v1/barvis/bars', (r, env) => writer.bars(r, env)],
   ['GET', '/v1/kinds', (r, env) => barvis.kinds(r, env)],
   ['GET', '/v1/tracks/:id/barvis', (r, env, u, id) => barvis.onSong(r, env, id)],
   ['POST', '/v1/tracks/:id/barvis', (r, env, u, id) => barvis.send(r, env, id)],
@@ -431,6 +433,7 @@ export async function handle(request, env) {
 /** Once a minute (wrangler.toml): what was bought through Google Play, then the next song for Barvis, and a second one while there is time. */
 export async function scheduled(event, env) {
   await play.lookAfter(env).catch((e) => console.error(JSON.stringify({ at: 'play', error: String(e?.message || e) })));
+  if (new Date(event?.scheduledTime ?? Date.now()).getUTCMinutes() === 7) await writer.tidyDays(env).then(() => writer.catchUp(env)).catch(() => {});
   for (let i = 0; i < 2; i++) if (!(await barvis.work(env))) break;
 }
 

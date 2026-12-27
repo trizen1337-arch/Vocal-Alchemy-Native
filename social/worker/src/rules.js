@@ -223,6 +223,15 @@ export const RULES = {
     full: { credits: 60, cents: 99 }, // the full read; members have one free every seven days
   },
 
+  // Barvis helps to write (writer.js), free for everybody. A tap costs about
+  // 0.15 cents, so a full day costs at most some 60 cents.
+  writer: {
+    perDay: 40, everyone: 400,        // taps a day: one person, and all of them together
+    lines: 16, lineMax: 160, aboutMax: 200,
+    voice: 5,                         // lines of their own from other songs, for how they talk
+    deepest: 20,                      // songs of a style that say how deep it is written here
+  },
+
   radio: { picksMax: 100, size: 40, ahead: 20, cacheMs: 5 * 60_000 },
 
   crewMax: 50,

@@ -26,6 +26,7 @@ import { pieces, base64 } from './listener/pieces.js';
 import { TRAITS, CARES } from './listener/traits.js';
 import { STYLE_MODEL } from './listener/style.js';
 import { hearSound, readWriting } from './listener/ear.js';
+import { learn as learnDepth } from './writer.js';
 
 const B = RULES.barvis;
 const EARS = '@cf/openai/whisper-large-v3-turbo';
@@ -202,6 +203,7 @@ export async function work(env) {
     if (r.fix) { r.fix = r.fix.filter(stays); r.puzzled = r.puzzled.filter(stays); }
     for (const p of r.parts || []) { if (!stays(p.work)) p.work = null; if (!stays(p.puzzled)) p.puzzled = null; }
     await finish(env, n, track, named(r), kinds);
+    await learnDepth(env, track, [...(song.sound || []), ...(song.writing || [])]).catch(() => {});
   } catch (e) {
     console.error(JSON.stringify({ at: 'barvis', note: n.id, tries: n.tries + 1, said: String(e?.message || e).slice(0, 200) }));
     await runAll(env, last ? [
