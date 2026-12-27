@@ -160,7 +160,7 @@ jobs:
       - name: Name, icon and ID as packaged
         run: |
           # Google's shop is in the other copy, and nothing of it in this one.
-          ! "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -i "vending.BILLING"
+          if "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -i "vending.BILLING"; then exit 1; fi
           "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E "^package|^application-label:|^application:|launchable" | sed 's/^/BADGE /'
           "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -q "^application-label:'Deivox'"
           "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -q "^package: name='com.deivox.preview'"
