@@ -144,10 +144,10 @@ async function standings(env, c) {
   const rows = (await env.DB.prepare(
     `SELECT t.id, t.user_id, COALESCE(SUM(j.score * j.weight), 0) sw, COALESCE(SUM(j.weight), 0) w, COUNT(j.id) n
        FROM tracks t JOIN users u ON u.id = t.user_id AND u.banned = 0
-       LEFT JOIN judgments j ON j.track_id = t.id AND j.calibration = 0 AND j.created_at < ?2
+       LEFT JOIN judgments j ON j.track_id = t.id AND j.calibration = 0 AND j.feedback_only = 0 AND j.created_at < ?2
       WHERE t.contest_id = ?1 AND t.status = 'live' GROUP BY t.id`,
   ).bind(c.id, c.ends_at).all()).results;
-  return rows.map((r) => ({ id: r.id, by: r.user_id, judged: r.n, rating: (r.sw + 15) / (r.w + 3) })).sort((a, b) => b.rating - a.rating || b.judged - a.judged);
+  return rows.map((r) => ({ id: r.id, by: r.user_id, judged: r.n, rating: (r.sw + 15) / (r.w + 3) })).sort((a, b) => Number(b.judged > 0) - Number(a.judged > 0) || b.rating - a.rating || b.judged - a.judged);
 }
 
 export async function getContest(request, env, id) {
@@ -193,7 +193,7 @@ export async function settleContests(env) {
   const t = now(env);
   const due = (await env.DB.prepare(`SELECT * FROM contests WHERE status = 'live' AND settled_at IS NULL AND ends_at <= ? LIMIT 5`).bind(t).all()).results;
   for (const c of due) {
-    const top = (await standings(env, c)).slice(0, 3);
+    const top = (await standings(env, c)).filter((r) => r.judged > 0).slice(0, 3);
     await runAll(env, [
       env.DB.prepare(`UPDATE contests SET settled_at = ? WHERE id = ?`).bind(t, c.id),
       ...top.flatMap((r, i) => [
@@ -206,7 +206,7 @@ export async function settleContests(env) {
       env.DB.prepare(
         `INSERT OR IGNORE INTO credit_ledger (id, user_id, delta, reason, day, created_at, ref)
          SELECT 'l_e' || t.id, t.user_id, ?1, 'contest_entry', ?2, ?3, ?4 FROM tracks t JOIN users u ON u.id = t.user_id AND u.banned = 0
-          WHERE t.contest_id = ?4 AND t.status = 'live' AND EXISTS (SELECT 1 FROM judgments j WHERE j.track_id = t.id AND j.calibration = 0 AND j.created_at < ?5)`,
+          WHERE t.contest_id = ?4 AND t.status = 'live' AND EXISTS (SELECT 1 FROM judgments j WHERE j.track_id = t.id AND j.calibration = 0 AND j.feedback_only = 0 AND j.created_at < ?5)`,
       ).bind(RULES.prizes.contestEntry, dayOf(t), t, c.id, c.ends_at),
     ]);
   }

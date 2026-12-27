@@ -120,6 +120,7 @@ class ShadowEngine {
 
         /** What toggleRecordSession answers: a REC_TOGGLE_* code. */
         var recordToggle = 2
+        var recordLimit = 0L
 
         /** Why the parked recording stopped: REC_END_ASKED or REC_END_ROUTE. */
         var recEndReason = 0
@@ -149,6 +150,7 @@ class ShadowEngine {
 
         fun reset() {
             recordToggle = 2
+            recordLimit = 0L
             keyboard = ""
             played.clear()
             freezes.clear()
@@ -405,7 +407,8 @@ class ShadowEngine {
     // ---- record ----
 
     @Implementation
-    fun toggleRecordSession(gen: Long, dir: String, baseName: String, countInFramesIfStopped: Long): Int {
+    fun toggleRecordSession(gen: Long, dir: String, baseName: String, countInFramesIfStopped: Long, frameLimit: Long): Int {
+        recordLimit = frameLimit
         recordRequests += captureInputs.filterValues { it }.keys.toSet()
         return recordToggle
     }

@@ -18,6 +18,10 @@ enum class KeepAwakeMode { Off, FiveMinutes, On }
 
 class AppPrefs private constructor(private val prefs: SharedPreferences) {
 
+    var vocalProfile: org.paw.app.model.VocalProfile
+        get() = org.paw.app.model.VocalProfile.decode(prefs.getString("vocalProfile", null))
+        set(value) = prefs.edit().putString("vocalProfile", value.encode()).apply()
+
     /** Output route: "" = auto (interface, else phone), "phone", "usb:<name>". */
     var outputDevice: String
         get() = prefs.getString(KEY_OUTPUT_DEVICE, "") ?: ""

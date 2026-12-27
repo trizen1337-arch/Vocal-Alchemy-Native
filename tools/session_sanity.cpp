@@ -135,6 +135,18 @@ int main() {
     }
     check(matched >= 16 && offBy == 0, "every click of every pass is where the cut puts it (" + std::to_string(matched) + ", " + std::to_string(offBy) + " off)");
     std::remove(c.path.c_str());
+
+    // Five hands-free passes including input/output latency. Neither the
+    // lead-in nor rounding the final buffer should add a sixth clip.
+    E.seek(ls);
+    const int64_t budget = 5 * L + oboe::FakeAir::delay;
+    check(E.toggleRecordSession(gen, "/tmp", "va_session_five", 24000, budget) ==
+          AudioEngine::kRecToggleStarted, "finite loop starts");
+    const Take five = collect();
+    check(five.ok && five.start == ls && five.frames == budget && five.le == le &&
+          st(AudioEngine::kStTransport) == AudioEngine::kTransportStopped,
+          "five passes stop on the requested input frame, without a UI tick");
+    std::remove(five.path.c_str());
     E.setLoop(gen, false, 0, 0);
 
     // Across a route change: headphones plugged in mid-take reopen the streams,

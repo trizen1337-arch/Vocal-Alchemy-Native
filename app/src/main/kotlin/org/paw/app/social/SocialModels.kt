@@ -130,7 +130,7 @@ data class Profile(
 }
 
 /** How judging went, seen by the artist alone. Never who judged. */
-data class Judged(val count: Int, val rating: Double?, val guaranteed: Int, val bonusLeft: Int)
+data class Judged(val count: Int, val rating: Double?, val guaranteed: Int, val bonusLeft: Int, val feedbackOnly: Int = 0)
 
 data class BeatTag(val id: String, val title: String, val by: Person?)
 
@@ -168,6 +168,7 @@ data class Track(
     val slot: String? = null,
     val link: String? = null,
     val judged: Judged? = null,
+    val canFinish: Boolean = false,
     val contestId: String? = null,
     val battleId: String? = null,
     val pinnedComment: String? = null,
@@ -208,9 +209,10 @@ data class Track(
             yourReactions = o.strings("yourReactions").toSet(),
             rank = if (o.isNull("rank")) null else o.optInt("rank"),
             slot = o.str("slot"),
+            canFinish = o.optBoolean("canFinish"),
             link = o.str("link"),
             judged = o.optJSONObject("judged")?.let {
-                Judged(it.optInt("count"), if (it.isNull("rating")) null else it.optDouble("rating"), it.optInt("guaranteed", 10), it.optInt("bonusLeft"))
+                Judged(it.optInt("count"), if (it.isNull("rating")) null else it.optDouble("rating"), it.optInt("guaranteed", 10), it.optInt("bonusLeft"), it.optInt("feedbackOnly"))
             },
             contestId = o.str("contestId"),
             battleId = o.str("battleId"),
@@ -566,9 +568,12 @@ data class Feed(val tracks: List<Track>, val battles: List<Battle>, val next: Lo
     }
 }
 
+data class ArtistSpotlight(val track: Track, val note: String, val endsAt: Long)
+
 data class Discover(
     val contests: List<Contest>, val beatDay: Beat?, val clashLeader: String?, val clashEndsAt: Long, val clashCrews: Int, val top: List<Track>, val battles: List<Battle>, val featured: List<Track>,
     val playlists: List<Playlist>, val artistPlaylists: List<Playlist>, val artists: List<Person>, val tags: List<Pair<String, Int>>, val online: Int, val liveBattles: Int, val openCalls: Int, val beats: Int,
+    val spotlights: List<ArtistSpotlight> = emptyList(), val firstListen: List<Track> = emptyList(), val emerging: List<Track> = emptyList(),
 ) {
     companion object {
         fun from(o: JSONObject): Discover {
@@ -578,6 +583,8 @@ data class Discover(
                 o.list("contests", Contest::from), o.optJSONObject("beatDay")?.let(Beat::from), clash?.optJSONObject("leader")?.str("name"), clash?.optLong("endsAt") ?: 0, clash?.optInt("crews") ?: 0,
                 o.list("top", Track::from), o.list("battles", Battle::from), o.list("featured", Track::from), o.list("playlists", Playlist::from), o.list("artistPlaylists", Playlist::from),
                 o.list("artists") { Person.from(it) }, o.list("tags") { it.optString("tag") to it.optInt("songs") }, n.optInt("online"), n.optInt("battles"), n.optInt("calls"), n.optInt("beats"),
+                o.list("spotlights") { ArtistSpotlight(Track.from(it.getJSONObject("track")), it.optString("note"), it.optLong("endsAt")) },
+                o.list("firstListen", Track::from), o.list("emerging", Track::from),
             )
         }
     }
@@ -660,6 +667,7 @@ data class TeamCard(
     val can: List<String>, val why: String?, val name: String, val text: String, val status: String, val onRadio: Boolean, val radioNote: String, val featured: Boolean, val shelves: List<String>,
     val reports: Int, val reasons: List<String>, val notes: List<String>, val who: String, val handle: String?, val personId: String?, val role: String, val verified: Boolean, val memberUntil: Long?, val mutedUntil: Long?,
     val banned: Boolean, val since: Long?, val warned: Int, val taken: Int, val credits: Int?, val log: List<Deed>,
+    val canSpotlight: Boolean = false, val spotlightNote: String? = null,
 ) {
     fun can(action: String) = action in can
 
@@ -674,6 +682,7 @@ data class TeamCard(
                 o.strings("can"), o.str("why"), i.optString("name"), i.optString("text"), i.optString("status"), radio != null, radio?.optString("note").orEmpty(), i.optBoolean("featured"), i.strings("shelves"),
                 r.optInt("open"), r.strings("reasons"), r.strings("notes"), p.optString("name"), p.str("handle"), p.str("id"), p.optString("role"), p.optBoolean("verified"), time("memberUntil"), time("mutedUntil"),
                 p.optBoolean("banned"), time("since"), p.optInt("warned"), p.optInt("taken"), if (p.isNull("credits")) null else p.optInt("credits"), o.list("log", Deed::from),
+                i.optBoolean("canSpotlight"), i.optJSONObject("spotlight")?.str("note"),
             )
         }
     }
@@ -699,11 +708,11 @@ data class JudgeSession(val judges: Int, val heard: Int, val endsAt: Long, val b
 
 data class SessionSize(val judges: Int, val credits: Int, val open: Boolean)
 
-data class SessionDesk(val credits: Int, val hours: Int, val around: Int, val running: JudgeSession?, val last: JudgeSession?, val sizes: List<SessionSize>) {
+data class SessionDesk(val credits: Int, val hours: Int, val around: Int, val running: JudgeSession?, val last: JudgeSession?, val sizes: List<SessionSize>, val feedbackOnly: Boolean = false) {
     companion object {
         fun from(o: JSONObject) = SessionDesk(
             o.optInt("credits"), o.optInt("hours", 72), o.optInt("judgesAround"), JudgeSession.from(o.optJSONObject("running")), JudgeSession.from(o.optJSONObject("last")),
-            o.list("sizes") { SessionSize(it.optInt("judges"), it.optInt("credits"), it.optBoolean("open")) },
+            o.list("sizes") { SessionSize(it.optInt("judges"), it.optInt("credits"), it.optBoolean("open")) }, o.optBoolean("feedbackOnly"),
         )
     }
 }

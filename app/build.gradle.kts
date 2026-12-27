@@ -14,10 +14,16 @@ android {
         // -PvaPreview=true builds a copy that installs beside the signed alpha,
         // with its own name and its own songs folder (ProjectStore.folderName).
         val preview = providers.gradleProperty("vaPreview").orNull == "true"
-        applicationId = "com.vocalalchemy.nativealpha" + if (preview) ".preview" else ""
+        val offline = providers.gradleProperty("vaOfflinePreview").orNull == "true"
+        applicationId = "com.vocalalchemy.nativealpha" + when {
+            offline -> ".studio.preview"
+            preview -> ".preview"
+            else -> ""
+        }
+        buildConfigField("boolean", "OFFLINE_PREVIEW", offline.toString())
         // The name is Deivox. The IDs and the song folders keep their old names:
         // with new ones Android would see another app, and the songs stay behind.
-        manifestPlaceholders["appLabel"] = "Deivox"
+        manifestPlaceholders["appLabel"] = if (offline) "Deivox Studio Preview" else "Deivox"
         minSdk = 31
         targetSdk = 36
         versionCode = 24

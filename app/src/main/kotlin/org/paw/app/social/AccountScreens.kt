@@ -49,6 +49,12 @@ private enum class Way { Join, In, Back }
 /** Joining, signing in, or getting back in with the code that was written down. */
 @Composable
 fun AccountScreen(session: SocialSession) {
+    if (session.serverUrl.isBlank()) {
+        Empty(Glyph.Disc, "Studio preview", "Recording and mixing work offline. Social features are disconnected in this preview.", "Open Studio") {
+            session.select(Tab.Studio)
+        }
+        return
+    }
     var way by rememberSaveable { mutableStateOf(Way.Join) }
     var handle by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }

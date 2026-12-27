@@ -31,6 +31,9 @@ test('nothing someone wrote is left in the database when they delete their accou
   await w.mutual(u, mate);
   await ok(w.patch('/v1/me', u, { displayName: 'zzmark name', bio: 'zzmark bio', city: 'zzmark city', links: [{ kind: 'site', url: 'zzmark.example.com' }] }));
   const mates = await w.track(mate, 'Mine');
+  await ok(w.post('/v1/admin/roles', boss, { handle: u.handle, role: 'mod' }));
+  await ok(w.post('/v1/admin/spotlight', u, { trackId: mates, note: 'zzmark pick' }));
+  await ok(w.post('/v1/admin/roles', boss, { handle: u.handle, role: 'user' }));
   const song = await w.track(u, 'zzmark song', 180_000, { description: 'zzmark #zzmarktag @mate', lyrics: 'zzmark lyrics', beatCredit: 'zzmark credit', feats: ['mate'] });
   await ok(w.post(`/v1/tracks/${mates}/comments`, u, { body: 'zzmark comment @mate' }));
   await ok(w.put(`/v1/tracks/${mates}/like`, u));

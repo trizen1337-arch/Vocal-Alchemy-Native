@@ -64,26 +64,22 @@ async function pick(env, judgeId, t) {
       .bind(judgeId, since).all()).results;
     if (cal.length) return { track: cal[Math.floor(rand(env) * cal.length)], calibration: true };
   }
-  const open = `(SELECT COUNT(*) FROM assignments a WHERE a.track_id = t.id AND a.status = 'open')`;
+  // Keep free slots independent of optional feedback, even while judges listen.
+  const open = (purpose) => `(SELECT COUNT(*) FROM assignments a WHERE a.track_id = t.id AND a.status = 'open' AND a.purpose = '${purpose}')`;
+  const scored = '(t.judged_count - t.feedback_n)';
   const tiers = [
-    // New tracks still owed their guaranteed listens. Artists who judged
-    // today go first, then the nearest deadline.
-    [`AND t.is_calibration = 0 AND t.guarantee_until > ?3 AND t.judged_count + ${open} < ${RULES.guaranteedListens}
-      ORDER BY EXISTS (SELECT 1 FROM judgments g WHERE g.judge_id = t.user_id AND g.created_at > ?3 - ${DAY}) DESC, t.guarantee_until ASC`, t],
-    // Listens the artist paid for with credits.
-    [`AND t.is_calibration = 0 AND t.bonus_listens > ${open} ORDER BY t.live_at ASC`, null],
-    // Anything else live from the last two weeks, fewest judgments first.
-    [`AND t.is_calibration = 0 AND t.live_at >= ?3 ORDER BY t.judged_count ASC, t.live_at DESC`, t - RULES.hotWindowDays * DAY],
+    ['organic', `AND t.guarantee_until > ?3 AND ${scored} + ${open('organic')} < ${RULES.guaranteedListens}
+      ORDER BY ${scored} ASC, t.guarantee_until ASC`, t],
+    ['session', `AND EXISTS (SELECT 1 FROM hearings h WHERE h.track_id = t.id AND h.status = 'open'
+        AND h.due_at > ?3 AND h.got + ${open('session')} < h.wants) ORDER BY t.id`, t],
+    ['bonus', `AND t.bonus_listens > ${open('bonus')} ORDER BY t.live_at ASC`, null],
+    ['organic', `AND t.live_at >= ?3 ORDER BY ${scored} ASC, t.live_at DESC`, t - RULES.hotWindowDays * DAY],
   ];
-  // Judge sessions someone paid for. Every other time they go before the free
-  // first listens, never always: nobody's promise is bought away.
-  const sessions = `AND t.is_calibration = 0 AND t.id IN (SELECT h.track_id FROM hearings h WHERE h.status = 'open' AND h.due_at > ?3 AND h.got + ${open.replaceAll('t.id', 'h.track_id')} < h.wants) ORDER BY t.id`;
-  if (await env.DB.prepare(`SELECT 1 FROM hearings WHERE status = 'open' LIMIT 1`).first()) tiers.splice(rand(env) < 0.5 ? 0 : 1, 0, [sessions, t]);
-  for (const [tier, extra] of tiers) {
+  for (const [purpose, tier, extra] of tiers) {
     const params = extra === null ? [judgeId, since] : [judgeId, since, extra];
-    const rows = (await env.DB.prepare(`SELECT t.* ${ELIGIBLE} ${tier} LIMIT 5`).bind(...params).all()).results;
-    // Random among the front of the line, so nobody can time a queue slot.
-    if (rows.length) return { track: rows[Math.floor(rand(env) * rows.length)], calibration: false };
+    const hearing = purpose === 'session' ? `, (SELECT id FROM hearings WHERE track_id = t.id AND status = 'open') hearing_id` : '';
+    const rows = (await env.DB.prepare(`SELECT t.*${hearing} ${ELIGIBLE} AND t.is_calibration = 0 ${tier} LIMIT 5`).bind(...params).all()).results;
+    if (rows.length) return { track: rows[Math.floor(rand(env) * rows.length)], purpose, calibration: false };
   }
   return null;
 }
@@ -108,8 +104,8 @@ export async function next(request, env) {
     artist_id: picked.track.user_id, calibration: picked.calibration ? 1 : 0, created_at: t, heard_ms: 0,
   };
   await env.DB.prepare(
-    `INSERT INTO assignments (id, session_id, judge_id, track_id, artist_id, calibration, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(a.id, a.session_id, a.judge_id, a.track_id, a.artist_id, a.calibration, a.created_at).run();
+    `INSERT INTO assignments (id, session_id, judge_id, track_id, artist_id, calibration, created_at, purpose, hearing_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).bind(a.id, a.session_id, a.judge_id, a.track_id, a.artist_id, a.calibration, a.created_at, picked.purpose || 'organic', picked.track.hearing_id ?? null).run();
   return json({ assignment: assignmentView(a, picked.track, session) });
 }
 
@@ -176,19 +172,20 @@ export function baseWeight(user, t) {
 
 /** What one rating from [judge] on [artistId] is worth right now. */
 export async function ratingWeight(env, judge, artistId, t) {
-  let w = baseWeight(judge, t);
   // Two accounts that keep rating each other high count for a quarter.
   const since = t - RULES.pairWindowDays * DAY;
-  const [pairs, scores, served] = (await env.DB.batch([
+  const [pairs, scores, served, extra] = (await env.DB.batch([
     env.DB.prepare(
-      `SELECT (SELECT COUNT(*) FROM judgments WHERE judge_id = ?1 AND artist_id = ?2 AND score >= ?3 AND created_at >= ?4 AND calibration = 0) ab,
-              (SELECT COUNT(*) FROM judgments WHERE judge_id = ?2 AND artist_id = ?1 AND score >= ?3 AND created_at >= ?4 AND calibration = 0) ba`,
+      `SELECT (SELECT COUNT(*) FROM judgments WHERE judge_id = ?1 AND artist_id = ?2 AND score >= ?3 AND created_at >= ?4 AND calibration = 0 AND feedback_only = 0) ab,
+              (SELECT COUNT(*) FROM judgments WHERE judge_id = ?2 AND artist_id = ?1 AND score >= ?3 AND created_at >= ?4 AND calibration = 0 AND feedback_only = 0) ba`,
     ).bind(judge.id, artistId, RULES.pairHighScore, since),
-    env.DB.prepare(`SELECT score FROM judgments WHERE judge_id = ? ORDER BY created_at DESC LIMIT ?`).bind(judge.id, RULES.flatScoresWindow),
+    env.DB.prepare(`SELECT score FROM judgments WHERE judge_id = ? AND feedback_only = 0 ORDER BY created_at DESC LIMIT ?`).bind(judge.id, RULES.flatScoresWindow),
     env.DB.prepare(
-      `SELECT COUNT(*) n, SUM(status = 'skipped') skipped FROM (SELECT status FROM assignments WHERE judge_id = ? AND status IN ('rated','skipped') ORDER BY created_at DESC LIMIT 30)`,
+      `SELECT COUNT(*) n, SUM(status = 'skipped') skipped FROM (SELECT status FROM assignments WHERE judge_id = ? AND purpose = 'organic' AND status IN ('rated','skipped') ORDER BY created_at DESC LIMIT 30)`,
     ).bind(judge.id),
+    env.DB.prepare(`SELECT COUNT(*) n FROM judgments WHERE judge_id = ? AND feedback_only = 1`).bind(judge.id),
   ])).map((r) => r.results);
+  let w = baseWeight({ ...judge, judgments: judge.judgments - extra[0].n }, t);
   if (pairs[0].ab >= RULES.pairHighCount && pairs[0].ba >= RULES.pairHighCount) w *= RULES.pairDiscountFactor;
   // Rating everything the same says nothing.
   const recent = scores.map((r) => r.score);
@@ -235,7 +232,8 @@ export async function rate(request, env, id) {
   const t = now(env);
   const day = dayOf(t);
   const track = await env.DB.prepare(`SELECT * FROM tracks WHERE id = ?`).bind(a.track_id).first();
-  const weight = a.calibration ? 0 : await ratingWeight(env, judge, a.artist_id, t);
+  const feedback = a.purpose !== 'organic';
+  const weight = a.calibration || feedback ? 0 : await ratingWeight(env, judge, a.artist_id, t);
   const earned = Math.max(0, Math.min(RULES.creditPerJudgment, RULES.dailyCreditCap - (await creditsToday(env, judge.id, day))));
   const commentId = comment ? newId('c_') : null;
   // The song picked to be judged in return gets the listen instead of the credit.
@@ -246,9 +244,9 @@ export async function rate(request, env, id) {
   const stmts = [
     env.DB.prepare(`UPDATE assignments SET status = 'rated' WHERE id = ? AND status = 'open'`).bind(id),
     env.DB.prepare(
-      `INSERT INTO judgments (id, assignment_id, judge_id, track_id, artist_id, score, weight, calibration, comment_id, week, created_at, bars, delivery, impression)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(newId('j_'), id, judge.id, a.track_id, a.artist_id, m.score, weight, a.calibration, commentId, weekOf(t), t, m.bars, m.delivery, m.impression),
+      `INSERT INTO judgments (id, assignment_id, judge_id, track_id, artist_id, score, weight, calibration, comment_id, week, created_at, bars, delivery, impression, feedback_only)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(newId('j_'), id, judge.id, a.track_id, a.artist_id, m.score, weight, a.calibration, commentId, weekOf(t), t, m.bars, m.delivery, m.impression, feedback ? 1 : 0),
     env.DB.prepare(`UPDATE users SET judgments = judgments + 1 WHERE id = ?`).bind(judge.id),
     env.DB.prepare(`UPDATE judge_sessions SET last_at = ? WHERE id = ?`).bind(t, a.session_id),
     commentId && env.DB.prepare(
@@ -256,13 +254,10 @@ export async function rate(request, env, id) {
     ).bind(commentId, a.track_id, judge.id, comment, t),
   ];
   if (!a.calibration) {
-    // A listen past the guarantee uses up one the artist bought.
-    const promised = await env.DB.prepare(`SELECT 1 FROM hearings WHERE track_id = ? AND status = 'open' AND got < wants`).bind(a.track_id).first();
-    const usesBonus = !promised && (track.judged_count >= RULES.guaranteedListens || track.guarantee_until <= t);
     stmts.push(
       env.DB.prepare(
         `UPDATE tracks SET judged_count = judged_count + 1, bonus_listens = MAX(0, bonus_listens - ?), rate_sw = rate_sw + ?, rate_w = rate_w + ? WHERE id = ?`,
-      ).bind(usesBonus && track.bonus_listens > 0 ? 1 : 0, m.score * weight, weight, a.track_id),
+      ).bind(a.purpose === 'bonus' ? 1 : 0, m.score * weight, weight, a.track_id),
       notice(env, { to: a.artist_id, key: `judged:${a.track_id}`, kind: 'judged', track: a.track_id, body: comment }),
     );
   } else {

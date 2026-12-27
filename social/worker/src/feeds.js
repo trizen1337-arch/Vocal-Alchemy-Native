@@ -133,7 +133,7 @@ async function hotLine(env) {
     const t = now(env);
     const [songs, pushed, boosted] = (await env.DB.batch([
       env.DB.prepare(
-        `SELECT t.id, t.user_id, t.live_at, t.rate_sw sw, t.rate_w w, t.judged_count, t.plays_n - t.boost_plays_n plays, t.likes_n FROM tracks t JOIN users u ON u.id = t.user_id
+        `SELECT t.id, t.user_id, t.live_at, t.rate_sw sw, t.rate_w w, t.judged_count - t.feedback_n judged_count, t.plays_n - t.boost_plays_n plays, t.likes_n FROM tracks t JOIN users u ON u.id = t.user_id
           WHERE ${LIVE} AND t.kind = 'song' AND t.live_at >= ? ORDER BY t.live_at DESC LIMIT 500`,
       ).bind(t - RULES.hotWindowDays * DAY),
       env.DB.prepare(

@@ -24,6 +24,7 @@ export async function housekeeping(env) {
     await sweepStorage(env);
     await env.DB.batch([
       env.DB.prepare(`DELETE FROM login_failures WHERE at < ?`).bind(now(env) - DAY),
+      env.DB.prepare(`DELETE FROM artist_spotlights WHERE ends_at <= ?`).bind(now(env)),
       env.DB.prepare(`DELETE FROM cache WHERE until < ?`).bind(now(env) - DAY),
       env.DB.prepare(`DELETE FROM visits WHERE created_at < ?`).bind(now(env) - RULES.keepVisitsDays * DAY),
       tidyProblems(env),

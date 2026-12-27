@@ -38,6 +38,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.paw.app.model.Clip
 import org.paw.app.model.LyricCue
+import org.paw.app.model.VocalProfile
+import org.paw.app.model.VocalRead
+import org.paw.app.model.STACK_STEP
+import org.paw.app.model.buildVocalStack
 import org.paw.app.model.VocalPhrase
 import org.paw.app.model.compPhrase
 import org.paw.app.model.cuesFor
@@ -306,7 +310,15 @@ class SongController(
     // A one-tap Record may first need to open the selected track's input.
     // Never start later after cancellation, timeout, or song closure.
     private var pendingRecordTrack: Int? by mutableStateOf(null)
-    private var pendingPhrase: VocalPhrase? = null
+    private data class LyricRun(val words: VocalPhrase, val passes: Int)
+    private var pendingPhrase: LyricRun? = null
+    var passGoal by mutableIntStateOf(0)
+        private set
+    var passFrames by mutableLongStateOf(0L)
+        private set
+    private var passDelay = 0L
+    val currentPass: Int get() = if (passFrames <= 0L) 0 else
+        (1 + (recFrames - passDelay).coerceAtLeast(0L) / passFrames).toInt().coerceAtMost(passGoal)
     private var pendingRecordGeneration = 0L
     val startingRecord: Boolean get() = pendingRecordTrack != null
     var exporting: Boolean by mutableStateOf(false)
@@ -476,14 +488,15 @@ class SongController(
         !startingRecord && recordingNotes == null && recordingPads == null && resumeTake == null &&
         !captureActiveNow() && stateBuf[ST_REC_RESULT_READY] == 0L
 
-    fun recordLyric(trackId: Int, phrase: VocalPhrase) {
+    fun recordLyric(trackId: Int, phrase: VocalPhrase, passes: Int = 0) {
+        if (passes !in 0..8) return
         if (!canWorkOnPhrase()) return
         val track = song.track(trackId) ?: return
         if (track.backing || track.kind != TRACK_AUDIO || track.id == MASTER_TRACK_ID) return
         if (phrase.start < 0 || phrase.length < MIN_CLIP_FRAMES) return
         selectedTrack = trackId
         selectedClip = null
-        startOrStopRecording(false, phrase)
+        startOrStopRecording(false, LyricRun(phrase, passes))
     }
 
     // The take picker has its own temporary loop. Auditions change only what
@@ -529,6 +542,44 @@ class SongController(
         pushUndo()
         commit(song.withTrack(take).copy(nextClipId = song.nextClipId + 1), take)
         selectClip(trackId, take.clips.last().id)
+        return true
+    }
+
+    var vocalProfile by PrefState(prefs.vocalProfile) { prefs.vocalProfile = it }
+
+    /** The same measurements used for racks, confined to the selected pass.
+     *  The waveform cache is square-root encoded. Restore amplitude before
+     *  measuring timing or quiet stretches. */
+    internal suspend fun readVocal(clip: Clip, part: VocalPhrase): VocalRead? = withContext(Dispatchers.IO) {
+        val from = clip.srcStart + part.start - clip.start
+        if (from < 0 || part.length !in MIN_CLIP_FRAMES..(120L * SAMPLE_RATE) ||
+            part.start < clip.start || part.end > clip.end) return@withContext null
+        val peaks = peaksFor(clip.take) ?: return@withContext null
+        if (from + part.length > peaks.frames) return@withContext null
+        val shape = FloatArray((part.length / STACK_STEP).toInt()) { n ->
+            val at = from + n * STACK_STEP
+            val begin = (at / peaks.bucketFrames).toInt() * 2
+            val end = ((at + STACK_STEP) / peaks.bucketFrames).toInt() * 2
+            var peak = 0
+            for (i in begin until minOf(end, peaks.data.size)) peak = maxOf(peak, abs(peaks.data[i].toInt()))
+            val root = peak / PeakData.FULL
+            root * root
+        }
+        val path = absPath(clip.take)
+        VocalRead(clip, Engine.voiceLevel(path, from, part.length), Engine.clipPeak(path, from, part.length), shape)
+    }
+
+    internal fun putVocalStack(trackId: Int, part: VocalPhrase, reads: List<VocalRead>, profile: VocalProfile): Boolean {
+        endAudition()
+        if (!canWorkOnPhrase()) return false
+        val before = song
+        val stack = before.buildVocalStack(trackId, part, reads, profile) ?: return false
+        stopComparing()
+        pushUndo()
+        val changed = stack.tracks.filter { it != before.track(it.id) }
+        commit(stack, *changed.toTypedArray())
+        for (track in changed) if (before.track(track.id)?.effects != track.effects) syncChain(track)
+        selectClip(trackId, before.nextClipId)
         return true
     }
 
@@ -831,13 +882,13 @@ class SongController(
      *  placed with. Plugging in headphones mid-take reopens the streams on
      *  them, so by the time the take is collected the open route is another
      *  one, and its delay (Bluetooth: hundreds of ms) would land the take late. */
-    private data class TakeRoute(val route: String, val input: InputDevice, val latency: Long, val songLate: Int, val phrase: VocalPhrase?)
+    private data class TakeRoute(val route: String, val input: InputDevice, val latency: Long, val songLate: Int, val phrase: LyricRun?)
     private var takeRoute: TakeRoute? = null
 
     /** A take a device change ended, waiting for the streams to come back on
      *  the new route so the singer can carry on as a new take from the same
      *  spot. Given up at [deadline] (uptime ms). */
-    private data class ResumeTake(val fromRoute: String, val deadline: Long, val phrase: VocalPhrase?)
+    private data class ResumeTake(val fromRoute: String, val deadline: Long, val phrase: LyricRun?)
     private var resumeTake: ResumeTake? = null
 
     private fun routeName(route: String): String =
@@ -1240,7 +1291,7 @@ class SongController(
      */
     fun toggleRecord(armedOnly: Boolean = false) = startOrStopRecording(armedOnly, null)
 
-    private fun startOrStopRecording(armedOnly: Boolean, phrase: VocalPhrase?) {
+    private fun startOrStopRecording(armedOnly: Boolean, phrase: LyricRun?) {
         endAudition()
         if (padTake != null) {
             finishPads()
@@ -1389,7 +1440,7 @@ class SongController(
 
     /** The native engine owns the atomic punch-in/punch-out decision.
      *  Returns true when a take started. */
-    private fun toggleNativeRecord(targetName: String? = null, countIn: Boolean = true, phrase: VocalPhrase? = null): Boolean {
+    private fun toggleNativeRecord(targetName: String? = null, countIn: Boolean = true, phrase: LyricRun? = null): Boolean {
         val starting = !captureActiveNow()
         if (starting && !requestFocus()) {
             message = "Can't record while a call or another app holds the audio"
@@ -1399,7 +1450,7 @@ class SongController(
             // Do this after the input has opened, so a cancelled route
             // change cannot move the playhead or overwrite the old loop.
             Engine.transportStopAll()
-            val loop = phrase.loopRange(song.sampleRate)
+            val loop = phrase.words.loopRange(song.sampleRate)
             setLoopRegion(loop.start, loop.end)
             seek(loop.start)
             playheadFrame = loop.start
@@ -1420,15 +1471,20 @@ class SongController(
         sungOpen = null
         val bars = if (phrase != null) countInBars.coerceAtLeast(1) else countInBars
         val countInFrames = if (countIn) bars * song.beatsPerBar * framesPerBeat else 0L
-        val result = Engine.toggleRecordSession(gen, audioDir.absolutePath, base, countInFrames)
+        // Freeze latency once for both the native stop point and the edit.
+        val latency = if (starting) Latency.frames(context, activeOutputRoute, Engine.routeLatencyFrames(), currentInput) else 0L
+        val late = if (starting) Engine.songLateFrames() else 0
+        val length = phrase?.words?.loopRange(song.sampleRate)?.length ?: 0L
+        val goal = phrase?.passes ?: 0
+        val limit = if (goal > 0) length * goal + latency + late else 0L
+        val result = Engine.toggleRecordSession(gen, audioDir.absolutePath, base, countInFrames, limit)
         if (result == REC_TOGGLE_ERROR) message = Engine.lastRecordError()
         else if (result == REC_TOGGLE_STARTED) {
             // Read now, while the route the take is sung through is the open one.
-            takeRoute = TakeRoute(
-                activeOutputRoute, currentInput,
-                Latency.frames(context, activeOutputRoute, Engine.routeLatencyFrames(), currentInput),
-                Engine.songLateFrames(), phrase,
-            )
+            takeRoute = TakeRoute(activeOutputRoute, currentInput, latency, late, phrase)
+            passDelay = latency + late
+            passFrames = length
+            passGoal = goal
             lastTake = null
             RecordingService.start(context)
             if (targetName != null) {
@@ -1466,14 +1522,18 @@ class SongController(
         // the wrong one to ask.
         val started = takeRoute
         takeRoute = null
+        passGoal = 0
+        passFrames = 0L
         levelNews = null
         carriesOn = null
         val sameRoute = started == null || (started.route == activeOutputRoute && started.input == currentInput)
-        val latency = (if (sameRoute && !endedByRoute) Latency.frames(context, activeOutputRoute, reported, currentInput)
+        val latency = (if (sameRoute && !endedByRoute && (started?.phrase?.passes ?: 0) == 0) Latency.frames(context, activeOutputRoute, reported, currentInput)
         else started?.latency ?: Latency.frames(context, activeOutputRoute, reported, currentInput)) +
             // And as late as the song it was sung to left the engine.
             (started?.songLate ?: Engine.songLateFrames())
-        if (endedByRoute && started != null && result[RR_COUNT] > 0 && scope != null) {
+        if (endedByRoute && (started?.phrase?.passes ?: 0) > 0) {
+            message = "Audio device changed. Check your saved passes before recording again."
+        } else if (endedByRoute && started != null && result[RR_COUNT] > 0 && scope != null) {
             // Carried on by resumeTakeIfReady once the streams are back.
             resumeTake = ResumeTake(started.route, android.os.SystemClock.uptimeMillis() + RESUME_WAIT_MS, started.phrase)
             message = "The audio device changed. Recording carries on in a moment"
@@ -1493,7 +1553,7 @@ class SongController(
             // clip per time around: see cutTake.
             val take = "audio/" + File(paths[i]).name
             val allPasses = cutTake(startFrame, frames, latency, loopStart, loopEnd)
-            val passes = started?.phrase?.let { phrase -> allPasses.mapNotNull { it.inPhrase(phrase) } } ?: allPasses
+            val passes = started?.phrase?.words?.let { phrase -> allPasses.mapNotNull { it.inPhrase(phrase) } } ?: allPasses
             if (passes.isEmpty()) continue
             val clips = passes.mapIndexed { n, p ->
                 Clip(
@@ -1532,7 +1592,7 @@ class SongController(
         }
         if (passCount > 1) {
             selectClip(trackId, clip.id)
-            message = "$passCount takes. The newest plays; Takes switches between them"
+            message = "$passCount takes. Open Takes to compare them."
         }
         offerBeatRemoval(trackId, clip)
         reportLevel(clip, matched = song.track(trackId)?.rack?.matchTakes == true)

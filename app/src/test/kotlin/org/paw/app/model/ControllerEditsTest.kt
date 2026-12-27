@@ -808,6 +808,27 @@ class ControllerEditsTest {
     }
 
     @Test
+    fun fiveHandsFreePassesTrimLatencyAndBecomeOneUndoStep() {
+        ShadowEngine.recordToggle = org.paw.app.REC_TOGGLE_STARTED
+        ShadowEngine.songLate = 120
+        val words = VocalPhrase(96_000, 192_000)
+        c.recordLyric(2, words, 5)
+        val frames = ShadowEngine.recordLimit
+        assertEquals(480_600L, frames)
+        ShadowEngine.takeFrames["take_five.wav"] = frames
+        ShadowEngine.recordLoop = longArrayOf(words.start, words.end)
+        ShadowEngine.recordResult = longArrayOf(words.start, 0, 1, 1, 2, frames) to arrayOf("/any/audio/take_five.wav")
+        idle()
+        val clips = c.song.track(2)!!.clips
+        assertEquals(5, clips.size)
+        assertEquals(List(5) { 600L + it * words.length }, clips.map { it.srcStart })
+        assertTrue(clips.all { it.start == words.start && it.end == words.end })
+        assertEquals(0, c.passGoal)
+        c.undo()
+        assertTrue(c.song.track(2)!!.clips.isEmpty())
+    }
+
+    @Test
     fun aLoopedTakeBecomesOneStackedClipPerPass() {
         c.setLoopRegion(96000, 192000)
         ShadowEngine.takeFrames["take_l_t1.wav"] = 288480

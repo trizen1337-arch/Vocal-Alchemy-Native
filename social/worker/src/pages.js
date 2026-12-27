@@ -8,8 +8,8 @@ import { hasContact } from './moderation.js';
 import { RULES } from './rules.js';
 
 const RULES_DATE = 'December 25, 2026';
-const PRIVACY_DATE = 'December 25, 2026';
-const TERMS_DATE = 'December 25, 2026';
+const PRIVACY_DATE = 'December 27, 2026';
+const TERMS_DATE = 'December 27, 2026';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const contact = (env) => (hasContact(env) ? env.TAKEDOWN_CONTACT : null);
@@ -82,6 +82,7 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <p>A song can be heard outside Deivox only if you turn on its link.</p>
 <p>Messages aren’t encrypted from end to end. They’re for the people in the chat, and the team reads one when it’s reported.</p>
 <h2>Where you are</h2>
+<p>We record when a listen reaches us and whether you heard at least 90% of a song before it ended. We combine this with likes and listens on different days to recommend emerging artists. Artists see totals. Your individual listening history stays private.</p>
 <p>When you play a song, the state or country your connection comes from is added to that artist’s total for the month. It isn’t kept with your name. Artists see it only from ${RULES.placesFrom} listeners a month.</p>
 <h2>Your internet address</h2>
 <p>It’s kept only in scrambled form, and only for three things: stopping someone from guessing passwords (one day), counting a listen on a shared link once (as long as the listen counts), and limiting problem reports from people who aren’t signed in.</p>
@@ -118,7 +119,7 @@ ${RULES.shop.packs.map((p) => `<li>${p.credits.toLocaleString('en-US')} credits:
 <h2>What credits are</h2>
 <p>Credits are for spending on Deivox: a day in Hot, a judge session, extra listens, or membership. The ones you buy and the ones you earn are the same, and they don’t run out. They aren’t money, they have no cash value, and they can’t be passed on or paid out.</p>
 <h2>What money doesn’t buy</h2>
-<p>A better rating, a place in a chart, a win or a crown. A judge session brings you judges, not marks: they aren’t told that you paid, and they judge you like anyone. If fewer judges than you paid for hear your song within ${RULES.hearing.hours} hours, you get the credits for the missing ones back by themselves.</p>
+<p>A better rating, a place in a chart, a win or a crown. Sessions and extra listens give you feedback. Judges hear the song blind. These reviews have no weight in ratings, charts or contests. If fewer judges than you paid for hear your song within ${RULES.hearing.hours} hours, you get the credits for the missing ones back by themselves.</p>
 <h2>Getting your money back</h2>
 <p>Write to us within 14 days of paying. Credits you haven’t spent, and a month of membership you’ve hardly used, are refunded, no reasons needed. After that we still look at every case, and if something didn’t work we put it right. Whatever rights the law gives you where you live come on top.</p>
 <h2>Your account</h2>
