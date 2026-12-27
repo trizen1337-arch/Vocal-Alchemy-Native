@@ -88,7 +88,7 @@ internal fun AddCard(controller: SongController, ui: SongUi, short: Boolean, mod
         }
         // On a small screen these scroll; Import stays in sight under them.
         Column(Modifier.weight(1f, fill = false).heightIn(max = if (short) 260.dp else 470.dp).verticalScroll(rememberScrollState())) {
-            Choice(MicGlyph, Colors.red, "Voice", "Record with tuning and effects") { go { controller.addTrack(); controller.song.tracks.lastOrNull()?.let { selectTrack(controller, ui, it.id) } } }
+            Choice(MicGlyph, Colors.red, "Voice", "Record, then tune it and add effects") { go { controller.addTrack("Vocal ${controller.song.nextTrackId}"); controller.song.tracks.lastOrNull()?.let { selectTrack(controller, ui, it.id) } } }
             Choice(WaveGlyph, Colors.accent, "Beat", "Put one under your voice, from your files") { go { ui.pickBeat() } }
             Choice(KeysGlyph, Colors.green, "Instrument", "Keys, bass, guitars, strings, horns and synths") { go { ui.addInstrument(controller); selectTrack(controller, ui, ui.beatsTrack!!) } }
             Choice(PadsGlyph, Colors.warn, "Drums", "Kits on pads, and a step grid") { go { pads(controller, ui, controller.addBeatTrack()) } }

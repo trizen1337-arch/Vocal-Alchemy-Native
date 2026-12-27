@@ -1880,12 +1880,12 @@ class SongController(
         commit(song.withTrack(next), next)
     }
 
-    fun addTrack() {
+    fun addTrack(name: String = "Track ${song.nextTrackId}") {
         pushUndo()
         val id = song.nextTrackId
         // On the input that is there right now, like a new song's tracks.
         val input = inputOptions.firstOrNull()?.device ?: InputDevice.Mic
-        val track = Track(id = id, name = "Track $id", inputDevice = input, inputMode = INPUT_CH1)
+        val track = Track(id = id, name = name, inputDevice = input, inputMode = INPUT_CH1)
         commit(song.copy(tracks = song.tracks + track, nextTrackId = id + 1), track)
     }
 
@@ -4596,7 +4596,7 @@ class SongController(
         if (there.isEmpty()) { message = "Can't read ${if (files.size == 1) "that file" else "those files"}"; return }
         val names = org.paw.app.model.trackNames(there.map { it.second })
         // One of them can be what the others go over; a song has one of those.
-        val beat = if (there.size > 1 && song.tracks.none { it.backing }) there.indexOfFirst { org.paw.app.model.saysBeat(it.second) } else -1
+        val beat = if (there.size > 1 && song.tracks.none { it.backing && it.clips.isNotEmpty() }) there.indexOfFirst { org.paw.app.model.saysBeat(it.second) } else -1
         val input = inputOptions.firstOrNull()?.device ?: InputDevice.Mic
         val fresh = song.tracks.all { it.clips.isEmpty() } && song.tempoBpm == Song(name = "").tempoBpm
         val bpm = there.firstNotNullOfOrNull { org.paw.app.model.tempoIn(it.second) }
@@ -4605,12 +4605,18 @@ class SongController(
         val made = there.mapIndexed { i, (take, _, frames) ->
             val clip = Clip(id = song.nextClipId + i, take = take, srcStart = 0, length = frames, start = 0)
             val t = Track(id = song.nextTrackId + i, name = names[i], inputDevice = input, inputMode = INPUT_CH1, clips = listOf(clip))
-            if (i == beat) t.copy(name = "Beat", inputDevice = InputDevice.None, inputMode = INPUT_NONE, backing = true) else t
+            if (i != beat) return@mapIndexed t
+            // A new song has an empty place for it.
+            song.tracks.firstOrNull { it.kind == TRACK_AUDIO && it.clips.isEmpty() && !recordsFrom(it) }?.copy(clips = listOf(clip), backing = true)
+                ?: t.copy(name = "Beat", inputDevice = InputDevice.None, inputMode = INPUT_NONE, backing = true)
         }
         val (under, rest) = made.partition { it.backing }
+        // Above the tracks that are still empty, which stay for recording.
+        val old = song.tracks.map { t -> under.firstOrNull { it.id == t.id } ?: t }.let { all -> under.filter { u -> all.none { it.id == u.id } } + all }
+        val after = old.indexOfLast { it.clips.isNotEmpty() || it.kind != TRACK_AUDIO } + 1
         commit(
             song.copy(
-                tracks = under + song.tracks + rest, nextTrackId = song.nextTrackId + made.size, nextClipId = song.nextClipId + made.size,
+                tracks = old.take(after) + rest + old.drop(after), nextTrackId = song.nextTrackId + made.size, nextClipId = song.nextClipId + made.size,
                 takeOrigins = song.takeOrigins + there.associate { it.first to 0L }, tempoBpm = if (fresh && bpm != null) bpm else song.tempoBpm,
             ).inTime(),
             *made.toTypedArray(),

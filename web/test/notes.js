@@ -29,7 +29,7 @@ try {
   await page.goto(`${town.url}/dev/as/sots?to=/`);
   await page.getByLabel('Make something').click(); await page.getByText('Record', { exact: true }).first().click();
   await page.waitForFunction(() => document.querySelector('#studio.on'), null, { timeout: 90_000 }); await page.waitForTimeout(6000);
-  await tap(216, 536, 3000); await tap(388, 82, 1500); await tap(366, 82, 1200); await shot('notes-none');
+  await tap(34, 536, 1200); await tap(250, 507, 3000); await tap(388, 82, 1500); await tap(366, 82, 1200); await shot('notes-none');
   await tap(206, 487, 1500);
   assert.equal(await soon('after “Draw notes”', page.evaluate(() => 1)), 1); await shot('notes-new');
   await tap(200, 440); await tap(300, 520); await shot('notes-drawn');

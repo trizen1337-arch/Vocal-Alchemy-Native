@@ -178,7 +178,9 @@ fun SongScreen(
     // A song opens on the track it will record to.
     LaunchedEffect(controller) {
         if (controller.selectedTrack == null) {
-            controller.song.tracks.find { it.kind == TRACK_AUDIO && it.armed && !it.backing }
+            val voices = controller.song.tracks.filter { it.kind == TRACK_AUDIO && !it.backing }
+            // In somebody else's song nothing is set up here yet: the first empty track, never one that has their voice on it.
+            (voices.find { it.armed } ?: voices.takeIf { controller.shared != null || org.paw.app.model.SharedLink.of(controller.projectDir) != null }?.find { it.clips.isEmpty() && it.inputDevice != org.paw.app.model.InputDevice.None })
                 ?.let { selectTrack(controller, ui, it.id) }
         }
     }
@@ -584,7 +586,6 @@ private fun SongTopBar(
                     )
                     item("Rename song") { renaming = song.name }
                     item("Import tracks or stems", enabled = !controller.importing) { ui.pickTracks() }
-                    item("Add beat", enabled = !controller.importing) { ui.pickBeat() }
                     item("Takes") { ui.open(SongPanel.Takes) }
                     item("Show whole song", enabled = hasAudio) {
                         ui.close()

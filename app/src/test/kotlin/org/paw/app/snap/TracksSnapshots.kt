@@ -77,7 +77,7 @@ class TracksSnapshots : SnapshotBase() {
         c.placeTracks(stems.mapIndexed { i, n -> "audio/import_$i.wav" to n })
         org.junit.Assert.assertEquals("Beat", c.song.tracks.first().name)
         org.junit.Assert.assertTrue(c.song.tracks.first().backing)
-        org.junit.Assert.assertEquals(listOf("Lead", "Hook", "Ad-libs"), c.song.tracks.takeLast(3).map { it.name })
+        org.junit.Assert.assertEquals(listOf("Beat", "Lead", "Hook", "Ad-libs"), c.song.tracks.take(4).map { it.name })
         org.junit.Assert.assertTrue(c.song.tracks.flatMap { it.clips }.all { it.start == 0L })
         org.junit.Assert.assertEquals(92f, c.song.tempoBpm, 0.01f)
         songWith(c)

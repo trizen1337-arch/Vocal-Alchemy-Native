@@ -159,6 +159,18 @@ internal fun TracksView(
                 if (top < laneScroll.value || end > laneScroll.value + viewportPx) laneScroll.animateScrollTo(minOf(top, laneScroll.maxValue))
             }
 
+            // What was just added comes into sight.
+            var had by remember(controller) { mutableIntStateOf(song.tracks.size) }
+            LaunchedEffect(song.tracks.size, viewportPx) {
+                if (viewportPx <= 0) return@LaunchedEffect
+                val more = song.tracks.size > had
+                had = song.tracks.size
+                val i = song.tracks.indexOfFirst { it.id == controller.selectedTrack }
+                if (!more || i < 0) return@LaunchedEffect
+                val top = (i * laneHPx).toInt(); val end = (top + laneHPx).toInt()
+                if (top < laneScroll.value || end > laneScroll.value + viewportPx) laneScroll.animateScrollTo(minOf(top, laneScroll.maxValue))
+            }
+
             // The gesture outlives this composition, so it reads the height
             // through state rather than from the first values.
             val laneNow by rememberUpdatedState(laneHPx)

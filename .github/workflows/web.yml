@@ -97,6 +97,10 @@ jobs:
         if: always()
         working-directory: web
         run: node --no-warnings test/together.js /tmp/look ${{ matrix.browser }}
+      - name: Stems through the plus
+        if: always()
+        working-directory: web
+        run: node --no-warnings test/stems.js /tmp/look ${{ matrix.browser }}
       - name: Draw notes
         working-directory: web
         run: node --no-warnings test/notes.js /tmp/look ${{ matrix.browser }}
