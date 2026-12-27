@@ -4475,19 +4475,21 @@ class SongController(
     private fun Song.cypherLoop(plan: CypherPlan): CypherLoop? = tracks.firstOrNull { it.backing }?.clips?.getOrNull(1)
         ?.let { CypherLoop(it.srcStart, it.length, plan.bars) }
 
-    private suspend fun loopIn(take: String, plan: CypherPlan): Pair<CypherLoop, Long>? {
-        val peaks = peaksFor(take) ?: return null
+    private suspend fun loopIn(take: String, plan: CypherPlan): Pair<CypherLoop, Long> {
+        val peaks = peaksFor(take) ?: throw java.io.IOException("Can't read that beat")
         val shape = FloatArray(peaks.data.size / 2) { i ->
             val root = maxOf(abs(peaks.data[2 * i].toInt()), abs(peaks.data[2 * i + 1].toInt())) / PeakData.FULL
             root * root
         }
-        return findCypherLoop(plan, shape, peaks.bucketFrames, peaks.frames) to peaks.frames
+        val loop = findCypherLoop(plan, shape, peaks.bucketFrames, peaks.frames)
+        if (loop.length > peaks.frames) throw java.io.IOException("That beat is shorter than ${plan.bars} bars")
+        return loop to peaks.frames
     }
 
     /** Puts a cypher's beat under a verse: two bars to come in, the stretch, two bars after it. */
     fun importCypher(uri: Uri, plan: CypherPlan) = bringIn {
         val take = "audio/" + withContext(Dispatchers.IO) { importTake(context, uri, audioDir) }.name
-        val (loop, _) = loopIn(take, plan) ?: return@bringIn "Can't read that beat"
+        val (loop, _) = loopIn(take, plan)
         val clips = loop.under(take, song.nextClipId)
         val track = Track(id = song.nextTrackId, name = "Beat", gain = 0.75f, inputDevice = InputDevice.None, inputMode = INPUT_NONE, clips = clips, backing = true)
         // The session's empty beat track is this one's place.
@@ -4505,7 +4507,7 @@ class SongController(
     /** Puts everybody's verse after one another on the beat, in the order of [verses]: who, and the file. */
     fun assembleCypher(beat: Uri, plan: CypherPlan, verses: List<Pair<String, Uri>>) = bringIn {
         val take = "audio/" + withContext(Dispatchers.IO) { importTake(context, beat, audioDir) }.name
-        val (loop, frames) = loopIn(take, plan) ?: return@bringIn "Can't read that beat"
+        val (loop, frames) = loopIn(take, plan)
         val came = verses.map { (who, uri) ->
             val file = "audio/" + withContext(Dispatchers.IO) { importTake(context, uri, audioDir) }.name
             CypherVerse(who, file, takeFrames(file))

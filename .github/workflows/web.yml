@@ -89,6 +89,10 @@ jobs:
       - name: Make a beat
         working-directory: web
         run: node --no-warnings test/beats.js /tmp/look ${{ matrix.browser }}
+      - name: A cypher
+        if: always()
+        working-directory: web
+        run: node --no-warnings test/cypher.js /tmp/look ${{ matrix.browser }}
       - name: Draw notes
         working-directory: web
         run: node --no-warnings test/notes.js /tmp/look ${{ matrix.browser }}
