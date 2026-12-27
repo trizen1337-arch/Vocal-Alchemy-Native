@@ -35,7 +35,8 @@ await step('collaborators and judges', async () => { const r = await page.reques
 await step('cyphers and the new shelves', async () => { const r = await page.request.get(live + '/v1/cyphers'), f = await (await page.request.get(live + '/js/cyphers.js')).text(), d = await (await page.request.get(live + '/js/discover.js')).text(); if (r.status() !== 401 || !f.includes('Record my verse') || !d.includes('First listens')) throw new Error(`${r.status()}`); return 'there'; });
 await step('collabs', async () => { const r = await page.request.get(live + '/v1/shared'), f = await (await page.request.get(live + '/js/collabs.js')).text(), d = await (await page.request.get(live + '/js/discover.js')).text(); if (r.status() !== 401 || !f.includes('Everyone adds what they want') || !d.includes('/collabs?tab=0')) throw new Error(`${r.status()}`); return 'there'; });
 if (kind !== 'plain') await step('the plus', async () => {
-  await page.goto(live + '/studio'); await page.waitForFunction(() => document.querySelector('#studio.on'), null, { timeout: 90_000 });
+  await page.goto(live + '/studio');
+  for (const t = Date.now(); !(await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => !!(room.ready && room.controls))).catch(() => false)); await page.waitForTimeout(500)) if (Date.now() - t > 90_000) throw new Error('the studio never got ready');
   await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.controls.newSong('Plus try', null, null, false))); await page.waitForTimeout(3500);
   await page.touchscreen.tap(34, 536); await page.waitForTimeout(1200); await shot('plus');
   const [c] = await Promise.all([page.waitForEvent('filechooser', { timeout: 20_000 }), page.touchscreen.tap(110, 790)]); return c.isMultiple() ? 'takes several files' : 'takes only one';
