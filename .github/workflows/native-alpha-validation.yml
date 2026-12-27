@@ -72,9 +72,11 @@ jobs:
           # Nothing of Google's shop is in this one, and nothing of Stripe's page in the other.
           if grep -i 'vending.BILLING' /tmp/va-badging.txt; then echo "Google's shop is in the copy we hand out"; exit 1; fi
           mkdir -p /tmp/apk /tmp/aab && unzip -qo "$apk" 'classes*.dex' -d /tmp/apk && unzip -qo "$RUNNER_TEMP/play.aab" 'base/dex/*' -d /tmp/aab
-          if cat /tmp/apk/classes*.dex | grep -qa 'com/android/billingclient'; then echo "Google's library is in the copy we hand out"; exit 1; fi
-          if cat /tmp/aab/base/dex/*.dex | grep -qa '/v1/shop/checkout'; then echo "The page of Stripe is in the copy for Google Play"; exit 1; fi
-          cat /tmp/aab/base/dex/*.dex | grep -qa '/v1/play/orders'
+          if grep -qa 'com/android/billingclient' /tmp/apk/classes*.dex; then echo "Google's library is in the copy we hand out"; exit 1; fi
+          if grep -qa '/v1/shop/checkout' /tmp/aab/base/dex/*.dex; then echo "The page of Stripe is in the copy for Google Play"; exit 1; fi
+          # Both are looked for where they belong as well, so that a search that finds nothing can't pass for a clean copy.
+          grep -qa '/v1/play/orders' /tmp/aab/base/dex/*.dex && grep -qa 'com/android/billingclient' /tmp/aab/base/dex/*.dex
+          grep -qa '/v1/shop/checkout' /tmp/apk/classes*.dex
           if grep '^application-debuggable' /tmp/va-badging.txt; then echo "This is a debug build"; exit 1; fi
           # Here already, so a missing icon is known before the long part.
           "$tools/aapt2" dump resources "$apk" > /tmp/va-resources.txt
@@ -128,7 +130,7 @@ jobs:
           unzip -Z1 "$signed" | grep -Fx "assets/third-party-licenses/libebur128.txt"
           # The bundle carries the same key, so that Google Play can go on where this one stops.
           jarsigner -keystore "$keydir/key.p12" -storetype PKCS12 -storepass:file "$keydir/pass.txt" -keypass:file "$keydir/key-pass.txt" -sigalg SHA256withRSA -digestalg SHA-256 "$RUNNER_TEMP/play.aab" vocal-alchemy-alpha > /dev/null
-          jarsigner -verify "$RUNNER_TEMP/play.aab" | head -2
+          jarsigner -verify "$RUNNER_TEMP/play.aab" > "$RUNNER_TEMP/aab-verify.txt"; grep -F 'jar verified' "$RUNNER_TEMP/aab-verify.txt"
           mkdir -p "$RUNNER_TEMP/for-play" && mv "$RUNNER_TEMP/play.aab" "$RUNNER_TEMP/for-play/Deivox-0.1.0-beta.1-google-play.aab"
           (cd "$RUNNER_TEMP" && sha256sum Deivox-0.1.0-beta.1.apk > Deivox-0.1.0-beta.1.apk.sha256)
           cat "$RUNNER_TEMP/Deivox-0.1.0-beta.1.apk.sha256"
