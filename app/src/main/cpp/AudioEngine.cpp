@@ -64,7 +64,8 @@ AudioEngine::AudioEngine() {
     mMixBuf.assign(static_cast<size_t>(kMaxBurst) * 2, 0.0f);
     mSung.assign(static_cast<size_t>(kMaxBurst), 0.0f);
     mClickBuf.assign(static_cast<size_t>(kMaxBurst) * 2, 0.0f);
-    mClickHold.prepare();
+    mClickHold.prepare(3);  // source, return and master latency
+    mDirectHold.prepare();
     mRecRing = std::make_unique<RingBuffer>(1u << 21);
     mPlayedRing = std::make_unique<RingBuffer>(1u << 21);
     mTracksRT.store(new TrackArray());
@@ -307,9 +308,9 @@ int AudioEngine::songLateFrames() {
         const EffectChain* chain = tr.chain.load(std::memory_order_relaxed);
         return chain ? chain->lateness() : 0;
     };
-    int slowest = 0;
-    for (const auto& [id, tr] : mRegistry) slowest = std::max(slowest, late(*tr));
-    return std::min(slowest, HoldBack::kMost) + late(mMaster);
+    MixGraph::Latency latency;
+    for (const auto& [id, tr] : mRegistry) latency.add(tr->routing->bus, late(*tr));
+    return latency.total() + late(mMaster);
 }
 
 void AudioEngine::closeStreams() {
@@ -472,8 +473,15 @@ uint64_t AudioEngine::adoptSeek() {
     const uint64_t gen = mSeekGen.load(std::memory_order_acquire);
     if (gen != mCbGen) {
         mCbGen = gen;
-        mPlayhead.store(mPendingSeek.load(std::memory_order_relaxed),
-                        std::memory_order_release);
+        mPosition = {mPendingSeek.load(std::memory_order_relaxed)};
+        if (mLoopEnabled.load(std::memory_order_acquire)) {
+            const auto end = mLoopEnd.load(std::memory_order_relaxed);
+            if (mPosition.frame < end) {
+                mPosition.start = mLoopStart.load(std::memory_order_relaxed);
+                mPosition.end = end;
+            }
+        }
+        mPlayhead.store(mPosition.frame, std::memory_order_release);
         // Tells the disk thread this callback will no longer pop the rings,
         // making the flush handoff safe.
         mCbGenSeen.store(gen, std::memory_order_release);
@@ -483,7 +491,7 @@ uint64_t AudioEngine::adoptSeek() {
 
 // The smoother is per-track state, so this owns the read-modify-write of it.
 float AudioEngine::applyFaderPanMeter(TrackRT& tr, const float* in, float* out, int frames,
-                                      float gain, float pan, bool accumulate) {
+                                      float gain, float pan) {
     const PanGains target = panGains(gain, pan);
     float sl = tr.smoothL, sr = tr.smoothR;
     float peak = 0.0f;
@@ -492,13 +500,8 @@ float AudioEngine::applyFaderPanMeter(TrackRT& tr, const float* in, float* out, 
         sr += kSmooth * (target.r - sr);
         const float l = in[2 * i] * sl;
         const float r = in[2 * i + 1] * sr;
-        if (accumulate) {
-            out[2 * i] += l;
-            out[2 * i + 1] += r;
-        } else {
-            out[2 * i] = l;
-            out[2 * i + 1] = r;
-        }
+        out[2 * i] = l;
+        out[2 * i + 1] = r;
         peak = std::max(peak, std::max(std::fabs(l), std::fabs(r)));
     }
     tr.smoothL = sl;
@@ -511,7 +514,8 @@ float AudioEngine::applyFaderPanMeter(TrackRT& tr, const float* in, float* out, 
 void AudioEngine::mixTracks(int frames, bool rolling, bool taking, bool inputLive) {
     std::memset(mMixBuf.data(), 0, sizeof(float) * 2 * frames);
     TrackArray* arr = mTracksRT.load(std::memory_order_acquire);
-    const bool anySolo = mSoloCount.load(std::memory_order_relaxed) > 0;
+    auto& graph = arr->graph;
+    mPosition.rolling = rolling;
     // By the transport this burst began with, too: the end of a take switches
     // the capture off a moment before the transport, and the old take under it
     // must not come up for that moment.
@@ -523,23 +527,34 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool taking, bool inputLiv
     // held back until the track with the slowest effects is there too; then
     // what is played or sung right now, which waits for nobody. Then each
     // chain and fader.
-    int slowest = 0;
-    for (TrackRT* tr : arr->tracks) {
+    MixGraph::Latency latency;
+    for (size_t i = 0; i < arr->tracks.size(); ++i) {
+        auto* tr = arr->tracks[i];
+        auto& n = graph[i];
+        n.mute = tr->mute.load(std::memory_order_relaxed);
+        n.solo = tr->solo.load(std::memory_order_relaxed);
         tr->nowChain = tr->chain.load(std::memory_order_acquire);
-        if (tr->nowChain) slowest = std::max(slowest, tr->nowChain->lateness());
+        if (tr->nowChain) latency.add(n.bus(), tr->nowChain->lateness());
     }
-    slowest = std::min(slowest, HoldBack::kMost);
-    mSlowest = slowest;
-    auto waits = [slowest](const TrackRT* tr) { return slowest - (tr->nowChain ? std::min(slowest, tr->nowChain->lateness()) : 0); };
-    auto into = [arr](int trackId) -> float* {
-        for (TrackRT* tr : arr->tracks)
-            if (tr->id == trackId) return tr->scratch.data();
+    graph.paths();
+    mSlowest = latency.total();
+    auto waits = [&](TrackRT* tr, bool bus) {
+        return latency.wait(bus, tr->nowChain ? tr->nowChain->lateness() : 0);
+    };
+    auto into = [arr, &graph](int trackId) -> float* {
+        for (size_t i = 0; i < arr->tracks.size(); ++i)
+            if (arr->tracks[i]->id == trackId && !graph[i].bus()) return graph[i].buffer;
         return nullptr;
     };
 
     mVoices.adopt(mSamplesRT.load(std::memory_order_acquire));
     float inPeaks[kMaxMeters] = {};
-    for (TrackRT* tr : arr->tracks) {
+    for (size_t i = 0; i < arr->tracks.size(); ++i) {
+        auto* tr = arr->tracks[i];
+        if (graph[i].bus()) {
+            std::fill_n(tr->scratch.data(), 2 * frames, 0.0f);
+            continue;
+        }
         auto* dst = reinterpret_cast<uint8_t*>(tr->scratch.data());
         const size_t wantBytes = static_cast<size_t>(frames) * 8;
         if (rolling) {
@@ -568,14 +583,16 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool taking, bool inputLiv
     // is never late. Only what is on the timeline: a take being sung now would
     // move the beat in the singer's ears.
     std::fill_n(mSung.data(), frames, 0.0f);
-    for (TrackRT* tr : arr->tracks) {
-        if (!tr->voice.load(std::memory_order_relaxed) || tr->mute.load(std::memory_order_relaxed) || (anySolo && !tr->solo.load(std::memory_order_relaxed))) continue;
+    for (size_t index = 0; index < arr->tracks.size(); ++index) {
+        auto* tr = arr->tracks[index];
+        if (graph[index].bus() || !graph[index].audible || !tr->voice.load(std::memory_order_relaxed)) continue;
         for (int i = 0; i < frames; ++i) mSung[i] += 0.5f * (tr->scratch[2 * i] + tr->scratch[2 * i + 1]);
     }
-    for (TrackRT* tr : arr->tracks) tr->hold.run(tr->scratch.data(), frames, waits(tr));
 
-    int trackIdx = 0;
-    for (TrackRT* tr : arr->tracks) {
+    for (size_t trackIdx = 0; trackIdx < arr->tracks.size(); ++trackIdx) {
+        if (graph[trackIdx].bus()) continue;
+        auto* tr = arr->tracks[trackIdx];
+        tr->hold.run(tr->scratch.data(), frames, waits(tr, false));
         const bool armed = tr->armed.load(std::memory_order_relaxed);
         const int mode = tr->inputMode.load(std::memory_order_relaxed);
         float inPeak = 0.0f;
@@ -599,7 +616,6 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool taking, bool inputLiv
         }
 
         if (trackIdx < kMaxMeters) inPeaks[trackIdx] = inPeak;
-        ++trackIdx;
     }
 
     SampleTrigger trig;
@@ -614,48 +630,44 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool taking, bool inputLiv
         live->mixInto(own ? own : mMixBuf.data(), frames);
     }
 
-    const int64_t songFrame = rolling ? mPlayhead.load(std::memory_order_relaxed) : -1;
-    int meterCount = 0;
-    for (TrackRT* tr : arr->tracks) {
-        // The song's own position in what goes in, for effects that move with it.
-        if (tr->nowChain)
-            tr->nowChain->process(tr->scratch.data(), frames, songFrame < 0 ? -1 : std::max<int64_t>(0, songFrame - waits(tr)), mSung.data());
+    for (bool bus : {false, true}) {
+        if (bus) mDirectHold.run(mMixBuf.data(), frames, latency.buses);
+        const int inputDelay = bus ? latency.sources : 0;
+        const MixClock fader = mPosition.behind(bus ? latency.total() : latency.sources);
+        for (size_t i = 0; i < arr->tracks.size(); ++i) {
+            auto& n = graph[i];
+            if (n.bus() != bus) continue;
+            auto* tr = arr->tracks[i];
+            const int wait = waits(tr, bus);
+            // Source holds precede live input above. A bus gets its input
+            // only after all the source faders and sends have run.
+            if (bus) tr->hold.run(n.buffer, frames, wait);
+            if (tr->nowChain) {
+                mPosition.behind(inputDelay + wait).spans(frames, [&](int offset, int count, int64_t at) {
+                    tr->nowChain->process(n.buffer + 2 * offset, count,
+                        rolling ? std::max<int64_t>(0, at) : -1, mSung.data() + offset);
+                });
+            }
+            const float peak = MixGraph::mix(n, mMixBuf.data(), frames, fader,
+                tr->gain.load(std::memory_order_relaxed), tr->pan.load(std::memory_order_relaxed),
+                &tr->fader, kSmooth);
 
-        const bool silent = tr->mute.load(std::memory_order_relaxed) ||
-                            (anySolo && !tr->solo.load(std::memory_order_relaxed));
-        const float peak = applyFaderPanMeter(
-                *tr, tr->scratch.data(), mMixBuf.data(), frames,
-                silent ? 0.0f : tr->gain.load(std::memory_order_relaxed),
-                tr->pan.load(std::memory_order_relaxed), true);
-
-        // Armed tracks always show what the input is doing, even when the
-        // fader is down or monitoring is off.
-        if (meterCount < kMaxMeters) {
-            mMeterSlots[meterCount].id.store(tr->id, std::memory_order_relaxed);
-            mMeterSlots[meterCount].peak.store(std::max(peak, inPeaks[meterCount]),
-                                               std::memory_order_relaxed);
-            ++meterCount;
+            // Armed tracks still show input with the fader down or monitoring off.
+            if (i < kMaxMeters) {
+                mMeterSlots[i].id.store(tr->id, std::memory_order_relaxed);
+                mMeterSlots[i].peak.store(std::max(peak, inPeaks[i]), std::memory_order_relaxed);
+            }
         }
     }
-    mMeterCount.store(meterCount, std::memory_order_release);
+    mMeterCount.store(static_cast<int>(std::min<size_t>(kMaxMeters, arr->tracks.size())), std::memory_order_release);
 }
 
 void AudioEngine::scheduleHits(int frames, bool rolling) {
     if (rolling) {
         if (const HitList* hl = mHitsRT.load(std::memory_order_acquire)) {
-            // The same wrap advancePlayhead applies: a burst crossing the loop
-            // end plays the start of the loop for its remainder.
-            const int64_t ph = mPlayhead.load(std::memory_order_relaxed);
-            const int64_t ls = mLoopStart.load(std::memory_order_relaxed);
-            const int64_t le = mLoopEnd.load(std::memory_order_relaxed);
-            if (mLoopEnabled.load(std::memory_order_acquire) && le > ls && ph < le &&
-                ph + frames > le) {
-                const int head = static_cast<int>(le - ph);
-                mVoices.startHits(*hl, ph, head, 0);
-                mVoices.startHits(*hl, ls, frames - head, head);
-            } else {
-                mVoices.startHits(*hl, ph, frames, 0);
-            }
+            mPosition.spans(frames, [&](int offset, int count, int64_t at) {
+                mVoices.startHits(*hl, at, count, offset);
+            });
         }
     }
 
@@ -709,15 +721,10 @@ void AudioEngine::renderPreviewClick(float* stereoOut, int frames) {
 }
 
 void AudioEngine::advancePlayhead(int frames) {
-    int64_t ph = mPlayhead.load(std::memory_order_relaxed) + frames;
-    // Loop wrap: only when this burst crossed the loop end from below. The
-    // rings already hold the wrapped audio (the disk thread renders across the
-    // boundary), so this is bookkeeping, not a seek.
-    if (mLoopEnabled.load(std::memory_order_acquire)) {
-        const int64_t ls = mLoopStart.load(std::memory_order_relaxed);
-        const int64_t le = mLoopEnd.load(std::memory_order_relaxed);
-        if (le > ls && ph >= le && ph - frames < le) ph = ls + (ph - le);
-    }
+    mPosition.frame += frames;
+    int64_t ph = mPosition.frame;
+    if (mPosition.end > mPosition.start && ph >= mPosition.end)
+        ph = mPosition.start + (ph - mPosition.end) % (mPosition.end - mPosition.start);
     mPlayhead.store(ph, std::memory_order_release);
 }
 
@@ -797,14 +804,17 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream, vo
 
     // Master bus: its own chain and control surface.
     EffectChain* masterChain = mMaster.chain.load(std::memory_order_acquire);
-    if (masterChain)
-        masterChain->process(mMixBuf.data(), frames,
-                             rolling ? std::max<int64_t>(0, mPlayhead.load(std::memory_order_relaxed) - mSlowest) : -1);
+    if (masterChain) {
+        mPosition.behind(mSlowest).spans(frames, [&](int offset, int count, int64_t at) {
+            masterChain->process(mMixBuf.data() + 2 * offset, count,
+                                 rolling ? std::max<int64_t>(0, at) : -1);
+        });
+    }
     const float masterGain = mMaster.mute.load(std::memory_order_relaxed)
                                      ? 0.0f
                                      : mMaster.gain.load(std::memory_order_relaxed);
     mMasterPeak.store(applyFaderPanMeter(mMaster, mMixBuf.data(), out, frames, masterGain,
-                                         mMaster.pan.load(std::memory_order_relaxed), false),
+                                         mMaster.pan.load(std::memory_order_relaxed)),
                       std::memory_order_relaxed);
 
     // Metronome, post-master so faders can't swallow it. During count-in the
@@ -817,7 +827,9 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream, vo
             renderClickInto(mClickBuf.data(), frames, ph - countdown);
             mCountdown.store(countdown - frames, std::memory_order_release);
         } else if (rolling && mClickEnabled.load(std::memory_order_relaxed)) {
-            renderClickInto(mClickBuf.data(), frames, ph);
+            mPosition.spans(frames, [&](int offset, int count, int64_t at) {
+                renderClickInto(mClickBuf.data() + 2 * offset, count, at);
+            });
         }
     } else {
         renderPreviewClick(mClickBuf.data(), frames);
@@ -880,7 +892,8 @@ void AudioEngine::diskLoop() {
                 seenRegistry = registry;
                 tracks.clear();
                 tracks.reserve(mRegistry.size());
-                for (auto& [id, tr] : mRegistry) tracks.push_back(tr);
+                // A return gets its audio from the mix graph, never from disk.
+                for (auto& [id, tr] : mRegistry) if (!tr->routing->bus) tracks.push_back(tr);
             }
         }
         if (mQuit.load(std::memory_order_acquire)) break;
@@ -1050,7 +1063,11 @@ void AudioEngine::wakeRecordLocked() {
 void AudioEngine::rebuildTrackArrayLocked() {
     auto* next = new TrackArray();
     next->tracks.reserve(mRegistry.size());
-    for (auto& [id, tr] : mRegistry) next->tracks.push_back(tr.get());
+    for (auto& [id, tr] : mRegistry) {
+        next->tracks.push_back(tr.get());
+        next->graph.add(id, tr->scratch.data(), tr->routing);
+    }
+    next->graph.connect();
     TrackArray* old = mTracksRT.exchange(next, std::memory_order_acq_rel);
     // Drop the published meters: with no callback running (streams closed)
     // they would otherwise name tracks that no longer exist.
@@ -1111,7 +1128,6 @@ void AudioEngine::resetSongScopeLocked() {
     doomed.reserve(mRegistry.size());
     for (auto& [id, tr] : mRegistry) doomed.push_back(tr);
     mRegistry.clear();
-    mSoloCount.store(0, std::memory_order_relaxed);
 
     // The master is a track like any other and needs the same wipe.
     mMaster.clips.clear();
@@ -1206,8 +1222,6 @@ void AudioEngine::removeTrack(int64_t gen, int trackId) {
     auto it = mRegistry.find(trackId);
     if (it == mRegistry.end()) return;
     std::shared_ptr<TrackRT> doomed = it->second;
-    if (doomed->solo.load(std::memory_order_relaxed))
-        mSoloCount.fetch_sub(1, std::memory_order_relaxed);
     mRegistry.erase(it);
     rebuildTrackArrayLocked();  // the new array no longer names it
     // The callback may still be walking the old array, so the track is retired
@@ -1222,7 +1236,6 @@ void AudioEngine::setTrackParams(int64_t gen, int trackId, float gain, float pan
     std::lock_guard<std::mutex> lock(mControlMutex);
     if (!acceptGenLocked(gen, "setTrackParams")) return;
     TrackRT* tr = trackForParamsLocked(trackId);
-    const bool wasSolo = tr->solo.load(std::memory_order_relaxed);
     tr->gain.store(gain, std::memory_order_relaxed);
     tr->pan.store(pan, std::memory_order_relaxed);
     tr->mute.store(mute, std::memory_order_relaxed);
@@ -1230,8 +1243,17 @@ void AudioEngine::setTrackParams(int64_t gen, int trackId, float gain, float pan
     tr->armed.store(armed, std::memory_order_relaxed);
     tr->inputMode.store(inputMode, std::memory_order_relaxed);
     tr->monitor.store(monitor, std::memory_order_relaxed);
-    if (trackId != -1 && wasSolo != solo)
-        mSoloCount.fetch_add(solo ? 1 : -1, std::memory_order_relaxed);
+}
+
+void AudioEngine::setRouting(int64_t gen, int trackId, Routing routing) {
+    PAW_ASSERT_CONTROL();
+    if (trackId < 0) return;
+    routing.prepare();
+    std::lock_guard<std::mutex> lock(mControlMutex);
+    if (!acceptGenLocked(gen, "setRouting")) return;
+    TrackRT* tr = trackForParamsLocked(trackId);
+    tr->routing = std::make_shared<Routing>(std::move(routing));
+    rebuildTrackArrayLocked();
 }
 
 void AudioEngine::setTrackVoice(int64_t gen, int trackId, bool voice) {
@@ -1397,7 +1419,7 @@ std::string AudioEngine::startRecordLocked(const std::string& dir, const std::st
     session->bytesPerSample = mInBytesPerSample;
     session->inChannels = inCh;
     for (auto& [id, tr] : mRegistry) {
-        if (!tr->armed.load(std::memory_order_relaxed)) continue;
+        if (tr->routing->bus || !tr->armed.load(std::memory_order_relaxed)) continue;
         const int mode = tr->inputMode.load(std::memory_order_relaxed);
         if (mode == kInputNone) continue;
         auto target = std::make_unique<RecordTarget>();

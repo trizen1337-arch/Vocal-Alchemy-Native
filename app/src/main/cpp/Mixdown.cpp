@@ -12,6 +12,7 @@
 #include "EffectHost.h"
 #include "HoldBack.h"
 #include "Mix.h"
+#include "MixGraph.h"
 #include "WavFile.h"
 
 const char* const kMixdownCancelled = "analysis cancelled";
@@ -49,7 +50,7 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
         endFrame = std::max(endFrame, start + length);
         return true;
     };
-    for (const MixdownTrack& t : tracks)
+    for (const MixdownTrack& t : tracks) if (!t.routing.bus)
         for (const ClipRef& c : t.clips)
             if (!addEnd(c.timelineStart, c.length)) return "invalid clip duration";
     for (const SampleHit& h : hits.hits)
@@ -63,11 +64,23 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
         endFrame = lastFrame = exactFrames;
     }
 
-    const bool anySolo =
-            std::any_of(tracks.begin(), tracks.end(), [](const MixdownTrack& t) { return t.solo; });
     using Voice = MixdownTrack::Voice;
-    auto silent = [anySolo](const MixdownTrack& t) { return t.voice == Voice::Heard || t.mute || (anySolo && !t.solo); };
-    auto played = [&silent](const MixdownTrack& t) { return t.voice == Voice::Heard || !silent(t); };
+    MixGraph graph;
+    for (const auto& t : tracks) {
+        auto route = std::make_shared<Routing>(t.routing);
+        route->prepare();
+        graph.add(t.id, nullptr, std::move(route));
+    }
+    graph.connect();
+    for (size_t i = 0; i < tracks.size(); ++i) {
+        graph[i].solo = tracks[i].solo;
+        graph[i].mute = tracks[i].mute || tracks[i].voice == Voice::Heard;
+    }
+    graph.paths();
+    auto node = [&](const MixdownTrack& t) -> MixGraph::Node& { return graph[&t - tracks.data()]; };
+    auto played = [&](const MixdownTrack& t) {
+        return !t.routing.bus && (t.voice == Voice::Heard || node(t).audible);
+    };
 
     // Refuse incomplete input up front instead of mistaking it for quiet audio.
     auto onTrack = [](const MixdownTrack& t) {
@@ -93,7 +106,7 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
         const auto& sample = bank.samples[h.sample];
         auto t = std::find_if(tracks.begin(), tracks.end(),
                               [&](const MixdownTrack& track) { return track.id == sample.trackId; });
-        if (t != tracks.end() && !silent(*t) && sample.frames <= 0)
+        if (t != tracks.end() && played(*t) && sample.frames <= 0)
             return "A beat sample is missing" + onTrack(*t);
     }
 
@@ -112,11 +125,12 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
         TrackState st;
         st.model = &t;
         st.buf.assign(kChunk * 2, 0.0f);
+        node(t).buffer = st.buf.data();
         if (!t.effectIds.empty())
             st.chain.reset(EffectHost::instance().buildChain(t.effectIds, t.effectValues,
                                                              t.effectBypasses, t.effectMixes,
                                                              sampleRate, kChunk));
-        if (!silent(t) && !t.effectIds.empty() &&
+        if (node(t).audible && !t.effectIds.empty() &&
             (!st.chain || st.chain->unitCount() != t.effectIds.size())) return "An effect is missing" + onTrack(t);
         states.push_back(std::move(st));
     }
@@ -133,15 +147,18 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
     // Some effects need a moment. Every track waits for the slowest, as it does
     // when the song is played, and here the wait is cut off the beginning: the
     // file starts with the song and lines up with any other made from it.
-    int slowest = 0;
-    for (const TrackState& st : states) if (st.chain) slowest = std::max(slowest, st.chain->lateness());
-    slowest = std::min(slowest, HoldBack::kMost);
-    for (TrackState& st : states) {
-        st.waits = slowest - (st.chain ? std::min(slowest, st.chain->lateness()) : 0);
+    MixGraph::Latency latency;
+    for (const auto& st : states)
+        if (st.chain) latency.add(st.model->routing.bus, st.chain->lateness());
+    for (auto& st : states) {
+        st.waits = latency.wait(st.model->routing.bus, st.chain ? st.chain->lateness() : 0);
         st.hold.prepare();
         st.hold.set(st.waits);
     }
-    const int64_t late = slowest + (masterChain ? masterChain->lateness() : 0);
+    HoldBack direct;
+    direct.prepare();
+    direct.set(latency.buses);
+    const int64_t late = latency.total() + (masterChain ? masterChain->lateness() : 0);
 
     std::vector<float> mixBuf(kChunk * 2), sung(kChunk);
     VoicePool voices;
@@ -161,6 +178,10 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
         // Clips first, then the voices on top, then chains and faders: the
         // order the callback mixes in.
         for (TrackState& st : states) {
+            if (st.model->routing.bus) {
+                std::fill_n(st.buf.data(), frames * 2, 0.0f);
+                continue;
+            }
             const bool complete = st.renderer.render(st.model->clips, pos, static_cast<int>(frames), st.buf.data());
             if (!complete && played(*st.model))
                 return "A recording" + onTrack(*st.model) + " could not be read";
@@ -168,7 +189,7 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
         voices.startHits(hits, pos, static_cast<int>(frames), 0);
         voices.render(static_cast<int>(frames), [&states](int trackId) -> float* {
             for (TrackState& st : states)
-                if (st.model->id == trackId) return st.buf.data();
+                if (!st.model->routing.bus && st.model->id == trackId) return st.buf.data();
             return nullptr;
         });
 
@@ -178,16 +199,24 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
             if (st.model->voice != Voice::No && played(*st.model))
                 for (int i = 0; i < frames; ++i) sung[i] += 0.5f * (st.buf[2 * i] + st.buf[2 * i + 1]);
 
-        for (TrackState& st : states) {
-            const MixdownTrack& t = *st.model;
-            if (silent(t)) continue;
-            st.hold.run(st.buf.data(), static_cast<int>(frames), st.waits);
-            if (st.chain) st.chain->process(st.buf.data(), static_cast<int>(frames), std::max<int64_t>(0, pos - st.waits), sung.data());
-            applyGainPan(st.buf.data(), static_cast<int>(frames), t.gain, t.pan);
-            for (int i = 0; i < frames * 2; ++i) mixBuf[i] += st.buf[i];
+        const MixClock clock{pos};
+        for (bool bus : {false, true}) {
+            // Returns arrive later than the ungrouped sources.
+            if (bus && latency.buses) direct.run(mixBuf.data(), frames, latency.buses);
+            const int inputDelay = bus ? latency.sources : 0;
+            const MixClock fader = clock.behind(bus ? latency.total() : latency.sources);
+            for (TrackState& st : states) {
+                const auto& t = *st.model;
+                auto& strip = node(t);
+                if (bus != strip.bus() || !strip.audible) continue;
+                st.hold.run(st.buf.data(), frames, st.waits);
+                if (st.chain) st.chain->process(st.buf.data(), frames,
+                    std::max<int64_t>(0, pos - inputDelay - st.waits), sung.data());
+                MixGraph::mix(strip, mixBuf.data(), frames, fader, t.gain, t.pan);
+            }
         }
 
-        if (masterChain) masterChain->process(mixBuf.data(), static_cast<int>(frames), std::max<int64_t>(0, pos - slowest));
+        if (masterChain) masterChain->process(mixBuf.data(), frames, std::max<int64_t>(0, pos - latency.total()));
         applyGainPan(mixBuf.data(), static_cast<int>(frames), master.gain, master.pan);
 
         // Master mute is applied here, on the samples, and nowhere else, so

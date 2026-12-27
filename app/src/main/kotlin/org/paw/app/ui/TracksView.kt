@@ -95,7 +95,7 @@ private val ADD_ROW_H = 60.dp
 internal fun selectTrack(controller: SongController, ui: SongUi, trackId: Int) {
     controller.selectedTrack = trackId
     val kind = controller.song.track(trackId)?.kind ?: return
-    if (kind != TRACK_AUDIO && ui.beatsTrack != trackId) {
+    if ((kind == TRACK_BEAT || kind == TRACK_INSTRUMENT) && ui.beatsTrack != trackId) {
         ui.beatsTrack = trackId
         if (controller.song.pattern(ui.beatsPattern)?.track != trackId) ui.beatsPattern = null
     }
@@ -207,7 +207,9 @@ internal fun TracksView(
                                 }
                                 // Not while a clip here is selected: the ghost would sit on
                                 // its grips.
-                                if (selected && track.kind != TRACK_AUDIO && controller.selectedClip?.first != track.id) {
+                                if (track.isBus) {
+                                    BusLane(controller, ui, track, tl)
+                                } else if (selected && track.kind != TRACK_AUDIO && controller.selectedClip?.first != track.id) {
                                     PatternGhost(controller, ui, tl, track)
                                 }
                             }
@@ -252,6 +254,7 @@ private fun AddRow(controller: SongController, ui: SongUi, modifier: Modifier) {
             ui.openBeats(id)
         })
         AppButton("Takes", accent = Colors.dim, padding = 11.dp, height = 44.dp, onClick = { ui.open(SongPanel.Takes) })
+        AppButton("+ Bus", accent = Colors.on, padding = 11.dp, height = 44.dp, onClick = { controller.openNewBus(ui) })
     }
 }
 
@@ -331,6 +334,7 @@ private fun TrackHeader(track: Track, controller: SongController, ui: SongUi, se
             Canvas(Modifier.size(20.dp)) {
                 val tint = if (armed) Colors.red else color
                 when {
+                    track.isBus -> FadersGlyph(tint)
                     beat -> PadsGlyph(tint)
                     track.kind == TRACK_INSTRUMENT -> KeysGlyph(if (track.id in controller.soundProblems) Colors.warn else tint)
                     track.backing || track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE -> WaveGlyph(tint)

@@ -171,6 +171,26 @@ class ProjectFileTest {
         assertEquals("Nothing half done is left", listOf(".nomedia", "South Wicked", "sounds"), there.root.list()!!.sorted())
     }
 
+    @Test fun portableMixRetainsItsBusesCurvesAndTimedLines() {
+        val dir = song()
+        fun needs(bytes: ByteArray) = JSONObject(files(bytes).getValue("manifest.json").decodeToString()).getInt("needs")
+        assertEquals(1, needs(pack(dir)))
+        val s = here.load(dir)!!
+        val bus = Track(4, "Space", TRACK_BUS, inputDevice = InputDevice.None, inputMode = INPUT_NONE,
+            panAutomation = listOf(MixPoint(0, -1f), MixPoint(48_000, .5f)))
+        val send = Send(4, .25f, pre = true, automation = listOf(MixPoint(0, .1f), MixPoint(20_000, .6f)))
+        val vocal = s.tracks.first().copy(sends = listOf(send), gainAutomation = listOf(MixPoint(0, 1f)))
+        val cues = listOf(LyricCue(0, 0), LyricCue(1, 24_000, 48_000))
+        here.save(dir, s.copy(nextTrackId = 5, tracks = listOf(vocal) + s.tracks.drop(1) + bus, lyricCues = cues))
+        val bytes = pack(dir)
+        assertEquals(2, needs(bytes))
+        val read = there.load(open(bytes).dir)!!
+        assertEquals(cues, read.lyricCues)
+        assertTrue(vocal.sameRouting(read.tracks.first()))
+        assertTrue(bus.sameRouting(read.tracks.last()))
+        assertTrue(read.validMixRouting())
+    }
+
     @Test fun itIsAPlainZipThatAnyProgramOpens() {
         val dir = song()
         val all = files(pack(dir, spare = true))
@@ -253,7 +273,7 @@ class ProjectFileTest {
         // One bit, anywhere in what matters.
         for (at in listOf(b.size / 3, b.size / 2, b.size * 3 / 4)) refused(b.copyOf().also { it[at] = (it[at].toInt() xor 4).toByte() }, "damaged")
         val all = files(b)
-        refused(again(all, honest = true) { it.put("needs", 2).put("version", 2) }, "newer Deivox")
+        refused(again(all, honest = true) { it.put("needs", 3).put("version", 3) }, "newer Deivox")
         refused(again(all, honest = true) { it.put("format", "else") }, "isn't a Deivox project")
         // Packed again, squeezed, by some other program.
         val out = ByteArrayOutputStream()

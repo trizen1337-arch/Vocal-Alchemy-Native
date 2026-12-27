@@ -104,6 +104,9 @@ fun MixerView(
         scope.launch { strips.animateScrollToItem(controller.song.tracks.lastIndex) }
         Unit
     }
+    val addBus: () -> Unit = {
+        if (controller.openNewBus(ui)) scope.launch { strips.animateScrollToItem(controller.song.tracks.lastIndex) }
+    }
 
     Column(Modifier.fillMaxSize().background(Colors.bg)) {
         if (!short) {
@@ -130,9 +133,13 @@ fun MixerView(
                             selected = controller.selectedTrack == track.id,
                             onOpen = { openTrack(track.id) },
                             onFx = { openFx(track.id) },
+                            onAutomate = {
+                                selectTrack(controller, ui, track.id)
+                                ui.open(SongPanel.Inspector(track.id, InspectorTab.Automation))
+                            },
                         )
                     }
-                    item(key = "add") { AddColumn(addAudio, addBeat, addInstrument) }
+                    item(key = "add") { AddColumn(addAudio, addBeat, addInstrument, addBus) }
                 }
                 Box(Modifier.padding(top = GAP, bottom = GAP, end = GAP)) {
                     MasterStrip(
@@ -140,6 +147,7 @@ fun MixerView(
                         selected = controller.selectedTrack == MASTER_TRACK_ID,
                         onOpen = { openTrack(MASTER_TRACK_ID) },
                         onFx = { openFx(MASTER_TRACK_ID) },
+                        onAddBus = addBus,
                     )
                 }
             }
@@ -409,11 +417,12 @@ private fun ChannelStrip(
     selected: Boolean,
     onOpen: () -> Unit,
     onFx: () -> Unit,
+    onAutomate: () -> Unit,
 ) {
     var liveGain by remember { mutableStateOf<Float?>(null) }
     val gain = liveGain ?: track.gain
     val color = trackColor(track.id)
-    val nameColor = color
+    val nameColor = if (track.isBus) Colors.on else color
     StripFrame(width, selected, color) {
         if (short) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -436,7 +445,12 @@ private fun ChannelStrip(
             StripName(track.name, nameColor, 2, onOpen, Modifier.fillMaxWidth())
             Spacer(Modifier.height(4.dp))
             FxButton(track.fxOn, color, onFx, Modifier.fillMaxWidth())
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
+            AppButton(
+                "Automate", onAutomate, Modifier.fillMaxWidth().testTag("automate-${track.id}"),
+                accent = if (track.automated) color else Colors.dim, filled = track.automated, padding = 2.dp, fontSize = 12.sp,
+            )
+            Spacer(Modifier.height(4.dp))
             PanDial(controller, track, PAN_H, beside = true)
             Spacer(Modifier.height(8.dp))
             Fader(controller, track.id, track.gain, { liveGain = it }, Modifier.weight(1f))
@@ -461,6 +475,7 @@ private fun MasterStrip(
     selected: Boolean,
     onOpen: () -> Unit,
     onFx: () -> Unit,
+    onAddBus: () -> Unit,
 ) {
     val master = controller.song.master
     var liveGain by remember { mutableStateOf<Float?>(null) }
@@ -485,8 +500,10 @@ private fun MasterStrip(
             StripName("Master", Colors.accent, 2, onOpen, Modifier.fillMaxWidth())
             Spacer(Modifier.height(4.dp))
             FxButton(master.fxOn, Colors.accent, onFx, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(4.dp))
+            AppButton("+ Bus", onAddBus, Modifier.fillMaxWidth().testTag("add-bus"), accent = Colors.on, padding = 2.dp)
             // The track strips' pan, so the faders stand level.
-            Spacer(Modifier.height(8.dp + PAN_H + 8.dp))
+            Spacer(Modifier.height(4.dp + PAN_H + 8.dp))
             Fader(controller, MASTER_TRACK_ID, master.gain, { liveGain = it }, Modifier.weight(1f))
             DbReadout(controller, MASTER_TRACK_ID, gain, stacked = false, modifier = Modifier.fillMaxWidth())
             MuteToggle(master, controller, Modifier.fillMaxWidth())
@@ -498,7 +515,7 @@ private fun MasterStrip(
  *  less width than a strip, since the chip row that adds them in a tall
  *  window is not there. */
 @Composable
-private fun AddColumn(onAddAudio: () -> Unit, onAddBeat: () -> Unit, onAddInstrument: () -> Unit) {
+private fun AddColumn(onAddAudio: () -> Unit, onAddBeat: () -> Unit, onAddInstrument: () -> Unit, onAddBus: () -> Unit) {
     Column(
         Modifier.width(ADD_COLUMN_W).fillMaxHeight(),
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
@@ -506,5 +523,6 @@ private fun AddColumn(onAddAudio: () -> Unit, onAddBeat: () -> Unit, onAddInstru
         AppButton("+ Audio", accent = Colors.accent, onClick = onAddAudio, padding = 4.dp, fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
         AppButton("+ Beat", accent = Colors.accent, onClick = onAddBeat, padding = 4.dp, fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
         AppButton("+ Keys", accent = Colors.accent, onClick = onAddInstrument, padding = 4.dp, fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
+        AppButton("+ Bus", accent = Colors.on, onClick = onAddBus, padding = 4.dp, fontSize = 12.sp, modifier = Modifier.fillMaxWidth())
     }
 }

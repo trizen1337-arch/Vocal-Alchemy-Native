@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstring>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -17,6 +18,7 @@
 #include "AudioEngine.h"
 #include "EffectHost.h"
 #include "Mixdown.h"
+#include "Routing.h"
 #include "Peaks.h"
 
 namespace {
@@ -84,6 +86,45 @@ std::vector<float> toFloatVector(JNIEnv* env, jfloatArray arr) {
     out.resize(n);
     env->GetFloatArrayRegion(arr, 0, n, out.data());
     return out;
+}
+
+// Track.routingWords() packs the same layout for Android and the web studio.
+// Decode only on the caller's thread, never in the audio callback.
+Routing toRouting(JNIEnv* env, jintArray words) {
+    const jsize n = words ? env->GetArrayLength(words) : 0;
+    if (n < 5) return {};
+    std::vector<jint> data(n);
+    env->GetIntArrayRegion(words, 0, n, data.data());
+    size_t i = 0;
+    auto value = [](jint bits) {
+        float f;
+        static_assert(sizeof(f) == sizeof(bits));
+        std::memcpy(&f, &bits, sizeof(f));
+        return f;
+    };
+    auto lane = [&](std::vector<Routing::Point>& line) {
+        if (i >= data.size()) return false;
+        const size_t count = data[i++];
+        if (count > (data.size() - i) / 2) return false;
+        line.reserve(count);
+        for (size_t p = 0; p < count; ++p, i += 2) line.push_back({data[i], value(data[i + 1])});
+        return true;
+    };
+    Routing result;
+    result.bus = data[i++] != 0;
+    result.output = data[i++];
+    if (!lane(result.gain) || !lane(result.pan) || i >= data.size()) return {};
+    const size_t count = data[i++];
+    if (count > (data.size() - i) / 4) return {};
+    for (size_t s = 0; s < count; ++s) {
+        if (data.size() - i < 4) return {};
+        Routing::Send send{data[i], value(data[i + 1]), data[i + 2] != 0, {}};
+        i += 3;
+        if (!lane(send.automation)) return {};
+        result.sends.push_back(std::move(send));
+    }
+    if (i != data.size()) return {};
+    return result;
 }
 
 // Keeps the arrays' order: the clip list is a stack (later clips play over
@@ -318,6 +359,10 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_setTrackParams(
 
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_setTrackVoice(JNIEnv*, jobject, jlong gen, jint trackId, jboolean voice) {
     AudioEngine::instance().setTrackVoice(gen, trackId, voice);
+}
+
+JNIEXPORT void JNICALL Java_org_paw_app_Engine_setRouting(JNIEnv* env, jobject, jlong gen, jint trackId, jintArray words) {
+    AudioEngine::instance().setRouting(gen, trackId, toRouting(env, words));
 }
 
 JNIEXPORT jint JNICALL Java_org_paw_app_Engine_transportPlayPause(JNIEnv*, jobject) {
@@ -600,8 +645,9 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_mixdownAddTrack(
         jboolean solo, jobjectArray paths, jlongArray srcStarts, jlongArray lengths,
         jlongArray timelineStarts, jlongArray fadeIns, jlongArray fadeOuts,
         jfloatArray clipGains, jobjectArray effectIds, jobjectArray controlValues,
-        jbooleanArray effectBypasses, jfloatArray effectMixes, jstring name, jint voice) {
+        jbooleanArray effectBypasses, jfloatArray effectMixes, jstring name, jint voice, jintArray words) {
     MixdownTrack t;
+    t.routing = toRouting(env, words);
     t.id = trackId;
     t.gain = gain;
     t.pan = pan;

@@ -33,7 +33,7 @@ private const val FORMAT = "deivox-project"
 /** What this app writes, and the newest it can read. A file says itself how
  *  new an app has to be to open it, so a small addition doesn't lock out all
  *  that came before. */
-private const val VERSION = 1
+private const val VERSION = 2
 
 private const val MANIFEST = "manifest.json"
 private const val SONG = "project.json"
@@ -238,7 +238,9 @@ class ProjectPacker(private val store: ProjectStore, private val sounds: SoundSt
             (i.note ?: JSONObject()).put("path", pathOf(i)).put("bytes", i.bytes).put("sha256", i.sha),
         )
         val manifest = JSONObject()
-            .put("format", FORMAT).put("version", VERSION).put("needs", VERSION).put("app", app).put("made", System.currentTimeMillis())
+            .put("format", FORMAT).put("version", VERSION)
+            .put("needs", if (song.tracks.any { it.hasMixRouting }) 2 else 1)
+            .put("app", app).put("made", System.currentTimeMillis())
             .put("song", JSONObject().put("name", song.name).put("uid", song.uid).put("tracks", song.tracks.size)
                 .put("seconds", song.endFrame.toDouble() / song.sampleRate).put("bpm", song.tempoBpm.toDouble()))
             .put("files", files)
@@ -497,7 +499,8 @@ internal fun Song.checked(takes: Set<String>, lost: Set<String> = emptySet()): S
     fine(tempoBpm, 10f, 1000f)
     need(beatsPerBar in 1..64)
     need(loopStart in 0..MAX_FRAMES && loopEnd in 0..MAX_FRAMES)
-    need(master.id == MASTER_TRACK_ID && tracks.all { it.id > 0 && it.kind in TRACK_AUDIO..TRACK_INSTRUMENT })
+    need(master.id == MASTER_TRACK_ID && tracks.all { it.id > 0 && it.kind in TRACK_AUDIO..TRACK_BUS })
+    need(validMixRouting() && validLyricCues())
     once(tracks.map { it.id })
     once(patterns.map { it.id })
     once(tracks.flatMap { t -> t.clips.map { it.id } })

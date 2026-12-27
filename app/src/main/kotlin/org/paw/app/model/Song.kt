@@ -226,7 +226,13 @@ data class Track(
     /** What goes with the tuning. While there is one, its effects follow the
      *  tuning in [effects]: change both with [withTune]. */
     val tuneStyle: StylePick? = null,
-)
+    val output: Int = MASTER_TRACK_ID,
+    val sends: List<Send> = emptyList(),
+    val gainAutomation: List<MixPoint> = emptyList(),
+    val panAutomation: List<MixPoint> = emptyList(),
+) {
+    val isBus get() = kind == TRACK_BUS
+}
 
 data class Song(
     val name: String,
@@ -252,6 +258,7 @@ data class Song(
     val takeOrigins: Map<String, Long> = emptyMap(),
     /** Lyrics and performance notes, saved with the song and never sent to the audio engine. */
     val lyrics: String = "",
+    val lyricCues: List<LyricCue> = emptyList(),
     /** The level each boosted take was recorded to be heard at (take path to
      *  linear gain), so placing it again from the Takes panel sounds the same. */
     val takeGains: Map<String, Float> = emptyMap(),
@@ -315,6 +322,7 @@ data class Song(
             takeGains = current.takeGains,
             renders = current.renders,
             lyrics = current.lyrics,
+            lyricCues = cuesFor(current.lyrics),
         )
     }
 }
@@ -462,6 +470,7 @@ private fun Pattern.toJson() = JSONObject().apply {
 private fun Track.toJson() = JSONObject().apply {
     put("id", id)
     put("name", name)
+    writeRouting(this@toJson)
     if (kind != TRACK_AUDIO) put("kind", kind)
     if (samples.isNotEmpty()) put("samples", JSONArray(samples.map { it.toJson() }))
     put("gain", gain.toDouble())
@@ -504,6 +513,7 @@ fun Song.toJson(): JSONObject = JSONObject().apply {
     put("countInBars", countInBars)
     put("micBoostDb", micBoostDb.toDouble())
     put("lyrics", lyrics)
+    if (lyricCues.isNotEmpty()) put("lyricCues", JSONArray(lyricCues.map { it.toJson() }))
     put("takeOrigins", JSONObject().apply { for ((take, frame) in takeOrigins) put(take, frame) })
     if (takeGains.isNotEmpty())
         put("takeGains", JSONObject().apply { for ((take, gain) in takeGains) put(take, gain.toDouble()) })
@@ -598,7 +608,7 @@ private fun trackFromJson(o: JSONObject): Track {
         clips = (0 until clips.length()).map { clipFromJson(clips.getJSONObject(it)) },
         effects = (0 until effects.length()).map { effectFromJson(effects.getJSONObject(it)) },
         uid = o.optString("uid", ""),
-    ).let { t ->
+    ).readRouting(o).let { t ->
         // Settings may be those of an older version of the style; the row has to be there.
         val pick = o.optJSONObject("tuneStyle")?.let(::stylePickFromJson)
         val like = t.tune?.let { pick?.effects(it) }?.map { it.pluginId }
@@ -673,8 +683,9 @@ fun songFromJson(o: JSONObject, legacy: Song = Song(name = "")): Song {
         micBoostDb = o.optDouble("micBoostDb", legacy.micBoostDb.toDouble()).toFloat(),
         takeOrigins = origins?.keys()?.asSequence()?.associateWith { origins.getLong(it) } ?: emptyMap(),
         lyrics = o.optString("lyrics", ""),
+        lyricCues = o.readLyricCues(),
         takeGains = gains?.keys()?.asSequence()?.associateWith { gains.getDouble(it).toFloat() } ?: emptyMap(),
         renders = renders?.keys()?.asSequence()?.associateWith { renderFromJson(renders.getJSONObject(it)) } ?: emptyMap(),
         uid = o.optString("uid", ""),
-    )
+    ).also { require(it.validLyricCues() && it.validMixRouting()) }
 }

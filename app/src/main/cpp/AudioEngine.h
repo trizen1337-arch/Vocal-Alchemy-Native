@@ -16,6 +16,7 @@
 #include "LatencyProbe.h"
 #include "LiveSource.h"
 #include "MonitorFifo.h"
+#include "MixGraph.h"
 #include "RingBuffer.h"
 #include "RtCheck.h"
 #include "Sampler.h"
@@ -200,6 +201,8 @@ public:
     void removeTrack(int64_t gen, int trackId);
     void setTrackParams(int64_t gen, int trackId, float gain, float pan, bool mute, bool solo,
                         bool armed, int inputMode, bool monitor);
+    // Publishes a complete routing/automation snapshot without re-priming disk audio.
+    void setRouting(int64_t gen, int trackId, Routing routing);
     // Marks a track as a voice; see EffectChain::process.
     void setTrackVoice(int64_t gen, int trackId, bool voice);
     // Takes ownership either way: a chain arriving for a stale generation is
@@ -361,6 +364,7 @@ private:
         const int id;
         // Control-side, guarded by mControlMutex.
         std::vector<ClipRef> clips;
+        std::shared_ptr<const Routing> routing = std::make_shared<Routing>();
         // Params, written by control, read by callback.
         std::atomic<float> gain{1.0f};
         std::atomic<float> pan{0.0f};  // -1..1 stereo balance
@@ -379,7 +383,8 @@ private:
         // effects take longest. What comes in live goes straight through.
         HoldBack hold;
         EffectChain* nowChain = nullptr;  // for this burst
-        float smoothL = 0.0f, smoothR = 0.0f;
+        MixGraph::Fader fader;
+        float smoothL = 0.0f, smoothR = 0.0f;  // master
         // 1 normally, gliding to 0 while a take is being captured on this
         // track, so the performer never hears the old take under the new one.
         float ownGate = 1.0f;
@@ -389,6 +394,7 @@ private:
 
     struct TrackArray {
         std::vector<TrackRT*> tracks;
+        MixGraph graph;  // same order, owns the routing snapshots for this array
     };
 
     struct RecordTarget {
@@ -455,15 +461,13 @@ private:
     ~AudioEngine();
 
     // Callback thread only, all five, and only from onAudioReady.
-    // applyFaderPanMeter is the fader/pan/meter tail both the tracks and the
-    // master run: with accumulate it sums into the mix bus (tracks), otherwise
-    // it overwrites (master). It returns the burst peak of what it wrote.
+    // applyFaderPanMeter writes the master output and returns its burst peak.
     void captureInput(oboe::AudioStream* in, bool mayStart);
     void tuneOutput(oboe::AudioStream* out, oboe::AudioStream* in);
     uint64_t adoptSeek();
     void mixTracks(int frames, bool rolling, bool taking, bool inputLive);
     float applyFaderPanMeter(TrackRT& tr, const float* in, float* out, int frames, float gain,
-                             float pan, bool accumulate);
+                             float pan);
     void advancePlayhead(int frames);
 
     void diskLoop();
@@ -481,8 +485,9 @@ private:
     void renderClickInto(float* stereoOut, int frames, int64_t gridStart);
     // Callback thread: the click, as late as the song it counts.
     std::vector<float> mClickBuf;
-    HoldBack mClickHold;
-    int mSlowest = 0;  // the lateness of the slowest track, this burst
+    HoldBack mClickHold, mDirectHold;
+    MixClock mPosition{0};  // unwrapped frame since the last seek, callback only
+    int mSlowest = 0;  // cumulative track and bus latency, this burst
     // Timeline position for a virtual (monotonic) render position, given the
     // generation's start position. Identity unless the loop wraps.
     int64_t loopTimelineOf(int64_t virtualPos, int64_t genOrigin) const;
@@ -559,7 +564,6 @@ private:
     std::vector<Retired> mRetired;  // under mControlMutex
     std::atomic<TrackArray*> mTracksRT{nullptr};
     TrackRT mMaster{-1, false};
-    std::atomic<int> mSoloCount{0};
     MeterSlot mMeterSlots[kMaxMeters];
     std::atomic<int> mMeterCount{0};
     std::atomic<float> mMasterPeak{0.0f};

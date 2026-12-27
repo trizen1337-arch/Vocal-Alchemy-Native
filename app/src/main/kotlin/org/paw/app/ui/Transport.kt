@@ -45,6 +45,7 @@ import org.paw.app.TRANSPORT_STOPPED
 import org.paw.app.model.INPUT_NONE
 import org.paw.app.model.InputDevice
 import org.paw.app.model.MASTER_TRACK_ID
+import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.TRACK_BEAT
 import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.model.Track
@@ -189,7 +190,7 @@ private fun TrackTools(controller: SongController, ui: SongUi, modifier: Modifie
     val master = track.id == MASTER_TRACK_ID
     val beat = track.kind == TRACK_BEAT
     val keys = track.kind == TRACK_INSTRUMENT
-    val voice = !master && !beat && !keys
+    val voice = !master && track.kind == TRACK_AUDIO
     val color = trackColor(track.id)
     fun toggle(tab: InspectorTab, focusInput: Boolean = false) {
         if (panel?.trackId == track.id && panel.tab == tab) return ui.close()
@@ -207,7 +208,8 @@ private fun TrackTools(controller: SongController, ui: SongUi, modifier: Modifie
             ) { toggle(InspectorTab.Track) }
             ToolTab("Tune", TuneGlyph, open(InspectorTab.Tune), color, lit = track.tune?.on == true) { toggle(InspectorTab.Tune) }
         } else {
-            ToolTab(if (master) "Level" else "Track", FadersGlyph, open(InspectorTab.Track), color) { toggle(InspectorTab.Track) }
+            ToolTab(if (master) "Level" else if (track.isBus) "Bus" else "Track", FadersGlyph, open(InspectorTab.Track), color) { toggle(InspectorTab.Track) }
+            if (track.isBus) ToolTab("Inputs", LinesGlyph, open(InspectorTab.Routing), color) { toggle(InspectorTab.Routing) }
             if (beat) ToolTab("Pads", PadsGlyph, ui.panel == null && ui.mode == SongMode.Beats, color) { ui.openBeats(track.id) }
             if (keys) ToolTab("Keys", KeysGlyph, ui.panel == null && ui.mode == SongMode.Beats, color) { ui.openBeats(track.id) }
         }

@@ -508,6 +508,7 @@ fun MiniSlider(
     onReset: (() -> Unit)? = null,
     vertical: Boolean = false,
     centerTick: Boolean = false,
+    onCancel: (() -> Unit)? = null,
 ) {
     val current = androidx.compose.runtime.rememberUpdatedState(value)
     // The gesture blocks outlive a composition; reading the callbacks through
@@ -516,6 +517,7 @@ fun MiniSlider(
     val moved = androidx.compose.runtime.rememberUpdatedState(onChange)
     val start = androidx.compose.runtime.rememberUpdatedState(onStart)
     val commit = androidx.compose.runtime.rememberUpdatedState(onCommit)
+    val cancel = androidx.compose.runtime.rememberUpdatedState(onCancel)
     Canvas(
         modifier
             .then(if (vertical) Modifier.width(40.dp) else Modifier.height(36.dp))
@@ -530,7 +532,7 @@ fun MiniSlider(
                     detectVerticalDragGestures(
                         onDragStart = { pos = current.value; start.value?.invoke() },
                         onDragEnd = { commit.value?.invoke() },
-                        onDragCancel = { commit.value?.invoke() },
+                        onDragCancel = { (cancel.value ?: commit.value)?.invoke() },
                     ) { change, dy ->
                         change.consume()
                         pos = (pos - dy / (size.height - FADER_CAP_H.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -540,7 +542,7 @@ fun MiniSlider(
                     detectHorizontalDragGestures(
                         onDragStart = { pos = current.value; start.value?.invoke() },
                         onDragEnd = { commit.value?.invoke() },
-                        onDragCancel = { commit.value?.invoke() },
+                        onDragCancel = { (cancel.value ?: commit.value)?.invoke() },
                     ) { change, dx ->
                         change.consume()
                         pos = (pos + dx / (size.width - SLIDER_THUMB.toPx()).coerceAtLeast(1f)).coerceIn(0f, 1f)

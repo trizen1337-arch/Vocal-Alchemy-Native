@@ -6,9 +6,11 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** Apart from TuneStyleTest because the songs' JSON is Android's. */
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class TuneStyleSavedTest {
     private val rack = VocalRack.CleanLead.rack()
     private val bare = Track(id = 1, name = "V").withRack(rack)

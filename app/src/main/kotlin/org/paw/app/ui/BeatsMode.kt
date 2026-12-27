@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.paw.app.SongController
 import org.paw.app.model.Pattern
-import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.TRACK_BEAT
 import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.model.barStartFrame
@@ -71,7 +70,7 @@ private val PADS_MIN = 160.dp
 internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean, short: Boolean) {
     val song = controller.song
     val beatTracks = song.tracks.filter { it.kind == TRACK_BEAT }
-    val played = song.tracks.filter { it.kind != TRACK_AUDIO }
+    val played = song.tracks.filter { it.kind == TRACK_BEAT || it.kind == TRACK_INSTRUMENT }
     // A preview is this mode's sound; leaving the mode ends it.
     DisposableEffect(Unit) { onDispose { controller.stopPreview() } }
 
