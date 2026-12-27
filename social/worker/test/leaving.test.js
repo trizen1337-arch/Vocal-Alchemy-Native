@@ -52,6 +52,11 @@ test('nothing someone wrote is left in the database when they delete their accou
   await ok(w.post(`/v1/tracks/${mates}/comments`, u, { body: 'zzmark comment @mate' }));
   await ok(w.put(`/v1/tracks/${mates}/like`, u));
 
+  // A review they paid for, and one they wrote for the team, which stays with the artist who paid for it.
+  w.env.DB.db.exec(`UPDATE users SET credits = 5000 WHERE handle IN ('leaver', 'mate')`);
+  await ok(w.post(`/v1/tracks/${song}/review`, u));
+  w.env.DB.db.exec(`UPDATE team_reviews SET status = 'done', by_id = '${boss.id}', kind = 'rap', said = '{"best":"zzmark line"}' WHERE user_id = '${u.id}'`);
+
   const beat = (await ok(w.post('/v1/beats', u, { title: 'zzmark beat', about: 'zzmark about', durationMs: 60_000, rightsOk: true }))).id;
   await ok(w.call('PUT', `/v1/beats/${beat}/audio`, { token: u.token, bytes: oggOpus(3000), headers: { 'content-type': 'audio/ogg' } }));
   await ok(w.post(`/v1/beats/${beat}/publish`, u));

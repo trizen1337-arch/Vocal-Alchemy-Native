@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { world } from './harness.js';
-import { interleave } from '../src/feeds.js';
+import { interleave, turn } from '../src/feeds.js';
+import { RULES } from '../src/rules.js';
 import { chartScore } from '../src/top.js';
 import { DAY, HOUR } from '../src/util.js';
 
@@ -91,3 +92,39 @@ test('charts count weighted judged ratings for the week', async () => {
   assert.deepEqual(ch.body.entries.map((e) => e.track.title), ['good song', 'ok song']);
   assert.equal(ch.body.entries[0].rank, 1);
 });
+
+test('Hot moves: old hits cool, level songs take turns, what you heard makes room, a new song is near the top', async () => {
+  // Six songs that are as good as level: over two days most of them have been on top.
+  const level = ['a', 'b', 'c', 'd', 'e', 'f'].map((x) => `t_${x}`), led = new Set();
+  for (let h = 0; h < 48; h += RULES.hot.turnHours) led.add(level.map((id) => [turn(id, h * HOUR), id]).sort((x, y) => y[0] - x[0])[0][1]);
+  assert.ok(led.size >= 4, `${led.size} of 6 led`);
+  for (const id of level) for (let h = 0; h < 99; h++) { const x = turn(id, h * HOUR); assert.ok(x >= 1 - RULES.hot.turnBy && x <= 1 + RULES.hot.turnBy); assert.equal(x, turn(id, Math.floor(h / RULES.hot.turnHours) * RULES.hot.turnHours * HOUR)); }
+  // The rest without the turns, which are another way for every id.
+  const by = RULES.hot.turnBy; RULES.hot.turnBy = 0;
+  try { await moves(); } finally { RULES.hot.turnBy = by; }
+});
+async function moves() {
+  const w = world();
+  const fan = await w.user('hot_fan'), other = await w.user('other_fan');
+  const songs = [];
+  // A week of songs, the oldest judged best: as in a small town, where the first week's hit stayed on top.
+  for (let i = 0; i < 12; i++) {
+    const id = await w.track(await w.user(`maker${i}`), `song ${i}`);
+    await w.env.DB.prepare(`UPDATE tracks SET live_at = ?, rate_sw = ?, rate_w = ?, judged_count = ? WHERE id = ?`).bind(w.now() - (11 - i) * 15 * HOUR, (9 - i * 0.2) * 10, 10, Math.max(0, 10 - i), id).run();
+    songs.push(id);
+  }
+  const top = async (u, q = '') => { w.advance(3 * 60_000); return (await w.call('GET', `/v1/feed/hot${q}`, { token: u.token })).body; };
+  const first = (await top(fan)).tracks.map((t) => t.id);
+  assert.ok(first.indexOf(songs[0]) > 5, `the oldest is far down: ${first.indexOf(songs[0])}`);
+  assert.ok(first.indexOf(songs[11]) < 4, 'today\'s song is near the top');
+  assert.deepEqual((await top(other)).tracks.map((t) => t.id), first, 'everybody sees one order while nobody heard anything');
+  // What they heard goes down for them alone.
+  const was = first[0];
+  assert.equal((await w.call('POST', `/v1/tracks/${was}/play`, { token: fan.token, json: {} })).body.counted, true);
+  const body = await top(fan), after = body.tracks.map((t) => t.id);
+  assert.ok(after.indexOf(was) > 0, 'heard, so it makes room');
+  assert.equal((await top(other)).tracks[0].id, was);
+  // A page further on keeps the order of the first page, whatever was heard since.
+  await w.call('POST', `/v1/tracks/${after[1]}/play`, { token: fan.token, json: {} });
+  assert.deepEqual((await w.call('GET', `/v1/feed/hot?asof=${body.asof}`, { token: fan.token })).body.tracks.map((t) => t.id), after);
+}

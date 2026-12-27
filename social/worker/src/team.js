@@ -15,6 +15,7 @@ import { notice, runAll } from './notices.js';
 import { siteBytes, siteLimit, webBytes } from './storage.js';
 import { person, personCols } from './views.js';
 import { shopOpen, shopReady, takings } from './pay.js';
+import { waitingReviews } from './teamreviews.js';
 
 const NEEDS = {
   radio: 1, feature: 1, shelf: 1, beatday: 1, dismiss: 1, hide: 1, restore: 1, warn: 1, mute: 1, unmute: 1,
@@ -261,7 +262,7 @@ export async function waiting(env, user) {
   const r = await env.DB.prepare(
     `SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM reports WHERE status = 'open' GROUP BY target_type, target_id)) reports, (SELECT COUNT(*) FROM problems WHERE done_at IS NULL) problems`,
   ).first();
-  return r.reports + (rank(user) > 1 ? r.problems : 0);
+  return r.reports + (rank(user) > 1 ? r.problems : 0) + (await waitingReviews(env, user));
 }
 
 /** Tells the team that something came in. One line in their activity, however much waits. */
@@ -279,6 +280,7 @@ export async function stats(request, env) {
     `SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM reports WHERE status = 'open' GROUP BY target_type, target_id)) reports, (SELECT COUNT(*) FROM radio) picks,
             (SELECT COUNT(*) FROM playlists WHERE official = 1 AND status = 'live') shelves, (SELECT COUNT(*) FROM users WHERE last_active > ?1 AND deleted = 0) week`,
   ).bind(t - 7 * DAY).first();
+  mine.reviews = await waitingReviews(env, user);
   if (rank(user) < 2) return json({ rank: rank(user), ...mine });
   const r = await env.DB.prepare(
     `SELECT (SELECT COUNT(*) FROM users WHERE deleted = 0) users,

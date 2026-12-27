@@ -35,7 +35,11 @@ import * as problems from './problems.js';
 import * as pages from './pages.js';
 import * as team from './team.js';
 import * as pay from './pay.js';
+import * as play from './play.js';
+import { fits } from './fits.js';
 import * as hearings from './hearings.js';
+import * as reviews from './teamreviews.js';
+import * as gifts from './gifts.js';
 import * as radio from './radio.js';
 import * as barvis from './barvis.js';
 import { picture } from './media.js';
@@ -48,6 +52,7 @@ const ROUTES = [
   ['GET', '/privacy', (r, env) => pages.privacy(env)],
   ['GET', '/takedown', (r, env) => pages.takedown(env)],
   ['GET', '/terms', (r, env) => pages.terms(env)],
+  ['GET', '/paid/:id', (r, env, u, id) => pay.backToApp(u, id)],
   ['GET', '/v1/app', (r, env) => problems.newest(env)],
   ['POST', '/v1/problems', (r, env) => problems.tellProblem(r, env)],
   ['GET', '/i/:id', (r, env, u, id) => picture(r, env, id)],
@@ -153,12 +158,13 @@ const ROUTES = [
   ['GET', '/v1/feed/featured', (r, env, u) => feeds.feedFeatured(r, env, u)],
   ['GET', '/v1/feed/tag/:tag', (r, env, u, t) => feeds.feedTag(r, env, t, u)],
   ['POST', '/v1/tracks/:id/push', (r, env, u, id) => feeds.push(r, env, id)],
-  ['GET', '/v1/push', (r, env) => feeds.pushStatus(r, env)],
+  ['GET', '/v1/push', (r, env, u) => feeds.pushStatus(r, env, u)],
   ['GET', '/v1/charts', (r, env, u) => top.charts(r, env, u)],
   ['GET', '/v1/top/:kind', (r, env, u, k) => top.top(r, env, k, u)],
   ['GET', '/v1/discover', (r, env) => discover.discover(r, env)],
   ['GET', '/v1/search', (r, env, u) => discover.search(r, env, u)],
   ['GET', '/v1/suggest', (r, env, u) => discover.suggest(r, env, u)],
+  ['GET', '/v1/fits', (r, env, u) => fits(r, env, u)],
   ['GET', '/v1/news', (r, env, u) => discover.news(r, env, u)],
   ['GET', '/v1/career', (r, env) => career.career(r, env)],
   ['POST', '/v1/career/checkin', (r, env) => career.checkin(r, env)],
@@ -167,6 +173,13 @@ const ROUTES = [
   ['POST', '/v1/membership', (r, env) => members.spendOnIt(r, env)],
   ['GET', '/v1/tracks/:id/session', (r, env, u, id) => hearings.hearing(r, env, id)],
   ['POST', '/v1/tracks/:id/session', (r, env, u, id) => hearings.askHearing(r, env, id)],
+  ['GET', '/v1/tracks/:id/hits', (r, env, u, id) => tracks.getHits(r, env, id)],
+  ['PUT', '/v1/tracks/:id/hits', (r, env, u, id) => tracks.putHits(r, env, id)],
+  ['GET', '/v1/tracks/:id/review', (r, env, u, id) => reviews.reviews(r, env, id)],
+  ['POST', '/v1/tracks/:id/review', (r, env, u, id) => reviews.ask(r, env, id)],
+  ['DELETE', '/v1/tracks/:id/review', (r, env, u, id) => reviews.callOff(r, env, id)],
+  ['GET', '/v1/gift/:handle', (r, env, u, h) => gifts.gift(r, env, h)],
+  ['POST', '/v1/gift/:handle', (r, env, u, h) => gifts.give(r, env, h)],
   ['GET', '/v1/radio', (r, env) => radio.radio(r, env)],
   ['GET', '/v1/radio/picks', (r, env) => radio.picks(r, env)],
   ['PUT', '/v1/radio/:id', (r, env, u, id) => radio.pick(r, env, id, true)],
@@ -185,6 +198,8 @@ const ROUTES = [
   // The shop on the website
   ['GET', '/v1/shop', (r, env) => pay.shop(r, env)],
   ['POST', '/v1/shop/checkout', (r, env) => pay.checkout(r, env)],
+  ['POST', '/v1/play/orders', (r, env) => play.order(r, env)],
+  ['POST', '/v1/play/purchases', (r, env) => play.bought(r, env)],
   ['GET', '/v1/shop/orders/:id', (r, env, u, id) => pay.order(r, env, id)],
   ['PUT', '/v1/shop/renewal', (r, env) => pay.renewal(r, env, true)],
   ['DELETE', '/v1/shop/renewal', (r, env) => pay.renewal(r, env, false)],
@@ -348,8 +363,6 @@ const ROUTES = [
   ['DELETE', '/v1/rooms/:id/messages/:mid', (r, env, u, id, m) => rooms.removeRoomMessage(r, env, id, m)],
 
   // Buying inside the app, which stays shut
-  ['GET', '/v1/store', (r, env) => money.store(r, env)],
-  ['POST', '/v1/purchases', (r, env) => money.purchase(r, env)],
   ['GET', '/v1/reviews/queue', (r, env) => money.reviewQueue(r, env)],
   ['POST', '/v1/reviews/:id', (r, env, u, id) => money.deliverReview(r, env, id)],
   ['GET', '/v1/tracks/:id/reviews', (r, env, u, id) => money.myReviews(r, env, id)],
@@ -361,6 +374,14 @@ const ROUTES = [
   ['GET', '/v1/admin/stats', (r, env) => team.stats(r, env)],
   ['GET', '/v1/admin/log', (r, env, u) => team.log(r, env, u)],
   ['GET', '/v1/admin/team', (r, env) => team.people(r, env)],
+  ['GET', '/v1/team/reviews', (r, env) => reviews.queue(r, env)],
+  ['GET', '/v1/team/reviews/:id', (r, env, u, id) => reviews.open(r, env, id)],
+  ['POST', '/v1/team/reviews/:id', (r, env, u, id) => reviews.deliver(r, env, id)],
+  ['DELETE', '/v1/team/reviews/:id', (r, env, u, id) => reviews.giveBack(r, env, id)],
+  ['POST', '/v1/team/reviews/:id/take', (r, env, u, id) => reviews.take(r, env, id)],
+  ['POST', '/v1/team/reviews/:id/ping', (r, env, u, id) => reviews.ping(r, env, id)],
+  ['PUT', '/v1/team/reviews/:id/helped', (r, env, u, id) => reviews.helped(r, env, id)],
+  ['DELETE', '/v1/team/shortlist/:id', (r, env, u, id) => reviews.pass(r, env, id)],
   ['GET', '/v1/team/:type/:id', (r, env, u, type, id) => team.card(r, env, type, id)],
   ['POST', '/v1/admin/credits', (r, env) => team.giveCredits(r, env)],
   ['GET', '/v1/admin/problems', (r, env, u) => problems.listProblems(r, env, u)],
@@ -407,8 +428,9 @@ export async function handle(request, env) {
   return json({ error: pathMatched ? 'method_not_allowed' : 'not_found' }, pathMatched ? 405 : 404);
 }
 
-/** Once a minute (wrangler.toml): the next song for Barvis, and a second one while there is time. */
+/** Once a minute (wrangler.toml): what was bought through Google Play, then the next song for Barvis, and a second one while there is time. */
 export async function scheduled(event, env) {
+  await play.lookAfter(env).catch((e) => console.error(JSON.stringify({ at: 'play', error: String(e?.message || e) })));
   for (let i = 0; i < 2; i++) if (!(await barvis.work(env))) break;
 }
 

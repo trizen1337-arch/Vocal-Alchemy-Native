@@ -36,7 +36,7 @@ async function file(request, env) {
   const now = await current(env), path = decodeURIComponent(new URL(request.url).pathname);
   if (!now) return new Response('Deivox is on its way', { status: 503, headers: { 'retry-after': '60' } });
   const ask = (name) => env.FILES.get(`${now.id}/${name}`, { onlyIf: request.headers });
-  let name = path === '/' ? 'index.html' : path.slice(1), got = name === '_headers' || name === 'files.json' ? null : await ask(name);
+  let name = path === '/' ? 'index.html' : path.slice(1), got = name === '_headers' || name === 'files.json' ? null : (name === 'get.json' && (await env.FILES.get('app/get.json', { onlyIf: request.headers }))) || (await ask(name));
   // A page that was open through an update still needs the studio it came with, and its sounds. (kits and starter: names from before 27 December 2026.)
   if (!got && /^\/studio\/(v|a|kits)\/[^/]+\/?.*|^\/studio\/starter\./.test(path)) for (const id of now.before) if ((got = await env.FILES.get(`${id}/${name}`, { onlyIf: request.headers }))) break;
   // Any address of the app opens the app. A missing file of the site is missing.
@@ -67,16 +67,20 @@ async function app(request, env) {
   if (part) h.set('content-range', `bytes ${from}-${from + long - 1}/${got.size}`);
   return new Response(request.method === 'HEAD' ? null : got.body, { status: part ? 206 : 200, headers: h });
 }
-/** Brings over the app that get.json of the site shown speaks of. Only a file with the right print is kept, and the one before it goes. */
+/**
+ * Brings over the app that get.json speaks of: the one put into the bucket as
+ * app/get.json, so that a new app needs no new site, or else the site's own. Only a
+ * file with the right print is kept, and the one before it goes.
+ */
 export async function bring(env, id, ask = fetch) {
-  const a = await (await env.FILES.get(`${id}/get.json`))?.json();
+  const a = await ((await env.FILES.get('app/get.json')) ?? (await env.FILES.get(`${id}/get.json`)))?.json();
   if (!a?.bytes || !/^[0-9a-f]{64}$/.test(a.sha256)) return '';
   const key = `app/${a.file}`, all = (await env.FILES.list({ prefix: 'app/' })).objects;
   if (!all.some((o) => o.key === key && o.size === a.bytes)) {
     const r = await must(await ask(a.from)), { readable, writable } = new FixedLengthStream(a.bytes);
     await Promise.all([r.body.pipeTo(writable), env.FILES.put(key, readable, { sha256: a.sha256 })]);
   }
-  const old = all.map((o) => o.key).filter((k) => k !== key);
+  const old = all.map((o) => o.key).filter((k) => k.endsWith('.apk') && k !== key);
   if (old.length) await env.FILES.delete(old);
   return all.some((o) => o.key === key) ? '' : `${a.file} is here`;
 }

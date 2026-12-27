@@ -298,6 +298,21 @@ export async function town(realNow = Date.now()) {
   await must(w.post('/v1/reports', p.kaylo, { targetType: 'comment', targetId: (await say(songs.porch, p.big_lenox, 'This is trash and so are you')).id, reason: 'harassment' }));
   w.sql(`INSERT INTO hearings (id, user_id, track_id, wants, got, each, created_at, due_at) VALUES ('hg_demo', ?, ?, 25, 9, 9, ?, ?) RETURNING id`, owner.id, songs.wicked, w.now() - 30 * HOUR, w.now() + 42 * HOUR);
 
+  // Reviews by the team: one the owner got, one with its song on the shortlist, one being written and two that wait.
+  const review = env.DB.db.prepare(`INSERT INTO team_reviews (id, track_id, user_id, cost, status, created_at, due_at, by_id, taken_at, heard_ms, ping_at, kind, said, done_at, shortlist) SELECT ?, id, user_id, 200, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM tracks WHERE id = ?`);
+  const reviewed = (words, marks, moments, best, fix) => JSON.stringify({ words: Object.fromEntries(['writing', 'delivery', 'flow', 'beat', 'mix', 'replay'].map((k, i) => [k, words[i]])), marks: Object.fromEntries(['writing', 'delivery', 'flow', 'beat', 'mix', 'replay'].map((k, i) => [k, marks[i]])), moments, best, fix });
+  const REVIEWED = [
+    reviewed(['The second verse has a street in it, with a name and a smell. The first one could be about anybody', 'You start careful and open up at "half a mile". From there on I believe every word', 'You sit right behind the snare for the whole song, and one switch before the last hook would wake it up', 'Your low voice fills just the space the guitar leaves', 'The voice gets lost when the bass comes in at the hook. Two decibels and it is out front', 'I played the second half again on the way home'], [3, 4, 3, 5, 2, 4],
+      [{ at: 38_000, text: 'the guitar drops out and it is only you' }, { at: 71_000, text: 'the bass covers the first line of the hook' }], 'The second verse. Somebody who has never been on that street can see it', 'Bring the voice up over the bass in the hook'),
+    reviewed(['Plain words, no line wasted, and the rain in it means something every time', 'Close to the microphone and never pushed', 'Late on purpose, and it works', 'Made for each other', 'The harmony on the right could be a touch louder', 'All day'], [4, 5, 4, 5, 4, 5], [{ at: 64_000, text: 'the harmony comes in' }], 'The harmony in the second hook', 'Give the last hook four more bars before it ends')];
+  const rv = (id, status, track, asked, more = {}) => review.run(id, status, w.now() - asked, w.now() - asked + 72 * HOUR, more.by ?? null, more.by ? w.now() - HOUR : null, more.heard ?? 0, more.by ? w.now() : null, more.said ? 'rap' : '', more.said ?? '', more.said ? w.now() - 2 * HOUR : null, more.list ?? 0, track);
+  rv('tr_demo1', 'done', songs.moving, 26 * HOUR, { by: mod.id, said: REVIEWED[0], list: 1 });
+  rv('tr_demo2', 'done', songs.porch, 40 * HOUR, { by: owner.id, said: REVIEWED[1], list: 1 });
+  rv('tr_demo3', 'taken', songs.night, 30 * HOUR, { by: mod.id, heard: 9e8 });
+  rv('tr_demo4', 'waiting', songs.gold, 20 * HOUR);
+  rv('tr_demo5', 'waiting', songs.rookie, 4 * HOUR);
+  env.DB.db.exec(`UPDATE users SET credits = credits + 240 WHERE id = '${owner.id}'`);
+
   // Barvis has listened to one song of the owner's, and read it line by line.
   env.AI = model;
   await must(w.patch(`/v1/tracks/${songs.wicked}`, owner, { sound: ['southern'], writing: ['storytelling'], goingFor: 'Front porch, no gloss' }));

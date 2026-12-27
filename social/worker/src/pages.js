@@ -17,21 +17,27 @@ const write = (env) => (contact(env) ? `<a href="mailto:${esc(contact(env))}">${
 
 const LINKS = [['/rules', 'House rules'], ['/privacy', 'Privacy'], ['/terms', 'Buying on Deivox'], ['/takedown', 'Takedown requests']];
 
-const page = (path, title, inside) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+const page = (path, title, inside, kept = true) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}, Deivox</title><style>
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0f0e14;color:#d9d5e6;font:17px/1.6 system-ui,sans-serif}
 main{max-width:38em;margin:0 auto;padding:32px 20px 64px}h1{font-size:30px;line-height:1.15;color:#f4f2fa;margin:0 0 4px}h2{font-size:20px;line-height:1.3;color:#f4f2fa;margin:34px 0 6px}
 p{margin:0 0 12px}ul{margin:0 0 12px;padding-left:1.2em}li{margin:0 0 7px}a{color:#a496ff}.date{color:#a9a4bd;font-size:15px;margin-bottom:22px}nav{margin-top:44px;display:flex;flex-wrap:wrap;gap:8px 22px;font-size:15px}
 </style></head><body><main><h1>${title}</h1>${inside}
-<nav>${LINKS.filter(([p]) => p !== path).map(([p, name]) => `<a href="${p}">${name}</a>`).join('')}</nav></main></body></html>`, {
+${kept ? `<nav>${LINKS.filter(([p]) => p !== path).map(([p, name]) => `<a href="${p}">${name}</a>`).join('')}</nav>` : ''}</main></body></html>`, {
   headers: {
     'content-type': 'text/html; charset=utf-8',
-    'cache-control': 'public, max-age=300',
+    'cache-control': kept ? 'public, max-age=300' : 'no-store',
     'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
   },
 });
+
+/** Where paying ends for somebody who came from the app. */
+export const leadBack = (to, not) => page('/paid', not ? 'Nothing was charged' : 'Thank you', `
+<p>${not ? 'You left before paying.' : 'What you bought is in the app. If it isn’t there right away, give it a minute.'}</p>
+<p style="margin:26px 0"><a href="${esc(to)}" style="display:block;text-align:center;background:#a496ff;color:#0f0e14;font-weight:600;text-decoration:none;border-radius:16px;padding:17px">Back to Deivox</a></p>
+<p>You can also just switch back to the app yourself.</p>`, false);
 
 /** GET /rules */
 export const rules = (env) => page('/rules', 'House rules', `
@@ -79,6 +85,7 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 </ul>
 <h2>Who sees what</h2>
 <p>People here see your page, what you post, your counts, and a green dot when you’re around. You can turn the dot off. Artists never learn who judged their song. Nobody is told that you visited their page, only how many people did.</p>
+<p>When you ask for a review by the team, the team sees that you asked, and what they wrote is for you and them. Send somebody’s song to Hot or give them membership, and they hear that it was you; with membership you can leave your name out.</p>
 <p>A song can be heard outside Deivox only if you turn on its link.</p>
 <p>Messages aren’t encrypted from end to end. They’re for the people in the chat, and the team reads one when it’s reported.</p>
 <h2>Where you are</h2>
@@ -94,12 +101,12 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <h2>When you report a problem</h2>
 <p>You see everything that goes along before you send it: what you wrote, the app’s version, your phone’s model and Android version, and where the app stopped if it did. Never your songs. Reports are deleted ${RULES.keepDoneProblemsDays} days after we’re done with them, and after ${RULES.keepProblemsDays} days in any case.</p>
 <h2>When you buy something</h2>
-<p>You pay on a page of Stripe, a payment company. Your card number never reaches Deivox. We tell Stripe your account’s number here and what you’re buying. Stripe tells us that it’s paid, and we keep what you bought, when and for how much. <a href="https://stripe.com/privacy">What Stripe does with your data</a> is on its own page.</p>
+<p>You pay on a page of Stripe, a payment company. Your card number never reaches Deivox. We tell Stripe your account’s number here and what you’re buying. Stripe tells us that it’s paid, and we keep what you bought, when and for how much. <a href="https://stripe.com/privacy">What Stripe does with your data</a> is on its own page.${env.PLAY_SERVICE_ACCOUNT ? ' In the app from Google Play you pay through Google instead. We give it a made-up name for your account and get back what was bought, when and whether it’s paid.' : ''}</p>
 <h2>Who else is involved</h2>
-<p>Deivox runs on Cloudflare, which stores the data, handles every connection, internet addresses included, and runs the AI models Barvis listens with, on our behalf. Stripe handles payments, if you make one. Nobody else gets it, unless the law makes us hand something over.</p>
+<p>Deivox runs on Cloudflare, which stores the data, handles every connection, internet addresses included, and runs the AI models Barvis listens with, on our behalf. Stripe handles payments, if you make one${env.PLAY_SERVICE_ACCOUNT ? ', or Google in the app from Google Play' : ''}. Nobody else gets it, unless the law makes us hand something over.</p>
 <h2>How long it’s kept</h2>
 <p>As long as you have your account. Page visits go after ${Math.round(RULES.keepVisitsDays / 30.4)} months. A song or beat the team takes down is kept for ${RULES.keepRemovedDays} days, in case that was a mistake.</p>
-<p>You can delete your account in Settings, and it happens right away. Your page, songs, beats, pictures, comments and messages are gone for good. A crew or chat room you ran goes on with whoever has been in it longest. A membership stops renewing. What’s left says “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, reports about broken rules and what the team did about them, and what you bought, for the books. Safety copies of the database are gone within 30 days.</p>
+<p>You can delete your account in Settings, and it happens right away. Your page, songs, beats, pictures, comments and messages are gone for good. A crew or chat room you ran goes on with whoever has been in it longest. A membership stops renewing. What’s left says “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, reports about broken rules, reviews you wrote for the team, which the artists paid for, and what the team did about them, and what you bought, for the books. Safety copies of the database are gone within 30 days.</p>
 <h2>What you can ask for</h2>
 <p>A copy of what Deivox has about you, or that something wrong is put right or deleted. Write from anywhere; we may ask you something to be sure it’s you.</p>
 <h2>Under 13</h2>
@@ -121,10 +128,16 @@ ${RULES.shop.packs.map((p) => `<li>${p.credits.toLocaleString('en-US')} credits:
 <p>Prices are in US dollars. You see the full amount before you pay.</p>
 <h2>Barvis’s full read</h2>
 <p>Barvis is a program that gives automatic feedback. What he says about a song in short is free, on every song for members and on the first one for everybody. The full read, part by part, takes ${RULES.barvis.full.credits} credits, and members have one free every seven days. It’s made by a machine and it can be wrong. If he can’t do it, you get the credits back by themselves.</p>
+<h2>A review by the team</h2>
+<p>A person from the Deivox team hears your whole song and writes to you about it: six parts, always looked at the same way, moments in the song, the best thing about it and the one thing to fix first. It is their honest opinion, so it can be hard to read. It costs credits and is there within three days. If nobody gets to it in time, all of the credits come back by themselves. It isn’t a rating, it counts for no chart or award, and it doesn’t buy a place among the featured songs: whoever reviews a song can put it up for that, and the team decides.</p>
+<h2>Membership for somebody else</h2>
+<p>You can give membership to somebody, for credits or by card. It adds to the time they have, never renews by itself, and they hear from you unless you leave your name out. If you get your money back for it, the days you gave go too.</p>
 <h2>Membership renews until you stop it</h2>
 <p>You pay for a month at a time, and it renews by itself every month at the same price. You can stop it whenever you like with one tap on the page you bought it on, and you stay a member until the paid month is over. If the price ever goes up, we tell you at least 30 days before, and you can stop first.</p>
-<h2>What credits are</h2>
-<p>Credits are for spending on Deivox: a day in Hot, a judge session, extra listens, a full read by Barvis, or membership. The ones you buy and the ones you earn are the same, and they don’t run out. They aren’t money, they have no cash value, and they can’t be passed on or paid out.</p>
+${env.PLAY_SERVICE_ACCOUNT ? `<h2>In the app from Google Play</h2>
+<p>There you pay through Google Play, in the money of your country, and Google sends you the receipt. Membership bought there is stopped in your subscriptions in Google Play, or with the same tap as everywhere else on Deivox. Google can pay money back as well, by its own rules, and then what it bought goes too.</p>
+` : ''}<h2>What credits are</h2>
+<p>Credits are for spending on Deivox: a day in Hot, a judge session, extra listens, a full read by Barvis, a review by the team, or membership, for you or somebody else. The ones you buy and the ones you earn are the same, and they don’t run out. They aren’t money, they have no cash value, and they can’t be passed on or paid out. What you can give somebody is membership.</p>
 <h2>What money doesn’t buy</h2>
 <p>A better rating, a place in a chart, a win or a crown. Sessions and extra listens give you feedback. Judges hear the song blind. These reviews have no weight in ratings, charts or contests. If fewer judges than you paid for hear your song within ${RULES.hearing.hours} hours, you get the credits for the missing ones back by themselves.</p>
 <h2>Getting your money back</h2>

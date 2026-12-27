@@ -60,6 +60,8 @@ export async function mentions(env, text, from, { key, track = null, ref = null,
 export const genre = (value) => (value === undefined || value === null || value === '' ? ''
   : GENRES.includes(value) ? value : fail(400, 'bad_genre'));
 
+/** When it hits: three letters each, at most two thousand of them (web/public/js/beat.js). */
+const hitText = (value) => (typeof value === 'string' && value.length <= 6000 && /^([\w-]{3})*$/.test(value) ? value : '');
 export const peaks = (value) => (typeof value === 'string' && /^[0-9a-z]{0,160}$/.test(value) ? value : '');
 
 /** The people named as being on a song. Anyone can be named: it takes their yes to put them on it. */
@@ -120,7 +122,7 @@ const setTags = (env, id, text, t) => [
 /**
  * POST /v1/tracks {title, durationMs, description?, lyrics?, genre?, explicit?, peaks?,
  * beatId?, beatCredit?, feats?: [handles], guests?: [names], contestId?, battle?, sound?: [tags],
- * writing?: [tags], goingFor?, facts?, barvis?: false}, or
+ * writing?: [tags], goingFor?, facts?, hits?, barvis?: false}, or
  * {kind: 'photo', description?, feats?, guests?} for a post that is only a picture.
  * [feats] are asked when it goes up; [guests] are names of people who aren't here.
  */
@@ -154,15 +156,35 @@ export async function createTrack(request, env) {
   const asks = await asking(env, user, id, people, t, false);
   await runAll(env, [
     env.DB.prepare(
-      `INSERT INTO tracks (id, user_id, title, description, duration_ms, created_at, lyrics, genre, explicit, peaks, beat_id, beat_credit, battle_only, want_contest, kind, guests, sound_tags, writing_tags, going_for, facts, barvis_off, cypher_id, shared_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO tracks (id, user_id, title, description, duration_ms, created_at, lyrics, genre, explicit, peaks, beat_id, beat_credit, battle_only, want_contest, kind, guests, sound_tags, writing_tags, going_for, facts, barvis_off, cypher_id, shared_id, hits)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, user.id, title, description, durationMs, t, lyrics, tagged ? genreOf(kinds) : genre(b.genre), b.explicit === true ? 1 : 0, peaks(b.peaks),
       beatId, beatCredit, b.battle === true && !photo ? 1 : 0, b.contestId && !photo ? String(b.contestId) : null, photo ? 'photo' : 'song', guests,
-      tagText(kinds.sound), tagText(kinds.writing), goal, photo ? '' : cleanFacts(b.facts), b.barvis === false ? 1 : 0, cypher?.id ?? null, shared?.id ?? null),
+      tagText(kinds.sound), tagText(kinds.writing), goal, photo ? '' : cleanFacts(b.facts), b.barvis === false ? 1 : 0, cypher?.id ?? null, shared?.id ?? null, photo ? '' : hitText(b.hits)),
     ...setTags(env, id, description, t),
     ...asks,
   ]);
   return json({ id, audioUpload: `/v1/tracks/${id}/audio`, previewUpload: `/v1/tracks/${id}/preview` }, 201);
+}
+
+/** Whoever may say when a song hits that was posted before anybody measured it: its people, and the team. */
+const mayMeasure = async (env, user, t) => t.user_id === user.id || rank(user) > 0 || !!(await env.DB.prepare(`SELECT 1 FROM track_feats WHERE track_id = ? AND user_id = ?`).bind(t.id, user.id).first());
+
+/** GET /v1/tracks/:id/hits: for the cover to move with, asked for when it plays. */
+export async function getHits(request, env, id) {
+  const user = await requireUser(request, env);
+  const t = await env.DB.prepare(`SELECT id, user_id, hits FROM tracks WHERE id = ? AND status = 'live'`).bind(id).first() || fail(404, 'no_track');
+  return json(t.hits ? { hits: t.hits } : { hits: '', measure: await mayMeasure(env, user, t) }, 200, { 'cache-control': t.hits ? 'private, max-age=86400' : 'no-store' });
+}
+
+/** PUT /v1/tracks/:id/hits {hits}: once, for a song that has none. */
+export async function putHits(request, env, id) {
+  const user = await requireUser(request, env), b = await body(request);
+  const t = await env.DB.prepare(`SELECT id, user_id, hits FROM tracks WHERE id = ? AND status = 'live' AND kind = 'song'`).bind(id).first() || fail(404, 'no_track');
+  if (!(await mayMeasure(env, user, t))) fail(403, 'not_yours');
+  const hits = hitText(b.hits) || fail(400, 'bad_field');
+  await env.DB.prepare(`UPDATE tracks SET hits = ? WHERE id = ? AND hits = ''`).bind(hits, id).run();
+  return json({ ok: true });
 }
 
 /** Whether one more song may go up today. What counts is what went up: a try the line cut short doesn't, a song taken down again does. */

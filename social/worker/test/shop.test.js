@@ -84,6 +84,23 @@ test('the shop is shut until everything is in place, and with test keys it is op
   assert.equal((await w.get('/v1/shop')).status, 401);
 });
 
+test('paying from the app leads back into it, and into no other', async () => {
+  const { w, a, asked } = await shop();
+  const go = async (app) => { const r = await w.post('/v1/shop/checkout', a, { item: 'credits_200', ageOk: true, app }); return { order: r.body.order, form: asked.at(-1).form }; };
+  const read = async (path) => { const r = await w.get(path); return { ...r, text: typeof r.body === 'object' && r.body.byteLength !== undefined ? new TextDecoder().decode(r.body) : JSON.stringify(r.body) }; };
+  const { order, form } = await go('com.deivox');
+  const there = new URL(form.success_url), left = new URL(form.cancel_url);
+  assert.equal(there.pathname, `/paid/${order}`);
+  const { status, headers, text } = await read(there.pathname + there.search);
+  assert.equal(status, 200);
+  assert.ok(text.includes(`href="intent://paid/${order}#Intent;scheme=deivox;package=com.deivox;end"`), text);
+  assert.equal(headers.get('cache-control'), 'no-store');
+  assert.match((await read(left.pathname + left.search)).text, /Nothing was charged/);
+  // Another app's name is as good as none: it's the website then.
+  assert.equal((await go('com.other.app')).form.success_url.startsWith('https://site.test/shop?done='), true);
+  for (const bad of [`/paid/${order}?app=com.other.app`, `/paid/${order}`, '/paid/x%22onload?app=com.deivox']) assert.equal((await read(bad)).status, 404, bad);
+});
+
 test('credits: an order, a page to pay on, and the credits only when Stripe says so, once', async () => {
   const { w, a, say, buy, paidFor, asked } = await shop();
   assert.equal((await w.post('/v1/shop/checkout', a, { item: 'credits_200' })).body.error, 'age');
@@ -205,7 +222,7 @@ test('membership: the first month, renewing, stopping, starting again, and weeks
   assert.equal(await until(), w.now() + (10 + 30 + 3) * DAY);
   assert.equal((await w.get('/v1/membership', a)).body.membership.how, 'paid');
   assert.equal((await w.get(`/v1/shop/orders/${order}`, a)).body.order.paid, true);
-  assert.deepEqual((await w.get('/v1/shop', a)).body.renews, { on: true, until: Math.floor(w.now() / 1000) * 1000 + 30 * DAY });
+  assert.deepEqual((await w.get('/v1/shop', a)).body.renews, { on: true, until: Math.floor(w.now() / 1000) * 1000 + 30 * DAY, via: 'card' });
   assert.equal((await w.post('/v1/shop/checkout', a, { item: 'member', ageOk: true })).body.error, 'already_renews');
   const was = await until();
   w.advance(30 * DAY);
@@ -317,4 +334,34 @@ test('a member is one wherever people see them, and no longer than it lasts', as
   assert.deepEqual(await seen(), [true, true]);
   w.advance(8 * DAY);
   assert.deepEqual(await seen(), [false, false]);
+});
+
+test('a month for somebody else: paid once, no renewal, theirs at once, and gone again with a refund', async () => {
+  const { w, a, say, buy, paidFor, asked } = await shop();
+  const b = await w.user('friend');
+  const until = (u) => w.sql(`SELECT premium_until p FROM users WHERE id = ?`, u.id).p;
+  assert.deepEqual((await w.get('/v1/gift/friend', a)).body.card, { cents: 399, days: 30 });
+  assert.equal((await w.post('/v1/shop/checkout', a, { item: 'gift', ageOk: true, to: 'artist' })).body.error, 'yourself');
+  assert.equal((await w.post('/v1/shop/checkout', a, { item: 'gift', ageOk: true, to: 'nobody_here' })).status, 404);
+  const r = await w.post('/v1/shop/checkout', a, { item: 'gift', ageOk: true, to: 'friend' });
+  const form = asked.at(-1).form, x = paidFor(r.body.order, 399);
+  assert.deepEqual([form.mode, form['line_items[0][price_data][product_data][name]'], form['line_items[0][price_data][recurring][interval]'], form.cancel_url], ['payment', 'A month of Deivox membership for @friend', undefined, 'https://site.test/u/friend']);
+  assert.equal(until(b), 0);
+  assert.deepEqual([(await say('checkout.session.completed', x)).body.did, (await say('checkout.session.completed', x)).body.did], ['gift', 'again']);
+  assert.deepEqual([until(b), until(a)], [w.now() + 30 * DAY, 0]);
+  assert.deepEqual((await w.get(`/v1/shop/orders/${r.body.order}`, a)).body.order, { id: r.body.order, item: 'gift', credits: 0, paid: true, to: 'friend' });
+  assert.equal((await w.get('/v1/shop', a)).body.orders[0].to, 'friend');
+  assert.deepEqual((await w.get('/v1/activity?feedback=1', b)).body.items.map((n) => [n.kind, n.who.handle]), [['gifted', 'artist']]);
+  assert.deepEqual((await w.get('/v1/activity?feedback=1', a)).body.items.map((n) => [n.kind, n.who.handle]), [['gift_sent', 'friend']]);
+  // Weeks they have themselves stay theirs.
+  w.env.DB.db.exec(`UPDATE users SET premium_until = premium_until + ${7 * DAY} WHERE handle = 'friend'`);
+  await say('charge.refunded', { id: 'ch_g', payment_intent: x.payment_intent, refunded: true, amount: 399, amount_refunded: 399 });
+  assert.equal(until(b), w.now() + 7 * DAY);
+  // Gone before the money came: the one who paid gets its worth in credits.
+  const c = await w.user('leaver');
+  const s = await w.post('/v1/shop/checkout', a, { item: 'gift', ageOk: true, to: 'leaver', quiet: true });
+  w.env.DB.db.exec(`UPDATE users SET deleted = 1, banned = 1 WHERE id = '${c.id}'`);
+  assert.equal((await say('checkout.session.completed', paidFor(s.body.order, 399))).body.did, 'credits');
+  assert.equal(credits(w, a), 400);
+  fine(w);
 });

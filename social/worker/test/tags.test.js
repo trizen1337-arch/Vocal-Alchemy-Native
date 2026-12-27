@@ -187,7 +187,7 @@ test('a featured song goes into Hot at once, and comes back after longer and lon
   w.advance(12 * H);
   assert.equal((await hot())[3].id, old);
   // One that stands high by itself isn't moved down for being picked.
-  const best = now[0].id;
+  const best = (await hot())[0].id;
   await w.post('/v1/admin/feature', boss, { trackId: best });
   assert.equal((await hot()).findIndex((t) => t.id === best), 0);
   await w.post('/v1/admin/feature', boss, { trackId: old, on: false });

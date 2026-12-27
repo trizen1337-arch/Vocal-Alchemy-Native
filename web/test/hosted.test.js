@@ -97,5 +97,10 @@ test('the app comes from us: brought over once, checked, handed out whole or fro
   assert.equal(asked, 1); assert.ok(!env.FILES.m.has('app/Deivox-old.apk'));
   const all = await at(); assert.equal(all.status, 200); assert.equal(await all.text(), apk); assert.equal(all.headers.get('content-length'), String(apk.length)); assert.match(all.headers.get('content-disposition'), /Deivox-beta-1\.apk/);
   const rest = await at({ range: 'bytes=1000-' }); assert.equal(rest.status, 206); assert.equal(rest.headers.get('content-range'), `bytes 1000-${apk.length - 1}/${apk.length}`); assert.equal(await rest.text(), apk.slice(1000));
+  // A newer app without a newer site.
+  const two = apk + 'two', next = { ...JSON.parse(about()), name: 'Beta 2', file: 'Deivox-beta-2.apk', from: 'https://files.example/b.apk', bytes: two.length, sha256: createHash('sha256').update(two).digest('hex') };
+  await env.FILES.put('app/get.json', JSON.stringify(next)); await copy(env, async (u) => (u.endsWith('b.apk') ? new Response(two) : get(u)));
+  assert.equal((await at()).status, 404); assert.equal(await (await at({}, 'Deivox-beta-2.apk')).text(), two);
+  assert.equal((await (await worker.fetch(new Request('https://deivox.example/get.json'), env)).json()).name, 'Beta 2'); assert.ok(env.FILES.m.has('app/get.json'));
   assert.equal((await at({}, '..%2Fcurrent')).status, 404); assert.equal((await at({}, 'other.apk')).status, 404);
 });

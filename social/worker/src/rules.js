@@ -110,6 +110,12 @@ export const RULES = {
   // Stage 4
   pushHours: 24,
   hotWindowDays: 14,
+  // How Hot moves. A rating counts for half of what it says once judges worth
+  // [sureAt] have given it, and for all of it after many. A song cools to a third in a day and to a tenth in three;
+  // songs that stand close to each other take turns; what somebody has heard
+  // makes room for what they haven't; and a new song has one of the fresh
+  // places for its first day, or until enough judges have heard it.
+  hot: { sureAt: 1, coolHours: 24, coolPower: 1.6, turnHours: 3, turnBy: 0.4, heardDays: 7, heardFactor: 0.3, newHours: 24, newJudged: 5 },
   // A featured song goes into Hot at once and comes back again and again: 36
   // hours after the first time, then 72, 108, 180, 288 … (1, 2, 3, 5, 8 times 36).
   featuredHot: { gapHours: 36, hours: 24 },
@@ -117,7 +123,10 @@ export const RULES = {
   pushEvery: 4,                       // every 4th organic slot is a fresh (pushed) slot
   sendsPerWeek: 1,                    // free days in Hot, for everyone
   creditPushCost: 20,                 // a day in Hot for credits earned by judging
-  creditPushesPerWeek: 2,
+  creditPushesPerWeek: 5,
+  // Other people's songs: one artist gets so many sends a week from others, so
+  // that nobody fills Hot with second accounts.
+  sentByOthersPerWeek: 3,
   hotCacheMs: 2 * 60_000,
   chartCacheMs: 10 * 60_000,
   settleEveryMs: 3 * 60_000,          // how often results that fell due are looked for
@@ -144,6 +153,8 @@ export const RULES = {
   messageMax: 2000,
   messagesPerMinute: 30,
   requestsPerDay: 10,                 // first messages to people you aren't connected to
+  // Who could fit on a song (fits.js).
+  fits: { people: 3, aroundDays: 45, afterNoDays: 30, judged: 4, liked: 7.5, newerSongs: 5 },
   collabsAsked: 5,                    // collab invites waiting for a yes
 
   // Chat rooms
@@ -184,6 +195,20 @@ export const RULES = {
     activeDays: 14,                   // who judged this lately counts as around
   },
 
+  // A review by a person of the team (teamreviews.js). As many credits as the $1.99 pack has.
+  teamReview: {
+    credits: 200,
+    hours: 72,                        // done by then, or the credits go back
+    finishHours: 2,                   // more, for one that somebody is writing right then
+    holdHours: 24,                    // with whoever took it, without a sign of life
+    openMost: 12,                     // in the line at once: more than the team can hear isn't sold
+    hear: 0.95,                       // of the song, before there is a page to write on
+    wordsLeast: 6, endLeast: 5, wordsMax: 600, momentsMax: 12,
+    alike: 0.5,                       // to what the same person wrote about another song
+  },
+  // Membership for somebody else, for credits or by card on the website.
+  gift: { aheadDays: 180, perDay: 10 },
+
   // Barvis listens (barvis.js). A song costs about a fifth to a third of a
   // cent, so a full day costs at most some 15 cents.
   barvis: {
@@ -205,18 +230,6 @@ export const RULES = {
 
   playlistsPerUser: 30,
   playlistMax: 200,
-
-  // Stage 7
-  boostHours: { boost_24h: 24, boost_72h: 72, boost_7d: 168 },
-  reviewDays: 7,
-};
-
-export const PRODUCTS = {
-  premium_monthly: { kind: 'subscription' },
-  boost_24h: { kind: 'boost' },
-  boost_72h: { kind: 'boost' },
-  boost_7d: { kind: 'boost' },
-  pro_review: { kind: 'review' },
 };
 
 /** One-tap reactions. The app has the words and pictures for each. */

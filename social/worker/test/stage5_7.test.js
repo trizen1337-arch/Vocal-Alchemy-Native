@@ -114,42 +114,13 @@ test('messages: crew members just write; a block stops them', async () => {
   assert.equal((await w.call('POST', '/v1/messages/alpha', { token: b.token, json: { body: 'hello?' } })).status, 403);
 });
 
-test('money is off: no purchase goes through', async () => {
+test('a review ordered in the first days can still be written, and is in no chart', async () => {
   const w = world();
-  const a = await w.user('artist');
-  const id = await w.track(a);
-  const store = await w.call('GET', '/v1/store');
-  assert.equal(store.body.enabled, false);
-  const r = await w.call('POST', '/v1/purchases', { token: a.token, json: { productId: 'boost_24h', purchaseToken: 'tok-12345678', trackId: id } });
-  assert.equal(r.body.error, 'payments_disabled');
-});
-
-test('nothing is sold inside the app, whatever the flag says', async () => {
-  const w = world({ PAYMENTS_ENABLED: 'true' });
-  const a = await w.user('artist');
-  const id = await w.track(a);
-  w.lockOwner();
-  assert.equal((await w.get('/v1/store')).body.enabled, false);
-  assert.equal((await w.post('/v1/purchases', a, { productId: 'boost_24h', purchaseToken: 'tok-12345678', trackId: id })).body.error, 'payments_disabled');
-});
-
-test('verified purchases (test verifier): boost, premium, pro review; a token grants once', async () => {
-  const w = world({ PAYMENTS_ENABLED: 'true', PLAY_VERIFIER: async () => ({ ok: true }) });
   const admin = await w.user('owner');
   w.lockOwner();
   const a = await w.user('artist');
   const id = await w.track(a);
-  const boost = await w.call('POST', '/v1/purchases', { token: a.token, json: { productId: 'boost_72h', purchaseToken: 'tok-boost-1', trackId: id } });
-  assert.equal(boost.status, 201);
-  assert.equal(boost.body.grant.boostEndsAt - w.now(), 72 * 3600_000);
-  assert.equal((await w.call('POST', '/v1/purchases', { token: admin.token, json: { productId: 'boost_72h', purchaseToken: 'tok-boost-1', trackId: id } })).body.error, 'token_used');
-
-  const prem = await w.call('POST', '/v1/purchases', { token: a.token, json: { productId: 'premium_monthly', purchaseToken: 'tok-prem-1' } });
-  assert.equal(prem.status, 201);
-  assert.equal((await w.call('GET', '/v1/me', { token: a.token })).body.user.premium, true);
-
-  const rev = await w.call('POST', '/v1/purchases', { token: a.token, json: { productId: 'pro_review', purchaseToken: 'tok-rev-1', trackId: id } });
-  assert.equal(rev.status, 201);
+  w.sql(`INSERT INTO reviews (id, track_id, user_id, purchase_id, reviewer_id, due_at, created_at) VALUES ('v_1', ?, ?, 'p_1', ?, ?, ?) RETURNING id`, id, a.id, admin.id, w.now() + 86400_000, w.now());
   const q = await w.call('GET', '/v1/reviews/queue', { token: admin.token });
   assert.equal(q.body.reviews.length, 1);
   assert.equal((await w.call('POST', `/v1/reviews/${q.body.reviews[0].id}`, { token: admin.token, json: { body: 'too short' } })).status, 400);

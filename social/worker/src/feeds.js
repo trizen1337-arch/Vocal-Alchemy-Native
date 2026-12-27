@@ -9,7 +9,8 @@ import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
 import { allowance } from './members.js';
 import { trackViews } from './views.js';
-import { hiddenFromSql, hiddenIds } from './graph.js';
+import { hiddenFromSql, hiddenIds, blockedEither } from './graph.js';
+import { notice, runAll } from './notices.js';
 import { visibleBattles } from './battles.js';
 import { spend } from './judge.js';
 
@@ -86,9 +87,20 @@ export async function feedFeatured(request, env, url) {
 }
 
 /** How hot an organic track is: judged rating, judged reach, organic plays and likes, cooling with age. */
-export function hotScore({ rating, judged, plays, likes = 0, ageHours }) {
-  const r = rating ?? 5;
-  return (r * Math.log2(2 + judged) + 0.5 * Math.log2(1 + plays) + 0.5 * Math.log2(1 + likes)) / (1 + ageHours / 48);
+export function hotScore({ rating, weight = 0, judged, plays, likes, ageHours }) {
+  const { coolHours, coolPower, sureAt } = RULES.hot;
+  // One judge's ten is a start and no verdict: it takes a few before a rating says all it says.
+  const r = rating === null ? 5 : (rating * weight + 5 * sureAt) / (weight + sureAt);
+  return (r * Math.log2(4 + judged) / 2 + 0.5 * Math.log2(1 + plays) + 0.5 * Math.log2(1 + likes)) / (1 + (Math.max(0, ageHours) / coolHours) ** coolPower);
+}
+
+/** Songs that are as good as level take turns: a little up or down, another way every few hours and the same for everyone. */
+export function turn(id, t) {
+  const round = Math.floor(t / (RULES.hot.turnHours * HOUR));
+  let h = 2166136261;
+  for (const c of `${id}:${round}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13;
+  return 1 + RULES.hot.turnBy * (2 * ((h >>> 0) / 4294967296) - 1);
 }
 
 /** The slot layout: every 5th slot may be a boost, every 4th a fresh pushed track. */
@@ -163,19 +175,26 @@ async function hotLine(env) {
     const sent = new Set(pushed.map((c) => c.id));
     const turns = picked.map((c) => ({ id: c.id, user_id: c.user_id, at: featuredTurn(c.featured_at, t), pick: 1 })).filter((c) => c.at !== null && !sent.has(c.id));
     const fresh = [...pushed, ...turns].sort((a, b) => b.at - a.at);
+    // Nobody can find a song that starts at the bottom. Its artist's newest, and after the ones somebody sent.
+    const had = new Set(fresh.map((c) => c.id)), by = new Set(fresh.map((c) => c.user_id));
+    for (const c of songs) {
+      if (t - c.live_at > RULES.hot.newHours * HOUR || c.judged_count >= RULES.hot.newJudged || had.has(c.id) || by.has(c.user_id)) continue;
+      by.add(c.user_id);
+      fresh.push({ id: c.id, user_id: c.user_id, pick: 1 });
+    }
     return {
       organic: songs
-        .map((c) => ({ id: c.id, by: c.user_id, s: hotScore({ rating: c.w ? c.sw / c.w : null, judged: c.judged_count, plays: c.plays, likes: c.likes_n, ageHours: (t - c.live_at) / HOUR }) }))
+        .map((c) => ({ id: c.id, by: c.user_id, s: turn(c.id, t) * hotScore({ rating: c.w ? c.sw / c.w : null, weight: c.w || 0, judged: c.judged_count, plays: c.plays, likes: c.likes_n, ageHours: (t - c.live_at) / HOUR }) }))
         .sort((a, b) => b.s - a.s)
         .slice(0, 300)
-        .map((c) => [c.id, c.by]),
+        .map((c) => [c.id, c.by, Math.round(c.s * 1e6) / 1e6]),
       pushed: fresh.map((c) => [c.id, c.user_id, c.crew || 0, c.pick || 0]),
       boosted: boosted.map((c) => [c.id, c.user_id]),
     };
   });
 }
 
-/** GET /v1/feed/hot?from=0. With battles=1 the first page brings the busiest live ones too. */
+/** GET /v1/feed/hot?from=0&asof=. What you heard before [asof], which the first page says, moves down. With battles=1 the first page brings the busiest live ones too. */
 export async function feedHot(request, env, url) {
   const viewer = await requireUser(request, env);
   const line = await hotLine(env);
@@ -183,7 +202,12 @@ export async function feedHot(request, env, url) {
   const ids = (list) => list.filter((e) => !hidden.has(e[1])).map((e) => e[0]);
   const from = Math.max(0, Math.min(400, Number(url.searchParams.get('from')) || 0));
   const crew = new Set(line.pushed.filter((e) => e[2]).map((e) => e[0]));
-  const organic = ids(line.organic);
+  const t = now(env), asof = Number(url.searchParams.get('asof')), at = asof > t - DAY && asof <= t ? asof : t;
+  const heard = new Set((await env.DB.prepare(`SELECT DISTINCT track_id FROM plays WHERE user_id = ? AND created_at > ? AND created_at < ?`)
+    .bind(viewer.id, at - RULES.hot.heardDays * DAY, at).all()).results.map((r) => r.track_id));
+  // One's own songs are no news either.
+  const known = (e) => heard.has(e[0]) || e[1] === viewer.id;
+  const organic = ids(line.organic.map((e) => [e[0], e[1], e[2] * (known(e) ? RULES.hot.heardFactor : 1)]).sort((a, b) => b[2] - a[2]));
   // A pick that stands high by itself isn't moved down to a fresh place.
   const high = new Set(organic.slice(0, RULES.pushEvery - 1)), pick = new Set(line.pushed.filter((e) => e[3]).map((e) => e[0]));
   const slots = interleave(organic, ids(line.pushed).filter((id) => !(pick.has(id) && high.has(id))), ids(line.boosted), from + 2 * PAGE + 1).slice(from);
@@ -193,6 +217,7 @@ export async function feedHot(request, env, url) {
       slots: Object.fromEntries(shown.map((s) => [s.id, s.slot === 'push' && crew.has(s.id) ? 'crew' : s.slot === 'push' && pick.has(s.id) ? 'organic' : s.slot])),
     }),
     next: slots.length > 2 * PAGE ? from + 2 * PAGE : null,
+    asof: at,
   };
   if (!from && url.searchParams.get('battles') === '1') {
     const rows = (await env.DB.prepare(`SELECT * FROM battles WHERE status = 'voting' ORDER BY votes_n DESC, answered_at DESC LIMIT 5`).all()).results;
@@ -201,34 +226,50 @@ export async function feedHot(request, env, url) {
   return json(out);
 }
 
-/** POST /v1/tracks/:id/push {with?: 'credits'}: a day in Hot. Free once a week (three times for members) in the fresh slots, or for credits as a labeled boost. */
+const RUNNING = `SELECT user_id, track_id, starts_at, ends_at, 'free' how FROM pushes UNION ALL SELECT user_id, track_id, starts_at, ends_at, 'credits' FROM credit_pushes UNION ALL SELECT user_id, track_id, starts_at, ends_at, 'free' FROM member_pushes`;
+
+/**
+ * Whether [user] can send this song: their own, or anybody's that is out for
+ * everyone, unless that artist doesn't want it. One artist gets only so many
+ * free sends a week from others, or second accounts would fill Hot.
+ */
+async function sending(env, user, trackId, t) {
+  const track = await env.DB.prepare(`SELECT t.*, u.no_sends, u.handle FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.id = ? AND ${LIVE} AND t.kind = 'song'`).bind(trackId).first();
+  if (!track || track.battle_only || (track.user_id !== user.id && (await blockedEither(env, user.id, track.user_id)))) fail(404, 'no_track');
+  const mine = track.user_id === user.id;
+  const [on, others] = (await env.DB.batch([
+    env.DB.prepare(`SELECT ends_at FROM (${RUNNING}) WHERE track_id = ? AND ends_at > ? ORDER BY ends_at DESC LIMIT 1`).bind(trackId, t),
+    env.DB.prepare(`SELECT COUNT(*) n FROM (${RUNNING}) p JOIN tracks t ON t.id = p.track_id WHERE t.user_id = ?1 AND p.user_id != ?1 AND p.how = 'free' AND p.starts_at >= ?2`).bind(track.user_id, weekStart(t)),
+  ])).map((r) => r.results);
+  // Nobody pays for a place that won't come up.
+  const line = await hotLine(env), boosted = new Set(line.boosted.map((e) => e[0]));
+  const room = line.organic.filter((e) => e[0] !== trackId && !boosted.has(e[0])).length >= (RULES.boostEvery - 1) * (boosted.size + 1);
+  return { track, mine, endsAt: on[0]?.ends_at ?? null, room, allowed: mine || !track.no_sends, freeOk: mine || others[0].n < RULES.sentByOthersPerWeek };
+}
+const sentUp = (env, user, s) => (s.mine ? null : notice(env, { to: s.track.user_id, key: `sentup:${s.track.id}`, kind: 'sentup', actor: user.id, track: s.track.id }));
+
+/** POST /v1/tracks/:id/push {with?: 'credits'}: a day in the Hot feed, for one's own song or somebody else's. */
 export async function push(request, env, trackId) {
   const user = await requireUser(request, env);
   const b = await body(request);
-  const track = await env.DB.prepare(`SELECT * FROM tracks WHERE id = ?`).bind(trackId).first();
-  if (!track || track.user_id !== user.id || track.status !== 'live' || track.kind !== 'song' || track.battle_only) fail(404, 'no_track');
   const t = now(env);
+  const s = await sending(env, user, trackId, t);
   const ends = t + RULES.pushHours * HOUR;
-  const running = await env.DB.prepare(
-    `SELECT 1 FROM pushes WHERE track_id = ?1 AND ends_at > ?2 UNION ALL SELECT 1 FROM credit_pushes WHERE track_id = ?1 AND ends_at > ?2
-     UNION ALL SELECT 1 FROM member_pushes WHERE track_id = ?1 AND ends_at > ?2`,
-  ).bind(trackId, t).first();
-  if (running) fail(409, 'already_pushed', 'This song is in Hot right now');
+  if (!s.allowed) fail(403, 'not_wanted', 'This artist would rather send their songs themselves');
+  if (s.endsAt) fail(409, 'already_pushed', 'This song is in Hot right now');
   if (b.with === 'credits') {
     const used = (await env.DB.prepare(`SELECT COUNT(*) n FROM credit_pushes WHERE user_id = ? AND starts_at >= ?`).bind(user.id, weekStart(t)).first()).n;
-    if (used >= RULES.creditPushesPerWeek) fail(409, 'push_used', `Up to ${RULES.creditPushesPerWeek} pushes with credits a week`);
-    // Nobody pays for a slot that won't come up.
-    const line = await hotLine(env);
-    const boosted = new Set(line.boosted.map((e) => e[0]));
-    const others = line.organic.filter((e) => e[0] !== trackId && !boosted.has(e[0])).length;
-    if (user.credits >= RULES.creditPushCost && others < (RULES.boostEvery - 1) * (boosted.size + 1)) fail(409, 'hot_small', 'Hot has too few songs for a boost to show right now. Your credits stay');
+    if (used >= RULES.creditPushesPerWeek) fail(409, 'push_used', `Up to ${RULES.creditPushesPerWeek} sends with credits a week`);
+    if (user.credits >= RULES.creditPushCost && !s.room) fail(409, 'hot_small', 'Hot has too few songs for a boost to show right now. Your credits stay');
     await spend(env, user, RULES.creditPushCost, 'spent_push');
-    await env.DB.batch([
+    await runAll(env, [
       env.DB.prepare(`INSERT INTO credit_pushes (id, user_id, track_id, starts_at, ends_at) VALUES (?, ?, ?, ?, ?)`).bind(newId('h_'), user.id, trackId, t, ends),
+      sentUp(env, user, s),
       forget(env, 'hot'),
     ]);
     return json({ endsAt: ends, credits: user.credits - RULES.creditPushCost }, 201);
   }
+  if (!s.freeOk) fail(409, 'enough_others', `Others have sent this artist’s songs ${RULES.sentByOthersPerWeek} times this week. It goes on Monday, or with credits`);
   const week = weekOf(t);
   let r = await env.DB.prepare(
     `INSERT OR IGNORE INTO pushes (user_id, week, track_id, starts_at, ends_at) VALUES (?, ?, ?, ?, ?)`,
@@ -242,13 +283,15 @@ export async function push(request, env, trackId) {
     ).bind(user.id, week, trackId, t, ends, more).run();
   }
   if (!r.meta.changes) fail(409, 'push_used', more > 0 ? 'Your free sends for this week are used; new ones come Monday' : 'Your free push for this week is used; a new one comes Monday');
-  await forget(env, 'hot').run();
+  await runAll(env, [sentUp(env, user, s), forget(env, 'hot')]);
   return json({ week, endsAt: ends }, 201);
 }
 
-export async function pushStatus(request, env) {
+export async function pushStatus(request, env, url) {
   const user = await requireUser(request, env);
   const t = now(env);
+  const id = url?.searchParams.get('track');
+  const song = id ? await sending(env, user, id, t) : null;
   const [free, paid, running, extra] = (await env.DB.batch([
     env.DB.prepare(`SELECT * FROM pushes WHERE user_id = ? AND week = ?`).bind(user.id, weekOf(t)),
     env.DB.prepare(`SELECT COUNT(*) n FROM credit_pushes WHERE user_id = ? AND starts_at >= ?`).bind(user.id, weekStart(t)),
@@ -273,5 +316,6 @@ export async function pushStatus(request, env) {
     creditCost: RULES.creditPushCost,
     creditPushesLeft: Math.max(0, RULES.creditPushesPerWeek - paid[0].n),
     running: running.map((r) => ({ trackId: r.track_id, endsAt: r.ends_at })),
+    song: song && { mine: song.mine, title: song.track.title, artist: song.track.handle, endsAt: song.endsAt, allowed: song.allowed, freeOk: song.freeOk, room: song.room },
   });
 }
