@@ -170,7 +170,7 @@ internal fun answers(r: BeatRecipe, key: Key, chords: List<Chord>, bars: Int): L
 private const val STEP = TICKS_PER_QUARTER / 4
 private const val BAR = 16
 
-/** So many sixteenths in ticks. A browser counts in finer fractions than a phone does and would cut 3.2 of them one tick short, hence the crumb. */
+/** So many sixteenths in ticks. A browser counts in finer fractions than a phone does: the crumb keeps both on the same tick. */
 internal fun ticks(sixteenths: Float): Int = (sixteenths * STEP + 0.01f).toInt()
 
 /**
@@ -453,7 +453,8 @@ data class MadeBeat(
         var h = 0
         fun add(n: Int) { h = scramble(h xor n) + 1 }
         fun add(s: String) { for (c in s) add(c.code); add(-1) }
-        fun Float.whole() = (this * 10).roundToInt()
+        // A browser and a phone don't agree about what lies exactly between two numbers: the crumb decides.
+        fun Float.whole() = (this * 10 + 0.01f).roundToInt()
         add(song.tempoBpm.whole())
         for (p in song.patterns) {
             add(p.name); add(p.track); add(p.bars)
@@ -461,7 +462,7 @@ data class MadeBeat(
             for (n in p.notes) { add(n.tick); add(n.length); add(n.pitch); add(n.velocity) }
         }
         for (t in song.tracks) {
-            add(t.name); add(t.sound?.program ?: -1); add((t.gain * 100).roundToInt()); add(t.part?.ordinal ?: -1)
+            add(t.name); add(t.sound?.program ?: -1); add((t.gain * 100 + 0.01f).roundToInt()); add(t.part?.ordinal ?: -1)
             for (c in t.clips) { add(c.pattern ?: -1); add((c.start / 16).toInt()); add((c.length / 16).toInt()); add((c.srcStart / 16).toInt()) }
             for (e in t.effects) { add(e.pluginId); e.values.forEach { add(it.whole()) } }
             for (s in t.samples) add(s.take)
