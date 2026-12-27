@@ -32,7 +32,13 @@ jobs:
       - name: Build isolated release-like preview and test APK
         run: |
           set -euo pipefail
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" </dev/null
+          manager=$(find "$ANDROID_HOME/cmdline-tools" -path "*/bin/sdkmanager" -print -quit)
+          test -x "$manager"
+          set +o pipefail
+          yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5"
+          set -o pipefail
+          test -d "$ANDROID_HOME/ndk/28.2.13676358"
+          test -d "$ANDROID_HOME/cmake/3.31.5"
           cp -r tools/emulator_build app/src/release
           ./gradlew --no-daemon --max-workers=2 -PvaPreview=true -PvaEmulator=true -PvaTestRelease=true :app:assembleRelease :app:assembleReleaseAndroidTest
           git rev-parse HEAD
@@ -45,6 +51,94 @@ jobs:
           pactl load-module module-null-sink sink_name=room rate=48000
           pactl set-default-sink room
           pactl set-default-source room.monitor
+      - name: Prepare diagnostic script
+        shell: bash
+        run: |
+          cat > /tmp/a67l-diagnostics.sh <<'DIAG'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          app=com.vocalalchemy.nativealpha.preview
+          runner=$app.test/androidx.test.runner.AndroidJUnitRunner
+          adb shell wm size 720x1600
+          adb shell wm density 260
+          adb shell settings put global hide_error_dialogs 1
+          adb shell settings put system peak_refresh_rate 60.0
+          echo '=== EMULATOR PROFILE (x86_64 approximation, not Unisoc hardware) ==='
+          adb shell getprop ro.build.version.release
+          adb shell getprop ro.product.cpu.abi
+          adb shell wm size
+          adb shell wm density
+          adb shell cat /proc/meminfo | head -5
+          adb shell nproc
+          adb install -r -t app/build/outputs/apk/release/app-release.apk
+          adb install -r -t app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
+          adb shell pm grant "$app" android.permission.RECORD_AUDIO
+          adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS || true
+          # Offline studio only first; social runs against disposable localhost below.
+          adb logcat -c
+          echo '=== COLD STARTS ==='
+          for n in 1 2 3; do
+            adb shell am force-stop "$app"
+            adb shell am start -W -n "$app/org.paw.app.MainActivity" | tee "/tmp/launch-$n.txt"
+            sleep 3
+          done
+          echo '=== IDLE MEMORY AND FRAME STATS ==='
+          adb shell dumpsys meminfo "$app" | grep -E 'TOTAL PSS|TOTAL RSS|TOTAL SWAP PSS|Native Heap|Dalvik Heap|Graphics|TOTAL:' || true
+          adb shell dumpsys gfxinfo "$app" | grep -E 'Total frames rendered|Janky frames|percentile|Number Missed|Number Slow|Number Frame' || true
+          # Measure actual engine and UI while instrumentation is still running.
+          sample() {
+            while true; do
+              sleep 6
+              echo "SAMPLE $(date -u +%T)"
+              adb shell dumpsys meminfo "$app" | grep -E 'TOTAL PSS|TOTAL RSS|TOTAL SWAP PSS|Native Heap|Dalvik Heap|Graphics|TOTAL:' || true
+              adb shell dumpsys gfxinfo "$app" | grep -E 'Total frames rendered|Janky frames|percentile|Number Missed|Number Slow|Number Frame' || true
+              adb shell cat /proc/meminfo | grep -E '^MemAvailable|^SwapFree' || true
+            done
+          }
+          failed=0
+          run_test() {
+            local label="$1" cls="$2"; shift 2
+            echo "=== CASE $label | $cls ==="
+            adb shell dumpsys gfxinfo "$app" reset >/dev/null 2>&1 || true
+            sample > "/tmp/metrics-$label.txt" 2>&1 &
+            local sampler=$!
+            local start=$(date +%s)
+            timeout 210 adb shell am instrument -w -r -e class "$cls" "$@" "$runner" > "/tmp/test-$label.txt" 2>&1 || true
+            kill "$sampler" 2>/dev/null || true
+            wait "$sampler" 2>/dev/null || true
+            echo "ELAPSED $label $(($(date +%s)-start)) seconds"
+            grep -E '^OK \(|^FAILURES|Tests run:|INSTRUMENTATION_RESULT:|Error|Exception|Time:' "/tmp/test-$label.txt" | tail -35 || true
+            cat "/tmp/metrics-$label.txt"
+            if ! grep -q '^OK (' "/tmp/test-$label.txt"; then echo "FAILED $label"; failed=1; fi
+          }
+          run_test session 'org.paw.app.RealSessionTest#aWholeVocalSession'
+          run_test racks 'org.paw.app.RealSessionTest#racksOnTheRealEngine'
+          run_test notes 'org.paw.app.NotesOnPhoneTest#openingTheNotesNeverStopsTheApp'
+          run_test instruments 'org.paw.app.RealSessionTest#instrumentsOnTheRealEngine'
+          run_test portable 'org.paw.app.ProjectFileOnPhoneTest#aSongComesInFromAnotherAppAndGoesOutAgain'
+          # Local fixture server, never production user accounts or data.
+          node --no-warnings social/worker/demo/serve.js 8787 >/tmp/a67l-town.json 2>/tmp/a67l-town.err &
+          server=$!
+          for i in $(seq 1 45); do [ -s /tmp/a67l-town.json ] && break; sleep 1; done
+          adb reverse tcp:8787 tcp:8787
+          if python3 -c "import json; json.load(open('/tmp/a67l-town.json'))"; then
+            token=$(python3 -c "import json; print(json.load(open('/tmp/a67l-town.json'))['tokens']['sots'])")
+            kaylo=$(python3 -c "import json; print(json.load(open('/tmp/a67l-town.json'))['tokens']['kaylo'])")
+            song=$(python3 -c "import json; print(json.load(open('/tmp/a67l-town.json'))['songs']['wicked'])")
+            called=$(python3 -c "import json; print(json.load(open('/tmp/a67l-town.json'))['called'])")
+            run_test feed 'org.paw.app.SocialOnPhoneTest#theAppShowsTheTown' -e demo http://localhost:8787 -e token "$token" -e kaylo "$kaylo" -e song "$song" -e called "$called"
+          else
+            echo 'DEMO SERVER unavailable'; failed=1
+          fi
+          kill "$server" 2>/dev/null || true
+          echo '=== AUDIO, ANR, LOW-MEMORY AND FRAME WARNINGS ==='
+          adb logcat -d -v brief | grep -Ei 'ANR in |FATAL EXCEPTION|lowmemorykiller|lmkd.*kill|OutOfMemoryError|Skipped [0-9]+ frames|AudioTrack.*underrun|AAudio.*xrun|Oboe.*(error|xrun|underrun)|Choreographer.*Skipped|ActivityManager.*Killing' | tail -120 || true
+          echo '=== AUDIO FLINGER counters (emulated, not physical audio latency) ==='
+          adb shell dumpsys media.audio_flinger | grep -iE 'underrun|underruns|xrun|overrun' | head -60 || true
+          echo "DIAGNOSTIC_EXIT=$failed"
+          exit "$failed"
+          DIAG
+          bash -n /tmp/a67l-diagnostics.sh
       - name: Constrained Android 16 emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -57,86 +151,4 @@ jobs:
           disk-size: 10G
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -audio pa -allow-host-audio
-          script: |
-            bash -euo pipefail <<'DIAG'
-            app=com.vocalalchemy.nativealpha.preview
-            runner=$app.test/androidx.test.runner.AndroidJUnitRunner
-            adb shell wm size 720x1600
-            adb shell wm density 260
-            adb shell settings put global hide_error_dialogs 1
-            adb shell settings put system peak_refresh_rate 60.0
-            echo '=== EMULATOR PROFILE (x86_64 approximation, not Unisoc hardware) ==='
-            adb shell getprop ro.build.version.release
-            adb shell getprop ro.product.cpu.abi
-            adb shell wm size
-            adb shell wm density
-            adb shell cat /proc/meminfo | head -5
-            adb shell nproc
-            adb install -r -t app/build/outputs/apk/release/app-release.apk
-            adb install -r -t app/build/outputs/apk/androidTest/release/app-release-androidTest.apk
-            adb shell pm grant "$app" android.permission.RECORD_AUDIO
-            adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS || true
-            # Offline studio only first; social runs against disposable localhost below.
-            adb logcat -c
-            echo '=== COLD STARTS ==='
-            for n in 1 2 3; do
-              adb shell am force-stop "$app"
-              adb shell am start -W -n "$app/org.paw.app.MainActivity" | tee "/tmp/launch-$n.txt"
-              sleep 3
-            done
-            echo '=== IDLE MEMORY AND FRAME STATS ==='
-            adb shell dumpsys meminfo "$app" | grep -E 'TOTAL PSS|TOTAL RSS|TOTAL SWAP PSS|Native Heap|Dalvik Heap|Graphics|TOTAL:' || true
-            adb shell dumpsys gfxinfo "$app" | grep -E 'Total frames rendered|Janky frames|percentile|Number Missed|Number Slow|Number Frame' || true
-            # Measure actual engine and UI while instrumentation is still running.
-            sample() {
-              while true; do
-                sleep 6
-                echo "SAMPLE $(date -u +%T)"
-                adb shell dumpsys meminfo "$app" | grep -E 'TOTAL PSS|TOTAL RSS|TOTAL SWAP PSS|Native Heap|Dalvik Heap|Graphics|TOTAL:' || true
-                adb shell dumpsys gfxinfo "$app" | grep -E 'Total frames rendered|Janky frames|percentile|Number Missed|Number Slow|Number Frame' || true
-                adb shell cat /proc/meminfo | grep -E '^MemAvailable|^SwapFree' || true
-              done
-            }
-            failed=0
-            run_test() {
-              local label="$1" cls="$2"; shift 2
-              echo "=== CASE $label | $cls ==="
-              adb shell dumpsys gfxinfo "$app" reset >/dev/null 2>&1 || true
-              sample > "/tmp/metrics-$label.txt" 2>&1 &
-              local sampler=$!
-              local start=$(date +%s)
-              timeout 210 adb shell am instrument -w -r -e class "$cls" "$@" "$runner" > "/tmp/test-$label.txt" 2>&1 || true
-              kill "$sampler" 2>/dev/null || true
-              wait "$sampler" 2>/dev/null || true
-              echo "ELAPSED $label $(($(date +%s)-start)) seconds"
-              grep -E '^OK \(|^FAILURES|Tests run:|INSTRUMENTATION_RESULT:|Error|Exception|Time:' "/tmp/test-$label.txt" | tail -35 || true
-              cat "/tmp/metrics-$label.txt"
-              if ! grep -q '^OK (' "/tmp/test-$label.txt"; then echo "FAILED $label"; failed=1; fi
-            }
-            run_test session 'org.paw.app.RealSessionTest#aWholeVocalSession'
-            run_test racks 'org.paw.app.RealSessionTest#racksOnTheRealEngine'
-            run_test notes 'org.paw.app.NotesOnPhoneTest#openingTheNotesNeverStopsTheApp'
-            run_test instruments 'org.paw.app.RealSessionTest#instrumentsOnTheRealEngine'
-            run_test portable 'org.paw.app.ProjectFileOnPhoneTest#aSongComesInFromAnotherAppAndGoesOutAgain'
-            # Local fixture server, never production user accounts or data.
-            node --no-warnings social/worker/demo/serve.js 8787 >/tmp/a67l-town.json 2>/tmp/a67l-town.err &
-            server=$!
-            for i in $(seq 1 45); do [ -s /tmp/a67l-town.json ] && break; sleep 1; done
-            adb reverse tcp:8787 tcp:8787
-            if python3 -c "import json; json.load(open('/tmp/a67l-town.json'))"; then
-              token=$(python3 -c "import json; print(json.load(open('/tmp/a67l-town.json'))['tokens']['sots'])")
-              kaylo=$(python3 -c "import json; print(json.load(open('/tmp/a67l-town.json'))['tokens']['kaylo'])")
-              song=$(python3 -c "import json; print(json.load(open('/tmp/a67l-town.json'))['songs']['wicked'])")
-              called=$(python3 -c "import json; print(json.load(open('/tmp/a67l-town.json'))['called'])")
-              run_test feed 'org.paw.app.SocialOnPhoneTest#theAppShowsTheTown' -e demo http://localhost:8787 -e token "$token" -e kaylo "$kaylo" -e song "$song" -e called "$called"
-            else
-              echo 'DEMO SERVER unavailable'; failed=1
-            fi
-            kill "$server" 2>/dev/null || true
-            echo '=== AUDIO, ANR, LOW-MEMORY AND FRAME WARNINGS ==='
-            adb logcat -d -v brief | grep -Ei 'ANR in |FATAL EXCEPTION|lowmemorykiller|lmkd.*kill|OutOfMemoryError|Skipped [0-9]+ frames|AudioTrack.*underrun|AAudio.*xrun|Oboe.*(error|xrun|underrun)|Choreographer.*Skipped|ActivityManager.*Killing' | tail -120 || true
-            echo '=== AUDIO FLINGER counters (emulated, not physical audio latency) ==='
-            adb shell dumpsys media.audio_flinger | grep -iE 'underrun|underruns|xrun|overrun' | head -60 || true
-            echo "DIAGNOSTIC_EXIT=$failed"
-            exit "$failed"
-            DIAG
+          script: bash /tmp/a67l-diagnostics.sh
