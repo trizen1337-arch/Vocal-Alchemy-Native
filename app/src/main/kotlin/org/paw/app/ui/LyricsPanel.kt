@@ -39,6 +39,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -109,6 +111,10 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
     LaunchedEffect(capturing, opened) {
         if (capturing || opened?.trackId != null) review = null
     }
+    // The words with the cursor in them. An undo, or somebody else's lines coming in, changes them from outside.
+    var page by remember(controller) { mutableStateOf(TextFieldValue(song.lyrics, TextRange(song.lyrics.length))) }
+    LaunchedEffect(song.lyrics) { if (page.text != song.lyrics) page = TextFieldValue(song.lyrics, TextRange(page.selection.min.coerceAtMost(song.lyrics.length))) }
+    var writer by remember { mutableStateOf(false) }
     // A take is sung from the words, not into the keyboard. An empty page stays one to write on.
     LaunchedEffect(capturing) {
         if (capturing && editing) { focus.clearFocus(); if (!empty) { controller.wordsDone(); editing = false } }
@@ -153,9 +159,9 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
             TimingCard(q.unclear.mapNotNull { lines.getOrNull(it) }, q.lost, { controller.keepTiming() }, { controller.dropTiming() }, { controller.undo() })
         }
         if (editing) {
-            BasicTextField(
-                value = song.lyrics, onValueChange = controller::setLyrics,
-                modifier = Modifier.weight(1f).fillMaxWidth().onFocusChanged { ui.typing = it.isFocused }.testTag("lyrics-editor"),
+            Box(Modifier.weight(1f).fillMaxWidth()) { BasicTextField(
+                value = page, onValueChange = { page = it; if (it.text != song.lyrics) controller.setLyrics(it.text) },
+                modifier = Modifier.fillMaxSize().onFocusChanged { ui.typing = it.isFocused }.testTag("lyrics-editor"),
                 textStyle = style.copy(color = Colors.text), cursorBrush = SolidColor(Colors.accent),
                 decorationBox = { field ->
                     Box(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
@@ -164,6 +170,9 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
                     }
                 },
             )
+                if (!writer && !capturing) WriterPill(Modifier.align(Alignment.BottomStart)) { writer = true }
+            }
+            if (writer && !capturing) WriterTray(controller, page, { page = it; controller.setLyrics(it.text) }) { writer = false }
         } else {
             if (!empty && !capturing) {
                 Segmented(listOf("Read", "Time lines", "Line by line"), sheet.ordinal, {
@@ -188,6 +197,7 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
             }
             LazyColumn(
                 state = list, modifier = Modifier.weight(1f).fillMaxWidth().testTag("lyrics-reader"),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp),
             ) {
                 if (empty) item {
                     Text("Tap Edit to write or paste your lyrics. Use Time lines to mark them as the beat plays.",

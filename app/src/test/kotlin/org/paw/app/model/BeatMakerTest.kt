@@ -6,6 +6,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
+import org.paw.app.barvis.beatFacts
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -116,5 +117,16 @@ class BeatMakerTest {
             if (b.getShort(o + 22).toInt() == 0) names[b.getShort(o + 20).toInt()] = String(bytes, o, 20, Charsets.ISO_8859_1).substringBefore('\u0000')
         }
         assertEquals(STARTER_ORDER, STARTER_ORDER.indices.map { names[it] })
+    }
+
+    /** What Barvis reads out of a song beside somebody who writes to it. */
+    @Test fun aMadeBeatSaysWhatItIsAndWhereItsPartsAre() {
+        for (style in BeatStyle.entries) {
+            val made = make(BeatRecipe(style, seed = 14786)); val f = made.song.copy(name = "${style.title} 14786").beatFacts()
+            assertEquals(style, f.style)
+            assertEquals(made.song.tempoBpm, f.bpm.toFloat(), 1f)
+            assertEquals("$style", "Hook", f.partAt(made.hook.bar)?.name)
+            assertEquals("$style", "Verse", made.sections.firstOrNull { it.name == "Verse" }?.let { f.partAt(it.bar)?.name } ?: "Verse")
+        }
     }
 }
