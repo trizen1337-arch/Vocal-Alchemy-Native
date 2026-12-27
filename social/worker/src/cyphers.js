@@ -122,7 +122,8 @@ export async function listCyphers(request, env, url) {
         ORDER BY c.status = 'posted', c.updated_at DESC LIMIT 40`).bind(user.id, t).all()).results;
   } else {
     rows = (await env.DB.prepare(
-      `SELECT c.* FROM cyphers c WHERE c.status = 'open' AND c.anyone = 1 AND c.closes_at > ?1 AND (SELECT COUNT(*) FROM cypher_spots s WHERE s.cypher_id = c.id AND ${HOLDS('?1')}) < c.spots ORDER BY c.created_at DESC LIMIT 60`).bind(t).all()).results;
+      `SELECT c.* FROM cyphers c WHERE c.status = 'open' AND c.anyone = 1 AND c.closes_at > ?1 AND (SELECT COUNT(*) FROM cypher_spots s WHERE s.cypher_id = c.id AND ${HOLDS('?1')}) < c.spots
+          AND c.host_id != ?2 AND NOT EXISTS (SELECT 1 FROM cypher_spots s WHERE s.cypher_id = c.id AND s.user_id = ?2 AND (s.state = 'out' OR ${HOLDS('?1')})) ORDER BY c.created_at DESC LIMIT 60`).bind(t, user.id).all()).results;
   }
   const hidden = new Set(await hiddenIds(env, user.id));
   return json({ cyphers: await cypherViews(env, rows.filter((c) => !hidden.has(c.host_id)).slice(0, 40), user) });

@@ -61,7 +61,7 @@ private const val KEEP_AWAKE_WINDOW_MS = 5 * 60_000L
 
 /** What the page can ask for; filled in once the screen is up. */
 private class Door {
-    var newSong: (title: String?, sound: String?, note: String?, lyrics: Boolean) -> Unit = { _, _, _, _ -> }
+    var newSong: (title: String?, sound: String?, note: String?, lyrics: Boolean, verses: Array<String>?) -> Unit = { _, _, _, _, _ -> }
     var makeBeat: () -> Unit = {}
     var beat: () -> String? = { null }
     var settings: () -> Unit = {}
@@ -76,6 +76,7 @@ private val door = Door()
 /** The files a song needs while it is open: all but what was exported. */
 private suspend fun bringSong(dir: File) { waitFor(web.store.needAll(dir.path, { p: String -> !p.startsWith(dir.path + "/mixdowns/") })) }
 private const val NOTE = "deivox.json"
+private fun planOf(o: dynamic): org.paw.app.model.CypherPlan? = if (o == null) null else org.paw.app.model.CypherPlan(o.id as String, o.title as String, (o.bpm as Number).toFloat(), (o.introBars as Number).toInt(), (o.bars as Number).toInt())
 
 @Composable
 private fun Studio() {
@@ -154,6 +155,7 @@ private fun Studio() {
             val fromBackup = store.opensFromBackup(dir)
             controller = SongController(context, store, dir, song).also {
                 it.start()
+                it.cypher = planOf(page.cypher(runCatching { File(dir, NOTE).readText() }.getOrNull(), "verse"))
                 if (fromBackup) it.message = "Opened the last good copy of this song. The newest edit may be missing"
             }
             nav = Nav.Song
@@ -207,12 +209,19 @@ private fun Studio() {
     }
     val micOrUsb = usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) } ?: InputDevice.Mic
     SideEffect {
-        door.newSong = { title, sound, note, lyrics ->
+        door.newSong = { title, sound, note, lyrics, verses ->
             create({ store.createVocalSession(micOrUsb, title) }) { dir ->
                 if (note != null) runCatching { File(dir, NOTE).writeText(note) }
                 if (lyrics) openOn = SongPanel.Lyrics
                 openSong(dir)
-                if (sound != null) controller?.importBeat(Uri(sound))
+                val whole = planOf(page.cypher(note, "cypher"))
+                if (sound != null) controller?.let { c ->
+                    val verse = c.cypher
+                    // Verses come as a name and a file, a name and a file.
+                    if (whole != null && verses != null) c.assembleCypher(Uri(sound), whole, verses.toList().chunked(2).map { (who, file) -> who to Uri(file) })
+                    else if (verse != null) c.importCypher(Uri(sound), verse)
+                    else c.importBeat(Uri(sound))
+                }
             }
         }
         door.makeBeat = { openBeats() }
@@ -255,7 +264,7 @@ private fun Studio() {
         val note = remember(file) { runCatching { File(controller?.projectDir ?: file.parentFile?.parentFile, NOTE).readText() }.getOrNull() }
         ExportChoice(
             fileName = file.name,
-            goal = page.says(note) as String?,
+            goal = page.says(note, file.name) as String?,
             onPost = { exportChoice = null; leaveSong(); page.post(file.path) },
             onSend = { exportChoice = null; page.share(file.path) },
             onDismiss = { exportChoice = null },
@@ -393,7 +402,7 @@ private suspend fun start(host: dynamic, page: dynamic, element: org.w3c.dom.Ele
     web.Faces.begin(base)
     ComposeViewport(element) { MaterialTheme(colorScheme = darkColorScheme()) { androidx.compose.runtime.CompositionLocalProvider(web.LocalContext provides web.context, androidx.compose.ui.platform.LocalFontFamilyResolver provides web.Faces.resolver) { Studio() } } }
     val controls = js("({})")
-    controls.newSong = { title: String?, sound: String?, note: String?, lyrics: Boolean -> door.newSong(title, sound, note, lyrics) }
+    controls.newSong = { title: String?, sound: String?, note: String?, lyrics: Boolean, verses: Array<String>? -> door.newSong(title, sound, note, lyrics, verses) }
     controls.makeBeat = { door.makeBeat() }
     controls.beat = { door.beat() }
     // The fingerprint of a beat, for the check that it is the app's to the last hit.

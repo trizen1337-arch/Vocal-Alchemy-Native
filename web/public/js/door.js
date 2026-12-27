@@ -1,6 +1,7 @@
 // What the studio does for the rest of the site. Nothing else touches the
 // studio itself; it is only fetched when someone goes there.
-import { api, session, ApiError } from './core.js';
+import { api, session, label, ApiError } from './core.js';
+import { verseFor, wholeOf } from './goals.js';
 import { player } from './player.js';
 
 /** A file, saying how much of it is here. */
@@ -34,6 +35,23 @@ export const studio = {
         // The studio reads the tempo out of the name.
         const name = (beat.title.replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'Beat') + (beat.bpm ? ` ${Math.round(beat.bpm)}bpm` : '');
         await (await open()).record(beat.title, beat.id ? { id: beat.id, title: beat.title, by: beat.by } : null, { name: `${name}.${ext}`, bytes: sound }, goal);
+      } catch (e) { if (e.name !== 'AbortError') throw e; } finally { if (this.fetching === p) this.fetching = null; session.emit(); }
+    });
+  },
+  /** Opens a song for a verse: the cypher's beat, with two bars to come in on. */
+  recordVerse(c) { return this.recordOn({ id: c.beat.id, title: c.title, by: c.beat.by, audio: c.beatAudio }, verseFor(c)); },
+  /** Fetches the beat and every verse, and opens them as one song, in the order they have. */
+  async assemble(c) {
+    if (this.fetching) { session.say(`Still getting ${this.fetching.title}`); return; }
+    const stop = new AbortController(), p = (this.fetching = { title: c.title, step: 'Getting the verses', progress: 0, failed: null, stop });
+    session.emit();
+    open().then((s) => s.wake());
+    await session.call(async () => {
+      try {
+        const all = c.people.filter((x) => x.verse), files = [], n = all.length + 1;
+        for (const path of [c.beatAudio, ...all.map((x) => x.verse)]) { files.push(await sip(path, stop.signal, (f) => { p.progress = (files.length + f) / n; session.emit(); })); if (this.fetching !== p) return; }
+        player.stop();
+        await (await open()).round(c.title, c.beat.id ? { id: c.beat.id, title: c.beat.title, by: c.beat.by } : null, { name: 'beat.opus', bytes: files[0] }, all.map((x, i) => ({ who: label(x.who), bytes: files[i + 1] })), wholeOf(c));
       } catch (e) { if (e.name !== 'AbortError') throw e; } finally { if (this.fetching === p) this.fetching = null; session.emit(); }
     });
   },

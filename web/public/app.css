@@ -725,3 +725,14 @@ div.under:has(> .comment) { height: auto; }
 .pointways > .grow { padding-left: 10px; }
 .ownkind { display: inline-flex; align-items: center; gap: 6px; background: none; box-shadow: inset 0 0 0 1.5px var(--up); }
 .after { padding-top: 14px; }
+
+/* Cyphers: who is in, in their order, and what is still free. */
+.cyphercard { display: flex; flex-direction: column; gap: 4px; margin: 8px 16px; padding: 14px 16px; border-radius: 16px; background: var(--panel); }
+.lineup { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 6px; }
+.seat { flex: none; border-radius: 50%; opacity: .55; }
+.seat.done { opacity: 1; }
+.seat.free { opacity: 1; border: 2px dashed var(--line); }
+.seat.free.big { width: 44px; height: 44px; }
+.cypherhead { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; padding-bottom: 12px; }
+.turn { flex: none; width: 20px; text-align: center; color: var(--dim); font-weight: 600; font-variant-numeric: tabular-nums; }
+.warned { color: var(--warn); }

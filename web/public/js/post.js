@@ -41,14 +41,14 @@ function SongChoices({ onPick }) {
     ${!mixes ? html`<${Waiting} rows=${3}/>` : mixes.length ? mixes.slice(0, 40).map((x) => html`<${MixRow} key=${x.id} x=${x} onClick=${() => onPick(mixed(x))}/>`) : html`<p class="small pad gapy">Open a song in the studio and export it. The mix shows up here.</p>`}`;
 }
 /** Has the song on the form made ready while the rest is filled in, and says how far that is. */
-function useReady(s, preview) {
+export function useReady(s, preview) {
   useStore(uploads);
   useEffect(() => { if (!s) return undefined; uploads.prepare(s.key, s.blob, preview); return () => uploads.leave(s.key); }, [s?.key]);
   const now = s && uploads.shrink?.key === s.key ? uploads.shrink : null, mb = (n) => `${(n / 1e6).toFixed(1)} MB`;
   return { bad: !!now?.trouble, text: !s ? '' : now?.trouble || (now?.size != null ? `Ready, ${mb(now.size)} to send` : now ? `Getting it ready ${Math.floor(now.progress * 100)}%` : mb(s.size)) };
 }
 /** The button that sends a form. It knows whether that is under way. */
-function SendButton({ text, ok, icon, post }) {
+export function SendButton({ text, ok, icon, post }) {
   useStore(uploads);
   const [mine, setMine] = useState(null), up = uploads.all.includes(mine) ? mine : null;
   // The server won't have it as it is: this open form is where to change it.
@@ -63,7 +63,7 @@ const use = (d, m, was) => ({ ...d, title: !d.title.trim() || (was && d.title ==
 export function PostPage({ params }) {
   useSession();
   const [start] = useState(() => { const h = session.handed.get(params.get('with')); return h?.draft ? h : h ? { m: h.key ? h : mixed(h) } : {}; });
-  const [m, setM] = useState(start.m || null), [d, set] = useState(() => start.draft || (start.m ? use(blank, start.m) : blank)), given = goalOf(params), goal = given || m?.goal || null;
+  const [m, setM] = useState(start.m || null), [d, set] = useState(() => start.draft || (start.m ? use(start.m.goal?.kind === 'cypher' ? { ...blank, title: start.m.goal.cypher.title } : blank, start.m) : blank)), given = goalOf(params), goal = given || m?.goal || null;
   const pick = (x) => { set((o) => use(o, x, m)); setM(x); };
   if (!m) return html`<${Page} title="Post a song" subtitle=${says(given)} close><${Scroll}><div class="gapy"><${SongChoices} onPick=${pick}/></div><//><//>`;
   const change = () => session.show(({ close }) => html`<${SheetBody} title="Pick another song"><div class="sheetlist"><${SongChoices} onPick=${(x) => {
@@ -72,7 +72,17 @@ export function PostPage({ params }) {
     // A file for a battle is taken to be on the battle's beat, as the first one was.
     pick(isBattle(given) ? { ...x, beat: x.beat || start.m?.beat } : x); close();
   }}/></div><//>`);
+  if (goal?.kind === 'verse') return html`<${SendVerse} m=${m} goal=${goal}/>`;
   return html`<${PostForm} d=${d} set=${set} m=${m} goal=${goal} change=${change}/>`;
+}
+/** A verse for a cypher needs no name and no picture: it's heard, and sent. */
+function SendVerse({ m, goal }) {
+  useStore(player);
+  const ready = useReady(m, false), key = `file:${m.key}`, url = useRef(null), hearing = player.current === key && player.playing;
+  useEffect(() => () => { if (url.current) URL.revokeObjectURL(url.current); url.current = null; if (player.current === key) player.stop(); }, [key]);
+  const listen = async () => { if (player.current === key) return player.toggle(); player.unlock?.(); url.current ||= URL.createObjectURL(await m.blob()); player.track = null; player.queue = []; return player.play(key, url.current); };
+  return html`<${Page} title="Your verse" subtitle=${says(goal)} close><${Scroll} className="form loose"><p>This is your voice by itself. The beat and everybody else come in when it's put together, so it sounds bare here.</p><${Push} text=${hearing ? 'Pause' : 'Listen'} look="quiet" icon=${hearing ? 'Pause' : 'Play'} onClick=${listen}/><p class="small" style=${ready.bad ? 'color:var(--warn)' : ''}>${ready.text}</p><//>
+    <div class="bottom panelled"><${SendButton} text="Send my verse" icon="Mic" ok=${!ready.bad} post=${() => uploads.sendVerse(m, goal)}/><p class="tiny">You can send another take until it's put together.</p></div><//>`;
 }
 function PostForm({ d, set, m, goal, change }) {
   useStore(player);
@@ -83,14 +93,15 @@ function PostForm({ d, set, m, goal, change }) {
   const kind = goal?.kind;
   return html`<${Page} title=${fight ? 'Your verse' : 'Post a song'} subtitle=${says(goal)} close><${Scroll} className="form loose"><div class="line"><${PicturePick} frame="cover" picked=${d.cover} onPick=${on('cover')} className="p138"/><div class="grow"><p class="title two">${m.name}</p><p class="small" style=${ready.bad ? 'color:var(--warn)' : ''}>${ready.text}</p><div class="line"><${Push} text=${hearing ? 'Pause' : 'Listen'} look="quiet" small icon=${hearing ? 'Pause' : 'Play'} onClick=${listen}/><${TextAction} text="Change" onClick=${change}/></div></div></div>
       <${Labeled} label="Name" value=${d.title} onInput=${on('title')} placeholder="What's it called?" max=${80} capitals/><${Labeled} label="About it" value=${d.about} onInput=${on('about')} placeholder="What it's about. #tags and @names work here" max=${1000} lines=${3}/><${Labeled} label="Lyrics" value=${d.lyrics} onInput=${on('lyrics')} placeholder="Judges read along, and Barvis's feedback gets much better with them" max=${6000} lines=${4}/>
-      ${!fight && html`<${SongKinds} v=${d} on=${on} posting/><${WhoElse} value=${d.on} onChange=${on('on')}/>`}
+      ${!fight && html`<${SongKinds} v=${d} on=${on} posting/>${kind === 'cypher' ? html`<p class="small">Everyone with a verse in the cypher is on it, and it's on their page too.</p>` : html`<${WhoElse} value=${d.on} onChange=${on('on')}/>`}`}
       ${m.beat ? html`<span class="beatpill"><${Icon} g="Beat" size=${16} color="var(--on)"/><span class="small bright">${m.beat.title}${m.beat.by ? ` by ${label(m.beat.by)}` : ''}</span></span>` : html`<${Labeled} label="Beat by" value=${d.credit} onInput=${on('credit')} placeholder="Name whoever made it" max=${80}/>`}<${SwitchRow} bare text="Rough words in it" on=${d.explicit} about="Marks it with an E" onChange=${on('explicit')}/><//>
-    <div class="bottom panelled"><${SendButton} icon=${fight ? 'Battle' : 'Upload'} ok=${!!d.title.trim() && !ready.bad} text=${kind === 'callout' ? (goal.who ? `Call out @${goal.who}` : 'Open the battle') : kind === 'answer' ? 'Send your answer' : kind === 'contest' ? 'Enter it' : 'Post it'}
+    <div class="bottom panelled"><${SendButton} icon=${fight ? 'Battle' : 'Upload'} ok=${!!d.title.trim() && !ready.bad} text=${kind === 'callout' ? (goal.who ? `Call out @${goal.who}` : 'Open the battle') : kind === 'answer' ? 'Send your answer' : kind === 'contest' ? 'Enter it' : kind === 'cypher' ? 'Post the cypher' : 'Post it'}
         post=${() => uploads.post({ source: m, title: d.title.trim(), about: d.about.trim(), lyrics: d.lyrics.trim(), sound: d.sound, writing: d.writing, goingFor: d.goingFor.trim(), barvis: d.barvis, explicit: d.explicit, ...tagged(d.on), beat: m.beat, beatCredit: m.beat ? '' : d.credit.trim(), cover: d.cover, goal })}/>
       <p class="tiny">${kind === 'callout' ? (goal.who ? 'They get your verse and have three days to answer on the same beat.' : 'Whoever answers first is in. Voting opens after that.') : kind === 'answer' ? "Voting opens the moment it's up." : 'It goes to Recent right away, and to ten judges as they come by.'}</p></div><//>`;
 }
 /** Puts something that was turned down back on its form, as it was written. */
 export function reopen(p) {
+  if (p.kind === 'verse' || p.kind === 'cypher') { uploads.forget(p); return p.kind === 'verse' ? session.open(`/cypher/${p.goal.cypher.id}`) : session.open('/new-cypher'); }
   const b = p.body, source = p.source && { key: `r${p.key}`, name: p.source.name, song: p.source.song || p.title, mix: p.source.mix, size: 0, modified: Date.now(), blob: p.source.blob, beat: p.beat, goal: p.goal, lyrics: b.lyrics };
   uploads.forget(p);
   if (p.kind === 'photo') return session.open(`/photo?with=${session.hand({ about: b.description || '', picture: p.cover })}`);
@@ -143,7 +154,7 @@ export function PostBeatPage({ params }) {
       <${Labeled} label="Name" value=${d.title} onInput=${on('title')} max=${80} capitals/><div class="two11"><${Labeled} label="Tempo" value=${d.bpm} onInput=${(x) => on('bpm')(x.replace(/[^\d.]/g, ''))} placeholder="BPM" max=${6} mode="decimal"/><${Labeled} label="Key" value=${d.key} onInput=${on('key')} placeholder="Am, F#" max=${12}/></div><${GenrePick} value=${d.genre} onPick=${on('genre')}/><${Labeled} label="About it" value=${d.about} onInput=${on('about')} placeholder="How it feels, what it's for" max=${300} lines=${2}/><${SwitchRow} bare text="I made it, or I may share it" on=${d.mine} about="Others will record on it. Only share beats that are yours to give" onChange=${on('mine')}/><//>
     <div class="bottom"><${SendButton} text="Share it" ok=${!!d.title.trim() && d.mine && !ready.bad} post=${() => uploads.postBeat({ source: s, title: d.title.trim(), about: d.about.trim(), genre: d.genre, bpm: +d.bpm || null, key: d.key.trim(), cover: d.cover })}/></div><//>`;
 }
-function BeatChoices({ onPick }) {
+export function BeatChoices({ onPick }) {
   const mixes = useLoad('mixes', studio.mixes).value || [];
   return html`<${Choice} g="Upload" title="A file on this phone" about="MP3, WAV, M4A, FLAC or OGG" color="var(--accent)" onClick=${async () => { const s = await pickSound(); if (s) onPick(s); }}/>${mixes.length > 0 && html`<${Section} text="Made in the studio"/>${mixes.slice(0, 30).map((x) => html`<${MixRow} key=${x.id} x=${x} onClick=${() => onPick(mixed(x))}/>`)}`}`;
 }

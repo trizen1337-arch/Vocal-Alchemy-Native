@@ -6,7 +6,7 @@ import { player, playVerse } from './player.js';
 import { cx, Icon, IconButton, Push, Face, Faces, Emblem, Name, Tag, FameTag, Cover, Waveform, PlayDisc, Words, MoreMenu, Bar } from './look.js';
 import { trackMenu, share, shareInChat, addToPlaylist, pushToHot, peopleOf } from './actions.js';
 
-export const FEAT = '#3FC48F', BATTLE = '#F0474E', PHOTO = '#FF9A4D', SKY = '#45A6F5', PINK = '#EE6BB0', LILAC = '#9E8CFF';
+export const FEAT = '#3FC48F', BATTLE = '#F0474E', PHOTO = '#FF9A4D', SKY = '#45A6F5', PINK = '#EE6BB0', LILAC = '#9E8CFF', CYPHER = '#FF8A5B';
 export const REACTIONS = [['fire', '🔥 Fire'], ['dope', '💎 Dope'], ['bars', '🎤 Bars'], ['goat', '🐐 GOAT'], ['smooth', '🧈 Smooth'], ['cold', '🧊 Cold']];
 const emoji = (k) => (REACTIONS.find((r) => r[0] === k)?.[1] || '👏').split(' ')[0];
 const PLAY_MARKS = [1e6, 5e5, 25e4, 1e5, 5e4, 25e3, 1e4, 5e3, 2500, 1000, 500, 100];

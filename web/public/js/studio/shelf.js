@@ -1,6 +1,6 @@
 // Mixes the studio exported, for posting. They lie in the songs' own folders,
 // as they do on a phone, and are read here without starting the studio.
-import { room, fromNote } from './room.js';
+import { room, fromNote, goalFor } from './room.js';
 
 const ROOT = '/Documents/VocalAlchemyAlpha/', CHUNK = 262144;
 let db = null;
@@ -20,7 +20,7 @@ async function view(all, n) {
   let song = {};
   try { song = JSON.parse(await text(all.get(`${dir}/project.json`))); } catch { /* it has no words, then */ }
   const { beat, goal } = fromNote(await text(all.get(`${dir}/deivox.json`)));
-  return { id: n.path, song: dir.split('/').pop(), ext, name: file, modified: n.time, size: n.size, goal, beat, lyrics: song.lyrics || '', blob: async () => (await bytes(n)).slice(0, n.size, ext === 'm4a' ? 'audio/mp4' : 'audio/wav') };
+  return { id: n.path, song: dir.split('/').pop(), ext, name: file, modified: n.time, size: n.size, goal: goalFor(goal, file), beat, lyrics: song.lyrics || '', blob: async () => (await bytes(n)).slice(0, n.size, ext === 'm4a' ? 'audio/mp4' : 'audio/wav') };
 }
 /** Every exported mix, newest first. */
 export async function mixes() {
@@ -42,7 +42,7 @@ export async function reached(path) {
   const note = path.replace(/\/mixdowns\/[^/]+$/, '/deivox.json'), s = room.host.store;
   if (!(await s.need(note))) return;
   const { beat, goal } = fromNote(new TextDecoder().decode(await s.bytes(note)));
-  if (!goal) return;
+  if (!goal || goal.kind === 'verse') return; // another take of a verse is for the same cypher
   const left = toNote(beat, null);
   if (!left) s.remove(note); else { const b = new TextEncoder().encode(left); s.empty(note); s.write(note, 0, b, 0, b.length); }
   await s.saveAll();

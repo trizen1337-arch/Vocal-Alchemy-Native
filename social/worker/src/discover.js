@@ -35,7 +35,7 @@ export async function discover(request, env) {
       env.DB.prepare(`SELECT id FROM battles WHERE status = 'voting' ORDER BY votes_n DESC, answered_at DESC LIMIT 6`),
       env.DB.prepare(
         `SELECT (SELECT COUNT(*) FROM users WHERE last_active > ?1 AND hide_online = 0 AND banned = 0) online,
-                (SELECT COUNT(*) FROM battles WHERE status = 'voting') battles, (SELECT COUNT(*) FROM battles WHERE status = 'open' AND direct = 0) calls,
+                (SELECT COUNT(*) FROM battles WHERE status = 'voting') battles, (SELECT COUNT(*) FROM battles WHERE status = 'open' AND direct = 0) calls, (SELECT COUNT(*) FROM cyphers WHERE status = 'open' AND anyone = 1 AND closes_at > ${Math.floor(t)}) cyphers,
                 (SELECT COUNT(*) FROM beats WHERE status = 'live') beats, (SELECT COUNT(*) FROM crews WHERE status = 'live') crews`,
       ).bind(t - RULES.onlineMs),
     ])).map((r) => r.results);

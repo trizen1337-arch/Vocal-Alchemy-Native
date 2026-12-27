@@ -18,6 +18,15 @@ export default {
     }
     room.controls.newSong(sound ? name : null, path, toNote(beat, say(goal)), false);
   },
+  /** Everybody's verse on the cypher's beat, as a song for its host to mix. [verses] are {who, bytes}. */
+  async round(name, beat, sound, verses, goal) {
+    await start();
+    const s = room.host.store, dir = '/cache/picked/cypher';
+    const put = (file, bytes) => { const path = `${dir}/${file}`, b = new Uint8Array(bytes); if (!s.empty(path) || s.write(path, 0, b, 0, b.length) !== b.length) throw new Error('Storage is full or failing'); return path; };
+    s.mkdir('/cache/picked'); s.mkdir(dir);
+    const under = put(sound.name, sound.bytes), all = verses.map((v, i) => [v.who, put(`verse-${i + 1}.opus`, v.bytes)]);
+    room.controls.newSong(name, under, toNote(beat, goal), false, all.flat());
+  },
   /** A new song on its lyrics. */
   async write() { await start(); room.controls.newSong(null, null, null, true); },
   /** "Make a beat". */

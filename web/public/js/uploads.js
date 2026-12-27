@@ -48,10 +48,14 @@ class Uploads extends Store {
   // Posting -------------------------------------------------------------------
   post(s) {
     const g = s.goal;
-    return this.#add('song', s.title, clean({ title: s.title, description: s.about, lyrics: s.lyrics, sound: s.sound, writing: s.writing, goingFor: s.goingFor, beatId: s.beat?.id, beatCredit: s.beatCredit, feats: s.feats, guests: s.guests, contestId: g?.kind === 'contest' ? g.contest : null, battle: g?.kind === 'callout' || g?.kind === 'answer' ? true : null }), { explicit: !!s.explicit, ...(s.barvis === false && { barvis: false }) }, s);
+    return this.#add('song', s.title, clean({ title: s.title, description: s.about, lyrics: s.lyrics, sound: s.sound, writing: s.writing, goingFor: s.goingFor, beatId: s.beat?.id, beatCredit: s.beatCredit, feats: s.feats, guests: s.guests, cypherId: g?.kind === 'cypher' ? g.cypher.id : undefined, contestId: g?.kind === 'contest' ? g.contest : null, battle: g?.kind === 'callout' || g?.kind === 'answer' ? true : null }), { explicit: !!s.explicit, ...(s.barvis === false && { barvis: false }) }, s);
   }
   postBeat(b) { return this.#add('beat', b.title, clean({ title: b.title, about: b.about, genre: b.genre, bpm: b.bpm, key: b.key }), { rightsOk: true }, b); }
   postPhoto(about, picture) { return this.#add('photo', 'Photo', clean({ kind: 'photo', bytes: picture.size, description: about }), {}, { cover: picture }); }
+  /** The voice for a cypher. It goes to the cypher itself and is no post. */
+  sendVerse(source, goal) { return this.#add('verse', goal.cypher.title, {}, {}, { source, goal }); }
+  /** A cypher on a beat of one's own, which goes up right after. */
+  startCypher(body, source) { return this.#add('cypher', body.title, body, { rightsOk: true }, { source }); }
   #add(kind, title, body, more, { source, cover, goal, beat }) {
     const p = { kind, title, body: { ...body, ...more }, progress: 0, step: 'Getting it ready', failed: null, refused: false, sent: [], id: null, live: false, at: Date.now(), key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, goal: goal || null, beat: beat || null, source, cover, parts: null };
     this.all = [...this.all, p];
@@ -89,7 +93,7 @@ class Uploads extends Store {
   /** Off the list, with nothing on the server to clear up. */
   forget(p) { this.all = this.all.filter((x) => x !== p); Promise.resolve(p.kept).then(() => db.del('outbox', p.key)).catch(() => {}); this.emit(); }
   /** Takes it away, and what the server has of it so far. */
-  drop(p) { this.forget(p); p.stop?.abort(); if (p.id && (!p.live || battle(p))) session.quietly(() => api.delete(`${base(p)}/${p.id}`)); }
+  drop(p) { this.forget(p); p.stop?.abort(); if (p.id && p.kind !== 'verse' && (!p.live || battle(p))) session.quietly(() => api.delete(`${base(p)}/${p.id}`)); }
   /** Signed out: nothing of this account stays on its way. */
   clear() { for (const p of this.all) p.stop?.abort(); this.all = []; this.shrink?.stop(); this.shrink = null; db.clear('outbox').catch(() => {}); this.emit(); }
 
@@ -118,7 +122,7 @@ class Uploads extends Store {
       p.refused = no; p.failed = no ? why : 'The connection was lost';
       if (no) {
         // Nothing half done stays on the server, and no verse without its battle.
-        if (p.id && (!p.live || battle(p))) session.quietly(() => api.delete(`${base(p)}/${p.id}`));
+        if (p.id && p.kind !== 'verse' && (!p.live || battle(p))) session.quietly(() => api.delete(`${base(p)}/${p.id}`));
         p.sent = []; p.live = false; p.id = null; p.why = why; this.#note(p);
         this.onRefused?.(p);
       }
@@ -149,6 +153,9 @@ class Uploads extends Store {
       p.sent = []; p.live = false; p.id = null; await this.#put(p, lead, ask);
     }
     const id = p.id;
+    if (p.kind === 'verse') return [`/cypher/${g.cypher.id}`, 'Your verse is in'];
+    if (p.kind === 'cypher') return [`/cypher/${id}`, 'Your cypher is open'];
+    if (g?.kind === 'cypher') return [`/track/${id}`, "The cypher is up, on everybody's page"];
     if (p.kind === 'photo') return [`/track/${id}`, 'Posted'];
     if (p.kind === 'beat') return [`/beat/${id}`, "Your beat is up. You'll hear when someone gets on it"];
     if (g?.kind === 'callout') return [`/battle/${await this.#callOut(id, g, ask)}`, g.who ? `@${g.who} has been called out` : 'Your battle is open'];
@@ -158,15 +165,17 @@ class Uploads extends Store {
   }
   /** The post itself, its files side by side, and then live. Each step that was done before is skipped. */
   async #put(p, lead, ask) {
-    if (!p.id) { p.id = (await ask(() => api.post(base(p), p.body))).id; this.#note(p); }
+    if (p.kind === 'verse') p.id = p.goal.cypher.id;
+    if (!p.id) { const r = await ask(() => api.post(base(p), p.body)); p.id = r.cypher?.id || r.id; this.#note(p); }
     const total = Math.max(1, p.parts.reduce((n, x) => n + x.blob.size, 0)), moved = {}, show = () => { p.progress = lead + (1 - lead) * 0.96 * (Object.values(moved).reduce((a, b) => a + b, 0) / total); this.emit(); };
     // One after the other: on a slow line two at once only make each other late.
     for (const x of p.parts) {
-      const size = x.blob.size, at = `${base(p)}/${p.id}/${x.name}`, on = (f) => { moved[x.name] = f * size; show(); };
+      const size = x.blob.size, at = p.kind === 'verse' ? `${base(p)}/${p.id}/verse?ms=${p.body.durationMs}` : `${base(p)}/${p.id}/${p.kind === 'cypher' ? 'beat' : x.name}`, on = (f) => { moved[x.name] = f * size; show(); };
       if (p.sent.includes(x.name)) { on(1); continue; }
       if (x.name === 'cover') await ask(() => api.upload(at, x.blob, x.type, on, p.stop.signal)); else await inPieces(at, x.blob, x.type, on, p.stop.signal, ask);
       p.sent.push(x.name); this.#note(p);
     }
+    if (p.kind === 'verse' || p.kind === 'cypher') p.live = true; // there with its file
     if (!p.live) {
       // It may have gone live and only the answer was lost.
       try { await ask(() => api.post(`${base(p)}/${p.id}/publish`)); } catch (e) { if (e.code !== 'already_published') throw e; }
@@ -201,7 +210,7 @@ class Uploads extends Store {
     }
   }
 }
-const base = (p) => (p.kind === 'beat' ? '/v1/beats' : '/v1/tracks');
+const base = (p) => (p.kind === 'beat' ? '/v1/beats' : p.kind === 'verse' || p.kind === 'cypher' ? '/v1/cyphers' : '/v1/tracks');
 const battle = (p) => p.goal?.kind === 'callout' || p.goal?.kind === 'answer';
 const FORMS = /^\/(post|photo|post-beat|verse|beats)(\?|$)/;
 /** After an upload: to what came of it, unless the person has gone on to something else. */

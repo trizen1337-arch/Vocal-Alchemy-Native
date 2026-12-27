@@ -4,7 +4,7 @@ import { html, useState, useEffect } from './vendor/preact.js';
 import { session, useSession, useStore, useLoad, usePages, api, q, label, ago, left, longDay, count, grouped } from './core.js';
 import { player } from './player.js';
 import { cx, Icon, IconButton, Push, Page, Scroll, More, Tabs, Chips, Face, Cover, PlayDisc, Empty, Ready, Waiting, Panel, Bar, MenuRow, MoreMenu, Labeled, HandleInput, SheetBody, ask, act, pickFile } from './look.js';
-import { SongRow, REACTIONS, BATTLE, FEAT, PINK, SKY } from './cards.js';
+import { SongRow, REACTIONS, BATTLE, FEAT, PINK, SKY, CYPHER } from './cards.js';
 import { Measure, PlaysByDay } from './feed.js';
 import { MixRow } from './post.js';
 import { AskedOn } from './tagging.js';
@@ -27,6 +27,8 @@ export function noticeLine(n) {
     clash_won: `*${body.trim() || 'Your crew'}* won the crew clash`, contest_won: `You came *${place(first)}* in *${rest.join('|')}*`, called_out: `${by} calls you out${body.trim() ? `: *${plain}*` : ''}`,
     battle_on: `${by} answered. Voting is open`, battle_declined: `${by} passed on your battle`, battle_expired: `${by} didn't answer in time`, battle_won: `You *won* against ${by}, ${body}%`, battle_lost: `${by} took this one, you got ${body}%`, battle_draw: `You and ${by} came out even`,
     collab_new: `${by} started *${body}* with you`, collab_ask: `${by} wants to make *${body}* with you`, collab_yes: `${by} is in on *${body}*`, collab_turn: `${by} passed *${body}* back. It's your turn`, collab_done: `${by} marked *${body}* as done`,
+    cypher_ask: `${by} wants you on the cypher *${plain}*`, cypher_in: `${by} took a spot in *${plain}*`, cypher_verse: `${by} sent a verse for *${plain}*`, cypher_ready: `Every verse for *${plain}* is in. Put it together`, cypher_again: `${by} would like another take for *${plain}*`,
+    cypher_posted: `The cypher *${plain}* is up, with you on it`, cypher_off: `${by} called off the cypher *${plain}*`,
     crew_ask: `${by} wants to join your crew${said}`, crew_in: `You're in *${body}*`, crew_joined: `${by} joined *${body}*`, crew_owner: `*${body}* is yours to run now`, crew_push: `${by} put ${song} in Hot with the crew's push`, review: `${by} wrote a review of ${song}`, problem: `${by} reported a problem${said}`, member: `You're a member for *${body} days*. ${by} gave it to you`,
     bought: body.trim() ? `Thank you. *${body} credits* are yours` : "Thank you. You're a *member* now", gift: `${by} gave you *${first} credits*${rest.join('|').trim() ? `: ${rest.join('|').replace(/\*/g, '')}` : ''}`,
     card: "Your card didn't go through for your *membership*. Change it in the shop on the website to stay a member", fraud: `${by} may have paid with a *stolen card*. Refund it in Stripe before the bank takes it back`,
@@ -40,6 +42,7 @@ export function noticeTarget(n) {
   const k = n.kind;
   if (k === 'called_out' || k.startsWith('battle_')) return `battle:${n.ref}`;
   if (k.startsWith('collab_')) return `collab:${n.ref}`;
+  if (k.startsWith('cypher_')) return k === 'cypher_posted' ? `track:${n.trackId}` : n.ref ? `cypher:${n.ref}` : '';
   if (['crew_ask', 'crew_in', 'crew_joined', 'crew_owner', 'clash_won'].includes(k)) return `crew:${n.ref}`;
   if (['follow', 'friend_joined', 'friend_posted'].includes(k)) return `user:${n.who?.handle}`;
   return { beat_saved: `beat:${n.ref}`, contest_won: `contest:${n.ref}`, judged: `feedback:${n.trackId}`, review: `feedback:${n.trackId}`, signed_in: 'devices', problem: 'problems', member: 'membership', verified: 'me', bought: 'membership', card: 'shop', fraud: `user:${n.who?.handle}`, gift: 'career', shelf: `playlist:${n.ref}`, reports: 'reports', role: n.body === 'reviewer' ? 'me' : 'team', session: `feedback:${n.trackId}`, barvis: `listened:${n.trackId}`, barvis_back: `listened:${n.trackId}`, team: n.trackId ? `track:${n.trackId}` : 'rules' }[k] || (n.trackId ? `track:${n.trackId}` : n.ref ? `battle:${n.ref}` : '');
@@ -49,6 +52,7 @@ function glyphOf(k) {
   if (k.startsWith('battle') || k === 'called_out') return ['Battle', BATTLE];
   if (k.startsWith('collab') || k.startsWith('feat')) return k === 'featured' ? ['Trophy', '#EDBB5F'] : ['Handshake', FEAT];
   if (k.startsWith('crew')) return ['Group', HIRING];
+  if (k.startsWith('cypher')) return ['Mic', CYPHER];
   if (k.startsWith('beat') && k !== 'beatday_won') return ['Beat', '#55D4E6'];
   if (k.endsWith('_won') || k === 'milestone' || k === 'featured') return ['Trophy', '#EDBB5F'];
   if (['judged', 'helpful', 'review'].includes(k)) return ['Gem', '#EDBB5F'];
@@ -62,7 +66,7 @@ const partOf = (at) => { const d = Date.now() - at; return d < 86400_000 ? 'Toda
 export function ActivityPage() {
   useSession(); useStore(player);
   const [tab, setTab] = useState(0);
-  const pages = usePages('activity', async (next) => { const r = await api.get(`/v1/activity?barvis=1${next == null ? '' : `&before=${next}`}`); return [r.items, r.next]; });
+  const pages = usePages('activity', async (next) => { const r = await api.get(`/v1/activity?barvis=1&cypher=1${next == null ? '' : `&before=${next}`}`); return [r.items, r.next]; });
   const asked = useLoad('invites', async () => { const [b, c] = await Promise.all([api.get('/v1/battles?tab=mine'), api.get('/v1/collabs')]), tags = (await api.get('/v1/tags').catch(() => ({ asks: [] }))).asks.map((x) => x.track); return { tags, battles: b.battles.filter((x) => x.status === 'open' && x.yourSide !== 'by'), collabs: c.collabs.filter((x) => x.asked || x.yourTurn) }; });
   // Looking at it is reading it.
   useEffect(() => { if (pages.items) { session.quietly(() => api.post('/v1/activity/seen')); session.unreadActivity = 0; session.emit(); } }, [pages.items?.[0]?.id, !!pages.items]);

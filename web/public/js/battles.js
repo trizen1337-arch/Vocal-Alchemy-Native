@@ -80,7 +80,7 @@ export function BeatScreen({ id, params }) {
         <div class="herowave"><${Waveform} peaks=${b.peaks} seed=${b.id} played=${here ? player.progress : 0} onSeek=${here ? (f) => player.seek(f * player.durationMs) : null}/></div><h1 class="h1">${b.title}</h1><p class="small">${beatFacts(b)}</p>${b.about && html`<${Words} text=${b.about}/>`}</div>
       <${PersonRow} person=${b.by} about=${`Made it\u00a0 ·\u00a0 ${count(b.uses, 'song')}, ${count(b.saves, 'save')}`}/>
       <div class="line pad beatacts"><${IconButton} g=${on ? 'Check' : 'AddToList'} label=${on ? 'Saved' : 'Save it'} size=${50} back="var(--up)" color=${on ? 'var(--on)' : undefined} onClick=${() => { setSaved(!on); act(async () => { await api.set(`/v1/beats/${id}/save`, !on); session.say(on ? 'Not saved any more' : 'Saved'); }); }}/><${Push} className="grow" icon="Record" text=${goal ? 'Use it' : 'Record on it'} onClick=${() => studio.recordOn(b, goal)}/></div>
-      ${!goal && html`<div class="pad col"><${Push} text="Battle someone on it" look="quiet" icon="Battle" onClick=${() => session.go(`/verse?call=&beat=${b.id}`)}/></div>`}
+      ${!goal && html`<div class="pad col"><${Push} text="Battle someone on it" look="quiet" icon="Battle" onClick=${() => session.go(`/verse?call=&beat=${b.id}`)}/><${Push} text="Start a cypher on it" look="quiet" icon="Mic" onClick=${() => session.go(`/new-cypher?beat=${b.id}`)}/></div>`}
       <${Section} text="Songs on this beat"/>${songs.length ? songs.map((t) => html`<${SongRow} key=${t.id} track=${t} from=${songs} about=${`${count(t.plays || 0, 'play')}\u00a0 ·\u00a0 ${ago(t.liveAt)}`}/>`) : html`<p class="small pad">Nobody has recorded on it yet.</p>`}<div class="tail"/>`}<//><//><//>`;
 }
 export function BeatDayScreen() {

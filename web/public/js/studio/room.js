@@ -4,7 +4,7 @@
 import { session, keep } from '../core.js';
 import { faultSaid } from '../team.js';
 import { player } from '../player.js';
-import { goalOf, goalQuery, says, enter, answer, callOut } from '../goals.js';
+import { goalOf, goalQuery, says, enter, answer, callOut, isCypher } from '../goals.js';
 import { mixAt } from './shelf.js';
 import { ears } from '../ears.js';
 
@@ -20,6 +20,7 @@ export function toNote(beat, goal) {
   if (goal?.kind === 'callout') Object.assign(o, { goal: 'callout', who: goal.who || '' });
   if (goal?.kind === 'answer') Object.assign(o, { goal: 'answer', battle: goal.battle, who: goal.who });
   if (goal?.kind === 'contest') Object.assign(o, { goal: 'contest', contest: goal.contest, goalTitle: goal.title });
+  if (isCypher(goal)) Object.assign(o, { goal: goal.kind, cypher: goal.cypher.id, goalTitle: goal.cypher.title, bpm: goal.cypher.bpm, intro: goal.cypher.introBars, bars: goal.cypher.bars });
   return Object.keys(o).length ? JSON.stringify(o) : null;
 }
 export function fromNote(text) {
@@ -28,9 +29,12 @@ export function fromNote(text) {
   const b = o?.beat;
   return {
     beat: b ? { id: b.id, title: b.title, by: b.by ? { handle: b.by, displayName: b.name } : null } : null,
-    goal: o?.goal === 'callout' ? callOut(o.who) : o?.goal === 'answer' ? answer(o.battle, o.who) : o?.goal === 'contest' ? enter(o.contest, o.goalTitle || o.title) : null,
+    goal: o?.goal === 'callout' ? callOut(o.who) : o?.goal === 'answer' ? answer(o.battle, o.who) : o?.goal === 'contest' ? enter(o.contest, o.goalTitle || o.title) : o?.goal === 'verse' || o?.goal === 'cypher' ? { kind: o.goal, cypher: { id: o.cypher, title: o.goalTitle, bpm: o.bpm, introBars: o.intro, bars: o.bars } } : null,
   };
 }
+
+/** A song made for a cypher can be exported in other ways too. Only the voice by itself is the verse. */
+export const goalFor = (goal, file) => (goal?.kind === 'verse' && !/ verse( \(\d+\))?\.wav$|\(\d+\) verse\.wav$/i.test(file || '') ? null : goal);
 
 /** What the studio asks of the page around it. */
 export const page = {
@@ -38,7 +42,9 @@ export const page = {
   signedIn: () => session.signedIn,
   stopPlaying: () => player.stop(),
   touched: () => touched,
-  says: (note) => (note ? says(fromNote(note).goal) : null),
+  says: (note, file) => (note ? says(goalFor(fromNote(note).goal, file)) : null),
+  /** The cypher a note is about: for a verse ('verse'), or for all of them ('cypher'). */
+  cypher: (note, kind) => { const g = note ? fromNote(note).goal : null; return g?.kind === kind ? g.cypher : null; },
   shows(what) {
     room.shown = what;
     const top = session.stack[session.stack.length - 1]?.path, want = what === 'song' ? SONG : what === 'settings' ? SETTINGS : null;

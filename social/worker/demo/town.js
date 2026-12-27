@@ -312,9 +312,16 @@ export async function town(realNow = Date.now()) {
   env.clock = () => Date.now();
   await must(w.post('/v1/admin/spotlight', mod, { trackId: songs.porch, note: 'Listen for the harmony that comes in on the second hook.' }));
   await must(w.post('/v1/admin/spotlight', owner, { trackId: songs.rookie, note: 'A debut freestyle with a sharp change of pace halfway through.' }));
+  // Two cyphers: the owner's, nearly full, and one with room that the owner is wanted on.
+  const rap = (id, u, ms, n) => send(`/v1/cyphers/${id}/verse?ms=${ms}`, u, oggOpus(n), 'audio/ogg');
+  const round = (await must(w.post('/v1/cyphers', owner, { title: 'Porch cypher', beatId: beats.porch, bpm: 90, introBars: 4, bars: 16, spots: 5, invite: ['oldtown_jay'] }))).cypher.id;
+  for (const u of [p.kaylo, p.minaray, p.versace_v]) await must(w.post(`/v1/cyphers/${round}/join`, u));
+  await rap(round, p.kaylo, 52_000, 2100); await rap(round, p.minaray, 52_000, 2300); await rap(round, owner, 52_000, 2200);
+  const loud = (await must(w.post('/v1/cyphers', p.big_lenox, { title: 'Loudest wins', beatId: beats.booming, bpm: 140, introBars: 0, bars: 8, spots: 4, invite: ['sots'] }))).cypher.id;
+  await must(w.post(`/v1/cyphers/${loud}/join`, p.rookiemarz)); await rap(loud, p.rookiemarz, 20_000, 1800);
   env.DB.db.exec(`DELETE FROM cache`);
   await w.get('/v1/top/songs?when=now', owner); // places in the chart show on the songs
-  return { w, people: p, songs, beats, contest: contest.id, live, over, called: called.id, lists, remix, unity: unity.id, plaza: plaza.id, flyer: flyer.id };
+  return { w, people: p, songs, beats, contest: contest.id, live, over, called: called.id, lists, remix, unity: unity.id, plaza: plaza.id, flyer: flyer.id, cypher: round, loud };
 }
 
 export { keyOf };

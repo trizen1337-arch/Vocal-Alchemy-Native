@@ -101,7 +101,8 @@ const PIECE = { first: 256 * 1024, least: 32 * 1024, most: 1024 * 1024, quick: 5
  * for as long as only the connection is in its way; [path] is where the whole file would go.
  */
 export async function inPieces(path, blob, type, progress, signal, ask) {
-  const size = blob.size, whole = () => ask(() => upload(path, blob, type, progress, signal));
+  // What the address asks besides goes along with every piece.
+  const [at, more] = path.split('?'), and = more ? `&${more}` : '', size = blob.size, whole = () => ask(() => upload(path, blob, type, progress, signal));
   if (size <= PIECE.first) return whole();
   let long = PIECE.first, got = null;
   for (;;) {
@@ -110,9 +111,9 @@ export async function inPieces(path, blob, type, progress, signal, ask) {
       a = await ask(async () => {
         try {
           // After a break the server knows best what came through.
-          if (got === null) { got = (await call('GET', `${path}/piece?size=${size}`)).got; progress(got / size); }
+          if (got === null) { got = (await call('GET', `${at}/piece?size=${size}${and}`)).got; progress(got / size); }
           const from = got, part = blob.slice(from, Math.min(size, from + long)), t = performance.now();
-          const r = await upload(`${path}/piece?at=${from}&size=${size}`, part, 'application/octet-stream', (f) => progress((from + f * part.size) / size), signal);
+          const r = await upload(`${at}/piece?at=${from}&size=${size}${and}`, part, 'application/octet-stream', (f) => progress((from + f * part.size) / size), signal);
           if (performance.now() - t < PIECE.quick) long = Math.min(PIECE.most, long * 2);
           return r;
         } catch (e) { got = null; long = Math.max(PIECE.least, long / 2); throw e; }
@@ -304,7 +305,7 @@ class Session extends Store {
     const [kind, ...more] = target.split(':');
     const id = more.join(':');
     const to = {
-      track: `/track/${id}`, battle: `/battle/${id}`, contest: `/contest/${id}`, playlist: `/playlist/${id}`, beat: `/beat/${id}`, crew: `/crew/${id}`, user: `/u/${id}`, room: `/room/${id}`,
+      track: `/track/${id}`, battle: `/battle/${id}`, cypher: `/cypher/${id}`, contest: `/contest/${id}`, playlist: `/playlist/${id}`, beat: `/beat/${id}`, crew: `/crew/${id}`, user: `/u/${id}`, room: `/room/${id}`,
       chat: `/chat/${id}`, collab: `/collab/${id}`, beatday: '/beatday', clash: '/charts/crews', top: '/charts/songs', judge: '/judge', chats: '/chats', activity: '/activity', feedback: `/feedback/${id}`, listened: `/listened/${id}`,
       devices: '/security', me: '/me', stats: '/stats', problems: '/problems', membership: '/membership', shop: '/shop', radio: '/radio', reports: '/reports', team: '/team', career: '/career', rules: '/rules',
     }[kind];
@@ -422,7 +423,7 @@ class Session extends Store {
   };
   pulse = async () => {
     if (!this.signedIn) return;
-    const p = await this.quietly(() => api.get('/v1/pulse?barvis=1'));
+    const p = await this.quietly(() => api.get('/v1/pulse?barvis=1&cypher=1'));
     if (!p) return;
     this.unreadChats = p.chats || 0;
     this.unreadActivity = p.activity || 0;
