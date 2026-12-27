@@ -43,12 +43,15 @@ The owner: "it dont have that real boom bap sound". What was changed, for this s
 fingerprints as before):
 
 - *Drums.* The kit `boom-bap-2`, "Dusty breaks", is made from recorded drums (Virtuosity Drums, CC0) by
-  `tools/break_kit.py`: played slower than sampled, 12 bits, 26 kHz. `boom-bap-1` stays for songs that have it.
+  `tools/break_kit.py`: played slower than sampled, 12 bits, 31 kHz. `boom-bap-1` stays for songs that have it.
 - *Kicks* are whole lines, an opening bar and an answer (`OPENINGS`, `ANSWERS`), not one roll of the dice for each step.
   Ghost notes on the snare, no rolls in the fills: the drums drop out, or the snare says it twice.
-- *The music is a chopped record.* `chops` writes a phrase for each bar and plays pieces of it, each cut off by the next.
-  Two bars go round and round more often than four. The melody says something and then leaves room.
-- *Sound.* Everything but the drums goes through a filter, a 12-bit sampler and tape; the drums stand in front.
+- *The music.* The first try had computed instruments, a bit crusher and a tune, and the owner heard "a Zelda beat ... or
+  early Nintendos". Now it is recordings (`tools/recorded_sounds.py`: piano, Rhodes, double bass, strings, horns, sax, muted
+  trumpet, jazz guitar, at the end of the starter font), no crusher and no tune. `MINOR_LOOPS` are one chord a bar, mostly two of them.
+  `GRIPS`: the hand keeps its shape on every chord, as one sampled chord does. `chops` plays pieces of the bar, each cut off
+  by the next. `answers`: a few blues notes in every fourth bar, and nothing in the verse.
+- *Sound.* Filter and tape on the music, the drums about 3 dB in front. `STEMS=1` before `Desk render` says how loud each part is.
 
 Measured on the engine, not judged by an ear: that is the owner's to do.
 

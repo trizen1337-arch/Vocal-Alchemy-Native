@@ -65,6 +65,9 @@ class Desk(assets: File, private val work: File) {
         return SongTone(v[0], v[2], v.slice(3 until 3 + n)) to v.drop(3 + n).chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }
     }
 
+    /** LUFS while it sounds. */
+    fun loudness(f: File): Float = toneOf(f).first.lufs
+
     /** "Mix for me", as MixDesk goes about it. */
     fun mixed(s: Song, style: MixStyle): Song {
         val part = File(work, "part.wav")
@@ -147,6 +150,7 @@ fun main(args: Array<String>) {
         val name = a.replace(':', '-').replace('=', '-')
         val wav = File(out, "$name.wav")
         desk.render(done, wav, bits = 16)
+        if (System.getenv("STEMS") != null) println(done.tracks.joinToString("  ") { t -> File(out, ".stem.wav").let { f -> desk.render(done, f, listOf(t), Track(id = MASTER_TRACK_ID, name = "Master")); "${t.name} ${"%.1f".format(desk.loudness(f))}" } })
         File(out, "$name.json").writeText(done.toJson().toString())
         pack(done, assets, File(out, "$name.deivox"))
         val key = Engine.findKey(wav.path, 0, Engine.wavInfo(wav.path)[0]); val tempo = Engine.findTempo(wav.path, 0, Engine.wavInfo(wav.path)[0])

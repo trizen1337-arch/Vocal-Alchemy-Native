@@ -4,7 +4,7 @@
 The hits are from Virtuosity Drums, recorded at Virtuosity Musical Instruments (CC0 1.0),
 https://github.com/sfzinstruments/virtuosity_drums : Austin McMahon on the shop's house kit, six microphones.
 They go the way drums went onto the records this is about: sampled off something old, played slower than they
-were sampled, on a machine with 12 bits at 26 kHz, and hit hard on the way out.
+were sampled, on a machine with 12 bits at 31 kHz, and hit hard on the way out.
 
   python3 tools/break_kit.py <clone of virtuosity_drums> app/src/main/assets/kits
 Needs numpy, scipy, soundfile."""
@@ -29,7 +29,7 @@ def mics(name, **how):
 def filt(x, kind, f, q=2): return signal.sosfilt(signal.butter(q, np.array(f) / (R / 2), kind, output='sos'), x)
 def start(x, pre=24): e = np.abs(x); i = np.argmax(e > e.max() * .03); return x[max(0, i - pre):]
 def norm(x): return x / (np.abs(x).max() + 1e-9)
-def old(x, semis=0, rate=26040, bits=12, drive=2.0, top=10500):
+def old(x, semis=0, rate=31250, bits=12, drive=2.0, top=10500):
     """The machine: hold every sample, few steps, and the pitch turned down by playing it slower."""
     slow = 2 ** (semis / 12); x = norm(x); n = int(len(x) / slow * rate / R)
     at = np.arange(n) * R / rate * slow; y = np.interp(at, np.arange(len(x)), x)
