@@ -4,8 +4,9 @@
 //   render <assets> <out dir> <style:seed[:variant][:full][:bpm]> ...
 //   stats  <assets> <how many>
 //   open   <assets> <folder> <how many of each>
+//   levels <assets> <folder> <beat>: every fader, from a mix of all of it and from the eight bars the app goes by
 //   scout  <assets> <style> <how many>: what is known about each without playing it, a line a seed, for picking
-//   prints <assets> <file>: the fingerprints that the app's and the website's tests expect
+//   prints <assets> <file>: the fingerprints that the app's and the website's tests expect (run from the top of the repository)
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.floor
@@ -143,6 +144,11 @@ fun main(args: Array<String>) {
         return println("$n beats packed, opened again and the same")
     }
     val desk = Desk(assets, File(out, ".work"))
+    if (args[0] == "levels") {  // the app mixes by eight bars and the desk by all of it: do they agree?
+        fun db(s: Song) = desk.mixed(s, recipe(args[3]).style.mix).tracks.associate { it.name to 20 * Math.log10(it.gain.toDouble()) }
+        val made = makeBeat(recipe(args[3]), desk.kits::kit); val whole = db(made.song); val eight = db(made.forMixing())
+        println(args[3] + ": " + whole.keys.joinToString(", ") { "$it %.1f %.1f".format(whole[it], eight[it]) }); System.exit(0)
+    }
     for (a in args.drop(3)) {
         val t0 = System.nanoTime()
         val r = recipe(a)
@@ -171,7 +177,9 @@ fun prints(kits: KitStore, to: File) {
             listOf(BeatRecipe(s, n, variant = 2), BeatRecipe(s, n, fresh = mapOf(BeatLayer.Melody to 123)), BeatRecipe(s, n, fresh = mapOf(BeatLayer.Drums to 321), length = BeatLength.Full))
         }
     }
-    to.writeText("# style seed variant melody drums length = fingerprint. Made by tools/beat_maker (prints).\n" + all.joinToString("") { r ->
+    // And the ones that are put in the library: the number has to stay the beat that was heard.
+    val first = org.json.JSONArray(File("tools/beat_maker/first-beats.json").readText()).let { a -> List(a.length()) { a.getJSONObject(it) } }.map { BeatRecipe(BeatStyle.valueOf(it.getString("style")), it.getInt("seed"), length = BeatLength.valueOf(it.getString("length"))) }
+    to.writeText("# style seed variant melody drums length = fingerprint. Made by tools/beat_maker (prints).\n" + (all + first).joinToString("") { r ->
         "${r.style} ${r.seed} ${r.variant} ${r.fresh[BeatLayer.Melody] ?: 0} ${r.fresh[BeatLayer.Drums] ?: 0} ${r.length} = ${makeBeat(r, kits::kit).fingerprint()}\n"
     })
 }

@@ -6,7 +6,7 @@ made by rules and seeds, offline. The owner also wants to use it to stock the ap
 *Steps 1 and 2 are done (26 December 2026).* It stands behind Make a beat in the song list and in the big + of the
 social side, in the app and on the website: `BeatRoom.kt` mixes and plays, `ui/BeatPage.kt` shows. "Mix for me" listens
 to the hook only, which takes a fifth of the time, and leaves 3 dB for a voice; the whole beat is measured while it
-plays and turned down if anything goes over. `app/src/test/resources/beats.txt` holds fingerprints of 152 beats: the
+plays and turned down if anything goes over. `app/src/test/resources/beats.txt` holds fingerprints of 194 beats, the first ones for the library among them: the
 app's tests and the website's (`web/test/beats.js`) both have to come to them. After a change that is meant to change
 beats, `Desk prints` writes the file again. The credit stands on the Credits page in both.
 
@@ -77,8 +77,8 @@ since a recipe counts by its place. The owner has not said yet how these sound.
 
 ## Better sound, 27 December 2026
 
-The owner asked for the most premium beats this can make, and for the first ones in the library. What held it back, by
-listening to nothing and measuring everything: trap, drill and lo-fi played computed sounds over one loop, the tune lay 7 to
+The owner asked for the most premium beats this can make, and for the first ones in the library. What held it back,
+measured and not heard: trap, drill and lo-fi played computed sounds over one loop, the tune lay 7 to
 13 dB under the drums, an 808 could not slide, and boom bap was nearly mono.
 
 - *Trap, drill, lo-fi and boom bap* are now in `model/StudioMaker.kt`. A beat goes somewhere: an intro from far away, a drop

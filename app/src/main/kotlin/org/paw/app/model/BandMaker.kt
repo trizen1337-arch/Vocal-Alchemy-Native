@@ -25,7 +25,7 @@ private class Hand2(val r: BeatRecipe, val layer: BeatLayer, val who: String, va
     fun note(step: Int, long: Float, pitch: Int, loud: Int, late: Int = 0): Note {
         val d = r.dice(layer, "$who $step ${pitch % 7}", big = true)
         val off = if (loose == 0) 0 else d.of(-loose..loose)
-        return Note((step * S + late + off).coerceAtLeast(0), (long * S).toInt().coerceAtLeast(S / 3), pitch, (loud + d.of(9) - 4).coerceIn(20, 125))
+        return Note((step * S + late + off).coerceAtLeast(0), ticks(long).coerceAtLeast(S / 3), pitch, (loud + d.of(9) - 4).coerceIn(20, 125))
     }
     fun chord(step: Int, long: Float, pitches: List<Int>, loud: Int, strum: Int = 0) = pitches.mapIndexed { i, p -> note(step, long, p, loud - i, i * strum) }
 }

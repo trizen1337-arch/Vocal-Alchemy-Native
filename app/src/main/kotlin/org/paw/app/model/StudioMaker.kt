@@ -136,7 +136,7 @@ private fun hand(r: BeatRecipe, key: Key, chords: List<Chord>, slot: Int, how: H
     val d = r.dice(BeatLayer.Chords, what, big = true); val out = ArrayList<Note>(); var last: List<Int>? = null
     val order = d.pick(listOf(listOf(0, 1, 2, 3, 4, 3, 2, 1), listOf(0, 2, 1, 3, 2, 4, 3, 1), listOf(0, 1, 3, 1, 2, 1, 4, 1), listOf(0, 3, 2, 4, 1, 3, 2, 3), listOf(0, 2, 3, 4, 2, 3, 1, 2)))
     val push = d.pick(listOf(listOf(0, 6, 12), listOf(0, 6, 10), listOf(0, 3, 6, 12), listOf(0, 7, 10), listOf(0, 10, 14)))
-    fun add(step: Int, long: Float, p: Int, v: Int, late: Int = 0) { val t = r.dice(BeatLayer.Chords, "$what ${step % 64} ${p % 5}"); out += Note((step * S + late + t.of(5) - 2).coerceAtLeast(0), (long * S).toInt() - S / 8, p, (v + t.of(9) - 4).coerceIn(24, 118)) }
+    fun add(step: Int, long: Float, p: Int, v: Int, late: Int = 0) { val t = r.dice(BeatLayer.Chords, "$what ${step % 64} ${p % 5}"); out += Note((step * S + late + t.of(5) - 2).coerceAtLeast(0), ticks(long) - S / 8, p, (v + t.of(9) - 4).coerceIn(24, 118)) }
     for (s in 0 until LOOP * B step slot) {
         val c = chords[s / slot % chords.size]; val v = voice(c, key, last, middle).also { last = it }
         when (how) {

@@ -170,6 +170,9 @@ internal fun answers(r: BeatRecipe, key: Key, chords: List<Chord>, bars: Int): L
 private const val STEP = TICKS_PER_QUARTER / 4
 private const val BAR = 16
 
+/** So many sixteenths in ticks. A browser counts in finer fractions than a phone does and would cut 3.2 of them one tick short, hence the crumb. */
+internal fun ticks(sixteenths: Float): Int = (sixteenths * STEP + 0.01f).toInt()
+
 /**
  * How a drummer leaned on each sixteenth of a bar: [early] and late in ticks, and
  * how hard the hat was hit, in percent. Medians over whole hip-hop performances in
@@ -431,8 +434,18 @@ data class MadeBeat(
     val song: Song, val recipe: BeatRecipe, val key: String, val chords: String, /** The tune as steps and rhythm, for telling two apart. */ val print: String,
     val sections: List<BeatSection> = emptyList(),
 ) {
-    /** Where everything plays: what a mix has to go by, and what is heard first. */
+    /** What is heard first. */
     val hook: BeatSection get() = sections.first { it.name == "Hook" }
+
+    /** Eight bars with every track in them, for a mix to go by: the last hook, which has the most in it. What only plays
+     *  elsewhere, as the loop from far away in the intro does, is laid over it: nobody hears this, but every track gets its level. */
+    fun forMixing(): Song {
+        val bars = 8; val end = song.barStartFrame(bars)
+        val cut = song.cutOut(sections.last { it.name == "Hook" }.bar, bars)
+        return cut.copy(tracks = cut.tracks.map { t ->
+            if (t.clips.isNotEmpty()) t else song.track(t.id)!!.clips.let { all -> val from = all.minOf { it.start }; t.copy(clips = all.map { it.copy(start = it.start - from) }.filter { it.end <= end }) }
+        })
+    }
 
     /** Everything that was decided, in whole numbers. Two beats with the same
      *  one are the same beat, whatever made them: a phone, a browser or a test. */
