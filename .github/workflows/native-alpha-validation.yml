@@ -9,7 +9,36 @@ concurrency:
   group: native-alpha-validation-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  # Once in the life of com.deivox, with [new key] in the message: makes the key
+  # it is signed with and puts it into the repository, locked with the secret.
+  new-key:
+    if: contains(github.event.head_commit.message, '[new key]') && github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Make the key of com.deivox
+        env:
+          VA_ALPHA_SIGNING_BUNDLE: ${{ secrets.VA_ALPHA_SIGNING_BUNDLE }}
+        run: |
+          tools/app_key.sh new
+          echo hello > "$RUNNER_TEMP/hello.txt"; (cd "$RUNNER_TEMP" && zip -q hello.aab hello.txt)
+          tools/sign_bundle.sh "$RUNNER_TEMP/hello.aab" "$RUNNER_TEMP/hello-signed.aab"
+      - name: Put it into the repository
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git add tools/keys
+          git -c user.name='Deivox build' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm 'The key of com.deivox, locked [quick]'
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)" push -q "https://github.com/$GITHUB_REPOSITORY" HEAD:vocal-alchemy/phase0-native-baseline
   validate:
+    if: ${{ !contains(github.event.head_commit.message, '[new key]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -101,7 +130,7 @@ jobs:
       - name: Say why a test failed
         if: failure()
         run: python3 tools/test_failures.py app/build/test-results | head -80 || true
-      - name: Sign isolated alpha with persistent owner key
+      - name: Sign the one we hand out
         if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
         shell: bash
         env:
@@ -109,19 +138,18 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          if [ -z "$VA_ALPHA_SIGNING_BUNDLE" ]; then echo "Alpha signing secret unavailable"; exit 1; fi
           keydir=$(mktemp -d "$RUNNER_TEMP/va-sign.XXXXXX")
           trap 'rm -rf "$keydir"' EXIT
-          printf '%s\n' "$VA_ALPHA_SIGNING_BUNDLE" | sed -n '1p' > "$keydir/pass.txt"
-          printf '%s\n' "$VA_ALPHA_SIGNING_BUNDLE" | tail -n +2 | base64 --decode > "$keydir/key.p12"
+          tools/app_key.sh open "$keydir"
           unset VA_ALPHA_SIGNING_BUNDLE
           cp "$keydir/pass.txt" "$keydir/key-pass.txt"
+          want=$(openssl x509 -in tools/keys/com.deivox.pem -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')
           apk=app/build/outputs/apk/release/app-release.apk
           signed="$RUNNER_TEMP/Deivox-0.1.0-beta.1.apk"
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          "$tools/apksigner" sign --ks "$keydir/key.p12" --ks-type PKCS12 --ks-key-alias vocal-alchemy-alpha --ks-pass "file:$keydir/pass.txt" --key-pass "file:$keydir/key-pass.txt" --v4-signing-enabled false --out "$signed" "$apk"
+          "$tools/apksigner" sign --ks "$keydir/key.p12" --ks-type PKCS12 --ks-key-alias deivox --ks-pass "file:$keydir/pass.txt" --key-pass "file:$keydir/key-pass.txt" --v4-signing-enabled false --out "$signed" "$apk"
           "$tools/apksigner" verify --print-certs "$signed" > "$RUNNER_TEMP/va-cert.txt"
-          grep -F 'Signer #1 certificate SHA-256 digest: f133296c255f7dee79a067378a390007854f784d6b6695216215e6a9cb74a7e8' "$RUNNER_TEMP/va-cert.txt"
+          grep -F "Signer #1 certificate SHA-256 digest: $want" "$RUNNER_TEMP/va-cert.txt"
           "$tools/aapt2" dump badging "$signed" > "$RUNNER_TEMP/va-signed-badging.txt"
           grep -F "package: name='com.deivox' versionCode='27' versionName='0.1.0-beta.1'" "$RUNNER_TEMP/va-signed-badging.txt"
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/va-signed-badging.txt"

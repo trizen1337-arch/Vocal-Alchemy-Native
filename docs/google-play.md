@@ -19,6 +19,15 @@ folder picker (`ProjectStore.inOldApp`, `SongRescue`), and stay in the old app a
 well. `tools/move_check.sh` does it for real with the released alpha 26 beside
 the new app: a commit that says `[move]` runs it.
 
+## The key
+
+The alphas were signed with an elliptic-curve key. Google Play takes only RSA, so
+`com.deivox` has a key of its own, RSA with 4096 bits. `tools/app_key.sh new` makes
+it, once, on GitHub (a commit that says `[new key]`). It lies in `tools/keys`,
+locked with the signing secret `VA_ALPHA_SIGNING_BUNDLE`; the certificate beside
+it is public. Whoever loses that secret loses the key, unless Google has a copy.
+The alphas keep their old key: they are another app.
+
 ## Buying through Google
 
 1. The app asks the server for an order (`POST /v1/play/orders`) and opens
@@ -42,7 +51,8 @@ In Play Console, in this order:
 1. The app, with the ID `com.deivox`.
 2. **App signing key: "Provide a copy of your app signing key", before the first
    release.** The key Google makes by itself can't be changed later to ours, and
-   nobody who has the copy we hand out could go on to Google's in place.
+   nobody who has the copy we hand out could go on to Google's in place. It has
+   to be RSA, 2048 bits or more, and ours is (see below).
 3. Things to sell. The IDs have to be exactly these:
    - one-time products `credits_60`, `credits_200`, `credits_550`,
      `credits_1200` and `gift`
