@@ -37,6 +37,7 @@ private fun givesWords(g: Give): Triple<String, String?, Glyph>? = when (g.id) {
     "uploads" -> Triple("Up to ${g.to} songs a day", "Everyone can post ${g.from}", Glyph.Music)
     "checkin" -> Triple("Double credits for checking in", null, Glyph.Calendar)
     "barvis" -> Triple("Barvis listens to every song", "Everyone gets it on their first. Members also have a full read free every week", Glyph.Ear)
+    "bars" -> Triple("Up to ${g.to} asks a day when Barvis helps you write", "Everyone has ${g.from}. His rhymes have no limit", Glyph.Lyrics)
     "ring" -> Triple("A gold ring with your own sound wave", "Around your picture, wherever people see it", Glyph.Star)
     else -> null
 }

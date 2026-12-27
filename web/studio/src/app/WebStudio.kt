@@ -100,6 +100,7 @@ private fun planOf(o: dynamic): org.paw.app.model.CypherPlan? = if (o == null) n
 @Composable
 private fun Studio() {
     val context = remember { web.context }
+    remember { org.paw.app.WriterHome.wire = PageWire; org.paw.app.WriterHome.signedIn = { page.signedIn() as Boolean } }
     val store = remember { ProjectStore(context) }
     val prefs = remember { AppPrefs.of(context) }
     val scope = rememberCoroutineScope()

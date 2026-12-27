@@ -115,7 +115,7 @@ session.askPassword = (then) => session.show(({ close }) => {
 /** What a member has, and what everyone has, in words. Nothing for what a newer server made up. */
 const GIVES = {
   sends: (g) => [`${count(g.to, 'free send')} to Hot a week`, `Everyone has ${g.from}`, 'Fire'], space: (g) => [`${Math.floor(g.to / 2 ** 30)} GB for what you post`, `Everyone has ${Math.floor(g.from / 2 ** 30)} GB`, 'Upload'],
-  uploads: (g) => [`Up to ${g.to} songs a day`, `Everyone can post ${g.from}`, 'Music'], checkin: () => ['Double credits for checking in', null, 'Calendar'], barvis: () => ['Barvis listens to every song', 'Everyone gets it on their first. Members also have a full read free every week', 'Ear'], ring: () => ['A gold ring with your own sound wave', 'Around your picture, wherever people see it', 'Star'],
+  uploads: (g) => [`Up to ${g.to} songs a day`, `Everyone can post ${g.from}`, 'Music'], checkin: () => ['Double credits for checking in', null, 'Calendar'], barvis: () => ['Barvis listens to every song', 'Everyone gets it on their first. Members also have a full read free every week', 'Ear'], bars: (g) => [`Up to ${g.to} asks a day when Barvis helps you write`, `Everyone has ${g.from}. His rhymes have no limit`, 'Lyrics'], ring: () => ['A gold ring with your own sound wave', 'Around your picture, wherever people see it', 'Star'],
 };
 const EARNS = {
   judge: (e) => ['Judge a song', `Up to ${e.most} a day`, 'Gem', '/judge'], helpful: () => ['An artist finds your words helpful', null, 'Comment', '/judge'],

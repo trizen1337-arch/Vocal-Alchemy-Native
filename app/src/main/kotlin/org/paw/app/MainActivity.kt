@@ -109,6 +109,7 @@ class MainActivity : ComponentActivity() {
                 // chat, profile. One for the whole app, with its own settings
                 // and its own player, so a song or an upload outlives this screen.
                 val social = remember { SocialSession.shared(applicationContext) }
+                remember(social) { WriterHome.wire = org.paw.app.social.SocialWire(social.api, File(cacheDir, "wire").apply { mkdirs() }); WriterHome.signedIn = { social.signedIn } }
                 // An export waiting for its answer: post it, or send it off the app.
                 var exportChoice by remember { mutableStateOf<File?>(null) }
                 var controller by remember { mutableStateOf<SongController?>(null) }

@@ -1,6 +1,7 @@
 // What kind of song it is when nobody said so. A small decision model listens
 // to the sound and reads the words, and answers each question with how likely
 // it is. It is a guess, it is called one, and a tag always comes before it.
+import { run } from '../ai.js';
 export const EAR_MODEL = '@cf/cloudflare/clef-omni';
 
 /** Families it can tell apart. The finer ones (trap or drill, which coast) it mixes up on finished songs, so those stay with the artist. */
@@ -14,7 +15,7 @@ const SURE = 0.75, LIKELY = 0.55;
 
 async function decide(env, state, audio, questions) {
   try {
-    const r = await env.AI.run(EAR_MODEL, { model: 'clef-omni', state, ...(audio && { audio: [`data:audio/ogg;base64,${audio}`] }), questions });
+    const r = await run(env, EAR_MODEL, { model: 'clef-omni', state, ...(audio && { audio: [`data:audio/ogg;base64,${audio}`] }), questions });
     return (r?.answers ?? r?.result?.answers) || null;
   } catch { return null; }
 }

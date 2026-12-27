@@ -84,6 +84,11 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
         private set
     fun updateQuietCallers(who: QuietCallers) { quietCallers = who; prefs.edit().putString("quietCallers", who.name).apply() }
 
+    /** Somebody was told that their lines go to the server when they ask Barvis for a bar, and said yes. */
+    var writerSends: Boolean by mutableStateOf(prefs.getBoolean("writerSends", false))
+        private set
+    fun updateWriterSends(on: Boolean) { writerSends = on; prefs.edit().putBoolean("writerSends", on).apply() }
+
     /** The question before the first take was answered, whichever way. It comes once. */
     var quietAsked: Boolean
         get() = prefs.getBoolean("quietAsked", false)

@@ -209,8 +209,8 @@ export const RULES = {
   // Membership for somebody else, for credits or by card on the website.
   gift: { aheadDays: 180, perDay: 10 },
 
-  // Barvis listens (barvis.js). A song costs about a fifth to a third of a
-  // cent, so a full day costs at most some 15 cents.
+  // Barvis listens (barvis.js), inside the same free share: a song takes 200
+  // to 340 of the 10,000 neurons a day.
   barvis: {
     perDay: 40,                       // songs a day for everyone together; the rest wait for tomorrow
     memberPerDay: 5, freeSongs: 1,    // members on every song, everybody else on their first
@@ -223,10 +223,20 @@ export const RULES = {
     full: { credits: 60, cents: 99 }, // the full read; members have one free every seven days
   },
 
-  // Barvis helps to write (writer.js), free for everybody. A tap costs about
-  // 0.15 cents, so a full day costs at most some 60 cents.
+  // Cloudflare's AI models (ai.js). The account has 10,000 neurons a day for
+  // nothing; past that it would be billed, so everything stops before that.
+  ai: {
+    stop: 9000,                       // of the 10,000: our own count can be a little off
+    writes: 5000,                     // at most this much of it for writing, so that songs still get heard
+    freeWrites: 2500,                 // and this much for people without a membership, so that members find some left
+    paid: 0,                          // what members may write past all that. Every 1,000 are 1.1 cents on the bill, so it stays 0 until the owner says so
+    song: 350,                        // what hearing one song can take
+    bars: 170,                        // what one tap for bars can take
+  },
+
+  // Barvis helps to write (writer.js), free for everybody, inside that share.
   writer: {
-    perDay: 40, everyone: 400,        // taps a day: one person, and all of them together
+    perDay: 3, memberPerDay: 30,      // taps a day for one person
     lines: 16, lineMax: 160, aboutMax: 200,
     voice: 5,                         // lines of their own from other songs, for how they talk
     deepest: 20,                      // songs of a style that say how deep it is written here

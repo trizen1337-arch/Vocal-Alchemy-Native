@@ -4,6 +4,7 @@
 // [env.AI] is Cloudflare's Workers AI. [styles] keeps what is known of a style:
 // {get(key), put(key, value)}. Nothing in here can stop a song from going up.
 
+import { run } from '../ai.js';
 import { askStyle, readStyle, styleKey, yardstick, jsonIn, STYLE_MODEL, STYLE_OPTIONS } from './style.js';
 import { askWords, askDeep, askMeant, WORDS_MODEL, WORDS_OPTIONS, MEANT_OPTIONS, DEEP_OPTIONS } from './words-ask.js';
 import { TRAITS } from './traits.js';
@@ -16,10 +17,10 @@ import { askAgain, readAgain, settle, settleDeep, AGAIN_OPTIONS } from './again.
 const text = (r) => r?.choices?.[0]?.message?.content ?? r?.response ?? '';
 
 /** Asks for JSON, and once more if what comes back isn't. */
-export async function ask(env, model, messages, options) {
+export async function ask(env, model, messages, options, meter) {
   for (let i = 0; i < 2; i++) {
     try {
-      const t = text(await env.AI.run(model, { messages, response_format: { type: 'json_object' }, ...options })), j = typeof t === 'object' ? t : jsonIn(t);
+      const t = text(await run(env, model, { messages, response_format: { type: 'json_object' }, ...options }, meter)), j = typeof t === 'object' ? t : jsonIn(t);
       if (j) return j;
     } catch (e) { if (i) return null; }
   }

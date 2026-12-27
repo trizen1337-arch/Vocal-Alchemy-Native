@@ -22,11 +22,22 @@ data class BeatFacts(
         return (seconds * 4f).roundToInt().coerceIn(3, most - 1)..most
     }
 
+    /** "minor" sounds darker than "major"; null where nobody knows the key. */
+    val mood: String? get() = listOf("minor", "major").firstOrNull { key?.endsWith(it) == true }
+
     fun partAt(bar: Int): SongPart? = parts.lastOrNull { bar >= it.bar && bar < it.bar + it.bars }
 
     /** "Trap, 140 BPM, F# minor" */
     val line: String get() = listOfNotNull(style, "$bpm BPM", key).joinToString(", ")
 }
+
+private val HEADING = Regex("^\\s*[\\[(]?\\s*(intro|verse|hook|chorus|bridge|outro)\\b[^\\])]{0,16}[\\])]?\\s*:?\\s*$", RegexOption.IGNORE_CASE)
+
+/** "[Hook]" on a line of its own is where the words are, not something to sing: its name, or null. */
+fun headingOf(line: String): String? = HEADING.find(line)?.groupValues?.get(1)?.lowercase()?.replaceFirstChar { it.uppercase() }
+
+/** A bar he could think of: what it does in a few words, and how it counts. */
+data class Bar(val text: String, val why: String, val syllables: Int, val rhyme: Int)
 
 /** How a word sounds: its vowels front to back, what closes the last one, and which vowel is stressed. */
 data class Sounding(val vowels: String, val tail: String, val from: Int)

@@ -1,5 +1,6 @@
 // Barvis beside somebody who writes: bars they could say next, from a model, weighed
-// before anyone sees them (listener/bars.js). Free for everybody, so many a day.
+// before anyone sees them (listener/bars.js). A few a day for everybody and more for members,
+// inside what Cloudflare gives for nothing (ai.js).
 //
 // Rhymes, syllables and what a beat holds are worked out on the phone and ask
 // nothing of us. This is only asked with a tap, and only then the lines come here.
@@ -10,6 +11,8 @@ import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
 import { kindsOf } from './kinds.js';
 import { here } from './barvis.js';
+import { isMember } from './members.js';
+import { take, settle } from './ai.js';
 import { ask } from './listener/job.js';
 import { readLyrics, wordsIn } from './listener/words.js';
 import { askBars, askPick, craftOf, BARS_MODEL, BARS_OPTIONS, PICK_OPTIONS } from './listener/bars-ask.js';
@@ -50,26 +53,27 @@ export async function bars(request, env) {
   const style = String(beat.style || '').toLowerCase(), craft = craftOf(style);
   const lo = between(beat.lo, 3, 24, 8), hi = between(beat.hi, lo + 1, 28, lo + 5), part = PARTS.includes(String(beat.part || '').toLowerCase()) ? beat.part.toLowerCase() : null;
 
-  // Counted before he is asked: many taps at once can't get past it. Given back when nothing came of it.
-  const day = dayOf(now(env));
-  const mine = await env.DB.prepare(`INSERT INTO writer_days (day, user_id, n) SELECT ?1, ?2, 1 WHERE (SELECT COALESCE(SUM(n), 0) FROM writer_days WHERE day = ?1) < ?3
-    ON CONFLICT (day, user_id) DO UPDATE SET n = n + 1 WHERE n < ?4 RETURNING n`).bind(day, user.id, W.everyone, W.perDay).first();
-  if (!mine) {
-    const all = await env.DB.prepare(`SELECT COALESCE(SUM(n), 0) AS n FROM writer_days WHERE day = ?`).bind(day).first();
-    fail(429, 'enough_today', all.n >= W.everyone ? "Barvis has written all he can for today. His rhymes still work, and he's back tomorrow" : `That's ${W.perDay} for today. His rhymes still work, and he's back tomorrow`);
-  }
+  // Counted before he is asked, so that many taps at once can't get past it. Given back when nothing came of it.
+  const member = isMember(env, user), most = member ? W.memberPerDay : W.perDay;
+  const day = dayOf(now(env)), rest = "His rhymes still work, and he's back tomorrow";
+  const mine = await env.DB.prepare(`INSERT INTO writer_days (day, user_id, n) VALUES (?1, ?2, 1) ON CONFLICT (day, user_id) DO UPDATE SET n = n + 1 WHERE n < ?3 RETURNING n`).bind(day, user.id, most).first();
+  if (!mine) fail(429, 'enough_today', member ? `That's ${most} for today. ${rest}` : `That's your ${most} for today. Members get up to ${W.memberPerDay} a day. His rhymes still work`);
   const back = () => env.DB.prepare(`UPDATE writer_days SET n = n - 1 WHERE day = ? AND user_id = ?`).bind(day, user.id).run();
+  if (!(await take(env, RULES.ai.bars, member))) { await back(); fail(429, 'enough_today', `Barvis has written all he can for today. ${rest}`); }
+  let took = 0;
+  const meter = { tell: (n) => { took += n; } };
 
   const [aim, voice] = await Promise.all([aimOf(env, craft && style, craft), voiceOf(env, user)]);
   // The end of the line it answers. In the middle of a pair that is the line above; one that stands alone rhymes on to it as well.
   const above = lines.at(-1), rhyme = want === 'start' || !above ? null : wordsIn(above).slice(-3).join(' ');
   const bpm = between(beat.bpm, 40, 300, 0), mood = ['minor', 'major'].includes(beat.mood) ? beat.mood : '';
   const song = { want, lines, line, about, voice, craft, aim, part, beat: [bpm && `${bpm} BPM`, mood && `in a ${mood} key, ${mood === 'minor' ? 'darker' : 'brighter'}`].filter(Boolean).join(', ') || 'not known', room: [lo, hi], rhyme };
-  const raw = (await Promise.all(['sense', 'sound'].map((lean) => ask(env, BARS_MODEL, askBars(song, lean), BARS_OPTIONS)))).flatMap((r) => (Array.isArray(r?.bars) ? r.bars : []));
+  const raw = (await Promise.all(['sense', 'sound'].map((lean) => ask(env, BARS_MODEL, askBars(song, lean), BARS_OPTIONS, meter)))).flatMap((r) => (Array.isArray(r?.bars) ? r.bars : []));
   const pile = sift(raw, song);
-  if (!pile.length) { await back(); fail(raw.length ? 422 : 503, raw.length ? 'nothing_good' : 'not_here', raw.length ? "Nothing he'd put his name to. Try again, or change the line above" : "Barvis can't write right now. His rhymes still work"); }
-  const out = chosen(pile.length > 1 ? await ask(env, BARS_MODEL, askPick(song, pile), PICK_OPTIONS) : null, pile);
-  return json({ bars: out, left: Math.max(0, W.perDay - mine.n) });
+  if (!pile.length) { await settle(env, RULES.ai.bars, took); await back(); fail(raw.length ? 422 : 503, raw.length ? 'nothing_good' : 'not_here', raw.length ? "Nothing he'd put his name to. Try again, or change the line above" : "Barvis can't write right now. His rhymes still work"); }
+  const out = chosen(pile.length > 1 ? await ask(env, BARS_MODEL, askPick(song, pile), PICK_OPTIONS, meter) : null, pile);
+  await settle(env, RULES.ai.bars, took);
+  return json({ bars: out, left: Math.max(0, most - mine.n), of: most, member });
 }
 
 /** After he has listened to a song: how deep it is written, in numbers. [tags]: what it is said to be; the first he knows the craft of counts. */
