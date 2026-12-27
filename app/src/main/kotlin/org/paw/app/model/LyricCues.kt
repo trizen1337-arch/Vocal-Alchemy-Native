@@ -78,6 +78,11 @@ internal fun Song.cuesFor(text: String): List<LyricCue> {
     }
 }
 
+internal fun Song.fourBarsFrom(start: Long): VocalPhrase? {
+    val end = start + (4 * framesPerBar).roundToLong()
+    return if (start >= 0 && end <= LAST_FRAME && end - start >= MIN_CLIP_FRAMES) VocalPhrase(start, end) else null
+}
+
 internal fun Song.lyricPhrases(): Map<Int, VocalPhrase> {
     val bar = framesPerBar.roundToLong().coerceAtLeast(sampleRate.toLong())
     return lyricCues.mapIndexed { i, cue ->

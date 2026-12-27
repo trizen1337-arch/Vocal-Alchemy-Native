@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
 import kotlin.math.roundToLong
 import org.paw.app.SongController
+import org.paw.app.model.VocalRead
+import org.paw.app.model.alignVocal
 import org.paw.app.model.Clip
 import org.paw.app.model.MIN_CLIP_FRAMES
 import org.paw.app.model.Track
@@ -74,8 +76,12 @@ internal fun CueEditor(c: SongController, line: Int, phrase: VocalPhrase, onDism
 }
 
 @Composable
-internal fun PhraseComp(c: SongController, track: Track, phrase: VocalPhrase, words: String, takes: List<Clip>, onDismiss: () -> Unit) {
+internal fun PhraseComp(c: SongController, track: Track, phrase: VocalPhrase, marks: List<Triple<Int, String, VocalPhrase>>, takes: List<Clip>, onDismiss: () -> Unit) {
     val rate = c.song.sampleRate
+    var line by remember(phrase) { mutableIntStateOf(-1) }
+    var stack by remember { mutableStateOf(false) }
+    var profile by remember { mutableStateOf(c.vocalProfile) }
+    var selected by remember { mutableStateOf(emptyList<Int>()) }
     var range by remember(phrase) { mutableStateOf(phrase) }
     var listening by remember { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -99,8 +105,38 @@ internal fun PhraseComp(c: SongController, track: Track, phrase: VocalPhrase, wo
             listening = key
         } else error = "Couldn’t start playback. Stop recording and try again."
     }
+    fun focusLine(i: Int) {
+        val mark = marks.getOrNull(i)?.third ?: phrase
+        change(mark.start, mark.end)
+        line = i
+        selected = emptyList()
+    }
+    val choices = takes.filter { it.overlapWith(range) == range }
+    val chosen = selected.mapNotNull { id -> choices.find { it.id == id } }
+    // A partial pass may stop covering the selection after a range edit.
+    // Keep the chosen lead explicit instead of silently promoting a double.
+    LaunchedEffect(range) {
+        if (chosen.size != selected.size) selected = emptyList()
+    }
+    var reads by remember(chosen, range, stack) { mutableStateOf<List<VocalRead>?>(null) }
+    LaunchedEffect(chosen, range, stack) {
+        if (stack && chosen.isNotEmpty()) reads = chosen.mapNotNull { c.readVocal(it, range) }
+    }
     PhraseSheet("Takes · " + track.name, onDismiss) {
-        Text(words, style = BodyStyle.copy(color = Colors.accent))
+        if (marks.size > 1) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AppButton("All lines", { focusLine(-1) }, filled = line == -1, accent = color, padding = 10.dp)
+                for (i in marks.indices) AppButton("Line " + (marks[i].first + 1), { focusLine(i) },
+                    Modifier.testTag("comp-line-$i"), accent = color, filled = line == i, padding = 10.dp)
+            }
+        }
+        Text(marks.getOrNull(line)?.second ?: marks.joinToString("\n") { it.second },
+            style = BodyStyle.copy(color = color), maxLines = 4, overflow = TextOverflow.Ellipsis)
+        Segmented(listOf("Comp", "Vocal stack"), if (stack) 1 else 0, {
+            stop()
+            stack = it == 1
+            selected = emptyList()
+        }, Modifier.fillMaxWidth())
         Text("Drag the handles to choose words. Fine-tune in milliseconds.", style = DimStyle)
         fun fraction(frame: Long) = (frame - phrase.start).toFloat() / phrase.length
         fun frame(fraction: Float) = phrase.start + (fraction.toDouble() * phrase.length).roundToLong()
@@ -111,9 +147,39 @@ internal fun PhraseComp(c: SongController, track: Track, phrase: VocalPhrase, wo
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             AppButton(if (listening == -1) "Stop" else "Hear current", { listen(null, range) },
                 Modifier.weight(1f).testTag("comp-current"), accent = Colors.on, filled = listening == -1, padding = 8.dp)
-            AppButton("Full range", { change(phrase.start, phrase.end) }, enabled = range != phrase, padding = 8.dp)
+            AppButton("Full range", { focusLine(-1) }, enabled = range != phrase, padding = 8.dp)
         }
         error?.let { Text(it, style = DimStyle.copy(color = Colors.red)) }
+        if (stack) {
+            Text("Choose the lead first, then up to two doubles or harmonies. Each layer uses a separate performance.", style = DimStyle)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                Toggle("Level", profile.level, Colors.on, { profile = profile.copy(level = !profile.level) })
+                Toggle("Align", profile.align, Colors.on, { profile = profile.copy(align = !profile.align) })
+                Toggle("Wide", profile.wide, Colors.on, { profile = profile.copy(wide = !profile.wide) })
+                Toggle("Quiet gaps", profile.quiet, Colors.on, { profile = profile.copy(quiet = !profile.quiet) })
+                if (c.song.tracks.any { it.backing }) Toggle("Make room", profile.room, Colors.on, {
+                    profile = profile.copy(room = !profile.room)
+                })
+            }
+            if (profile.quiet) Text("Softens quiet gaps where the volume lane is free.", style = DimStyle)
+            if (profile.room && c.song.tracks.any { it.backing }) Text("Adds Make room to backing tracks for the entire song.", style = DimStyle)
+            if (range.length > 120L * rate) Text("Choose up to two minutes to build a stack.", style = DimStyle)
+            val ready = reads
+            if (chosen.isNotEmpty()) Text(chosen.mapIndexed { i, clip ->
+                val role = if (i == 0) "Lead" else "Layer $i"
+                "$role · Take ${takes.indexOf(clip) + 1}"
+            }.joinToString("    "), style = DimStyle.copy(color = Colors.on))
+            if (chosen.isNotEmpty() && ready == null) Text("Measuring takes…", style = DimStyle)
+            if (ready != null && ready.size != chosen.size) Text("Check the recording or shorten the range.", style = DimStyle)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                AppButton("Remember", { c.vocalProfile = profile }, enabled = c.vocalProfile != profile, padding = 9.dp)
+                AppButton("Apply · ${chosen.size}", {
+                    if (ready != null && c.putVocalStack(track.id, range, ready, profile)) onDismiss()
+                    else error = "Choose different passes and try again"
+                }, Modifier.weight(1f).testTag("stack-apply"), enabled = chosen.isNotEmpty() && ready?.size == chosen.size,
+                    filled = true, accent = color, padding = 8.dp)
+            }
+        }
         for (i in takes.indices.reversed()) {
             val clip = takes[i]
             val part = clip.overlapWith(range)
@@ -143,10 +209,31 @@ internal fun PhraseComp(c: SongController, track: Track, phrase: VocalPhrase, wo
                 }
                 AppButton(if (playing) "Stop" else "Hear", { listen(clip.id, part) },
                     Modifier.testTag("comp-hear-${clip.id}"), enabled = usable, accent = Colors.on, filled = playing, padding = 9.dp)
-                AppButton(if (part == range) "Keep" else "Keep part", {
-                    if (c.keepPhrase(track.id, clip.id, part)) onDismiss()
-                    else error = "Couldn’t keep this selection"
-                }, Modifier.testTag("comp-keep-${clip.id}"), enabled = usable, accent = color, filled = true, padding = 9.dp)
+                if (stack) {
+                    val index = chosen.indexOf(clip)
+                    val current = chosen.map { it.id }
+                    val duplicate = chosen.any { it.take == clip.take && it.srcStart - it.start == clip.srcStart - clip.start }
+                    AppButton(when (index) { -1 -> "Choose"; 0 -> "Lead"; else -> "Layer $index" }, {
+                        selected = if (index >= 0) current - clip.id else current + clip.id
+                    }, Modifier.testTag("stack-pick-${clip.id}"), enabled = index >= 0 || (chosen.size < 3 && !duplicate && part == range),
+                        accent = color, filled = index >= 0, padding = 8.dp)
+                } else {
+                    val advance = line >= 0 && line < marks.lastIndex
+                    AppButton(if (part != range) "Keep part" else if (advance) "Keep & next" else "Keep", {
+                        if (c.keepPhrase(track.id, clip.id, part)) {
+                            if (advance) focusLine(line + 1) else onDismiss()
+                        } else error = "Couldn’t keep this selection"
+                    }, Modifier.testTag("comp-keep-${clip.id}"), enabled = usable, accent = color, filled = true, padding = 9.dp)
+                }
+            }
+            val analyzed = reads
+            val read = analyzed?.find { it.clip.id == clip.id }
+            if (read != null) {
+                val shift = remember(analyzed, read, profile.align) {
+                    if (!profile.align || read == analyzed.first()) 0L else alignVocal(analyzed.first().envelope, read.envelope)
+                }
+                val gain = if (profile.level && read.clip.gain > 0f) formatDb(read.gain() / read.clip.gain) else "Original level"
+                Text("$gain  ·  ${shift * 1000 / rate} ms", style = NumberDimStyle)
             }
         }
         Text("Keeping a selection leaves every original take in place. Undo restores the previous vocal.", style = DimStyle)

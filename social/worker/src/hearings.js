@@ -37,7 +37,7 @@ export async function hearing(request, env, trackId) {
   const last = await env.DB.prepare(`SELECT * FROM hearings WHERE track_id = ? ORDER BY created_at DESC LIMIT 1`).bind(trackId).first();
   const could = await couldHear(env, track);
   return json({
-    credits: user.credits, hours: S.hours, judgesAround: could, running: last?.status === 'open' ? shown(last) : null, last: last && last.status !== 'open' ? shown(last) : null,
+    feedbackOnly: true, credits: user.credits, hours: S.hours, judgesAround: could, running: last?.status === 'open' ? shown(last) : null, last: last && last.status !== 'open' ? shown(last) : null,
     sizes: S.sizes.map((s) => ({ judges: s.judges, credits: s.judges * s.each, open: s.judges <= could })),
   });
 }

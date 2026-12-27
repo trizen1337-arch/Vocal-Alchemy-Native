@@ -5,9 +5,10 @@ const live = (x) => `${x}.status = 'live'`;
 
 export const COUNTS = {
   'plays of a song': ['tracks', 'plays_n', `SELECT (SELECT COUNT(*) FROM plays WHERE track_id = x.id) + (SELECT COALESCE(SUM(n), 0) FROM replays WHERE track_id = x.id)`],
-  "plays that don't chart": ['tracks', 'boost_plays_n', `SELECT (SELECT COUNT(*) FROM plays WHERE track_id = x.id AND source IN ('boost', 'link', 'radio')) + (SELECT COALESCE(SUM(n), 0) FROM replays WHERE track_id = x.id)`],
+  "plays that don't chart": ['tracks', 'boost_plays_n', `SELECT (SELECT COUNT(*) FROM plays WHERE track_id = x.id AND source IN ('boost', 'link', 'radio', 'push', 'crew')) + (SELECT COALESCE(SUM(n), 0) FROM replays WHERE track_id = x.id)`],
   'likes of a song': ['tracks', 'likes_n', `SELECT COUNT(*) FROM likes WHERE track_id = x.id`],
   'comments on a song': ['tracks', 'comments_n', `SELECT COUNT(*) FROM comments c WHERE c.track_id = x.id AND ${live('c')} AND c.anonymous = 0`],
+  'extra feedback': ['tracks', 'feedback_n', `SELECT COUNT(*) FROM judgments WHERE track_id = x.id AND feedback_only = 1`],
   'judges of a song': ['tracks', 'judged_count', `SELECT COUNT(*) FROM judgments WHERE track_id = x.id AND calibration = 0`],
   'comments on a battle': ['battles', 'comments_n', `SELECT COUNT(*) FROM comments c WHERE c.track_id = x.id AND ${live('c')} AND c.anonymous = 0`],
   'votes in a battle': ['battles', 'votes_n', `SELECT COUNT(*) FROM battle_votes WHERE battle_id = x.id`],
@@ -24,7 +25,7 @@ export const COUNTS = {
   'members of a room': ['rooms', 'members_n', `SELECT COUNT(*) FROM room_members WHERE room_id = x.id`],
   'songs on a playlist': ['playlists', 'songs_n', `SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = x.id`],
   'likes of a chat message': ['room_messages', 'likes_n', `SELECT COUNT(*) FROM room_message_likes WHERE message_id = x.id`],
-  'judges in a session': ['hearings', 'got', `SELECT MIN(x.wants, (SELECT COUNT(*) FROM judgments j WHERE j.track_id = x.track_id AND j.calibration = 0 AND j.created_at >= x.created_at AND j.created_at <= COALESCE(x.settled_at, 9e15)))`],
+  'judges in a session': ['hearings', 'got', `SELECT MIN(x.wants, (SELECT COUNT(*) FROM judgments j JOIN assignments a ON a.id = j.assignment_id WHERE a.hearing_id = x.id AND j.feedback_only = 1 AND j.created_at < x.due_at AND j.created_at <= COALESCE(x.settled_at, 9e15)))`],
   'stored bytes': ['usage', 'bytes', `SELECT COALESCE(SUM(bytes), 0) FROM files WHERE x.who = '*' OR user_id = x.who`],
 };
 

@@ -461,11 +461,23 @@ void AudioEngine::captureInput(oboe::AudioStream* in, bool mayStart) {
         mRecStartFrame.store(mPlayhead.load(std::memory_order_relaxed),
                              std::memory_order_release);
     }
-    const auto frames = static_cast<size_t>(got);
+    // Count input frames, including any dropped by a full ring. Trim the
+    // final burst before it reaches disk. UI polling cannot time a punch-out.
+    const auto limit = mRecFrameLimit.load(std::memory_order_relaxed);
+    const int64_t left = limit > 0 ? limit - mRecFramesCaptured.load(std::memory_order_relaxed)
+        - mRecDropped.load(std::memory_order_relaxed) : got;
+    const auto frames = static_cast<size_t>(std::clamp<int64_t>(left, 0, got));
     if (mRecRing->write(mInBuf.data(), frames * mInBytesPerFrame)) {
         mRecFramesCaptured.fetch_add(static_cast<int64_t>(frames), std::memory_order_relaxed);
     } else {
         mRecDropped.fetch_add(static_cast<int64_t>(frames), std::memory_order_relaxed);
+    }
+    if (limit > 0 && left <= got) {
+        mRecStopTick.store(mTicks.load(std::memory_order_relaxed), std::memory_order_relaxed);
+        if (mRecCapture.exchange(false, std::memory_order_acq_rel)) {
+            int expected = kTransportRecording;
+            mTransport.compare_exchange_strong(expected, kTransportStopped, std::memory_order_release);
+        }
     }
 }
 
@@ -1378,7 +1390,7 @@ void AudioEngine::setLoop(int64_t gen, bool enabled, int64_t startFrame, int64_t
 
 int AudioEngine::toggleRecordSession(int64_t gen, const std::string& dir,
                                      const std::string& baseName,
-                                     int64_t countInFramesIfStopped) {
+                                     int64_t countInFramesIfStopped, int64_t frameLimit) {
     PAW_ASSERT_CONTROL();
     std::lock_guard<std::mutex> lock(mControlMutex);
     if (!acceptGenLocked(gen, "toggleRecordSession")) return kRecToggleDropped;
@@ -1394,7 +1406,7 @@ int AudioEngine::toggleRecordSession(int64_t gen, const std::string& dir,
     const int64_t countIn = mTransport.load(std::memory_order_relaxed) == kTransportStopped
                                     ? std::max<int64_t>(0, countInFramesIfStopped)
                                     : 0;
-    mRecError = startRecordLocked(dir, baseName, countIn);
+    mRecError = startRecordLocked(dir, baseName, countIn, frameLimit);
     return mRecError.empty() ? kRecToggleStarted : kRecToggleError;
 }
 
@@ -1408,7 +1420,7 @@ std::string AudioEngine::lastRecordError() {
 // here, under the same lock that decided to start, so the punch-out branch
 // cannot leave an unopened file behind.
 std::string AudioEngine::startRecordLocked(const std::string& dir, const std::string& baseName,
-                                           int64_t countInFrames) {
+                                           int64_t countInFrames, int64_t frameLimit) {
     if (!mStreamsOpen.load(std::memory_order_relaxed) || !mInStream) return "no input device";
     if (mRecSessionOwned) return "already recording";
 
@@ -1450,6 +1462,7 @@ std::string AudioEngine::startRecordLocked(const std::string& dir, const std::st
     mRecResult = RecordResultData{};  // drop the previous take list
     mRecResultReady.store(false, std::memory_order_release);
     mRecStartFrame.store(-1, std::memory_order_relaxed);
+    mRecFrameLimit.store(frameLimit, std::memory_order_relaxed);
     mRecFramesCaptured.store(0, std::memory_order_relaxed);
     mRecDropped.store(0, std::memory_order_relaxed);
     // With the loop on and its end still ahead, the take records in cycles.

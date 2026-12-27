@@ -243,7 +243,7 @@ fun SocialSession.moreJudges(t: Track) = show { close ->
                     Text("${on.heard} of ${on.judges} judges heard it, ${left(on.endsAt)} to go. If some are missing at the end, you get their credits back.", style = Type.small)
                 } else {
                     Text("Judge session", style = Type.title)
-                    Text("Your song goes to the front of the line, and that many judges hear it within ${d.hours} hours. For every judge that's missing you get the credits back.", style = Type.body.copy(color = Colors.dim))
+                    Text("Free first listens go first. Your session runs for ${d.hours} hours. For every judge that's missing you get the credits back.", style = Type.body.copy(color = Colors.dim))
                     for (s in d.sizes) Push("${s.judges} judges for ${s.credits} credits", {
                         spend(s.credits, "Get ${s.judges} judges?", "They hear it within ${d.hours} hours, or you get credits back.") { api.post("/v1/tracks/${t.id}/session", "judges" to s.judges); message = "Your judge session is on" }
                     }, Modifier.fillMaxWidth(), enabled = s.open && d.credits >= s.credits, look = Look.Fame, icon = Glyph.Gem)
@@ -251,7 +251,7 @@ fun SocialSession.moreJudges(t: Track) = show { close ->
                     else if (d.sizes.any { !it.open }) Text("${d.around} judges can hear you right now, so the bigger ones have to wait.", style = Type.small)
                     d.last?.let { Text(if (it.back > 0) "Last time ${it.heard} of ${it.judges} judges heard it, and ${it.back} credits came back." else "Last time all ${it.judges} judges heard it.", style = Type.small) }
                 }
-                Text("Judges aren't told that you paid, and nobody can buy a rating.", style = Type.small)
+                Text(if (d.feedbackOnly) "Sessions and extra listens give you feedback. These scores stay out of charts and contests." else "Judges aren't told that you paid.", style = Type.small)
                 Text("Extra listens", style = Type.title, modifier = Modifier.padding(top = 6.dp))
                 Text("One credit brings one more judge, whenever one comes by.", style = Type.body.copy(color = Colors.dim))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

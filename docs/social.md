@@ -12,6 +12,18 @@ what the owner asked for; the look is Deivox's own, and nothing of Rap Fame's re
 - **Offline:** the studio needs no account and no connection. The social screens say when they can't reach the
   server. Only the social code goes online.
 
+## Discover and blind reviews
+
+- **Featured artists** rotates the team’s picks hourly. Choose a public song in the team tools, turn on **Feature artist**, and write a short introduction. It runs for seven days. A second pick for the artist replaces the first. Turning the switch off removes it. The artist and credited collaborators cannot pick their own song.
+- **First listens** prioritizes songs released in the last 30 days with fewer than ten distinct organic listeners. Songs the viewer has already heard are skipped here.
+- **Emerging artists** requires fewer than 500 followers, at least three distinct organic listeners and a positive score. Each listener contributes two points for finishing at least 90%, two for coming back on a different day and one for liking the song. Divide the total by the number of listeners plus five to temper very small samples. Promoted, shared-link and radio plays, self-plays and credited collaborators are excluded. Completion is a client report checked against elapsed server time. Repeated plays on the same day cannot add points.
+- A performer appears at most once across the three sections. Automated picks refresh every two minutes. The server checks visibility and blocks on each request. These are playable queues. Placement cannot ensure that a person listens.
+- The blind queue prioritizes the first ten free reviews during the first 72 hours, subject to eligible judges. Session and bonus assignments count as feedback alone. They have zero rating weight, cannot break contest ties and add no judge or track chart points. The artist can still read the feedback. A contest entry needs a qualifying review to place.
+
+Weekly and all-time song charts use organic plays. Radio, shared links, crew pushes, member and free pushes, and paid boosts remain in public play totals. The migration adjusts the all-time play count used for ranking where a push or crew source was recorded. Previously awarded prizes stay in place.
+
+The new Worker requires D1 migration `0019_discovery.sql`. Existing reviews and open assignments retain their old scoring status because they lack reliable purchase attribution. Existing clients keep working, but only a client with completion support reports finishes. Test against the local demo town before releasing.
+
 ## Which file does what
 
 | File | What it does |

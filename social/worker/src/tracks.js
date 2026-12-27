@@ -397,6 +397,7 @@ export async function deleteTrack(request, env, id) {
   await drop(env, [track.audio_key, track.preview_key]);
   if (track.status === 'uploading') await dropPieces(env, id);
   await runAll(env, [
+    env.DB.prepare(`DELETE FROM artist_spotlights WHERE track_id = ?`).bind(id),
     env.DB.prepare(`UPDATE tracks SET status = 'removed', title = 'Deleted song', description = '', lyrics = '', beat_credit = '', guests = '', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, shared = 0,
       sound_tags = '', writing_tags = '', going_for = '', facts = '', meant = '' WHERE id = ?`).bind(id),
     ...(await letGo(env, 'track_id = ?', id, { wipe: true })),
@@ -465,6 +466,25 @@ export async function play(request, env, id) {
   return json(first?.counted ? first : await countAgain(env, track, viewer.id, when));
 }
 
+// A completion can only mark an existing first play. A client-supplied
+// timestamp for a delayed listen cannot bypass the elapsed-time check.
+export async function finish(request, env, id) {
+  const viewer = await requireUser(request, env);
+  const track = await visibleTrack(env, id, viewer);
+  const { heardMs } = await body(request);
+  const threshold = track.duration_ms * .9;
+  if (track.kind !== 'song' || threshold <= 0 || !Number.isFinite(heardMs) || heardMs < threshold || track.user_id === viewer.id) {
+    return json({ counted: false });
+  }
+  const t = now(env);
+  const result = await env.DB.prepare(
+    `UPDATE plays SET finished = 1 WHERE track_id = ?1 AND user_id = ?2 AND source = 'organic' AND finished = 0
+        AND day = (SELECT MAX(day) FROM plays WHERE track_id = ?1 AND user_id = ?2)
+        AND received_at BETWEEN ?3 AND ?4`,
+  ).bind(id, viewer.id, t - 24 * HOUR, t - threshold + Math.min(5000, track.duration_ms / 2)).run();
+  return json({ counted: result.meta.changes > 0 });
+}
+
 /** A listen that isn't the listener's first of the day, or is the artist's own. */
 async function countAgain(env, track, who, at) {
   const [put, last] = await env.DB.batch([
@@ -482,8 +502,8 @@ async function countAgain(env, track, who, at) {
 /** One play for each listener, song and day, however often it runs. From where it came is counted apart, for the artist's own songs all together. */
 export async function countPlay(env, track, who, source, at, place) {
   const [put, ...rest] = await env.DB.batch([
-    env.DB.prepare(`INSERT OR IGNORE INTO plays (track_id, user_id, day, week, source, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
-      .bind(track.id, who, dayOf(at), weekOf(at), source, Math.floor(at)),
+    env.DB.prepare(`INSERT OR IGNORE INTO plays (track_id, user_id, day, week, source, created_at, received_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .bind(track.id, who, dayOf(at), weekOf(at), source, Math.floor(at), now(env)),
     // changes() is what the line above did: nothing, when this play was counted before.
     ...(place ? [env.DB.prepare(`INSERT INTO play_places (user_id, month, country, region, n) SELECT ?, ?, ?, ?, 1 WHERE changes() > 0 ON CONFLICT DO UPDATE SET n = n + 1`)
       .bind(track.user_id, dayOf(at).slice(0, 7), place.country, place.region)] : []),

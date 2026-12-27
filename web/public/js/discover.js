@@ -11,12 +11,22 @@ import { OnAir } from './radio.js';
 
 const Lead = ({ g, text, color, detail, dot, to }) => html`<a class="row plain press lead" href=${to}><span class="leadicon" style=${`--c:${color}`}><${Icon} g=${g} size=${20}/></span><span class="grow title">${text}</span>${detail && html`<span class="detail" style=${`--c:${color}`}>${dot && html`<i class="greendot"/>`}<span class="cut">${detail}</span></span>`}<${Icon} g="Right" size=${18} color="var(--dim)"/></a>`;
 
+/** Who the team introduces this week, what hardly anyone has heard yet, and who listeners come back to. */
+function Shelves({ d }) {
+  const queue = (d.spotlights || []).map((s) => s.track);
+  return html`${queue.length > 0 && html`<${Section} text="Featured artists" icon="Star"/><${Shelf}>${d.spotlights.map(({ track, note, endsAt }) => html`<div class="intro" key=${track.id}>
+      <div class="introrow"><div class="atile"><${Face} person=${track.artist} size=${track.artist.member ? 76 : 96} onClick=${() => session.open(`/u/${track.artist.handle}`)}/><${Name} person=${track.artist}/>${!session.isMe(track.artist) && html`<${FollowButton} person=${track.artist}/>`}</div><${SongTile} track=${track} from=${queue}/></div>
+      <p class="small accent">Team pick, ${left(endsAt)} left</p><p>${note}</p></div>`)}<//>`}
+    ${d.firstListen?.length > 0 && html`<${Section} text="First listens" action="Judge new music" icon="Gem" onAction=${() => session.open('/judge')}/><p class="small pad">New songs that fewer than ten people have heard.</p><${Shelf}>${d.firstListen.map((t) => html`<${SongTile} key=${t.id} track=${t} from=${d.firstListen}/>`)}<//>`}
+    ${d.emerging?.length > 0 && html`<${Section} text="Emerging artists" icon="Chart"/><p class="small pad">Artists under 500 followers, picked by how often listeners finish, return and like.</p><${Shelf}>${d.emerging.map((t) => html`<${SongTile} key=${t.id} track=${t} from=${d.emerging}/>`)}<//>`}`;
+}
+
 export function DiscoverScreen() {
   useSession();
   const load = useLoad('discover', () => api.get('/v1/discover'));
   const d = load.value, n = d?.counts || {}, prize = d?.contests?.[0];
   return html`<div class="page"><a class="searchbox" href="/search"><${Icon} g="Search" size=${19} color="var(--dim)"/><span class="dim">Artists, songs and more</span></a>
-    <${Scroll} again=${load.again} busy=${load.busy}><${OnAir}/><${Section} text="Get recognized"/>
+    <${Scroll} again=${load.again} busy=${load.busy}><${OnAir}/>${d && html`<${Shelves} d=${d}/>`}<${Section} text="Get recognized"/>
       <${Lead} g="Trophy" text="Contests" color="var(--warn)" to="/contests" detail=${prize ? (d.contests.length === 1 ? prize.prize || '1 open' : `${d.contests.length} open`) : null}/>
       <${Lead} g="Calendar" text="Beat of the day" color="#FF6F61" to="/beatday" detail=${d?.beatDay?.title}/><${Lead} g="Group" text="Crew clash" color=${FEAT} to="/charts/crews" detail=${d?.clash?.leader ? `${d.clash.leader.name} leads` : null}/>
       <${Lead} g="Chart" text="Charts" color="var(--accent)" to="/charts/songs"/><${Lead} g="Rocket" text="Your career" color="var(--on)" to="/career" detail=${session.me ? count(session.me.credits, 'credit') : null}/>

@@ -46,6 +46,8 @@ class SocialPlayer(private val context: Context, private val scope: CoroutineSco
     var durationMs by mutableLongStateOf(0L)
         private set
     /** How long it has really sounded since it was loaded: not while it is paused or coming in, and jumps don't add to it. */
+    var lastHeardMs = 0L
+        private set
     var heardMs = 0L
         private set
     /** Null for what stays out of the notification, as a song being judged does. */
@@ -124,6 +126,7 @@ class SocialPlayer(private val context: Context, private val scope: CoroutineSco
             if (file == null && song?.broken == true) return@setOnCompletionListener fail()
             playing = false
             positionMs = durationMs
+            lastHeardMs = heardMs
             heardMs = 0
             // What comes next is told, not the silence before it: a service that steps back in the background may not step up again.
             onEnded?.invoke() ?: onChange()

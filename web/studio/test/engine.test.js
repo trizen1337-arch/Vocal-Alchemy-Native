@@ -116,7 +116,7 @@ test('plays a song and records over it, each in its place', async () => {
   h.call('setTrackParams', 'jiffzzziz', 'v', 7, 1, 1, 0, false, false, false, 0, false)
   h.call('setTrackParams', 'jiffzzziz', 'v', 7, 2, 1, 0, false, false, true, 1, false)
   await s.run(40, [new Float32Array(40 * 128)], 1)
-  assert.equal(h.call('toggleRecordSession', 'jssj', 'i', 7, '/songs/a/audio', 'take', 0), 1)
+  assert.equal(h.call('toggleRecordSession', 'jssjj', 'i', 7, '/songs/a/audio', 'take', 0, 0), 1)
   const voice = tone(1000, 750 * 128)
   const { out } = await s.run(750, [voice], 1)
   h.call('finishRecordAsync', 'z', 'z', false)

@@ -44,6 +44,8 @@ import org.paw.app.TRANSPORT_STOPPED
 import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.Track
 import org.paw.app.model.VocalPhrase
+import org.paw.app.model.fourBarsFrom
+import org.paw.app.model.MIN_CLIP_FRAMES
 import org.paw.app.model.barBeatAt
 import org.paw.app.model.lyricPhrases
 import org.paw.app.model.phraseTakes
@@ -66,7 +68,10 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
     var follow by remember { mutableStateOf(true) }
     var line by remember(lines) { mutableIntStateOf(lines.indexOfFirst { it.isNotBlank() }.coerceAtLeast(0)) }
     var last by remember(line) { mutableIntStateOf(line) }
+    var four by remember(line) { mutableStateOf(false) }
     val times = remember(song.lyricCues, song.tempoBpm, song.beatUnit, song.beatsPerBar) { song.lyricPhrases() }
+    val bars = times[line]?.let { song.fourBarsFrom(it.start) }
+    val through = if (four && bars != null) times.entries.lastOrNull { it.value.start < bars.end }?.key ?: line else last
     val focus = LocalFocusManager.current
     val style = BodyStyle.copy(fontSize = ui.lyricsFontSp.sp, lineHeight = (ui.lyricsFontSp + 8).sp)
     val capturing = controller.status.recording || controller.status.recPending || controller.startingRecord ||
@@ -85,8 +90,11 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
                 if (track == null) CueEditor(controller, opened.line, opened.phrase) { review = null }
                 else {
                     val takes = remember(track, opened.phrase) { track.phraseTakes(opened.phrase) }
-                    val words = lines.subList(opened.line, last.coerceAtLeast(opened.line) + 1).joinToString("\n")
-                    PhraseComp(controller, track, opened.phrase, words, takes) { review = null }
+                    val marks = times.entries.mapNotNull { (i, cue) ->
+                        val part = VocalPhrase(maxOf(cue.start, opened.phrase.start), minOf(cue.end, opened.phrase.end))
+                        if (part.length >= MIN_CLIP_FRAMES) Triple(i, lines[i], part) else null
+                    }
+                    PhraseComp(controller, track, opened.phrase, marks, takes) { review = null }
                 }
             }
             return
@@ -123,6 +131,13 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
             )
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Colors.line))
+        if (capturing && controller.passGoal > 0) {
+            val pass = controller.currentPass
+            val goal = controller.passGoal
+            val status = if (controller.status.countdown > 0) "Count-in" else "Pass $pass of $goal"
+            Text("$status  ·  Stops automatically", style = NameStyle.copy(color = Colors.on),
+                modifier = Modifier.padding(12.dp).testTag("lyric-pass"))
+        }
         if (editing) {
             OutlinedTextField(
                 value = song.lyrics, onValueChange = controller::setLyrics,
@@ -145,8 +160,9 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
                 } else if (sheet == Sheet.Record && cue != null) {
                     val end = times[last]?.end?.coerceAtLeast(cue.end) ?: cue.end
                     val next = times.keys.firstOrNull { it > last }
-                    val phrase = VocalPhrase(cue.start, end)
-                    PhraseTools(controller, phrase, last > line, next != null, { review = Review(line, phrase, it) }) {
+                    val phrase = if (four && bars != null) bars else VocalPhrase(cue.start, end)
+                    PhraseTools(controller, phrase, last > line, next != null, { review = Review(line, phrase, it) },
+                        four, bars != null, { four = !four; last = line }) {
                         last = if (next != null && !it) next else line
                     }
                 }
@@ -159,7 +175,7 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
                         style = DimStyle, modifier = Modifier.padding(18.dp))
                 } else items(lines.size) { i ->
                     val active = i == now && (rolling || reading)
-                    val chosen = !reading && (i == line || (sheet == Sheet.Record && i in line..last))
+                    val chosen = !reading && (i == line || (sheet == Sheet.Record && i in line..through))
                     val cue = times[i]
                     if (lines[i].isBlank()) Box(Modifier.height(20.dp))
                     else Row(
@@ -170,6 +186,7 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
                             .clickable(enabled = !capturing) {
                                 line = i
                                 last = i
+                                four = false
                                 if (reading) {
                                     if (cue != null) controller.seek(cue.start)
                                     else sheet = Sheet.Time
@@ -213,7 +230,8 @@ private fun TimeLine(c: SongController, line: Int, phrase: VocalPhrase?, advance
 }
 
 @Composable
-private fun PhraseTools(c: SongController, phrase: VocalPhrase, several: Boolean, hasNext: Boolean, review: (Int) -> Unit, extend: (Boolean) -> Unit) {
+private fun PhraseTools(c: SongController, phrase: VocalPhrase, several: Boolean, hasNext: Boolean, review: (Int) -> Unit,
+                        four: Boolean, canSelectBars: Boolean, selectBars: () -> Unit, extend: (Boolean) -> Unit) {
     val voices = c.song.tracks.filter { it.kind == TRACK_AUDIO && !it.backing }
     val track = voices.find { it.id == c.selectedTrack } ?: voices.find { it.armed } ?: voices.firstOrNull()
     if (track == null) {
@@ -224,15 +242,29 @@ private fun PhraseTools(c: SongController, phrase: VocalPhrase, several: Boolean
     val loop = phrase.loopRange(c.song.sampleRate)
     val looping = c.song.loopEnabled && c.song.loopStart == loop.start && c.song.loopEnd == loop.end
     val barCount = c.countInBars.coerceAtLeast(1)
+    var passes by remember { mutableIntStateOf(0) }
+    var choosing by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         VocalPicker(c, track, voices, Modifier.weight(1f))
         AppButton("Takes · ${takes.size}", { review(track.id) }, Modifier.testTag("lyric-takes"),
             enabled = takes.isNotEmpty(), accent = Colors.accent, padding = 9.dp)
-        AppButton("Rec loop", { c.recordLyric(track.id, phrase) }, Modifier.testTag("lyric-record"),
+        AppButton(if (passes == 0) "Rec loop" else "Rec ×$passes", { c.recordLyric(track.id, phrase, passes) }, Modifier.testTag("lyric-record"),
             accent = Colors.red, filled = true, padding = 10.dp)
     }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp, 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box {
+            AppButton(if (passes == 0) "Passes · ∞" else "Passes · $passes", { choosing = true },
+                modifier = Modifier.testTag("choose-passes"), accent = Colors.accent, padding = 9.dp)
+            DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+                for (n in listOf(0, 1, 2, 3, 4, 5, 8)) DropdownMenuItem(
+                    text = { Text(when (n) {
+                        0 -> "Until I stop"
+                        1 -> "One pass"
+                        else -> "Stop after $n passes"
+                    }) }, onClick = { passes = n; choosing = false })
+            }
+        }
         Toggle("Loop", looping, Colors.on, {
             if (looping) c.setLoopEnabled(false) else {
                 c.setLoopRegion(loop.start, loop.end)
@@ -240,7 +272,8 @@ private fun PhraseTools(c: SongController, phrase: VocalPhrase, several: Boolean
                 if (c.status.transport == TRANSPORT_STOPPED) c.playPause()
             }
         })
-        if (hasNext) AppButton("+ Line", { extend(false) }, padding = 8.dp)
+        if (canSelectBars) AppButton("4 bars", selectBars, Modifier.testTag("lyric-bars"), filled = four, accent = Colors.accent, padding = 8.dp)
+        if (hasNext && !four) AppButton("+ Line", { extend(false) }, padding = 8.dp)
         if (several) AppButton("Reset", { extend(true) }, padding = 8.dp)
         val duration = "%.2f s".format(phrase.length.toFloat() / c.song.sampleRate)
         val detail = if (loop != phrase) " · 1 s loop" else ""

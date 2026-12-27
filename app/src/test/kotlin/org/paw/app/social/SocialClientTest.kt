@@ -26,6 +26,20 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class SocialClientTest {
+    @Test fun discoveryAcceptsOlderAndNewerServers() {
+        assertTrue(Discover.from(JSONObject()).spotlights.isEmpty())
+        assertFalse(Track.from(JSONObject()).canFinish)
+        val d = Discover.from(JSONObject("""{"spotlights":[{"track":{"id":"pick"},"note":"New voice","endsAt":100}],
+            "firstListen":[{"id":"debut","canFinish":true}],"emerging":[{"id":"climb"}]}"""))
+        assertEquals("New voice", d.spotlights.single().note)
+        assertTrue(d.firstListen.single().canFinish)
+        assertEquals("climb", d.emerging.single().id)
+        assertFalse(TeamCard.from(JSONObject()).canSpotlight)
+        val card = TeamCard.from(JSONObject("""{"item":{"canSpotlight":true,"spotlight":{"note":"Debut"}}}"""))
+        assertTrue(card.canSpotlight)
+        assertEquals("Debut", card.spotlightNote)
+    }
+
     private lateinit var server: HttpServer
     private val seen = mutableListOf<String>()
     private var token: String? = "tok123"

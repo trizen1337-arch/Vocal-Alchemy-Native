@@ -42,7 +42,7 @@ class Player extends Store {
       this.positionMs = a.currentTime * 1000;
       this.#count();
     }));
-    a.addEventListener('ended', same(() => { this.playing = false; this.heardMs = 0; this.#counted = null; this.onEnded(); }));  // played again, it counts again
+    a.addEventListener('ended', same(() => { this.#finished(); this.playing = false; this.heardMs = 0; this.#counted = null; this.onEnded(); }));  // played again, it counts again
     a.addEventListener('error', same(() => { if (this.loading || this.playing) this.#fail(); }));
     return a;
   }
@@ -148,6 +148,13 @@ class Player extends Store {
     if (this.heardMs < enough) return;
     this.#counted = t.id;
     listens.add(t);
+  }
+
+  /** Heard to the end, or nearly: says so, once the listen itself is there. */
+  async #finished() {
+    const t = this.track, heardMs = Math.round(this.heardMs);
+    if (!t?.canFinish || this.current !== t.id || (t.slot && t.slot !== 'organic') || !t.durationMs || heardMs < t.durationMs * 0.9 || !session.signedIn) return;
+    await session.quietly(async () => { await listens.send(); await api.post(`/v1/tracks/${t.id}/finish`, { heardMs }); });
   }
 
   // The lock screen ----------------------------------------------------------

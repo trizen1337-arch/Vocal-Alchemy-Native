@@ -26,7 +26,7 @@ export function person(r, p, t = 0) {
 }
 
 const TRACK_COLS = `t.id, t.kind, t.user_id, t.title, t.description, t.duration_ms, t.status, t.audio_key, t.preview_key, t.live_at, t.created_at,
-  t.judged_count, t.bonus_listens, t.contest_id, t.cover, t.genre, t.explicit, t.peaks, t.beat_id, t.beat_credit, t.battle_only,
+  t.judged_count, t.feedback_n, t.bonus_listens, t.contest_id, t.cover, t.genre, t.explicit, t.peaks, t.beat_id, t.beat_credit, t.battle_only,
   t.featured_at, t.shared, t.likes_n, t.comments_n, t.plays_n, t.reacts, t.rate_sw, t.rate_w, t.guests, t.sound_tags, t.writing_tags, t.going_for, t.barvis_off`;
 
 const TRACK_FROM = `FROM tracks t JOIN users u ON u.id = t.user_id
@@ -41,6 +41,7 @@ function trackJson(r, viewerId, t, { slot, liked, reacted, feats, rank, lyrics, 
     title: r.title,
     description: r.description,
     durationMs: r.duration_ms,
+    canFinish: r.kind === 'song',
     artist: person(r, 'u', t),
     feats,
     guests: r.guests ? JSON.parse(r.guests) : [], // names of people who aren't here
@@ -79,7 +80,7 @@ function trackJson(r, viewerId, t, { slot, liked, reacted, feats, rank, lyrics, 
     if (lyrics !== undefined) { out.goingFor = r.going_for; out.barvisOff = !!r.barvis_off; }
     // The artist sees how judging went; never who judged.
     out.judged = {
-      count: r.judged_count,
+      count: r.judged_count, feedbackOnly: r.feedback_n,
       rating: r.rate_w > 0 ? Math.round((r.rate_sw / r.rate_w) * 10) / 10 : null,
       guaranteed: RULES.guaranteedListens,
       bonusLeft: r.bonus_listens,

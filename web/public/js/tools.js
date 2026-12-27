@@ -20,7 +20,7 @@ export function deedWords(d) {
   return {
     hide: `hid ${it}`, restore: `put ${it} back`, remove: `took ${it} down`, dismiss: `found nothing wrong with ${it}`, warn: person ? `warned ${it}` : `gave a warning about ${it}`, mute: person ? `muted ${it}` : `muted someone over ${it}`,
     unmute: person ? `unmuted ${it}` : `unmuted someone over ${it}`, ban: person ? `banned ${it}` : `banned someone over ${it}`, unban: person ? `let ${it} back in` : `let someone back in`,
-    radio: `put ${it} on the radio`, unradio: `took ${it} off the radio`, feature: `featured ${it}`, unfeature: `took ${it} off Featured`, shelf: `put ${it} on a Deivox playlist`, official: `made ${it} a Deivox playlist`, unofficial: `gave ${it} back as a normal playlist`,
+    radio: `put ${it} on the radio`, unradio: `took ${it} off the radio`, spotlight: `featured the artist behind ${it}`, unspotlight: `ended the artist feature for ${it}`, feature: `featured ${it}`, unfeature: `took ${it} off Featured`, shelf: `put ${it} on a Deivox playlist`, official: `made ${it} a Deivox playlist`, unofficial: `gave ${it} back as a normal playlist`,
     beatday: `made ${it} the beat of the day`, verify: `verified ${it}`, unverify: `took the tick off ${it}`, member: `changed the membership of ${it}`, role: `changed what ${it} can do`, credits: `gave credits to ${it}`, reset_password: `made a reset code for ${it}`,
     contest: `opened the contest ${it}`, uncontest: `deleted the contest ${it}`, news: `wrote the news ${it}`, unnews: `deleted the news ${it}`, style: 'changed how Barvis hears a style',
   }[d.action] || `${d.action}, ${it}`;
@@ -69,11 +69,13 @@ const standing = (p) => [p.handle && `@${p.handle}`, { owner: 'the owner', admin
 /** What's worth hearing: the radio, Featured, Deivox's playlists, the beat of the day. */
 function Picking({ type, id, c, load, then, close }) {
   const i = c.item, radio = (on, note) => act(async () => { if (on) await api.put(`/v1/radio/${id}`, { note }); else await api.delete(`/v1/radio/${id}`); load.again(); then?.(); session.say(on ? "It's on Deivox Radio" : "It's off the radio"); });
+  const spotlight = (on, note = '') => act(async () => { await api.post('/v1/admin/spotlight', { trackId: id, on, note }); load.again(); then?.(); session.say(on ? 'Artist featured for 7 days' : 'Artist feature ended'); });
   if (type === 'beat') return html`<${Section} text="Pick it"/><${MenuRow} text="Beat of the day" g="Calendar" about="In place of the one that is on today" onClick=${() => { close(); act(async () => { await api.post('/v1/admin/beatday', { beatId: id }); then?.(); session.say("It's the beat of the day"); }); }}/>`;
   return html`<${Section} text="Pick it"/>
     <${SwitchRow} text="Deivox Radio" g="Radio" on=${!!i.radio} about=${i.radio?.note?.trim() ? `“${i.radio.note}”` : 'Plays for everyone who tunes in'} onChange=${(on) => radio(on)}/>
     ${i.radio && html`<div class="indent"><${TextAction} text=${i.radio.note?.trim() ? 'Change what you said' : 'Say why you picked it'} onClick=${() => askLine('Why this one?', 'Listeners see it while it plays', (t) => radio(true, t || undefined), { start: i.radio.note, max: 140, lines: 2 })}/></div>`}
-    <${SwitchRow} text="Featured" g="Award" on=${i.featured} about="On Discover, where everyone looks first" onChange=${(on) => act(async () => { await api.post('/v1/admin/feature', { trackId: id, on }); load.again(); then?.(); session.say(on ? 'Featured' : 'Not featured any more'); })}/>
+    ${i.canSpotlight && html`<${SwitchRow} text="Feature artist" g="Star" on=${!!i.spotlight} about=${i.spotlight?.note || 'Show this song on Discover for 7 days. Replaces their current feature.'} onChange=${(on) => (on ? askLine('Why this artist?', 'Introduce them to listeners', (note) => note && spotlight(true, note), { max: 140, lines: 2 }) : spotlight(false))}/>`}
+    <${SwitchRow} text="Featured song" g="Award" on=${i.featured} about="On Discover, where everyone looks first" onChange=${(on) => act(async () => { await api.post('/v1/admin/feature', { trackId: id, on }); load.again(); then?.(); session.say(on ? 'Featured' : 'Not featured any more'); })}/>
     <${MenuRow} text="Add to a playlist" g="AddToList" about=${i.shelves.length ? `On ${i.shelves.join(', ')}` : "One of Deivox's, or your own"} arrow onClick=${() => addToPlaylist({ id })}/>`;
 }
 

@@ -250,13 +250,14 @@ private fun JudgedCard(session: SocialSession, t: Track) {
                 Column(Modifier.weight(1f)) {
                     Text(if (j.count == 0) "Judges are on their way" else "${count(j.count, "judge")} heard it", style = Type.title)
                     Text(
-                        if (j.count < j.guaranteed) "The first ${j.guaranteed} come by themselves. Judging others brings more" else if (j.bonusLeft > 0) "${j.bonusLeft} more on the way" else "Only you see this. Judges stay hidden.",
+                        if (j.count - j.feedbackOnly < j.guaranteed) "New songs get priority for their first ${j.guaranteed} free reviews while judges are available." else if (j.bonusLeft > 0) "${j.bonusLeft} more on the way" else "Only you see this. Judges stay hidden.",
                         style = Type.small,
                     )
                 }
                 if (j.rating != null) Text("%.1f".format(j.rating), style = Type.h1.copy(color = Colors.warn))
             }
-            if (j.count < j.guaranteed) Bar(j.count.toFloat() / j.guaranteed, color = Colors.on)
+            if (j.feedbackOnly > 0) Text("${count(j.feedbackOnly, "extra review")} for you alone, not in your score", style = Type.small)
+            if (j.count - j.feedbackOnly < j.guaranteed) Bar((j.count - j.feedbackOnly).toFloat() / j.guaranteed, color = Colors.on)
         }
     }
 }
