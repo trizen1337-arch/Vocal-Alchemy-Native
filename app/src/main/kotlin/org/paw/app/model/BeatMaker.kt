@@ -443,7 +443,7 @@ data class MadeBeat(
         val bars = 8; val end = song.barStartFrame(bars)
         val cut = song.cutOut(sections.last { it.name == "Hook" }.bar, bars)
         return cut.copy(tracks = cut.tracks.map { t ->
-            if (t.clips.isNotEmpty()) t else song.track(t.id)!!.clips.let { all -> val from = all.minOf { it.start }; t.copy(clips = all.map { it.copy(start = it.start - from) }.filter { it.end <= end }) }
+            if (t.clips.isNotEmpty()) t else song.track(t.id)!!.clips.let { all -> val from = all.minOf { it.start }; t.copy(clips = all.map { it.copy(start = it.start - from) }.filter { it.start < end }.map { it.copy(length = minOf(it.length, end - it.start)) }) }
         })
     }
 

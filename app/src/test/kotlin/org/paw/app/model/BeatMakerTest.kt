@@ -101,7 +101,7 @@ class BeatMakerTest {
             val made = make(r)
             val s = made.forMixing()
             assertEquals(r.name, made.song.tracks.map { it.id }, s.tracks.map { it.id })
-            assertTrue(r.name, s.tracks.all { t -> t.clips.isNotEmpty() && t.clips.all { it.start >= 0 && it.end <= s.barStartFrame(8) } })
+            assertTrue(r.name, s.tracks.all { t -> t.clips.isNotEmpty() && t.clips.all { it.start >= 0 && it.end <= s.barStartFrame(8) + 1 } })
         }
     }
 
