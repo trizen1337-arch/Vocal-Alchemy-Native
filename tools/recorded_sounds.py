@@ -60,6 +60,10 @@ def horns(): return together(zones(V, r'Tenor Trombone/sus/.*_v3_1\.wav', 1, 4, 
 def sax(): return zones(K + 'weresax', r'alto/\w+_f_rr1_cnd', 0, 3, 40, 90)
 def mute(): return zones(V, r'harmonM-sus/.*_v1_rr1\.wav', 1, 3, 52, 84)
 def guitar(): return zones(K + 'emilyguitar', r'notes/\w+_mf_rr1', 0, 4, 36, 86)
+def electric(): return zones(K + 'shinyguitar', r'electric/\w+_vl3_rr1_2', 0, 4, 36, 86)
+def acoustic(): return zones(K + 'shinyguitar', r'acoustic/\w+_vl3_rr1_1', 0, 4, 36, 86)
+def babyblue(): return zones(K + 'black-and-blue-basses', r'babyblue/reg/\w+_f_rr1', -1, 4, 22, 56)
+def fiddle(): return zones(V, r'Solo Violin/Arco Vib/.*_f\.wav', 0, 3, 55, 92)
 def bass(): return zones(K + 'meatbass', r'pizz/\w+_vl3_rr1', 0, 3, 24, 60)
 
 # name, notes, seconds, samples a second, loop, where the high end stops, what all notes share
@@ -73,6 +77,13 @@ SOUNDS = [
     ('Alto sax', sax, 2.1, 24000, True, dict(attack=.004, release=.12)),
     ('Muted trumpet', mute, 2.1, 24000, True, dict(attack=.004, release=.14)),
     ('Jazz guitar', guitar, 2.6, 22050, False, dict(release=.12)),
+    # Straight from the pickup: it wants an amp, and then it is a wall.
+    ('Electric guitar', electric, 3.0, 22050, False, dict(release=.06)),
+    # The same strings with the hand on the bridge.
+    ('Palm mute', electric, 3.0, 22050, False, dict(decay=.55, sustain=1000, release=.03, cutoff=1500)),
+    ('Acoustic guitar', acoustic, 2.6, 26000, False, dict(release=.10)),
+    ('Electric bass', babyblue, 2.4, 16000, False, dict(release=.08)),
+    ('Fiddle', fiddle, 2.1, 24000, True, dict(attack=.01, release=.10)),
 ]
 
 def cut(x, r, held):
@@ -89,13 +100,15 @@ def looped(x, r, long):
 def loud(x, r): n = int(.4 * r); b, a = signal.butter(2, [150 / (r / 2), min(4000, r * .45) / (r / 2)], 'band'); y = signal.lfilter(b, a, x[:n]); return np.sqrt(np.mean(y ** 2)) + np.sqrt(np.mean(x[:n] ** 2)) * .15 + 1e-9
 
 def make():
+    done = {}
     for name, notes, long, r, held, sets in SOUNDS:
+        if notes in done: yield (name, *done[notes], sets, True); continue
         out = []
         for m, parts in notes():
             sum_ = None; real = None
             for p in parts:
                 repo, path = p[0], p[1]; away = p[2] if len(p) > 2 else 0
-                x, from_ = load(repo, path); x = cut(x, from_, held); at = note_of(x, from_, m + away - 4, m + away + 4, *((.27, .3) if held else ()))
+                x, from_ = load(repo, path); x = cut(x, from_, held); at = note_of(x, from_, m + away - 2.5, m + away + 2.5, *((.27, .3) if held else ()))
                 assert at is not None, (name, m, path)
                 target = m if real is None else real
                 if real is None: real = at  # the first sets the pitch, the others are tuned to it
@@ -104,13 +117,14 @@ def make():
                 sum_ = y if sum_ is None else sum_[:min(len(sum_), n)] + y[:min(len(sum_), n)] * .75
             x = signal.sosfilt(signal.butter(2, 35 / (r / 2), 'high', output='sos'), sum_)
             k = int(.002 * r); x[:k] *= np.linspace(0, 1, k)
-            # Several players come out where their sound does, not where the first of them stands.
-            if len(parts) > 1: real = note_of(np.concatenate([x, np.zeros(r)]), r, real - 1, real + 1, .27, .3) or real
+            # What the ear takes for the pitch is what it hears after the start: vibrato and three players wander.
+            if held: real = note_of(np.concatenate([x, np.zeros(r)]), r, real - 1, real + 1, .25, .28) or real
             if held: x, a, b = looped(x, r, long)
             else: x = x[:int(long * r)].copy(); f = int(len(x) * .45); x[-f:] *= np.linspace(1, 0, f) ** 1.5; a = b = 0
             out.append([m, real, x / loud(x, r), a, b]); print(f'  {name} {m}: named {m}, heard {real:.2f}, {len(x) / r:.1f} s'); assert abs(real - m) < 1.2, (name, m, real)
         top = max(np.abs(o[2]).max() for o in out)
-        yield name, out, top, r, held, sets
+        done[notes] = (out, top, r, held)
+        yield name, out, top, r, held, sets, False
 
 def chunks(d):
     at = 0; out = []
@@ -125,11 +139,14 @@ def add(path):
     shdr = p[b'shdr'][:samples * 46]; end = struct.unpack('<I', shdr[-46 + 24:-46 + 28])[0]; smpl = bytearray(smpl[:(end + 46) * 2])
     phdr, pbag, pgen, inst, ibag = p[b'phdr'][:COMPUTED * 38], p[b'pbag'][:COMPUTED * 4], p[b'pgen'][:COMPUTED * 4], p[b'inst'][:COMPUTED * 22], p[b'ibag'][:at_bag * 4]
     nbag, ngen, prog = at_bag, at_gen, COMPUTED
-    for name, zs, high, r, held, sets in make():
+    at_of = {}  # sounds that differ only in their settings share their samples
+    for name, zs, high, r, held, sets, again in make():
         inst += name20(name) + struct.pack('<H', nbag); ibag += struct.pack('<HH', ngen, 0); nbag += 1
         g = b''.join(gen(k, value(k, v)) for k, v in sets.items()) + gen('attenuation', max(0, LEVEL.get(name, 0))); igen += g; ngen += len(g) // 4
         for i, (m, real, x, a, b) in enumerate(zs):
             lo = 0 if i == 0 else (zs[i - 1][0] + m) // 2 + 1; hi = 127 if i == len(zs) - 1 else (m + zs[i + 1][0]) // 2
+            if again: z = struct.pack('<HBB', G['key_range'], lo, hi) + gen('loop', 1 if held else 0) + gen('sample', at_of[id(zs), m]); ibag += struct.pack('<HH', ngen, 0); nbag += 1; igen += z; ngen += len(z) // 4; continue
+            at_of[id(zs), m] = samples
             s = np.clip(x / high * 31000, -32767, 32767).astype('<i2'); at = len(smpl) // 2; smpl += s.tobytes() + bytes(92)
             root = round(real); shdr += name20(f'{name} {m}') + struct.pack('<IIIIIBbHH', at, at + len(s), at + a, at + b, r, root, int(round((root - real) * 100)), 0, 1)
             z = struct.pack('<HBB', G['key_range'], lo, hi) + gen('loop', 1 if held else 0) + gen('sample', samples); samples += 1

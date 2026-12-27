@@ -113,7 +113,8 @@ fun pack(s: Song, assets: File, out: File) {
     dir.deleteRecursively()
 }
 
-private val STYLE_MASTER = mapOf(BeatStyle.Trap to MasterStyle.Punch, BeatStyle.Drill to MasterStyle.Loud, BeatStyle.BoomBap to MasterStyle.Tape, BeatStyle.Lofi to MasterStyle.Tape)
+private val STYLE_MASTER = mapOf(BeatStyle.Trap to MasterStyle.Punch, BeatStyle.Drill to MasterStyle.Loud, BeatStyle.BoomBap to MasterStyle.Tape, BeatStyle.Lofi to MasterStyle.Tape,
+    BeatStyle.RnB to MasterStyle.Tape, BeatStyle.Rock to MasterStyle.Loud, BeatStyle.Metal to MasterStyle.Loud, BeatStyle.Country to MasterStyle.Clarity)
 
 fun recipe(text: String): BeatRecipe {
     val p = text.split(':')

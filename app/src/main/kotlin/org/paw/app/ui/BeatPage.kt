@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -76,7 +77,11 @@ fun BeatPage(room: BeatRoom, onOpen: () -> Unit, onClose: () -> Unit) {
 /** The styles, what came of it, and the beat to listen to. */
 @Composable
 private fun TheBeat(room: BeatRoom, tall: Dp = 116.dp) {
-    Segmented(BeatStyle.entries.map { it.title }, room.recipe.style.ordinal, { room.style(BeatStyle.entries[it]) }, Modifier.fillMaxWidth().testTag("beat-style"))
+    val scroll = rememberScrollState()
+    val chosen = keepInSight(scroll, room.recipe.style)
+    Row(Modifier.fillMaxWidth().scrollCues(scroll, vertical = false).horizontalScroll(scroll).testTag("beat-style"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (s in BeatStyle.entries) (s == room.recipe.style).let { on -> NameChip(s.title, on, if (on) chosen else Modifier) { room.style(s) } }
+    }
     VSpace(14.dp)
     val made = room.made
     Column(Modifier.fillMaxWidth().card().padding(horizontal = 14.dp, vertical = if (tall < 100.dp) 10.dp else 14.dp)) {

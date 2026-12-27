@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Builds the kit "Dusty breaks" (boom-bap-2) from recorded drums.
+"""Builds the kits made of recorded drums: "Dusty breaks" (boom-bap-2), "Studio kit" (studio-1) and "Heavy kit" (heavy-1).
 
 The hits are from Virtuosity Drums, recorded at Virtuosity Musical Instruments (CC0 1.0),
 https://github.com/sfzinstruments/virtuosity_drums : Austin McMahon on the shop's house kit, six microphones.
-They go the way drums went onto the records this is about: sampled off something old, played slower than they
+The first goes the way drums went onto the records this is about: sampled off something old, played slower than they
 were sampled, on a machine with 12 bits at 31 kHz, and hit hard on the way out.
 
   python3 tools/break_kit.py <clone of virtuosity_drums> app/src/main/assets/kits
@@ -74,14 +74,37 @@ S = {
   'Crash': fade(old(start(mics('crash_crash_vl3_rr1', lofi=1, oh=.8, room=.4)), -1, rate=30000, drive=1.5, top=11000), 2.2, .7),
   'FX': was(15),
 }
-NAMES = {'Snare 2': 'Soft snare', 'Perc': 'Conga', 'Snap': 'Tambourine', 'FX': 'Scratch'}
-path = os.path.join(OUT, 'boom-bap-2'); os.makedirs(path, exist_ok=True); frames = []
-for i, r in enumerate(ROLES):
-    x = S[r]; x = x - x.mean(); x = filt(x, 'high', 30); x[:16] *= np.linspace(0, 1, 16)
-    y = x * db(LEVELS[r] - 7.5 - heard(x)); top = np.abs(y).max() / db(-.5)
-    if top > 1: y = np.tanh(y / db(-.5) * 1.0) / np.tanh(top); y = y / np.abs(y).max() * db(-.5)
-    sf.write(os.path.join(path, f'{i:02d}.wav'), y, R, subtype='PCM_16'); frames.append(len(y))
-index = os.path.join(OUT, 'index.json'); kits_ = json.load(open(index)); kits_ = [k for k in kits_ if k['id'] != 'boom-bap-2']
-kits_.insert(next(i for i, k in enumerate(kits_) if k['id'] == 'boom-bap-1'), dict(kits_[0], id='boom-bap-2', name='Dusty breaks', sounds=[NAMES.get(r, r) for r in ROLES], frames=frames))
-json.dump(kits_, open(index, 'w'), indent=1, ensure_ascii=False); open(index, 'a').write('\n')
-print(dict(zip(ROLES, (round(f / 480) / 100 for f in frames))))
+# ---- as they were played, for bands ----
+def clean(x, low=0, body=0, crack=0, air=0, hold=.3, drive=1.2, long=1.0, tail=.35): x = squash(shape(norm(x), low, body, crack, air), hold); return fade(np.tanh(x * drive) / np.tanh(drive), long, tail)
+def scoop(x, at, by):
+    """Takes the cardboard out of a drum."""
+    return x - filt(x, 'band', at) * by
+def kit(snare_, heavy):
+    k = scoop(mix((norm(start(mics('kick_snoff_vl4_rr1', kickmic=1, oh=.2, room=.25))), 1), (thump(110, 52, .20) if not heavy else thump(150, 58, .13), .5 if not heavy else .8)), [250, 600], .5 if not heavy else .75)
+    k = clean(k, low=.3, crack=2.2 if not heavy else 6, air=1 if not heavy else 7, hold=.25, drive=1.4 if not heavy else 2.6, long=.42 if not heavy else .24)
+    s_ = clean(scoop(snare_, [380, 800], .35), body=.6 if not heavy else .9, crack=1 if not heavy else 1.6, air=3.5, hold=.45 if not heavy else .55, drive=1.4 if not heavy else 2.2, long=.55 if not heavy else .42)
+    tom = lambda n, long: clean(scoop(start(mics(n, lofi=.5, oh=1, room=.6, snaremic=.4)), [350, 900], .5), low=.5, body=.6, crack=1.2, air=1.5, hold=.35, drive=1.5, long=long)
+    metal = lambda n, long, **m: fade(filt(start(mics(n, **m)), 'high', 260), long, .7)
+    return {
+      'Kick': k, 'Snare': s_, 'Clap': clean(start(mics('snare_flam_vl10', snaremic=.8, oh=1, room=.6)), body=.4, crack=.8, air=3, long=.45),
+      'Hat': shape(metal('hh_closed_vl4_rr2', .14, oh=1, lofi=.3), air=1), 'Kick 2': clean(start(mics('kick_snon_vl3_rr2', kickmic=1, oh=.4, room=.5)), low=.4, crack=2, long=.4),
+      'Snare 2': clean(start(mics('snare_center_vl12', snaremic=1, oh=.8, room=.3)), crack=.8, air=2.5, hold=.2, long=.24), 'Rim': clean(start(mics('snare_crossstick_vl14', snaremic=1, oh=.8, room=.5)), crack=1, air=1, long=.2),
+      'Open hat': shape(metal('hh_half_vl4_rr1', .75, oh=1, lofi=.3), air=1), '808': tom('ltom_center_vl15', .7), 'Tom': tom('htom_center_vl15', .6), 'Perc': metal('ride_ride_vl3_rr1', 1.6, oh=1, lofi=.2),
+      'Hat 2': shape(metal('hh_pedal_vl3_rr1', .13, oh=1, lofi=.3), air=1), 'Shaker': fade(start(load('Samples/perc/close/shaker/LShaker_Shake1D_rr1_Close.wav')), .14, .5), 'Snap': fade(start(load('Samples/perc/close/tambourine/Tamb1_Shake_rr1_Close.wav')), .3),
+      'Crash': shape(metal('crash_crash_vl3_rr1', 2.6, oh=1, room=.5), air=.6), 'FX': shape(metal('crash_sizzle_vl3_rr1', 2.0, oh=1, room=.5), air=.6)}
+
+def write(id, name, S, names, before):
+    path = os.path.join(OUT, id); os.makedirs(path, exist_ok=True); frames = []
+    for i, r in enumerate(ROLES):
+        x = S[r]; x = x - x.mean(); x = filt(x, 'high', 30); x = x.copy(); x[:16] *= np.linspace(0, 1, 16)
+        y = x * db(LEVELS[r] - (3 if r == '808' and id != 'boom-bap-2' else 0) - 7.5 - heard(x)); top = np.abs(y).max() / db(-.5)
+        if top > 1: y = np.tanh(y / db(-.5) * 1.0) / np.tanh(top); y = y / np.abs(y).max() * db(-.5)
+        sf.write(os.path.join(path, f'{i:02d}.wav'), y, R, subtype='PCM_16'); frames.append(len(y))
+    index = os.path.join(OUT, 'index.json'); all = [k for k in json.load(open(index)) if k['id'] != id]
+    at = next((i for i, k in enumerate(all) if k['id'] == before), len(all))
+    all.insert(at, dict(id=id, name=name, sounds=[names.get(r, r) for r in ROLES], frames=frames))
+    json.dump(all, open(index, 'w'), indent=1, ensure_ascii=False); open(index, 'a').write('\n'); print(name, [round(f / 480) / 100 for f in frames])
+write('boom-bap-2', 'Dusty breaks', S, {'Snare 2': 'Soft snare', 'Perc': 'Conga', 'Snap': 'Tambourine', 'FX': 'Scratch'}, 'boom-bap-1')
+BAND = {'Clap': 'Flam', 'Snare 2': 'Soft snare', 'Rim': 'Side stick', '808': 'Low tom', 'Tom': 'High tom', 'Perc': 'Ride', 'Hat 2': 'Pedal hat', 'Snap': 'Tambourine', 'FX': 'Sizzle'}
+write('studio-1', 'Studio kit', kit(start(mics('snare_center_vl34', snaremic=1, oh=.9, room=.6)), False), BAND, 'live-1')
+write('heavy-1', 'Heavy kit', kit(mix((norm(start(mics('snare_rimshot_vl11', snaremic=1, oh=.8, room=.6))), 1), (norm(start(mics('snare_center_vl34', snaremic=1, oh=.6, room=.6))), .6)), True), BAND, 'live-1')

@@ -32,6 +32,8 @@ data class Kit(val id: String, val name: String, val sounds: List<String>, val f
         "analog" -> "The sound of early drum machines"
         "club" -> "Big and clean, four to the floor"
         "live" -> "A drummer in a room"
+        "studio" -> "Real drums, close and clean"
+        "heavy" -> "Real drums, hard and tight, for loud guitars"
         "hands" -> "Congas, bongos, shakers and blocks"
         else -> ""
     }

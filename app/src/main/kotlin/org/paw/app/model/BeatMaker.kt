@@ -17,7 +17,15 @@ enum class BeatStyle(val title: String, val tempo: IntRange, val swing: IntRange
     Trap("Trap", 128..152, 50..50, "trap-1", MixStyle.Trap),
     BoomBap("Boom bap", 84..96, 57..64, "boom-bap-2", MixStyle.BoomBap),
     Drill("Drill", 138..146, 50..50, "drill-1", MixStyle.Trap),
-    Lofi("Lo-fi", 70..86, 56..64, "lofi-1", MixStyle.Lofi);
+    Lofi("Lo-fi", 70..86, 56..64, "lofi-1", MixStyle.Lofi),
+    // A recipe is counted by its style's place here: new ones go to the end.
+    RnB("R&B", 62..84, 50..50, "analog-1", MixStyle.RnB),
+    Rock("Rock", 104..152, 50..50, "studio-1", MixStyle.Rock),
+    Metal("Metal", 108..176, 50..50, "heavy-1", MixStyle.Metal),
+    Country("Country", 84..126, 50..50, "studio-1", MixStyle.Country);
+
+    /** Played by a band: made in BandMaker.kt. */
+    val band: Boolean get() = this >= RnB
 
     /** The snare on three, so that it feels half as fast as it counts. */
     val halfTime: Boolean get() = this == Trap || this == Drill
@@ -109,7 +117,7 @@ private val MAJOR_WALK = mapOf(
     3 to listOf(4 to 25, 0 to 22, 2 to 25, 1 to 18), 4 to listOf(0 to 35, 5 to 35, 2 to 10), 5 to listOf(1 to 32, 3 to 34, 4 to 15), 6 to listOf(0 to 50),
 )
 
-private fun chordOn(degree: Int, key: Key, size: Int, bright: Boolean): Chord {
+internal fun chordOn(degree: Int, key: Key, size: Int, bright: Boolean): Chord {
     val s = key.scale
     val pcs = (0 until size).map { i -> s[(degree + 2 * i) % 7] }.toMutableList()
     if (bright && key.minor && degree == 4) pcs[1] = 11  // the leading note
@@ -117,9 +125,9 @@ private fun chordOn(degree: Int, key: Key, size: Int, bright: Boolean): Chord {
 }
 
 /** What a crate of old soul and jazz goes round on: one chord a bar, most of them minor, most of them two. */
-private val MINOR_LOOPS = listOf(listOf(0, 3, 0, 3) to 9, listOf(0, 5, 0, 5) to 9, listOf(0, 4, 0, 4) to 6, listOf(5, 4, 5, 4) to 5, listOf(3, 0, 3, 0) to 5, listOf(0, 0, 0, 0) to 5, listOf(0, 0, 3, 3) to 5,
+internal val MINOR_LOOPS = listOf(listOf(0, 3, 0, 3) to 9, listOf(0, 5, 0, 5) to 9, listOf(0, 4, 0, 4) to 6, listOf(5, 4, 5, 4) to 5, listOf(3, 0, 3, 0) to 5, listOf(0, 0, 0, 0) to 5, listOf(0, 0, 3, 3) to 5,
     listOf(0, 0, 5, 4) to 5, listOf(0, 0, 0, 4) to 4, listOf(0, 5, 3, 4) to 5, listOf(0, 3, 5, 4) to 5, listOf(0, 2, 5, 4) to 3, listOf(3, 4, 0, 0) to 4)
-private val MAJOR_LOOPS = listOf(listOf(3, 2, 3, 2) to 4, listOf(1, 2, 1, 2) to 3, listOf(5, 1, 5, 1) to 4, listOf(3, 5, 3, 5) to 3)
+internal val MAJOR_LOOPS = listOf(listOf(3, 2, 3, 2) to 4, listOf(1, 2, 1, 2) to 3, listOf(5, 1, 5, 1) to 4, listOf(3, 5, 3, 5) to 3)
 
 private fun chords(r: BeatRecipe, key: Key): List<Chord> {
     val d = r.dice(BeatLayer.Chords, "walk", big = true)
@@ -138,7 +146,7 @@ private fun chords(r: BeatRecipe, key: Key): List<Chord> {
 }
 
 /** The chord's notes close together, as near as they get to where the hand is. */
-private fun voice(chord: Chord, key: Key, last: List<Int>?, middle: Int): List<Int> {
+internal fun voice(chord: Chord, key: Key, last: List<Int>?, middle: Int): List<Int> {
     val pcs = chord.pcs.let { if (it.size > 4) it.drop(1) else it }  // the bass has the root
     val all = pcs.indices.flatMap { turn ->
         (-1..1).map { octave ->
@@ -219,7 +227,7 @@ private val LICKS = listOf(listOf(2, 4, 6, 7, 10) to 5, listOf(0, 3, 6) to 4, li
 
 /** No tune: the loop is the tune. Somebody on a horn answers it in every fourth
  *  bar, a few notes of the blues on their way down, and is quiet again. */
-private fun answers(r: BeatRecipe, key: Key, chords: List<Chord>, bars: Int): List<Note> {
+internal fun answers(r: BeatRecipe, key: Key, chords: List<Chord>, bars: Int): List<Note> {
     val d = r.dice(BeatLayer.Melody, "lick", big = true)
     val five = if (key.minor) listOf(0, 3, 5, 7, 10) else listOf(0, 2, 4, 7, 9)
     val low = 53 + (key.root - 53).mod(12)
@@ -245,7 +253,7 @@ private fun answers(r: BeatRecipe, key: Key, chords: List<Chord>, bars: Int): Li
     return out
 }
 
-private fun melody(r: BeatRecipe, key: Key, chords: List<Chord>, slot: Int, bars: Int): List<Note> {
+internal fun melody(r: BeatRecipe, key: Key, chords: List<Chord>, slot: Int, bars: Int): List<Note> {
     if (r.style == BeatStyle.BoomBap) return answers(r, key, chords, bars)
     val big = r.dice(BeatLayer.Melody, "idea", big = true)
     val busy = when (r.style) { BeatStyle.Trap -> big.pick(0 to 3, 1 to 5, 2 to 2); BeatStyle.Drill -> big.pick(0 to 3, 1 to 5); else -> big.pick(0 to 5, 1 to 3) }
@@ -310,7 +318,7 @@ private fun Feel.swung(notes: List<Note>, what: String): List<Note> = notes.map 
 // ---- drums ----
 
 /** A drum hit before it is on a pad: [tick], how loud 0..100. */
-private class Strike(val place: Place, val tick: Int, val loud: Int)
+internal class Strike(val place: Place, val tick: Int, val loud: Int)
 
 private class Drums(val kick: List<Int>, val bars: List<List<Strike>>)
 
@@ -380,7 +388,7 @@ private fun drums(r: BeatRecipe, feel: Feel, kick: List<Int>, full: Boolean): Li
             BeatStyle.BoomBap -> for (s in listOf(7, 9, 15)) if (g.chance(if (bar % 2 == 1) 42 else 26) && bar * BAR + s !in kick) hit(Place.Snare2, bar * BAR + s, 20 + g.of(14))
             BeatStyle.Drill -> for (s in listOf(3, 6, 14)) if (g.chance(30)) hit(Place.Rim, bar * BAR + s, 40 + g.of(20))
             BeatStyle.Trap -> if (bar == 3 && g.chance(35)) hit(Place.Snare2, bar * BAR + g.pick(listOf(11, 14, 15)), 55)
-            BeatStyle.Lofi -> if (g.chance(25)) hit(Place.Rim, bar * BAR + g.pick(listOf(7, 11, 15)), 26)
+            else -> if (g.chance(25)) hit(Place.Rim, bar * BAR + g.pick(listOf(7, 11, 15)), 26)
         }
     }
     hats(r, feel, full, ::hit)
@@ -505,7 +513,7 @@ private fun comping(r: BeatRecipe, key: Key, chords: List<Chord>, slot: Int, bar
         BeatStyle.Trap -> d.pick("hold" to 4, "broken" to 5, "stabs" to 2)
         BeatStyle.Drill -> d.pick("hold" to 4, "broken" to 3, "stabs" to 4)
         BeatStyle.BoomBap -> "chops"
-        BeatStyle.Lofi -> d.pick("lazy" to 7, "hold" to 3)
+        else -> d.pick("lazy" to 7, "hold" to 3)
     }
     val stabs = when (r.style) {
         BeatStyle.Drill -> d.pick(listOf(listOf(0, 3, 6), listOf(0, 3, 6, 11), listOf(0, 6, 11)))
@@ -539,11 +547,11 @@ private val PHRASES = listOf("C-------", "C-----U-", "C--C----", "C---U---", "C-
 
 /** How the hand lies on it. The same hand on every chord: a pad that is played
  *  higher or lower moves all of it, and no pianist's voice leading does that. */
-private class Grip(val minor: List<Int>, val major: List<Int>, val seventh: List<Int>)
-private val GRIPS = listOf(Grip(listOf(3, 7, 10, 14), listOf(4, 7, 11, 14), listOf(4, 9, 10, 14)) to 5, Grip(listOf(0, 7, 10, 15), listOf(0, 7, 11, 16), listOf(0, 7, 10, 16)) to 4,
+internal class Grip(val minor: List<Int>, val major: List<Int>, val seventh: List<Int>)
+internal val GRIPS = listOf(Grip(listOf(3, 7, 10, 14), listOf(4, 7, 11, 14), listOf(4, 9, 10, 14)) to 5, Grip(listOf(0, 7, 10, 15), listOf(0, 7, 11, 16), listOf(0, 7, 10, 16)) to 4,
     Grip(listOf(0, 10, 14, 15, 19), listOf(0, 11, 14, 16, 19), listOf(0, 10, 14, 16, 21)) to 4, Grip(listOf(0, 7, 14, 15, 22), listOf(0, 7, 14, 16, 23), listOf(0, 7, 14, 16, 22)) to 2)
 
-private fun gripped(c: Chord, key: Key, grip: Grip): List<Int> {
+internal fun gripped(c: Chord, key: Key, grip: Grip): List<Int> {
     val base = 45 + (c.root + key.root - 45).mod(12)
     return (if ((c.pcs[1] - c.root).mod(12) == 3) grip.minor else if ((c.pcs[3] - c.root).mod(12) == 11) grip.major else grip.seventh).map { base + it }
 }
@@ -625,7 +633,7 @@ private fun voicesOf(style: BeatStyle) = when (style) {
     // Nothing computed here: these are recordings (tools/recorded_sounds.py).
     BeatStyle.BoomBap -> Voices(listOf("Double bass" to 1), listOf("Rhodes" to 5, "Real piano" to 5, "Jazz guitar" to 2, "Soul strings" to 2),
         listOf("Muted trumpet" to 4, "Alto sax" to 4, "Jazz guitar" to 2), listOf("Soul strings" to 5, "Horn section" to 3))
-    BeatStyle.Lofi -> Voices(listOf("Upright bass" to 4, "Sub bass" to 4), listOf("Electric keys" to 5, "Dusty piano" to 4, "Soft keys" to 3, "Nylon guitar" to 2),
+    else -> Voices(listOf("Upright bass" to 4, "Sub bass" to 4), listOf("Electric keys" to 5, "Dusty piano" to 4, "Soft keys" to 3, "Nylon guitar" to 2),
         listOf("Vibes" to 4, "Kalimba" to 2, "Nylon guitar" to 2, "Flute" to 2, "Clarinet" to 1, "Music box" to 2), listOf("Warm pad" to 4, "Strings" to 2, "Voices ooh" to 2))
 }
 
@@ -633,9 +641,10 @@ private fun voicesOf(style: BeatStyle) = when (style) {
 internal val STARTER_ORDER = ("Piano|Soft keys|808|808 hard|Sub bass|Pluck|Nylon guitar|Bells|Music box|Strings|Choir pad|Brass|Organ|Lead|Flute|Dusty piano|Electric keys|Clav|" +
     "Harpsichord|Church organ|Marimba|Vibes|Kalimba|Glockenspiel|Steel drum|Upright bass|Finger bass|Synth bass|Reese bass|Steel guitar|Clean guitar|Muted guitar|Harp|Koto|Sitar|" +
     "Violin|Cello|Pizzicato|Short strings|Tremolo strings|Voices ooh|Trumpet|Low brass|Clarinet|Pan flute|Whistle lead|Square lead|Saw lead|Super saw|Synth brass|Warm pad|Glass pad|Dark pad|Sweep pad|" +
-    "Real piano|Rhodes|Double bass|Soul strings|Horn section|Alto sax|Muted trumpet|Jazz guitar").split('|')
+    "Real piano|Rhodes|Double bass|Soul strings|Horn section|Alto sax|Muted trumpet|Jazz guitar|" +
+    "Electric guitar|Palm mute|Acoustic guitar|Electric bass|Fiddle").split('|')
 
-private fun soundOf(name: String) = Sound("starter-1", 0, STARTER_ORDER.indexOf(name).also { check(it >= 0) { name } }, name)
+internal fun soundOf(name: String) = Sound("starter-1", 0, STARTER_ORDER.indexOf(name).also { check(it >= 0) { name } }, name)
 
 /** What a sound can hold of its own: a flute starting on every sixteenth is no flute. */
 private fun effectsFor(style: BeatStyle, layer: BeatLayer, bpm: Int): List<Effect> {
@@ -705,6 +714,7 @@ data class MadeBeat(
 }
 
 fun makeBeat(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
+    if (r.style.band) return makeBand(r, kitOf)
     val style = r.style
     val whole = r.dice(BeatLayer.Song, "song", big = true)
     val bpm = r.bpm ?: whole.of(style.tempo).let { if (style.halfTime) it / 2 * 2 else it }
@@ -797,10 +807,13 @@ fun makeBeat(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
         played(leadTrack, leadSound, BeatLayer.Melody, MixRole.Melody), played(extraTrack, extraSound, BeatLayer.Form, MixRole.Sounds),
     )
     val full = song.copy(tracks = tracks, patterns = made.filter { it.hits.isNotEmpty() || it.notes.isNotEmpty() }, nextTrackId = 6, nextClipId = clips + 1, nextPatternId = patterns + 1, nextSampleId = pads.size + 1)
-    return MadeBeat(full, r, key.name, chords.joinToString(" ") { c -> NOTE_NAMES[(c.root + key.root) % 12] + (if ((c.pcs[1] - c.root).mod(12) == 3) "m" else "") + (if (c.pcs.size > 3) "7" else "") },
+    return MadeBeat(full, r, key.name, chordNames(chords, key),
         plain.zipWithNext { a, b -> "${b.pitch - a.pitch}:${(b.tick - a.tick) / STEP}" }.joinToString(" "),
         sections.mapIndexed { i, s -> BeatSection(s.part.name, sections.take(i).sumOf { it.bars }, s.bars) })
 }
+
+internal fun chordNames(chords: List<Chord>, key: Key): String =
+    chords.joinToString(" ") { c -> NOTE_NAMES[(c.root + key.root) % 12] + (if ((c.pcs[1] - c.root).mod(12) == 3) "m" else "") + (if (c.pcs.size > 3) "7" else "") }
 
 /** The stretch [from] here to [bars] later as a song of its own. */
 fun Song.cutOut(from: Int, bars: Int): Song {

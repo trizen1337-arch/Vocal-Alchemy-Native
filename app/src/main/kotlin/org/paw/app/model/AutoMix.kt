@@ -33,6 +33,7 @@ enum class MixStyle(val title: String, val over: Float, private val kick: Float,
     Pop("Pop", 2.7f, -9.5f, -11f, -18f, -6.5f, -8f, -6f),
     Lofi("Lo-fi", 1f, -10f, -13f, -20f, -8f, -8.5f, -5f),
     Rock("Rock", 0.2f, -11f, -11f, -17f, -6.5f, -8.5f, -4.5f),
+    Metal("Metal", -0.5f, -9f, -10f, -17f, -5.5f, -9f, -4.5f),
     Country("Country", 3.9f, -11.5f, -12f, -19f, -8f, -8.5f, -5.5f),
     Electronic("Electronic", 0.5f, -6.5f, -12f, -16f, -5f, -7f, -6.5f),
     House("House", 0.5f, -5.5f, -12f, -15f, -4.5f, -7.5f, -7f),
@@ -182,6 +183,8 @@ fun mixPlan(
         val mid = carries.map { off.getValue(it.id) }.median()
         return off.mapValues { it.value - mid }
     }
+    /** One guitar left and one right are one wall: what is done to one is done to the other. */
+    val twin = music.associate { t -> t.id to music.firstOrNull { o -> o.id != t.id && role(o) == role(t) && abs(t.pan) > 0.3f && abs(o.pan + t.pan) < 0.02f && t.sound != null && o.sound == t.sound } }
     /** The beat's faders with its parts in order. [held] ones don't move. */
     fun parts(held: Set<Int>): Map<Int, Float> {
         val db = HashMap(now)
@@ -191,12 +194,13 @@ fun mixPlan(
             val far = astray(db)
             var moved = false
             for (t in music) {
-                val by = far.getValue(t.id)
+                val other = twin[t.id]?.takeIf { it.id !in held }
+                val by = far.getValue(t.id).let { if (other == null) it else (it + far.getValue(other.id)) / 2 }
                 if (t.id in held) continue
                 // A quiet layer is quiet for a reason: it only comes up from where nobody hears it.
                 val to = when {
                     by > taste -> 0f
-                    t in carries -> if (by < -taste) 0f else continue
+                    t in carries || other in carries -> if (by < -taste) 0f else continue
                     role(t) == MixRole.Sounds || by > -9f -> continue
                     else -> -6f
                 }
