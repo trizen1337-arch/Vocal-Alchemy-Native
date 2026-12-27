@@ -3,7 +3,7 @@
 import { html, useState, useRef, useEffect } from './vendor/preact.js';
 import { session, useSession, useStore, useLoad, api, q, label, left, count, clock } from './core.js';
 import { player } from './player.js';
-import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, Chips, Ready, Section, MoreMenu, SwitchRow, Labeled, Input, Panel, Face, HandleInput, SheetBody, Cover, PlayDisc, act, ask, askLine } from './look.js';
+import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, Chips, Ready, Section, MoreMenu, SwitchRow, Labeled, Input, Panel, Face, HandleInput, SheetBody, Cover, PlayDisc, Name, act, ask, askLine } from './look.js';
 import { PersonRow, CYPHER } from './cards.js';
 import { report, shareInChat } from './actions.js';
 import { Shield } from './tools.js';
@@ -30,7 +30,7 @@ export function CypherScreen({ id }) {
   const change = (block, said) => act(async () => { await block(); load.again(); if (said) session.say(said); });
   const people = c?.people || [], sent = people.filter((p) => p.sent).length, open = c?.status === 'open';
   const move = (i, by_) => { const list = people.map((p) => p.who.handle); [list[i], list[i + by_]] = [list[i + by_], list[i]]; change(() => api.put(`/v1/cyphers/${id}/order`, { handles: list })); };
-  const invite = () => askSome((handles) => change(() => api.post(`/v1/cyphers/${id}/invite`, { handles }), 'They have been asked'));
+  const invite = () => askSome((handles) => change(() => api.post(`/v1/cyphers/${id}/invite`, { handles }), 'They have been asked'), undefined, `cypher:${id}`);
   if (c?.yours && open) menu.push(['Ask people onto it', invite], ['!Call it off', () => ask('Call it off?', 'Everyone in it hears, and the verses are deleted.', 'Call it off', () => act(async () => { await api.delete(`/v1/cyphers/${id}`); session.back(); session.say('Called off'); }))]);
   if (c?.you && c.you !== 'asked' && open && !c.yours) menu.push(['!Give up my spot', () => ask('Give up your spot?', c.you === 'sent' ? 'Your verse is taken out, and the spot is free for someone else.' : 'The spot is free for someone else.', 'Give it up', () => change(() => api.post(`/v1/cyphers/${id}/leave`), 'Your spot is free again'))]);
   if (c && !c.yours) menu.push(['Report', () => report('cypher', id)]);
@@ -65,15 +65,26 @@ function Bottom({ c, sent, change, invite }) {
 }
 
 /** Several people, looked for while you type. */
-export const askSome = (onYes, about = 'They say yes themselves, by taking a spot.') => session.show(({ close }) => {
+export const askSome = (onYes, about = 'They say yes themselves, by taking a spot.', on = '') => session.show(({ close }) => {
   const [list, set] = useState([]);
-  return html`<${SheetBody} title="Who should be on it?" about=${about}><div class="pad col"><${Some} list=${list} onChange=${set}/><${Push} text="Ask them" disabled=${!list.length} onClick=${() => { close(); onYes(list); }}/></div><//>`;
+  return html`<${SheetBody} title="Who should be on it?" about=${about}><div class="pad col"><${Some} list=${list} onChange=${set} on=${on}/><${Push} text="Ask them" disabled=${!list.length} onClick=${() => { close(); onYes(list); }}/></div><//>`;
 });
-export function Some({ list, onChange }) {
+/** People Barvis thinks could fit, each with a song to hear and why. Adding them is a tap, and asking them is another: he writes to nobody. */
+function Fits({ on, list, add }) {
+  useStore(player);
+  const people = (useLoad(`fits-${on}`, async () => (await api.get(`/v1/fits${on && `?on=${on}`}`)).people).value || []).filter((f) => !list.includes(f.person.handle));
+  if (!people.length) return null;
+  return html`<div class="fits"><p class="line six small"><${Icon} g="Ear" size=${16} color="var(--accent)"/><span class="strong">Barvis thinks they could fit</span></p>
+    ${people.map(({ person: p, track: t, why }) => { const here = player.current === t.id; return html`<div class="fit" key=${p.handle}>
+      <button type="button" class="plainb" aria-label=${`Hear ${t.title} by ${p.displayName || p.handle}`} onClick=${() => player.song(t)}><${Cover} className="c54" path=${t.cover} seed=${t.id} peaks=${t.peaks}><${PlayDisc} playing=${here && player.playing} size=${32}/><//></button>
+      <span class="grow"><${Name} person=${p}/><span class="small cut">${t.title}</span>${why.map((x) => html`<span class="tiny" key=${x}>${x}</span>`)}</span>
+      <${Push} text="Add" look="quiet" small onClick=${() => add(p.handle)}/></div>`; })}</div>`;
+}
+export function Some({ list, onChange, on = '' }) {
   const [who, setWho] = useState(''), h = who.trim().replace(/^@/, '').toLowerCase();
   const add = (x) => { if (x && !list.includes(x) && list.length < 20) onChange([...list, x]); setWho(''); };
   return html`<div class="col">${list.length > 0 && html`<div class="hpills">${list.map((x) => html`<span class="hpill" key=${x}><span class="title">@${x}</span><${IconButton} g="Close" label=${`Take @${x} off`} size=${40} icon=${15} color="var(--dim)" onClick=${() => onChange(list.filter((y) => y !== x))}/></span>`)}</div>`}
-    <${HandleInput} value=${who} onInput=${(v) => (/^@[a-z0-9_]+$/.test(v) && v.length > who.length + 1 ? add(v.slice(1)) : setWho(v))}/>${h.length >= 3 && html`<${Push} text=${`Add @${h}`} look="quiet" small onClick=${() => add(h)}/>`}</div>`;
+    <${HandleInput} value=${who} onInput=${(v) => (/^@[a-z0-9_]+$/.test(v) && v.length > who.length + 1 ? add(v.slice(1)) : setWho(v))}/>${h.length >= 3 && html`<${Push} text=${`Add @${h}`} look="quiet" small onClick=${() => add(h)}/>`}${!h && html`<${Fits} on=${on} list=${list} add=${add}/>`}</div>`;
 }
 
 // Starting one ------------------------------------------------------------------

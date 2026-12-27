@@ -101,7 +101,7 @@ fun CypherScreen(session: SocialSession, id: String) {
     val load = session.load("cypher-$id") { session.api.cypher(id) }
     val c = load.value
     fun change(said: String? = null, block: suspend () -> Unit) { session.call { block(); load.again(); if (said != null) session.message = said } }
-    fun invite() = session.askSome { handles -> change("They have been asked") { session.api.post("/v1/cyphers/$id/invite", JSONObject().put("handles", JSONArray(handles))) } }
+    fun invite() = session.askSome(on = "cypher:$id") { handles -> change("They have been asked") { session.api.post("/v1/cyphers/$id/invite", JSONObject().put("handles", JSONArray(handles))) } }
     val open = c?.status == "open"
     Page("Cypher", session, actions = {
         if (c != null) {
@@ -219,19 +219,46 @@ private fun Bottom(session: SocialSession, c: Cypher, invite: () -> Unit, change
 }
 
 /** Several people, looked for while you type. */
-internal fun SocialSession.askSome(about: String = "They say yes themselves, by taking a spot.", onYes: (List<String>) -> Unit) = show { close ->
+internal fun SocialSession.askSome(about: String = "They say yes themselves, by taking a spot.", on: String = "", onYes: (List<String>) -> Unit) = show { close ->
     var list by remember { mutableStateOf(emptyList<String>()) }
     SheetBody("Who should be on it?", about) {
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Some(this@askSome, list) { list = it }
+            Some(this@askSome, list, on) { list = it }
             Push("Ask them", { close(); onYes(list) }, Modifier.fillMaxWidth(), enabled = list.isNotEmpty())
+        }
+    }
+}
+
+private class Fit(val person: Person, val track: Track, val why: List<String>)
+
+/** People Barvis thinks could fit, each with a song to hear and why. Adding them is a tap, and asking them is another: he writes to nobody. */
+@Composable
+private fun Fits(session: SocialSession, on: String, list: List<String>, add: (String) -> Unit) {
+    val people = session.load("fits-$on") {
+        session.api.get("/v1/fits" + if (on.isEmpty()) "" else "?on=$on").list("people") { o -> Person.from(o.optJSONObject("person"))?.let { p -> o.optJSONObject("track")?.let { Fit(p, Track.from(it), o.strings("why")) } } }.filterNotNull()
+    }.value.orEmpty().filter { it.person.handle !in list }
+    if (people.isEmpty()) return
+    Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) { Icon(Glyph.Ear, Colors.accent, 16.dp); Text("Barvis thinks they could fit", style = Type.small.copy(color = Colors.text)) }
+        for (f in people) Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(54.dp).clickable(onClickLabel = "Hear ${f.track.title}") { session.play(f.track) }, contentAlignment = Alignment.Center) {
+                Cover(f.track.cover, f.track.id, Modifier.fillMaxSize(), corner = 12.dp, peaks = f.track.peaks)
+                PlayDisc(session.player.current == f.track.id && session.player.playing, 32.dp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Name(f.person)
+                Text(f.track.title, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                for (w in f.why) Text(w, style = Type.tiny)
+            }
+            Push("Add", { add(f.person.handle) }, look = Look.Quiet, height = 38.dp)
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun Some(session: SocialSession, list: List<String>, onChange: (List<String>) -> Unit) {
+internal fun Some(session: SocialSession, list: List<String>, on: String = "", onChange: (List<String>) -> Unit) {
     var who by remember { mutableStateOf("") }
     val h = who.trim().removePrefix("@").lowercase()
     fun add(x: String) { if (x.isNotEmpty() && x !in list && list.size < 20) onChange(list + x); who = "" }
@@ -245,6 +272,7 @@ internal fun Some(session: SocialSession, list: List<String>, onChange: (List<St
         // A tap on somebody in the list fills the whole handle in at once: that is them.
         HandleInput(session, who) { if (it.startsWith("@") && it.length > who.length + 1) add(it.drop(1)) else who = it }
         if (h.length >= 3) Push("Add @$h", { add(h) }, look = Look.Quiet, height = 38.dp)
+        if (h.isEmpty()) Fits(session, on, list) { add(it) }
     }
 }
 

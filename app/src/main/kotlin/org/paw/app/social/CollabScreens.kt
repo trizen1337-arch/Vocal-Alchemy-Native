@@ -231,7 +231,7 @@ fun SharedScreen(session: SocialSession, id: String) {
             MoreMenu(buildList {
                 if (open && s.yours) {
                     add("Ask people onto it" to {
-                        session.askSome("They say yes themselves. With that they agree to be on the song when you publish it.") { handles -> change("They have been asked") { session.api.post("$at/invite", JSONObject().put("handles", JSONArray(handles))) } }
+                        session.askSome("They say yes themselves. With that they agree to be on the song when you publish it.", "shared:$id") { handles -> change("They have been asked") { session.api.post("$at/invite", JSONObject().put("handles", JSONArray(handles))) } }
                     })
                     add("What you're looking for" to { session.editNeeds(s) { needs -> change { session.api.patch(at, "needs" to needs) } } })
                     add((if (s.anyone) "Only people you ask" else "Let anyone ask to join") to { change(if (s.anyone) "Only people you ask can see it now" else "It shows up for everyone now") { session.api.patch(at, "anyone" to !s.anyone) } })

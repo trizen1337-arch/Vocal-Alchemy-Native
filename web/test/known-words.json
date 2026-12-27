@@ -106,5 +106,17 @@
  {
   "words": "Open Studio",
   "why": "The preview build without a server: only the app has one"
+ },
+ {
+  "words": "Google Play Billing Library",
+  "why": "Only the copy of the app from Google Play has that library in it."
+ },
+ {
+  "words": "Buying in the app",
+  "why": "Only the copy of the app from Google Play has that library in it."
+ },
+ {
+  "words": "Android Software Development Kit License",
+  "why": "Only the copy of the app from Google Play has that library in it."
  }
 ]

@@ -153,6 +153,8 @@ export const RULES = {
   messageMax: 2000,
   messagesPerMinute: 30,
   requestsPerDay: 10,                 // first messages to people you aren't connected to
+  // Who could fit on a song (fits.js).
+  fits: { people: 3, aroundDays: 45, afterNoDays: 30, judged: 4, liked: 7.5, newerSongs: 5 },
   collabsAsked: 5,                    // collab invites waiting for a yes
 
   // Chat rooms

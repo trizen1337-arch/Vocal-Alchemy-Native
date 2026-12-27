@@ -36,6 +36,7 @@ import * as pages from './pages.js';
 import * as team from './team.js';
 import * as pay from './pay.js';
 import * as play from './play.js';
+import { fits } from './fits.js';
 import * as hearings from './hearings.js';
 import * as reviews from './teamreviews.js';
 import * as gifts from './gifts.js';
@@ -163,6 +164,7 @@ const ROUTES = [
   ['GET', '/v1/discover', (r, env) => discover.discover(r, env)],
   ['GET', '/v1/search', (r, env, u) => discover.search(r, env, u)],
   ['GET', '/v1/suggest', (r, env, u) => discover.suggest(r, env, u)],
+  ['GET', '/v1/fits', (r, env, u) => fits(r, env, u)],
   ['GET', '/v1/news', (r, env, u) => discover.news(r, env, u)],
   ['GET', '/v1/career', (r, env) => career.career(r, env)],
   ['POST', '/v1/career/checkin', (r, env) => career.checkin(r, env)],

@@ -82,6 +82,8 @@ data class Profile(
     val mutedUntil: Long? = null,
     /** Whether other people can send your songs to Hot. */
     val othersMaySend: Boolean = true,
+    /** Whether Barvis brings you up when others look for people to make a song with. */
+    val suggestMe: Boolean = true,
 ) {
     val handle: String get() = person.handle
     val isTeam: Boolean get() = team > 0
@@ -125,6 +127,7 @@ data class Profile(
                 barvisOff = o.optBoolean("barvisOff"),
                 messagesFrom = o.optString("messagesFrom", "requests"),
                 othersMaySend = o.optBoolean("othersMaySend", true),
+                suggestMe = o.optBoolean("suggestMe", true),
                 // A server from before there were mods only says that someone is an admin.
                 team = o.optInt("team", if (o.optBoolean("owner")) 3 else if (o.str("role") == "admin") 2 else 0),
                 waiting = o.optInt("waiting"),

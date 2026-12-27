@@ -653,6 +653,15 @@ class SocialScreens : SnapshotBase() {
         settle()
         look("social-gift", s)
     }
+    @Test fun people_barvis_would_ask() {
+        val s = DemoTown.session(Tab.Discover, Route.NewCollab())
+        open(s)
+        waitFor("Barvis thinks they could fit")
+        pictures(s)
+        look("social-fits", s)
+        compose.onAllNodesWithText("Add").onFirst().performScrollTo().performClick()
+        wait("the one who was added") { compose.onAllNodesWithContentDescription("Take @", substring = true).fetchSemanticsNodes().size == 1 }
+    }
     @Test fun sending_somebody_elses_song() {
         val s = DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("gold")))
         open(s)

@@ -57,7 +57,7 @@ SHEETS = {
     "socialmake": ["social-post-pick", "social-post", "social-post-change", "social-post-changed", "social-uploads", "social-settings", "social-security", "social-team"],
     "socialhelp": ["social-settings-help", "social-problem", "social-problem-sent", "social-problem-crash", "social-problem-out", "social-newer"],
     "socialcredits": ["social-credits", "social-license", "social-problems", "social-release", "social-join-links"],
-    "socialshop": ["social-shop", "social-shop-closed", "social-buy", "social-gift", "social-hot-theirs"],
+    "socialshop": ["social-shop", "social-shop-closed", "social-buy", "social-gift", "social-hot-theirs", "social-fits"],
     "socialreviews": ["social-get-feedback", "social-team-review", "social-review-queue", "social-review-write"],
     "socialrescue": ["rescue-offer", "rescue-old-app", "rescue-old-done", "rescue-done"],
     "move": ["move-1-offer", "move-2-folder", "move-3-here", "move-4-south-wicked", "move-4-everything-in-it", "move-lost"],

@@ -572,6 +572,11 @@ div.under:has(> .comment) { height: auto; }
 .talkjoin { background: var(--panel); padding: 12px 12px calc(12px + var(--bottom)); display: flex; }
 .talkjoin .push { flex: 1; }
 .roomhead { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px; text-align: center; }
+/* People Barvis brings up when somebody looks for who to work with. */
+.fits { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.fit { display: flex; align-items: center; gap: 12px; padding: 7px 0; }
+.fit .grow { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.fit .tiny { white-space: normal; }
 .hpill { align-self: flex-start; display: inline-flex; align-items: center; padding-left: 14px; border-radius: 99px; background: var(--raised); }
 .hpill .title { font-size: 14px; }
 .hpills { display: flex; flex-wrap: wrap; gap: 8px; }

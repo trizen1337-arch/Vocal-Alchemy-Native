@@ -88,7 +88,7 @@ export function SharedScreen({ id }) {
   useEffect(() => { if (!front) return undefined; const t = setInterval(() => document.visibilityState === 'visible' && api.get(at).then((r) => load.set(r.song), () => {}), 20_000); load.again(); return () => clearInterval(t); }, [front, id]);
   const change = (block, said) => act(async () => { await block(); load.again(); if (said) session.say(said); });
   const open = s?.status === 'open', isIn = s?.you === 'in', other = s?.inStudio && !s.inStudio.you ? s.inStudio.who : null;
-  const invite = () => askSome((handles) => change(() => api.post(`${at}/invite`, { handles }), 'They have been asked'), 'They say yes themselves. With that they agree to be on the song when you publish it.');
+  const invite = () => askSome((handles) => change(() => api.post(`${at}/invite`, { handles }), 'They have been asked'), 'They say yes themselves. With that they agree to be on the song when you publish it.', `shared:${id}`);
   if (s && open && s.yours) menu.push(['Ask people onto it', invite], ["What you're looking for", () => editNeeds(s, (needs) => change(() => api.patch(at, { needs })))],
     [s.anyone ? 'Only people you ask' : 'Let anyone ask to join', () => change(() => api.patch(at, { anyone: !s.anyone }), s.anyone ? 'Only people you ask can see it now' : 'It shows up for everyone now')]);
   if (isIn && s.versions?.length > 1) menu.push(['Earlier versions', () => earlier(s, (n) => change(() => api.post(`${at}/back`, { n }), 'It is how it was. The one before stays in the list'))]);
