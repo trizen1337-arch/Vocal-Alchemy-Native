@@ -83,7 +83,7 @@ internal class Parcel private constructor(val dir: File, private val o: JSONObje
     val goal: Goal? = goalOf(o)
     val beat: BeatTag? = beatOf(o)
     val at: Long = o.getLong("at")
-    val base: String get() = if (kind == "beat") "/v1/beats" else "/v1/tracks"
+    val base: String get() = when (kind) { "beat" -> "/v1/beats"; "verse", "cypher" -> "/v1/cyphers"; else -> "/v1/tracks" }
     val battle: Boolean get() = goal is Goal.CallOut || goal is Goal.Answer
     val ready: Boolean get() = kind == "photo" || body.has("durationMs")
 
@@ -197,6 +197,7 @@ class Uploads internal constructor(private val context: Context, private val s: 
         song.beatCredit.ifBlank { null }?.let { body.put("beatCredit", it) }
         if (song.feats.isNotEmpty()) body.put("feats", JSONArray(song.feats))
         if (song.guests.isNotEmpty()) body.put("guests", JSONArray(song.guests))
+        (song.goal as? Goal.Cypher)?.let { body.put("cypherId", it.cypher.id) }
         (song.goal as? Goal.Enter)?.let { body.put("contestId", it.contest) }
         if (song.goal is Goal.CallOut || song.goal is Goal.Answer) body.put("battle", true)
         return add(Parcel.create(folder, "song", song.title, body, song.file, song.cover, song.goal, song.beat))
@@ -210,6 +211,12 @@ class Uploads internal constructor(private val context: Context, private val s: 
         beat.key.ifBlank { null }?.let { body.put("key", it) }
         return add(Parcel.create(folder, "beat", beat.title, body, beat.file, beat.cover, null))
     }
+
+    /** The voice for a cypher. It goes to the cypher itself and is no post. */
+    fun sendVerse(file: File, goal: Goal.Verse): Posting = add(Parcel.create(folder, "verse", goal.cypher.title, JSONObject(), file, null, goal))
+
+    /** A cypher on a beat of one's own, which goes up right after. */
+    fun startCypher(body: JSONObject, beat: File): Posting = add(Parcel.create(folder, "cypher", body.getString("title"), body, beat, null, null))
 
     fun postPhoto(about: String, jpeg: ByteArray): Posting {
         val body = JSONObject().put("kind", "photo").put("bytes", jpeg.size)
@@ -267,7 +274,7 @@ class Uploads internal constructor(private val context: Context, private val s: 
         val x = p.parcel ?: return
         s.scope.launch {
             withContext(Dispatchers.IO) { x.dir.deleteRecursively() }
-            if (!x.live || x.battle) x.id?.let { s.quietly { s.api.delete("${x.base}/$it") } }
+            if (x.kind != "verse" && (!x.live || x.battle)) x.id?.let { s.quietly { s.api.delete("${x.base}/$it") } }
         }
     }
 
@@ -322,7 +329,7 @@ class Uploads internal constructor(private val context: Context, private val s: 
             p.failed = if (no) why else "The connection was lost"
             if (no) {
                 // Nothing half done stays on the server, and no verse without its battle.
-                if (!x.live || x.battle) x.id?.let { s.quietly { s.api.delete("${x.base}/$it") } }
+                if (x.kind != "verse" && (!x.live || x.battle)) x.id?.let { s.quietly { s.api.delete("${x.base}/$it") } }
                 x.startOver()
                 x.refused = why
                 s.refused(p)
@@ -367,6 +374,9 @@ class Uploads internal constructor(private val context: Context, private val s: 
         }
         val id = x.id!!
         return when {
+            x.kind == "verse" -> Arrived(Route.CypherPage(id), "cypher:$id", "Your verse is in")
+            x.kind == "cypher" -> Arrived(Route.CypherPage(id), "cypher:$id", "Your cypher is open")
+            goal is Goal.Cypher -> Arrived(Route.TrackPage(id), "track:$id", "The cypher is up, on everybody's page")
             x.kind == "photo" -> Arrived(Route.TrackPage(id), "track:$id", "Posted")
             x.kind == "beat" -> Arrived(Route.BeatPage(id), "beat:$id", "Your beat is up. You'll hear when someone gets on it")
             goal is Goal.CallOut -> callOut(p, id, goal).let { Arrived(Route.BattlePage(it), "battle:$it", if (goal.handle != null) "@${goal.handle} has been called out" else "Your battle is open") }
@@ -381,19 +391,20 @@ class Uploads internal constructor(private val context: Context, private val s: 
 
     /** The post itself, its files side by side, and then live. Each step that was done before is skipped. */
     private suspend fun put(p: Posting, x: Parcel, lead: Float) {
-        val id = x.id ?: patiently(p) { s.api.post(x.base, x.body) }.getString("id").also { x.id = it }
+        val id = x.id ?: (if (x.kind == "verse") (x.goal as Goal.Verse).cypher.id else patiently(p) { s.api.post(x.base, x.body) }.let { it.optJSONObject("cypher") ?: it }.getString("id")).also { x.id = it }
         val total = x.parts.sumOf { it.file.length() }.coerceAtLeast(1).toFloat()
         val moved = java.util.concurrent.ConcurrentHashMap<String, Float>()
         fun show() { p.progress = lead + (1 - lead) * 0.96f * moved.values.sum() / total }
         // One after the other: on a slow line two at once only make each other late.
         for (part in x.parts) {
             val size = part.file.length()
-            val at = "${x.base}/$id/${part.name}"
+            val at = "${x.base}/$id/" + when (x.kind) { "verse" -> "verse?ms=${x.body.getLong("durationMs")}"; "cypher" -> "beat"; else -> part.name }
             val on = { f: Float -> moved[part.name] = f * size; show() }
             if (x.isSent(part)) { on(1f); continue }
             if (part.name == "cover") patiently(p) { s.api.upload(at, part.file, part.type, on) } else s.api.inPieces(at, part.file, part.type, on) { patiently(p, it) }
             x.sent(part)
         }
+        if (x.kind == "verse" || x.kind == "cypher") x.live = true  // there with its file
         if (!x.live) {
             try { patiently(p) { s.api.post("${x.base}/$id/publish") } } catch (e: ApiException) {
                 // It went live and only the answer was lost.

@@ -90,6 +90,13 @@ fun Notice.line(): String {
         "battle_won" -> "You *won* against $by, $body%"
         "battle_lost" -> "$by took this one, you got $body%"
         "battle_draw" -> "You and $by came out even"
+        "cypher_ask" -> "$by wants you on the cypher *$body*"
+        "cypher_in" -> "$by took a spot in *$body*"
+        "cypher_verse" -> "$by sent a verse for *$body*"
+        "cypher_ready" -> "Every verse for *$body* is in. Put it together"
+        "cypher_again" -> "$by would like another take for *$body*"
+        "cypher_posted" -> "The cypher *$body* is up, with you on it"
+        "cypher_off" -> "$by called off the cypher *$body*"
         "collab_new" -> "$by started *$body* with you"
         "collab_ask" -> "$by wants to make *$body* with you"
         "collab_yes" -> "$by is in on *$body*"
@@ -123,6 +130,7 @@ fun Notice.line(): String {
 fun Notice.target(): String = when (kind) {
     "called_out", "battle_on", "battle_declined", "battle_expired", "battle_won", "battle_lost", "battle_draw" -> "battle:$ref"
     "collab_new", "collab_ask", "collab_yes", "collab_turn", "collab_done" -> "collab:$ref"
+    "cypher_ask", "cypher_in", "cypher_verse", "cypher_ready", "cypher_again", "cypher_off" -> if (ref != null) "cypher:$ref" else ""
     "crew_ask", "crew_in", "crew_joined", "crew_owner", "clash_won" -> "crew:$ref"
     "follow", "friend_joined", "friend_posted" -> "user:${who?.handle}"
     "beat_saved" -> "beat:$ref"
@@ -154,6 +162,7 @@ private fun glyphOf(kind: String): Pair<Glyph, Color> = when {
     kind.startsWith("battle") || kind == "called_out" -> Glyph.Battle to BattleColor
     kind.startsWith("collab") || kind.startsWith("feat") && kind != "featured" -> Glyph.Handshake to FeatColor
     kind.startsWith("crew") -> Glyph.Group to HiringColor
+    kind.startsWith("cypher") -> Glyph.Mic to CypherColor
     kind.startsWith("beat") && kind != "beatday_won" -> Glyph.Beat to Colors.on
     kind.endsWith("_won") || kind == "milestone" || kind == "featured" -> Glyph.Trophy to Colors.warn
     kind == "judged" || kind == "helpful" || kind == "review" -> Glyph.Gem to Colors.warn

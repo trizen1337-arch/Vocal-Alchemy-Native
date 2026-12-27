@@ -44,6 +44,9 @@ class SocialApi(
      * for as long as only the connection is in its way; [path] is where the whole file would go.
      */
     suspend fun inPieces(path: String, file: File, type: String, sent: (Float) -> Unit, ask: suspend (suspend () -> JSONObject) -> JSONObject): JSONObject {
+        // What the address asks besides goes along with every piece.
+        val at = path.substringBefore('?')
+        val and = if ('?' in path) "&" + path.substringAfter('?') else ""
         val size = file.length()
         suspend fun whole() = ask { upload(path, file, type, sent) }
         if (size <= PIECE) return whole()
@@ -54,12 +57,12 @@ class SocialApi(
                 ask {
                     try {
                         // After a break the server knows best what came through.
-                        if (got < 0) got = get("$path/piece?size=$size").getLong("got")
+                        if (got < 0) got = get("$at/piece?size=$size$and").getLong("got")
                         sent(got.toFloat() / size)
                         val part = withContext(Dispatchers.IO) { java.io.RandomAccessFile(file, "r").use { f -> f.seek(got); ByteArray(minOf(long, size - got).toInt()).also { f.readFully(it) } } }
                         val t = System.nanoTime()
                         val from = got
-                        call("PUT", "$path/piece?at=$from&size=$size", streamed = part, contentType = "application/octet-stream", sent = { sent((from + it * part.size) / size) })
+                        call("PUT", "$at/piece?at=$from&size=$size$and", streamed = part, contentType = "application/octet-stream", sent = { sent((from + it * part.size) / size) })
                             .also { if (System.nanoTime() - t < 5_000_000_000L) long = minOf(4 * PIECE, long * 2) }
                     } catch (e: IOException) { got = -1; long = maxOf(PIECE / 8, long / 2); throw e }
                 }
@@ -75,7 +78,7 @@ class SocialApi(
 
     suspend fun picture(path: String, jpeg: ByteArray): JSONObject = call("PUT", path, bytes = jpeg, contentType = "image/jpeg")
 
-    private suspend fun call(
+    internal suspend fun call(
         method: String, path: String, json: JSONObject? = null, file: File? = null, bytes: ByteArray? = null, contentType: String? = null, streamed: ByteArray? = null, sent: (Float) -> Unit = {},
     ): JSONObject = withContext(Dispatchers.IO) {
         if (baseUrl().isBlank()) throw ApiException(0, "no_server", "Can't reach Deivox right now")
@@ -220,6 +223,8 @@ class SocialApi(
         val r = get("/v1/battles?tab=$tab" + (next?.let { "&before=$it" } ?: ""))
         return r.list("battles", Battle::from) to if (r.isNull("next")) null else r.optLong("next")
     }
+    suspend fun cyphers(tab: String): List<Cypher> = get("/v1/cyphers?tab=$tab").list("cyphers", Cypher::from)
+    suspend fun cypher(id: String): Cypher = Cypher.from(get("/v1/cyphers/$id").getJSONObject("cypher"))
     suspend fun battle(id: String) = Battle.from(get("/v1/battles/$id").getJSONObject("battle"))
     suspend fun beats(query: String, page: Int = 0): Pair<List<Beat>, Int?> {
         val r = get("/v1/beats?$query&page=$page")
@@ -261,7 +266,7 @@ class SocialApi(
     suspend fun news(next: Long? = null) = get("/v1/news" + (next?.let { "?before=$it" } ?: "")).list("news", News::from)
     suspend fun pinnedNews() = get("/v1/news?pinned=1").list("news", News::from).firstOrNull()
     suspend fun activity(next: Long? = null): Pair<List<Notice>, Long?> {
-        val r = get("/v1/activity?barvis=1" + (next?.let { "&before=$it" } ?: ""))
+        val r = get("/v1/activity?barvis=1&cypher=1" + (next?.let { "&before=$it" } ?: ""))
         return r.list("items", Notice::from) to if (r.isNull("next")) null else r.optLong("next")
     }
     suspend fun career() = Career.from(get("/v1/career"))

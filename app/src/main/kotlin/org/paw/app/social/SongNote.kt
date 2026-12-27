@@ -31,7 +31,8 @@ object SongNote {
     fun reached(mix: File) {
         val song = mix.parentFile?.takeIf { it.name == "mixdowns" }?.parentFile ?: return
         val (beat, goal) = read(song)
-        if (goal != null) write(song, beat, null)
+        // Another take of a verse is for the same cypher.
+        if (goal != null && goal !is Goal.Verse) write(song, beat, null)
     }
 }
 
@@ -41,14 +42,23 @@ internal fun Goal.write(o: JSONObject) {
         is Goal.CallOut -> o.put("goal", "callout").put("who", handle ?: "")
         is Goal.Answer -> o.put("goal", "answer").put("battle", battle).put("who", against)
         is Goal.Enter -> o.put("goal", "contest").put("contest", contest).put("goalTitle", title)
+        is Goal.Verse -> cypher.write(o.put("goal", "verse"))
+        is Goal.Cypher -> cypher.write(o.put("goal", "cypher"))
     }
 }
+private fun org.paw.app.model.CypherPlan.write(o: JSONObject) { o.put("cypher", id).put("goalTitle", title).put("bpm", bpm.toDouble()).put("intro", introBars).put("bars", bars) }
+private fun planOf(o: JSONObject) = org.paw.app.model.CypherPlan(o.optString("cypher"), o.optString("goalTitle"), o.optDouble("bpm", 90.0).toFloat(), o.optInt("intro"), o.optInt("bars", 8))
+
+/** A song made for a cypher can be exported in other ways too. Only the voice by itself is the verse. */
+fun Goal?.forFile(mix: File): Goal? = if (this is Goal.Verse && !Regex("( \\(\\d+\\))? verse\\.wav$").containsMatchIn(mix.name)) null else this
 
 internal fun goalOf(o: JSONObject): Goal? = when (o.optString("goal")) {
     "callout" -> Goal.CallOut(o.optString("who").ifEmpty { null })
     "answer" -> Goal.Answer(o.optString("battle"), o.optString("who"))
     // Notes from before alpha 22 have it under "title".
     "contest" -> Goal.Enter(o.optString("contest"), o.optString("goalTitle").ifEmpty { o.optString("title") })
+    "verse" -> Goal.Verse(planOf(o))
+    "cypher" -> Goal.Cypher(planOf(o))
     else -> null
 }
 

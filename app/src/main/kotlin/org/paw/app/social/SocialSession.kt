@@ -56,6 +56,9 @@ sealed interface Route {
     data class Charts(val kind: String = "songs") : Route
     data class Battles(val tab: Int = 0) : Route
     data class BattlePage(val id: String) : Route
+    data class Cyphers(val tab: Int = 0) : Route
+    data class CypherPage(val id: String) : Route
+    data class NewCypher(val beat: String? = null) : Route
     /** Getting a verse for [goal]: record it on a beat, or pick a finished song. */
     data class GetVerse(val goal: Goal, val beat: BeatTag? = null) : Route
     /** The beat library; with [goal], picking one for it. */
@@ -112,6 +115,9 @@ sealed interface Goal {
     data class CallOut(val handle: String?) : Goal
     data class Answer(val battle: String, val against: String) : Goal
     data class Enter(val contest: String, val title: String) : Goal
+    /** One verse for a cypher, and the song its host makes of everybody's. */
+    data class Verse(val cypher: org.paw.app.model.CypherPlan) : Goal
+    data class Cypher(val cypher: org.paw.app.model.CypherPlan) : Goal
 }
 
 /** A finished mix the studio left on the phone, offered for posting. */
@@ -126,6 +132,8 @@ data class Mixdown(
 interface StudioDoor {
     /** Opens a new song, on [beat] when there is one, that remembers what it is for. */
     fun record(name: String, beat: Beat?, sound: File?, goal: Goal?)
+    /** Opens everybody's verse on the beat as one song. [verses] are who, and the file. */
+    fun assemble(name: String, beat: BeatTag?, sound: File, verses: List<Pair<String, File>>, goal: Goal.Cypher) {}
     /** Opens a new song on its lyrics. */
     fun write()
     /** Opens "Make a beat". */
@@ -261,6 +269,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         when (kind) {
             "track" -> open(Route.TrackPage(id))
             "battle" -> open(Route.BattlePage(id))
+            "cypher" -> open(Route.CypherPage(id))
             "contest" -> open(Route.ContestPage(id))
             "playlist" -> open(Route.PlaylistPage(id))
             "beat" -> open(Route.BeatPage(id))
@@ -682,7 +691,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     var unreadActivity: Int by mutableIntStateOf(0)
 
     suspend fun pulse() {
-        val p = quietly { api.get("/v1/pulse?barvis=1") } ?: return
+        val p = quietly { api.get("/v1/pulse?barvis=1&cypher=1") } ?: return
         unreadChats = p.optInt("chats")
         unreadActivity = p.optInt("activity")
         me = me?.copy(credits = p.optInt("credits", me?.credits ?: 0))
@@ -771,7 +780,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     /** After an upload: to what came of it, unless the person has gone on to something else. */
     internal fun arriveAt(route: Route) {
         when (stack.lastOrNull()) {
-            is Route.Post, is Route.PostPhoto, is Route.PostBeat, is Route.GetVerse -> stack = stack.filterNot { it is Route.Post || it is Route.PostPhoto || it is Route.PostBeat || it is Route.GetVerse || it is Route.Beats } + route
+            is Route.Post, is Route.PostPhoto, is Route.PostBeat, is Route.GetVerse, is Route.NewCypher -> stack = stack.filterNot { it is Route.NewCypher || it is Route.Post || it is Route.PostPhoto || it is Route.PostBeat || it is Route.GetVerse || it is Route.Beats } + route
             null -> if (tab != Tab.Studio) open(route)
             else -> {}
         }
@@ -791,6 +800,29 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
                 if (beat.id.isNotEmpty()) scope.launch { quietly { api.post("/v1/beats/${beat.id}/take") } }
                 player.release()
                 studio?.record(beat.title, beat.takeIf { it.id.isNotEmpty() }, file, goal)
+            } finally { if (fetching === p) fetching = null }
+        }
+    }
+
+    /** Opens a song for a verse: the cypher's beat, with two bars to come in on. */
+    fun recordVerse(c: Cypher) = recordOn(
+        Beat(c.beatId ?: "", c.title, c.beatBy ?: Person(""), "", "", null, "", 0, null, "", 0, 0, 0, 0, c.beatAudio, youSaved = false, yours = false), Goal.Verse(c.plan),
+    )
+
+    /** Fetches the beat and every verse, and opens them as one song, in the order they have. */
+    fun assemble(c: Cypher) {
+        fetching?.let { message = "Still getting ${it.title}"; return }
+        val p = Posting(c.title).apply { step = "Getting the verses" }
+        fetching = p
+        p.job = call {
+            try {
+                val dir = File(appContext.cacheDir, "cypher").apply { deleteRecursively(); mkdirs() }
+                val all = c.people.filter { it.verse != null }
+                val files = (listOf(c.beatAudio) + all.map { it.verse!! }).mapIndexed { i, path ->
+                    File(dir, if (i == 0) "beat.opus" else "verse-$i.opus").also { f -> api.download(path, f) { p.progress = (i + it) / (all.size + 1) } }
+                }
+                player.release()
+                studio?.assemble(c.title, c.beatTag, files[0], all.mapIndexed { i, x -> x.who.label to files[i + 1] }, Goal.Cypher(c.plan))
             } finally { if (fetching === p) fetching = null }
         }
     }

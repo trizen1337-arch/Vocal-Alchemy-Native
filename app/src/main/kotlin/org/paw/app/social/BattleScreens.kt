@@ -208,7 +208,7 @@ fun BeatScreen(session: SocialSession, id: String, goal: Goal?) {
                         Push(if (goal != null) "Use it" else "Record on it", { session.recordOn(beat, goal) }, Modifier.weight(1f), icon = Glyph.Record, height = 50.dp, enabled = session.fetching == null)
                     }
                 }
-                if (goal == null) item { Box(Modifier.padding(horizontal = 16.dp)) { Push("Battle someone on it", { session.open(Route.GetVerse(Goal.CallOut(null), BeatTag(beat.id, beat.title, beat.by))) }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Battle) } }
+                if (goal == null) item { Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Push("Battle someone on it", { session.open(Route.GetVerse(Goal.CallOut(null), BeatTag(beat.id, beat.title, beat.by))) }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Battle); Push("Start a cypher on it", { session.open(Route.NewCypher(beat.id)) }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Mic) } }
                 item { Section("Songs on this beat") }
                 if (songs.isEmpty()) item { Text("Nobody has recorded on it yet.", style = Type.small, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
                 items(songs, key = { it.id }) { SongRow(it, session, songs, about = "${count(it.plays, "play")}  ·  ${ago(it.at)}") }

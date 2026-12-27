@@ -268,6 +268,7 @@ private fun PlusMenu(session: SocialSession, close: () -> Unit) {
         MenuRow("Make a beat", Glyph.Music, about = "Pick a style, hear a whole beat, change any of it") { close(); session.studio?.makeBeat() }
         MenuRow("Post a song", Glyph.Upload, about = "A mix from the studio, or a file") { go(Route.Post()) }
         MenuRow("Start a battle", Glyph.Battle, about = "Call someone out, or let anyone step up") { go(Route.GetVerse(Goal.CallOut(null))) }
+        MenuRow("Start a cypher", Glyph.Mic, about = "One beat, a verse from everyone, one song") { go(Route.NewCypher()) }
         MenuRow("Post a photo", Glyph.Image) { go(Route.PostPhoto) }
         MenuRow("Share a beat", Glyph.Disc, about = "Others record on it, and you're credited") { go(Route.PostBeat) }
         MenuRow("Work on a song together", Glyph.Handshake) { go(Route.NewCollab()) }
@@ -329,6 +330,9 @@ private fun Screen(route: Route, session: SocialSession) {
         is Route.Charts -> ChartsPage(session, route.kind)
         is Route.Battles -> BattlesPage(session, route.tab)
         is Route.BattlePage -> BattleScreen(session, route.id)
+        is Route.Cyphers -> CyphersPage(session, route.tab)
+        is Route.CypherPage -> CypherScreen(session, route.id)
+        is Route.NewCypher -> NewCypherPage(session, route)
         is Route.GetVerse -> GetVersePage(session, route.goal, route.beat)
         is Route.Beats -> BeatsPage(session, route.goal)
         is Route.BeatPage -> BeatScreen(session, route.id, route.goal)

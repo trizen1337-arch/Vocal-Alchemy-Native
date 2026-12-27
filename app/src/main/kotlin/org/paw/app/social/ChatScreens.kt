@@ -359,7 +359,7 @@ private fun SentCard(session: SocialSession, a: Attachment) {
         Spacer(Modifier.width(10.dp))
         Column {
             Text(a.title.ifBlank { "Battle" }, style = Type.title.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(listOfNotNull(when (a.kind) { "beat" -> "Beat"; "battle" -> "Battle"; "playlist" -> "Playlist"; else -> null }, a.by?.label).joinToString("  ·  "), style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(when (a.kind) { "beat" -> "Beat"; "battle" -> "Battle"; "cypher" -> "Cypher"; "playlist" -> "Playlist"; else -> null }, a.by?.label).joinToString("  ·  "), style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

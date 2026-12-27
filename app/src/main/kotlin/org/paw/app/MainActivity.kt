@@ -37,6 +37,7 @@ import org.paw.app.model.SongRescue
 import org.paw.app.social.Beat
 import org.paw.app.social.BeatTag
 import org.paw.app.social.Goal
+import org.paw.app.social.forFile
 import org.paw.app.social.Mixdown
 import org.paw.app.social.Route as SocialRoute
 import org.paw.app.social.SocialSession
@@ -284,6 +285,7 @@ class MainActivity : ComponentActivity() {
                     val fromBackup = store.opensFromBackup(dir)
                     controller = SongController(applicationContext, store, dir, song).also {
                         it.start()
+                        it.cypher = (SongNote.read(dir).second as? Goal.Verse)?.cypher
                         if (fromBackup) it.message = "Opened the last good copy of this song. The newest edit may be missing"
                     }
                     nav = Nav.Song
@@ -382,7 +384,7 @@ class MainActivity : ComponentActivity() {
                 }
                 fun mix(song: String, dir: File, file: File, lyrics: String): Mixdown {
                     val (beat, goal) = SongNote.read(dir)
-                    return Mixdown(song, file, file.lastModified(), lyrics, beat, goal)
+                    return Mixdown(song, file, file.lastModified(), lyrics, beat, goal.forFile(file))
                 }
                 // "Make a beat" plays through a song of its own, so it has the
                 // controller's place for as long as it is open.
@@ -394,7 +396,7 @@ class MainActivity : ComponentActivity() {
                     nav = Nav.Beats
                 }
                 // What the social side can ask of the studio.
-                fun newSong(title: String?, sound: File?, beat: BeatTag?, goal: Goal?, panel: org.paw.app.ui.SongPanel?) {
+                fun newSong(title: String?, sound: File?, beat: BeatTag?, goal: Goal?, panel: org.paw.app.ui.SongPanel?, verses: List<Pair<String, File>> = emptyList()) {
                     if (!songsReady) return
                     val input = usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) } ?: InputDevice.Mic
                     createSong({ store.createVocalSession(input, title) }) { made ->
@@ -403,13 +405,19 @@ class MainActivity : ComponentActivity() {
                         SongNote.write(dir, beat, goal)
                         openOn = panel
                         openSong(dir)
-                        if (sound != null) controller?.importBeat(android.net.Uri.fromFile(sound))
+                        fun uri(f: File) = android.net.Uri.fromFile(f)
+                        if (sound != null) when (goal) {
+                            is Goal.Verse -> controller?.importCypher(uri(sound), goal.cypher)
+                            is Goal.Cypher -> controller?.assembleCypher(uri(sound), goal.cypher, verses.map { (who, f) -> who to uri(f) })
+                            else -> controller?.importBeat(uri(sound))
+                        }
                     }
                 }
                 androidx.compose.runtime.SideEffect {
                     social.studio = object : StudioDoor {
                         override fun record(name: String, beat: Beat?, sound: File?, goal: Goal?) =
                             newSong(if (sound != null) name else null, sound, beat?.let { BeatTag(it.id, it.title, it.by) }, goal, null)
+                        override fun assemble(name: String, beat: BeatTag?, sound: File, verses: List<Pair<String, File>>, goal: Goal.Cypher) = newSong(name, sound, beat, goal, null, verses)
                         override fun write() = newSong(null, null, null, null, org.paw.app.ui.SongPanel.Lyrics)
                         override fun makeBeat() = openBeats()
                         override fun mixes(): List<Mixdown> = store.list().flatMap { e ->

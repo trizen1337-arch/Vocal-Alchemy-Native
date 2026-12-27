@@ -59,6 +59,27 @@ class BeatDraft : PostDraft {
     private fun tempoIn(name: String) = Regex("(\\d{2,3})[ _-]?bpm", RegexOption.IGNORE_CASE).find(name)?.groupValues?.get(1) ?: ""
 }
 
+class CypherDraft : PostDraft {
+    override var posting by mutableStateOf<Posting?>(null)
+    /** The beat: one of the library, or a file. */
+    var beat: Beat? by mutableStateOf(null)
+        private set
+    var sound: PickedSound? by mutableStateOf(null)
+        private set
+    var title by mutableStateOf("")
+    var bpm by mutableStateOf("")
+    /** Which of the choices is picked. */
+    var bars by mutableStateOf(1)
+    var spots by mutableStateOf(2)
+    var after by mutableStateOf(1)
+    var anyone by mutableStateOf(true)
+    var mine by mutableStateOf(false)
+    var invite: List<String> by mutableStateOf(emptyList())
+
+    fun use(b: Beat) { beat = b; sound = null; b.bpm?.let { bpm = tidy(it) } }
+    fun use(s: PickedSound) { sound = s; beat = null; bpm = Regex("(\\d{2,3}(?:\\.\\d+)?)[ _-]?bpm", RegexOption.IGNORE_CASE).find(s.name)?.groupValues?.get(1) ?: "" }
+}
+
 class PhotoDraft : PostDraft {
     override var posting by mutableStateOf<Posting?>(null)
     var about by mutableStateOf("")
@@ -77,6 +98,10 @@ internal fun draftOf(x: Parcel): Pair<Route, PostDraft> {
             bpm = b.num("bpm")?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() } ?: ""
             if (file != null) use(PickedSound(file, file.name))
             about = b.optString("about"); key = b.optString("key"); genre = b.optString("genre"); mine = true; cover = picture
+        }
+        "cypher" -> Route.NewCypher() to CypherDraft().apply {
+            if (file != null) use(PickedSound(file, file.name))
+            title = b.optString("title"); bpm = b.num("bpm")?.let(::tidy) ?: ""; anyone = b.optBoolean("anyone", true); invite = b.strings("invite"); mine = true
         }
         else -> {
             val mix = file?.let { Mixdown(x.title, it, it.lastModified(), b.optString("lyrics"), x.beat, x.goal) }

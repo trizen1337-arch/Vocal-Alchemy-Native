@@ -293,6 +293,10 @@ class SocialScreens : SnapshotBase() {
     @Test fun battle() = shot("social-battle", "Hear both verses", DemoTown.session(Tab.Feed, Route.BattlePage(DemoTown.id("live"))))
     @Test fun called_out() = shot("social-battle-called", "Answer it", DemoTown.session(Tab.Feed, Route.BattlePage(DemoTown.id("called"))))
     @Test fun battle_over() = shot("social-battle-over", "You took it", DemoTown.session(Tab.Feed, Route.BattlePage(DemoTown.id("over"))))
+    @Test fun cyphers() = shot("social-cyphers", "Porch cypher", DemoTown.session(Tab.Feed, Route.Cyphers(1)))
+    @Test fun cypher_of_yours() = shot("social-cypher", "Put it together", DemoTown.session(Tab.Feed, Route.CypherPage(DemoTown.id("cypher"))))
+    @Test fun cypher_wanted() = shot("social-cypher-asked", "I'm in", DemoTown.session(Tab.Feed, Route.CypherPage(DemoTown.id("loud"))))
+    @Test fun new_cypher() = shot("social-cypher-new", "Start it", DemoTown.session(Tab.Feed, Route.NewCypher()))
     @Test fun battles() = shot("social-battles", "Start a battle", DemoTown.session(Tab.Feed, Route.Battles(1)))
 
     @Test fun a_vote_counts_after_both_were_heard() {
