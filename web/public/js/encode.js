@@ -8,12 +8,60 @@ export const RATE = 48_000;
 const SONG_BITRATE = 128_000, PREVIEW_BITRATE = 96_000, PREVIEW_FRAMES = 30 * RATE, BARS = 120;
 /** What the encoder writes as pre-skip, and how much of it the encoder itself is late: 312 for Opus, 24 for the filter in front of it. */
 const PRE_SKIP = 3840, LATE = 336;
+/** The encoder. It never changes under this name, so the copy a phone has is as good as ours. */
+const ENCODER = '/js/vendor/opus-encoder.js', QUIET_LINE = 15_000, GIVE_UP = 5 * 60_000;
 /** Always this many samples at once: the encoder takes the first piece's length for all of them. Eight make a page. */
 const PIECE = 960 * 5;
 
+/** There is no line, or one so bad that nothing comes through. Worth another try later. */
+export class NoLine extends Error {}
+/** What [p] gives, or [words] once it took [seconds]. A phone that sleeps in between doesn't count. */
+function within(p, seconds, words) {
+  return new Promise((ok, no) => {
+    let n = 0;
+    const t = setInterval(() => { if (++n >= seconds) { clearInterval(t); no(new Error(words)); } }, 1000);
+    p.then(ok, no).finally(() => clearInterval(t));
+  });
+}
+/** A file from the server. A line that goes quiet in the middle ends it, instead of keeping it waiting for good. */
+async function fetched(url) {
+  const stop = new AbortController(), parts = []; let t;
+  const alive = () => { clearTimeout(t); t = setTimeout(() => stop.abort(), QUIET_LINE); };
+  alive();
+  try {
+    const r = await fetch(url, { signal: stop.signal });
+    if (!r.ok) throw new Error(`${url}: ${r.status}`);
+    for (const from = r.body.getReader(); ;) { alive(); const { done, value } = await from.read(); if (done) break; parts.push(value); }
+    return new Blob(parts, { type: 'text/javascript' });
+  } finally { clearTimeout(t); }
+}
+let encoder = null, badLine = false;
+const waiting = new Set();
+const line = (bad) => { badLine = bad; for (const f of waiting) f(bad); };
+/** Where the encoder is on this device. Fetched once and asked for again as long as only the line is in the way; [weak] hears about that. */
+export function encoderHere(weak = () => {}) {
+  waiting.add(weak);
+  encoder ||= (async () => {
+    const kept = await globalThis.caches?.match(ENCODER).catch(() => null);
+    if (kept?.ok) return URL.createObjectURL(await kept.blob());
+    const since = Date.now();
+    for (let pause = 1000; ; pause = Math.min(15_000, pause * 2)) {
+      try { return URL.createObjectURL(await fetched(ENCODER)); } catch (e) {
+        console.warn('no encoder yet', e);
+        if (Date.now() - since > GIVE_UP) throw new NoLine("The part that makes your song small enough didn't load");
+        line(true);
+        await new Promise((ok) => setTimeout(ok, pause));
+      }
+    }
+  })();
+  const mine = encoder;
+  if (badLine) weak(true);
+  mine.catch(() => { if (encoder === mine) encoder = null; }).then(() => { line(false); waiting.clear(); });
+  return mine;
+}
 /** Any sound file as stereo at 48 kHz: {left, right, frames}. */
 export async function decode(blob) {
-  const bytes = await blob.arrayBuffer();
+  const bytes = await within(blob.arrayBuffer(), 90, "Couldn't open that file. If it's in a cloud folder, save it on this device first");
   // One frame long: it only lends its decoder, which brings everything to 48 kHz.
   const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext, ctx = new Ctx(2, 1, RATE);
   const read = (b) => new Promise((ok, no) => { const p = ctx.decodeAudioData(b, ok, (e) => no(e || new Error('no decoder'))); p?.catch?.(no); });
@@ -64,11 +112,13 @@ export function feeder(left, right, from, frames, fade = 0) {
   } };
 }
 /** One Opus file. [open] makes the encoder's worker; tests bring their own. */
-export function encode(feed, frames, bitrate, { progress = () => {}, signal, open = () => new Worker('/js/vendor/opus-encoder.js') } = {}) {
+export function encode(feed, frames, bitrate, { progress = () => {}, signal, open = () => new Worker(ENCODER) } = {}) {
   return new Promise((ok, no) => {
     const w = open(), pages = [];
-    let at = 0, back = 0;
-    const over = (f, x) => { w.terminate(); f(x); };
+    let at = 0, back = 0, still = 0;
+    const over = (f, x) => { clearInterval(watch); w.terminate(); f(x); };
+    // It answers many times a second. Counted in seconds the page was awake for.
+    const watch = setInterval(() => { if (++still >= 60) over(no, new Error('the encoder went quiet')); }, 1000);
     signal?.addEventListener('abort', () => over(no, new DOMException('Cancelled', 'AbortError')));
     const more = () => {
       // A few pages ahead of the encoder and no more, or a long song would sit in memory twice.
@@ -76,6 +126,7 @@ export function encode(feed, frames, bitrate, { progress = () => {}, signal, ope
     };
     w.onerror = (e) => over(no, new Error(e.message || 'the encoder stopped'));
     w.onmessage = ({ data: d }) => {
+      still = 0;
       if (d.message === 'ready') { w.postMessage({ command: 'getHeaderPages' }); more(); return; }
       if (d.message === 'page') { pages.push(d.page); if (pages.length > 2) { back++; progress(Math.min(1, d.samplePosition / feed.all)); more(); } return; }
       if (d.message === 'done') { if (!pages[pages.length - 1][26]) pages.pop(); endAt(pages[pages.length - 1], PRE_SKIP + frames); over(ok, new Blob(pages, { type: 'audio/ogg' })); }
@@ -84,10 +135,11 @@ export function encode(feed, frames, bitrate, { progress = () => {}, signal, ope
   });
 }
 /** What can be measured of the song, for Barvis, with the app's own code. Null where that can't be had: a song goes up without it. */
-async function factsOf(left, right, frames, signal) {
+async function factsOf(left, right, frames, signal, late) {
   try {
-    const { id } = await (await fetch('/studio/build.json')).json();
-    await import(`/studio/v/${id}/barvis.js`);
+    const here = (async () => { const { id } = await (await fetch('/studio/build.json')).json(); await import(`/studio/v/${id}/barvis.js`); })();
+    // The song itself never waits for this.
+    if (!(await Promise.race([here.then(() => true), late]))) throw new Error('not here in time');
     const m = globalThis.deivoxSongFacts(), n = RATE / 4, both = new Float32Array(n * 2);
     let t = performance.now();
     for (let at = 0; at < frames; at += n) {
@@ -100,19 +152,31 @@ async function factsOf(left, right, frames, signal) {
     return JSON.parse(m.json());
   } catch (e) { if (e?.name === 'AbortError') throw e; console.warn('not measured', e); return null; }
 }
-/** The whole job for one song. */
-export async function make(blob, withPreview = true, { progress = () => {}, signal } = {}) {
+/** The whole job for one song. [stage] hears what it is at: read, encoder, make, done; [weak] whether the line holds it up. */
+export async function make(blob, withPreview = true, { progress = () => {}, signal, stage = () => {}, weak = () => {} } = {}) {
   let pcm;
-  try { pcm = await decode(blob); } catch { throw new Error("Couldn't read that song. Try a WAV or MP3"); }
+  const code = encoderHere(weak);
+  code.catch(() => {});
+  stage('read');
+  try { pcm = await within(decode(blob), 240, "Couldn't read that song. Try a WAV or MP3"); } catch (e) { throw /^Couldn't/.test(e?.message) ? e : new Error("Couldn't read that song. Try a WAV or MP3"); }
   const { left, right, frames } = pcm;
   if (frames < RATE) throw new Error("Couldn't read that song: it is shorter than a second");
   signal?.throwIfAborted?.();
-  const n = Math.min(PREVIEW_FRAMES, frames), from = previewStart(frames);
-  const [song, preview, facts] = await Promise.all([
-    encode(feeder(left, right, 0, frames), frames, SONG_BITRATE, { signal, progress: (p) => progress(p * 0.98) }),
-    withPreview ? encode(feeder(left, right, from, n, RATE / 2), n, PREVIEW_BITRATE, { signal }) : null,
-    withPreview ? factsOf(left, right, frames, signal) : null,
+  stage('encoder');
+  const url = await code, n = Math.min(PREVIEW_FRAMES, frames), from = previewStart(frames), open = () => new Worker(url);
+  signal?.throwIfAborted?.();
+  stage('make');
+  // A phone short of memory can stop a worker without a word. Once more is worth it.
+  const sure = (feed, length, rate, more) => encode(feed(), length, rate, { signal, open, ...more }).catch((e) => { if (e?.name === 'AbortError') throw e; console.warn('once more', e); return encode(feed(), length, rate, { signal, open, ...more }); });
+  let done; const late = new Promise((ok) => { done = () => setTimeout(() => ok(false), 15_000); });
+  const facts = withPreview ? factsOf(left, right, frames, signal, late) : null;
+  facts?.catch(() => {});
+  const [song, preview] = await Promise.all([
+    sure(() => feeder(left, right, 0, frames), frames, SONG_BITRATE, { progress: (p) => progress(p * 0.98) }),
+    withPreview ? sure(() => feeder(left, right, from, n, RATE / 2), n, PREVIEW_BITRATE) : null,
   ]);
-  progress(1);
-  return { song, preview, durationMs: Math.floor((frames * 1000) / RATE), peaks: shapeOf(left, frames), hits: hitsOf(left, right, frames), facts };
+  done();
+  const known = await facts;
+  progress(1); stage('done');
+  return { song, preview, durationMs: Math.floor((frames * 1000) / RATE), peaks: shapeOf(left, frames), hits: hitsOf(left, right, frames), facts: known };
 }

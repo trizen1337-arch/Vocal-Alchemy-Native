@@ -1,6 +1,7 @@
 // Where the website and the app have to come to the same answer.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { passwordKey } from '../public/js/password.js';
 import { oggPackets, packetFrames, oggToCaf } from '../public/js/caf.js';
@@ -77,4 +78,9 @@ test('every word of a screen that both have is the same', async () => {
   }
   const known = new Set(JSON.parse(await readFile(new URL('./known-words.json', import.meta.url), 'utf8')).map((x) => x.words));
   assert.deepEqual([...new Set(missing)].filter((x) => !known.has(x.split(': ').slice(1).join(': '))), []);
+});
+test('what phones keep for good is what we have under that name', async () => {
+  // sw.js and encode.js never ask again for these. A new version needs a new name.
+  const print = async (f) => createHash('sha256').update(await readFile(new URL(`../public/js/vendor/${f}`, import.meta.url))).digest('hex').slice(0, 16);
+  assert.deepEqual({ encoder: await print('opus-encoder.js'), preact: await print('preact.js') }, { encoder: 'c3a64a87b2868e37', preact: '72284e8e9079c878' });
 });

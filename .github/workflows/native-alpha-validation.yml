@@ -20,6 +20,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      # In the first minute, on a file of nothing: a key that doesn't open is known before the long part.
+      - name: Try the key
+        if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
+        env:
+          VA_ALPHA_SIGNING_BUNDLE: ${{ secrets.VA_ALPHA_SIGNING_BUNDLE }}
+        run: |
+          echo hello > "$RUNNER_TEMP/hello.txt"; (cd "$RUNNER_TEMP" && zip -q hello.aab hello.txt)
+          tools/sign_bundle.sh "$RUNNER_TEMP/hello.aab" "$RUNNER_TEMP/hello-signed.aab"
       # The social screens are drawn from the real social server, run by Node.
       - uses: actions/setup-node@v4
         with:
@@ -128,19 +136,8 @@ jobs:
           grep -F 'drawable/deivox_foreground' "$RUNNER_TEMP/va-resources.txt"
           python3 tools/verify_launcher_icon.py "$signed" "$RUNNER_TEMP/va-resources.txt"
           unzip -Z1 "$signed" | grep -Fx "assets/third-party-licenses/libebur128.txt"
-          # The bundle carries the same key, so that Google Play can go on where this one stops.
-          jarsigner -keystore "$keydir/key.p12" -storetype PKCS12 -storepass:file "$keydir/pass.txt" -keypass:file "$keydir/key-pass.txt" -sigalg SHA256withRSA -digestalg SHA-256 "$RUNNER_TEMP/play.aab" vocal-alchemy-alpha > /dev/null
-          jarsigner -verify "$RUNNER_TEMP/play.aab" > "$RUNNER_TEMP/aab-verify.txt"; grep -F 'jar verified' "$RUNNER_TEMP/aab-verify.txt"
-          mkdir -p "$RUNNER_TEMP/for-play" && mv "$RUNNER_TEMP/play.aab" "$RUNNER_TEMP/for-play/Deivox-0.1.0-beta.1-google-play.aab"
           (cd "$RUNNER_TEMP" && sha256sum Deivox-0.1.0-beta.1.apk > Deivox-0.1.0-beta.1.apk.sha256)
           cat "$RUNNER_TEMP/Deivox-0.1.0-beta.1.apk.sha256"
-      - name: Keep the bundle for Google Play
-        if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
-        uses: actions/upload-artifact@v4
-        with:
-          name: for-google-play
-          path: ${{ runner.temp }}/for-play/
-          if-no-files-found: error
       - name: Create unpublished private alpha draft
         if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
         shell: bash
@@ -173,3 +170,18 @@ jobs:
           gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease,tagName,targetCommitish,assets,url > "$RUNNER_TEMP/va-draft.json"
           jq -e '.isDraft == true and .isPrerelease == true and .tagName == "deivox-v0.1.0-beta.1" and (.assets | map(.name) | index("Deivox-0.1.0-beta.1.apk") != null) and (.assets | map(.name) | index("Deivox-0.1.0-beta.1.apk.sha256") != null)' "$RUNNER_TEMP/va-draft.json"
           jq -r '.url' "$RUNNER_TEMP/va-draft.json"
+      # The same key, so that Google Play can go on where the one we hand out stops.
+      - name: Sign the bundle for Google Play
+        if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
+        env:
+          VA_ALPHA_SIGNING_BUNDLE: ${{ secrets.VA_ALPHA_SIGNING_BUNDLE }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/for-play"
+          tools/sign_bundle.sh "$RUNNER_TEMP/play.aab" "$RUNNER_TEMP/for-play/Deivox-0.1.0-beta.1-google-play.aab"
+      - name: Keep the bundle for Google Play
+        if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
+        uses: actions/upload-artifact@v4
+        with:
+          name: for-google-play
+          path: ${{ runner.temp }}/for-play/
+          if-no-files-found: error
