@@ -74,7 +74,7 @@ fun DiscoverScreen(session: SocialSession) {
                 Section("Connect")
                 Lead(Glyph.Gem, "Judge new music", Colors.warn) { session.open(Route.Judge) }
                 Lead(Glyph.Battle, "Battles", BattleColor, d?.let { if (it.liveBattles > 0) "${it.liveBattles} on now" else if (it.openCalls > 0) "${it.openCalls} open" else null }) { session.open(Route.Battles()) }
-                Lead(Glyph.Mic, "Cyphers", CypherColor, d?.openCyphers?.takeIf { it > 0 }?.let { "$it open" }) { session.open(Route.Cyphers()) }
+                Lead(Glyph.Handshake, "Collabs", Colors.accent, d?.openCollabs?.takeIf { it > 0 }?.let { "$it open" }) { session.open(Route.Collabs(0)) }
                 Lead(Glyph.Chat, "Chats", Color(0xFF45A6F5), d?.online?.takeIf { it > 1 }?.let { "$it online" }, dot = true) { session.open(Route.Chats) }
                 Lead(Glyph.Handshake, "Crews", FeatColor) { session.open(Route.Crews) }
                 Lead(Glyph.Beat, "Beats", Colors.on, d?.beats?.takeIf { it > 0 }?.let { compact(it) }) { session.open(Route.Beats()) }

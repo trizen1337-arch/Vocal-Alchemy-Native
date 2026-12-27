@@ -83,7 +83,7 @@ export function SharedScreen({ id }) {
   useSession(); useStore(player);
   const front = useFront(), at = `/v1/shared/${id}`, load = useLoad(`shared-${id}`, async () => (await api.get(at)).song), s = load.value, menu = [];
   // Who is in there changes while one looks.
-  useEffect(() => { if (!front) return undefined; load.again(); const t = setInterval(() => document.visibilityState === 'visible' && load.again(), 20_000); return () => clearInterval(t); }, [front, id]);
+  useEffect(() => { if (!front) return undefined; const t = setInterval(() => document.visibilityState === 'visible' && api.get(at).then((r) => load.set(r.song), () => {}), 20_000); load.again(); return () => clearInterval(t); }, [front, id]);
   const change = (block, said) => act(async () => { await block(); load.again(); if (said) session.say(said); });
   const open = s?.status === 'open', isIn = s?.you === 'in', other = s?.inStudio && !s.inStudio.you ? s.inStudio.who : null;
   const invite = () => askSome((handles) => change(() => api.post(`${at}/invite`, { handles }), 'They have been asked'), 'They say yes themselves. With that they agree to be on the song when you publish it.');

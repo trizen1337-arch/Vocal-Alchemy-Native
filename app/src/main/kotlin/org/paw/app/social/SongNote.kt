@@ -2,6 +2,7 @@ package org.paw.app.social
 
 import java.io.File
 import org.json.JSONObject
+import org.paw.app.model.SharedLink
 
 /**
  * What a song in the studio is being made for: the library beat it stands on,
@@ -30,6 +31,8 @@ object SongNote {
     /** Once [mix] was sent where it was meant to go, the song is a song like any other. */
     fun reached(mix: File) {
         val song = mix.parentFile?.takeIf { it.name == "mixdowns" }?.parentFile ?: return
+        // Out, it is a song of one's own again.
+        SharedLink.of(song)?.let { if (it.yours) SharedLink.gone(song) }
         val (beat, goal) = read(song)
         // Another take of a verse is for the same cypher.
         if (goal != null && goal !is Goal.Verse) write(song, beat, null)
@@ -44,6 +47,7 @@ internal fun Goal.write(o: JSONObject) {
         is Goal.Enter -> o.put("goal", "contest").put("contest", contest).put("goalTitle", title)
         is Goal.Verse -> cypher.write(o.put("goal", "verse"))
         is Goal.Cypher -> cypher.write(o.put("goal", "cypher"))
+        is Goal.Shared -> o.put("goal", "shared").put("shared", id).put("goalTitle", title)
     }
 }
 private fun org.paw.app.model.CypherPlan.write(o: JSONObject) { o.put("cypher", id).put("goalTitle", title).put("bpm", bpm.toDouble()).put("intro", introBars).put("bars", bars) }
@@ -59,6 +63,7 @@ internal fun goalOf(o: JSONObject): Goal? = when (o.optString("goal")) {
     "contest" -> Goal.Enter(o.optString("contest"), o.optString("goalTitle").ifEmpty { o.optString("title") })
     "verse" -> Goal.Verse(planOf(o))
     "cypher" -> Goal.Cypher(planOf(o))
+    "shared" -> Goal.Shared(o.optString("shared"), o.optString("goalTitle"))
     else -> null
 }
 

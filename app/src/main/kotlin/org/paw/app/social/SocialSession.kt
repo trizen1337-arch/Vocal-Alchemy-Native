@@ -56,9 +56,8 @@ sealed interface Route {
     data class Charts(val kind: String = "songs") : Route
     data class Battles(val tab: Int = 0) : Route
     data class BattlePage(val id: String) : Route
-    data class Cyphers(val tab: Int = 0) : Route
     data class CypherPage(val id: String) : Route
-    data class NewCypher(val beat: String? = null) : Route
+    data class NewCypher(val beat: String? = null, val with: String = "") : Route
     /** Getting a verse for [goal]: record it on a beat, or pick a finished song. */
     data class GetVerse(val goal: Goal, val beat: BeatTag? = null) : Route
     /** The beat library; with [goal], picking one for it. */
@@ -83,8 +82,9 @@ sealed interface Route {
     data class NewRoom(val kind: String) : Route
     data class AddToRoom(val id: String) : Route
     data object NewChat : Route
-    data object Collabs : Route
-    data class NewCollab(val handle: String = "") : Route
+    /** 0 what one could join, 1 one's own. Cyphers are among them. */
+    data class Collabs(val tab: Int = 1) : Route
+    data class NewCollab(val handle: String = "", val beat: String? = null) : Route
     data class CollabPage(val id: String) : Route
     data object Account : Route
     data object Settings : Route
@@ -118,6 +118,8 @@ sealed interface Goal {
     /** One verse for a cypher, and the song its host makes of everybody's. */
     data class Verse(val cypher: org.paw.app.model.CypherPlan) : Goal
     data class Cypher(val cypher: org.paw.app.model.CypherPlan) : Goal
+    /** A song made together, for whoever started it to publish. */
+    data class Shared(val id: String, val title: String) : Goal
 }
 
 /** A finished mix the studio left on the phone, offered for posting. */
@@ -128,12 +130,19 @@ data class Mixdown(
     val beat: BeatTag? = null, val goal: Goal? = null,
 )
 
+/** A song in the studio on this phone, by the name of its folder. */
+data class OwnSong(val name: String, val modified: Long)
+
 /** What the studio does for this side. The activity hands one in; the screens never touch the studio themselves. */
 interface StudioDoor {
     /** Opens a new song, on [beat] when there is one, that remembers what it is for. */
     fun record(name: String, beat: Beat?, sound: File?, goal: Goal?)
     /** Opens everybody's verse on the beat as one song. [verses] are who, and the file. */
     fun assemble(name: String, beat: BeatTag?, sound: File, verses: List<Pair<String, File>>, goal: Goal.Cypher) {}
+    /** Opens a song made together. It can begin with a song [from] the studio, or on [sound]. */
+    fun together(id: String, title: String, from: OwnSong?, sound: File?) {}
+    /** One's own songs, newest first; those made together already aren't among them. */
+    fun songs(): List<OwnSong> = emptyList()
     /** Opens a new song on its lyrics. */
     fun write()
     /** Opens "Make a beat". */
@@ -270,6 +279,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
             "track" -> open(Route.TrackPage(id))
             "battle" -> open(Route.BattlePage(id))
             "cypher" -> open(Route.CypherPage(id))
+            "shared" -> open(Route.CollabPage(id))
             "contest" -> open(Route.ContestPage(id))
             "playlist" -> open(Route.PlaylistPage(id))
             "beat" -> open(Route.BeatPage(id))
@@ -691,7 +701,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     var unreadActivity: Int by mutableIntStateOf(0)
 
     suspend fun pulse() {
-        val p = quietly { api.get("/v1/pulse?barvis=1&cypher=1") } ?: return
+        val p = quietly { api.get("/v1/pulse?barvis=1&cypher=1&shared=1") } ?: return
         unreadChats = p.optInt("chats")
         unreadActivity = p.optInt("activity")
         me = me?.copy(credits = p.optInt("credits", me?.credits ?: 0))
@@ -789,6 +799,10 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     /** Fetches a beat and opens a new song in the studio on it. */
     fun recordOn(beat: Beat, goal: Goal? = null, ext: String = "opus") {
         fetching?.let { message = "Still getting ${it.title}"; return }
+        withBeat(beat, ext) { file -> studio?.record(beat.title, beat.takeIf { it.id.isNotEmpty() }, file, goal) }
+    }
+
+    private fun withBeat(beat: Beat, ext: String = "opus", then: (File) -> Unit) {
         val p = Posting(beat.title).apply { step = "Getting the beat" }
         fetching = p
         p.job = call {
@@ -799,9 +813,17 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
                 api.download(beat.audio ?: throw ApiException(404, "no_beat", "That beat isn't there any more"), file) { p.progress = it }
                 if (beat.id.isNotEmpty()) scope.launch { quietly { api.post("/v1/beats/${beat.id}/take") } }
                 player.release()
-                studio?.record(beat.title, beat.takeIf { it.id.isNotEmpty() }, file, goal)
+                then(file)
             } finally { if (fetching === p) fetching = null }
         }
+    }
+
+    /** Opens a song made together in the studio, on [beat] or [sound], or with a song [from] the studio, when it is only beginning. */
+    fun together(id: String, title: String, from: OwnSong? = null, beat: Beat? = null, sound: File? = null) {
+        fetching?.let { message = "Still getting ${it.title}"; return }
+        if (beat != null) return withBeat(beat) { studio?.together(id, title, null, it) }
+        player.release()
+        studio?.together(id, title, from, sound)
     }
 
     /** Opens a song for a verse: the cypher's beat, with two bars to come in on. */

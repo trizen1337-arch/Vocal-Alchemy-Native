@@ -59,6 +59,20 @@ class BeatDraft : PostDraft {
     private fun tempoIn(name: String) = Regex("(\\d{2,3})[ _-]?bpm", RegexOption.IGNORE_CASE).find(name)?.groupValues?.get(1) ?: ""
 }
 
+/** A song together that is only being started. */
+class SharedDraft : PostDraft {
+    override var posting by mutableStateOf<Posting?>(null)
+    var title by mutableStateOf("")
+    /** 0 a beat, 1 a song of one's own, 2 nothing yet. */
+    var from by mutableStateOf(0)
+    var beat: Beat? by mutableStateOf(null)
+    var sound: PickedSound? by mutableStateOf(null)
+    var song: OwnSong? by mutableStateOf(null)
+    var needs by mutableStateOf(emptyList<String>())
+    var invite by mutableStateOf(emptyList<String>())
+    var anyone by mutableStateOf(false)
+}
+
 class CypherDraft : PostDraft {
     override var posting by mutableStateOf<Posting?>(null)
     /** The beat: one of the library, or a file. */

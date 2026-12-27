@@ -47,6 +47,9 @@ interface SharedWire {
 }
 class SharedRefusal(val code: String, message: String, val missing: List<String> = emptyList()) : IOException(message)
 
+/** Said when a song made together is to be renamed. */
+internal const val NAMED_TOGETHER = "Whoever started it gave this song its name"
+
 /** Somebody in the studio with the song. [you]: oneself, on another device. */
 data class InStudio(val who: String, val you: Boolean)
 

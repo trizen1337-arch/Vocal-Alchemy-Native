@@ -268,10 +268,9 @@ private fun PlusMenu(session: SocialSession, close: () -> Unit) {
         MenuRow("Make a beat", Glyph.Music, about = "Pick a style, hear a whole beat, change any of it") { close(); session.studio?.makeBeat() }
         MenuRow("Post a song", Glyph.Upload, about = "A mix from the studio, or a file") { go(Route.Post()) }
         MenuRow("Start a battle", Glyph.Battle, about = "Call someone out, or let anyone step up") { go(Route.GetVerse(Goal.CallOut(null))) }
-        MenuRow("Start a cypher", Glyph.Mic, about = "One beat, a verse from everyone, one song") { go(Route.NewCypher()) }
         MenuRow("Post a photo", Glyph.Image) { go(Route.PostPhoto) }
         MenuRow("Share a beat", Glyph.Disc, about = "Others record on it, and you're credited") { go(Route.PostBeat) }
-        MenuRow("Work on a song together", Glyph.Handshake) { go(Route.NewCollab()) }
+        MenuRow("Start a collab", Glyph.Handshake, about = "A song or a cypher, made with other people") { go(Route.NewCollab()) }
         // Last and quiet: nobody needs him, and he is where the thumb is.
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).height(1.dp).background(Colors.line))
         MenuRow("Ask Barvis", Glyph.Ask, about = org.paw.app.barvis.BARVIS_LINE, trail = {
@@ -330,7 +329,6 @@ private fun Screen(route: Route, session: SocialSession) {
         is Route.Charts -> ChartsPage(session, route.kind)
         is Route.Battles -> BattlesPage(session, route.tab)
         is Route.BattlePage -> BattleScreen(session, route.id)
-        is Route.Cyphers -> CyphersPage(session, route.tab)
         is Route.CypherPage -> CypherScreen(session, route.id)
         is Route.NewCypher -> NewCypherPage(session, route)
         is Route.GetVerse -> GetVersePage(session, route.goal, route.beat)
@@ -355,9 +353,10 @@ private fun Screen(route: Route, session: SocialSession) {
         is Route.NewRoom -> NewRoomPage(session, route.kind)
         is Route.AddToRoom -> AddToRoomPage(session, route.id)
         Route.NewChat -> NewChatPage(session)
-        Route.Collabs -> CollabsPage(session)
-        is Route.NewCollab -> NewCollabPage(session, route.handle)
-        is Route.CollabPage -> CollabScreen(session, route.id)
+        is Route.Collabs -> CollabsPage(session, route.tab)
+        is Route.NewCollab -> NewCollabPage(session, route)
+        // Two people passing files on is how it was up to alpha 26.
+        is Route.CollabPage -> if (route.id.startsWith("o_")) SharedScreen(session, route.id) else CollabScreen(session, route.id)
         Route.Account -> AccountScreen(session)
         Route.Settings -> SettingsPage(session)
         Route.Security -> SecurityPage(session)

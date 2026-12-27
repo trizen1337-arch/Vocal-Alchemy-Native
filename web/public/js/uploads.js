@@ -155,6 +155,7 @@ class Uploads extends Store {
     const id = p.id;
     if (p.kind === 'verse') return [`/cypher/${g.cypher.id}`, 'Your verse is in'];
     if (p.kind === 'cypher') return [`/cypher/${id}`, 'Your cypher is open'];
+    if (g?.kind === 'shared') return [`/track/${id}`, "It is out, on everybody's page"];
     if (g?.kind === 'cypher') return [`/track/${id}`, "The cypher is up, on everybody's page"];
     if (p.kind === 'photo') return [`/track/${id}`, 'Posted'];
     if (p.kind === 'beat') return [`/beat/${id}`, "Your beat is up. You'll hear when someone gets on it"];

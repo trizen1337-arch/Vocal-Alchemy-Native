@@ -293,7 +293,28 @@ class SocialScreens : SnapshotBase() {
     @Test fun battle() = shot("social-battle", "Hear both verses", DemoTown.session(Tab.Feed, Route.BattlePage(DemoTown.id("live"))))
     @Test fun called_out() = shot("social-battle-called", "Answer it", DemoTown.session(Tab.Feed, Route.BattlePage(DemoTown.id("called"))))
     @Test fun battle_over() = shot("social-battle-over", "You took it", DemoTown.session(Tab.Feed, Route.BattlePage(DemoTown.id("over"))))
-    @Test fun cyphers() = shot("social-cyphers", "Porch cypher", DemoTown.session(Tab.Feed, Route.Cyphers(1)))
+    @Test fun collabs() = shot("social-collabs", "Porch cypher", DemoTown.session(Tab.Feed, Route.Collabs()))
+    @Test fun song_together() = shot("social-together", "Hear it so far", DemoTown.session(Tab.Feed, Route.CollabPage(DemoTown.id("night"))))
+    @Test fun song_together_asked() = shot("social-together-asked", "I'm in", DemoTown.session(Tab.Feed, Route.CollabPage(DemoTown.id("rivers"))))
+    @Test fun song_together_open() = shot("social-together-open", "Ask to join", DemoTown.session(Tab.Feed, Route.CollabPage(DemoTown.id("looking"))))
+    @Test fun new_song_together() = shot("social-together-new", "Start it", DemoTown.session(Tab.Feed, Route.NewCollab()))
+    @Test fun the_two_ways_to_start_one() {
+        val s = DemoTown.session(Tab.Feed, Route.NewCollab("kaylo"))
+        open(s)
+        waitFor("@kaylo")
+        text("A cypher").performClick()
+        waitFor("Bars each")
+        assertEquals(Route.NewCypher(with = "kaylo"), s.stack.last())
+    }
+    @Test fun lyrics_wait_for_the_next_save() {
+        val id = DemoTown.id("night")
+        val s = DemoTown.session(Tab.Feed, Route.CollabPage(id), handle = "versace_v")
+        open(s)
+        waitFor("Listen in the studio")
+        text("Write lyrics").performClick()
+        waitFor("Write your part")
+        look("social-together-words", s)
+    }
     @Test fun cypher_of_yours() = shot("social-cypher", "Put it together", DemoTown.session(Tab.Feed, Route.CypherPage(DemoTown.id("cypher"))))
     @Test fun cypher_wanted() = shot("social-cypher-asked", "I'm in", DemoTown.session(Tab.Feed, Route.CypherPage(DemoTown.id("loud"))))
     @Test fun new_cypher() = shot("social-cypher-new", "Start it", DemoTown.session(Tab.Feed, Route.NewCypher()))
@@ -416,7 +437,7 @@ class SocialScreens : SnapshotBase() {
         icon("More").performClick()
         waitFor("Invite to collab")
         text("Invite to collab").performClick()
-        waitFor("Working title")
+        waitFor("Everyone adds what they want: verses, hooks, instruments, ad-libs")
         assertEquals(Route.NewCollab("nova_slate"), s.stack.last())
     }
     @Test fun following_someone_new() {

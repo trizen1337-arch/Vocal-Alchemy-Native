@@ -62,6 +62,7 @@ fun Goal.says(): String = when (this) {
     is Goal.Enter -> "Entry for $title"
     is Goal.Verse -> "Your verse for ${cypher.title}"
     is Goal.Cypher -> "The cypher ${cypher.title}"
+    is Goal.Shared -> "It goes on the page of everybody who worked on it"
 }
 
 @Composable
@@ -183,7 +184,7 @@ private fun PostForm(session: SocialSession, d: SongDraft, m: Mixdown, goal: Goa
             Labeled("Lyrics", d.lyrics, { d.lyrics = it }, "Judges read along, and Barvis's feedback gets much better with them", maxLength = 6000, lines = 4)
             if (!battle) {
                 SongKinds(session, d.kind, posting = true) { d.kind = it }
-                if (goal is Goal.Cypher) Text("Everyone with a verse in the cypher is on it, and it's on their page too.", style = Type.small)
+                if (goal is Goal.Cypher || goal is Goal.Shared) Text("${if (goal is Goal.Cypher) "Everyone with a verse in the cypher" else "Everybody who worked on it"} is on it, and it's on their page too.", style = Type.small)
                 else WhoElse(session, d.on) { d.on = it }
             }
             if (m.beat != null) Row(Modifier.clip(PillShape).background(Colors.raised).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -193,7 +194,7 @@ private fun PostForm(session: SocialSession, d: SongDraft, m: Mixdown, goal: Goa
         }
         Column(Modifier.background(Colors.panel).padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             SendButton(
-                session, d, when (goal) { is Goal.CallOut -> if (goal.handle != null) "Call out @${goal.handle}" else "Open the battle"; is Goal.Answer -> "Send your answer"; is Goal.Enter -> "Enter it"; is Goal.Cypher -> "Post the cypher"; is Goal.Verse, null -> "Post it" },
+                session, d, when (goal) { is Goal.CallOut -> if (goal.handle != null) "Call out @${goal.handle}" else "Open the battle"; is Goal.Answer -> "Send your answer"; is Goal.Enter -> "Enter it"; is Goal.Cypher -> "Post the cypher"; is Goal.Shared -> "Publish it"; is Goal.Verse, null -> "Post it" },
                 ok = d.title.isNotBlank() && !bad, icon = if (battle) Glyph.Battle else Glyph.Upload,
             ) { session.post(NewSong(m.file, d.title.trim(), d.about.trim(), d.lyrics.trim(), d.kind, d.explicit, d.on.handles, d.on.guests, m.beat, if (m.beat == null) d.credit.trim() else "", d.cover, goal)) }
             Text(
@@ -221,7 +222,7 @@ fun GetVersePage(session: SocialSession, goal: Goal, beat: BeatTag?) {
     val file = rememberSoundPick(session, { copying = it }) { session.open(Route.Post(Mixdown(titleOf(it.name), it.file, System.currentTimeMillis(), beat = on), aim)) }
     val mine = session.me?.handle?.let { h -> session.load("mine-posted") { session.api.userTracks(h) } }?.value
     Page(
-        when (goal) { is Goal.CallOut -> if (goal.handle != null) "Battle @${goal.handle}" else "Start a battle"; is Goal.Answer -> "Answer @${goal.against}"; is Goal.Enter -> goal.title; is Goal.Verse, is Goal.Cypher -> goal.says() }, session, close = true,
+        when (goal) { is Goal.CallOut -> if (goal.handle != null) "Battle @${goal.handle}" else "Start a battle"; is Goal.Answer -> "Answer @${goal.against}"; is Goal.Enter -> goal.title; is Goal.Verse, is Goal.Cypher, is Goal.Shared -> goal.says() }, session, close = true,
     ) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 10.dp)) {
             if (goal is Goal.CallOut && goal.handle == null) Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -249,7 +250,7 @@ private fun SocialSession.useSong(t: Track, goal: Goal) = call {
     val id = when (goal) {
         is Goal.CallOut -> api.post("/v1/battles", "trackId" to t.id, "to" to goal.handle).getJSONObject("battle").getString("id")
         is Goal.Answer -> { api.post("/v1/battles/${goal.battle}/answer", "trackId" to t.id); goal.battle }
-        is Goal.Enter, is Goal.Verse, is Goal.Cypher -> return@call
+        is Goal.Enter, is Goal.Verse, is Goal.Cypher, is Goal.Shared -> return@call
     }
     swap(Route.BattlePage(id))
 }

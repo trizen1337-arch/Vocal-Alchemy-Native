@@ -67,7 +67,7 @@ fun MyPage(session: SocialSession) {
         MoreMenu(buildList {
             add("Settings" to { session.open(Route.Settings) })
             add("Your crews" to { session.open(Route.Crews) })
-            add("Songs in progress together" to { session.open(Route.Collabs) })
+            add("Collabs" to { session.open(Route.Collabs()) })
             add("Statistics" to { session.open(Route.MyStats) })
             add("What judges said" to { session.open(Route.FeedbackPage()) })
             if (p.isReviewer) add("Reviews to write" to { session.open(Route.ReviewQueue) })

@@ -198,6 +198,7 @@ class Uploads internal constructor(private val context: Context, private val s: 
         if (song.feats.isNotEmpty()) body.put("feats", JSONArray(song.feats))
         if (song.guests.isNotEmpty()) body.put("guests", JSONArray(song.guests))
         (song.goal as? Goal.Cypher)?.let { body.put("cypherId", it.cypher.id) }
+        (song.goal as? Goal.Shared)?.let { body.put("sharedId", it.id) }
         (song.goal as? Goal.Enter)?.let { body.put("contestId", it.contest) }
         if (song.goal is Goal.CallOut || song.goal is Goal.Answer) body.put("battle", true)
         return add(Parcel.create(folder, "song", song.title, body, song.file, song.cover, song.goal, song.beat))
@@ -376,6 +377,7 @@ class Uploads internal constructor(private val context: Context, private val s: 
         return when {
             x.kind == "verse" -> Arrived(Route.CypherPage(id), "cypher:$id", "Your verse is in")
             x.kind == "cypher" -> Arrived(Route.CypherPage(id), "cypher:$id", "Your cypher is open")
+            goal is Goal.Shared -> Arrived(Route.TrackPage(id), "track:$id", "It is out, on everybody's page")
             goal is Goal.Cypher -> Arrived(Route.TrackPage(id), "track:$id", "The cypher is up, on everybody's page")
             x.kind == "photo" -> Arrived(Route.TrackPage(id), "track:$id", "Posted")
             x.kind == "beat" -> Arrived(Route.BeatPage(id), "beat:$id", "Your beat is up. You'll hear when someone gets on it")

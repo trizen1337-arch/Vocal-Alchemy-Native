@@ -27,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,8 +50,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.paw.app.ui.Colors
 
-// Cyphers: one beat, a verse from everyone, one song. The list of them, the
-// page of one, and starting one.
+// Cyphers: one beat, a verse from everyone, one song. A kind of collab: the list
+// they are in and the choice between the two are in CollabScreens.kt.
 
 val CypherColor = Color(0xFFFF8A5B)
 
@@ -60,7 +59,7 @@ private val Cypher.facts: String get() = "$bars bars each, ${bpm.roundToInt()} B
 
 /** An empty place in the lineup. */
 @Composable
-private fun FreeSeat(size: Dp) = Box(Modifier.size(size).drawBehind {
+internal fun FreeSeat(size: Dp) = Box(Modifier.size(size).drawBehind {
     val w = 2.dp.toPx()
     drawCircle(Colors.line, (this.size.minDimension - w) / 2, Offset(this.size.width / 2, this.size.height / 2), style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))))
 })
@@ -92,31 +91,8 @@ fun CypherRow(c: Cypher, session: SocialSession) {
     }
 }
 
-@Composable
-fun CyphersPage(session: SocialSession, start: Int) {
-    var tab by rememberSaveable { mutableIntStateOf(start) }
-    val kind = if (tab == 0) "open" else "mine"
-    val load = session.load("cyphers-$kind") { session.api.cyphers(kind) }
-    Page("Cyphers", session) {
-        Tabs(listOf("Open to you", "Yours"), tab, { tab = it }, color = CypherColor)
-        Box(Modifier.weight(1f)) {
-            Pull(load.busy, { load.again() }) {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 6.dp, bottom = 90.dp)) {
-                    Ready(load) { list ->
-                        if (list.isEmpty()) {
-                            if (tab == 1) Empty(Glyph.Mic, "You aren't in one yet", "Take a spot in one, or start your own and ask people onto it.")
-                            else Empty(Glyph.Mic, "No cypher has a free spot", "Start one: you pick the beat, everybody gets their bars on it, and it goes up as one song.")
-                        } else Column { for (c in list) CypherRow(c, session) }
-                    }
-                }
-            }
-            Push("Start a cypher", { session.open(Route.NewCypher()) }, Modifier.align(Alignment.BottomCenter).padding(bottom = 18.dp), icon = Glyph.Mic)
-        }
-    }
-}
-
 /** Plays something of a cypher, or pauses it. */
-private fun SocialSession.hear(key: String, path: String, title: String, artist: String, ms: Long) {
+internal fun SocialSession.hear(key: String, path: String, title: String, artist: String, ms: Long) {
     if (player.current == key) player.toggle() else player.play(key, api.url(path), api.authHeaders(), NowPlaying(title, artist, null, ms))
 }
 
@@ -243,9 +219,9 @@ private fun Bottom(session: SocialSession, c: Cypher, invite: () -> Unit, change
 }
 
 /** Several people, looked for while you type. */
-private fun SocialSession.askSome(onYes: (List<String>) -> Unit) = show { close ->
+internal fun SocialSession.askSome(about: String = "They say yes themselves, by taking a spot.", onYes: (List<String>) -> Unit) = show { close ->
     var list by remember { mutableStateOf(emptyList<String>()) }
-    SheetBody("Who should be on it?", "They say yes themselves, by taking a spot.") {
+    SheetBody("Who should be on it?", about) {
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Some(this@askSome, list) { list = it }
             Push("Ask them", { close(); onYes(list) }, Modifier.fillMaxWidth(), enabled = list.isNotEmpty())
@@ -255,7 +231,7 @@ private fun SocialSession.askSome(onYes: (List<String>) -> Unit) = show { close 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Some(session: SocialSession, list: List<String>, onChange: (List<String>) -> Unit) {
+internal fun Some(session: SocialSession, list: List<String>, onChange: (List<String>) -> Unit) {
     var who by remember { mutableStateOf("") }
     val h = who.trim().removePrefix("@").lowercase()
     fun add(x: String) { if (x.isNotEmpty() && x !in list && list.size < 20) onChange(list + x); who = "" }
@@ -281,7 +257,7 @@ private const val LONGEST_S = 780
 
 @Composable
 fun NewCypherPage(session: SocialSession, route: Route.NewCypher) {
-    val d = remember(route) { session.draft(route) { CypherDraft() } }
+    val d = remember(route) { session.draft(route) { CypherDraft().apply { if (route.with.isNotEmpty()) invite = listOf(route.with.lowercase()) } } }
     val tag = if (route.beat != null) session.load("beat-${route.beat}") { session.api.beat(route.beat) }.value?.first else null
     LaunchedEffect(tag) { if (tag != null && d.beat == null && d.sound == null) d.use(tag) }
     DisposableEffect(Unit) { onDispose { if (session.player.current?.startsWith("try:") == true) session.player.release() } }
@@ -305,8 +281,9 @@ fun NewCypherPage(session: SocialSession, route: Route.NewCypher) {
     }
     fun body() = JSONObject().put("title", d.title.trim()).put("bpm", bpm).put("introBars", after).put("bars", bars).put("spots", spots).put("anyone", d.anyone).put("invite", JSONArray(d.invite))
     val ok = d.title.isNotBlank() && name != null && bpm != null && long <= LONGEST_S && (beat != null || d.mine && !bad)
-    Page("Start a cypher", session, close = true) {
+    Page("Start a collab", session, close = true) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            CollabKinds(session, cypher = true, route.with, route.beat)
             Labeled("Name", d.title, { d.title = it }, "Friday round", maxLength = 60, capitals = true)
             Under("Beat") {
                 if (name == null) Push("Pick a beat", ::pick, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Beat)
@@ -346,14 +323,14 @@ fun NewCypherPage(session: SocialSession, route: Route.NewCypher) {
 }
 
 @Composable
-private fun Under(label: String, content: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+internal fun Under(label: String, content: @Composable () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Text(label, style = Type.small.copy(color = Colors.text, fontWeight = FontWeight.Medium))
     content()
 }
 
 /** A beat out of the library, or a file. */
 @Composable
-private fun PickBeat(session: SocialSession, onPick: (Beat?, PickedSound?) -> Unit) {
+internal fun PickBeat(session: SocialSession, onPick: (Beat?, PickedSound?) -> Unit) {
     var tab by remember { mutableIntStateOf(0) }
     var text by remember { mutableStateOf("") }
     var asked by remember { mutableStateOf("") }

@@ -75,7 +75,7 @@ fun SocialSession.barvis(step: Step): Done {
         Act.MusicPlay -> if (nowPlaying == null) go(Route.Radio) else { if (!player.playing) player.toggle(); Done.Yes() }
         Act.Featured -> go(Route.Featured)
         Act.Playlists -> go(Route.Playlists(false))
-        Act.Collabs -> go(Route.Collabs)
+        Act.Collabs -> go(Route.Collabs())
         Act.EditProfile -> go(Route.EditProfile)
         Act.Settings -> go(Route.Settings)
         Act.StudioSettings -> { studio?.settings(); Done.Yes() }

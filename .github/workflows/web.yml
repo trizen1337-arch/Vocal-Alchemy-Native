@@ -93,6 +93,10 @@ jobs:
         if: always()
         working-directory: web
         run: node --no-warnings test/cypher.js /tmp/look ${{ matrix.browser }}
+      - name: A song made together
+        if: always()
+        working-directory: web
+        run: node --no-warnings test/together.js /tmp/look ${{ matrix.browser }}
       - name: Draw notes
         working-directory: web
         run: node --no-warnings test/notes.js /tmp/look ${{ matrix.browser }}

@@ -37,7 +37,7 @@ class PulseJob : JobService() {
         s.launch {
             runCatching {
                 val api = SocialApi({ BuildDefaults.SERVER }, { token })
-                show(this@PulseJob, api.get("/v1/pulse?detail=1&barvis=1&cypher=1"), prefs)
+                show(this@PulseJob, api.get("/v1/pulse?detail=1&barvis=1&cypher=1&shared=1"), prefs)
             }
             jobFinished(params, false)
         }

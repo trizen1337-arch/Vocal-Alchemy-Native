@@ -31,6 +31,8 @@ data class SharedLink(
 
     companion object {
         const val NAME = "together.json"
+        /** From now on the song is one's own like any other. */
+        fun gone(dir: File) { File(dir, NAME).delete() }
         fun of(dir: File): SharedLink? = runCatching {
             val o = JSONObject(File(dir, NAME).readText())
             SharedLink(o.getString("id"), o.optString("title"), o.optInt("version"), o.optString("print"), o.optBoolean("yours"), o.optString("host"))

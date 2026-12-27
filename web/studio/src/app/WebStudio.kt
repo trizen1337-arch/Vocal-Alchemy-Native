@@ -410,7 +410,8 @@ private fun Studio() {
                         onMiss = { page.missed(it.title, it.details) },
                         onRename = { newName ->
                             val dir = c.projectDir
-                            if (newName == c.song.name || store.exists(newName)) newName == c.song.name
+                            if (c.shared != null) { c.message = NAMED_TOGETHER; true }
+                            else if (newName == c.song.name || store.exists(newName)) newName == c.song.name
                             else {
                                 c.stop()
                                 Engine.closeStreams()

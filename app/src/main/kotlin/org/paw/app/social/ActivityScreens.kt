@@ -90,6 +90,15 @@ fun Notice.line(): String {
         "battle_won" -> "You *won* against $by, $body%"
         "battle_lost" -> "$by took this one, you got $body%"
         "battle_draw" -> "You and $by came out even"
+        "shared_ask" -> "$by wants you on the song *$body*"
+        "shared_yes" -> "$by is in on *$body*"
+        "shared_want" -> "$by would like to join *$body*"
+        "shared_let_in" -> "$by let you in on *$body*"
+        "shared_turn" -> "$by would like a turn on *$body*. Save and leave the studio when you're done"
+        "shared_saved" -> "$by worked on *$body*. The studio may be free"
+        "shared_words" -> "$by wrote lyrics for *$body*. They go in with the next save"
+        "shared_posted" -> "*$body* is out, with you on it"
+        "shared_off" -> "$by called off *$body*"
         "cypher_ask" -> "$by wants you on the cypher *$body*"
         "cypher_in" -> "$by took a spot in *$body*"
         "cypher_verse" -> "$by sent a verse for *$body*"
@@ -130,6 +139,7 @@ fun Notice.line(): String {
 fun Notice.target(): String = when (kind) {
     "called_out", "battle_on", "battle_declined", "battle_expired", "battle_won", "battle_lost", "battle_draw" -> "battle:$ref"
     "collab_new", "collab_ask", "collab_yes", "collab_turn", "collab_done" -> "collab:$ref"
+    "shared_ask", "shared_yes", "shared_want", "shared_let_in", "shared_turn", "shared_saved", "shared_words", "shared_off" -> if (ref != null) "collab:$ref" else ""
     "cypher_ask", "cypher_in", "cypher_verse", "cypher_ready", "cypher_again", "cypher_off" -> if (ref != null) "cypher:$ref" else ""
     "crew_ask", "crew_in", "crew_joined", "crew_owner", "clash_won" -> "crew:$ref"
     "follow", "friend_joined", "friend_posted" -> "user:${who?.handle}"
@@ -188,10 +198,10 @@ private fun glyphOf(kind: String): Pair<Glyph, Color> = when {
 fun ActivityPage(session: SocialSession) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val pages = session.pages("activity") { session.api.activity(it) }
-    val asked = session.load("invites") { Asks(session.api.battles("mine").first.filter { it.status == "open" && it.yourSide != "by" }, session.api.collabs().filter { it.asked || it.yourTurn }, session.api.tags()) }
+    val asked = session.load("invites") { Asks(session.api.battles("mine").first.filter { it.status == "open" && it.yourSide != "by" }, session.api.collabs().filter { it.asked || it.yourTurn }, session.api.tags(), session.api.sharedSongs("mine").filter { it.you == "asked" }, session.api.cyphers("mine").filter { it.you == "asked" }) }
     // Looking at it is reading it.
     Work(pages.items?.firstOrNull()?.id) { if (pages.items != null) { session.quietly { session.api.post("/v1/activity/seen") }; session.unreadActivity = 0 } }
-    val invites = asked.value?.let { it.battles.size + it.collabs.size + it.tags.size } ?: 0
+    val invites = asked.value?.let { it.battles.size + it.collabs.size + it.tags.size + it.shared.size + it.cyphers.size } ?: 0
     Page("Activity", session) {
         Tabs(listOf("You", if (invites > 0) "Invites ($invites)" else "Invites"), tab, { tab = it }, color = Colors.warn)
         if (tab == 0) {
@@ -233,13 +243,15 @@ fun ActivityPage(session: SocialSession) {
                             }
                         }
                     }
+                    items(w.shared, key = { it.id }) { SharedRow(it, session) }
+                    items(w.cyphers, key = { it.id }) { CypherRow(it, session) }
                     items(w.collabs, key = { it.id }) { c -> Box(Modifier.padding(bottom = 10.dp)) { CollabCard(session, c) { asked.again() } } }
                 }
             }
         }
     }
 }
-private data class Asks(val battles: List<Battle>, val collabs: List<Collab>, val tags: List<Track>)
+private data class Asks(val battles: List<Battle>, val collabs: List<Collab>, val tags: List<Track>, val shared: List<Shared>, val cyphers: List<Cypher>)
 
 @Composable
 private fun NoticeRow(session: SocialSession, n: Notice) {
@@ -278,21 +290,6 @@ private fun AskToNotify(session: SocialSession) {
 // Working on a song together -------------------------------------------------
 
 @Composable
-fun CollabsPage(session: SocialSession) {
-    val load = session.load("collabs") { session.api.collabs() }
-    Page("Songs together", session, actions = { IconButton(Glyph.Plus, "New", { session.open(Route.NewCollab()) }) }) {
-        Pull(load.busy, { load.again() }) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val list = load.value
-                if (list == null) item { Ready(load) {} }
-                else if (list.isEmpty()) item { Empty(Glyph.Handshake, "Nothing in the works", "Send someone a beat or a take, and pass the song back and forth until it's done.", "Start one") { session.open(Route.NewCollab()) } }
-                else items(list, key = { it.id }) { CollabCard(session, it) { load.again() } }
-            }
-        }
-    }
-}
-
-@Composable
 private fun CollabCard(session: SocialSession, c: Collab, again: () -> Unit) {
     val other = if (session.isMe(c.owner)) c.partner else c.owner
     Panel(onClick = { session.open(Route.CollabPage(c.id)) }) {
@@ -310,20 +307,6 @@ private fun CollabCard(session: SocialSession, c: Collab, again: () -> Unit) {
             Push("Not now", { answer(false) }, Modifier.weight(1f), look = Look.Quiet, height = 42.dp)
             Push("I'm in", { answer(true) }, Modifier.weight(1f), height = 42.dp)
         }
-    }
-}
-
-@Composable
-fun NewCollabPage(session: SocialSession, start: String) {
-    var who by rememberSaveable { mutableStateOf(if (start.isEmpty()) "" else "@$start") }
-    var title by rememberSaveable { mutableStateOf("") }
-    Page("Work together", session, close = true) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { Text("With", style = Type.small.copy(color = Colors.text, fontWeight = FontWeight.Medium)); HandleInput(session, who) { who = it } }
-            Labeled("Working title", title, { title = it }, "What are you making?", maxLength = 80, capitals = true)
-            Text("You go first: put a beat, a stem or a take in, and pass it over. They add theirs and pass it back. Files stay between the two of you.", style = Type.small)
-        }
-        Push("Ask them", { session.call { val c = Collab.from(session.api.post("/v1/collabs", "partner" to who.trim().removePrefix("@").lowercase(), "title" to title.trim()).getJSONObject("collab")); session.swap(Route.CollabPage(c.id)) } }, Modifier.fillMaxWidth().padding(16.dp), enabled = title.isNotBlank() && who.trim().removePrefix("@").length >= 3)
     }
 }
 

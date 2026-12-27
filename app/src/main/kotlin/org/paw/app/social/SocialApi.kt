@@ -12,7 +12,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** A refusal from Deivox, with its short code ("push_used") and its words. */
-class ApiException(val status: Int, val code: String, message: String) : IOException(message)
+class ApiException(val status: Int, val code: String, message: String, val missing: List<String> = emptyList()) : IOException(message)
 
 /**
  * The social backend over plain HTTPS. Every call runs off the main thread.
@@ -139,7 +139,7 @@ class SocialApi(
         val status = conn.responseCode
         val text = (if (status >= 400) conn.errorStream else conn.inputStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         val answer = runCatching { JSONObject(text) }.getOrNull() ?: JSONObject()
-        if (status >= 400) throw ApiException(status, answer.optString("error", "http_$status"), answer.str("message")?.ifBlank { null } ?: friendly(answer.optString("error"), status))
+        if (status >= 400) throw ApiException(status, answer.optString("error", "http_$status"), answer.str("message")?.ifBlank { null } ?: friendly(answer.optString("error"), status), answer.strings("missing"))
         answer
     }
 
@@ -223,6 +223,8 @@ class SocialApi(
         val r = get("/v1/battles?tab=$tab" + (next?.let { "&before=$it" } ?: ""))
         return r.list("battles", Battle::from) to if (r.isNull("next")) null else r.optLong("next")
     }
+    suspend fun sharedSongs(tab: String): List<Shared> = get("/v1/shared?tab=$tab").list("songs", Shared::from)
+    suspend fun sharedSong(id: String): Shared = Shared.from(get("/v1/shared/$id").getJSONObject("song"))
     suspend fun cyphers(tab: String): List<Cypher> = get("/v1/cyphers?tab=$tab").list("cyphers", Cypher::from)
     suspend fun cypher(id: String): Cypher = Cypher.from(get("/v1/cyphers/$id").getJSONObject("cypher"))
     suspend fun battle(id: String) = Battle.from(get("/v1/battles/$id").getJSONObject("battle"))
@@ -266,7 +268,7 @@ class SocialApi(
     suspend fun news(next: Long? = null) = get("/v1/news" + (next?.let { "?before=$it" } ?: "")).list("news", News::from)
     suspend fun pinnedNews() = get("/v1/news?pinned=1").list("news", News::from).firstOrNull()
     suspend fun activity(next: Long? = null): Pair<List<Notice>, Long?> {
-        val r = get("/v1/activity?barvis=1&cypher=1" + (next?.let { "&before=$it" } ?: ""))
+        val r = get("/v1/activity?barvis=1&cypher=1&shared=1" + (next?.let { "&before=$it" } ?: ""))
         return r.list("items", Notice::from) to if (r.isNull("next")) null else r.optLong("next")
     }
     suspend fun career() = Career.from(get("/v1/career"))

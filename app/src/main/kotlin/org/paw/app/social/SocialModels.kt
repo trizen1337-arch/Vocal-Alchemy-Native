@@ -360,7 +360,7 @@ data class Cypher(
     val beatId: String?, val beatTitle: String, val beatBy: Person?, val beatAudio: String,
     val bpm: Double, val introBars: Int, val bars: Int, val spots: Int, val free: Int, val anyone: Boolean, val trackId: String?,
     /** "asked", "in" without a verse, "sent", or null. */
-    val you: String?, val yourDue: Long?, val yourNote: String, val people: List<Rapper>, val asked: List<Person>,
+    val you: String?, val yourDue: Long?, val yourNote: String, val people: List<Rapper>, val asked: List<Person>, val at: Long = 0,
 ) {
     val plan: org.paw.app.model.CypherPlan get() = org.paw.app.model.CypherPlan(id, title, bpm.toFloat(), introBars, bars)
     val beatTag: BeatTag? get() = beatId?.let { BeatTag(it, beatTitle, beatBy) }
@@ -375,7 +375,44 @@ data class Cypher(
                 o.optDouble("bpm", 90.0), o.optInt("introBars"), o.optInt("bars", 8), o.optInt("spots"), o.optInt("free"), o.optBoolean("anyone"), o.str("trackId"),
                 o.str("you"), time(o, "yourDue"), o.optString("yourNote"),
                 o.list("people") { Rapper(Person.from(it.optJSONObject("who")) ?: Person(""), it.optBoolean("sent"), it.optLong("ms"), time(it, "dueAt"), it.optString("note"), it.str("verse")) },
-                o.list("asked") { Person.from(it) },
+                o.list("asked") { Person.from(it) }, o.optLong("createdAt"),
+            )
+        }
+    }
+}
+
+// Songs made together --------------------------------------------------------
+
+data class Contributor(val who: Person, val what: String, val did: Boolean)
+data class Need(val what: String, val by: String?)
+data class SongPart(val name: String, val by: Person?, val from: Int, val to: Int)
+/** Lyrics that go into the song with the next save. */
+data class WaitingWords(val id: String, val who: Person?, val heading: String, val body: String, val mine: Boolean)
+data class SongVersion(val n: Int, val who: Person?, val back: Boolean, val at: Long)
+data class WantsIn(val who: Person, val what: String)
+
+/** A song several people work on in turns. What is only for them is empty for everybody else. */
+data class Shared(
+    val id: String, val title: String, val status: String, val host: Person?, val yours: Boolean, val anyone: Boolean,
+    /** "in", "asked", "wants" to be let in, or null. */
+    val you: String?,
+    val people: List<Contributor>, val needs: List<Need>, val bpm: Double?, val version: Int, val updatedAt: Long, val trackId: String?,
+    /** Who has it open in the studio, and whether that is oneself. */
+    val inStudio: Person?, val youAreIn: Boolean, val fresh: Boolean, val waiting: Int,
+    val lyrics: String, val parts: List<SongPart>, val mix: String?, val mixMs: Long, val mixOf: Int, val words: List<WaitingWords>, val versions: List<SongVersion>, val asked: List<Person>, val wants: List<WantsIn>,
+) {
+    companion object {
+        fun from(o: JSONObject): Shared {
+            val there = o.optJSONObject("inStudio")
+            val mix = o.optJSONObject("mix")
+            return Shared(
+                o.optString("id"), o.optString("title"), o.optString("status"), Person.from(o.optJSONObject("host")), o.optBoolean("yours"), o.optBoolean("anyone"), o.str("you"),
+                o.list("people") { x -> Person.from(x.optJSONObject("who"))?.let { Contributor(it, x.str("what") ?: "", x.optBoolean("did")) } }, o.list("needs") { Need(it.optString("what"), it.str("by")) },
+                o.num("bpm")?.takeIf { it > 0 }, o.optInt("version"), o.optLong("updatedAt"), o.str("trackId"), Person.from(there?.optJSONObject("who")), there?.optBoolean("you") == true, o.optBoolean("fresh"), o.optInt("waiting"),
+                o.str("lyrics") ?: "", o.list("parts") { SongPart(it.optString("name"), Person.from(it.optJSONObject("by")), it.optInt("from"), it.optInt("to")) }, mix?.str("path"), mix?.optLong("ms") ?: 0, mix?.optInt("of") ?: 0,
+                o.list("words") { WaitingWords(it.optString("id"), Person.from(it.optJSONObject("who")), it.optString("heading"), it.optString("body"), it.optBoolean("mine")) },
+                o.list("versions") { SongVersion(it.optInt("n"), Person.from(it.optJSONObject("who")), it.optBoolean("back"), it.optLong("at")) },
+                o.list("asked") { Person.from(it) }, o.list("wants") { x -> Person.from(x.optJSONObject("who"))?.let { WantsIn(it, x.str("what") ?: "") } },
             )
         }
     }
@@ -636,7 +673,7 @@ data class ArtistSpotlight(val track: Track, val note: String, val endsAt: Long)
 
 data class Discover(
     val contests: List<Contest>, val beatDay: Beat?, val clashLeader: String?, val clashEndsAt: Long, val clashCrews: Int, val top: List<Track>, val battles: List<Battle>, val featured: List<Track>,
-    val playlists: List<Playlist>, val artistPlaylists: List<Playlist>, val artists: List<Person>, val tags: List<Pair<String, Int>>, val online: Int, val liveBattles: Int, val openCalls: Int, val beats: Int, val openCyphers: Int = 0,
+    val playlists: List<Playlist>, val artistPlaylists: List<Playlist>, val artists: List<Person>, val tags: List<Pair<String, Int>>, val online: Int, val liveBattles: Int, val openCalls: Int, val beats: Int, val openCollabs: Int = 0,
     val spotlights: List<ArtistSpotlight> = emptyList(), val firstListen: List<Track> = emptyList(), val emerging: List<Track> = emptyList(),
 ) {
     companion object {
@@ -646,7 +683,7 @@ data class Discover(
             return Discover(
                 o.list("contests", Contest::from), o.optJSONObject("beatDay")?.let(Beat::from), clash?.optJSONObject("leader")?.str("name"), clash?.optLong("endsAt") ?: 0, clash?.optInt("crews") ?: 0,
                 o.list("top", Track::from), o.list("battles", Battle::from), o.list("featured", Track::from), o.list("playlists", Playlist::from), o.list("artistPlaylists", Playlist::from),
-                o.list("artists") { Person.from(it) }, o.list("tags") { it.optString("tag") to it.optInt("songs") }, n.optInt("online"), n.optInt("battles"), n.optInt("calls"), n.optInt("beats"), n.optInt("cyphers"),
+                o.list("artists") { Person.from(it) }, o.list("tags") { it.optString("tag") to it.optInt("songs") }, n.optInt("online"), n.optInt("battles"), n.optInt("calls"), n.optInt("beats"), n.optInt("cyphers") + n.optInt("shared"),
                 o.list("spotlights") { ArtistSpotlight(Track.from(it.getJSONObject("track")), it.optString("note"), it.optLong("endsAt")) },
                 o.list("firstListen", Track::from), o.list("emerging", Track::from),
             )

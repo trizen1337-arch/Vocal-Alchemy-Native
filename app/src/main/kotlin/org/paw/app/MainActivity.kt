@@ -265,6 +265,11 @@ class MainActivity : ComponentActivity() {
                 val appEars = remember { ears(null) }
                 val songEars = remember(controller) { controller?.let { ears(it) } }
 
+                // A song made together, while it opens and while it is sent before it closes.
+                var joining by remember { mutableStateOf<SharedDesk?>(null) }
+                var parting by remember { mutableStateOf<SharedDesk?>(null) }
+                var afterwards by remember { mutableStateOf<() -> Unit>({}) }
+
                 fun openSong(dir: File) {
                     val song = store.load(dir)
                     if (song == null) {
@@ -277,6 +282,7 @@ class MainActivity : ComponentActivity() {
                     }
                     beats?.close()
                     beats = null
+                    controller?.shared?.forget()
                     controller?.stop()
                     // The studio has the speaker to itself while a song is open.
                     social.stopPlaying()
@@ -372,8 +378,8 @@ class MainActivity : ComponentActivity() {
                         controller?.lastExport = null
                     }
                 }
-                // Leaves the open song the way its back button does.
-                fun leaveSong() {
+                fun closeSong() {
+                    controller?.shared?.forget()
                     beats?.close()
                     beats = null
                     controller?.stop()
@@ -382,8 +388,56 @@ class MainActivity : ComponentActivity() {
                     entries = store.list()
                     nav = Nav.Projects
                 }
+                // Leaves the open song the way its back button does. One made
+                // together is sent first, and only then [then].
+                fun leaveSong(then: () -> Unit = {}) {
+                    val c = controller
+                    val desk = c?.shared
+                    if (desk == null || !desk.turn) { closeSong(); then(); return }
+                    if (parting != null) return
+                    parting = desk
+                    afterwards = then
+                    work.launch {
+                        // What is being recorded lands on the timeline first.
+                        if (c.status.transport != TRANSPORT_STOPPED || c.status.recording) c.stopAll()
+                        kotlinx.coroutines.withTimeoutOrNull(5_000) { snapshotFlow { c.status.recording || c.status.recPending || c.importing }.first { !it } }
+                        if (desk.close()) { parting = null; closeSong(); then() }
+                    }
+                }
+                // Opens a song made together. With [from], a song of one's own is what it begins with; with [sound], a beat.
+                fun openShared(id: String, title: String, from: File? = null, sound: File? = null, own: File? = null) {
+                    if (!songsReady || joining != null || parting != null) return
+                    val wire = org.paw.app.social.SocialWire(social.api, File(cacheDir, "wire").apply { mkdirs() })
+                    val desk = SharedDesk(applicationContext, store, id, wire)
+                    joining = desk
+                    social.stopPlaying()
+                    work.launch {
+                        try {
+                            if (from != null) withContext(Dispatchers.IO) { runCatching { org.paw.app.model.SharedLink(id, title, yours = true).write(from) } }
+                            val dir = desk.open(newInput())
+                            entries = store.list()
+                            if (joining !== desk) { desk.drop(); return@launch }
+                            openSong(dir)
+                            val c = controller?.takeIf { it.projectDir == dir } ?: run { desk.drop(); return@launch }
+                            desk.attach(c, work)
+                            if (sound != null && desk.turn) c.importBeat(android.net.Uri.fromFile(sound))
+                            // What it begins with is everybody's at once.
+                            else if (desk.turn && desk.version == 0 && c.song.tracks.any { it.clips.isNotEmpty() }) { joining = null; desk.save() }
+                        } catch (e: java.io.IOException) {
+                            Toast.makeText(this@MainActivity, if (e is SharedRefusal) e.message ?: "That didn't work" else "Can't reach Deivox right now", Toast.LENGTH_LONG).show()
+                            // Out, called off, or no connection: what is here is still theirs to open.
+                            if (own != null && joining === desk) openSong(own)
+                        } finally { if (joining === desk) joining = null }
+                    }
+                }
+                // A song out of the list: through the server when it is made together.
+                fun openOwn(dir: File) {
+                    val link = org.paw.app.model.SharedLink.of(dir)?.takeIf { social.signedIn }
+                    if (link != null) openShared(link.id, link.title, own = dir) else openSong(dir)
+                }
                 fun mix(song: String, dir: File, file: File, lyrics: String): Mixdown {
-                    val (beat, goal) = SongNote.read(dir)
+                    val (beat, note) = SongNote.read(dir)
+                    val goal = org.paw.app.model.SharedLink.of(dir)?.takeIf { it.yours }?.let { Goal.Shared(it.id, it.title) } ?: note
                     return Mixdown(song, file, file.lastModified(), lyrics, beat, goal.forFile(file))
                 }
                 // "Make a beat" plays through a song of its own, so it has the
@@ -418,9 +472,14 @@ class MainActivity : ComponentActivity() {
                         override fun record(name: String, beat: Beat?, sound: File?, goal: Goal?) =
                             newSong(if (sound != null) name else null, sound, beat?.let { BeatTag(it.id, it.title, it.by) }, goal, null)
                         override fun assemble(name: String, beat: BeatTag?, sound: File, verses: List<Pair<String, File>>, goal: Goal.Cypher) = newSong(name, sound, beat, goal, null, verses)
+                        override fun together(id: String, title: String, from: org.paw.app.social.OwnSong?, sound: File?) {
+                            val go = { openShared(id, title, from?.let { store.dirFor(it.name) }, sound) }
+                            if (controller != null) leaveSong(go) else go()
+                        }
+                        override fun songs() = store.list().filter { org.paw.app.model.SharedLink.of(it.dir) == null }.sortedByDescending { it.lastModified }.map { org.paw.app.social.OwnSong(it.name, it.lastModified) }
                         override fun write() = newSong(null, null, null, null, org.paw.app.ui.SongPanel.Lyrics)
                         override fun makeBeat() = openBeats()
-                        override fun mixes(): List<Mixdown> = store.list().flatMap { e ->
+                        override fun mixes(): List<Mixdown> = store.list().filter { org.paw.app.model.SharedLink.of(it.dir)?.yours != false }.flatMap { e ->
                             // Read only: the folder isn't created for songs that have none.
                             val files = (File(e.dir, "mixdowns").listFiles() ?: emptyArray()).filter { it.isFile && it.extension.lowercase() in setOf("wav", "m4a") }
                             if (files.isEmpty()) emptyList() else { val lyrics = store.load(e.dir)?.lyrics ?: ""; files.map { mix(e.name, e.dir, it, lyrics) } }
@@ -431,7 +490,7 @@ class MainActivity : ComponentActivity() {
                             val all = store.list().sortedByDescending { it.lastModified }
                             val e = if (said.isEmpty()) all.firstOrNull() else all.firstOrNull { org.paw.app.barvis.plainName(it.name) == said } ?: all.filter { org.paw.app.barvis.plainName(it.name).startsWith(said) }.let { if (said.length >= 3) it.firstOrNull() else null }
                             social.hideSheet()
-                            if (e != null) openSong(e.dir)
+                            if (e != null) openOwn(e.dir)
                             return e != null
                         }
                         override fun later(steps: List<org.paw.app.barvis.Step>) { todo = steps }
@@ -444,7 +503,7 @@ class MainActivity : ComponentActivity() {
                     val to = link ?: return@LaunchedEffect
                     link = null
                     if (controller?.status?.recording != true) {
-                        if (controller != null) leaveSong()
+                        if (controller != null) { leaveSong { social.follow(to) }; return@LaunchedEffect }
                         nav = Nav.Projects
                     }
                     social.follow(to)
@@ -472,9 +531,8 @@ class MainActivity : ComponentActivity() {
                         add = { ProjectDesk.addOffered(applicationContext, store, newInput()) },
                         open = { dir ->
                             ProjectDesk.close()
-                            if (controller != null) leaveSong()
-                            social.select(org.paw.app.social.Tab.Studio)
-                            openSong(dir)
+                            val go = { social.select(org.paw.app.social.Tab.Studio); openSong(dir) }
+                            if (controller != null) leaveSong(go) else go()
                         },
                         close = { ProjectDesk.close() },
                     ),
@@ -489,15 +547,24 @@ class MainActivity : ComponentActivity() {
                         onDismiss = { fault = null; Faults.seen(applicationContext) },
                     )
                 }
+                joining?.let { d -> org.paw.app.ui.SharedWaiting(d.step ?: "Opening the song", d.progress, null, null, onLeave = { joining = null }, leave = "Not now") }
+                parting?.let { d ->
+                    org.paw.app.ui.SharedWaiting(
+                        d.step ?: "Saving for everybody", d.progress, d.trouble.takeIf { d.step == null },
+                        onAgain = { work.launch { if (d.close()) { parting = null; closeSong(); afterwards() } } },
+                        onLeave = { parting = null; work.launch { d.drop() }; closeSong(); afterwards() }, leave = "Leave it on this device",
+                    )
+                }
                 exportChoice?.let { file ->
+                    val link = remember(file) { (controller?.projectDir ?: file.parentFile?.parentFile)?.let { org.paw.app.model.SharedLink.of(it) } }
                     val made = remember(file) { controller.let { c -> mix(c?.song?.name ?: file.nameWithoutExtension, c?.projectDir ?: file.parentFile?.parentFile ?: file, file, c?.song?.lyrics ?: "") } }
                     ExportChoice(
                         fileName = file.name,
-                        goal = made.goal?.says(),
+                        goal = if (link != null) "It goes on the page of everybody who worked on it" else made.goal?.says(),
+                        only = link?.takeIf { !it.yours }?.let { "Only @${it.host} can publish this song, because they started it. It's saved for everybody when you leave the studio." },
                         onPost = {
                             exportChoice = null
-                            leaveSong()
-                            social.open(SocialRoute.Post(made))
+                            leaveSong { social.open(SocialRoute.Post(made)) }
                         },
                         onSend = {
                             exportChoice = null
@@ -512,7 +579,7 @@ class MainActivity : ComponentActivity() {
                         entries = entries,
                         summaries = summaries,
                         loading = !songsReady,
-                        onOpen = { openSong(it.dir) },
+                        onOpen = { openOwn(it.dir) },
                         onCreate = {
                             // On the first interface that is plugged in, armed
                             // and ready; without one, on the mic and unarmed.
@@ -558,7 +625,7 @@ class MainActivity : ComponentActivity() {
                             BackHandler { leaveSong() }
                             org.paw.app.ui.BeatPage(
                                 room,
-                                onOpen = { room.open { dir -> leaveSong(); openSong(dir) } },
+                                onOpen = { room.open { dir -> leaveSong { openSong(dir) } } },
                                 onClose = { leaveSong() },
                             )
                         }
@@ -569,27 +636,18 @@ class MainActivity : ComponentActivity() {
                         if (c == null) {
                             nav = Nav.Projects
                         } else {
-                            BackHandler {
-                                c.stop()
-                                Engine.closeStreams()
-                                controller = null
-                                entries = store.list()
-                                nav = Nav.Projects
-                            }
+                            BackHandler { leaveSong() }
                             SongScreen(
                                 controller = c,
                                 ui = songUi,
                                 tl = songTimeline,
-                                onBack = {
-                                    c.stop()
-                                    Engine.closeStreams()
-                                    controller = null
-                                    entries = store.list()
-                                    nav = Nav.Projects
-                                },
+                                onBack = { leaveSong() },
                                 onOpenSettings = { nav = Nav.Options(fromSong = true) },
                                 onProjectFile = { ProjectDesk.ask(applicationContext, store, c.projectDir, c.song) },
-                                elsewhere = { steps -> leaveSong(); social.barvisDo(steps) },
+                                elsewhere = { steps ->
+                                    if (c.shared?.turn == true) { leaveSong { social.barvisDo(steps) }; org.paw.app.barvis.Done.Yes() }
+                                    else { leaveSong(); social.barvisDo(steps) }
+                                },
                                 todo = todo,
                                 onTodo = { todo = emptyList() },
                                 names = social.barvisNames(),
@@ -598,7 +656,8 @@ class MainActivity : ComponentActivity() {
                                 onRename = { newName ->
                                     // The song is its folder: close it, rename, open it again.
                                     val dir = c.projectDir
-                                    if (newName == c.song.name || store.exists(newName)) {
+                                    if (c.shared != null) { c.message = NAMED_TOGETHER; true }
+                                    else if (newName == c.song.name || store.exists(newName)) {
                                         newName == c.song.name
                                     } else {
                                         c.stop()

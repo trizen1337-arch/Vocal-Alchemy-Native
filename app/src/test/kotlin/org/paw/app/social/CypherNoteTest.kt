@@ -31,4 +31,17 @@ class CypherNoteTest {
         assertNull(SongNote.read(dir).second)
         dir.deleteRecursively()
     }
+
+    @Test fun a_song_made_together_is_ones_own_once_it_is_out() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "together-${System.nanoTime()}").apply { mkdirs() }
+        SongNote.write(dir, null, Goal.Shared("o_1", "Late train"))
+        assertEquals(Goal.Shared("o_1", "Late train"), SongNote.read(dir).second)
+        org.paw.app.model.SharedLink("o_1", "Late train", yours = false).write(dir)
+        SongNote.reached(File(dir, "mixdowns/x.wav"))
+        assertEquals("o_1", org.paw.app.model.SharedLink.of(dir)?.id)
+        org.paw.app.model.SharedLink("o_1", "Late train", yours = true).write(dir)
+        SongNote.reached(File(dir, "mixdowns/x.wav"))
+        assertNull(org.paw.app.model.SharedLink.of(dir))
+        dir.deleteRecursively()
+    }
 }
