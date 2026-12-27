@@ -112,7 +112,7 @@ mistakes with Black speakers as with white ones (35 against 19 in 100). So:
 ## Cost
 
 Workers AI prices of 26 December 2026. Cloudflare gives every account 10,000 neurons a day; past that it is $0.011 for 1,000. The account is on the
-Workers Paid plan, so songs past the free share are billed and don't stop. A three-minute song:
+Workers Paid plan, so songs past the free share would be billed. `src/ai.js` writes down what every asking takes and stops him at 9,000 until midnight UTC; the song waits. A three-minute song:
 
 | | Neurons |
 |---|---|

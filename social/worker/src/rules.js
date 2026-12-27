@@ -209,8 +209,19 @@ export const RULES = {
   // Membership for somebody else, for credits or by card on the website.
   gift: { aheadDays: 180, perDay: 10 },
 
-  // Barvis listens (barvis.js). A song costs about a fifth to a third of a
-  // cent, so a full day costs at most some 15 cents.
+  // Cloudflare's AI models (ai.js). The account has 10,000 neurons a day for
+  // nothing; past that it would be billed, so everything stops before that.
+  ai: {
+    stop: 9000,                       // of the 10,000: our own count can be a little off
+    writes: 5000,                     // at most this much of it for writing, so that songs still get heard
+    freeWrites: 2500,                 // and this much for people without a membership, so that members find some left
+    paid: 0,                          // what members may write past all that. Every 1,000 are 1.1 cents on the bill, so it stays 0 until the owner says so
+    song: 350,                        // what hearing one song can take
+    bars: 170,                        // what one tap for bars can take
+  },
+
+  // Barvis listens (barvis.js), inside the same free share: a song takes 200
+  // to 340 of the 10,000 neurons a day.
   barvis: {
     perDay: 40,                       // songs a day for everyone together; the rest wait for tomorrow
     memberPerDay: 5, freeSongs: 1,    // members on every song, everybody else on their first
