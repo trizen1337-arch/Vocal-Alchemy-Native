@@ -73,7 +73,7 @@ function trackJson(r, viewerId, t, { slot, liked, reacted, feats, rank, lyrics, 
   }
   if (lyrics !== undefined) out.lyrics = lyrics;
   // Who was asked to be on it: for the one whose song it is, and whoever is asked.
-  if (asks && viewerId === r.user_id) out.asked = asks.map((a) => person(a, 'u', t));
+  if (asks && lyrics !== undefined && viewerId === r.user_id) out.asked = asks.map((a) => person(a, 'u', t));
   if (asks?.some((a) => a.user_id === viewerId)) out.asksYou = true;
   if (r.shared) out.link = `/s/${r.id}`;
   if (viewerId === r.user_id) {
@@ -109,10 +109,10 @@ export async function trackViews(env, ids, viewerId, { slots = {}, lyrics = fals
       env.DB.prepare(
         `SELECT f.track_id, ${personCols('u', 'u')} FROM track_feats f JOIN users u ON u.id = f.user_id AND u.banned = 0 WHERE f.track_id IN (${m}) ORDER BY f.created_at, f.rowid`,
       ).bind(...some),
-      // Only for a song on its own page.
-      ...(lyrics && viewerId ? [env.DB.prepare(
+      // Whether the viewer is asked onto it, everywhere; who else is, only for the artist on the song's own page.
+      ...(viewerId ? [env.DB.prepare(
         `SELECT a.track_id, a.user_id, ${personCols('u', 'u')} FROM feat_asks a JOIN users u ON u.id = a.user_id AND u.banned = 0
-          WHERE a.track_id IN (${m}) AND a.status = 'asked' AND ? IN (a.user_id, a.by_id) ORDER BY a.created_at`,
+          WHERE a.track_id IN (${m}) AND a.status = 'asked' AND ${lyrics ? '? IN (a.user_id, a.by_id)' : 'a.user_id = ?'} ORDER BY a.created_at`,
       ).bind(...some, viewerId)] : []),
     ]);
     const byId = new Map(rows.results.map((r) => [r.id, r]));

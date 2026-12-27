@@ -66,7 +66,10 @@ fun SocialSession.trackMenu(t: Track): List<Pair<String, () -> Unit>> = buildLis
 }
 
 /** Everyone on a song with several artists. */
-fun SocialSession.peopleOf(t: Track) = show { SheetBody("On this song") { for (p in t.people) PersonRow(p, this@peopleOf, follow = false)
+fun SocialSession.peopleOf(t: Track) = show { close -> SheetBody("On this song") {
+    // Asked, and looking for themselves here: this is where they say yes.
+    if (now(t).asksYou) Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { AskedOn(this@peopleOf, t, song = false) { close() } }
+    for (p in t.people) PersonRow(p, this@peopleOf, follow = false)
     for (g in t.guests) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { NameSpot() }
         Spacer(Modifier.width(12.dp))

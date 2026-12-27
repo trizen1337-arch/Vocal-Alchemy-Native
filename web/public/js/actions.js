@@ -6,6 +6,7 @@ import { player } from './player.js';
 import { SheetBody, MenuRow, Bar, Push, Input, Ready, Face, Emblem, Icon, Tag, HandleInput, PasswordInput, ask, askLine, act } from './look.js';
 import { PersonRow, PlaylistArt } from './cards.js';
 import { teamTools } from './tools.js';
+import { AskedOn } from './tagging.js';
 
 /** The ⋯ of a song. */
 export function trackMenu(t) {
@@ -38,7 +39,8 @@ export function trackMenu(t) {
   return m;
 }
 /** Everyone on a song with several artists. */
-export const peopleOf = (t) => session.show(() => html`<${SheetBody} title="On this song">${peopleOn(t).map((p) => html`<${PersonRow} key=${p.handle} person=${p} follow=${false}/>`)}${(t.guests || []).map((g) => html`<div class="row" key=${g}><span class="cspot guestspot"><${Icon} g="Person" size=${20}/></span><span class="grow"><span class="title">${g}</span><span class="small">Not on Deivox</span></span></div>`)}<//>`);
+// Asked, and looking for themselves here: this is where they say yes.
+export const peopleOf = (t) => session.show(({ close }) => html`<${SheetBody} title="On this song">${session.now(t).asksYou && html`<div class="gap"><${AskedOn} t=${t} then=${close}/></div>`}${peopleOn(t).map((p) => html`<${PersonRow} key=${p.handle} person=${p} follow=${false}/>`)}${(t.guests || []).map((g) => html`<div class="row" key=${g}><span class="cspot guestspot"><${Icon} g="Person" size=${20}/></span><span class="grow"><span class="title">${g}</span><span class="small">Not on Deivox</span></span></div>`)}<//>`);
 
 // Sharing ---------------------------------------------------------------------
 

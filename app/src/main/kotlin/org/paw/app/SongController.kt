@@ -1144,7 +1144,7 @@ class SongController(
         private set
 
     /** And this line of the words was to be sung. */
-    private var phraseWhenOpen: VocalPhrase? = null
+    private var phraseWhenOpen: LyricRun? = null
 
     fun putMicAway(away: Boolean) {
         if (away == micAway) return

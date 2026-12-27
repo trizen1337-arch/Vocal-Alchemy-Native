@@ -132,6 +132,16 @@ test('who judged a song and says yes to being on it: their marks and words come 
   assert.ok(kay.credits > 0);
 });
 
+test('who is asked onto a song hears it wherever the song is shown, and nobody else does', async () => {
+  const w = world(), a = await w.user('artist'), b = await w.user('bee'), c = await w.user('cee');
+  const id = await w.track(a, 'Ours', 60_000, { feats: ['bee', 'cee'] });
+  const inFeed = async (u) => (await w.get('/v1/feed/recent', u)).body.tracks.find((t) => t.id === id);
+  assert.equal((await inFeed(b)).asksYou, true); assert.equal((await inFeed(b)).asked, undefined);
+  const own = await inFeed(a); assert.equal(own.asksYou, undefined); assert.equal(own.asked, undefined);
+  await w.post(`/v1/tracks/${id}/feat`, c);
+  assert.equal((await inFeed(c)).asksYou, undefined); assert.equal((await inFeed(b)).asksYou, true);
+});
+
 test('a judge of a paid session who says yes to being on the song is missing from the session again, so another is found', async () => {
   const w = world(), a = await w.user('artist'), j = await w.user('jay'), k = await w.user('kay'), id = await w.track(a, 'Ours');
   w.env.DB.db.exec(`UPDATE tracks SET guarantee_until = 0 WHERE id = '${id}'`);
