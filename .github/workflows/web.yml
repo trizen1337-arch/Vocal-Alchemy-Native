@@ -160,6 +160,21 @@ jobs:
         run: node --no-warnings test/live.js https://deivox.risingsunresell.workers.dev /tmp/look ${{ matrix.browser }}
       - if: always()
         run: python3 -m pip -q install --break-system-packages pillow && python3 web/test/print.py /tmp/look
+  # Only the studio, on a scratch branch, to try it before the rest is done. Nothing copies from there.
+  try:
+    needs: [studio]
+    if: contains(github.event.head_commit.message, '[try]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: studio, path: /tmp/try }
+      - run: |
+          cd /tmp/try && git init -q -b try && git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "The studio built from ${GITHUB_SHA}"
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${{ github.token }}" | base64 -w0)" push -qf "https://github.com/${GITHUB_REPOSITORY}" try:claude/deivox-web-try
   # The built site as files on a branch of its own, for src/hosted.js to copy.
   # Only when asked for with [site] in the message, and only when all is well.
   site:
