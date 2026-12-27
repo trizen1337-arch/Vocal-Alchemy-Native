@@ -7,6 +7,8 @@ import { player } from '../player.js';
 import { goalOf, goalQuery, says, enter, answer, callOut, isCypher } from '../goals.js';
 import { mixAt } from './shelf.js';
 import { ears } from '../ears.js';
+import { api, inPieces, ApiError } from '../core.js';
+import { decode, encode, feeder } from '../encode.js';
 
 const SONG = '/studio/song', SETTINGS = '/studio/settings';
 let el = null, starting = null, touched = performance.now(), awake = null, wantAwake = false, leaving = false;
@@ -40,6 +42,7 @@ export const goalFor = (goal, file) => (goal?.kind === 'verse' && !/ verse( \(\d
 export const page = {
   toast: (t) => session.say(t),
   signedIn: () => session.signedIn,
+  online: () => navigator.onLine !== false,
   stopPlaying: () => player.stop(),
   touched: () => touched,
   says: (note, file) => (note ? says(goalFor(fromNote(note).goal, file)) : null),
@@ -124,6 +127,22 @@ export const page = {
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
   },
   async post(path) { await room.host.store.saveAll(); const m = await mixAt(path); if (m) session.open(`/post?with=${session.hand(m)}`); },
+  // A song made together: the way to the server. Every answer is text, {ok} or {no}.
+  call: (method, path, body) => sayingWhy(async () => ({ ok: await ({ GET: () => api.get(path), POST: () => api.post(path, body ? JSON.parse(body) : {}), PUT: () => api.put(path, body ? JSON.parse(body) : undefined), DELETE: () => api.delete(path) })[method]() })),
+  text: (path) => sayingWhy(async () => { const r = await reach(path); return { ok: { text: await r.text() } }; }),
+  fetchTo: (path, to, progress) => sayingWhy(async () => {
+    const r = await reach(path), all = +r.headers.get('content-length') || 0, parts = []; let n = 0;
+    if (r.body?.getReader) for (const reader = r.body.getReader(); ;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); n += value.length; if (all) progress(n / all); } else parts.push(new Uint8Array(await r.arrayBuffer()));
+    const s = room.host.store, b = new Uint8Array(await new Blob(parts).arrayBuffer());
+    s.mkdir(to.replace(/\/[^/]+$/, ''));
+    if (!s.empty(to) || s.write(to, 0, b, 0, b.length) !== b.length) throw new ApiError(-1, 'full', 'Storage is full or failing');
+    return { ok: {} };
+  }),
+  sendWav: (path, wav, progress) => sayingWhy(async () => {
+    const pcm = await decode(new Blob([await room.host.store.bytes(wav)], { type: 'audio/wav' }));
+    const opus = await encode(feeder(pcm.left, pcm.right, 0, pcm.frames), pcm.frames, 160_000, { progress: (p) => progress(p * 0.4) });
+    for (let tries = 0; ;) try { return { ok: await inPieces(path, opus, 'audio/ogg', (p) => progress(0.4 + p * 0.6), undefined, (step) => step()) }; } catch (e) { if (!e.passing || ++tries > 4) throw e; await new Promise((ok) => { setTimeout(ok, 1000 * 2 ** tries); }); }
+  }),
   problem: (sound) => session.open(`/problem?with=${session.hand({ sound })}`),
   fault: () => faultSaid(keep.get('fault', null)),
   tellFault: () => session.open(`/problem?with=${session.hand({ fault: keep.get('fault', null) })}`),
@@ -135,6 +154,19 @@ export const page = {
   missed: (what, details) => { import('../barvis.js').then((b) => b.missed({ what, details })); },
   get ears() { return ears; },
 };
+
+async function reach(path) {
+  let r; try { r = await fetch(path, { credentials: 'same-origin' }); } catch { throw new ApiError(0, 'offline', ''); }
+  if (!r.ok) { const a = await r.json().catch(() => ({})); throw new ApiError(r.status, a.error || `http_${r.status}`, a.message || "It isn't there any more"); }
+  return r;
+}
+/** The studio's side has no use for a page's errors, so they come as an answer. */
+async function sayingWhy(work) {
+  try { return JSON.stringify(await work()); } catch (e) {
+    if (!(e instanceof ApiError)) console.warn(e);
+    return JSON.stringify({ no: { code: e.code || 'odd', message: e.message || "That didn't work", offline: !!e.passing || !(e instanceof ApiError), missing: e.missing || [] } });
+  }
+}
 
 // The studio went wrong in a way nobody caught, which on a phone ends the app.
 // Here the page starts over: what was made is saved, and it asks as the app does.

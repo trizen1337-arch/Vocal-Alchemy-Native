@@ -239,6 +239,7 @@ fun SongScreen(
 
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             SongTopBar(controller, ui, tl, stepBack, onOpenSettings, onRename, onProjectFile, short = short, exportOpen = exportMenu, onExport = { exportMenu = it }, spoken = ears?.here == true)
+            controller.shared?.let { SharedBar(controller, it) { ui.writing = true } }
 
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
@@ -296,6 +297,16 @@ fun SongScreen(
                 TimingHint(controller, ui)
             }
             TransportBar(controller, ui, motion, short)
+        }
+        controller.shared?.let { desk ->
+            val who = desk.busy
+            if (!desk.warned && !desk.turn && who != null) androidx.compose.ui.window.Dialog(onDismissRequest = { desk.warned = true }) {
+                SharedWarning(who.who, who.you, onLook = { desk.warned = true }, onWrite = { desk.warned = true; ui.writing = true }, onOther = {
+                    desk.warned = true
+                    scope.launch { if (who.you) desk.takeTurn(controller.inputOptions.firstOrNull()?.device ?: org.paw.app.model.InputDevice.Mic, force = true) else { desk.askForTurn(); if (desk.asked) controller.message = "They have been told" } }
+                })
+            }
+            if (ui.writing) androidx.compose.ui.window.Dialog(onDismissRequest = { ui.writing = false }) { WriteWords(desk, who?.takeIf { !it.you && !desk.turn }?.who) { ui.writing = false } }
         }
         if (ui.masteringOpen) {
             Box(Modifier.matchParentSize().blockTouches())

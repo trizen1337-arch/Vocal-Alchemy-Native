@@ -29,6 +29,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import org.paw.app.barvis.packed
 import org.paw.app.model.InputDevice
 import org.paw.app.model.InputOption
@@ -63,6 +64,8 @@ private const val KEEP_AWAKE_WINDOW_MS = 5 * 60_000L
 private class Door {
     var newSong: (title: String?, sound: String?, note: String?, lyrics: Boolean, verses: Array<String>?) -> Unit = { _, _, _, _, _ -> }
     var makeBeat: () -> Unit = {}
+    /** Opens a song made together: its id; a song of one's own to begin it with, by folder; a beat; and whether the lyrics come first. */
+    var openShared: (id: String, title: String, from: String?, sound: String?) -> Unit = { _, _, _, _ -> }
     var beat: () -> String? = { null }
     var settings: () -> Unit = {}
     var openSong: (String) -> Boolean = { false }
@@ -72,6 +75,22 @@ private class Door {
     var state: () -> String = { "songs" }
 }
 private val door = Door()
+
+/** The way to the server that the page has. */
+private object PageWire : SharedWire {
+    private suspend fun said(p: dynamic): JSONObject {
+        val o = JSONObject(waitFor(p) as String)
+        o.optJSONObject("no")?.let { n ->
+            if (n.optBoolean("offline")) throw java.io.IOException(n.optString("message"))
+            throw SharedRefusal(n.optString("code"), n.optString("message"), n.optJSONArray("missing")?.let { a -> List(a.length()) { a.getString(it) } } ?: emptyList())
+        }
+        return o.getJSONObject("ok")
+    }
+    override suspend fun call(method: String, path: String, body: JSONObject?) = said(page.call(method, path, body?.toString()))
+    override suspend fun text(path: String) = said(page.text(path)).getString("text")
+    override suspend fun fetch(path: String, to: File, progress: (Float) -> Unit) { said(page.fetchTo(path, to.path, progress)) }
+    override suspend fun send(path: String, wav: File, progress: (Float) -> Unit) = said(page.sendWav(path, wav.path, progress))
+}
 
 /** The files a song needs while it is open: all but what was exported. */
 private suspend fun bringSong(dir: File) { waitFor(web.store.needAll(dir.path, { p: String -> !p.startsWith(dir.path + "/mixdowns/") })) }
@@ -90,6 +109,10 @@ private fun Studio() {
     var beats by remember { mutableStateOf<BeatRoom?>(null) }
     var entries by remember { mutableStateOf(store.list()) }
     var opening by remember { mutableStateOf(false) }
+    // A song made together, while it opens and while it is sent before it closes.
+    var joining by remember { mutableStateOf<SharedDesk?>(null) }
+    var parting by remember { mutableStateOf<SharedDesk?>(null) }
+    var afterwards by remember { mutableStateOf<() -> Unit>({}) }
     var openOn by remember { mutableStateOf<SongPanel?>(null) }
     var todo by remember { mutableStateOf(emptyList<org.paw.app.barvis.Step>()) }
     val rescue = RescueDesk.state
@@ -150,6 +173,7 @@ private fun Studio() {
             if (song == null) { toast("Can't open ${dir.name}: song file unreadable"); return }
             beats?.close()
             beats = null
+            controller?.shared?.forget()
             controller?.stop()
             page.stopPlaying()
             val fromBackup = store.opensFromBackup(dir)
@@ -161,7 +185,8 @@ private fun Studio() {
             nav = Nav.Song
         } finally { opening = false }
     }
-    fun leaveSong() {
+    fun closeSong() {
+        controller?.shared?.forget()
         val dir = controller?.projectDir.takeIf { beats == null }
         beats?.close()
         beats = null
@@ -172,6 +197,43 @@ private fun Studio() {
         nav = Nav.Projects
         // A phone's browser has little memory: the song's sound goes back to storage.
         if (dir != null) scope.launch { waitFor(web.store.saveAll()); if (controller == null) for (d in listOf("audio", "mixdowns")) web.store.letGo("${dir.path}/$d") }
+    }
+    /** Out of the song. One made together is sent first, and only then [then]. */
+    fun leaveSong(then: () -> Unit = {}) {
+        val c = controller
+        val desk = c?.shared
+        if (desk == null || !desk.turn) { closeSong(); then(); return }
+        if (parting != null) return
+        parting = desk
+        afterwards = then
+        scope.launch {
+            // What is being recorded lands on the timeline first.
+            if (c.status.transport != TRANSPORT_STOPPED || c.status.recording) c.stopAll()
+            kotlinx.coroutines.withTimeoutOrNull(5_000) { snapshotFlow { c.status.recording || c.status.recPending || c.importing }.first { !it } }
+            if (desk.close()) { parting = null; closeSong(); then() }
+        }
+    }
+    /** A song made together. With [from], a song of one's own is what it begins with; with [sound], a beat. */
+    suspend fun openShared(id: String, title: String, from: File?, sound: String?, input: InputDevice, own: File? = null) {
+        if (opening || joining != null || parting != null) return
+        val desk = SharedDesk(context, store, id, PageWire, ready = { bringSong(it) })
+        joining = desk
+        try {
+            if (from != null) runCatching { org.paw.app.model.SharedLink(id, title, yours = true).write(from) }
+            val dir = desk.open(input)
+            entries = store.list()
+            if (joining !== desk) { desk.drop(); return }
+            openSong(dir)
+            val c = controller ?: run { desk.drop(); return }
+            desk.attach(c, scope)
+            if (sound != null && desk.turn) c.importBeat(Uri(sound))
+            // What it begins with is everybody's at once.
+            else if (desk.turn && desk.version == 0 && c.song.tracks.any { it.clips.isNotEmpty() }) desk.save()
+        } catch (e: java.io.IOException) {
+            toast(if (e is SharedRefusal) e.message ?: "That didn't work" else "Can't reach Deivox right now")
+            // Out, called off, or no connection: what is here is still theirs to open.
+            if (own != null && joining === desk) openSong(own)
+        } finally { if (joining === desk) joining = null }
     }
     // "Make a beat" plays through a song of its own.
     fun openBeats() {
@@ -225,6 +287,7 @@ private fun Studio() {
             }
         }
         door.makeBeat = { openBeats() }
+        door.openShared = { id, title, from, sound -> scope.launch { openShared(id, title, from?.let { File(store.root, it) }, sound, micOrUsb) } }
         door.beat = { beats?.let { b -> listOf(b.recipe.name, if (b.making) "making" else "made", b.error ?: b.unmixed ?: "", "${b.controller.playheadFrame}").joinToString("|") } }
         door.settings = { nav = Nav.Options(fromSong = false) }
         door.later = { todo = org.paw.app.barvis.unpacked(it) }
@@ -249,10 +312,18 @@ private fun Studio() {
                 stop = { ProjectDesk.stop() },
                 send = { ProjectDesk.send() },
                 save = { ProjectDesk.save() },
-                open = { dir -> ProjectDesk.close(); if (controller != null) leaveSong(); scope.launch { openSong(dir) } },
+                open = { dir -> ProjectDesk.close(); if (controller != null) leaveSong { scope.launch { openSong(dir) } } else scope.launch { openSong(dir) } },
                 close = { ProjectDesk.close() },
             ),
             saves = "Save to this device",
+        )
+    }
+    joining?.let { d -> org.paw.app.ui.SharedWaiting(d.step ?: "Opening the song", d.progress, null, null, onLeave = { joining = null }, leave = "Not now") }
+    parting?.let { d ->
+        org.paw.app.ui.SharedWaiting(
+            d.step ?: "Saving for everybody", d.progress, d.trouble.takeIf { d.step == null },
+            onAgain = { scope.launch { if (d.close()) { parting = null; closeSong(); afterwards() } } },
+            onLeave = { parting = null; scope.launch { d.drop() }; closeSong(); afterwards() }, leave = "Leave it on this device",
         )
     }
     // It stopped the last time, and nobody has been asked about that yet.
@@ -262,10 +333,12 @@ private fun Studio() {
     }
     exportChoice?.let { file ->
         val note = remember(file) { runCatching { File(controller?.projectDir ?: file.parentFile?.parentFile, NOTE).readText() }.getOrNull() }
+        val link = remember(file) { (controller?.projectDir ?: file.parentFile?.parentFile)?.let { org.paw.app.model.SharedLink.of(it) } }
         ExportChoice(
             fileName = file.name,
-            goal = page.says(note, file.name) as String?,
-            onPost = { exportChoice = null; leaveSong(); page.post(file.path) },
+            goal = if (link != null) "It goes on the page of everybody who worked on it" else page.says(note, file.name) as String?,
+            only = link?.takeIf { !it.yours }?.let { "Only @${it.host} can publish this song, because they started it. It's saved for everybody when you leave the studio." },
+            onPost = { exportChoice = null; leaveSong { page.post(file.path) } },
             onSend = { exportChoice = null; page.share(file.path) },
             onDismiss = { exportChoice = null },
         )
@@ -277,7 +350,7 @@ private fun Studio() {
                 entries = entries,
                 summaries = summaries,
                 loading = false,
-                onOpen = { scope.launch { openSong(it.dir) } },
+                onOpen = { e -> scope.launch { org.paw.app.model.SharedLink.of(e.dir)?.takeIf { page.signedIn() as Boolean && page.online() as Boolean }?.let { openShared(it.id, it.title, null, null, micOrUsb, own = e.dir) } ?: openSong(e.dir) } },
                 onCreate = {
                     val input = usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) }
                     create({ store.createIdea(input, armed = input != null) }) { openSong(it) }
@@ -317,7 +390,7 @@ private fun Studio() {
                         onOpenSettings = { nav = Nav.Options(fromSong = true) },
                         onProjectFile = { ProjectDesk.ask(store, c.projectDir, c.song) },
                         // As in the app's MainActivity; what lies outside the studio is the page's (js/barvis.js).
-                        elsewhere = { steps -> leaveSong(); page.barvis(steps.packed()); org.paw.app.barvis.Done.Yes() },
+                        elsewhere = { steps -> leaveSong { page.barvis(steps.packed()) }; org.paw.app.barvis.Done.Yes() },
                         todo = todo,
                         onTodo = { todo = emptyList() },
                         names = (page.names() as Array<String>).toList(),
@@ -404,6 +477,7 @@ private suspend fun start(host: dynamic, page: dynamic, element: org.w3c.dom.Ele
     val controls = js("({})")
     controls.newSong = { title: String?, sound: String?, note: String?, lyrics: Boolean, verses: Array<String>? -> door.newSong(title, sound, note, lyrics, verses) }
     controls.makeBeat = { door.makeBeat() }
+    controls.openShared = { id: String, title: String, from: String?, sound: String? -> door.openShared(id, title, from, sound) }
     controls.beat = { door.beat() }
     // The fingerprint of a beat, for the check that it is the app's to the last hit.
     controls.beatPrint = { style: String, seed: Int, variant: Int, melody: Int, drums: Int, short: Boolean -> beatPrint(style, seed, variant, melody, drums, short) }

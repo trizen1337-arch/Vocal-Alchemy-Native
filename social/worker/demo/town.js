@@ -319,9 +319,28 @@ export async function town(realNow = Date.now()) {
   await rap(round, p.kaylo, 52_000, 2100); await rap(round, p.minaray, 52_000, 2300); await rap(round, owner, 52_000, 2200);
   const loud = (await must(w.post('/v1/cyphers', p.big_lenox, { title: 'Loudest wins', beatId: beats.booming, bpm: 140, introBars: 0, bars: 8, spots: 4, invite: ['sots'] }))).cypher.id;
   await must(w.post(`/v1/cyphers/${loud}/join`, p.rookiemarz)); await rap(loud, p.rookiemarz, 20_000, 1800);
+  // Songs made together: the owner's, with Mina in the studio and words waiting, one the owner is wanted on, and one that looks for somebody.
+  const bar = 48_000 * 60 * 4 / 86, phone = (u) => `the-phone-of-${u.handle}`, turn = (id, u) => must(w.post(`/v1/shared/${id}/studio`, u, { token: phone(u) }));
+  const project = (tracks, lyrics = '') => JSON.stringify({ sampleRate: 48_000, tempoBpm: 86, beatsPerBar: 4, lyrics, renders: {}, tracks: tracks.map(([uid, name, take, from, bars]) => ({ uid, name, clips: [{ take: `audio/${take}`, start: Math.round(from * bar), length: Math.round(bars * bar) }], samples: [] })) });
+  const keep = async (id, u, base, takes, tracks, lyrics) => {
+    await turn(id, u);
+    for (const x of takes) await must(w.call('PUT', `/v1/shared/${id}/files/${x}?token=${phone(u)}&frames=960000&channels=1&gain=1`, { token: u.token, bytes: oggOpus(2400), headers: { 'content-type': 'audio/ogg' } }));
+    await must(w.post(`/v1/shared/${id}/versions`, u, { token: phone(u), base, project: project(tracks, lyrics), leave: true }));
+    await must(w.call('PUT', `/v1/shared/${id}/mix?version=${base + 1}&ms=94000`, { token: u.token, bytes: oggOpus(4000), headers: { 'content-type': 'audio/ogg' } }));
+  };
+  const night = (await must(w.post('/v1/shared', owner, { title: 'Night shift', needs: ['A verse', 'A hook', 'Guitar'], anyone: true, invite: ['minaray', 'versace_v', 'oldtown_jay'] }))).song.id;
+  await must(w.post(`/v1/shared/${night}/join`, p.minaray, { what: 'A hook' })); await must(w.post(`/v1/shared/${night}/join`, p.versace_v));
+  const beatOf = ['b', 'Beat', 'beat.wav', 0, 32], verseOf = ['v', 'Verse', 'verse.wav', 0, 16];
+  await keep(night, owner, 0, ['beat.wav', 'verse.wav'], [beatOf, verseOf], '[Verse: SotS]\nClocking in while the city turns over\nHeadlights painting the ceiling again');
+  await keep(night, p.minaray, 1, ['hook.wav'], [beatOf, verseOf, ['h', 'Hook', 'hook.wav', 16, 8]], '[Verse: SotS]\nClocking in while the city turns over\nHeadlights painting the ceiling again\n\n[Hook: Mina Ray]\nNight shift, we don\'t sleep\nNight shift, we just keep');
+  await must(w.put(`/v1/shared/${night}/words`, p.versace_v, { heading: 'Verse', body: 'Coffee gone cold on the dash since eleven\nRadio low and the streetlights are kin\nEverybody I know is a number I\'ll text in the morning\nTell them I made it again' }));
+  await must(w.post(`/v1/shared/${night}/join`, p.kaylo, { what: 'Guitar' }));
+  await turn(night, p.minaray);
+  const rivers = (await must(w.post('/v1/shared', p.big_lenox, { title: 'Two rivers', needs: ['A verse'], invite: ['sots'] }))).song.id;
+  const looking = (await must(w.post('/v1/shared', p.rookiemarz, { title: 'First snow', needs: ['A hook', 'Keys'], anyone: true }))).song.id;
   env.DB.db.exec(`DELETE FROM cache`);
   await w.get('/v1/top/songs?when=now', owner); // places in the chart show on the songs
-  return { w, people: p, songs, beats, contest: contest.id, live, over, called: called.id, lists, remix, unity: unity.id, plaza: plaza.id, flyer: flyer.id, cypher: round, loud };
+  return { w, people: p, songs, beats, contest: contest.id, live, over, called: called.id, lists, remix, unity: unity.id, plaza: plaza.id, flyer: flyer.id, cypher: round, loud, night, rivers, looking };
 }
 
 export { keyOf };

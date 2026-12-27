@@ -1,9 +1,9 @@
-// Cyphers: one beat, a verse from everyone, one song. The list of them, the
-// page of one, and starting one.
+// Cyphers: one beat, a verse from everyone, one song. A kind of collab: the list
+// they are in and the choice between the two are in collabs.js.
 import { html, useState, useRef, useEffect } from './vendor/preact.js';
 import { session, useSession, useStore, useLoad, api, q, label, left, count, clock } from './core.js';
 import { player } from './player.js';
-import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, Tabs, Chips, Empty, Ready, Section, MoreMenu, SwitchRow, Labeled, Input, Panel, Face, HandleInput, SheetBody, Cover, PlayDisc, act, ask, askLine } from './look.js';
+import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, Chips, Ready, Section, MoreMenu, SwitchRow, Labeled, Input, Panel, Face, HandleInput, SheetBody, Cover, PlayDisc, act, ask, askLine } from './look.js';
 import { PersonRow, CYPHER } from './cards.js';
 import { report, shareInChat } from './actions.js';
 import { Shield } from './tools.js';
@@ -21,19 +21,8 @@ export function CypherRow({ cypher: c }) {
   return html`<a class="cyphercard" href=${`/cypher/${c.id}`}><span class="title cut">${c.title}</span><span class="small">${label(c.host)}'s cypher, ${facts(c)}</span><${Ring} c=${c}/><span class=${cx('small', (c.you === 'asked' || c.you === 'in') && 'gold')}>${standing(c)}</span></a>`;
 }
 
-const TABS = [['open', 'Open to you'], ['mine', 'Yours']];
-export function CyphersPage({ params }) {
-  useSession();
-  const [tab, setTab] = useState(+(params.get('tab') || 0)), kind = TABS[tab][0], start = () => session.go('/new-cypher');
-  const load = useLoad(`cyphers-${kind}`, async () => (await api.get(`/v1/cyphers?tab=${kind}`)).cyphers);
-  return html`<${Page} title="Cyphers"><${Tabs} options=${TABS.map((t) => t[1])} selected=${tab} onSelect=${setTab} color=${CYPHER}/>
-    <${Scroll} className="lowroom" again=${load.again} busy=${load.busy}><${Ready} load=${load}>${(l) => (l.length ? l.map((c) => html`<${CypherRow} key=${c.id} cypher=${c}/>`)
-      : html`<${Empty} g="Mic" title=${tab ? "You aren't in one yet" : 'No cypher has a free spot'} body=${tab ? 'Take a spot in one, or start your own and ask people onto it.' : 'Start one: you pick the beat, everybody gets their bars on it, and it goes up as one song.'}/>`)}<//><//>
-    <${Push} className="floating" text="Start a cypher" icon="Mic" onClick=${start}/><//>`;
-}
-
 /** Plays something of a cypher, or pauses it. */
-const hear = (key, path, about, ms) => { if (player.current === key) return player.toggle(); player.track = null; player.queue = []; player.onAir = false; return player.play(key, path, about, ms); };
+export const hear = (key, path, about, ms) => { if (player.current === key) return player.toggle(); player.track = null; player.queue = []; player.onAir = false; return player.play(key, path, about, ms); };
 
 export function CypherScreen({ id }) {
   useSession(); useStore(player); useStore(uploads);
@@ -76,11 +65,11 @@ function Bottom({ c, sent, change, invite }) {
 }
 
 /** Several people, looked for while you type. */
-const askSome = (onYes) => session.show(({ close }) => {
+export const askSome = (onYes, about = 'They say yes themselves, by taking a spot.') => session.show(({ close }) => {
   const [list, set] = useState([]);
-  return html`<${SheetBody} title="Who should be on it?" about="They say yes themselves, by taking a spot."><div class="pad col"><${Some} list=${list} onChange=${set}/><${Push} text="Ask them" disabled=${!list.length} onClick=${() => { close(); onYes(list); }}/></div><//>`;
+  return html`<${SheetBody} title="Who should be on it?" about=${about}><div class="pad col"><${Some} list=${list} onChange=${set}/><${Push} text="Ask them" disabled=${!list.length} onClick=${() => { close(); onYes(list); }}/></div><//>`;
 });
-function Some({ list, onChange }) {
+export function Some({ list, onChange }) {
   const [who, setWho] = useState(''), h = who.trim().replace(/^@/, '').toLowerCase();
   const add = (x) => { if (x && !list.includes(x) && list.length < 20) onChange([...list, x]); setWho(''); };
   return html`<div class="col">${list.length > 0 && html`<div class="hpills">${list.map((x) => html`<span class="hpill" key=${x}><span class="title">@${x}</span><${IconButton} g="Close" label=${`Take @${x} off`} size=${40} icon=${15} color="var(--dim)" onClick=${() => onChange(list.filter((y) => y !== x))}/></span>`)}</div>`}
@@ -90,10 +79,10 @@ function Some({ list, onChange }) {
 // Starting one ------------------------------------------------------------------
 
 const BARS = [4, 8, 12, 16, 24, 32], SPOTS = [2, 3, 4, 5, 6, 8, 10], AFTER = [0, 4, 8, 16];
-export function NewCypherPage({ params }) {
+export function NewCypherPage({ params, top }) {
   useSession(); useStore(player);
   const given = params.get('beat'), tag = useLoad(given ? `beat-${given}` : null, () => api.get(`/v1/beats/${given}`)).value?.beat;
-  const [d, set] = useState({ title: '', bpm: '', bars: 1, spots: 2, after: 1, anyone: true, mine: false, invite: [] }), on = (k) => (v) => set((o) => ({ ...o, [k]: v }));
+  const [d, set] = useState({ title: '', bpm: '', bars: 1, spots: 2, after: 1, anyone: true, mine: false, invite: params.get('with') ? [params.get('with').toLowerCase()] : [] }), on = (k) => (v) => set((o) => ({ ...o, [k]: v }));
   const [picked, setPicked] = useState(null), beat = picked?.audio ? picked : picked ? null : tag, file = picked && !picked.audio ? picked : null, ready = useReady(file, false), url = useRef(null);
   useEffect(() => () => { if (url.current) URL.revokeObjectURL(url.current); if (player.current?.startsWith('try:')) player.stop(); }, []);
   useEffect(() => { if (beat?.bpm) on('bpm')(String(beat.bpm)); }, [beat?.id]);
@@ -103,7 +92,7 @@ export function NewCypherPage({ params }) {
   const listen = async () => { if (player.current === key) return player.toggle(); if (file) url.current ||= URL.createObjectURL(await file.blob()); player.track = null; player.queue = []; await player.play(key, beat ? beat.audio : url.current, null, beat?.durationMs || 0); if (after && good) setTimeout(() => player.current === key && player.seek((after * 240_000) / bpm), 400); return undefined; };
   const body = { title: d.title.trim(), bpm, introBars: after, bars, spots, anyone: d.anyone, invite: d.invite };
   const ok = !!body.title && !!name && good && long <= 780 && (beat || (d.mine && !ready.bad));
-  return html`<${Page} title="Start a cypher" close><${Scroll} className="form loose">
+  return html`<${Page} title="Start a collab" close><${Scroll} className="form loose">${top}
       <${Labeled} label="Name" value=${d.title} onInput=${on('title')} placeholder="Friday round" max=${60} capitals/>
       <div class="labeled"><span class="small strong">Beat</span>${name ? html`<div class="line"><${IconButton} g=${player.current === key && player.playing ? 'Pause' : 'Play'} label="Hear where the verses start" back="var(--up)" onClick=${listen}/><span class="grow"><span class="title cut">${name}</span><span class="small cut">${beat ? `By ${label(beat.by)}` : ready.text}</span></span><${TextAction} text="Change" onClick=${pick}/></div>` : html`<${Push} text="Pick a beat" look="quiet" icon="Beat" onClick=${pick}/>`}</div>
       ${name && html`<${Labeled} label="Tempo" value=${d.bpm} onInput=${(x) => on('bpm')(x.replace(/[^\d.]/g, ''))} placeholder="BPM" max=${6} mode="decimal" hint="Everybody's bars are counted by this, so it has to be the beat's own"/>`}
@@ -117,7 +106,7 @@ export function NewCypherPage({ params }) {
       <p class="tiny">Everyone raps over the same bars, so you can put the verses in any order. You get a spot yourself.</p></div><//>`;
 }
 /** A beat out of the library, or a file. */
-function PickBeat({ onPick }) {
+export function PickBeat({ onPick }) {
   const [tab, setTab] = useState(0), [text, setText] = useState(''), [asked, setAsked] = useState('');
   useEffect(() => { const h = setTimeout(() => setAsked(text.trim()), 300); return () => clearTimeout(h); }, [text]);
   const query = [['sort=top', 'sort=new&saved=1', `sort=new&by=${q(session.me?.handle || '')}`][tab], asked && `q=${q(asked)}`].filter(Boolean).join('&');

@@ -55,6 +55,19 @@ export const studio = {
       } catch (e) { if (e.name !== 'AbortError') throw e; } finally { if (this.fetching === p) this.fetching = null; session.emit(); }
     });
   },
+  /** From the tap itself, for what opens a moment later. */
+  rouse: () => { player.unlock?.(); open().then((s) => s.wake()); },
+  /** Opens a song made together, or looks into it while somebody else is there. [beat]: from the library, {title, audio, bpm}, or {name, blob}. */
+  async together(id, title, { from = null, beat = null } = {}) {
+    player.stop(); open().then((s) => s.wake());
+    return session.call(async () => {
+      let sound = null;
+      if (beat) { const name = (beat.title.replace(/[^A-Za-z0-9 _-]/g, '').trim() || 'Beat') + (beat.bpm ? ` ${Math.round(beat.bpm)}bpm` : ''); sound = { name: `${name}.${beat.ext || 'opus'}`, bytes: beat.blob ? await (await beat.blob()).arrayBuffer() : await sip(beat.audio, undefined, () => {}) }; if (beat.id) session.quietly(() => api.post(`/v1/beats/${beat.id}/take`)); }
+      await (await open()).shared(id, title, { from, beat: sound });
+    });
+  },
+  /** One's own songs in the studio, newest first. */
+  songs: async () => (await import('./studio/shelf.js')).songs(),
   cancel() { this.fetching?.stop.abort(); this.fetching = null; session.emit(); },
   settings: () => session.call(async () => (await open()).settings()),
   /** Opens a beat that is only known by name, as the one under a verse. */

@@ -126,7 +126,8 @@ internal fun LyricsPanel(controller: SongController, ui: SongUi, modifier: Modif
                 accent = Colors.accent, filled = editing, padding = 10.dp,
                 onClick = {
                     if (editing) focus.clearFocus()
-                    editing = !editing
+                    // In a song made together one's own part waits for whoever is in the studio.
+                    if (!editing && controller.lookOnly != null) ui.writing = true else editing = !editing
                 },
             )
         }

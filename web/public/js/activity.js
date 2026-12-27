@@ -11,6 +11,8 @@ import { AskedOn } from './tagging.js';
 import { studio } from './door.js';
 import { download } from './battles.js';
 import { teamWords } from './tools.js';
+import { SharedRow } from './collabs.js';
+import { CypherRow } from './cyphers.js';
 
 const emoji = (k) => (REACTIONS.find((r) => r[0] === k) || ['', k])[1].split(' ')[0];
 /** A notice in words: *stars* mark what stands out. */
@@ -29,6 +31,8 @@ export function noticeLine(n) {
     collab_new: `${by} started *${body}* with you`, collab_ask: `${by} wants to make *${body}* with you`, collab_yes: `${by} is in on *${body}*`, collab_turn: `${by} passed *${body}* back. It's your turn`, collab_done: `${by} marked *${body}* as done`,
     cypher_ask: `${by} wants you on the cypher *${plain}*`, cypher_in: `${by} took a spot in *${plain}*`, cypher_verse: `${by} sent a verse for *${plain}*`, cypher_ready: `Every verse for *${plain}* is in. Put it together`, cypher_again: `${by} would like another take for *${plain}*`,
     cypher_posted: `The cypher *${plain}* is up, with you on it`, cypher_off: `${by} called off the cypher *${plain}*`,
+    shared_ask: `${by} wants you on the song *${plain}*`, shared_yes: `${by} is in on *${plain}*`, shared_want: `${by} would like to join *${plain}*`, shared_let_in: `${by} let you in on *${plain}*`, shared_turn: `${by} would like a turn on *${plain}*. Save and leave the studio when you're done`, shared_saved: `${by} worked on *${plain}*. The studio may be free`,
+    shared_words: `${by} wrote lyrics for *${plain}*. They go in with the next save`, shared_posted: `*${plain}* is out, with you on it`, shared_off: `${by} called off *${plain}*`,
     crew_ask: `${by} wants to join your crew${said}`, crew_in: `You're in *${body}*`, crew_joined: `${by} joined *${body}*`, crew_owner: `*${body}* is yours to run now`, crew_push: `${by} put ${song} in Hot with the crew's push`, review: `${by} wrote a review of ${song}`, problem: `${by} reported a problem${said}`, member: `You're a member for *${body} days*. ${by} gave it to you`,
     bought: body.trim() ? `Thank you. *${body} credits* are yours` : "Thank you. You're a *member* now", gift: `${by} gave you *${first} credits*${rest.join('|').trim() ? `: ${rest.join('|').replace(/\*/g, '')}` : ''}`,
     card: "Your card didn't go through for your *membership*. Change it in the shop on the website to stay a member", fraud: `${by} may have paid with a *stolen card*. Refund it in Stripe before the bank takes it back`,
@@ -42,6 +46,7 @@ export function noticeTarget(n) {
   const k = n.kind;
   if (k === 'called_out' || k.startsWith('battle_')) return `battle:${n.ref}`;
   if (k.startsWith('collab_')) return `collab:${n.ref}`;
+  if (k.startsWith('shared_')) return k === 'shared_posted' ? `track:${n.trackId}` : n.ref ? `collab:${n.ref}` : '';
   if (k.startsWith('cypher_')) return k === 'cypher_posted' ? `track:${n.trackId}` : n.ref ? `cypher:${n.ref}` : '';
   if (['crew_ask', 'crew_in', 'crew_joined', 'crew_owner', 'clash_won'].includes(k)) return `crew:${n.ref}`;
   if (['follow', 'friend_joined', 'friend_posted'].includes(k)) return `user:${n.who?.handle}`;
@@ -50,7 +55,7 @@ export function noticeTarget(n) {
 const HIRING = '#9B4DFF', FIRE = '#FF9A4D';
 function glyphOf(k) {
   if (k.startsWith('battle') || k === 'called_out') return ['Battle', BATTLE];
-  if (k.startsWith('collab') || k.startsWith('feat')) return k === 'featured' ? ['Trophy', '#EDBB5F'] : ['Handshake', FEAT];
+  if (k.startsWith('collab') || k.startsWith('shared') || k.startsWith('feat')) return k === 'featured' ? ['Trophy', '#EDBB5F'] : ['Handshake', FEAT];
   if (k.startsWith('crew')) return ['Group', HIRING];
   if (k.startsWith('cypher')) return ['Mic', CYPHER];
   if (k.startsWith('beat') && k !== 'beatday_won') return ['Beat', '#55D4E6'];
@@ -66,16 +71,16 @@ const partOf = (at) => { const d = Date.now() - at; return d < 86400_000 ? 'Toda
 export function ActivityPage() {
   useSession(); useStore(player);
   const [tab, setTab] = useState(0);
-  const pages = usePages('activity', async (next) => { const r = await api.get(`/v1/activity?barvis=1&cypher=1${next == null ? '' : `&before=${next}`}`); return [r.items, r.next]; });
-  const asked = useLoad('invites', async () => { const [b, c] = await Promise.all([api.get('/v1/battles?tab=mine'), api.get('/v1/collabs')]), tags = (await api.get('/v1/tags').catch(() => ({ asks: [] }))).asks.map((x) => x.track); return { tags, battles: b.battles.filter((x) => x.status === 'open' && x.yourSide !== 'by'), collabs: c.collabs.filter((x) => x.asked || x.yourTurn) }; });
+  const pages = usePages('activity', async (next) => { const r = await api.get(`/v1/activity?barvis=1&cypher=1&shared=1${next == null ? '' : `&before=${next}`}`); return [r.items, r.next]; });
+  const asked = useLoad('invites', async () => { const [b, c, o, y] = await Promise.all([api.get('/v1/battles?tab=mine'), api.get('/v1/collabs'), api.get('/v1/shared?tab=mine'), api.get('/v1/cyphers?tab=mine')]), tags = (await api.get('/v1/tags').catch(() => ({ asks: [] }))).asks.map((x) => x.track); return { tags, battles: b.battles.filter((x) => x.status === 'open' && x.yourSide !== 'by'), collabs: c.collabs.filter((x) => x.asked || x.yourTurn), shared: o.songs.filter((x) => x.you === 'asked'), cyphers: y.cyphers.filter((x) => x.you === 'asked') }; });
   // Looking at it is reading it.
   useEffect(() => { if (pages.items) { session.quietly(() => api.post('/v1/activity/seen')); session.unreadActivity = 0; session.emit(); } }, [pages.items?.[0]?.id, !!pages.items]);
-  const w = asked.value, invites = w ? w.battles.length + w.collabs.length + w.tags.length : 0;
+  const w = asked.value, invites = w ? w.battles.length + w.collabs.length + w.tags.length + w.shared.length + w.cyphers.length : 0;
   let part = null;
   return html`<${Page} title="Activity"><${Tabs} options=${['You', invites ? `Invites (${invites})` : 'Invites']} selected=${tab} onSelect=${setTab} color="var(--warn)"/>
     ${tab === 0 ? html`<${Scroll} key="you" again=${pages.again} busy=${pages.busy}><${Ready} load=${pages}>${(l) => (l.length ? html`${l.map((n) => { const p = partOf(n.at), head = p !== part; part = p; return html`<div key=${n.id}>${head && html`<p class="small strong parthead">${p}</p>`}<${NoticeRow} n=${n}/></div>`; })}<${More} pages=${pages}/>` : html`<${Empty} g="Bell" title="Nothing yet" body="Likes, judges, call-outs and answers show up here."/>`)}<//><//>`
       : html`<${Scroll} key="asks" className="gaps" again=${asked.again} busy=${asked.busy}><${Ready} load=${asked}>${() => (invites ? html`${w.tags.map((t) => html`<${AskedOn} key=${t.id} t=${t} song then=${asked.again}/>`)}${w.battles.map((b) => html`<${Panel} key=${b.id} onClick=${() => session.open(`/battle/${b.id}`)}><div class="line twelve">${b.by?.artist && html`<${Face} person=${b.by.artist} size=${46}/>`}<span class="grow"><span class="title">${label(b.by?.artist)} calls you out</span><span class="small gold">${left(b.answerBy)} to answer</span></span>${b.by?.audio && html`<button type="button" class="plainb" aria-label="Play" onClick=${() => player.song(b.by)}><${PlayDisc} playing=${player.current === b.by.id && player.playing} size=${44} className="upback"/></button>`}</div><${Push} text="Answer it" look="fame" icon="Mic" onClick=${() => session.open(`/verse?answer=${b.id}&vs=${b.by?.artist?.handle || ''}`)}/><//>`)}
-          ${w.collabs.map((c) => html`<${CollabCard} key=${c.id} c=${c} again=${asked.again}/>`)}` : html`<${Empty} g="Handshake" title="Nobody's waiting on you" body="Call-outs, invites to work together and songs you're on land here."/>`)}<//><//>`}<//>`;
+          ${w.shared.map((x) => html`<${SharedRow} key=${x.id} song=${x}/>`)}${w.cyphers.map((x) => html`<${CypherRow} key=${x.id} cypher=${x}/>`)}${w.collabs.map((c) => html`<${CollabCard} key=${c.id} c=${c} again=${asked.again}/>`)}` : html`<${Empty} g="Handshake" title="Nobody's waiting on you" body="Call-outs, invites to work together and songs you're on land here."/>`)}<//><//>`}<//>`;
 }
 function NoticeRow({ n }) {
   const [g, color] = glyphOf(n.kind), go = () => session.follow_(noticeTarget(n));
@@ -86,20 +91,11 @@ function NoticeRow({ n }) {
 // Working on a song together -------------------------------------------------
 
 const otherOf = (c) => (session.isMe(c.owner) ? c.partner : c.owner);
-export function CollabsPage() {
-  const load = useLoad('collabs', async () => (await api.get('/v1/collabs')).collabs), start = () => session.open('/collab/new');
-  return html`<${Page} title="Songs together" actions=${html`<${IconButton} g="Plus" label="New" onClick=${start}/>`}><${Scroll} className="gaps" again=${load.again} busy=${load.busy}><${Ready} load=${load}>${(l) => (l.length ? l.map((c) => html`<${CollabCard} key=${c.id} c=${c} again=${load.again}/>`) : html`<${Empty} g="Handshake" title="Nothing in the works" body="Send someone a beat or a take, and pass the song back and forth until it's done." action="Start one" onAction=${start}/>`)}<//><//><//>`;
-}
 function CollabCard({ c, again }) {
   const other = otherOf(c);
   const answer = (yes) => act(async () => { await api.post(`/v1/collabs/${c.id}/answer`, { yes }); again(); if (yes) session.open(`/collab/${c.id}`); });
   return html`<${Panel} onClick=${() => session.open(`/collab/${c.id}`)}><div class="line twelve">${other && html`<${Face} person=${other} size=${46}/>`}<span class="grow"><span class="title cut">${c.title}</span><span class=${cx('small cut', (c.asked || c.yourTurn) && 'gold')}>with ${label(other) || 'someone'}\u00a0 ·\u00a0 ${c.asked ? 'wants you in' : c.status === 'asked' ? 'waiting for a yes' : c.status === 'done' ? 'done' : c.status === 'declined' ? 'they passed' : c.yourTurn ? 'your turn' : 'their turn'}</span></span><${Icon} g="Right" size=${18} color="var(--dim)"/></div>
     ${c.asked && html`<div class="pair low"><${Push} text="Not now" look="quiet" onClick=${() => answer(false)}/><${Push} text="I'm in" onClick=${() => answer(true)}/></div>`}<//>`;
-}
-export function NewCollabPage({ params }) {
-  const [who, setWho] = useState(params.get('with') ? `@${params.get('with')}` : ''), [title, setTitle] = useState(''), h = who.trim().replace(/^@/, '').toLowerCase();
-  return html`<${Page} title="Work together" close><${Scroll} className="form"><div class="labeled"><span class="small strong">With</span><${HandleInput} value=${who} onInput=${setWho}/></div><${Labeled} label="Working title" value=${title} onInput=${setTitle} placeholder="What are you making?" max=${80} capitals/><p class="small">You go first: put a beat, a stem or a take in, and pass it over. They add theirs and pass it back. Files stay between the two of you.</p><//>
-    <div class="bottom"><${Push} text="Ask them" disabled=${!title.trim() || h.length < 3} onClick=${() => act(async () => { const c = (await api.post('/v1/collabs', { partner: h, title: title.trim() })).collab; session.swap(`/collab/${c.id}`); })}/></div><//>`;
 }
 const KINDS = { beat: 'Beat', stem: 'Stem', take: 'Take' }, TYPES = { wav: 'audio/wav', mp3: 'audio/mpeg', m4a: 'audio/mp4', flac: 'audio/flac' };
 const extOf = (name) => (/\.([^.]+)$/.exec(name) || [0, ''])[1].toLowerCase();

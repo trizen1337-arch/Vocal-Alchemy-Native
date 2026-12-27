@@ -22,6 +22,10 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
         get() = org.paw.app.model.VocalProfile.decode(prefs.getString("vocalProfile", null))
         set(value) = prefs.edit().putString("vocalProfile", value.encode()).apply()
 
+    /** This install's own name in a song made together, so that its turn is still its turn after a restart. */
+    val seat: String
+        get() = prefs.getString("seat", null) ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("seat", it).apply() }
+
     /** Output route: "" = auto (interface, else phone), "phone", "usb:<name>". */
     var outputDevice: String
         get() = prefs.getString(KEY_OUTPUT_DEVICE, "") ?: ""

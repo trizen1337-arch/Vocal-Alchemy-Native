@@ -29,6 +29,13 @@ export default {
   },
   /** A new song on its lyrics. */
   async write() { await start(); room.controls.newSong(null, null, null, true); },
+  /** A song made together. [from] is one of one's own to begin it with, [beat] a sound to begin it on. */
+  async shared(id, title, { from = null, beat = null } = {}) {
+    await start();
+    let path = null;
+    if (beat) { const s = room.host.store, b = new Uint8Array(beat.bytes); path = `/cache/picked/beat/${beat.name}`; s.mkdir('/cache/picked'); s.mkdir('/cache/picked/beat'); if (!s.empty(path) || s.write(path, 0, b, 0, b.length) !== b.length) throw new Error('Storage is full or failing'); }
+    room.controls.openShared(id, title, from, path);
+  },
   /** "Make a beat". */
   async makeBeat() { await start(); room.controls.makeBeat(); },
   async settings() { await start(); room.controls.settings(); },

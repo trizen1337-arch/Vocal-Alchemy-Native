@@ -374,7 +374,74 @@ class SongController(
     var canRedo: Boolean by mutableStateOf(false)
         private set
 
+    // ---- a song made together ----
+
+    /** Turns, sending and what others wrote; null for a song of one's own. */
+    var shared: SharedDesk? by mutableStateOf(null)
+
+    /** Set while somebody else is in the studio with this song: it can be
+     *  heard and looked at, and nothing about it changes. Says who. */
+    var lookOnly: String? by mutableStateOf(null)
+
+    /** The song without what somebody who only listens may switch. */
+    private fun Song.toLookAt() = copy(
+        loopStart = 0, loopEnd = 0, loopEnabled = false, clickEnabled = false, countInBars = 0, micBoostDb = 0f,
+        tracks = tracks.map { it.copy(mute = false, solo = false, armed = false, monitor = false) },
+    )
+
+    /** False, with the reason said, for a change that isn't theirs to make now. */
+    private fun mayBecome(next: Song): Boolean {
+        val who = lookOnly ?: return true
+        if (next === song || next.toLookAt() == song.toLookAt()) return true
+        refuse(who, next)
+        return false
+    }
+
+    private fun refuse(who: String, next: Song? = null) {
+        message = "$who is in the studio. You can change things when it's your turn"
+        // What was already sent to the engine on the way here goes back to how the song is.
+        scope?.launch {
+            for (t in next?.tracks.orEmpty()) if (song.track(t.id) == null) Engine.removeTrack(gen, t.id)
+            syncAllToEngine()
+        }
+    }
+
+    /** True when somebody else has the studio, which is said. */
+    private fun notMyTurn(): Boolean { val who = lookOnly ?: return false; refuse(who); return true }
+
+    /** The song as it came from somebody else, in the place of this one, while it is open. */
+    internal fun follow(next: Song) {
+        stopComparing()
+        stopPreview()
+        if (status.transport != TRANSPORT_STOPPED) stopAll()
+        undoStack.clear()
+        redoStack.clear()
+        swap(next.withUids(), theirs = true)
+    }
+
+    /** Words others wrote, put into the lyrics; what is timed stays timed. */
+    internal fun addWords(words: List<org.paw.app.model.SharedWords>) {
+        if (words.isNotEmpty() && lookOnly == null) setLyrics(org.paw.app.model.mergedWords(song.lyrics, words))
+    }
+
+    /** The song as it sounds, into [out], for the others to hear without the studio. */
+    internal suspend fun mixInto(out: File): Boolean {
+        if (exporting || measuring || song.endFrame == 0L) return false
+        val snapshot = song
+        exporting = true
+        exportCancelled.set(false)
+        return try {
+            withContext(Dispatchers.IO) { offlineRenderMutex.withLock { prepareMixdown(snapshot, snapshot.master); run(out, 16) } }
+            true
+        } catch (e: java.io.IOException) {
+            false
+        } finally {
+            exporting = false
+        }
+    }
+
     private fun pushUndo(prev: Song = song) {
+        if (lookOnly != null) return
         undoStack.addLast(prev)
         while (undoStack.size > 100) undoStack.removeFirst()
         redoStack.clear()
@@ -424,12 +491,13 @@ class SongController(
         for (t in song.tracks) syncDiff(was.track(t.id), t)
     }
 
-    private fun swap(s: Song) {
+    private fun swap(s: Song, theirs: Boolean = false) {
+        if (!theirs && !mayBecome(s)) return
         val prev = song
         // Tracks present in the engine but absent in the snapshot must go.
         for (t in prev.tracks) if (s.track(t.id) == null) Engine.removeTrack(gen, t.id)
         song = s
-        queueSave(s)
+        if (theirs) saveFlow.value = PendingSave(s, ProjectStore.nextSave()) else queueSave(s)
         for (t in s.tracks) syncDiff(prev.track(t.id), t)
         syncDiff(prev.master, s.master)
         syncMetronome()
@@ -484,6 +552,7 @@ class SongController(
     val countInBars: Int get() = song.countInBars
 
     private fun saveSettings(s: Song) {
+        if (!mayBecome(s)) return
         val named = s.withUids()
         song = named
         queueSave(named)
@@ -492,6 +561,8 @@ class SongController(
     /** Hands the song to the writer. The place in line is taken here, at the
      *  edit, so a save that waited can never overwrite a later one. */
     private fun queueSave(s: Song) {
+        // What somebody only looking at a shared song switches is for this visit.
+        if (lookOnly != null) return
         saveFlow.value = PendingSave(s, ProjectStore.nextSave())
     }
 
@@ -1099,7 +1170,7 @@ class SongController(
         // Flush any pending edit synchronously. The first try can lose to a
         // passing problem; a second failure is the user's to know about,
         // because the song leaves the screen now.
-        val saved = (1..2).any { runCatching { store.save(projectDir, song) }.isSuccess }
+        val saved = lookOnly != null || (1..2).any { runCatching { store.save(projectDir, song) }.isSuccess }
         if (!saved) {
             android.widget.Toast.makeText(
                 context, "${song.name} could not be saved. Free some storage before you close the app",
@@ -1245,6 +1316,7 @@ class SongController(
             effectiveMode(a) == effectiveMode(b)
 
     private fun commit(updated: Song, vararg resync: Track) {
+        if (!mayBecome(updated)) return
         val prev = song
         song = updated.withUids()
         queueSave(song)
@@ -1370,6 +1442,7 @@ class SongController(
     fun toggleRecord(armedOnly: Boolean = false) = startOrStopRecording(armedOnly, null)
 
     private fun startOrStopRecording(armedOnly: Boolean, phrase: LyricRun?) {
+        if (!captureActiveNow() && notMyTurn()) return
         endAudition()
         stopPreview()
         // Mid device change, Record means "that's enough".
@@ -2230,6 +2303,7 @@ class SongController(
      *  where undo can still find it. Refused while any clip references it, so
      *  a delete can never silence the timeline; the screen confirms first. */
     fun deleteRecording(entry: TakeEntry): Boolean {
+        if (notMyTurn()) return false
         // A take being written has no clip yet and would read as unused.
         if (status.recording || status.recPending) {
             message = "Recordings can be deleted once recording stops"
@@ -3084,6 +3158,7 @@ class SongController(
         } else {
             track.withShownEffects(track.shownEffects.mapIndexed { i, e -> if (i == index) e.copy(bypass = bypass, mix = mix) else e })
         }
+        if (!mayBecome(song.withTrack(updated))) return
         song = song.withTrack(updated)
         queueSave(song)
         Engine.setEffectUnitState(gen, trackId, slot(trackId, index), bypass, mix)
@@ -3103,6 +3178,7 @@ class SongController(
             note = if (effect.pluginId in TIMED && portIndex == 0) note else effect.note,
         )
         val updated = track.withShownEffects(track.shownEffects.mapIndexed { i, e -> if (i == effectIndex) changed else e })
+        if (!mayBecome(song.withTrack(updated))) return
         song = song.withTrack(updated)
         queueSave(song)
         Engine.setEffectParam(gen, trackId, slot(trackId, effectIndex), portIndex, value)
@@ -4435,7 +4511,7 @@ class SongController(
      */
     fun importRecordings(uris: List<android.net.Uri>) {
         val scope = scope ?: return
-        if (importing || uris.isEmpty()) return
+        if (importing || uris.isEmpty() || notMyTurn()) return
         importing = true
         scope.launch {
             try {
@@ -4542,7 +4618,7 @@ class SongController(
 
     fun importBeat(uri: Uri) {
         val scope = scope ?: return
-        if (importing) return
+        if (importing || notMyTurn()) return
         importing = true
         scope.launch {
             try {

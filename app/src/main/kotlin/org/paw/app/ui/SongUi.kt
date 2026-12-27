@@ -62,6 +62,8 @@ sealed interface SongPanel {
 class SongUi(initialMode: SongMode = SongMode.Tracks) {
     var mode: SongMode by mutableStateOf(initialMode)
     var panel: SongPanel? by mutableStateOf(null)
+    /** Words for a song made together are being written. */
+    var writing by mutableStateOf(false)
     var masteringOpen: Boolean by mutableStateOf(false)
     var mixingOpen: Boolean by mutableStateOf(false)
 

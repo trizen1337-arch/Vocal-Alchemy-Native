@@ -13,9 +13,10 @@ import { MyPage, ProfilePage, FollowsPage, EditProfilePage } from './profile.js'
 import { CrewsPage, CrewPage, NewCrewPage, EditCrewPage } from './crews.js';
 import { ContestsPage, ContestScreen, BeatDayScreen, ChartsPage, BattlesPage, BattleScreen, BeatsPage, BeatScreen } from './battles.js';
 import { PostPage, PostPhotoPage, PostBeatPage, GetVersePage, reopen } from './post.js';
-import { CyphersPage, CypherScreen, NewCypherPage } from './cyphers.js';
+import { CypherScreen } from './cyphers.js';
+import { CollabsPage, NewCollabPage, SharedScreen } from './collabs.js';
 import { JudgePage, FeedbackScreen } from './judge.js';
-import { ActivityPage, CollabsPage, NewCollabPage, CollabScreen, MyStatsPage } from './activity.js';
+import { ActivityPage, CollabScreen, MyStatsPage } from './activity.js';
 import { ChatsPage, ChatPage, RoomScreen, RoomInfoPage, NewRoomPage, AddToRoomPage, NewChatPage } from './chat.js';
 import { AccountScreen, SettingsPage, SecurityPage, TwoStepPage, NewPasswordPage, BlockedPage, MembershipPage } from './account.js';
 import { RadioPage, RadioPicksPage } from './radio.js';
@@ -31,13 +32,15 @@ import { ears } from './ears.js';
 // there. It doesn't when told how far; pinching still works in it.
 if (/iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)) document.querySelector('meta[name=viewport]').content = 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover';
 
+/** Two people passing files on is how it was before, and how the app does it up to alpha 26. */
+const AnyCollab = (p) => (p.id.startsWith('o_') ? html`<${SharedScreen} ...${p}/>` : html`<${CollabScreen} ...${p}/>`);
 const ROUTES = [
   ['/studio/song', StudioRoom, true], ['/studio/settings', StudioRoom, true],
   ['/track/:id', TrackPage], ['/numbers/:id', NumbersPage], ['/edit/:id', EditTrackPage], ['/likes/:id', LikersPage], ['/u/:id', ProfilePage], ['/follows/:id', FollowsPage], ['/edit-page', EditProfilePage],
   ['/crew/:id', CrewPage], ['/crews', CrewsPage], ['/crew-new', NewCrewPage], ['/crew-edit/:id', EditCrewPage], ['/contests', ContestsPage], ['/contest/:id', ContestScreen], ['/beatday', BeatDayScreen], ['/charts/:id', ChartsPage], ['/battles', BattlesPage], ['/battle/:id', BattleScreen],
-  ['/cyphers', CyphersPage], ['/cypher/:id', CypherScreen], ['/new-cypher', NewCypherPage], ['/verse', GetVersePage], ['/beats', BeatsPage], ['/beat/:id', BeatScreen], ['/post-beat', PostBeatPage], ['/post', PostPage], ['/photo', PostPhotoPage], ['/judge', JudgePage], ['/feedback', FeedbackScreen], ['/feedback/:id', FeedbackScreen], ['/activity', ActivityPage], ['/career', CareerScreen],
+  ['/cyphers', CollabsPage], ['/cypher/:id', CypherScreen], ['/new-cypher', NewCollabPage], ['/verse', GetVersePage], ['/beats', BeatsPage], ['/beat/:id', BeatScreen], ['/post-beat', PostBeatPage], ['/post', PostPage], ['/photo', PostPhotoPage], ['/judge', JudgePage], ['/feedback', FeedbackScreen], ['/feedback/:id', FeedbackScreen], ['/activity', ActivityPage], ['/career', CareerScreen],
   ['/search', SearchPage], ['/tag/:id', TagScreen], ['/featured', FeaturedPage], ['/playlist/:id', PlaylistScreen], ['/playlists', PlaylistsPage], ['/chats', ChatsPage], ['/chat-new', NewChatPage], ['/chat/:id', ChatPage], ['/room-new', NewRoomPage], ['/room-info/:id', RoomInfoPage], ['/room-add/:id', AddToRoomPage], ['/room/:id', RoomScreen],
-  ['/collabs', CollabsPage], ['/collab/new', NewCollabPage], ['/collab/:id', CollabScreen], ['/account', AccountScreen, true], ['/settings', SettingsPage], ['/security', SecurityPage], ['/two-step', TwoStepPage], ['/password', NewPasswordPage], ['/blocked', BlockedPage], ['/membership', MembershipPage], ['/store', MembershipPage], ['/shop', ShopPage], ['/radio', RadioPage], ['/radio-picks', RadioPicksPage], ['/stats', MyStatsPage],
+  ['/collabs', CollabsPage], ['/collab/new', NewCollabPage], ['/collab/:id', AnyCollab], ['/account', AccountScreen, true], ['/settings', SettingsPage], ['/security', SecurityPage], ['/two-step', TwoStepPage], ['/password', NewPasswordPage], ['/blocked', BlockedPage], ['/membership', MembershipPage], ['/store', MembershipPage], ['/shop', ShopPage], ['/radio', RadioPage], ['/radio-picks', RadioPicksPage], ['/stats', MyStatsPage],
   ['/listened/:id', ListenedPage], ['/styles', StylesPage], ['/style/:id', StylePage], ['/team', TeamPage], ['/team-log', TeamLogPage], ['/helpers', HelpersPage], ['/money', MoneyPage], ['/reports', ReportsPage], ['/problems', ProblemsPage], ['/reviews', ReviewQueuePage], ['/new-contest', NewContestPage], ['/new-news', NewNewsPage], ['/new-release', NewReleasePage], ['/problem', ProblemPage, true], ['/credits', CreditsPage, true], ['/license', LicensePage, true],
 ].map(([path, Screen, open]) => ({ Screen, open, at: new RegExp(`^${path.replace(/:id/, '([^/]+)')}/?$`) }));
 export function routeOf(path) {

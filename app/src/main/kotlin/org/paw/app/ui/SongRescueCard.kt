@@ -96,8 +96,8 @@ fun SongRescueCard(leftBehind: List<String>, state: RescueState?, onBring: () ->
 
 /** A finished mix, signed in: on to Deivox, or off to another app. */
 @Composable
-fun ExportChoice(fileName: String, goal: String? = null, onPost: () -> Unit, onSend: () -> Unit, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) { ExportChoiceCard(fileName, onPost, onSend, onDismiss, goal) }
+fun ExportChoice(fileName: String, goal: String? = null, only: String? = null, onPost: () -> Unit, onSend: () -> Unit, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) { ExportChoiceCard(fileName, onPost, onSend, onDismiss, goal, only) }
 }
 
 @Composable
@@ -105,6 +105,8 @@ fun ExportChoiceCard(
     fileName: String, onPost: () -> Unit, onSend: () -> Unit, onDismiss: () -> Unit,
     /** What the song was made for: "Answers @lyrical". */
     goal: String? = null,
+    /** Why it isn't this person's to post: a song made together is published by who started it. */
+    only: String? = null,
 ) {
     Column(
         Modifier.widthIn(max = 380.dp).fillMaxWidth().card().padding(20.dp),
@@ -112,9 +114,10 @@ fun ExportChoiceCard(
     ) {
         Text("Your mix is ready", style = TitleStyle.copy(fontSize = 20.sp))
         Text(fileName, style = DimStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        if (goal != null) Text(goal, style = DimStyle.copy(color = Colors.warn))
+        if (goal != null && only == null) Text(goal, style = DimStyle.copy(color = Colors.warn))
+        if (only != null) Text(only, style = DimStyle)
         VSpace(4.dp)
-        AppButton(if (goal != null) "Send it" else "Post to Deivox", accent = Colors.accent, filled = true, height = Dimens.touchBig, fontSize = 15.sp,
+        if (only == null) AppButton(if (goal != null) "Send it" else "Post to Deivox", accent = Colors.accent, filled = true, height = Dimens.touchBig, fontSize = 15.sp,
             modifier = Modifier.fillMaxWidth(), onClick = onPost)
         AppButton("Send to another app", height = Dimens.touchBig, fontSize = 15.sp, modifier = Modifier.fillMaxWidth(), onClick = onSend)
         AppButton("Not now", accent = Colors.dim, modifier = Modifier.fillMaxWidth(), onClick = onDismiss)

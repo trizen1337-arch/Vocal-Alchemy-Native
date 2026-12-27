@@ -48,7 +48,7 @@ class Uploads extends Store {
   // Posting -------------------------------------------------------------------
   post(s) {
     const g = s.goal;
-    return this.#add('song', s.title, clean({ title: s.title, description: s.about, lyrics: s.lyrics, sound: s.sound, writing: s.writing, goingFor: s.goingFor, beatId: s.beat?.id, beatCredit: s.beatCredit, feats: s.feats, guests: s.guests, cypherId: g?.kind === 'cypher' ? g.cypher.id : undefined, contestId: g?.kind === 'contest' ? g.contest : null, battle: g?.kind === 'callout' || g?.kind === 'answer' ? true : null }), { explicit: !!s.explicit, ...(s.barvis === false && { barvis: false }) }, s);
+    return this.#add('song', s.title, clean({ title: s.title, description: s.about, lyrics: s.lyrics, sound: s.sound, writing: s.writing, goingFor: s.goingFor, beatId: s.beat?.id, beatCredit: s.beatCredit, feats: s.feats, guests: s.guests, cypherId: g?.kind === 'cypher' ? g.cypher.id : undefined, sharedId: g?.kind === 'shared' ? g.shared.id : undefined, contestId: g?.kind === 'contest' ? g.contest : null, battle: g?.kind === 'callout' || g?.kind === 'answer' ? true : null }), { explicit: !!s.explicit, ...(s.barvis === false && { barvis: false }) }, s);
   }
   postBeat(b) { return this.#add('beat', b.title, clean({ title: b.title, about: b.about, genre: b.genre, bpm: b.bpm, key: b.key }), { rightsOk: true }, b); }
   postPhoto(about, picture) { return this.#add('photo', 'Photo', clean({ kind: 'photo', bytes: picture.size, description: about }), {}, { cover: picture }); }
@@ -212,12 +212,12 @@ class Uploads extends Store {
 }
 const base = (p) => (p.kind === 'beat' ? '/v1/beats' : p.kind === 'verse' || p.kind === 'cypher' ? '/v1/cyphers' : '/v1/tracks');
 const battle = (p) => p.goal?.kind === 'callout' || p.goal?.kind === 'answer';
-const FORMS = /^\/(post|photo|post-beat|verse|new-cypher|beats)(\?|$)/;
+const FORMS = /^\/(post|photo|post-beat|verse|new-cypher|collab\/new|beats)(\?|$)/;
 /** After an upload: to what came of it, unless the person has gone on to something else. */
 function arriveAt(route) {
   const top = session.stack[session.stack.length - 1];
   if (!top) { if (session.tab !== 'studio') session.open(route); return; }
-  if (!/^\/(post|photo|post-beat|verse|new-cypher)(\?|$)/.test(top.path)) return;
+  if (!/^\/(post|photo|post-beat|verse|new-cypher|collab\/new)(\?|$)/.test(top.path)) return;
   let n = 0;
   while (n < session.stack.length && FORMS.test(session.stack[session.stack.length - 1 - n].path)) n++;
   session.arriveOver(n, route);

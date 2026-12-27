@@ -223,14 +223,15 @@ export async function onSharedPerson(request, env, id) {
 /** What the studio needs to open it. */
 async function forStudio(env, c, user) {
   const t = now(env), v = c.version ? await env.DB.prepare(`SELECT files FROM shared_versions WHERE song_id = ? AND n = ?`).bind(c.id, c.version).first() : null, names = new Set(list(v?.files));
-  const [files, words, holder] = (await env.DB.batch([
+  const [files, words, holder, host] = (await env.DB.batch([
     env.DB.prepare(`SELECT name, bytes, frames, channels, gain FROM shared_files WHERE song_id = ? ORDER BY created_at`).bind(c.id),
     env.DB.prepare(`SELECT w.id, w.heading, w.body, ${personCols('u', 'u')} FROM shared_words w JOIN users u ON u.id = w.user_id WHERE w.song_id = ? AND w.state = 'waiting' ORDER BY w.created_at`).bind(c.id),
     env.DB.prepare(`SELECT ${personCols('u', 'u')} FROM users u WHERE u.id = ?`).bind(c.in_id ?? ''),
+    env.DB.prepare(`SELECT handle FROM users WHERE id = ?`).bind(c.host_id),
   ])).map((r) => r.results);
   const busy = holding(c, t) && holder[0];
   return {
-    title: c.title, yours: c.host_id === user.id, version: c.version, project: c.version ? `/v1/shared/${c.id}/project?n=${c.version}` : null, bpm: c.bpm,
+    title: c.title, yours: c.host_id === user.id, host: host[0]?.handle ?? '', version: c.version, project: c.version ? `/v1/shared/${c.id}/project?n=${c.version}` : null, bpm: c.bpm,
     files: files.map((f) => ({ ...f, needed: names.has(f.name), path: `/v1/shared/${c.id}/files/${encodeURIComponent(f.name)}` })),
     words: words.map((w) => ({ id: w.id, heading: w.heading, body: w.body, who: person(w, 'u', t) })),
     busy: busy ? { who: person(holder[0], 'u', t), since: c.in_since, you: c.in_id === user.id } : null,

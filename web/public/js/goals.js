@@ -9,10 +9,12 @@ export const planOf = (c) => ({ id: c.id, title: c.title, bpm: c.bpm, introBars:
 /** A verse for a cypher, and the song its host makes of everybody's. */
 export const verseFor = (c) => ({ kind: 'verse', cypher: planOf(c) });
 export const wholeOf = (c) => ({ kind: 'cypher', cypher: planOf(c) });
+/** A song made together, which only the one who started it publishes. */
+export const sharedGoal = (l) => ({ kind: 'shared', shared: { id: l.id, title: l.title } });
 export const isCypher = (g) => g?.kind === 'verse' || g?.kind === 'cypher';
 
 export function goalQuery(g) {
-  if (!g || isCypher(g)) return ''; // those two never travel in an address
+  if (!g || isCypher(g) || g.kind === 'shared') return ''; // those never travel in an address
   const p = new URLSearchParams(g.kind === 'callout' ? { call: g.who || '' } : g.kind === 'answer' ? { answer: g.battle, vs: g.who || '' } : { contest: g.contest, name: g.title || '' });
   return p.toString();
 }
@@ -23,5 +25,5 @@ export function goalOf(p) {
   return null;
 }
 export const with_ = (path, ...parts) => { const s = parts.filter(Boolean).join('&'); return s ? `${path}?${s}` : path; };
-export const says = (g) => (!g ? null : g.kind === 'callout' ? (g.who ? `Calls out @${g.who}` : 'Open to anyone who steps up') : g.kind === 'answer' ? `Answers @${g.who}` : g.kind === 'verse' ? `Your verse for ${g.cypher.title}` : g.kind === 'cypher' ? `The cypher ${g.cypher.title}` : `Entry for ${g.title}`);
+export const says = (g) => (!g ? null : g.kind === 'callout' ? (g.who ? `Calls out @${g.who}` : 'Open to anyone who steps up') : g.kind === 'answer' ? `Answers @${g.who}` : g.kind === 'verse' ? `Your verse for ${g.cypher.title}` : g.kind === 'cypher' ? `The cypher ${g.cypher.title}` : g.kind === 'shared' ? 'It goes on the page of everybody who worked on it' : `Entry for ${g.title}`);
 export const isBattle = (g) => g?.kind === 'callout' || g?.kind === 'answer';
