@@ -7,6 +7,7 @@ import org.junit.Test
 
 /** What goes from one studio to the next in a song made together. */
 @org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+@org.robolectric.annotation.Config(sdk = [35])
 class SharedSongTest {
     private fun words(who: String, heading: String, body: String) = SharedWords("w", who, heading, body)
 

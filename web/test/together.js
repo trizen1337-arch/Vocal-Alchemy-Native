@@ -66,7 +66,7 @@ try {
   console.log('DID warn and keep the song as it is');
 
   // Words go in with the host's save as he leaves.
-  await g.page.goBack().catch(() => {}); await g.page.goto(`${town.url}/collab/${id}`); await g.page.getByText('Write lyrics').click(); await g.page.getByRole('radio', { name: 'Hook' }).click();
+  await g.page.goBack(); await g.page.waitForURL(`**/collab/${id}`); await g.page.getByText('Write lyrics').click(); await g.page.getByRole('radio', { name: 'Hook' }).click();
   await g.page.getByPlaceholder('Write your part').fill('Late train, last car\nWe ride it to the end'); await g.page.getByText('Send my lyrics').click(); await g.page.getByText('Goes in when Kay Lo saves').waitFor(); await g.shot('together-words');
   await until('him hearing of them', async () => { await rest(42_000); return true; }); await h.shot('together-new-words');
   await h.page.goBack(); const saved = await until('the save on the way out', async () => { const s = await song(); return s.version === 2 && !s.inStudio && s; });

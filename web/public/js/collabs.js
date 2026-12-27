@@ -40,9 +40,11 @@ export function CollabsPage({ params }) {
 // Starting one ----------------------------------------------------------------------
 
 const Kind = ({ g, color, title, about, on, onClick }) => html`<button type="button" class=${cx('kindcard', on && 'on')} style=${`--c:${color}`} aria-pressed=${!!on} onClick=${onClick}><span class="cspot" style=${`color:${color};background:${color}2e`}><${Icon} g=${g} size=${22}/></span><span class="grow"><span class="title">${title}</span><span class="small">${about}</span></span></button>`;
-export function NewCollabPage({ params }) {
+/** Links from before there were collabs lead straight to a cypher. */
+export const NewCypher = ({ params }) => html`<${NewCollabPage} params=${params} start="cypher"/>`;
+export function NewCollabPage({ params, start }) {
   useSession();
-  const [cypher, setCypher] = useState(params.get('kind') === 'cypher');
+  const [cypher, setCypher] = useState((start || params.get('kind')) === 'cypher');
   const kinds = html`<div class="labeled"><span class="small strong">What are you making?</span>
     <${Kind} g="Handshake" color=${TOGETHER} title="A song together" about="Everyone adds what they want: verses, hooks, instruments, ad-libs" on=${!cypher} onClick=${() => setCypher(false)}/>
     <${Kind} g="Mic" color=${CYPHER} title="A cypher" about="Everyone gets the same number of bars on one beat" on=${cypher} onClick=${() => setCypher(true)}/></div>`;
