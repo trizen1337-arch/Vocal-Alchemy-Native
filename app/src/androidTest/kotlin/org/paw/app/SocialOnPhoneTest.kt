@@ -479,7 +479,7 @@ class SocialOnPhoneTest {
         see("GOAT")
         shot(1)
         tap("Discover")
-        see("Get recognized")
+        see("Featured artists")
         shot(2)
         // A shared song's page opens the app on that song.
         val id = args.getString("song")!!
@@ -488,7 +488,7 @@ class SocialOnPhoneTest {
         assertEquals(Route.TrackPage(id), s.stack.last())
         shot(3)
         phone.pressBack()
-        see("Get recognized")
+        see("Featured artists")
         main { s.open(Route.BattlePage(args.getString("called")!!)) }
         tap("Answer it")
         // Recording an answer: the studio opens a new song that knows what it's for.
