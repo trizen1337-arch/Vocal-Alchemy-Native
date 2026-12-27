@@ -1482,6 +1482,8 @@ std::string AudioEngine::startRecordLocked(const std::string& dir, const std::st
     } else {
         mLoopEnabled.store(false, std::memory_order_release);
     }
+    for (auto& t : session->targets)
+        t->journal.open(t->path, t->wav, t->trackId, session->result.loopStart, session->result.loopEnd, mTakeNote);
     mCountdown.store(std::max<int64_t>(0, countInFrames), std::memory_order_release);
     mRecSessionGen = mSongGen.load(std::memory_order_relaxed);
     mRecSessionOwned = std::move(session);
@@ -1635,7 +1637,13 @@ void AudioEngine::finalizeRecordSession(RecordSession& s) {
         // A take that never got a frame (count-in aborted, instant punch-out)
         // is a header-only file; deleting it can't lose audio, and keeping it
         // litters the take browser with 0:00 entries.
+        // A take that landed keeps its journal until the song it is in has been saved.
+        if (t.frames > 0) {
+            if (!s.startNoted) t.journal.start(s.result.startFrame);
+            t.journal.done();
+        }
         if (t.frames == 0) {
+            t.journal.drop();
             if (mRecFramesCaptured.load(std::memory_order_relaxed) > 0) continue;
             std::remove(t.path.c_str());
             continue;
@@ -1720,12 +1728,19 @@ void AudioEngine::recordLoop() {
         }
         drainRing(*s);
         drainPlayed(*s);
+        if (!s->startNoted && mRecStartFrame.load(std::memory_order_acquire) >= 0) {
+            s->startNoted = true;
+            for (auto& t : s->targets) t->journal.start(mRecStartFrame.load(std::memory_order_relaxed));
+        }
         if (mRecCapture.load(std::memory_order_acquire) && --headerFlushIn <= 0) {
             headerFlushIn = kHeaderFlushIters;
             // Keeps every in-flight take valid on disk: if the process dies
             // (a third-party plugin can take it down), the header already
             // describes the audio written so far instead of claiming zero.
-            for (auto& t : s->targets) t->wav.flushHeader();
+            for (auto& t : s->targets) {
+                t->wav.flushHeader();
+                t->journal.frames(t->wav.framesWritten());
+            }
         }
         if (!mRecCapture.load(std::memory_order_acquire)) {
             // Wait until the callback has certainly passed the stop point,
@@ -1791,6 +1806,12 @@ void AudioEngine::setChainControl(int64_t gen, int trackId, int unitIdx, int con
     EffectChain* chain = tr->chain.load(std::memory_order_acquire);
     if (chain) chain->setControl(static_cast<size_t>(unitIdx), static_cast<size_t>(controlIdx),
                                  value);
+}
+
+void AudioEngine::setTakeNote(const std::string& note) {
+    PAW_ASSERT_CONTROL();
+    std::lock_guard<std::mutex> lock(mControlMutex);
+    mTakeNote = note;
 }
 
 void AudioEngine::setPlayedDir(const std::string& dir) {

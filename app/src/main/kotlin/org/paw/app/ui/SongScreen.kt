@@ -285,7 +285,8 @@ fun SongScreen(
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         MessageBanner(controller, Modifier)
-                        if (panel == null) CutOffBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                        if (panel == null) FoundTakesBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                        if (panel == null && controller.foundTakes.isEmpty()) CutOffBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
                         if (ui.mode == SongMode.Tracks && panel == null && controller.cutOff == null) {
                             SungOpenBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
                             BeatBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())

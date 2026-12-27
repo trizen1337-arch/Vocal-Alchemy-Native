@@ -25,7 +25,24 @@ struct ClipRef {
     // from the phone mic carry their boost here, so the file on disk stays
     // exactly what the mic delivered.
     float gain = 1.0f;
+    // The stretch of recording this clip is a piece of, when a cut was made in
+    // it that nobody has touched since: see joinRuns(). Its edges and fades are
+    // the ones that sound; the cut itself is not an edge. runLength 0: a clip
+    // by itself.
+    int64_t runStart = 0;
+    int64_t runLength = 0;
+    int64_t runFadeIn = 0;
+    int64_t runFadeOut = 0;
 };
+
+// Finds the clips that carry on one another: the same recording going on at the
+// same level, with no fade at the cut and nothing of another take in between.
+// They sound as if they had never been cut. A fade may be longer than the piece
+// that carries it, and then goes on in the next. Done once for a list, by
+// whoever makes it, before it is rendered. As soon as a half is moved, trimmed,
+// deleted or changed in any other way it no longer fits, and both have edges
+// of their own again. The song model has the same rule: List<Clip>.runs().
+void joinRuns(std::vector<ClipRef>& clips);
 
 // Renders windows of a clip list into interleaved stereo float buffers.
 // Owns its readers and scratch, so each consumer (prefetch thread, offline

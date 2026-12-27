@@ -11,7 +11,7 @@ const out = join(here, 'build')
 
 // The ones that read files or work for a while. In the app they block a
 // background thread; a browser's page has none, so here they suspend.
-export const SLOW = new Set(['setSamples', 'latencyTestResult', 'computePeaks', 'renderClip', 'voiceLevel', 'clipPeak', 'listenTo', 'findKey', 'findTempo', 'soundPatches', 'freezeNotes', 'mixdownSetSampler', 'mixdownRun', 'mixdownMeasure'])
+export const SLOW = new Set(['setSamples', 'latencyTestResult', 'computePeaks', 'renderClip', 'recoverTake', 'voiceLevel', 'clipPeak', 'listenTo', 'findKey', 'findTempo', 'soundPatches', 'freezeNotes', 'mixdownSetSampler', 'mixdownRun', 'mixdownMeasure'])
 // Written by hand in src/Sound.kt: the page has to open the devices first.
 const BY_HAND = new Set(['openStreams', 'closeStreams'])
 

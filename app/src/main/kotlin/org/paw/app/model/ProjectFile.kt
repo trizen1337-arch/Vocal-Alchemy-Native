@@ -555,7 +555,7 @@ internal fun Song.checked(takes: Set<String>, lost: Set<String> = emptySet()): S
         nextClipId = maxOf(nextClipId, (tracks.maxOfOrNull { t -> t.clips.maxOfOrNull { it.id } ?: 0 } ?: 0) + 1),
         nextPatternId = maxOf(nextPatternId, (patterns.maxOfOrNull { it.id } ?: 0) + 1),
         nextSampleId = maxOf(nextSampleId, (tracks.maxOfOrNull { t -> t.samples.maxOfOrNull { it.id } ?: 0 } ?: 0) + 1),
-        tracks = tracks.map { t -> t.copy(name = t.name.take(200), clips = t.clips.map { it.clampFades() }) },
+        tracks = tracks.map { t -> t.copy(name = t.name.take(200), clips = t.clips.clampFades()) },
     )
 }
 
