@@ -19,6 +19,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -156,7 +157,7 @@ class RealSessionTest {
         ui { c.setLoopEnabled(false) }
 
         // Every export, from the real renderer and the phone's own encoder.
-        for (kind in ExportKind.entries) {
+        for (kind in ExportKind.entries - ExportKind.Verse) {
             val file = c.exportMixdown(kind)
             assertNotNull("$kind: ${c.message}", file)
             assertTrue(file!!.length() > 10_000)
@@ -167,8 +168,7 @@ class RealSessionTest {
                     assertEquals(2L, info[1])
                 }
                 ExportKind.M4a -> assertEquals("m4a", file.extension)
-                // For a cypher: the voices alone, one channel is enough.
-                ExportKind.Verse -> assertTrue(Engine.wavInfo(file.path)[0] >= 48_000L)
+                ExportKind.Verse -> error("only for a cypher")
                 ExportKind.Stems, ExportKind.DryStems -> ZipFile(file).use { z ->
                     assertEquals("$kind", listOf("01 Beat.wav", "02 Lead.wav"), z.entries().toList().map { it.name })
                     // A four second beat and a shorter vocal, the same length.
@@ -176,6 +176,7 @@ class RealSessionTest {
                 }
             }
         }
+        assertNull("no cypher, no verse for one", c.exportMixdown(ExportKind.Verse))
         assertTrue(store.mixdownDir(c.projectDir).listFiles()!!.none { it.name.endsWith(".part") })
 
         // Mastering, levelled by measuring the real chain.
@@ -583,7 +584,7 @@ class RealSessionTest {
     fun instrumentsOnTheRealEngine() = runBlocking {
         val id = ui { c.addInstrumentTrack() }
         val patches = c.sounds.patches(STARTER_FONT)
-        assertEquals(67, patches.size)
+        assertEquals(70, patches.size)
         fun level() = c.meters[id] ?: 0f
 
         // Played by hand, through its own track, and quiet again after.

@@ -84,8 +84,10 @@ private fun metal(r: BeatRecipe, key: Key, bpm: Int): Band {
     fun picked(h: Hand2) = (0 until 8).flatMap { bar -> val at = rootOf(chords[bar % 4], key, low) + 12; (0 until B).flatMap { s -> h.chord(bar * B + s, 0.95f, listOf(at, at + 7), if (s % 4 == 0) 108 else 94) } }
     fun wide(h: Hand2) = if (kind == Heavy.Extreme) picked(h) else ringing(h)
     val L = Hand2(r, BeatLayer.Chords, "left", 7); val R = Hand2(r, BeatLayer.Chords, "right", 9); val bs = Hand2(r, BeatLayer.Bass, "bass", 4)
-    val bassVerse = (0 until 8).flatMap { bar -> riff[bar % 4].let { x -> x.chug.map { bs.note(bar * B + it, 0.9f, low - 12, 104) } + x.open.mapIndexed { i, (s, up) -> bs.note(bar * B + s, ((x.open.getOrNull(i + 1)?.first ?: B) - s) - 0.1f, low - 12 + up, 110) } } }
-    val bassHook = (0 until 8).flatMap { bar -> (0 until B step 2).map { bs.note(bar * B + it, 1.8f, rootOf(chords[bar % 4], key, low) - 12, if (it == 0) 112 else 100) } }
+    // An octave under the guitars, as long as a bass has a string for it.
+    val deep = if (low - 12 < 23) low else low - 12
+    val bassVerse = (0 until 8).flatMap { bar -> riff[bar % 4].let { x -> x.chug.map { bs.note(bar * B + it, 0.9f, deep, 104) } + x.open.mapIndexed { i, (s, up) -> bs.note(bar * B + s, ((x.open.getOrNull(i + 1)?.first ?: B) - s) - 0.1f, deep + up, 110) } } }
+    val bassHook = (0 until 8).flatMap { bar -> (0 until B step 2).map { bs.note(bar * B + it, 1.8f, rootOf(chords[bar % 4], key, deep), if (it == 0) 112 else 100) } }
 
     val dr = r.dice(BeatLayer.Drums, "metal", big = true)
     val half = dr.chance(if (kind == Heavy.Modern) 85 else 35)                       // the snare on three: heavier, and half as fast
