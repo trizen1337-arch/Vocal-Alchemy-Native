@@ -5,7 +5,7 @@ name: Website checks
 on:
   push:
     branches: ['claude/deivox-web**', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'codex/desktop-web-polish']
-    paths: ['web/**', 'app/src/main/**', '.github/workflows/web.yml']
+    paths: ['desktop/**', '.github/workflows/windows-preview.yml', 'web/**', 'app/src/main/**', '.github/workflows/web.yml']
 permissions:
   contents: read
 concurrency:
@@ -80,7 +80,16 @@ jobs:
       - name: Browser
         working-directory: web
         run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Drag a sample with the mouse
+        working-directory: web
+        run: node --no-warnings test/clip-drag.js ${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: clip-drag-${{ matrix.browser }}
+          path: /tmp/clip-*.png
       - name: Draw notes
+        if: always()
         working-directory: web
         run: node --no-warnings test/notes.js /tmp/look ${{ matrix.browser }}
       - name: Studio
@@ -218,3 +227,25 @@ jobs:
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "The website built from ${GITHUB_SHA}"
           git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${{ github.token }}" | base64 -w0)" push -qf "https://github.com/${GITHUB_REPOSITORY}" site:claude/deivox-web-site
           echo "SITE $(git rev-parse HEAD)"
+
+  desktop:
+    needs: [tests, studio]
+    if: github.ref == 'refs/heads/codex/desktop-web-polish' && contains(github.event.head_commit.message, '[desktop]')
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/windows-preview.yml
+  browser-bundle:
+    needs: [tests, studio]
+    if: github.ref == 'refs/heads/codex/desktop-web-polish'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: studio, path: web/public/studio }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Deivox-browser-site
+          path: web/public
+          if-no-files-found: error

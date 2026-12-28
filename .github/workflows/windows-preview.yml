@@ -1,9 +1,11 @@
 name: Deivox desktop previews
 on:
-  push:
-    branches: ['codex/desktop-web-polish']
-    paths: ['desktop/assets.cjs', 'desktop/main.cjs', 'desktop/package.json', '.github/workflows/windows-preview.yml']
+  workflow_call:
   workflow_dispatch:
+    inputs:
+      studio_run:
+        description: Website checks run with the matching studio
+        required: true
 permissions:
   contents: read
   actions: read
@@ -28,7 +30,7 @@ jobs:
           name: studio
           path: web/public/studio
           github-token: ${{ github.token }}
-          run-id: '52317537321'
+          run-id: ${{ inputs.studio_run || github.run_id }}
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - run: |
@@ -47,7 +49,10 @@ jobs:
             if [[ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]] && [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns) == 1 ]]; then
               printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile deivox-ci "%s" flags=(unconfined) {\n  userns,\n}\n' "$PWD/node_modules/electron/dist/electron" | sudo apparmor_parser -r
             fi
-            xvfb-run -a npx electron . --smoke-test
+            Xvfb :99 -screen 0 1440x1000x24 &
+            export DISPLAY=:99
+            sleep 2
+            npx electron . --smoke-test
           else
             npx electron . --smoke-test
           fi

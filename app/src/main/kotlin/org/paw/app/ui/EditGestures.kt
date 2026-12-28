@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -256,6 +258,8 @@ internal fun Modifier.timelineGestures(
         // The outer pass comes first, so a decision made here keeps the
         // buttons and the scrolling inside from acting on the same finger.
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val mouse = down.type == PointerType.Mouse
+        if (mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
         val stoppedGlide = motion.halt()
         val onButton = awaitPointerEvent(PointerEventPass.Main).changes.any { it.id == down.id && it.isConsumed }
         val x0 = down.position.x - headerPx
@@ -286,7 +290,7 @@ internal fun Modifier.timelineGestures(
 
         var heldStill = false
         var doing = Doing.Undecided
-        var mayHold = under != null
+        var mayHold = under != null && !mouse
         var moved = Offset.Zero
         var finger = down.position
         var pointer: PointerId = down.id
@@ -420,12 +424,22 @@ internal fun Modifier.timelineGestures(
                 when (doing) {
                     Doing.Undecided -> {
                         moved += delta
-                        val slop = viewConfiguration.touchSlop
+                        val slop = if (mouse) 3.dp.toPx() else viewConfiguration.touchSlop
                         val far = moved.getDistance()
                         if (far > slop) {
                             doing = when {
                                 handle != null && abs(moved.x) >= abs(moved.y) * 0.6f -> {
                                     edit.drag = handle
+                                    follow()
+                                    Doing.Clip
+                                }
+                                // The clip body follows a primary mouse drag immediately.
+                                // Touch keeps long-press pickup and swipe navigation.
+                                mouse && under != null && track != null && handle == null -> {
+                                    controller.selectedClip = track.id to under.id
+                                    onSelectTrack(track.id)
+                                    edit.closeTool()
+                                    edit.drag = ClipDrag.Move(track.id, under, track.id)
                                     follow()
                                     Doing.Clip
                                 }
