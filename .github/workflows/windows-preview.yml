@@ -1,0 +1,39 @@
+name: Windows desktop preview
+on:
+  push:
+    branches: ['codex/desktop-web-polish']
+    paths: ['desktop/**', '.github/workflows/windows-preview.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - name: Embed the Deivox icon
+        shell: python
+        run: |
+          import pathlib, struct
+          png = pathlib.Path('web/public/icons/icon-192.png').read_bytes()
+          assert struct.unpack('>II', png[16:24]) == (192,192)
+          pathlib.Path('desktop/Deivox.ico').write_bytes(struct.pack('<HHHBBBBHHII',0,1,1,192,192,0,0,1,32,len(png),22)+png)
+      - run: dotnet publish desktop/Deivox.csproj -c Release -o preview
+      - name: Check single-file launch and WebView2 initialization
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path standalone
+          Copy-Item preview/Deivox.exe standalone/
+          $p = Start-Process ./standalone/Deivox.exe -ArgumentList '--smoke-test' -PassThru
+          if (!$p.WaitForExit(90000)) { $p.Kill(); throw 'Startup timed out' }
+          if ($p.ExitCode -ne 0) { throw "Startup failed ($($p.ExitCode))" }
+          Get-FileHash standalone/Deivox.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Deivox-Windows-x64-preview
+          path: standalone/Deivox.exe
+          if-no-files-found: error
