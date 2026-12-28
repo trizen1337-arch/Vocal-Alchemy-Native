@@ -85,7 +85,7 @@ private fun SocialSession.goPay(item: String, what: String, to: String? = null, 
     val context = LocalContext.current
     SheetBody(what) {
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("You need to be 18, or have a parent's okay. ${till.how}", style = Type.body.copy(color = Colors.dim))
+            Text(if (org.paw.app.BuildConfig.PLAY) till.how else "You need to be 18, or have a parent's okay. ${till.how}", style = Type.body.copy(color = Colors.dim))
             TextAction("What holds when you buy", { openLink(context, api.url("/terms")) })
             Push("That's fine, go to pay", { close(); context.activity()?.let { a -> call { till.pay(this@goPay, a, item, to, quiet) } } }, Modifier.fillMaxWidth())
             Push("Cancel", close, Modifier.fillMaxWidth(), look = Look.Quiet)

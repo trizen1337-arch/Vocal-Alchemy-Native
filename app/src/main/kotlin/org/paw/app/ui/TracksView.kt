@@ -1,6 +1,11 @@
 package org.paw.app.ui
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import org.paw.app.ExportKind
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -305,43 +310,36 @@ private fun SnapButton(ui: SongUi) {
  */
 @Composable
 private fun TrackHeader(track: Track, controller: SongController, ui: SongUi, selected: Boolean, modifier: Modifier) {
-    val color = trackColor(track.id)
+    val color = trackColor(track)
     val beat = track.kind == TRACK_BEAT
     val armed = track.armed && track.kind == TRACK_AUDIO
-    var menu by remember { mutableStateOf(false) }
+    var menu by remember(track.id) { mutableStateOf(false) }
+    val show = { selectTrack(controller, ui, track.id); menu = true }
     Row(
-        modifier
-            .background(Colors.bg)
-            .background(color.copy(alpha = if (selected) 0.20f else 0f))
-            .combinedClickable(onLongClickLabel = "Rename, copy, move or remove", onLongClick = { menu = true }) {
+        modifier.background(Colors.bg)
+            .background(color.copy(alpha = if (selected) 0.26f else 0.09f))
+            .combinedClickable(onLongClickLabel = "Track actions", onLongClick = show) {
                 if (selected) ui.open(SongPanel.Inspector(track.id)) else selectTrack(controller, ui, track.id)
             }
             .testTag("track-${track.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.width(34.dp).fillMaxHeight().clickable { selectTrack(controller, ui, track.id); menu = true }.testTag("track-menu-${track.id}").semantics { contentDescription = "What to do with ${track.name}" },
-            contentAlignment = Alignment.Center,
-        ) {
-            TrackMenu(track, controller, ui, menu) { menu = false }
-            Canvas(Modifier.size(20.dp)) {
-                val tint = if (armed) Colors.red else color
-                when {
-                    track.isBus -> FadersGlyph(tint)
-                    beat -> PadsGlyph(tint)
-                    track.kind == TRACK_INSTRUMENT -> KeysGlyph(if (track.id in controller.soundProblems) Colors.warn else tint)
-                    track.backing || track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE -> WaveGlyph(tint)
-                    else -> MicGlyph(tint)
+        Spacer(Modifier.width(3.dp).fillMaxHeight().background(color))
+        Spacer(Modifier.width(7.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Canvas(Modifier.size(16.dp)) {
+                    val tint = if (armed) Colors.red else color
+                    when {
+                        track.isBus -> FadersGlyph(tint)
+                        beat -> PadsGlyph(tint)
+                        track.kind == TRACK_INSTRUMENT -> KeysGlyph(if (track.id in controller.soundProblems) Colors.warn else tint)
+                        track.backing || track.inputDevice == InputDevice.None || track.inputMode == INPUT_NONE -> WaveGlyph(tint)
+                        else -> MicGlyph(tint)
+                    }
                 }
+                Text(track.name, style = NameStyle.copy(fontSize = 14.sp, color = color), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(
-                track.name,
-                style = NameStyle.copy(fontSize = 14.sp, color = color),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                 val fx = track.fxOn
                 val rack = track.rack?.name?.removeSuffix(", changed")
@@ -353,29 +351,81 @@ private fun TrackHeader(track: Track, controller: SongController, ui: SongUi, se
                 if (track.solo) Chip("S", Colors.on, lit = true) { controller.updateTrack(track.id) { it.copy(solo = false) } }
             }
         }
+        TrackActions(track, controller, ui, menu, show) { menu = false }
         LiveMeter(controller, track.id, Modifier.fillMaxHeight().padding(vertical = 4.dp), vertical = true, thickness = 3.dp)
         Spacer(Modifier.width(3.dp))
     }
 }
 
-/** What is done with a track as a whole. */
+/** Both the timeline and mixer use the same actions and touch target. */
 @Composable
-private fun TrackMenu(track: Track, controller: SongController, ui: SongUi, open: Boolean, onClose: () -> Unit) {
-    DropdownMenu(expanded = open, onDismissRequest = onClose, containerColor = Colors.raised) {
-        @Composable
-        fun item(label: String, color: Color = Colors.text, enabled: Boolean = true, onClick: () -> Unit) = DropdownMenuItem(
-            text = { Text(label, style = BodyStyle.copy(color = if (enabled) color else Colors.dim)) }, enabled = enabled, onClick = { onClose(); onClick() },
-        )
-        val at = controller.song.tracks.indexOfFirst { it.id == track.id }
-        Text(track.name, style = NameStyle.copy(color = trackColor(track.id)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp).padding(horizontal = 12.dp, vertical = 8.dp))
-        item("Rename") { ui.naming = track.id }
-        item("Level, input and more") { ui.open(SongPanel.Inspector(track.id)) }
-        if (!track.isBus) item("Duplicate track") { controller.duplicateTrack(track.id)?.let { selectTrack(controller, ui, it) } }
-        item("Move up", enabled = at > 0) { controller.moveTrack(track.id, -1) }
-        item("Move down", enabled = at in 0 until controller.song.tracks.lastIndex) { controller.moveTrack(track.id, 1) }
-        item("Remove", Colors.red, enabled = !controller.status.recording && !controller.status.recPending) {
-            controller.removeTrack(track.id)
-            if (controller.song.track(track.id) == null) controller.message = "${track.name} is gone. Undo brings it back"
+internal fun TrackActions(track: Track, controller: SongController, ui: SongUi,
+                          expanded: Boolean = false, show: (() -> Unit)? = null, close: (() -> Unit)? = null) {
+    var local by remember(track.id) { mutableStateOf(false) }
+    var palette by remember(track.id) { mutableStateOf(false) }
+    val dismiss = { local = false; palette = false; close?.invoke(); Unit }
+    val scope = rememberCoroutineScope()
+    val busy = controller.status.recording || controller.status.recPending || controller.startingRecord
+    val tint = trackColor(track)
+    Box {
+        IconButton(MoreGlyph, onClick = {
+            selectTrack(controller, ui, track.id)
+            if (show != null) show() else local = true
+        }, tint = Colors.text, glyphSize = 20.dp, size = 40.dp,
+            modifier = Modifier.testTag("track-menu-${track.id}").semantics { contentDescription = "Track menu for ${track.name}" })
+        DropdownMenu(expanded = expanded || local, onDismissRequest = dismiss, containerColor = Color(0xFF121621),
+            shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Color(0xFF303646)),
+            modifier = Modifier.width(224.dp)) {
+            @Composable
+            fun item(label: String, color: Color = Colors.text, enabled: Boolean = true, action: () -> Unit) = DropdownMenuItem(
+                text = { Text(label, style = BodyStyle.copy(fontSize = 16.sp, color = if (enabled) color else Colors.dim)) },
+                enabled = enabled, onClick = { dismiss(); action() },
+            )
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(tint))
+                Spacer(Modifier.width(9.dp))
+                Text(track.name, style = NameStyle.copy(color = tint), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            HorizontalDivider(color = Colors.line)
+            if (palette) {
+                val names = listOf("Violet", "Coral", "Blue", "Gold", "Mint", "Pink", "Lime", "Teal")
+                for (row in TrackColors.indices.chunked(4)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    for (index in row) Box(Modifier.size(48.dp).semantics { contentDescription = names[index] }.clickable {
+                        controller.updateTrack(track.id) { it.copy(colorIndex = index) }
+                        dismiss()
+                    }, contentAlignment = Alignment.Center) {
+                        Canvas(Modifier.size(28.dp)) {
+                            drawCircle(TrackColors[index])
+                            if (TrackColors[index] == tint) drawCircle(Colors.ink, radius = 4.dp.toPx())
+                        }
+                    }
+                }
+                item("Use default color") { controller.updateTrack(track.id) { it.copy(colorIndex = null) } }
+            } else {
+                val at = controller.song.tracks.indexOfFirst { it.id == track.id }
+                item("Effects") { ui.open(SongPanel.Inspector(track.id, InspectorTab.Fx)) }
+                if (!track.isBus) item("Duplicate track", enabled = !busy) { controller.duplicateTrack(track.id)?.let { selectTrack(controller, ui, it) } }
+                item("Track settings") { ui.open(SongPanel.Inspector(track.id)) }
+                item("Automation") { ui.open(SongPanel.Inspector(track.id, InspectorTab.Automation)) }
+                item("Routing") { ui.open(SongPanel.Inspector(track.id, InspectorTab.Routing)) }
+                HorizontalDivider(color = Colors.line)
+                if (at > 0) item("Move up", enabled = !busy) { controller.moveTrack(track.id, -1) }
+                if (at in 0 until controller.song.tracks.lastIndex) item("Move down", enabled = !busy) { controller.moveTrack(track.id, 1) }
+                item("Rename") { ui.naming = track.id }
+                DropdownMenuItem(text = { Text("Change color", style = BodyStyle.copy(fontSize = 16.sp)) },
+                    onClick = { palette = true })
+                if (!track.isBus && track.clips.isNotEmpty()) {
+                    HorizontalDivider(color = Colors.line)
+                    val ready = !busy && !controller.exporting && !controller.measuring && !controller.importing
+                    item("Export track as M4A", enabled = ready) { scope.launch { controller.exportMixdown(ExportKind.M4a, trackId = track.id) } }
+                    item("Export track as WAV", enabled = ready) { scope.launch { controller.exportMixdown(ExportKind.Wav24, trackId = track.id) } }
+                }
+                HorizontalDivider(color = Colors.line)
+                item("Remove", Color(0xFFFF716F), enabled = !busy) {
+                    controller.removeTrack(track.id)
+                    if (controller.song.track(track.id) == null) controller.message = "${track.name} is gone. Undo brings it back"
+                }
+            }
         }
     }
 }

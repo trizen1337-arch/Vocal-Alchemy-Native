@@ -47,7 +47,7 @@ import org.paw.app.model.tune
 internal fun TunePage(controller: SongController, track: Track) {
     val tune = track.tune
     val on = tune?.on == true
-    val color = trackColor(track.id)
+    val color = trackColor(track)
     val turning = remember(track.id) { Turning() }
     var live by remember(track.id) { mutableStateOf<Tune?>(null) }
     var liveStyle by remember(track.id) { mutableStateOf<StylePick?>(null) }

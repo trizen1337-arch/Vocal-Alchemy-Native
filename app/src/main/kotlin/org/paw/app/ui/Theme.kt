@@ -52,10 +52,13 @@ object Colors {
 }
 
 /** Each track's own colour: its name, its clips, its place in the tools. */
-private val TrackColors = listOf(
+internal val TrackColors = listOf(
     Color(0xFF9E8CFF), Color(0xFFFF6F61), Color(0xFF45A6F5), Color(0xFFF2B13C),
     Color(0xFF3FC48F), Color(0xFFEE6BB0), Color(0xFFA5C84B), Color(0xFF38BCCB),
 )
+
+internal fun trackColor(track: org.paw.app.model.Track): Color =
+    track.colorIndex?.let { TrackColors.getOrNull(it) } ?: trackColor(track.id)
 
 /** By id, so a track keeps its colour when others come and go. */
 fun trackColor(trackId: Int): Color =

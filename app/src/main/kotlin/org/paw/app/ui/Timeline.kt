@@ -547,7 +547,7 @@ internal fun ClipLane(
     val density = LocalDensity.current
     // A silenced track goes grey, so the ear and the eye agree.
     val silent = track.mute || !track.solo && controller.song.tracks.any { it.solo }
-    val color = if (silent) Colors.dim else trackColor(track.id)
+    val color = if (silent) Colors.dim else trackColor(track)
     val wavePaint = remember(color) { wavePen(color.toArgb()) }
     val labelPaint = remember(density) {
         android.graphics.Paint().apply {

@@ -32,7 +32,7 @@ private fun Tools(content: @Composable RowScope.() -> Unit) {
 internal fun AutomationEditor(controller: SongController, track: Track, lane: MixLane,
                               select: (MixLane) -> Unit, modifier: Modifier) {
     val song = controller.song
-    val color = trackColor(track.id)
+    val color = trackColor(track)
     val points = lane.points(track)
     val base = lane.base(track)
     val beat = song.framesPerSongBeat

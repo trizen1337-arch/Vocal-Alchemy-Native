@@ -34,6 +34,8 @@ import org.paw.app.model.InputOption
 import org.paw.app.model.PickedDoc
 import org.paw.app.model.ProjectStore
 import org.paw.app.model.SongRescue
+import org.paw.app.social.AgeConfirmation
+import org.paw.app.social.PlayAge
 import org.paw.app.social.Beat
 import org.paw.app.social.BeatTag
 import org.paw.app.social.Goal
@@ -104,6 +106,14 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
+                var eligible by remember { mutableStateOf(PlayAge.allowed(applicationContext)) }
+                if (!eligible) {
+                    AgeConfirmation(confirm = {
+                        PlayAge.confirm(applicationContext)
+                        eligible = true
+                    }, exit = { finish() })
+                    return@MaterialTheme
+                }
                 var nav by remember { mutableStateOf<Nav>(Nav.Projects) }
                 // The social frame around the song list: feed, battles, crews,
                 // chat, profile. One for the whole app, with its own settings
@@ -460,6 +470,7 @@ class MainActivity : ComponentActivity() {
                             val made = mix(c.song.name, c.projectDir, file, c.song.lyrics)
                             leaveSong { social.open(SocialRoute.Post(made)) }
                         }
+                        result.trackOnly -> shareExport(file)
                         social.signedIn && file.extension != "zip" -> exportChoice = file
                         else -> shareExport(file)
                     }

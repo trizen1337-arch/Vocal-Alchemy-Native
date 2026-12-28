@@ -161,7 +161,7 @@ private fun TrackCard(desk: MixDesk, track: Track, asked: Boolean, onAsk: () -> 
     val moves = desk.plan?.moves.orEmpty().filter { it.track == track.id }
     Column(Modifier.fillMaxWidth().card().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatusDot(trackColor(track.id))
+            StatusDot(trackColor(track))
             HSpace(9.dp)
             Text(track.name, style = NameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             HSpace(8.dp)

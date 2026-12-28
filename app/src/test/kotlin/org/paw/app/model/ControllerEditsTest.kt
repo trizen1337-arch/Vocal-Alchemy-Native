@@ -564,6 +564,22 @@ class ControllerEditsTest {
         assertEquals(org.paw.app.TRANSPORT_STOPPED, ShadowEngine.transport)
     }
 
+    @Test fun trackExportUsesOnlyTheSelectedStrip() = runBlocking {
+        ShadowEngine.mixdownError = ""
+        ShadowEngine.takeFrames["voice.wav"] = 48000
+        c.addTakeToTrack(2, "audio/voice.wav", 0)
+        c.updateTrack(2) { it.copy(mute = true, colorIndex = 3) }
+        val before = c.song
+        assertEquals(before, songFromJson(before.toJson()))
+        val file = c.exportMixdown(org.paw.app.ExportKind.Wav24, trackId = 2)
+        assertTrue(file!!.name.endsWith("Vox.wav"))
+        assertTrue(c.lastExport!!.trackOnly)
+        assertEquals(24, ShadowEngine.mixdownBits.last())
+        assertTrue(ShadowEngine.mixdownTracks.any { it.startsWith("Vox ") })
+        assertTrue(ShadowEngine.mixdownTracks.none { it.startsWith("Guitar ") || it.startsWith("Beats") })
+        assertEquals(before, c.song)
+    }
+
     @Test fun directPostUsesTheFinishedMixOnly() = runBlocking {
         ShadowEngine.mixdownError = "failed"
         assertNull(c.exportMixdown(forPost = true))

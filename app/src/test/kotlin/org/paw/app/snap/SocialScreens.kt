@@ -386,7 +386,13 @@ class SocialScreens : SnapshotBase() {
     @Test fun beats() = shot("social-beats", "Cold Block", DemoTown.session(Tab.Feed, Route.Beats(Goal.CallOut("kaylo"))))
     @Test fun beat() = shot("social-beat", "Record on it", DemoTown.session(Tab.Feed, Route.BeatPage(DemoTown.beat("porch"))))
     @Test fun beat_of_the_day() = shot("social-beatday", "Today's songs", DemoTown.session(Tab.Feed, Route.BeatDayPage))
-    @Test fun charts() = shot("social-charts", "Night Shift", DemoTown.session(Tab.Feed, Route.Charts()))
+    @Test fun charts() {
+        val s = DemoTown.session(Tab.Feed, Route.Charts())
+        // The demo's older plays drop out at the start of a new UTC week.
+        val first = runBlocking { s.api.top("songs", "now") }.places.first()
+        assertEquals(1, first.rank)
+        shot("social-charts", requireNotNull(first.track).title, s)
+    }
     @Test fun charts_battles() = shot("social-charts-battles", "Kay Lo vs", DemoTown.session(Tab.Feed, Route.Charts("battles")))
     @Test fun charts_crews() = shot("social-charts-crews", "Start a crew", DemoTown.session(Tab.Feed, Route.Charts("crews")))
     @Test fun contests() = shot("social-contests", "Flip the Porch Light", DemoTown.session(Tab.Feed, Route.Contests))

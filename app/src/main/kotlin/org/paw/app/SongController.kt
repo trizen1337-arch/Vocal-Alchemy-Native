@@ -355,7 +355,7 @@ class SongController(
     private var pendingRecordGeneration = 0L
     val startingRecord: Boolean get() = pendingRecordTrack != null
     var exporting: Boolean by mutableStateOf(false)
-    data class CompletedExport(val file: File, val forPost: Boolean)
+    data class CompletedExport(val file: File, val forPost: Boolean, val trackOnly: Boolean = false)
     var lastExport: CompletedExport? by mutableStateOf(null)
 
     /** Why the song on disk is behind the one on screen, or null when it is
@@ -5250,13 +5250,24 @@ class SongController(
     /** Renders the song as [kind] and hands the finished file to the share
      *  sheet through [lastExport]. Null, with [message] saying why, when there
      *  is no file. */
-    suspend fun exportMixdown(kind: ExportKind = ExportKind.Wav16, forPost: Boolean = false): File? {
-        if (forPost && (captureActiveNow() || startingRecord || recordWhenOpen || recordingNotes != null)) {
-            message = "Finish recording before posting"
+    suspend fun exportMixdown(kind: ExportKind = ExportKind.Wav16, forPost: Boolean = false, trackId: Int? = null): File? {
+        if ((forPost || trackId != null) && (captureActiveNow() || startingRecord || recordWhenOpen || recordingNotes != null)) {
+            message = "Finish recording before exporting"
             return null
         }
         if (exporting || measuring) return null
-        val snapshot = song
+        val source = song
+        // Export this strip with its inserts, pan, level and automation. No returns,
+        // other lanes or master processing. Don't alter mute or solo on the live song.
+        val isolated = trackId?.let { id ->
+            if (forPost || kind !in listOf(ExportKind.Wav24, ExportKind.M4a)) return null
+            source.tracks.firstOrNull { it.id == id && !it.isBus && it.clips.isNotEmpty() } ?: return null
+        }
+        val snapshot = if (isolated == null) source else source.copy(
+            tracks = listOf(isolated.copy(mute = false, solo = false, output = MASTER_TRACK_ID, sends = emptyList())),
+            master = Track(id = MASTER_TRACK_ID, name = "Master", inputDevice = InputDevice.None, inputMode = INPUT_NONE),
+        )
+        val label = isolated?.let { " - " + it.name.filter { ch -> ch.isLetterOrDigit() || ch in " -_" }.take(40).ifBlank { "Track ${it.id}" } }.orEmpty()
         exporting = true
         exportProgress = 0f
         exportCancelled.set(false)
@@ -5269,9 +5280,9 @@ class SongController(
         }
         return try {
             val out = withContext(Dispatchers.IO) {
-                offlineRenderMutex.withLock { renderExport(snapshot, kind) }
+                offlineRenderMutex.withLock { renderExport(snapshot, kind, label) }
             }
-            lastExport = CompletedExport(out, forPost)
+            lastExport = CompletedExport(out, forPost, isolated != null)
             out
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -5300,8 +5311,8 @@ class SongController(
         return f
     }
 
-    private fun renderExport(snapshot: Song, kind: ExportKind): File = when (kind) {
-        ExportKind.Wav16, ExportKind.Wav24 -> exportFile(".wav").also {
+    private fun renderExport(snapshot: Song, kind: ExportKind, label: String): File = when (kind) {
+        ExportKind.Wav16, ExportKind.Wav24 -> exportFile("$label.wav").also {
             prepareMixdown(snapshot, snapshot.master)
             run(it, if (kind == ExportKind.Wav24) 24 else 16)
         }
@@ -5310,7 +5321,7 @@ class SongController(
             try {
                 prepareMixdown(snapshot, snapshot.master)
                 run(wav, 16)
-                exportFile(".m4a").also { out ->
+                exportFile("$label.m4a").also { out ->
                     encodeM4a(wav, out, snapshot.sampleRate) { p ->
                         exportProgress = p
                         !exportCancelled.get()

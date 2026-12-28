@@ -896,7 +896,7 @@ fun PanDial(controller: SongController, track: org.paw.app.model.Track, size: Dp
     val word = formatPan(pos * 2f - 1f)
     val dial: @Composable () -> Unit = {
         Dial(
-            pos, "Pan", word, middle = 0.5f, size = size, color = trackColor(track.id), modifier = Modifier.testTag("pan-${track.id}"),
+            pos, "Pan", word, middle = 0.5f, size = size, color = trackColor(track), modifier = Modifier.testTag("pan-${track.id}"),
             onStart = { controller.beginGesture() },
             onChange = { live = it; controller.previewTrackPan(track.id, it * 2f - 1f) },
             onCommit = {

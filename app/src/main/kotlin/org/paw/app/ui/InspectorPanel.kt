@@ -96,7 +96,7 @@ private fun InspectorStrip(controller: SongController, ui: SongUi, p: SongPanel.
     }
     Row(Modifier.fillMaxWidth().height(46.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            track.name, style = TitleStyle.copy(fontSize = 18.sp, color = trackColor(track.id)),
+            track.name, style = TitleStyle.copy(fontSize = 18.sp, color = trackColor(track)),
             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
         )
         IconButton(ChevronLeftGlyph, onClick = { step(-1) }, enabled = order.size > 1, tint = Colors.dim, size = 44.dp, modifier = Modifier.semantics { contentDescription = "Track before" })
@@ -197,7 +197,7 @@ private fun LevelCard(controller: SongController, track: Track, withPan: Boolean
                 Text("Volume", style = NameStyle, modifier = Modifier.weight(1f))
                 ValueReadout(formatDb(liveGain ?: track.gain), onReset = { if (track.gain != 1f) controller.updateTrack(track.id) { it.copy(gain = 1f) } })
             }
-            GainSlider(controller, track.id, track.gain, Modifier.fillMaxWidth(), accent = trackColor(track.id), onLive = { liveGain = it })
+            GainSlider(controller, track.id, track.gain, Modifier.fillMaxWidth(), accent = trackColor(track), onLive = { liveGain = it })
         }
         if (withPan) {
             HSpace(18.dp)

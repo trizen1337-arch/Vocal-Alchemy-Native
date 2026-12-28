@@ -111,6 +111,11 @@ jobs:
           mkdir -p /tmp/apk /tmp/aab && unzip -qo "$apk" 'classes*.dex' -d /tmp/apk && unzip -qo "$RUNNER_TEMP/play.aab" 'base/dex/*' -d /tmp/aab
           if grep -qa 'com/android/billingclient' /tmp/apk/classes*.dex; then echo "Google's library is in the copy we hand out"; exit 1; fi
           if grep -qa '/v1/shop/checkout' /tmp/aab/base/dex/*.dex; then echo "The page of Stripe is in the copy for Google Play"; exit 1; fi
+          if grep -aiqE "money on the website|I'm 13 or older|have a parent's okay" /tmp/aab/base/dex/*.dex; then
+            echo "Found obsolete payment or age copy in the Google Play bundle"
+            exit 1
+          fi
+          grep -aq "I'm 18 or older" /tmp/aab/base/dex/*.dex
           # Both are looked for where they belong as well, so that a search that finds nothing can't pass for a clean copy.
           grep -qa '/v1/play/orders' /tmp/aab/base/dex/*.dex && grep -qa 'com/android/billingclient' /tmp/aab/base/dex/*.dex
           grep -qa '/v1/shop/checkout' /tmp/apk/classes*.dex

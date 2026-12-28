@@ -70,7 +70,7 @@ internal fun BeatsSteps(
     modifier: Modifier = Modifier,
     onTouch: (Int) -> Unit = {},
 ) {
-    val color = trackColor(trackId)
+    val color = controller.song.track(trackId)?.let { trackColor(it) } ?: trackColor(trackId)
     BoxWithConstraints(modifier) {
         val n = samples.size.coerceAtLeast(1)
         val rowH = ((maxHeight - BeatsHeadH - Dimens.gap) / n).coerceIn(rowMin, rowMax)

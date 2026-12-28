@@ -101,7 +101,7 @@ internal fun KeysMode(
     val key = song.tracks.firstNotNullOfOrNull { it.tune }
     val steps = key?.let { stepsOf(it.scale) }
     val inKey: (Int) -> Boolean = { p -> steps == null || (p - key.key).mod(12) in steps }
-    val color = trackColor(track.id)
+    val color = trackColor(track)
 
     val problem = controller.soundProblems[track.id]
     val soundChip: @Composable (Modifier) -> Unit = { m ->

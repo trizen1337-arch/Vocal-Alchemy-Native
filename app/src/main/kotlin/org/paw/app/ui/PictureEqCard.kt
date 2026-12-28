@@ -67,7 +67,7 @@ internal fun PictureEqBody(controller: SongController, trackId: Int, index: Int,
     var live by remember(trackId, index) { mutableStateOf<List<Float>?>(null) }
     var picked by remember { mutableIntStateOf(EqPoint.Bell2.ordinal) }
     val values = live ?: saved
-    val color = if (lit) trackColor(trackId) else Colors.dim
+    val color = if (lit) controller.song.track(trackId)?.let { trackColor(it) } ?: trackColor(trackId) else Colors.dim
     val rate = controller.song.sampleRate.toFloat()
     val curve = remember(values, rate) { EqCurve(values, rate) }
     val sound = soundBehind(controller, trackId, index)

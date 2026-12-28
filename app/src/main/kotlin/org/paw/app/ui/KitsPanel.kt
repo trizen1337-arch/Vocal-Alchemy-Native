@@ -46,7 +46,7 @@ private fun trackOrClose(controller: SongController, ui: SongUi, trackId: Int): 
 @Composable
 internal fun KitsPanel(controller: SongController, ui: SongUi, trackId: Int, modifier: Modifier) {
     val track = trackOrClose(controller, ui, trackId) ?: return
-    val color = trackColor(trackId)
+    val color = trackColor(track)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         controller.importPads(trackId, uris) { ui.beatsPad = it; ui.beatsTab = BeatsTab.Pads; ui.close() }
     }

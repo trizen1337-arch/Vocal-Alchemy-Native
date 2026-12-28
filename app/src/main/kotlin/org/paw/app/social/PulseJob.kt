@@ -32,7 +32,7 @@ class PulseJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val prefs = getSharedPreferences(SocialSession.FILE, Context.MODE_PRIVATE)
         val token = prefs.getString(SocialSession.KEY_TOKEN, null)
-        if (token == null || !allowed(this)) return false
+        if (token == null || !PlayAge.allowed(this) || !allowed(this)) return false
         // Not into a take. What there is to tell is still there the next time.
         if (org.paw.app.RecordingService.state != org.paw.app.RecordingService.State.Down) return false
         val s = CoroutineScope(SupervisorJob() + Dispatchers.Main).also { scope = it }

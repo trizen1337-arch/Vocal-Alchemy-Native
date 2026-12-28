@@ -390,7 +390,7 @@ internal fun KeepIt(controller: SongController, onKeep: () -> Unit) {
 /** The beat as it stands, every sound a line, with where it is. */
 @Composable
 private fun PatternStrip(controller: SongController, trackId: Int, samples: List<org.paw.app.model.Sample>, pattern: Pattern?, modifier: Modifier) {
-    val color = trackColor(trackId)
+    val color = controller.song.track(trackId)?.let { trackColor(it) } ?: trackColor(trackId)
     val p = pattern ?: Pattern(id = -1, name = "")
     val rows = remember(samples) { samples.withIndex().associate { it.value.id to it.index } }
     Canvas(modifier.background(Colors.bg).padding(horizontal = Dimens.gap, vertical = 6.dp).semantics { contentDescription = "The beat so far" }) {
