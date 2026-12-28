@@ -35,7 +35,7 @@ async function exercise() {
   // Drive the same 128-frame callback as AudioWorklet without requiring an
   // audio device on the CI machine. Pause between bursts for native IPC.
   m._web_sound(n, 0, 10, 0);
-  const opened = h.call('openStreams', 'iiiz', 's', 1, 1, n, true);
+  const opened = h.call('openStreams', 'iiiz', 's', 0, 1, n, true);
   if (opened) throw Error(opened);
   h.call('openSong', 'j', 'v', 7);
   h.call('syncClips', 'jiLJJJJJF', 'v', 7, 1, [file], [0], [n], [0], [0], [0], [1]);
