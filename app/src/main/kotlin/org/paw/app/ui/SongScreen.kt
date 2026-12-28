@@ -265,7 +265,7 @@ fun SongScreen(
                             TracksView(controller, ui, tl, motion, peaks, compact, short)
                         }
                         SongMode.Mix -> MixerView(controller, ui, short)
-                        SongMode.Beats -> BeatsMode(controller, ui, compact, short)
+                        SongMode.Beats -> BeatsMode(controller, ui, compact, short, desktop = maxWidth >= 900.dp)
                     }
                     // A narrow window gives the panel the whole workspace;
                     // touches stop at it instead of reaching the mode below.

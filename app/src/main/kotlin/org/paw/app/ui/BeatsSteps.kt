@@ -35,7 +35,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -69,32 +71,39 @@ internal fun BeatsSteps(
     onFirstStep: (sampleId: Int, step: Int) -> Unit,
     modifier: Modifier = Modifier,
     onTouch: (Int) -> Unit = {},
+    desktop: Boolean = false,
+    chosen: Int? = null,
 ) {
     val color = controller.song.track(trackId)?.let { trackColor(it) } ?: trackColor(trackId)
     BoxWithConstraints(modifier) {
         val n = samples.size.coerceAtLeast(1)
         val rowH = ((maxHeight - BeatsHeadH - Dimens.gap) / n).coerceIn(rowMin, rowMax)
         val p = pattern ?: Pattern(id = -1, name = "")
-        val gridW = maxWidth - BeatsLabelW - Dimens.gap * 2
-        val cellW = (gridW / p.steps.coerceIn(1, FIT_STEPS)).coerceAtMost(CELL_MAX)
+        val labelW = if (desktop) 148.dp else BeatsLabelW
+        val gridW = maxWidth - labelW - Dimens.gap * 2
+        // Show a whole bar, and a second when it fits at a comfortable size.
+        val cellW = if (desktop) (gridW / p.steps.coerceIn(1, 32)).coerceIn(26.dp, 46.dp)
+            else (gridW / p.steps.coerceIn(1, FIT_STEPS)).coerceAtMost(CELL_MAX)
         val hScroll = rememberScrollState()
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().height(BeatsHeadH)) {
-                Box(Modifier.width(BeatsLabelW + Dimens.gap * 3 / 2))
+                Box(Modifier.width(labelW + Dimens.gap * 3 / 2).fillMaxHeight().padding(start = Dimens.gap), contentAlignment = Alignment.CenterStart) {
+                    if (desktop) Text("Sound", style = NumberDimStyle.copy(fontSize = 11.sp))
+                }
                 Box(Modifier.weight(1f).horizontalScroll(hScroll)) { BeatNumbers(p, cellW) }
             }
             val vScroll = rememberScrollState()
             Row(Modifier.fillMaxWidth().scrollCues(vScroll, vertical = true).verticalScroll(vScroll)) {
                 Column(Modifier.padding(start = Dimens.gap, end = Dimens.gap / 2)) {
                     for (s in samples) {
-                        AuditionLabel(s.name, rowH, color) { onTouch(s.id); controller.triggerSample(trackId, s.id) }
+                        AuditionLabel(s.name, rowH, color, labelW, selected = desktop && chosen == s.id) { onTouch(s.id); controller.triggerSample(trackId, s.id) }
                     }
                 }
                 Box(
                     Modifier.weight(1f).scrollCues(hScroll, vertical = false)
                         .horizontalScroll(hScroll).padding(end = Dimens.gap),
                 ) {
-                    StepCells(controller, samples, p, real = pattern != null, cellW, rowH, color, onFirstStep)
+                    StepCells(controller, samples, p, real = pattern != null, cellW, rowH, color, onFirstStep, desktop)
                 }
             }
         }
@@ -103,16 +112,16 @@ internal fun BeatsSteps(
 
 /** A sound's name at the head of its row; touching it plays the sound. */
 @Composable
-private fun AuditionLabel(name: String, rowH: Dp, color: Color, onHit: () -> Unit) {
+private fun AuditionLabel(name: String, rowH: Dp, color: Color, labelW: Dp, selected: Boolean, onHit: () -> Unit) {
     var down by remember { mutableStateOf(false) }
     val hit by rememberUpdatedState(onHit)
     Box(
         Modifier
             .padding(vertical = 3.dp)
-            .width(BeatsLabelW)
+            .width(labelW)
             .height(rowH - 6.dp)
             .clip(LabelShape)
-            .background(if (down) color else Colors.raised)
+            .background(if (down) color else if (selected) color.copy(alpha = 0.18f) else Colors.raised)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -172,6 +181,7 @@ private fun StepCells(
     rowH: Dp,
     color: Color,
     onFirstStep: (Int, Int) -> Unit,
+    desktop: Boolean,
 ) {
     val steps = p.steps
     val on = remember(p.hits, p.ticksPerStep, samples) {
@@ -186,14 +196,29 @@ private fun StepCells(
         Modifier
             .width(cellW * steps)
             .height(rowH * samples.size)
-            .pointerInput(p.id, real, samples, on, cellW, rowH) {
-                detectTapGestures { pos ->
+            .testTag(if (desktop) "desktop-beat-grid" else "beat-grid")
+            .pointerInput(p.id, real, samples, on, cellW, rowH, desktop) {
+                fun edit(pos: Offset, erase: Boolean) {
                     val col = (pos.x / cellW.toPx()).toInt()
                     val row = (pos.y / rowH.toPx()).toInt()
-                    val s = samples.getOrNull(row) ?: return@detectTapGestures
-                    if (col !in 0 until steps) return@detectTapGestures
-                    if (real) controller.setStep(p.id, s.id, col, col !in on[row]) else first(s.id, col)
+                    val s = samples.getOrNull(row) ?: return
+                    if (pos.x < 0f || pos.y < 0f || col !in 0 until steps) return
+                    if (real) {
+                        if (!erase || col in on[row]) controller.setStep(p.id, s.id, col, !erase && col !in on[row])
+                    } else if (!erase) first(s.id, col)
                 }
+                if (desktop) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        val erase = currentEvent.buttons.isSecondaryPressed
+                        down.consume()
+                        val up = waitForUpOrCancellation()
+                        if (up != null) {
+                            up.consume()
+                            edit(down.position, erase)
+                        }
+                    }
+                } else detectTapGestures { pos -> edit(pos, false) }
             },
     ) {
         // Read here, in drawing, so the moving step redraws the grid
@@ -204,14 +229,14 @@ private fun StepCells(
         } else -1
         val cw = cellW.toPx()
         val rh = rowH.toPx()
-        val inset = 3.dp.toPx()
+        val inset = (if (desktop) 4.dp else 3.dp).toPx()
         val radius = CornerRadius(4.dp.toPx())
         for (col in 0 until steps) {
             val beatInBar = (col / p.stepsPerBeat) % p.beats
             val beatStart = col % p.stepsPerBeat == 0
             val groupIdx = bounds.indexOfLast { it <= beatInBar }
             // Alternate shading per group, so 2+2+3 reads at a glance.
-            if (groupIdx % 2 == 1) {
+            if ((if (desktop) beatInBar else groupIdx) % 2 == 1) {
                 drawRect(Colors.panel, Offset(col * cw, 0f), Size(cw, size.height))
             }
             if (col == playStep) {
@@ -231,6 +256,7 @@ private fun StepCells(
                 val ink = when {
                     hit && col == playStep -> Colors.text
                     hit -> color
+                    desktop && beatInBar % 2 == 1 -> Colors.up
                     beatStart -> Colors.raised
                     else -> Colors.raised.copy(alpha = 0.7f)
                 }

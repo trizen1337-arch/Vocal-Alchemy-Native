@@ -129,6 +129,32 @@ class BeatsSnapshots : SnapshotBase() {
         songWith(c, SongUi().apply { openBeats(track) }); snap("beats-no-pattern-portrait")
     }
 
+    @Test @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    fun beats_desktop_rack_length_and_resolution() {
+        val c = controller()
+        val before = c.song.pattern(1)!!
+        songWith(c, beatsUi())
+        compose.onNodeWithTag("desktop-beat-grid").assertExists()
+        compose.onNodeWithTag("pad-1").assertDoesNotExist()
+        compose.onNodeWithTag("rack-add-bar").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(before.bars + 1, c.song.pattern(1)!!.bars)
+        compose.onNodeWithTag("rack-more-steps").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(before.stepsPerBeat + 1, c.song.pattern(1)!!.stepsPerBeat)
+        assertEquals(before.hits, c.song.pattern(1)!!.hits)
+        snap("beats-desktop-rack")
+        click("Pads")
+        compose.onNodeWithTag("desktop-beat-grid").assertExists()
+        compose.onNodeWithTag("pad-1").assertExists()
+        click("Sound")
+        compose.onNodeWithTag("desktop-beat-grid").assertExists()
+        compose.onNodeWithTag("pad-Volume").assertExists()
+        c.undo(); c.undo()
+        compose.waitForIdle()
+        assertEquals(before, c.song.pattern(1))
+    }
+
     @Test @Config(qualifiers = "+land")
     fun beats_landscape() { songWith(controller(), beatsUi()); snap("beats-landscape") }
 

@@ -72,7 +72,7 @@ private val STEP_ROW_MIN_WITH_PADS = 56.dp
 private val PADS_MIN = 160.dp
 
 @Composable
-internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean, short: Boolean) {
+internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean, short: Boolean, desktop: Boolean = false) {
     val song = controller.song
     val beatTracks = song.tracks.filter { it.kind == TRACK_BEAT }
     val played = song.tracks.filter { it.kind == TRACK_BEAT || it.kind == TRACK_INSTRUMENT }
@@ -215,6 +215,72 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
     }
 
     Column(Modifier.fillMaxSize().background(Colors.bg)) {
+        if (desktop) {
+            // A wide workspace prioritizes the editable channel rows. Keep
+            // live pads and detailed sound controls optional instead of
+            // spending half the screen on them all the time.
+            Row(
+                Modifier.fillMaxWidth().height(ROW_H).background(Colors.panel).padding(horizontal = Dimens.gap),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                trackChips(Modifier.weight(1f))
+                if (samples.isNotEmpty()) {
+                    tabs(BeatsTab.entries, Modifier.width(220.dp))
+                    kitChip()
+                    playBeat()
+                }
+            }
+            Divider()
+            if (samples.isEmpty()) {
+                emptyKit(Modifier.weight(1f).fillMaxWidth())
+            } else {
+                val controlsScroll = rememberScrollState()
+                Row(
+                    Modifier.fillMaxWidth().height(ROW_H).background(Colors.panel)
+                        .horizontalScroll(controlsScroll).padding(horizontal = Dimens.gap),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    patternRow()
+                    if (pattern != null) {
+                        RackLayoutControls(controller, pattern)
+                        PlaceButton(controller, track.id, pattern)
+                    }
+                }
+                Divider()
+                patternList()
+                if (controller.jamTrack == track.id && controller.jamCount >= LEAST_JAM) PadTools(controller, track.id, pattern?.id)
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    Column(Modifier.weight(1f).fillMaxHeight().padding(Dimens.gap)) {
+                        BeatsSteps(
+                            controller, track.id, samples, pattern,
+                            rowMin = 38.dp, rowMax = 38.dp,
+                            onFirstStep = newPatternFromStep, onTouch = touch,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            desktop = true, chosen = ui.beatsPad,
+                        )
+                    }
+                    if (ui.beatsTab != BeatsTab.Steps) {
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(Colors.line))
+                        if (ui.beatsTab == BeatsTab.Sound) {
+                            PadSound(controller, ui, track, strip = false, Modifier.width(300.dp).fillMaxHeight())
+                        } else {
+                            Column(Modifier.width(300.dp).fillMaxHeight()) {
+                                if (controller.jamTrack != track.id || controller.jamCount < LEAST_JAM)
+                                    PadTools(controller, track.id, pattern?.id)
+                                BeatsPads(
+                                    controller, track.id, samples, pattern,
+                                    columns = if (samples.size >= 9) 4 else 2,
+                                    modifier = Modifier.weight(1f).fillMaxWidth(), onTouch = touch,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            return@Column
+        }
         if (short) {
             // Landscape: one row of everything, then pads beside the grid.
             val rowScroll = rememberScrollState()
@@ -340,6 +406,24 @@ internal fun BeatsMode(controller: SongController, ui: SongUi, compact: Boolean,
             Box(Modifier.fillMaxWidth().background(Colors.panel).padding(Dimens.gap)) { PlaceButton(controller, track.id, pattern, Modifier.fillMaxWidth()) }
         }
     }
+}
+
+/** Explicit, bounded length and subdivision controls. Existing hits stay at
+ * their original ticks; changing resolution does not quantize or move them. */
+@Composable
+private fun RackLayoutControls(controller: SongController, p: Pattern) {
+    fun layout(bars: Int = p.bars, steps: Int = p.stepsPerBeat) =
+        controller.setPatternLayout(p.id, p.beats, p.unit, bars, steps, p.grouping)
+
+    // Do not shorten over a populated bar. Existing meter editor remains
+    // available for intentional layout changes, and all edits are undoable.
+    val canShorten = p.bars > 1 && p.hits.none { it.tick >= (p.bars - 1) * p.ticksPerBar }
+    AppButton("− Bar", { layout(bars = p.bars - 1) }, enabled = canShorten, padding = 8.dp, modifier = Modifier.testTag("rack-remove-bar"))
+    Text("${p.bars} ${if (p.bars == 1) "bar" else "bars"}", style = NumberStyle, maxLines = 1)
+    AppButton("+ Bar", { layout(bars = p.bars + 1) }, enabled = p.bars < 16, accent = Colors.accent, padding = 8.dp, modifier = Modifier.testTag("rack-add-bar"))
+    AppButton("− Steps", { layout(steps = p.stepsPerBeat - 1) }, enabled = p.stepsPerBeat > 1, padding = 8.dp, modifier = Modifier.testTag("rack-less-steps"))
+    Text("${p.stepsPerBeat}/beat · ${p.steps} total", style = NumberDimStyle, maxLines = 1, modifier = Modifier.testTag("rack-step-count"))
+    AppButton("+ Steps", { layout(steps = p.stepsPerBeat + 1) }, enabled = p.stepsPerBeat < 4, accent = Colors.accent, padding = 8.dp, modifier = Modifier.testTag("rack-more-steps"))
 }
 
 @Composable

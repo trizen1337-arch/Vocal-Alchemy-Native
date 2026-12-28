@@ -44,7 +44,11 @@ try {
   await at(50, 740, 1000); await shot('track'); await undo();
   await at(29, 805, 1000); await shot('mix'); await at(29, 805, 600);
   await at(209, 514, 1800); await page.waitForTimeout(4000); await at(100, 640, 150); await shot('instrument'); console.log('DID keys', await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => [room.host.call('keysReady', '', 'z'), room.host.call('keysError', '', 's')]))); await at(127, 27);
-  await at(272, 27); await shot('setup'); await at(224, 27); await shot('lyrics'); await at(175, 27); await shot('beats'); await at(358, 79, 900); await shot('notes'); await at(44, 79, 900); await shot('steps'); await at(296, 79, 900); await shot('pads'); await at(358, 79, 900); await shot('sound'); await at(127, 27, 600); await at(60, 510); await shot('tracks');
+  await at(272, 27); await shot('setup'); await at(224, 27); await shot('lyrics'); await at(175, 27); await shot('beats'); await at(358, 79, 900); await shot('notes'); await at(44, 79, 900); await shot('steps');
+  // Keep the very same project open as the window morphs into a desktop rack.
+  await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(900); await shot('desktop-beat-rack');
+  await page.setViewportSize({ width: 412, height: 868 }); await page.waitForTimeout(900);
+  await at(296, 79, 900); await shot('pads'); await at(358, 79, 900); await shot('sound'); await at(127, 27, 600); await at(60, 510); await shot('tracks');
   // What the site saves is what the app saved, but for what was done to it.
   const saved = async (path) => Buffer.from(await page.evaluate((p) => import('/js/studio/room.js').then(async ({ room }) => { await room.host.store.need(p); const b = await room.host.store.bytes(p); let t = ''; for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(t); }), path), 'base64');
   const now = JSON.parse(await saved(`${ROOT}/Demo Song/project.json`)), differs = [];
