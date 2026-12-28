@@ -125,6 +125,13 @@ jobs:
           python3 tools/verify_launcher_icon.py "$apk" /tmp/va-resources.txt
           sha256sum "$apk"
           git rev-parse HEAD
+      # What was folded into what: turns the line numbers of a crash report back into ours.
+      - name: Keep the map of what was left out
+        uses: actions/upload-artifact@v4
+        with:
+          name: shrink-map
+          path: app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: warn
       - uses: actions/cache@v4
         with: { path: ~/.m2/repository/org/robolectric, key: robolectric-15 }
       - name: Fetch and check the test runtime
@@ -194,6 +201,9 @@ jobs:
 
           In Beta 4, a song you posted can lead people to the work on it: open your song and choose Link a Studio project.
           It starts from a copy, so your own song and your posted mix stay as they are. You choose who gets in, and only they can open the recordings.
+
+          Recording is cleaner: plugging in a microphone or headphones no longer clicks, new takes follow the microphone you plug in, and loud singing isn't fuzzy.
+          The app is about 25 MB smaller, uses less memory and battery, and moves more smoothly in songs with many tracks.
 
           Free software under GPL-3.0, built on PAW. Source: https://github.com/$repo/tree/$GITHUB_SHA
           EOF

@@ -48,6 +48,26 @@ jobs:
           cp /tmp/before/app/build/outputs/apk/release/app-release.apk /tmp/apk/before.apk
           cp app/build/outputs/apk/release/app-release.apk /tmp/apk/after.apk
           python3 tools/measure/size.py /tmp/apk/before.apk /tmp/apk/after.apk
+      # What a release is looked over for (native-alpha-validation.yml), on what is left after the shrinking.
+      - name: The copy for Google Play, and what has to be in which
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --max-workers=4 -PvaPlay=true :app:bundleRelease
+          python3 tools/measure/size.py app/build/outputs/bundle/release/app-release.aab
+          mkdir -p /tmp/x/apk /tmp/x/aab && unzip -qo /tmp/apk/after.apk 'classes*.dex' -d /tmp/x/apk && unzip -qo app/build/outputs/bundle/release/app-release.aab 'base/dex/*' -d /tmp/x/aab
+          ! grep -qa 'com/android/billingclient' /tmp/x/apk/classes*.dex
+          ! grep -qa '/v1/shop/checkout' /tmp/x/aab/base/dex/*.dex
+          grep -aq "I'm 18 or older" /tmp/x/aab/base/dex/*.dex
+          grep -qa '/v1/play/orders' /tmp/x/aab/base/dex/*.dex
+          grep -qa 'com/android/billingclient' /tmp/x/aab/base/dex/*.dex
+          grep -qa '/v1/shop/checkout' /tmp/x/apk/classes*.dex
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/aapt2" dump resources /tmp/apk/after.apk > /tmp/resources.txt
+          python3 tools/verify_launcher_icon.py /tmp/apk/after.apk /tmp/resources.txt
+          grep -F 'drawable/deivox_foreground' /tmp/resources.txt
+          grep -E 'mipmap/ic_deivox' /tmp/resources.txt | head -3
+          unzip -Z1 /tmp/apk/after.apk | grep -Fx "assets/third-party-licenses/libebur128.txt"
+          ls app/build/outputs/mapping/release/ | head
       - name: Both on one phone
         uses: reactivecircus/android-emulator-runner@v2
         with:
