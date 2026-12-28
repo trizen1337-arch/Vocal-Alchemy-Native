@@ -32,6 +32,30 @@ async function exercise() {
   const left = floats[20000], right = floats[20001];
   if (Math.abs(left - 0.125) > 1e-5 || Math.abs(right + 0.25) > 1e-5)
     throw Error('Incorrect VST3 render ' + [left, right]);
+  // Drive the same 128-frame callback as AudioWorklet without requiring an
+  // audio device on the CI machine. Pause between bursts for native IPC.
+  m._web_sound(n, 0, 10, 0);
+  const opened = h.call('openStreams', 'iiiz', 's', 1, 1, n, true);
+  if (opened) throw Error(opened);
+  h.call('openSong', 'j', 'v', 7);
+  h.call('syncClips', 'jiLJJJJJF', 'v', 7, 1, [file], [0], [n], [0], [0], [0], [1]);
+  h.call('setTrackParams', 'jiffzzziz', 'v', 7, 1, 1, 0, false, false, false, 0, false);
+  h.call('transportPlayPause', '', 'i');
+  const offset = m._web_worklet_buffers() + 1024;
+  for (const bypass of [0, 1, 0]) {
+    m._vst_toggle(0, bypass);
+    let matched = 0;
+    for (let i = 0; i < 96; i++) {
+      m._web_audio_process(0);
+      const out = new Float32Array(h.memory, offset, 256);
+      const expected = bypass ? 0.25 : 0.125;
+      if (Math.abs(out[90] - expected) < 0.001 && Math.abs(out[218] + 2 * expected) < 0.001) ++matched;
+      if (i % 3 === 2) await wait(9);
+    }
+    if (matched < 32) throw Error('VST3 playback mismatch, bypass=' + bypass + ' matching blocks=' + matched);
+  }
+  h.call('transportStopAll', '', 'v');
+  h.call('closeStreams', '', 'v');
   return true;
 }
 module.exports = async (wc, test) => {

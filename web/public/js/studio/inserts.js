@@ -3,7 +3,7 @@
 export function installInserts(page, host, bridge, say) {
   const m = host.m;
   if (!bridge?.control || !m._vst_attach) return;
-  let generation = 0, rate = 0, loop, job, lastWarning = 0;
+  let generation = 0, rate = 0, loop, job, lastWarning = 0, present;
   const slots = new Map(), saved = new Set();
   function detach(track) {
     const s = slots.get(track);
@@ -41,7 +41,7 @@ export function installInserts(page, host, bridge, say) {
     bridge.send({ id, track, op: 2, index: ticket, first, data: view(ptr + 16, job.size).slice() });
   }
   function attach(msg, epoch, retries = 20) {
-    if (epoch !== generation || slots.has(msg.track)) return;
+    if (epoch !== generation || slots.has(msg.track) || (present && !present.has(msg.track))) return;
     const slot = [0, 1, 2, 3].find(i => ![...slots.values()].some(s => s.slot === i));
     if (slot === undefined) return;
     const ok = m._vst_attach(slot, msg.track, rate, msg.latency);
@@ -58,6 +58,7 @@ export function installInserts(page, host, bridge, say) {
     say(msg.name + (msg.bypass ? ' bypassed' : ' active'));
   }
   bridge.listen(msg => {
+    if (msg.epoch != null && msg.epoch !== generation) return;
     const s = slots.get(msg.track);
     if (msg.error) {
       if (s?.id === msg.id) detach(msg.track);
@@ -86,16 +87,19 @@ export function installInserts(page, host, bridge, say) {
     const epoch = ++generation;
     for (const track of slots.keys()) detach(track);
     saved.clear();
+    present = null;
     rate = hz;
     try {
-      const list = await bridge.control('song', key, hz);
-      if (epoch !== generation || !list?.length) return;
-      list.forEach(id => saved.add(id));
+      const list = await bridge.control('song', key, hz, epoch);
+      if (epoch !== generation || !list?.keys?.length) return;
+      list.keys.forEach(id => saved.add(id));
+      if (list.loading) return;
       say('Saved VST3 effects are offline. Open each saved slot in Effects to load it.');
     } catch { say('Could not read local VST3 settings'); }
   };
   page.vstTracks = ids => {
-    const present = new Set([-1, ...ids.split(',').map(Number)]);
+    present = new Set([-1, ...ids.split(',').filter(Boolean).map(Number)]);
+    bridge.control('tracks', [...present]);
     for (const track of slots.keys()) if (!present.has(track)) {
       detach(track);
       bridge.control('drop', track);

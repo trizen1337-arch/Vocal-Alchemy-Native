@@ -22,6 +22,7 @@ function install({ app, dialog, ipcMain }, win, home) {
     const s = streams.get(id);
     if (!s) return;
     streams.delete(id);
+    if (!streams.size && !win.isDestroyed()) win.webContents.setBackgroundThrottling(true);
     s.child.stdin.end(frame(4));
     setTimeout(() => { if (s.child.exitCode == null) s.child.kill(); }, 2500).unref();
   }
@@ -30,17 +31,19 @@ function install({ app, dialog, ipcMain }, win, home) {
     for (const id of streams.keys()) close(id);
   }
   function launch(song, track, config, show) {
-    if (project !== song || streams.size >= 4 || streams.has(track)) return;
+    if (project !== song || streams.has(track) || (song.tracks && !song.tracks.has(track))) return;
+    if (streams.size >= 4) throw Error('Four VST3 inserts are active. Remove one before loading another.');
     const id = randomUUID();
     const child = spawn(exe, ['--insert', config.plugin, path.join(root, config.state), String(song.rate)],
       { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
     const s = { id, child, ready: false, pending: 0 };
     streams.set(track, s);
+    win.webContents.setBackgroundThrottling(false);
     let buffer = Buffer.alloc(0);
     function failed() {
       if (streams.get(track) !== s) return;
       close(track);
-      notify({ id, track, error: 'VST3 stopped. Check the plug-in and its latency, then reopen the slot.' });
+      notify({ epoch: song.epoch, id, track, error: 'VST3 stopped. Check the plug-in and its latency, then reopen the slot.' });
     }
     child.once('error', failed);
     child.once('close', failed);
@@ -60,7 +63,7 @@ function install({ app, dialog, ipcMain }, win, home) {
           if (s.ready || index > 2047) return failed();
           clearTimeout(timeout);
           s.ready = true;
-          notify({ id, track, latency: index, name: path.parse(config.plugin).name, bypass: config.bypass });
+          notify({ epoch: song.epoch, id, track, latency: index, name: path.parse(config.plugin).name, bypass: config.bypass });
           if (show) child.stdin.write(frame(3));
         } else {
           s.pending--;
@@ -86,16 +89,34 @@ function install({ app, dialog, ipcMain }, win, home) {
     await fs.writeFile(tmp, JSON.stringify(song.slots));
     await fs.rename(tmp, song.file);
   }
-  async function control(e, action, key, rate) {
+  async function control(e, action, key, rate, epoch) {
     if (!trusted(e)) return;
     if (action === 'song') {
       reset();
       if (!key || typeof key !== 'string' || !Number.isInteger(rate) || rate < 8000 || rate > 192000) return;
       const file = path.join(root, createHash('sha256').update(key).digest('hex') + '.json');
-      const song = project = { file, rate, slots: {} };
+      const song = project = { file, rate, epoch, slots: {} };
       try { song.slots = JSON.parse(await fs.readFile(file, 'utf8')); }
       catch (err) { if (err.code !== 'ENOENT') throw err; }
-      if (song === project) return Object.keys(song.slots).map(Number);
+      if (song === project) {
+        const keys = Object.keys(song.slots).map(Number).filter(k => !song.tracks || song.tracks.has(k));
+        if (keys.length) {
+          const answer = await dialog.showMessageBox(win, {
+            message: 'Load saved VST3 effects?',
+            detail: 'These plug-ins will run with your user permissions. Only load trusted effects.\n' +
+              keys.map(k => song.slots[k].plugin).join('\n'),
+            buttons: ['Keep offline', 'Load effects'], defaultId: 0, cancelId: 0
+          });
+          if (project !== song) return;
+          if (answer.response === 1) for (const key of keys) launch(song, key, song.slots[key], false);
+          return { keys, loading: answer.response === 1 };
+        }
+      }
+      return;
+    }
+    if (action === 'tracks' && project && Array.isArray(key)) {
+      project.tracks = new Set([-1, ...key.filter(Number.isInteger)]);
+      for (const track of streams.keys()) if (!project.tracks.has(track)) close(track);
       return;
     }
     if (!project || !Number.isInteger(key) || key < -1) return;
@@ -125,7 +146,7 @@ function install({ app, dialog, ipcMain }, win, home) {
         }
         return;
       }
-      if (Object.keys(song.slots).length >= 4) throw Error('Four VST3 slots are already assigned. Remove one to continue.');
+      if (Object.keys(song.slots).filter(k => !song.tracks || song.tracks.has(Number(k))).length >= 4) throw Error('Four VST3 slots are already assigned. Remove one to continue.');
       const pick = await dialog.showOpenDialog(win, {
         title: 'Choose a VST3 effect. For bundles open Contents → x86_64-win.',
         defaultPath: path.join(process.env.CommonProgramFiles || 'C:\\Program Files\\Common Files', 'VST3'),
