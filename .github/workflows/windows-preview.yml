@@ -29,6 +29,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
+      - name: Build and test the isolated Windows VST3 host
+        if: runner.os == 'Windows' && matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          cmake -S vst3 -B vst3/build -A x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build vst3/build --config Release --target Probe_VST3 DeivoxFX --parallel 3
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python vst3/check.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          mkdir native
+          Copy-Item vst3/build/DeivoxFX_artefacts/Release/DeivoxFX.exe native/
+          Copy-Item ../LICENSE native/
+          Copy-Item vst3/build/_deps/juce-src/LICENSE.md native/JUCE-LICENSE.md
       - uses: actions/download-artifact@v4
         with:
           name: studio
