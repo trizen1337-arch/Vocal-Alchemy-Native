@@ -12,6 +12,24 @@ class SharedSongTest {
     private fun words(who: String, heading: String, body: String) = SharedWords("w", who, heading, body)
 
     @Test
+    fun collaborationUsesADistinctFolderWithOnlyReferencedAudio() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val store = ProjectStore(context, File(context.cacheDir, "collab-test"))
+        val clip = Clip(id = 1, take = "audio/lead.wav", srcStart = 0, length = 48000, start = 0)
+        val track = Track(id = 1, name = "Lead", inputDevice = InputDevice.None, inputMode = INPUT_NONE, clips = listOf(clip))
+        val source = store.createFrom(Song(name = "Six bars", tracks = listOf(track), nextTrackId = 2, nextClipId = 2))
+        wav(File(source, clip.take), 1, 48000, 0.5f)
+        wav(File(source, "audio/spare.wav"), 1, 800, 0.5f)
+        val copy = store.copyForCollab(source, "Six bars")
+        assertTrue(copy != source)
+        assertTrue(store.load(copy)!!.uid != store.load(source)!!.uid)
+        assertEquals(listOf("lead.wav"), store.audioDir(copy).list()!!.toList())
+        File(copy, clip.take).writeText("changed")
+        assertTrue(File(source, clip.take).length() > 48000)
+        assertTrue(SharedLink.of(source) == null)
+    }
+
+    @Test
     fun aNewPartGoesToTheEnd() {
         assertEquals("[Verse: Ann]\none\ntwo", mergedWords("", listOf(words("Ann", "Verse", "one\ntwo\n"))))
         assertEquals("mine\n\n[Hook: Ann]\none\n\n[Verse: Bob]\ntwo", mergedWords("mine\n\n", listOf(words("Ann", "Hook", "one"), words("Bob", "Verse", "two"))))

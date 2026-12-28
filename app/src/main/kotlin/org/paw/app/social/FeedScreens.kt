@@ -218,6 +218,21 @@ fun TrackPage(session: SocialSession, id: String) {
                 if (t.status != "live") item { Notice(if (t.status == "hidden") "Hidden until the team has decided about it" else "This one isn't out yet") }
                 if (t.asksYou) item { Box(Modifier.padding(vertical = 10.dp)) { AskedOn(session, t, song = false) { load.again() } } }
                 item { SongCard(t, session, whole = true) }
+                t.collabId?.let { project ->
+                    item { Lead(Glyph.Handshake, if (mine) "Manage collaboration" else "Collaborate on this song") { session.open(Route.CollabPage(project)) } }
+                }
+                if (mine && t.canLinkProject) item {
+                    if (t.collabId == null) Lead(Glyph.Mic, "Link a Studio project") {
+                        session.projectLinks(t) { load.again() }
+                    } else TextAction("Unlink project", {
+                        session.ask("Remove the project link?", "This removes the button from this post. The project and its members stay. Manage join requests in the collaboration.", "Unlink") {
+                            session.call {
+                                session.api.patch("/v1/tracks/$id", "collabId" to org.json.JSONObject.NULL)
+                                load.again()
+                            }
+                        }
+                    })
+                }
                 if (t.battleId != null) item { Lead(Glyph.Battle, "Hear the battle it's from") { session.open(Route.BattlePage(t.battleId)) } }
                 if (t.contestId != null) item { Lead(Glyph.Trophy, "See the contest it's in") { session.open(Route.ContestPage(t.contestId)) } }
                 if (mine && t.judged != null && !t.isPhoto && !t.battleOnly) item { JudgedCard(session, t) }

@@ -415,7 +415,10 @@ class MainActivity : ComponentActivity() {
                     social.stopPlaying()
                     work.launch {
                         try {
-                            if (from != null) withContext(Dispatchers.IO) { runCatching { org.paw.app.model.SharedLink(id, title, yours = true).write(from) } }
+                            if (from != null) withContext(Dispatchers.IO) {
+                                val copy = store.copyForCollab(from, title)
+                                org.paw.app.model.SharedLink(id, title, yours = true).write(copy)
+                            }
                             val dir = desk.open(newInput())
                             entries = store.list()
                             if (joining !== desk) { desk.drop(); return@launch }

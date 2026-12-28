@@ -191,6 +191,8 @@ data class Track(
     val canFinish: Boolean = false,
     val contestId: String? = null,
     val battleId: String? = null,
+    val collabId: String? = null,
+    val canLinkProject: Boolean = false,
     val pinnedComment: String? = null,
 ) {
     val boosted: Boolean get() = slot == "boost"
@@ -246,6 +248,7 @@ data class Track(
             },
             contestId = o.str("contestId"),
             battleId = o.str("battleId"),
+            collabId = o.str("collabId"), canLinkProject = o.optBoolean("canLinkProject"),
             pinnedComment = o.str("pinnedComment"),
         ).also { it.seen = System.nanoTime() }
     }

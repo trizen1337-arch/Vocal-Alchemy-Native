@@ -301,6 +301,15 @@ export async function editTrack(request, env, id) {
   const user = await requireUser(request, env);
   const track = await ownTrack(env, user, id);
   const b = await body(request);
+  if (b.collabId !== undefined) {
+    if (Object.keys(b).length !== 1) fail(400, 'collab_only', 'Change the project link separately');
+    if (b.collabId !== null && (track.kind !== 'song' || track.status !== 'live' || track.battle_only || track.is_calibration ||
+      typeof b.collabId !== 'string' || !await env.DB.prepare(
+        "SELECT 1 FROM shared_songs WHERE id = ? AND host_id = ? AND status = 'open'"
+      ).bind(b.collabId, user.id).first())) fail(403, 'bad_collab', 'Choose an active project you host');
+    await env.DB.prepare('UPDATE tracks SET collab_id = ? WHERE id = ? AND user_id = ?').bind(b.collabId, id, user.id).run();
+    return json({ collabId: b.collabId });
+  }
   const t = now(env);
   const title = b.title !== undefined && track.kind === 'song' ? str(b.title, { min: 1, max: 80, name: 'title' }) : track.title;
   const description = b.description !== undefined ? str(b.description, { max: 1000, name: 'description' }) : track.description;

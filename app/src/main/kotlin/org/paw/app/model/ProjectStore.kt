@@ -117,6 +117,29 @@ class ProjectStore(
         File(root, ".nomedia").let { if (!it.exists()) runCatching { it.createNewFile() } }
     }
 
+    /** Make an independent collaboration folder, leaving the original and spare takes private. */
+    internal fun copyForCollab(source: File, title: String): File {
+        val song = load(source) ?: throw IOException("Cannot open this project")
+        if (SharedLink.of(source) != null || song.endFrame <= 0) throw IOException("Choose a local song with audio")
+        val copy = song.forEverybody(title).copy(uid = "")
+        val takes = copy.takesUsed()
+        val audio = File(source, "audio")
+        for (take in takes) {
+            val file = File(source, take)
+            if (!TAKE_PATH.matches(take) || file.canonicalFile.parentFile != audio.canonicalFile || !file.isFile)
+                throw IOException("Missing recording")
+        }
+        val dir = createFrom(copy)
+        try {
+            if (!opens(dir)) throw IOException("Cannot save a project copy")
+            for (take in takes) File(source, take).copyTo(File(dir, take))
+            return dir
+        } catch (e: IOException) {
+            dir.deleteRecursively()
+            throw e
+        }
+    }
+
     fun audioDir(dir: File): File = File(dir, "audio").apply { mkdirs() }
 
     fun mixdownDir(dir: File): File = File(dir, "mixdowns").apply { mkdirs() }

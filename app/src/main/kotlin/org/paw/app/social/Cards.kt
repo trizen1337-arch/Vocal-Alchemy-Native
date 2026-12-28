@@ -207,6 +207,7 @@ private fun SongFoot(t: Track, session: SocialSession, whole: Boolean) {
             // What people threw at it so far.
             for ((kind, n) in t.reactions.entries.sortedByDescending { it.value }.take(3)) Text("${emoji(kind)} $n", style = Type.small.copy(color = Colors.text), modifier = Modifier.padding(end = 10.dp))
             Spacer(Modifier.weight(1f))
+            if (!whole && t.collabId != null) TextAction("Collaborate", { session.open(Route.CollabPage(t.collabId)) })
             MoreMenu(session.trackMenu(t), Glyph.Dots, Colors.dim)
         }
         Column(Modifier.padding(horizontal = 14.dp)) {
@@ -290,6 +291,7 @@ fun SongRow(track: Track, session: SocialSession, from: List<Track> = listOf(tra
             Text(t.names(), style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (about != null) Text(about, style = Type.tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        if (t.collabId != null) IconButton(Glyph.Handshake, "Collaborate", { session.open(Route.CollabPage(t.collabId)) }, tint = Colors.accent)
         trail()
     }
 }

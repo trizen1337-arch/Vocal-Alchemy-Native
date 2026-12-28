@@ -208,6 +208,30 @@ class SocialScreens : SnapshotBase() {
     }
     private fun scroll2() { compose.onAllNodesWithText("Artists to hear").onFirst().performScrollTo() }
 
+    // This checks navigation and permissions without capturing a native screenshot.
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.LEGACY)
+    @Test fun postedSongOpensInvitationOnlyProjectSetup() {
+        val id = DemoTown.song("wicked")
+        val s = DemoTown.session(Tab.Me, Route.TrackPage(id))
+        open(s)
+        waitFor("Send to Hot")
+        pictures(s)
+        settle()
+        wait("link control") { runCatching { scroll("Link a Studio project") }.isSuccess }
+        text("Link a Studio project").performClick()
+        waitFor("Choose a Studio song")
+        text("Choose a Studio song").performClick()
+        waitFor("Pick one of your songs")
+        val route = s.stack.last() as Route.NewCollab
+        assertEquals(id, route.sourceId)
+        val draft = s.draft<org.paw.app.social.SharedDraft>(route) { error("Missing project settings") }
+        assertEquals(1, draft.from)
+        assertEquals(false, draft.anyone)
+        assertEquals(null, draft.song)
+        pictures(s)
+        settle()
+    }
+
     @Test fun my_song() = shot("social-my-song", "Send to Hot", DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked"))))
     @Test fun my_song_talk() = shot("social-comments", "Send to Hot", DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked"))), scrollTo = "you wrong for that one")
     // Barvis listens -------------------------------------------------------------------

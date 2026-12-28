@@ -120,10 +120,15 @@ export async function createShared(request, env) {
   const user = await requireUser(request, env), b = await body(request), t = now(env);
   const title = str(b.title, { min: 1, max: 60, name: 'title' }), needs = needsOf(b.needs);
   if ((await env.DB.prepare(`SELECT COUNT(*) n FROM shared_songs WHERE host_id = ? AND status = 'open'`).bind(user.id).first()).n >= S.openPerHost) fail(409, 'song_limit', `You can have ${S.openPerHost} songs going at a time. Finish one first`);
+  const source = b.sourceTrackId;
+  if (source !== undefined && (typeof source !== 'string' || !await env.DB.prepare(
+    "SELECT 1 FROM tracks WHERE id = ? AND user_id = ? AND status = 'live' AND kind = 'song' AND battle_only = 0 AND is_calibration = 0"
+  ).bind(source, user.id).first())) fail(403, 'bad_source', 'Choose a published song of your own');
   const people = await invited(env, user, b.invite), id = newId('o_');
   await runAll(env, [
     env.DB.prepare(`INSERT INTO shared_songs (id, host_id, title, status, anyone, needs, created_at, updated_at) VALUES (?, ?, ?, 'open', ?, ?, ?, ?)`).bind(id, user.id, title, b.anyone === true ? 1 : 0, JSON.stringify(needs), t, t),
     env.DB.prepare(`INSERT INTO shared_people (song_id, user_id, state, created_at) VALUES (?, ?, 'in', ?)`).bind(id, user.id, t),
+    ...(source ? [env.DB.prepare("UPDATE tracks SET collab_id = ? WHERE id = ? AND user_id = ? AND status = 'live'").bind(id, source, user.id)] : []),
     ...asking(env, user, { id, title }, people, t),
   ]);
   return answer(env, id, user, 201);

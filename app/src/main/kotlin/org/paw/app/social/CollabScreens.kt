@@ -48,7 +48,7 @@ import org.paw.app.ui.Colors
 // starting one, and the page of one, with whose turn it is, who made what and
 // the words that wait. The song itself is worked on in the studio.
 
-private val WANTED = listOf("A verse", "A hook", "A beat", "Ad-libs", "Guitar", "Keys", "Drums", "A mix")
+private val WANTED = listOf("A verse", "A hook", "A beat", "Ad-libs", "Guitar", "Keys", "Drums", "A mix", "Mastering")
 private val PARTS = listOf("Verse", "Hook", "Bridge", "Ad-libs", "Intro", "Outro")
 
 /** What nobody has taken on yet, as in the middle of a sentence. */
@@ -143,9 +143,35 @@ private fun Needs(all: List<String>, list: List<String>, onChange: (List<String>
     }
 }
 
+internal fun SocialSession.projectLinks(t: Track, refresh: () -> Unit) = show { close ->
+    val projects = load("linkable-projects") { api.sharedSongs("mine").filter { it.yours && it.status == "open" } }
+    SheetBody("Collaborate on ${t.title}", "Choose a project you host or start with a copy of a song on this device. Your published mix stays the same.") {
+        Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+            MenuRow("Choose a Studio song", Glyph.Mic, about = "Start a new collaboration") {
+                close()
+                open(Route.NewCollab(sourceId = t.id, sourceTitle = t.title))
+            }
+            Ready(projects) { all ->
+                for (project in all) MenuRow(project.title, Glyph.Handshake,
+                    about = if (project.anyone) "Anyone can ask to join" else "By invitation only") {
+                    ask("Link ${project.title}?", "The button follows this project's access settings. Only members can open the recordings.", "Link project", danger = false) {
+                        call {
+                            api.patch("/v1/tracks/${t.id}", "collabId" to project.id)
+                            refresh()
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun NewCollabPage(session: SocialSession, route: Route.NewCollab) {
-    val d = remember(route) { session.draft(route) { SharedDraft().apply { if (route.handle.isNotEmpty()) invite = listOf(route.handle.lowercase()) } } }
+    val d = remember(route) { session.draft(route) { SharedDraft().apply {
+        if (route.handle.isNotEmpty()) invite = listOf(route.handle.lowercase())
+        if (route.sourceId != null) { from = 1; title = route.sourceTitle.take(60) }
+    } } }
     val tag = if (route.beat != null) session.load("beat-${route.beat}") { session.api.beat(route.beat) }.value?.first else null
     LaunchedEffect(tag) { if (tag != null && d.beat == null && d.sound == null) d.beat = tag }
     val picked = if (d.from == 0) d.beat?.title ?: d.sound?.let { titleOf(it.name) } else d.song?.name
@@ -156,10 +182,11 @@ fun NewCollabPage(session: SocialSession, route: Route.NewCollab) {
     }
     Page("Start a collab", session, close = true) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            CollabKinds(session, cypher = false, route.handle, route.beat)
+            if (route.sourceId == null) CollabKinds(session, cypher = false, route.handle, route.beat)
+            else Text("Link a copy to ${route.sourceTitle}. Approved members can hear the full recordings used by the project, including trimmed audio, and read its lyrics. Only share material you have permission to share.", style = Type.small)
             Labeled("Name", d.title, { d.title = it }, "What are you calling it?", maxLength = 60, capitals = true)
             Under("Start from") {
-                Chips(listOf("A beat", "A song of mine", "Nothing yet"), d.from, { d.from = it }, inset = 0.dp)
+                if (route.sourceId == null) Chips(listOf("A beat", "A song of mine", "Nothing yet"), d.from, { d.from = it }, inset = 0.dp)
                 if (d.from < 2) {
                     if (picked == null) Push(if (d.from == 0) "Pick a beat" else "Pick one of your songs", ::pick, Modifier.fillMaxWidth(), look = Look.Quiet, icon = if (d.from == 0) Glyph.Beat else Glyph.Mic)
                     else Row(verticalAlignment = Alignment.CenterVertically) {
@@ -172,12 +199,12 @@ fun NewCollabPage(session: SocialSession, route: Route.NewCollab) {
             }
             Under("Looking for") { Needs(WANTED, d.needs) { d.needs = it } }
             Under("Who's on it") { Some(session, d.invite) { d.invite = it } }
-            SwitchRow("Anyone can ask to join", d.anyone, about = if (d.anyone) "It shows up for everyone, and you decide who gets in" else "Only people you ask can see it") { d.anyone = it }
+            SwitchRow("Anyone can ask to join", d.anyone, about = if (d.anyone) "People can request access. You choose who gets the tracks." else "Only people you ask can see it") { d.anyone = it }
         }
         Column(Modifier.background(Colors.panel).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Push("Start it", {
                 session.call {
-                    val s = Shared.from(session.api.post("/v1/shared", JSONObject().put("title", d.title.trim()).put("anyone", d.anyone).put("needs", JSONArray(d.needs)).put("invite", JSONArray(d.invite))).getJSONObject("song"))
+                    val s = Shared.from(session.api.post("/v1/shared", JSONObject().put("sourceTrackId", route.sourceId).put("title", d.title.trim()).put("anyone", d.anyone).put("needs", JSONArray(d.needs)).put("invite", JSONArray(d.invite))).getJSONObject("song"))
                     session.swap(Route.CollabPage(s.id))
                     if (d.from == 0) session.together(s.id, s.title, beat = d.beat, sound = d.sound?.file) else if (d.from == 1) session.together(s.id, s.title, from = d.song)
                 }
@@ -341,7 +368,7 @@ private fun SharedBottom(session: SocialSession, s: Shared, other: Person?, chan
             "in" -> {
                 Push(if (other != null) "Listen in the studio" else "Open in the studio", { session.together(s.id, s.title) }, wide, look = if (other != null) Look.Quiet else Look.Main, icon = Glyph.Mic, enabled = session.fetching == null)
                 Push("Write lyrics", { session.writeWords(s, null) { change(null) {} } }, wide, look = if (other != null) Look.Main else Look.Quiet, icon = Glyph.Edit)
-                if (s.yours && s.version > 0) Text("Done? Export it in the studio, then post it. Only you can.", style = Type.tiny)
+                if (s.yours && s.version > 0) Text("When the song is ready, choose Share → Post to Deivox in Studio. Only you can publish it.", style = Type.tiny)
             }
             "asked" -> {
                 Push("I'm in", { change("You're in") { session.api.post("$at/join") } }, wide, icon = Glyph.Check)

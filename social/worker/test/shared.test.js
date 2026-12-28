@@ -133,3 +133,38 @@ test('called off, and an account that goes', async () => {
   await ok(w.del(`/v1/shared/${id}`, h)); assert.deepEqual(await kinds(w, a), ['shared_off']); await no(go(w, a, id), 'song_done');
   await w.advance((S.keepDays + 1) * DAY); await w.get('/v1/pulse', a); assert.equal(w.sql(`SELECT COUNT(*) n FROM files WHERE kind = 'shared'`).n, 0);
 });
+
+test('a posted mix can lead to a project without granting access to recordings', async () => {
+  const w = world(), h = await w.user('host'), a = await w.user('ann'), b = await w.user('bob');
+  const track = await w.track(h), path = '/v1/tracks/' + track;
+  const link = async u => (await ok(w.get(path, u))).track.collabId;
+  await no(startRequest(a), 'bad_source');
+  function startRequest(user) { return w.post('/v1/shared', user, { title: 'Six bars', sourceTrackId: track, anyone: true }); }
+  const id = (await ok(startRequest(h))).song.id;
+  assert.equal(await link(h), id);
+  assert.equal(await link(a), undefined);
+  await ok(go(w, h, id));
+  await ok(file(w, h, id, 'voice.wav'));
+  await ok(save(w, h, id, 0, song([['v', 'Lead', 'voice.wav', 0, 6]]), { leave: true }));
+  assert.equal(await link(a), id);
+  const profileLink = async u => (await ok(w.get('/v1/users/host/tracks', u))).tracks.find(t => t.id === track).collabId;
+  assert.equal(await profileLink(a), id);
+  await ok(w.post('/v1/shared/' + id + '/join', a));
+  await no(go(w, a, id), 'not_in');
+  await no(w.get('/v1/shared/' + id + '/project', a), 'not_in');
+  await ok(w.post('/v1/shared/' + id + '/person', h, { handle: 'ann', do: 'in' }));
+  assert.equal((await ok(go(w, a, id))).version, 1);
+  await ok(w.patch('/v1/shared/' + id, h, { anyone: false }));
+  assert.equal(await link(b), undefined);
+  assert.equal(await profileLink(b), undefined);
+  assert.equal(await link(a), id);
+  await no(w.patch(path, a, { collabId: null }), 'not_yours');
+  await no(w.patch(path, h, { collabId: await start(w, b) }), 'bad_collab');
+  await ok(w.patch(path, h, { collabId: null }));
+  assert.equal(await link(a), undefined);
+  await ok(w.patch(path, h, { collabId: id }));
+  assert.equal(await link(h), id);
+  await ok(w.post('/v1/shared/' + id + '/person', h, { handle: 'ann', do: 'out' }));
+  await ok(w.patch('/v1/shared/' + id, h, { anyone: true }));
+  assert.equal(await link(a), undefined);
+});

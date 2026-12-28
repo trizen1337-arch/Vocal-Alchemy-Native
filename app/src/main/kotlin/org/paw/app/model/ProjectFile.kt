@@ -54,7 +54,7 @@ private const val MAX_SONG = 8L shl 20
 private const val PIECE = 1 shl 18
 private const val SPARE = 64L shl 20
 
-private val TAKE_PATH = Regex("audio/[^./\\\\:*?\"<>|\\u0000-\\u001f][^/\\\\:*?\"<>|\\u0000-\\u001f]{0,180}\\.wav")
+internal val TAKE_PATH = Regex("audio/[^./\\\\:*?\"<>|\\u0000-\\u001f][^/\\\\:*?\"<>|\\u0000-\\u001f]{0,180}\\.wav")
 private val FONT_PATH = Regex("sounds/[0-9a-f]{64}\\.sf2")
 private val KIT_PATH = Regex("kit/[a-z0-9-]{1,40}/\\d\\d\\.wav")
 private val HASH = Regex("[0-9a-f]{64}")
