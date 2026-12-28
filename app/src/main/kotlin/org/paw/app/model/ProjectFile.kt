@@ -111,7 +111,7 @@ fun interface Feed { fun read(into: ByteArray, from: Int, count: Int): Int }
  *  its boost, what is armed and heard while recording, and the click. */
 internal fun Song.portable(): Song {
     fun Track.plain() = copy(
-        armed = false, monitor = false,
+        armed = false, monitor = false, inputPicked = false,
         inputDevice = if (inputDevice == InputDevice.None || inputMode == INPUT_NONE) InputDevice.None else InputDevice.Mic,
         inputMode = if (inputDevice == InputDevice.None || inputMode == INPUT_NONE) INPUT_NONE else INPUT_CH1,
     )

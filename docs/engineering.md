@@ -53,8 +53,10 @@ clips stay in the song. Where the audible take changes inside an older clip, the
 clip's edge ramps over at least 240 frames (5 ms at 48 kHz) so the switch is a linear
 crossfade rather than a click; a longer fade on that edge is the crossfade itself and
 reveals the take underneath instead of dipping to silence. An edge with nothing under
-it keeps exactly its own fade, and clips that only abut are untouched, so a split
-still renders bit for bit. The order is carried unchanged from the song model through
+it keeps its own fade. With none, an edge that cuts through a recording gets 64 frames
+(1.3 ms), and where two such cuts meet one runs on under the other for as long. The
+beginning and end of a file played whole are left alone, so loops set end to end stay
+seamless, and a split still renders bit for bit. The order is carried unchanged from the song model through
 `Engine.syncClips` and the JNI bridge, and the timeline draws in the same order, last
 on top. `TimelineRenderer` does the compositing on the disk thread, and the offline
 mixdown uses the same renderer, so a bounce matches playback. Pattern clips on beat
@@ -75,6 +77,21 @@ uses what its open streams report, learned on first use and remembered per route
 Bluetooth runs 150 to 300 ms against USB's 10, so one global constant would drop a
 Bluetooth overdub a fifth of a second late.
 
+No hard cuts and nothing over full scale. Whatever starts, stops, jumps or is swapped
+while it sounds fades for a few milliseconds, in the callback: transport, seeks, the
+loop seam, mute and solo, effect chains (the new one listens first, then takes over),
+monitoring. Before streams close, the output fades out; an opened microphone is neither
+heard nor recorded for 200 ms, which is the plug and its converter. The last step out,
+live and in 16 and 24-bit exports, is `PeakGuard`, which is bit-exact below -0.1 dBFS.
+`tools/clean_sanity.cpp` listens to all of it. The speaker buffer is 16 ms, and about
+5 while somebody hears themselves through the app or plays by hand; dropouts add to it
+per device. `Latency` stores delays without that part and adds what it is now.
+
+Inputs follow what is plugged in (`Track.inputFrom`): every track goes over to a
+connected interface and back to the phone mic when it is gone, unless its input was
+picked over the one it would have followed. Device changes are debounced, because one
+plug arrives as several, and wait for a running take to end while its microphone lasts.
+
 I/O is device-aware. A track's input is a (device, channel) pair; the inspector
 lists every connected interface with its channels plus the phone mic, and the engine's
 single input stream follows whichever device the armed tracks reference. Output is a
@@ -84,7 +101,8 @@ Bluetooth SCO is excluded on purpose: it is the 8/16 kHz call path, and opening 
 drags the whole phone into communication routing. Automatic takes the first in this
 order: interface, wired, Bluetooth, speaker. Device ids must be explicit, because
 Android routes "default" to USB. The phone mic opens with the Camcorder preset plus a
-software boost (default +16 dB, up to +32) applied to monitoring, meters and takes;
+software boost (default +16 dB, up to +32) applied to monitoring, meters and takes (a
+take it would put over full scale gets as much of it as fits);
 interfaces keep the Unprocessed preset with gain exactly 1.0, which is the bit-perfect
 path.
 

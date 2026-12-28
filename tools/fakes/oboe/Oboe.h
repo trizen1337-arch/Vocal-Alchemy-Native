@@ -52,6 +52,12 @@ struct FakeAir {
     static inline std::atomic<int> inBurst{0};
     static inline std::atomic<int> inPhase{0};
     static inline std::atomic<int> inJitter{0};
+    // How much faster the input's clock runs than the output's, in millionths:
+    // a USB microphone beside the phone's own headphones.
+    static inline std::atomic<int> drift{0};
+    // What the input delivers in the first 150 ms after it opens: the plug
+    // going in, dying away.
+    static inline std::atomic<float> thump{0.0f};
     // Output dropouts the "hardware" reports, and the buffer size asked for.
     static inline std::atomic<int> xruns{0};
     static inline std::atomic<int> bufferSize{0};
@@ -81,12 +87,13 @@ public:
     std::thread t;
     std::atomic<bool> run{false};
     int64_t readPos = 0;
+    int64_t openedAt = 0;
     int64_t avail = 0;      // input: frames the fake mic has finished
     uint32_t jitterSeed = 12345;
     static constexpr int kBurst = 192;
     ~AudioStream() { stop(); }
     Result requestStart() {
-        if (dir == Direction::Input) { readPos = avail = FakeAir::outFrames.load(); return Result::OK; }
+        if (dir == Direction::Input) { readPos = avail = openedAt = FakeAir::outFrames.load(); return Result::OK; }
         run = true;
         t = std::thread([this] {
             std::vector<float> buf(kBurst * 2);
@@ -108,6 +115,7 @@ public:
     // Input: mono 16-bit, as a phone mic delivers it.
     ResultWithValue<int32_t> read(void* dst, int32_t frames, int64_t) {
         int64_t now = FakeAir::outFrames.load();
+        if (const int ppm = FakeAir::drift.load()) now += (now - openedAt) * ppm / 1000000;
         if (const int b = FakeAir::inBurst.load(); b > 0) {
             int j = 0;
             if (const int J = FakeAir::inJitter.load(); J > 0) {
@@ -129,6 +137,8 @@ public:
             const int64_t k = readPos + i - FakeAir::delay + kBurst;
             float v = FakeAir::voice * std::sin(6.2831853f * 440.0f * static_cast<float>((readPos + i) % 48000) / 48000.0f);
             if (k >= 0 && k < static_cast<int64_t>(FakeAir::played.size())) v += FakeAir::level * FakeAir::played[k];
+            const int64_t open = readPos + i - openedAt;
+            if (open < 7200) v += FakeAir::thump * std::exp(-static_cast<float>(open) / 1500.0f) * std::cos(0.02f * static_cast<float>(open));
             p[i] = static_cast<int16_t>(std::lround(std::fmax(-1.0f, std::fmin(1.0f, v)) * 32767.0f));
         }
         readPos += n;
@@ -141,6 +151,7 @@ public:
     int getBytesPerFrame() const { return dir == Direction::Input ? 2 : 8; }
     int getBytesPerSample() const { return dir == Direction::Input ? 2 : 4; }
     ResultWithValue<double> calculateLatencyMillis() { return 10.0; }
+    void setPerformanceHintEnabled(bool) {}
     int32_t getFramesPerBurst() const { return kBurst; }
     int32_t getBufferCapacityInFrames() const { return kBurst * 8; }
     int32_t getBufferSizeInFrames() const { return FakeAir::bufferSize.load(); }

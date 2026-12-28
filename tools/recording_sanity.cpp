@@ -107,8 +107,9 @@ int main() {
         const int64_t first = le - s0;
         std::vector<ClipRef> passes = {clip(cyc, 0, first, s0), clip(cyc, first, L, ls),
                                        clip(cyc, first + L, 12000, ls)};
-        r.render({passes[1]}, ls, 10, buf.data());
-        check(std::fabs(buf[0] * 32768 - ramp[first]) < 1, "second pass starts where the first wrapped");
+        const int64_t in = TimelineRenderer::kCutFadeFrames;
+        r.render({passes[1]}, ls + in, 10, buf.data());
+        check(std::fabs(buf[0] * 32768 - ramp[first + in]) < 1, "second pass starts where the first wrapped");
         std::remove(cyc.c_str());
     }
 

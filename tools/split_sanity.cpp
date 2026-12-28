@@ -158,7 +158,9 @@ int main() {
         ClipRef other = a; other.srcStart = 60000; other.timelineStart = 49000;  // another part of the same recording
         check(edge({low, a, other}, 49000) > 200, "another part of the take behind it is a switch, and crossfades");
         ClipRef next = a; next.srcStart = 40000; next.timelineStart = 49000;
-        check(edge({low, a, next}, 49000) == 0, "the same recording going on is none");
+        const auto on = render(ready({low, a, next})); const auto uncut = render(ready({low, {kTop, 0, 80000, 9000, 0, 0, 1.0f}}));
+        int n = 0; for (int i = -240; i < 240; ++i) n += on[(49000 + i) * 2] != uncut[(49000 + i) * 2];
+        check(n == 0, "the same recording going on is none");
         ClipRef louder = next; louder.gain = 1.5f;
         check(edge({low, a, louder}, 49000) > 200, "going on at another level it is one again");
         ClipRef moved = next; moved.timelineStart += 3;

@@ -155,8 +155,8 @@ class ProjectStore(
     /**
      * A new song with two tracks on [input], the input that is actually
      * available right now: an interface gets one track per channel, the phone
-     * mic both tracks. The choice is saved, so the song keeps it when it is
-     * later opened with something else plugged in.
+     * mic both tracks. Opened later with something else plugged in, the tracks
+     * follow that ([inputFrom]).
      */
     fun create(name: String, input: InputDevice): Song {
         ensureRoot()

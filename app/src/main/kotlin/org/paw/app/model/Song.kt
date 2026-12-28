@@ -258,6 +258,9 @@ data class Track(
     val armed: Boolean = false,
     val inputDevice: InputDevice = InputDevice.AnyUsb,
     val inputMode: Int = INPUT_CH1,
+    /** Somebody chose [inputDevice] although another was what the track would
+     *  have followed, so it stays: see [inputFrom]. */
+    val inputPicked: Boolean = false,
     val monitor: Boolean = false,  // software pass-through while armed
     val clips: List<Clip> = emptyList(),
     val effects: List<Effect> = emptyList(),
@@ -534,6 +537,7 @@ private fun Track.toJson() = JSONObject().apply {
     put("armed", armed)
     put("inputDevice", inputDevice.serialize())
     put("inputMode", inputMode)
+    if (inputPicked) put("inputPicked", true)
     put("monitor", monitor)
     put("clips", JSONArray(clips.map { it.toJson() }))
     put("effects", JSONArray(effects.map { it.toJson() }))
@@ -658,6 +662,7 @@ private fun trackFromJson(o: JSONObject): Track {
                 "inputDevice",
                 if (o.getInt("inputMode") == INPUT_NONE) DEV_NONE else DEV_ANY_USB,
             ),
+        inputPicked = o.optBoolean("inputPicked", false),
         ),
         inputMode = o.getInt("inputMode"),
         monitor = o.optBoolean("monitor", false),  // may be absent

@@ -15,6 +15,7 @@
 #include "HoldBack.h"
 #include "LatencyProbe.h"
 #include "LiveSource.h"
+#include "PeakGuard.h"
 #include "MonitorFifo.h"
 #include "MixGraph.h"
 #include "RingBuffer.h"
@@ -87,6 +88,20 @@ class EffectChain;
 // popping rings until mPrimedGen catches up. With the callback out of the way,
 // the disk thread flushes the rings (consumer handoff), re-renders from the new
 // position, then publishes mPrimedGen = generation.
+//
+// No hard cuts: whatever starts, stops, jumps or is swapped while it sounds
+// does so under a few milliseconds of fade, and all of it is the callback's
+// own work (tools/clean_sanity.cpp listens for every case).
+//  - Transport: before a stop or a jump the callback looks at the next frames
+//    of each ring (peek, so a stop loses nothing) and plays them fading out;
+//    what starts fades in. mWasRolling, keepTails(), TrackRT::tail.
+//  - Effect chains: the old one plays on while the new one hears the same
+//    sound unheard, then one is faded into the other. Until then the callback
+//    holds the old chain (EffectChain::held) and the retire list keeps it.
+//  - Streams: before they are closed the output is faded to nothing
+//    (hush()), and it comes up from nothing when they open. A microphone that
+//    was just opened isn't heard, and no take begins, until mSettleLeft has
+//    run out: what a plug and its converter do in the first moment is no sound.
 class AudioEngine : public oboe::AudioStreamDataCallback,
                     public oboe::AudioStreamErrorCallback {
 public:
@@ -143,7 +158,10 @@ public:
     // nothing at all. A microphone in a room is never exactly zero: this is
     // what Android hands an app whose microphone a call has taken.
     static constexpr int kStRecSilent = 24;
-    static constexpr int kStateSlots = 25;
+    // How much of the speaker buffer is more than the two bursts that every
+    // remembered delay was measured with. The delay is longer by as much.
+    static constexpr int kStOutputExtra = 25;
+    static constexpr int kStateSlots = 26;
 
     static constexpr int kRecEndAsked = 0;
     static constexpr int kRecEndRoute = 1;
@@ -340,6 +358,7 @@ public:
     void onErrorAfterClose(oboe::AudioStream* stream, oboe::Result error) override;
 
 private:
+    static constexpr int kEngineRate = 48000;
     static constexpr int kMaxBurst = 8192;          // frames the callback can process
     static constexpr int kChunkFrames = 4096;       // disk render chunk
     static constexpr size_t kRingBytes = 1u << 18;  // 32768 stereo float frames
@@ -348,6 +367,20 @@ private:
     // an audible gap; the disk thread tops the rings up afterwards.
     static constexpr size_t kMinPrimeBytes = sizeof(float) * 2 * kChunkFrames * 2;
     static constexpr float kSmooth = 0.00416f;  // ~5 ms one-pole at 48 kHz
+    static constexpr int kFadeOut = 240;        // what is cut off goes in 5 ms at most
+    static constexpr int kFadeIn = 96;          // and what starts comes in 2, to keep its attack
+    static constexpr int kHush = 480;           // the whole output, around a change of streams
+    static constexpr int kSettle = 9600;        // 200 ms from opening a microphone to believing it
+    static constexpr int kSwapWarm = 1024;      // frames a new chain hears before it is heard
+    static constexpr int kSwapFade = 480;
+    static constexpr uint64_t kHeldTicks = 4096;  // no swap takes this many bursts
+    // Speaker buffer, in frames. Somebody who hears themselves needs it short;
+    // who only plays or records to the song doesn't notice 16 ms, and a busy
+    // phone is allowed to be late that long before it is heard as a click.
+    static constexpr int kBufferLive = 240;
+    static constexpr int kBufferCalm = 768;
+    static constexpr int kMostExtraBursts = 8;
+    static constexpr int kPlayedByHand = kEngineRate * 10;
     static constexpr int kIdleWaitMs = 500;      // service-thread CV fallback
     static constexpr int kFinishDrainMs = 2000;  // teardown-only record drain
     // Compile-time maxima for the callback-visible buffers. The engine is
@@ -388,7 +421,20 @@ private:
         // Keeps what the song plays on this track in step with the track whose
         // effects take longest. What comes in live goes straight through.
         HoldBack hold;
-        EffectChain* nowChain = nullptr;  // for this burst
+        EffectChain* nowChain = nullptr;  // the one that runs; null for none
+        // While one chain gives way to another.
+        EffectChain* oldChain = nullptr;
+        bool swapping = false;
+        bool newHere = true;  // nothing has run yet: the first chain needs no fade
+        int swapAt = 0, swapWarm = 0;
+        // What was about to be played when the song was stopped or moved.
+        std::array<float, static_cast<size_t>(kFadeOut) * 2> tail{};
+        int tailFrames = 0;
+        // Frames of silence played in place of a ring that ran dry: as many
+        // are passed over when it fills, or the track would stay late.
+        int64_t owed = 0;
+        float hearGate = 0.0f;  // hearing yourself, gliding between off and on
+        int hearMode = kInputCh1;
         MixGraph::Fader fader;
         float smoothL = 0.0f, smoothR = 0.0f;  // master
         // 1 normally, gliding to 0 while a take is being captured on this
@@ -471,8 +517,13 @@ private:
     // Callback thread only, all five, and only from onAudioReady.
     // applyFaderPanMeter writes the master output and returns its burst peak.
     void captureInput(oboe::AudioStream* in, bool mayStart);
-    void tuneOutput(oboe::AudioStream* out, oboe::AudioStream* in);
-    uint64_t adoptSeek();
+    void tuneOutput(oboe::AudioStream* out, oboe::AudioStream* in, int frames);
+    void adoptSeek(uint64_t gen);
+    void keepTails(int frames);
+    void adoptChain(TrackRT& tr);
+    void letGoOfOldChain(TrackRT& tr);
+    void runChain(TrackRT& tr, float* buf, int frames, const MixClock& at, bool rolling, bool voices);
+    void levelOutput(float* out, int frames);
     void mixTracks(int frames, bool rolling, bool taking, bool inputLive);
     float applyFaderPanMeter(TrackRT& tr, const float* in, float* out, int frames, float gain,
                              float pan);
@@ -518,6 +569,16 @@ private:
     TrackRT* trackForParamsLocked(int trackId);
     void bumpGenLocked(int64_t position);
     void closeStreamsLocked();
+    // Control thread, without the lock: fades the output out and waits, a few
+    // hundredths of a second at most, for the last of it to be played.
+    void hush();
+    // With the streams down: the callback's own state as if it had never run.
+    void restCallbackLocked();
+    int32_t bufferFor(bool live) const;
+    bool hearsLive(const TrackRT& tr) const {
+        return tr.armed.load(std::memory_order_relaxed) && tr.monitor.load(std::memory_order_relaxed) &&
+               tr.inputMode.load(std::memory_order_relaxed) != kInputNone;
+    }
 
     // Streams.
     std::shared_ptr<oboe::AudioStream> mInStream;
@@ -551,8 +612,26 @@ private:
     int32_t mOutBufferCap = 0;        // set at open
     int32_t mXRunsSeen = 0;           // callback only: last count acted on
     int mTuneCountdown = 0;           // callback only
+    int mExtraBursts = 0;             // learned from dropouts, kept while the device stays
+    int mBufferDevice = -1;           // the device they were learned on
+    bool mHearsLive = false;          // callback only: a track passes the input through
+    int64_t mByHandLeft = 0;          // callback only: frames since a pad or key, counting down
+    int32_t mOutBufferAsked = 0;      // callback only
     std::atomic<int64_t> mXRunsPub{0};
+    std::atomic<int64_t> mRingsDry{0};  // times the disk was late for a track
     std::atomic<int> mOutBufferPub{0};
+    std::atomic<int> mOutExtraPub{0};
+    // The output as a whole: under full scale, and up from or down to nothing.
+    PeakGuard mGuard;
+    std::atomic<bool> mHush{false};
+    std::atomic<bool> mHushed{false};
+    float mOutGate = 0.0f;            // callback only
+    int mSettleLeft = 0;              // callback only: frames until the input is believed
+    float mInGainNow = -1.0f;         // callback only: gliding to mInputGain; below 0 not set
+    bool mWasRolling = false;         // callback only
+    int mFadeInAt = kFadeIn;          // callback only: how far what started has come in
+    int64_t mClickAt = 0;             // callback only: where the click would go on
+    bool mClickWas = false;
     int mInDrainReadsLeft = kMaxDrainReads;       // callback thread only
     std::atomic<float> mInPeak[2] = {{0.0f}, {0.0f}};
     std::atomic<float> mInputGain{1.0f};
@@ -590,6 +669,7 @@ private:
     // Mix scratch (callback only).
     std::vector<float> mMixBuf;
     std::vector<float> mSung;  // the song's voices as they were recorded, mono
+    std::vector<float> mSwapBuf;  // the old chain's half of a swap
 
     // Sampler. The bank is published like the track array; the voices and
     // the trigger queue's read side belong to the callback.

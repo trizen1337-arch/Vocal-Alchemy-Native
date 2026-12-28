@@ -110,13 +110,14 @@ static void testTimelineRender() {
     for (int i = 0; i < 200 && ok; ++i) ok = buf[2 * i] == 0.0f;
     check(ok, "silence before clip start");
     ok = true;
-    for (int i = 200; i < 512 && ok; ++i) ok = buf[2 * i] == rampValue(1000 + i - 200);
-    check(ok, "content begins exactly at clip start");
+    const int cut = static_cast<int>(TimelineRenderer::kCutFadeFrames);
+    for (int i = 200; i < 512 && ok; ++i) ok = std::fabs(buf[2 * i] - rampValue(1000 + i - 200) * std::min(1.0f, static_cast<float>(i - 200) / cut)) < 1e-6f;
+    check(ok, "content begins exactly at clip start, softly because it was cut out of a take");
 
     // Window straddling the clip end (timeline 7000): content then silence.
     renderer.render(clips, 6900, 512, buf.data());
     ok = true;
-    for (int i = 0; i < 100 && ok; ++i) ok = buf[2 * i] == rampValue(2900 + i);
+    for (int i = 0; i < 100 && ok; ++i) ok = std::fabs(buf[2 * i] - rampValue(2900 + i) * std::min(1.0f, static_cast<float>(99 - i) / cut)) < 1e-6f;
     for (int i = 100; i < 512 && ok; ++i) ok = buf[2 * i] == 0.0f;
     check(ok, "content ends exactly at clip end");
 
@@ -134,8 +135,8 @@ static void testTimelineRender() {
                                 {"/tmp/ov_take.wav", 1000, 500, 5000}};
     renderer.render(dup, 5000, 256, buf.data());
     ok = true;
-    for (int i = 0; i < 256 && ok; ++i) ok = buf[2 * i] == rampValue(1000 + i);
-    check(ok, "identical overlapping clips play once");
+    for (int i = cut; i < 256 && ok; ++i) ok = buf[2 * i] == rampValue(1000 + i);
+    check(ok && std::fabs(buf[2 * cut - 2]) <= std::fabs(rampValue(1000 + cut)) + 1e-6f, "identical overlapping clips play once");
 
     // Missing take renders silence, engine keeps going.
     std::vector<ClipRef> missing = {{"/tmp/ov_nope.wav", 0, 500, 0}};
@@ -220,39 +221,56 @@ static void testTakeStacking() {
     const std::string b = writeDcTake("/tmp/ov_dc_lo.wav", 8000, -16384);
     const std::string c = writeDcTake("/tmp/ov_dc_mid.wav", 8000, 8192);
     const int x = static_cast<int>(TimelineRenderer::kTakeCrossfadeFrames);
+    // These takes are longer than their clips, so where nothing follows, the
+    // end is a cut through a sounding take and goes out in this many.
+    const int y = static_cast<int>(TimelineRenderer::kCutFadeFrames);
     // A full-scale swing (hi to lo) over the crossfade moves 1 / x per frame.
     const float stepLimit = 1.0f / x + 1e-4f;
     TimelineRenderer r;
 
     // Top clip fully inside an older one.
     std::vector<float> v = renderLeft(r, {{a, 0, 4000, 0}, {b, 0, 1000, 1000}}, 4000);
-    check(flat(v, 0, 1000, hi) && flat(v, 2000, 4000, hi), "older clip audible outside the overlap");
+    check(flat(v, 0, 1000, hi) && flat(v, 2000, 4000 - y, hi) && v[3999] == 0.0f, "older clip audible outside the overlap");
     check(flat(v, 1000 + x, 2000 - x, lo), "only the top clip audible inside the overlap");
     check(v[1000] == hi && std::fabs(v[1000 + x / 2] - 0.0f) < 1e-3f,
           "crossfade into the top clip starts at its first frame and is linear");
-    check(maxStep(v) <= stepLimit, "no jump at either boundary of an inner take");
+    check(maxStep(v, 0, 4000 - y) <= stepLimit && maxStep(v) <= hi / (y - 1), "no jump at either boundary of an inner take");
 
     // Order is the stack, not timing: listing the inner clip first buries it.
     v = renderLeft(r, {{b, 0, 1000, 1000}, {a, 0, 4000, 0}}, 4000);
-    check(flat(v, 0, 4000, hi), "a clip earlier in the list is hidden by one later");
+    check(flat(v, 0, 4000 - y, hi), "a clip earlier in the list is hidden by one later");
 
     // Top clip extending beyond the older one: crossfade in, then the top clip
-    // alone to its own end, which has nothing under it and keeps its hard edge.
+    // alone to its own end, which has nothing under it and is only made soft.
     v = renderLeft(r, {{a, 0, 2000, 0}, {b, 0, 3000, 1000}}, 4500);
-    check(flat(v, 0, 1000, hi) && flat(v, 1000 + x, 4000, lo) && flat(v, 4000, 4500, 0.0f),
+    check(flat(v, 0, 1000, hi) && flat(v, 1000 + x, 4000 - y, lo) && flat(v, 4000, 4500, 0.0f),
           "top clip extending past the older one");
-    check(maxStep(v, 0, 3990) <= stepLimit, "crossfade into an extending top clip is bounded");
+    check(maxStep(v, 0, 4000 - y) <= stepLimit, "crossfade into an extending top clip is bounded");
 
     // Three deep: a, then b over it, then c over both.
     v = renderLeft(r, {{a, 0, 6000, 0}, {b, 0, 4000, 1000}, {c, 0, 1000, 2000}}, 6000);
     check(flat(v, 0, 1000, hi) && flat(v, 1000 + x, 2000, lo) && flat(v, 2000 + x, 3000 - x, mid) &&
-                  flat(v, 3000, 5000 - x, lo) && flat(v, 5000, 6000, hi),
+                  flat(v, 3000, 5000 - x, lo) && flat(v, 5000, 6000 - y, hi),
           "three-deep stack plays the top of each region");
-    check(maxStep(v) <= stepLimit, "three-deep stack has no jump at any boundary");
+    check(maxStep(v, 0, 6000 - y) <= stepLimit, "three-deep stack has no jump at any boundary");
 
-    // Abutting clips are not an overlap: no crossfade, the edit stays exact.
+    // Clips that only touch. Where a whole recording follows, its beginning is
+    // left as it is and the one cut off before it goes out in time.
     v = renderLeft(r, {{a, 0, 1000, 0}, {b, 0, 1000, 1000}}, 2000);
-    check(flat(v, 0, 1000, hi) && flat(v, 1000, 2000, lo), "abutting clips get no crossfade");
+    check(flat(v, 0, 1000 - y, hi) && v[999] == 0.0f && flat(v, 1000, 2000 - y, lo), "a cut before the beginning of a take fades, the beginning doesn't");
+    // Two cuts through takes that go on: one runs on under or over the other,
+    // whichever is on top, so nothing dips.
+    for (bool first : {true, false}) {
+        const ClipRef left{a, 0, 1000, 0}, right{a, 3000, 1000, 1000};
+        v = renderLeft(r, first ? std::vector<ClipRef>{left, right} : std::vector<ClipRef>{right, left}, 2000);
+        check(flat(v, 0, 2000 - y, hi), first ? "two cuts that meet don't dip" : "in either order");
+        const ClipRef other{b, 3000, 1000, 1000};
+        v = renderLeft(r, first ? std::vector<ClipRef>{left, other} : std::vector<ClipRef>{other, left}, 2000);
+        check(flat(v, 0, 1000, hi) && flat(v, 1000 + y + 1, 2000 - y, lo) && maxStep(v, 0, 2000 - y) <= 1.0f / y + 1e-4f, "and cross over in 1.3 ms");
+    }
+    // A whole loop set end to end is what it was, to the bit.
+    v = renderLeft(r, {{a, 0, 8000, 0}, {a, 0, 8000, 8000}}, 16000);
+    check(flat(v, 0, 16000, hi), "a loop set end to end has no seam");
 
     // A top clip's fade-in crossfades from the take under it instead of
     // dipping to silence: halfway through, the two weigh the same.
@@ -260,12 +278,12 @@ static void testTakeStacking() {
     v = renderLeft(r, faded, 4000);
     check(std::fabs(v[1500]) < 1e-3f && std::fabs(v[1250] - (0.75f * hi + 0.25f * lo)) < 1e-3f,
           "a fade-in over an older clip crossfades from it");
-    check(flat(v, 3000, 4000, hi) && maxStep(v, 2000) <= stepLimit,
+    check(flat(v, 3000, 4000 - y, hi) && maxStep(v, 2000, 4000 - y) <= stepLimit,
           "the unfaded end of the same clip still crossfades back");
 
     // A top take that cannot be opened is transparent, not a hole.
     v = renderLeft(r, {{a, 0, 2000, 0}, {"/tmp/ov_dc_gone.wav", 0, 1000, 500}}, 2000);
-    check(flat(v, 0, 2000, hi), "a missing top take leaves the older one audible");
+    check(flat(v, 0, 2000 - y, hi), "a missing top take leaves the older one audible");
 
     // Window invariance of the whole stack, which live playback (4096-frame
     // chunks cut at loop wraps) and the mixdown both rely on.

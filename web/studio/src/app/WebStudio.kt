@@ -33,6 +33,7 @@ import org.json.JSONObject
 import org.paw.app.barvis.packed
 import org.paw.app.model.InputDevice
 import org.paw.app.model.InputOption
+import org.paw.app.model.inputFrom
 import org.paw.app.model.BeatLayer
 import org.paw.app.model.BeatLength
 import org.paw.app.model.BeatRecipe
@@ -153,13 +154,8 @@ private fun Studio() {
         controller?.inputOptions = inputOptions
         controller?.outputOptions = outputOptions
     }
-    fun resolve(dev: InputDevice): InputDevice? = when (dev) {
-        InputDevice.Mic -> InputDevice.Mic
-        InputDevice.AnyUsb, is InputDevice.Usb -> usbInputs.firstOrNull { dev == InputDevice.AnyUsb || dev == InputDevice.Usb(it.name) }?.let { InputDevice.Usb(it.name) }
-        InputDevice.None -> null
-    }
     val chosenInput = controller?.let { c ->
-        c.song.tracks.filter { it.armed && it.inputDevice != InputDevice.None && it.inputMode != 0 }.firstNotNullOfOrNull { resolve(it.inputDevice) }
+        c.song.tracks.filter { it.armed }.map { it.inputFrom(inputOptions) }.firstOrNull { d -> inputOptions.any { it.device == d } }
     } ?: usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) } ?: InputDevice.Mic
     val outPref = controller?.outputDevice ?: ""
     val outDevice = endpoints.outputs.firstOrNull { it.key == outPref } ?: endpoints.outputs.firstOrNull()
@@ -263,7 +259,13 @@ private fun Studio() {
             if (c.micAway) 0 else if (chosenInput == InputDevice.Mic) 1 else usbInputs.first { InputDevice.Usb(it.name) == chosenInput }.id,
             outDevice?.id ?: 1, if (c.micAway) InputDevice.None else chosenInput, outDevice?.key ?: PHONE_SPEAKER,
         )
-        if (opened[0] == route) snapshotFlow { c.quietNow }.first { it }
+        val was = opened[0] as? List<*>
+        if (was == route) snapshotFlow { c.quietNow }.first { it }
+        // Plugged in or pulled out with the song open, as in the app: not in the middle of a take, and once.
+        else if (was != null && was[0] === c) {
+            if (chosenInput != c.currentInput) snapshotFlow { (!c.status.recording && !c.status.recPending) || c.status.deviceLost }.first { it }
+            delay(300)
+        }
         opened[0] = route
         reopen()
         snapshotFlow { c.status.deviceLost }.collect { lost -> if (lost) reopen() }

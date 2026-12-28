@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -32,6 +33,25 @@ public:
         const size_t first = std::min(n, mBuf.size() - idx);
         std::memcpy(out, mBuf.data() + idx, first);
         std::memcpy(out + first, mBuf.data(), n - first);
+        mTail.store(tail + n, std::memory_order_release);
+        return n;
+    }
+
+    // As read(), but what was looked at is still there to be read.
+    size_t peek(uint8_t* out, size_t maxN) const {
+        const size_t tail = mTail.load(std::memory_order_relaxed);
+        const size_t n = std::min(maxN, mHead.load(std::memory_order_acquire) - tail);
+        const size_t idx = tail & mMask;
+        const size_t first = std::min(n, mBuf.size() - idx);
+        std::memcpy(out, mBuf.data() + idx, first);
+        std::memcpy(out + first, mBuf.data(), n - first);
+        return n;
+    }
+
+    // Consumer only: passes over up to n bytes without looking at them.
+    size_t skip(size_t n) {
+        const size_t tail = mTail.load(std::memory_order_relaxed);
+        n = std::min(n, mHead.load(std::memory_order_acquire) - tail);
         mTail.store(tail + n, std::memory_order_release);
         return n;
     }

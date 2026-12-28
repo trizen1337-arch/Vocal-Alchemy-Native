@@ -13,6 +13,7 @@
 #include "HoldBack.h"
 #include "Mix.h"
 #include "MixGraph.h"
+#include "PeakGuard.h"
 #include "WavFile.h"
 
 const char* const kMixdownCancelled = "analysis cancelled";
@@ -272,8 +273,7 @@ std::string renderMixdown(const std::vector<MixdownTrack>& tracks, const Mixdown
     bool opened = false;
     int64_t written = 0;
     std::vector<uint8_t> pcm(static_cast<size_t>(kChunk) * 2 * bytes);
-    std::string err = renderFloatMix(tracks, master, bank, hits, sampleRate,
-        [&](const float* buf, int frames) {
+    auto write = [&](const float* buf, int frames) {
             if (!opened) {
                 opened = writer.open(part, sampleRate, wide || isFloat ? options.format : WavWriter::Format::I16, 2);
                 if (!opened) return false;
@@ -295,7 +295,28 @@ std::string renderMixdown(const std::vector<MixdownTrack>& tracks, const Mixdown
             writer.writeSamples(pcm.data(), static_cast<size_t>(frames) * 2 * bytes);
             written += frames;
             return true;
-        }, options.cancelled, options.progress, options.exactFrames);
+    };
+    // A whole-number file has no room over full scale. What goes over is turned
+    // down, never cut off flat; what doesn't passes untouched. There is time to
+    // look ahead here, and what that puts late is cut off the beginning again.
+    PeakGuard guard(PeakGuard::kMostAhead);
+    guard.rest();
+    std::vector<float> held(static_cast<size_t>(kChunk) * 2);
+    int late = guard.ahead();
+    auto guarded = [&](const float* buf, int frames) {
+        std::copy_n(buf, 2 * static_cast<size_t>(frames), held.data());
+        guard.run(held.data(), frames);
+        const int early = std::min(late, frames);
+        late -= early;
+        return early == frames || write(held.data() + 2 * early, frames - early);
+    };
+    std::string err = renderFloatMix(tracks, master, bank, hits, sampleRate,
+        [&](const float* buf, int frames) { return isFloat ? write(buf, frames) : guarded(buf, frames); },
+        options.cancelled, options.progress, options.exactFrames);
+    if (err.empty() && !isFloat) {
+        const std::vector<float> rest(static_cast<size_t>(guard.ahead()) * 2, 0.0f);
+        if (!guarded(rest.data(), guard.ahead())) err = "mixdown sink failed";
+    }
     if (err == "mixdown sink failed") err = "Can't create the export file";
     if (opened && !writer.finalize() && err.empty()) err = "Couldn't write the export. Is storage full?";
     if (err.empty()) {

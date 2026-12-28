@@ -1,5 +1,7 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
 #include <utility>
 
@@ -66,6 +68,7 @@ class MixGraph {
 public:
     struct Fader {
         float gain = 0, pan = 0;
+        float direct = -1;  // how open the way to the output is; below 0 not run yet
     };
     // Compensate twice. First align all insert outputs so each send and
     // direct path sees the same frame. Then align returns with the dry mix.
@@ -94,6 +97,7 @@ public:
             const Routing::Send* send;
             Node* dest;
             bool on = false;
+            float open = -1;  // live only: glides to on, or a mute would click
         };
         std::vector<Tap> taps;
         Node(int id, float* buffer, std::shared_ptr<const Routing> route)
@@ -150,18 +154,28 @@ public:
     static float mix(Node& n, float* master, int frames, MixClock clock,
                      float gain, float pan, Fader* live = nullptr, float smoothing = 0) {
         if (!n.audible) gain = 0;
-        Fader base = live ? *live : Fader{gain, pan};
+        Fader base = live ? *live : Fader{gain, pan, 1};
         float peak = 0;
         float* dst = n.output ? n.output->buffer : master;
+        // Mute and solo open and close ways through the mixer. Live they do it
+        // gliding, and land exactly on open or closed.
+        auto glide = [smoothing](float& now, bool on) {
+            const float to = on ? 1.0f : 0.0f;
+            if (now != to && std::fabs((now += smoothing * (to - now)) - to) < 1e-4f) now = to;
+            return now;
+        };
+        if (live && base.direct < 0) base.direct = n.direct ? 1.0f : 0.0f;
+        if (live) for (auto& tap : n.taps) if (tap.open < 0) tap.open = tap.on ? 1.0f : 0.0f;
         clock.spans(frames, [&](int offset, int count, int64_t at) {
             float* buf = n.buffer + 2 * offset;
             auto send = [&](bool pre) {
-                for (const auto& tap : n.taps) {
-                    if (!tap.on || tap.send->pre != pre) continue;
+                for (auto& tap : n.taps) {
+                    if ((!tap.on && !(live && tap.open > 0)) || tap.send->pre != pre) continue;
                     Lane level(tap.send->automation, at, tap.send->gain);
                     float* out = tap.dest->buffer + 2 * offset;
                     for (int i = 0; i < count; ++i) {
-                        const float g = level.at(clock.rolling ? at + i : at);
+                        float g = level.at(clock.rolling ? at + i : at);
+                        if (live && tap.open != (tap.on ? 1.0f : 0.0f)) g *= glide(tap.open, tap.on);
                         out[2 * i] += buf[2 * i] * g;
                         out[2 * i + 1] += buf[2 * i + 1] * g;
                     }
@@ -179,7 +193,11 @@ public:
                                         std::clamp(base.pan + balance.at(frame), -1.0f, 1.0f));
                 const float l = buf[2 * i] *= g.l;
                 const float r = buf[2 * i + 1] *= g.r;
-                if (n.direct) {
+                if (live && base.direct != (n.direct ? 1.0f : 0.0f)) {
+                    const float g = glide(base.direct, n.direct);
+                    dst[2 * (offset + i)] += l * g;
+                    dst[2 * (offset + i) + 1] += r * g;
+                } else if (n.direct) {
                     dst[2 * (offset + i)] += l;
                     dst[2 * (offset + i) + 1] += r;
                 }

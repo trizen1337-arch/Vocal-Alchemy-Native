@@ -13,9 +13,10 @@ const val DEV_MIC = "mic"
 const val DEV_ANY_USB = "usb:"
 
 /**
- * Where a track takes its input from. Tracks keep their device when it is
- * unplugged (it simply stops matching until the device comes back), so this
- * is a saved intent, not a live handle.
+ * Where a track takes its input from. This is a saved intent, not a live
+ * handle: a track follows whatever microphone is plugged in, and goes back to
+ * the phone's own when it is pulled out, unless somebody picked its input over
+ * the one it would have had ([Track.inputPicked]). See [Track.inputFrom].
  */
 sealed interface InputDevice {
     /** No input. */
@@ -52,3 +53,17 @@ sealed interface InputDevice {
 
 /** One selectable input endpoint: a connected interface, or the phone mic. */
 data class InputOption(val device: InputDevice, val label: String)
+
+/**
+ * What this track records from with [options] connected. Its own interface
+ * when that is there, else the first one that is, else the phone mic. A track
+ * whose input was picked stays with it, connected or not. With nothing known
+ * to be connected yet it is what the song says.
+ */
+fun Track.inputFrom(options: List<InputOption>): InputDevice {
+    if (inputDevice == InputDevice.None || inputMode == INPUT_NONE) return InputDevice.None
+    val usb = options.map { it.device }.filter { it.isUsb }
+    if (inputPicked || options.isEmpty())
+        return if (inputDevice == InputDevice.AnyUsb) usb.firstOrNull() ?: inputDevice else inputDevice
+    return if (inputDevice in usb) inputDevice else usb.firstOrNull() ?: InputDevice.Mic
+}

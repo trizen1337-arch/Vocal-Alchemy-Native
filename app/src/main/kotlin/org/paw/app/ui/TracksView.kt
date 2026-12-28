@@ -477,8 +477,7 @@ internal fun LiveMeter(
 
 // The badge names the channel, "1", "2", "1+2", or "MIC" for the phone's
 // own microphone; the device itself is in the top bar.
-internal fun inputBadge(track: Track): String {
-    val device = track.inputDevice
+internal fun inputBadge(track: Track, device: InputDevice = track.inputDevice): String {
     if (device == InputDevice.None || track.inputMode == INPUT_NONE) return "OFF"
     if (device == InputDevice.Mic) return "MIC"
     return when (track.inputMode) {

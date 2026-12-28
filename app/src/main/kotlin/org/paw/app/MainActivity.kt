@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import org.paw.app.model.InputDevice
 import org.paw.app.model.InputOption
+import org.paw.app.model.inputFrom
 import org.paw.app.model.PickedDoc
 import org.paw.app.model.ProjectStore
 import org.paw.app.model.SongRescue
@@ -70,6 +71,8 @@ private sealed interface Nav {
     data class Credits(val back: Nav) : Nav
 }
 
+/** How long after the last change of devices the sound is opened anew. */
+private const val PLUG_SETTLES_MS = 300L
 private const val KEEP_AWAKE_WINDOW_MS = 5 * 60_000L
 
 class MainActivity : ComponentActivity() {
@@ -334,20 +337,9 @@ class MainActivity : ComponentActivity() {
                     controller?.outputOptions = outputOptions
                 }
 
-                // A track's saved device resolves against what is actually
-                // connected; AnyUsb takes the first interface.
-                fun resolve(dev: InputDevice): InputDevice? = when (dev) {
-                    InputDevice.Mic -> InputDevice.Mic
-                    InputDevice.AnyUsb, is InputDevice.Usb -> usbInputs.firstOrNull {
-                        dev == InputDevice.AnyUsb || dev == InputDevice.Usb(it.name)
-                    }?.let { InputDevice.Usb(it.name) }
-                    InputDevice.None -> null
-                }
-
+                // The armed track's input, as far as it is connected.
                 val chosenInput = controller?.let { c ->
-                    c.song.tracks
-                        .filter { it.armed && it.inputDevice != InputDevice.None && it.inputMode != 0 }
-                        .firstNotNullOfOrNull { resolve(it.inputDevice) }
+                    c.song.tracks.filter { it.armed }.map { it.inputFrom(inputOptions) }.firstOrNull { d -> inputOptions.any { it.device == d } }
                 } ?: usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) } ?: InputDevice.Mic
 
                 // The saved route resolves against what is connected; AUTO
@@ -379,15 +371,29 @@ class MainActivity : ComponentActivity() {
                     val c = controller ?: return@LaunchedEffect
                     // Playing needs no microphone. It is asked for where it is used.
                     if (!hasMic && !away && opened[0] != route) permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    val was = opened[0] as? List<*>
                     // Only that changed: whatever plays is not cut off for it.
-                    if (opened[0] == route) snapshotFlow { c.quietNow }.first { it }
+                    if (was == route) snapshotFlow { c.quietNow }.first { it }
+                    // Something was plugged in or pulled out with the song open.
+                    else if (was != null && was[0] === c && was.last() == foregroundEpoch) {
+                        // A take isn't moved to another microphone halfway. It
+                        // goes on where it is until it ends, or its microphone goes.
+                        if (chosenInput != c.currentInput) snapshotFlow { (!c.status.recording && !c.status.recPending) || c.status.deviceLost }.first { it }
+                        // One plug arrives as several devices, one after the
+                        // other. Opened once, when they are all there, it is one
+                        // change to hear and not three. Another track's input
+                        // was only chosen: that is there already.
+                        if (was[2] != outDevice?.id || was[4] != deviceIds) delay(PLUG_SETTLES_MS)
+                    }
                     opened[0] = route
                     reopenStreams(c)
                     // A yanked cable flags deviceLost; reopen on the devices we
                     // still have. Watched as a flow, not as a composition read:
                     // this is the nav root, and it must not re-execute per poll.
+                    // What is still connected is known a moment later, and
+                    // starts all of this over by itself.
                     snapshotFlow { c.status.deviceLost }.collect { lost ->
-                        if (lost) reopenStreams(c)
+                        if (lost) { delay(PLUG_SETTLES_MS); reopenStreams(c) }
                     }
                 }
                 fun closeSong() {

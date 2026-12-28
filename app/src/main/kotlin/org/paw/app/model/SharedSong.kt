@@ -110,8 +110,8 @@ internal fun sharedSong(text: String, takes: Set<String>, mine: Song?, input: In
             val was = here[t.uid]?.takeIf { t.uid.isNotEmpty() }
             when {
                 t.inputDevice == InputDevice.None -> t
-                was != null && was.inputDevice != InputDevice.None -> t.copy(inputDevice = was.inputDevice, inputMode = was.inputMode, armed = was.armed, monitor = was.monitor)
-                else -> t.copy(inputDevice = input)
+                was != null && was.inputDevice != InputDevice.None -> t.copy(inputDevice = was.inputDevice, inputMode = was.inputMode, inputPicked = was.inputPicked, armed = was.armed, monitor = was.monitor)
+                else -> t.copy(inputDevice = input, inputPicked = false)
             }
         },
     )

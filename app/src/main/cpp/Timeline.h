@@ -16,9 +16,10 @@ struct ClipRef {
     int64_t srcStart = 0;   // first frame of the take that plays
     int64_t length = 0;     // frames
     int64_t timelineStart = 0;
-    // Linear edge fades in frames, 0 = none. Zero-fade rendering is bit-exact
-    // (the ramp code never touches those samples), which the split invariant
-    // depends on.
+    // Linear edge fades in frames, 0 = none: then an edge that was cut out of
+    // the middle of a recording still gets kCutFadeFrames, or it would click.
+    // Everything else is bit-exact (the ramp code never touches those samples),
+    // which the split invariant depends on.
     int64_t fadeIn = 0;
     int64_t fadeOut = 0;
     // Linear level of this clip alone, ahead of the track's effects. Takes
@@ -70,6 +71,12 @@ public:
     // Length of the crossfade where one take gives way to another: 5 ms at
     // 48 kHz.
     static constexpr int64_t kTakeCrossfadeFrames = 240;
+    // What a bare cut through a sounding recording gets: 1.3 ms, too short to
+    // take anything from a drum and long enough not to click. Where two cuts
+    // meet, one runs on for as long under the other, so that nothing dips. An
+    // edge where the recording itself begins or ends beside another clip is
+    // left alone: whole loops set end to end stay seamless.
+    static constexpr int64_t kCutFadeFrames = 64;
 
     // Overwrites dst (numFrames * 2 floats) with the clips overlapping
     // [startFrame, startFrame + numFrames), each composited over the ones

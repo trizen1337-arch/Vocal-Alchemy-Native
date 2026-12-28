@@ -52,6 +52,26 @@ bool parted(const std::vector<ClipRef>& clips, size_t low, size_t top, int64_t e
     return false;
 }
 
+// Where in its recording the whole that this clip is a piece of begins.
+int64_t sourceStart(const ClipRef& c) {
+    return c.runLength > 0 ? c.srcStart - (c.timelineStart - c.runStart) : c.srcStart;
+}
+
+// The other clip whose bare edge is exactly at [edge]: one that ends there
+// ([ends]) or begins there. clips.size() for none.
+size_t meets(const std::vector<ClipRef>& clips, size_t self, int64_t edge, bool ends) {
+    for (size_t j = clips.size(); j-- > 0;) {
+        const ClipRef& c = clips[j];
+        if (j == self || c.length <= 0) continue;
+        const int64_t start = c.runLength > 0 ? c.runStart : c.timelineStart;
+        const int64_t length = c.runLength > 0 ? c.runLength : c.length;
+        const int64_t fade = ends ? (c.runLength > 0 ? c.runFadeOut : c.fadeOut) : (c.runLength > 0 ? c.runFadeIn : c.fadeIn);
+        if (fade == 0 && (ends ? start + length : start) == edge &&
+            (ends ? c.timelineStart + c.length : c.timelineStart) == edge) return j;
+    }
+    return clips.size();
+}
+
 }  // namespace
 
 void joinRuns(std::vector<ClipRef>& clips) {
@@ -104,11 +124,34 @@ bool TimelineRenderer::render(const std::vector<ClipRef>& clips, int64_t startFr
     // it left in dst: out = under * (1 - g) + clip * g, where g is the clip's
     // edge gain. In the middle of a clip g is 1, so the clip replaces whatever
     // lies under it outright and the top take is the only one heard.
+    const size_t none = clips.size();
+    // Past its last frame there is more of the recording to run on with.
+    auto goesOn = [&](const ClipRef& c) {
+        WavReader* r = readerFor(c.path);
+        return r && c.srcStart + c.length + kCutFadeFrames <= r->frames();
+    };
     for (size_t k = 0; k < clips.size(); ++k) {
         const ClipRef& clip = clips[k];
         const int64_t clipEnd = clip.timelineStart + clip.length;
+        if (clip.length <= 0 || clipEnd + kCutFadeFrames <= startFrame || clip.timelineStart >= windowEnd) continue;
+
+        const bool piece = clip.runLength > 0;
+        const int64_t wholeStart = piece ? clip.runStart : clip.timelineStart;
+        const int64_t wholeLength = piece ? clip.runLength : clip.length;
+        const int64_t wholeEnd = wholeStart + wholeLength;
+
+        // Runs on under, or over, a clip that begins where this one is cut off.
+        int64_t runOn = 0;
+        bool over = false;
+        if (clipEnd == wholeEnd && (piece ? clip.runFadeOut : clip.fadeOut) == 0 && !coveredBelow(clips, k, clipEnd)) {
+            const size_t next = meets(clips, k, clipEnd, false);
+            if (next != none && sourceStart(clips[next]) > 0 && goesOn(clip)) {
+                runOn = std::min(kCutFadeFrames, clips[next].length / 2);
+                over = next < k;
+            }
+        }
         const int64_t s = std::max(startFrame, clip.timelineStart);
-        const int64_t e = std::min(windowEnd, clipEnd);
+        const int64_t e = std::min(windowEnd, clipEnd + runOn);
         if (s >= e) continue;
 
         // A missing or short take leaves its frames transparent, so the take
@@ -132,18 +175,33 @@ bool TimelineRenderer::render(const std::vector<ClipRef>& clips, int64_t startFr
         // fade set, so the switch between takes is a short crossfade and not
         // a click. A longer fade there is itself the crossfade: the take
         // underneath is revealed by it rather than the track dipping to
-        // silence. An edge with nothing under it keeps exactly its own fade.
+        // silence. An edge with nothing under it keeps exactly its own fade, or
+        // the shortest there is when it cuts through a recording.
         // A clip that was only cut has the edges of the whole it is a piece of.
-        const bool piece = clip.runLength > 0;
-        const int64_t wholeStart = piece ? clip.runStart : clip.timelineStart;
-        const int64_t wholeLength = piece ? clip.runLength : clip.length;
         const int64_t minRamp = std::min<int64_t>(kTakeCrossfadeFrames, wholeLength / 2);
         int64_t rampIn = piece ? clip.runFadeIn : std::min(clip.fadeIn, clip.length);
         int64_t rampOut = piece ? clip.runFadeOut : std::min(clip.fadeOut, clip.length);
         if (rampIn < minRamp && coveredBelow(clips, k, wholeStart)) rampIn = minRamp;
         if (rampOut < minRamp && coveredBelow(clips, k, wholeStart + wholeLength)) rampOut = minRamp;
 
-        if (rampIn == 0 && rampOut == 0) {
+        // Bare edges in the middle of a recording. A take is cut off by whoever
+        // stops it, and has its first frames, the delay, left out: its end
+        // counts as one too.
+        const int64_t cut = std::min(kCutFadeFrames, wholeLength / 2);
+        if (rampIn == 0 && s < wholeStart + cut && sourceStart(clip) > 0) {
+            const size_t before = meets(clips, k, wholeStart, true);
+            // A clip above that runs on fades itself out over this one.
+            if (before == none || before < k || !goesOn(clips[before])) rampIn = cut;
+        }
+        if (rampOut == 0 && runOn == 0 && e > wholeEnd - cut) {
+            const size_t next = meets(clips, k, wholeEnd, false);
+            // A file that is played whole ends the way whoever made it wanted.
+            const bool itsOwnEnd = clip.srcStart + (wholeEnd - clip.timelineStart) >= reader->frames();
+            const bool whole = itsOwnEnd && (sourceStart(clip) == 0 || (next != none && sourceStart(clips[next]) == 0));
+            if (!whole) rampOut = cut;
+        }
+
+        if (rampIn == 0 && rampOut == 0 && runOn == 0) {
             std::memcpy(out, mScratch.data(), sizeof(float) * 2 * got);
             continue;
         }
@@ -155,6 +213,7 @@ bool TimelineRenderer::render(const std::vector<ClipRef>& clips, int64_t startFr
             if (p < rampIn) g *= static_cast<float>(p) / static_cast<float>(rampIn);
             if (rampOut > 0 && p > lastRel - rampOut)
                 g *= static_cast<float>(lastRel - p) / static_cast<float>(rampOut);
+            if (over && p > lastRel) g *= static_cast<float>(lastRel + runOn + 1 - p) / static_cast<float>(runOn + 1);
             if (g == 1.0f) {
                 out[2 * i] = mScratch[2 * i];
                 out[2 * i + 1] = mScratch[2 * i + 1];

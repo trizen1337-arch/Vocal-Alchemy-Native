@@ -139,6 +139,9 @@ public:
     bool stillToCome() const;
     // The last n frames out of a unit that keeps them for a picture.
     bool scope(size_t unitIdx, float* out, unsigned n) const;
+    // Set by the callback for as long as it runs this chain, which goes on for
+    // a moment after another has taken its place: one is faded into the other.
+    std::atomic<bool> held{false};
 
 private:
     friend class EffectHost;

@@ -42,7 +42,7 @@ internal fun IoPanel(controller: SongController, ui: SongUi, modifier: Modifier)
 internal fun ColumnScope.IoSettings(controller: SongController) {
     val st = controller.status
     val micInUse = controller.currentInput == InputDevice.Mic ||
-        controller.song.tracks.any { it.inputDevice == InputDevice.Mic && it.inputMode != INPUT_NONE }
+        controller.song.tracks.any { controller.inputOf(it) == InputDevice.Mic }
     // The route playing now: the chosen one, or what Automatic landed on.
     val route = controller.outputDevice.ifEmpty { controller.activeOutputRoute }
     val bluetooth = route.startsWith("bt:")

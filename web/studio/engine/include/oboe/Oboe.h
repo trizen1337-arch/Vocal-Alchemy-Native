@@ -123,6 +123,7 @@ public:
         return static_cast<double>(ms);
     }
     // The browser sizes its own buffer; this says what it is.
+    void setPerformanceHintEnabled(bool) {}
     int32_t getFramesPerBurst() const { return kBurst; }
     int32_t getBufferCapacityInFrames() const { return kBurst * 2; }
     int32_t getBufferSizeInFrames() const { return kBurst * 2; }

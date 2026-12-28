@@ -99,6 +99,7 @@ import org.paw.app.model.INPUT_CH1
 import org.paw.app.model.INPUT_NONE
 import org.paw.app.model.InputDevice
 import org.paw.app.model.InputOption
+import org.paw.app.model.inputFrom
 import org.paw.app.model.MAKE_ROOM_ID
 import org.paw.app.model.MASTER_TRACK_ID
 import org.paw.app.model.isVoice
@@ -227,6 +228,9 @@ private const val DEAD_FRAMES = 14_400L
 
 /** Behind the name of a take that isn't safely in a saved song yet: see TakeJournal in WavFile.h. */
 private const val JOURNAL = ".rec"
+
+/** What the loudest moment of a take is brought to when its boost was too much: 1 dB under full scale. */
+private const val FULL_TAKE = 0.89f
 
 /** Before a take: the question about "Quiet while recording", or a word about Do Not Disturb. */
 enum class QuietQuestion { Ask, Remind }
@@ -561,8 +565,10 @@ class SongController(
     var activeOutputRoute: String by mutableStateOf("")
         private set
 
+    /** Picking what Automatic lands on anyway leaves it on Automatic, so that
+     *  headphones plugged in later are found. */
     fun setOutputRoute(key: String) {
-        outputDevice = key
+        outputDevice = if (key == outputOptions.firstOrNull()?.key) "" else key
     }
 
     // ---- per-song settings ----
@@ -905,8 +911,11 @@ class SongController(
         if (currentInput == InputDevice.Mic) Engine.setInputGain(10f.pow(db / 20f))
     }
 
+    /** What a track records from with what is connected now. */
+    fun inputOf(track: Track): InputDevice = track.inputFrom(inputOptions)
+
     fun deviceMatches(track: Track): Boolean = track.inputMode != INPUT_NONE &&
-        when (val device = track.inputDevice) {
+        when (val device = inputOf(track)) {
             InputDevice.None -> false
             InputDevice.Mic -> currentInput == InputDevice.Mic
             InputDevice.AnyUsb -> currentInput is InputDevice.Usb
@@ -916,7 +925,7 @@ class SongController(
     /** The channel mode the engine should use for this track right now. */
     fun effectiveMode(track: Track): Int = when {
         !deviceMatches(track) -> INPUT_NONE
-        track.inputDevice == InputDevice.Mic -> INPUT_CH1  // mic is one mono stream
+        inputOf(track) == InputDevice.Mic -> INPUT_CH1  // mic is one mono stream
         else -> track.inputMode
     }
 
@@ -1287,7 +1296,7 @@ class SongController(
     /** A take a device change ended, waiting for the streams to come back on
      *  the new route so the singer can carry on as a new take from the same
      *  spot. Given up at [deadline] (uptime ms). */
-    private data class ResumeTake(val fromRoute: String, val deadline: Long, val phrase: LyricRun?)
+    private data class ResumeTake(val fromRoute: String, val input: InputDevice, val deadline: Long, val phrase: LyricRun?)
     private var resumeTake: ResumeTake? = null
 
     private fun routeName(route: String): String =
@@ -1319,7 +1328,8 @@ class SongController(
         val armed = song.tracks.filter { it.kind == TRACK_AUDIO && it.armed && effectiveMode(it) != INPUT_NONE }
         message = when {
             hidden -> "Recording stopped when the audio device changed. What you sang is saved"
-            armed.isEmpty() -> "Recording stopped: the input was disconnected. What you sang is saved"
+            // The tracks have gone over to another microphone. A take doesn't, in the middle of a line.
+            armed.isEmpty() || currentInput != r.input -> "Recording stopped: the input was disconnected. What you sang is saved"
             activeOutputRoute == PHONE_SPEAKER && r.fromRoute != PHONE_SPEAKER && armed.any { it.monitor } ->
                 "Recording stopped: the headphones went, and hearing yourself on the speaker would howl. What you sang is saved"
             else -> {
@@ -1493,7 +1503,9 @@ class SongController(
         }
         activeOutputRoute = outputRoute
         Engine.setInputGain(if (isMic) 10f.pow(micBoostDb / 20f) else 1f)
+        val before = currentInput
         currentInput = input
+        if (before != InputDevice.None && input != InputDevice.None && before != input && resumeTake == null) sayInput(input, outputRoute)
         // Effective input modes depend on the open device; resync them all.
         for (t in song.tracks) syncParams(t)
         startPendingRecordIfReady()
@@ -1503,6 +1515,19 @@ class SongController(
             val phrase = phraseWhenOpen
             phraseWhenOpen = null
             startOrStopRecording(false, phrase, voice = true)
+        }
+    }
+
+    /** Every track went over to another microphone by itself: which one, and
+     *  what else that means for whoever sings into it. */
+    private fun sayInput(input: InputDevice, route: String) {
+        if (pendingRecordTrack != null || song.tracks.none { it.kind == TRACK_AUDIO && deviceMatches(it) }) return
+        // A microphone with a headphone jack mostly plays the voice there by itself, sooner than any phone can.
+        val twice = input is InputDevice.Usb && route == "usb:${input.name}" && song.tracks.any { it.monitor && deviceMatches(it) }
+        message = when {
+            input is InputDevice.Usb && twice -> "Recording from ${input.name} now. If you hear yourself twice, turn Hear yourself off"
+            input is InputDevice.Usb -> "Recording from ${input.name} now"
+            else -> "Back on the phone's own microphone"
         }
     }
 
@@ -1809,7 +1834,7 @@ class SongController(
         lastVoice = target.id
         if (selectedClip?.first != target.id) selectedClip = null
         if (effectiveMode(target) == INPUT_NONE &&
-            inputOptions.none { sameInput(it.device, target.inputDevice) }) {
+            inputOptions.none { sameInput(it.device, inputOf(target)) }) {
             message = "${target.name}'s input isn't connected. Choose an available input in the track settings."
             return
         }
@@ -2016,7 +2041,7 @@ class SongController(
             message = "Audio device changed. Check your saved passes before recording again."
         } else if (endedByRoute && cut == null && started != null && result[RR_COUNT] > 0 && scope != null) {
             // Carried on by resumeTakeIfReady once the streams are back.
-            resumeTake = ResumeTake(started.route, android.os.SystemClock.uptimeMillis() + RESUME_WAIT_MS, started.phrase)
+            resumeTake = ResumeTake(started.route, started.input, android.os.SystemClock.uptimeMillis() + RESUME_WAIT_MS, started.phrase)
             message = "The audio device changed. Recording carries on in a moment"
         }
         val before = song
@@ -2125,6 +2150,17 @@ class SongController(
         renderClip(trackId, clipId) { it.copy(beatRemoved = on) }
     }
 
+    /** A take the boost puts over full scale gets as much of it as fits, on
+     *  every pass of it that is still as it was placed. No undo step of its own:
+     *  it belongs to the take. */
+    private fun fitBoost(clip: Clip, gain: Float): Boolean {
+        val touched = song.tracks.filter { t -> t.clips.any { it.take == clip.take && it.gain == clip.gain } }
+        if (touched.isEmpty() || captureActiveNow()) return false
+        val now = touched.map { t -> t.copy(clips = t.clips.map { if (it.take == clip.take && it.gain == clip.gain) it.copy(gain = gain) else it }) }
+        commit(now.fold(song) { s, t -> s.withTrack(t) }.copy(takeGains = song.takeGains + (clip.take to gain)), *now.toTypedArray())
+        return true
+    }
+
     /** Says so when a take was too hot, and which of the two kinds of hot. */
     private fun reportLevel(clip: Clip, matched: Boolean) {
         scope?.launch {
@@ -2134,9 +2170,8 @@ class SongController(
                 say("That take is silent. Check that the microphone isn't blocked or in use by another app")
             } else if (peak >= 0.99f) {
                 say("That take hit the limit of the input. Back off the mic a little")
-            } else if (!matched && peak * clip.gain > 1.12f) {
-                say("The boost puts that take %.0f dB over. The recording is clean: lower Mic boost or the clip's volume"
-                    .format(20f * log10(peak * clip.gain)))
+            } else if (!matched && peak * clip.gain > 1f && fitBoost(clip, FULL_TAKE / peak)) {
+                say("You were close to the mic, so that take got less boost. The recording is clean")
             }
         }
     }
@@ -2268,13 +2303,15 @@ class SongController(
     /**
      * Points an audio track at an input. An armed track keeps the one device
      * rule: other armed tracks on a different device are disarmed, as when
-     * arming.
+     * arming. Picked over what the track would follow by itself, the input
+     * stays through plugging in and pulling out.
      */
     fun setInput(trackId: Int, device: InputDevice, mode: Int) {
         val track = song.track(trackId) ?: return
         if (track.kind != TRACK_AUDIO) return
-        if (track.inputDevice == device && track.inputMode == mode) return
-        updateTrack(trackId) { it.copy(inputDevice = device, inputMode = mode) }
+        val next = track.copy(inputDevice = device, inputMode = mode, inputPicked = false).let { it.copy(inputPicked = it.inputFrom(inputOptions) != device) }
+        if (inputOf(track) == inputOf(next) && track.inputMode == mode && track.inputPicked == next.inputPicked) return
+        updateTrack(trackId) { next }
         if (track.armed) {
             setArmed(trackId, false)
             setArmed(trackId, true)
@@ -2297,13 +2334,13 @@ class SongController(
         val track = song.track(trackId) ?: return
         if (track.kind != TRACK_AUDIO || track.armed == on) return
         val disarmed = if (!on || !recordsFrom(track)) emptyList() else song.tracks.filter {
-            it.id != trackId && it.armed && recordsFrom(it) && !sameInput(it.inputDevice, track.inputDevice)
+            it.id != trackId && it.armed && recordsFrom(it) && !sameInput(inputOf(it), inputOf(track))
         }
         val updated = listOf(track.copy(armed = on)) + disarmed.map { it.copy(armed = false) }
         commit(updated.fold(song) { s, t -> s.withTrack(t) }, *updated.toTypedArray())
         if (disarmed.isNotEmpty()) {
             message = "${disarmed.joinToString(", ") { it.name }} disarmed: " +
-                "${track.name} records from ${inputLabel(track.inputDevice)}"
+                "${track.name} records from ${inputLabel(inputOf(track))}"
         }
     }
 

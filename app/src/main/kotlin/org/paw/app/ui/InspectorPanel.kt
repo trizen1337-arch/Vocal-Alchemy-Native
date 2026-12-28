@@ -235,19 +235,20 @@ internal fun PanelLinkRow(label: String, detail: String, onClick: () -> Unit, mo
 @Composable
 private fun InputList(controller: SongController, ui: SongUi, track: Track) {
     val usbOptions = controller.inputOptions.filter { it.device.isUsb }
+    // What it records from now, which is what is plugged in unless it was picked.
+    val now = controller.inputOf(track)
     // setInput skips the current choice, so a tap on it is no undo step.
     fun choose(device: InputDevice, mode: Int) = controller.setInput(track.id, device, mode)
     SectionLabel("Input", Modifier.padding(top = 6.dp, bottom = 2.dp))
-    usbOptions.forEachIndexed { index, opt ->
-        val onThis = track.inputDevice == opt.device ||
-            (track.inputDevice == InputDevice.AnyUsb && index == 0)
+    usbOptions.forEach { opt ->
+        val onThis = now == opt.device
         RadioRow("${opt.label} · Input 1", onThis && track.inputMode == INPUT_CH1) { choose(opt.device, INPUT_CH1) }
         RadioRow("${opt.label} · Input 2", onThis && track.inputMode == INPUT_CH2) { choose(opt.device, INPUT_CH2) }
         RadioRow("${opt.label} · Inputs 1+2", onThis && track.inputMode == INPUT_STEREO, detail = "stereo") {
             choose(opt.device, INPUT_STEREO)
         }
     }
-    val micOn = track.inputDevice == InputDevice.Mic && track.inputMode != INPUT_NONE
+    val micOn = now == InputDevice.Mic
     RadioRow("Phone mic", micOn) { choose(InputDevice.Mic, INPUT_CH1) }
     if (micOn) {
         PanelLinkRow(
@@ -264,7 +265,7 @@ private fun InputList(controller: SongController, ui: SongUi, track: Track) {
     ) { choose(InputDevice.None, INPUT_NONE) }
 
     // A saved device that isn't connected right now.
-    val resolvable = when (val dev = track.inputDevice) {
+    val resolvable = when (val dev = now) {
         InputDevice.None, InputDevice.Mic -> true
         InputDevice.AnyUsb -> usbOptions.isNotEmpty()
         is InputDevice.Usb -> usbOptions.any { it.device == dev }

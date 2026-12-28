@@ -461,7 +461,10 @@ const val ST_MONITOR_FILL = 22
 const val ST_REC_END_REASON = 23
 /** Frames at the end of the running take, or the last one, that hold nothing at all. */
 const val ST_REC_SILENT = 24
-const val ENGINE_STATE_SLOTS = 25
+/** How much of the speaker buffer is more than the two bursts that every
+ *  remembered delay goes by; see [Latency]. */
+const val ST_OUTPUT_EXTRA = 25
+const val ENGINE_STATE_SLOTS = 26
 
 /** The take stopped because it was asked to: punch-out, stop, a call. */
 const val REC_END_ASKED = 0

@@ -37,7 +37,7 @@ class ControllerEditsTest {
         tracks = listOf(
             Track(id = 1, name = "Guitar", inputDevice = duo, inputMode = INPUT_CH1),
             Track(id = 2, name = "Vox", inputDevice = duo, inputMode = INPUT_CH2),
-            Track(id = 3, name = "Room", inputDevice = InputDevice.Mic, inputMode = INPUT_CH1),
+            Track(id = 3, name = "Room", inputDevice = InputDevice.Mic, inputMode = INPUT_CH1, inputPicked = true),
             Track(
                 id = 4, name = "Beats 1", kind = TRACK_BEAT, inputDevice = InputDevice.None, inputMode = INPUT_NONE,
                 samples = listOf(Sample(1, "Kick", "audio/k.wav", 0, 4800)),
@@ -763,14 +763,124 @@ class ControllerEditsTest {
     }
 
     @Test
+    fun aTakeSungRightIntoThePhoneGetsTheBoostThatFits() {
+        c.selectedTrack = 3
+        c.openStreams(9, 8, InputDevice.Mic, "phone")
+        c.setMicBoost(16f)
+        c.setArmed(3, true)
+        c.toggleRecord()
+        ShadowEngine.takeFrames["take_loud_t3.wav"] = 96000
+        ShadowEngine.recordResult = longArrayOf(48000, 0, 1, 1, 3, 96000) to arrayOf("/any/audio/take_loud_t3.wav")
+        until("less boost") { c.message.orEmpty().contains("less boost") }
+        val clip = c.song.track(3)!!.clips.single()
+        assertTrue("${clip.gain}", clip.gain in 0.5f..2f)
+        assertEquals(clip.gain, c.song.takeGains[clip.take]!!, 1e-6f)
+        assertEquals(clip.gain, ShadowEngine.clipGainsOf[3]!!.single(), 1e-6f)
+    }
+
+    // ---- microphones that come and go ----
+
+    private val samson = InputDevice.Usb("Samson Q2U")
+    private val withSamson = listOf(InputOption(samson, "Samson Q2U"), InputOption(InputDevice.Mic, "Phone mic"))
+    private val phoneOnly = listOf(InputOption(InputDevice.Mic, "Phone mic"))
+
+    /** What MainActivity does when a device comes or goes: tell, then open. */
+    private fun SongController.connected(options: List<InputOption>) {
+        inputOptions = options
+        val input = options.first().device
+        openStreams(if (input == InputDevice.Mic) 9 else 7, 8, input, if (input == InputDevice.Mic) org.paw.app.PHONE_SPEAKER else "usb:Samson Q2U")
+    }
+
+    @Test
+    fun everyTrackGoesOverToAMicrophoneThatIsPluggedInAndBack() {
+        val store = ProjectStore(context)
+        val s = store.createVocalSession(InputDevice.Mic)
+        val v = SongController(context, store, store.dirFor(s.name), s)
+        try {
+            v.start()
+            v.connected(phoneOnly)
+            val sings = v.song.tracks.filter { it.inputDevice != InputDevice.None }
+            assertEquals(3, sings.size)
+            assertTrue(sings.all { v.effectiveMode(it) == INPUT_CH1 })
+            v.message = null
+            v.connected(withSamson)
+            assertTrue(sings.all { v.inputOf(it) == samson && v.effectiveMode(it) == INPUT_CH1 })
+            assertEquals("Recording from Samson Q2U now", v.message)
+            // Record goes to it at once, with nothing to set.
+            ShadowEngine.recordToggle = org.paw.app.REC_TOGGLE_STARTED
+            v.selectedTrack = 3
+            v.toggleRecord()
+            assertFalse(v.startingRecord)
+            assertEquals(setOf(3), ShadowEngine.recordRequests.single())
+            v.connected(phoneOnly)
+            assertTrue(sings.all { v.inputOf(it) == InputDevice.Mic && v.effectiveMode(it) == INPUT_CH1 })
+            // Nothing about it is an edit, and the song says what it said.
+            assertEquals(s.tracks.map { it.inputDevice }, v.song.tracks.map { it.inputDevice })
+        } finally {
+            v.stop()
+            store.dirFor(s.name).deleteRecursively()
+        }
+    }
+
+    @Test
+    fun anOldSongFollowsWhateverItWasSetTo() {
+        for (saved in listOf(InputDevice.Mic, InputDevice.AnyUsb, samson, duo)) {
+            val t = Track(id = 1, name = "Lead", inputDevice = saved, inputMode = INPUT_CH1)
+            assertEquals("$saved", samson, t.inputFrom(withSamson))
+            assertEquals("$saved", InputDevice.Mic, t.inputFrom(phoneOnly))
+        }
+        // Two at once: the one it was recorded with.
+        val both = listOf(InputOption(duo, "M-Track Duo")) + withSamson
+        assertEquals(samson, Track(id = 1, name = "Lead", inputDevice = samson).inputFrom(both))
+        assertEquals(InputDevice.None, Track(id = 1, name = "Beat", inputDevice = InputDevice.None, inputMode = INPUT_NONE).inputFrom(both))
+    }
+
+    @Test
+    fun anInputPickedOverThePluggedOneStays() {
+        c.inputOptions = withSamson
+        c.setInput(1, InputDevice.Mic, INPUT_CH1)
+        assertTrue(c.song.track(1)!!.inputPicked)
+        assertEquals(InputDevice.Mic, c.inputOf(c.song.track(1)!!))
+        assertEquals(c.song, songFromJson(c.song.toJson()))
+        // Back on the one it would have had: it follows again.
+        c.setInput(1, samson, INPUT_CH1)
+        assertFalse(c.song.track(1)!!.inputPicked)
+        c.inputOptions = phoneOnly
+        assertEquals(InputDevice.Mic, c.inputOf(c.song.track(1)!!))
+        // The only one there is isn't a choice against another.
+        c.setInput(1, InputDevice.Mic, INPUT_CH1)
+        assertFalse(c.song.track(1)!!.inputPicked)
+        c.inputOptions = withSamson
+        assertEquals(samson, c.inputOf(c.song.track(1)!!))
+    }
+
+    @Test
+    fun aMicrophonePulledOutEndsTheTakeAndThePhoneDoesNotGoOnWithIt() {
+        ShadowEngine.recordToggle = org.paw.app.REC_TOGGLE_STARTED
+        c.selectedTrack = 1
+        c.toggleRecord()
+        ShadowEngine.recording = true
+        idle()
+        c.connected(phoneOnly)
+        ShadowEngine.recording = false
+        ShadowEngine.recEndReason = org.paw.app.REC_END_ROUTE
+        ShadowEngine.takeFrames["take_quiet_t1.wav"] = 96000
+        ShadowEngine.recordResult = longArrayOf(48000, 0, 1, 1, 1, 96000) to arrayOf("/any/audio/take_quiet_t1.wav")
+        idle()
+        assertEquals(1, c.song.track(1)!!.clips.size)
+        assertEquals(1, ShadowEngine.recordRequests.size)
+        assertTrue(c.message.orEmpty(), c.message.orEmpty().contains("input was disconnected"))
+    }
+
+    @Test
     fun micTakesKeepTheirBoostOnTheClip() {
         c.selectedTrack = 3
         c.openStreams(9, 8, InputDevice.Mic, "phone")
         c.setMicBoost(20f)
         c.setArmed(3, true)
         c.toggleRecord()
-        ShadowEngine.takeFrames["take_m_t3.wav"] = 96000
-        ShadowEngine.recordResult = longArrayOf(48000, 0, 1, 1, 3, 96000) to arrayOf("/any/audio/take_m_t3.wav")
+        ShadowEngine.takeFrames["take_quiet_t3.wav"] = 96000
+        ShadowEngine.recordResult = longArrayOf(48000, 0, 1, 1, 3, 96000) to arrayOf("/any/audio/take_quiet_t3.wav")
         idle()
         val clip = c.song.track(3)!!.clips.single()
         assertEquals(10f, clip.gain, 1e-4f)
