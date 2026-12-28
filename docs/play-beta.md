@@ -52,9 +52,11 @@ who has them goes on to Google's copy in place only if Google signs with **that 
 first release goes out: App signing, “Provide a copy of your app signing key”, not the one Google makes. How it is made,
 locked and handed over is in `docs/google-play.md` on the app's branch, and that file goes before this one.
 
-The first bundle goes up by hand, from the app's own release run. The button here signs with the **upload key** from step 3
-below. Google takes that one only after its certificate is registered on the same App signing page, so do that before the
-button is used the first time.
+The first bundle goes up by hand, from the app's own release run, signed with that key. Google's page also offers a
+separate upload key, step 5 there, and the app's chat has the owner skip it. Then Google takes only bundles signed with
+the app's own key. So when the two branches come together, `play-beta.yml` signs with `tools/sign_bundle.sh`, the same as
+the release run, and step 3 below, the upload key, isn't needed. If an upload key is registered there after all, step 3
+holds as it stands.
 
 ### Two Google accounts for programs
 
@@ -151,7 +153,7 @@ The two last lines aren't secret. Then in Play Console, **Users and permissions,
 `PLAY_RELEASE_ACCOUNT` address, for Deivox alone, with *View app information*, *Release apps to testing tracks* and
 *Manage store presence*. Leave everything about production off. It can take a day until it works.
 
-### 3. The upload key
+### 3. The upload key: only if one is registered with Google, see “The key”
 
 In Termux, once. It makes the key and puts it in one text file in Downloads.
 
