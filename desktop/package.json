@@ -3,7 +3,7 @@
   "description":"Deivox desktop studio","author":"TrizenStudios",
   "license":"GPL-3.0-only","main":"main.cjs",
   "build":{
-    "appId":"com.deivox.desktop","files":["main.cjs","assets.cjs","icon.png"],"extraResources":[{"from":"../web/public","to":"site"}],
+    "appId":"com.deivox.desktop","files":["main.cjs","assets.cjs","effects.cjs","preload.cjs","icon.png"],"extraResources":[{"from":"native","to":"native"},{"from":"../web/public","to":"site"}],
     "win":{"target":"portable","icon":"icon.png"},
     "mac":{"target":"zip","icon":"icon.png","category":"public.app-category.music","extendInfo":{"NSMicrophoneUsageDescription":"Record vocals and instruments in Deivox Studio."}},
     "linux":{"target":"tar.gz","icon":"icon.png","category":"AudioVideo"}

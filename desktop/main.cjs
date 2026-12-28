@@ -7,11 +7,14 @@ function trusted(url) {
 const smoke = process.argv.includes('--smoke-test');
 let win;
 function openStudio() {
+  const effects = process.platform === 'win32' && process.arch === 'x64' &&
+    require('node:fs').existsSync(path.join(app.isPackaged ? process.resourcesPath : __dirname, 'native', 'DeivoxFX.exe'));
   win = new BrowserWindow({
     width: 1360, height: 900, minWidth: 720, minHeight: 480,
     title: 'Deivox', backgroundColor: '#090C15', icon: path.join(__dirname, 'icon.png'),
-    show: !smoke, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
+    show: !smoke, webPreferences: { ...(effects && { preload: path.join(__dirname, 'preload.cjs') }), sandbox: true, contextIsolation: true, nodeIntegration: false }
   });
+  if (effects) require('./effects.cjs').install(require('electron'), win, home);
   const wc = win.webContents;
   for (const name of ['will-navigate', 'will-redirect']) wc.on(name, (e, url) => { if (!trusted(url)) e.preventDefault(); });
   wc.setWindowOpenHandler(({ url }) => {
@@ -25,7 +28,7 @@ function openStudio() {
       const ready = await wc.executeJavaScript(`(async () => {
         const { room } = await import('/js/studio/room.js');
         for (let i=0; i<300 && !room.ready && !room.failed; i++) await new Promise(r=>setTimeout(r,200));
-        return typeof require === 'undefined' && typeof process === 'undefined' && crossOriginIsolated &&
+        return (!${effects} || typeof window.deivoxVst3?.exportWav === 'function') && typeof require === 'undefined' && typeof process === 'undefined' && crossOriginIsolated &&
             !!document.querySelector('#studio.on canvas') && room.ready;
       })()`);
       app.exit(ready && trusted(home) && !trusted(home + '.example.org') ? 0 : 2);

@@ -126,7 +126,13 @@ export const page = {
   },
   async share(path) {
     const name = path.split('/').pop(), type = { m4a: 'audio/mp4', zip: 'application/zip' }[name.split('.').pop()] || 'audio/wav';
-    const file = new File([await room.host.store.bytes(path)], name, { type });
+    const data = await room.host.store.bytes(path);
+    if (/\.wav$/i.test(name) && window.deivoxVst3 && data.byteLength <= 128 * 1024 * 1024) {
+      try {
+        if (await window.deivoxVst3.exportWav(new Uint8Array(data))) return;
+      } catch { session.say('VST3 unavailable. Saving the original WAV instead'); }
+    }
+    const file = new File([data], name, { type });
     try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (e) { if (e.name === 'AbortError') return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
   },
