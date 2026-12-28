@@ -1,0 +1,40 @@
+name: Browser compatibility
+on:
+  push:
+    branches: ['codex/desktop-web-polish']
+    paths: ['desktop/browser-check.mjs', '.github/workflows/browser-compat.yml']
+  workflow_dispatch:
+    inputs:
+      studio_run:
+        description: Website checks run ID with the matching studio artifact
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  open:
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox, msedge, webkit, webkit-phone]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio
+          path: web/public/studio
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.studio_run || '52314802791' }}
+      - run: |
+          npm install --no-save --no-audit --no-fund playwright@1.66.1
+          npx playwright install --with-deps ${{ matrix.browser == 'webkit-phone' && 'webkit' || matrix.browser }}
+          xvfb-run -a node desktop/browser-check.mjs ${{ matrix.browser }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-${{ matrix.browser }}
+          path: '*.png'
