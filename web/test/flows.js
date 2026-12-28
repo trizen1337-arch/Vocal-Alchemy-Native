@@ -141,7 +141,8 @@ const FLOWS = {
     // Somebody else's song, with one's own free send; the artist hears who it was.
     const p = await person('oldtown_jay', `/track/${S.gold}`); await p.page.getByRole('button', { name: 'Send it to Hot' }).first().click(); await p.see('Kay Lo hears that it was you').waitFor(); await p.press("Use this week's free send"); await p.see('Gold Teeth is in Hot').waitFor();
     const k = await person('kaylo', '/activity'); await k.page.getByText('sent Gold Teeth to Hot').waitFor(); await k.done();
-    // The next one costs credits, and there aren't enough.
+    // The next one costs credits, and there aren't enough: on a Monday the week's prizes are out, and with one there would be.
+    await fetch(`http://127.0.0.1:${town.town}/demo/credits`, { method: 'POST', body: JSON.stringify({ handle: 'oldtown_jay', credits: 12 }) });
     await p.page.goto(`${town.url}/track/${S.porch}`); await p.page.getByRole('button', { name: 'Send it to Hot' }).first().click(); await p.see('Your free send is used').waitFor(); await p.page.getByText(/credits are missing/).waitFor();
     await p.press('Get 60 credits for $0.99'); await p.press("That's fine, go to pay"); await p.see('Thank you. 60 credits are yours').waitFor();
     await p.page.goto(`${town.url}/track/${S.porch}`); await p.page.getByRole('button', { name: 'Send it to Hot' }).first().click(); await p.press('Send it for 20 credits'); await p.see('Still Raining is in Hot').waitFor();
