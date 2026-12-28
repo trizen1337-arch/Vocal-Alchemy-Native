@@ -142,7 +142,7 @@ fun MoneyPage(session: SocialSession) {
                     Text(if (s.optBoolean("payments")) "The shop is open" else if (shop.optBoolean("test")) "The shop is open to you alone, with test money" else "Before the shop can open", style = Type.title)
                     BeforeOpening(session, shop)
                     Done(shop.optBoolean("seller"), "Who sells", "Your name or your company's, as it stands on the terms page. It is set on the server") {}
-                    Done(shop.optBoolean("site"), "The website's address", "Where people come back to after paying. It is set on the server") {}
+                    if (!org.paw.app.BuildConfig.PLAY) Done(shop.optBoolean("site"), "The website's address", "Where people come back to after paying. It is set on the server") {}
                     Done(shop.optBoolean("keys"), "The payment company's keys", "You put them in yourself. They never go through a chat") {}
                     Done(shop.optBoolean("on"), "The switch", "The last thing to turn on") {}
                 }

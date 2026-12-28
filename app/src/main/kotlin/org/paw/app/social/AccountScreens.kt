@@ -63,14 +63,15 @@ fun AccountScreen(session: SocialSession) {
     var password by remember { mutableStateOf("") }
     var code by remember { mutableStateOf("") }
     var needCode by remember { mutableStateOf(false) }
-    var old by rememberSaveable { mutableStateOf(false) }
+    val play = org.paw.app.BuildConfig.PLAY
+    var old by rememberSaveable(way, handle) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var wrong by remember { mutableStateOf<String?>(null) }
     // What was wrong is about what stood there then.
     LaunchedEffect(handle, password, code, invite) { if (!busy) wrong = null }
     val context = LocalContext.current
     val h = handle.trim().removePrefix("@").lowercase()
-    val ready = h.length >= 3 && password.length >= PasswordKey.SHORTEST && when (way) { Way.Join -> old; Way.In -> !needCode || code.length >= 6; Way.Back -> code.isNotBlank() }
+    val ready = (!play || old) && h.length >= 3 && password.length >= PasswordKey.SHORTEST && when (way) { Way.Join -> old; Way.In -> !needCode || code.length >= 6; Way.Back -> code.isNotBlank() }
     val go = {
         if (ready && !busy) {
             busy = true
@@ -101,9 +102,11 @@ fun AccountScreen(session: SocialSession) {
             if (way == Way.In && needCode) Labeled("Six digits", code, { x -> code = x.filter { it.isDigit() } }, "From your authenticator app", maxLength = 6, type = KeyboardType.Number)
             if (way == Way.Join) {
                 Labeled("Invite code", invite, { invite = it }, "From whoever told you", maxLength = 16, hint = "Deivox is invite-only for now")
+            }
+            if (way == Way.Join || play) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { old = !old }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(if (old) Colors.accent else Colors.up), contentAlignment = Alignment.Center) { if (old) Icon(Glyph.Check, Colors.ink, 17.dp) }
-                    Text("   I'm 13 or older", style = Type.body)
+                    Text(if (org.paw.app.BuildConfig.PLAY) "   I'm 18 or older" else "   I'm 13 or older", style = Type.body)
                 }
             }
             wrong?.let { Text(it, style = Type.small.copy(color = Color(0xFFFF8A8F), fontSize = 14.sp)) }

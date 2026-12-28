@@ -215,7 +215,7 @@ enum class HowTo(val title: String, val answer: String, val act: Act?, vararg va
         "!+twostep|authenticator|2fa", "+codes|code|digits * phone|login|lost|app|authenticator|sign", "+hack|hacked|hacker|secure|protect|safe|safer|security|protected * account|me|my|it|login", "six digits",
     ),
     Membership(
-        "What membership gives", "More free sends to Hot, more space, more songs a day, double credits for checking in, and a gold ring with your own sound wave. You pay for it with credits, or with money on the website. Ratings and wins can't be bought, and recording is free for everyone.", Act.Membership,
+        "What membership gives", "More free sends to Hot, more space, more songs a day, double credits for checking in, and a gold ring with your own sound wave. You can use credits for membership. Ratings and wins can't be bought, and recording is free for everyone.", Act.Membership,
         "+membership|member|members|gold_ring", "+what|worth|get|benefits|perks|difference * pay|membership|upgrade|paid|plan", "+cancel|stop|end * membership|paying|plan", "upgrade", "gold ring",
     ),
     Notifications(
