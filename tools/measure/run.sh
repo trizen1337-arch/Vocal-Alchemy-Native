@@ -8,6 +8,12 @@ adb shell am instrument -w -r -e class org.paw.app.MeasureSong com.deivox.previe
 grep -q "^OK (" /tmp/songs.txt || { cat /tmp/songs.txt; exit 1; }
 python3 tools/measure/measure.py before=/tmp/apk/before.apk after=/tmp/apk/after.apk
 said=$?
+# What the time to open goes into.
+echo "---- opening ----"
+adb shell "am force-stop com.deivox.preview; echo 3 > /proc/sys/vm/drop_caches; (simpleperf record -a -e cpu-clock -f 2000 -g --duration 5 -o /data/local/tmp/open.data > /dev/null 2>&1 &) ; sleep 1; am start -W -n com.deivox.preview/org.paw.app.MainActivity; sleep 5"
+adb shell "simpleperf report -i /data/local/tmp/open.data --sort comm --percent-limit 1 2>/dev/null" | head -30 | sed 's/^/OPEN /'
+adb shell "simpleperf report -i /data/local/tmp/open.data --comms .deivox.preview --children --sort symbol -g caller --max-stack 1 --percent-limit 0.6 2>/dev/null" | grep -E "^ *[0-9]" | cut -c1-200 | head -150 | sed 's/^/OPEN /'
+adb logcat -d -s ActivityTaskManager:I | grep Displayed | tail -3
 # Thousands of taps wherever they land, on the build people get: whatever was
 # left out of it by mistake comes down here. Offline, so nothing reaches the server.
 echo "---- taps without a plan ----"

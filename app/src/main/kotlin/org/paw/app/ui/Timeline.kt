@@ -30,6 +30,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -549,6 +551,7 @@ internal fun ClipLane(
     val silent = track.mute || !track.solo && controller.song.tracks.any { it.solo }
     val color = if (silent) Colors.dim else trackColor(track)
     val wavePaint = remember(color) { wavePen(color.toArgb()) }
+    val waveTint = remember(color) { ColorFilter.tint(color) }
     val labelPaint = remember(density) {
         android.graphics.Paint().apply {
             this.color = android.graphics.Color.argb(230, 236, 234, 228)
@@ -590,7 +593,7 @@ internal fun ClipLane(
             if (clip.isPattern) {
                 drawPatternClip(controller.song, track, clip, tl, top, bot, color, labelPaint)
             } else {
-                drawWaveform(waveCache, peaks[clip.take], clip, x0, x1, tl.framesPerPx, wavePaint)
+                drawWaveform(waveCache, peaks[clip.take], clip, x0, x1, tl.framesPerPx, wavePaint, waveTint)
             }
 
             // The part a fade takes away is shaded, so it reads as a region
@@ -769,18 +772,42 @@ private data class WaveKey(val take: String, val srcStart: Long, val length: Lon
  * starts over.
  */
 private class WaveCache {
-    private val tiles = HashMap<WaveKey, FloatArray>()
+    private val tiles = HashMap<WaveKey, WaveTile>()
     private var framesPerPx = -1f
     private var laneH = -1f
 
-    fun get(key: WaveKey, framesPerPx: Float, laneH: Float, build: () -> FloatArray): FloatArray {
+    fun get(key: WaveKey, framesPerPx: Float, laneH: Float, build: () -> FloatArray): WaveTile {
         // The size guard catches trim drags, whose key moves every frame.
         if (framesPerPx != this.framesPerPx || laneH != this.laneH || tiles.size > 256) {
             tiles.clear()
             this.framesPerPx = framesPerPx
             this.laneH = laneH
         }
-        return tiles.getOrPut(key, build)
+        return tiles.getOrPut(key) { WaveTile(build()) }
+    }
+
+    /** The picture of a tile that has been in sight for some frames, or null while its lines are drawn. */
+    fun picture(tile: WaveTile, laneH: Float): ImageBitmap? {
+        tile.drawnAt = ++draws
+        tile.picture?.let { return it }
+        if (!WAVE_PICTURES || ++tile.seen < STEADY_FRAMES) return null
+        // One at a time, whichever lane it is for, so that no frame has to wait for many.
+        val now = System.nanoTime()
+        if (now - lastMade < PICTURE_EVERY_NS) return null
+        lastMade = now
+        // Only what is about to be drawn again is worth its memory.
+        val kept = tiles.values.filter { it.picture != null }
+        if (kept.size >= MOST_PICTURES) kept.minByOrNull { it.drawnAt }?.picture = null
+        return wavePicture(tile.lines, kotlin.math.ceil(laneH).toInt()).also { tile.picture = it }
+    }
+
+    private var draws = 0L
+
+    private companion object {
+        const val STEADY_FRAMES = 4
+        const val MOST_PICTURES = 6
+        const val PICTURE_EVERY_NS = 10_000_000L
+        var lastMade = 0L
     }
 }
 
@@ -793,6 +820,7 @@ private fun DrawScope.drawWaveform(
     x1: Float,
     framesPerPx: Float,
     paint: android.graphics.Paint,
+    tint: ColorFilter,
 ) {
     peaks ?: return
     val total = (x1 - x0).toInt()
@@ -803,11 +831,13 @@ private fun DrawScope.drawWaveform(
     val to = ((minOf(left + total, size.width) - left - 1) / WAVE_TILE).toInt()
     for (tile in from..to) {
         val first = tile * WAVE_TILE
-        val lines = cache.get(WaveKey(clip.take, clip.srcStart, clip.length, clip.gain, tile), framesPerPx, size.height) {
+        val part = cache.get(WaveKey(clip.take, clip.srcStart, clip.length, clip.gain, tile), framesPerPx, size.height) {
             waveLines(peaks, clip.srcStart, framesPerPx.toDouble(), first, minOf(WAVE_TILE, total - first), total, size.height, 6f, clip.gain)
         }
-        withTransform({ translate(left = left + first) }) {
-            drawContext.canvas.nativeCanvas.drawLines(lines, paint)
+        val picture = cache.picture(part, size.height)
+        if (picture != null) drawImage(picture, Offset(left + first - WAVE_EDGE, 0f), colorFilter = tint)
+        else withTransform({ translate(left = left + first) }) {
+            drawContext.canvas.nativeCanvas.drawLines(part.lines, paint)
         }
     }
 }

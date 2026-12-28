@@ -57,6 +57,7 @@ export const patches = {
     { why: 'the page can draw how far it is', find: '            onProgress(i, wanted.size, s.name)\n', put: '            onProgress(i, wanted.size, s.name)\n            kotlinx.coroutines.delay(30)\n' },
     { why: 'nothing here is moved by another app', find: 'Thread.sleep(50)', put: 'Unit' },
   ],
+  'ui/Wave.kt': [{ why: 'a browser keeps its own pictures of what was drawn', find: 'WAVE_PICTURES = true', put: 'WAVE_PICTURES = false' }],
   'model/Kits.kt': [
     { why: 'the drum sounds are read from where the site has them: the engine waits for them, the page could not', find: '        val file = File(dir, name)\n', put: '        if (!name.contains("..")) return File("/assets/kits/$name")\n        val file = File(dir, name)\n' },
   ],

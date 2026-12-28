@@ -154,7 +154,7 @@ def once(name, apk):
         raise SystemExit("No big song in the list")
     tap(big)
     play = find("Play", 60)
-    time.sleep(12)  # waveforms, the first save
+    time.sleep(45)  # waveforms, the first save, and the effects have gone quiet
     r["cpu_still"] = cpu(8)
     r["mem_song"] = memory()
     tap(play)

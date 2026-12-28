@@ -1,6 +1,7 @@
 package org.paw.app.ui
 
 import org.paw.app.PeakData
+import androidx.compose.ui.graphics.nativeCanvas
 import kotlin.math.floor
 import kotlin.math.sqrt
 
@@ -10,6 +11,30 @@ import kotlin.math.sqrt
 
 /** Columns to a tile. A tile is worked out once and then only moved about. */
 internal const val WAVE_TILE = 512
+
+/** Whether a tile that stays in sight becomes a picture: a few hundred lines a
+ *  lane, sixty times a second, are most of what a phone draws while a song
+ *  plays, and moving a picture is next to nothing. */
+internal const val WAVE_PICTURES = true
+
+/** Room around the lines in that picture: they are wider than their column. */
+internal const val WAVE_EDGE = 1
+
+/** The lines of a tile, and once it has been seen for a while the picture of them. */
+internal class WaveTile(val lines: FloatArray) {
+    var picture: androidx.compose.ui.graphics.ImageBitmap? = null
+    var seen = 0
+    var drawnAt = 0L
+}
+
+/** [lines] as [wavePen] draws them, without their colour. */
+internal fun wavePicture(lines: FloatArray, height: Int): androidx.compose.ui.graphics.ImageBitmap {
+    val image = androidx.compose.ui.graphics.ImageBitmap(lines.size / 4 + 2 * WAVE_EDGE, height.coerceAtLeast(1), androidx.compose.ui.graphics.ImageBitmapConfig.Alpha8)
+    val canvas = androidx.compose.ui.graphics.Canvas(image)
+    canvas.translate(WAVE_EDGE.toFloat(), 0f)
+    canvas.nativeCanvas.drawLines(lines, wavePen(-1))
+    return image
+}
 
 /** Half the height of silence, so that it reads as a line and not as a hole. */
 private const val HAIR = 0.75f
