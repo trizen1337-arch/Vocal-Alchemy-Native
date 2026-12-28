@@ -131,6 +131,8 @@ class MainActivity : ComponentActivity() {
                 // its own controller.
                 var entries by remember { mutableStateOf(emptyList<ProjectStore.Entry>()) }
                 var songsReady by remember { mutableStateOf(false) }
+                // Off the UI thread: every song is a few looks into a folder the phone shares with others.
+                suspend fun lookAgain() { entries = withContext(Dispatchers.IO) { store.list() } }
                 // Held here, not in the song screen, so a visit to Settings
                 // comes back to the same mode, panel and view.
                 // However this screen goes away, the open song is closed the
@@ -175,7 +177,7 @@ class MainActivity : ComponentActivity() {
                 // Copying goes on whatever becomes of this screen; it only looks.
                 val rescue = RescueDesk.state
                 LaunchedEffect(rescue) {
-                    if (rescue is RescueState.Done || rescue is RescueState.Working) entries = store.list()
+                    if (rescue is RescueState.Done || rescue is RescueState.Working) lookAgain()
                 }
                 val songsFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
                     if (tree != null) RescueDesk.bring(store) { PickedDoc.of(contentResolver, tree) }
@@ -200,7 +202,7 @@ class MainActivity : ComponentActivity() {
                 }
                 // Songs that came in as a file show up as soon as they are there.
                 val project = ProjectDesk.state
-                LaunchedEffect(project) { if (project is org.paw.app.ui.ProjectState.Opened) entries = store.list() }
+                LaunchedEffect(project) { if (project is org.paw.app.ui.ProjectState.Opened) lookAgain() }
                 fun bringSongs() {
                     // Where its progress shows.
                     nav = Nav.Projects
@@ -211,14 +213,20 @@ class MainActivity : ComponentActivity() {
                         Toast.makeText(this, "This phone has no folder picker", Toast.LENGTH_LONG).show()
                     }
                 }
+                // Only the ones that changed are read again.
+                val summed = remember { HashMap<File, Pair<Long, ProjectStore.Summary>>() }
                 LaunchedEffect(entries) {
-                    summaries = withContext(Dispatchers.IO) {
-                        entries.mapNotNull { e -> store.summary(e.dir)?.let { e.dir to it } }.toMap()
+                    val known = HashMap(summed)
+                    val now = withContext(Dispatchers.IO) {
+                        entries.mapNotNull { e -> (known[e.dir]?.takeIf { it.first == e.lastModified } ?: store.summary(e.dir)?.let { e.lastModified to it })?.let { e.dir to it } }.toMap()
                     }
+                    summed.clear()
+                    summed.putAll(now)
+                    summaries = now.mapValues { it.value.second }
                 }
                 LaunchedEffect(Unit) {
                     val failed = withContext(Dispatchers.IO) { store.migrate() }
-                    entries = store.list()
+                    lookAgain()
                     songsReady = true
                     if (failed > 0) {
                         Toast.makeText(
@@ -403,7 +411,7 @@ class MainActivity : ComponentActivity() {
                     controller?.stop()
                     Engine.closeStreams()
                     controller = null
-                    entries = store.list()
+                    work.launch { lookAgain() }
                     nav = Nav.Projects
                 }
                 // Leaves the open song the way its back button does. One made
