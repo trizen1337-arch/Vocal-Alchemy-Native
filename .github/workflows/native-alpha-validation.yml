@@ -145,13 +145,13 @@ jobs:
           cp "$keydir/pass.txt" "$keydir/key-pass.txt"
           want=$(openssl x509 -in tools/keys/com.deivox.pem -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')
           apk=app/build/outputs/apk/release/app-release.apk
-          signed="$RUNNER_TEMP/Deivox-0.1.0-beta.2.apk"
+          signed="$RUNNER_TEMP/Deivox-0.1.0-beta.3.apk"
           tools="$ANDROID_HOME/build-tools/36.0.0"
           "$tools/apksigner" sign --ks "$keydir/key.p12" --ks-type PKCS12 --ks-key-alias deivox --ks-pass "file:$keydir/pass.txt" --key-pass "file:$keydir/key-pass.txt" --v4-signing-enabled false --out "$signed" "$apk"
           "$tools/apksigner" verify --print-certs "$signed" > "$RUNNER_TEMP/va-cert.txt"
           grep -F "Signer #1 certificate SHA-256 digest: $want" "$RUNNER_TEMP/va-cert.txt"
           "$tools/aapt2" dump badging "$signed" > "$RUNNER_TEMP/va-signed-badging.txt"
-          grep -F "package: name='com.deivox' versionCode='28' versionName='0.1.0-beta.2'" "$RUNNER_TEMP/va-signed-badging.txt"
+          grep -F "package: name='com.deivox' versionCode='29' versionName='0.1.0-beta.3'" "$RUNNER_TEMP/va-signed-badging.txt"
           grep -F "native-code: 'arm64-v8a'" "$RUNNER_TEMP/va-signed-badging.txt"
           grep -F "application-label:'Deivox'" "$RUNNER_TEMP/va-signed-badging.txt"
           # Verify compiled icon resources AND manifest references on the signed APK.
@@ -164,8 +164,8 @@ jobs:
           grep -F 'drawable/deivox_foreground' "$RUNNER_TEMP/va-resources.txt"
           python3 tools/verify_launcher_icon.py "$signed" "$RUNNER_TEMP/va-resources.txt"
           unzip -Z1 "$signed" | grep -Fx "assets/third-party-licenses/libebur128.txt"
-          (cd "$RUNNER_TEMP" && sha256sum Deivox-0.1.0-beta.2.apk > Deivox-0.1.0-beta.2.apk.sha256)
-          cat "$RUNNER_TEMP/Deivox-0.1.0-beta.2.apk.sha256"
+          (cd "$RUNNER_TEMP" && sha256sum Deivox-0.1.0-beta.3.apk > Deivox-0.1.0-beta.3.apk.sha256)
+          cat "$RUNNER_TEMP/Deivox-0.1.0-beta.3.apk.sha256"
       - name: Create unpublished private alpha draft
         if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
         shell: bash
@@ -173,7 +173,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          tag=deivox-v0.1.0-beta.2
+          tag=deivox-v0.1.0-beta.3
           repo="$GITHUB_REPOSITORY"
           tags=$(gh api "repos/$repo/releases?per_page=100" --paginate --jq '.[].tag_name')
           if grep -Fxq "$tag" <<< "$tags"; then
@@ -184,22 +184,18 @@ jobs:
           Deivox for Android 12 and newer. A beta: expect rough edges, and tell us about them.
 
           1. Download the .apk below and open it. Android asks once whether your browser may install apps.
-          2. Had an older Deivox? This one is installed beside it. Keep the old one for now. Open the new one, go to Studio and
-             tap Bring your songs over, then Use this folder and Allow. Open your songs and check them before you remove the old app.
-          3. Sign in again with your handle and password. New here: open Feed and join, your beta key goes in the Invite code box.
+          2. If you already have Beta 2, install this update over it. Keep the existing app and its songs.
+          3. New testers can sign up from Feed using their invite code.
 
-          In beta 2: Record is the red button on every page and always takes your voice, also from the lyrics and where beats are
-          made. The lyrics are a page to write on, with the song's timeline over them. It goes over beta 1, with everything in it.
-
-          New: texts and calls stay out of your takes. Five fixes in the studio, from takes after a crash to words that keep
-          their time. Trap, drill, lo-fi and R&B beats from new kits and instruments, with 808s that slide. A review of your
-          song by a person from the team. Send songs you like to Hot, give somebody membership, and get credits in the app.
+          In Beta 3, choose Post to Deivox from the Studio share menu to open a post with your mix attached.
+          Hold a waveform and release to duplicate the track or clip. Stopping a recording stops playback.
+          Deleting an audio clip clears older takes beneath it on that track for the same time range. Undo restores them.
 
           Free software under GPL-3.0, built on PAW. Source: https://github.com/$repo/tree/$GITHUB_SHA
           EOF
-          gh release create "$tag" "$RUNNER_TEMP/Deivox-0.1.0-beta.2.apk" "$RUNNER_TEMP/Deivox-0.1.0-beta.2.apk.sha256" --repo "$repo" --target "$GITHUB_SHA" --draft --prerelease --title 'Deivox beta 2' --notes-file "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" "$RUNNER_TEMP/Deivox-0.1.0-beta.3.apk" "$RUNNER_TEMP/Deivox-0.1.0-beta.3.apk.sha256" --repo "$repo" --target "$GITHUB_SHA" --draft --prerelease --title 'Deivox beta 3' --notes-file "$RUNNER_TEMP/notes.md"
           gh release view "$tag" --repo "$repo" --json isDraft,isPrerelease,tagName,targetCommitish,assets,url > "$RUNNER_TEMP/va-draft.json"
-          jq -e '.isDraft == true and .isPrerelease == true and .tagName == "deivox-v0.1.0-beta.2" and (.assets | map(.name) | index("Deivox-0.1.0-beta.2.apk") != null) and (.assets | map(.name) | index("Deivox-0.1.0-beta.2.apk.sha256") != null)' "$RUNNER_TEMP/va-draft.json"
+          jq -e '.isDraft == true and .isPrerelease == true and .tagName == "deivox-v0.1.0-beta.3" and (.assets | map(.name) | index("Deivox-0.1.0-beta.3.apk") != null) and (.assets | map(.name) | index("Deivox-0.1.0-beta.3.apk.sha256") != null)' "$RUNNER_TEMP/va-draft.json"
           jq -r '.url' "$RUNNER_TEMP/va-draft.json"
       # The same key, so that Google Play can go on where the one we hand out stops.
       - name: Sign the bundle for Google Play
@@ -208,7 +204,7 @@ jobs:
           VA_ALPHA_SIGNING_BUNDLE: ${{ secrets.VA_ALPHA_SIGNING_BUNDLE }}
         run: |
           mkdir -p "$RUNNER_TEMP/for-play"
-          tools/sign_bundle.sh "$RUNNER_TEMP/play.aab" "$RUNNER_TEMP/for-play/Deivox-0.1.0-beta.2-google-play.aab"
+          tools/sign_bundle.sh "$RUNNER_TEMP/play.aab" "$RUNNER_TEMP/for-play/Deivox-0.1.0-beta.3-google-play.aab"
       - name: Keep the bundle for Google Play
         if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native' && github.ref == 'refs/heads/vocal-alchemy/phase0-native-baseline'
         uses: actions/upload-artifact@v4
