@@ -92,12 +92,12 @@ try {
     const out = h.page.getByRole('button', { name: 'Publish it' }); await out.waitFor(); await h.shot('together-publish'); await out.click(); await h.page.waitForURL('**/track/*');
     const t = (await call('minaray', 'GET', `/v1/tracks/${h.page.url().split('/').pop()}`)).track; assert.deepEqual(t.feats.map((p) => p.handle), ['minaray']); assert.equal((await song()).status, 'posted'); console.log('DID publish it, with both on it');
 
-    // What is out leads on to a new project, which begins with a copy: his own song stays as it is, and nobody else's business.
+    // What is out leads on to a new project, which begins with a copy (the one that came out is his alone again): his own song stays as it is, and nobody else's business.
     await h.page.getByText('Link a Studio project').click(); await h.page.getByText('Choose a Studio song').click(); await h.page.getByText('Pick one of your songs').click(); await h.page.getByRole('dialog').getByText(demo.name, { exact: true }).click(); await h.shot('together-link');
     await h.page.getByRole('button', { name: 'Start it' }).click(); await h.page.waitForURL('**/studio/song');
     const next = await until('the new project with the song in it', async () => (await call('kaylo', 'GET', '/v1/shared?tab=mine')).songs.find((s) => s.status === 'open' && s.id !== id && s.title === TITLE && s.version > 0), 120_000);
     const folders = await h.studio(async (room, root) => { const s = room.host.store; await s.saveAll(); const out = []; for (const n of s.list(root)) { const p = `${root}/${n}/together.json`; if (s.kind(`${root}/${n}/project.json`)) out.push([n, s.kind(p) !== 0]); } return out; }, ROOT);
-    assert.deepEqual([folders.filter((x) => x[0].startsWith(TITLE)).map((x) => x[1]), folders.filter((x) => x[0] === demo.name).map((x) => x[1])], [[true, true], [false]], JSON.stringify(folders));
+    assert.deepEqual([folders.filter((x) => x[0].startsWith(TITLE)).map((x) => x[1]).sort(), folders.filter((x) => x[0] === demo.name).map((x) => x[1])], [[false, true], [false]], JSON.stringify(folders));
     const at = `/v1/tracks/${t.id}`; assert.equal((await call('kaylo', 'GET', at)).track.collabId, next.id); assert.equal((await call('beatdoctor', 'GET', at)).track?.collabId, undefined, 'by invitation only, so nobody else sees it');
     assert.ok((await call('minaray', 'GET', `/v1/shared/${next.id}`)).error, 'and she is not on the new one by herself'); await h.shot('together-linked'); console.log('DID start a project from a song that is out');
   }

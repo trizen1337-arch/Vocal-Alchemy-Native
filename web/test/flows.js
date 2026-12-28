@@ -306,7 +306,7 @@ let bad = 0;
 for (const [name, run] of Object.entries(FLOWS)) {
   if (!name.includes(only)) continue;
   const t = Date.now();
-  try { await run(); console.log(`FLOW ok   ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; console.log(`FLOW FAIL ${name}: ${String(e.stack || e).slice(0, 1200)}`); }
+  try { await run(); console.log(`FLOW ok   ${name} (${((Date.now() - t) / 1000).toFixed(1)} s)`); } catch (e) { bad++; console.log(`FLOW FAIL ${name}: ${String(e.stack || e).slice(0, 1200)}`); for (const c of browser.contexts()) { for (const g of c.pages()) console.log('  THERE', g.url(), (await g.evaluate(() => (document.querySelector('.over-all.on') || document.body).innerText).catch(() => '')).replace(/\s+/g, ' ').slice(0, 500)); await c.close(); } }
 }
 console.log(`FLOWS ${kind}: ${bad ? `${bad} failed` : 'all good'}`);
 await browser.close(); town.stop();
