@@ -29,11 +29,14 @@ jobs:
           name: studio
           path: web/public/studio
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.studio_run || '52314802791' }}
+          run-id: ${{ inputs.studio_run || '52317537321' }}
       - run: |
           npm install --no-save --no-audit --no-fund playwright@1.66.1
           npx playwright install --with-deps ${{ matrix.browser == 'webkit-phone' && 'webkit' || matrix.browser }}
           xvfb-run -a node desktop/browser-check.mjs ${{ matrix.browser }}
+      - name: Test note editing with the mouse
+        if: matrix.browser == 'firefox' || matrix.browser == 'webkit'
+        run: xvfb-run -a node web/test/notes.js /tmp/look ${{ matrix.browser }}
       - uses: actions/upload-artifact@v4
         with:
           name: studio-${{ matrix.browser }}
