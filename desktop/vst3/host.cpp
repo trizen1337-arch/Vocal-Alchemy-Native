@@ -48,7 +48,7 @@ struct Render {
         fx->setNonRealtime(true);
         fx->prepareToPlay(source->sampleRate, block);
         fx->reset();
-        ScopeGuard done([&] { fx->releaseResources(); });
+        ScopeGuard done{[&] { fx->releaseResources(); }};
         int skip = fx->getLatencySamples();
         if (skip < 0 || skip > source->sampleRate * 10) return false;
         const auto tail = fx->getTailLengthSeconds();
