@@ -147,6 +147,17 @@ test('forty songs a day, and the rest tomorrow', async () => {
   await tick(w);
   assert.equal((await on(w, ann, id)).short.state, 'done');
 });
+test('when the free share of the day is as good as gone, a song waits until tomorrow', async () => {
+  const { w, ann } = await people(model(), 'ann');
+  w.set(Date.UTC(2026, 11, 22, 10));
+  w.sql(`INSERT INTO ai_days (day, hears) VALUES ('2026-12-22', ?)`, RULES.ai.stop - RULES.ai.song + 1);
+  const id = await post(w, ann, 'One');
+  await tick(w);
+  assert.equal((await on(w, ann, id)).short.state, 'later'); assert.equal(w.env.AI.said.words, 0);
+  w.set(Date.UTC(2026, 11, 23, 0, 1)); await tick(w);
+  assert.equal((await on(w, ann, id)).short.state, 'done');
+  assert.ok((await w.env.DB.prepare(`SELECT hears FROM ai_days WHERE day = '2026-12-23'`).first()).hears > 0);
+});
 
 test('new words or tags, and he listens again: once a day, without hearing the song twice', async () => {
   const AI = model(), { w, ann } = await people(AI, 'ann'), id = await post(w, ann, 'One');

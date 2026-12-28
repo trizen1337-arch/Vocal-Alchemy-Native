@@ -14,6 +14,7 @@ import { fail, json, body, now, newId, dayOf, str, bucket, HOUR, DAY } from './u
 import { requireUser, requireTeam, requireAdmin, rank } from './auth.js';
 import { logged } from './team.js';
 import { isMember } from './members.js';
+import { run, canHear } from './ai.js';
 import { notice, runAll } from './notices.js';
 import { prize } from './rewards.js';
 import { RULES } from './rules.js';
@@ -103,7 +104,7 @@ const styleStore = (env) => ({
 async function transcribe(env, file, language) {
   for (let i = 0; ; i++) {
     try {
-      const r = await env.AI.run(EARS, { audio: base64(file), ...(language && { language }) });
+      const r = await run(env, EARS, { audio: base64(file), ...(language && { language }) });
       return { segments: r?.segments || [], language: r?.transcription_info?.language || null };
     } catch (e) { if (i) throw e; }
   }
@@ -163,7 +164,7 @@ const pointsOf = (r) => [...(r.fix || []), ...(r.puzzled || []), ...(r.ask ? [r.
 export async function work(env) {
   if (!here(env)) return false;
   const t = now(env);
-  if ((await usedToday(env)) >= B.perDay) return false;
+  if ((await usedToday(env)) >= B.perDay || !(await canHear(env))) return false;
   const n = await env.DB.prepare(
     `SELECT * FROM barvis_notes WHERE state IN ('waiting', 'busy') AND due_at <= ? ORDER BY kind = 'full' DESC, created_at LIMIT 1`,
   ).bind(t).first();
@@ -255,7 +256,7 @@ function shown(n) {
 async function view(env, user, track, mine) {
   const rows = (await env.DB.prepare(`SELECT * FROM barvis_notes WHERE track_id = ? AND state IN ('waiting', 'busy', 'done', 'failed') ORDER BY created_at DESC`).bind(track.id).all()).results;
   const t = now(env), full = B.full, off = track.barvis_off ? 'song' : (mine ? user : await env.DB.prepare(`SELECT barvis_off FROM users WHERE id = ?`).bind(track.user_id).first())?.barvis_off ? 'all' : null;
-  const tired = rows.some((n) => ['waiting', 'busy'].includes(n.state)) && (await usedToday(env)) >= B.perDay;
+  const tired = rows.some((n) => ['waiting', 'busy'].includes(n.state)) && ((await usedToday(env)) >= B.perDay || !(await canHear(env)));
   const state = (kind) => {
     const list = rows.filter((n) => n.kind === kind), open = list.find((n) => ['waiting', 'busy'].includes(n.state)), done = list.find((n) => n.state === 'done');
     return { state: open ? (open.state === 'waiting' && (tired || open.due_at > t + HOUR) ? 'later' : 'waiting') : done ? 'done' : list.length ? 'failed' : 'none', note: shown(done) };
