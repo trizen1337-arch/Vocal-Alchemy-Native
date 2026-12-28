@@ -12,3 +12,7 @@ juce_add_plugin(Probe FORMATS VST3 COMPANY_NAME Deivox PLUGIN_MANUFACTURER_CODE 
 target_sources(Probe PRIVATE probe.cpp)
 target_compile_definitions(Probe PRIVATE JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
 target_link_libraries(Probe PRIVATE juce::juce_audio_processors)
+juce_add_plugin(KeysProbe FORMATS VST3 COMPANY_NAME Deivox PLUGIN_MANUFACTURER_CODE Dvox PLUGIN_CODE Dvkp IS_SYNTH TRUE NEEDS_MIDI_INPUT TRUE)
+target_sources(KeysProbe PRIVATE probe.cpp)
+target_compile_definitions(KeysProbe PRIVATE KEYS_TEST=1 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(KeysProbe PRIVATE juce::juce_audio_processors)

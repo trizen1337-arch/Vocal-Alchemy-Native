@@ -1,0 +1,33 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { frame } = require('./inserts.cjs');
+test('sequencing, seek, loop boundary, stop and live notes', async () => {
+  const { notesFor } = await import('../web/public/js/studio/midi.js');
+  const state = {}, seq = { frames: [0, 100, 100, 1100], pitches: [60,60,64,64], velocities: [24,0,90,0] };
+  assert.deepEqual([...notesFor(state, seq, 0, 128)], [0,0,60,24,100,0,60,0,100,0,64,90]);
+  assert.equal(notesFor(state, seq, 128, 128), undefined);
+  assert.deepEqual([...notesFor(state, seq, 256, 128, 0, 300)], [44,0,64,0,44,0,60,24]);
+  assert.deepEqual([...notesFor(state, seq, 500, 128)], [0,0,60,0,0,0,64,90]);
+  assert.deepEqual([...notesFor(state, seq, -2147483648, 128, 0, 0, [[40,100]])], [0,0,64,0,0,0,40,100]);
+  const events = notesFor({}, seq, 0, 4096);
+  const raw = frame(2,7,4096,1,new Uint8Array(32768),events);
+  assert.equal(raw.readUInt32LE(12), 9);
+  assert.deepEqual([...raw.subarray(-4)], [76,4,64,0]);
+});
+test('Web MIDI input records velocity, holds sustain and releases on disconnect', async () => {
+  const { setupMidi } = await import('../web/public/js/studio/midi.js');
+  global.window = new EventTarget();
+  const page = {}, device = new EventTarget(), access = new EventTarget(), played = [];
+  device.state = 'connected';
+  access.inputs = new Map([['keyboard', device]]);
+  setupMidi(page, () => {}, async opts => { assert.equal(opts.sysex, false); return access; });
+  await page.midiInput((...note) => played.push(note));
+  const emit = (...data) => device.dispatchEvent(new MessageEvent('midimessage', { data }));
+  emit(146, 60, 102); emit(176, 64, 127); emit(128, 60, 0);
+  assert.deepEqual(played, [[60,102]]);
+  emit(176, 64, 0); emit(144, 64, 85);
+  device.state = 'disconnected'; access.dispatchEvent(new Event('statechange'));
+  emit(144, 80, 127);
+  assert.deepEqual(played, [[60,102],[60,0],[64,85],[64,0]]);
+  delete global.window;
+});

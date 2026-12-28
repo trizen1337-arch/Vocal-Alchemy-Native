@@ -121,7 +121,10 @@ private fun Studio() {
             snapshotFlow { current.song.tracks.joinToString(",") { it.id.toString() } }
                 .collect { page.vstTracks(it) }
     }
-    LaunchedEffect(current, current?.song) {
+    // Mixer and lyric edits must not retrigger notes that are still sounding.
+    val midiSong = current?.song?.takeIf { page.hasVst == true }
+    val midiTracks = midiSong?.tracks?.filter { it.kind == org.paw.app.model.TRACK_INSTRUMENT }
+    LaunchedEffect(current, midiSong?.patterns, midiSong?.tempoBpm, midiTracks?.map { it.id to it.clips }) {
         if (current != null && page.hasVst == true) {
             val s = current.song
             for (t in s.tracks) if (t.kind == org.paw.app.model.TRACK_INSTRUMENT) {

@@ -40,3 +40,13 @@ with tempfile.TemporaryDirectory() as folder:
         assert struct.unpack_from('<4f', reply, 33856) == (.125, -.25, 0, 0)
         assert state.stat().st_size > 0
 print('VST3 live stream, offline snapshot and restart passed')
+with tempfile.TemporaryDirectory() as folder:
+    synth = root / 'KeysProbe_artefacts/Release/VST3/KeysProbe.vst3'
+    cmd = [host, '--instrument', synth.resolve(), pathlib.Path(folder)/'keys.bin', '48000']
+    notes = struct.pack('<HBBHBB', 17, 60, 127, 96, 60, 0)
+    data = b''.join(header(op, 1, 128, 4 + (op == 2)) + bytes(1024) + notes for op in (1,2))
+    reply = subprocess.run(cmd, input=data + header(4,0,0,0), capture_output=True, timeout=35, check=True).stdout
+    for offset in (32, 1072):
+        actual = struct.unpack_from('<256f', reply, offset)
+        assert actual == (0.,0.)*17 + (1.,-1.)*79 + (0.,0.)*32, actual[:42]
+print('VST3 instrument received sample-accurate live and offline MIDI')

@@ -1,3 +1,4 @@
+import { notesFor } from './midi.js';
 // The audio worklet only touches the lock-free queues. Pump IPC here, including
 // the separate asynchronous request from the export worker.
 export function installInserts(page, host, bridge, say) {
@@ -5,6 +6,16 @@ export function installInserts(page, host, bridge, say) {
   if (!bridge?.control || !m._vst_attach) return;
   let generation = 0, rate = 0, loop, job, lastWarning = 0, present;
   const slots = new Map(), saved = new Set();
+  const sequences = new Map(), empty = { frames: [] };
+  page.midiSequence = (track, frames, pitches, velocities) => sequences.set(track, { frames, pitches, velocities });
+  page.midiKey = (track, pitch, velocity) => {
+    const s = slots.get(track);
+    if (s?.instrument) { s.keys.push([pitch, velocity]); s.down.add(pitch); }
+  };
+  page.midiRelease = pitch => {
+    for (const s of slots.values()) if (s.down.delete(pitch)) s.keys.push([pitch, 0]);
+  };
+  page.midiQuiet = () => { for (const s of slots.values()) s.down.forEach(page.midiRelease); };
   function detach(track) {
     const s = slots.get(track);
     if (!s) return;
@@ -18,7 +29,9 @@ export function installInserts(page, host, bridge, say) {
   function pump() {
     for (const [track, s] of slots) {
       for (let n = 0; n < 16 && m._vst_pull(s.slot); ++n) {
-        bridge.send({ id: s.id, track, op: 1, index: words(s.ptr)[0], data: view(s.ptr + 8, 1024).slice() });
+        const clock = new Int32Array(host.memory, s.ptr + 1032, 3);
+        const midi = s.instrument ? notesFor(s.live, sequences.get(track) || empty, clock[0], 128, clock[1], clock[2], s.keys.splice(0)) : undefined;
+        bridge.send({ id: s.id, track, op: 1, midi, index: words(s.ptr)[0], data: view(s.ptr + 8, 1024).slice() });
       }
       s.drops += m._vst_misses(s.slot);
       const now = performance.now();
@@ -36,9 +49,12 @@ export function installInserts(page, host, bridge, say) {
     const [ticket, slot, frames, first] = words(ptr);
     const found = [...slots.entries()].find(([, s]) => s.slot === slot);
     if (!found) { m._vst_done(ticket, 0); return; }
-    const [track, { id }] = found;
+    const [track, slotState] = found;
+    const { id } = slotState;
+    if (first) slotState.render = { notes: sequences.get(track) || empty };
+    const midi = slotState.instrument ? notesFor(slotState.render, slotState.render.notes, words(ptr + 16)[0] | 0, frames) : undefined;
     job = { id, ticket, ptr, size: 8 * frames };
-    bridge.send({ id, track, op: 2, index: ticket, first, data: view(ptr + 16, job.size).slice() });
+    bridge.send({ id, track, op: 2, index: ticket, first, midi, data: view(ptr + 20, job.size).slice() });
   }
   function attach(msg, epoch, retries = 20) {
     if (epoch !== generation || slots.has(msg.track) || (present && !present.has(msg.track))) return;
@@ -53,7 +69,7 @@ export function installInserts(page, host, bridge, say) {
     }
     const ptr = m._vst_packet(slot);
     if (msg.bypass) m._vst_toggle(slot, 1);
-    slots.set(msg.track, { ...msg, slot, ptr, since: performance.now(), drops: 0 });
+    slots.set(msg.track, { ...msg, keys: [], down: new Set(), live: {}, slot, ptr, since: performance.now(), drops: 0 });
     if (slots.size === 1) loop = setInterval(pump, 4);
     say(msg.name + (msg.bypass ? ' bypassed' : ' active'));
   }
@@ -77,7 +93,7 @@ export function installInserts(page, host, bridge, say) {
       m._vst_push(s.slot);
     } else if (job && job.id === s.id && job.ticket === msg.index) {
       const ok = msg.op === 2 && msg.data.length === job.size;
-      if (ok) view(job.ptr + 16, job.size).set(msg.data);
+      if (ok) view(job.ptr + 20, job.size).set(msg.data);
       m._vst_done(job.ticket, ok ? 1 : 0);
       job = null;
     }
@@ -87,6 +103,7 @@ export function installInserts(page, host, bridge, say) {
     const epoch = ++generation;
     for (const track of slots.keys()) detach(track);
     saved.clear();
+    sequences.clear();
     present = null;
     rate = hz;
     try {
@@ -109,10 +126,10 @@ export function installInserts(page, host, bridge, say) {
     const s = slots.get(track);
     return s ? (s.bypass ? 'Off · ' : '') + s.name.slice(0, 14) : saved.has(track) ? 'VST3 · Load' : '+ VST3';
   };
-  page.vstOpen = async track => {
+  page.vstOpen = async (track, instrumentTrack) => {
     const epoch = generation;
     try {
-      const action = await bridge.control('menu', track);
+      const action = await bridge.control('menu', track, instrumentTrack === true);
       if (generation !== epoch) return;
       const s = slots.get(track);
       if (action === 'loading') saved.add(track);

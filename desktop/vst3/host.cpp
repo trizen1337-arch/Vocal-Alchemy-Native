@@ -20,7 +20,7 @@ struct Render {
             return "Choose a mono or stereo WAV up to 30 minutes long.";
         return open(path, source->sampleRate, block);
     }
-    String open(const File& path, double rate, int size) {
+    String open(const File& path, double rate, int size, bool instrument = false) {
         AudioPluginFormatManager manager;
         auto* format = new VST3PluginFormat();
         manager.addFormat(format);
@@ -28,15 +28,16 @@ struct Render {
         format->findAllTypesForFile(types, path.getFullPathName());
         String reason;
         for (auto* type : types) {
-            if (type->isInstrument) continue;
+            if (type->isInstrument != instrument) continue;
             fx = manager.createPluginInstance(*type, rate, size, reason);
             if (!fx) continue;
             fx->disableNonMainBuses();
             auto layout = fx->getBusesLayout();
-            if (layout.inputBuses.isEmpty() || layout.outputBuses.isEmpty()) continue;
-            layout.inputBuses.getReference(0) = AudioChannelSet::stereo();
+            if (layout.outputBuses.isEmpty() || (!instrument && layout.inputBuses.isEmpty())) continue;
+            if (!layout.inputBuses.isEmpty())
+                layout.inputBuses.getReference(0) = instrument ? AudioChannelSet::disabled() : AudioChannelSet::stereo();
             layout.outputBuses.getReference(0) = AudioChannelSet::stereo();
-            if (fx->setBusesLayout(layout) && fx->getTotalNumInputChannels() == 2 &&
+            if (fx->setBusesLayout(layout) && fx->getTotalNumInputChannels() == (instrument ? 0 : 2) &&
                 fx->getTotalNumOutputChannels() == 2) return {};
         }
         return "No compatible stereo VST3 effect found. " + reason;
@@ -136,7 +137,7 @@ public:
     void initialise(const String&) override {
         setApplicationReturnValue(1);
         const auto args = getCommandLineParameterArray();
-        if (args.size() == 4 && args[0] == "--insert") {
+        if (args.size() == 4 && (args[0] == "--insert" || args[0] == "--instrument")) {
             stream = std::make_unique<Stream>();
             if (!stream->start(args)) { setApplicationReturnValue(2); quit(); }
             else setApplicationReturnValue(0);

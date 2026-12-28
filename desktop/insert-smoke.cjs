@@ -1,12 +1,14 @@
 // CI only, independent of any local plug-in installation.
 const path = require('node:path');
 const assert = require('node:assert/strict');
-async function exercise() {
+async function exercise(instrument = false) {
   const { room, page } = await import('/js/studio/room.js');
   const h = room.host, m = h.m;
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-  for (let i = 0; i < 200 && page.vstLabel(1) !== 'Probe'; ++i) await wait(50);
-  if (page.vstLabel(1) !== 'Probe') throw Error('Probe failed to attach');
+  const name = instrument ? 'KeysProbe' : 'Probe';
+  if (instrument) page.midiSequence(1, [256, 47000], [60, 60], [64, 0]);
+  for (let i = 0; i < 200 && page.vstLabel(1) !== name; ++i) await wait(50);
+  if (page.vstLabel(1) !== name) throw Error('Probe failed to attach');
   const file = '/cache/input.wav', n = 48000;
   const b = new Uint8Array(44 + n * 8), v = new DataView(b.buffer);
   const tag = (at, s) => b.set(new TextEncoder().encode(s), at);
@@ -30,16 +32,17 @@ async function exercise() {
   const out = await h.store.bytes('/cache/output.wav');
   const floats = new Float32Array(out.slice(-n * 8).buffer);
   const left = floats[20000], right = floats[20001];
-  if (Math.abs(left - 0.125) > 1e-5 || Math.abs(right + 0.25) > 1e-5)
+  if (instrument ? (Math.abs(left - 64/127) > .002 || right !== -left || floats[100] || floats[94400]) :
+      (Math.abs(left - 0.125) > 1e-5 || Math.abs(right + 0.25) > 1e-5))
     throw Error('Incorrect VST3 render ' + [left, right]);
   // Drive the same 128-frame callback as AudioWorklet without requiring an
   // audio device on the CI machine. Pause between bursts for native IPC.
   m._web_sound(n, 0, 10, 0);
   const opened = h.call('openStreams', 'iiiz', 's', 0, 1, n, true);
   if (opened) throw Error(opened);
-  h.call('openSong', 'j', 'v', 7);
-  h.call('syncClips', 'jiLJJJJJF', 'v', 7, 1, [file], [0], [n], [0], [0], [0], [1]);
-  h.call('setTrackParams', 'jiffzzziz', 'v', 7, 1, 1, 0, false, false, false, 0, false);
+  h.call('openSong', 'j', 'v', instrument ? 8 : 7);
+  h.call('syncClips', 'jiLJJJJJF', 'v', instrument ? 8 : 7, 1, [file], [0], [n], [0], [0], [0], [1]);
+  h.call('setTrackParams', 'jiffzzziz', 'v', instrument ? 8 : 7, 1, 1, 0, false, false, false, 0, false);
   h.call('transportPlayPause', '', 'i');
   const offset = m._web_worklet_buffers() + 1024;
   for (const bypass of [0, 1, 0]) {
@@ -48,8 +51,8 @@ async function exercise() {
     for (let i = 0; i < 96; i++) {
       m._web_audio_process(0);
       const out = new Float32Array(h.memory, offset, 256);
-      const expected = bypass ? 0.25 : 0.125;
-      if (Math.abs(out[90] - expected) < 0.001 && Math.abs(out[218] + 2 * expected) < 0.001) ++matched;
+      const expected = bypass ? 0.25 : instrument ? 64/127 : 0.125;
+      if (Math.abs(out[90] - expected) < 0.001 && Math.abs(out[218] + (instrument && !bypass ? 1 : 2) * expected) < 0.001) ++matched;
       if (i % 3 === 2) await wait(9);
     }
     if (matched < 32) throw Error('VST3 playback mismatch, bypass=' + bypass + ' matching blocks=' + matched);
@@ -62,5 +65,9 @@ module.exports = async (wc, test) => {
   await wc.executeJavaScript("import('/js/studio/room.js').then(({page}) => page.vstSong('CI mixer test', 48000))");
   test(path.resolve('vst3/build/Probe_artefacts/Release/VST3/Probe.vst3'));
   assert.equal(await wc.executeJavaScript('(' + exercise.toString() + ')()'), true);
+  await wc.executeJavaScript("import('/js/studio/room.js').then(({page}) => page.vstSong('CI instrument test', 48000))");
+  test(path.resolve('vst3/build/KeysProbe_artefacts/Release/VST3/KeysProbe.vst3'), true);
+  assert.equal(await wc.executeJavaScript('(' + exercise.toString() + ')(true)'), true);
+  console.log('Studio MIDI to native instrument, bypass and export passed');
   console.log('Studio to native VST3 and back through the mixer passed');
 };

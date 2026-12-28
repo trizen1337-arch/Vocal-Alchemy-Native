@@ -54,8 +54,12 @@ app.whenReady().then(() => {
   ses.protocol.handle('https', require('./assets.cjs')(root, home, req =>
     smoke ? new Response('{}', {status: 401}) : ses.fetch(req, { bypassCustomProtocolHandlers: true })));
   session.defaultSession.setPermissionCheckHandler((wc, permission, origin, details) =>
-    wc === win?.webContents && trusted(origin) && permission === 'media' && details.mediaType === 'audio');
+    wc === win?.webContents && trusted(origin) && ((permission === 'media' && details.mediaType === 'audio') || permission === 'midi'));
   session.defaultSession.setPermissionRequestHandler(async (wc, permission, done, details) => {
+    if (permission === 'midi' && win && wc === win.webContents && trusted(wc.getURL()) && trusted(details.requestingUrl)) {
+      const result = await dialog.showMessageBox(win, { message: 'Allow Studio to receive MIDI keyboard notes?', buttons: ['Allow', 'Cancel'], cancelId: 1 });
+      return done(result.response === 0 && !wc.isDestroyed() && trusted(wc.getURL()));
+    }
     if (!win || wc !== win.webContents || !trusted(wc.getURL()) || !trusted(details.requestingUrl) ||
         permission !== 'media' || details.mediaTypes?.join() !== 'audio') return done(false);
     try {

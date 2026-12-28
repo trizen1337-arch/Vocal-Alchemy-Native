@@ -4,10 +4,11 @@ const { spawn } = require('node:child_process');
 const { createHash, randomUUID } = require('node:crypto');
 const { packagePath } = require('./effects.cjs');
 
-function frame(op, id = 0, frames = 0, flags = 0, audio) {
-  const b = Buffer.alloc(16 + frames * 8);
-  [op, id, frames, flags].forEach((v, i) => b.writeUInt32LE(v, 4 * i));
+function frame(op, id = 0, frames = 0, flags = 0, audio, midi) {
+  const b = Buffer.alloc(16 + frames * 8 + (midi?.length || 0));
+  [op, id, frames, flags | ((midi?.length || 0) >>> 1)].forEach((v, i) => b.writeUInt32LE(v, 4 * i));
   if (audio) b.set(audio, 16);
+  if (midi) b.set(midi, 16 + frames * 8);
   return b;
 }
 function install({ app, dialog, ipcMain }, win, home) {
@@ -34,7 +35,7 @@ function install({ app, dialog, ipcMain }, win, home) {
     if (project !== song || streams.has(track) || (song.tracks && !song.tracks.has(track))) return;
     if (streams.size >= 4) throw Error('Four VST3 inserts are active. Remove one before loading another.');
     const id = randomUUID();
-    const child = spawn(exe, ['--insert', config.plugin, path.join(root, config.state), String(song.rate)],
+    const child = spawn(exe, [config.instrument ? '--instrument' : '--insert', config.plugin, path.join(root, config.state), String(song.rate)],
       { windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
     const s = { id, child, ready: false, pending: 0 };
     streams.set(track, s);
@@ -63,7 +64,7 @@ function install({ app, dialog, ipcMain }, win, home) {
           if (s.ready || index > 2047) return failed();
           clearTimeout(timeout);
           s.ready = true;
-          notify({ epoch: song.epoch, id, track, latency: index, name: path.parse(config.plugin).name, bypass: config.bypass });
+          notify({ epoch: song.epoch, id, track, latency: index, name: path.parse(config.plugin).name, instrument: !!config.instrument, bypass: config.bypass });
           if (show) child.stdin.write(frame(3));
         } else {
           s.pending--;
@@ -76,12 +77,13 @@ function install({ app, dialog, ipcMain }, win, home) {
     if (!trusted(e)) return;
     const s = streams.get(msg?.track);
     if (!s?.ready || s.id !== msg.id) return;
-    const { op, index, data, first } = msg;
+    const { op, index, data, first, midi } = msg;
+    if (midi && (!(midi instanceof Uint8Array) || midi.length % 4 || midi.length > 32768)) return;
     if (!(data instanceof Uint8Array) || !Number.isInteger(index) || index < 0 || index > 0xffffffff ||
         !data.length || data.length % 8 || (op === 1 ? data.length !== 1024 : op !== 2 || data.length > 32768)) return;
     if (s.pending >= 32 && op === 1) return;
     s.pending++;
-    s.child.stdin.write(frame(op, index, data.length / 8, first ? 1 : 0, data));
+    s.child.stdin.write(frame(op, index, data.length / 8, first ? 1 : 0, data, midi));
   }
   async function persist(song) {
     await fs.mkdir(root, { recursive: true });
@@ -147,8 +149,17 @@ function install({ app, dialog, ipcMain }, win, home) {
         return;
       }
       if (Object.keys(song.slots).filter(k => !song.tracks || song.tracks.has(Number(k))).length >= 4) throw Error('Four VST3 slots are already assigned. Remove one to continue.');
+      let instrument = false;
+      if (rate === true) {
+        const type = await dialog.showMessageBox(win, {
+          message: 'Choose a VST3 for this strip', buttons: ['Instrument', 'Effect', 'Cancel'], cancelId: 2,
+          detail: 'An instrument plays the MIDI notes in place of the built-in sound. An effect processes that sound.'
+        });
+        if (type.response === 2 || song !== project) return;
+        instrument = type.response === 0;
+      }
       const pick = await dialog.showOpenDialog(win, {
-        title: 'Choose a VST3 effect. For bundles open Contents → x86_64-win.',
+        title: 'Choose a VST3 plug-in. For bundles open Contents → x86_64-win.',
         defaultPath: path.join(process.env.CommonProgramFiles || 'C:\\Program Files\\Common Files', 'VST3'),
         properties: ['openFile'], filters: [{ name: 'Windows x64 VST3', extensions: ['vst3'] }]
       });
@@ -161,7 +172,7 @@ function install({ app, dialog, ipcMain }, win, home) {
         buttons: ['Cancel', 'Load VST3'], cancelId: 0, defaultId: 0
       });
       if (confirm.response !== 1 || song !== project) return;
-      const config = song.slots[track] = { plugin, state: randomUUID() + '.bin', bypass: false };
+      const config = song.slots[track] = { plugin, instrument, state: randomUUID() + '.bin', bypass: false };
       await persist(song);
       launch(song, track, config, true);
       return 'loading';
@@ -175,6 +186,6 @@ function install({ app, dialog, ipcMain }, win, home) {
     ipcMain.removeHandler('insert:control');
     ipcMain.removeListener('insert:audio', audio);
   });
-  return plugin => launch(project, 1, { plugin, state: randomUUID() + '.bin', bypass: false }, false);
+  return (plugin, instrument = false) => launch(project, 1, { plugin, instrument, state: randomUUID() + '.bin', bypass: false }, false);
 }
 module.exports = { install, frame };
