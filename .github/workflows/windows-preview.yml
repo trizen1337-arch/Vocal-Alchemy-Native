@@ -2,10 +2,11 @@ name: Deivox desktop previews
 on:
   push:
     branches: ['codex/desktop-web-polish']
-    paths: ['desktop/main.cjs', 'desktop/package.json', '.github/workflows/windows-preview.yml']
+    paths: ['desktop/assets.cjs', 'desktop/main.cjs', 'desktop/package.json', '.github/workflows/windows-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   package:
     strategy:
@@ -22,12 +23,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio
+          path: web/public/studio
+          github-token: ${{ github.token }}
+          run-id: '52317537321'
       - uses: actions/setup-node@v4
         with: { node-version: '24' }
       - run: |
           cp ../web/public/icons/icon-512.png icon.png
           npm install --save-dev --save-exact --no-audit --no-fund electron@latest electron-builder@latest
           node --check main.cjs
+      - name: Verify the bundled studio
+        run: |
+          test -s ../web/public/studio/build.json
+          node --check assets.cjs
       - name: Launch the host runtime and check isolation
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
@@ -44,6 +55,15 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npx electron-builder --${{ matrix.arch }} --publish never
+      - name: Check packaged Windows executable
+        if: runner.os == 'Windows' && matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem dist/*.exe | Select-Object -First 1).FullName
+          $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -PassThru
+          if (!$p.WaitForExit(150000)) { $p.Kill(); throw 'Startup timed out' }
+          if ($p.ExitCode -ne 0) { throw "Startup failed ($($p.ExitCode))" }
+          Get-FileHash $exe
       - uses: actions/upload-artifact@v4
         with:
           name: Deivox-${{ runner.os }}-${{ matrix.arch }}

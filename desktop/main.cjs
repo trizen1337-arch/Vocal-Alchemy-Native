@@ -20,10 +20,16 @@ function openStudio() {
   });
   win.on('closed', () => { win = null; });
   if (smoke) {
-    wc.loadURL('about:blank').then(async () => {
-      const isolated = await wc.executeJavaScript('typeof require === "undefined" && typeof process === "undefined"');
-      app.exit(isolated && trusted(home) && !trusted(home + '.example.org') ? 0 : 2);
-    }).catch(() => app.exit(1));
+    setTimeout(() => app.exit(3), 90000);
+    wc.loadURL(home + '/studio').then(async () => {
+      const ready = await wc.executeJavaScript(`(async () => {
+        const { room } = await import('/js/studio/room.js');
+        for (let i=0; i<300 && !room.ready && !room.failed; i++) await new Promise(r=>setTimeout(r,200));
+        return typeof require === 'undefined' && typeof process === 'undefined' && crossOriginIsolated &&
+            !!document.querySelector('#studio.on canvas') && room.ready;
+      })()`);
+      app.exit(ready && trusted(home) && !trusted(home + '.example.org') ? 0 : 2);
+    }).catch(error => { console.error(error); app.exit(1); });
     return;
   }
   async function load() {
@@ -38,6 +44,10 @@ function openStudio() {
   load();
 }
 app.whenReady().then(() => {
+  const ses = session.defaultSession;
+  const root = app.isPackaged ? path.join(process.resourcesPath, 'site') : path.join(__dirname, '../web/public');
+  ses.protocol.handle('https', require('./assets.cjs')(root, home, req =>
+    smoke ? new Response('{}', {status: 401}) : ses.fetch(req, { bypassCustomProtocolHandlers: true })));
   session.defaultSession.setPermissionCheckHandler((wc, permission, origin, details) =>
     wc === win?.webContents && trusted(origin) && permission === 'media' && details.mediaType === 'audio');
   session.defaultSession.setPermissionRequestHandler(async (wc, permission, done, details) => {
