@@ -125,7 +125,7 @@ private fun Arrangement(room: BeatRoom, made: MadeBeat?, tall: Dp) {
                 val lane = size.height / lanes.size
                 val dim = if (room.making) 0.35f else 1f
                 for ((i, t) in lanes.withIndex()) {
-                    val color = trackColor(t.id)
+                    val color = trackColor(t)
                     for (clip in t.clips) {
                         val p = m.song.pattern(clip.pattern) ?: continue
                         val x = clip.start / end * size.width + 1f; val w = clip.length / end * size.width - 2f

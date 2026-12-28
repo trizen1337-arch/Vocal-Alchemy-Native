@@ -123,7 +123,7 @@ internal fun InspectorFxTab(
                 }
                 if (onClose != null) IconButton(CloseGlyph, onClick = onClose, tint = Colors.dim, size = 44.dp, modifier = Modifier.padding(end = 4.dp).semantics { contentDescription = "Close" })
             }
-            if (chain.isNotEmpty()) ChainRow(controller, track, voice, open, trackColor(track.id), if (low) 50.dp else TILE_H, onPick = { picked = it }) { page = FxPage.Add }
+            if (chain.isNotEmpty()) ChainRow(controller, track, voice, open, trackColor(track), if (low) 50.dp else TILE_H, onPick = { picked = it }) { page = FxPage.Add }
             PanelBody(Modifier.weight(1f)) {
                 if (track.id == MASTER_TRACK_ID) {
                     AppButton("Mastering", onClick = onMastering,
@@ -200,7 +200,7 @@ private fun RackPicker(controller: SongController, track: Track, onSay: () -> Un
         Text("This replaces the track's effects. Undo brings them back.", style = DimStyle)
         VSpace(6.dp)
     }
-    val color = trackColor(track.id)
+    val color = trackColor(track)
     val now = track.rack?.name?.removeSuffix(CHANGED)
     SectionLabel("Mine", Modifier.padding(vertical = 8.dp))
     RackRow("Say the sound", "Type what you want, and it builds the effects", false, color, onDelete = null, onPick = onSay)
@@ -359,7 +359,7 @@ private fun RackCard(controller: SongController, track: Track, onSay: () -> Unit
     var space by remember(track.id) { mutableStateOf<Float?>(null) }
     var naming by remember(track.id) { mutableStateOf<String?>(null) }
     val turning = remember(track.id) { Turning() }
-    val color = trackColor(track.id)
+    val color = trackColor(track)
     Column(Modifier.fillMaxWidth().card().padding(horizontal = 14.dp, vertical = 10.dp).testTag("rack-card"), horizontalAlignment = Alignment.CenterHorizontally) {
         val name = naming
         if (name != null) Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -419,7 +419,7 @@ private fun EffectCard(controller: SongController, trackId: Int, index: Int, onM
     val effect = track.shownEffects.getOrNull(index) ?: return
     val plugin = controller.plugin(effect.pluginId)
     val lit = !effect.bypass
-    val color = trackColor(trackId)
+    val color = trackColor(track)
     val turning = remember { Turning() }
     val about = LibraryEffect.of(effect.pluginId)
 

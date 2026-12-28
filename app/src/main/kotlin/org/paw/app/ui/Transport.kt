@@ -205,7 +205,7 @@ private fun TrackTools(controller: SongController, ui: SongUi, modifier: Modifie
     val beat = track.kind == TRACK_BEAT
     val keys = track.kind == TRACK_INSTRUMENT
     val voice = !master && track.kind == TRACK_AUDIO
-    val color = trackColor(track.id)
+    val color = trackColor(track)
     fun toggle(tab: InspectorTab, focusInput: Boolean = false) {
         if (panel?.trackId == track.id && panel.tab == tab) return ui.close()
         if (!master) selectTrack(controller, ui, track.id)

@@ -457,6 +457,7 @@ class MainActivity : ComponentActivity() {
                             val made = mix(c.song.name, c.projectDir, file, c.song.lyrics)
                             leaveSong { social.open(SocialRoute.Post(made)) }
                         }
+                        result.trackOnly -> shareExport(file)
                         social.signedIn && file.extension != "zip" -> exportChoice = file
                         else -> shareExport(file)
                     }

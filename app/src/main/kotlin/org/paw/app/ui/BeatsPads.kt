@@ -60,7 +60,7 @@ internal fun BeatsPads(
     chosen: Int? = null,
     onTouch: (Int) -> Unit = {},
 ) {
-    val color = trackColor(trackId)
+    val color = controller.song.track(trackId)?.let { trackColor(it) } ?: trackColor(trackId)
     val rows = samples.chunked(columns)
     val step = playingStep(controller, pattern)
     val hitsNow = remember(pattern, step) {

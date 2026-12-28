@@ -68,7 +68,7 @@ private const val LEAST = 0.01f
 internal fun PadSound(controller: SongController, ui: SongUi, track: Track, strip: Boolean, modifier: Modifier) {
     val pads = track.samples
     val pad = pads.find { it.id == ui.beatsPad } ?: pads.firstOrNull() ?: return
-    val color = trackColor(track.id)
+    val color = trackColor(track)
     // The knobs move this one; the song takes it when the finger lifts.
     var live by remember(pad) { mutableStateOf<Sample?>(null) }
     val now = live ?: pad

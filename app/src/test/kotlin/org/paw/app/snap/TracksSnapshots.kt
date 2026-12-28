@@ -70,6 +70,31 @@ class TracksSnapshots : SnapshotBase() {
         org.junit.Assert.assertEquals(listOf(names[1], names[0]) + names.drop(2), c.song.tracks.map { it.name })
     }
 
+    @Test fun mixerDotsDuplicateTheChosenTrack() {
+        val c = controller()
+        val original = c.song.tracks[1]
+        songWith(c, SongUi(org.paw.app.ui.SongMode.Mix))
+        compose.onNodeWithTag("track-menu-${original.id}").performClick()
+        compose.onNodeWithText("Export track as WAV").assertExists()
+        snap("mix-track-actions")
+        compose.onNodeWithText("Duplicate track").performClick()
+        settle()
+        org.junit.Assert.assertEquals(original.name + " copy", c.song.tracks[2].name)
+    }
+
+    @Test fun dotsChangeTrackColor() {
+        val c = controller()
+        songWith(c)
+        snap("timeline-track-actions")
+        compose.onNodeWithTag("track-menu-1").performClick()
+        compose.onNodeWithText("Change color").performClick()
+        compose.onNodeWithContentDescription("Mint").performClick()
+        settle()
+        org.junit.Assert.assertEquals(4, c.song.track(1)!!.colorIndex)
+        c.undo()
+        org.junit.Assert.assertNull(c.song.track(1)!!.colorIndex)
+    }
+
     /** Stems that came in together. */
     @Test fun song_stems_portrait() {
         val c = emptyController(app)

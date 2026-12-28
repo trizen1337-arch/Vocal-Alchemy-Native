@@ -87,7 +87,7 @@ internal fun MixLinks(controller: SongController, ui: SongUi, track: Track) {
 @Composable
 internal fun BoxScope.BusLane(controller: SongController, ui: SongUi, track: Track, tl: TimelineState) {
     val points = track.gainAutomation
-    val color = trackColor(track.id)
+    val color = trackColor(track)
     Canvas(Modifier.fillMaxSize()) {
         clipRect {
             fun at(frame: Long, volume: Float) = Offset(tl.pxOf(frame), size.height * (0.9f - 0.4f * volume))
@@ -153,7 +153,7 @@ private fun BusInputs(controller: SongController, ui: SongUi, bus: Track) {
             val send = source.sends.find { it.bus == bus.id }
             Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Column(Modifier.weight(1f)) {
-                    Text(source.name, style = NameStyle.copy(color = trackColor(source.id)), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(source.name, style = NameStyle.copy(color = trackColor(source)), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("To ${controller.song.track(source.output)?.name ?: "Master"}", style = DimStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (send == null) {
@@ -185,7 +185,7 @@ private fun Routing(controller: SongController, ui: SongUi, track: Track, automa
                 val current = bus.id == track.output
                 AppButton(bus.name, { if (!current) controller.setMixRouting(track.copy(output = bus.id)) },
                     Modifier.widthIn(max = 165.dp).testTag("route-${bus.id}").then(if (current) keepInSight(scroll, bus.id) else Modifier),
-                    filled = current, accent = if (current) trackColor(bus.id) else Colors.text)
+                    filled = current, accent = if (current) trackColor(bus) else Colors.text)
             }
         }
         if (track.sends.isNotEmpty()) Text("Remove a send before using that bus as the output.", style = DimStyle)
@@ -213,7 +213,7 @@ private fun Routing(controller: SongController, ui: SongUi, track: Track, automa
         for (bus in available.filter { it.id != track.output }) {
             AppButton("+ Send to ${bus.name}", {
                 controller.setMixRouting(track.copy(sends = track.sends + Send(bus.id, 0.25f)))
-            }, Modifier.fillMaxWidth().testTag("send-${bus.id}"), accent = trackColor(bus.id))
+            }, Modifier.fillMaxWidth().testTag("send-${bus.id}"), accent = trackColor(bus))
             VSpace(6.dp)
         }
     }
@@ -228,7 +228,7 @@ private fun SendCard(controller: SongController, ui: SongUi, track: Track, send:
         live = null
     }
     DisposableEffect(send) { onDispose { restore() } }
-    val color = trackColor(bus.id)
+    val color = trackColor(bus)
     PanelGroup {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(bus.name, style = NameStyle.copy(color = color), modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)

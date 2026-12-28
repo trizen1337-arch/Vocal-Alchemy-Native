@@ -64,7 +64,7 @@ import org.paw.app.model.fxOn
 private val GAP = 6.dp
 private val STRIP_PAD = 6.dp
 private val STRIP_MIN_TALL = 92.dp
-private val STRIP_MIN_SHORT = 112.dp
+private val STRIP_MIN_SHORT = 136.dp
 private val INDEX_ROW_H = 52.dp
 private val READOUT_H = 28.dp
 private val PAN_H = 42.dp
@@ -128,7 +128,7 @@ fun MixerView(
                 ) {
                     itemsIndexed(tracks, key = { _, t -> t.id }) { _, track ->
                         ChannelStrip(
-                            track, controller, short, stripW,
+                            track, controller, ui, short, stripW,
                             selected = controller.selectedTrack == track.id,
                             onOpen = { openTrack(track.id) },
                             onFx = { openFx(track.id) },
@@ -345,7 +345,7 @@ private fun FxButton(count: Int, color: Color, onClick: () -> Unit, modifier: Mo
     val on = count > 0
     Box(
         modifier.height(36.dp).clip(ControlShape).background(if (on) color.copy(alpha = 0.24f) else Colors.up.copy(alpha = 0.55f))
-            .clickable(onClick = onClick).padding(horizontal = 8.dp),
+            .clickable(onClick = onClick).padding(horizontal = 3.dp),
         contentAlignment = Alignment.Center,
     ) { Text(if (on) "FX $count" else "+ FX", style = ButtonStyle.copy(color = if (on) color else Colors.dim, fontSize = 12.5.sp), maxLines = 1, softWrap = false) }
 }
@@ -360,7 +360,7 @@ private fun Fader(
     modifier: Modifier = Modifier,
 ) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        GainSlider(controller, trackId, gain, vertical = true, modifier = Modifier.fillMaxHeight(), accent = trackColor(trackId), onLive = onLive)
+        GainSlider(controller, trackId, gain, vertical = true, modifier = Modifier.fillMaxHeight(), accent = controller.song.track(trackId)?.let { trackColor(it) } ?: trackColor(trackId), onLive = onLive)
         LiveMeter(controller, trackId, Modifier.fillMaxHeight().padding(vertical = 2.dp).clip(CircleShape), vertical = true, thickness = 7.dp)
     }
 }
@@ -411,6 +411,7 @@ private fun SoloToggle(track: Track, controller: SongController, modifier: Modif
 private fun ChannelStrip(
     track: Track,
     controller: SongController,
+    ui: SongUi,
     short: Boolean,
     width: Dp,
     selected: Boolean,
@@ -420,13 +421,14 @@ private fun ChannelStrip(
 ) {
     var liveGain by remember { mutableStateOf<Float?>(null) }
     val gain = liveGain ?: track.gain
-    val color = trackColor(track.id)
+    val color = trackColor(track)
     val nameColor = if (track.isBus) Colors.on else color
     StripFrame(width, selected, color) {
         if (short) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 StripName(track.name, nameColor, 2, onOpen, Modifier.weight(1f))
                 FxButton(track.fxOn, color, onFx)
+                TrackActions(track, controller, ui)
             }
             Spacer(Modifier.height(4.dp))
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -443,7 +445,10 @@ private fun ChannelStrip(
         } else {
             StripName(track.name, nameColor, 2, onOpen, Modifier.fillMaxWidth())
             Spacer(Modifier.height(4.dp))
-            FxButton(track.fxOn, color, onFx, Modifier.fillMaxWidth())
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                FxButton(track.fxOn, color, onFx, Modifier.weight(1f))
+                TrackActions(track, controller, ui)
+            }
             Spacer(Modifier.height(4.dp))
             AppButton(
                 "Automate", onAutomate, Modifier.fillMaxWidth().testTag("automate-${track.id}"),

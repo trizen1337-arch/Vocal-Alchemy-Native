@@ -323,7 +323,7 @@ private fun VocalPicker(c: SongController, track: Track, voices: List<Track>, mo
     var choosing by remember { mutableStateOf(false) }
     Box(modifier.clip(RoundedCornerShape(12.dp)).background(Colors.up).clickable { choosing = true }.heightIn(min = 40.dp),
         contentAlignment = Alignment.Center) {
-        Text(track.name + "  ▾", style = ButtonStyle.copy(color = trackColor(track.id)), maxLines = 1,
+        Text(track.name + "  ▾", style = ButtonStyle.copy(color = trackColor(track)), maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 6.dp))
         DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
             for (t in voices) DropdownMenuItem(text = { Text(t.name) }, onClick = {

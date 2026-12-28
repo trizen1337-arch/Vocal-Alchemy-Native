@@ -283,6 +283,7 @@ data class Track(
     val sends: List<Send> = emptyList(),
     val gainAutomation: List<MixPoint> = emptyList(),
     val panAutomation: List<MixPoint> = emptyList(),
+    val colorIndex: Int? = null,
 ) {
     val isBus get() = kind == TRACK_BUS
 }
@@ -537,6 +538,7 @@ private fun Track.toJson() = JSONObject().apply {
     put("clips", JSONArray(clips.map { it.toJson() }))
     put("effects", JSONArray(effects.map { it.toJson() }))
     if (uid.isNotEmpty()) put("uid", uid)
+    colorIndex?.let { put("colorIndex", it) }
     if (kind == TRACK_AUDIO) put("backing", backing)
     rack?.let { put("rack", it.toJson()) }
     tuneStyle?.let { put("tuneStyle", it.toJson()) }
@@ -683,6 +685,7 @@ private fun trackFromJson(o: JSONObject): Track {
             rack = rack,
             mastering = mastering,
             sound = o.optJSONObject("sound")?.let(::soundFromJson),
+            colorIndex = o.optInt("colorIndex", -1).takeIf { it in 0..7 },
             backing = o.optBoolean(
                 "backing", t.kind == TRACK_AUDIO && nothingIn && t.clips.any { it.take.startsWith("audio/import_") },
             ),
