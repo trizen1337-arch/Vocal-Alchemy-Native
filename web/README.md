@@ -57,9 +57,8 @@ Deivox is free software under the GNU GPL, version 3. See `public/licenses`.
   under `/v1/app/`.
 - Live since the evening of 27 December 2026: site `1236760` (the site of the morning with the posting fix and
   `/get`, built from `claude/deivox-web-post`) on the server of `931cd35`, migrations up to 0025.
-- Seen on 28 December 2026: site `cc080f8` (21:46 UTC the day before) on the server put up at 19:34 UTC, migrations up to
-  0025. Not live yet: 0026 (`ai_days`, Barvis's meter), 0027 (`track_collab`, a posted song leads to its project), `/delete-account`
-  and `/child-safety`.
+- Put up on 28 December 2026 with beta 4: the site and the server of the commit that says `[site]` that day, migrations up
+  to 0027 (`ai_days`, Barvis's meter, and `track_collab`, a posted song leads to its project).
 - `server.json` in the built site holds the social server of the same commit. It is public code; putting the server live reads it from the bucket, so nothing is retyped.
 
 
