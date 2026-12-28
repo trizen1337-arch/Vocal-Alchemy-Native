@@ -1643,7 +1643,7 @@ class ControllerEditsTest {
         fun record(route: String): String {
             c.openStreams(9, 8, InputDevice.Mic, route)
             ShadowEngine.recordToggle = 1
-            c.updateTrack(2) { it.copy(inputDevice = InputDevice.Mic, inputMode = INPUT_CH1) }
+            c.updateTrack(2) { it.copy(inputDevice = InputDevice.Mic, inputMode = INPUT_CH1, inputPicked = true) }
             c.setArmed(2, true)
             c.selectedTrack = 2
             c.toggleRecord()
