@@ -283,7 +283,7 @@ const FLOWS = {
   async 'whoever joined when it was 13 is asked once whether they are 18'() {
     const p = await person('sots', '/', false); await p.see('Are you 18 or older?').waitFor();
     await p.press("I'm 18 or older"); await p.see('Are you 18 or older?').waitFor({ state: 'hidden' }); await p.page.reload(); await p.see('Swing on the Porch').waitFor(); assert.equal(await p.page.getByText('Are you 18 or older?').count(), 0); await p.done();
-    const no = await person('kaylo', '/', false); await no.see('Are you 18 or older?').waitFor(); await no.press('Sign out'); await no.see('Are you 18 or older?').waitFor({ state: 'hidden' }); assert.equal((await no.page.evaluate(() => fetch('/api/v1/me').then((r) => r.status))), 401); await no.done();
+    const no = await person('kaylo', '/', false); await no.see('Are you 18 or older?').waitFor(); const left = no.page.waitForResponse((r) => r.url().endsWith('/v1/signout')); await no.press('Sign out'); await left; await no.see('Are you 18 or older?').waitFor({ state: 'hidden' }); assert.equal((await no.page.evaluate(() => fetch('/v1/me').then((r) => r.status))), 401); await no.done();
   },
   async 'back goes where it should, and closes a sheet first'() {
     const p = await person('sots', '/');
