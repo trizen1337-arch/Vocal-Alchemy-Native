@@ -50,6 +50,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.paw.app.PeakData
 import org.paw.app.SongController
+import org.paw.app.TRANSPORT_STOPPED
 import org.paw.app.TakeEntry
 import org.paw.app.model.Clip
 import org.paw.app.model.TRACK_AUDIO
@@ -129,6 +130,9 @@ internal fun TakesPanel(controller: SongController, ui: SongUi, modifier: Modifi
     }
     val taking = controller.status.recording || controller.status.recPending
     LaunchedEffect(taking) { if (taking && auditioning != null) { player.reset(); auditioning = null } }
+    // The song and a take on its own don't play over each other.
+    val rolling = controller.status.transport != TRANSPORT_STOPPED
+    LaunchedEffect(rolling) { if (rolling && auditioning != null) { player.reset(); auditioning = null } }
     fun toggleAudition(entry: TakeEntry) {
         if (auditioning != entry.rel && controller.soundsWait()) return
         if (auditioning == entry.rel) {
@@ -136,6 +140,7 @@ internal fun TakesPanel(controller: SongController, ui: SongUi, modifier: Modifi
             auditioning = null
             return
         }
+        controller.stopAll()
         try {
             player.reset()
             player.setDataSource(entry.file.absolutePath)
