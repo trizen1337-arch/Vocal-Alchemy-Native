@@ -19,7 +19,7 @@ const said = [];
 
 async function phone(name, songs) {
   const ctx = await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: 1, hasTouch: true, acceptDownloads: true }), page = await ctx.newPage();
-  page.setDefaultTimeout(60_000);
+  page.setDefaultTimeout(60_000); await ctx.addInitScript(() => { try { localStorage.setItem('dvx.grown', 'true'); } catch { /* not a page */ } });
   page.on('pageerror', (e) => said.push(`${name}: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && !/401|favicon|WebGL|GPU stall|interactive-widget/.test(m.text()) && said.push(`${name}: ${m.text().slice(0, 500)}`));
   await page.goto(`${town.url}/dev/as/sots?to=/credits`); await page.getByText('Built on PAW').waitFor();

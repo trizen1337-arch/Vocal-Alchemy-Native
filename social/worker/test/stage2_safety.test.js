@@ -62,7 +62,7 @@ test('takedown page and legal info', async () => {
   assert.match(html, /takedown@example\.com/);
   assert.match(html, /Agent &lt;b&gt;Name&lt;\/b&gt;/);
   const legal = await w.call('GET', '/v1/legal');
-  assert.equal(legal.body.minimumAge, 13);
+  assert.equal(legal.body.minimumAge, 18);
 });
 
 test('the writer or the artist can take a comment down', async () => {

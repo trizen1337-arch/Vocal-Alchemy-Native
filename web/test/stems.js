@@ -14,7 +14,7 @@ await mkdir(out, { recursive: true });
 const town = await start(), ROOT = '/Documents/VocalAlchemyAlpha', NAME = 'Stem test';
 const browser = await playwright[kind].launch(kind === 'chromium' ? { executablePath: process.env.BROWSER_AT, args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--enable-unsafe-swiftshader'] } : {});
 const page = await (await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: 2, hasTouch: true })).newPage(), wrong = [];
-await page.addInitScript(() => { try { localStorage.setItem('deivox.studio.paw.quietReminder', 'false'); } catch {} });  // quiet.js is about that
+await page.addInitScript(() => { try { localStorage.setItem('deivox.studio.paw.quietReminder', 'false'); localStorage.setItem('dvx.grown', 'true'); } catch {} });  // quiet.js is about that
 page.on('pageerror', (e) => wrong.push(`${e.message} ${(e.stack || '').split('\n').slice(0, 6).join(' | ')}`)); page.setDefaultTimeout(60_000);
 const rest = (ms) => new Promise((r) => setTimeout(r, ms));
 const shot = async (n) => { await rest(700); await page.screenshot({ path: path.join(out, `web-${n}.png`) }); console.log('SHOT', n); };

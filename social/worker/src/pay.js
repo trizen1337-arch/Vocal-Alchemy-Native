@@ -99,7 +99,7 @@ const APPS = /^com\.deivox(\.preview)?$/;
 /** A line for something that is about to be paid, once everything about it holds. */
 export async function newOrder(env, user, b, via) {
   const item = itemOf(String(b.item || '')) || fail(400, 'bad_product');
-  if (b.ageOk !== true) fail(400, 'age', 'You have to be 18, or have a parent’s okay');
+  if (b.ageOk !== true) fail(400, 'age', 'You have to be 18');
   const t = now(env);
   if (item.id === 'member' && (await running(env, user.id))[0]?.status === 'on') fail(409, 'already_renews', 'Your membership renews by itself already');
   const to = item.id === 'gift' ? await giftFor(env, user, b.to) : null;
