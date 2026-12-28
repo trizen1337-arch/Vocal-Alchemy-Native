@@ -24,7 +24,7 @@ const ROOT = '/Documents/VocalAlchemyAlpha';
 const saved = async (name) => JSON.parse(await studio(async (room, p) => { await room.host.store.need(p); return new TextDecoder().decode(await room.host.store.bytes(p)); }, `${ROOT}/${name}/project.json`));
 const until = async (what, ok) => { for (const t0 = Date.now(); !(await ok()); await page.waitForTimeout(300)) assert.ok(Date.now() - t0 < 25_000, what); };
 const ask = async (line) => { await page.keyboard.type(line, { delay: 15 }); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); };
-const open = async () => { await tap(388, 28); await tap(310, 403, 1500); };
+const open = async () => { await tap(388, 28); await tap(310, 451, 1500); };
 let failed = null;
 try {
   await page.goto(`${town.url}/dev/as/sots?to=/credits`); await page.getByText('Built on PAW').waitFor(); await page.evaluate(seed, { song, takes });
@@ -36,7 +36,7 @@ try {
   const name = (await studio((room, root) => room.host.store.list(root), ROOT)).find((n) => !n.startsWith('.') && n !== 'Demo Song'); assert.ok(name, 'a new song');
   await until('the tempo waited for the song', async () => Math.abs((await saved(name)).tempoBpm - 92) < 0.01); console.log('DID start a song and set its tempo');
   const was = await saved(name);
-  await tap(388, 28); await shot('barvis-row'); await tap(310, 403, 2500); await shot('barvis-in-song');
+  await tap(388, 28); await shot('barvis-row'); await tap(310, 451, 2500); await shot('barvis-in-song');
   assert.equal(await studio((room) => room.controls.barvis()), true, 'he hears with his table here, too');
   await ask('how do i tune my voice'); await shot('barvis-in-song-how');
   // Beside the microphone, where the browser has one that writes speech down.
