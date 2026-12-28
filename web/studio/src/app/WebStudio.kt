@@ -49,6 +49,7 @@ import org.paw.app.ui.SongPanel
 import org.paw.app.ui.SongScreen
 import org.paw.app.ui.SongUi
 import org.paw.app.ui.TimelineState
+import org.paw.app.model.noteEvents
 import web.page
 import web.toast
 import web.waitFor
@@ -119,6 +120,15 @@ private fun Studio() {
         if (current != null && page.hasVst == true)
             snapshotFlow { current.song.tracks.joinToString(",") { it.id.toString() } }
                 .collect { page.vstTracks(it) }
+    }
+    LaunchedEffect(current, current?.song) {
+        if (current != null && page.hasVst == true) {
+            val s = current.song
+            for (t in s.tracks) if (t.kind == org.paw.app.model.TRACK_INSTRUMENT) {
+                val notes = s.noteEvents(t)
+                page.midiSequence(t.id, IntArray(notes.frames.size) { notes.frames[it].toInt() }, notes.pitches, notes.velocities)
+            }
+        }
     }
     var entries by remember { mutableStateOf(store.list()) }
     var opening by remember { mutableStateOf(false) }

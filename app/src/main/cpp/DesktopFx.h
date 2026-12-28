@@ -32,10 +32,10 @@ inline int delay(int track, int builtIn) {
     }
     return builtIn;
 }
-inline void process(int track, float* data, int frames, int builtIn) {
+inline void process(int track, float* data, int frames, int builtIn, int at = -1, int start = 0, int end = 0) {
     if (auto s = find(track)) {
         if (frames != LiveInsert::frames || delay(track, builtIn) == builtIn) { ++s->misses; return; }
-        if (!s->live.process(data, s->bypass)) ++s->misses;
+        if (!s->live.process(data, s->bypass, at, start, end)) ++s->misses;
     }
 }
 // One outstanding job, serialized by the mixdown worker. Ownership passes via
@@ -43,7 +43,7 @@ inline void process(int track, float* data, int frames, int builtIn) {
 // against late replies from a cancelled job or a previous project.
 struct Job {
     std::atomic<int> phase{0};
-    int ticket = 0, slot = 0, frames = 0, first = 0;
+    int ticket = 0, slot = 0, frames = 0, first = 0, at = 0;
     float data[8192];
 };
 inline Job job;
@@ -71,11 +71,11 @@ struct Bounce {
         for (int i = 0; i < count; ++i) if (id[i] == track) return late[i];
         return 0;
     }
-    bool process(int track, float* pcm, int frames, int hz) {
+    bool process(int track, float* pcm, int frames, int hz, int at) {
         if (revision != version) return false;
         for (int i = 0; i < count; ++i) if (id[i] == track) {
             if (rate[i] != hz || frames > 4096 || job.phase != 0) return false;
-            job.slot = i; job.frames = frames; job.first = !started[i]; started[i] = true;
+            job.at = at; job.slot = i; job.frames = frames; job.first = !started[i]; started[i] = true;
             ++job.ticket;
             std::memcpy(job.data, pcm, frames * 8);
             job.phase = 1;

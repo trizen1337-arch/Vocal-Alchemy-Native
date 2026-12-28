@@ -16,6 +16,7 @@ public:
     struct Packet {
         uint64_t index;
         Audio audio;
+        int32_t at, start, end;
     };
 private:
     static_assert(std::atomic<unsigned>::is_always_lock_free);
@@ -63,10 +64,11 @@ public:
 
     // Mixer thread. Late replies are discarded, never played a block late.
     // Keep feeding bypassed plug-ins so their internal state stays current.
-    bool process(float* stereo, bool bypass) {
+    bool process(float* stereo, bool bypass, int at = -1, int start = 0, int end = 0) {
         if (!delay) return false;
         Packet request;
         request.index = index;
+        request.at = at; request.start = start; request.end = end;
         std::copy_n(stereo, frames * 2, request.audio.begin());
         requests.push(request);
         const Packet* result = nullptr;

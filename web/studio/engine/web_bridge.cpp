@@ -155,13 +155,13 @@ PAGE int vst_misses(int i) { return df::slots[i].misses.exchange(0); }
 PAGE void* vst_packet(int i) { return &df::slots[i].packet; }
 PAGE int vst_pull(int i) { auto& s = df::slots[i]; return s.live.take(s.packet); }
 PAGE void vst_push(int i) { auto& s = df::slots[i]; s.live.returnProcessed(s.packet); }
-static int staged[8196];
+static int staged[8197];
 PAGE int* vst_job() {
     auto& j = df::job;
     int expected = 1;
     if (!j.phase.compare_exchange_strong(expected, -1)) return nullptr;
-    staged[0] = j.ticket; staged[1] = j.slot; staged[2] = j.frames; staged[3] = j.first;
-    std::memcpy(staged + 4, j.data, j.frames * 8);
+    staged[0] = j.ticket; staged[1] = j.slot; staged[2] = j.frames; staged[3] = j.first; staged[4] = j.at;
+    std::memcpy(staged + 5, j.data, j.frames * 8);
     j.phase = 2;
     return staged;
 }
@@ -170,6 +170,6 @@ PAGE void vst_done(int ticket, int ok) {
     int expected = 2;
     if (!j.phase.compare_exchange_strong(expected, -1)) return;
     if (j.ticket != ticket) { j.phase = 2; return; }
-    if (ok) std::memcpy(j.data, staged + 4, j.frames * 8);
+    if (ok) std::memcpy(j.data, staged + 5, j.frames * 8);
     j.phase = ok ? 3 : 4;
 }

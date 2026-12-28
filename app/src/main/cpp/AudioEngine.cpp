@@ -864,7 +864,8 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool taking, bool inputLiv
             if (tr->nowChain || tr->swapping)
                 runChain(*tr, n.buffer, frames, mPosition.behind(inputDelay + wait), rolling, true);
 #ifdef __EMSCRIPTEN__
-            DesktopFx::process(tr->id, n.buffer, frames, tr->nowChain ? tr->nowChain->lateness() : 0);
+            DesktopFx::process(tr->id, n.buffer, frames, tr->nowChain ? tr->nowChain->lateness() : 0,
+                rolling ? int(mPosition.frame - wait) : INT32_MIN, int(mPosition.start), int(mPosition.end));
 #endif
             const float peak = MixGraph::mix(n, mMixBuf.data(), frames, fader,
                 tr->gain.load(std::memory_order_relaxed), tr->pan.load(std::memory_order_relaxed),

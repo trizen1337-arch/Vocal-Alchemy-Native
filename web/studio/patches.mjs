@@ -18,7 +18,22 @@ export const patches = {
     },
     { why: 'the lock', find: 'import java.io.IOException\n', put: 'import java.io.IOException\nimport kotlinx.coroutines.sync.withLock\n' },
   ],
+  'ui/KeysMode.kt': [
+    { why: 'MIDI controller input follows the open keyboard', find: 'onDispose { controller.quietKeys() }', put: 'onDispose { web.page.midiStop(); controller.quietKeys() }' },
+    { why: 'select a MIDI input and open an instrument on the current strip', find: '                soundChip(Modifier)', times: 2,
+      put: `                soundChip(Modifier)
+                if (web.page.hasVst == true) BeatsChip("VST3", open = false, onClick = { if (!controller.exporting && !controller.status.recording) web.page.vstOpen(track.id, true) })
+                if (web.page.hasMidi == true) BeatsChip("MIDI", open = false, onClick = {
+                    web.page.midiInput { pitch: Int, velocity: Int ->
+                        if (velocity > 0) controller.keyDown(track.id, pitch, velocity) else controller.keyUp(pitch)
+                    }
+                })` },
+  ],
   'SongController.kt': [
+    { why: 'mirror live piano and recorded notes to the Windows instrument', find: 'Engine.keysNote(pitch, velocity)', times: 2, put: 'Engine.keysNote(pitch, velocity); web.page.midiKey(trackId, pitch, velocity)' },
+    { why: 'release held notes', find: 'Engine.keysNote(pitch, 0)', times: 2, put: 'Engine.keysNote(pitch, 0); web.page.midiRelease(pitch)' },
+    { why: 'release preview on a second tap', find: 'if (touched >= 0) Engine.keysNote(touched, 0)', put: 'if (touched >= 0) { Engine.keysNote(touched, 0); web.page.midiRelease(touched) }' },
+    { why: 'stop all held keys', find: 'fun quietKeys() {', put: 'fun quietKeys() { web.page.midiQuiet()' },
     waits('internal fun renderBus('), waits('internal fun renderThrough('), waits('private fun finishRender('), waits('internal fun measureThrough('),
     waits('internal fun renderAlone('), waits('internal fun measureMix('), waits('internal fun dress('), waits('internal fun sungLevel('), waits('private fun takeGains('), waits('private fun trimOf('),
     waits('fun loudness('), waits('private fun prepareMixdown('), waits('private fun run('), waits('private fun renderExport('), waits('private fun renderStems('),
@@ -70,7 +85,7 @@ export const patches = {
                     }
                     NameChip(label, label != "+ VST3", Modifier) {
                         if (!controller.exporting && !controller.status.recording)
-                            web.page.vstOpen(trackId, track.name)
+                            web.page.vstOpen(trackId, track.kind == org.paw.app.model.TRACK_INSTRUMENT)
                     }
                 }
                 if (onClose != null) IconButton(CloseGlyph,`,

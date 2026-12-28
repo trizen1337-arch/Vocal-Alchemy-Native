@@ -246,7 +246,7 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
                 if (st.chain) st.chain->process(st.buf.data(), frames,
                     std::max<int64_t>(0, pos - inputDelay - st.waits), sung.data());
 #ifdef __EMSCRIPTEN__
-                if (!vst.process(t.id, st.buf.data(), frames, sampleRate)) return "VST3 render interrupted";
+                if (!vst.process(t.id, st.buf.data(), frames, sampleRate, int(pos - st.waits))) return "VST3 render interrupted";
 #endif
                 MixGraph::mix(strip, mixBuf.data(), frames, fader, t.gain, t.pan);
             }
@@ -254,7 +254,7 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
 
         if (masterChain) masterChain->process(mixBuf.data(), frames, std::max<int64_t>(0, pos - latency.total()));
 #ifdef __EMSCRIPTEN__
-        if (!vst.process(-1, mixBuf.data(), frames, sampleRate)) return "VST3 render interrupted";
+        if (!vst.process(-1, mixBuf.data(), frames, sampleRate, int(pos))) return "VST3 render interrupted";
 #endif
         applyGainPan(mixBuf.data(), static_cast<int>(frames), master.gain, master.pan);
 
