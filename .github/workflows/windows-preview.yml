@@ -1,4 +1,4 @@
-name: Windows desktop preview
+name: Deivox desktop previews
 on:
   push:
     branches: ['codex/desktop-web-polish']
@@ -7,33 +7,43 @@ on:
 permissions:
   contents: read
 jobs:
-  windows:
-    runs-on: windows-latest
-    timeout-minutes: 15
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - uses: actions/setup-dotnet@v4
-        with: { dotnet-version: '10.0.x' }
-      - name: Embed the Deivox icon
-        shell: python
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: |
+          cp ../web/public/icons/icon-512.png icon.png
+          npm install --save-dev --save-exact --no-audit --no-fund electron@latest electron-builder@latest
+          node --check main.cjs
+      - name: Launch the host runtime and check isolation
         run: |
-          import pathlib, struct
-          png = pathlib.Path('web/public/icons/icon-192.png').read_bytes()
-          assert struct.unpack('>II', png[16:24]) == (192,192)
-          pathlib.Path('desktop/Deivox.ico').write_bytes(struct.pack('<HHHBBBBHHII',0,1,1,192,192,0,0,1,32,len(png),22)+png)
-      - run: dotnet publish desktop/Deivox.csproj -c Release -o preview
-      - name: Check single-file launch and WebView2 initialization
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Path standalone
-          Copy-Item preview/Deivox.exe standalone/
-          $p = Start-Process ./standalone/Deivox.exe -ArgumentList '--smoke-test' -PassThru
-          if (!$p.WaitForExit(90000)) { $p.Kill(); throw 'Startup timed out' }
-          if ($p.ExitCode -ne 0) { throw "Startup failed ($($p.ExitCode))" }
-          Get-FileHash standalone/Deivox.exe
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a npx electron . --smoke-test
+          else
+            npx electron . --smoke-test
+          fi
+      - name: Package
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --${{ matrix.arch }} --publish never
       - uses: actions/upload-artifact@v4
         with:
-          name: Deivox-Windows-x64-preview
-          path: standalone/Deivox.exe
+          name: Deivox-${{ runner.os }}-${{ matrix.arch }}
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.zip
+            desktop/dist/*.tar.gz
           if-no-files-found: error
