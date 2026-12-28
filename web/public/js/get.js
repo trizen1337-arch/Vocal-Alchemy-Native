@@ -17,6 +17,14 @@ export function GetPage() {
     <p class="small"><b>Had an older Deivox?</b> This one goes beside it. Open the new one, go to <b>Studio</b> and tap <b>Bring your songs over</b>. Look at your songs before you remove the old one.</p>`}<//>`;
   const web = html`<${Panel} className="getit" key="web"><h2 class="h2">On iPhone or a computer</h2><p>Nothing to install. Deivox runs in your browser, with the same account and the studio.</p><${Push} text="Open Deivox" look=${android ? 'quiet' : 'main'} icon="Mic" onClick=${() => { session.stack.length ? session.select('studio') : session.firstTab('studio'); }}/>
     ${isApple() && !standalone() && html`<${TextAction} text="Put it on your Home Screen" onClick=${install}/>`}<//>`;
-  return html`<${Page} title="Get Deivox"><${Scroll} className="gaps"><div class="getlogo"><img src="/icons/mark.png" alt="" width="84" height="84"/><p class="mid">Record, make beats, post your songs and get heard by real people.</p></div>${android ? [phone, web] : [web, phone]}
+  const windows = html`<${Panel} className="getit" key="windows">
+    <h2 class="h2">On Windows</h2>
+    <p class="small">Windows x64 · Experimental Beta · 194 MB</p>
+    <p>Download the desktop edition with MIDI and experimental VST3 support.</p>
+    <a class="push main" href="https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/download/deivox-windows-midi-v1/Deivox-Windows-x64.exe"><${Icon} g="Download" size=${18}/><span>Download for Windows</span></a>
+    <p class="small">Unsigned preview. Windows may display a security warning. Real-time VST3 playback is still undergoing validation.</p>
+    <p class="small"><a href="https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/tag/deivox-windows-midi-v1">Release notes</a> · <a href="https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/download/deivox-windows-midi-v1/SHA256SUMS">SHA256 checksum</a></p>
+    <//>`;
+  return html`<${Page} title="Get Deivox"><${Scroll} className="gaps"><div class="getlogo"><img src="/icons/mark.png" alt="" width="84" height="84"/><p class="mid">Record, make beats, post your songs and get heard by real people.</p></div>${android ? [phone, web, windows] : [web, windows, phone]}
     <${MenuRow} text="Licenses and source" g="Info" about="Deivox is free software under the GPL-3.0, built on PAW" arrow href="/credits"/><div class="tail"/><//><//>`;
 }
