@@ -4,7 +4,7 @@
 name: Website checks
 on:
   push:
-    branches: ['claude/deivox-web**', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**']
+    branches: ['claude/deivox-web**', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'codex/desktop-web-polish']
     paths: ['web/**', 'app/src/main/**', '.github/workflows/web.yml']
 permissions:
   contents: read

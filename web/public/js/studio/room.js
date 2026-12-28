@@ -214,6 +214,11 @@ export function start() {
       room.host.onshort = () => session.say('Memory is running low. Your song is saved. Close other tabs, or delete takes you don\'t use');
       el = document.createElement('div');
       el.id = 'studio';
+      // The drawn studio handles secondary clicks itself. Do not open the
+      // browser menu over the canvas; ordinary page elements keep their menus.
+      el.addEventListener('contextmenu', (e) => {
+        if (e.composedPath().some((node) => node instanceof HTMLCanvasElement)) e.preventDefault();
+      });
       document.body.append(el);
       place();
       room.host.onStopped = (why) => stopped('engine', why);

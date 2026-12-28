@@ -20,6 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
@@ -82,7 +85,8 @@ internal class RollState {
  * The notes of a part, to draw and move with a finger. A tap on an empty spot
  * makes a note, a tap on a note chooses it; a note is dragged by its middle
  * and made longer by its end; anywhere else a drag slides the view and two
- * fingers zoom it. The keys at the left sound when touched.
+ * fingers zoom it. The keys at the left sound when touched. A mouse wheel
+ * scrolls pitch (Shift-wheel scrolls time), and right-click removes one note.
  */
 @Composable
 internal fun NoteEditor(
@@ -118,7 +122,27 @@ internal fun NoteEditor(
     remember(pattern.id, box) { fit() }
     Canvas(
         // Fitted as soon as the size is known: this frame is drawn before anything is composed again.
-        modifier.fillMaxSize().onSizeChanged { box = it; fit() }.pointerInput(pattern.id, trackId) {
+        modifier.fillMaxSize().onSizeChanged { box = it; fit() }
+            .pointerInput(pattern.id, trackId) {
+                // Scroll is not a down/up gesture. Keep it separate so a wheel
+                // never draws a note or interferes with touch panning/pinching.
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.type != PointerEventType.Scroll || !state.ready ||
+                            size.width <= gutter || size.height <= ruler || event.changes.any { it.pressed }) continue
+                        val delta = event.changes.firstOrNull { it.scrollDelta != Offset.Zero }?.scrollDelta ?: continue
+                        val across = if (event.keyboardModifiers.isShiftPressed && delta.x == 0f) delta.y else delta.x
+                        val vertical = if (event.keyboardModifiers.isShiftPressed) 0f else delta.y
+                        // Wheel units vary between platforms; bound a single event
+                        // so a physical wheel cannot jump past the entire part.
+                        state.top -= vertical.coerceIn(-4f, 4f) * 3f
+                        state.left += across.coerceIn(-4f, 4f) * (size.width - gutter) / state.pxPerTick / 12f
+                        state.keepIn(p, size.width - gutter, size.height - ruler)
+                        event.changes.forEach { it.consume() }
+                    }
+                }
+            }.pointerInput(pattern.id, trackId) {
             fun laneW() = size.width - gutter
             fun laneH() = size.height - ruler
             fun tickAt(x: Float) = state.left + (x - gutter) / state.pxPerTick
@@ -136,6 +160,15 @@ internal fun NoteEditor(
                 val start = first.position
                 first.consume()
                 if (!state.ready) return@awaitEachGesture
+                // Do not let a secondary press fall through to the tap-to-draw
+                // or keyboard logic. An empty right-click does nothing.
+                if (currentEvent.buttons.isSecondaryPressed) {
+                    if (start.x >= gutter && start.y > ruler) hit(start)?.let { note ->
+                        controller.editNotes(p.id) { it - note }
+                        state.chosen = state.chosen - note
+                    }
+                    return@awaitEachGesture
+                }
                 if (start.x < gutter && start.y > ruler) {
                     // The keys: one finger plays up and down them.
                     var pitch = pitchAt(start.y).coerceIn(0, 127)
