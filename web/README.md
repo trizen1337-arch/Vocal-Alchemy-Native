@@ -62,3 +62,7 @@ Deivox is free software under the GNU GPL, version 3. See `public/licenses`.
 - `server.json` in the built site holds the social server of the same commit. It is public code; putting the server live reads it from the bucket, so nothing is retyped.
 
 
+
+## Desktop web release staging
+
+Stage the desktop-friendly browser site independently of desktop installer packaging. Preserve mobile access and existing downloads. Publish validated Windows installers as public GitHub Release assets before adding direct download links; do not link temporary Actions artifacts for public distribution.
