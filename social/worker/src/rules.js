@@ -212,16 +212,15 @@ export const RULES = {
   // Barvis listens (barvis.js). A song costs about a fifth to a third of a
   // cent, so a full day costs at most some 15 cents.
   barvis: {
-    plus: { shortPerDay: 10, fullPerWeek: 3 },
     perDay: 40,                       // songs a day for everyone together; the rest wait for tomorrow
-    memberPerDay: 5, freeSongs: 1,    // members on every song, everybody else on their first
+    memberPerDay: 10, memberFullPerWeek: 3, freeSongs: 1,    // members on every song, everybody else on their first
     tries: 3, againMs: 2 * 60_000, lostMs: 10 * 60_000,
     listenMs: 8 * 60_000,             // longer songs are read and measured, not listened to for words
     tagsEach: 2, offerFrom: 3,        // a tag this many artists have used is offered to everyone
     goalMax: 200,
     learnFrom: 5,                     // artists of a style who say it's no mistake, and more than half of those it was said to
     judgesFrom: 10,                   // judges before the team sees how a style's judges see it
-    full: { credits: 60, cents: 99 }, // the full read; members have one free every seven days
+    full: { credits: 60, cents: 99 }, // the full read; members have included reviews every seven days
   },
 
   radio: { picksMax: 100, size: 40, ahead: 20, cacheMs: 5 * 60_000 },

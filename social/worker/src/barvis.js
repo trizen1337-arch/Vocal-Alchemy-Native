@@ -167,7 +167,7 @@ const pointsOf = (r) => [...(r.fix || []), ...(r.puzzled || []), ...(r.ask ? [r.
 export async function work(env) {
   if (!here(env)) return false;
   const t = now(env);
-  if ((await usedToday(env)) >= B.perDay) return false;
+  if ((await usedToday(env)) >= dailyLimit(env)) return false;
   const n = await env.DB.prepare(
     `SELECT * FROM barvis_notes WHERE state IN ('waiting', 'busy') AND due_at <= ? ORDER BY kind = 'full' DESC, created_at LIMIT 1`,
   ).bind(t).first();
@@ -235,6 +235,11 @@ async function finish(env, n, track, r, kinds) {
   if (done.meta.changes) await runAll(env, [notice(env, { to: n.user_id, key: `barvis:${n.track_id}`, kind: 'barvis', track: n.track_id, body: n.kind })]);
 }
 
+function dailyLimit(env) {
+  const cap = Number(env.BARVIS_DAILY_LIMIT);
+  return Number.isInteger(cap) && cap > 0 && cap <= 2880 ? cap : B.perDay;
+}
+
 const usedToday = async (env) => (await env.DB.prepare(`SELECT COUNT(*) n FROM barvis_notes WHERE started_at >= ?`).bind(Date.parse(`${dayOf(now(env))}T00:00:00Z`)).first()).n;
 
 // What people see -------------------------------------------------------------
@@ -259,7 +264,7 @@ function shown(n) {
 async function view(env, user, track, mine) {
   const rows = (await env.DB.prepare(`SELECT * FROM barvis_notes WHERE track_id = ? AND state IN ('waiting', 'busy', 'done', 'failed') ORDER BY created_at DESC`).bind(track.id).all()).results;
   const t = now(env), full = B.full, off = track.barvis_off ? 'song' : (mine ? user : await env.DB.prepare(`SELECT barvis_off FROM users WHERE id = ?`).bind(track.user_id).first())?.barvis_off ? 'all' : null;
-  const tired = rows.some((n) => ['waiting', 'busy'].includes(n.state)) && (await usedToday(env)) >= B.perDay;
+  const tired = rows.some((n) => ['waiting', 'busy'].includes(n.state)) && (await usedToday(env)) >= dailyLimit(env);
   const state = (kind) => {
     const list = rows.filter((n) => n.kind === kind), open = list.find((n) => ['waiting', 'busy'].includes(n.state)), done = list.find((n) => n.state === 'done');
     return { state: open ? (open.state === 'waiting' && (tired || open.due_at > t + HOUR) ? 'later' : 'waiting') : done ? 'done' : list.length ? 'failed' : 'none', note: shown(done) };
@@ -276,7 +281,7 @@ async function view(env, user, track, mine) {
   const l = readLyrics(track.lyrics);
   const used = fullPerWeek ? (await env.DB.prepare(`SELECT COUNT(*) n FROM barvis_notes WHERE user_id = ? AND ${FULLS} AND created_at > ?`).bind(user.id, t - 7 * DAY).first()).n : 0;
   const free = used < fullPerWeek;
-  if (plan.until) out.plusRemaining = Math.max(0, fullPerWeek - used);
+  if (fullPerWeek) out.includedRemaining = Math.max(0, fullPerWeek - used);
   out.offer = { credits: full.credits, cents: full.cents, free, have: user.credits, open: l.count >= 12 && l.english, why: l.count < 12 ? 'lyrics' : l.english ? null : 'language' };
   return out;
 }
