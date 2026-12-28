@@ -290,7 +290,7 @@ internal fun PagePlayer(controller: SongController, tag: String) {
         }
     }
     VSpace(8.dp)
-    MeterBar(controller.masterPeak, Modifier.fillMaxWidth().clip(CircleShape), hold = controller.meterHold, thickness = 5.dp)
+    MeterBar({ controller.masterPeak }, Modifier.fillMaxWidth().clip(CircleShape), hold = controller.meterHold, thickness = 5.dp)
 }
 
 private val StyleColors = listOf(

@@ -157,6 +157,7 @@ import org.paw.app.model.withFades
 
 /** Transport poll interval; also the reconciliation loop's cadence. */
 private const val POLL_MS = 33L
+private const val HIDDEN_POLL_MS = 400L
 
 /**
  * A snapshot state that writes through to [AppPrefs] on every set: the UI can
@@ -982,7 +983,8 @@ class SongController(
         scope.launch {
             while (isActive) {
                 pollEngine()
-                delay(POLL_MS)
+                // Out of sight with nothing running there is nobody to show anything to.
+                if (hidden && resting()) withTimeoutOrNull(HIDDEN_POLL_MS) { backAgain.receive() } else delay(POLL_MS)
             }
         }
         scope.launch(Dispatchers.IO) {
@@ -1068,8 +1070,9 @@ class SongController(
         set(away) {
             val back = field && !away
             field = away
-            if (back) cameBack()
+            if (back) { backAgain.trySend(Unit); cameBack() }
         }
+    private val backAgain = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
 
     // ---- quiet while recording ----
 
@@ -1376,6 +1379,9 @@ class SongController(
         Engine.engineState(liveBuf)
         return liveBuf[ST_PLAYHEAD]
     }
+
+    /** Nothing plays, records or is about to. */
+    private fun resting() = status.transport == TRANSPORT_STOPPED && !status.recording && !status.recPending && !startingRecord && !recordWhenOpen && resumeTake == null
 
     /** One tick of the transport poll: a binary snapshot, then the narrowest
      *  state writes that describe it. Anything unchanged is left alone.

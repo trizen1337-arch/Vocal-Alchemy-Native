@@ -6,6 +6,7 @@ plugins {
 }
 
 val play = providers.gradleProperty("vaPlay").orNull == "true"
+val testRelease = providers.gradleProperty("vaTestRelease").orNull == "true"
 
 android {
     namespace = "org.paw.app"
@@ -91,14 +92,19 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Without what nothing calls: most of Compose, Material and Google's library.
+            isMinifyEnabled = true
+            isShrinkResources = !testRelease
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "shrink.pro")
+            if (testRelease) proguardFiles("shrink-tested.pro")
+            testProguardFiles("shrink-tests.pro")
             signingConfig = signingConfigs.findByName("release")
                 ?: signingConfigs.getByName("debug")
         }
     }
 
     // The phone tests on the build other people get instead of the debug one.
-    if (providers.gradleProperty("vaTestRelease").orNull == "true") testBuildType = "release"
+    if (testRelease) testBuildType = "release"
 
     // How the shop is paid for. The copy we hand out opens the page of Stripe
     // that the website uses; -PvaPlay=true makes the one for Google Play, which

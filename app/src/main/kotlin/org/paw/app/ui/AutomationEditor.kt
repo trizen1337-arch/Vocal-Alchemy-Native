@@ -38,10 +38,11 @@ internal fun AutomationEditor(controller: SongController, track: Track, lane: Mi
     val beat = song.framesPerSongBeat
     val rate = song.sampleRate
     val limit = Int.MAX_VALUE.toLong()
-    val head = controller.playheadFrame.coerceIn(0L, limit)
+    // Asked for where it is needed: the page itself doesn't follow the song.
+    fun head() = controller.playheadFrame.coerceIn(0L, limit)
     val end = remember(song.tracks, beat, song.beatsPerBar, song.loopEnd, lane) {
         maxOf(song.endFrame, song.loopEnd, (song.framesPerBar * 4).roundToLong(),
-            points.lastOrNull()?.frame ?: 0L, head).coerceAtMost(limit)
+            points.lastOrNull()?.frame ?: 0L, androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { head() }).coerceAtMost(limit)
     }
     var view by remember(track.id) { mutableStateOf(MixWindow(0, end)) }
     val window = view.keepInside(end)
@@ -73,12 +74,9 @@ internal fun AutomationEditor(controller: SongController, track: Track, lane: Mi
             choice("Pan", MixLane.Pan)
             for (send in track.sends) choice("Send · " + song.track(send.bus)?.name, MixLane.SendLevel(send.bus))
         }
-        val position = point?.frame ?: head
-        val level = point?.value ?: line.valueAt(head, base)
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(if (point == null) "Playhead" else "Point ${index + 1} / ${line.size}", style = DimStyle)
-            Text(formatTime(position, rate), style = NumberDimStyle)
-            Text(value(level), style = NumberStyle.copy(color = color))
+        Standing(if (point == null) "Playhead" else "Point ${index + 1} / ${line.size}", color) {
+            val position = point?.frame ?: head()
+            formatTime(position, rate) to value(point?.value ?: line.valueAt(position, base))
         }
         // Preview by replacing the engine snapshot. A finger lift writes one
         // undo entry. Navigation or a cancelled gesture restores the saved mix.
@@ -165,7 +163,8 @@ internal fun AutomationEditor(controller: SongController, track: Track, lane: Mi
                 prev = pos
             }
             drawLine(color, prev, Offset(pad + w, y(line.valueAt(window.last, base))), 2.dp.toPx())
-            if (head in window.first..window.last) vertical(head, true)
+            val here = head()
+            if (here in window.first..window.last) vertical(here, true)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatTime(window.first, rate), style = NumberDimStyle)
@@ -173,11 +172,12 @@ internal fun AutomationEditor(controller: SongController, track: Track, lane: Mi
         }
         Tools {
             AppButton("+ At playhead", {
-                val p = MixPoint(head, points.valueAt(head, base))
+                val here = head()
+                val p = MixPoint(here, points.valueAt(here, base))
                 val next = points.putPoint(p)
                 if (next == null) full() else {
-                    selected = head
-                    view = window.showing(head, maxOf(head, end))
+                    selected = here
+                    view = window.showing(here, maxOf(here, end))
                     commit(next)
                 }
             }, Modifier.testTag("mix-add-point"), accent = color, padding = 9.dp)
@@ -204,11 +204,11 @@ internal fun AutomationEditor(controller: SongController, track: Track, lane: Mi
         }
         Tools {
             val middle = window.first + window.span / 2
-            val center = position.takeIf { it in window.first..window.last } ?: middle
+            fun center() = (point?.frame ?: head()).takeIf { it in window.first..window.last } ?: middle
             val step = maxOf(1L, window.span / 2)
             AppButton("‹", { view = window.copy(first = window.first - step).keepInside(end) }, enabled = window.first > 0)
-            AppButton("Zoom +", { view = window.zoom(center, step, end) }, enabled = window.span > rate / 5, padding = 8.dp)
-            AppButton("Zoom −", { view = window.zoom(center, window.span * 2, end) }, enabled = window.span < end, padding = 8.dp)
+            AppButton("Zoom +", { view = window.zoom(center(), step, end) }, enabled = window.span > rate / 5, padding = 8.dp)
+            AppButton("Zoom −", { view = window.zoom(center(), window.span * 2, end) }, enabled = window.span < end, padding = 8.dp)
             AppButton("›", { view = window.copy(first = window.first + step).keepInside(end) }, enabled = window.last < end)
             AppButton("Fit", { view = MixWindow(0, end) })
         }
@@ -217,5 +217,16 @@ internal fun AutomationEditor(controller: SongController, track: Track, lane: Mi
             MixLane.Pan -> "Pan shifts the existing balance."
             is MixLane.SendLevel -> "The curve controls the send level."
         }, style = DimStyle)
+    }
+}
+
+/** What the curve is at, here or at the chosen point; alone in following the song. */
+@Composable
+private fun Standing(what: String, color: androidx.compose.ui.graphics.Color, at: () -> Pair<String, String>) {
+    val (time, level) = at()
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(what, style = DimStyle)
+        Text(time, style = NumberDimStyle)
+        Text(level, style = NumberStyle.copy(color = color))
     }
 }

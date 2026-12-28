@@ -36,6 +36,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -454,8 +455,8 @@ internal fun MonitorToggle(track: Track, controller: SongController, size: Dp, m
     })
 }
 
-// Levels move at the poll rate, so the read lives in its own composable: a
-// meter change repaints one bar instead of recomposing a whole header.
+// Levels move at the poll rate, so nothing composes on them: the bar reads its
+// level itself and repaints alone.
 @Composable
 internal fun LiveMeter(
     controller: SongController,
@@ -465,8 +466,7 @@ internal fun LiveMeter(
     thickness: Dp = 8.dp,
 ) {
     MeterBar(
-        if (trackId == MASTER_TRACK_ID) controller.masterPeak
-        else controller.meters[trackId] ?: 0f,
+        { if (trackId == MASTER_TRACK_ID) controller.masterPeak else controller.meters[trackId] ?: 0f },
         modifier,
         hold = controller.meterHold,
         resetKey = controller.status.transport != TRANSPORT_STOPPED,
@@ -503,16 +503,18 @@ private fun BoxScope.PatternGhost(controller: SongController, ui: SongUi, tl: Ti
     val pressed by press.collectIsPressedAsState()
     // The first bar the pattern fits without covering a clip, so the ghost
     // steps past each clip it places instead of stacking another on it.
-    val live = controller.freeBarFor(track.id, pattern.id)
+    val live by remember(controller, track.id, pattern.id) { derivedStateOf { controller.freeBarFor(track.id, pattern.id) } }
     val held = remember(pressed) { live }
     val bar = if (pressed) held else live
-    val x = tl.pxOf(controller.song.barStartFrame(bar))
-    if (x < 0f || x > tl.laneWidthPx - with(LocalDensity.current) { 48.dp.toPx() }) return
+    val room = with(LocalDensity.current) { 48.dp.toPx() }
+    fun at() = tl.pxOf(controller.song.barStartFrame(bar))
+    val sight by remember(tl, controller, bar, room) { derivedStateOf { at() in 0f..tl.laneWidthPx - room } }
+    if (!sight) return
     val shape = RoundedCornerShape(Dimens.corner)
     Box(
         Modifier
             .align(Alignment.BottomStart)
-            .offset { IntOffset(x.toInt(), 0) }
+            .offset { IntOffset(at().toInt(), 0) }
             .padding(start = 2.dp, bottom = 6.dp)
             .height(Dimens.touch)
             .clip(shape)

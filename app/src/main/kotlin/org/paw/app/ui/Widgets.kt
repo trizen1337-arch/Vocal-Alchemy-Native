@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -55,6 +56,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -625,25 +627,24 @@ private const val METER_DB_WARN = -12f
  *  full-scale peak in about a third of a second. */
 private const val METER_DECAY = 0.82f
 private const val METER_TICK_MS = 33L
+private const val METER_REST = 1e-3f
 
 private fun meterFrac(db: Float) =
     ((db - METER_DB_FLOOR) / (METER_DB_CEIL - METER_DB_FLOOR)).coerceIn(0f, 1f)
 
 private fun levelFrac(v: Float) = if (v <= 0f) 0f else meterFrac(20f * log10(v))
 
-/** One bar's animation state. The level and the hold time are written from
- *  composition and read by the bar's own timer, so a level that stops
- *  arriving still decays. */
+/** One bar's animation state, moved by the bar's own timer, so a level that
+ *  stops arriving still decays. */
 @Stable
 private class MeterState {
-    var input: Float by mutableFloatStateOf(0f)
     var hold: Duration? = null
     var shown: Float by mutableFloatStateOf(0f)
     var held: Float by mutableFloatStateOf(0f)
     var heldForMs: Long = 0L
 
-    val idle: Boolean
-        get() = input <= 0f && shown <= 0f && (held <= 0f || hold == null || hold == Duration.INFINITE)
+    val still: Boolean
+        get() = shown <= 0f && (held <= 0f || hold == null || hold == Duration.INFINITE)
 }
 
 /**
@@ -654,7 +655,8 @@ private class MeterState {
  */
 @Composable
 fun MeterBar(
-    peak: Float,
+    /** Read by the timer alone: a level that moves composes nothing. */
+    peak: () -> Float,
     modifier: Modifier = Modifier,
     hold: Duration? = null,
     resetKey: Any? = null,
@@ -662,14 +664,15 @@ fun MeterBar(
     thickness: Dp = 8.dp,
 ) {
     val state = remember { MeterState() }
-    state.input = peak
+    val level by rememberUpdatedState(peak)
     state.hold = hold
     LaunchedEffect(resetKey) { state.held = 0f }
     LaunchedEffect(state) {
         while (true) {
-            if (state.idle) snapshotFlow { state.input }.first { it > 0f }
-            val v = state.input
-            val decayed = maxOf(v, state.shown * METER_DECAY)
+            if (state.still && level() < METER_REST) snapshotFlow { level() }.first { it >= METER_REST }
+            val v = level()
+            // Under the bottom of the scale it is out of sight, and comes to rest.
+            val decayed = maxOf(v, state.shown * METER_DECAY).let { if (it < METER_REST) 0f else it }
             if (decayed != state.shown) state.shown = decayed
             if (v > state.held) {
                 state.held = v
@@ -682,9 +685,10 @@ fun MeterBar(
             delay(METER_TICK_MS)
         }
     }
-    val shown = state.shown
-    val held = state.held
-    Canvas(modifier.then(if (vertical) Modifier.width(thickness) else Modifier.height(thickness))) {
+    // A layer of its own: a needle that moves draws itself again, not what stands around it.
+    Canvas(modifier.graphicsLayer().then(if (vertical) Modifier.width(thickness) else Modifier.height(thickness))) {
+        val shown = state.shown
+        val held = state.held
         if (vertical) {
             fun yOf(frac: Float) = size.height - frac * size.height
             val clipY = yOf(meterFrac(0f))

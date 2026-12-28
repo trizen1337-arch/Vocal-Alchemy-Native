@@ -1,0 +1,4 @@
+# Compiled when Google Play installs the app instead of while it is first used.
+# Compose brings a list like this for itself; this is the app's own code.
+Lorg/paw/app/**;
+HSPLorg/paw/app/**->**(**)**

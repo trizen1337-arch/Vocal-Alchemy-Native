@@ -2,6 +2,7 @@ package org.paw.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -195,8 +196,10 @@ internal fun PhraseComp(c: SongController, track: Track, phrase: VocalPhrase, ma
                 val b = fraction(range.end)
                 Box(Modifier.width(maxWidth * a).fillMaxHeight().background(Colors.bg.copy(alpha = .78f)))
                 Box(Modifier.offset(x = maxWidth * b).width(maxWidth * (1f - b)).fillMaxHeight().background(Colors.bg.copy(alpha = .78f)))
-                if (playing && c.playheadFrame in phrase.start..phrase.end) {
-                    Box(Modifier.offset(x = maxWidth * fraction(c.playheadFrame)).width(2.dp).fillMaxHeight().background(Colors.on))
+                // Read while drawing: only the line moves.
+                if (playing) Canvas(Modifier.fillMaxSize()) {
+                    val at = c.playheadFrame
+                    if (at in phrase.start..phrase.end) drawRect(Colors.on, androidx.compose.ui.geometry.Offset(size.width * fraction(at), 0f), androidx.compose.ui.geometry.Size(2.dp.toPx(), size.height))
                 }
             }
             Row(Modifier.fillMaxWidth().background(Colors.well, RoundedCornerShape(12.dp)).padding(6.dp),

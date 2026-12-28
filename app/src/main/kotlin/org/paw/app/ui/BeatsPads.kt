@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,7 +63,7 @@ internal fun BeatsPads(
 ) {
     val color = controller.song.track(trackId)?.let { trackColor(it) } ?: trackColor(trackId)
     val rows = samples.chunked(columns)
-    val step = playingStep(controller, pattern)
+    val step by remember(controller, pattern) { derivedStateOf { playingStep(controller, pattern) } }
     val hitsNow = remember(pattern, step) {
         if (pattern == null || step < 0) emptySet()
         else pattern.hits.filter { pattern.stepOf(it.tick) == step }.mapTo(HashSet()) { it.sample }
@@ -86,8 +87,7 @@ internal fun BeatsPads(
     }
 }
 
-/** The grid step the preview is on, or -1. Recomposes only while previewing. */
-@Composable
+/** The grid step the preview is on, or -1. */
 private fun playingStep(controller: SongController, p: Pattern?): Int {
     if (p == null || controller.previewing != p.id) return -1
     val frame = controller.previewFrame
