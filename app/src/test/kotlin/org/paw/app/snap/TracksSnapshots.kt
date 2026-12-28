@@ -230,7 +230,7 @@ class TracksSnapshots : SnapshotBase() {
     }
 
     @Test fun song_export_menu_portrait() {
-        val c = controller()
+        val c = demoController(app) { ShadowEngine.mixdownError = "" }
         songWith(c)
         compose.onNodeWithTag("share").performClick()
         compose.onNodeWithText("Post to Deivox").assertExists()
