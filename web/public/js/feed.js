@@ -7,6 +7,7 @@ import { share, report } from './actions.js';
 import { Shield, teamTools } from './tools.js';
 import { InstallHint } from './install.js';
 import { WhoElse, AskedOn, tagged, onSong } from './tagging.js';
+import { linkProject, unlinkProject } from './collabs.js';
 import { ListenedCard, SongKinds, kindsOf } from './listened.js';
 
 /** Battles between the songs: by time where the feed goes by time, else one after every few songs. */
@@ -85,6 +86,8 @@ export function TrackPage({ id }) {
       ${t.status !== 'live' && html`<p class="notice">${t.status === 'hidden' ? 'Hidden until the team has decided about it' : "This one isn't out yet"}</p>`}
       ${t.asksYou && html`<div class="gap"><${AskedOn} t=${t} then=${load.again}/></div>`}
       <${SongCard} track=${t} whole/>
+      ${t.collabId && html`<${LeadCard} g="Handshake" text=${mine ? 'Manage collaboration' : 'Collaborate on this song'} to=${`/collab/${t.collabId}`}/>`}
+      ${mine && t.canLinkProject && (t.collabId ? html`<div class="gap"><${TextAction} text="Unlink project" onClick=${() => unlinkProject(t, load.again)}/></div>` : html`<${LeadCard} g="Mic" text="Link a Studio project" onClick=${() => linkProject(t, load.again)}/>`)}
       ${t.battleId && html`<${LeadCard} g="Battle" text="Hear the battle it's from" to=${`/battle/${t.battleId}`}/>`}${t.contestId && html`<${LeadCard} g="Trophy" text="See the contest it's in" to=${`/contest/${t.contestId}`}/>`}
       ${mine && j && !isPhoto(t) && !t.battleOnly && html`<div class="gap"><${Panel} onClick=${() => session.open(`/feedback/${t.id}`)}><div class="line"><${Icon} g="Gem" color="var(--on)"/><div class="grow"><p class="title">${j.count === 0 ? 'Judges are on their way' : `${count(j.count, 'judge')} heard it`}</p>
         <p class="small">${j.count - (j.feedbackOnly || 0) < j.guaranteed ? `New songs get priority for their first ${j.guaranteed} free reviews while judges are available.` : j.bonusLeft > 0 ? `${j.bonusLeft} more on the way` : 'Only you see this. Judges stay hidden.'}</p></div>${j.rating != null && html`<b class="h1 gold">${j.rating.toFixed(1)}</b>`}</div>
@@ -94,7 +97,7 @@ export function TrackPage({ id }) {
       <${Comments} talk=${talk} artist=${t.artist} pinned=${t.pinnedComment}/><//>
     <${CommentBar} talk=${talk} placeholder=${mine ? 'Say something to your listeners' : `Write to ${label(t.artist)}`} sent=${() => session.commented(t, 1)}/><//>`;
 }
-const LeadCard = ({ g, text, to }) => html`<div class="gap"><${Panel} onClick=${() => session.open(to)}><div class="line"><${Icon} g=${g} size=${20} color="var(--warn)"/><span class="title grow">${text}</span><${Icon} g="Right" size=${18} color="var(--dim)"/></div><//></div>`;
+const LeadCard = ({ g, text, to, onClick = () => session.open(to) }) => html`<div class="gap"><${Panel} onClick=${onClick}><div class="line"><${Icon} g=${g} size=${20} color="var(--warn)"/><span class="title grow">${text}</span><${Icon} g="Right" size=${18} color="var(--dim)"/></div><//></div>`;
 export function LyricsCard({ text }) {
   const [all, set] = useState(false);
   return html`<div class="gap"><${Panel}><button type="button" class="line wide" aria-expanded=${all} onClick=${() => set(!all)}><${Icon} g="Lyrics" size=${18} color="var(--dim)"/><span class="title grow">Lyrics</span><${Icon} g=${all ? 'Up' : 'Down'} size=${18} color="var(--dim)"/></button><p class=${cx('lyrics', !all && 'short')}>${text}</p><//></div>`;

@@ -2,7 +2,7 @@
 // starting one, and the page of one, with whose turn it is, who made what and
 // the words that wait. The song itself is worked on in the studio.
 import { html, useState, useEffect } from './vendor/preact.js';
-import { session, useSession, useStore, useFront, useLoad, api, label, count, clock, ago } from './core.js';
+import { session, useSession, useStore, useFront, useLoad, api, q, label, count, clock, ago } from './core.js';
 import { player } from './player.js';
 import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, Tabs, Chips, Empty, Ready, Section, MoreMenu, MenuRow, SwitchRow, Labeled, Panel, Face, SheetBody, Input, act, ask } from './look.js';
 import { CYPHER } from './cards.js';
@@ -12,7 +12,7 @@ import { studio } from './door.js';
 import { CypherRow, NewCypherPage, PickBeat, Some, askSome, hear } from './cyphers.js';
 
 export const TOGETHER = '#A496FF';
-const WANTED = ['A verse', 'A hook', 'A beat', 'Ad-libs', 'Guitar', 'Keys', 'Drums', 'A mix'], KINDS = ['Verse', 'Hook', 'Bridge', 'Ad-libs', 'Intro', 'Outro'];
+const WANTED = ['A verse', 'A hook', 'A beat', 'Ad-libs', 'Guitar', 'Keys', 'Drums', 'A mix', 'Mastering'], KINDS = ['Verse', 'Hook', 'Bridge', 'Ad-libs', 'Intro', 'Outro'];
 const some = (needs) => needs.filter((n) => !n.by).map((n) => n.what[0].toLowerCase() + n.what.slice(1));
 const sayList = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]);
 
@@ -45,14 +45,16 @@ export const NewCypher = ({ params }) => html`<${NewCollabPage} params=${params}
 export function NewCollabPage({ params, start }) {
   useSession();
   const [cypher, setCypher] = useState((start || params.get('kind')) === 'cypher');
+  const source = params.get('source');
+  if (source) return html`<${NewShared} params=${params} source=${source}/>`;
   const kinds = html`<div class="labeled"><span class="small strong">What are you making?</span>
     <${Kind} g="Handshake" color=${TOGETHER} title="A song together" about="Everyone adds what they want: verses, hooks, instruments, ad-libs" on=${!cypher} onClick=${() => setCypher(false)}/>
     <${Kind} g="Mic" color=${CYPHER} title="A cypher" about="Everyone gets the same number of bars on one beat" on=${cypher} onClick=${() => setCypher(true)}/></div>`;
   return cypher ? html`<${NewCypherPage} params=${params} top=${kinds}/>` : html`<${NewShared} params=${params} top=${kinds}/>`;
 }
 const FROM = ['A beat', 'A song of mine', 'Nothing yet'];
-function NewShared({ params, top }) {
-  const who = params.get('with'), [d, set] = useState({ title: '', from: 0, needs: [], anyone: false, invite: who ? [who.toLowerCase()] : [] }), on = (k) => (v) => set((o) => ({ ...o, [k]: v }));
+function NewShared({ params, top, source }) {
+  const who = params.get('with'), of = params.get('title') || '', [d, set] = useState({ title: of.slice(0, 60), from: source ? 1 : 0, needs: [], anyone: false, invite: who ? [who.toLowerCase()] : [] }), on = (k) => (v) => set((o) => ({ ...o, [k]: v }));
   const given = params.get('beat'), tag = useLoad(given ? `beat-${given}` : null, () => api.get(`/v1/beats/${given}`)).value?.beat;
   const [picked, setBeat] = useState(null), beat = picked || tag, [song, setSong] = useState(null), ok = !!d.title.trim() && (d.from === 2 || (d.from === 0 ? beat : song));
   const pickBeat = () => session.show(({ close }) => html`<${PickBeat} onPick=${(x) => { setBeat(x); close(); }}/>`);
@@ -60,24 +62,33 @@ function NewShared({ params, top }) {
   const what = d.from === 0 ? beat && (beat.title || beat.song) : song?.name, toggle = (w) => on('needs')(d.needs.includes(w) ? d.needs.filter((x) => x !== w) : [...d.needs, w].slice(-6));
   const start = () => act(async () => {
     studio.rouse();
-    const s = (await api.post('/v1/shared', { title: d.title.trim(), anyone: d.anyone, needs: d.needs, invite: d.invite })).song;
+    const s = (await api.post('/v1/shared', { ...(source && { sourceTrackId: source }), title: d.title.trim(), anyone: d.anyone, needs: d.needs, invite: d.invite })).song;
     session.swap(`/collab/${s.id}`);
     if (d.from === 0) await studio.together(s.id, s.title, { beat: beat.audio ? beat : { title: beat.song, blob: beat.blob, ext: beat.name.split('.').pop().toLowerCase() } });
     else if (d.from === 1) await studio.together(s.id, s.title, { from: song.name });
   });
-  return html`<${Page} title="Start a collab" close><${Scroll} className="form loose">${top}
+  return html`<${Page} title="Start a collab" close><${Scroll} className="form loose">${source ? html`<p class="small">Link a copy to ${of}. Approved members can hear the full recordings used by the project, including trimmed audio, and read its lyrics. Only share material you have permission to share.</p>` : top}
       <${Labeled} label="Name" value=${d.title} onInput=${on('title')} placeholder="What are you calling it?" max=${60} capitals/>
-      <div class="labeled"><span class="small strong">Start from</span><${Chips} inset=${false} options=${FROM} selected=${d.from} onSelect=${on('from')}/>
+      <div class="labeled"><span class="small strong">Start from</span>${!source && html`<${Chips} inset=${false} options=${FROM} selected=${d.from} onSelect=${on('from')}/>`}
         ${d.from < 2 && (what ? html`<div class="line"><${Icon} g=${d.from ? 'Mic' : 'Beat'} size=${20} color="var(--on)"/><span class="title cut grow">${what}</span><${TextAction} text="Change" onClick=${d.from ? pickSong : pickBeat}/></div>` : html`<${Push} text=${d.from ? 'Pick one of your songs' : 'Pick a beat'} look="quiet" icon=${d.from ? 'Mic' : 'Beat'} onClick=${d.from ? pickSong : pickBeat}/>`)}</div>
       <div class="labeled"><span class="small strong">Looking for</span><div class="hpills">${WANTED.map((w) => html`<button type="button" key=${w} class=${cx('chip', d.needs.includes(w) && 'on')} aria-pressed=${d.needs.includes(w)} onClick=${() => toggle(w)}>${w}</button>`)}</div></div>
       <div class="labeled"><span class="small strong">Who's on it</span><${Some} list=${d.invite} onChange=${on('invite')}/></div>
-      <${SwitchRow} bare text="Anyone can ask to join" on=${d.anyone} about=${d.anyone ? 'It shows up for everyone, and you decide who gets in' : 'Only people you ask can see it'} onChange=${on('anyone')}/><//>
+      <${SwitchRow} bare text="Anyone can ask to join" on=${d.anyone} about=${d.anyone ? 'People can request access. You choose who gets the tracks.' : 'Only people you ask can see it'} onChange=${on('anyone')}/><//>
     <div class="bottom panelled"><${Push} text="Start it" disabled=${!ok} onClick=${start}/><p class="tiny">One person at a time works on it, and the others can listen and write lyrics meanwhile. Only you can publish it.</p></div><//>`;
 }
 function PickSong({ onPick }) {
   const load = useLoad('own-songs', studio.songs);
   return html`<${SheetBody} title="Pick one of your songs" about="From the studio on this device. Everybody on it gets the whole song, with every track."><div class="sheetlist tall"><${Ready} load=${load}>${(l) => { const own = l.filter((x) => !x.shared); return own.length ? own.map((x) => html`<${MenuRow} key=${x.name} text=${x.name} g="Mic" about=${ago(x.modified)} onClick=${() => onPick(x)}/>`) : html`<p class="small pad gapy">There is no song in the studio on this device yet.</p>`; }}<//></div><//>`;
 }
+
+/** From a song that is out to the work on it: a project one hosts, or a new one from a copy of a song in the studio. */
+export const linkProject = (t, then) => session.show(({ close }) => {
+  const load = useLoad('linkable-projects', async () => (await api.get('/v1/shared?tab=mine')).songs.filter((x) => x.yours && x.status === 'open'));
+  return html`<${SheetBody} title=${`Collaborate on ${t.title}`} about="Choose a project you host or start with a copy of a song on this device. Your published mix stays the same."><div class="sheetlist tall">
+    <${MenuRow} text="Choose a Studio song" g="Mic" about="Start a new collaboration" onClick=${() => { close(); session.open(`/collab/new?source=${t.id}&title=${q(t.title)}`); }}/>
+    <${Ready} load=${load}>${(l) => l.map((p) => html`<${MenuRow} key=${p.id} text=${p.title} g="Handshake" about=${p.anyone ? 'Anyone can ask to join' : 'By invitation only'} onClick=${() => { close(); ask(`Link ${p.title}?`, "The button follows this project's access settings. Only members can open the recordings.", 'Link project', () => act(async () => { await api.patch(`/v1/tracks/${t.id}`, { collabId: p.id }); then(); }), false); }}/>`)}<//></div><//>`;
+});
+export const unlinkProject = (t, then) => ask('Remove the project link?', 'This removes the button from this post. The project and its members stay. Manage join requests in the collaboration.', 'Unlink', () => act(async () => { await api.patch(`/v1/tracks/${t.id}`, { collabId: null }); then(); }));
 
 // One of them -----------------------------------------------------------------------
 
@@ -110,7 +121,7 @@ export function SharedScreen({ id }) {
       <${Section} text="Who's on it"/>${s.people.map((p) => html`<div class="row" key=${p.who.handle}><a class="plain" href=${`/u/${p.who.handle}`}><${Face} person=${p.who} size=${44}/></a><span class="grow"><span class="title cut">${label(p.who)}</span><span class="small cut">${p.who.handle === s.host.handle ? 'Started it, and publishes it' : p.what || (p.did ? 'Has a part in it' : 'Nothing in it yet')}</span></span>${s.yours && open && !session.isMe(p.who) && html`<${MoreMenu} items=${[['!Take them off', () => ask(`Take ${label(p.who)} off?`, "They can't open it any more. What they recorded stays in the song.", 'Take them off', () => change(() => api.post(`${at}/person`, { handle: p.who.handle, do: 'out' }), "They're off"))]]}/>`}</div>`)}
       ${s.asked?.map((p) => html`<div class="row" key=${p.handle}><${Face} person=${p} size=${44}/><span class="grow"><span class="title cut">${label(p)}</span><span class="small">Hasn't answered yet</span></span></div>`)}
       <div class="tail"/>`}<//><//>
-    ${s && open && html`<div class="bottom panelled">${isIn ? html`<${Push} text=${other ? 'Listen in the studio' : 'Open in the studio'} icon="Mic" look=${other ? 'quiet' : undefined} onClick=${() => studio.together(id, s.title)}/><${Push} text="Write lyrics" look=${other ? undefined : 'quiet'} icon="Edit" onClick=${() => write(null)}/>${s.yours && s.version > 0 && html`<p class="tiny">Done? Export it in the studio, then post it. Only you can.</p>`}`
+    ${s && open && html`<div class="bottom panelled">${isIn ? html`<${Push} text=${other ? 'Listen in the studio' : 'Open in the studio'} icon="Mic" look=${other ? 'quiet' : undefined} onClick=${() => studio.together(id, s.title)}/><${Push} text="Write lyrics" look=${other ? undefined : 'quiet'} icon="Edit" onClick=${() => write(null)}/>${s.yours && s.version > 0 && html`<p class="tiny">When the song is ready, choose Share → Post to Deivox in Studio. Only you can publish it.</p>`}`
       : s.you === 'asked' ? html`<${Push} text="I'm in" icon="Check" onClick=${() => change(() => api.post(`${at}/join`), "You're in")}/><${Push} text="Not this time" look="quiet" onClick=${() => act(async () => { await api.post(`${at}/leave`); session.back(); session.say('All right'); })}/><p class="tiny">With that you say yes to being on the song when ${label(s.host)} publishes it.</p>`
         : s.you === 'wants' ? html`<p class="small mid">${label(s.host)} has been asked.</p><${Push} text="Never mind" look="quiet" onClick=${() => change(() => api.post(`${at}/leave`))}/>`
           : html`<${Push} text="Ask to join" icon="Handshake" onClick=${() => (session.signedIn ? change(() => api.post(`${at}/join`), `${label(s.host)} has been asked`) : session.open('/account'))}/>`}</div>`}<//>`;

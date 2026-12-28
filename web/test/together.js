@@ -85,9 +85,18 @@ try {
     assert.equal((await call('minaray', 'POST', '/v1/tracks', { title: TITLE, durationMs: 16000, sharedId: id })).error !== undefined, true);
     await h.page.goto(`${town.url}/collab/${id}`); await h.page.getByText('Mina Ray, ').first().waitFor(); await h.shot('together-done'); await h.page.getByText('Open in the studio').click(); await h.page.waitForURL('**/studio/song');
     await until('her take on his device', async () => (await h.song()).tracks.filter((t) => t.clips.length).length > 1); await rest(2000); await h.shot('together-both');
-    await h.tap(337, 27); await h.tap(270, 77, 9000); await h.shot('together-export'); await h.tap(200, 438);
+    await h.tap(337, 27); await h.shot('together-export'); await h.tap(270, 77, 9000); // "Post to Deivox"
     await h.page.getByText('Publish it').waitFor(); await h.shot('together-publish'); await h.page.getByText('Publish it').click(); await h.page.waitForURL('**/track/*');
     const t = (await call('minaray', 'GET', `/v1/tracks/${h.page.url().split('/').pop()}`)).track; assert.deepEqual(t.feats.map((p) => p.handle), ['minaray']); assert.equal((await song()).status, 'posted'); console.log('DID publish it, with both on it');
+
+    // What is out leads on to a new project, which begins with a copy: his own song stays as it is, and nobody else's business.
+    await h.page.getByText('Link a Studio project').click(); await h.page.getByText('Choose a Studio song').click(); await h.page.getByText('Pick one of your songs').click(); await h.page.getByText(TITLE, { exact: true }).last().click(); await h.shot('together-link');
+    await h.page.getByRole('button', { name: 'Start it' }).click(); await h.page.waitForURL('**/studio/song');
+    const next = await until('the new project with the song in it', async () => (await call('kaylo', 'GET', '/v1/shared?tab=mine')).songs.find((s) => s.status === 'open' && s.id !== id && s.title === TITLE && s.version > 0), 120_000);
+    const folders = await h.studio(async (room, root) => { const s = room.host.store; await s.saveAll(); const out = []; for (const n of s.list(root)) { const p = `${root}/${n}/together.json`; if (s.kind(`${root}/${n}/project.json`)) out.push([n, s.kind(p) !== 0]); } return out; }, ROOT);
+    assert.deepEqual(folders.filter((x) => x[0].startsWith(TITLE)).map((x) => x[1]).sort(), [false, true], JSON.stringify(folders));
+    const at = `/v1/tracks/${t.id}`; assert.equal((await call('kaylo', 'GET', at)).track.collabId, next.id); assert.equal((await call('beatdoctor', 'GET', at)).track?.collabId, undefined, 'by invitation only, so nobody else sees it');
+    assert.ok((await call('minaray', 'GET', `/v1/shared/${next.id}`)).error, 'and she is not on the new one by herself'); await h.shot('together-linked'); console.log('DID start a project from a song that is out');
   }
   assert.deepEqual(wrong, []);
 } catch (e) { failed = e; await h.shot('together-failed').catch(() => {}); await g.shot('together-failed-other').catch(() => {}); console.log('WRONG', h.page.url(), g.page.url(), wrong.join('\n')); }

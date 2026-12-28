@@ -8,14 +8,15 @@ import { hasContact } from './moderation.js';
 import { RULES } from './rules.js';
 
 const RULES_DATE = 'December 25, 2026';
-const PRIVACY_DATE = 'December 27, 2026';
+const PRIVACY_DATE = 'December 28, 2026';
 const TERMS_DATE = 'December 27, 2026';
+const SAFETY_DATE = 'December 26, 2026';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const contact = (env) => (hasContact(env) ? env.TAKEDOWN_CONTACT : null);
 const write = (env) => (contact(env) ? `<a href="mailto:${esc(contact(env))}">${esc(contact(env))}</a>` : 'the contact listed in the app');
 
-const LINKS = [['/rules', 'House rules'], ['/privacy', 'Privacy'], ['/terms', 'Buying on Deivox'], ['/takedown', 'Takedown requests']];
+const LINKS = [['/rules', 'House rules'], ['/privacy', 'Privacy'], ['/terms', 'Buying on Deivox'], ['/takedown', 'Takedown requests'], ['/child-safety', 'Child safety'], ['/delete-account', 'Delete your account']];
 
 const page = (path, title, inside, kept = true) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}, Deivox</title><style>
@@ -72,7 +73,7 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <p>No ads, no trackers, and nothing about you is sold. What you make in the studio stays on your phone until you post it. What you post is on Deivox’s server until you delete it.</p>
 <p>Deivox is made and run by an independent artist. For anything about your data, write to ${write(env)}.</p>
 <h2>What stays on your phone</h2>
-<p>Your studio songs, takes, lyrics and sounds. The microphone is on only while a song is open in the studio. Deivox doesn’t ask for your location, contacts or photo library; it gets the one picture you pick.</p>
+<p>Your studio songs, takes, lyrics and sounds. The microphone is on while a song is open in the studio, and when you tap to speak to Barvis. What you say to him is written down by the speech service of your phone or browser, which may send the sound to whoever makes it. Deivox doesn’t ask for your location, contacts or photo library; it gets the one picture you pick.</p>
 <h2>What Deivox keeps when you have an account</h2>
 <ul>
 <li>Your handle, artist name, and whatever you add to your page: picture, motto, city, links</li>
@@ -160,6 +161,46 @@ export const takedown = (env) => page('/takedown', 'Takedown requests', `
 </ul>
 <p>If your song was taken down and you think that was wrong, write to the same address.</p>
 ${env.COPYRIGHT_AGENT ? `<p>Designated copyright agent: ${esc(env.COPYRIGHT_AGENT)}</p>` : ''}`);
+
+/** GET /delete-account: Google Play wants one that anyone can open, app or no app, and that names the app. */
+export const deleteAccount = (env) => page('/delete-account', 'Delete your Deivox account', `
+<p class="date">For the Deivox app and the Deivox website. They share one account</p>
+<h2>Do it yourself, right away</h2>
+<ul>
+<li><b>In the app:</b> Me, then Settings, then “Delete my account” at the very bottom.</li>
+<li><b>Without the app:</b> ${env.SITE_URL ? `open <a href="${esc(env.SITE_URL)}/settings">Settings on the Deivox website</a>` : 'open Settings on the Deivox website'}, sign in, and tap “Delete my account” at the very bottom.</li>
+</ul>
+<h2>If you can’t sign in</h2>
+<p>Write to ${write(env)} with your handle. We may ask you something to be sure it’s you.</p>
+<h2>What is deleted</h2>
+<p>Your page, songs, beats, pictures, lyrics, comments, messages, who you follow, and how you sign in. It’s gone for good, and nobody can bring it back. A membership stops renewing.</p>
+<h2>What is kept</h2>
+<p>Under the name “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, reports about broken rules and what the team did about them, and what you bought, for the books. Safety copies of the database are gone within 30 days.</p>
+<p>Songs in the studio are on your phone, not on Deivox’s server. They stay there until you delete them.</p>
+<h2>Only some of it</h2>
+<p>You can also delete one song, beat, picture, comment or message and keep your account: tap the three dots next to it.</p>`);
+
+/** GET /child-safety: the published standards Google Play asks social apps for. */
+export const childSafety = (env) => page('/child-safety', 'Child safety on Deivox', `
+<p class="date">Last changed ${SAFETY_DATE}</p>
+<p>Deivox does not allow child sexual abuse and exploitation (CSAE) in any form, and it does not allow child sexual abuse material (CSAM). That holds for songs, lyrics, beats, pictures, names, comments, chat rooms and private messages, whether it’s real, drawn, written or made by a computer.</p>
+<h2>What that covers</h2>
+<ul>
+<li>Anything that shows or describes someone under 18 in a sexual way</li>
+<li>Approaching someone under 18 to win their trust for something sexual, asking them for pictures, or threatening them with any</li>
+<li>Offering, asking for or linking to such material, or making light of it</li>
+</ul>
+<h2>How to tell us</h2>
+<p>In the app and on the website, tap the three dots next to a song, comment, message, room or person and pick Report. For anything else, use Settings, “Report a problem”, or write to ${write(env)}. Nobody is told who reported them.</p>
+<h2>What we do</h2>
+<ul>
+<li>A person looks at each report. When we know of such material, it’s taken down and the account behind it is closed.</li>
+<li>We report confirmed material to the National Center for Missing and Exploited Children (NCMEC) in the US, or to the authority where it belongs, and keep what the law tells us to keep for them.</li>
+<li>We follow the child safety laws that apply to us.</li>
+</ul>
+<h2>Who to write to</h2>
+<p>The contact for child safety on Deivox is ${write(env)}.</p>
+<p>If a child is in danger right now, call your local emergency number first. In the US you can also report to NCMEC’s CyberTipline at report.cybertip.org or 1-800-843-5678.</p>`);
 
 /** GET /v1/legal */
 export const legal = (env) => json({ takedownContact: contact(env), takedownPage: '/takedown', rulesPage: '/rules', privacyPage: '/privacy', termsPage: '/terms', minimumAge: 13 });

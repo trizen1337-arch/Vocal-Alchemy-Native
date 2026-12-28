@@ -115,13 +115,13 @@ const needsOf = (value) => {
   return out;
 };
 
-/** POST /v1/shared {title, anyone, needs: [text], invite: [handles]} */
+/** POST /v1/shared {title, anyone, needs: [text], invite: [handles], sourceTrackId?}. With a song of one's own that is out, its page leads here. */
 export async function createShared(request, env) {
   const user = await requireUser(request, env), b = await body(request), t = now(env);
   const title = str(b.title, { min: 1, max: 60, name: 'title' }), needs = needsOf(b.needs);
   if ((await env.DB.prepare(`SELECT COUNT(*) n FROM shared_songs WHERE host_id = ? AND status = 'open'`).bind(user.id).first()).n >= S.openPerHost) fail(409, 'song_limit', `You can have ${S.openPerHost} songs going at a time. Finish one first`);
   const source = b.sourceTrackId;
-  if (source !== undefined && (typeof source !== 'string' || !await env.DB.prepare(
+  if (source != null && (typeof source !== 'string' || !await env.DB.prepare(
     "SELECT 1 FROM tracks WHERE id = ? AND user_id = ? AND status = 'live' AND kind = 'song' AND battle_only = 0 AND is_calibration = 0"
   ).bind(source, user.id).first())) fail(403, 'bad_source', 'Choose a published song of your own');
   const people = await invited(env, user, b.invite), id = newId('o_');

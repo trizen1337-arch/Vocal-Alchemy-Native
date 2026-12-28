@@ -39,6 +39,7 @@ import org.paw.app.model.BeatRecipe
 import org.paw.app.model.BeatStyle
 import org.paw.app.model.ProjectStore
 import org.paw.app.model.makeBeat
+import org.paw.app.model.takesUsed
 import org.paw.app.ui.Colors
 import org.paw.app.ui.ExportChoice
 import org.paw.app.ui.OptionsScreen
@@ -220,7 +221,15 @@ private fun Studio() {
         val desk = SharedDesk(context, store, id, PageWire, ready = { bringSong(it) })
         joining = desk
         try {
-            if (from != null) runCatching { org.paw.app.model.SharedLink(id, title, yours = true).write(from) }
+            // A copy, as in the app: the song it is made from stays one's own. Its sound is read from the browser's storage for that.
+            if (from != null) {
+                val takes = store.load(from)?.takesUsed().orEmpty().map { "${from.path}/$it" }
+                for (path in takes) web.bring(path)
+                val copy = store.copyForCollab(from, title)
+                org.paw.app.model.SharedLink(id, title, yours = true).write(copy)
+                waitFor(web.store.saveAll())
+                web.store.letGo("${from.path}/audio")
+            }
             val dir = desk.open(input)
             entries = store.list()
             if (joining !== desk) { desk.drop(); return }
@@ -231,7 +240,7 @@ private fun Studio() {
             // What it begins with is everybody's at once.
             else if (desk.turn && desk.version == 0 && c.song.tracks.any { it.clips.isNotEmpty() }) desk.save()
         } catch (e: java.io.IOException) {
-            toast(if (e is SharedRefusal) e.message ?: "That didn't work" else "Can't reach Deivox right now")
+            toast(if (e is SharedRefusal || e is org.paw.app.model.SongTrouble) e.message ?: "That didn't work" else "Can't reach Deivox right now")
             // Out, called off, or no connection: what is here is still theirs to open.
             if (own != null && joining === desk) openSong(own)
         } finally { if (joining === desk) joining = null }
@@ -260,9 +269,16 @@ private fun Studio() {
         snapshotFlow { c.status.deviceLost }.collect { lost -> if (lost) reopen() }
     }
     LaunchedEffect(controller?.lastExport) {
-        controller?.lastExport?.let { file ->
-            if (page.signedIn() as Boolean && file.extension != "zip") exportChoice = file else page.share(file.path)
-            controller?.lastExport = null
+        val c = controller ?: return@LaunchedEffect
+        val made = c.lastExport ?: return@LaunchedEffect
+        c.lastExport = null
+        val file = made.file
+        val link = org.paw.app.model.SharedLink.of(c.projectDir)
+        when {
+            made.forPost && link != null && !link.yours -> c.message = "Only @${link.host} can publish this shared song"
+            made.forPost -> leaveSong { page.post(file.path) }
+            !made.trackOnly && page.signedIn() as Boolean && file.extension != "zip" -> exportChoice = file
+            else -> page.share(file.path)
         }
     }
     fun create(make: () -> org.paw.app.model.Song, then: suspend (File) -> Unit) {

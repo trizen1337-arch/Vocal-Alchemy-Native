@@ -143,6 +143,8 @@ test('a posted mix can lead to a project without granting access to recordings',
   const id = (await ok(startRequest(h))).song.id;
   assert.equal(await link(h), id);
   assert.equal(await link(a), undefined);
+  // Nothing chosen is no choice, whether it is left out or said.
+  await ok(w.post('/v1/shared', b, { title: 'On its own', sourceTrackId: null }));
   await ok(go(w, h, id));
   await ok(file(w, h, id, 'voice.wav'));
   await ok(save(w, h, id, 0, song([['v', 'Lead', 'voice.wav', 0, 6]]), { leave: true }));
@@ -167,4 +169,12 @@ test('a posted mix can lead to a project without granting access to recordings',
   await ok(w.post('/v1/shared/' + id + '/person', h, { handle: 'ann', do: 'out' }));
   await ok(w.patch('/v1/shared/' + id, h, { anyone: true }));
   assert.equal(await link(a), undefined);
+  // Open to all again: whoever he blocked sees neither the button nor the project.
+  assert.equal(await link(b), id);
+  await ok(w.put('/v1/users/bob/block', h));
+  assert.equal((await w.get('/v1/shared/' + id, b)).status, 404);
+  assert.notEqual((await w.get(path, b)).body?.track?.collabId, id);
+  // Called off, the button goes by itself.
+  await ok(w.del('/v1/shared/' + id, h));
+  assert.equal(await link(h), undefined);
 });

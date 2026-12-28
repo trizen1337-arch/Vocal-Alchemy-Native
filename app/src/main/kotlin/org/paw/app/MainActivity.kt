@@ -439,7 +439,7 @@ class MainActivity : ComponentActivity() {
                             // What it begins with is everybody's at once.
                             else if (desk.turn && desk.version == 0 && c.song.tracks.any { it.clips.isNotEmpty() }) { joining = null; desk.save() }
                         } catch (e: java.io.IOException) {
-                            Toast.makeText(this@MainActivity, if (e is SharedRefusal) e.message ?: "That didn't work" else "Can't reach Deivox right now", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@MainActivity, if (e is SharedRefusal || e is org.paw.app.model.SongTrouble) e.message ?: "That didn't work" else "Can't reach Deivox right now", Toast.LENGTH_LONG).show()
                             // Out, called off, or no connection: what is here is still theirs to open.
                             if (own != null && joining === desk) openSong(own)
                         } finally { if (joining === desk) joining = null }

@@ -4,7 +4,7 @@ import { html, useState, useEffect, useRef } from './vendor/preact.js';
 import { moveWith } from './beat.js';
 import { session, useSession, useStore, api, isPhoto, peopleOn, names, label, genreName, kindName, beatFacts, ago, left, count, compact, grouped, clock } from './core.js';
 import { player, playVerse } from './player.js';
-import { cx, Icon, IconButton, Push, Face, Faces, Emblem, Name, Tag, FameTag, Cover, Waveform, PlayDisc, Words, MoreMenu, Bar } from './look.js';
+import { cx, Icon, IconButton, Push, TextAction, Face, Faces, Emblem, Name, Tag, FameTag, Cover, Waveform, PlayDisc, Words, MoreMenu, Bar } from './look.js';
 import { trackMenu, share, shareInChat, addToPlaylist, pushToHot, peopleOf } from './actions.js';
 
 export const FEAT = '#3FC48F', BATTLE = '#F0474E', PHOTO = '#FF9A4D', SKY = '#45A6F5', PINK = '#EE6BB0', LILAC = '#9E8CFF', CYPHER = '#FF8A5B';
@@ -52,7 +52,7 @@ function SongFoot({ t, whole }) {
   return html`<div class="foot">
     <div class="likes"><button type="button" class=${cx('like', t.youLiked && 'on')} aria-pressed=${!!t.youLiked} aria-label=${t.youLiked ? 'Liked' : 'Like'} onClick=${() => session.like(t)}><${Icon} g=${t.youLiked ? 'LikeFilled' : 'Like'} size=${20}/></button>
       <button type="button" class="title likers" aria-label=${count(t.likes || 0, 'like')} onClick=${() => session.open(`/likes/${t.id}`)}>${compact(t.likes || 0)}</button>
-      ${thrown.map(([k, n]) => html`<span class="small bright" key=${k}>${emoji(k)} ${n}</span>`)}<span class="grow"/><${MoreMenu} items=${trackMenu(t)} g="Dots" color="var(--dim)"/></div>
+      ${thrown.map(([k, n]) => html`<span class="small bright" key=${k}>${emoji(k)} ${n}</span>`)}<span class="grow"/>${!whole && t.collabId && html`<${TextAction} text="Collaborate" onClick=${() => session.open(`/collab/${t.collabId}`)}/>`}<${MoreMenu} items=${trackMenu(t)} g="Dots" color="var(--dim)"/></div>
     <div class="about"><p class="small">${facts}</p>${t.description && html`<${Words} text=${t.description} lines=${whole ? 0 : 2}/>`}
       ${(t.beat || t.beatCredit) && html`<button type="button" class="beatpill" disabled=${!t.beat} onClick=${() => t.beat && session.open(`/beat/${t.beat.id}`)}><${Icon} g="Beat" size=${15} color="var(--on)"/><span class="cut">${t.beat ? t.beat.title + (t.beat.by ? ` by ${label(t.beat.by)}` : '') : `Beat: ${t.beatCredit}`}</span></button>`}</div>
     ${!mine && html`<div class="reacts">${REACTIONS.map(([k, name]) => { const on = (t.yourReactions || []).includes(k); return html`<button type="button" key=${k} aria-pressed=${on} class=${on ? 'on' : ''} onClick=${() => session.react(t, k)}>${name}</button>`; })}</div>`}
@@ -69,7 +69,7 @@ export function SongRow({ track, from, rank, about, trail }) {
   const t = session.now(track), here = player.current === t.id;
   return html`<div class="row press" onClick=${(e) => { if (!e.target.closest('button,a')) session.open(`/track/${t.id}`); }}>${rank != null && html`<${Rank} n=${rank}/>`}
     <${Cover} className="c54" path=${t.cover} seed=${t.id} peaks=${t.peaks} label=${`Play ${t.title}`} onClick=${() => (t.audio ? player.song(t, from || [t]) : session.open(`/track/${t.id}`))}>${t.audio && html`<${PlayDisc} playing=${here && player.playing} size=${28}/>`}<//>
-    <a class="grow plain" href=${`/track/${t.id}`}><span class="line"><span class="title cut" style=${here ? 'color:var(--accent)' : ''}>${isPhoto(t) ? t.description || 'Photo' : t.title}</span>${t.explicit && html`<${Explicit}/>`}</span><span class="small cut">${names(t)}</span>${about && html`<span class="tiny cut">${about}</span>`}</a>${trail}</div>`;
+    <a class="grow plain" href=${`/track/${t.id}`}><span class="line"><span class="title cut" style=${here ? 'color:var(--accent)' : ''}>${isPhoto(t) ? t.description || 'Photo' : t.title}</span>${t.explicit && html`<${Explicit}/>`}</span><span class="small cut">${names(t)}</span>${about && html`<span class="tiny cut">${about}</span>`}</a>${t.collabId && html`<${IconButton} g="Handshake" label="Collaborate" color="var(--accent)" onClick=${() => session.open(`/collab/${t.collabId}`)}/>`}${trail}</div>`;
 }
 /** A song as a tile in a sideways row. */
 export function SongTile({ track, from }) {

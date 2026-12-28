@@ -19,6 +19,9 @@ import org.json.JSONObject
 // Songs live in Documents/Deivox, where the Files app and a computer over USB
 // can find them. Older installs kept them in the app's private folder;
 // migrate() brings those over.
+/** Why a song can't be used for something, in words for whoever wanted to. */
+class SongTrouble(message: String) : IOException(message)
+
 class ProjectStore(
     context: Context,
     val root: File = File(
@@ -119,19 +122,20 @@ class ProjectStore(
 
     /** Make an independent collaboration folder, leaving the original and spare takes private. */
     internal fun copyForCollab(source: File, title: String): File {
-        val song = load(source) ?: throw IOException("Cannot open this project")
-        if (SharedLink.of(source) != null || song.endFrame <= 0) throw IOException("Choose a local song with audio")
+        val song = load(source) ?: throw SongTrouble("This song can't be opened")
+        if (SharedLink.of(source) != null) throw SongTrouble("This song is made together already")
+        if (song.endFrame <= 0) throw SongTrouble("There is nothing in this song yet")
         val copy = song.forEverybody(title).copy(uid = "")
         val takes = copy.takesUsed()
         val audio = File(source, "audio")
         for (take in takes) {
             val file = File(source, take)
             if (!TAKE_PATH.matches(take) || file.canonicalFile.parentFile != audio.canonicalFile || !file.isFile)
-                throw IOException("Missing recording")
+                throw SongTrouble("A recording of this song isn't on this device any more, so it can't be shared")
         }
         val dir = createFrom(copy)
         try {
-            if (!opens(dir)) throw IOException("Cannot save a project copy")
+            if (!opens(dir)) throw SongTrouble("There is no room for a copy of this song")
             for (take in takes) File(source, take).copyTo(File(dir, take))
             return dir
         } catch (e: IOException) {

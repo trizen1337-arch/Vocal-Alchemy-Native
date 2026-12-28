@@ -118,5 +118,9 @@
  {
   "words": "Android Software Development Kit License",
   "why": "Only the copy of the app from Google Play has that library in it."
+ },
+ {
+  "words": "I'm 18 or older",
+  "why": "Only the copy of the app from Google Play asks for 18. What the website asks is the owner's to say."
  }
 ]

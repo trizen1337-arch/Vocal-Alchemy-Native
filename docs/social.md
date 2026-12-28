@@ -24,6 +24,14 @@ Weekly and all-time song charts use organic plays. Radio, shared links, crew pus
 
 The new Worker requires D1 migration `0019_discovery.sql`. Existing reviews and open assignments retain their old scoring status because they lack reliable purchase attribution. Existing clients keep working, but only a client with completion support reports finishes. Test against the local demo town before releasing.
 
+## A posted song and the work on it
+
+The artist can link a song that is out to a project they host (`tracks.collab_id`, migration `0027_track_collab.sql`). It starts from a copy of a studio song, or an open project is picked. The link opens the project's lobby and nothing more: recordings, lyrics and the mix need membership, which the host gives.
+
+Who sees the button: the host always; whoever is in it or was asked; anybody signed in while the project is open to all and has something in it. Not somebody taken off it, nor either side of a block. It goes by itself when the project is posted or called off.
+
+The app and the website both hide everything about it as long as the server doesn't say `canLinkProject`, and an older app ignores `collabId`, so either can go first. The database step has to come before the server.
+
 ## Which file does what
 
 | File | What it does |

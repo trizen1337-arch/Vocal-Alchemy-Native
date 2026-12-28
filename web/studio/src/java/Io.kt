@@ -17,6 +17,8 @@ class File(path: String) {
     val name: String get() = path.substringAfterLast('/')
     val absolutePath: String get() = path
     val absoluteFile: File get() = this
+    /** There are no links to follow here, only names. */
+    val canonicalFile: File get() = File(path.split('/').fold(ArrayList<String>()) { l, x -> if (x == "..") l.removeLastOrNull() else if (x.isNotEmpty() && x != ".") l += x; l }.joinToString("/"))
     /** A page isn't told; a full disk says so when it is written to. */
     val usableSpace: Long get() = 0
     val parentFile: File? get() = path.substringBeforeLast('/').let { if (path == "/") null else File(it.ifEmpty { "/" }) }
