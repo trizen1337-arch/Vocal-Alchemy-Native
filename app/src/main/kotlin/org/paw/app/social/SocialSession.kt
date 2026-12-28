@@ -15,9 +15,11 @@ import androidx.compose.runtime.setValue
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -735,8 +737,37 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun flag(name: String, on: Boolean) { prefs.edit().putBoolean("flag_$name", on).apply() }
 
     private val hitsOf = mutableMapOf<String, List<Hit>>()
-    /** When a song hits, for its cover to move with. Asked for once. */
-    suspend fun hits(id: String): List<Hit> = hitsOf[id] ?: (quietly { api.get("/v1/tracks/$id/hits").optString("hits") }?.let { Hits.read(it) } ?: return emptyList()).also { if (hitsOf.size > 60) hitsOf.clear(); hitsOf[id] = it }
+    private val measuring = mutableMapOf<String, Deferred<String>>()
+    /** When a song hits, for its cover to move with. Asked for once. A song from before anybody measured that is measured by whoever may. */
+    suspend fun hits(id: String): List<Hit> {
+        hitsOf[id]?.let { return it }
+        val said = quietly { api.get("/v1/tracks/$id/hits") } ?: return emptyList()
+        var text = said.optString("hits")
+        if (text.isEmpty() && said.optBoolean("measure")) text = measuring.getOrPut(id) { scope.async { quietly { measureHits(id) }.orEmpty() } }.await()
+        if (hitsOf.size > 60) hitsOf.clear()
+        return Hits.read(text).also { hitsOf[id] = it }
+    }
+    private suspend fun measureHits(id: String): String {
+        val dir = File(appContext.cacheDir, "hits").apply { mkdirs() }
+        val song = File(dir, "$id.opus")
+        val pcm = File(dir, "$id.pcm")
+        try {
+            api.download("/v1/media/$id/audio", song)
+            val text = withContext(Dispatchers.IO) {
+                pcm.outputStream().buffered(1 shl 16).use { OpusExport.decode(song, it) }
+                Hits.of(pcm)
+            }
+            if (text.isNotEmpty()) api.put("/v1/tracks/$id/hits", "hits" to text)
+            return text
+        } catch (e: IllegalStateException) {
+            // The phone's own decoder gave up on it. Its cover stays still. A stop comes through here as well.
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            return ""
+        } finally {
+            song.delete()
+            pcm.delete()
+        }
+    }
 
     /** What went wrong, on its way to whoever can fix it. */
     val problems = Problems(appContext, api)

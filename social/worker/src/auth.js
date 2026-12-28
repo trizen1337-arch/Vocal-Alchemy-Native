@@ -274,7 +274,7 @@ export async function signup(request, env) {
   const handle = str(b.handle, { min: 3, max: 20, name: 'handle' });
   if (!HANDLE.test(handle)) fail(400, 'bad_handle', 'Letters, numbers and _ only, 3-20 long');
   // The app asks; the server refuses to make an account without the answer.
-  if (b.ageOk !== true) fail(400, 'age_required', 'Deivox is for people 13 and up');
+  if (b.ageOk !== true) fail(400, 'age_required', 'Deivox is for people 18 and up');
   const displayName = b.displayName ? str(b.displayName, { max: 40, name: 'name' }) : handle;
   const key = keyFrom(b.key, b);
 

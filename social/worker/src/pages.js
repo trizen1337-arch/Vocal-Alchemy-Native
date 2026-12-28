@@ -61,7 +61,7 @@ export const rules = (env) => page('/rules', 'House rules', `
 <p>You earn credits and crowns by taking part, and credits can also be <a href="/terms">bought</a>. They aren’t money: they can’t be sold to someone else, swapped or paid out. Whoever makes them up with second accounts loses them. Membership and credits get your music in front of more ears. They never change what a judge gives you, and what they pay for counts for no chart.</p>
 <h2>No spam</h2>
 <p>Share your song where it fits. Don’t send the same message to everyone.</p>
-<h2>You’re 13 or older</h2>
+<h2>You’re 18 or older</h2>
 <p>Deivox isn’t for anyone younger.</p>
 <h2>What happens when a rule is broken</h2>
 <p>Anyone can report something from the three dots next to it, and the person isn’t told who did. When ${['zero', 'one', 'two', 'three', 'four', 'five'][RULES.autoHideReports] ?? RULES.autoHideReports} different people report the same song, comment or message, it’s hidden until someone on the team has looked at it. The team can put it back, hide it or take it down, warn someone, stop them from posting for a while, or close the account. You’re told what happened to you and why. Nobody on the team decides about their own things.</p>
@@ -110,8 +110,8 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <p>You can delete your account in Settings, and it happens right away. Your page, songs, beats, pictures, comments and messages are gone for good. A crew or chat room you ran goes on with whoever has been in it longest. A membership stops renewing. What’s left says “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, reports about broken rules, reviews you wrote for the team, which the artists paid for, and what the team did about them, and what you bought, for the books. Safety copies of the database are gone within 30 days.</p>
 <h2>What you can ask for</h2>
 <p>A copy of what Deivox has about you, or that something wrong is put right or deleted. Write from anywhere; we may ask you something to be sure it’s you.</p>
-<h2>Under 13</h2>
-<p>Deivox isn’t for children under 13. If a child you look after has an account, write to us and we’ll delete it.</p>
+<h2>Under 18</h2>
+<p>Deivox isn’t for anyone under 18. If a child you look after has an account, write to us and we’ll delete it.</p>
 <h2>When this page changes</h2>
 <p>The date at the top changes with it, and anything that matters is told in the app’s news first.</p>`);
 
@@ -144,7 +144,7 @@ ${env.PLAY_SERVICE_ACCOUNT ? `<h2>In the app from Google Play</h2>
 <h2>Getting your money back</h2>
 <p>Write to us within 14 days of paying. Credits you haven’t spent, and a month of membership you’ve hardly used, are refunded, no reasons needed. After that we still look at every case, and if something didn’t work we put it right. Whatever rights the law gives you where you live come on top.</p>
 <h2>Your account</h2>
-<p>You need to be 18 to buy, or have a parent’s okay. If your account is closed because of the <a href="/rules">house rules</a>, membership stops renewing, and what was left on the account goes with it. If you delete your account, credits you still have are gone, so spend them or ask for a refund first.</p>
+<p>You need to be 18 to use Deivox, and to buy. If your account is closed because of the <a href="/rules">house rules</a>, membership stops renewing, and what was left on the account goes with it. If you delete your account, credits you still have are gone, so spend them or ask for a refund first.</p>
 <h2>When this page changes</h2>
 <p>The date at the top changes with it. What you’ve already bought stays as it was when you bought it.</p>`);
 
@@ -203,4 +203,4 @@ export const childSafety = (env) => page('/child-safety', 'Child safety on Deivo
 <p>If a child is in danger right now, call your local emergency number first. In the US you can also report to NCMEC’s CyberTipline at report.cybertip.org or 1-800-843-5678.</p>`);
 
 /** GET /v1/legal */
-export const legal = (env) => json({ takedownContact: contact(env), takedownPage: '/takedown', rulesPage: '/rules', privacyPage: '/privacy', termsPage: '/terms', minimumAge: 13 });
+export const legal = (env) => json({ takedownContact: contact(env), takedownPage: '/takedown', rulesPage: '/rules', privacyPage: '/privacy', termsPage: '/terms', minimumAge: 18 });

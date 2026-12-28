@@ -15,7 +15,7 @@ await mkdir(out, { recursive: true });
 const town = await start();
 const browser = await playwright[kind].launch(kind === 'chromium' ? { args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] } : {});
 const ctx = await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: 2, hasTouch: true }), page = await ctx.newPage(), said = [];
-await page.addInitScript(() => { try { localStorage.setItem('deivox.studio.paw.quietReminder', 'false'); } catch {} });  // quiet.js is about that
+await page.addInitScript(() => { try { localStorage.setItem('deivox.studio.paw.quietReminder', 'false'); localStorage.setItem('dvx.grown', 'true'); } catch {} });  // quiet.js is about that
 page.on('pageerror', (e) => said.push(`error: ${e.message} ${(e.stack || '').split('\n').slice(0, 14).join(' | ')}`));
 page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/401|favicon|interactive-widget|GPU stall|GL Driver/.test(m.text())) said.push(`${m.type()}: ${m.text().slice(0, 800)}`), m.type() === 'error' && Promise.all(m.args().map((a) => a.evaluate((x) => x?.stack || '').catch(() => ''))).then((t) => t.some(Boolean) && said.push(t.join(' ').split('\n').slice(0, 8).join(' | '))); });
 page.setDefaultTimeout(40_000);

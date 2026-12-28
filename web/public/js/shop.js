@@ -7,7 +7,7 @@ import { Icon, Page, Scroll, Section, Panel, Push, TextAction, SheetBody, Ready,
 
 export const dollars = (cents) => `$${(cents / 100).toFixed(2)}`;
 /** To the page to pay on, for one thing, and afterwards back to [where] they were. */
-export const goPay = (item, what, where, more = {}) => session.show(({ close }) => html`<${SheetBody} title=${what}><div class="pad col"><p class="dim">You need to be 18, or have a parent's okay. You pay on a page of Stripe, and your card number never comes to us. <a class="accent" href="/terms" target="_blank" rel="noopener">What holds when you buy</a></p>
+export const goPay = (item, what, where, more = {}) => session.show(({ close }) => html`<${SheetBody} title=${what}><div class="pad col"><p class="dim">You need to be 18. You pay on a page of Stripe, and your card number never comes to us. <a class="accent" href="/terms" target="_blank" rel="noopener">What holds when you buy</a></p>
     <${Push} text="That's fine, go to pay" onClick=${() => { close(); act(async () => { const r = await api.post('/v1/shop/checkout', { item, ageOk: true, ...more }); try { sessionStorage.setItem('after-pay', where); } catch { /* then they find back themselves */ } location.href = r.url; }); }}/><${Push} text="Cancel" look="quiet" onClick=${close}/></div><//>`);
 /** Not enough credits: how many are missing, the smallest pack that covers it, and that they can be earned. */
 export function Missing({ cost, have, where }) {
@@ -24,7 +24,7 @@ export function ShopPage({ params }) {
   const [busy, setBusy] = useState(null);
   const go = (item) => { setBusy(item); act(async () => { try { const r = await api.post('/v1/shop/checkout', { item, ageOk: true }); location.href = r.url; } catch (e) { setBusy(null); throw e; } }); };
   // What it costs, for how long, and that whoever pays is old enough, said once more before the page to pay on.
-  const buy = (item, what) => session.show(({ close }) => html`<${SheetBody} title=${what}><div class="pad col"><p class="dim">You need to be 18, or have a parent's okay. You pay on a page of Stripe, and your card number never comes to us. <a class="accent" href="/terms" target="_blank" rel="noopener">What holds when you buy</a></p>
+  const buy = (item, what) => session.show(({ close }) => html`<${SheetBody} title=${what}><div class="pad col"><p class="dim">You need to be 18. You pay on a page of Stripe, and your card number never comes to us. <a class="accent" href="/terms" target="_blank" rel="noopener">What holds when you buy</a></p>
     <${Push} text="That's fine, go to pay" onClick=${() => { close(); go(item); }}/><${Push} text="Cancel" look="quiet" onClick=${close}/></div><//>`);
   return html`<${Page} title="Get more"><${Scroll} again=${load.again} busy=${load.busy}>${done && html`<${Thanks} id=${done} then=${load.again}/>`}<${Ready} load=${load}>${(s) => (s.open ? html`
     ${s.test && html`<${Panel} className="flagged"><p class="title">Only you see this</p><p class="small">The shop runs on test keys. Nothing here costs real money.</p><//>`}

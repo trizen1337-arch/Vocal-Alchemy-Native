@@ -14,6 +14,7 @@ const town = await start(), ROOT = '/Documents/VocalAlchemyAlpha', KEY = 'deivox
 const browser = await playwright[kind].launch(kind === 'chromium' ? { executablePath: process.env.BROWSER_AT, args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] } : {});
 const wrong = [], rest = (ms) => new Promise((r) => setTimeout(r, ms));
 const page = await (await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: 2, hasTouch: true })).newPage();
+await page.addInitScript(() => { try { localStorage.setItem('dvx.grown', 'true'); } catch {} });
 page.setDefaultTimeout(60_000); page.on('pageerror', (e) => wrong.push(`${e.message} ${(e.stack || '').split('\n').slice(0, 6).join(' | ')}`));
 const shot = async (n) => { await rest(700); await page.screenshot({ path: path.join(out, `web-${n}.png`) }); console.log('SHOT', n); };
 const studio = (f, ...x) => page.evaluate(`import('/js/studio/room.js').then(({ room }) => (${f})(room, ...${JSON.stringify(x)}))`);

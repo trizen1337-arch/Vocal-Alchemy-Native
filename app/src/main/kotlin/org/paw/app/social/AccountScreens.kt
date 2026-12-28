@@ -106,7 +106,7 @@ fun AccountScreen(session: SocialSession) {
             if (way == Way.Join || play) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { old = !old }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(if (old) Colors.accent else Colors.up), contentAlignment = Alignment.Center) { if (old) Icon(Glyph.Check, Colors.ink, 17.dp) }
-                    Text(if (org.paw.app.BuildConfig.PLAY) "   I'm 18 or older" else "   I'm 13 or older", style = Type.body)
+                    Text("   I'm 18 or older", style = Type.body)
                 }
             }
             wrong?.let { Text(it, style = Type.small.copy(color = Color(0xFFFF8A8F), fontSize = 14.sp)) }

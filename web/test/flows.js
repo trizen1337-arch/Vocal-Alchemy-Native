@@ -11,8 +11,9 @@ const browser = await playwright[kind].launch(kind === 'chromium' ? { executable
 const town = await start();
 const call = (who, method, path, body) => fetch(`http://127.0.0.1:${town.town}${path}`, { method, headers: { authorization: `Bearer ${town.tokens[who]}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then(async (r) => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
 const later = (ms) => fetch(`http://127.0.0.1:${town.town}/demo/later`, { method: 'POST', body: JSON.stringify({ ms }) });
-async function person(as, at = '/') {
+async function person(as, at = '/', grown = true) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true }), page = await ctx.newPage(), errors = [];
+  if (grown) await ctx.addInitScript(() => { try { localStorage.setItem('dvx.grown', 'true'); } catch { /* not a page */ } });
   page.on('pageerror', (e) => errors.push(e.message));
   page.setDefaultTimeout(12_000);
   await page.goto(as ? `${town.url}/dev/as/${as}?to=${encodeURIComponent(at)}` : town.url + at);
@@ -182,7 +183,7 @@ const FLOWS = {
     const p = await person(null, `/account?invite=${code}`);
     await p.field('Handle').fill('@Fresh_One'); await p.field('Artist name').fill('Fresh One'); await p.field('Password').fill('four words in here');
     assert.equal(await p.field('Invite code').inputValue(), code);
-    await p.page.getByRole('checkbox', { name: "I'm 13 or older" }).click(); await p.press('Join');
+    await p.page.getByRole('checkbox', { name: "I'm 18 or older" }).click(); await p.press('Join');
     await p.see('Write this down').waitFor(); await p.press('I have it somewhere safe');
     await p.see('Judge now').waitFor();
     assert.equal(await p.page.evaluate(() => document.cookie), '', 'No script can read the sign-in');
@@ -278,6 +279,11 @@ const FLOWS = {
   async 'Barvis works without an account, and says when a place needs one'() {
     const p = await person(null, '/'); await p.press('Make something'); await p.page.getByText('Ask Barvis').click(); const box = p.page.getByRole('dialog').getByRole('textbox'); await p.see("Let's go record").waitFor();
     await box.fill('open my chats'); await box.press('Enter'); await p.page.waitForURL(/account/); await p.done();
+  },
+  async 'whoever joined when it was 13 is asked once whether they are 18'() {
+    const p = await person('sots', '/', false); await p.see('Are you 18 or older?').waitFor();
+    await p.press("I'm 18 or older"); await p.see('Are you 18 or older?').waitFor({ state: 'hidden' }); await p.page.reload(); await p.see('Swing on the Porch').waitFor(); assert.equal(await p.page.getByText('Are you 18 or older?').count(), 0); await p.done();
+    const no = await person('kaylo', '/', false); await no.see('Are you 18 or older?').waitFor(); await no.press('Sign out'); await no.see('Are you 18 or older?').waitFor({ state: 'hidden' }); assert.equal((await no.page.evaluate(() => fetch('/api/v1/me').then((r) => r.status))), 401); await no.done();
   },
   async 'back goes where it should, and closes a sheet first'() {
     const p = await person('sots', '/');
