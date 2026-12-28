@@ -56,7 +56,13 @@ locked and handed over is in `docs/google-play.md` on the app's branch, and that
 “For security reasons, the upload key must be different to the deployment key” (seen in Play Console on December 28, 2026).
 So step 5 on that page isn't optional here: register the certificate of the upload key from step 3 below.
 
-From then on every bundle that goes to Google is signed with the **upload key**, never with the app's key. That holds for
+**What happened on December 28 isn't written down yet.** ChatGPT did the setup, and beta 2 is out for internal testing.
+Its session compared beta 3 with beta 2's certificate, which is the app's own (`C1:85:F7…`). If Google took beta 2 with
+that signature, the app's own key is the registered upload key, Google signs with one it made itself, and bundles go up as
+the release run makes them. Play Console says which it is: Test and release, App integrity, App signing, “Upload key
+certificate”. If that starts with `C1:85:F7`, skip the next paragraph and step 3.
+
+Otherwise every bundle that goes to Google is signed with the **upload key**, never with the app's key. That holds for
 the first one, sent by hand, too: the release run on the app's branch signs its Google Play bundle with the app's key, so
 that bundle has to be signed again with the upload key first. `play-beta.yml` stays on `play/sign.sh` with
 `DEIVOX_PLAY_UPLOAD_KEY`. Copies handed out outside Google Play keep the app's key.
@@ -207,10 +213,10 @@ In order. “Site” means the website and server, so that both stay the same.
 
 | | Google's rule | Deivox today | What to do |
 |---|---|---|---|
-| 1 | The privacy policy and the reports need a contact | `TAKEDOWN_CONTACT` is empty, so the pages say “the contact listed in the app”, and there is none | The owner picks an address, and it goes on the server |
+| 1 | The privacy policy and the reports need a contact | `TAKEDOWN_CONTACT` on the server is deivox.mod@gmail.com (seen December 28) | Done |
 | 2 | Reviewers have to get in, any time, without a code sent to them | Joining takes an invite | An account for reviewers without two-step sign-in, and an invite code with enough uses for testers |
 | 3 | An app from Play may not update itself any other way | The copy for Play no longer asks for newer versions (beta 1 and later) | Done |
-| 4 | The app may not lead people to another way of paying for digital goods | The copy for Play sells through Google. But Barvis still says there that membership can be paid “with money on the website” (`HowTo.kt`), and the rules and privacy pages opened from the app link to “Buying on Deivox” | Leave both out of the copy for Play |
+| 4 | The app may not lead people to another way of paying for digital goods | The copy for Play sells through Google. But Barvis still says there that membership can be paid “with money on the website” (`HowTo.kt`), and the rules and privacy pages opened from the app link to “Buying on Deivox” | Barvis's line and the checkout wording are out since beta 3 (29). Left: the link to “Buying on Deivox” on the pages |
 | 5 | Accounts can be deleted in the app and from a web page | In the app: yes. Web page: written on this branch, not live | Put `/delete-account` live |
 | 6 | Social apps publish what they do against child abuse | Written on this branch as `/child-safety`, not live | Put it live, with the contact |
 | 7 | People accept the rules before they post | “Joining means you keep to the house rules” stands under the button | Make it part of the tick, with a link |
