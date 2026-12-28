@@ -833,7 +833,9 @@ data class Give(val id: String, val from: Long, val to: Long)
 /** A way to earn credits. */
 data class Earn(val id: String, val credits: Int, val most: Int, val least: Int)
 
-data class Membership(val until: Long?, val credits: Int, val weekCost: Int, val weekDays: Int, val weekOpen: Boolean, val monthCost: Int, val monthDays: Int, val gives: List<Give>, val earns: List<Earn>) {
+data class BarvisPlus(val until: Long, val shortPerDay: Int, val fullPerWeek: Int)
+
+data class Membership(val until: Long?, val credits: Int, val weekCost: Int, val weekDays: Int, val weekOpen: Boolean, val monthCost: Int, val monthDays: Int, val gives: List<Give>, val earns: List<Earn>, val plus: BarvisPlus? = null) {
     companion object {
         fun from(o: JSONObject): Membership {
             val w = o.optJSONObject("week") ?: JSONObject()
@@ -841,6 +843,7 @@ data class Membership(val until: Long?, val credits: Int, val weekCost: Int, val
             return Membership(
                 if (o.isNull("until")) null else o.optLong("until"), o.optInt("credits"), w.optInt("credits"), w.optInt("days"), w.optBoolean("open"), m.optInt("credits"), m.optInt("days"),
                 o.list("gives") { Give(it.optString("id"), it.optLong("from"), it.optLong("to")) }, o.list("earns") { Earn(it.optString("id"), it.optInt("credits"), it.optInt("most"), it.optInt("least")) },
+                o.optJSONObject("barvisPlus")?.let { BarvisPlus(it.optLong("until"), it.optInt("shortPerDay"), it.optInt("fullPerWeek")) },
             )
         }
     }

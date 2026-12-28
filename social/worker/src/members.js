@@ -28,6 +28,7 @@ async function view(env, user) {
   const P = RULES.prizes;
   return {
     member: on, until: on ? user.premium_until : null, how: on ? last?.how ?? 'gift' : null,
+    ...(env.AI && user.barvis_plus_until > now(env) ? { barvisPlus: reviewPlan(env, user) } : {}),
     credits: user.credits,
     week: { credits: RULES.member.weekCost, days: RULES.member.weekDays, open: !on || user.premium_until < now(env) + RULES.member.aheadDays * DAY },
     month: { credits: RULES.member.monthCost, days: RULES.member.monthDays, open: !on || user.premium_until < now(env) + RULES.member.aheadDays * DAY },
@@ -107,6 +108,29 @@ export async function giveMembership(request, env) {
       .bind(newId('mb_'), u.id, days ? 'gift' : 'ended', days, admin.id, t, until),
     logged(env, admin, 'member', 'user', u.id, { about: u.id, note: days ? `${days} days` : 'ended' }),
     days && u.id !== admin.id && notice(env, { to: u.id, key: 'member', kind: 'member', actor: admin.id, body: String(days) }),
+  ]);
+  return json({ ok: true, until: until || null });
+}
+
+// Plus replaces the review limits only. It cannot affect rank, votes or rewards.
+export function reviewPlan(env, user) {
+  if (user.barvis_plus_until > now(env)) return { ...RULES.barvis.plus, until: user.barvis_plus_until };
+  if (isMember(env, user)) return { shortPerDay: RULES.barvis.memberPerDay, fullPerWeek: 1 };
+  return { shortPerDay: 0, fullPerWeek: 0 };
+}
+
+// Pilot only. Set a duration from now, never stack a retried request.
+export async function grantBarvisPlus(request, env) {
+  const admin = await requireUser(request, env);
+  requireAdmin(admin);
+  requireFresh(env, admin);
+  const b = await body(request);
+  const days = int(b.days, { min: 0, max: 366, name: 'days' });
+  const u = await userByHandle(env, b.handle || '');
+  const until = days ? now(env) + days * DAY : 0;
+  await runAll(env, [
+    env.DB.prepare('UPDATE users SET barvis_plus_until = ? WHERE id = ?').bind(until, u.id),
+    logged(env, admin, 'member', 'user', u.id, { about: u.id, note: 'Barvis Plus • ' + (days ? days + ' days' : 'ended') }),
   ]);
   return json({ ok: true, until: until || null });
 }

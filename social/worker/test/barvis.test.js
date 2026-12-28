@@ -359,3 +359,46 @@ test('nobody tagged it: he goes by his ears, says so, and changes nothing on the
   const t = (await w.get(`/v1/tracks/${id}`, ann)).body.track; assert.deepEqual([t.sound, t.writing], [[], []]);
   assert.equal(AI.said.ear, 2);
 });
+
+test('Plus grants are private, reversible and independent from ordinary membership', async () => {
+  const { w, boss, ann } = await people(model(), 'ann');
+  const grant = (actor, days) => w.post('/v1/admin/barvis-plus', actor, { handle: 'ann', days });
+  const plan = async () => (await w.get('/v1/membership', ann)).body.membership;
+  assert.equal((await grant(ann, 7)).status, 403);
+  assert.equal((await grant(boss, -1)).status, 400);
+  assert.equal((await grant(boss, 7)).status, 200);
+  assert.equal((await plan()).member, false);
+  assert.deepEqual((await plan()).barvisPlus, { ...B.plus, until: w.now() + 7 * DAY });
+  member(w, ann);
+  const before = (await plan()).until;
+  assert.equal((await grant(boss, 0)).status, 200);
+  assert.equal((await plan()).barvisPlus, undefined);
+  assert.equal((await plan()).until, before);
+  await grant(boss, 2);
+  w.advance(2 * DAY);
+  assert.equal((await plan()).barvisPlus, undefined);
+  assert.equal((await plan()).until, before);
+});
+
+test('Plus caps automatic and manual reviews and never spends credits on concurrent included requests', async () => {
+  const { w, boss, ann } = await people(model(), 'ann');
+  await w.post('/v1/admin/barvis-plus', boss, { handle: 'ann', days: 30 });
+  w.sql('UPDATE users SET credits = 500 WHERE id = ?', ann.id);
+  const ids = [];
+  for (let i = 0; i <= B.plus.shortPerDay; i++) ids.push(await post(w, ann, 'Song ' + i));
+  const last = ids.at(-1);
+  assert.equal((await on(w, ann, last)).ask.why, 'today');
+  assert.equal((await w.get('/v1/barvis', ann)).body.next, 'today');
+  const send = (id, kind = 'full') => w.post('/v1/tracks/' + id + '/barvis', ann, { kind });
+  assert.equal((await send(last, 'short')).status, 403);
+  const before = w.sql('SELECT credits FROM users WHERE id = ?', ann.id).credits;
+  const results = await Promise.all(ids.slice(0, 5).map(id => send(id)));
+  assert.equal(results.filter(r => r.status === 201).length, B.plus.fullPerWeek);
+  assert.equal((await on(w, ann, last)).plusRemaining, 0);
+  assert.equal((await send(last)).status, 402);
+  assert.equal(w.sql('SELECT credits FROM users WHERE id = ?', ann.id).credits, before);
+  w.advance(DAY);
+  assert.equal((await send(last, 'short')).status, 201);
+  w.advance(6 * DAY);
+  assert.equal((await on(w, ann, last)).plusRemaining, B.plus.fullPerWeek);
+});

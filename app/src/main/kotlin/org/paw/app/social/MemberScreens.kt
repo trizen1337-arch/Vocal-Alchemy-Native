@@ -36,7 +36,7 @@ private fun givesWords(g: Give): Triple<String, String?, Glyph>? = when (g.id) {
     "space" -> Triple("${g.to shr 30} GB for what you post", "Everyone has ${g.from shr 30} GB", Glyph.Upload)
     "uploads" -> Triple("Up to ${g.to} songs a day", "Everyone can post ${g.from}", Glyph.Music)
     "checkin" -> Triple("Double credits for checking in", null, Glyph.Calendar)
-    "barvis" -> Triple("Barvis listens to every song", "Everyone gets it on their first. Members also have a full read free every week", Glyph.Ear)
+    "barvis" -> Triple("Up to ${g.to} short reviews per day", "Everyone gets it on their first. Members also have a full read free every week", Glyph.Ear)
     "ring" -> Triple("A gold ring with your own sound wave", "Around your picture, wherever people see it", Glyph.Star)
     else -> null
 }
@@ -93,6 +93,12 @@ fun MembershipPage(session: SocialSession) {
                             }, Modifier.fillMaxWidth(), look = if (days == m.monthDays && (shop?.open != true || shop.renews == true)) Look.Fame else Look.Quiet, enabled = m.credits >= cost, icon = Glyph.Star)
                             Text("You have ${count(m.credits, "credit")}.", style = Type.small)
                         }
+                    }
+                }
+                m.plus?.let { plus ->
+                    item {
+                        Section("Barvis Plus")
+                        Line("Active through ${day(plus.until, "d MMMM")}", "Up to ${plus.shortPerDay} short reviews per 24 hours and ${plus.fullPerWeek} full lyric reviews per 7 days. These limits replace the standard review limits.", Glyph.Ear)
                     }
                 }
                 item { Section("What members get") }

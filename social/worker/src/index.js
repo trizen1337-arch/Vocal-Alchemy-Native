@@ -391,6 +391,7 @@ const ROUTES = [
   ['DELETE', '/v1/admin/releases/:code', (r, env, u, code) => problems.takeBack(r, env, code)],
   ['POST', '/v1/admin/roles', (r, env) => team.setRole(r, env)],
   ['POST', '/v1/admin/membership', (r, env) => members.giveMembership(r, env)],
+  ['POST', '/v1/admin/barvis-plus', (r, env) => members.grantBarvisPlus(r, env)],
   ['POST', '/v1/admin/spotlight', (r, env) => team.spotlight(r, env)],
   ['POST', '/v1/admin/feature', (r, env) => team.feature(r, env)],
   ['POST', '/v1/admin/verify', (r, env) => team.verify(r, env)],
