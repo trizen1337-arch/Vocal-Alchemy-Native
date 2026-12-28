@@ -730,34 +730,53 @@ struct Reverb : EffectBase<8> {
         mSnap = true;
     }
 
-    // One channel of the comb bank + allpass chain, advanced by one sample.
-    inline float tank(int c, float send, float feedback, float damp1, float damp2) {
-        float acc = 0.0f;
+    // One channel of the comb bank + allpass chain over a chunk, line after line
+    // instead of sample after sample: the same sums in the same order, without
+    // going to sixteen places in memory for each of them.
+    template<class F>
+    static void along(float* line, unsigned long len, unsigned long& idx, unsigned long n, F step) {
+        for (unsigned long done = 0; done < n;) {
+            const unsigned long run = std::min(n - done, len - idx);
+            step(line + idx, done, run);
+            done += run;
+            idx += run;
+            if (idx == len) idx = 0;
+        }
+    }
+    void tank(int c, const float* send, float* __restrict acc, unsigned long n, float feedback, float damp1, float damp2) {
+        std::fill_n(acc, n, 0.0f);
         for (int k = 0; k < kCombCount; ++k) {
-            float* b = mComb[c][k];
-            const unsigned long idx = mCombIdx[c][k];
-            const float out = b[idx];
-            mCombStore[c][k] = flush(out * damp2 + mCombStore[c][k] * damp1);
-            b[idx] = flush(send + mCombStore[c][k] * feedback);
-            mCombIdx[c][k] = wrapInc(idx, mCombLen[c][k]);
-            acc += out;
+            float store = mCombStore[c][k];
+            along(mComb[c][k], mCombLen[c][k], mCombIdx[c][k], n, [&](float* __restrict b, unsigned long at, unsigned long run) {
+                const float* in = send + at;
+                float* out = acc + at;
+                for (unsigned long i = 0; i < run; ++i) {
+                    const float was = b[i];
+                    store = flush(was * damp2 + store * damp1);
+                    b[i] = flush(in[i] + store * feedback);
+                    out[i] += was;
+                }
+            });
+            mCombStore[c][k] = store;
         }
-        for (int k = 0; k < kAllpassCount; ++k) {
-            float* b = mAllpass[c][k];
-            const unsigned long idx = mAllpassIdx[c][k];
-            const float stored = b[idx];
-            b[idx] = flush(acc + stored * kAllpassFeedback);
-            acc = stored - acc;
-            mAllpassIdx[c][k] = wrapInc(idx, mAllpassLen[c][k]);
-        }
-        for (int k = 0; k < kSmearCount; ++k) {
-            const unsigned long idx = mSmearIdx[c][k];
-            const float stored = mSmear[c][k][idx], v = acc - kSmear * stored;
-            mSmear[c][k][idx] = flush(v);
-            acc = stored + kSmear * v;
-            mSmearIdx[c][k] = wrapInc(idx, mSmearLen[c][k]);
-        }
-        return acc;
+        for (int k = 0; k < kAllpassCount; ++k)
+            along(mAllpass[c][k], mAllpassLen[c][k], mAllpassIdx[c][k], n, [&](float* __restrict b, unsigned long at, unsigned long run) {
+                float* x = acc + at;
+                for (unsigned long i = 0; i < run; ++i) {
+                    const float stored = b[i], in = x[i];
+                    b[i] = flush(in + stored * kAllpassFeedback);
+                    x[i] = stored - in;
+                }
+            });
+        for (int k = 0; k < kSmearCount; ++k)
+            along(mSmear[c][k], mSmearLen[c][k], mSmearIdx[c][k], n, [&](float* __restrict b, unsigned long at, unsigned long run) {
+                float* x = acc + at;
+                for (unsigned long i = 0; i < run; ++i) {
+                    const float stored = b[i], v = x[i] - kSmear * stored;
+                    b[i] = flush(v);
+                    x[i] = stored + kSmear * v;
+                }
+            });
     }
 
     void run(unsigned long count) {
@@ -780,6 +799,7 @@ struct Reverb : EffectBase<8> {
             const float fn = static_cast<float>(n);
             // Size and damping are filter coefficients, so chunk rate is enough.
             // Pre-delay and mix ramp per sample, same as the delay's do.
+            float send[kChunk], dry[2][kChunk], wet[2][kChunk], mixes[kChunk];
             const float feedback = mSize.step(sizeTarget) * kRoomScale + kRoomOffset;
             const float damp1 = mDamp.step(dampTarget) * kDampScale;
             const float damp2 = 1.0f - damp1;
@@ -801,11 +821,16 @@ struct Reverb : EffectBase<8> {
                 mPre[1][mPreWrite] = flush(r);
                 mPreWrite = wrapInc(mPreWrite, mPreLen);
 
-                const float send = (pl + pr) * kReverbInGain;
-                const float wl = tank(0, send, feedback, damp1, damp2);
-                const float wr = tank(1, send, feedback, damp1, damp2);
-                io.outL[i] = l + (wl - l) * mix;
-                io.outR[i] = r + (wr - r) * mix;
+                send[i - done] = (pl + pr) * kReverbInGain;
+                dry[0][i - done] = l;
+                dry[1][i - done] = r;
+                mixes[i - done] = mix;
+            }
+            tank(0, send, wet[0], n, feedback, damp1, damp2);
+            tank(1, send, wet[1], n, feedback, damp1, damp2);
+            for (unsigned long i = 0; i < n; ++i) {
+                io.outL[done + i] = dry[0][i] + (wet[0][i] - dry[0][i]) * mixes[i];
+                io.outR[done + i] = dry[1][i] + (wet[1][i] - dry[1][i]) * mixes[i];
             }
             done += n;
         }
