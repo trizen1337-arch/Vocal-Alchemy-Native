@@ -165,6 +165,7 @@ class Uploads extends Store {
     while (!it.done) { p.step = it.says; p.progress = it.progress * lead; this.emit(); await wait(60); try { on(); } catch (e) { it.stop(); throw e; } }
     p.step = 'Getting it ready';
     const m = await it.made;
+    if (p.goal?.matchup && m.durationMs > 90000) throw new Error("Trim this verse to 90 seconds or less.");
     p.parts = [{ name: 'audio', type: 'audio/ogg', blob: m.song }, m.preview && { name: 'preview', type: 'audio/ogg', blob: m.preview }, p.cover && { name: 'cover', type: 'image/jpeg', blob: p.cover }].filter(Boolean);
     p.body = { ...p.body, durationMs: m.durationMs, peaks: m.peaks, ...(m.hits && { hits: m.hits }), ...(m.facts && { facts: m.facts }), bytes: p.parts.reduce((n, x) => n + x.blob.size, 0) };
     p.kept = Promise.resolve(p.kept).then(() => this.#write(p));
@@ -187,6 +188,10 @@ class Uploads extends Store {
     if (g?.kind === 'cypher') return [`/track/${id}`, "The cypher is up, on everybody's page"];
     if (p.kind === 'photo') return [`/track/${id}`, 'Posted'];
     if (p.kind === 'beat') return [`/beat/${id}`, "Your beat is up. You'll hear when someone gets on it"];
+    if (g?.matchup) {
+      await ask(() => api.post('/v1/matches/' + encodeURIComponent(g.matchup) + '/verse', { round: g.round, trackId: id }));
+      return ['/battles?tab=4', 'Round submitted'];
+    }
     if (g?.kind === 'callout') return [`/battle/${await this.#callOut(id, g, ask)}`, g.who ? `@${g.who} has been called out` : 'Your battle is open'];
     if (g?.kind === 'answer') { await this.#answer(id, g, ask); return [`/battle/${g.battle}`, 'Your answer is in. Voting is open']; }
     if (g?.kind === 'contest') { const t = (await ask(() => api.get(`/v1/tracks/${id}`))).track; return [`/contest/${g.contest}`, t.contestId === g.contest ? `You're in ${g.title}` : `Posted, but ${g.title} is closed`]; }

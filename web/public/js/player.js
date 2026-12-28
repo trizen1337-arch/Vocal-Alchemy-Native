@@ -202,17 +202,23 @@ session.onPulse = () => listens.send();
 
 /** Plays one verse of a battle; the other follows. What was heard is told to the server, which counts votes only from ears. */
 let hearing = 0;
-export function playVerse(b, side) {
+export function playVerse(b, side, line = [b]) {
   const t = b[side];
   if (!t) return;
   if (player.current === t.id) { player.toggle(); return; }
-  player.queue = [b.by, b.to].filter((x) => x?.audio);
+  player.queue = line.flatMap(x => [x.by,x.to]).filter((x) => x?.audio);
   player.queue.length && player.current !== t.id && player.song(t, player.queue);
-  if (b.status !== 'voting' || b.yourSide || session.bout(b).yourVote || !session.signedIn) return;
+  if (!session.signedIn) return;
   const mine = ++hearing;
   let said = '', since = 0;
   const tick = async () => {
     if (mine !== hearing) return;
+    const b = line.find(x=>player.current===x.by?.id || player.current===x.to?.id);
+    if (!b) return;
+    if (b.status !== 'voting' || b.yourSide || session.bout(b).yourVote) {
+      if (line.length>1) setTimeout(tick,1000);
+      return;
+    }
     const at = player.current === b.by?.id ? 'by' : player.current === b.to?.id ? 'to' : null;
     if (!at) return;
     if (at !== said || (player.playing && since >= 3)) {

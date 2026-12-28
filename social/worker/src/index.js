@@ -14,6 +14,8 @@ import * as mod from './moderation.js';
 import * as judge from './judge.js';
 import * as feeds from './feeds.js';
 import * as top from './top.js';
+import * as leagues from './leagues.js';
+import * as air from './battleRadio.js';
 import * as battles from './battles.js';
 import * as beats from './beats.js';
 import * as contests from './contests.js';
@@ -207,6 +209,16 @@ const ROUTES = [
   ['POST', '/v1/stripe', (r, env) => pay.hook(r, env)],
 
   // Battles
+  ['GET', '/v1/leagues', (r, env) => leagues.board(r, env)],
+  ['POST', '/v1/leagues/:mode', (r, env, u, mode) => leagues.signup(r, env, mode)],
+  ['POST', '/v1/matches/:id/verse', (r, env, u, id) => leagues.submit(r, env, id)],
+  ['PUT', '/v1/spotlights/:id', (r, env, u, id) => leagues.spotlight(r, env, id)],
+  ['GET', '/v1/battle-radio', (r, env) => air.radio(r, env)],
+  ['GET', '/v1/battles/:id/promote', (r, env, u, id) => air.quote(r, env, id)],
+  ['POST', '/v1/battles/:id/promote', (r, env, u, id) => air.promote(r, env, id)],
+  ['POST', '/v1/pitches/:id', (r, env, u, id) => air.pitch(r, env, id)],
+  ['GET', '/v1/pitches', (r, env) => air.inbox(r, env)],
+  ['DELETE', '/v1/pitches/:id', (r, env, u, id) => air.inbox(r, env, id)],
   ['POST', '/v1/battles', (r, env) => battles.createBattle(r, env)],
   ['GET', '/v1/battles', (r, env, u) => battles.listBattles(r, env, u)],
   ['GET', '/v1/battles/:id', (r, env, u, id) => battles.getBattle(r, env, id)],
@@ -430,6 +442,9 @@ export async function handle(request, env) {
 
 /** Once a minute (wrangler.toml): what was bought through Google Play, then the next song for Barvis, and a second one while there is time. */
 export async function scheduled(event, env) {
+  if (event?.scheduledTime && new Date(event.scheduledTime).getUTCDay() === 1 && new Date(event.scheduledTime).getUTCHours() === 0) {
+    await leagues.draw(env).catch(e => console.error('league draw',e.message));
+  }
   await play.lookAfter(env).catch((e) => console.error(JSON.stringify({ at: 'play', error: String(e?.message || e) })));
   for (let i = 0; i < 2; i++) if (!(await barvis.work(env))) break;
 }

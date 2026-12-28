@@ -57,7 +57,7 @@ fun rememberMixes(session: SocialSession): List<Mixdown>? {
 
 /** What a posted song is for, in words. */
 fun Goal.says(): String = when (this) {
-    is Goal.CallOut -> if (handle != null) "Calls out @$handle" else "Open to anyone who steps up"
+    is Goal.CallOut -> if (matchup != null) "League round $round · @$handle" else if (handle != null) "Calls out @$handle" else "Open to anyone who steps up"
     is Goal.Answer -> "Answers @$against"
     is Goal.Enter -> "Entry for $title"
     is Goal.Verse -> "Your verse for ${cypher.title}"
@@ -194,11 +194,11 @@ private fun PostForm(session: SocialSession, d: SongDraft, m: Mixdown, goal: Goa
         }
         Column(Modifier.background(Colors.panel).padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             SendButton(
-                session, d, when (goal) { is Goal.CallOut -> if (goal.handle != null) "Call out @${goal.handle}" else "Open the battle"; is Goal.Answer -> "Send your answer"; is Goal.Enter -> "Enter it"; is Goal.Cypher -> "Post the cypher"; is Goal.Shared -> "Publish it"; is Goal.Verse, null -> "Post it" },
+                session, d, when (goal) { is Goal.CallOut -> if (goal.matchup != null) "Submit round ${goal.round}" else if (goal.handle != null) "Call out @${goal.handle}" else "Open the battle"; is Goal.Answer -> "Send your answer"; is Goal.Enter -> "Enter it"; is Goal.Cypher -> "Post the cypher"; is Goal.Shared -> "Publish it"; is Goal.Verse, null -> "Post it" },
                 ok = d.title.isNotBlank() && !bad, icon = if (battle) Glyph.Battle else Glyph.Upload,
             ) { session.post(NewSong(m.file, d.title.trim(), d.about.trim(), d.lyrics.trim(), d.kind, d.explicit, d.on.handles, d.on.guests, m.beat, if (m.beat == null) d.credit.trim() else "", d.cover, goal)) }
             Text(
-                if (goal is Goal.CallOut && goal.handle != null) "They get your verse and have three days to answer on the same beat." else if (goal is Goal.CallOut) "Whoever answers first is in. Voting opens after that."
+                if (goal is Goal.CallOut && goal.matchup != null) "90 seconds maximum. Both verses unlock together. Submissions are final." else if (goal is Goal.CallOut && goal.handle != null) "They get your verse and have three days to answer on the same beat." else if (goal is Goal.CallOut) "Whoever answers first is in. Voting opens after that."
                 else if (goal is Goal.Answer) "Voting opens the moment it's up." else "It goes to Recent right away, and to ten judges as they come by.",
                 style = Type.tiny,
             )
@@ -231,13 +231,13 @@ fun GetVersePage(session: SocialSession, goal: Goal, beat: BeatTag?) {
             }
             if (battle?.by != null) { SongRow(battle.by, session, about = "The verse you're answering"); Spacer(Modifier.height(8.dp)) }
             if (on != null) Choice(Glyph.Record, "Record on ${on.title}", if (goal is Goal.Answer) "The same beat they used, opened in the studio" else "Opens in the studio with the beat in place", Colors.red) { session.recordOnTag(on, aim) }
-            if (goal !is Goal.Answer || on == null) Choice(Glyph.Beat, "Pick a beat", "From the library, your saved ones, or upload your own", Colors.on) { session.open(Route.Beats(aim)) }
-            Choice(Glyph.Mic, "Acapella", "No beat, just you", Colors.warn) { session.recordBare(aim) }
+            if ((goal as? Goal.CallOut)?.matchup == null && (goal !is Goal.Answer || on == null)) Choice(Glyph.Beat, "Pick a beat", "From the library, your saved ones, or upload your own", Colors.on) { session.open(Route.Beats(aim)) }
+            if ((goal as? Goal.CallOut)?.matchup == null || on == null) Choice(Glyph.Mic, "Acapella", "No beat, just you", Colors.warn) { session.recordBare(aim) }
             Section("Or send what you have")
             Choice(Glyph.Upload, if (copying) "Opening it" else "A file on this phone", "From any app", Colors.accent) { if (!copying) file() }
-            for (x in mixes.orEmpty().take(12)) MixRow(x) { session.open(Route.Post(x, aim)) }
+            for (x in mixes.orEmpty().take(12)) MixRow(x) { session.open(Route.Post(if ((goal as? Goal.CallOut)?.matchup != null) x.copy(beat = on) else x, aim)) }
             val songs = mine.orEmpty().filter { session.isMe(it.artist) && !it.isPhoto && !it.battleOnly && it.status == "live" }.take(12)
-            if (songs.isNotEmpty() && goal !is Goal.Enter) {
+            if (songs.isNotEmpty() && goal !is Goal.Enter && (goal as? Goal.CallOut)?.matchup == null) {
                 Section("Songs you've posted")
                 for (t in songs) SongRow(t, session, trail = { Push("Use it", { session.useSong(t, aim) }, height = 38.dp) })
             }

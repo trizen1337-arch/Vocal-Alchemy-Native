@@ -16,14 +16,16 @@ export const isCypher = (g) => g?.kind === 'verse' || g?.kind === 'cypher';
 export function goalQuery(g) {
   if (!g || isCypher(g) || g.kind === 'shared') return ''; // those never travel in an address
   const p = new URLSearchParams(g.kind === 'callout' ? { call: g.who || '' } : g.kind === 'answer' ? { answer: g.battle, vs: g.who || '' } : { contest: g.contest, name: g.title || '' });
+  if (g.matchup) { p.set('matchup', g.matchup); p.set('round', g.round); }
   return p.toString();
 }
 export function goalOf(p) {
+  if (p.has('call') && p.has('matchup')) return { ...callOut(p.get('call')), matchup: p.get('matchup'), round: Number(p.get('round')) };
   if (p.has('call')) return callOut(p.get('call'));
   if (p.has('answer')) return answer(p.get('answer'), p.get('vs'));
   if (p.has('contest')) return enter(p.get('contest'), p.get('name'));
   return null;
 }
 export const with_ = (path, ...parts) => { const s = parts.filter(Boolean).join('&'); return s ? `${path}?${s}` : path; };
-export const says = (g) => (!g ? null : g.kind === 'callout' ? (g.who ? `Calls out @${g.who}` : 'Open to anyone who steps up') : g.kind === 'answer' ? `Answers @${g.who}` : g.kind === 'verse' ? `Your verse for ${g.cypher.title}` : g.kind === 'cypher' ? `The cypher ${g.cypher.title}` : g.kind === 'shared' ? 'It goes on the page of everybody who worked on it' : `Entry for ${g.title}`);
+export const says = (g) => (!g ? null : g.matchup ? `League round ${g.round} · @${g.who}` : g.kind === 'callout' ? (g.who ? `Calls out @${g.who}` : 'Open to anyone who steps up') : g.kind === 'answer' ? `Answers @${g.who}` : g.kind === 'verse' ? `Your verse for ${g.cypher.title}` : g.kind === 'cypher' ? `The cypher ${g.cypher.title}` : g.kind === 'shared' ? 'It goes on the page of everybody who worked on it' : `Entry for ${g.title}`);
 export const isBattle = (g) => g?.kind === 'callout' || g?.kind === 'answer';

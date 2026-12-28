@@ -1,21 +1,22 @@
 // Where people go up against each other: battles, beats to do it on, the beat
 // of the day, contests and the charts.
-import { html, useState } from './vendor/preact.js';
+import { html, useState, useEffect } from './vendor/preact.js';
 import { session, useSession, useStore, useLoad, usePages, useSettled, api, q, label, ago, left, day, shortDay, count, clock, grouped, tidy, GENRES, beatFacts, saveAs } from './core.js';
-import { player } from './player.js';
-import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, More, Tabs, Chips, Empty, Ready, Words, Input, Section, MoreMenu, Cover, Waveform, PlayDisc, act, ask, changePicture } from './look.js';
+import { player, playVerse } from './player.js';
+import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, More, Tabs, Chips, Empty, Ready, Words, Input, Section, MoreMenu, Cover, Waveform, PlayDisc, act, ask, askLine, changePicture } from './look.js';
 import { BattleCard, BattleRow, BeatRow, SongRow, PersonRow, CrewRow, Crowns, BATTLE } from './cards.js';
-import { shareInChat, report } from './actions.js';
+import { shareInChat, report, addToPlaylist } from './actions.js';
 import { Shield } from './tools.js';
 import { useComments, Comments, CommentBar } from './feed.js';
 import { goalOf, goalQuery, says, enter, with_ } from './goals.js';
 import { studio } from './door.js';
 
-const BATTLE_TABS = [['live', 'Voting'], ['open', 'Wanted'], ['mine', 'Yours'], ['done', 'Finished']];
+const BATTLE_TABS = [['live', 'Voting'], ['open', 'Wanted'], ['mine', 'Yours'], ['done', 'Finished'], ['leagues','Leagues'], ['radio','Battle Radio']];
 const NONE = { live: ['Nothing to vote on right now', 'Start one and get people picking sides.'], open: ['Nobody is waiting for an answer', 'Put a verse up and let someone step to it.'], mine: ["You haven't battled yet", 'Call someone out from their page, or open one to anyone.'], done: ['No battle is over yet', "They'll be kept here with how they ended."] };
 export function BattlesPage({ params }) {
   const [tab, setTab] = useState(+(params.get('tab') || 0));
-  return html`<${Page} title="Battles" actions=${html`<${IconButton} g="Trophy" label="Charts" onClick=${() => session.open('/charts/battles')}/>`}><${Tabs} options=${BATTLE_TABS.map((t) => t[1])} selected=${tab} onSelect=${setTab} color=${BATTLE}/><${BattleList} key=${tab} kind=${BATTLE_TABS[tab][0]}/>
+  if (tab === 4 || tab === 5) return html`<${Page} title="Battles"><${Tabs} options=${BATTLE_TABS.map(t=>t[1])} selected=${tab} onSelect=${setTab} color=${BATTLE}/><${Arena} key=${tab} radio=${tab===5}/><//>`;
+  return html`<${Page} title="Battles"  actions=${html`<${IconButton} g="Trophy" label="Charts" onClick=${() => session.open('/charts/battles')}/>`}><${Tabs} options=${BATTLE_TABS.map((t) => t[1])} selected=${tab} onSelect=${setTab} color=${BATTLE}/><${BattleList} key=${tab} kind=${BATTLE_TABS[tab][0]}/>
     <${Push} className="floating" text="Start a battle" icon="Battle" onClick=${() => session.go('/verse?call=')}/><//>`;
 }
 function BattleList({ kind }) {
@@ -27,6 +28,10 @@ export function BattleScreen({ id }) {
   const load = useLoad(`battle-${id}`, async () => (await api.get(`/v1/battles/${id}`)).battle);
   const talk = useComments(`/v1/battles/${id}/comments`);
   const b = load.value, menu = [];
+  if (b?.yourSide && b.status === 'voting') menu.push(['Promote both sides on Battle Radio', () => promote(id)]);
+  if (session.me?.team > 0 && ['voting','done'].includes(b?.status)) menu.push(['Pick as Battle of the Week', () => ask('Feature this battle?', 'This replaces the current weekly pick.', 'Feature', () => act(async () => {
+    await api.put('/v1/spotlights/' + id, {}); session.say('Featured on Battle Radio');
+  }), false)]);
   if (b?.yourSide === 'by' && b.status === 'open') menu.push(['!Take it back', () => ask('Take it back?', 'The battle closes without an answer.', 'Take it back', () => act(async () => { await api.delete(`/v1/battles/${id}`); load.again(); session.say('Closed'); }))]);
   if (b && b.yourSide !== 'by') menu.push(['Report', () => report('battle', id)]);
   return html`<${Page} title="Battle" actions=${b && html`<${Shield} type="battle" id=${id} then=${load.again}/><${IconButton} g="Share" label="Share" onClick=${() => shareInChat(`battle:${id}`)}/><${MoreMenu} items=${menu}/>`}><${Scroll} again=${() => { load.again(); talk.load.again(); }} busy=${load.busy}><${Ready} load=${load} big>${() => html`<${BattleCard} battle=${b} whole/><${Step} b=${b} again=${load.again}/><${Comments} talk=${talk}/>`}<//><//>${b && html`<${CommentBar} talk=${talk} placeholder="Who's got it?"/>`}<//>`;
@@ -138,3 +143,68 @@ export function ChartsPage({ id }) {
       : html`<${Empty} g="Chart" title="Nobody on it yet" body=${span === 1 ? 'Last week was quiet.' : 'The first one here takes the top.'}/>`; }}<//><div class="tail"/><//><//>`;
 }
 const Points = ({ p }) => html`<span class="points"><b>${grouped(p.points ?? 0)}</b>${p.move === 'new' ? html`<span class="tiny strong" style="color:var(--on)">new</span>` : p.move == null ? null : p.move === 0 ? html`<span class="tiny">same</span>` : html`<span class="tiny strong line tight" style=${`color:var(--${p.move > 0 ? 'green' : 'red'})`}><${Icon} g=${p.move > 0 ? 'Up' : 'Down'} size=${13}/>${Math.abs(p.move)}</span>`}</span>`;
+
+function promote(id) {
+  act(async () => {
+    const path = '/v1/battles/' + id + '/promote';
+    const offer = await api.get(path);
+    askLine('Promote the whole battle', 'Pushes (1–100)', value => {
+      const n = Number(value), cost = offer.cost * n;
+      if (!Number.isInteger(n) || n < 1 || n > 100) return session.say('Choose 1 to 100 pushes');
+      if (cost > offer.credits) return session.say('Not enough credits');
+      const share = (100 * (offer.pushes+n) / (offer.total+n)).toFixed(1);
+      ask('Spend ' + cost + ' credits?', share + '% estimated share of sponsored slots for both sides until voting closes. One draw every five minutes. Shares can change. No guaranteed plays or extra votes.', 'Promote', () => act(async () => {
+        await api.post(path, {with:'credits', cost, pushes:n, request:offer.request});
+        session.refreshMe();
+        session.say('Battle Radio promotion active');
+      }), false);
+    }, {start:'1',yes:'Review',about:offer.cost + ' credits per push. Either artist can add to this battle.'});
+  });
+}
+
+function PitchInbox() {
+  const inbox = useLoad('pitch-inbox', () => api.get('/v1/pitches'));
+  return html`<${Section} text="Playlist submissions"/><${Ready} load=${inbox}>${data=>data.tracks.map(t=>html`
+    <div key=${t.id}><${SongRow} track=${t}/><button onClick=${()=>addToPlaylist(t)}>Add to playlist</button>
+    <button onClick=${()=>act(async()=>{ await api.delete('/v1/pitches/'+t.id); inbox.again(); })}>Clear</button></div>`)}<//>`;
+}
+
+function Arena({ radio }) {
+  const path = radio ? '/v1/battle-radio' : '/v1/leagues';
+  const load = useLoad(path,()=>api.get(path));
+  useEffect(()=>{ const timer=setInterval(()=>load.again(),300000); return ()=>clearInterval(timer); },[path]);
+  const enter = (mode,week,rounds) => act(async()=>{
+    await api.post('/v1/leagues/'+mode,{week,rounds});
+    load.again();
+  });
+  return html`<${Scroll} again=${load.again} busy=${load.busy}><${Ready} load=${load} big>${d=>radio ? html`
+    <${Section} text="Battle Radio" action="Beat of the Day" onAction=${()=>session.open('/beatday')}/>
+    ${d.battles.length ? html`<${Push} text="Play the lineup" onClick=${()=>playVerse(d.battles[0],'by',d.battles)}/>` : html`<p class="pad">No battles on air yet.</p>`}
+    ${d.battles.map(b=>html`<div key=${b.id}>
+      ${b.id===d.sponsored && html`<${Section} text="Sponsored matchup"/>`}
+      ${b.id===d.spotlight && html`<${Section} text="Battle of the Week"/>`}
+      <${BattleCard} battle=${b}/>
+      ${b.by?.beat && html`<${TextAction} text=${'Hear the beat · '+b.by.beat.title} onClick=${()=>session.open('/beat/'+b.by.beat.id)}/>`}
+    </div>`)}
+    ${d.team && html`<${PitchInbox}/>`}` : html`
+    <div class="pad col"><p class="title">Next draw · ${new Date(d.next).toLocaleString()}</p>
+    <p class="small">Choose one week at a time. No automatic entry. 90 seconds per verse. Five days split evenly across rounds. Both sides unlock together for rebuttals.</p>
+    ${d.leagues.map(l=>{
+      const m=l.match;
+      return html`<section class="panel pad col" key=${l.mode}>
+        <h2>${l.mode==='beat'?'On Beat · same beat':'Acapella · voice only'}</h2>
+        ${m ? html`<p>This week · @${m.against}</p>
+          ${m.links.map(x=>html`<a href=${'/battle/'+x.id}>Listen to round ${x.round}</a>`)}
+          ${m.round>m.rounds?'All rounds submitted':m.due<=Date.now()?'Round closed':m.sent?'Waiting for the other verse':html`
+            <p>Due ${new Date(m.due).toLocaleString()}</p>
+            <${Push} text=${'Record round '+m.round} onClick=${()=>session.open(with_('/verse',goalQuery({kind:'callout',who:m.against,matchup:m.id,round:m.round}),m.beat?'beat='+q(m.beat):''))}/>`}` : l.entered?'No eligible pairing this week. No loss.':null}
+        <p class="title">Next week</p>
+        ${[1,2,3].map(n=>html`<${Push} look="quiet" text=${(l.checked===n?'Entered · ':'Join · ')+count(n,'round')+' · '+l.counts[n-1]+' signed up'} onClick=${()=>ask('Enter for one week?', 'Pause before the draw to withdraw.', 'Join',()=>enter(l.mode,d.next,n),false)}/>`)}
+        ${l.checked>0 && html`<${TextAction} text="Pause next week" onClick=${()=>enter(l.mode,d.next,0)}/>`}
+        <p class="title">Standings · ${d.season}</p>
+        <p class="small">3 points per win, 1 per draw. At least 3 votes per round. Casual battles do not count.</p>
+        ${l.standings.length?l.standings.map(x=>html`<p>#${x.rank} @${x.handle} · ${x.points} pts</p>`):'No ranked results yet'}
+        ${l.last.length>0 && html`<details><summary>Previous month</summary>${l.last.map(x=>html`<p>#${x.rank} @${x.handle} · ${x.points} pts</p>`)}</details>`}
+      </section>`;
+    })}</div>`}<//><//>`;
+}
