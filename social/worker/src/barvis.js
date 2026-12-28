@@ -13,7 +13,7 @@
 import { fail, json, body, now, newId, dayOf, str, bucket, HOUR, DAY } from './util.js';
 import { requireUser, requireTeam, requireAdmin, rank } from './auth.js';
 import { logged } from './team.js';
-import { isMember } from './members.js';
+import { reviewPlan } from './members.js';
 import { run, canHear } from './ai.js';
 import { notice, runAll } from './notices.js';
 import { prize } from './rewards.js';
@@ -62,14 +62,18 @@ const waitingRow = (env, { track, user, kind, why, at, cost = 0, id = newId('bv_
 const FIRSTS = `(SELECT COUNT(DISTINCT track_id) FROM barvis_notes WHERE user_id = ?3 AND kind = 'short' AND why != 'back' AND state != 'failed' AND track_id != ?2)`;
 const TODAYS = `(SELECT COUNT(*) FROM barvis_notes WHERE user_id = ?3 AND kind = 'short' AND why = 'member' AND state != 'failed' AND created_at > ?9)`;
 
+const FULLS = "kind = 'full' AND why = 'free' AND state NOT IN ('failed', 'gone')";
+const WEEKLY = `(SELECT COUNT(*) FROM barvis_notes WHERE user_id = ?3 AND ${FULLS} AND created_at > ?9) < ?10`;
+
 const hearable = (track) => track.kind === 'song' && !track.battle_only && !track.is_calibration;
 
 /** A place in his queue for a song that goes up, as a statement; null where he has no business. */
 export function queued(env, user, track) {
   if (!here(env) || user.barvis_off || track.barvis_off || !hearable(track)) return null;
   const t = now(env);
-  return isMember(env, user)
-    ? waitingRow(env, { track, user, kind: 'short', why: 'member', at: t }, `${TODAYS} < ?10`, t - DAY, B.memberPerDay)
+  const { shortPerDay } = reviewPlan(env, user);
+  return shortPerDay
+    ? waitingRow(env, { track, user, kind: 'short', why: 'member', at: t }, `${TODAYS} < ?10`, t - DAY, shortPerDay)
     : waitingRow(env, { track, user, kind: 'short', why: 'first', at: t }, `${FIRSTS} < ?9`, B.freeSongs);
 }
 
@@ -164,7 +168,7 @@ const pointsOf = (r) => [...(r.fix || []), ...(r.puzzled || []), ...(r.ask ? [r.
 export async function work(env) {
   if (!here(env)) return false;
   const t = now(env);
-  if ((await usedToday(env)) >= B.perDay || !(await canHear(env))) return false;
+  if ((await usedToday(env)) >= dailyLimit(env) || !(await canHear(env))) return false;
   const n = await env.DB.prepare(
     `SELECT * FROM barvis_notes WHERE state IN ('waiting', 'busy') AND due_at <= ? ORDER BY kind = 'full' DESC, created_at LIMIT 1`,
   ).bind(t).first();
@@ -232,6 +236,11 @@ async function finish(env, n, track, r, kinds) {
   if (done.meta.changes) await runAll(env, [notice(env, { to: n.user_id, key: `barvis:${n.track_id}`, kind: 'barvis', track: n.track_id, body: n.kind })]);
 }
 
+function dailyLimit(env) {
+  const cap = Number(env.BARVIS_DAILY_LIMIT);
+  return Number.isInteger(cap) && cap > 0 && cap <= 2880 ? cap : B.perDay;
+}
+
 const usedToday = async (env) => (await env.DB.prepare(`SELECT COUNT(*) n FROM barvis_notes WHERE started_at >= ?`).bind(Date.parse(`${dayOf(now(env))}T00:00:00Z`)).first()).n;
 
 // What people see -------------------------------------------------------------
@@ -256,21 +265,24 @@ function shown(n) {
 async function view(env, user, track, mine) {
   const rows = (await env.DB.prepare(`SELECT * FROM barvis_notes WHERE track_id = ? AND state IN ('waiting', 'busy', 'done', 'failed') ORDER BY created_at DESC`).bind(track.id).all()).results;
   const t = now(env), full = B.full, off = track.barvis_off ? 'song' : (mine ? user : await env.DB.prepare(`SELECT barvis_off FROM users WHERE id = ?`).bind(track.user_id).first())?.barvis_off ? 'all' : null;
-  const tired = rows.some((n) => ['waiting', 'busy'].includes(n.state)) && ((await usedToday(env)) >= B.perDay || !(await canHear(env)));
+  const tired = rows.some((n) => ['waiting', 'busy'].includes(n.state)) && ((await usedToday(env)) >= dailyLimit(env) || !(await canHear(env)));
   const state = (kind) => {
     const list = rows.filter((n) => n.kind === kind), open = list.find((n) => ['waiting', 'busy'].includes(n.state)), done = list.find((n) => n.state === 'done');
     return { state: open ? (open.state === 'waiting' && (tired || open.due_at > t + HOUR) ? 'later' : 'waiting') : done ? 'done' : list.length ? 'failed' : 'none', note: shown(done) };
   };
   const out = { here: here(env), off, mine, short: off ? { state: 'off', note: null } : state('short'), full: off ? { state: 'off', note: null } : state('full') };
   if (!mine || off || !here(env) || track.status !== 'live' || !hearable(track)) return out;
-  const member = isMember(env, user);
+  const plan = reviewPlan(env, user), { shortPerDay, fullPerWeek } = plan;
   // A song from before, or one that went by him: he can be sent to it.
   if (['none', 'failed'].includes(out.short.state)) {
     const [firsts, today] = [(await env.DB.prepare(`SELECT COUNT(DISTINCT track_id) n FROM barvis_notes WHERE user_id = ? AND kind = 'short' AND why != 'back' AND state != 'failed' AND track_id != ?`).bind(user.id, track.id).first()).n,
       (await env.DB.prepare(`SELECT COUNT(*) n FROM barvis_notes WHERE user_id = ? AND kind = 'short' AND why = 'member' AND state != 'failed' AND created_at > ?`).bind(user.id, t - DAY).first()).n];
-    out.ask = member ? { open: today < B.memberPerDay, why: today < B.memberPerDay ? 'member' : 'today' } : { open: firsts < B.freeSongs, why: firsts < B.freeSongs ? 'first' : 'members' };
+    out.ask = shortPerDay ? { open: today < shortPerDay, why: today < shortPerDay ? 'member' : 'today' } : { open: firsts < B.freeSongs, why: firsts < B.freeSongs ? 'first' : 'members' };
   }
-  const l = readLyrics(track.lyrics), free = member && !(await env.DB.prepare(`SELECT 1 FROM barvis_notes WHERE user_id = ? AND kind = 'full' AND why = 'free' AND state != 'failed' AND state != 'gone' AND created_at > ? LIMIT 1`).bind(user.id, t - 7 * DAY).first());
+  const l = readLyrics(track.lyrics);
+  const used = fullPerWeek ? (await env.DB.prepare(`SELECT COUNT(*) n FROM barvis_notes WHERE user_id = ? AND ${FULLS} AND created_at > ?`).bind(user.id, t - 7 * DAY).first()).n : 0;
+  const free = used < fullPerWeek;
+  if (fullPerWeek) out.includedRemaining = Math.max(0, fullPerWeek - used);
   out.offer = { credits: full.credits, cents: full.cents, free, have: user.credits, open: l.count >= 12 && l.english, why: l.count < 12 ? 'lyrics' : l.english ? null : 'language' };
   return out;
 }
@@ -292,7 +304,9 @@ export async function send(request, env, id) {
   if (b.kind === 'short') {
     if (!now_.ask) fail(409, 'barvis_on_it', 'He has listened to this one, or he’s about to');
     if (!now_.ask.open) fail(403, now_.ask.why === 'members' ? 'members_only' : 'enough_today', now_.ask.why === 'members' ? 'Members get Barvis on every song' : 'That’s enough songs for one day');
-    await waitingRow(env, { track, user, kind: 'short', why: now_.ask.why === 'member' ? 'member' : 'first', at: t }, '1').run();
+    // Recheck in the insert so parallel requests cannot claim the same slot.
+    const made = await queued(env, user, track).run();
+    if (!made.meta.changes) fail(409, 'review_changed', 'Your review allowance changed. Refresh this song.');
   } else if (b.kind === 'full') {
     if (now_.full.state === 'waiting' || now_.full.state === 'later') fail(409, 'barvis_on_it', 'He’s on it already');
     if (!now_.offer.open) fail(409, 'no_lyrics', now_.offer.why === 'lyrics' ? 'Type your lyrics in first. He reads them line by line' : 'He only reads English so far');
@@ -301,13 +315,15 @@ export async function send(request, env, id) {
     if (!free && b.with !== 'credits') fail(402, 'not_free', `That takes ${cost} credits`);
     const nid = newId('bv_');
     const [made] = await env.DB.batch([
-      waitingRow(env, { track, user, kind: 'full', why: free ? 'free' : 'credits', at: t, cost, id: nid }, `(SELECT credits FROM users WHERE id = ?3) >= ?6`),
+      waitingRow(env, { track, user, kind: 'full', why: free ? 'free' : 'credits', at: t, cost, id: nid },
+        ...(free ? [WEEKLY, t - 7 * DAY, reviewPlan(env, user).fullPerWeek] : ['(SELECT credits FROM users WHERE id = ?3) >= ?6'])),
       ...(cost ? [
         env.DB.prepare(`UPDATE users SET credits = credits - ?1 WHERE id = ?2 AND EXISTS (SELECT 1 FROM barvis_notes WHERE id = ?3)`).bind(cost, user.id, nid),
         env.DB.prepare(`INSERT INTO credit_ledger (id, user_id, delta, reason, day, created_at) SELECT ?1, ?2, ?3, 'spent_read', ?4, ?5 WHERE EXISTS (SELECT 1 FROM barvis_notes WHERE id = ?6)`).bind(newId('l_'), user.id, -cost, dayOf(t), t, nid),
       ] : []),
     ]);
     if (!made.meta.changes) {
+      if (free) fail(409, 'review_changed', 'Your review allowance changed. Refresh this song.');
       if (user.credits < cost) fail(402, 'not_enough_credits', `That takes ${cost} credits. You have ${user.credits}`);
       fail(409, 'barvis_on_it', 'He’s on it already');
     }
@@ -348,10 +364,10 @@ export async function mine(request, env) {
     `SELECT n.track_id, n.state, n.done_at, t.title FROM barvis_notes n JOIN tracks t ON t.id = n.track_id AND t.status = 'live' AND t.barvis_off = 0
       WHERE n.user_id = ? AND n.state IN ('done', 'waiting', 'busy') ORDER BY n.state = 'done' DESC, COALESCE(n.done_at, n.created_at) DESC LIMIT 1`,
   ).bind(user.id).first();
-  const t = now(env), member = isMember(env, user);
+  const t = now(env), { shortPerDay } = reviewPlan(env, user);
   const c = await env.DB.prepare(`SELECT COUNT(DISTINCT CASE WHEN state != 'failed' AND why != 'back' THEN track_id END) firsts, COALESCE(SUM(why = 'member' AND state != 'failed' AND created_at > ?), 0) today FROM barvis_notes WHERE user_id = ? AND kind = 'short'`).bind(t - DAY, user.id).first();
   // What becomes of the next song they post: 'member', 'first', or why he won't come: 'today', 'members'.
-  const next = member ? (c.today < B.memberPerDay ? 'member' : 'today') : c.firsts < B.freeSongs ? 'first' : 'members';
+  const next = shortPerDay ? (c.today < shortPerDay ? 'member' : 'today') : c.firsts < B.freeSongs ? 'first' : 'members';
   return json({ here: here(env), off: !!user.barvis_off, next, latest: n && !user.barvis_off ? { trackId: n.track_id, title: n.title, done: n.state === 'done', at: n.done_at } : null });
 }
 

@@ -77,7 +77,7 @@ data class BarvisNote(
 }
 
 /** What the full read would take. [why] says what is missing for it: lyrics, or a language he reads. */
-data class BarvisOffer(val credits: Int, val free: Boolean, val have: Int, val open: Boolean, val why: String?)
+data class BarvisOffer(val credits: Int, val free: Boolean, val have: Int, val open: Boolean, val why: String?, val includedRemaining: Int? = null)
 
 data class BarvisSong(
     val here: Boolean, val off: Boolean, val mine: Boolean,
@@ -93,7 +93,7 @@ data class BarvisSong(
             val ask = o.optJSONObject("ask")
             return BarvisSong(
                 o.optBoolean("here"), !o.isNull("off"), o.optBoolean("mine"), short.optString("state"), short.optJSONObject("note")?.let(BarvisNote::from), full.optString("state"), full.optJSONObject("note")?.let(BarvisNote::from),
-                ask?.optBoolean("open"), ask?.str("why"), o.optJSONObject("offer")?.let { BarvisOffer(it.optInt("credits"), it.optBoolean("free"), it.optInt("have"), it.optBoolean("open"), it.str("why")) },
+                ask?.optBoolean("open"), ask?.str("why"), o.optJSONObject("offer")?.let { BarvisOffer(it.optInt("credits"), it.optBoolean("free"), it.optInt("have"), it.optBoolean("open"), it.str("why"), o.optInt("includedRemaining", -1).takeIf { n -> n >= 0 }) },
             )
         }
     }
@@ -391,8 +391,9 @@ private fun Full(session: SocialSession, v: BarvisSong, t: Track?, id: String, l
             Text(if (o.why == "lyrics") "He needs your lyrics for this one." else "He only reads English so far.", style = Type.small)
             if (o.why == "lyrics") Push("Add lyrics", { session.open(Route.EditTrack(id)) }, look = Look.Quiet, height = 38.dp)
         } else {
-            Push(if (o.free) "Read it, free this week" else "Read it for ${o.credits} credits", { if (o.free) session.sendHim(id, load, "He's on it", "kind" to "full") else session.payForRead(id, o, load) }, Modifier.fillMaxWidth(), icon = Glyph.Ear)
-            if (!o.free) Text("Members have one free every week.", style = Type.tiny)
+            o.includedRemaining?.let { left -> Text("Membership · ${count(left, "full review")} available on your rolling 7-day plan", style = Type.small) }
+            Push(if (o.free) "Use included review" else "Read it for ${o.credits} credits", { if (o.free) session.sendHim(id, load, "He's on it", "kind" to "full") else session.payForRead(id, o, load) }, Modifier.fillMaxWidth(), icon = Glyph.Ear)
+            if (!o.free && o.includedRemaining == null) Text("Membership includes weekly full reviews.", style = Type.tiny)
         }
     }
 }

@@ -80,6 +80,7 @@ async function myVerse(env, user, trackId) {
   const track = await env.DB.prepare(`SELECT * FROM tracks WHERE id = ?`).bind(String(trackId || '')).first();
   if (!track || track.user_id !== user.id || track.status !== 'live') fail(404, 'no_track');
   const busy = await env.DB.prepare(`SELECT 1 FROM battles WHERE status IN ('open', 'voting') AND (by_track = ?1 OR to_track = ?1)`).bind(track.id).first();
+  if (await env.DB.prepare('SELECT 1 FROM league_verses WHERE track=?').bind(track.id).first()) fail(409,'league_verse');
   if (busy) fail(409, 'track_in_battle', 'That song is already in a battle');
   return track;
 }

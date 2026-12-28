@@ -46,7 +46,7 @@ import org.paw.app.ui.Colors
 // Where people go up against each other: battles, beats to do it on, the beat
 // of the day, contests and the charts.
 
-private val BATTLE_TABS = listOf("live" to "Voting", "open" to "Wanted", "mine" to "Yours", "done" to "Finished")
+private val BATTLE_TABS = listOf("live" to "Voting", "open" to "Wanted", "mine" to "Yours", "done" to "Finished", "leagues" to "Leagues", "station" to "Radio")
 
 @Composable
 fun BattlesPage(session: SocialSession, start: Int) {
@@ -54,6 +54,12 @@ fun BattlesPage(session: SocialSession, start: Int) {
     val (kind, _) = BATTLE_TABS[tab]
     Page("Battles", session, actions = { IconButton(Glyph.Trophy, "Charts", { session.open(Route.Charts("battles")) }) }) {
         Tabs(BATTLE_TABS.map { it.second }, tab, { tab = it }, color = BattleColor)
+        if (kind == "leagues") { LeagueBoard(session); return@Page }
+        if (kind == "station") { BattleRadio(session); return@Page }
+        if (kind == "live") Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            TextAction("Leagues", { tab = 4 })
+            TextAction("Battle Radio", { tab = 5 })
+        }
         val pages = session.pages("battles-$kind") { session.api.battles(kind, it) }
         val list = rememberLazyListState()
         MoreNearEnd(list, pages)
@@ -87,6 +93,12 @@ fun BattleScreen(session: SocialSession, id: String) {
             if (session.me?.isTeam == true) IconButton(Glyph.Shield, "Team tools", { session.teamTools("battle", id) }, tint = Colors.warn)
             IconButton(Glyph.Share, "Share", { session.shareInChat("battle:$id") })
             MoreMenu(buildList {
+                if (b.live && b.yourSide != null) add("Promote both sides on Battle Radio" to { session.boostBattle(id) })
+                if (session.me?.isTeam == true && (b.live || b.status == "done")) add("Pick as Battle of the Week" to {
+                    session.ask("Feature this battle?", "This replaces the current weekly pick.", "Feature", danger = false) {
+                        session.call { session.api.put("/v1/spotlights/$id"); session.message = "Featured on Battle Radio" }
+                    }
+                })
                 if (b.yourSide == "by" && b.status == "open") add("!Take it back" to { session.ask("Take it back?", "The battle closes without an answer.", "Take it back") { session.call { session.api.delete("/v1/battles/$id"); load.again(); session.message = "Closed" } } })
                 if (b.yourSide != "by") add("Report" to { session.report("battle", id) })
             })

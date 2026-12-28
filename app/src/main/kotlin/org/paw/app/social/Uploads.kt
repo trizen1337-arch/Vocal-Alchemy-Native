@@ -351,6 +351,7 @@ class Uploads internal constructor(private val context: Context, private val s: 
         try {
             while (!it.made.isCompleted) { p.progress = it.progress * lead; delay(60) }
             val made = it.made.await()
+            if ((x.goal as? Goal.CallOut)?.matchup != null && made.durationMs > 90_000L) throw ApiException(400, "long_verse", "Trim this verse to 90 seconds or less.")
             withContext(Dispatchers.IO) { x.take(made) }
         } finally {
             it.stop()
@@ -382,6 +383,10 @@ class Uploads internal constructor(private val context: Context, private val s: 
             goal is Goal.Cypher -> Arrived(Route.TrackPage(id), "track:$id", "The cypher is up, on everybody's page")
             x.kind == "photo" -> Arrived(Route.TrackPage(id), "track:$id", "Posted")
             x.kind == "beat" -> Arrived(Route.BeatPage(id), "beat:$id", "Your beat is up. You'll hear when someone gets on it")
+            goal is Goal.CallOut && goal.matchup != null -> {
+                patiently(p) { s.api.post("/v1/matches/${goal.matchup}/verse", "trackId" to id, "round" to goal.round) }
+                Arrived(Route.Battles(4), "leagues", "Round ${goal.round} submitted")
+            }
             goal is Goal.CallOut -> callOut(p, id, goal).let { Arrived(Route.BattlePage(it), "battle:$it", if (goal.handle != null) "@${goal.handle} has been called out" else "Your battle is open") }
             goal is Goal.Answer -> { answer(p, id, goal); Arrived(Route.BattlePage(goal.battle), "battle:${goal.battle}", "Your answer is in. Voting is open") }
             goal is Goal.Enter -> {

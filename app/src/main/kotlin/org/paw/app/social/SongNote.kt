@@ -42,7 +42,7 @@ object SongNote {
 /** The goal as a few words in [o], and back again. */
 internal fun Goal.write(o: JSONObject) {
     when (this) {
-        is Goal.CallOut -> o.put("goal", "callout").put("who", handle ?: "")
+        is Goal.CallOut -> o.put("goal", "callout").put("who", handle ?: "").put("matchup", matchup).put("round", round)
         is Goal.Answer -> o.put("goal", "answer").put("battle", battle).put("who", against)
         is Goal.Enter -> o.put("goal", "contest").put("contest", contest).put("goalTitle", title)
         is Goal.Verse -> cypher.write(o.put("goal", "verse"))
@@ -57,7 +57,7 @@ private fun planOf(o: JSONObject) = org.paw.app.model.CypherPlan(o.optString("cy
 fun Goal?.forFile(mix: File): Goal? = if (this is Goal.Verse && !Regex("( \\(\\d+\\))? verse\\.wav$").containsMatchIn(mix.name)) null else this
 
 internal fun goalOf(o: JSONObject): Goal? = when (o.optString("goal")) {
-    "callout" -> Goal.CallOut(o.optString("who").ifEmpty { null })
+    "callout" -> Goal.CallOut(o.optString("who").ifEmpty { null }, o.str("matchup"), o.optInt("round"))
     "answer" -> Goal.Answer(o.optString("battle"), o.optString("who"))
     // Notes from before alpha 22 have it under "title".
     "contest" -> Goal.Enter(o.optString("contest"), o.optString("goalTitle").ifEmpty { o.optString("title") })

@@ -1,5 +1,9 @@
 [
  {
+  "words": "I'm 18 or older",
+  "why": "The Google Play build uses this age confirmation. Web and non-Play builds retain the separate signup wording."
+ },
+ {
   "words": "MMM yyyy",
   "why": "A date pattern, not words."
  },

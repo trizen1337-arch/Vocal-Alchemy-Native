@@ -64,7 +64,7 @@ test('the first song of anybody, every song of a member', async () => {
   for (let i = 0; i < B.memberPerDay + 1; i++) await post(w, bob, `B${i}`);
   assert.equal(w.sql(`SELECT COUNT(*) n FROM barvis_notes WHERE user_id = ?`, bob.id).n, B.memberPerDay);
   // The one that went by him can be sent to him the next day.
-  const last = w.sql(`SELECT id FROM tracks WHERE title = 'B5'`).id;
+  const last = w.sql(`SELECT id FROM tracks WHERE title = ?`, 'B' + B.memberPerDay).id;
   assert.deepEqual((await on(w, bob, last)).ask, { open: false, why: 'today' });
   w.advance(DAY + 1000);
   assert.equal((await w.post(`/v1/tracks/${last}/barvis`, bob, { kind: 'short' })).status, 201);
@@ -201,7 +201,7 @@ test('switched off for one song, for all, or for a battle verse', async () => {
   assert.equal((await w.get('/v1/barvis', ann)).body.off, true);
 });
 
-test('the full read: shown what it costs, paid once, given back when it fails, free for members once a week', async () => {
+test('the full read: shown what it costs, paid once, given back when it fails, included weekly allowance', async () => {
   const AI = model(), { w, ann, bob } = await people(AI, 'ann', 'bob'), id = await post(w, ann, 'One');
   const credits = (u) => w.sql(`SELECT credits FROM users WHERE id = ?`, u.id).credits, give = (u, n) => w.sql(`UPDATE users SET credits = ? WHERE id = ?`, n, u.id);
   give(ann, 100);
@@ -235,7 +235,7 @@ test('the full read: shown what it costs, paid once, given back when it fails, f
   assert.deepEqual([(await on(w, bob, bare)).offer.open, (await on(w, bob, bare)).offer.why], [false, 'lyrics']);
   assert.equal((await w.post(`/v1/tracks/${bare}/barvis`, bob, { kind: 'full' })).body.error, 'no_lyrics');
   assert.equal((await w.post(`/v1/tracks/${his}/barvis`, bob, { kind: 'full' })).status, 201);
-  assert.equal((await on(w, bob, his)).offer.free, false);
+  assert.equal((await on(w, bob, his)).includedRemaining, 2);
   // Deleted while it waits: what was paid comes back, and what was free is free again.
   give(ann, 100);
   await w.post(`/v1/tracks/${id}/barvis`, ann, { kind: 'full', with: 'credits' });
@@ -369,4 +369,38 @@ test('nobody tagged it: he goes by his ears, says so, and changes nothing on the
   assert.match(n.unsure.join(' '), /Hip hop, personal and storytelling: that’s my guess/);
   const t = (await w.get(`/v1/tracks/${id}`, ann)).body.track; assert.deepEqual([t.sound, t.writing], [[], []]);
   assert.equal(AI.said.ear, 2);
+});
+
+test('existing membership grants and expires all Barvis benefits at the same price', async () => {
+  const { w, boss, ann } = await people(model(), 'ann');
+  assert.equal(RULES.shop.memberCents, 399);
+  const id = await post(w, ann, 'Trial');
+  assert.equal((await on(w, ann, id)).offer.free, false);
+  assert.equal((await w.post('/v1/admin/membership', boss, { handle: 'ann', days: 2 })).status, 200);
+  assert.equal((await on(w, ann, id)).includedRemaining, 3);
+  w.advance(2 * DAY);
+  assert.equal((await on(w, ann, id)).offer.free, false);
+});
+
+test('Membership caps automatic and manual reviews and never spends credits on concurrent included requests', async () => {
+  const { w, boss, ann } = await people(model(), 'ann');
+  member(w, ann);
+  w.sql('UPDATE users SET credits = 500 WHERE id = ?', ann.id);
+  const ids = [];
+  for (let i = 0; i <= B.memberPerDay; i++) ids.push(await post(w, ann, 'Song ' + i));
+  const last = ids.at(-1);
+  assert.equal((await on(w, ann, last)).ask.why, 'today');
+  assert.equal((await w.get('/v1/barvis', ann)).body.next, 'today');
+  const send = (id, kind = 'full') => w.post('/v1/tracks/' + id + '/barvis', ann, { kind });
+  assert.equal((await send(last, 'short')).status, 403);
+  const before = w.sql('SELECT credits FROM users WHERE id = ?', ann.id).credits;
+  const results = await Promise.all(ids.slice(0, 5).map(id => send(id)));
+  assert.equal(results.filter(r => r.status === 201).length, B.memberFullPerWeek);
+  assert.equal((await on(w, ann, last)).includedRemaining, 0);
+  assert.equal((await send(last)).status, 402);
+  assert.equal(w.sql('SELECT credits FROM users WHERE id = ?', ann.id).credits, before);
+  w.advance(DAY);
+  assert.equal((await send(last, 'short')).status, 201);
+  w.advance(6 * DAY);
+  assert.equal((await on(w, ann, last)).includedRemaining, B.memberFullPerWeek);
 });

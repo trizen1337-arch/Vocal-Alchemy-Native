@@ -116,7 +116,7 @@ function Full({ v, t, id, load, put }) {
       : !waits && html`<${Panel}><p>Every part of your song by itself: what it does, its best line, what to work on. And the sound in numbers.</p>
         ${state === 'failed' && html`<p class="small gold">He couldn't do it last time.</p>`}
         ${!o.open ? html`<p class="small">${o.why === 'lyrics' ? 'He needs your lyrics for this one.' : 'He only reads English so far.'}</p>${o.why === 'lyrics' && html`<${Push} small look="quiet" text="Add lyrics" onClick=${() => session.open(`/edit/${id}`)}/>`}`
-          : html`<${Push} text=${o.free ? 'Read it, free this week' : `Read it for ${o.credits} credits`} icon="Ear" onClick=${() => (o.free ? sendHim(id, { kind: 'full' }, load, "He's on it") : pay())}/>${!o.free && html`<p class="tiny">Members have one free every week.</p>`}`}<//>`}`;
+          : html`<${Push} text=${o.free ? 'Use included review' : `Read it for ${o.credits} credits`} icon="Ear" onClick=${() => (o.free ? sendHim(id, { kind: 'full' }, load, "He's on it") : pay())}/>${!o.free && html`<p class="tiny">Membership includes weekly full reviews.</p>`}`}<//>`}`;
 }
 
 // For the team: by whose ears he goes -----------------------------------------------------

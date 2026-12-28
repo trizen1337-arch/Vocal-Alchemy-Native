@@ -119,7 +119,7 @@ sealed interface Route {
 /** What a new song is for, beyond being heard. */
 sealed interface Goal {
     /** A verse that calls [handle] out, or anyone when it is null. */
-    data class CallOut(val handle: String?) : Goal
+    data class CallOut(val handle: String?, val matchup: String? = null, val round: Int = 0) : Goal
     data class Answer(val battle: String, val against: String) : Goal
     data class Enter(val contest: String, val title: String) : Goal
     /** One verse for a cypher, and the song its host makes of everybody's. */
@@ -506,6 +506,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     /** Plays [t], or pauses it if it is the one playing. The rest of [from] follows. */
     fun play(t: Track, from: List<Track> = listOf(t)) {
         if (player.current == t.id) return player.toggle()
+        battleStation = false
         onAir = false
         queue = from.filter { it.audio != null }
         start(t)
@@ -526,6 +527,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         val songs = line.filter { it.audio != null }
         val first = from ?: songs.firstOrNull() ?: return
         if (onAir && (from == null || player.current == first.id)) return player.toggle()
+        battleStation = false
         onAir = true
         queue = songs
         if (player.current == first.id) { if (!player.playing) player.toggle() } else start(first)
@@ -568,13 +570,14 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun skip(by: Int, ended: Boolean = false) {
         val at = queue.indexOfFirst { it.id == player.current }
         val next = queue.getOrNull(at + by)
-        if (at >= 0 && next != null) start(next) else if (onAir && by > 0) stayTuned() else if (ended) { player.pause(); nowPlaying?.let(::listenTo) } // played again, it counts again
+        if (at >= 0 && next != null) start(next) else if (battleStation && by > 0) nextBattleBlock() else if (onAir && by > 0) stayTuned() else if (ended) { player.pause(); nowPlaying?.let(::listenTo) } // played again, it counts again
     }
-    val hasNext: Boolean get() = onAir || queue.indexOfFirst { it.id == nowPlaying?.id }.let { it >= 0 && it < queue.size - 1 }
+    val hasNext: Boolean get() = battleStation || onAir || queue.indexOfFirst { it.id == nowPlaying?.id }.let { it >= 0 && it < queue.size - 1 }
 
     /** A beat, listened to where it is shown. */
     fun play(b: Beat) {
         val path = b.audio ?: return
+        battleStation = false
         onAir = false
         nowPlaying = null
         player.play("beat:${b.id}", api.url(path), api.authHeaders(), NowPlaying(b.title, b.by.label, b.cover, b.durationMs))
@@ -586,6 +589,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         // A song is a song wherever it is played from.
         if (a.kind == "track") return play(Track(a.id, a.title, a.by ?: Person(""), a.durationMs, audio = path, cover = a.cover))
         val key = if (a.kind == "beat") "beat:${a.id}" else a.id
+        battleStation = false
         onAir = false
         nowPlaying = null
         player.play(key, api.url(path), api.authHeaders(), NowPlaying(a.title, a.by?.label ?: "", a.cover, a.durationMs))
@@ -605,19 +609,52 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         )
     }
 
+    var battleStation by mutableStateOf(false)
+        private set
+
+    private fun nextBattleBlock() = call {
+        val last = player.current
+        val next = quietly { api.get("/v1/battle-radio").list("battles", Battle::from) }.orEmpty()
+            .filter { it.by?.audio != null && it.to?.audio != null && it.by.id != last && it.to.id != last }
+        if (!battleStation || last != player.current) return@call
+        if (next.isEmpty()) {
+            battleStation = false
+            player.pause()
+        } else playBattleRadio(next)
+    }
+
+    fun playBattleRadio(line: List<Battle>) {
+        val pairs = line.filter { it.by?.audio != null && it.to?.audio != null }
+        val first = pairs.firstOrNull()?.by ?: return
+        battleStation = true
+        onAir = false
+        queue = pairs.flatMap { listOfNotNull(it.by, it.to) }.distinctBy { it.id }
+        start(first)
+        followBattles(pairs)
+    }
+
     /** Plays one verse; the other follows. What was heard is told to the server, which counts votes only from ears. */
     fun playVerse(b: Battle, side: String) {
         val t = (if (side == "by") b.by else b.to) ?: return
         if (player.current == t.id) return player.toggle()
+        battleStation = false
         onAir = false
         queue = listOfNotNull(b.by, b.to)
         start(t)
-        if (!b.live || b.yourSide != null || now(b).yourVote != null || !signedIn) return
+        followBattles(listOf(b))
+    }
+
+    private fun followBattles(line: List<Battle>) {
         hearing?.cancel()
         hearing = scope.launch {
             var said = ""
             var since = 0
             while (isActive) {
+                val b = line.firstOrNull { player.current == it.by?.id || player.current == it.to?.id } ?: return@launch
+                if (!b.live || b.yourSide != null || now(b).yourVote != null || !signedIn) {
+                    delay(1000)
+                    continue
+                }
                 val at = when (player.current) { b.by?.id -> "by"; b.to?.id -> "to"; else -> return@launch }
                 if (at != said || (player.playing && since >= 3)) {
                     said = at
@@ -638,6 +675,9 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun stopPlaying() {
         player.release()
         nowPlaying = null
+        battleStation = false
+        onAir = false
+        hearing?.cancel()
         queue = emptyList()
     }
 

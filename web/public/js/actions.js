@@ -19,6 +19,9 @@ export function trackMenu(t) {
     m.push(['Edit', () => session.open(`/edit/${t.id}`)]);
     if (!photo && !t.battleOnly) {
       const top = me.pinned?.id === t.id;
+      m.push(['Pitch to Deivox playlists', () => ask('Submit for playlist review?', 'This replaces your pending pitch. The team chooses songs for official playlists. Submission is free.', 'Submit', () => act(async () => {
+        await api.post('/v1/pitches/' + t.id, {}); session.say('Sent for playlist review');
+      }), false)]);
       m.push(['Start a battle with it', () => battleWith(t)]);
       m.push(['Get judged on this one', () => act(async () => { await api.put('/v1/judge/for', { trackId: t.id }); session.say(`Your listens go to ${t.title} now`); })]);
       m.push([top ? 'Take off the top of my page' : 'Pin to my page', () => act(async () => { session.me = (await api.patch('/v1/me', { pinnedTrackId: top ? null : t.id })).user; session.say('Done'); })]);

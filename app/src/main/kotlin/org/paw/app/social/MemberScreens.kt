@@ -31,12 +31,12 @@ import org.paw.app.ui.Colors
 // app. What is for sale is in ShopScreen.kt.
 
 /** What a member has, and what everyone has, in words. Null for something a newer server made up. */
-private fun givesWords(g: Give): Triple<String, String?, Glyph>? = when (g.id) {
+private fun givesWords(g: Give, fullPerWeek: Int): Triple<String, String?, Glyph>? = when (g.id) {
     "sends" -> Triple("${count(g.to.toInt(), "free send")} to Hot a week", "Everyone has ${g.from}", Glyph.Fire)
     "space" -> Triple("${g.to shr 30} GB for what you post", "Everyone has ${g.from shr 30} GB", Glyph.Upload)
     "uploads" -> Triple("Up to ${g.to} songs a day", "Everyone can post ${g.from}", Glyph.Music)
     "checkin" -> Triple("Double credits for checking in", null, Glyph.Calendar)
-    "barvis" -> Triple("Barvis listens to every song", "Everyone gets it on their first. Members also have a full read free every week", Glyph.Ear)
+    "barvis" -> Triple("Up to ${g.to} short reviews per day", "Barvis also includes ${count(fullPerWeek, "full review")} every 7 days. Everyone gets feedback on their first song.", Glyph.Ear)
     "ring" -> Triple("A gold ring with your own sound wave", "Around your picture, wherever people see it", Glyph.Star)
     else -> null
 }
@@ -97,7 +97,7 @@ fun MembershipPage(session: SocialSession) {
                 }
                 item { Section("What members get") }
                 items(m.gives, key = { "g ${it.id}" }) { g ->
-                    val (text, about, icon) = givesWords(g) ?: return@items
+                    val (text, about, icon) = givesWords(g, m.fullPerWeek) ?: return@items
                     Line(text, about, icon)
                 }
                 item { Section("The same for everyone") }

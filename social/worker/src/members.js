@@ -28,6 +28,7 @@ async function view(env, user) {
   const P = RULES.prizes;
   return {
     member: on, until: on ? user.premium_until : null, how: on ? last?.how ?? 'gift' : null,
+    ...(env.AI ? { memberFullPerWeek: RULES.barvis.memberFullPerWeek } : {}),
     credits: user.credits,
     week: { credits: RULES.member.weekCost, days: RULES.member.weekDays, open: !on || user.premium_until < now(env) + RULES.member.aheadDays * DAY },
     month: { credits: RULES.member.monthCost, days: RULES.member.monthDays, open: !on || user.premium_until < now(env) + RULES.member.aheadDays * DAY },
@@ -109,4 +110,11 @@ export async function giveMembership(request, env) {
     days && u.id !== admin.id && notice(env, { to: u.id, key: 'member', kind: 'member', actor: admin.id, body: String(days) }),
   ]);
   return json({ ok: true, until: until || null });
+}
+
+// Use the same expiry for purchased, earned and gifted membership.
+export function reviewPlan(env, user) {
+  return isMember(env, user)
+    ? { shortPerDay: RULES.barvis.memberPerDay, fullPerWeek: RULES.barvis.memberFullPerWeek }
+    : { shortPerDay: 0, fullPerWeek: 0 };
 }

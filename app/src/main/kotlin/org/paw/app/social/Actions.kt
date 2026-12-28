@@ -45,6 +45,11 @@ fun SocialSession.trackMenu(t: Track): List<Pair<String, () -> Unit>> = buildLis
     if (mine) {
         add("Edit" to { open(Route.EditTrack(t.id)) })
         if (!t.isPhoto && !t.battleOnly) {
+            add("Pitch to Deivox playlists" to {
+                ask("Submit for playlist review?", "This replaces your pending pitch. The team chooses songs for official playlists. Submission is free.", "Submit", danger = false) {
+                    call { api.post("/v1/pitches/${t.id}"); message = "Sent for playlist review" }
+                }
+            })
             add("Start a battle with it" to { show { close -> BattleWith(this@trackMenu, t, close) } })
             add("Get judged on this one" to { call { api.put("/v1/judge/for", "trackId" to t.id); message = "Your listens go to ${t.title} now" } })
             add((if (me?.pinned?.id == t.id) "Take off the top of my page" else "Pin to my page") to {
