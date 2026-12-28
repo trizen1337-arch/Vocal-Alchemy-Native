@@ -27,7 +27,7 @@ public:
     void setCurrentProgram(int) override {}
     const String getProgramName(int) override { return {}; }
     void changeProgramName(int, const String&) override {}
-    void getStateInformation(MemoryBlock&) override {}
+    void getStateInformation(MemoryBlock& b) override { b.append("gain", 4); }
     void setStateInformation(const void*, int) override {}
 };
 AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new Probe(); }

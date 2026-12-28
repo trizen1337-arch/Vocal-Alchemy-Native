@@ -1,3 +1,4 @@
+import { installInserts } from './inserts.js';
 // The studio on the page: it is the app's own (web/studio), drawn on one canvas
 // that lives as long as the page does. The tab and the open song only say where
 // it stands.
@@ -216,6 +217,7 @@ export function start() {
       const { id } = await (await fetch('/studio/build.json')).json(), base = `/studio/v/${id}/`;
       const [{ start: engine }] = await Promise.all([import(`${base}engine-host.js`), import(`${base}studio.js`), script(`${base}skiko.js`).then(() => globalThis.wasmSetup)]);
       room.host = await engine(base);
+      installInserts(page, room.host, window.deivoxVst3, message => session.say(message));
       room.host.store.onfull = () => session.say('Storage on this device is full. What you record now can be lost when you close the page');
       room.host.onshort = () => session.say('Memory is running low. Your song is saved. Close other tabs, or delete takes you don\'t use');
       el = document.createElement('div');

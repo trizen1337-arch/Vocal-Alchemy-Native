@@ -18,6 +18,9 @@ struct Render {
             source->sampleRate < 8000 || source->sampleRate > 192000 ||
             source->lengthInSamples <= 0 || source->lengthInSamples > source->sampleRate * 1800)
             return "Choose a mono or stereo WAV up to 30 minutes long.";
+        return open(path, source->sampleRate, block);
+    }
+    String open(const File& path, double rate, int size) {
         AudioPluginFormatManager manager;
         auto* format = new VST3PluginFormat();
         manager.addFormat(format);
@@ -26,7 +29,7 @@ struct Render {
         String reason;
         for (auto* type : types) {
             if (type->isInstrument) continue;
-            fx = manager.createPluginInstance(*type, source->sampleRate, block, reason);
+            fx = manager.createPluginInstance(*type, rate, size, reason);
             if (!fx) continue;
             fx->disableNonMainBuses();
             auto layout = fx->getBusesLayout();
@@ -122,7 +125,9 @@ struct Window : DocumentWindow {
     }
     void closeButtonPressed() override { JUCEApplication::quit(); }
 };
+#include "stream.h"
 class Host : public JUCEApplication {
+    std::unique_ptr<Stream> stream;
     Render render;
     std::unique_ptr<Window> window;
 public:
@@ -131,6 +136,12 @@ public:
     void initialise(const String&) override {
         setApplicationReturnValue(1);
         const auto args = getCommandLineParameterArray();
+        if (args.size() == 4 && args[0] == "--insert") {
+            stream = std::make_unique<Stream>();
+            if (!stream->start(args)) { setApplicationReturnValue(2); quit(); }
+            else setApplicationReturnValue(0);
+            return;
+        }
         if (args.size() < 3) { quit(); return; }
         auto error = render.load(File(args[0]), File(args[1]), File(args[2]));
         if (error.isNotEmpty()) { setApplicationReturnValue(2); quit(); return; }
@@ -139,6 +150,6 @@ public:
             quit();
         } else window = std::make_unique<Window>(render);
     }
-    void shutdown() override { window.reset(); render.fx.reset(); }
+    void shutdown() override { stream.reset(); window.reset(); render.fx.reset(); }
 };
 START_JUCE_APPLICATION(Host)

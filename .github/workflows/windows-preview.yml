@@ -73,10 +73,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
+      - uses: actions/cache@v4
+        if: runner.os == 'Windows' && matrix.arch == 'x64'
+        id: vst-cache
+        with:
+          key: vst3-x64-${{ hashFiles('desktop/vst3/*.cpp', 'desktop/vst3/*.h', 'desktop/vst3/CMakeLists.txt') }}
+          path: |
+            desktop/native
+            desktop/vst3/build/Probe_artefacts/Release/VST3
       - name: Build and test the isolated Windows VST3 host
         if: runner.os == 'Windows' && matrix.arch == 'x64'
         shell: pwsh
         run: |
+          if ('${{ steps.vst-cache.outputs.cache-hit }}' -eq 'true') {
+            python vst3/check.py
+            exit $LASTEXITCODE
+          }
           cmake -S vst3 -B vst3/build -A x64
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build vst3/build --config Release --target Probe_VST3 DeivoxFX --parallel 3
