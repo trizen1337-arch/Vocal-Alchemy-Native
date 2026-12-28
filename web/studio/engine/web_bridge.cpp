@@ -132,3 +132,44 @@ PAGE void web_job(int id, int what, Slot* args) {
     gMore.notify_one();
 }
 PAGE int web_job_done(int id) { std::lock_guard<std::mutex> l(gJobs); return gDone.erase(id) > 0; }
+
+#include "DesktopFx.h"
+namespace df = DesktopFx;
+PAGE int vst_attach(int i, int track, int rate, int latency) {
+    auto& s = df::slots[i];
+    if (s.track != df::empty || df::readers || df::find(track)) return 0;
+    s.live.~LiveInsert();
+    new (&s.live) LiveInsert();
+    if (!s.live.prepare(df::buffers, latency, 0)) return -1;
+    s.rate = rate; s.latency = latency; s.bypass = false; s.misses = 0;
+    s.track = track;
+    ++df::revision;
+    return 1;
+}
+PAGE void vst_toggle(int i, int mode) {
+    if (mode < 0) df::slots[i].track = df::empty;
+    else df::slots[i].bypass = mode != 0;
+    ++df::revision;
+}
+PAGE int vst_misses(int i) { return df::slots[i].misses.exchange(0); }
+PAGE void* vst_packet(int i) { return &df::slots[i].packet; }
+PAGE int vst_pull(int i) { auto& s = df::slots[i]; return s.live.take(s.packet); }
+PAGE void vst_push(int i) { auto& s = df::slots[i]; s.live.returnProcessed(s.packet); }
+static int staged[8196];
+PAGE int* vst_job() {
+    auto& j = df::job;
+    int expected = 1;
+    if (!j.phase.compare_exchange_strong(expected, -1)) return nullptr;
+    staged[0] = j.ticket; staged[1] = j.slot; staged[2] = j.frames; staged[3] = j.first;
+    std::memcpy(staged + 4, j.data, j.frames * 8);
+    j.phase = 2;
+    return staged;
+}
+PAGE void vst_done(int ticket, int ok) {
+    auto& j = df::job;
+    int expected = 2;
+    if (!j.phase.compare_exchange_strong(expected, -1)) return;
+    if (j.ticket != ticket) { j.phase = 2; return; }
+    if (ok) std::memcpy(j.data, staged + 4, j.frames * 8);
+    j.phase = ok ? 3 : 4;
+}

@@ -57,6 +57,24 @@ export const patches = {
     { why: 'the page can draw how far it is', find: '            onProgress(i, wanted.size, s.name)\n', put: '            onProgress(i, wanted.size, s.name)\n            kotlinx.coroutines.delay(30)\n' },
     { why: 'nothing here is moved by another app', find: 'Thread.sleep(50)', put: 'Unit' },
   ],
+  'ui/InspectorFx.kt': [{
+    why: 'The Windows native host exposes its insert on the current mixer strip',
+    find: '                if (onClose != null) IconButton(CloseGlyph,',
+    put: `                if (web.page.hasVst == true) {
+                    var label by remember(trackId) { mutableStateOf("+ VST3") }
+                    LaunchedEffect(trackId) {
+                        while (true) {
+                            label = web.page.vstLabel(trackId) as String
+                            kotlinx.coroutines.delay(350)
+                        }
+                    }
+                    NameChip(label, label != "+ VST3", Modifier) {
+                        if (!controller.exporting && !controller.status.recording)
+                            web.page.vstOpen(trackId, track.name)
+                    }
+                }
+                if (onClose != null) IconButton(CloseGlyph,`,
+  }],
   'ui/Wave.kt': [{ why: 'a browser keeps its own pictures of what was drawn', find: 'WAVE_PICTURES = true', put: 'WAVE_PICTURES = false' }],
   'model/Kits.kt': [
     { why: 'the drum sounds are read from where the site has them: the engine waits for them, the page could not', find: '        val file = File(dir, name)\n', put: '        if (!name.contains("..")) return File("/assets/kits/$name")\n        val file = File(dir, name)\n' },

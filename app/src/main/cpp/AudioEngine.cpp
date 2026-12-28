@@ -1,3 +1,6 @@
+#ifdef __EMSCRIPTEN__
+#include "DesktopFx.h"
+#endif
 #include "AudioEngine.h"
 
 #include <android/log.h>
@@ -371,7 +374,12 @@ int AudioEngine::songLateFrames() {
     // The chains are only ever swapped and freed under this lock.
     auto late = [](const TrackRT& tr) {
         const EffectChain* chain = tr.chain.load(std::memory_order_relaxed);
+#ifdef __EMSCRIPTEN__
+        DesktopFx::Read read;
+        return DesktopFx::delay(tr.id, chain ? chain->lateness() : 0);
+#else
         return chain ? chain->lateness() : 0;
+#endif
     };
     MixGraph::Latency latency;
     for (const auto& [id, tr] : mRegistry) latency.add(tr->routing->bus, late(*tr));
@@ -701,12 +709,20 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool taking, bool inputLiv
         n.mute = tr->mute.load(std::memory_order_relaxed);
         n.solo = tr->solo.load(std::memory_order_relaxed);
         adoptChain(*tr);
+#ifdef __EMSCRIPTEN__
+        latency.add(n.bus(), DesktopFx::delay(tr->id, tr->nowChain ? tr->nowChain->lateness() : 0));
+#else
         if (tr->nowChain) latency.add(n.bus(), tr->nowChain->lateness());
+#endif
     }
     graph.paths();
     mSlowest = latency.total();
     auto waits = [&](TrackRT* tr, bool bus) {
+#ifdef __EMSCRIPTEN__
+        return latency.wait(bus, DesktopFx::delay(tr->id, tr->nowChain ? tr->nowChain->lateness() : 0));
+#else
         return latency.wait(bus, tr->nowChain ? tr->nowChain->lateness() : 0);
+#endif
     };
     auto into = [arr, &graph](int trackId) -> float* {
         for (size_t i = 0; i < arr->tracks.size(); ++i)
@@ -847,6 +863,9 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool taking, bool inputLiv
             if (bus) tr->hold.run(n.buffer, frames, wait);
             if (tr->nowChain || tr->swapping)
                 runChain(*tr, n.buffer, frames, mPosition.behind(inputDelay + wait), rolling, true);
+#ifdef __EMSCRIPTEN__
+            DesktopFx::process(tr->id, n.buffer, frames, tr->nowChain ? tr->nowChain->lateness() : 0);
+#endif
             const float peak = MixGraph::mix(n, mMixBuf.data(), frames, fader,
                 tr->gain.load(std::memory_order_relaxed), tr->pan.load(std::memory_order_relaxed),
                 &tr->fader, kSmooth);
@@ -1019,6 +1038,9 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream, vo
         mMonCushionPub.store(ms.cushion, std::memory_order_relaxed);
         mMonFillPub.store(ms.fill, std::memory_order_relaxed);
     }
+#ifdef __EMSCRIPTEN__
+    DesktopFx::Read vstRead;
+#endif
     mixTracks(frames, rolling, transport == kTransportRecording, in != nullptr);
     mWasRolling = rolling;
 
@@ -1027,6 +1049,9 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream, vo
     const EffectChain* masterChain = mMaster.nowChain;
     if (masterChain || mMaster.swapping)
         runChain(mMaster, mMixBuf.data(), frames, mPosition.behind(mSlowest), rolling, false);
+#ifdef __EMSCRIPTEN__
+    DesktopFx::process(-1, mMixBuf.data(), frames, masterChain ? masterChain->lateness() : 0);
+#endif
     const float masterGain = mMaster.mute.load(std::memory_order_relaxed)
                                      ? 0.0f
                                      : mMaster.gain.load(std::memory_order_relaxed);
@@ -1069,7 +1094,11 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream, vo
     }
     mClickWas = clicks;
     mClickAt = clickAt;
+#ifdef __EMSCRIPTEN__
+    mClickHold.run(mClickBuf.data(), frames, mSlowest + DesktopFx::delay(-1, masterChain ? masterChain->lateness() : 0));
+#else
     mClickHold.run(mClickBuf.data(), frames, mSlowest + (masterChain ? masterChain->lateness() : 0));
+#endif
     for (int i = 0; i < 2 * frames; ++i) out[i] += mClickBuf[i];
     levelOutput(out, frames);
 

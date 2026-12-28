@@ -109,6 +109,17 @@ private fun Studio() {
     var exportChoice by remember { mutableStateOf<File?>(null) }
     var controller by remember { mutableStateOf<SongController?>(null) }
     var beats by remember { mutableStateOf<BeatRoom?>(null) }
+    val current = controller
+    DisposableEffect(current) {
+        if (current != null && page.hasVst == true)
+            page.vstSong(current.projectDir.path, current.song.sampleRate)
+        onDispose { if (page.hasVst == true) page.vstSong(null, 0) }
+    }
+    LaunchedEffect(current) {
+        if (current != null && page.hasVst == true)
+            snapshotFlow { current.song.tracks.joinToString(",") { it.id.toString() } }
+                .collect { page.vstTracks(it) }
+    }
     var entries by remember { mutableStateOf(store.list()) }
     var opening by remember { mutableStateOf(false) }
     // A song made together, while it opens and while it is sent before it closes.
