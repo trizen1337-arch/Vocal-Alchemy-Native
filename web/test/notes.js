@@ -10,7 +10,8 @@ import { start } from './serve.js';
 const [out, kind = 'webkit'] = process.argv.slice(2);
 await mkdir(out, { recursive: true });
 const town = await start();
-const browser = await playwright[kind].launch({ executablePath: process.env.BROWSER_AT, ...(kind === 'chromium' ? { args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] } : {}) });
+const branded = ['chrome', 'msedge'].includes(kind);
+const browser = await playwright[branded ? 'chromium' : kind].launch({ ...(branded ? { channel: kind } : {}), executablePath: process.env.BROWSER_AT, ...(branded || kind === 'chromium' ? { args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] } : {}) });
 const page = await (await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: 2, hasTouch: true })).newPage(), wrong = [];
 await page.addInitScript(() => { try { localStorage.setItem('deivox.studio.paw.quietReminder', 'false'); localStorage.setItem('dvx.grown', 'true'); } catch {} });  // quiet.js is about that
 page.on('pageerror', (e) => wrong.push(`${e.message} ${(e.stack || '').split('\n').slice(0, 8).join(' | ')}`));
@@ -23,7 +24,7 @@ const tap = async (x, y, wait = 800) => { await soon(`a tap at ${x}, ${y}`, page
 const ROOT = '/Documents/VocalAlchemyAlpha';
 const allNotes = async () => (await studio(async (room, root) => {
   const all = []; for (const n of room.host.store.list(root)) { const p = `${root}/${n}/project.json`; if (n.startsWith('.') || !room.host.store.kind(p)) continue; await room.host.store.need(p); all.push(new TextDecoder().decode(await room.host.store.bytes(p))); } return all;
-}, ROOT)).flatMap((t) => JSON.parse(t).patterns ?? []).flatMap((p) => p.notes ?? []);
+}, ROOT)).flatMap((t) => JSON.parse(t).patterns ?? []).flatMap((p) => p.notes ?? []).map(([tick, length, pitch, velocity]) => ({ tick, length, pitch, velocity }));
 const notes = async () => (await allNotes()).length;
 const until = async (what, ok) => { for (const t0 = Date.now(); !(await ok()); await page.waitForTimeout(300)) assert.ok(Date.now() - t0 < 20_000, what); };
 let failed = null;

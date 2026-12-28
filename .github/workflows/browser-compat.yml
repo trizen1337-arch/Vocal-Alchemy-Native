@@ -35,7 +35,7 @@ jobs:
           npx playwright install --with-deps ${{ matrix.browser == 'webkit-phone' && 'webkit' || matrix.browser }}
           xvfb-run -a node desktop/browser-check.mjs ${{ matrix.browser }}
       - name: Test note editing with the mouse
-        if: matrix.browser == 'firefox' || matrix.browser == 'webkit'
+        if: matrix.browser != 'webkit-phone'
         run: xvfb-run -a node web/test/notes.js /tmp/look ${{ matrix.browser }}
       - uses: actions/upload-artifact@v4
         with:
