@@ -80,7 +80,11 @@ jobs:
       - name: Browser
         working-directory: web
         run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Draw notes
+        working-directory: web
+        run: node --no-warnings test/notes.js /tmp/look ${{ matrix.browser }}
       - name: Studio
+        if: always()
         working-directory: web
         run: node --no-warnings test/studio.js /tmp/look ${{ matrix.browser }}
       - name: A song in a file
@@ -109,9 +113,6 @@ jobs:
         if: always()
         working-directory: web
         run: node --no-warnings test/quiet.js /tmp/look ${{ matrix.browser }}
-      - name: Draw notes
-        working-directory: web
-        run: node --no-warnings test/notes.js /tmp/look ${{ matrix.browser }}
       - name: Barvis in a song
         if: always()
         working-directory: web

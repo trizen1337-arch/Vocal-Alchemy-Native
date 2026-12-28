@@ -2,7 +2,9 @@ package org.paw.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -39,6 +41,15 @@ import org.paw.app.model.Note
 import org.paw.app.model.NoteGrid
 import org.paw.app.model.Pattern
 import org.paw.app.model.noteName
+
+// Compose's tap helper can filter secondary mouse presses. Read the
+// unconsumed down transition directly for both editable grids.
+internal suspend fun AwaitPointerEventScope.awaitGridDown(): PointerInputChange {
+    while (true) {
+        val event = awaitPointerEvent()
+        event.changes.firstOrNull { it.changedToDown() }?.let { return it }
+    }
+}
 
 /** What part of a roll is in view, and which notes are chosen. */
 @Stable
@@ -156,7 +167,7 @@ internal fun NoteEditor(
             fun snap(ticks: Float): Int = if (g == NoteGrid.Free) ticks.roundToInt() else (ticks / g.ticks).roundToInt() * g.ticks
 
             awaitEachGesture {
-                val first = awaitFirstDown()
+                val first = awaitGridDown()
                 val start = first.position
                 first.consume()
                 if (!state.ready) return@awaitEachGesture

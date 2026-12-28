@@ -197,7 +197,7 @@ private fun StepCells(
             .width(cellW * steps)
             .height(rowH * samples.size)
             .testTag(if (desktop) "desktop-beat-grid" else "beat-grid")
-            .pointerInput(p.id, real, samples, on, cellW, rowH, desktop) {
+            .pointerInput(p.id, real, samples, on, cellW, rowH, desktop, steps) {
                 fun edit(pos: Offset, erase: Boolean) {
                     val col = (pos.x / cellW.toPx()).toInt()
                     val row = (pos.y / rowH.toPx()).toInt()
@@ -209,7 +209,7 @@ private fun StepCells(
                 }
                 if (desktop) {
                     awaitEachGesture {
-                        val down = awaitFirstDown()
+                        val down = awaitGridDown()
                         val erase = currentEvent.buttons.isSecondaryPressed
                         down.consume()
                         val up = waitForUpOrCancellation()
