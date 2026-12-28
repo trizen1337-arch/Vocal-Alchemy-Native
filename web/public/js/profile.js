@@ -35,7 +35,7 @@ function PersonPage({ p, mine, back, busy, again, actions }) {
   const songs = useLoad(`songs-${p.handle}`, async () => (await api.get(`/v1/users/${q(p.handle)}/tracks`)).tracks);
   useEffect(() => { if (session.posted && mine) songs.again(); }, [session.posted]);
   const b = p.battles || {}, my = (to) => (mine ? () => session.open(to) : undefined);
-  return html`<div class="page"><${Scroll} again=${() => { again(); songs.again(); }} busy=${busy || songs.busy}><${Head} p=${p} mine=${mine} back=${back} actions=${actions}/>
+  return html`<div class="page"><${Scroll} className="artistpage" again=${() => { again(); songs.again(); }} busy=${busy || songs.busy}><${Head} p=${p} mine=${mine} back=${back} actions=${actions}/>
     <${Tiles}><${Tile} value=${compact(p.tracks)} label="songs" icon="Music" color=${LILAC}/><${Tile} value=${compact(p.plays)} label="plays" icon="Play" color="var(--warn)" onClick=${my('/stats')}/><${Tile} value=${b.n > 0 ? `${b.wins}–${b.losses}` : '0'} label=${b.n > 0 ? 'won, lost' : 'battles'} icon="Battle" color=${BATTLE} onClick=${() => setTab(1)}/>
       <${Tile} value=${compact(p.judged)} label="judged" icon="Gem" color="var(--on)" onClick=${my('/judge')}/><${Tile} value=${compact(p.respect)} label="respect" icon="Heart" color=${PINK}/><${Tile} value=${compact(p.crowns)} label="crowns" icon="Crown" color="var(--warn)" onClick=${my('/career')}/>
       ${p.contestWins > 0 && html`<${Tile} value=${p.contestWins} label=${p.contestWins === 1 ? 'contest win' : 'contest wins'} icon="Trophy" color="var(--warn)"/>`}${p.featured > 0 && html`<${Tile} value=${p.featured} label="featured" icon="Award" color="var(--warn)"/>`}<${Tile} value=${month(p.since)} label="here since" icon="Calendar" color=${FEAT}/><//>

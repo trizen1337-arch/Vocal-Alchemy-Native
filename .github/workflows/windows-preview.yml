@@ -3,6 +3,10 @@ on:
   workflow_call:
   workflow_dispatch:
     inputs:
+      windows_only:
+        description: Build only the Windows x64 preview
+        type: boolean
+        default: false
       studio_run:
         description: Website checks run with the matching studio
         required: true
@@ -14,8 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
-        arch: [x64, arm64]
+        os: ${{ fromJSON(inputs.windows_only && '["windows-latest"]' || '["windows-latest","macos-latest","ubuntu-latest"]') }}
+        arch: ${{ fromJSON(inputs.windows_only && '["x64"]' || '["x64","arm64"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     defaults:
