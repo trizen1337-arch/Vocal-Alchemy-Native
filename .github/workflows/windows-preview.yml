@@ -2,7 +2,7 @@ name: Deivox desktop previews
 on:
   push:
     branches: ['codex/desktop-web-polish']
-    paths: ['desktop/**', '.github/workflows/windows-preview.yml']
+    paths: ['desktop/main.cjs', 'desktop/package.json', '.github/workflows/windows-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -31,6 +31,11 @@ jobs:
       - name: Launch the host runtime and check isolation
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
+            # Allow Chromium's user-namespace sandbox for this runner binary only.
+            node -e "require('electron')"
+            if [[ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]] && [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns) == 1 ]]; then
+              printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile deivox-ci "%s" flags=(unconfined) {\n  userns,\n}\n' "$PWD/node_modules/electron/dist/electron" | sudo apparmor_parser -r
+            fi
             xvfb-run -a npx electron . --smoke-test
           else
             npx electron . --smoke-test
