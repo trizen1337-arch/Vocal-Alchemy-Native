@@ -52,11 +52,14 @@ who has them goes on to Google's copy in place only if Google signs with **that 
 first release goes out: App signing, “Provide a copy of your app signing key”, not the one Google makes. How it is made,
 locked and handed over is in `docs/google-play.md` on the app's branch, and that file goes before this one.
 
-The first bundle goes up by hand, from the app's own release run, signed with that key. Google's page also offers a
-separate upload key, step 5 there, and the app's chat has the owner skip it. Then Google takes only bundles signed with
-the app's own key. So when the two branches come together, `play-beta.yml` signs with `tools/sign_bundle.sh`, the same as
-the release run, and step 3 below, the upload key, isn't needed. If an upload key is registered there after all, step 3
-holds as it stands.
+**A separate upload key is needed too.** With the app's own key handed over, Google refuses to save the page without one:
+“For security reasons, the upload key must be different to the deployment key” (seen in Play Console on December 28, 2026).
+So step 5 on that page isn't optional here: register the certificate of the upload key from step 3 below.
+
+From then on every bundle that goes to Google is signed with the **upload key**, never with the app's key. That holds for
+the first one, sent by hand, too: the release run on the app's branch signs its Google Play bundle with the app's key, so
+that bundle has to be signed again with the upload key first. `play-beta.yml` stays on `play/sign.sh` with
+`DEIVOX_PLAY_UPLOAD_KEY`. Copies handed out outside Google Play keep the app's key.
 
 ### Two Google accounts for programs
 
@@ -153,9 +156,10 @@ The two last lines aren't secret. Then in Play Console, **Users and permissions,
 `PLAY_RELEASE_ACCOUNT` address, for Deivox alone, with *View app information*, *Release apps to testing tracks* and
 *Manage store presence*. Leave everything about production off. It can take a day until it works.
 
-### 3. The upload key: only if one is registered with Google, see “The key”
+### 3. The upload key
 
-In Termux, once. It makes the key and puts it in one text file in Downloads.
+If `~/deivox-key/key.p12` is there already, or an upload key is registered in Play Console, use that one and don't make
+another. Otherwise, in Termux, once. It makes the key and puts it in one text file in Downloads.
 
 ```bash
 mkdir -p ~/deivox-key && cd ~/deivox-key && umask 077 && if [ -e key.p12 ]; then echo "There is a key already"; else
