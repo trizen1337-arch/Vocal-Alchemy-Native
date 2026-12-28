@@ -282,7 +282,7 @@ const FLOWS = {
   async 'back goes where it should, and closes a sheet first'() {
     const p = await person('sots', '/');
     await p.see('Swing on the Porch').waitFor(); await p.press('Discover'); await p.see('Get recognized').waitFor(); await p.page.getByRole('link', { name: 'Charts' }).click(); await p.see('Top charts').waitFor();
-    await p.page.getByRole('link', { name: /Night Shift/ }).first().click(); await p.page.waitForURL(/track/); await p.press('Share'); await p.see('Send in a chat').waitFor();
+    await p.page.locator('a[href^="/track/"]:visible').first().click(); /* whichever leads: on a Monday the town's older plays are last week's */ await p.page.waitForURL(/track/); await p.press('Share'); await p.see('Send in a chat').waitFor();
     await p.page.goBack(); await p.see('Send in a chat').waitFor({ state: 'hidden' }); assert.match(p.page.url(), /track/);
     await p.page.goBack(); await p.see('Top charts').waitFor(); await p.press('Back'); await p.see('Get recognized').waitFor(); await p.press('Feed'); await p.see('Judge now').waitFor();
     await p.done();

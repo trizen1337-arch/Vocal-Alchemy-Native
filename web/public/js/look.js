@@ -113,7 +113,8 @@ function Halo({ handle, size }) {
 }
 /** Someone's picture. A member's has a gold ring, and where it is large their sound wave around it. [plain] leaves that away, where gold says who won. */
 export function Face({ person, size = 44, ring, plain, onClick, className }) {
-  const p = person || {}, t = plain ? null : p.title, large = size >= LETTERED, yearly = t?.kind === 'year' || t?.kind === 'nominee';
+  // In a crew "title" is the name tag its people gave them, in words: nothing to draw.
+  const p = person || {}, t = plain || typeof p.title !== 'object' ? null : p.title, large = size >= LETTERED, yearly = t?.kind === 'year' || t?.kind === 'nominee';
   const first = [...label(p)].find((c) => /[\p{L}\p{N}]/u.test(c))?.toUpperCase() || '?';
   const member = !plain && !!(p.member || p.premium), rim = t && !large && !member ? rimOf(t) : null, kind = cx('face', member ? 'member-ring' : rim ? 'titlerim' : ring && !(t && large) && 'ringed', t && large && 'titled', t && large && yearly && 'yearly', className);
   const inner = html`${member && size >= 72 && !(large && yearly) && html`<${Halo} handle=${p.handle || ''} size=${size}/>`}<span class="img" style=${`background:${slope(p.handle)};font-size:${size * 0.42}px`}>${p.avatar ? html`<img src=${p.avatar} alt="" loading="lazy"/>` : first}</span>${t && html`<${Worn} t=${t} size=${size}/>`}${p.online && html`<i class="online" style=${`--d:${Math.min(22, Math.max(11, size * 0.28))}px`}/>`}`;
