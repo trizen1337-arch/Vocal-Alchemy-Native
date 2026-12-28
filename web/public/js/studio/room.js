@@ -192,13 +192,21 @@ addEventListener('error', (e) => { if (ours(e.filename) || ours(e.error?.stack))
 addEventListener('unhandledrejection', (e) => { if (ours(e.reason?.stack)) stopped('app', e.reason.stack); });
 function listen() { const was = console.error; console.error = (...a) => { was.apply(console, a); if (typeof a[0] === 'string' && /^[\w.]*(Error|Exception)\b/.test(a[0])) stopped('app', a[0]); }; }
 const script = (src) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('The studio could not be fetched. Check your connection')); document.head.append(s); });
+/** One studio at a time. A tab that went down a moment ago can still hold the place, so it is asked for again before anybody is told of another tab. */
+async function alone() {
+  for (const t = Date.now(); ;) {
+    if (await new Promise((ok, no) => { navigator.locks.request('deivox-studio', { ifAvailable: true }, (l) => { ok(!!l); return l ? new Promise(() => {}) : undefined; }).catch(no); })) return;
+    if (Date.now() - t > 4000) throw new Error('The studio is open in another tab');
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
 /** Starts it, once. */
 export function start() {
   return (starting ||= (async () => {
     try {
       if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined' || !globalThis.AudioWorkletNode) throw new Error('The studio needs a newer browser. On an iPhone, update iOS in Settings');
       if (!document.createElement('canvas').getContext('webgl2')) throw new Error("This browser can't draw the studio. Try another one");
-      if (navigator.locks) await new Promise((ok, no) => { navigator.locks.request('deivox-studio', { ifAvailable: true }, (l) => { if (!l) { no(new Error('The studio is open in another tab')); return undefined; } ok(); return new Promise(() => {}); }).catch(no); });
+      if (navigator.locks) await alone();
       const { id } = await (await fetch('/studio/build.json')).json(), base = `/studio/v/${id}/`;
       const [{ start: engine }] = await Promise.all([import(`${base}engine-host.js`), import(`${base}studio.js`), script(`${base}skiko.js`).then(() => globalThis.wasmSetup)]);
       room.host = await engine(base);
