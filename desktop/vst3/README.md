@@ -11,3 +11,22 @@ A separate helper process improves crash recovery. It runs with your Windows use
 ## Build and check
 
 The x64 Windows job in `.github/workflows/windows-preview.yml` builds the GPLv3 host against JUCE 7.0.12, runs a local VST3 gain and latency test, then includes the helper in the Electron resources. The test plug-in is excluded from the app. Use the manual Windows-only workflow with the matching Studio run ID. See the repository LICENSE for GPLv3 terms. Keep the matching source and dependency notices available with any distribution. VST is a trademark of Steinberg Media Technologies GmbH.
+
+## Live mixer work in progress
+
+`LiveInsert.h` is a transport prototype for Deivox's 128-frame stereo mixer. It is separate from the Windows WAV renderer. To exercise the existing mixer graph with a simulated one-frame-latency effect, run from this folder
+
+```sh
+c++ -std=c++17 -I../../app/src/main/cpp live-test.cpp -o /tmp/live-test
+/tmp/live-test
+```
+
+The test uses a deterministic helper on the same thread. It measures sample alignment and routing, not wall-clock latency. It also checks bypass, invalid samples and a stalled consumer. The two-block buffer in this test is illustrative. The production buffer needs measurements across Windows drivers and processor loads.
+
+### Remaining integration
+
+1. Put the VST3 slot on the existing track effects panel. Load by stable class ID and display the native editor from the helper process. Store per-instance preset state locally. Never let a downloaded project specify executable paths or automatically load untrusted code.
+2. Connect the worklet to a native helper via a bounded transport. WebAssembly memory in the Electron renderer is separate from the native process. Never wait on IPC in the audio callback. Reset the plug-in and queues at seeks and dropped input, account for discontinuities, and signal a visible bypass on failure.
+3. Use the slot between runChain and MixGraph::mix in AudioEngine.cpp. Include buffering plus reported latency in both source and bus wait calculations, recording offset and click alignment. Reject chains above HoldBack::kMost until delay storage is expanded.
+4. Instantiate matching state for Mixdown.cpp on a separate render path. Offline blocks may have other sizes and must never fall back silently to dry audio. Keep the same pre-fader send order as live playback. Compare playback and export with real plug-ins, automation, tails, missing plug-ins and a full project reopen.
+5. Freeze processed audio for collaborators without the plug-in. Preserve the editable original and plug-in settings for the owner.
