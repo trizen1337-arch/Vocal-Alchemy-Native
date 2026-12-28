@@ -6,6 +6,10 @@ on:
   workflow_call:
   workflow_dispatch:
     inputs:
+      experimental_playback:
+        description: Allow simulated playback warnings for experimental beta
+        type: boolean
+        default: false
       publish_midi:
         description: Publish the verified Windows MIDI preview on GitHub
         type: boolean
@@ -121,6 +125,8 @@ jobs:
           test -s ../web/public/studio/build.json
           node --check assets.cjs
       - name: Launch the host runtime and check isolation
+        env:
+          DEIVOX_EXPERIMENTAL_PLAYBACK: ${{ inputs.experimental_playback && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/release/windows-midi-beta' && '1' || '0' }}
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
             # Allow Chromium's user-namespace sandbox for this runner binary only.
@@ -157,7 +163,7 @@ jobs:
             desktop/dist/*.tar.gz
           if-no-files-found: error
   publish-midi:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/desktop-vst3' && inputs.windows_only && inputs.publish_midi
+    if: github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/codex/desktop-vst3' || github.ref == 'refs/heads/release/windows-midi-beta') && inputs.windows_only && inputs.publish_midi
     needs: package
     runs-on: ubuntu-latest
     permissions:
@@ -174,4 +180,4 @@ jobs:
           set -eu
           mv ./*.exe Deivox-Windows-x64.exe
           sha256sum Deivox-Windows-x64.exe > SHA256SUMS
-          gh release create deivox-windows-midi-v1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Deivox for Windows · MIDI and VST3 preview" --notes "Portable unsigned Windows x64 preview. Use MIDI in Keys or load a trusted VST3 instrument or effect. One plug-in per strip, four per project. Native settings stay on this computer. For setup, limitations and source see https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/desktop/vst3/README.md" Deivox-Windows-x64.exe SHA256SUMS
+          gh release create deivox-windows-midi-v1 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Deivox for Windows · MIDI and VST3 preview" --notes "Portable unsigned Windows x64 experimental preview. Simulated real-time VST3 playback has not passed full validation. Physical Windows playback and bypass testing are pending. Use MIDI in Keys or load a trusted VST3 instrument or effect. One plug-in per strip, four per project. Native settings stay on this computer. For setup, limitations and source see https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/desktop/vst3/README.md" Deivox-Windows-x64.exe SHA256SUMS

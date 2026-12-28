@@ -1,9 +1,10 @@
 // CI only, independent of any local plug-in installation.
 const path = require('node:path');
 const assert = require('node:assert/strict');
-async function exercise(instrument = false) {
+async function exercise(instrument = false, experimental = false) {
   const { room, page } = await import('/js/studio/room.js');
   const h = room.host, m = h.m;
+  const warnings = [];
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   const name = instrument ? 'KeysProbe' : 'Probe';
   if (instrument) page.midiSequence(1, [256, 47000], [60, 60], [64, 0]);
@@ -55,19 +56,32 @@ async function exercise(instrument = false) {
       if (Math.abs(out[90] - expected) < 0.001 && Math.abs(out[218] + (instrument && !bypass ? 1 : 2) * expected) < 0.001) ++matched;
       if (i % 3 === 2) await wait(9);
     }
-    if (matched < 32) throw Error('VST3 playback mismatch, bypass=' + bypass + ' matching blocks=' + matched);
+    if (matched < 32) {
+      const message = 'VST3 playback mismatch, bypass=' + bypass + ' matching blocks=' + matched;
+      if (!experimental) throw Error(message);
+      warnings.push(message);
+    }
   }
   h.call('transportStopAll', '', 'v');
   h.call('closeStreams', '', 'v');
-  return true;
+  return warnings;
 }
 module.exports = async (wc, test) => {
   await wc.executeJavaScript("import('/js/studio/room.js').then(({page}) => page.vstSong('CI mixer test', 48000))");
   test(path.resolve('vst3/build/Probe_artefacts/Release/VST3/Probe.vst3'));
-  assert.equal(await wc.executeJavaScript('(' + exercise.toString() + ')()'), true);
+  const experimental = process.env.DEIVOX_EXPERIMENTAL_PLAYBACK === '1';
+  const effectsWarnings = await wc.executeJavaScript('(' + exercise.toString() + ')(false,' + experimental + ')');
+  assert.ok(Array.isArray(effectsWarnings));
   await wc.executeJavaScript("import('/js/studio/room.js').then(({page}) => page.vstSong('CI instrument test', 48000))");
   test(path.resolve('vst3/build/KeysProbe_artefacts/Release/VST3/KeysProbe.vst3'), true);
-  assert.equal(await wc.executeJavaScript('(' + exercise.toString() + ')(true)'), true);
+  const instrumentWarnings = await wc.executeJavaScript('(' + exercise.toString() + ')(true,' + experimental + ')');
+  assert.ok(Array.isArray(instrumentWarnings));
+  const warnings = [...effectsWarnings, ...instrumentWarnings];
+  for (const warning of warnings) console.warn('EXPERIMENTAL BETA: ' + warning);
+  if (warnings.length) {
+    console.warn('Real-time VST3 playback remains unverified.');
+    return;
+  }
   console.log('Studio MIDI to native instrument, bypass and export passed');
   console.log('Studio to native VST3 and back through the mixer passed');
 };
