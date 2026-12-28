@@ -62,6 +62,7 @@ class TracksSnapshots : SnapshotBase() {
         songWith(c)
         val names = c.song.tracks.map { it.name }
         compose.onNodeWithTag("track-menu-${c.song.tracks[0].id}").performClick()
+        compose.onNodeWithText("Duplicate track").assertExists()
         compose.onNodeWithText("Move down").assertExists()
         snap("song-track-menu-portrait")
         compose.onNodeWithText("Move down").performClick()
@@ -229,9 +230,15 @@ class TracksSnapshots : SnapshotBase() {
     }
 
     @Test fun song_export_menu_portrait() {
-        songWith(controller())
+        val c = controller()
+        songWith(c)
         compose.onNodeWithTag("share").performClick()
+        compose.onNodeWithText("Post to Deivox").assertExists()
         compose.onNodeWithText("Stems, one WAV per track or group").assertExists()
+        compose.onNodeWithText("Post to Deivox").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { c.lastExport != null }
+        org.junit.Assert.assertTrue(c.lastExport!!.forPost)
+        org.junit.Assert.assertEquals("wav", c.lastExport!!.file.extension)
     }
 
     @Test fun song_message_portrait() {

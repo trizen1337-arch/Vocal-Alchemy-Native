@@ -132,6 +132,15 @@ private fun InspectorTrackTab(
         LevelCard(controller, track, withPan = !isMaster)
         VSpace(10.dp)
         if (!isMaster) {
+            if (!track.isBus) {
+                AppButton("Duplicate track", modifier = Modifier.fillMaxWidth(), accent = Colors.accent, onClick = {
+                    controller.duplicateTrack(track.id)?.let { id ->
+                        ui.open(p.copy(trackId = id, focusInput = false))
+                        selectTrack(controller, ui, id)
+                    }
+                })
+                VSpace(10.dp)
+            }
             MixLinks(controller, ui, track)
             VSpace(10.dp)
         }

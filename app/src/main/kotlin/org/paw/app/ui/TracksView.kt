@@ -370,7 +370,7 @@ private fun TrackMenu(track: Track, controller: SongController, ui: SongUi, open
         Text(track.name, style = NameStyle.copy(color = trackColor(track.id)), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp).padding(horizontal = 12.dp, vertical = 8.dp))
         item("Rename") { ui.naming = track.id }
         item("Level, input and more") { ui.open(SongPanel.Inspector(track.id)) }
-        if (track.kind == TRACK_AUDIO) item("Make a copy") { controller.duplicateTrack(track.id) }
+        if (!track.isBus) item("Duplicate track") { controller.duplicateTrack(track.id)?.let { selectTrack(controller, ui, it) } }
         item("Move up", enabled = at > 0) { controller.moveTrack(track.id, -1) }
         item("Move down", enabled = at in 0 until controller.song.tracks.lastIndex) { controller.moveTrack(track.id, 1) }
         item("Remove", Colors.red, enabled = !controller.status.recording && !controller.status.recPending) {

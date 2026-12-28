@@ -37,6 +37,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.paw.app.model.Clip
+import org.paw.app.model.deleteWindow
+import org.paw.app.model.duplicateLane
 import org.paw.app.model.CypherLoop
 import org.paw.app.model.CypherPlan
 import org.paw.app.model.CypherVerse
@@ -353,7 +355,8 @@ class SongController(
     private var pendingRecordGeneration = 0L
     val startingRecord: Boolean get() = pendingRecordTrack != null
     var exporting: Boolean by mutableStateOf(false)
-    var lastExport: File? by mutableStateOf(null)
+    data class CompletedExport(val file: File, val forPost: Boolean)
+    var lastExport: CompletedExport? by mutableStateOf(null)
 
     /** Why the song on disk is behind the one on screen, or null when it is
      *  not. Stays up until a save goes through. */
@@ -1752,16 +1755,21 @@ class SongController(
         stopPreview()
         // Mid device change, Record means "that's enough".
         if (cancelResume()) {
+            stopAll()
             message = "Recording stopped. What you sang is saved"
             return
         }
-        if (pendingRecordTrack != null) {
+        if (pendingRecordTrack != null || recordWhenOpen) {
             cancelPendingRecord()
+            recordWhenOpen = false
+            phraseWhenOpen = null
+            stopAll()
             message = "Recording start cancelled"
             return
         }
         if (captureActiveNow()) {
-            toggleNativeRecord()
+            // Stop the backing track while the engine drains and saves the take.
+            stopAll()
             return
         }
         if (noteTake != null) {
@@ -2594,12 +2602,14 @@ class SongController(
 
     fun deleteClip(trackId: Int, clipId: Int) {
         val track = song.track(trackId) ?: return
+        val clip = track.clips.find { it.id == clipId } ?: return
+        if (notMyTurn()) return
+        val next = song.deleteWindow(track, clip)
+        val cleared = clipsUnder(trackId, clipId).isNotEmpty()
         pushUndo()
-        // Only the clip reference goes (undo brings it back); the recording
-        // on disk is untouched and stays on the recordings screen.
-        val updated = track.copy(clips = track.clips.filterNot { it.id == clipId })
-        commit(song.withTrack(updated), updated)
-        if (selectedClip == trackId to clipId) selectedClip = null
+        commit(next, next.track(trackId)!!)
+        if (selectedClip?.first == trackId) selectedClip = null
+        if (cleared) message = "Cleared all takes under this clip. Undo restores them"
     }
 
     // ---- recordings ----
@@ -4963,17 +4973,18 @@ class SongController(
     }
 
     /** The same track once more, with its recordings and effects: for a double, or to try something. */
-    fun duplicateTrack(trackId: Int) {
-        val track = song.track(trackId)?.takeIf { it.kind == TRACK_AUDIO } ?: return
+    fun duplicateTrack(trackId: Int): Int? {
+        val track = song.track(trackId)?.takeUnless { it.isBus || it.id == MASTER_TRACK_ID } ?: return null
+        if (notMyTurn()) return null
+        val id = song.nextTrackId
+        val next = song.duplicateLane(track, freeTrackName(track.name.take(17).trim() + " copy"))
+        val duplicate = next.track(id) ?: return null
         pushUndo()
-        val copy = track.copy(
-            id = song.nextTrackId, uid = "", name = (track.name.take(19).trim() + " copy"), armed = false, solo = false, backing = false,
-            clips = track.clips.mapIndexed { i, c -> c.copy(id = song.nextClipId + i, uid = "") },
-        )
-        val at = song.tracks.indexOfFirst { it.id == trackId } + 1
-        commit(song.copy(tracks = song.tracks.take(at) + copy + song.tracks.drop(at), nextTrackId = song.nextTrackId + 1, nextClipId = song.nextClipId + track.clips.size), copy)
+        commit(next, duplicate)
         selectedClip = null
-        selectedTrack = copy.id
+        selectedTrack = id
+        message = "Created ${duplicate.name}"
+        return id
     }
 
     /** One place up or down in the list. It sounds the same wherever it stands. */
@@ -5239,7 +5250,11 @@ class SongController(
     /** Renders the song as [kind] and hands the finished file to the share
      *  sheet through [lastExport]. Null, with [message] saying why, when there
      *  is no file. */
-    suspend fun exportMixdown(kind: ExportKind = ExportKind.Wav16): File? {
+    suspend fun exportMixdown(kind: ExportKind = ExportKind.Wav16, forPost: Boolean = false): File? {
+        if (forPost && (captureActiveNow() || startingRecord || recordWhenOpen || recordingNotes != null)) {
+            message = "Finish recording before posting"
+            return null
+        }
         if (exporting || measuring) return null
         val snapshot = song
         exporting = true
@@ -5256,7 +5271,7 @@ class SongController(
             val out = withContext(Dispatchers.IO) {
                 offlineRenderMutex.withLock { renderExport(snapshot, kind) }
             }
-            lastExport = out
+            lastExport = CompletedExport(out, forPost)
             out
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

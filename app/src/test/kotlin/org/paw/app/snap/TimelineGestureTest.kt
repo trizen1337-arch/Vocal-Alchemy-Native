@@ -188,6 +188,26 @@ class TimelineGestureTest : SnapshotBase() {
         assertNotNull(c.message)
     }
 
+    @Test fun holdAndReleaseOffersAnAlignedIndependentDouble() {
+        open()
+        val before = c.song.tracks
+        touch {
+            down(Offset(x(6.0), y(0)))
+            advanceEventTime(700)
+            up()
+        }
+        compose.onNodeWithText("Duplicate clip").assertExists()
+        compose.onNodeWithText("Duplicate track").performClick()
+        settle()
+        val copy = c.song.tracks[1]
+        assertEquals(before.size + 1, c.song.tracks.size)
+        assertEquals(before.first().clips.map { it.take to it.start }, copy.clips.map { it.take to it.start })
+        assertNotEquals(before.first().clips.first().id, copy.clips.first().id)
+        assertEquals(copy.id, c.selectedTrack)
+        c.undo()
+        assertEquals(before, c.song.tracks)
+    }
+
     @Test fun holdAndDragCarriesAClipToAnotherTrackInOneUndoStep() {
         open()
         val before = c.song.tracks

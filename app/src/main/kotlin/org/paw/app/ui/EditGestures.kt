@@ -66,6 +66,7 @@ internal sealed interface ClipDrag {
 /** What is being done to clips on screen right now; none of it is saved. */
 @Stable
 class EditState {
+    internal var menuClip: Int? by mutableStateOf(null)
     internal var drag: ClipDrag? by mutableStateOf(null)
 
     /** Track height against the usual one, from a vertical pinch. */
@@ -81,6 +82,7 @@ class EditState {
     }
 
     fun closeTool() {
+        menuClip = null
         tool = null
     }
 
@@ -282,6 +284,7 @@ internal fun Modifier.timelineGestures(
         }
         val under = if (inLanes && !onButton && !busy) clipAt(track?.id, x0) else null
 
+        var heldStill = false
         var doing = Doing.Undecided
         var mayHold = under != null
         var moved = Offset.Zero
@@ -349,7 +352,7 @@ internal fun Modifier.timelineGestures(
                 else withTimeoutOrNull(wait) { awaitPointerEvent(PointerEventPass.Initial) }
                 if (event == null) {
                     if (doing == Doing.Clip) {
-                        creep()
+                        if (!heldStill) creep()
                     } else {
                         // Held still long enough: the clip comes off the track.
                         mayHold = false
@@ -359,6 +362,7 @@ internal fun Modifier.timelineGestures(
                         onSelectTrack(track.id)
                         edit.closeTool()
                         edit.drag = ClipDrag.Move(track.id, clip, track.id)
+                        heldStill = true
                         onPickUp()
                     }
                     continue
@@ -386,7 +390,10 @@ internal fun Modifier.timelineGestures(
                         Doing.Pinch, Doing.PinchLanes -> motion.settle(magnet = false)
                         Doing.Clip -> {
                             event.changes.forEach { it.consume() }
-                            edit.drag?.let { controller.commitDrag(it) }
+                            edit.drag?.let {
+                                if (heldStill) edit.menuClip = it.clip.id
+                                else controller.commitDrag(it)
+                            }
                             motion.settle(magnet = false)
                         }
                         Doing.Scroll, Doing.Nothing -> Unit
@@ -438,7 +445,8 @@ internal fun Modifier.timelineGestures(
                     }
                     Doing.Clip -> {
                         change.consume()
-                        follow()
+                        if ((finger - down.position).getDistance() > viewConfiguration.touchSlop) heldStill = false
+                        if (!heldStill) follow()
                     }
                     // One finger of a pinch is left over: it does nothing more.
                     Doing.Pinch, Doing.PinchLanes -> change.consume()

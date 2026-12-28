@@ -380,13 +380,6 @@ class MainActivity : ComponentActivity() {
                         if (lost) reopenStreams(c)
                     }
                 }
-                LaunchedEffect(controller?.lastExport) {
-                    controller?.lastExport?.let { file ->
-                        // Signed in, an audio mix can go to Deivox as well as off the app.
-                        if (social.signedIn && file.extension != "zip") exportChoice = file else shareExport(file)
-                        controller?.lastExport = null
-                    }
-                }
                 fun closeSong() {
                     controller?.shared?.forget()
                     beats?.close()
@@ -448,6 +441,25 @@ class MainActivity : ComponentActivity() {
                     val (beat, note) = SongNote.read(dir)
                     val goal = org.paw.app.model.SharedLink.of(dir)?.takeIf { it.yours }?.let { Goal.Shared(it.id, it.title) } ?: note
                     return Mixdown(song, file, file.lastModified(), lyrics, beat, goal.forFile(file))
+                }
+                LaunchedEffect(controller?.lastExport) {
+                    val c = controller ?: return@LaunchedEffect
+                    val result = c.lastExport ?: return@LaunchedEffect
+                    c.lastExport = null
+                    val file = result.file
+                    when {
+                        result.forPost -> {
+                            val link = org.paw.app.model.SharedLink.of(c.projectDir)
+                            if (link != null && !link.yours) {
+                                c.message = "Only @${link.host} can publish this shared song"
+                                return@LaunchedEffect
+                            }
+                            val made = mix(c.song.name, c.projectDir, file, c.song.lyrics)
+                            leaveSong { social.open(SocialRoute.Post(made)) }
+                        }
+                        social.signedIn && file.extension != "zip" -> exportChoice = file
+                        else -> shareExport(file)
+                    }
                 }
                 // "Make a beat" plays through a song of its own, so it has the
                 // controller's place for as long as it is open.

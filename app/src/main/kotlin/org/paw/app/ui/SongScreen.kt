@@ -522,6 +522,11 @@ private fun SongTopBar(
     val song = controller.song
     val scope = rememberCoroutineScope()
     val hasAudio = remember(song) { song.endFrame > 0 }
+    val canPost = hasAudio && !controller.exporting && !controller.measuring && !controller.importing
+    fun postMix() {
+        val kind = if (controller.cypher != null) ExportKind.Verse else ExportKind.Wav16
+        scope.launch { controller.exportMixdown(kind, forPost = true) }
+    }
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<String?>(null) }
 
@@ -565,6 +570,11 @@ private fun SongTopBar(
                             onClick = { onExport(false); controller.cancelExport() },
                         )
                     } else {
+                        DropdownMenuItem(
+                            text = { Text("Post to Deivox", style = BodyStyle.copy(color = Colors.accent)) },
+                            enabled = canPost,
+                            onClick = { onExport(false); postMix() },
+                        )
                         // In a song for a cypher, what it is for comes first.
                         for (kind in ExportKind.entries.filter { it != ExportKind.Verse || controller.cypher != null }.sortedByDescending { it == ExportKind.Verse }) DropdownMenuItem(
                             text = { Text(kind.title, style = BodyStyle.copy(color = if (kind == ExportKind.Verse) Colors.accent else Colors.text)) },
@@ -594,6 +604,7 @@ private fun SongTopBar(
                         song.name, style = NameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 240.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                     )
+                    item("Post to Deivox", enabled = canPost) { postMix() }
                     item("Rename song") { renaming = song.name }
                     item("Import tracks or stems", enabled = !controller.importing) { ui.pickTracks() }
                     item("Takes") { ui.open(SongPanel.Takes) }

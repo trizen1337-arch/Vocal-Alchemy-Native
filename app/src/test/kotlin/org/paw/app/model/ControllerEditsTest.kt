@@ -407,7 +407,8 @@ class ControllerEditsTest {
         c.toggleRecord()
         assertTrue(c.song.track(1)!!.armed)
         assertFalse(c.song.track(2)!!.armed)
-        assertEquals(setOf(1), ShadowEngine.recordRequests.single())
+        assertTrue(ShadowEngine.recordRequests.isEmpty())
+        assertFalse(ShadowEngine.recording)
     }
 
     @Test
@@ -522,6 +523,56 @@ class ControllerEditsTest {
         assertEquals(listOf(3, 2, 2), p.grouping)
         c.setPatternLayout(1, 5, 8, 1, 2, listOf(4, 4))
         assertEquals(defaultGrouping(5), c.song.pattern(1)!!.grouping)
+    }
+
+    @Test fun deletingAnOverdubClearsOnlyItsWindowOnThisTrack() {
+        ShadowEngine.takeFrames["long.wav"] = 96000
+        ShadowEngine.takeFrames["short.wav"] = 24000
+        c.addTakeToTrack(1, "audio/long.wav", 0)
+        c.addTakeToTrack(1, "audio/short.wav", 24000)
+        c.addTakeToTrack(2, "audio/long.wav", 0)
+        val before = c.song
+        c.deleteClip(1, before.track(1)!!.clips.last().id)
+        val clips = c.song.track(1)!!.clips
+        assertEquals(listOf(0L, 48000L), clips.map { it.start })
+        assertEquals(listOf(0L, 48000L), clips.map { it.srcStart })
+        assertEquals(listOf(24000L, 48000L), clips.map { it.length })
+        assertNotEquals(clips.first().uid, clips.last().uid)
+        assertEquals(before.track(2), c.song.track(2))
+        c.undo()
+        assertEquals(before.track(1), c.song.track(1))
+    }
+
+    @Test fun duplicateBeatOwnsItsClipsPatternsAndPads() {
+        val id = c.duplicateTrack(4)!!
+        val copy = c.song.track(id)!!
+        val pattern = c.song.pattern(copy.clips.single().pattern)!!
+        assertEquals(id, pattern.track)
+        assertNotEquals(1, pattern.id)
+        assertNotEquals(1, copy.samples.single().id)
+        assertEquals(copy.samples.single().id, pattern.hits.single().sample)
+        assertEquals(c.song, songFromJson(c.song.toJson()))
+        c.undo()
+        assertNull(c.song.track(id))
+    }
+
+    @Test fun stoppingRecordAlsoStopsTheBacking() {
+        ShadowEngine.recording = true
+        ShadowEngine.transport = org.paw.app.TRANSPORT_RECORDING
+        c.toggleRecord()
+        assertFalse(ShadowEngine.recording)
+        assertEquals(org.paw.app.TRANSPORT_STOPPED, ShadowEngine.transport)
+    }
+
+    @Test fun directPostUsesTheFinishedMixOnly() = runBlocking {
+        ShadowEngine.mixdownError = "failed"
+        assertNull(c.exportMixdown(forPost = true))
+        assertNull(c.lastExport)
+        ShadowEngine.mixdownError = ""
+        val file = c.exportMixdown(forPost = true)
+        assertNotNull(c.message, file)
+        assertEquals(file, c.lastExport?.file)
+        assertTrue(c.lastExport!!.forPost)
     }
 
     @Test

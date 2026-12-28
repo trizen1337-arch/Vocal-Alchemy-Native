@@ -80,7 +80,7 @@ internal fun BoxScope.ClipToolbar(
     val clip = track.clips.find { it.id == clipId } ?: return
     val gap = with(LocalDensity.current) { 4.dp.toPx() }
     val pill = with(LocalDensity.current) { PILL_H.toPx() }
-    var menu by remember(clipId) { mutableStateOf(false) }
+    val menu = ui.edit.menuClip == clipId
 
     Row(
         Modifier
@@ -107,8 +107,8 @@ internal fun BoxScope.ClipToolbar(
         }
         Tool("Duplicate", DuplicateGlyph) { controller.duplicateClip(trackId, clipId) }
         Box {
-            Tool("More", MoreGlyph) { menu = true }
-            ClipMenu(controller, ui, track, clip, menu) { menu = false }
+            Tool("More", MoreGlyph) { ui.edit.menuClip = clipId }
+            ClipMenu(controller, ui, track, clip, menu) { ui.edit.menuClip = null }
         }
     }
 }
@@ -128,6 +128,11 @@ private fun ClipMenu(controller: SongController, ui: SongUi, track: Track, clip:
             enabled = enabled,
             onClick = { close(); onClick() },
         )
+        row("Duplicate track") {
+            controller.duplicateTrack(track.id)?.let { selectTrack(controller, ui, it) }
+        }
+        row("Duplicate clip") { controller.duplicateClip(track.id, clip.id) }
+        HorizontalDivider(color = Colors.line)
         val page = { t: ClipTool -> ui.edit.openTool(clip.id, t) }
         if (!clip.isPattern) {
             val made = controller.renderOf(clip)
