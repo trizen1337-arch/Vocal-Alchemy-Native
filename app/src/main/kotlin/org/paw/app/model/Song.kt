@@ -662,8 +662,8 @@ private fun trackFromJson(o: JSONObject): Track {
                 "inputDevice",
                 if (o.getInt("inputMode") == INPUT_NONE) DEV_NONE else DEV_ANY_USB,
             ),
-        inputPicked = o.optBoolean("inputPicked", false),
         ),
+        inputPicked = o.optBoolean("inputPicked", false),
         inputMode = o.getInt("inputMode"),
         monitor = o.optBoolean("monitor", false),  // may be absent
         clips = (0 until clips.length()).map { clipFromJson(clips.getJSONObject(it)) },
