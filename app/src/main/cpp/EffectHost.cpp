@@ -371,8 +371,26 @@ void EffectChain::runUnit(const EffectUnit& unit, float* const src[2], float* co
     }
 }
 
+bool EffectChain::nothingComes(const float* stereo, int frames, const float* voices) const {
+    float any = 0.0f;
+    for (int i = 0; i < 2 * frames; ++i) any = std::max(any, std::fabs(stereo[i]));
+    if (any != 0.0f) return false;
+    for (const auto& unit : mUnits) {
+        if (!settled(*unit)) return false;
+        if (!unit->hearsVoices || !voices) continue;
+        for (int i = 0; i < frames; ++i) any = std::max(any, std::fabs(voices[i]));
+        if (any != 0.0f) return false;
+    }
+    return true;
+}
+
 void EffectChain::process(float* stereoInterleaved, int frames, int64_t songFrame, const float* voices) {
     if (mUnits.empty() || frames > mMaxFrames) return;
+
+    const bool still = mRestRate > 0 && nothingComes(stereoInterleaved, frames, voices);
+    if (still && mResting) return;  // silence in, silence out
+    if (mResting) mRestAfter = 0;
+    mResting = false;
 
     float* src[2] = {mBufA[0].data(), mBufA[1].data()};
     float* dst[2] = {mBufB[0].data(), mBufB[1].data()};
@@ -483,8 +501,29 @@ void EffectChain::process(float* stereoInterleaved, int frames, int64_t songFram
     }
 
     // After the last swap, src holds the processed audio.
+    float most = 0.0f;
     for (int i = 0; i < frames; ++i) {
         stereoInterleaved[2 * i] = src[0][i];
         stereoInterleaved[2 * i + 1] = src[1][i];
+        most = std::max(most, std::max(std::fabs(src[0][i]), std::fabs(src[1][i])));
     }
+    // The last of a tail is let go of far below what anybody hears.
+    if (!still || most > 1e-6f) {
+        mStill = 0;
+        mRestAfter = 0;
+        return;
+    }
+    mStill += frames;
+    if (mRestAfter == 0 && mStill >= static_cast<int64_t>(kRestSeconds) * mRestRate) {
+        // As long again as everything in the chain can keep a sound back.
+        mRestAfter = static_cast<int64_t>(kRestSeconds) * mRestRate;
+        for (const auto& unit : mUnits) {
+            int64_t keeps = pawKeeps(unit->info->descriptor, unit->controlValues.data(), mRestRate);
+            // The two from TAP hold no more than their filters do; one from the folder, who knows.
+            if (keeps < 0 && unit->info->id.rfind("builtin:", 0) == 0) keeps = mRestRate / 2;
+            if (keeps < 0) { mRestAfter = -1; break; }
+            mRestAfter += keeps + unit->late;
+        }
+    }
+    mResting = mRestAfter > 0 && mStill >= mRestAfter;
 }

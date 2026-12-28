@@ -199,6 +199,9 @@ class SocialPlayer(private val context: Context, private val scope: CoroutineSco
         onChange()
     }
 
+    /** Whether the place in the song is on a screen anybody sees; without one it is asked for less often. */
+    var watched: () -> Boolean = { true }
+
     private fun tick() {
         ticker?.cancel()
         ticker = scope.launch {
@@ -207,7 +210,7 @@ class SocialPlayer(private val context: Context, private val scope: CoroutineSco
                 val now = SystemClock.elapsedRealtime()
                 player?.currentPosition?.toLong()?.let { at -> if (at != positionMs) heardMs += now - last; positionMs = at }
                 last = now
-                delay(200)
+                delay(if (watched()) 200 else 1_000)
             }
         }
     }

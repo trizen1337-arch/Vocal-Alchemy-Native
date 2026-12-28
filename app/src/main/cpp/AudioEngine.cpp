@@ -1188,11 +1188,12 @@ void AudioEngine::diskLoop() {
         bool allMin = true;
         ringsFull = true;
         for (auto& tr : tracks) {
-            {
+            const size_t target = primed ? tr->ring->capacity() : kMinPrimeBytes;
+            // The clips are copied only when there is something to read for them.
+            if (tr->ring->freeSpace() >= chunkBytes && tr->ring->availableToRead() < target) {
                 std::lock_guard<std::mutex> lock(mControlMutex);
                 clips = tr->clips;
             }
-            const size_t target = primed ? tr->ring->capacity() : kMinPrimeBytes;
             while (tr->ring->freeSpace() >= chunkBytes &&
                    tr->ring->availableToRead() < target) {
                 // A seek or edit arriving mid-fill makes the rest of this pass
@@ -1253,10 +1254,19 @@ void AudioEngine::diskLoop() {
             mPrimedGen.load(std::memory_order_relaxed) != diskGen) {
             mPrimedGen.store(diskGen, std::memory_order_release);
         }
-        // Keep the 2 ms cadence while there is filling left or the transport
-        // is draining the rings; a truly idle loop parks on the CV instead.
-        if (!ringsFull || waitsForCallback || mTransport.load(std::memory_order_relaxed) != kTransportStopped)
+        // Keep the 2 ms cadence while there is filling left. Full rings last for
+        // well over half a second, so while they only drain a look now and then
+        // is enough; a seek or an edit wakes this at once. A truly idle loop
+        // parks on the CV above instead.
+        if (!ringsFull || waitsForCallback) {
             sleepMs(2);
+        } else if (mTransport.load(std::memory_order_relaxed) != kTransportStopped) {
+            std::unique_lock<std::mutex> lock(mControlMutex);
+            mDiskCv.wait_for(lock, std::chrono::milliseconds(kDrainWaitMs), [&] {
+                return mQuit.load(std::memory_order_relaxed) || mDiskWake || !mRetired.empty() ||
+                       mSeekGen.load(std::memory_order_relaxed) != diskGen;
+            });
+        }
     }
 }
 
@@ -1539,6 +1549,7 @@ void AudioEngine::setTrackChain(int64_t gen, int trackId, EffectChain* chain) {
         return;
     }
     TrackRT* tr = trackForParamsLocked(trackId);
+    if (chain) chain->mayRest(mSampleRate.load(std::memory_order_relaxed));
     EffectChain* old = tr->chain.exchange(chain, std::memory_order_acq_rel);
     // Returns immediately: the old chain waits out the callback on the retire
     // list instead of stalling the UI poll and the ring refill under the lock.

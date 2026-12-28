@@ -76,6 +76,7 @@ fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
     // The badges: a light look every half minute while signed in.
     Work(session.token) {
         while (session.signedIn) {
+            session.whenSeen()
             session.pulse()
             delay(30_000)
         }

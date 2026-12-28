@@ -45,6 +45,9 @@ g++ -std=c++17 -O2 -Wall -Wextra -pthread -Itools/fakes -I"$c" tools/room_sanity
 timeout 60 /tmp/room_sanity
 g++ -std=c++17 -O2 -Wall -Wextra -pthread -Itools/fakes -I"$c" tools/routing_sanity.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/routing_sanity
 timeout 60 /tmp/routing_sanity
+# A chain stands still in a long silence, and nobody hears that it did.
+g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/rest_sanity.cpp "$c/EffectHost.cpp" "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o -ldl -lm -o /tmp/rest_sanity
+timeout 90 /tmp/rest_sanity | grep -v "^PASS"
 # The tuning styles: as loud as the plain tuning, and their singers on the right notes.
 g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/style_sanity.cpp "$c/EffectHost.cpp" "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o -ldl -lm -o /tmp/style_sanity
 timeout 60 /tmp/style_sanity

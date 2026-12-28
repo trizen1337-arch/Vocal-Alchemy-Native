@@ -185,6 +185,7 @@ private fun rememberSaid(session: SocialSession, path: String): Said {
     val s = remember(path) { Said(path) }
     Work(path, s.turn) {
         while (true) {
+            session.whenSeen()
             try {
                 val t = session.api.talk(path, since = if (s.lines == null) 0 else s.talk?.cursor ?: 0)
                 if (s.lines == null) s.older = t.more
@@ -248,7 +249,7 @@ fun RoomScreen(session: SocialSession, id: String) {
     val page = session.load("room-$id") { session.api.room(id) }
     val s = rememberSaid(session, "/v1/rooms/$id/messages")
     val r = page.value?.room
-    LaunchedEffect(id) { while (true) { delay(60_000); page.again() } }
+    LaunchedEffect(id) { while (true) { delay(60_000); session.whenSeen(); page.again() } }
     Column(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().background(Colors.panel).padding(horizontal = 4.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(Glyph.Back, "Back", { session.back() })

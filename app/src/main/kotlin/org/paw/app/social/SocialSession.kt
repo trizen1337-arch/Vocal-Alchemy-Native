@@ -22,6 +22,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -243,6 +244,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         player.onPrevious = { if (player.positionMs > 4_000) player.seekTo(0) else skip(-1) }
         player.onChange = { PlaybackService.follow(appContext, player) }
         player.onFail = { message = it }
+        player.watched = { visible }
     }
 
     // Where we are --------------------------------------------------------------
@@ -801,7 +803,12 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     /** What just went up, for the screens that want to celebrate it. */
     val posted = mutableStateListOf<String>()
     /** Whether anyone is looking at the app. */
-    var visible = true
+    private val seen = kotlinx.coroutines.flow.MutableStateFlow(true)
+    var visible: Boolean
+        get() = seen.value
+        set(v) { seen.value = v }
+    /** Waits until somebody is. Asking the server again and again is only for a screen that is looked at: a chat left open asked every three seconds, all through a song that played on. */
+    suspend fun whenSeen() { seen.first { it } }
 
     /** The app is in front again: what a lost connection held up goes on. */
     fun cameBack() {

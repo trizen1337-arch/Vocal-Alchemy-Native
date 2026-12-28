@@ -381,6 +381,7 @@ private:
     static constexpr int kBufferCalm = 768;
     static constexpr int kMostExtraBursts = 8;
     static constexpr int kPlayedByHand = kEngineRate * 10;
+    static constexpr int kDrainWaitMs = 20;      // between looks at rings that are full
     static constexpr int kIdleWaitMs = 500;      // service-thread CV fallback
     static constexpr int kFinishDrainMs = 2000;  // teardown-only record drain
     // Compile-time maxima for the callback-visible buffers. The engine is

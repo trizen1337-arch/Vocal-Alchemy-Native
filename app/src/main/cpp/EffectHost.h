@@ -134,6 +134,11 @@ public:
     // Offline only, before the first process(): keeps track of what goes in and
     // comes out of every unit, for stillToCome().
     void listen(int sampleRate) { mListenRate = sampleRate; }
+    // Live only, before the first process(): lets the chain stand still once
+    // nothing has gone in or come out for a long while. A track is silent for
+    // most of a song, and all of them are while it only stands open.
+    void mayRest(int sampleRate) { mRestRate = sampleRate; }
+    bool resting() const { return mResting; }
     // Whether any of the units may still have sound in it that nobody has heard:
     // a delay between two repeats. False is certain, true is only possible.
     bool stillToCome() const;
@@ -172,6 +177,14 @@ private:
     int mLate = 0;
     int mMaxFrames = 0;
     int mListenRate = 0;  // 0: nobody asks
+    // Longer than anything in here takes to let go of what it heard, on top of
+    // what the units themselves keep.
+    static constexpr int kRestSeconds = 20;
+    bool nothingComes(const float* stereo, int frames, const float* voices) const;
+    int mRestRate = 0;       // 0: never stands still
+    int64_t mStill = 0;      // frames without anything in or out
+    int64_t mRestAfter = 0;  // 0: not worked out yet, below 0: never
+    bool mResting = false;
     float mCtlCoef = 0.1f;  // per-kCtlBlock one-pole toward targets
 };
 
