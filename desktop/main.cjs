@@ -7,11 +7,15 @@ function trusted(url) {
 const smoke = process.argv.includes('--smoke-test');
 let win;
 function openStudio() {
+  const effects = process.platform === 'win32' && process.arch === 'x64' &&
+    require('node:fs').existsSync(path.join(app.isPackaged ? process.resourcesPath : __dirname, 'native', 'DeivoxFX.exe'));
   win = new BrowserWindow({
     width: 1360, height: 900, minWidth: 720, minHeight: 480,
     title: 'Deivox', backgroundColor: '#090C15', icon: path.join(__dirname, 'icon.png'),
-    show: !smoke, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
+    show: !smoke, webPreferences: { ...(effects && { preload: path.join(__dirname, 'preload.cjs') }), sandbox: true, contextIsolation: true, nodeIntegration: false }
   });
+  if (effects) require('./effects.cjs').install(require('electron'), win, home);
+  const testInsert = effects && require("./inserts.cjs").install(require("electron"), win, home);
   const wc = win.webContents;
   for (const name of ['will-navigate', 'will-redirect']) wc.on(name, (e, url) => { if (!trusted(url)) e.preventDefault(); });
   wc.setWindowOpenHandler(({ url }) => {
@@ -25,9 +29,10 @@ function openStudio() {
       const ready = await wc.executeJavaScript(`(async () => {
         const { room } = await import('/js/studio/room.js');
         for (let i=0; i<300 && !room.ready && !room.failed; i++) await new Promise(r=>setTimeout(r,200));
-        return typeof require === 'undefined' && typeof process === 'undefined' && crossOriginIsolated &&
+        return (!${effects} || typeof window.deivoxVst3?.exportWav === 'function' && typeof room.host.m._vst_attach === 'function') && typeof require === 'undefined' && typeof process === 'undefined' && crossOriginIsolated &&
             !!document.querySelector('#studio.on canvas') && room.ready;
       })()`);
+      if (ready && testInsert && !app.isPackaged) await require('./insert-smoke.cjs')(wc, testInsert);
       app.exit(ready && trusted(home) && !trusted(home + '.example.org') ? 0 : 2);
     }).catch(error => { console.error(error); app.exit(1); });
     return;
@@ -49,8 +54,12 @@ app.whenReady().then(() => {
   ses.protocol.handle('https', require('./assets.cjs')(root, home, req =>
     smoke ? new Response('{}', {status: 401}) : ses.fetch(req, { bypassCustomProtocolHandlers: true })));
   session.defaultSession.setPermissionCheckHandler((wc, permission, origin, details) =>
-    wc === win?.webContents && trusted(origin) && permission === 'media' && details.mediaType === 'audio');
+    wc === win?.webContents && trusted(origin) && ((permission === 'media' && details.mediaType === 'audio') || permission === 'midi'));
   session.defaultSession.setPermissionRequestHandler(async (wc, permission, done, details) => {
+    if (permission === 'midi' && win && wc === win.webContents && trusted(wc.getURL()) && trusted(details.requestingUrl)) {
+      const result = await dialog.showMessageBox(win, { message: 'Allow Studio to receive MIDI keyboard notes?', buttons: ['Allow', 'Cancel'], cancelId: 1 });
+      return done(result.response === 0 && !wc.isDestroyed() && trusted(wc.getURL()));
+    }
     if (!win || wc !== win.webContents || !trusted(wc.getURL()) || !trusted(details.requestingUrl) ||
         permission !== 'media' || details.mediaTypes?.join() !== 'audio') return done(false);
     try {

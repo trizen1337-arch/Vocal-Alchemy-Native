@@ -801,7 +801,7 @@ div.under:has(> .comment) { height: auto; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Wide windows keep navigation beside the library. The open editor owns the full viewport. */
-@media (min-width: 960px) and (min-height: 500px) {
+@media (min-width: 720px) and (min-height: 480px) {
   .frame:has(> .bottombar) { --rail: clamp(180px, 16vw, 244px); padding-left: var(--rail); }
   .frame > .bottombar { position: absolute; inset: 0 auto 0 0; width: var(--rail); height: auto; flex-direction: column; justify-content: flex-start; padding: 28px 16px 18px; gap: 24px; border-right: 1px solid var(--line); overflow-y: auto; }
   .bottombar::before { content: ''; display: block; flex: none; height: 40px; background: url('/icons/wordmark.svg') 12px center / min(130px, 85%) auto no-repeat; }
@@ -837,3 +837,55 @@ div.under:has(> .comment) { height: auto; }
 .rules-dialog[open] { display: grid; gap: 12px; }
 .rules-dialog::backdrop { background: #000a; }
 .rules-dialog a { text-decoration: underline; }
+
+/* Social screens share this layout in browsers and the packaged desktop app. */
+.feedlayout { height: 100%; }
+.home h1, .bottombar.nested, .bottombar > .shortcuts { display: none; }
+@media (min-width: 720px) and (min-height: 480px) {
+  .frame .bottombar.nested, .bottombar > .shortcuts { display: flex; }
+  .bottombar > div { flex: none; }
+  .bottombar .shortcuts { border-top: 1px solid var(--line); padding-top: 16px; }
+  .shortcuts .baritem { height: 42px; gap: 10px; padding: 0 12px; }
+  .shortcuts b { margin-left: auto; border-radius: 12px; background: var(--up); color: var(--text); font-size: 12px; padding: 0 7px; }
+  .stage:not(.wide) { box-shadow: none; max-width: 980px; }
+  .stage:not(.wide):has(> .layer:not([hidden]) > .feedlayout) { max-width: 1180px; }
+  .feedlayout { padding: 0 24px; }
+  .feedlayout > .page { min-width: 0; }
+  .home { padding: 12px 0 2px; gap: 8px; }
+  .home h1 { display: block; font-size: 26px; margin-right: 12px; }
+  .feedlayout .tabs { margin-bottom: 12px; }
+  .feedlayout .tabs button:hover, .shortcuts .baritem:hover { color: var(--text); }
+  .scroll.feed { padding-top: 12px; }
+  .card.song, .scroll.feed > .card { border: 1px solid var(--line); border-radius: 18px; overflow: hidden; margin-bottom: 18px; }
+  .card.song:has(> .art) { display: grid; grid-template-columns: clamp(208px, 20vw, 320px) minmax(0, 1fr); grid-template-rows: auto auto 1fr; }
+  .card.song > .band { grid-column: 1/-1; padding: 14px 16px; }
+  .card.song > .art { grid-column: 1; grid-row: 2/4; align-self: start; margin: 0 0 16px 16px; border-radius: 12px; overflow: hidden; }
+  .card.song > .songbar { grid-column: 2; background: transparent; padding: 4px 16px; }
+  .card.song > .songbar .title { font-size: 20px; line-height: 26px; }
+  .card.song > .songbar ~ .foot { grid-column: 2; min-width: 0; padding-inline: 6px; }
+  .card.song > .photo img { max-height: 56vh; object-fit: contain; }
+  .scroll .shelf, .reacts, .chips, .tabs { scrollbar-width: thin; scrollbar-color: var(--up) transparent; }
+  .shelf::-webkit-scrollbar, .reacts::-webkit-scrollbar, .chips::-webkit-scrollbar, .tabs::-webkit-scrollbar { display: block; height: 7px; }
+  .artistpage .headmid { padding: clamp(90px, 16vh, 190px) 28px 0; gap: 22px; }
+  .artistpage .headlow { padding-inline: 28px; }
+  .artistpage > .shelf.tight { display: grid; grid-template-columns: repeat(auto-fit, minmax(85px, 1fr)); margin-block: 16px; }
+  .artistpage .tile { width: 100%; }
+  .artistpage > .row.press { border-bottom: 1px solid var(--line); padding-block: 12px; }
+}
+@media (min-width: 1120px) and (min-height: 500px) {
+  .feedlayout { display: grid; grid-template-columns: minmax(0, 1fr) clamp(290px, 24vw, 340px); gap: 24px; }
+  .listening { overflow-y: auto; scrollbar-width: thin; padding-block: 18px; }
+  .listening > * { margin: 0 0 18px; }
+  .listening section { padding: 8px 0 10px; background: var(--panel); border-radius: 18px; border: 1px solid var(--line); }
+  .listening h2 { font-size: 17px; padding: 8px 16px; }
+}
+@media (min-width: 720px) and (max-width: 959px) and (min-height: 480px) {
+  .frame:has(> .bottombar) { --rail: 88px; }
+  .frame > .bottombar { padding: 16px 8px; gap: 16px; }
+  .bottombar::before { background-image: url('/icons/mark.png'); background-size: contain; background-position: center; }
+  .bottombar .baritem { position: relative; padding: 0; flex-direction: column; justify-content: center; height: 56px; gap: 2px; }
+  .bottombar .tiny { font-size: 12px; line-height: 16px; }
+  .bottombar .plus::after { display: none; }
+  .shortcuts b { position: absolute; top: 0; right: 0; font-size: 10px; line-height: 16px; padding: 0 4px; }
+  .feedlayout { padding-inline: 12px; }
+}

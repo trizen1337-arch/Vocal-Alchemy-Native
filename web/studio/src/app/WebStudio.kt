@@ -49,6 +49,7 @@ import org.paw.app.ui.SongPanel
 import org.paw.app.ui.SongScreen
 import org.paw.app.ui.SongUi
 import org.paw.app.ui.TimelineState
+import org.paw.app.model.noteEvents
 import web.page
 import web.toast
 import web.waitFor
@@ -109,6 +110,29 @@ private fun Studio() {
     var exportChoice by remember { mutableStateOf<File?>(null) }
     var controller by remember { mutableStateOf<SongController?>(null) }
     var beats by remember { mutableStateOf<BeatRoom?>(null) }
+    val current = controller
+    DisposableEffect(current) {
+        if (current != null && page.hasVst == true)
+            page.vstSong(current.projectDir.path, current.song.sampleRate)
+        onDispose { if (page.hasVst == true) page.vstSong(null, 0) }
+    }
+    LaunchedEffect(current) {
+        if (current != null && page.hasVst == true)
+            snapshotFlow { current.song.tracks.joinToString(",") { it.id.toString() } }
+                .collect { page.vstTracks(it) }
+    }
+    // Mixer and lyric edits must not retrigger notes that are still sounding.
+    val midiSong = current?.song?.takeIf { page.hasVst == true }
+    val midiTracks = midiSong?.tracks?.filter { it.kind == org.paw.app.model.TRACK_INSTRUMENT }
+    LaunchedEffect(current, midiSong?.patterns, midiSong?.tempoBpm, midiTracks?.map { it.id to it.clips }) {
+        if (current != null && page.hasVst == true) {
+            val s = current.song
+            for (t in s.tracks) if (t.kind == org.paw.app.model.TRACK_INSTRUMENT) {
+                val notes = s.noteEvents(t)
+                page.midiSequence(t.id, IntArray(notes.frames.size) { notes.frames[it].toInt() }, notes.pitches, notes.velocities)
+            }
+        }
+    }
     var entries by remember { mutableStateOf(store.list()) }
     var opening by remember { mutableStateOf(false) }
     // A song made together, while it opens and while it is sent before it closes.

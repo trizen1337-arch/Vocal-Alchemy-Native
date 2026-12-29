@@ -68,10 +68,12 @@ function App() {
   if (bar) been.current.add(session.tab);
   const mini = !!player.about && r?.name !== 'judge' && !(r?.name === 'track' && r.id === player.current) && r?.name !== 'studio';
   const known = session.me !== null;
+  // Keep focused tasks (recording, judging, editing and checkout) in their own view.
+  const browse = session.signedIn && ['u', 'track', 'follows', 'activity', 'chats', 'chat', 'room', 'search', 'tag', 'radio', 'charts', 'playlists', 'playlist', 'featured', 'battles', 'battle', 'crews', 'crew', 'collabs', 'beats', 'contests', 'cyphers'].includes(r?.name);
   return html`<${TitlePaints}/><div class="frame"><main class=${cx('stage', (bar ? session.tab : r?.name) === 'studio' && 'wide')}>
       ${TABS_.map(([key, , , Tab]) => been.current.has(key) && html`<${Front.Provider} key=${key} value=${bar && session.tab === key}><section class="layer" hidden=${!(bar && session.tab === key)}>${key === 'studio' ? html`<${Tab}/>` : !known ? html`<div class="page splash"/>` : session.signedIn ? html`<${Tab}/>` : html`<${AccountScreen}/>`}</section><//>`)}
       ${known && session.stack.map((s, i) => html`<${Layer} key=${s.key} path=${s.path} front=${i === session.stack.length - 1}/>`)}</main>
-    ${uploads.all.slice(0, 3).map((p) => html`<${GoingUp} key=${p.key} p=${p}/>`)}${studio.fetching && html`<${GoingUp} p=${studio.fetching} down/>`}${mini && html`<${MiniPlayer}/>`}${bar && html`<${BottomBar}/>`}<div class=${cx('under', bar ? 'panelled' : (mini || uploads.all.length > 0) && 'raised')}/></div>
+    ${uploads.all.slice(0, 3).map((p) => html`<${GoingUp} key=${p.key} p=${p}/>`)}${studio.fetching && html`<${GoingUp} p=${studio.fetching} down/>`}${mini && html`<${MiniPlayer}/>`}${(bar || browse) && html`<${BottomBar} nested=${browse}/>`}<div class=${cx('under', bar ? 'panelled' : (mini || uploads.all.length > 0) && 'raised')}/></div>
     ${session.message && html`<button type="button" class="toast" role="status" onClick=${() => { session.message = null; session.emit(); }}>${session.message}</button>`}<${Sheet}/>${session.recovery && html`<${RecoveryCard} code=${session.recovery}/>`}${session.signedIn && !session.grown && html`<${AgeCard}/>`}${session.signedIn && session.grown && session.rulesNeeded && html`<${RulesCard}/>`}`;
 }
 /** The sheet over whatever is open, up from the bottom edge. */
@@ -98,9 +100,18 @@ function GoingUp({ p, down }) {
   return html`<div class="going raised"><div class="line"><${Icon} g=${down ? 'Download' : 'Upload'} size=${18} color=${p.failed ? 'var(--warn)' : 'var(--on)'}/>${p.failed ? html`<span class="grow gapy"><span class="title t14 cut">${p.title} didn't go up</span><span class="small two">${p.failed}</span></span>${p.refused ? html`<${TextAction} text="Change it" onClick=${() => reopen(p)}/>` : html`<${TextAction} text="Try again" onClick=${() => uploads.again(p)}/>`}` : html`<span class="title t14 cut grow">${p.title}</span><span class="small num">${moving ? (p.progress || p.step === 'Sending' ? `${p.step}  ${Math.floor(p.progress * 100)}%` : p.step) : 'Next in line'}</span>`}
     <${IconButton} g="Close" label=${down ? 'Cancel the download' : 'Cancel the upload'} color="var(--dim)" icon=${18} onClick=${() => (down ? studio.cancel() : uploads.drop(p))}/></div>${moving && html`<${Bar} value=${p.progress} color="var(--on)" height=${3} back="var(--line)"/>`}</div>`;
 }
-function BottomBar() {
-  const item = ([key, name, g]) => { const on = session.tab === key, me = session.me; return html`<button type="button" class=${cx('baritem', on && 'on')} key=${key} aria-label=${name} aria-current=${on ? 'page' : undefined} onClick=${() => session.select(key)}><span class="bi">${key === 'me' && me ? html`<span class="meface"><${Face} person=${{ ...me, online: false }} size=${24}/></span>` : html`<${Icon} g=${g} size=${24}/>`}</span><span class="tiny">${name}</span></button>`; };
-  return html`<nav class="bottombar panelled"><div>${TABS_.slice(0, 2).map(item)}<span class="plusroom"/>${TABS_.slice(2).map(item)}</div><button type="button" class="plus" aria-label="Make something" ...${held(() => askBarvis(true))} onClick=${() => session.show(PlusMenu)}><${Icon} g="Plus" size=${28}/></button></nav>`;
+const shortcuts = [
+  ['/activity', 'Activity', 'Bell'], ['/chats', 'Chats', 'Chat'], ['/battles', 'Battles', 'Battle'],
+  ['/charts/songs', 'Charts', 'Chart'], ['/playlists', 'Playlists', 'List'], ['/crews', 'Crews', 'Group'],
+];
+function BottomBar({ nested }) {
+  const item = ([key, name, g]) => { const on = !nested && session.tab === key, me = session.me; return html`<button type="button" class=${cx('baritem', on && 'on')} key=${key} aria-label=${name} aria-current=${on ? 'page' : undefined} onClick=${() => session.select(key)}><span class="bi">${key === 'me' && me ? html`<span class="meface"><${Face} person=${{ ...me, online: false }} size=${24}/></span>` : html`<${Icon} g=${g} size=${24}/>`}</span><span class="tiny">${name}</span></button>`; };
+  return html`<nav class=${cx("bottombar panelled", nested && "nested")}><div>${TABS_.slice(0, 2).map(item)}<span class="plusroom"/>${TABS_.slice(2).map(item)}</div><button type="button" class="plus" aria-label="Make something" ...${held(() => askBarvis(true))} onClick=${() => session.show(PlusMenu)}><${Icon} g="Plus" size=${28}/></button>
+    ${session.signedIn && html`<div class="shortcuts">${shortcuts.map(([path, name, icon]) => {
+      const active = session.path.split('?')[0] === path;
+      const unread = path === '/activity' ? session.unreadActivity : path === '/chats' ? session.unreadChats : 0;
+      return html`<a key=${path} class=${cx('baritem', active && 'on')} href=${path} aria-current=${active ? 'page' : undefined}><${Icon} g=${icon} size=${21}/><span class="tiny">${name}</span>${unread > 0 && html`<b>${unread}</b>`}</a>`;
+    })}</div>`}</nav>`;
 }
 /** Held down for half a second, a button does [what] instead of what it does when tapped. */
 function held(what) {

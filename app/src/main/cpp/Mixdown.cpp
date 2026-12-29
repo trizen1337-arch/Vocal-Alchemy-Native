@@ -1,3 +1,6 @@
+#ifdef __EMSCRIPTEN__
+#include "DesktopFx.h"
+#endif
 #include "Mixdown.h"
 
 #include <algorithm>
@@ -149,17 +152,33 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
     // when the song is played, and here the wait is cut off the beginning: the
     // file starts with the song and lines up with any other made from it.
     MixGraph::Latency latency;
+#ifdef __EMSCRIPTEN__
+    DesktopFx::Bounce vst;
+    if (!vst.valid) return "Another VST3 export is running";
+    auto delay = [&](const TrackState& st) { return vst.delay(st.model->id) + (st.chain ? st.chain->lateness() : 0); };
+    for (const auto& st : states) {
+        if (delay(st) > HoldBack::kMost) return "VST3 latency exceeds track compensation";
+        latency.add(st.model->routing.bus, delay(st));
+    }
+    for (auto& st : states) {
+        st.waits = latency.wait(st.model->routing.bus, delay(st));
+#else
     for (const auto& st : states)
         if (st.chain) latency.add(st.model->routing.bus, st.chain->lateness());
     for (auto& st : states) {
         st.waits = latency.wait(st.model->routing.bus, st.chain ? st.chain->lateness() : 0);
+#endif
         st.hold.prepare();
         st.hold.set(st.waits);
     }
     HoldBack direct;
     direct.prepare();
     direct.set(latency.buses);
+#ifdef __EMSCRIPTEN__
+    const int64_t late = latency.total() + (masterChain ? masterChain->lateness() : 0) + vst.delay(-1);
+#else
     const int64_t late = latency.total() + (masterChain ? masterChain->lateness() : 0);
+#endif
 
     std::vector<float> mixBuf(kChunk * 2), sung(kChunk);
     VoicePool voices;
@@ -226,11 +245,17 @@ std::string renderFloatMix(const std::vector<MixdownTrack>& tracks, const Mixdow
                 st.hold.run(st.buf.data(), frames, st.waits);
                 if (st.chain) st.chain->process(st.buf.data(), frames,
                     std::max<int64_t>(0, pos - inputDelay - st.waits), sung.data());
+#ifdef __EMSCRIPTEN__
+                if (!vst.process(t.id, st.buf.data(), frames, sampleRate, int(pos - st.waits))) return "VST3 render interrupted";
+#endif
                 MixGraph::mix(strip, mixBuf.data(), frames, fader, t.gain, t.pan);
             }
         }
 
         if (masterChain) masterChain->process(mixBuf.data(), frames, std::max<int64_t>(0, pos - latency.total()));
+#ifdef __EMSCRIPTEN__
+        if (!vst.process(-1, mixBuf.data(), frames, sampleRate, int(pos))) return "VST3 render interrupted";
+#endif
         applyGainPan(mixBuf.data(), static_cast<int>(frames), master.gain, master.pan);
 
         // Master mute is applied here, on the samples, and nowhere else, so

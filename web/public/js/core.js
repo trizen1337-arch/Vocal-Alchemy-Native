@@ -240,7 +240,8 @@ class Session extends Store {
     if (this.sheet) { this.sheet = null; history.pushState({ n: this.stack.length, tab: this.tab }, '', this.path); return this.emit(); }
     const n = state?.n ?? 0;
     const at = location.pathname + location.search;
-    if (n < this.stack.length) this.stack = this.stack.slice(0, n);
+    if (state?.paths && n > this.stack.length) this.stack = state.paths.map(path => ({ key: ++seq, path }));
+    else if (n < this.stack.length) this.stack = this.stack.slice(0, n);
     else if (n > this.stack.length || (n && this.stack[n - 1].path !== at)) this.stack = [...this.stack.slice(0, n - 1), { key: ++seq, path: at }];
     if (state?.tab) this.tab = state.tab;
     else if (TABS[location.pathname]) this.tab = TABS[location.pathname];
@@ -287,6 +288,9 @@ class Session extends Store {
   select = (tab) => {
     this.sheet = null;
     if (this.tab === tab && !this.stack.length) { this.again = (this.again || 0) + 1; return this.emit(); }
+    // Desktop navigation can switch tabs several pages deep. Restore the whole
+    // trail on browser Back so the next Back still lands on the parent.
+    if (this.stack.length > 1) history.replaceState({ ...history.state, paths: this.stack.map(s => s.path) }, '', this.path);
     this.tab = tab;
     this.stack = [];
     this.first = false;

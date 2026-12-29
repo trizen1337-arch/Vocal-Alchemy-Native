@@ -2,7 +2,8 @@
 import { html, useState, useEffect } from './vendor/preact.js';
 import { session, useSession, useLoad, usePages, useStore, api, q, isPhoto, label, ago, day, shortDay, count, compact, grouped, word, earName, GENRES } from './core.js';
 import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, More, Tabs, Chips, Empty, Waiting, Ready, Words, Section, Panel, Bar, MoreMenu, Face, Name, InputBar, Input, Labeled, SwitchRow, PicturePick, act, Numbers } from './look.js';
-import { SongCard, BattleCard, PersonRow } from './cards.js';
+import { OnAir } from './radio.js';
+import { SongRow, SongCard, BattleCard, PersonRow } from './cards.js';
 import { share, report } from './actions.js';
 import { Shield, teamTools } from './tools.js';
 import { InstallHint } from './install.js';
@@ -31,16 +32,38 @@ const feedPage = (kind) => async (next) => { const r = await api.get(`/v1/feed/$
 const listPage = (path) => async (next) => { const r = await api.get(path + (next == null ? '' : `?before=${next}`)); return [r.tracks.map((t) => ({ key: t.id, at: t.liveAt, track: t })), r.next]; };
 
 const KINDS = ['hot', 'new', 'following'];
+function ListeningRail() {
+  const load = useLoad('discover', () => api.get('/v1/discover'));
+  const d = load.value;
+  const section = (title, tracks) => {
+    const songs = tracks?.slice(0, 3);
+    return songs?.length ? html`<section><h2>${title}</h2>${songs.map(t => html`<${SongRow} key=${t.id} track=${t} from=${songs}/>`)}</section>` : null;
+  };
+  return html`<aside class="listening">
+    <a class="searchbox" href="/search"><${Icon} g="Search" size=${19}/><span class="dim">Artists, songs and more</span></a>
+    <${OnAir}/>
+    ${section('First listens', d?.firstListen)}
+    ${section('Emerging artists', d?.emerging)}
+    ${section('Featured artists', d?.spotlights?.map(s => s.track))}
+  </aside>`;
+}
 export function FeedScreen() {
   useSession();
   const [tab, setTab] = useState(0);
-  return html`<div class="page"><header class="home"><${Push} text="Judge now" look="fame" icon="Gem" small onClick=${() => session.open('/judge')}/><span class="grow"/>
+  const [query] = useState(() => matchMedia('(min-width: 1120px) and (min-height: 500px)'));
+  const [wide, setWide] = useState(query.matches);
+  useEffect(() => {
+    const resize = () => setWide(query.matches);
+    query.addEventListener('change', resize);
+    return () => query.removeEventListener('change', resize);
+  }, [query]);
+  return html`<div class="feedlayout"><div class="page"><header class="home"><h1>Feed</h1><${Push} text="Judge now" look="fame" icon="Gem" small onClick=${() => session.open('/judge')}/><span class="grow"/>
       <${IconButton} g="Bell" label="Activity" icon=${24} badge=${session.unreadActivity} onClick=${() => session.open('/activity')}/><${IconButton} g="Chat" label="Chats" icon=${23} badge=${session.unreadChats} onClick=${() => session.open('/chats')}/></header>
     <${Tabs} options=${['Hot', 'Recent', 'Following', 'News']} selected=${tab} onSelect=${setTab}/>
     <${InstallHint}/>
     ${session.me?.hasPassword === false && html`<button type="button" class="strip" onClick=${() => session.open('/password')}><${Icon} g="Key" size=${20} color="var(--warn)"/><span class="grow title">Set a password so you can't get locked out</span><${Icon} g="Right" size=${17} color="var(--dim)"/></button>`}
     ${tab !== 3 && html`<${Pinned} read=${() => setTab(3)}/>`}
-    ${tab === 3 ? html`<${NewsList}/>` : html`<${KindFeed} key=${KINDS[tab]} kind=${KINDS[tab]}/>`}</div>`;
+    ${tab === 3 ? html`<${NewsList}/>` : html`<${KindFeed} key=${KINDS[tab]} kind=${KINDS[tab]}/>`}</div>${wide && html`<${ListeningRail}/>`}</div>`;
 }
 function KindFeed({ kind }) {
   const pages = usePages(`feed-${kind}`, feedPage(kind));

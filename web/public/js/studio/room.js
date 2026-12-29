@@ -1,3 +1,5 @@
+import { setupMidi } from './midi.js';
+import { installInserts } from './inserts.js';
 // The studio on the page: it is the app's own (web/studio), drawn on one canvas
 // that lives as long as the page does. The tab and the open song only say where
 // it stands.
@@ -126,7 +128,13 @@ export const page = {
   },
   async share(path) {
     const name = path.split('/').pop(), type = { m4a: 'audio/mp4', zip: 'application/zip' }[name.split('.').pop()] || 'audio/wav';
-    const file = new File([await room.host.store.bytes(path)], name, { type });
+    const data = await room.host.store.bytes(path);
+    if (/\.wav$/i.test(name) && window.deivoxVst3 && data.byteLength <= 128 * 1024 * 1024) {
+      try {
+        if (await window.deivoxVst3.exportWav(new Uint8Array(data))) return;
+      } catch { session.say('VST3 unavailable. Saving the original WAV instead'); }
+    }
+    const file = new File([data], name, { type });
     try { if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; } } catch (e) { if (e.name === 'AbortError') return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
   },
@@ -210,6 +218,8 @@ export function start() {
       const { id } = await (await fetch('/studio/build.json')).json(), base = `/studio/v/${id}/`;
       const [{ start: engine }] = await Promise.all([import(`${base}engine-host.js`), import(`${base}studio.js`), script(`${base}skiko.js`).then(() => globalThis.wasmSetup)]);
       room.host = await engine(base);
+      setupMidi(page, message => session.say(message), navigator.requestMIDIAccess?.bind(navigator));
+      installInserts(page, room.host, window.deivoxVst3, message => session.say(message));
       room.host.store.onfull = () => session.say('Storage on this device is full. What you record now can be lost when you close the page');
       room.host.onshort = () => session.say('Memory is running low. Your song is saved. Close other tabs, or delete takes you don\'t use');
       el = document.createElement('div');

@@ -30,6 +30,7 @@ export function GetPage() {
     <h2 class="h2">On Windows</h2>
     <p class="small">Windows x64 · Experimental Beta · 194 MB</p>
     <p>Download the desktop edition with MIDI and experimental VST3 support.</p>
+    <p class="small">This experimental preview is unsigned. Windows may show a security warning. Browser and desktop projects are stored separately. Export a project before moving between them.</p>
     <a class="push main" href="https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/download/deivox-windows-midi-v1/Deivox-Windows-x64.exe"><${Icon} g="Download" size=${18}/><span>Download for Windows</span></a>
     <p class="small">Unsigned preview. Windows may display a security warning. Real-time VST3 playback is still undergoing validation.</p>
     <p class="small"><a href="https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/tag/deivox-windows-midi-v1">Release notes</a> · <a href="https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/download/deivox-windows-midi-v1/SHA256SUMS">SHA256 checksum</a></p>
