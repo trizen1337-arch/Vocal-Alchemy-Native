@@ -6,6 +6,7 @@
 // isn't in the database. A stolen database is slow to guess from, and the
 // server's own share fits the free plan's few milliseconds per request.
 
+import { requireAdultRegistration } from './age.js';
 import { RULES } from './rules.js';
 import { reserveAnonymous, reserveVerified, releaseAttempt } from './authLimits.js';
 import { fail, json, body, now, newId, randomToken, sha256, str, HOUR, DAY } from './util.js';
@@ -78,7 +79,7 @@ export function requireFresh(env, user) {
 
 const deviceName = (v) => (typeof v === 'string' ? v.replace(/[^\p{L}\p{N} ._()-]/gu, '').trim().slice(0, 40) : '');
 
-async function sessionFor(env, userId, device, { password = null, recovery = null } = {}) {
+export async function sessionFor(env, userId, device, { password = null, recovery = null, google = null } = {}) {
   const token = randomToken();
   const t = now(env);
   const id = newId();
@@ -86,8 +87,11 @@ async function sessionFor(env, userId, device, { password = null, recovery = nul
     `INSERT INTO sessions (token_hash, user_id, created_at, last_seen, id, device, confirmed_at)
      SELECT ?, id, ?, ?, ?, ?, ? FROM users
      WHERE id = ? AND banned = 0 AND deleted = 0
-       AND (? IS NULL OR password_hash = ?) AND (? IS NULL OR recovery_hash = ?)`,
-  ).bind(await sha256(token), t, t, id, deviceName(device), t, userId, password, password, recovery, recovery);
+       AND (? IS NULL OR password_hash = ?) AND (? IS NULL OR recovery_hash = ?)
+       AND (? IS NULL OR (google_subject = ? AND role = 'user' AND owner = 0 AND play_reviewer = 0 AND EXISTS (
+         SELECT 1 FROM google_flows WHERE state = ? AND subject = ? AND expires_at > ?
+       )))`,
+  ).bind(await sha256(token), t, t, id, deviceName(device), t, userId, password, password, recovery, recovery, google?.state ?? null, google?.subject ?? null, google?.state ?? null, google?.subject ?? null, t);
   return { token, id, stmt };
 }
 
@@ -263,22 +267,21 @@ export async function setTwoStep(request, env, on) {
 const badInvite = () => fail(403, 'bad_invite', 'That invite code is used up or wrong');
 
 /** POST /v1/signup {handle, key, displayName, inviteCode?, ageOk, device?} */
-export async function signup(request, env) {
-  const b = await body(request);
+export async function signup(request, env, google = null, input = null) {
+  const b = input ?? await body(request);
   const handle = str(b.handle, { min: 3, max: 20, name: 'handle' });
   if (!HANDLE.test(handle)) fail(400, 'bad_handle', 'Letters, numbers and _ only, 3-20 long');
-  // The app asks; the server refuses to make an account without the answer.
-  if (b.ageOk !== true) fail(400, 'age_required', 'Deivox is for people 18 and up');
+  await reserveAnonymous(env, request, 'signup');
+  requireAdultRegistration(b.dateOfBirth, now(env));
   const displayName = b.displayName ? str(b.displayName, { max: 40, name: 'name' }) : handle;
   const key = keyFrom(b.key, b);
 
-  // Cap account creation and invitation guesses by source only.
-  await reserveAnonymous(env, request, 'signup');
   const t = now(env);
   const first = !(await env.DB.prepare(`SELECT 1 FROM users LIMIT 1`).first());
   const given = cleanCode(b.inviteCode);
   let invite = null;
   if (first) {
+    if (google) fail(403, 'setup_needed');
     // The first account owns the place, so it isn't for whoever knocks first.
     if (!env.OWNER_CODE || !same(given, cleanCode(env.OWNER_CODE))) fail(403, 'setup_needed', 'Deivox is not open yet');
   } else if (given || !(await signupsOpen(env))) {
@@ -302,12 +305,15 @@ export async function signup(request, env) {
   // state. Follow-up writes can only use the row created by this request.
   const make = [
     env.DB.prepare(
-      `INSERT INTO users (id, handle, display_name, role, owner, created_at, recovery_hash, password_hash, invited_by, notices_seen_at)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+      `INSERT INTO users (id, handle, display_name, role, owner, created_at, recovery_hash, password_hash, invited_by, notices_seen_at, age_band, age_source, age_recorded_at, google_subject)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'adult', 'self_declared', ?, ?
        WHERE (? IS NULL OR EXISTS (SELECT 1 FROM invites WHERE code = ? AND uses_left > 0 AND created_at > ?))
-         AND (? = 0 OR NOT EXISTS (SELECT 1 FROM users))`,
-    ).bind(id, handle, displayName, first ? 'admin' : 'user', first ? 1 : 0, t, recoveryHash, password, inviter, t,
-      invite?.code ?? null, invite?.code ?? null, now(env) - RULES.inviteDays * DAY, first ? 1 : 0),
+         AND (? = 0 OR NOT EXISTS (SELECT 1 FROM users))
+         AND (? IS NULL OR EXISTS (SELECT 1 FROM google_flows WHERE state = ? AND subject = ? AND expires_at > ?))`,
+    ).bind(id, handle, displayName, first ? 'admin' : 'user', first ? 1 : 0, t, recoveryHash, password, inviter, t, t, google?.subject ?? null,
+      invite?.code ?? null, invite?.code ?? null, now(env) - RULES.inviteDays * DAY, first ? 1 : 0,
+      google?.state ?? null, google?.state ?? null, google?.subject ?? null, now(env)),
+    google && env.DB.prepare('DELETE FROM google_flows WHERE state = ? AND EXISTS (SELECT 1 FROM users WHERE id = ?)').bind(google.state, id),
     invite && env.DB.prepare(`UPDATE invites SET uses_left = uses_left - 1 WHERE code = ? AND EXISTS (SELECT 1 FROM users WHERE id = ?)`).bind(invite.code, id),
     joins && env.DB.prepare(
       `INSERT OR IGNORE INTO crew_members (crew_id, user_id, role, joined_at)
@@ -337,6 +343,7 @@ export async function signup(request, env) {
   } catch (e) {
     // Two people taking the same handle in the same moment.
     if (await byHandle(env, handle)) fail(409, 'handle_taken', 'Someone has that handle');
+    if (google && await env.DB.prepare('SELECT 1 FROM users WHERE google_subject = ?').bind(google.subject).first()) fail(409, 'google_already_linked');
     throw e;
   }
   if (!created.meta.changes) {
@@ -347,6 +354,18 @@ export async function signup(request, env) {
 }
 
 const badLogin = () => fail(401, 'bad_login', "That handle and password don't match");
+
+export async function verifySignInCode(env, user, code) {
+  if (user.totp_on && !code) fail(401, 'code_needed', 'Type the 6 digits from your authenticator app');
+  if (user.totp_on) {
+    // An account-wide limit is safe here because the password was proved.
+    const second = await reserveVerified(env, 'totp-login', user.id);
+    if (!(await checkDigits(env, user, code))) {
+      fail(401, 'bad_code', "That code isn't right. Check the app and try the next one");
+    }
+    await releaseAttempt(env, second).run();
+  }
+}
 
 /** POST /v1/login {handle, key, code?, device?} */
 export async function login(request, env) {
@@ -362,15 +381,7 @@ export async function login(request, env) {
   if (!(await checkKey(env, key, stored || dummy)) || !stored || user.deleted) badLogin();
   await releaseAttempt(env, attempt).run();
   if (user.banned) fail(403, 'banned');
-  if (user.totp_on && !b.code) fail(401, 'code_needed', 'Type the 6 digits from your authenticator app');
-  if (user.totp_on) {
-    // An account-wide limit is safe here because the password was proved.
-    const second = await reserveVerified(env, 'totp-login', user.id);
-    if (!(await checkDigits(env, user, b.code))) {
-      fail(401, 'bad_code', "That code isn't right. Check the app and try the next one");
-    }
-    await releaseAttempt(env, second).run();
-  }
+  await verifySignInCode(env, user, b.code);
   const others = await env.DB.prepare(`SELECT 1 FROM sessions WHERE user_id = ? LIMIT 1`).bind(user.id).first();
   const { token, id, stmt } = await sessionFor(env, user.id, b.device, { password: stored });
   const issued = await stmt.run();
@@ -450,7 +461,7 @@ export async function claimPassword(request, env) {
   // hash, a concurrent request with the same code can't rotate it again.
   const [changed] = await env.DB.batch([
     env.DB.prepare(
-      `UPDATE users SET password_hash = ?1, recovery_hash = ?2, totp_on = 0, totp_secret = NULL
+      `UPDATE users SET password_hash = ?1, recovery_hash = ?2, totp_on = 0, totp_secret = NULL, google_subject = NULL
        WHERE id = ?3 AND deleted = 0 AND banned = 0 AND (recovery_hash = ?4 OR EXISTS (
          SELECT 1 FROM password_claims WHERE user_id = ?3 AND code_hash = ?4 AND expires_at > ?5
        ))`,

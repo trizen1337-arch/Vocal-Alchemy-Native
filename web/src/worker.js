@@ -13,7 +13,7 @@ const PAGES = new Set(['/rules', '/privacy', '/takedown', '/terms', '/delete-acc
 /** For the test that wrangler.jsonc knows them all. A function: Cloudflare takes nothing else from this file. */
 export const pages = () => [...PAGES];
 /** The three answers that carry a new token. */
-const SIGN_INS = new Set(['/v1/signup', '/v1/login', '/v1/password/claim']);
+const SIGN_INS = new Set(['/v1/signup', '/v1/login', '/v1/password/claim', '/v1/google/finish']);
 const SAFE = new Set(['GET', 'HEAD']);
 const YEAR = 365 * 24 * 3600;
 
@@ -37,6 +37,11 @@ async function pass(request, env, url) {
   if (!SAFE.has(request.method) && !fromHere(request, url)) return say(403, 'wrong_origin', 'Open Deivox and try again');
 
   const headers = new Headers(request.headers);
+  // Same-zone Worker subrequests can derive CF-Connecting-IP from X-Real-IP.
+  // Forward the ingress identity where Cloudflare supplied one.
+  headers.delete('x-real-ip');
+  const ingressAddress = request.headers.get('cf-connecting-ip');
+  if (ingressAddress) headers.set('x-real-ip', ingressAddress);
   const token = readCookie(request.headers.get('cookie'), cookieName(url));
   headers.delete('cookie');
   headers.delete('authorization');

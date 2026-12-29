@@ -1,3 +1,5 @@
+import { reviewAge } from './ageReview.js';
+import { googleAvailability, startGoogle, googleCallback, finishGoogle, unlinkGoogle } from './googleIdentity.js';
 import { acceptRules, requireCommunityRules, rulesPolicy } from './communityRules.js';
 // Deivox social backend: one Worker, D1 for data, R2 for sound and pictures.
 // Bindings (wrangler.toml): DB (D1), MEDIA (R2), AI (Workers AI, for Barvis).
@@ -50,7 +52,7 @@ import { picture } from './media.js';
 import { housekeeping } from './settle.js';
 
 // [method, pattern, handler(request, env, url, ...params)]
-// A fourth argument of true requires the current community rules before the handler runs.
+// Community writes require current rules. The optional fourth argument selects an age capability, with true meaning publish.
 const ROUTES = [
   ['GET', '/v1/emoji', () => json({ groups })],
   ['GET', '/v1/health', () => json({ ok: true })],
@@ -70,6 +72,12 @@ const ROUTES = [
   ['POST', '/s/:id/heard', (r, env, u, id) => share.shareHeard(r, env, id)],
 
   // Accounts
+  ['POST', '/v1/admin/age-review', reviewAge],
+  ['DELETE', '/v1/me/google', unlinkGoogle],
+  ['GET', '/v1/google', googleAvailability],
+  ['POST', '/v1/google/start', startGoogle],
+  ['GET', '/v1/google/callback', googleCallback],
+  ['POST', '/v1/google/finish', finishGoogle],
   ['GET', '/v1/community-rules', rulesPolicy],
   ['POST', '/v1/me/rules', acceptRules],
   ['PUT', '/v1/admin/play-reviewer/:handle', (r, env, u, h) => auth.provisionPlayReviewer(r, env, h)],
@@ -92,9 +100,9 @@ const ROUTES = [
   ['GET', '/v1/me', (r, env) => profile.me(r, env)],
   ['PATCH', '/v1/me', (r, env) => profile.updateMe(r, env)],
   ['DELETE', '/v1/me', (r, env) => profile.deleteMe(r, env)],
-  ['PUT', '/v1/me/avatar', (r, env) => profile.myPicture(r, env, 'avatar', true), true],
+  ['PUT', '/v1/me/avatar', (r, env) => profile.myPicture(r, env, 'avatar', true), 'editPublicProfile'],
   ['DELETE', '/v1/me/avatar', (r, env) => profile.myPicture(r, env, 'avatar', false)],
-  ['PUT', '/v1/me/banner', (r, env) => profile.myPicture(r, env, 'banner', true), true],
+  ['PUT', '/v1/me/banner', (r, env) => profile.myPicture(r, env, 'banner', true), 'editPublicProfile'],
   ['DELETE', '/v1/me/banner', (r, env) => profile.myPicture(r, env, 'banner', false)],
   ['GET', '/v1/me/stats', (r, env, u) => stats.myStats(r, env, u)],
   ['GET', '/v1/me/blocks', (r, env) => profile.myBlocks(r, env)],
@@ -142,7 +150,7 @@ const ROUTES = [
   ['PUT', '/v1/tracks/:id/share', (r, env, u, id) => share.setShared(r, env, id, true), true],
   ['DELETE', '/v1/tracks/:id/share', (r, env, u, id) => share.setShared(r, env, id, false)],
   ['GET', '/v1/tracks/:id/comments', (r, env, u, id) => tracks.listComments(r, env, id)],
-  ['POST', '/v1/tracks/:id/comments', (r, env, u, id) => tracks.postComment(r, env, id), true],
+  ['POST', '/v1/tracks/:id/comments', (r, env, u, id) => tracks.postComment(r, env, id), 'comment'],
   ['DELETE', '/v1/comments/:id', (r, env, u, id) => tracks.deleteComment(r, env, id)],
   ['PUT', '/v1/comments/:id/like', (r, env, u, id) => tracks.likeComment(r, env, id, true)],
   ['DELETE', '/v1/comments/:id/like', (r, env, u, id) => tracks.likeComment(r, env, id, false)],
@@ -238,7 +246,7 @@ const ROUTES = [
   ['POST', '/v1/battles/:id/heard', (r, env, u, id) => battles.heard(r, env, id)],
   ['POST', '/v1/battles/:id/vote', (r, env, u, id) => battles.vote(r, env, id)],
   ['GET', '/v1/battles/:id/comments', (r, env, u, id) => battles.battleComments(r, env, id)],
-  ['POST', '/v1/battles/:id/comments', (r, env, u, id) => battles.commentOnBattle(r, env, id), true],
+  ['POST', '/v1/battles/:id/comments', (r, env, u, id) => battles.commentOnBattle(r, env, id), 'comment'],
 
   // Beats
   ['POST', '/v1/beats', (r, env) => beats.createBeat(r, env), true],
@@ -280,7 +288,7 @@ const ROUTES = [
   ['DELETE', '/v1/crews/:slug', (r, env, u, s) => crews.closeCrew(r, env, s)],
   ['PUT', '/v1/crews/:slug/picture', (r, env, u, s) => crews.crewPicture(r, env, s, 'picture', true), true],
   ['DELETE', '/v1/crews/:slug/picture', (r, env, u, s) => crews.crewPicture(r, env, s, 'picture', false)],
-  ['PUT', '/v1/crews/:slug/banner', (r, env, u, s) => crews.crewPicture(r, env, s, 'banner', true), true],
+  ['PUT', '/v1/crews/:slug/banner', (r, env, u, s) => crews.crewPicture(r, env, s, 'banner', true), 'editPublicProfile'],
   ['DELETE', '/v1/crews/:slug/banner', (r, env, u, s) => crews.crewPicture(r, env, s, 'banner', false)],
   ['POST', '/v1/crews/:slug/request', (r, env, u, s) => crews.requestCrew(r, env, s), true],
   ['DELETE', '/v1/crews/:slug/request', (r, env, u, s) => crews.dropRequest(r, env, s)],
@@ -358,12 +366,12 @@ const ROUTES = [
   ['GET', '/v1/chats', (r, env, u) => messages.chats(r, env, u)],
   ['GET', '/v1/messages', (r, env) => messages.inbox(r, env)],
   ['GET', '/v1/messages/:handle', (r, env, u, h) => messages.thread(r, env, h, u)],
-  ['POST', '/v1/messages/:handle', (r, env, u, h) => messages.send(r, env, h), true],
+  ['POST', '/v1/messages/:handle', (r, env, u, h) => messages.send(r, env, h), 'contact'],
   ['POST', '/v1/messages/:handle/answer', (r, env, u, h) => messages.answerRequest(r, env, h)],
   ['PUT', '/v1/messages/:handle/mute', (r, env, u, h) => messages.muteThread(r, env, h, true)],
   ['DELETE', '/v1/messages/:handle/mute', (r, env, u, h) => messages.muteThread(r, env, h, false)],
   ['PUT', '/v1/dm/:id/like', (r, env, u, id) => messages.likeMessage(r, env, id, true)],
-  ['PUT', '/v1/dm/:id/reaction', (r, env, u, id) => messages.likeMessage(r, env, id, true, u.searchParams.get('emoji')), true],
+  ['PUT', '/v1/dm/:id/reaction', (r, env, u, id) => messages.likeMessage(r, env, id, true, u.searchParams.get('emoji')), 'contact'],
   ['DELETE', '/v1/dm/:id/like', (r, env, u, id) => messages.likeMessage(r, env, id, false)],
   ['DELETE', '/v1/dm/:id/reaction', (r, env, u, id) => messages.likeMessage(r, env, id, false, u.searchParams.get('emoji'))],
   ['DELETE', '/v1/dm/:id', (r, env, u, id) => messages.removeMessage(r, env, id)],
@@ -381,9 +389,9 @@ const ROUTES = [
   ['DELETE', '/v1/rooms/:id/members/:handle', (r, env, u, id, h) => rooms.removeMember(r, env, id, h)],
   ['POST', '/v1/rooms/:id/mods', (r, env, u, id) => rooms.setMod(r, env, id)],
   ['GET', '/v1/rooms/:id/messages', (r, env, u, id) => rooms.roomMessages(r, env, id, u)],
-  ['POST', '/v1/rooms/:id/messages', (r, env, u, id) => rooms.sendRoomMessage(r, env, id), true],
+  ['POST', '/v1/rooms/:id/messages', (r, env, u, id) => rooms.sendRoomMessage(r, env, id), 'contact'],
   ['PUT', '/v1/rooms/:id/messages/:mid/like', (r, env, u, id, m) => rooms.likeRoomMessage(r, env, id, m, true)],
-  ['PUT', '/v1/rooms/:id/messages/:mid/reaction', (r, env, u, id, m) => rooms.likeRoomMessage(r, env, id, m, true, u.searchParams.get('emoji')), true],
+  ['PUT', '/v1/rooms/:id/messages/:mid/reaction', (r, env, u, id, m) => rooms.likeRoomMessage(r, env, id, m, true, u.searchParams.get('emoji')), 'contact'],
   ['DELETE', '/v1/rooms/:id/messages/:mid/like', (r, env, u, id, m) => rooms.likeRoomMessage(r, env, id, m, false)],
   ['DELETE', '/v1/rooms/:id/messages/:mid/reaction', (r, env, u, id, m) => rooms.likeRoomMessage(r, env, id, m, false, u.searchParams.get('emoji'))],
   ['DELETE', '/v1/rooms/:id/messages/:mid', (r, env, u, id, m) => rooms.removeRoomMessage(r, env, id, m)],
@@ -428,7 +436,7 @@ const ROUTES = [
   ['PATCH', '/v1/admin/contests/:id', (r, env, u, id) => contests.editContest(r, env, id), true],
   ['DELETE', '/v1/admin/contests/:id', (r, env, u, id) => contests.deleteContest(r, env, id)],
   ['PUT', '/v1/admin/contests/:id/beat', (r, env, u, id) => contests.uploadBeat(r, env, id), true],
-  ['PUT', '/v1/admin/contests/:id/banner', (r, env, u, id) => contests.contestBanner(r, env, id), true],
+  ['PUT', '/v1/admin/contests/:id/banner', (r, env, u, id) => contests.contestBanner(r, env, id), 'editPublicProfile'],
   ['POST', '/v1/admin/news', (r, env) => discover.postNews(r, env), true],
   ['PUT', '/v1/admin/news/:id/picture', (r, env, u, id) => discover.newsPicture(r, env, id), true],
   ['DELETE', '/v1/admin/news/:id', (r, env, u, id) => discover.deleteNews(r, env, id)],
@@ -445,7 +453,7 @@ export async function handle(request, env) {
     pathMatched = true;
     if (route.method !== method) continue;
     try {
-      if (route.communityWrite) await requireCommunityRules(request, env);
+      if (route.communityWrite) await requireCommunityRules(request, env, route.communityWrite === true ? 'publish' : route.communityWrite);
       return await route.handler(request, env, url, ...m.slice(1).map(decodeURIComponent));
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.code, message: e.message }, e.status);

@@ -19,32 +19,32 @@ test('first account is the admin; later ones need an invite while closed', async
   assert.equal(me.body.user.role, 'admin');
   assert.equal(me.body.open, false);
 
-  const noCode = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', key: keyOf('test-pass-123'), ageOk: true } });
+  const noCode = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', key: keyOf('test-pass-123'), dateOfBirth: '1990-01-01' } });
   assert.equal(noCode.status, 403);
   assert.equal(noCode.body.error, 'invite_required');
 
   const inv = await w.call('POST', '/v1/invites', { token: owner.token, json: { uses: 1 } });
-  const ok = await w.call('POST', '/v1/signup', { json: { handle: 'crewmate', key: keyOf('test-pass-123'), ageOk: true, inviteCode: inv.body.code } });
+  const ok = await w.call('POST', '/v1/signup', { json: { handle: 'crewmate', key: keyOf('test-pass-123'), dateOfBirth: '1990-01-01', inviteCode: inv.body.code } });
   assert.equal(ok.status, 201);
-  const again = await w.call('POST', '/v1/signup', { json: { handle: 'another', key: keyOf('test-pass-123'), ageOk: true, inviteCode: inv.body.code } });
+  const again = await w.call('POST', '/v1/signup', { json: { handle: 'another', key: keyOf('test-pass-123'), dateOfBirth: '1990-01-01', inviteCode: inv.body.code } });
   assert.equal(again.body.error, 'bad_invite');
 });
 
 test('sign-up needs the 13-and-up answer and a clean handle', async () => {
   const w = world();
   assert.equal((await w.call('POST', '/v1/signup', { json: { handle: 'kid' + 'x', ageOk: false } })).body.error, 'age_required');
-  assert.equal((await w.call('POST', '/v1/signup', { json: { handle: 'bad handle!', ageOk: true } })).body.error, 'bad_handle');
+  assert.equal((await w.call('POST', '/v1/signup', { json: { handle: 'bad handle!', dateOfBirth: '1990-01-01' } })).body.error, 'bad_handle');
 });
 
 test('open sign-ups stay shut until a takedown contact exists and the owner is locked down', async () => {
   const w = world({ OPEN_SIGNUPS: 'true', TAKEDOWN_CONTACT: '' });
   await w.user('owner');
-  const r = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', key: keyOf('test-pass-123'), ageOk: true } });
+  const r = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', key: keyOf('test-pass-123'), dateOfBirth: '1990-01-01' } });
   assert.equal(r.body.error, 'invite_required');
   w.env.TAKEDOWN_CONTACT = 'takedown@example.com';
-  assert.equal((await w.call('POST', '/v1/signup', { json: { handle: 'stranger', key: keyOf('test-pass-123'), ageOk: true } })).body.error, 'invite_required');
+  assert.equal((await w.call('POST', '/v1/signup', { json: { handle: 'stranger', key: keyOf('test-pass-123'), dateOfBirth: '1990-01-01' } })).body.error, 'invite_required');
   w.lockOwner();
-  const r2 = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', key: keyOf('test-pass-123'), ageOk: true } });
+  const r2 = await w.call('POST', '/v1/signup', { json: { handle: 'stranger', key: keyOf('test-pass-123'), dateOfBirth: '1990-01-01' } });
   assert.equal(r2.status, 201);
 });
 

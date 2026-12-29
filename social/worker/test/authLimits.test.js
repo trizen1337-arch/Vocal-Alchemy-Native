@@ -10,7 +10,7 @@ const goodKey = keyOf('test-pass-123');
 
 const postFrom = (w, ip, path, json) => w.call('POST', path, { headers: { 'cf-connecting-ip': ip }, json });
 const login = (w, ip, handle, key = goodKey, code) => postFrom(w, ip, '/v1/login', { handle, key, code });
-const signup = (w, ip, handle, inviteCode) => postFrom(w, ip, '/v1/signup', { handle, inviteCode, ageOk: true, key: goodKey });
+const signup = (w, ip, handle, inviteCode) => postFrom(w, ip, '/v1/signup', { handle, inviteCode, dateOfBirth: '1990-01-01', key: goodKey });
 const claim = (w, ip, handle, code) => postFrom(w, ip, '/v1/password/claim', { handle, code, key: goodKey });
 const remaining = (w, code) => w.sql('SELECT uses_left FROM invites WHERE code = ?', code).uses_left;
 const parallel = (n, run) => Promise.all(Array.from({ length: n }, (_, i) => run(i)));

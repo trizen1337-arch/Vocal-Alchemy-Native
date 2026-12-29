@@ -90,7 +90,7 @@ class SocialSnapshots : SnapshotBase() {
         val owner = DemoTown.session()
         val invite = runBlocking { owner.api.post("/v1/invites").getString("code") }
         val s = DemoTown.session(Tab.Studio, handle = null)
-        runBlocking { s.signup("careful_one", "", invite, true, "correct horse battery") }
+        runBlocking { s.signup("careful_one", "", invite, "1990-01-01", "correct horse battery") }
         runBlocking {
             s.confirm("correct horse battery")
             val secret = s.api.post("/v1/me/two-step").getString("secret")

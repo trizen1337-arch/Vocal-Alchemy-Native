@@ -31,6 +31,7 @@ export async function housekeeping(env) {
     await sweepCyphers(env);
     await sweepShared(env);
     await env.DB.batch([
+      env.DB.prepare('DELETE FROM google_flows WHERE expires_at <= ?').bind(now(env)),
       env.DB.prepare(`DELETE FROM login_failures WHERE at < ?`).bind(now(env) - DAY),
       env.DB.prepare(`DELETE FROM artist_spotlights WHERE ends_at <= ?`).bind(now(env)),
       env.DB.prepare(`DELETE FROM cache WHERE until < ?`).bind(now(env) - DAY),

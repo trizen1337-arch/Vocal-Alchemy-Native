@@ -61,6 +61,11 @@ fun AccountScreen(session: SocialSession) {
     var name by rememberSaveable { mutableStateOf("") }
     var invite by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var month by remember { mutableStateOf("") }
+    var day by remember { mutableStateOf("") }
+    var year by remember { mutableStateOf("") }
+    val dateOfBirth = if (year.length == 4 && month.isNotEmpty() && day.isNotEmpty())
+        "$year-${month.padStart(2, '0')}-${day.padStart(2, '0')}" else ""
     var code by remember { mutableStateOf("") }
     var needCode by remember { mutableStateOf(false) }
     val play = org.paw.app.BuildConfig.PLAY
@@ -71,7 +76,7 @@ fun AccountScreen(session: SocialSession) {
     LaunchedEffect(handle, password, code, invite) { if (!busy) wrong = null }
     val context = LocalContext.current
     val h = handle.trim().removePrefix("@").lowercase()
-    val ready = (!play || old) && h.length >= 3 && password.length >= PasswordKey.SHORTEST && when (way) { Way.Join -> old; Way.In -> !needCode || code.length >= 6; Way.Back -> code.isNotBlank() }
+    val ready = (!play || old || way == Way.Join) && h.length >= 3 && password.length >= PasswordKey.SHORTEST && when (way) { Way.Join -> dateOfBirth.isNotBlank(); Way.In -> !needCode || code.length >= 6; Way.Back -> code.isNotBlank() }
     val go = {
         if (ready && !busy) {
             busy = true
@@ -79,7 +84,7 @@ fun AccountScreen(session: SocialSession) {
             session.scope.launch {
                 try {
                     when (way) {
-                        Way.Join -> session.signup(h, name.trim(), invite.trim(), old, password)
+                        Way.Join -> session.signup(h, name.trim(), invite.trim(), dateOfBirth, password)
                         Way.In -> session.login(h, password, code.trim())
                         Way.Back -> session.claim(h, password, code.trim())
                     }
@@ -103,7 +108,13 @@ fun AccountScreen(session: SocialSession) {
             if (way == Way.Join) {
                 Labeled("Invite code", invite, { invite = it }, "From whoever told you", maxLength = 16, hint = "Deivox is invite-only for now")
             }
-            if (way == Way.Join || play) {
+            if (way == Way.Join) {
+                Text("Date of birth", style = Type.body)
+                Labeled("Month", month, { month = it.filter(Char::isDigit) }, "MM", maxLength = 2, type = KeyboardType.Number)
+                Labeled("Day", day, { day = it.filter(Char::isDigit) }, "DD", maxLength = 2, type = KeyboardType.Number)
+                Labeled("Year", year, { year = it.filter(Char::isDigit) }, "YYYY", maxLength = 4, type = KeyboardType.Number)
+            }
+            if (way != Way.Join && play) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { old = !old }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(26.dp).clip(RoundedCornerShape(8.dp)).background(if (old) Colors.accent else Colors.up), contentAlignment = Alignment.Center) { if (old) Icon(Glyph.Check, Colors.ink, 17.dp) }
                     Text("   I'm 18 or older", style = Type.body)
@@ -111,6 +122,12 @@ fun AccountScreen(session: SocialSession) {
             }
             wrong?.let { Text(it, style = Type.small.copy(color = Color(0xFFFF8A8F), fontSize = 14.sp)) }
             Push(if (busy) "One moment" else when (way) { Way.Join -> "Join"; Way.In -> "Sign in"; Way.Back -> "Set the password and sign in" }, go, Modifier.fillMaxWidth(), enabled = ready && !busy, height = 52.dp)
+            if (way != Way.Back && (!play || old || way == Way.Join)) {
+                GoogleEntry(session, available = way != Way.Join || ready, signup = if (way != Way.Join) null else ({
+                    org.json.JSONObject().put("handle", h).put("displayName", name.trim()).put("inviteCode", invite.trim())
+                        .put("dateOfBirth", dateOfBirth).put("key", PasswordKey.of(h, password))
+                }))
+            }
             when (way) {
                 Way.Join -> Push("I have an account", { way = Way.In; wrong = null }, Modifier.fillMaxWidth(), look = Look.Quiet)
                 Way.In -> { Push("Join instead", { way = Way.Join; wrong = null }, Modifier.fillMaxWidth(), look = Look.Quiet); TextAction("I lost my password", { way = Way.Back; code = ""; wrong = null }, Modifier.align(Alignment.CenterHorizontally)) }
@@ -194,11 +211,75 @@ private fun Warning(title: String, about: String, onClick: () -> Unit) {
 }
 
 @Composable
+private fun GoogleEntry(
+    session: SocialSession, available: Boolean = true, link: Boolean = false,
+    signup: (suspend () -> org.json.JSONObject)? = null,
+) {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(false) }
+    var linked by remember { mutableStateOf(false) }
+    var flow by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var needCode by remember { mutableStateOf(false) }
+    var code by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(session) {
+        val status = runCatching { session.api.get("/v1/google") }.getOrNull()
+        enabled = status?.optBoolean("enabled") == true && (!link || status.optBoolean("canLink"))
+        linked = link && status?.optBoolean("linked") == true
+    }
+    if (linked) {
+        MenuRow("Unlink Google sign-in", Glyph.Lock) {
+            session.guarded { session.api.delete("/v1/me/google"); linked = false; session.message = "Google sign-in unlinked" }
+        }
+        return
+    }
+    if (!enabled) return
+    val active = flow
+    if (active == null) {
+        Push(if (link) "Link Google sign-in" else "Continue with Google", {
+            busy = true; error = null
+            session.scope.launch {
+                try {
+                    if (link) session.guarded { flow = session.api.post("/v1/google/start", "link" to true) }.join()
+                    else flow = session.api.post("/v1/google/start")
+                }
+                catch (e: IOException) { error = e.message }
+                finally { busy = false }
+            }
+        }, Modifier.fillMaxWidth(), look = Look.Quiet, enabled = !busy && available)
+    } else {
+        Push("Open Google", { openLink(context, active.getString("url")) }, Modifier.fillMaxWidth(), look = Look.Quiet)
+        if (needCode) Labeled("Authenticator code", code, { code = it.filter(Char::isDigit) }, "From your authenticator app", maxLength = 6, type = KeyboardType.Number)
+        Push("Finish Google sign-in", {
+            busy = true; error = null
+            session.scope.launch {
+                try {
+                    val result = session.finishGoogle(active, code, signup?.invoke(), link)
+                    when {
+                        result.optBoolean("pending") -> error = "Finish in the Google tab, then try again."
+                        result.optBoolean("signupRequired") -> error = "Choose Join to set up a new account."
+                        else -> { flow = null; if (link) { linked = true; session.message = "Google sign-in linked" } }
+                    }
+                } catch (e: ApiException) {
+                    if (e.code == "code_needed") needCode = true else error = e.message
+                } catch (e: IOException) {
+                    error = e.message
+                } finally { busy = false }
+            }
+        }, Modifier.fillMaxWidth(), look = Look.Quiet, enabled = !busy && available)
+        TextAction("Cancel Google sign-in", { flow = null; needCode = false; code = ""; error = null })
+    }
+    error?.let { Text(it, style = Type.small) }
+}
+
+@Composable
 fun SecurityPage(session: SocialSession) {
     val p = session.me ?: return
     val devices = session.load("devices") { session.api.devices() }
     Page("Sign-in and safety", session) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
+            GoogleEntry(session, link = true)
             MenuRow(if (p.hasPassword) "Change the password" else "Set a password", Glyph.Key, about = if (p.hasPassword) "Every other phone is signed out" else "Without one you can't sign in anywhere else", arrow = true, tint = if (p.hasPassword) Colors.accent else Colors.warn) { session.open(Route.NewPassword) }
             MenuRow("Two-step sign-in", Glyph.Shield, about = "Six digits from an app on top of the password", detail = if (p.twoStep) "On" else "Off", arrow = true) { session.open(Route.TwoStep) }
             MenuRow("New recovery code", Glyph.Refresh, about = "Gets you back in if you lose the password. The old one stops working") {

@@ -184,8 +184,8 @@ class SocialApi(
     }
 
     // Getting in ---------------------------------------------------------------
-    suspend fun signup(handle: String, name: String, invite: String, ageOk: Boolean, key: String, device: String) =
-        post("/v1/signup", "handle" to handle, "displayName" to name.ifBlank { null }, "inviteCode" to invite.ifBlank { null }, "ageOk" to ageOk, "key" to key, "device" to device)
+    suspend fun signup(handle: String, name: String, invite: String, dateOfBirth: String, key: String, device: String) =
+        post("/v1/signup", "handle" to handle, "displayName" to name.ifBlank { null }, "inviteCode" to invite.ifBlank { null }, "dateOfBirth" to dateOfBirth, "key" to key, "device" to device)
     suspend fun login(handle: String, key: String, code: String?, device: String) =
         post("/v1/login", "handle" to handle, "key" to key, "code" to code?.ifBlank { null }, "device" to device)
     suspend fun claim(handle: String, key: String, code: String, device: String) =
