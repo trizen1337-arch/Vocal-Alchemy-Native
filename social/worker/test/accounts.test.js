@@ -172,7 +172,7 @@ test('an account without a password can only be claimed with a code', async () =
   await w.user('boss');
   const u = await w.user('oldtimer');
   w.env.DB.db.exec(`UPDATE users SET password_hash = NULL WHERE id = '${u.id}'`);
-  assert.equal((await login(w, 'oldtimer', 'anything')).body.error, 'no_password');
+  assert.equal((await login(w, 'oldtimer', 'anything')).body.error, 'bad_login');
   // The old way: a window without a code. It opens nothing any more.
   w.env.DB.db.exec(`INSERT INTO password_claims (user_id, expires_at) VALUES ('${u.id}', ${w.now() + 3600_000})`);
   assert.equal((await w.post('/v1/password/claim', null, { handle: 'oldtimer', key: keyOf('mine now') })).body.error, 'no_claim');

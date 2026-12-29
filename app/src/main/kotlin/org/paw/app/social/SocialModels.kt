@@ -565,12 +565,15 @@ data class Attachment(val kind: String, val id: String, val title: String, val c
 
 data class Quote(val id: String, val name: String, val body: String)
 
+data class ChatEmoji(val emoji: String, val count: Int, val mine: Boolean)
+
 /** One line in a conversation, in a room or with one person. */
 data class Line(
     val id: String, val body: String, val at: Long, val mine: Boolean, val from: Person?, val role: String?, val likes: Int, val youLiked: Boolean,
     val attach: Attachment?, val replyTo: Quote?, val canRemove: Boolean, val read: Boolean?,
     /** Taken down since the last look. */
     val gone: Boolean,
+    val reactions: List<ChatEmoji> = emptyList(),
 ) {
     companion object {
         fun from(o: JSONObject): Line {
@@ -582,6 +585,7 @@ data class Line(
                 Attachment.from(o.optJSONObject("attach")),
                 o.optJSONObject("replyTo")?.let { Quote(it.optString("id"), it.optString("name").ifBlank { it.optString("handle") }, it.optString("body")) },
                 if (o.has("canRemove")) o.optBoolean("canRemove") else mine, if (o.has("read")) o.optBoolean("read") else null, o.optBoolean("gone"),
+                o.list("reactions") { ChatEmoji(it.getString("emoji"), it.getInt("count"), it.getBoolean("mine")) },
             )
         }
     }

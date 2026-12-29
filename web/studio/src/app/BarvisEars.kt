@@ -10,6 +10,10 @@ import org.paw.app.barvis.Ears
 class BarvisEars(private val quiet: (() -> Unit) -> Unit, private val back: () -> Unit) : Ears {
     private val ears: dynamic get() = web.page.ears
     override val here: Boolean get() = ears.here as Boolean
+    override var language: String
+        get() = ears.language as String
+        set(value) { ears.language = value }
+    override val alternatives: List<String> get() = (ears.alternatives as Array<String>).toList()
     override val note: String? get() = ears.note as String?
     private var turn = 0
     private var lit = false

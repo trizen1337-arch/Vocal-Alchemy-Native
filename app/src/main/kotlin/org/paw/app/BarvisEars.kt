@@ -22,19 +22,40 @@ class BarvisEars(
     private val names: Collection<String> = emptyList(),
 ) : Ears {
     private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences("barvis-speech", Context.MODE_PRIVATE)
+    override var language: String
+        get() = prefs.getString("region", null) ?: java.util.Locale.getDefault()
+            .takeIf { it.language == "en" && it.country.isNotEmpty() }?.toLanguageTag() ?: "en-US"
+        set(value) { prefs.edit().putString("region", value).apply() }
+    override var alternatives: List<String> = emptyList()
+        private set
     private val onPhone = SpeechRecognizer.isOnDeviceRecognitionAvailable(app)
     override val here: Boolean = onPhone || SpeechRecognizer.isRecognitionAvailable(app)
     override val note: String? = if (onPhone) null else "Your phone's speech service writes this down. It may send the sound to its maker."
     private var ears: SpeechRecognizer? = null
     private var turn = 0
+    private var studioHeld = false
+    private val timer = android.os.Handler(android.os.Looper.getMainLooper())
+    private var finish: (() -> Unit)? = null
 
     override fun listen(part: (String) -> Unit, done: (String) -> Unit, trouble: (String) -> Unit) {
         stop()
+        alternatives = emptyList()
         val mine = ++turn
         allowed { yes ->
             if (mine != turn) return@allowed
             if (!yes) return@allowed trouble("He can't hear you without the microphone. You can type instead")
-            quiet { if (mine == turn) start(mine, part, done, trouble) }
+            quiet {
+                if (mine != turn) { if (!studioHeld) back(); return@quiet }
+                studioHeld = true
+                runCatching { start(mine, part, done, trouble) }.onFailure {
+                    if (mine == turn) {
+                        turn++
+                        close()
+                        trouble("Speech couldn't start. Try again or type.")
+                    }
+                }
+            }
         }
     }
 
@@ -43,19 +64,26 @@ class BarvisEars(
         ears = r
         val ask = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
             .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 4)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+            .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
         if (Build.VERSION.SDK_INT >= 33) ask.putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS, ArrayList(OUR_WORDS + names.take(40)))
         fun text(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-        fun end(say: () -> Unit) { if (mine == turn) { close(); say() } }
+        fun end(say: () -> Unit) { if (mine == turn) { turn++; close(); say() } }
         r.setRecognitionListener(object : RecognitionListener {
             override fun onPartialResults(b: Bundle?) { if (mine == turn) text(b).takeIf { it.isNotBlank() }?.let(part) }
-            override fun onResults(b: Bundle?) = end { text(b).let { if (it.isBlank()) trouble(NOTHING) else done(it) } }
+            override fun onResults(b: Bundle?) = end {
+                val lines = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                    .map { it.trim() }.filter { it.isNotEmpty() }.distinct().take(4)
+                alternatives = lines.drop(1)
+                if (lines.isEmpty()) trouble(NOTHING) else done(lines.first())
+            }
             override fun onError(error: Int) = end {
                 if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) {
                     if (onPhone && Build.VERSION.SDK_INT >= 33) runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(app).run { triggerModelDownload(ask); destroy() } }
-                    trouble("Your phone has no English for this yet and may fetch it now. Try again in a while, or type")
+                    trouble("Speech for $language is unavailable. Try another English region or type.")
                 } else trouble(
                     when (error) {
                         SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> NOTHING
@@ -73,18 +101,29 @@ class BarvisEars(
             override fun onEndOfSpeech() {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
+        // A service can ignore endpoint hints or never deliver a final callback.
+        finish = {
+            finish = null
+            timer.removeCallbacksAndMessages(null)
+            timer.postDelayed({ end { trouble(NOTHING) } }, 4000L)
+            runCatching { r.stopListening() }.onFailure { end { trouble(NOTHING) } }
+        }
+        timer.postDelayed({ if (mine == turn) enough() }, 30000L)
         runCatching { r.startListening(ask) }.onFailure { end { trouble("That didn't work. Try again, or type") } }
     }
 
-    override fun enough() { ears?.stopListening() }
+    override fun enough() { finish?.invoke() }
 
     override fun stop() { turn++; close() }
 
     private fun close() {
-        val r = ears ?: return
+        timer.removeCallbacksAndMessages(null)
+        finish = null
+        val r = ears
         ears = null
-        runCatching { r.cancel(); r.destroy() }
-        back()
+        runCatching { r?.cancel() }
+        runCatching { r?.destroy() }
+        if (studioHeld) { studioHeld = false; back() }
     }
 
     private companion object {

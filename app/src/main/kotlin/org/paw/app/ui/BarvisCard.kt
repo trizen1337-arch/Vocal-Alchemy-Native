@@ -51,6 +51,7 @@ import org.paw.app.barvis.Step
 import org.paw.app.barvis.Where
 import org.paw.app.barvis.explain
 import org.paw.app.barvis.reply
+import org.paw.app.barvis.spoken
 
 // Barvis on the screen: one line to write in or to speak, and what came of it.
 // It closes as soon as something is done, so it is never in the way of the song.
@@ -88,6 +89,9 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
     var thanks by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val ears = host.ears?.takeIf { it.here }
+    var language by remember { mutableStateOf(ears?.language.orEmpty()) }
+    var regions by remember { mutableStateOf(false) }
+    var heard by remember { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(Unit) { BarvisHome.load() }
     val barvis = BarvisHome.barvis
 
@@ -98,18 +102,25 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
             Done.Elsewhere -> { trouble = "I can't do that from here"; reply = null }
         }
     }
-    fun ask(line: String) {
-        if (line.isBlank() || barvis == null) return
+    fun ask(line: String, speech: Boolean = false) {
+        if (lit || line.isBlank() || barvis == null) return
         trouble = null; miss = null; thanks = false
-        val r = barvis.reply(line, host.where, host.names, host.next, host.taking())
+        if (!speech) heard = emptyList()
+        val r = if (speech) barvis.spoken(line, host.where, host.names, host.next, host.taking())
+            else barvis.reply(line, host.where, host.names, host.next, host.taking())
         BarvisHome.last = Miss(line.trim(), host.where, r.took)
         if (r.go.isNotEmpty()) run(r.go) else reply = r
     }
     fun listen() {
         val e = ears ?: return
         if (host.taking()) { trouble = "You're recording. The microphone is taken"; return }
-        words = ""; reply = null; trouble = null; miss = null; lit = true
-        e.listen(part = { words = it.take(LONGEST) }, done = { lit = false; words = it.take(LONGEST); ask(words) }, trouble = { lit = false; trouble = it })
+        words = ""; reply = null; trouble = null; miss = null; heard = emptyList(); regions = false; lit = true
+        e.listen(part = { words = it.take(LONGEST) }, done = { line ->
+            lit = false
+            words = line.take(LONGEST)
+            heard = (listOf(line) + e.alternatives).filter { it.length <= LONGEST }.distinct()
+            if (line.length > LONGEST) trouble = "Too long. Try a shorter command." else ask(words, true)
+        }, trouble = { lit = false; trouble = it })
     }
     DisposableEffect(Unit) { onDispose { ears?.stop() } }
     LaunchedEffect(barvis != null) { if (barvis != null) { if (listening && ears != null) listen() else if (how == null) runCatching { focus.requestFocus() } } }
@@ -123,13 +134,13 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Dimens.corner)).background(Colors.well), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 BasicTextField(
-                    words, { words = it.take(LONGEST) }, singleLine = true, textStyle = NameStyle, cursorBrush = SolidColor(Colors.accent),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { ask(words) }),
+                    words, { words = it.take(LONGEST); reply = null; trouble = null; heard = emptyList() }, readOnly = lit, singleLine = true, textStyle = NameStyle, cursorBrush = SolidColor(Colors.accent),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { ask(words, heard.isNotEmpty()) }),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp).focusRequester(focus).testTag("barvis-words"),
                 )
                 if (words.isEmpty()) Text(if (lit) "Listening…" else BARVIS_ASKS, style = DimStyle.copy(color = if (lit) Colors.on else Colors.dim), modifier = Modifier.padding(horizontal = 13.dp, vertical = 15.dp))
             }
-            if (words.isNotEmpty() && !lit) IconButton(CloseGlyph, onClick = { words = ""; reply = null; trouble = null; miss = null; runCatching { focus.requestFocus() } }, tint = Colors.dim, modifier = Modifier.semantics { contentDescription = "Clear the words" })
+            if (words.isNotEmpty() && !lit) IconButton(CloseGlyph, onClick = { heard = emptyList(); words = ""; reply = null; trouble = null; miss = null; runCatching { focus.requestFocus() } }, tint = Colors.dim, modifier = Modifier.semantics { contentDescription = "Clear the words" })
             if (ears != null) IconButton(
                 if (lit) StopGlyph else MicGlyph, onClick = { if (lit) ears.enough() else listen() }, tint = if (lit) Colors.on else Colors.accent,
                 modifier = Modifier.testTag("barvis-mic").semantics { contentDescription = if (lit) "Done speaking" else "Speak" },
@@ -144,6 +155,22 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
             for (c in r.buttons) AppButton(c.label, accent = Colors.accent, filled = c.main, modifier = Modifier.fillMaxWidth(), onClick = { c.tap(::run) { reply = explain(it) } })
         }
         if (!lit && (r?.examples == true || r == null && trouble == null)) Examples(host.where) { words = it; ask(it) }
+        if (!lit && words.isNotBlank() && r == null) AppButton("Ask Barvis", { ask(words, heard.isNotEmpty()) })
+        if (!lit && ears != null) {
+            for (other in heard.filter { it != words }) {
+                AppButton(other, { words = other; ask(other, true) }, modifier = Modifier.fillMaxWidth())
+            }
+            Row {
+                AppButton("Speech · $language", { regions = !regions })
+                if (heard.isNotEmpty() || trouble != null) AppButton("Try again", { listen() })
+            }
+            if (regions) {
+                Text("English speech region. Availability depends on your device.", style = DimStyle)
+                for (tag in listOf("en-US","en-GB","en-AU","en-CA","en-IN","en-IE","en-NZ","en-ZA","en-NG","en-JM")) {
+                    AppButton(tag, { ears.language = tag; language = tag; regions = false })
+                }
+            }
+        }
         val last = BarvisHome.last
         when {
             thanks -> Text("Thank you. He learns from it", style = DimStyle)

@@ -230,7 +230,7 @@ export async function deleteMe(request, env) {
       'DELETE FROM track_tags WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)',
       'DELETE FROM notices WHERE user_id = ?', 'DELETE FROM notices WHERE actor_id = ?', 'DELETE FROM follows WHERE follower_id = ?',
       'DELETE FROM follows WHERE followee_id = ?', 'DELETE FROM likes WHERE user_id = ?', 'DELETE FROM reactions WHERE user_id = ?', 'DELETE FROM comment_likes WHERE user_id = ?',
-      'DELETE FROM room_message_likes WHERE user_id = ?', 'DELETE FROM playlist_tracks WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)',
+      'DELETE FROM chat_reactions WHERE user_id = ?', 'DELETE FROM room_message_likes WHERE user_id = ?', 'DELETE FROM playlist_tracks WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)',
       'DELETE FROM beat_saves WHERE user_id = ?', 'DELETE FROM dm_threads WHERE user_id = ?', 'DELETE FROM dm_threads WHERE other_id = ?',
       'DELETE FROM room_members WHERE user_id = ?', 'DELETE FROM crew_members WHERE user_id = ?', 'DELETE FROM crew_requests WHERE user_id = ?',
       'DELETE FROM visits WHERE visitor_id = ?', 'DELETE FROM visits WHERE user_id = ?', 'DELETE FROM play_places WHERE user_id = ?',

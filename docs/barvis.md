@@ -155,8 +155,7 @@ topics a beginner needs first are RecordSong, AddBeat, MakeBeat, Mix, Export, Po
   so there is no button there.
 - The microphone is the studio's: he takes it only with playback stopped and no take running, and gives it back after.
 - He can be given wrong words by the recognizer, so what he heard stands in the field and can be corrected.
-- A model of our own (Vosk small English, 40 MB, about 300 MB of memory, Apache 2.0) works offline everywhere. Only if
-  the phones' own disappoint.
+- See [speech reliability](barvis-speech.md) for transcript preview, alternatives, English regions and device testing.
 
 ## What he learns from
 

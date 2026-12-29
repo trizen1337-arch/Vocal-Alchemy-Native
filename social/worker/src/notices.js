@@ -12,13 +12,14 @@ import { housekeeping } from './settle.js';
  * about: a newer one with the same key takes the older one's place, so forty
  * likes on one song are one line. Null when there is nobody to tell.
  */
-export function notice(env, { to, key, kind, actor = null, track = null, ref = null, body = '' }) {
+export function notice(env, { to, key, kind, actor = null, track = null, ref = null, body = '', requireActor = false }) {
   if (!to || to === actor) return null;
   return env.DB.prepare(
-    `INSERT INTO notices (id, user_id, key, kind, actor_id, track_id, ref, body, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO notices (id, user_id, key, kind, actor_id, track_id, ref, body, created_at)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE (? = 0 OR EXISTS (SELECT 1 FROM users WHERE id = ?))
      ON CONFLICT (user_id, key) DO UPDATE SET kind = excluded.kind, actor_id = excluded.actor_id, track_id = excluded.track_id,
        ref = excluded.ref, body = excluded.body, created_at = excluded.created_at`,
-  ).bind(newId('q_'), to, key, kind, actor, track, ref, String(body).slice(0, 200), now(env));
+  ).bind(newId('q_'), to, key, kind, actor, track, ref, String(body).slice(0, 200), now(env), requireActor ? 1 : 0, actor);
 }
 
 /** Runs the statements that aren't null, together. */

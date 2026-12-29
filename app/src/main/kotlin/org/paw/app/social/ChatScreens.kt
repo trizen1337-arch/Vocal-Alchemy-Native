@@ -300,14 +300,20 @@ private fun Talking(session: SocialSession, s: Said, handle: String?, room: Room
 private fun Bubble(session: SocialSession, s: Said, l: Line, first: Boolean, handle: String?, room: Room?) {
     val context = LocalContext.current
     val base = if (room != null) "/v1/rooms/${room.id}/messages/${l.id}" else "/v1/dm/${l.id}"
-    val like = {
-        s.lines = s.lines?.map { if (it.id == l.id) it.copy(youLiked = !l.youLiked, likes = (l.likes + if (l.youLiked) -1 else 1).coerceAtLeast(0)) else it }
-        session.call { session.api.set("$base/like", !l.youLiked) }
-        Unit
+    val enabled = if (room != null) s.talk?.canPost == true else !l.mine
+    val groups = if (l.likes > 0) listOf(ChatEmoji("❤️", l.likes, l.youLiked)) + l.reactions else l.reactions
+    val selected = groups.filter { it.mine }.map { it.emoji }
+    val react: (String) -> Unit = { emoji ->
+        session.call {
+            val path = if (emoji == "❤️") "$base/like" else "$base/reaction?emoji=${SocialApi.q(emoji)}"
+            session.api.set(path, emoji !in selected)
+            s.turn++
+        }
     }
     val menu = {
         session.show { close ->
             SheetBody(null) {
+                if (enabled) EmojiPicker(session, selected) { close(); react(it) }
                 if (room != null && s.talk?.canPost == true) MenuRow("Reply", Glyph.Reply) { close(); s.replyTo = l }
                 if (l.body.isNotBlank()) MenuRow("Copy", Glyph.Copy) { close(); copy(context, l.body) }
                 if (l.from != null && !l.mine) MenuRow("See ${l.from.label}'s page", Glyph.Person) { session.open(Route.ProfilePage(l.from.handle)) }
@@ -323,7 +329,7 @@ private fun Bubble(session: SocialSession, s: Said, l: Line, first: Boolean, han
         Column(Modifier.weight(1f, fill = false), horizontalAlignment = if (l.mine) Alignment.End else Alignment.Start) {
             Column(
                 Modifier.widthIn(max = 420.dp).clip(RoundedCornerShape(topStart = if (l.mine || !first) 18.dp else 5.dp, topEnd = if (l.mine && first) 5.dp else 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp))
-                    .background(if (l.mine) Colors.accent.copy(alpha = 0.3f).compositeOver(Colors.raised) else Colors.raised).combinedClickable(onLongClick = menu, onDoubleClick = { if (!l.mine || room != null) like() }) {}.padding(horizontal = 13.dp, vertical = 8.dp),
+                    .background(if (l.mine) Colors.accent.copy(alpha = 0.3f).compositeOver(Colors.raised) else Colors.raised).combinedClickable(onLongClick = menu, onDoubleClick = { if (enabled) react("❤️") }) {}.padding(horizontal = 13.dp, vertical = 8.dp),
             ) {
                 if (!l.mine && room != null && first && l.from != null) Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(l.from.label, style = Type.small.copy(color = nameColor(l.from.handle), fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
@@ -341,11 +347,17 @@ private fun Bubble(session: SocialSession, s: Said, l: Line, first: Boolean, han
                     if (l.mine && l.read != null) { Spacer(Modifier.width(4.dp)); Icon(Glyph.Check, if (l.read) Colors.on else Colors.dim, 12.dp) }
                 }
             }
-            if (l.likes > 0) Row(Modifier.offset(y = (-5).dp).clip(PillShape).background(Colors.panel).clickable(onClick = like).padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Glyph.HeartFilled, Colors.red, 12.dp); if (l.likes > 1) Text(" ${l.likes}", style = Type.tiny)
+            groups.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.forEach { r ->
+                        Text("${r.emoji} ${r.count}", style = Type.small, modifier = Modifier.clip(PillShape)
+                            .background(if (r.mine) Colors.raised else Colors.panel)
+                            .clickable(enabled = enabled) { react(r.emoji) }.padding(8.dp))
+                    }
+                }
             }
         }
-        if (!l.mine) IconButton(if (l.youLiked) Glyph.HeartFilled else Glyph.Heart, if (l.youLiked) "Liked" else "Like", like, size = 38.dp, icon = 17.dp, tint = if (l.youLiked) Colors.red else Colors.dim)
+        if (enabled) IconButton(Glyph.Heart, "React to message", menu, size = 38.dp, icon = 17.dp, tint = Colors.dim)
     }
 }
 
@@ -379,7 +391,15 @@ private fun Typing(session: SocialSession, s: Said, placeholder: String) {
                 s.turn++
             } catch (e: IOException) { session.message = e.message } finally { s.sending = false }
         }
-    }, enabled = !s.sending, ready = s.text.isNotBlank() || s.attach != null, lead = { IconButton(Glyph.Plus, "Add a song or a beat", { session.show { close -> AttachChoice(session, close) { s.attach = it } } }, tint = Colors.accent) })
+    }, enabled = !s.sending, ready = s.text.isNotBlank() || s.attach != null, lead = {
+        Text("😀", fontSize = 22.sp, modifier = Modifier.clickable(enabled = !s.sending, onClickLabel = "Insert emoji") {
+            session.show { close ->
+                SheetBody("Insert emoji") {
+                    EmojiPicker(session, emptyList()) { close(); if (s.text.length + it.length <= 2000) s.text += it }
+                }
+            }
+        }.padding(8.dp))
+        IconButton(Glyph.Plus, "Add a song or a beat", { session.show { close -> AttachChoice(session, close) { s.attach = it } } }, tint = Colors.accent) })
 }
 
 @Composable
@@ -490,4 +510,39 @@ fun NewRoomPage(session: SocialSession, kind: String) {
         }
         Push("Open it", { session.call { val r = Room.from(session.api.post("/v1/rooms", "kind" to kind, "name" to name.trim(), "topic" to topic.trim().ifEmpty { null }, "people" to people.ifEmpty { null }).getJSONObject("room")); session.swap(Route.RoomPage(r.id)) } }, Modifier.fillMaxWidth().padding(16.dp), enabled = name.trim().length >= 2)
     }
+}
+
+private val quickEmoji = "❤️ 🔥 😂 🤣 💯 🙌 👏 👍 👎 😎 🎵 🎤 🤯 👀 💪 🤝".split(" ")
+
+@Composable
+private fun EmojiPicker(session: SocialSession, selected: List<String>, pick: (String) -> Unit) {
+    var full by remember { mutableStateOf(false) }
+    var groups by remember { mutableStateOf(mapOf<String, List<String>>()) }
+    var tab by remember { mutableIntStateOf(0) }
+    if (full) {
+        LaunchedEffect(Unit) {
+            try {
+                val data = session.api.get("/v1/emoji").getJSONObject("groups")
+                groups = data.keys().asSequence().associateWith { data.getString(it).split(" ") }
+            } catch (e: IOException) { full = false; session.message = e.message }
+        }
+        if (groups.isEmpty()) Waiting() else Chips(groups.keys.toList(), tab, { tab = it })
+    }
+    val choices = groups.values.elementAtOrNull(tab) ?: quickEmoji
+    androidx.compose.runtime.key(tab, choices.size) {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp)) {
+            items(choices.chunked(6)) { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    row.forEach { e ->
+                        Box(Modifier.size(44.dp).clip(CircleShape)
+                            .background(if (e in selected) Colors.raised else Colors.panel)
+                            .clickable { pick(e) }, contentAlignment = Alignment.Center) {
+                            Text(e, fontSize = 22.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (!full) TextAction("All emoji", { full = true })
 }

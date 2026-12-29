@@ -52,9 +52,9 @@ export const RULES = {
   playMilestones: [10, 50, 100, 250, 500, 1000, 2500, 5000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000],
 
   // Sign-in
-  loginFailuresAllowed: 8,            // per handle ...
+  loginFailuresAllowed: 8,            // per address and handle, or per verified session or account
   loginWindowMs: 15 * 60_000,         // ... in 15 minutes
-  addressFailuresAllowed: 40,         // from one internet address, whatever the handles
+  addressFailuresAllowed: 40,         // per endpoint category and source, across handles
   resetCodeMs: 24 * 3600_000,         // an admin's reset code lasts a day
   sessionIdleDays: 90,                // a phone not used this long is signed out ...
   sessionMaxDays: 365,                // ... and every phone signs in again once a year

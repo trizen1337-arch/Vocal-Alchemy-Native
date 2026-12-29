@@ -114,3 +114,26 @@ class Miss(val line: String, val where: Where, val took: String) {
     val title: String get() = "Barvis misheard: “${line.take(200)}”"
     val details: String get() = "Barvis\nAsked ${if (where == Where.Song) "in a song" else "outside a song"}\nTook it for: $took"
 }
+
+// Match only at the command boundary. Names, lyrics and message bodies stay intact.
+private val leadIn = Regex("""^(?:(?:hey|yo|okay|ok|uh|um|barvis|jarvis|bar vis|could you|can you|would you|please|go ahead and|do me a favor and)\b[\s,.!?-]+)+""", RegexOption.IGNORE_CASE)
+private val negated = Regex("""\b(?:don['’]?t|do not|never|no|instead|cancel|not)\b""", RegexOption.IGNORE_CASE)
+private val studioRequest = Regex("""(?:open|launch|take me to|pull up) (?:the )?(?:d a w|daw|door|doll|dog|studio)""", RegexOption.IGNORE_CASE)
+private val feedRequest = Regex("""(?:open|show me|pull up|take me to) (?:the |my )?(?:feed|feet)""", RegexOption.IGNORE_CASE)
+
+/** Speech has no reliable cross-provider confidence scale. Preview every action. */
+fun Barvis.spoken(line: String, where: Where, names: Collection<String> = emptyList(), next: () -> Next? = { null }, taking: Boolean = false): Reply {
+    val request = line.trim().replaceFirst(leadIn, "").trimEnd('.', ',', '!', '?')
+    if (negated.containsMatchIn(request) || request.isBlank()) {
+        return Reply("Please say or type one action you want me to take.", took = "nothing")
+    }
+    val command = when {
+        studioRequest.matches(request) -> "open the studio"
+        feedRequest.matches(request) -> "open the feed"
+        else -> request
+    }
+    val answer = reply(command, where, names, next, taking)
+    if (answer.go.isEmpty()) return answer
+    val choice = Heard.Do(answer.go).choice() ?: return Reply(DIDNT_GET, took = "nothing")
+    return Reply("Is this what you meant?", buttons = listOf(choice), took = answer.took)
+}

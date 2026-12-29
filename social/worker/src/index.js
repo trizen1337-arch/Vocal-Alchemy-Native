@@ -25,6 +25,7 @@ import * as members from './members.js';
 import * as playlists from './playlists.js';
 import * as discover from './discover.js';
 import * as notices from './notices.js';
+import { groups } from './emoji.js';
 import * as messages from './messages.js';
 import * as rooms from './rooms.js';
 import * as collab from './collab.js';
@@ -49,6 +50,7 @@ import { housekeeping } from './settle.js';
 
 // [method, pattern, handler(request, env, url, ...params)]
 const ROUTES = [
+  ['GET', '/v1/emoji', () => json({ groups })],
   ['GET', '/v1/health', () => json({ ok: true })],
   ['GET', '/v1/legal', (r, env) => pages.legal(env)],
   ['GET', '/rules', (r, env) => pages.rules(env)],
@@ -356,7 +358,9 @@ const ROUTES = [
   ['PUT', '/v1/messages/:handle/mute', (r, env, u, h) => messages.muteThread(r, env, h, true)],
   ['DELETE', '/v1/messages/:handle/mute', (r, env, u, h) => messages.muteThread(r, env, h, false)],
   ['PUT', '/v1/dm/:id/like', (r, env, u, id) => messages.likeMessage(r, env, id, true)],
+  ['PUT', '/v1/dm/:id/reaction', (r, env, u, id) => messages.likeMessage(r, env, id, true, u.searchParams.get('emoji'))],
   ['DELETE', '/v1/dm/:id/like', (r, env, u, id) => messages.likeMessage(r, env, id, false)],
+  ['DELETE', '/v1/dm/:id/reaction', (r, env, u, id) => messages.likeMessage(r, env, id, false, u.searchParams.get('emoji'))],
   ['DELETE', '/v1/dm/:id', (r, env, u, id) => messages.removeMessage(r, env, id)],
   ['GET', '/v1/rooms', (r, env, u) => rooms.listRooms(r, env, u)],
   ['POST', '/v1/rooms', (r, env) => rooms.createRoom(r, env)],
@@ -374,7 +378,9 @@ const ROUTES = [
   ['GET', '/v1/rooms/:id/messages', (r, env, u, id) => rooms.roomMessages(r, env, id, u)],
   ['POST', '/v1/rooms/:id/messages', (r, env, u, id) => rooms.sendRoomMessage(r, env, id)],
   ['PUT', '/v1/rooms/:id/messages/:mid/like', (r, env, u, id, m) => rooms.likeRoomMessage(r, env, id, m, true)],
+  ['PUT', '/v1/rooms/:id/messages/:mid/reaction', (r, env, u, id, m) => rooms.likeRoomMessage(r, env, id, m, true, u.searchParams.get('emoji'))],
   ['DELETE', '/v1/rooms/:id/messages/:mid/like', (r, env, u, id, m) => rooms.likeRoomMessage(r, env, id, m, false)],
+  ['DELETE', '/v1/rooms/:id/messages/:mid/reaction', (r, env, u, id, m) => rooms.likeRoomMessage(r, env, id, m, false, u.searchParams.get('emoji'))],
   ['DELETE', '/v1/rooms/:id/messages/:mid', (r, env, u, id, m) => rooms.removeRoomMessage(r, env, id, m)],
 
   // Buying inside the app, which stays shut

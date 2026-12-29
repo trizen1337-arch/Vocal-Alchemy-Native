@@ -45,13 +45,16 @@ export function world(vars = {}) {
       return { status: res.status, body: out, headers: res.headers };
     },
     /** Signs up [handle]; the first account is the owner's and needs the owner code. */
-    async user(handle, { invite } = {}) {
+    async user(handle, { invite, ip } = {}) {
       let code = invite ?? (w._admin ? undefined : env.OWNER_CODE);
       if (!code && w._admin) {
         const inv = await w.call('POST', '/v1/invites', { token: w._admin.token, json: { uses: 1 } });
         code = inv.body.code;
       }
-      const r = await w.call('POST', '/v1/signup', { json: { handle, key: keyOf('test-pass-123'), ageOk: true, inviteCode: code } });
+      const r = await w.call('POST', '/v1/signup', {
+        headers: ip ? { 'cf-connecting-ip': ip } : {},
+        json: { handle, key: keyOf('test-pass-123'), ageOk: true, inviteCode: code },
+      });
       if (r.status !== 201) throw new Error(`signup ${handle}: ${r.status} ${JSON.stringify(r.body)}`);
       const u = { handle, token: r.body.token, id: r.body.user.id, recovery: r.body.recoveryCode };
       if (!w._admin) w._admin = u;

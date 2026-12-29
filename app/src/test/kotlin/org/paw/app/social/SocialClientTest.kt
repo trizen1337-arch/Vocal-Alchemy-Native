@@ -26,6 +26,20 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class SocialClientTest {
+    @Test fun chatKeepsLegacyHeartsAndGroupedEmoji() {
+        val lines = Talk.from(JSONObject("""{"messages":[
+            {"mine":false,"liked":true},
+            {"mine":true,"liked":true},
+            {"likes":3,"youLiked":true,"reactions":[{"emoji":"👏🏽","count":2,"mine":true}]}
+        ]}""")).lines
+        assertTrue(lines[0].youLiked)
+        assertTrue(lines[0].reactions.isEmpty())
+        assertFalse(lines[1].youLiked)
+        assertEquals(1, lines[1].likes)
+        assertEquals(3, lines[2].likes)
+        assertEquals(ChatEmoji("👏🏽", 2, true), lines[2].reactions.single())
+    }
+
     @Test fun discoveryAcceptsOlderAndNewerServers() {
         assertTrue(Discover.from(JSONObject()).spotlights.isEmpty())
         assertFalse(Track.from(JSONObject()).canFinish)

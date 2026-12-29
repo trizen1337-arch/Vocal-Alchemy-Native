@@ -1,3 +1,4 @@
+import { react, grouped } from './chatReactions.js';
 // Chat rooms: public ones anyone signed in can find and join, private ones
 // their owner invites people into, and one per crew. An open room asks only
 // for what changed since it last looked, so a busy room stays cheap.
@@ -305,11 +306,13 @@ export async function roomMessages(request, env, id, url) {
   const sent = await attachViews(env, rows.map((r) => r.attach));
   const manage = canManage(user, member, room);
   const t = now(env);
+  const reactions = await grouped(env, 'room', rows, user.id);
   return json({
     canPost,
     cursor: rows.reduce((a, r) => Math.max(a, r.touched_at), since || t - 3000),
     more: !since && rows.length === PAGE,
     messages: rows.map((m) => (m.status !== 'live' ? { id: m.id, gone: true } : {
+      reactions: reactions.get(m.id) || [],
       id: m.id,
       body: m.body,
       at: m.created_at,
@@ -357,12 +360,13 @@ async function messageIn(env, room, mid) {
 }
 
 /** PUT or DELETE /v1/rooms/:id/messages/:mid/like */
-export async function likeRoomMessage(request, env, id, mid, on) {
+export async function likeRoomMessage(request, env, id, mid, on, emoji) {
   const user = await requireUser(request, env);
   const room = await roomById(env, id);
   const { canPost } = await access(env, room, user);
   if (!canPost) fail(403, 'join_first', 'Join the room first');
   await messageIn(env, room, mid);
+  if (emoji !== undefined) return react(env, 'room', mid, user.id, emoji, on);
   const r = on
     ? await env.DB.prepare(`INSERT OR IGNORE INTO room_message_likes (message_id, user_id, created_at) VALUES (?, ?, ?)`).bind(mid, user.id, now(env)).run()
     : await env.DB.prepare(`DELETE FROM room_message_likes WHERE message_id = ? AND user_id = ?`).bind(mid, user.id).run();

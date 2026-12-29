@@ -16,6 +16,7 @@ import org.paw.app.barvis.nextOutside
 import org.paw.app.barvis.packed
 import org.paw.app.barvis.plainName
 import org.paw.app.barvis.reply
+import org.paw.app.barvis.spoken
 import org.paw.app.barvis.runSteps
 import org.paw.app.barvis.unpacked
 import org.paw.app.listener.SongFacts
@@ -41,6 +42,7 @@ fun main() {
         val b = Barvis(table?.let { t -> runCatching { SmallEar(t) }.getOrNull() })
         obj(
             "reply" to { line: String, at: dynamic, names: Array<String>, newest: String?, taking: Boolean -> b.reply(line, where(at), names.toList(), { nextOutside(newest) }, taking).out() },
+            "spoken" to { line: String, names: Array<String>, newest: String? -> b.spoken(line, Where.App, names.toList(), { nextOutside(newest) }).out() },
             "explain" to { id: String -> HowTo.entries.firstOrNull { it.id == id }?.let { explain(it).out() } },
             "next" to { newest: String? -> nextOutside(newest).out() },
             // [act] answers {say}, {not} or null for what belongs into a song.
