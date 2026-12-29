@@ -46,6 +46,20 @@ import org.paw.app.ui.Colors
 // Getting in, staying in and keeping others out.
 
 private enum class Way { Join, In, Back }
+private enum class SignupField { Handle, Invite, Birth }
+private const val HANDLE_HINT = "Use 3–20 letters, numbers or underscores. Replace spaces with underscores."
+private val signupHandle = Regex("[a-z0-9_]{3,20}")
+private fun signupField(code: String): SignupField? = when (code) {
+    "bad_handle", "handle_taken" -> SignupField.Handle
+    "bad_invite", "invite_required" -> SignupField.Invite
+    "age_required" -> SignupField.Birth
+    else -> null
+}
+
+@Composable
+private fun SignupError(message: String?) {
+    message?.let { Text(it, style = Type.small.copy(color = Color(0xFFFF8A8F), fontSize = 14.sp)) }
+}
 
 /** Joining, signing in, or getting back in with the code that was written down. */
 @Composable
@@ -72,15 +86,25 @@ fun AccountScreen(session: SocialSession) {
     var old by rememberSaveable(way, handle) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var wrong by remember { mutableStateOf<String?>(null) }
+    var wrongField by remember { mutableStateOf<SignupField?>(null) }
     // What was wrong is about what stood there then.
-    LaunchedEffect(handle, password, code, invite) { if (!busy) wrong = null }
+    LaunchedEffect(way, handle, password, code, invite, dateOfBirth) { if (!busy) { wrong = null; wrongField = null } }
+    fun showSignupError(e: ApiException): Boolean {
+        val field = if (way == Way.Join) signupField(e.code) else null
+        if (field == null) return false
+        wrongField = field
+        wrong = e.message
+        return true
+    }
     val context = LocalContext.current
     val h = handle.trim().removePrefix("@").lowercase()
-    val ready = (!play || old || way == Way.Join) && h.length >= 3 && password.length >= PasswordKey.SHORTEST && when (way) { Way.Join -> dateOfBirth.isNotBlank(); Way.In -> !needCode || code.length >= 6; Way.Back -> code.isNotBlank() }
+    val handleError = if (way == Way.Join && handle.isNotBlank() && !signupHandle.matches(h)) HANDLE_HINT else null
+    val ready = handleError == null && (!play || old || way == Way.Join) && h.length >= 3 && password.length >= PasswordKey.SHORTEST && when (way) { Way.Join -> dateOfBirth.isNotBlank(); Way.In -> !needCode || code.length >= 6; Way.Back -> code.isNotBlank() }
     val go = {
         if (ready && !busy) {
             busy = true
             wrong = null
+            wrongField = null
             session.scope.launch {
                 try {
                     when (way) {
@@ -89,7 +113,7 @@ fun AccountScreen(session: SocialSession) {
                         Way.Back -> session.claim(h, password, code.trim())
                     }
                 } catch (e: ApiException) {
-                    if (e.code == "code_needed") needCode = true else wrong = e.message
+                    if (e.code == "code_needed") needCode = true else if (!showSignupError(e)) wrong = e.message
                 } catch (e: IOException) { wrong = "Can't reach Deivox right now. The studio still works offline" } finally { busy = false }
             }
         }
@@ -100,19 +124,22 @@ fun AccountScreen(session: SocialSession) {
             Wordmark(150.dp)
             Text(when (way) { Way.Join -> "Get heard by people who write too"; Way.In -> "Good to see you"; Way.Back -> "Get back in" }, style = Type.h1)
             Text(when (way) { Way.Join -> "Every song you post is judged without your name on it. Battle, collab and run with a crew."; Way.In -> "Your studio works without this. Signing in is for the rest."; Way.Back -> "With the recovery code you wrote down when you joined, or a reset code from the team." }, style = Type.body.copy(color = Colors.dim))
-            Labeled(if (way == Way.In) "Handle or email" else "Handle", handle, { handle = it; needCode = false }, "yourname", maxLength = if (way == Way.In) 254 else 21, hint = if (way == Way.Join) "Letters, numbers and _. This is how people find you" else null)
+            Labeled(if (way == Way.In) "Handle or email" else "Handle", handle, { handle = it; needCode = false }, "yourname", maxLength = if (way == Way.In) 254 else 21, hint = if (way == Way.Join && handleError == null) HANDLE_HINT else null)
+            SignupError(handleError ?: wrong.takeIf { wrongField == SignupField.Handle })
             if (way == Way.Join) Labeled("Artist name", name, { name = it }, "How it's written on a cover", maxLength = 40, capitals = true)
             if (way == Way.Back) Labeled("Code", code, { code = it }, "XXXX-XXXX-XXXX-XXXX", maxLength = 40)
             PasswordInput(if (way == Way.Back) "New password" else "Password", password, { password = it }, hint = if (way != Way.In) "At least ${PasswordKey.SHORTEST} characters. A few words in a row are hard to guess and easy to keep" else null, onDone = if (way == Way.In) go else null)
             if (way == Way.In && needCode) Labeled("Six digits", code, { x -> code = x.filter { it.isDigit() } }, "From your authenticator app", maxLength = 6, type = KeyboardType.Number)
             if (way == Way.Join) {
                 Labeled("Invite code", invite, { invite = it }, "From whoever told you", maxLength = 16, hint = "Deivox is invite-only for now")
+                SignupError(wrong.takeIf { wrongField == SignupField.Invite })
             }
             if (way == Way.Join) {
                 Text("Date of birth", style = Type.body)
                 Labeled("Month", month, { month = it.filter(Char::isDigit) }, "MM", maxLength = 2, type = KeyboardType.Number)
                 Labeled("Day", day, { day = it.filter(Char::isDigit) }, "DD", maxLength = 2, type = KeyboardType.Number)
                 Labeled("Year", year, { year = it.filter(Char::isDigit) }, "YYYY", maxLength = 4, type = KeyboardType.Number)
+                SignupError(wrong.takeIf { wrongField == SignupField.Birth })
             }
             if (way != Way.Join && play) {
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { old = !old }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -120,10 +147,10 @@ fun AccountScreen(session: SocialSession) {
                     Text("   I'm 18 or older", style = Type.body)
                 }
             }
-            wrong?.let { Text(it, style = Type.small.copy(color = Color(0xFFFF8A8F), fontSize = 14.sp)) }
+            SignupError(wrong.takeIf { wrongField == null })
             Push(if (busy) "One moment" else when (way) { Way.Join -> "Join"; Way.In -> "Sign in"; Way.Back -> "Set the password and sign in" }, go, Modifier.fillMaxWidth(), enabled = ready && !busy, height = 52.dp)
             if (way != Way.Back && (!play || old || way == Way.Join)) {
-                GoogleEntry(session, available = way != Way.Join || ready, signup = if (way != Way.Join) null else ({
+                GoogleEntry(session, available = way != Way.Join || ready, onSignupError = ::showSignupError, signup = if (way != Way.Join) null else ({
                     org.json.JSONObject().put("handle", h).put("displayName", name.trim()).put("inviteCode", invite.trim())
                         .put("dateOfBirth", dateOfBirth).put("key", PasswordKey.of(h, password))
                 }))
@@ -217,6 +244,7 @@ private fun Warning(title: String, about: String, onClick: () -> Unit) {
 private fun GoogleEntry(
     session: SocialSession, available: Boolean = true, link: Boolean = false,
     signup: (suspend () -> org.json.JSONObject)? = null,
+    onSignupError: (ApiException) -> Boolean = { false },
     onChanged: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -265,7 +293,7 @@ private fun GoogleEntry(
                         else -> { flow = null; if (link) { linked = true; onChanged(); session.message = "Google sign-in linked" } }
                     }
                 } catch (e: ApiException) {
-                    if (e.code == "code_needed") needCode = true else error = e.message
+                    if (e.code == "code_needed") needCode = true else if (signup == null || !onSignupError(e)) error = e.message
                 } catch (e: IOException) {
                     error = e.message
                 } finally { busy = false }

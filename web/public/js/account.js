@@ -11,6 +11,8 @@ import { studio } from './door.js';
 import { useInstall, install, standalone, isApple } from './install.js';
 import { VERSION } from './version.js';
 
+const handleHint = 'Use 3–20 letters, numbers or underscores. Replace spaces with underscores.';
+const signupField = { bad_handle: 'handle', handle_taken: 'handle', bad_invite: 'invite', invite_required: 'invite', age_required: 'dateOfBirth' };
 const LONG = `At least ${MIN_PASSWORD} characters. A few words in a row are hard to guess and easy to keep`;
 /** Pages the server has: they open beside the app, not in it. */
 export const beside = (path) => window.open(path, '_blank', 'noopener');
@@ -21,26 +23,34 @@ export function AccountScreen({ params }) {
   const [needCode, setNeed] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(null);
   const on = (k) => (v) => { setWrong(null); set((o) => ({ ...o, [k]: v })); }, to = (w) => { setWay(w); setWrong(null); if (w !== 'join') on('code')(''); };
   const h = f.handle.trim().replace(/^@/, '').toLowerCase(), join = way === 'join', into = way === 'in', back = way === 'back';
-  const ready = h.length >= 3 && f.password.length >= MIN_PASSWORD && (join ? !!f.dateOfBirth : into ? !needCode || f.code.length >= 6 : !!f.code.trim());
+  const handleError = join && f.handle.trim() && !/^[a-z0-9_]{3,20}$/i.test(h) ? handleHint : null;
+  const fieldError = (field) => wrong?.field === field ? wrong.message : null;
+  const signupError = (e) => {
+    const field = join && signupField[e.code];
+    if (!field) return false;
+    setWrong({ field, message: e.message });
+    return true;
+  };
+  const ready = h.length >= 3 && !handleError && f.password.length >= MIN_PASSWORD && (join ? !!f.dateOfBirth : into ? !needCode || f.code.length >= 6 : !!f.code.trim());
   const go = async () => {
     if (!ready || busy) return;
     setBusy(true); setWrong(null);
     try {
       if (join) await session.signup({ handle: h, name: f.name.trim(), invite: f.invite.trim(), password: f.password, dateOfBirth: f.dateOfBirth }); else if (into) await session.login(h, f.password, f.code.trim()); else await session.claim(h, f.password, f.code.trim());
-    } catch (e) { if (e.code === 'code_needed') setNeed(true); else setWrong(e instanceof ApiError && e.status ? e.message : e instanceof ApiError ? "Can't reach Deivox right now. The studio still works offline" : session.trouble(e)); }
+    } catch (e) { if (e.code === 'code_needed') setNeed(true); else if (!signupError(e)) setWrong({ message: e instanceof ApiError && e.status ? e.message : e instanceof ApiError ? "Can't reach Deivox right now. The studio still works offline" : session.trouble(e) }); }
     setBusy(false);
   };
   return html`<div class="page account"><${Scroll}><form class="accountform" onSubmit=${(e) => { e.preventDefault(); go(); }}><${Wordmark} width=${150}/>
     <h1 class="h1">${join ? 'Get heard by people who write too' : into ? 'Good to see you' : 'Get back in'}</h1>
     <p class="dim">${join ? 'Every song you post is judged without your name on it. Battle, collab and run with a crew.' : into ? 'Your studio works without this. Signing in is for the rest.' : 'With the recovery code you wrote down when you joined, or a reset code from the team.'}</p>
-    <${Labeled} label=${into ? "Handle or email" : "Handle"} value=${f.handle} onInput=${(v) => { on('handle')(v); setNeed(false); }} placeholder="yourname" max=${into ? 254 : 21} name="username" autocomplete="username" hint=${join ? 'Letters, numbers and _. This is how people find you' : null}/>
+    <${Labeled} label=${into ? "Handle or email" : "Handle"} value=${f.handle} onInput=${(v) => { on('handle')(v); setNeed(false); }} placeholder="yourname" max=${into ? 254 : 21} name="username" autocomplete="username" hint=${join ? handleHint : null} error=${handleError || fieldError('handle')} errorId="signup-handle-error"/>
     ${join && html`<${Labeled} label="Artist name" value=${f.name} onInput=${on('name')} placeholder="How it's written on a cover" max=${40} capitals/>`}${back && html`<${Labeled} label="Code" value=${f.code} onInput=${on('code')} placeholder="XXXX-XXXX-XXXX-XXXX" max=${40}/>`}
     <${PasswordInput} label=${back ? 'New password' : 'Password'} value=${f.password} onInput=${on('password')} fresh=${!into} hint=${into ? null : LONG} onDone=${into ? go : null}/>
     ${into && needCode && html`<${Labeled} label="Six digits" value=${f.code} onInput=${(x) => on('code')(x.replace(/\D/g, ''))} placeholder="From your authenticator app" max=${6} mode="numeric" autocomplete="one-time-code"/>`}
-    ${join && html`<${Labeled} label="Invite code" value=${f.invite} onInput=${on('invite')} placeholder="From whoever told you" max=${16} hint="Deivox is invite-only for now"/><label class="small">Date of birth <input class="input" type="date" autocomplete="off" value=${f.dateOfBirth} onInput=${e => on('dateOfBirth')(e.target.value)}/></label>`}
-    ${wrong && html`<p class="wrong" role="alert">${wrong}</p>`}
+    ${join && html`<${Labeled} label="Invite code" value=${f.invite} onInput=${on('invite')} placeholder="From whoever told you" max=${16} hint="Deivox is invite-only for now" error=${fieldError('invite')} errorId="signup-invite-error"/><div class="labeled"><label class="small">Date of birth <input class="input" type="date" autocomplete="off" aria-invalid=${fieldError('dateOfBirth') ? 'true' : undefined} aria-describedby=${fieldError('dateOfBirth') ? 'signup-date-error' : undefined} value=${f.dateOfBirth} onInput=${e => on('dateOfBirth')(e.target.value)}/></label>${fieldError('dateOfBirth') && html`<span class="wrong" role="alert" id="signup-date-error">${fieldError('dateOfBirth')}</span>`}</div>`}
+    ${wrong && !wrong.field && html`<p class="wrong" role="alert">${wrong.message}</p>`}
     <${Push} type="submit" className="tall" text=${busy ? 'One moment' : join ? 'Join' : into ? 'Sign in' : 'Set the password and sign in'} disabled=${!ready || busy}/>
-    ${!back && html`<${GoogleEntry} available=${!join || ready} signup=${join ? async () => ({
+    ${!back && html`<${GoogleEntry} available=${!join || ready} onSignupError=${signupError} signup=${join ? async () => ({
       handle: h, displayName: f.name.trim(), inviteCode: f.invite.trim(), dateOfBirth: f.dateOfBirth,
       key: await passwordKey(h, f.password), device: device(),
     }) : null}/>`}
@@ -76,7 +86,7 @@ export function SettingsPage() {
     <${MenuRow} text="Delete my account" g="Trash" color="#FF8A8F" onClick=${() => ask('Delete your account?', 'Your page, songs, beats, comments and messages are deleted for good. Nobody can bring them back. The songs in your studio stay on this phone.', 'Delete it all', session.deleteAccount)}/><div class="tail"/><//><//>`;
 }
 const size = (b) => (b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(1)} GB` : `${Math.floor(b / 1048576)} MB`);
-function GoogleEntry({ available = true, signup = null, link = false, onChanged = () => {} }) {
+function GoogleEntry({ available = true, signup = null, link = false, onChanged = () => {}, onSignupError = () => false }) {
   const status = useLoad(link ? 'google-link-status' : 'google-availability', () => api.get('/v1/google'));
   const enabled = status.value?.enabled && (!link || status.value.canLink);
   const [flow, setFlow] = useState(null), [busy, setBusy] = useState(false);
@@ -109,7 +119,7 @@ function GoogleEntry({ available = true, signup = null, link = false, onChanged 
       }
     } catch (e) {
       if (e.code === 'code_needed') setNeedCode(true);
-      else setError(e.message);
+      else if (!signup || !onSignupError(e)) setError(e.message);
     } finally { setBusy(false); }
   };
   return html`<div class="barvisways">

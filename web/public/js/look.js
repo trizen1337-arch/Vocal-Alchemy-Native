@@ -248,20 +248,20 @@ export function MoreMenu({ items, g = 'More', color, size = 44, back }) {
 
 // Boxes to type in ------------------------------------------------------------
 
-export function Input({ value, onInput, placeholder, max = 60, lead, lines = 1, type = 'text', onDone, trail, autofocus, capitals, name, autocomplete = 'off', mode, className, label: said }) {
+export function Input({ value, onInput, placeholder, max = 60, lead, lines = 1, type = 'text', onDone, trail, autofocus, capitals, name, autocomplete = 'off', mode, className, label: said, errorId }) {
   const el = useRef(null);
   const grow = () => { const e = el.current; if (lines > 1 && e) { e.style.height = 'auto'; e.style.height = `${Math.min(e.scrollHeight, 420)}px`; } };
   useLayoutEffect(grow, [value]);
   useEffect(() => { if (autofocus) el.current?.focus(); }, []);
   const props = {
-    ref: el, value, placeholder, maxLength: max, name, 'aria-label': said || placeholder || undefined, autocomplete, onInput: (e) => onInput(e.target.value),
+    ref: el, value, placeholder, maxLength: max, name, 'aria-label': said || placeholder || undefined, 'aria-invalid': errorId ? 'true' : undefined, 'aria-describedby': errorId, autocomplete, onInput: (e) => onInput(e.target.value),
     autocapitalize: capitals || lines > 1 ? 'sentences' : 'none', autocorrect: capitals || lines > 1 ? 'on' : 'off', spellcheck: lines > 1,
     onKeyDown: (e) => { if (e.key === 'Enter' && lines === 1 && onDone && !e.isComposing) { e.preventDefault(); onDone(); } }, enterkeyhint: lines === 1 && onDone ? 'go' : undefined, inputmode: mode,
   };
   return html`<label class=${cx('input', lines > 1 && 'tall', className)}>${lead && html`<${Icon} g=${lead} size=${18} color="var(--dim)"/>`}${lines > 1 ? html`<textarea rows=${lines} ...${props}/>` : html`<input type=${type} ...${props}/>`}${trail}</label>`;
 }
-export function Labeled({ label: name, hint, ...rest }) {
-  return html`<div class="labeled"><span class="small strong">${name}</span><${Input} label=${name} ...${rest}/>${hint && html`<span class="tiny">${hint}</span>`}</div>`;
+export function Labeled({ label: name, hint, error, errorId, ...rest }) {
+  return html`<div class="labeled"><span class="small strong">${name}</span><${Input} label=${name} errorId=${error ? errorId : undefined} ...${rest}/>${error ? html`<span class="wrong" role="alert" id=${errorId}>${error}</span>` : hint && html`<span class="tiny">${hint}</span>`}</div>`;
 }
 export function PasswordInput({ label: name, value, onInput, hint, onDone, fresh, placeholder = '' }) {
   const [shown, setShown] = useState(false);

@@ -271,8 +271,8 @@ const badInvite = () => fail(403, 'bad_invite', 'That invite code is used up or 
 /** POST /v1/signup {handle, key, displayName, inviteCode?, ageOk, device?} */
 export async function signup(request, env, google = null, input = null) {
   const b = input ?? await body(request);
-  const handle = str(b.handle, { min: 3, max: 20, name: 'handle' });
-  if (!HANDLE.test(handle)) fail(400, 'bad_handle', 'Letters, numbers and _ only, 3-20 long');
+  const handle = typeof b.handle === 'string' ? b.handle.trim() : '';
+  if (!HANDLE.test(handle)) fail(400, 'bad_handle', 'Use 3–20 letters, numbers or underscores for your handle. Replace spaces with underscores.');
   await reserveAnonymous(env, request, 'signup');
   requireAdultRegistration(b.dateOfBirth, now(env));
   const displayName = b.displayName ? str(b.displayName, { max: 40, name: 'name' }) : handle;
@@ -291,7 +291,7 @@ export async function signup(request, env, google = null, input = null) {
     invite = await env.DB.prepare(`SELECT * FROM invites WHERE code = ? AND uses_left > 0 AND created_at > ?`).bind(given, t - RULES.inviteDays * DAY).first();
     if (!invite) badInvite();
   }
-  if (await byHandle(env, handle)) fail(409, 'handle_taken', 'Someone has that handle');
+  if (await byHandle(env, handle)) fail(409, 'handle_taken', 'That handle is taken. Try a different one.');
 
   const id = newId('u_');
   const recovery = newRecovery();
@@ -344,7 +344,7 @@ export async function signup(request, env, google = null, input = null) {
     [created] = await runAll(env, make);
   } catch (e) {
     // Two people taking the same handle in the same moment.
-    if (await byHandle(env, handle)) fail(409, 'handle_taken', 'Someone has that handle');
+    if (await byHandle(env, handle)) fail(409, 'handle_taken', 'That handle is taken. Try a different one.');
     if (google && await env.DB.prepare('SELECT 1 FROM users WHERE google_subject = ?').bind(google.subject).first()) fail(409, 'google_already_linked');
     if (google?.verified_email && await env.DB.prepare('SELECT 1 FROM users WHERE verified_email = ?').bind(google.verified_email).first())
       fail(409, 'existing_signin_required', 'Sign in to your existing account, then link Google in settings');

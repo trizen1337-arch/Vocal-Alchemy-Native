@@ -29,7 +29,13 @@ test('underage and invalid DOB create no account or invite redemption, and store
   const w = world();
   const owner = await w.user('owner');
   const { code } = (await w.post('/v1/invites', owner)).body;
-  const join = dateOfBirth => w.post('/v1/signup', null, { handle: 'next_one', key: authKey, inviteCode: code, dateOfBirth, ageOk: true });
+  const join = (dateOfBirth, handle = 'next_one') => w.post('/v1/signup', null, { handle, key: authKey, inviteCode: code, dateOfBirth, ageOk: true });
+  for (const handle of ['two words', 'ab', 'a'.repeat(21)]) {
+    const invalid = await join(dob, handle);
+    assert.equal(invalid.status, 400);
+    assert.equal(invalid.body.error, 'bad_handle');
+    assert.match(invalid.body.message, /Replace spaces with underscores/);
+  }
   for (const date of ['2016-03-09', '2012-03-09', '2009-03-09', '2000-02-30', undefined]) {
     assert.equal((await join(date)).body.error, 'age_required');
   }
