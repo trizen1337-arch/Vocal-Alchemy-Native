@@ -347,6 +347,18 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_triggerSample(JNIEnv*, jobject, j
     AudioEngine::instance().triggerSample(index, velocity);
 }
 
+JNIEXPORT void JNICALL Java_org_paw_app_Engine_deck(JNIEnv*, jobject, jint what, jint index, jfloat a, jfloat b) {
+    AudioEngine::instance().deck(what, index, a, b);
+}
+
+JNIEXPORT jint JNICALL Java_org_paw_app_Engine_deckPlace(JNIEnv*, jobject) {
+    return static_cast<jint>(AudioEngine::instance().deckPlace());
+}
+
+JNIEXPORT jboolean JNICALL Java_org_paw_app_Engine_deckTurning(JNIEnv*, jobject) {
+    return AudioEngine::instance().deckTurning() ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_removeTrack(JNIEnv*, jobject, jlong gen,
                                                                jint trackId) {
     AudioEngine::instance().removeTrack(gen, trackId);

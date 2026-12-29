@@ -111,6 +111,16 @@ object Engine {
      *  a single producer. */
     external fun triggerSample(index: Int, velocity: Float)
 
+    /** The record a finger turns, see ScratchDeck.h: [what] is one of the DECK_
+     *  numbers, [index] a sample as in [triggerSample]. Main thread only. */
+    external fun deck(what: Int, index: Int, a: Float, b: Float)
+
+    /** Where that record is, in frames from its start, or -1 without one. */
+    external fun deckPlace(): Int
+
+    /** It runs by itself, or would if no finger held it. */
+    external fun deckTurning(): Boolean
+
     /** The song's programmed hits, in timeline frames, as indices into the
      *  samples last passed to [setSamples]. [held] is how many frames a sound
      *  that is held is held for. Replaces the previous set. */
@@ -427,6 +437,15 @@ object Engine {
 }
 
 // ---- Recorder engine state ----
+
+// ScratchDeck::What
+const val DECK_OFF = 0
+const val DECK_ON = 1
+const val DECK_GRAB = 2
+const val DECK_TURN = 3
+const val DECK_LET_GO = 4
+const val DECK_MOTOR = 5
+const val DECK_CUT = 6
 
 const val TRANSPORT_STOPPED = 0
 const val TRANSPORT_PLAYING = 1

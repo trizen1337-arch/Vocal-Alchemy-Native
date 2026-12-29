@@ -797,6 +797,23 @@ class RealSessionTest {
         ui { c.padUp(id, pad(8).id) }
         waitFor("let go", 1_500) { level() < 0.001f }
 
+        // The same pad as a record: it runs, a finger holds it, a finger turns it, the cut silences it, and it goes.
+        assertTrue(ui { c.deckOn(id, pad(8).id) })
+        waitFor("on the deck") { Engine.deckPlace() == 0 }
+        ui { c.deckMotor(true) }
+        waitFor("it runs") { Engine.deckPlace() > 2_000 && level() > 0.05f }
+        ui { c.deckGrab() }
+        waitFor("held, it is silent", 3_000) { level() < 0.001f }
+        assertTrue("still turned on", Engine.deckTurning())
+        val held = Engine.deckPlace()
+        repeat(12) { ui { c.deckTurn(-300f, 8f) }; Thread.sleep(8) }
+        waitFor("pulled back") { Engine.deckPlace() < held - 1_000 }
+        ui { c.deckCut(true); c.deckLetGo() }
+        val from = Engine.deckPlace()
+        waitFor("it runs on under the cut") { Engine.deckPlace() > from + 500 }
+        ui { c.deckOff() }
+        waitFor("off", 3_000) { Engine.deckPlace() == -1 && level() < 0.001f }
+
         // Played in: four on the floor, by hand, against the clock of the loop.
         ui { c.toggleBeat(id, null) }
         val pattern = ui { c.partToShow!! }

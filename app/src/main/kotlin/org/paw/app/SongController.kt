@@ -3841,6 +3841,25 @@ class SongController(
         if (idx >= 0) Engine.triggerSample(idx, velocity)
     }
 
+    // ---- a pad's sound as a record: ui/ScratchPage.kt, cpp/ScratchDeck.h ----
+
+    /** Puts a pad on the deck, standing at its start. False while a take runs. */
+    fun deckOn(trackId: Int, sampleId: Int): Boolean {
+        if (soundsWait()) return false
+        val idx = bankIndex(bankOf(song), trackId, sampleId)
+        if (idx >= 0) Engine.deck(DECK_ON, idx, 0f, 0f)
+        return idx >= 0
+    }
+
+    fun deckOff() = Engine.deck(DECK_OFF, 0, 0f, 0f)
+    fun deckGrab() = Engine.deck(DECK_GRAB, 0, 0f, 0f)
+
+    /** The hand moved the record by [frames] in [ms]. */
+    fun deckTurn(frames: Float, ms: Float) = Engine.deck(DECK_TURN, 0, frames, ms)
+    fun deckLetGo() = Engine.deck(DECK_LET_GO, 0, 0f, 0f)
+    fun deckMotor(on: Boolean) = Engine.deck(DECK_MOTOR, 0, if (on) 1f else 0f, 0f)
+    fun deckCut(on: Boolean) = Engine.deck(DECK_CUT, 0, if (on) 1f else 0f, 0f)
+
     private var auditioning: kotlinx.coroutines.Job? = null
 
     /** Plays some pads one after the other, once what was just put on them is

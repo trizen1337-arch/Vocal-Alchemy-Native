@@ -159,6 +159,10 @@ class ShadowEngine {
         @Volatile var preview: Preview? = null
         /** What ST_PREVIEW_POS says. */
         @Volatile var previewPos: Long = -1L
+        /** What the deck was told: what, index, a, b. */
+        val deck = java.util.Collections.synchronizedList(ArrayList<List<Float>>())
+        @Volatile var deckPlace: Int = -1
+        @Volatile var deckTurning: Boolean = false
         val triggers = java.util.Collections.synchronizedList(ArrayList<Pair<Int, Float>>())
 
         fun reset() {
@@ -198,6 +202,9 @@ class ShadowEngine {
             preview = null
             previewPos = -1L
             triggers.clear()
+            deck.clear()
+            deckPlace = -1
+            deckTurning = false
             captureInputs.clear()
             recordRequests.clear()
             chains.clear()
@@ -388,6 +395,17 @@ class ShadowEngine {
         bankShapes = shapes
         return paths.size
     }
+
+    @Implementation
+    fun deck(what: Int, index: Int, a: Float, b: Float) {
+        deck += listOf(what.toFloat(), index.toFloat(), a, b)
+    }
+
+    @Implementation
+    fun deckPlace(): Int = deckPlace
+
+    @Implementation
+    fun deckTurning(): Boolean = deckTurning
 
     @Implementation
     fun triggerSample(index: Int, velocity: Float) {

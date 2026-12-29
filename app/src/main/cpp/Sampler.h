@@ -99,6 +99,7 @@ public:
 
     // Goes on with bank. Voices whose sound isn't in it are forgotten.
     void adopt(const SampleBank* bank);
+    const SampleBank* bank() const { return mBank; }
 
     // Starts sample index at gain velocity (0..1), delay frames into the next
     // render. Ignored when the index is out of range for the adopted bank.
