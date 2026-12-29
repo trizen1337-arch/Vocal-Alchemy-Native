@@ -736,12 +736,30 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         if (!link && result.has("token")) arrive(result)
         return result
     }
-    suspend fun login(handle: String, password: String, code: String?) = arrive(api.login(handle, PasswordKey.of(handle, password), code, device))
+    suspend fun login(handle: String, password: String, code: String?) {
+        val result = if ('@' in handle && !handle.startsWith("@")) {
+            val email = handle.trim().lowercase(java.util.Locale.ROOT)
+            api.loginByEmail(email, PasswordKey.forEmail(email, password), code, device)
+        } else {
+            api.login(handle, PasswordKey.of(handle, password), code, device)
+        }
+        arrive(result)
+    }
+    suspend fun enableEmailSignIn(email: String, password: String) {
+        val handle = me?.handle ?: throw IOException("Sign in again")
+        val key = PasswordKey.of(handle, password)
+        api.post("/v1/me/confirm", "key" to key)
+        api.put("/v1/me/email", "email" to email, "key" to key, "emailKey" to PasswordKey.forEmail(email, password))
+    }
     suspend fun claim(handle: String, password: String, code: String) = arrive(api.claim(handle, PasswordKey.of(handle, password), code, device))
     suspend fun newPassword(password: String) {
         val h = me?.handle ?: return
         // The first one an account gets comes with a recovery code to write down.
-        api.post("/v1/me/password", "key" to PasswordKey.of(h, password)).str("recoveryCode")?.let(::keepRecovery)
+        val identity = try { api.get("/v1/me/identity") }
+        catch (e: ApiException) { if (e.status == 404) null else throw e }
+        val email = identity?.takeIf { it.optBoolean("emailSignIn") }?.str("verifiedEmail")
+        api.post("/v1/me/password", "key" to PasswordKey.of(h, password), "email" to email,
+            "emailKey" to email?.let { PasswordKey.forEmail(it, password) }).str("recoveryCode")?.let(::keepRecovery)
         refreshMe()
     }
     fun newRecoveryCode() = guarded { api.post("/v1/me/recovery-code").str("recoveryCode")?.let(::keepRecovery) }

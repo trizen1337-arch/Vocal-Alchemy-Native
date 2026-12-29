@@ -100,7 +100,7 @@ fun AccountScreen(session: SocialSession) {
             Wordmark(150.dp)
             Text(when (way) { Way.Join -> "Get heard by people who write too"; Way.In -> "Good to see you"; Way.Back -> "Get back in" }, style = Type.h1)
             Text(when (way) { Way.Join -> "Every song you post is judged without your name on it. Battle, collab and run with a crew."; Way.In -> "Your studio works without this. Signing in is for the rest."; Way.Back -> "With the recovery code you wrote down when you joined, or a reset code from the team." }, style = Type.body.copy(color = Colors.dim))
-            Labeled("Handle", handle, { handle = it; needCode = false }, "yourname", maxLength = 21, hint = if (way == Way.Join) "Letters, numbers and _. This is how people find you" else null)
+            Labeled(if (way == Way.In) "Handle or email" else "Handle", handle, { handle = it; needCode = false }, "yourname", maxLength = if (way == Way.In) 254 else 21, hint = if (way == Way.Join) "Letters, numbers and _. This is how people find you" else null)
             if (way == Way.Join) Labeled("Artist name", name, { name = it }, "How it's written on a cover", maxLength = 40, capitals = true)
             if (way == Way.Back) Labeled("Code", code, { code = it }, "XXXX-XXXX-XXXX-XXXX", maxLength = 40)
             PasswordInput(if (way == Way.Back) "New password" else "Password", password, { password = it }, hint = if (way != Way.In) "At least ${PasswordKey.SHORTEST} characters. A few words in a row are hard to guess and easy to keep" else null, onDone = if (way == Way.In) go else null)
@@ -214,6 +214,7 @@ private fun Warning(title: String, about: String, onClick: () -> Unit) {
 private fun GoogleEntry(
     session: SocialSession, available: Boolean = true, link: Boolean = false,
     signup: (suspend () -> org.json.JSONObject)? = null,
+    onChanged: () -> Unit = {},
 ) {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(false) }
@@ -230,14 +231,13 @@ private fun GoogleEntry(
     }
     if (linked) {
         MenuRow("Unlink Google sign-in", Glyph.Lock) {
-            session.guarded { session.api.delete("/v1/me/google"); linked = false; session.message = "Google sign-in unlinked" }
+            session.guarded { session.api.delete("/v1/me/google"); linked = false; onChanged(); session.message = "Google sign-in unlinked" }
         }
-        return
     }
     if (!enabled) return
     val active = flow
     if (active == null) {
-        Push(if (link) "Link Google sign-in" else "Continue with Google", {
+        Push(if (link && linked) "Verify Google email" else if (link) "Link Google sign-in" else "Continue with Google", {
             busy = true; error = null
             session.scope.launch {
                 try {
@@ -259,7 +259,7 @@ private fun GoogleEntry(
                     when {
                         result.optBoolean("pending") -> error = "Finish in the Google tab, then try again."
                         result.optBoolean("signupRequired") -> error = "Choose Join to set up a new account."
-                        else -> { flow = null; if (link) { linked = true; session.message = "Google sign-in linked" } }
+                        else -> { flow = null; if (link) { linked = true; onChanged(); session.message = "Google sign-in linked" } }
                     }
                 } catch (e: ApiException) {
                     if (e.code == "code_needed") needCode = true else error = e.message
@@ -274,12 +274,54 @@ private fun GoogleEntry(
 }
 
 @Composable
+private fun EmailIdentity(session: SocialSession, identity: org.json.JSONObject, onChanged: () -> Unit) {
+    val email = identity.str("verifiedEmail")
+    if (email == null && !identity.optBoolean("canVerifyEmail")) return
+    var password by remember(email) { mutableStateOf("") }
+    var error by remember(email) { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    Section("Email sign-in")
+    if (email == null) {
+        Text("Link or verify a Gmail or Google Workspace account to add a verified email.", style = Type.small,
+            modifier = Modifier.padding(horizontal = 16.dp))
+        return
+    }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Text(email, style = Type.small)
+        if (identity.optBoolean("emailSignIn")) {
+            Text("You can sign in with this email and your Deivox password.", style = Type.small)
+        } else {
+            PasswordInput("Current password", password, { password = it })
+            Push("Enable email sign-in", {
+                busy = true
+                session.scope.launch {
+                    try {
+                        session.enableEmailSignIn(email, password)
+                        password = ""
+                        onChanged()
+                    } catch (e: IOException) { error = e.message }
+                    finally { busy = false }
+                }
+            }, Modifier.fillMaxWidth(), enabled = !busy && password.isNotBlank())
+        }
+        error?.let { Text(it, style = Type.small) }
+    }
+    MenuRow("Remove verified email", Glyph.Close) {
+        session.guarded { session.api.delete("/v1/me/email"); onChanged() }
+    }
+}
+
+@Composable
 fun SecurityPage(session: SocialSession) {
     val p = session.me ?: return
     val devices = session.load("devices") { session.api.devices() }
+    var identityRefresh by remember { mutableStateOf(0) }
+    var identity by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    LaunchedEffect(identityRefresh) { identity = runCatching { session.api.get("/v1/me/identity") }.getOrNull() }
     Page("Sign-in and safety", session) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
-            GoogleEntry(session, link = true)
+            GoogleEntry(session, link = true, onChanged = { identityRefresh++ })
+            identity?.let { EmailIdentity(session, it) { identityRefresh++ } }
             MenuRow(if (p.hasPassword) "Change the password" else "Set a password", Glyph.Key, about = if (p.hasPassword) "Every other phone is signed out" else "Without one you can't sign in anywhere else", arrow = true, tint = if (p.hasPassword) Colors.accent else Colors.warn) { session.open(Route.NewPassword) }
             MenuRow("Two-step sign-in", Glyph.Shield, about = "Six digits from an app on top of the password", detail = if (p.twoStep) "On" else "Off", arrow = true) { session.open(Route.TwoStep) }
             MenuRow("New recovery code", Glyph.Refresh, about = "Gets you back in if you lose the password. The old one stops working") {

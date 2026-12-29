@@ -247,7 +247,7 @@ export async function deleteMe(request, env) {
       ? [q(`UPDATE rooms SET owner_id = ? WHERE id = ?`, r.heir, r.id), q(`UPDATE room_members SET role = 'owner' WHERE room_id = ? AND user_id = ?`, r.id, r.heir)]
       : [q(`UPDATE rooms SET status = 'removed', name = 'Closed', topic = '' WHERE id = ?`, r.id)])),
     q(`UPDATE users SET handle = ?, display_name = 'Deleted account', bio = '', city = '', links = '[]', avatar = NULL, banner = NULL, pinned_track = NULL,
-         password_hash = NULL, recovery_hash = '', totp_secret = NULL, totp_on = 0, google_subject = NULL, age_band = 'unknown', age_hold = 0, age_source = NULL, age_recorded_at = NULL, role = 'user', owner = 0, muted_until = 0, premium_until = 0, banned = 1, deleted = 1, followers_n = 0, following_n = 0 WHERE id = ?`, `gone_${id.slice(2)}`, id),
+         password_hash = NULL, recovery_hash = '', totp_secret = NULL, totp_on = 0, google_subject = NULL, verified_email = NULL, email_password_hash = NULL, age_band = 'unknown', age_hold = 0, age_source = NULL, age_recorded_at = NULL, role = 'user', owner = 0, muted_until = 0, premium_until = 0, banned = 1, deleted = 1, followers_n = 0, following_n = 0 WHERE id = ?`, `gone_${id.slice(2)}`, id),
     q(`DELETE FROM cache WHERE key = 'hot'`),
   ]);
   return json({ ok: true });

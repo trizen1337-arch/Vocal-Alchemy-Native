@@ -2,7 +2,7 @@
 // screens are open, and what is fetched. The Android app's SocialSession,
 // for a browser.
 import { useState, useEffect, useLayoutEffect, useRef, createContext, useContext } from './vendor/preact.js';
-import { passwordKey } from './password.js';
+import { emailPasswordKey, passwordKey } from './password.js';
 
 // Small stores ---------------------------------------------------------------
 
@@ -418,10 +418,24 @@ class Session extends Store {
   get grown() { return keep.get('grown') === true; }
   sayGrown = () => { keep.set('grown', true); this.emit(); };
   async signup({ handle, name, invite, password, dateOfBirth }) { keep.set('grown', true); this.arrive(await api.post('/v1/signup', { handle, displayName: name, inviteCode: invite, dateOfBirth, key: await passwordKey(handle, password), device: device() })); }
-  async login(handle, password, code) { this.arrive(await api.post('/v1/login', { handle, key: await passwordKey(handle, password), code, device: device() })); }
+  async login(handle, password, code) {
+    const email = handle.includes('@') && !handle.startsWith('@') ? handle.trim().toLowerCase() : null;
+    const proof = email ? { email, key: await emailPasswordKey(email, password) } : { handle, key: await passwordKey(handle, password) };
+    this.arrive(await api.post('/v1/login', { ...proof, code, device: device() }));
+  }
+  async enableEmailSignIn(email, password) {
+    const key = await passwordKey(this.me.handle, password);
+    await api.post('/v1/me/confirm', { key });
+    await api.put('/v1/me/email', { email, key, emailKey: await emailPasswordKey(email, password) });
+  }
   async claim(handle, password, code) { this.arrive(await api.post('/v1/password/claim', { handle, key: await passwordKey(handle, password), code, device: device() })); }
   async newPassword(password) {
-    const r = await api.post('/v1/me/password', { key: await passwordKey(this.me.handle, password) });
+    const identity = await api.get('/v1/me/identity').catch(error => { if (error.status !== 404) throw error; return null; });
+    const email = identity?.emailSignIn ? identity.verifiedEmail : null;
+    const r = await api.post('/v1/me/password', {
+      key: await passwordKey(this.me.handle, password), email,
+      emailKey: email ? await emailPasswordKey(email, password) : undefined,
+    });
     if (r.recoveryCode) this.keepRecovery(r.recoveryCode);
     await this.refreshMe();
   }
