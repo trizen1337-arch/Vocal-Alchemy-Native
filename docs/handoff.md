@@ -13,7 +13,11 @@ Keep one written release scope and one checklist. Distinguish observed behavior,
 
 ### Validation runs
 
-The first candidate, `d4c614b5c88fddbbe84dcf4b8c5573ac5ea01017`, started [Website and Windows 52622469046](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52622469046) and [Social Worker 52622469003](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52622469003). Worker CI passed. Web unit tests and the Studio job passed. The Studio job ran the built BARVIS test and passed 18 with one separate ffmpeg-dependent M4A skip. Its browser bundle uploaded `Deivox-browser-site` (101,495,061-byte Actions archive, build SHA `d4c614b`). Use [native Android 52622752204](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52622752204) and [Android core loop 52622752205](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52622752205) at `adb89033fb9dc69dd526629da94434b796a1ce9a` for the Android export fixture changes. The production web, Windows and Worker inputs match `d4c614b`.
+The current candidate is `f6a2d349fb3df19ae39b40cd9bd946c8c173b637`. The seek fix is `a0af310b9ced2e9a7fca8ef2fc06931c192c761c`. The local native reproduction started at frame 36096. The old engine stayed at 36096 when loading the next project and when changing the loop after queuing a seek. The fixed engine reopened at 0 and updated the loop at the requested frame 6000. The native session suite passed 55/55 with the fix.
+
+Follow [Website and Windows 52624519607](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52624519607), [native Android and signing 52624519653](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52624519653), and [core loop and emulator 52624519855](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52624519855). The Worker source is identical to the successful run below. The latest push superseded the intermediate website and core-loop workflows. The current artifact source remains `f6a2d34` if this handoff is one documentation commit ahead.
+
+The first candidate, `d4c614b5c88fddbbe84dcf4b8c5573ac5ea01017`, started [Website and Windows 52622469046](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52622469046) and [Social Worker 52622469003](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52622469003). Worker CI passed. Web unit tests and the Studio job passed. The Studio job ran the built BARVIS test and passed 18 with one separate ffmpeg-dependent M4A skip. Its browser bundle uploaded `Deivox-browser-site` (101,495,061-byte Actions archive, build SHA `d4c614b`). The intermediate Android runs `52622752204` and `52622752205` at `adb89033fb9dc69dd526629da94434b796a1ce9a` were superseded. The archive digest for the first candidate is `sha256:4168580578d00763e831729ae62a8da853db307ba6827f251be93db9df0b1a4b`, distinct from the tarball checksum inside it.
 
 The web signup flow and recovery screenshot fixtures also used the retired age checkbox. They now enter a real date. The signup flow uses the current sign-in label and passed in Chromium locally, including recovery-code display, wrong-password refusal and session continuity. Keep the corrected web fixtures for the next website run. The unbuilt local workspace cannot exercise the browser BARVIS flows that require the Studio bundle. GitHub returned metadata for the bundle but this environment's CLI received HTTP 403 following the archive redirect. Use the integrated browser jobs for BARVIS and project lifecycle results.
 
@@ -25,7 +29,9 @@ The previous website run `52574816363` built the site and uploaded `Deivox-brows
 repo=trizen1337-arch/Vocal-Alchemy-Native
 branch=integration/deivox-release-consolidation
 gh run list --repo "$repo" --branch "$branch" --limit 12
-gh run view 52622469046 --repo "$repo" --json headSha,status,conclusion,jobs
+gh run view 52624519607 --repo "$repo" --json headSha,status,conclusion,jobs
+gh run view 52624519653 --repo "$repo" --json headSha,status,conclusion,jobs
+gh run view 52624519855 --repo "$repo" --json headSha,status,conclusion,jobs
 gh run view 52622469003 --repo "$repo" --json headSha,status,conclusion,jobs
 gh run view RUN_ID --repo "$repo" --job JOB_ID --log-failed
 gh api "repos/$repo/actions/runs/RUN_ID/artifacts" --jq '.artifacts[] | {name, expired, size_in_bytes, digest}'
