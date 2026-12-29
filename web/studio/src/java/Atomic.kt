@@ -8,3 +8,9 @@ class AtomicBoolean(value: Boolean = false) {
     fun set(v: Boolean) { shared.value = v; if (shared.raised != null) shared.raised(v) }
 }
 class AtomicLong(private var v: Long) { fun incrementAndGet() = ++v; fun get() = v }
+
+/** The browser controller runs on one JS thread, including resumed saves. */
+class AtomicInteger(private var v: Int = 0) {
+    fun incrementAndGet() = ++v
+    fun get() = v
+}
