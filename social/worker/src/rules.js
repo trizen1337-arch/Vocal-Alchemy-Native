@@ -39,6 +39,7 @@ export const RULES = {
   keepCollabDays: 30,                 // files of a collab after it is marked done
 
   maxPictureBytes: 700 * 1024,        // the app sends 1080 px JPEGs of 100-300 KB
+  pictureKeptSeconds: 3600,           // how long a phone or browser shows a picture without asking whether it is still up
   maxBeatBytes: 30 * 1024 ** 2,
   lyricsMax: 6000,
   tagsPerTrack: 10,

@@ -701,6 +701,9 @@ div.under:has(> .comment) { height: auto; }
 .indent { padding-left: 44px; }
 .deed { padding: 7px 20px; }
 .deed .line { gap: 10px; align-items: baseline; }
+.teampic { display: flex; gap: 14px; align-items: center; padding: 8px 20px; }
+.teampic img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; background: var(--panel); flex: none; }
+.teampic img.banner { width: 128px; }
 .choices { display: flex; flex-direction: column; }
 .choices button { display: flex; align-items: center; gap: 10px; padding: 9px 4px; text-align: left; color: var(--dim); font-size: 15px; line-height: 21px; font-weight: 600; border-radius: 10px; }
 .choices button .grow > span { display: block; }

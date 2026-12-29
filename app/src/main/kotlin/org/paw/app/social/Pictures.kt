@@ -35,12 +35,77 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /**
- * Covers, avatars and banners. An address never changes what it shows, so a
- * picture is fetched once and kept on the phone; the ones on the screen are
- * kept decoded, no bigger than they are shown.
+ * The pictures kept on the phone. An address never changes what it shows, but
+ * the team can take a picture down, so one kept for longer than [askAfterMs]
+ * is asked about again, behind what is shown. What is gone there goes here.
  */
-class Pictures(context: Context, private val url: (String) -> String) {
-    private val folder = File(context.cacheDir, "pictures")
+class PictureFiles(
+    private val folder: File, private val url: (String) -> String, private val headers: () -> Map<String, String> = { emptyMap() },
+    private val askAfterMs: Long = 3_600_000, private val now: () -> Long = System::currentTimeMillis,
+) {
+    private fun at(path: String) = File(folder, path.replace(Regex("[^A-Za-z0-9]"), "_"))
+
+    /** The picture as it is kept, or null. A file's own time says when the server was last asked about it. */
+    fun kept(path: String): File? = at(path).takeIf { it.length() > 0 }
+
+    /** Whether it is time to ask if a kept picture is still up. */
+    fun stale(path: String): Boolean = kept(path)?.let { now() - it.lastModified() >= askAfterMs } ?: false
+
+    /** Asks for it. The file, or null when there is none: then what was kept is deleted. No connection throws and deletes nothing. */
+    fun fetch(path: String): File? {
+        val f = at(path)
+        val had = f.length() > 0
+        val conn = URL(url(path)).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 30_000
+        if (had) conn.setRequestProperty("If-None-Match", "\"${path.substringAfterLast('/')}\"")
+        when (conn.responseCode) {
+            200 -> {}
+            304 -> return f.also { it.setLastModified(now()) }
+            404, 410 -> { f.delete(); return null }
+            else -> return if (had) f else null
+        }
+        folder.mkdirs()
+        val part = File.createTempFile("pic", ".part", folder)
+        conn.inputStream.use { i -> part.outputStream().use { i.copyTo(it) } }
+        if (!part.renameTo(f)) { part.delete(); return null }
+        f.setLastModified(now())
+        tidy()
+        return f
+    }
+
+    /** What only the team may see, for this one look: signed in, and kept nowhere. */
+    fun <T> look(path: String, use: (File) -> T): T? {
+        val conn = URL(url(path)).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 30_000
+        for ((k, v) in headers()) conn.setRequestProperty(k, v)
+        if (conn.responseCode != 200) return null
+        folder.mkdirs()
+        val part = File.createTempFile("look", ".part", folder)
+        try {
+            conn.inputStream.use { i -> part.outputStream().use { i.copyTo(it) } }
+            return use(part)
+        } finally { part.delete() }
+    }
+
+    /** Keeps the folder under 60 MB, the longest unasked-for going first. */
+    private fun tidy() {
+        val all = folder.listFiles() ?: return
+        var over = all.sumOf { it.length() } - (60L shl 20)
+        if (over <= 0) return
+        // Read once: others may touch the files while they are being sorted.
+        for ((f, _) in all.map { it to it.lastModified() }.sortedBy { it.second }) { if (over <= 0) break; over -= f.length(); f.delete() }
+    }
+}
+
+/**
+ * Covers, avatars and banners, kept on the phone ([PictureFiles]). The ones on
+ * the screen are kept decoded, no bigger than they are shown.
+ */
+class Pictures(context: Context, url: (String) -> String, headers: () -> Map<String, String> = { emptyMap() }) {
+    private val files = PictureFiles(File(context.cacheDir, "pictures"), url, headers)
+    private val asking = HashSet<String>()
     private val decoded = object : LruCache<String, ImageBitmap>((Runtime.getRuntime().maxMemory() / 8).coerceIn(16L shl 20, 96L shl 20).toInt()) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
@@ -64,36 +129,25 @@ class Pictures(context: Context, private val url: (String) -> String) {
         }
         if (mine) scope.launch {
             // Whatever goes wrong, nobody is left waiting: the stand-in stays, and the next look tries again.
-            val got = runCatching { lines.withPermit { file(path)?.let { decode(it, bucket(side)) } }?.also { decoded.put(k, it) } }.getOrNull()
+            val got = runCatching {
+                // What only the team sees is looked at and not kept, here or in a file.
+                if (path.startsWith("/v1/")) lines.withPermit { files.look(path) { decode(it, bucket(side)) } }
+                else lines.withPermit { (files.kept(path)?.also { askAgain(path) } ?: files.fetch(path))?.let { decode(it, bucket(side)) } }?.also { decoded.put(k, it) }
+            }.getOrNull()
             synchronized(coming) { coming.remove(k) }
             wait.complete(got)
         }
         return wait.await()?.also { shapes[path] = it.width.toFloat() / it.height }
     }
 
-    /** The file itself, fetched if it isn't here yet. */
-    private fun file(path: String): File? {
-        val f = File(folder, path.replace(Regex("[^A-Za-z0-9]"), "_"))
-        if (f.length() > 0) return f.also { it.setLastModified(System.currentTimeMillis()) }
-        val conn = URL(url(path)).openConnection() as HttpURLConnection
-        conn.connectTimeout = 15_000
-        conn.readTimeout = 30_000
-        if (conn.responseCode != 200) return null
-        folder.mkdirs()
-        val part = File.createTempFile("pic", ".part", folder)
-        conn.inputStream.use { i -> part.outputStream().use { i.copyTo(it) } }
-        if (!part.renameTo(f)) { part.delete(); return null }
-        tidy()
-        return f
-    }
-
-    /** Keeps the folder under 60 MB, the longest unseen going first. */
-    private fun tidy() {
-        val all = folder.listFiles() ?: return
-        var over = all.sumOf { it.length() } - (60L shl 20)
-        if (over <= 0) return
-        // Read once: others may touch the files while they are being sorted.
-        for ((f, _) in all.map { it to it.lastModified() }.sortedBy { it.second }) { if (over <= 0) break; over -= f.length(); f.delete() }
+    /** Asks whether a picture kept for a while is still up, and lets go of it when it isn't. What is on the screen stays until it is drawn anew. */
+    private fun askAgain(path: String) {
+        if (!files.stale(path) || !synchronized(asking) { asking.add(path) }) return
+        scope.launch {
+            val gone = runCatching { lines.withPermit { files.fetch(path) == null } }.getOrDefault(false)
+            if (gone) for (side in listOf(160, 480, 1080)) decoded.remove(key(path, side))
+            synchronized(asking) { asking.remove(path) }
+        }
     }
 
     private fun decode(f: File, side: Int): ImageBitmap? {

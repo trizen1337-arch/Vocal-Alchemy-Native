@@ -16,14 +16,21 @@ import { siteBytes, siteLimit, webBytes } from './storage.js';
 import { person, personCols } from './views.js';
 import { shopOpen, shopReady, takings } from './pay.js';
 import { waitingReviews } from './teamreviews.js';
+import { serve } from './media.js';
 
 const NEEDS = {
-  radio: 1, feature: 1, shelf: 1, beatday: 1, dismiss: 1, hide: 1, restore: 1, warn: 1, mute: 1, unmute: 1,
+  radio: 1, feature: 1, shelf: 1, beatday: 1, dismiss: 1, hide: 1, restore: 1, picture_off: 1, picture_on: 1, warn: 1, mute: 1, unmute: 1,
   remove: 2, ban: 2, unban: 2, verify: 2, member: 2, reset: 2, role: 2, credits: 3,
 };
 const TO_PEOPLE = ['warn', 'mute', 'unmute', 'ban', 'unban'];
-const ACTS = ['dismiss', 'hide', 'restore', 'remove', ...TO_PEOPLE];
-const SAID = ['hide', 'restore', 'remove', 'warn', 'mute', 'unmute']; // the person hears of these
+const ACTS = ['dismiss', 'hide', 'restore', 'remove', 'picture_off', 'picture_on', ...TO_PEOPLE];
+const SAID = ['hide', 'restore', 'remove', 'picture_off', 'picture_on', 'warn', 'mute', 'unmute']; // the person hears of these
+
+/** The pictures people put on things, each by the column it stands in. The team can take one off and leave the rest. */
+const PICTURES = { user: ['avatar', 'banner'], track: ['cover'], beat: ['cover'], playlist: ['cover'], crew: ['picture', 'banner'], room: ['picture'] };
+const spot = (type, id, which) => `${type}:${id}:${which}`;
+/** The last picture the team took off there, while its file is still kept. */
+const takenOff = (env, type, id, which) => env.DB.prepare(`SELECT id, taken_at FROM images WHERE taken_from = ? ORDER BY taken_at DESC LIMIT 1`).bind(spot(type, id, which)).first();
 
 /** A line in the record, as a statement for a batch. */
 export const logged = (env, by, action, type, id, { about = null, note = '', was = null } = {}) => env.DB.prepare(
@@ -103,6 +110,32 @@ export async function act(request, env) {
       if (ours) stmts.push(weight(`MIN(1, penalty / ${RULES.removedCommentWeightFactor})`));
       break;
     }
+    // Off at once, and its file waits as long as a removed song's does, so it can come back.
+    case 'picture_off': {
+      const which = PICTURES[type]?.includes(b.which) ? b.which : fail(400, 'bad_picture');
+      if (!row[which]) fail(409, 'gone', 'There’s no picture there');
+      if (row.kind === 'photo') fail(400, 'use_hide', 'The picture is all there is to it. Hide it instead');
+      extra = which;
+      stmts.push(
+        env.DB.prepare(`UPDATE images SET taken_at = ?, taken_from = ? WHERE id = ? AND EXISTS (SELECT 1 FROM ${t.table} WHERE id = ? AND ${which} = ?)`).bind(at, spot(type, id, which), row[which], id, row[which]),
+        env.DB.prepare(`UPDATE ${t.table} SET ${which} = NULL WHERE id = ? AND ${which} = ?`).bind(id, row[which]),
+        ...['discover', 'hot', 'radio'].map((k) => forget(env, k)),
+      );
+      break;
+    }
+    case 'picture_on': {
+      const which = PICTURES[type]?.includes(b.which) ? b.which : fail(400, 'bad_picture');
+      const old = await takenOff(env, type, id, which);
+      if (!old) fail(409, 'files_gone', 'Its file is deleted, so it can’t come back');
+      if (row[which]) fail(409, 'is_up', 'There’s a newer picture there');
+      extra = which;
+      stmts.push(
+        env.DB.prepare(`UPDATE ${t.table} SET ${which} = ? WHERE id = ? AND ${which} IS NULL`).bind(old.id, id),
+        env.DB.prepare(`UPDATE images SET taken_at = NULL, taken_from = NULL WHERE id = ? AND EXISTS (SELECT 1 FROM ${t.table} WHERE id = ? AND ${which} = ?)`).bind(old.id, id, old.id),
+        ...['discover', 'hot', 'radio'].map((k) => forget(env, k)),
+      );
+      break;
+    }
     case 'dismiss':
       stmts.push(close('dismissed'));
       break;
@@ -128,7 +161,7 @@ export async function act(request, env) {
   }
   await runAll(env, [
     ...stmts,
-    logged(env, user, action, type, id, { about: who.id, was, note: [extra && `${extra} h`, reason, note].filter(Boolean).join(': ') }),
+    logged(env, user, action, type, id, { about: who.id, was, note: [extra && (action === 'mute' ? `${extra} h` : extra), reason, note].filter(Boolean).join(': ') }),
     // Whoever it's about hears what happened and why, never who it was.
     SAID.includes(action) && who.id !== user.id && notice(env, {
       to: who.id, key: `team:${['mute', 'unmute'].includes(action) ? 'mute' : `${type}:${id}`}`, kind: 'team', track: type === 'track' ? id : null,
@@ -164,6 +197,12 @@ export async function card(request, env, type, id) {
     env.DB.prepare(`SELECT 1 FROM track_feats WHERE track_id = ? AND user_id = ?`).bind(id, user.id),
   ])).map((r) => r.results);
   const can = [];
+  // Each picture on it, and each the team took off that can still come back.
+  const pictures = [];
+  for (const which of PICTURES[type] ?? []) {
+    const off = row[which] ? null : await takenOff(env, type, id, which);
+    if (row[which] || off) pictures.push({ which, path: `/v1/team/${type}/${encodeURIComponent(id)}/picture/${which}`, off: !!off });
+  }
   const add = (...list) => { for (const a of list) if (rank(user) >= NEEDS[a]) can.push(a); };
   if (type === 'track' && row.status === 'live' && row.kind === 'song' && !row.is_calibration && !row.battle_only) add('radio', 'feature', 'shelf');
   if (type === 'beat' && row.status === 'live') add('beatday');
@@ -174,6 +213,8 @@ export async function card(request, env, type, id) {
       if (row.status !== 'removed') { if (row.status !== 'hidden' || open.length) add('hide'); if (row.status === 'hidden') add('restore'); add('remove'); }
       else if (rank(user) > 1 && back && ['hide', 'remove'].includes(last?.action)) add('restore');
     }
+    if (row.kind !== 'photo' && pictures.some((p) => !p.off)) add('picture_off');
+    if (pictures.some((p) => p.off)) add('picture_on');
     if (who.id !== user.id && !who.deleted) add('warn', who.muted_until > at ? 'unmute' : 'mute', who.banned ? 'unban' : 'ban');
   }
   if (t.person && !who.deleted) {
@@ -184,6 +225,7 @@ export async function card(request, env, type, id) {
   return json({
     can,
     why: no?.[1] ?? null,
+    pictures,
     item: t.person ? null : {
       type, id, name: nameOf(type, row), text: ['message', 'room_message', 'comment'].includes(type) ? row.body : '', status: row.status, at: row.created_at,
       canSpotlight: can.includes('feature') && who.id !== user.id && !credit.length && !who.banned && !who.deleted,
@@ -199,6 +241,17 @@ export async function card(request, env, type, id) {
     },
     log: log.map(line),
   });
+}
+
+/** GET /v1/team/:type/:id/picture/:which: what stands there, or stood there last, also when nobody else can see it. */
+export async function pictureOf(request, env, type, id, which) {
+  const user = await requireUser(request, env);
+  requireTeam(user);
+  const { row } = await find(env, type, id);
+  if (!PICTURES[type]?.includes(which)) fail(400, 'bad_picture');
+  const pic = row[which] ?? (await takenOff(env, type, id, which))?.id;
+  if (!pic) fail(404, 'no_picture');
+  return serve(env, pic, 'private, no-store');
 }
 
 // What waits, and what was done -----------------------------------------------

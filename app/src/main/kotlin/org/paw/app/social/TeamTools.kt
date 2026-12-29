@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -44,6 +45,14 @@ internal fun thing(type: String): String = when (type) {
     else -> type
 }
 
+/** What a picture is called, by where it stands. */
+internal fun pictureWords(which: String, type: String): String = when (which) {
+    "avatar" -> "profile picture"
+    "banner" -> if (type == "crew") "crew banner" else "banner"
+    "cover" -> "cover"
+    else -> if (type == "crew") "crew picture" else "picture"
+}
+
 private fun reasonWords(key: String) = REASONS.firstOrNull { it.first == key }?.second ?: key
 
 /** What the team did, in words. The note says how long or why. */
@@ -53,6 +62,8 @@ internal fun Deed.words(): String {
         "hide" -> "hid $it"
         "restore" -> "put $it back"
         "remove" -> "took $it down"
+        "picture_off" -> "took a picture off $it"
+        "picture_on" -> "put a picture back on $it"
         "dismiss" -> "found nothing wrong with $it"
         "warn" -> if (type == "user") "warned $it" else "gave a warning about $it"
         "mute" -> if (type == "user") "muted $it" else "muted someone over $it"
@@ -90,12 +101,12 @@ internal fun Deed.why(): String = when (if (action == "role") note else "") {
     "admin" -> "Now an admin"
     "reviewer" -> "Now a reviewer"
     "user" -> "Nothing special any more"
-    else -> note.split(": ").joinToString(": ") { p -> REASONS.firstOrNull { it.first == p }?.second ?: Regex("(\\d+) h").matchEntire(p)?.let { howLong(it.groupValues[1].toInt()) } ?: p }
+    else -> note.split(": ").joinToString(": ") { p -> REASONS.firstOrNull { it.first == p }?.second ?: Regex("(\\d+) h").matchEntire(p)?.let { howLong(it.groupValues[1].toInt()) } ?: if (action.startsWith("picture_") && p in setOf("avatar", "banner", "cover", "picture")) pictureWords(p, type).replaceFirstChar { it.uppercase() } else p }
 }
 
 private fun howLong(hours: Int) = if (hours == 1) "an hour" else if (hours < 48) "$hours hours" else "${hours / 24} days"
 
-/** What the team tells someone: action|type|reason|hours|name|note. */
+/** What the team tells someone: action|type|reason|hours, or which picture|name|note. */
 internal fun teamWords(body: String): String {
     val p = body.split('|') + List(6) { "" }
     val what = "your ${thing(p[1])}" + if (p[4].isNotBlank() && p[1] != "user") " *${p[4].replace("*", "")}*" else ""
@@ -104,6 +115,8 @@ internal fun teamWords(body: String): String {
         "hide" -> "The team hid $what"
         "remove" -> "The team took down $what"
         "restore" -> "${what.replaceFirstChar { it.uppercase() }} is back up"
+        "picture_off" -> "The team took down ${if (p[1] == "user") "your ${pictureWords(p[3], p[1])}" else "the ${pictureWords(p[3], p[1])} of $what"}"
+        "picture_on" -> if (p[1] == "user") "Your ${pictureWords(p[3], p[1])} is back up" else "The ${pictureWords(p[3], p[1])} of $what is back up"
         "warn" -> "*A warning from the team*" + if (p[1] != "user") " about $what" else ""
         "mute" -> "You're *muted for ${howLong(p[3].toIntOrNull() ?: 24)}*. You can listen, but not post or write"
         "unmute" -> "You can post and write again"
@@ -142,6 +155,13 @@ fun SocialSession.teamTools(type: String, id: String, then: () -> Unit = {}) {
                         if (x.can("restore")) MenuRow("Put it back", Glyph.Refresh, about = "Everyone sees it again") { close(); act("restore", "It's back up") }
                         if (x.can("remove")) MenuRow("Take it down for good", Glyph.Trash, color = Danger, about = if (type == "track" || type == "beat") "Its files are deleted after 30 days" else null) { why("Why take it down?", "Take it down", danger = true) { r, n -> act("remove", "It's down", "reason" to r, "note" to n) } }
                     }
+                    if (x.pictures.isNotEmpty()) {
+                        Section(if (x.pictures.size == 1) "Its picture" else "Pictures")
+                        for (p in x.pictures) TeamPictureRow(type, p, x.can(if (p.off) "picture_on" else "picture_off")) {
+                            if (p.off) { close(); act("picture_on", "It's back up", "which" to p.which) }
+                            else why("Why take it off?", "Take it off") { r, n -> act("picture_off", "It's off", "which" to p.which, "reason" to r, "note" to n) }
+                        }
+                    }
                     People(this@teamTools, type, x, close, again, ::act)
                     x.why?.let { Text(it, style = Type.small, modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)) }
                     if (x.log.isNotEmpty()) {
@@ -151,6 +171,20 @@ fun SocialSession.teamTools(type: String, id: String, then: () -> Unit = {}) {
                 }
             }
         }
+    }
+}
+
+/** One picture as it stands there, or as the team took it off, and what can be done about it. */
+@Composable
+private fun TeamPictureRow(type: String, p: TeamPicture, can: Boolean, then: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Picture(p.path, Modifier.height(64.dp).width(if (p.which == "banner") 128.dp else 64.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(pictureWords(p.which, type).replaceFirstChar { it.uppercase() }, style = Type.title)
+            Text(if (p.off) "Off. Its file is deleted after 30 days" else "Everyone sees it", style = Type.small)
+        }
+        if (can) TextAction(if (p.off) "Put it back" else "Take it off", then)
     }
 }
 

@@ -40,6 +40,17 @@ class SocialClientTest {
         assertEquals("Debut", card.spotlightNote)
     }
 
+    @Test fun theTeamsWordsAboutAPicture() {
+        assertTrue(TeamCard.from(JSONObject()).pictures.isEmpty())
+        val card = TeamCard.from(JSONObject("""{"can":["picture_off"],"pictures":[{"which":"avatar","path":"/v1/team/user/u_1/picture/avatar","off":false}]}"""))
+        assertEquals(TeamPicture("avatar", "/v1/team/user/u_1/picture/avatar", false), card.pictures.single())
+        assertEquals("The team took down your profile picture: Sexual content. Not here", teamWords("picture_off|user|sexual|avatar|poster|Not here"))
+        assertEquals("The cover of your song *Low* is back up", teamWords("picture_on|track||cover|Low|"))
+        val deed = Deed(0, "Mo", "picture_off", "avatar: sexual: Not here", "user", "u_1", "poster")
+        assertEquals("took a picture off poster", deed.words())
+        assertEquals("Profile picture: Sexual content: Not here", deed.why())
+    }
+
     private lateinit var server: HttpServer
     private val seen = mutableListOf<String>()
     private var token: String? = "tok123"

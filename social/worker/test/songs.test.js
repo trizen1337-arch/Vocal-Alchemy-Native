@@ -53,7 +53,7 @@ test('pictures: only real ones, only small ones', async () => {
   const next = (await pic(w, a, '/v1/me/avatar')).body.user.avatar;
   assert.notEqual(next, old); // a new address, so nobody keeps seeing the old one
   assert.equal((await w.call('GET', old)).status, 404);
-  assert.equal((await w.call('GET', next)).headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.equal((await w.call('GET', next)).headers.get('cache-control'), 'private, max-age=3600');
 });
 
 test('a photo post: a picture with words, liked and talked about, never judged, played or in the charts', async () => {

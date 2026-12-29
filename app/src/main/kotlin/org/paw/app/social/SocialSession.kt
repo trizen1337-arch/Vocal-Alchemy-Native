@@ -232,7 +232,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     val api = SocialApi({ serverUrl }, { token })
     val player = SocialPlayer(appContext, scope)
-    val pictures = Pictures(appContext) { api.url(it) }
+    val pictures = Pictures(appContext, { api.url(it) }, { api.authHeaders() })
 
     val signedIn: Boolean get() = token != null
     fun isMe(p: Person?) = p != null && p.handle.equals(me?.handle, ignoreCase = true)

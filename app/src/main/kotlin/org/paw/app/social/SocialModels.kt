@@ -775,12 +775,15 @@ data class Deed(val at: Long, val by: String, val action: String, val note: Stri
     }
 }
 
+/** A picture on something, as the team sees it: [which] place it stands in, and whether the team took it off. */
+data class TeamPicture(val which: String, val path: String, val off: Boolean)
+
 /** The team's view of a thing and of whose it is, and what this member of the team can do about them. */
 data class TeamCard(
     val can: List<String>, val why: String?, val name: String, val text: String, val status: String, val onRadio: Boolean, val radioNote: String, val featured: Boolean, val shelves: List<String>,
     val reports: Int, val reasons: List<String>, val notes: List<String>, val who: String, val handle: String?, val personId: String?, val role: String, val verified: Boolean, val memberUntil: Long?, val mutedUntil: Long?,
     val banned: Boolean, val since: Long?, val warned: Int, val taken: Int, val credits: Int?, val log: List<Deed>,
-    val canSpotlight: Boolean = false, val spotlightNote: String? = null,
+    val canSpotlight: Boolean = false, val spotlightNote: String? = null, val pictures: List<TeamPicture> = emptyList(),
 ) {
     fun can(action: String) = action in can
 
@@ -796,6 +799,7 @@ data class TeamCard(
                 r.optInt("open"), r.strings("reasons"), r.strings("notes"), p.optString("name"), p.str("handle"), p.str("id"), p.optString("role"), p.optBoolean("verified"), time("memberUntil"), time("mutedUntil"),
                 p.optBoolean("banned"), time("since"), p.optInt("warned"), p.optInt("taken"), if (p.isNull("credits")) null else p.optInt("credits"), o.list("log", Deed::from),
                 i.optBoolean("canSpotlight"), i.optJSONObject("spotlight")?.str("note"),
+                o.list("pictures") { TeamPicture(it.optString("which"), it.optString("path"), it.optBoolean("off")) },
             )
         }
     }

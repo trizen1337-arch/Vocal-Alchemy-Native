@@ -80,6 +80,19 @@ the account, and searches the whole database for it; a new text field belongs in
   moderator keep their files for 30 days, finished collabs for 30.
 - `GET /v1/admin/stats` says how much is used, and the app shows it on the team's page.
 
+## Pictures
+
+- `GET /i/<id>` needs no sign-in, because a song's public page shows its cover. So every time it looks up what shows
+  the picture, and answers 404 when that is hidden, removed or from a banned account. The person whose it is gets
+  the same 404; the team looks through `GET /v1/team/<type>/<id>/picture/<which>`, which is signed in and never kept.
+- Phones and browsers keep a picture for an hour (`pictureKeptSeconds`) and then ask again; "still up" costs one
+  database read and no read of the bucket. The answer is `private`, so no shared cache may hold it, Cloudflare's
+  included. Both buckets are closed to the public; the Worker is the only way in.
+- `picture_off` and `picture_on` in `team.js` take off an avatar, a banner, a cover, or a crew's, room's or
+  playlist's picture. The file is kept `keepRemovedDays`, for putting it back, and then swept.
+- A new place for a picture needs a line in `ON` (`media.js`), an index as in migration 0030, and a line in `PICTURES` (`team.js`).
+  Without the first, it is never shown.
+
 ## Accounts
 
 - The app never sends a password. It sends a key made from it with 600,000 rounds of PBKDF2-SHA256 salted with
@@ -102,7 +115,7 @@ the account, and searches the whole database for it; a new text field belongs in
 | | Mod | Admin | Owner |
 | --- | --- | --- | --- |
 | Radio, Featured, Deivox's playlists, beat of the day | yes | yes | yes |
-| Close a report, hide and put back, warn, mute | yes | yes | yes |
+| Close a report, hide and put back, take one picture off and put it back, warn, mute | yes | yes | yes |
 | Take down for good, ban, verify, give membership, reset codes | | yes | yes |
 | Contests, news, problems, make mods and reviewers | | yes | yes |
 | Make admins, give credits, money, new versions | | | yes |

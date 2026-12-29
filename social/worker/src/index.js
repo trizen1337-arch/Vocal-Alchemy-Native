@@ -398,6 +398,7 @@ const ROUTES = [
   ['PUT', '/v1/team/reviews/:id/helped', (r, env, u, id) => reviews.helped(r, env, id)],
   ['DELETE', '/v1/team/shortlist/:id', (r, env, u, id) => reviews.pass(r, env, id)],
   ['GET', '/v1/team/:type/:id', (r, env, u, type, id) => team.card(r, env, type, id)],
+  ['GET', '/v1/team/:type/:id/picture/:which', (r, env, u, type, id, which) => team.pictureOf(r, env, type, id, which)],
   ['POST', '/v1/admin/credits', (r, env) => team.giveCredits(r, env)],
   ['GET', '/v1/admin/problems', (r, env, u) => problems.listProblems(r, env, u)],
   ['PUT', '/v1/admin/problems/:id/done', (r, env, u, id) => problems.closeProblem(r, env, id, true)],

@@ -1,6 +1,7 @@
 // Pictures: avatars, banners and covers. The app shrinks them before they go
-// up, so these are small; the address is random and never reused, which lets
-// phones and Cloudflare keep them for good.
+// up, so these are small. The address is random and never reused, but it isn't
+// a way around the team: a picture is there for as long as something that is up
+// shows it, and whoever keeps a copy asks again after an hour.
 
 import { fail, now, newId, bucket } from './util.js';
 import { RULES } from './rules.js';
@@ -56,17 +57,42 @@ export async function setPicture(request, env, user, { kind, table, column, id, 
   return pic;
 }
 
-/** GET /i/:id. Open to anyone who has the address, as a song's public page needs its cover. */
+/** What a kind of picture is shown on: where to look for it, and which of those are up. */
+const UP = `status NOT IN ('hidden', 'removed')`;
+const ON = `CASE i.kind
+  WHEN 'avatar' THEN EXISTS (SELECT 1 FROM users WHERE avatar = i.id)
+  WHEN 'banner' THEN EXISTS (SELECT 1 FROM users WHERE banner = i.id)
+  WHEN 'cover' THEN EXISTS (SELECT 1 FROM tracks WHERE cover = i.id AND ${UP})
+  WHEN 'beat' THEN EXISTS (SELECT 1 FROM beats WHERE cover = i.id AND ${UP})
+  WHEN 'playlist' THEN EXISTS (SELECT 1 FROM playlists WHERE cover = i.id AND ${UP})
+  WHEN 'crew' THEN EXISTS (SELECT 1 FROM crews WHERE picture = i.id AND ${UP}) OR EXISTS (SELECT 1 FROM crews WHERE banner = i.id AND ${UP})
+  WHEN 'room' THEN EXISTS (SELECT 1 FROM rooms WHERE picture = i.id AND ${UP})
+  WHEN 'contest' THEN EXISTS (SELECT 1 FROM contests WHERE banner = i.id AND ${UP})
+  WHEN 'news' THEN EXISTS (SELECT 1 FROM news WHERE picture = i.id AND ${UP})
+  ELSE 0 END`;
+
+/**
+ * GET /i/:id. Open to anyone who has the address, as a song's public page
+ * needs its cover, while something that is up shows it. What the team hid or
+ * took down, and everything from a banned account, is gone here at once.
+ * Contests and news are Deivox's own, whoever of the team put them up.
+ */
 export async function picture(request, env, id) {
   if (!/^[0-9a-z]{8,60}$/.test(id)) fail(404, 'no_picture');
+  const on = await env.DB.prepare(
+    `SELECT 1 FROM images i JOIN users u ON u.id = i.user_id WHERE i.id = ? AND i.taken_at IS NULL AND (u.banned = 0 OR i.kind IN ('contest', 'news')) AND ${ON}`,
+  ).bind(id).first();
+  if (!on) fail(404, 'no_picture');
+  // "private" keeps it out of every cache that is shared, Cloudflare's own included.
+  return serve(env, id, `private, max-age=${RULES.pictureKeptSeconds}`, request.headers.get('if-none-match'));
+}
+
+/** The picture itself, for whoever was found to be allowed to see it. */
+export async function serve(env, id, cache, had) {
+  const headers = { 'cache-control': cache, etag: `"${id}"`, 'x-content-type-options': 'nosniff' };
+  // An address never changes what it shows, so whoever has it has the right one.
+  if (had && had.split(',').some((x) => x.trim().replace(/^W\//, '') === headers.etag)) return new Response(null, { status: 304, headers });
   const obj = await bucket(env).get(keyOf(id));
   if (!obj) fail(404, 'no_picture');
-  return new Response(obj.body, {
-    headers: {
-      'content-type': obj.httpMetadata?.contentType || 'image/jpeg',
-      'content-length': String(obj.size),
-      'cache-control': 'public, max-age=31536000, immutable',
-      'x-content-type-options': 'nosniff',
-    },
-  });
+  return new Response(obj.body, { headers: { ...headers, 'content-type': obj.httpMetadata?.contentType || 'image/jpeg', 'content-length': String(obj.size) } });
 }

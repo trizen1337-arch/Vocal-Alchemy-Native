@@ -107,7 +107,7 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <h2>Who else is involved</h2>
 <p>Deivox runs on Cloudflare, which stores the data, handles every connection, internet addresses included, and runs the AI models Barvis listens with, on our behalf. Stripe handles payments, if you make one${env.PLAY_SERVICE_ACCOUNT ? ', or Google in the app from Google Play' : ''}. Nobody else gets it, unless the law makes us hand something over.</p>
 <h2>How long it’s kept</h2>
-<p>As long as you have your account. Page visits go after ${Math.round(RULES.keepVisitsDays / 30.4)} months. A song or beat the team takes down is kept for ${RULES.keepRemovedDays} days, in case that was a mistake.</p>
+<p>As long as you have your account. Page visits go after ${Math.round(RULES.keepVisitsDays / 30.4)} months. A song, beat or picture the team takes down is kept for ${RULES.keepRemovedDays} days, in case that was a mistake.</p>
 <p>You can delete your account in Settings, and it happens right away. Your page, songs, beats, pictures, comments and messages are gone for good. A crew or chat room you ran goes on with whoever has been in it longest. A membership stops renewing. What’s left says “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, reports about broken rules, reviews you wrote for the team, which the artists paid for, and what the team did about them, and what you bought, for the books. Safety copies of the database are gone within 30 days.</p>
 <h2>What you can ask for</h2>
 <p>A copy of what Deivox has about you, or that something wrong is put right or deleted. Write from anywhere; we may ask you something to be sure it’s you.</p>

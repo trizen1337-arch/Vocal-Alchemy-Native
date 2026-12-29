@@ -10,6 +10,8 @@ import { REASONS, addToPlaylist } from './actions.js';
 const DANGER = '#FF8A8F';
 /** What a thing is called in the team's sheet and in what people are told. */
 export const thing = (type) => ({ track: 'song', room_message: 'message', message: 'message', room: 'chat', user: 'account' }[type] || type);
+/** What a picture is called, by where it stands. */
+export const pictureWords = (which, type) => ({ avatar: 'profile picture', banner: type === 'crew' ? 'crew banner' : 'banner', cover: 'cover' }[which] || (type === 'crew' ? 'crew picture' : 'picture'));
 export const reasonWords = (key) => REASONS.find((r) => r[0] === key)?.[1] || key;
 const longFor = (h) => (h === 1 ? 'an hour' : h < 48 ? `${h} hours` : `${Math.floor(h / 24)} days`);
 const big = (t) => t[0].toUpperCase() + t.slice(1);
@@ -18,7 +20,7 @@ const big = (t) => t[0].toUpperCase() + t.slice(1);
 export function deedWords(d) {
   const it = d.name?.trim() ? d.name : `a ${thing(d.type)}`, person = d.type === 'user';
   return {
-    hide: `hid ${it}`, restore: `put ${it} back`, remove: `took ${it} down`, dismiss: `found nothing wrong with ${it}`, warn: person ? `warned ${it}` : `gave a warning about ${it}`, mute: person ? `muted ${it}` : `muted someone over ${it}`,
+    hide: `hid ${it}`, restore: `put ${it} back`, remove: `took ${it} down`, picture_off: `took a picture off ${it}`, picture_on: `put a picture back on ${it}`, dismiss: `found nothing wrong with ${it}`, warn: person ? `warned ${it}` : `gave a warning about ${it}`, mute: person ? `muted ${it}` : `muted someone over ${it}`,
     unmute: person ? `unmuted ${it}` : `unmuted someone over ${it}`, ban: person ? `banned ${it}` : `banned someone over ${it}`, unban: person ? `let ${it} back in` : `let someone back in`,
     radio: `put ${it} on the radio`, unradio: `took ${it} off the radio`, spotlight: `featured the artist behind ${it}`, unspotlight: `ended the artist feature for ${it}`, feature: `featured ${it}`, unfeature: `took ${it} off Featured`, shelf: `put ${it} on a Deivox playlist`, official: `made ${it} a Deivox playlist`, unofficial: `gave ${it} back as a normal playlist`,
     beatday: `made ${it} the beat of the day`, verify: `verified ${it}`, unverify: `took the tick off ${it}`, member: `changed the membership of ${it}`, role: `changed what ${it} can do`, credits: `gave credits to ${it}`, reset_password: `made a reset code for ${it}`,
@@ -26,14 +28,16 @@ export function deedWords(d) {
   }[d.action] || `${d.action}, ${it}`;
 }
 const ROLES = { mod: 'Now a mod', admin: 'Now an admin', reviewer: 'Now a reviewer', user: 'Nothing special any more' };
-const deedWhy = (d) => (d.action === 'role' && ROLES[d.note]) || d.note.split(': ').map((p) => (REASONS.some((r) => r[0] === p) ? reasonWords(p) : /^\d+ h$/.test(p) ? longFor(parseInt(p, 10)) : p)).join(': ');
+const deedWhy = (d) => (d.action === 'role' && ROLES[d.note]) || d.note.split(': ').map((p) => (REASONS.some((r) => r[0] === p) ? reasonWords(p) : /^\d+ h$/.test(p) ? longFor(parseInt(p, 10)) : d.action.startsWith('picture_') && ['avatar', 'banner', 'cover', 'picture'].includes(p) ? big(pictureWords(p, d.type)) : p)).join(': ');
 export const DeedLine = ({ d, onClick }) => html`<div class=${cx('deed', onClick && 'press')} role=${onClick && 'button'} tabindex=${onClick && '0'} onClick=${onClick} onKeyDown=${(e) => onClick && e.key === 'Enter' && onClick()}><p class="line"><span class="grow">${d.by} ${deedWords(d)}</span><span class="tiny">${ago(d.at)}</span></p>${d.note?.trim() && html`<p class="small">${deedWhy(d)}</p>`}</div>`;
 
-/** What the team tells someone: action|type|reason|hours|name|note. */
+/** What the team tells someone: action|type|reason|hours, or which picture|name|note. */
 export function teamWords(body) {
   const [action, type = '', reason = '', hours = '', name = '', note = ''] = body.split('|'), what = `your ${thing(type)}${name.trim() && type !== 'user' ? ` *${name.replace(/\*/g, '')}*` : ''}`;
   const why = [reason && reasonWords(reason), note.replace(/\*/g, '')].filter((x) => x?.trim()).join('. ');
+  const pic = pictureWords(hours, type), mine = type === 'user';
   const told = {
+    picture_off: `The team took down ${mine ? `your ${pic}` : `the ${pic} of ${what}`}`, picture_on: `${mine ? `Your ${pic}` : `The ${pic} of ${what}`} is back up`,
     hide: `The team hid ${what}`, remove: `The team took down ${what}`, restore: `${big(what)} is back up`, warn: `*A warning from the team*${type !== 'user' ? ` about ${what}` : ''}`,
     mute: `You're *muted for ${longFor(+hours || 24)}*. You can listen, but not post or write`, unmute: 'You can post and write again',
   }[action] || `The team looked at ${what}`;
@@ -60,6 +64,8 @@ export const teamTools = (type, id, then) => session.show(({ close }) => {
       ${can('hide') && html`<${MenuRow} text=${hidden ? 'Keep it hidden' : 'Hide it'} g="Eye" about=${`Nobody sees it until it's put back. ${who.name} hears why`} onClick=${() => why('Why hide it?', 'Hide it', (r) => go('hide', "It's hidden", r))}/>`}
       ${can('restore') && html`<${MenuRow} text="Put it back" g="Refresh" about="Everyone sees it again" onClick=${() => { close(); go('restore', "It's back up"); }}/>`}
       ${can('remove') && html`<${MenuRow} text="Take it down for good" g="Trash" color=${DANGER} about=${['track', 'beat'].includes(type) ? 'Its files are deleted after 30 days' : null} onClick=${() => why('Why take it down?', 'Take it down', (r) => go('remove', "It's down", r), true)}/>`}`}
+    ${c.pictures?.length > 0 && html`<${Section} text=${c.pictures.length === 1 ? 'Its picture' : 'Pictures'}/>${c.pictures.map((p) => html`<div class="teampic" key=${p.which}><img src=${p.path} alt="" class=${p.which}/><div class="grow"><p class="title">${big(pictureWords(p.which, type))}</p><p class="small">${p.off ? 'Off. Its file is deleted after 30 days' : 'Everyone sees it'}</p></div>
+      ${can(p.off ? 'picture_on' : 'picture_off') && html`<${TextAction} text=${p.off ? 'Put it back' : 'Take it off'} onClick=${() => { if (p.off) { close(); go('picture_on', "It's back up", { which: p.which }); } else why('Why take it off?', 'Take it off', (r) => go('picture_off', "It's off", { which: p.which, ...r })); }}/>`}</div>`)}`}
     <${People} type=${type} c=${c} can=${can} go=${go} close=${close} again=${again}/>
     ${c.why && html`<p class="small pad">${c.why}</p>`}
     ${c.log.length > 0 && html`<${Section} text="What the team did"/>${c.log.map((d, k) => html`<${DeedLine} key=${k} d=${d}/>`)}`}<div class="tail"/>`}<//></div><//>`;

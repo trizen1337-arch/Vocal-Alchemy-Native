@@ -116,7 +116,7 @@ export async function drop(env, keys) {
 /** What is left behind: uploads cut off halfway, songs never finished, things taken down a month ago, old collab files. */
 export async function sweepStorage(env) {
   const t = now(env);
-  const [held, tracks, beats, collabs] = (await env.DB.batch([
+  const [held, tracks, beats, collabs, taken] = (await env.DB.batch([
     env.DB.prepare(`SELECT key FROM files WHERE kept = 0 AND created_at < ? LIMIT 50`).bind(t - RULES.heldUploadMs),
     env.DB.prepare(
       `SELECT id, audio_key a, preview_key p, cover c FROM tracks
@@ -127,8 +127,9 @@ export async function sweepStorage(env) {
         WHERE (status = 'uploading' AND created_at < ?) OR (status = 'removed' AND removed_at < ? AND (audio_key IS NOT NULL OR cover IS NOT NULL)) LIMIT 20`,
     ).bind(t - DAY, t - RULES.keepRemovedDays * DAY),
     env.DB.prepare(`SELECT f.id, f.key FROM collab_files f JOIN collabs c ON c.id = f.collab_id WHERE c.status = 'done' AND c.updated_at < ? LIMIT 20`).bind(t - RULES.keepCollabDays * DAY),
+    env.DB.prepare(`SELECT id FROM images WHERE taken_from IS NOT NULL AND taken_at < ? LIMIT 20`).bind(t - RULES.keepRemovedDays * DAY),
   ])).map((r) => r.results);
-  const pictures = [...tracks, ...beats].map((r) => r.c).filter(Boolean);
+  const pictures = [...[...tracks, ...beats].map((r) => r.c), ...taken.map((r) => r.id)].filter(Boolean);
   await drop(env, [...held.map((r) => r.key), ...tracks.flatMap((r) => [r.a, r.p]), ...beats.map((r) => r.a), ...collabs.map((r) => r.key), ...pictures.map((id) => `img/${id}`)]);
   const gone = (table, rows, cols) => rows.map((r) => env.DB.prepare(`UPDATE ${table} SET status = 'removed', bytes = 0, ${cols} WHERE id = ?`).bind(r.id));
   const stmts = [

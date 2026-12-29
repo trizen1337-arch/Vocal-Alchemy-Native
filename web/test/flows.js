@@ -127,6 +127,19 @@ const FLOWS = {
     assert.equal((await call('kaylo', 'GET', `/v1/tracks/${town.songs.night}`)).status, 200);
     const k = await person('kaylo', `/track/${town.songs.night}`); await k.see('Night Shift').waitFor(); assert.equal(await k.page.getByLabel('Team tools').count(), 0); await k.done();
   },
+  async 'the team takes one picture off a page, whose it is hears why, and it comes back'() {
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+    const put = await fetch(`http://127.0.0.1:${town.town}/v1/me/avatar`, { method: 'PUT', headers: { authorization: `Bearer ${town.tokens.kaylo}`, 'content-type': 'image/png' }, body: png }), at = (await put.json()).user.avatar;
+    const status = async () => (await fetch(town.url + at)).status;
+    assert.equal(await status(), 200);
+    const m = await person('quietstorm', '/u/kaylo'); await m.press('Team tools'); await m.see('Profile picture').waitFor();
+    assert.ok(await m.page.locator('.teampic img').first().evaluate((i) => i.decode().then(() => i.naturalWidth > 0)), 'the team sees it');
+    await m.page.locator('.teampic').first().getByText('Take it off').click(); await m.page.getByRole('radio', { name: 'Something else' }).click(); await m.press('Take it off'); await m.see("It's off").waitFor();
+    assert.equal(await status(), 404);
+    const k = await person('kaylo', '/activity'); await k.see(/The team took down your profile picture: Something else/).waitFor(); await k.done();
+    await m.press('Team tools'); await m.see('Off. Its file is deleted after 30 days').waitFor(); assert.ok(await m.page.locator('.teampic img').first().evaluate((i) => i.decode().then(() => i.naturalWidth > 0)), 'and still does');
+    await m.page.locator('.teampic').first().getByText('Put it back').click(); await m.see("It's back up").waitFor(); assert.equal(await status(), 200); await m.done();
+  },
   async 'buying credits and membership, with a stand-in for the payment company'() {
     const p = await person('kaylo', '/shop'), had = (await call('kaylo', 'GET', '/v1/me')).user.credits, open = (site) => fetch(`http://127.0.0.1:${town.town}/demo/shop`, { method: 'POST', body: JSON.stringify({ site }) });
     await p.see('Nothing for sale yet').waitFor(); await open(town.url); await p.page.reload();
