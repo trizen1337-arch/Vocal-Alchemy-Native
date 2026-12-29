@@ -61,7 +61,9 @@ class SocialSnapshots : SnapshotBase() {
         box("How it's written on a cover").performTextInput("Fresh Face")
         box("Password").performTextInput("three words here")
         box("From whoever told you").performScrollTo().performTextInput(invite.lowercase())
-        press("   I'm 18 or older")
+        box("MM").performScrollTo().performTextInput("01")
+        box("DD").performScrollTo().performTextInput("01")
+        box("YYYY").performScrollTo().performTextInput("1990")
         press("Join")
         // In, and the way back in shown once, over everything.
         wait("the recovery code") { s.freshRecoveryCode != null }

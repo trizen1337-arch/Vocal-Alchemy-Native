@@ -957,7 +957,7 @@ class SocialScreens : SnapshotBase() {
     @Test fun not_being_able_to_join_can_be_reported() {
         val s = DemoTown.session(Tab.Feed, handle = null)
         open(s)
-        waitFor("I'm 18 or older")
+        waitFor("Date of birth")
         // With the phone's bars there before the end is looked for, and by the whole screen: the boxes to type in scroll too.
         applyPhoneInsets()
         repeat(3) { compose.onRoot().performTouchInput { swipe(Offset(centerX, height * 0.7f), Offset(centerX, height * 0.15f), 300) }; settle() }
