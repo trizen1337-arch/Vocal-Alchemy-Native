@@ -140,6 +140,15 @@ const FLOWS = {
     await m.press('Team tools'); await m.see('Off. Its file is deleted after 30 days').waitFor(); assert.ok(await m.page.locator('.teampic img').first().evaluate((i) => i.decode().then(() => i.naturalWidth > 0)), 'and still does');
     await m.page.locator('.teampic').first().getByText('Put it back').click(); await m.see("It's back up").waitFor(); assert.equal(await status(), 200); await m.done();
   },
+  async 'Leagues and Battle Radio: in for a week, out again, and what is on air'() {
+    const p = await person('kaylo', '/battles?tab=4'); await p.see('Acapella · voice only').waitFor(); await p.see('On Beat · same beat').waitFor();
+    await p.page.getByRole('button', { name: 'Join · 1 round · 0 signed up' }).first().click(); await p.page.getByRole('dialog').getByRole('button', { name: 'Join', exact: true }).click(); await p.see('Entered · 1 round · 1 signed up').waitFor();
+    await p.page.getByText('Pause next week').click(); await p.see('Entered · 1 round · 1 signed up').waitFor({ state: 'hidden' });
+    await p.page.goto(`${town.url}/battles?tab=5`); await p.see('Battle Radio').waitFor(); await p.see(/Play the lineup|No battles on air yet/).waitFor(); await p.done();
+    // A server that is older than the site says so, and doesn't show a number.
+    const o = await person('kaylo', '/'); await o.page.route('**/v1/leagues', (r) => r.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"not_found"}' }));
+    await o.page.goto(`${town.url}/battles?tab=4`); await o.see(/isn't ready yet/).waitFor(); await o.done();
+  },
   async 'buying credits and membership, with a stand-in for the payment company'() {
     const p = await person('kaylo', '/shop'), had = (await call('kaylo', 'GET', '/v1/me')).user.credits, open = (site) => fetch(`http://127.0.0.1:${town.town}/demo/shop`, { method: 'POST', body: JSON.stringify({ site }) });
     await p.see('Nothing for sale yet').waitFor(); await open(town.url); await p.page.reload();

@@ -9,7 +9,7 @@ import { RULES } from './rules.js';
 
 const RULES_DATE = 'December 25, 2026';
 const PRIVACY_DATE = 'December 29, 2026';
-const TERMS_DATE = 'December 27, 2026';
+const TERMS_DATE = 'December 29, 2026';
 const SAFETY_DATE = 'December 26, 2026';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -78,7 +78,7 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <ul>
 <li>Your handle, artist name, and whatever you add to your page: picture, motto, city, links</li>
 <li>Your songs, beats, pictures, lyrics, comments and messages</li>
-<li>What you do here: who you follow and block, likes, listens, judging, votes, contests, crews, credits, membership, and whose pages you visit</li>
+<li>What you do here: who you follow and block, likes, listens, judging, votes, contests, leagues, crews, credits, membership, and whose pages you visit</li>
 <li>Who invited you, when you joined and when you were last around</li>
 <li>What the team did about something of yours, and why</li>
 <li>The model of each phone you’re signed in on, so you can sign it out</li>
@@ -139,7 +139,7 @@ ${RULES.shop.packs.map((p) => `<li>${p.credits.toLocaleString('en-US')} credits:
 ${env.PLAY_SERVICE_ACCOUNT ? `<h2>In the app from Google Play</h2>
 <p>There you pay through Google Play, in the money of your country, and Google sends you the receipt. Membership bought there is stopped in your subscriptions in Google Play, or with the same tap as everywhere else on Deivox. Google can pay money back as well, by its own rules, and then what it bought goes too.</p>
 ` : ''}<h2>What credits are</h2>
-<p>Credits are for spending on Deivox: a day in Hot, a judge session, extra listens, a full read by Barvis, a review by the team, or membership, for you or somebody else. The ones you buy and the ones you earn are the same, and they don’t run out. They aren’t money, they have no cash value, and they can’t be passed on or paid out. What you can give somebody is membership.</p>
+<p>Credits are for spending on Deivox: a day in Hot, a place for your battle on Battle Radio, a judge session, extra listens, a full read by Barvis, a review by the team, or membership, for you or somebody else. The ones you buy and the ones you earn are the same, and they don’t run out. They aren’t money, they have no cash value, and they can’t be passed on or paid out. What you can give somebody is membership.</p>
 <h2>What money doesn’t buy</h2>
 <p>A better rating, a place in a chart, a win or a crown. Sessions and extra listens give you feedback. Judges hear the song blind. These reviews have no weight in ratings, charts or contests. If fewer judges than you paid for hear your song within ${RULES.hearing.hours} hours, you get the credits for the missing ones back by themselves.</p>
 <h2>Getting your money back</h2>

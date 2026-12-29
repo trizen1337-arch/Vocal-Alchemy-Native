@@ -304,6 +304,8 @@ class SocialApi(
             "no_battle" -> "That battle isn't there any more"
             "no_beat" -> "That beat isn't there any more"
             "no_crew" -> "That crew isn't there any more"
+            // The server doesn't have this yet: it is older than the app.
+            "not_found" -> "This part of Deivox isn't ready yet. Try again later"
             "self" -> "That's you"
             "blocked" -> "You two have blocked each other"
             "storage_not_ready" -> "Uploads aren't set up yet"

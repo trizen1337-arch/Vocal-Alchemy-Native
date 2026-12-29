@@ -86,11 +86,20 @@ test('nothing someone wrote is left in the database when they delete their accou
   await ok(w.put(`/v1/shared/${own}/words`, u, { heading: 'zzmark', body: 'zzmark waits' }));
   const theirs = (await ok(w.post('/v1/shared', mate, { title: 'Ours', invite: ['leaver'] }))).song.id;
   await ok(w.post(`/v1/shared/${theirs}/join`, u, { what: 'zzmark part' })); await ok(w.put(`/v1/shared/${theirs}/words`, u, { heading: 'Verse', body: 'zzmark waits here too' }));
+  // A league, a pitch, a place on Battle Radio, and a pick for the team.
+  const week = (await ok(w.get('/v1/leagues', u))).next;
+  for (const x of [u, mate]) await ok(w.post('/v1/leagues/acapella', x, { week, rounds: 1 }));
+  await ok(w.post(`/v1/pitches/${song}`, u));
+  const ad = await ok(w.get(`/v1/battles/${battle}/promote`, u));
+  await ok(w.post(`/v1/battles/${battle}/promote`, u, { request: ad.request, pushes: 1, cost: ad.cost, with: 'credits' }));
+  w.env.DB.db.exec(`INSERT INTO battle_spotlights VALUES (1, '${battle}', '${u.id}'); INSERT INTO league_verses VALUES ('w_x', 1, '${u.id}', '${song}')`);
   await ok(w.del('/v1/me', u));
   assert.deepEqual(search(w), []);
+  for (const [table, col, left] of [['league_entries', 'artist', 0], ['league_verses', 'artist', 0], ['playlist_pitches', 'artist', 0], ['battle_spotlights', 'editor', 0], ['battle_promos', 'paid_by', 1]])
+    assert.equal(w.sql(`SELECT COUNT(*) n FROM ${table} WHERE ${col} = ?`, u.id).n, left, table);
   assert.equal(w.sql(`SELECT COUNT(*) n FROM users WHERE handle = 'leaver'`).n, 0);
   // Everyone else goes on.
-  for (const path of ['/v1/activity', '/v1/pulse?detail=1', '/v1/chats', '/v1/feed/new?battles=1', '/v1/battles', '/v1/beats', '/v1/collabs', '/v1/discover', '/v1/users/mate/battles', '/v1/users/mate']) {
+  for (const path of ['/v1/activity', '/v1/pulse?detail=1', '/v1/chats', '/v1/feed/new?battles=1', '/v1/battles', '/v1/beats', '/v1/collabs', '/v1/discover', '/v1/users/mate/battles', '/v1/users/mate', '/v1/leagues', '/v1/battle-radio']) {
     for (const x of [mate, boss]) assert.equal((await w.get(path, x)).status, 200, path);
   }
 });

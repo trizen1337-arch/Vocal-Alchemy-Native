@@ -43,7 +43,7 @@ export class ApiError extends Error {
 const FRIENDLY = {
   signed_out: 'Signed out. Sign in again', banned: 'This account is suspended', no_track: "That song isn't there any more", no_room: "That room isn't there any more",
   no_user: 'Nobody has that handle', no_battle: "That battle isn't there any more", no_beat: "That beat isn't there any more", no_crew: "That crew isn't there any more",
-  self: "That's you", blocked: 'You two have blocked each other', storage_not_ready: "Uploads aren't set up yet",
+  not_found: "This part of Deivox isn't ready yet. Try again later", self: "That's you", blocked: 'You two have blocked each other', storage_not_ready: "Uploads aren't set up yet",
 };
 const friendly = (code, status) => FRIENDLY[code] || (status === 0 ? "Can't reach Deivox right now" : `Something went wrong (${status})`);
 
