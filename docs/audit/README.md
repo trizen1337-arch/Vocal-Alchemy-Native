@@ -7,7 +7,7 @@ The sound, saving and storage parts are in good shape; the gaps are in looking a
 
 | File | What it holds |
 | --- | --- |
-| [LEDGER.md](LEDGER.md) | 31 findings, P0 to P3, each with place, evidence, fix and test |
+| [LEDGER.md](LEDGER.md) | 32 findings, P0 to P3, each with place, evidence, fix and test |
 | [EVIDENCE.md](EVIDENCE.md) | what was checked and held up, test runs, Google's pages, what wasn't checked |
 | [HANDOFF-PHONE-TEST.md](HANDOFF-PHONE-TEST.md) | 16 things only a real phone can show |
 | [probes/wanted.test.mjs](probes/wanted.test.mjs) | tests that fail today and pass once PR-002, 003, 005, 019 and 021 are done |
@@ -31,7 +31,7 @@ The sound, saving and storage parts are in good shape; the gaps are in looking a
 4. **With Codex:** PR-004, PR-005, PR-014 together with Google sign-in.
 5. **The Play copy:** PR-006, PR-013, PR-022, PR-015, then PR-009 last, so that the forms describe what is really in it.
 6. **The owner:** PR-007 on a phone, PR-008, PR-010, PR-023 in Play Console.
-7. PR-016, 017, 018, 024, 025 before more than a few hundred people. P3 along the way.
+7. PR-024 and PR-032 before the next release build, so that a red run means something. PR-016, 017, 018, 025 before more than a few hundred people. P3 along the way.
 
 ## For Codex
 

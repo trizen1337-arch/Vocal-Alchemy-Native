@@ -12,13 +12,13 @@ Don't repeat what is here unless the files named have changed since `018334b`. "
 | Account deletion and recovery | In the app (Settings) and at `/delete-account` without the app; asks for the password; the person's words and files go (`profile.js`, `leaving.test.js`); recovery code shown once and stored scrambled | PR-003, 004, 014, 019, 028 |
 | Moderation, reporting, blocking | Report on songs, beats, comments, messages, rooms, people, playlists, crews and battles; hidden by itself at 3 reports; blocking works both ways in songs, chats and rooms; team roles by rank; every action in a log; private messages reach the team only through a report | PR-002, 003, 005, 020, 021 |
 | Permissions and microphone | Only what is used; microphone asked for when recording; recording runs as a microphone foreground service and handles a refusal; Do Not Disturb is given back afterwards; only `MainActivity` is open to other apps | PR-015 |
-| Signing and updates | CI signs with the app's own key, checks the certificate, and a version number can't go down; database upgrades of saved projects are tested both ways | PR-023 |
-| Saving and recovery | Saves go to a new file, are flushed, read back and swapped; `.bak`; 7 days of trash; songs found again after removing the app; a take cut off is offered back | PR-029 |
+| Signing and updates | CI signs with the app's own key and checks the certificate, the name `com.deivox` and the version on the finished file; bringing songs over from the older app is tested on the emulator | PR-023 |
+| Saving and recovery | Saves go to a new file, are flushed, read back and swapped; `.bak`; 7 days of trash; songs found again after removing the app; a take cut off is offered back | PR-029, 032 |
 | Offline | The studio makes no network calls at all; posts wait in an outbox and pick up where they stopped | PR-025 (website) |
 | Recording and export | The take's header is kept right while recording; a full disk is noticed; an export is written aside, read back, then named | PR-007 |
 | Worker use | Typical request 3 ms of processor time, 1 in 100 about 20 ms, limit 1,000 ms; about 6 queries and 46 rows a request; Barvis's AI is capped below the free amount | PR-018 |
 | Storage | The count and the real files match exactly, with nothing left over; two uploads at once can't pass the cap; both buckets are closed to the public | PR-016, 017 |
-| Tests | see below | PR-024, 026 |
+| Tests | see below | PR-024, 026, 032 |
 
 Also held up: passwords are stretched on the device and scrambled again on the server; session tokens are stored scrambled; the website's cookies are `HttpOnly` with an origin
 check and a strict content policy; Stripe's messages are checked, counted once, and refunds take credits back; Google Play purchases are checked on the server;
@@ -33,10 +33,10 @@ imported project files are checked for size, names and hashes. A search through 
 | Website tests (Node, here) | `018334b` | 29 of 30, 1 skipped |
 | `probes/wanted.test.mjs` | `018334b` | 7 wanted behaviours, none there yet (as meant) |
 | Release workflow, GitHub | `4b7fb89` | passed |
-| Full Android suite with emulator, GitHub | `f549547` | passed, the last time before beta 4 |
-| Full Android suite with emulator, GitHub, run 52422285236 | `018334b` | RESULT_PENDING |
+| Tests without a phone, GitHub, run 52262861218 | `9681415` | passed (the emulator part failed there and passed on `5c40980`, right before beta 4) |
+| Full Android suite, GitHub, run 52422285236 | `018334b` | emulator part passed; sound checks passed; 768 of 769 tests without a phone, the failing one is PR-032 |
 
-About 760 tests run without a phone (studio, project files, snap, Barvis, social), 41 on an emulator, and some 15 sound programs on the build machine.
+769 tests run without a phone (studio, project files, snap, Barvis, social), 41 on an emulator, and some 15 sound programs on the build machine.
 Not covered by any: a real microphone, USB or Bluetooth, calls, other makers' battery managers, iPhone browsers, two phones at once, the server under load, going back after a bad release.
 
 ## What it costs as it grows (an estimate, straight-line from today's use)

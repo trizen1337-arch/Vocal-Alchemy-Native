@@ -13,7 +13,7 @@ This repository is public. Entries that touch security say what is wrong and how
 | --- | --- | --- |
 | P0 | 0 | |
 | P1 | 11 | PR-001 to PR-011 |
-| P2 | 14 | PR-012 to PR-025 |
+| P2 | 15 | PR-012 to PR-025, PR-032 |
 | P3 | 6 | PR-026 to PR-031 |
 
 **Codex's areas** (Google sign-in, beta enrollment, website onboarding) are touched by PR-004, PR-005, PR-008, PR-009, PR-010 and
@@ -186,7 +186,8 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 
 ### PR-024 Work on `codex/**` isn't tested for Android or the server
 - **Confirmed.** `core-loop-checks.yml:8` and `social-worker.yml:5` run only for `claude/**`. Since beta 4, 7 commits changed 15 files of the app's code and 7 of the server's; the only checks they
-  got were the website's. This audit's branch ran the full Android suite on them for the first time: result in `EVIDENCE.md`.
+  got were the website's. This audit's branch ran the full Android suite on them for the first time (run 52422285236): the emulator part passed, and 768 of 769
+  tests without a phone; the one that failed is PR-032. Beta 4 itself (`4b7fb89`) had only the quick checks and the release build; its last full parts passed on commits just before it.
 - `main` and the release branch have no protection, so anything can be pushed to the branch that signs releases.
 - **Fix:** both workflows for every branch and pull request; protection for the release branch. **Test:** a push to `codex/x` that breaks a server test turns red.
 
@@ -194,6 +195,14 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 - **Likely.** The studio asks the browser to keep its storage and ignores the answer (`web/studio/page/store.js:73`). Where the browser says no, it may clear songs when space is short or, in
   Safari, after a while without a visit. Nothing tells people.
 - **Fix:** read the answer, say plainly where the songs are, offer "Save a project file" after a session. **Test:** with the answer forced to no, the notice shows.
+
+### PR-032 The test for a take that lands and is saved fails now and then
+- **Confirmed that it fails; the reason is likely, not proven.** `RecoveredTakesTest.kt:119-129` ran out of time in run 52422285236. The same app code passed it on `9681415`, so it depends on timing.
+- Most likely place: `SongController.kt:1216-1221`. The saving thread looks for journals and then sets `journalsLeft = false`, while the main thread sets it to `true` as a take begins (line 1986). If a save
+  ends in that moment, the mark is lost and the finished take's journal stays behind. In that case nothing is lost: line 1230 clears it when the song is next opened. Another cause, one where the take
+  doesn't land, isn't ruled out, and that is why this is P2.
+- **Fix:** let one thread own the mark, or count takes instead of a yes or no. Make the test say which half didn't happen: landed, or saved.
+- **Test:** `RecoveredTakesTest` passes 200 times in a row on a busy machine, and once with a save held back until after the take has begun.
 
 ## P3: when there is time
 
