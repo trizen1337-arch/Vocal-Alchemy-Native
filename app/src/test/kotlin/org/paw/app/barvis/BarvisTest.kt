@@ -56,6 +56,19 @@ class BarvisTest {
         for (a in listOf(Act.Chop, Act.Analyze, Act.EvenOut)) assertEquals(Kind.Go, a.kind)
     }
 
+    /** From pieces to pads: how to cut, which track, and whether the sounds there are to go. It opens a page too. */
+    @Test fun putsPiecesOnPads() {
+        does("Put the chops on my pads.", Act.ToPads, "", Where.Song)
+        does("chop my vocals onto the pads", Act.ToPads, "phrases vocals", Where.Song)
+        does("put my vocal chops on the drum pads", Act.ToPads, "vocals", Where.Song)
+        does("replace my pads with these chops", Act.ToPads, "swap", Where.Song)
+        does("chop this drum loop and put it on pads", Act.ToPads, "hits drum", Where.Song)
+        does("slice this loop on the beat and load it on the pads", Act.ToPads, "beat", Where.Song)
+        does("open the pads", Act.Pads, null, Where.Song)
+        does("chop my vocals", Act.Chop, null, Where.Song)
+        assertEquals(Kind.Go, Act.ToPads.kind)
+    }
+
     /** With a song open it is this song that is recorded, unless another one is asked for. */
     @Test fun recordsTheSongThatIsOpen() {
         does("let's record", Act.Record, null, Where.Song)

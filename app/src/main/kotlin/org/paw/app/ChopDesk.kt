@@ -22,6 +22,7 @@ import org.paw.app.model.Cut
 import org.paw.app.model.CutWhy
 import org.paw.app.model.LevelHint
 import org.paw.app.model.MIN_CLIP_FRAMES
+import org.paw.app.model.PadPiece
 import org.paw.app.model.PieceEdit
 import org.paw.app.model.SAMPLE_RATE
 import org.paw.app.model.Segment
@@ -39,6 +40,7 @@ import org.paw.app.model.inRecording
 import org.paw.app.model.layersUnder
 import org.paw.app.model.levelHints
 import org.paw.app.model.onTimeline
+import org.paw.app.model.padPieces
 import org.paw.app.model.segmentChanges
 import org.paw.app.model.segments
 import org.paw.app.model.sharedCuts
@@ -276,6 +278,12 @@ class ChopDesk internal constructor(private val c: SongController, private val s
         quiet()
         before = on
         if (was == ALL) hear(ALL)
+    }
+
+    /** What was found, as sounds for pads. Nothing has to be cut on the timeline for it. */
+    fun padPieces(): List<PadPiece> {
+        val v = view ?: return emptyList()
+        return padPieces(v.clip, v.cuts, v.attacks, v.segments.map { it.kind }, c.song.track(trackId)?.name.orEmpty(), settings.fadeMs)
     }
 
     /** Stops what is played. */

@@ -23,6 +23,13 @@ internal fun slotOf(a: Act, cue: String, ts: List<Tok>, line: String, reader: Re
             val named = if (how == "beat") ws.firstOrNull { it in TRACK_WORDS && it != "beat" && it != "me" }.orEmpty() else track().takeIf { it != "me" }.orEmpty()
             listOf(how, out, if ("takes" in ws) "takes" else "", named).filter { it.isNotEmpty() }.joinToString(" ")
         }
+        // The same for the pads, "swap" with it when the sounds there are to go: "beat sample swap".
+        Act.ToPads -> ws.withoutPads().let { rest ->
+            // "My vocal chops" are there already; only somebody who says how, or to do it, wants it cut.
+            val how = chopMode(rest).takeIf { m -> m == "beat" || m == "silence" || rest.any { it in CUTTING } }.orEmpty()
+            val named = rest.firstOrNull { it.startsWith("track_") }?.replace('_', ' ') ?: rest.firstOrNull { it in TRACK_WORDS && it !in setOf("me", "everything", "master") && !(it == "beat" && how == "beat") }.orEmpty()
+            listOf(how, named, if (ws.any { it in SWAPPING }) "swap" else "").filter { it.isNotEmpty() }.joinToString(" ")
+        }
         Act.Analyze, Act.EvenOut -> track().takeIf { it != "me" }.orEmpty()
         Act.SetTempo -> number(30f..300f).ifEmpty { if (ws.any { it in setOf("faster", "up", "quicker") }) "faster" else if (ws.any { it in setOf("slower", "slow", "down") }) "slower" else "" }
         Act.CountIn -> if (ws.any { it in OFF }) "off" else number(1f..4f)
@@ -41,6 +48,13 @@ internal fun slotOf(a: Act, cue: String, ts: List<Tok>, line: String, reader: Re
         else -> ""
     }
 }
+
+private val SWAPPING = setOf("replace", "swap", "overwrite", "instead", "change")
+private val CUTTING = setOf("chop", "slice", "split", "cut", "dice", "flip", "phrase", "phrases", "line", "lines", "sentence", "sentences", "hit", "hits", "transient", "transients")
+private val PADS = setOf("pads", "pad", "sampler", "mpc", "machine", "kit")
+
+/** Where it goes says nothing about what is cut: "drum pads" are no drums. */
+private fun List<String>.withoutPads(): List<String> = filterIndexed { i, w -> w !in PADS && !(getOrNull(i + 1) in PADS && w in setOf("drum", "drums", "beat", "beats")) }
 
 private val QUIET = setOf("silent", "silence", "silences", "silents", "gap", "gaps", "pauses", "empty", "dead_air", "quiet", "air")
 private val TAKING_OUT = setOf("take", "cut", "remove", "strip", "clean", "get", "delete", "get_rid_of", "kill", "lose")

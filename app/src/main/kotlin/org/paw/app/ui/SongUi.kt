@@ -42,8 +42,9 @@ sealed interface SongPanel {
     /** Input device, output route, latency and the phone mic boost. */
     data object Io : SongPanel
 
-    /** Turns the selected audio clip into a sample on a beat track. */
-    data class SampleToKit(val trackId: Int, val clipId: Int) : SongPanel
+    /** Turns the selected audio clip into a sample on a beat track. [pieces]: it was cut up, and all of its pieces are
+     *  wanted, on free pads (false) or over the ones that are there (true). */
+    data class SampleToKit(val trackId: Int, val clipId: Int, val pieces: Boolean? = null) : SongPanel
 
     /** Which sound an instrument track plays, and the SoundFonts they come from. */
     data class Sounds(val trackId: Int) : SongPanel

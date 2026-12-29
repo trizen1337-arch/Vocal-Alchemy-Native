@@ -111,7 +111,7 @@ fun SocialSession.barvis(step: Step): Done {
 
         // Inside a song.
         Act.Tracks, Act.Mixer, Act.Pads, Act.Keys, Act.Lyrics, Act.SongSettings, Act.Input, Act.Takes, Act.Effects, Act.Tune, Act.MixForMe, Act.Mastering, Act.SaySound, Act.AddBeat, Act.Export, Act.Record, Act.Stop, Act.Play, Act.Pause, Act.Restart, Act.Undo,
-        Act.Chop, Act.Analyze, Act.EvenOut, Act.Redo, Act.SetTempo, Act.Click, Act.CountIn, Act.Mute, Act.Solo, Act.Volume, Act.Autotune, Act.Loop, Act.AddDrums, Act.AddInstrument, Act.AddTrack, Act.Retake, Act.Monitor, Act.DeleteTake -> Done.Elsewhere
+        Act.Chop, Act.ToPads, Act.Analyze, Act.EvenOut, Act.Redo, Act.SetTempo, Act.Click, Act.CountIn, Act.Mute, Act.Solo, Act.Volume, Act.Autotune, Act.Loop, Act.AddDrums, Act.AddInstrument, Act.AddTrack, Act.Retake, Act.Monitor, Act.DeleteTake -> Done.Elsewhere
     }
 }
 

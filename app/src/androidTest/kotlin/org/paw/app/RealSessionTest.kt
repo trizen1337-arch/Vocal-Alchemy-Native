@@ -250,6 +250,20 @@ class RealSessionTest {
         ui { desk.hear(1) }
         waitFor("a piece plays") { desk.hearing == 1 && c.status.transport != TRANSPORT_STOPPED }
         ui { desk.quiet() }
+        // The same pieces on pads of a new beat track, one heard first, one struck, and taken off again.
+        val whole = c.song
+        val pieces = ui { desk.padPieces() }
+        assertTrue(ui { c.auditionPad(2, pieces[1]) })
+        waitFor("the piece plays as its pad would") { c.status.transport != TRANSPORT_STOPPED }
+        ui { c.endAudition() }
+        val on = ui { c.putOnPads(null, pieces.map { it.sound }) }!!
+        assertEquals(pieces.map { it.sound.srcStart to it.sound.length }, c.song.track(on.track)!!.samples.map { it.srcStart to it.length })
+        ui { c.triggerSample(on.track, on.pads[0]) }
+        Thread.sleep(400)
+        assertTrue("every pad has its sound: ${c.message}", c.message?.contains("could not be read") != true)
+        assertEquals("the clip is still whole", listOf(was), lead().clips)
+        ui { c.undo() }
+        assertEquals(whole.tracks, c.song.tracks)
         val before = c.song
         assertTrue(ui { desk.apply() })
         ui { desk.close() }

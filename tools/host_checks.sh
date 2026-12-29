@@ -32,7 +32,7 @@ g++ -std=c++17 -O2 -Wall -Wextra -I"$c" -I"$c/effects/signalsmith" tools/tune_sa
 # AutoChop: the curves it goes by, where exactly it cuts, and that a chopped clip sounds as it did.
 g++ -std=c++17 -O2 -Wall -Wextra -I"$c" -I"$c/effects/signalsmith" tools/soundmap_sanity.cpp "$c"/{SoundMap,WavFile}.cpp -o /tmp/soundmap_sanity
 /tmp/soundmap_sanity | grep -v "^PASS"
-g++ -std=c++17 -O2 -Wall -Wextra -I"$c" -I"$c/effects/signalsmith" tools/autochop_sanity.cpp "$c"/{SoundMap,Timeline,WavFile}.cpp -o /tmp/autochop_sanity
+g++ -std=c++17 -O2 -Wall -Wextra -I"$c" -I"$c/effects/signalsmith" tools/autochop_sanity.cpp "$c"/{Sampler,SoundMap,Timeline,WavFile}.cpp -o /tmp/autochop_sanity
 /tmp/autochop_sanity
 /tmp/tune_sanity
 g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/recording_sanity.cpp "$c"/{LatencyProbe,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/recording_sanity

@@ -137,6 +137,41 @@ class PadsTest {
         assertNull(c.addSound(id, c.kits.kit("hands-1")!!, 0))
     }
 
+    /** Pieces of a recording: over pads somebody picked, then on free ones, in one step, and saved as pads always were. */
+    @Test fun piecesGoOnPadsInOneStep() {
+        val id = c.addBeatTrack()
+        until("the kit") { ShadowEngine.bankSize == 16 }
+        val p = c.newPattern(id)
+        c.setStep(p, pads(id)[1].id, 4, true)
+        val before = c.song
+        fun piece(n: Int, frames: Long = 9_000) = Sample(0, "Vox $n", "audio/vox.wav", n * 9_000L, frames, gain = 1.4f, fadeIn = 1f, fadeOut = 10f)
+        val over = setOf(pads(id)[3].id, pads(id)[1].id)
+        val plan = c.padFill(id, List(4) { piece(it) }, over)
+        assertEquals("a plan changes nothing", before, c.song)
+        val done = c.putOnPads(id, List(4) { piece(it) }, over)!!
+        assertEquals(plan.got, done.pads); assertEquals(2 to 0, done.replaced to done.left)
+        assertEquals(18, pads(id).size)
+        assertEquals(listOf("Vox 0", "Vox 1", "Vox 2", "Vox 3"), listOf(1, 3, 16, 17).map { pads(id)[it].name })
+        assertEquals("the step plays the new sound", before.pattern(p), c.song.pattern(p))
+        until("the new sounds") { ShadowEngine.bankSize == 18 }
+        assertEquals(1.4f, ShadowEngine.bankShapes[1 * SHAPE_STRIDE], 0f); assertEquals(48f, ShadowEngine.bankShapes[1 * SHAPE_STRIDE + 5], 0f)
+        assertTrue(ShadowEngine.bankPaths[1].endsWith("audio/vox.wav"))
+        assertEquals("nothing is lost in the file", c.song.tracks, songFromJson(c.song.toJson()).tracks)
+        val after = c.song
+        // Another kit leaves them alone: they are the musician's own.
+        c.setKit(id, "drill-1"); assertEquals("Vox 0", pads(id).first { it.id == done.pads[0] }.name); c.undo()
+        c.undo(); assertEquals(before.tracks, c.song.tracks)
+        c.redo(); assertEquals(after.tracks, c.song.tracks)
+        // More than fits, onto a track of their own: one step again, that track included.
+        val all = c.putOnPads(null, List(40) { piece(it) })!!
+        assertEquals(32, pads(all.track).size); assertEquals(8, all.left)
+        assertEquals(before.tracks.size + 1, c.song.tracks.size)
+        val full = c.song
+        assertNull(c.putOnPads(all.track, listOf(piece(1)))); assertEquals("A track has room for 32 pads", c.message); assertEquals(full, c.song)
+        assertNull("not onto a voice", c.putOnPads(1, listOf(piece(1))))
+        c.undo(); assertEquals(after.tracks, c.song.tracks)
+    }
+
     @Test fun aPadsSettingsAreKeptAndHeard() {
         val id = c.addBeatTrack()
         until("the kit") { ShadowEngine.bankSize == 16 }

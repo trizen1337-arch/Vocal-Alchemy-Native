@@ -1,15 +1,18 @@
 // What a chopped clip sounds like, through the renderer that plays and exports a song: the same as before, to the bit,
 // and without a click where a piece was taken out, turned up or moved. All sound is made up here.
 //   g++ -std=c++17 -O2 -Wall -Wextra -Iapp/src/main/cpp -Iapp/src/main/cpp/effects/signalsmith tools/autochop_sanity.cpp
-//     app/src/main/cpp/{SoundMap,Timeline,WavFile}.cpp -o /tmp/autochop_sanity
-// The lists of clips are the ones model/AutoChop.kt makes; AutoChopTest.kt holds it to them.
+//     app/src/main/cpp/{Sampler,SoundMap,Timeline,WavFile}.cpp -o /tmp/autochop_sanity
+// The lists of clips are the ones model/AutoChop.kt makes; AutoChopTest.kt holds it to them. The pads at the end are
+// the ones model/PadPieces.kt makes, through the sampler; PadPiecesTest.kt holds it to them.
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <random>
 #include <string>
 #include <vector>
 
+#include "Sampler.h"
 #include "SoundMap.h"
 #include "Timeline.h"
 #include "WavFile.h"
@@ -59,6 +62,23 @@ V words(double hz, double room, double shift = 0) {
         const double amp = w < 0.3 ? std::min({1.0, w / 0.02, (0.3 - w) / 0.05}) : 0;
         x[i] = static_cast<float>(0.4 * amp * std::sin(2 * M_PI * hz * t)) + n(g);
     }
+    return x;
+}
+// A piece on a pad, struck once: [in] and [out] are its fades in ms.
+V strike(const std::string& p, int64_t from, int64_t to, float gain, float in, float out) {
+    SampleBank bank;
+    Sample s;
+    std::string err;
+    if (!loadSampleSlice(p, from, to - from, s, err)) return {};
+    s.trackId = 1;
+    s.shape.gain = gain; s.shape.fadeIn = static_cast<int>(in * 48); s.shape.fadeOut = static_cast<int>(out * 48);
+    bank.samples.push_back(s);
+    VoicePool pool;
+    pool.adopt(&bank);
+    pool.start(0, 1.0f, 0, true);
+    const int64_t frames = to - from + 1000;
+    V x(static_cast<size_t>(frames) * 2);
+    for (int64_t at = 0; at < frames; at += 192) pool.render(static_cast<int>(std::min<int64_t>(192, frames - at)), [&](int) { return &x[at * 2]; });
     return x;
 }
 }  // namespace
@@ -167,6 +187,44 @@ int main() {
             lost = std::min(lost, e / f);
         }
         check(lost > 0.93, "a drum keeps its attack when its slice is moved", lost);
+    }
+    {   // The pieces on pads: words cut in their pauses, a held note on the beat, drums before they are struck.
+        V note(all), drums(all);
+        for (int64_t i = 0; i < all; ++i) note[i] = static_cast<float>(0.4 * std::sin(2 * M_PI * 210.0 * i / kRate));
+        for (int k = 0; k < 12; ++k) for (int i = 0; i < 20000 && k * 24000 + 500 + i < all; ++i) drums[k * 24000 + 500 + i] += static_cast<float>(0.7 * std::sin(2 * M_PI * 90 * i / kRate + 0.9) * std::exp(-i / 5000.0));
+        const std::string n = write("pad_note", note), d = write("pad_drums", drums);
+        std::vector<int64_t> beat, struck;
+        for (int k = 1; k < 12; ++k) { beat.push_back(k * 24000 + 77); struck.push_back(k * 24000 + 500); }
+        const auto hits = cutSpots(d, struck, std::vector<int32_t>(struck.size(), kCutAttack));
+        struct Kind { const char* what; const std::string& path; const V& x; const std::vector<int64_t>& cuts; float in; };
+        for (const Kind& k : {Kind{"words", a, voice, cuts, 10}, Kind{"beat slices", n, note, beat, 10}, Kind{"drum hits", d, drums, hits, 1}}) {
+            std::vector<int64_t> e = {0};
+            e.insert(e.end(), k.cuts.begin(), k.cuts.end()); e.push_back(all);
+            double off = 0, edge = 0, after = 0;
+            for (size_t i = 0; i + 1 < e.size(); ++i) {
+                const int64_t len = e[i + 1] - e[i], in = static_cast<int64_t>(k.in * 48);
+                const V y = strike(k.path, e[i], e[i + 1], 1.7f, k.in, 10);
+                for (int64_t f = in; f < len - 480; ++f) off = std::max(off, std::fabs(y[2 * f] - static_cast<double>(k.x[e[i] + f]) * 1.7));
+                edge = std::max({edge, std::fabs(static_cast<double>(y[0])), std::fabs(static_cast<double>(y[2 * (len - 1)]))});
+                after = std::max(after, loudest(y, len, len + 1000));
+            }
+            check(off < 1e-6, (std::string(k.what) + " on pads: from cut to cut the recording, at the clip's level").c_str(), off);
+            check(edge < 0.002 && after == 0, (std::string(k.what) + ": they begin and end in silence, and nothing of the next piece is in them").c_str(), edge);
+        }
+        double lost = 1;
+        for (size_t i = 0; i + 1 < hits.size(); ++i) {
+            const V y = strike(d, hits[i], hits[i + 1], 1, 1, 10);
+            double e = 0, f = 0;
+            for (int64_t s = struck[i]; s < struck[i] + 480; ++s) { const float now = y[2 * (s - hits[i])]; e += now * now; f += drums[s] * drums[s]; }
+            lost = std::min(lost, e / f);
+        }
+        check(lost > 0.93, "a drum on a pad keeps its attack", lost);
+        // Thirty-two pads of two seconds, read from a file as they are when they are put there.
+        const auto t0 = std::chrono::steady_clock::now();
+        size_t held = 0;
+        for (int i = 0; i < 32; ++i) { Sample s; std::string err; loadSampleSlice(a, (i % 4) * 48000, 96000, s, err); held += s.audio->size() * 4; }
+        const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        std::printf("INFO  32 pads of 2 s: %.1f ms to read, %.1f MB\n", took, static_cast<double>(held) / 1e6);
     }
     std::printf(failures ? "%d FAILED\n" : "ALL PASS\n", failures);
     return failures ? 1 : 0;

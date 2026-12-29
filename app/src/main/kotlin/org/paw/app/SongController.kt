@@ -65,7 +65,11 @@ import org.paw.app.model.harmoniesIn
 import org.paw.app.model.NoteLength
 import org.paw.app.model.inTime
 import org.paw.app.model.Hit
+import org.paw.app.model.PadFill
+import org.paw.app.model.PadPiece
 import org.paw.app.model.Pattern
+import org.paw.app.model.filledWith
+import org.paw.app.model.padFrames
 import org.paw.app.model.Sample
 import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.TRACK_BUS
@@ -144,6 +148,8 @@ import org.paw.app.model.castOf
 import org.paw.app.model.toJson
 import org.paw.app.model.MixMeasurement
 import org.paw.app.model.MAX_CLIP_GAIN
+import org.paw.app.model.MAX_PADS_FRAMES
+import org.paw.app.model.MAX_PAD_GAIN
 import org.paw.app.model.clampFades
 import org.paw.app.model.cutTake
 import org.paw.app.model.encodeM4a
@@ -280,10 +286,10 @@ class SongController(
         const val MAX_REFERENCES = 12
 
         /** Longest slice a pad holds in memory: 30 s, about 11.5 MB. */
-        const val MAX_SAMPLE_FRAMES = 30L * SAMPLE_RATE
+        const val MAX_SAMPLE_FRAMES = org.paw.app.model.MAX_PAD_FRAMES
 
         /** Pads a finger can still tell apart on a phone. */
-        const val MAX_PADS = 32
+        const val MAX_PADS = org.paw.app.model.MAX_PADS
 
         /** Bank and hit pushes run one at a time, so a slow bank load can
          *  never land after the hits that were computed for the next one. */
@@ -684,7 +690,7 @@ class SongController(
 
     // The take picker has its own temporary loop. Auditions change only what
     // the engine hears, never the song, the undo stack or a saved project.
-    private data class Audition(val trackId: Int, val returnTo: Long)
+    private data class Audition(val trackId: Int, val returnTo: Long, /** Without the track's effects, level and side. */ val bare: Boolean = false)
     private var audition: Audition? by mutableStateOf(null)
     /** A take, a piece or a preview is played in the place of its track. */
     internal val tryingOut: Boolean get() = audition != null
@@ -698,11 +704,14 @@ class SongController(
     }
 
     /** Has the engine loop [part] with [heard] in the place of its track, or that track [alone]. */
-    internal fun auditionTrack(heard: Track, part: VocalPhrase, alone: Boolean = false): Boolean {
+    internal fun auditionTrack(heard: Track, part: VocalPhrase, alone: Boolean = false, bare: Boolean = false): Boolean {
         if (!canWorkOnPhrase()) return false
-        if (audition?.trackId != heard.id) endAudition()
+        if (audition?.trackId != heard.id || audition?.bare != bare) endAudition()
         if (!requestFocus()) return false
-        if (audition == null) audition = Audition(heard.id, livePlayhead())
+        if (audition == null) {
+            audition = Audition(heard.id, livePlayhead(), bare)
+            if (bare) syncChain(heard)
+        }
         stopPreview()
         Engine.transportStopAll()
         syncClips(heard)
@@ -720,10 +729,20 @@ class SongController(
         val before = audition ?: return
         audition = null
         Engine.transportStopAll()
-        song.track(before.trackId)?.let { syncClips(it); syncParams(it) }
+        song.track(before.trackId)?.let { syncClips(it); syncParams(it); if (before.bare) syncChain(it) }
         syncLoop()
         seek(before.returnTo)
         abandonFocus()
+    }
+
+    /** Plays [piece] the way a pad would: the recording itself with the piece's level and fades, without the effects of
+     *  the track it lies on. It goes round until [endAudition]. */
+    internal fun auditionPad(trackId: Int, piece: PadPiece): Boolean {
+        val track = song.track(trackId) ?: return false
+        val s = piece.sound
+        fun frames(ms: Float) = (ms * SAMPLE_RATE / 1000f).toLong()
+        val clip = Clip(id = -1, take = s.take, start = piece.start, srcStart = s.srcStart, length = s.length, fadeIn = frames(s.fadeIn), fadeOut = frames(s.fadeOut), gain = s.gain)
+        return auditionTrack(track.copy(clips = listOf(clip), effects = emptyList(), gain = 1f, pan = 0f), VocalPhrase(clip.start, clip.end), alone = true, bare = true)
     }
 
     // ---- AutoChop: see ChopDesk ----
@@ -4243,22 +4262,55 @@ class SongController(
             message = "Samples go on beat tracks"
             return null
         }
-        val beatId = targetTrackId ?: addBeatTrack(kit = null)
-        // addBeatTrack already pushed this step's undo entry.
-        if (targetTrackId != null) pushUndo()
-        val beat = song.track(beatId) ?: return null
         val sample = Sample(
-            id = song.nextSampleId,
+            id = 0,
             name = name.trim().take(24).ifEmpty { "${src.name} ${src.clips.sortedBy { it.start }.indexOf(clip) + 1}" },
             take = clip.take,
             srcStart = clip.srcStart,
             length = clip.length.coerceAtMost(MAX_SAMPLE_FRAMES),
-            gain = clip.gain,
+            gain = clip.gain.coerceAtMost(MAX_PAD_GAIN),
         )
-        val updated = beat.copy(samples = beat.samples + sample)
-        commit(song.withTrack(updated).copy(nextSampleId = song.nextSampleId + 1))
-        message = "Added ${sample.name} to ${beat.name}"
-        return sample.id
+        val done = putOnPads(targetTrackId, listOf(sample)) ?: return null
+        message = "Added ${sample.name} to ${song.track(done.track)?.name}"
+        return done.pads.single()
+    }
+
+    /** Where some sounds went: the beat track and the pads on it. */
+    class OnPads(val track: Int, val pads: List<Int>, val replaced: Int, val left: Int, val heavy: Boolean)
+
+    /** What [putOnPads] would do with these, without doing it. */
+    internal fun padFill(targetTrackId: Int?, sounds: List<Sample>, over: Set<Int> = emptySet()): PadFill =
+        (song.track(targetTrackId ?: -1)?.samples ?: emptyList()).filledWith(sounds, over, song.nextSampleId, song.padFrames(targetTrackId))
+
+    /**
+     * Puts [sounds] on the pads of a beat track in their order, or of a new
+     * one when [targetTrackId] is null: over the pads in [over] first, then on
+     * free ones. What finds no pad is left off. One undo step, the new track
+     * included. Null, with the reason said, when nothing was put anywhere.
+     */
+    internal fun putOnPads(targetTrackId: Int?, sounds: List<Sample>, over: Set<Int> = emptySet()): OnPads? {
+        endAudition()
+        if (!canWorkOnPhrase()) {
+            message = "Finish the recording or export first"
+            return null
+        }
+        if (sounds.isEmpty() || notMyTurn()) return null
+        if (targetTrackId != null && song.track(targetTrackId)?.kind != TRACK_BEAT) {
+            message = "Samples go on beat tracks"
+            return null
+        }
+        val fill = padFill(targetTrackId, sounds, over)
+        if (fill.got.isEmpty()) {
+            message = if (fill.heavy) "The pads hold ${MAX_PADS_FRAMES / SAMPLE_RATE / 60} minutes of recordings already" else "A track has room for $MAX_PADS pads"
+            return null
+        }
+        stopComparing()
+        // addBeatTrack pushes this step's undo entry itself.
+        val id = targetTrackId ?: addBeatTrack(kit = null)
+        val track = song.track(id) ?: return null
+        if (targetTrackId != null) pushUndo()
+        commit(song.withTrack(track.copy(samples = fill.pads)).copy(nextSampleId = fill.nextId))
+        return OnPads(id, fill.got, fill.replaced, fill.left, fill.heavy)
     }
 
     fun renameSample(trackId: Int, sampleId: Int, name: String) {

@@ -93,8 +93,13 @@ class EditState {
     internal var chopAsk by mutableIntStateOf(0)
         private set
 
-    internal fun openChop(clipId: Int, wish: org.paw.app.model.ChopSettings = org.paw.app.model.ChopSettings(), level: Boolean = false) {
+    /** The pieces are wanted on pads: null not, false on free ones, true over the ones that are there. The page asks
+     *  which, as soon as it has found them. */
+    internal var chopToPads: Boolean? by mutableStateOf(null)
+
+    internal fun openChop(clipId: Int, wish: org.paw.app.model.ChopSettings = org.paw.app.model.ChopSettings(), level: Boolean = false, toPads: Boolean? = null) {
         chopWish = wish
+        chopToPads = toPads
         chopAsk++
         openTool(clipId, if (level) ClipTool.Even else ClipTool.Chop)
     }
@@ -102,6 +107,7 @@ class EditState {
     fun closeTool() {
         menuClip = null
         tool = null
+        chopToPads = null
     }
 
     fun zoomLanes(factor: Float) {

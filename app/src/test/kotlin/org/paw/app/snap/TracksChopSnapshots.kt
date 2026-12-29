@@ -2,11 +2,13 @@ package org.paw.app.snap
 
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -210,6 +212,79 @@ class TracksChopSnapshots : SnapshotBase() {
         val read = ShadowEngine.soundMapReads.get(); Thread.sleep(500)
         assertTrue("it stopped", ShadowEngine.soundMapReads.get() <= read + 1)
         assertEquals(before, c.song)
+        c.stop()
+    }
+
+    private fun beats(c: SongController, t: Int) = c.song.track(t)!!.samples
+
+    /** Hits of a drum loop onto the pads of a new beat track: heard first, chosen, put there, played and undone. */
+    @Test fun hits_go_on_pads() {
+        val c = songOf(); val ui = SongUi(); songWith(c, ui)
+        compose.runOnIdle { c.selectedClip = drums; ui.edit.openChop(drums.second, ChopSettings(ChopMode.Hits)) }
+        val d = desk(ui); val before = c.song; val sent = ShadowEngine.clipsOf[drums.first]
+        val v = d.view!!
+        compose.onNodeWithTag("chop-pads").performScrollTo().performClick(); settle()
+        compose.onNodeWithTag("pads-on-new").performScrollTo().performClick(); settle()
+        snap("chop-pads-new")
+        // One piece by itself, as its pad will play it; then the engine has the song's clips again.
+        compose.onNodeWithTag("pad-pieces").performScrollToNode(hasTestTag("hear-1"))
+        compose.onNodeWithTag("hear-1").performClick(); settle()
+        assertTrue(c.tryingOut)
+        ShadowEngine.clipsOf[drums.first]!!.let { assertEquals(1, it.size) }
+        compose.onNodeWithTag("hear-1").performClick(); settle()
+        assertTrue(!c.tryingOut); assertEquals(sent, ShadowEngine.clipsOf[drums.first])
+        assertEquals("nothing is changed by listening", before, c.song)
+        // Without the second.
+        compose.onNodeWithTag("piece-1").performClick(); settle()
+        val pieces = d.padPieces(); val wanted = pieces.indices.filter { it != 1 && pieces[it].kind != org.paw.app.model.SegmentKind.Silent }.map { pieces[it].sound }
+        assertTrue("there are more than fit: ${wanted.size}", wanted.size > 32 || wanted.size == v.segments.count { it.kind != org.paw.app.model.SegmentKind.Silent } - 1)
+        compose.onNodeWithTag("pads-apply").assertIsEnabled().performClick(); settle()
+        val on = ui.beatsTrack!!
+        assertEquals(before.tracks.size + 1, c.song.tracks.size)
+        assertEquals(wanted.take(32).map { it.srcStart to it.length }, beats(c, on).map { it.srcStart to it.length })
+        assertEquals("the recording's own clip is as it was", before.clip(drums), c.song.clip(drums))
+        assertEquals(org.paw.app.ui.SongMode.Beats, ui.mode); assertEquals(org.paw.app.ui.BeatsTab.Pads, ui.beatsTab)
+        snap("chop-pads-done")
+        val store = ProjectStore(app); store.save(c.projectDir, c.song)
+        assertEquals(beats(c, on), store.load(c.projectDir)!!.track(on)!!.samples)
+        compose.runOnIdle { c.undo() }; assertEquals(before.tracks, c.song.tracks)
+        c.stop()
+    }
+
+    /** Over pads that are there: only the marked ones, and only with the button. */
+    @Test fun phrases_replace_pads_and_barvis_shows_the_way() {
+        val c = songOf(); val ui = SongUi(); songWith(c, ui)
+        val t = compose.runOnIdle { c.addBeatTrack() }; compose.runOnIdle { ui.beatsTrack = t }
+        val before = c.song
+        fun ask(slot: String): Done { val d = compose.runOnIdle { c.barvis(Step(Act.ToPads, slot), ui, {}) }; compose.waitForIdle(); return d }
+        assertTrue(ask("phrases vocals swap") is Done.Yes)
+        until("the pieces are there") { ui.edit.chop?.view != null && ui.edit.chop?.progress == null }; settle()
+        val d = ui.edit.chop!!
+        assertEquals(vox.second, d.clipId); assertEquals(ChopMode.Phrases, d.settings.mode)
+        val sung = d.padPieces().filter { it.kind != org.paw.app.model.SegmentKind.Silent }.map { it.sound }
+        snap("chop-pads-replace")
+        val kit = beats(c, t)
+        // The first pad is to stay.
+        compose.onNodeWithTag("over-${kit[0].id}").performClick(); settle()
+        assertEquals("he only showed it", before, c.song)
+        compose.onNodeWithTag("pads-apply").assertIsEnabled().performClick(); settle()
+        val now = beats(c, t)
+        assertEquals(kit[0], now[0])
+        val got = now.filter { it.take == sung[0].take }
+        assertEquals(sung.map { it.srcStart }, got.map { it.srcStart }); assertEquals(sung.map { it.gain to it.fadeIn }, got.map { it.gain to it.fadeIn })
+        assertEquals("the pads keep their places", kit.map { it.id }, now.take(kit.size).map { it.id })
+        assertEquals("one more on a free pad", kit.size + 1, now.size)
+        compose.runOnIdle { c.undo() }; assertEquals(before.tracks, c.song.tracks)
+        // Cut up first: then those pieces are meant, on free pads, all of them, through Sample to kit.
+        compose.runOnIdle { ui.mode = org.paw.app.ui.SongMode.Tracks; c.selectedClip = vox; ui.edit.openChop(vox.second) }
+        val again = desk(ui); compose.runOnIdle { assertTrue(again.apply()); ui.edit.closeTool() }; settle()
+        val cut = c.clips().size
+        assertTrue(ask("vocals") is Done.Yes); settle()
+        assertTrue(ui.panel is org.paw.app.ui.SongPanel.SampleToKit)
+        snap("chop-pads-pieces")
+        compose.onNodeWithTag("pads-apply").performClick(); settle()
+        assertEquals(kit, beats(c, t).take(kit.size)); assertEquals(kit.size + minOf(cut, 16), beats(c, t).size)
+        assertEquals("the timeline stays cut as it was", cut, c.clips().size)
         c.stop()
     }
 

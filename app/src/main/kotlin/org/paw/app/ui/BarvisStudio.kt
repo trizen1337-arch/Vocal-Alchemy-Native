@@ -10,6 +10,7 @@ import org.paw.app.barvis.Next
 import org.paw.app.barvis.Step
 import org.paw.app.model.ChopMode
 import org.paw.app.model.ChopSettings
+import org.paw.app.model.cutPieces
 import org.paw.app.model.Clip
 import org.paw.app.model.MixRole
 import org.paw.app.model.TRACK_AUDIO
@@ -71,6 +72,25 @@ internal fun SongController.barvis(step: Step, ui: SongUi, exportMenu: () -> Uni
                     mode == ChopMode.Silence -> "The silent parts are darker. Take them out if you like, or leave it as it is"
                     else -> "The lines show where I'd cut. Nothing changes until you tap Chop"
                 }
+            }
+        }
+        Act.ToPads -> step.slot.split(' ').let { said ->
+            val how = when (said.first()) { "phrases" -> ChopMode.Phrases; "silence" -> ChopMode.Silence; "hits" -> ChopMode.Hits; "beat" -> ChopMode.Beat; else -> null }
+            val named = said.filterNot { it in setOf("phrases", "silence", "hits", "beat", "swap") }.joinToString(" ")
+            val swap = "swap" in said
+            val line = if (swap) "Hear them and choose. The pads marked there get new sounds when you tap Replace" else "Hear them and choose. Nothing goes on a pad until you tap Put on pads"
+            // Cut up already and no other way of cutting asked for: those pieces are meant.
+            val cut = if (how == null) recordingMeant(named)?.takeIf { (t, clip) -> t.cutPieces(clip.id).size > 1 } else null
+            if (cut != null) {
+                ui.edit.closeTool()
+                mode(SongMode.Tracks)
+                selectTrack(this, ui, cut.first.id)
+                selectedClip = cut.first.id to cut.second.id
+                ui.open(SongPanel.SampleToKit(cut.first.id, cut.second.id, pieces = swap))
+                Done.Yes(line)
+            } else showOn(ui, named, toPads = swap) { track ->
+                val sung = !track.backing && (track.part ?: roleNamed(track.name))?.voice != false
+                ChopSettings(how ?: if (sung) ChopMode.Phrases else ChopMode.Hits) to line
             }
         }
         Act.Analyze -> showOn(ui, step.slot) { ChopSettings(ChopMode.Auto) to "This is how the recording goes. The lines stand where it changes or rests" }
@@ -149,7 +169,7 @@ internal fun SongController.whatNext(): Next? {
 private const val NO_VOICE = "This song has no voice track yet. Add one with the + under the tracks"
 
 /** Opens the Chop page, or Even out, on the recording that is meant, and says what it shows. */
-private fun SongController.showOn(ui: SongUi, word: String, level: Boolean = false, how: (Track) -> Pair<ChopSettings, String>): Done {
+private fun SongController.showOn(ui: SongUi, word: String, level: Boolean = false, toPads: Boolean? = null, how: (Track) -> Pair<ChopSettings, String>): Done {
     val (track, clip) = recordingMeant(word) ?: return Done.Not(
         if (word.isNotBlank() && meant(word).any { t -> t.clips.any { it.isPattern } }) "Those are played from a pattern, so they are in pieces already. This is for recordings"
         else if (song.tracks.none { t -> t.kind == TRACK_AUDIO && t.clips.isNotEmpty() }) "There's no recording in this song yet" else "Tap the recording you mean, then ask me again",
@@ -159,7 +179,7 @@ private fun SongController.showOn(ui: SongUi, word: String, level: Boolean = fal
     ui.mode = SongMode.Tracks
     selectTrack(this, ui, track.id)
     selectedClip = track.id to clip.id
-    ui.edit.openChop(clip.id, settings, level)
+    ui.edit.openChop(clip.id, settings, level, toPads)
     return Done.Yes(line)
 }
 

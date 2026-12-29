@@ -72,3 +72,15 @@
 {"where": "song", "text": "how do i chop just the start off", "want": "how:edit_clip", "slot": "", "also": []}
 {"where": "song", "text": "turn the drums down", "want": "volume", "slot": "drums down", "also": []}
 {"where": "song", "text": "split the vocals from the beat", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "put these chops on the drum pads", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "send my chopped vocals to the pads", "want": "to_pads", "slot": "vocals", "also": []}
+{"where": "song", "text": "can you load the pieces into the sampler", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "chop this drum loop and put it on pads", "want": "to_pads", "slot": "hits drum", "also": []}
+{"where": "song", "text": "slice the sample on the beat and send it to the pads", "want": "to_pads", "slot": "beat sample", "also": []}
+{"where": "song", "text": "make pads out of my chops", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "replace what is on the pads with the new slices", "want": "to_pads", "slot": "swap", "also": []}
+{"where": "song", "text": "drop those vocal chops on my drum machine", "want": "to_pads", "slot": "vocals", "also": []}
+{"where": "song", "text": "i wanna finger drum with these chops", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "take the hits and put them on pads", "want": "to_pads", "slot": "hits", "also": []}
+{"where": "song", "text": "turn this into a kit", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "spread my ad libs over the pads", "want": "to_pads", "slot": "adlibs", "also": []}

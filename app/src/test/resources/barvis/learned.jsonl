@@ -1290,3 +1290,33 @@
 {"where": "song", "text": "list every take of the hook", "want": "takes", "slot": "", "also": []}
 {"where": "song", "text": "show me the takes i did today", "want": "takes", "slot": "", "also": []}
 {"where": "song", "text": "where is the compressor", "want": "effects", "slot": "", "also": []}
+{"where": "song", "text": "put the chops on my pads", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "send the slices to the sampler", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "load these pieces onto the pads", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "chop my vocals onto the pads", "want": "to_pads", "slot": "phrases vocals", "also": ["chop"]}
+{"where": "song", "text": "chop this sample to pads", "want": "to_pads", "slot": "sample", "also": ["chop"]}
+{"where": "song", "text": "put the drum hits on pads", "want": "to_pads", "slot": "hits drum", "also": []}
+{"where": "song", "text": "slice the break and put it on the pads", "want": "to_pads", "slot": "hits", "also": ["chop"]}
+{"where": "song", "text": "slice this loop on the beat and load it on the pads", "want": "to_pads", "slot": "beat", "also": ["chop"]}
+{"where": "song", "text": "chop it to the pads", "want": "to_pads", "slot": "", "also": ["chop"]}
+{"where": "song", "text": "put every hit on its own pad", "want": "to_pads", "slot": "hits", "also": []}
+{"where": "song", "text": "make a kit out of this recording", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "turn this sample into a drum kit", "want": "to_pads", "slot": "sample", "also": []}
+{"where": "song", "text": "turn my chops into pads", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "spread the pieces across the pads", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "map the chops to the drum pads", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "replace my pads with these chops", "want": "to_pads", "slot": "swap", "also": []}
+{"where": "song", "text": "swap the pads for the slices", "want": "to_pads", "slot": "swap", "also": []}
+{"where": "song", "text": "replace the kit with my vocal chops", "want": "to_pads", "slot": "vocals swap", "also": []}
+{"where": "song", "text": "sample to kit", "want": "to_pads", "slot": "sample", "also": []}
+{"where": "song", "text": "throw the chopped sample on the beat machine", "want": "to_pads", "slot": "sample", "also": []}
+{"where": "song", "text": "put my vocal chops on the pads", "want": "to_pads", "slot": "vocals", "also": []}
+{"where": "song", "text": "send this to the sampler", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "load my voice onto pads", "want": "to_pads", "slot": "voice", "also": []}
+{"where": "song", "text": "chop the hook and drop it on the pads", "want": "to_pads", "slot": "phrases hook", "also": ["chop"]}
+{"where": "song", "text": "i want to play the chops on the pads", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "let me tap the slices on the pads", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "chop the piano and send it to the pads", "want": "to_pads", "slot": "piano", "also": ["chop"]}
+{"where": "song", "text": "put the phrases on pads", "want": "to_pads", "slot": "phrases", "also": []}
+{"where": "song", "text": "get these chops on the mpc", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "assign the slices to pads", "want": "to_pads", "slot": "", "also": []}
