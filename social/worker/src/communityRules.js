@@ -1,3 +1,4 @@
+import { readAgeCapabilities } from './age.js';
 import { requireUser } from './auth.js';
 import { body, fail, json, now } from './util.js';
 
@@ -19,8 +20,9 @@ export async function acceptRules(request, env) {
   return json({ version: RULES_VERSION, acceptedAt: record.accepted_at }, 200, { 'cache-control': 'no-store' });
 }
 
-export async function requireCommunityRules(request, env) {
+export async function requireCommunityRules(request, env, capability = 'publish') {
   const user = await requireUser(request, env);
+  if (!(await readAgeCapabilities(env, user))[capability]) fail(403, 'age_restricted');
   const accepted = await env.DB.prepare(
     'SELECT 1 FROM community_rules_acceptances WHERE user_id = ? AND version = ?',
   ).bind(user.id, RULES_VERSION).first();

@@ -88,7 +88,7 @@ class SocialOnPhoneTest {
         val invite = runBlocking { owner.api.post("/v1/invites").getString("code") }
         val s = session(null)
         val from = System.currentTimeMillis()
-        main { s.signup(handle, "Phone $handle", invite, true, "three words here") }
+        main { s.signup(handle, "Phone $handle", invite, "1990-01-01", "three words here") }
         Log.i("SocialOnPhone", "joining took ${System.currentTimeMillis() - from} ms, most of it making the key")
         assertNotNull("A code to write down", s.freshRecoveryCode)
         main { s.recoveryWritten() }

@@ -6,7 +6,7 @@ import { cx, Face, Icon, Push, TextAction, Page, Scroll, Input, Labeled, Passwor
 import { PersonRow } from './cards.js';
 import { block } from './actions.js';
 import { dollars } from './shop.js';
-import { MIN_PASSWORD } from './password.js';
+import { MIN_PASSWORD, passwordKey } from './password.js';
 import { studio } from './door.js';
 import { useInstall, install, standalone, isApple } from './install.js';
 import { VERSION } from './version.js';
@@ -17,16 +17,16 @@ export const beside = (path) => window.open(path, '_blank', 'noopener');
 /** Joining, signing in, or getting back in with the code that was written down. */
 export function AccountScreen({ params }) {
   const [way, setWay] = useState('join');
-  const [f, set] = useState({ handle: '', name: '', invite: params?.get('invite') || '', password: '', code: '' });
-  const [needCode, setNeed] = useState(false), [old, setOld] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(null);
+  const [f, set] = useState({ handle: '', name: '', invite: params?.get('invite') || '', password: '', code: '', dateOfBirth: '' });
+  const [needCode, setNeed] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(null);
   const on = (k) => (v) => { setWrong(null); set((o) => ({ ...o, [k]: v })); }, to = (w) => { setWay(w); setWrong(null); if (w !== 'join') on('code')(''); };
   const h = f.handle.trim().replace(/^@/, '').toLowerCase(), join = way === 'join', into = way === 'in', back = way === 'back';
-  const ready = h.length >= 3 && f.password.length >= MIN_PASSWORD && (join ? old : into ? !needCode || f.code.length >= 6 : !!f.code.trim());
+  const ready = h.length >= 3 && f.password.length >= MIN_PASSWORD && (join ? !!f.dateOfBirth : into ? !needCode || f.code.length >= 6 : !!f.code.trim());
   const go = async () => {
     if (!ready || busy) return;
     setBusy(true); setWrong(null);
     try {
-      if (join) await session.signup({ handle: h, name: f.name.trim(), invite: f.invite.trim(), password: f.password }); else if (into) await session.login(h, f.password, f.code.trim()); else await session.claim(h, f.password, f.code.trim());
+      if (join) await session.signup({ handle: h, name: f.name.trim(), invite: f.invite.trim(), password: f.password, dateOfBirth: f.dateOfBirth }); else if (into) await session.login(h, f.password, f.code.trim()); else await session.claim(h, f.password, f.code.trim());
     } catch (e) { if (e.code === 'code_needed') setNeed(true); else setWrong(e instanceof ApiError && e.status ? e.message : e instanceof ApiError ? "Can't reach Deivox right now. The studio still works offline" : session.trouble(e)); }
     setBusy(false);
   };
@@ -37,9 +37,13 @@ export function AccountScreen({ params }) {
     ${join && html`<${Labeled} label="Artist name" value=${f.name} onInput=${on('name')} placeholder="How it's written on a cover" max=${40} capitals/>`}${back && html`<${Labeled} label="Code" value=${f.code} onInput=${on('code')} placeholder="XXXX-XXXX-XXXX-XXXX" max=${40}/>`}
     <${PasswordInput} label=${back ? 'New password' : 'Password'} value=${f.password} onInput=${on('password')} fresh=${!into} hint=${into ? null : LONG} onDone=${into ? go : null}/>
     ${into && needCode && html`<${Labeled} label="Six digits" value=${f.code} onInput=${(x) => on('code')(x.replace(/\D/g, ''))} placeholder="From your authenticator app" max=${6} mode="numeric" autocomplete="one-time-code"/>`}
-    ${join && html`<${Labeled} label="Invite code" value=${f.invite} onInput=${on('invite')} placeholder="From whoever told you" max=${16} hint="Deivox is invite-only for now"/><button type="button" role="checkbox" aria-checked=${old} class="tickbox" onClick=${() => setOld(!old)}><i class=${old ? 'on' : ''}>${old && html`<${Icon} g="Check" size=${17}/>`}</i>I'm 18 or older</button>`}
+    ${join && html`<${Labeled} label="Invite code" value=${f.invite} onInput=${on('invite')} placeholder="From whoever told you" max=${16} hint="Deivox is invite-only for now"/><label class="small">Date of birth <input class="input" type="date" autocomplete="off" value=${f.dateOfBirth} onInput=${e => on('dateOfBirth')(e.target.value)}/></label>`}
     ${wrong && html`<p class="wrong" role="alert">${wrong}</p>`}
     <${Push} type="submit" className="tall" text=${busy ? 'One moment' : join ? 'Join' : into ? 'Sign in' : 'Set the password and sign in'} disabled=${!ready || busy}/>
+    ${!back && html`<${GoogleEntry} available=${!join || ready} signup=${join ? async () => ({
+      handle: h, displayName: f.name.trim(), inviteCode: f.invite.trim(), dateOfBirth: f.dateOfBirth,
+      key: await passwordKey(h, f.password), device: device(),
+    }) : null}/>`}
     ${join ? html`<${Push} text="I have an account" look="quiet" onClick=${() => to('in')}/>` : into ? html`<${Push} text="Join instead" look="quiet" onClick=${() => to('join')}/><${TextAction} className="middle" text="I lost my password" onClick=${() => to('back')}/>` : html`<${TextAction} className="middle" text="Back to signing in" onClick=${() => to('in')}/>`}
     ${join && html`<p class="tiny mid">Your password never leaves this phone; only a scrambled key made from it does.</p><p class="tiny mid">You’ll be asked to accept the house rules before posting.</p>`}
     <p class="rulelinks">${[['House rules', '/rules'], ['Privacy', '/privacy'], ['Takedowns', '/takedown']].map(([t, p]) => html`<a key=${p} href=${p} target="_blank" rel="noopener">${t}</a>`)}</p>
@@ -72,10 +76,58 @@ export function SettingsPage() {
     <${MenuRow} text="Delete my account" g="Trash" color="#FF8A8F" onClick=${() => ask('Delete your account?', 'Your page, songs, beats, comments and messages are deleted for good. Nobody can bring them back. The songs in your studio stay on this phone.', 'Delete it all', session.deleteAccount)}/><div class="tail"/><//><//>`;
 }
 const size = (b) => (b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(1)} GB` : `${Math.floor(b / 1048576)} MB`);
+function GoogleEntry({ available = true, signup = null, link = false }) {
+  const status = useLoad(link ? 'google-link-status' : 'google-availability', () => api.get('/v1/google'));
+  const enabled = status.value?.enabled && (!link || status.value.canLink);
+  const [flow, setFlow] = useState(null), [busy, setBusy] = useState(false);
+  const [error, setError] = useState(''), [code, setCode] = useState(''), [needCode, setNeedCode] = useState(false);
+  if (link && status.value?.linked) {
+    return html`<${MenuRow} text="Unlink Google sign-in" g="Lock" onClick=${() => session.guarded(async () => {
+      await api.delete('/v1/me/google'); status.again(); session.say('Google sign-in unlinked');
+    })}/>`;
+  }
+  if (!enabled) return null;
+  const start = async () => {
+    setBusy(true); setError('');
+    try {
+      if (link) await session.guarded(async () => setFlow(await api.post('/v1/google/start', { link })));
+      else setFlow(await api.post('/v1/google/start', { link }));
+    }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+  const finish = async () => {
+    setBusy(true); setError('');
+    try {
+      const result = await api.post('/v1/google/finish', {
+        state: flow.state, poll: flow.poll, code, device: device(), signup: signup ? await signup() : undefined,
+      });
+      if (result.pending) setError('Finish in the Google tab, then try again.');
+      else if (result.signupRequired) setError('Choose Join to set up a new account.');
+      else {
+        setFlow(null);
+        if (link) { status.again(); session.say('Google sign-in linked'); }
+        else session.arrive(result);
+      }
+    } catch (e) {
+      if (e.code === 'code_needed') setNeedCode(true);
+      else setError(e.message);
+    } finally { setBusy(false); }
+  };
+  return html`<div class="barvisways">
+    ${flow ? html`<a class="push quiet" href=${flow.url} target="_blank" rel="noopener noreferrer">Open Google</a>
+      ${needCode && html`<${Labeled} label="Authenticator code" value=${code} onInput=${setCode} max=${6}/>`}
+      <${Push} look="quiet" text="Finish Google sign-in" disabled=${busy || !available} onClick=${finish}/>
+      <${TextAction} text="Cancel Google sign-in" onClick=${() => { setFlow(null); setNeedCode(false); setCode(''); setError(''); }}/>`
+      : html`<${Push} look="quiet" text=${link ? 'Link Google sign-in' : 'Continue with Google'} disabled=${busy || !available} onClick=${start}/>`}
+    ${error && html`<p role="status" class="small">${error}</p>`}
+  </div>`;
+}
+
 export function SecurityPage() {
   useSession();
   const p = session.me, devices = useLoad('devices', async () => (await api.get('/v1/me/devices')).devices);
-  return html`<${Page} title="Sign-in and safety"><${Scroll}><${MenuRow} text=${p.hasPassword ? 'Change the password' : 'Set a password'} g="Key" about=${p.hasPassword ? 'Every other phone is signed out' : "Without one you can't sign in anywhere else"} arrow tint=${p.hasPassword ? undefined : 'var(--warn)'} href="/password"/>
+  return html`<${Page} title="Sign-in and safety"><${Scroll}><${GoogleEntry} link/><${MenuRow} text=${p.hasPassword ? 'Change the password' : 'Set a password'} g="Key" about=${p.hasPassword ? 'Every other phone is signed out' : "Without one you can't sign in anywhere else"} arrow tint=${p.hasPassword ? undefined : 'var(--warn)'} href="/password"/>
     <${MenuRow} text="Two-step sign-in" g="Shield" about="Six digits from an app on top of the password" detail=${p.twoStep ? 'On' : 'Off'} arrow href="/two-step"/>
     <${MenuRow} text="New recovery code" g="Refresh" about="Gets you back in if you lose the password. The old one stops working" onClick=${() => ask('Make a new recovery code?', 'The one you wrote down before stops working.', 'Make a new one', session.newRecoveryCode, false)}/>
     <${Section} text="Where you're signed in"/><${Ready} load=${devices} rows=${2}>${(l) => html`${l.map((d) => { const seen = ago(d.seen); return html`<div class="row" key=${d.id}><${Icon} g="Phone" color=${d.here ? 'var(--green)' : 'var(--dim)'}/><span class="grow"><span class="title">${d.device?.trim() || 'A phone'}</span><span class="small" style=${d.here ? 'color:var(--green)' : ''}>${d.here ? 'This phone' : `Last seen ${seen === 'now' ? 'just now' : seen}`}</span></span>${!d.here && html`<${TextAction} text="Sign out" color="#FF8A8F" onClick=${() => session.guarded(async () => { await api.delete(`/v1/me/devices/${d.id}`); devices.again(); session.say('Signed out there'); })}/>`}</div>`; })}

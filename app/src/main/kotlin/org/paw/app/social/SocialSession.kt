@@ -728,8 +728,14 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     private val device: String get() = "${android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${android.os.Build.MODEL}"
 
-    suspend fun signup(handle: String, name: String, invite: String, ageOk: Boolean, password: String) =
-        arrive(api.signup(handle, name, invite, ageOk, PasswordKey.of(handle, password), device))
+    suspend fun signup(handle: String, name: String, invite: String, dateOfBirth: String, password: String) =
+        arrive(api.signup(handle, name, invite, dateOfBirth, PasswordKey.of(handle, password), device))
+    suspend fun finishGoogle(flow: JSONObject, code: String, signup: JSONObject?, link: Boolean): JSONObject {
+        val result = api.post("/v1/google/finish", "state" to flow.getString("state"),
+            "poll" to flow.getString("poll"), "code" to code, "signup" to signup, "device" to device)
+        if (!link && result.has("token")) arrive(result)
+        return result
+    }
     suspend fun login(handle: String, password: String, code: String?) = arrive(api.login(handle, PasswordKey.of(handle, password), code, device))
     suspend fun claim(handle: String, password: String, code: String) = arrive(api.claim(handle, PasswordKey.of(handle, password), code, device))
     suspend fun newPassword(password: String) {

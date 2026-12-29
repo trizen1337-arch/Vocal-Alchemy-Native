@@ -14,6 +14,7 @@ export function world(vars = {}) {
     DB: new FakeD1(),
     MEDIA: new FakeR2(),
     TAKEDOWN_CONTACT: 'takedown@example.com',
+    AUTH_ADDRESS_KEY: 'test-only-rate-limit-key',
     OWNER_CODE: 'open-sesame-owner',
     clock: () => clock,
     // Deterministic randomness: a queued value, else 0.5.
@@ -53,7 +54,7 @@ export function world(vars = {}) {
       }
       const r = await w.call('POST', '/v1/signup', {
         headers: ip ? { 'cf-connecting-ip': ip } : {},
-        json: { handle, key: keyOf('test-pass-123'), ageOk: true, inviteCode: code },
+        json: { handle, key: keyOf('test-pass-123'), dateOfBirth: '1990-01-01', inviteCode: code },
       });
       if (r.status !== 201) throw new Error(`signup ${handle}: ${r.status} ${JSON.stringify(r.body)}`);
       const u = { handle, token: r.body.token, id: r.body.user.id, recovery: r.body.recoveryCode };

@@ -10,7 +10,7 @@ const login = (w, handle, password, more = {}) => w.post('/v1/login', null, { ha
 
 test('the first account needs the owner code, and then owns the place', async () => {
   const w = world();
-  const join = (inviteCode) => w.post('/v1/signup', null, { handle: 'early', key: keyOf('x'), ageOk: true, inviteCode });
+  const join = (inviteCode) => w.post('/v1/signup', null, { handle: 'early', key: keyOf('x'), dateOfBirth: '1990-01-01', inviteCode });
   assert.equal((await join()).body.error, 'setup_needed');
   assert.equal((await join('guess')).body.error, 'setup_needed');
   delete w.env.OWNER_CODE;
@@ -21,7 +21,7 @@ test('the first account needs the owner code, and then owns the place', async ()
   assert.equal(ok.body.user.role, 'admin');
   assert.equal(ok.body.user.owner, true);
   // Only the first: the code does nothing after that.
-  assert.equal((await w.post('/v1/signup', null, { handle: 'second', key: keyOf('x'), ageOk: true, inviteCode: 'right one' })).body.error, 'bad_invite');
+  assert.equal((await w.post('/v1/signup', null, { handle: 'second', key: keyOf('x'), dateOfBirth: '1990-01-01', inviteCode: 'right one' })).body.error, 'bad_invite');
 });
 
 test('sign in with handle and password, any letter case', async () => {
@@ -244,7 +244,7 @@ test('invites: five unused at a time, and they run out after a month', async () 
   await w.user('friend', { invite: codes[0] });
   assert.equal((await w.post('/v1/invites', u, { uses: 1 })).status, 201);
   w.advance(31 * DAY);
-  assert.equal((await w.post('/v1/signup', null, { handle: 'tardy', key: keyOf('x'), ageOk: true, inviteCode: codes[1] })).body.error, 'bad_invite');
+  assert.equal((await w.post('/v1/signup', null, { handle: 'tardy', key: keyOf('x'), dateOfBirth: '1990-01-01', inviteCode: codes[1] })).body.error, 'bad_invite');
 });
 
 test('deleting an account takes its songs, pictures and files with it and frees the handle', async () => {
@@ -292,7 +292,7 @@ test("the live server's one account comes through the update: still signed in, t
   assert.equal((await login(w, 'sots', 'mine at last')).status, 200);
   // And the first friend can be let in.
   const invite = await w.post('/v1/invites', me, { uses: 1 });
-  assert.equal((await w.call('POST', '/v1/signup', { json: { handle: 'lyrical', key: keyOf('x'), ageOk: true, inviteCode: invite.body.code } })).status, 201);
+  assert.equal((await w.call('POST', '/v1/signup', { json: { handle: 'lyrical', key: keyOf('x'), dateOfBirth: '1990-01-01', inviteCode: invite.body.code } })).status, 201);
   assert.equal((await w.get('/v1/feed/hot', me)).status, 200);
   assert.equal((await w.get('/v1/pulse?detail=1', me)).status, 200);
 });

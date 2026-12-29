@@ -1,12 +1,20 @@
 import { RULES } from './rules.js';
-import { fail, newId, now, sha256 } from './util.js';
+import { fail, newId, now } from './util.js';
 
 // Cloudflare sets this header on ingress. Do not use X-Forwarded-For or
 // caller-provided device IDs as rate-limit identities.
-async function addressKey(request) {
+async function addressKey(env, request) {
+  const secret = env.AUTH_ADDRESS_KEY || env.AUTH_PEPPER;
+  if (!secret) fail(503, 'setup_needed', 'Sign-in is not set up right now');
+  const bytes = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', bytes.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const digest = async value => {
+    const result = await crypto.subtle.sign('HMAC', key, bytes.encode('deivox/auth-address/v1:' + value));
+    return [...new Uint8Array(result)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  };
   const address = request.headers.get('cf-connecting-ip');
   if (!address) return 'unknown';
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address)) return sha256(address);
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address)) return digest(address);
   try {
     const canonical = new URL(`http://[${address}]/`).hostname.slice(1, -1);
     const [head, tail] = canonical.split('::');
@@ -16,16 +24,16 @@ async function addressKey(request) {
     // Treat IPv4-mapped addresses like their native IPv4 representation.
     if (parts.slice(0, 5).every(part => part === '0') && parts[5] === 'ffff') {
       const [high, low] = parts.slice(6).map(part => parseInt(part, 16));
-      return sha256([high >> 8, high & 255, low >> 8, low & 255].join('.'));
+      return digest([high >> 8, high & 255, low >> 8, low & 255].join('.'));
     }
-    return sha256(parts.slice(0, 4).join(':'));
+    return digest(parts.slice(0, 4).join(':'));
   } catch {
     return 'unknown';
   }
 }
 
 export async function reserveAnonymous(env, request, scope, handle) {
-  const source = `auth:${scope}:${await addressKey(request)}`;
+  const source = `auth:${scope}:${await addressKey(env, request)}`;
   const limits = [[source, RULES.addressFailuresAllowed]];
   if (handle) limits.push([`${source}:${handle.toLowerCase()}`, RULES.loginFailuresAllowed]);
   return reserve(env, limits);

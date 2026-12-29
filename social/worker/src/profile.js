@@ -135,7 +135,7 @@ export async function updateMe(request, env) {
   const b = await body(request);
   if (['displayName', 'bio', 'city', 'links'].some(field => Object.hasOwn(b, field))
     || (b.pinnedTrackId !== undefined && b.pinnedTrackId !== null)) {
-    await requireCommunityRules(request, env);
+    await requireCommunityRules(request, env, 'editPublicProfile');
   }
   const name = b.displayName !== undefined ? str(b.displayName, { min: 1, max: 40, name: 'name' }) : user.display_name;
   const bio = b.bio !== undefined ? str(b.bio, { max: 300, name: 'bio' }) : user.bio;
@@ -205,6 +205,7 @@ export async function deleteMe(request, env) {
   const q = (sql, ...p) => env.DB.prepare(sql).bind(...p);
   await runAll(env, [
     q('DELETE FROM community_rules_acceptances WHERE user_id = ?', id),
+    q('DELETE FROM account_age_signals WHERE user_id = ?', id),
     q(`UPDATE tracks SET status = 'removed', title = 'Deleted song', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, lyrics = '', description = '', beat_credit = '', guests = '', shared = 0,
          sound_tags = '', writing_tags = '', going_for = '', facts = '', meant = '' WHERE user_id = ?`, id),
     q(`UPDATE beats SET status = 'removed', title = 'Deleted beat', about = '', bytes = 0, audio_key = NULL, cover = NULL WHERE user_id = ?`, id),
@@ -246,7 +247,7 @@ export async function deleteMe(request, env) {
       ? [q(`UPDATE rooms SET owner_id = ? WHERE id = ?`, r.heir, r.id), q(`UPDATE room_members SET role = 'owner' WHERE room_id = ? AND user_id = ?`, r.id, r.heir)]
       : [q(`UPDATE rooms SET status = 'removed', name = 'Closed', topic = '' WHERE id = ?`, r.id)])),
     q(`UPDATE users SET handle = ?, display_name = 'Deleted account', bio = '', city = '', links = '[]', avatar = NULL, banner = NULL, pinned_track = NULL,
-         password_hash = NULL, recovery_hash = '', totp_secret = NULL, totp_on = 0, role = 'user', owner = 0, muted_until = 0, premium_until = 0, banned = 1, deleted = 1, followers_n = 0, following_n = 0 WHERE id = ?`, `gone_${id.slice(2)}`, id),
+         password_hash = NULL, recovery_hash = '', totp_secret = NULL, totp_on = 0, google_subject = NULL, age_band = 'unknown', age_hold = 0, age_source = NULL, age_recorded_at = NULL, role = 'user', owner = 0, muted_until = 0, premium_until = 0, banned = 1, deleted = 1, followers_n = 0, following_n = 0 WHERE id = ?`, `gone_${id.slice(2)}`, id),
     q(`DELETE FROM cache WHERE key = 'hot'`),
   ]);
   return json({ ok: true });

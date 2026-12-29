@@ -15,7 +15,7 @@ function openStudio() {
   const wc = win.webContents;
   for (const name of ['will-navigate', 'will-redirect']) wc.on(name, (e, url) => { if (!trusted(url)) e.preventDefault(); });
   wc.setWindowOpenHandler(({ url }) => {
-    if (trusted(url)) shell.openExternal(url).catch(() => {});
+    if (trusted(url) || googleAuthorization(url)) shell.openExternal(url).catch(() => {});
     return { action: 'deny' };
   });
   win.on('closed', () => { win = null; });
@@ -62,3 +62,8 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (!win) openStudio(); });
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+
+function googleAuthorization(value) {
+  try { const url = new URL(value); return url.origin === 'https://accounts.google.com' && url.pathname === '/o/oauth2/v2/auth'; }
+  catch { return false; }
+}
