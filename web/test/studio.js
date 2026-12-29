@@ -118,6 +118,7 @@ try {
   compare(song, now, 'song'); console.log('DID save', differs.length ? `DIFFERS ${differs.slice(0, 12).join('; ')}` : 'the same song', 'new keys:', Object.keys(now).filter((k) => !(k in song)).join(' '));
   // What the export does to files, and what the studio says, in case it goes wrong.
   await page.evaluate(() => import('/js/studio/room.js').then(({ room, page }) => {
+    window.testStudioRoom = room;
     const s = room.host.store, t0 = Date.now(); window.did = [];
     const note = (...x) => window.did.push([Date.now() - t0, ...x].map((v) => typeof v === 'string' ? v : JSON.stringify(v)).join(' '));
     for (const n of ['rename', 'empty', 'remove']) { const own = s[n].bind(s); s[n] = (...x) => { const was = s.kind(x[0]), r = own(...x); note(n, ...x, 'was', was, '->', r); return r; }; }
@@ -159,9 +160,8 @@ try {
   }
   const completed = new Set((await folder(`${project}/mixdowns`)).map(([name]) => name));
   await at(337, 27, 600); await at(270, exportRow.wav16, 500);
-  await page.waitForFunction(async ([d, known]) => {
-    const { room } = await import('/js/studio/room.js');
-    return room.host.store.list(d).some((name) => name.endsWith('.wav') && !known.includes(name));
+  await page.waitForFunction(([d, known]) => {
+    return window.testStudioRoom.host.store.list(d).some((name) => name.endsWith('.wav') && !known.includes(name));
   }, [`${project}/mixdowns`, [...completed]]);
   await stayedLocal('repeated wav');
   await undo();
@@ -170,12 +170,13 @@ try {
   assert.deepEqual(published, [], 'audio exports stay local');
   await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.host.store.saveAll()));
   await page.reload();
-  await page.waitForFunction(async () => (await import('/js/studio/room.js')).room.ready, null, { timeout: 60_000 });
   assert.equal(await page.evaluate(async () => {
-    const { room } = await import('/js/studio/room.js');
+    const { room, start } = await import('/js/studio/room.js');
+    await start();
+    window.testStudioRoom = room;
     return room.shown === 'songs' && room.controls.openSong('Demo Song');
   }), true, 'saved project is available from the library after refresh');
-  await page.waitForFunction(async () => (await import('/js/studio/room.js')).room.controls.state() === 'song');
+  await page.waitForFunction(() => window.testStudioRoom.controls.state() === 'song');
   assert.deepEqual(await saved(`${project}/project.json`), original);
   assert.deepEqual(await audioHash(), beforeAudio);
   console.log('REL-001 repeated exports left the original project and source audio intact through reload');
