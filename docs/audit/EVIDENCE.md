@@ -43,7 +43,7 @@ Not covered by any: a real microphone, USB or Bluetooth, calls, other makers' ba
 
 | What | Result |
 | --- | --- |
-| Server tests (Node, here) | 282 of 282; 282 of 282 with `codex/chat-emoji` merged in as a trial |
+| Server tests (Node, here) | 282 of 282; 282 of 282 with `codex/chat-emoji` merged in as a trial; 297 of 297 with `codex/p0-006-publication-readiness` |
 | Website tests (Node, here) | 32 of 33, 1 skipped |
 | Website in Chromium, `web/test/flows.js` (here) | 21 of 24. The 3 with Barvis need the built studio, which this machine can't build, and fail the same way on `018334b` |
 | Every route the clients use, `social/worker/test/routes.js` | none missing for this line's site and app, for beta 4 and for the live site; 8 missing on the live server's commit |

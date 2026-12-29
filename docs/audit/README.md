@@ -8,7 +8,7 @@ The sound, saving and storage parts are in good shape; the gaps are in looking a
 ## The fixes, C-009 (2026-12-29)
 
 Branch `claude/production-readiness-fixes`. It starts at the audit's head `26dff13`, which is `018334b` (`codex/desktop-web-polish`, the newest line with everything in it) and these notes. `codex/chat-emoji` was left out because
-it is one unfinished feature beside that line; a trial merge had no conflicts and all server tests passed. Nothing is deployed. What is done is at the top of the ledger.
+it is one unfinished feature beside that line; a trial merge had no conflicts and all server tests passed. So did one with the newer `codex/p0-006-publication-readiness` (2369277). Nothing is deployed. What is done is at the top of the ledger.
 
 | Group | Commits |
 | --- | --- |
@@ -23,7 +23,7 @@ One release together with Codex's server work is better than several. In this or
 
 1. Merge, run the whole suite, and run `tools/rehearsal/rehearse.mjs` against the commit that is live (how: at its top).
 2. Write down the time, for Cloudflare's history of the database: `npx wrangler d1 time-travel info deivox-social`.
-3. Database, from `social/worker`: `npx wrangler d1 migrations apply deivox-social --remote`. It has to list 0028 and 0030, and 0029 if chat reactions are in.
+3. Database, from `social/worker`: `npx wrangler d1 migrations apply deivox-social --remote`. It has to list 0028 and 0030, and 0029, 0031 and 0032 if Codex's work is in. The rehearsal then has to accept the rules for its people before they post.
 4. Server: `npx wrangler deploy --dry-run` and compare its variables with the live ones, then `npx wrangler deploy`. **Don't** repeat the step with `AUTH_PEPPER` from `social/worker/README.md`: a new one would shut everybody out.
 5. `node test/routes.js https://<the server>` has to find every route.
 6. Website, as `web/README.md` says. Then read both Workers' `invocation_logs`: `false`.
@@ -61,6 +61,8 @@ Back: the server's and the site's version before (`npx wrangler rollback`). The 
 
 `claude/play-beta` (`2aadfce`) isn't in the newest line and holds the Google Play forms and store text (PR-009).
 
+`claude/production-readiness-fixes-check` was only for a test run and holds nothing of its own; it can be deleted.
+
 ## Order of work
 
 As the audit wrote it; PR-001, 002, 012, 019, 027 and 032 are done since.
@@ -75,8 +77,8 @@ As the audit wrote it; PR-001, 002, 012, 019, 027 and 032 are done since.
 
 ## For Codex
 
-- **PR-033, new:** `auth.js:164` scrambles the address of a sign-in try without `AUTH_PEPPER`.
-- **Migrations:** 0030 is taken by this branch; the next is 0031.
+- **PR-033, new:** the address of a sign-in try is scrambled without `AUTH_PEPPER` (`auth.js:164`, and `authLimits.js` on your branch).
+- **Migrations:** 0030 is this branch's, 0031 and 0032 yours; the next is 0033.
 These touch Google sign-in, beta enrollment or website onboarding. This audit changed nothing there.
 
 - **PR-004:** who shares a limit on wrong tries. Google sign-in should not share those counts.

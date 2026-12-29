@@ -27,8 +27,11 @@ What an entry says below its Done line is how it was found. Test runs are in `EV
 | Partly | PR-031 |
 | New | PR-033 (Codex), PR-034, PR-035 |
 
-**Numbers of migrations.** 0028 (leagues, on this line), 0029 (chat reactions, `codex/chat-emoji`, not on this line), 0030 (pictures, this branch). They don't touch
-each other's tables and were tried in that order; the next free number is 0031.
+**Numbers of migrations.** 0028 (leagues, on this line), 0029 (chat reactions, `codex/chat-emoji`, not on this line), 0030 (pictures, this branch),
+0031 (limits on tries) and 0032 (rules and reviewers), both Codex's. They don't get in each other's way; the next free number is 0033.
+
+**Codex's work since** (`codex/p0-005-auth-remediation` 38cbc7a, `codex/p0-006-publication-readiness` 2369277) is on PR-004, PR-005 and part of PR-008. It wasn't audited here. A trial merge of the second into
+this branch had no conflicts, with 297 of 297 server tests and 38 of 39 website tests (1 skipped).
 
 **Codex's areas** (Google sign-in, beta enrollment, website onboarding) are touched by PR-004, PR-005, PR-008, PR-009, PR-010 and
 PR-014. Hand those over or agree on them first; this audit changed nothing there.
@@ -239,6 +242,7 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 ### PR-033 The scrambled address of a sign-in try can be turned back (Codex: account lockouts)
 - **Confirmed in the code**, not changed here. `auth.js:164` (`sources()`) scrambles the internet address with plain SHA-256. There are few enough IPv4 addresses to try them all, so whoever has the table can turn it back. Kept for a day.
 - **Fix:** put `AUTH_PEPPER` in front, and take only the first half of an IPv6 address, which also stops one person counting as many. Old rows run out by themselves in a day.
+- Codex's `authLimits.js` (38cbc7a) already takes half of an IPv6 address; `AUTH_PEPPER` is still missing there.
 - **Test:** the stored value differs from `sha256(address)`, and two addresses of one IPv6 network share a count.
 
 ### PR-034 Songs and beats of a banned account still open for whoever has their number
