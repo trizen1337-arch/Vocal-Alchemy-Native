@@ -1,0 +1,148 @@
+# Read-only desktop packaging used by website validation and manual previews.
+name: Package desktop candidate
+on:
+  workflow_call:
+    inputs:
+      windows_only:
+        type: boolean
+        default: false
+      studio_run:
+        type: string
+        default: ''
+    secrets:
+      WIN_CSC_LINK:
+        required: false
+      WIN_CSC_KEY_PASSWORD:
+        required: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.windows_only && '["windows-latest"]' || '["windows-latest","macos-latest","ubuntu-latest"]') }}
+        arch: ${{ fromJSON(inputs.windows_only && '["x64"]' || '["x64","arm64"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/cache@v4
+        if: runner.os == 'Windows' && matrix.arch == 'x64'
+        id: vst-cache
+        with:
+          key: vst3-x64-${{ hashFiles('desktop/vst3/*.cpp', 'desktop/vst3/*.h', 'desktop/vst3/CMakeLists.txt') }}
+          path: |
+            desktop/native
+            desktop/vst3/build/Probe_artefacts/Release/VST3
+            desktop/vst3/build/KeysProbe_artefacts/Release/VST3
+      - name: Build and test the isolated Windows VST3 host
+        if: runner.os == 'Windows' && matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          if ('${{ steps.vst-cache.outputs.cache-hit }}' -eq 'true') {
+            python vst3/check.py
+            exit $LASTEXITCODE
+          }
+          cmake -S vst3 -B vst3/build -A x64
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cmake --build vst3/build --config Release --target Probe_VST3 KeysProbe_VST3 DeivoxFX --parallel 3
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python vst3/check.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          mkdir native
+          Copy-Item vst3/build/DeivoxFX_artefacts/Release/DeivoxFX.exe native/
+          Copy-Item ../LICENSE native/
+          Copy-Item vst3/build/_deps/juce-src/LICENSE.md native/JUCE-LICENSE.md
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio
+          path: web/public/studio
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.studio_run || github.run_id }}
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: |
+          cp ../web/public/icons/icon-512.png icon.png
+          npm install --save-dev --save-exact --no-audit --no-fund electron@latest electron-builder@latest
+          node --check main.cjs
+      - name: Verify the bundled studio
+        run: |
+          test -s ../web/public/studio/build.json
+          node --check assets.cjs
+      - name: Launch the host runtime and check isolation
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            # Allow Chromium's user-namespace sandbox for this runner binary only.
+            node -e "require('electron')"
+            if [[ -f /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]] && [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns) == 1 ]]; then
+              printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile deivox-ci "%s" flags=(unconfined) {\n  userns,\n}\n' "$PWD/node_modules/electron/dist/electron" | sudo apparmor_parser -r
+            fi
+            Xvfb :99 -screen 0 1440x1000x24 &
+            export DISPLAY=:99
+            sleep 2
+            npx electron . --smoke-test
+          else
+            npx electron . --smoke-test
+          fi
+      - name: Package
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          WIN_CSC_LINK: ${{ github.ref == 'refs/heads/integration/deivox-release-consolidation' && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ github.ref == 'refs/heads/integration/deivox-release-consolidation' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+        run: |
+          if [[ -n "$WIN_CSC_LINK" ]]; then
+            npx electron-builder --${{ matrix.arch }} --publish never -c.forceCodeSigning=true
+          else
+            npx electron-builder --${{ matrix.arch }} --publish never
+          fi
+      - name: Check packaged Windows executable
+        id: windows
+        if: runner.os == 'Windows' && matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem dist/*.exe | Select-Object -First 1).FullName
+          $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -PassThru
+          if (!$p.WaitForExit(150000)) { $p.Kill(); throw 'Startup timed out' }
+          if ($p.ExitCode -ne 0) { throw "Startup failed ($($p.ExitCode))" }
+          Get-FileHash $exe
+          if ($env:GITHUB_REF -eq 'refs/heads/integration/deivox-release-consolidation') {
+            $env:DEIVOX_PROJECT_SMOKE_PROFILE = Join-Path $env:RUNNER_TEMP 'deivox-rel001-profile'
+            New-Item -ItemType Directory $env:DEIVOX_PROJECT_SMOKE_PROFILE -Force | Out-Null
+            foreach ($mode in @('write', 'read')) {
+              $env:DEIVOX_PROJECT_SMOKE = $mode
+              $project = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -PassThru
+              if (!$project.WaitForExit(150000)) { $project.Kill(); throw "Project $mode timed out" }
+              if ($project.ExitCode -ne 0) { throw "Project $mode failed ($($project.ExitCode))" }
+            }
+            Remove-Item Env:DEIVOX_PROJECT_SMOKE, Env:DEIVOX_PROJECT_SMOKE_PROFILE
+          }
+          if ($env:GITHUB_REF -eq 'refs/heads/integration/deivox-release-consolidation') {
+            $status = (Get-AuthenticodeSignature $exe).Status
+            $hash = Get-FileHash $exe
+            $name = (Get-Item $exe).Name
+            "$($hash.Hash.ToLowerInvariant())  $name" | Set-Content -Encoding ascii "dist/SHA256SUMS"
+            "commit=$env:GITHUB_SHA`nbytes=$((Get-Item $exe).Length)`nsignature=$status" | Set-Content -Encoding ascii "dist/provenance.txt"
+            if ($status -eq 'Valid') {
+              'name=Deivox-Windows-release-x64' >> $env:GITHUB_OUTPUT
+            } else {
+              Write-Warning "The tested EXE has Authenticode status $status and is a validation candidate only."
+              'name=Deivox-Windows-validation-x64' >> $env:GITHUB_OUTPUT
+            }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.windows.outputs.name || format('Deivox-{0}-{1}', runner.os, matrix.arch) }}
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.zip
+            desktop/dist/*.tar.gz
+            desktop/dist/SHA256SUMS
+            desktop/dist/provenance.txt
+          if-no-files-found: error

@@ -277,7 +277,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    uses: ./.github/workflows/windows-preview.yml
+    uses: ./.github/workflows/windows-package.yml
     with:
       windows_only: ${{ github.ref == 'refs/heads/integration/deivox-release-consolidation' }}
     secrets:
