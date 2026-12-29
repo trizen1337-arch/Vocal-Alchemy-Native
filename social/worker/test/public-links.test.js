@@ -103,3 +103,19 @@ test('shared song plays during beta and only offers app handoff when public Andr
     assert.ok(!html.includes('http-equiv="refresh"'));
   }
 });
+
+test('only the song owner can create or revoke a public song link', async () => {
+  const w = world();
+  const owner = await w.user('song_owner');
+  const other = await w.user('other_artist');
+  const id = await w.track(owner, 'Owner consent');
+  const path = '/v1/tracks/' + id + '/share';
+  assert.equal((await w.call('PUT', path, { json: {} })).status, 401);
+  assert.equal((await w.put(path, other)).status, 404);
+  assert.equal((await w.get('/s/' + id)).status, 404);
+  assert.equal((await w.put(path, owner)).status, 200);
+  assert.equal((await w.del(path, other)).status, 404);
+  assert.equal((await w.get('/s/' + id)).status, 200);
+  assert.equal((await w.del(path, owner)).status, 200);
+  assert.equal((await w.get('/s/' + id)).status, 404);
+});

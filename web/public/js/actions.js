@@ -3,6 +3,7 @@
 import { html, useState } from './vendor/preact.js';
 import { session, useSession, useLoad, api, q, isPhoto, peopleOn, names, label, left, weekday, count, sendOut, copy } from './core.js';
 import { player } from './player.js';
+import { canShareSongLink, hasSongLink, resolveSongLink } from './song-links.js';
 import { SheetBody, MenuRow, SwitchRow, Bar, Push, Input, Ready, Face, Emblem, Icon, Tag, HandleInput, PasswordInput, ask, askLine, act } from './look.js';
 import { PersonRow, PlaylistArt } from './cards.js';
 import { teamTools } from './tools.js';
@@ -56,14 +57,25 @@ export function share(t0) {
   return session.show(({ close }) => {
     useSession();
     const t = session.now(t0), mine = session.isMe(t.artist), photo = isPhoto(t);
-    const url = song => song.publicShareUrl || new URL(song.link, location.origin).href;
-    const out = song => sendOut(`${song.title} by ${names(song)}`, url(song));
+    const linked = hasSongLink(t), canShare = canShareSongLink(t, mine);
+    const about = linked ? 'Plays for anyone who opens it, without an account' : 'Makes a page where anyone can hear it, without an account';
+    const withSongLink = (use) => act(async () => {
+      // Recheck the current track in case the link was removed while the sheet was open.
+      const current = session.now(t);
+      const url = await resolveSongLink(current, session.isMe(current.artist), location.origin, async () => {
+        const { track } = (await api.put(`/v1/tracks/${current.id}/share`)) ?? {};
+        return track?.id === current.id ? session.fresh(track) : null;
+      });
+      if (!url) { session.say("The song link isn't available. Try again."); return; }
+      close();
+      await use(url);
+    });
     return html`<${SheetBody} title=${`Share ${photo ? 'this photo' : t.title}`}>
       <${MenuRow} text="Send in a chat" g="Chat" onClick=${() => { close(); shareInChat(`track:${t.id}`); }}/>
-      ${!photo && (t.link || mine) && html`<${MenuRow} text="Send a link" g="Share" about=${t.link ? 'Plays for anyone who opens it, without an account' : 'Makes a page where anyone can hear it, without an account'} onClick=${() => act(async () => { const song = t.link ? t : session.fresh((await api.put(`/v1/tracks/${t.id}/share`)).track); if (song.link) { close(); out(song); } })}/>`}
-      ${t.link && html`<${MenuRow} text="Copy the link" g="Copy" onClick=${async () => { close(); await copy(url(t)); session.say('Copied'); }}/>`}
-      ${t.link && mine && html`<${MenuRow} text="Take the link down" g="Close" about="The page stops working for everyone who has it" onClick=${() => act(async () => { session.fresh((await api.delete(`/v1/tracks/${t.id}/share`)).track); close(); session.say('The link is gone'); })}/>`}
-      ${!t.link && !mine && !photo && html`<p class="small pad">${label(t.artist)} hasn't opened this one to people outside Deivox.</p>`}<//>`;
+      ${canShare && html`<${MenuRow} text="Send a link" g="Share" about=${about} onClick=${() => withSongLink(url => sendOut(`${t.title} by ${names(t)}`, url))}/>`}
+      ${canShare && html`<${MenuRow} text="Copy the link" g="Copy" about=${linked ? null : about} onClick=${() => withSongLink(async url => { await copy(url); session.say('Copied'); })}/>`}
+      ${!photo && linked && mine && html`<${MenuRow} text="Take the link down" g="Close" about="The page stops working for everyone who has it" onClick=${() => act(async () => { session.fresh((await api.delete(`/v1/tracks/${t.id}/share`)).track); close(); session.say('The link is gone'); })}/>`}
+      ${!linked && !mine && !photo && html`<p class="small pad">${label(t.artist)} hasn't opened this one to people outside Deivox.</p>`}<//>`;
   });
 }
 export function shareProfile(profile) {
