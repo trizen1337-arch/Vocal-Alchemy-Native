@@ -689,10 +689,13 @@ class ShadowEngine {
         mixdownBits += bits
         if (exactFrames > 0) {
             mixdownFrames += exactFrames
-            takeFrames[java.io.File(outPath).name] = exactFrames - mixdownShortBy
-            java.io.File(outPath).writeBytes(ByteArray(64))
         }
-        return mixdownError
+        if (mixdownError.isNotEmpty()) return mixdownError
+        val file = java.io.File(outPath)
+        if (exactFrames > 0) takeFrames[file.name] = exactFrames - mixdownShortBy
+        // A successful render must leave a file for the controller to finish atomically.
+        file.writeBytes(ByteArray(64))
+        return ""
     }
 
     @Implementation

@@ -584,9 +584,11 @@ class ControllerEditsTest {
         ShadowEngine.mixdownError = "failed"
         assertNull(c.exportMixdown(forPost = true))
         assertNull(c.lastExport)
+        assertTrue(ProjectStore(context).mixdownDir(c.projectDir).listFiles()!!.isEmpty())
         ShadowEngine.mixdownError = ""
         val file = c.exportMixdown(forPost = true)
         assertNotNull(c.message, file)
+        assertTrue(file!!.isFile)
         assertEquals(file, c.lastExport?.file)
         assertTrue(c.lastExport!!.forPost)
     }
