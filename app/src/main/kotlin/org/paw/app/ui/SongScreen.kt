@@ -322,6 +322,7 @@ fun SongScreen(
             }
             if (ui.writing) androidx.compose.ui.window.Dialog(onDismissRequest = { ui.writing = false }) { WriteWords(desk, who?.takeIf { !it.you && !desk.turn }?.who) { ui.writing = false } }
         }
+        TakePicker(controller, ui)
         if (ui.masteringOpen) {
             Box(Modifier.matchParentSize().blockTouches())
             MasteringPage(controller) { ui.masteringOpen = false }

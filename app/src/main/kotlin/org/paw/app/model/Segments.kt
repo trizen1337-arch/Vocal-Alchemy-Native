@@ -47,7 +47,7 @@ class SoundMap(val rate: Int, val hop: Int, val from: Long, private val v: Float
 enum class CutWhy { Pause, Hit, Beat, Change }
 
 /** A place to cut, at a frame of the recording. The stronger one stays when two are too close. */
-data class Cut(val at: Long, val why: CutWhy, val strength: Float)
+data class Cut(val at: Long, val why: CutWhy, val strength: Float, /** Something is struck right behind it. */ val struck: Boolean = why == CutWhy.Hit)
 
 enum class ChopMode { Phrases, Silence, Hits, Beat, Auto }
 
@@ -463,7 +463,7 @@ private fun SoundRead.beatCuts(g: BeatGrid, s: ChopSettings): List<Cut> {
         val at = g.line(k).roundToLong()
         val h = map.hopAt(at)
         val hit = struck.minByOrNull { abs(it.first - h) }?.takeIf { abs(it.first - h) <= near }
-        out += if (hit != null) Cut(map.frame(hit.first), CutWhy.Beat, 20f) else Cut(at, CutWhy.Beat, 19f)
+        out += if (hit != null) Cut(map.frame(hit.first), CutWhy.Beat, 20f, struck = true) else Cut(at, CutWhy.Beat, 19f)
         k++
     }
     return out
@@ -489,7 +489,7 @@ private fun Cut.onto(grid: BeatGrid, rate: Int): Cut {
     val line = grid.nearest(at)
     val reach = min(grid.step * 0.35, rate * 0.09)
     if (abs(line - at) > reach || why == CutWhy.Hit && line > at + rate * 0.012) return this
-    return copy(at = line, why = CutWhy.Beat, strength = strength + 1f)
+    return copy(at = line, why = CutWhy.Beat, strength = strength + 1f, struck = false)
 }
 
 /** The strongest first, until no two are closer than [least], nor to the ends; at most [MAX_PIECES]. */
@@ -558,4 +558,29 @@ fun chopSummary(mode: ChopMode, all: List<Segment>, grid: BeatGrid? = null): Str
         ChopMode.Beat -> if (none) "Shorter than one beat" else many(all.size, "piece", "pieces") + if (grid?.own == true) ", on its own beat" else ", on the song's beat"
         ChopMode.Auto -> if (none) "It stays the same all the way" else (listOf(many(sound, "part", "parts")) + rest).joinToString(", ")
     }
+}
+
+/** Where a recording becomes something else, in words: the segment it begins with, and "louder and brighter". */
+data class SegmentChange(val segment: Int, val words: String)
+
+/** What each sounding segment is against the one before it. Small steps are how somebody performs and say nothing. */
+fun segmentChanges(all: List<Segment>): List<SegmentChange> {
+    val out = ArrayList<SegmentChange>()
+    var last: Segment? = null
+    for ((i, g) in all.withIndex()) {
+        if (g.kind != SegmentKind.Sound) continue
+        val was = last; last = g
+        if (was == null || was.brightHz <= 0f || g.brightHz <= 0f) continue
+        val louder = g.loudDb - was.loudDb; val brighter = g.brightHz / was.brightHz; val noisier = g.noiseDb - was.noiseDb
+        val words = listOfNotNull(
+            if (louder >= 5f) "louder" else if (louder <= -5f) "softer" else null,
+            if (brighter >= 1.5f) "brighter" else if (brighter <= 1 / 1.5f) "darker" else null,
+            // Under something loud all the time the background can't be told.
+            if (abs(noisier) < 8f || was.loudDb - was.noiseDb < 12f || g.loudDb - g.noiseDb < 12f) null else if (noisier > 0) "with more noise behind it" else "with less noise behind it",
+        )
+        if (words.isEmpty()) continue
+        val (noise, tone) = words.partition { it.startsWith("with") }
+        out += SegmentChange(i, listOf(tone.joinToString(" and "), noise.joinToString("")).filter { it.isNotEmpty() }.joinToString(", "))
+    }
+    return out
 }

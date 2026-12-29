@@ -77,13 +77,14 @@ internal fun CueEditor(c: SongController, line: Int, phrase: VocalPhrase, onDism
 }
 
 @Composable
-internal fun PhraseComp(c: SongController, track: Track, phrase: VocalPhrase, marks: List<Triple<Int, String, VocalPhrase>>, takes: List<Clip>, onDismiss: () -> Unit) {
+internal fun PhraseComp(c: SongController, track: Track, phrase: VocalPhrase, marks: List<Triple<Int, String, VocalPhrase>>, takes: List<Clip>, /** What a mark is called on its button. */ word: String = "Line", onDismiss: () -> Unit) {
     val rate = c.song.sampleRate
-    var line by remember(phrase) { mutableIntStateOf(-1) }
+    val first = if (word != "Line" && marks.isNotEmpty()) 0 else -1
+    var line by remember(phrase) { mutableIntStateOf(first) }
     var stack by remember { mutableStateOf(false) }
     var profile by remember { mutableStateOf(c.vocalProfile) }
     var selected by remember { mutableStateOf(emptyList<Int>()) }
-    var range by remember(phrase) { mutableStateOf(phrase) }
+    var range by remember(phrase) { mutableStateOf(marks.getOrNull(first)?.third ?: phrase) }
     var listening by remember { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val color = Colors.accent
@@ -126,12 +127,12 @@ internal fun PhraseComp(c: SongController, track: Track, phrase: VocalPhrase, ma
     PhraseSheet("Takes · " + track.name, onDismiss) {
         if (marks.size > 1) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AppButton("All lines", { focusLine(-1) }, filled = line == -1, accent = color, padding = 10.dp)
-                for (i in marks.indices) AppButton("Line " + (marks[i].first + 1), { focusLine(i) },
+                AppButton("All ${word.lowercase()}s", { focusLine(-1) }, filled = line == -1, accent = color, padding = 10.dp)
+                for (i in marks.indices) AppButton(word + " " + (marks[i].first + 1), { focusLine(i) },
                     Modifier.testTag("comp-line-$i"), accent = color, filled = line == i, padding = 10.dp)
             }
         }
-        Text(marks.getOrNull(line)?.second ?: marks.joinToString("\n") { it.second },
+        Text(marks.getOrNull(line)?.second ?: if (word == "Line") marks.joinToString("\n") { it.second } else "${marks.size} pieces",
             style = BodyStyle.copy(color = color), maxLines = 4, overflow = TextOverflow.Ellipsis)
         Segmented(listOf("Comp", "Vocal stack"), if (stack) 1 else 0, {
             stop()

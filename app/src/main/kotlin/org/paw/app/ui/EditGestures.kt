@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -53,7 +54,7 @@ import org.paw.app.model.withFades
 // finger of a pinch that spanned two tracks, and none could hand a clip over.
 
 /** The pages of the tool strip under the timeline. */
-enum class ClipTool { Volume, Shift, Fade, Pitch, Stretch, Takes }
+enum class ClipTool { Volume, Shift, Fade, Pitch, Stretch, Takes, Chop, Even }
 
 /** A clip under a finger: [clip] is how it will be when it lifts. */
 internal sealed interface ClipDrag {
@@ -81,6 +82,21 @@ class EditState {
 
     fun openTool(clipId: Int, t: ClipTool) {
         tool = clipId to t
+    }
+
+    /** What the open Chop page has found, for the timeline to draw. */
+    internal var chop: org.paw.app.ChopDesk? by mutableStateOf(null)
+    internal var picking: TakePick? by mutableStateOf(null)
+    /** How the page is to start; asked again, it starts anew. */
+    internal var chopWish = org.paw.app.model.ChopSettings()
+        private set
+    internal var chopAsk by mutableIntStateOf(0)
+        private set
+
+    internal fun openChop(clipId: Int, wish: org.paw.app.model.ChopSettings = org.paw.app.model.ChopSettings(), level: Boolean = false) {
+        chopWish = wish
+        chopAsk++
+        openTool(clipId, if (level) ClipTool.Even else ClipTool.Chop)
     }
 
     fun closeTool() {

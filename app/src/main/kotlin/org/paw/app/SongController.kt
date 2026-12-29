@@ -36,6 +36,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import org.paw.app.model.ChopSettings
+import org.paw.app.model.Chopped
 import org.paw.app.model.Clip
 import org.paw.app.model.deleteWindow
 import org.paw.app.model.duplicateLane
@@ -686,18 +688,25 @@ class SongController(
     private var audition: Audition? = null
 
     fun auditionPhrase(trackId: Int, clipId: Int?, phrase: VocalPhrase): Boolean {
-        if (!canWorkOnPhrase() || phrase.start < 0 || phrase.length < MIN_CLIP_FRAMES) return false
+        if (phrase.start < 0 || phrase.length < MIN_CLIP_FRAMES) return false
         val track = song.track(trackId) ?: return false
         if (track.kind != TRACK_AUDIO || track.backing || trackId == MASTER_TRACK_ID) return false
         val heard = if (clipId == null) track else song.compPhrase(trackId, clipId, phrase) ?: return false
-        if (audition?.trackId != trackId) endAudition()
+        return auditionTrack(heard, phrase)
+    }
+
+    /** Has the engine loop [part] with [heard] in the place of its track, or that track [alone]. */
+    internal fun auditionTrack(heard: Track, part: VocalPhrase, alone: Boolean = false): Boolean {
+        if (!canWorkOnPhrase()) return false
+        if (audition?.trackId != heard.id) endAudition()
         if (!requestFocus()) return false
-        if (audition == null) audition = Audition(trackId, livePlayhead())
+        if (audition == null) audition = Audition(heard.id, livePlayhead())
         stopPreview()
         Engine.transportStopAll()
         syncClips(heard)
-        val from = (phrase.start - SAMPLE_RATE / 4).coerceAtLeast(0)
-        val to = maxOf(phrase.end + SAMPLE_RATE / 4, from + SAMPLE_RATE)
+        syncParams(if (alone) heard.copy(solo = true, mute = false) else heard)
+        val from = (part.start - SAMPLE_RATE / 4).coerceAtLeast(0)
+        val to = maxOf(part.end + SAMPLE_RATE / 4, from + SAMPLE_RATE)
         Engine.setLoop(gen, true, from, to)
         seek(from)
         if (Engine.transportPlayAfter(0)) return true
@@ -709,10 +718,47 @@ class SongController(
         val before = audition ?: return
         audition = null
         Engine.transportStopAll()
-        song.track(before.trackId)?.let { syncClips(it) }
+        song.track(before.trackId)?.let { syncClips(it); syncParams(it) }
         syncLoop()
         seek(before.returnTo)
         abandonFocus()
+    }
+
+    // ---- AutoChop: see ChopDesk ----
+
+    /** The page's helper; null, with the reason said, while nothing may be cut. */
+    internal fun openChop(trackId: Int, clipId: Int, level: Boolean, settings: ChopSettings): ChopDesk? {
+        val scope = scope ?: return null
+        if (!canWorkOnPhrase()) {
+            message = "Finish the recording or export first"
+            return null
+        }
+        return ChopDesk(this, scope, trackId, clipId, level, settings)
+    }
+
+    /** A take has the phone to itself: nothing else may read files or work. */
+    internal val takeRunning: Boolean get() = captureActiveNow() || startingRecord
+
+    // Suspending because the browser fetches the file first.
+    internal suspend fun chopMap(take: String, from: Long, hop: Int, first: Long, hops: Int): FloatArray = Engine.soundMap(absPath(take), from, hop, first, hops)
+    internal suspend fun chopSpots(take: String, frames: LongArray, kinds: IntArray): LongArray = Engine.cutSpots(absPath(take), frames, kinds)
+    internal suspend fun chopTempo(take: String, from: Long, length: Long): Float? = Engine.findTempo(absPath(take), from, length).getOrNull(0)
+
+    /** Puts a chopped clip into the song as one step to undo, if the song is still [seen], the one it was made from. */
+    internal fun putChop(seen: Song, next: Chopped, trackId: Int): Boolean {
+        endAudition()
+        if (!canWorkOnPhrase()) {
+            message = "Finish the recording or export first"
+            return false
+        }
+        if (notMyTurn()) return false
+        if (song.track(trackId)?.clips != seen.track(trackId)?.clips) return false
+        val track = next.song.track(trackId) ?: return false
+        stopComparing()
+        pushUndo()
+        commit(song.withTrack(song.track(trackId)!!.copy(clips = track.clips)).copy(nextClipId = maxOf(song.nextClipId, next.song.nextClipId)), track)
+        next.pieces.firstOrNull { it != null }?.let { selectClip(trackId, it) } ?: run { selectedClip = null }
+        return true
     }
 
     fun keepPhrase(trackId: Int, clipId: Int, phrase: VocalPhrase): Boolean {
