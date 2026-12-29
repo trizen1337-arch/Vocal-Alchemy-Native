@@ -216,14 +216,14 @@ const FLOWS = {
     const p = await person(null, `/account?invite=${code}`);
     await p.field('Handle').fill('@Fresh_One'); await p.field('Artist name').fill('Fresh One'); await p.field('Password').fill('four words in here');
     assert.equal(await p.field('Invite code').inputValue(), code);
-    await p.page.getByRole('checkbox', { name: "I'm 18 or older" }).click(); await p.press('Join');
+    await p.field('Date of birth').fill('1990-01-01'); await p.press('Join');
     await p.see('Write this down').waitFor(); await p.press('I have it somewhere safe');
     await p.see('Judge now').waitFor();
     assert.equal(await p.page.evaluate(() => document.cookie), '', 'No script can read the sign-in');
     assert.ok(!(await p.page.evaluate(() => JSON.stringify({ ...localStorage }))).includes('Bearer'));
     await p.page.goto(`${town.url}/settings`); await p.press('Sign out'); await p.see('Sign out on this phone?').waitFor(); await p.page.getByRole('dialog').getByRole('button', { name: 'Sign out', exact: true }).click();
     await p.page.getByRole('button', { name: 'Feed', exact: true }).click(); await p.press('I have an account');
-    await p.field('Handle').fill('fresh_one'); await p.field('Password').fill('not that one at all'); await p.press('Sign in');
+    await p.field('Handle or email').fill('fresh_one'); await p.field('Password').fill('not that one at all'); await p.press('Sign in');
     await p.page.getByRole('alert').waitFor();
     await p.field('Password').fill('four words in here'); await p.press('Sign in'); await p.see('Judge now').waitFor();
     await p.page.reload(); await p.see('Judge now').waitFor();
