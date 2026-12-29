@@ -3,6 +3,7 @@
 // here, so there it is the screens, the pads and the export.
 //   node web/test/studio.js <folder for pictures> [webkit|chromium]
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -64,6 +65,12 @@ try {
     room.host.call = (n, ...x) => { const r = call(n, ...x); if (/mixdown/.test(n) && n !== 'mixdownPermille') note(n, r); return r; };
     room.host.callSlow = (n, ...x) => slow(n, ...x).then((r) => { if (/mixdown/.test(n)) note(n, 'done', String(r).slice(0, 200)); return r; }, (e) => { note(n, 'failed', String(e)); throw e; });
   }));
+  const project = `${ROOT}/Demo Song`, original = await saved(`${project}/project.json`);
+  const audio = await page.evaluate((d) => import('/js/studio/room.js').then(({ room }) => room.host.store.list(d)), `${project}/audio`);
+  const audioHash = async () => Promise.all(audio.map(async (name) =>
+    createHash('sha256').update(await saved(`${project}/audio/${name}`)).digest('hex')));
+  const beforeAudio = await audioHash(), published = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && /\/v1\/tracks(?:\?|$|\/[^/]+\/publish)/.test(r.url())) published.push(r.url()); });
   const folder = (d) => page.evaluate((d) => import('/js/studio/room.js').then(({ room }) => room.host.store.list(d).map((n) => [n, room.host.store.size(`${d}/${n}`)])), d);
   for (const [what, y, end] of [['wav', 77, '.wav'], ['m4a', 170, '.m4a'], ['stems', 217, '.zip']]) {
     const t1 = Date.now(), done = (f) => f.find(([n]) => n.endsWith(end))?.[0];
@@ -74,8 +81,30 @@ try {
     await page.waitForTimeout(700); console.log(`DID export ${what} in ${Date.now() - t1} ms`, JSON.stringify(files)); await shot(`export-${what}`);
     if (!made) console.log('DID find out', await page.evaluate(() => window.did.splice(0).join(' | ')));
     if (made) await writeFile(path.join(out, `made${end}`), await saved(`${ROOT}/Demo Song/mixdowns/${made}`));
+    assert.ok(made, `No finished ${what} export`);
     if (made && what !== 'stems') await undo();
   }
+  const completed = new Set((await folder(`${project}/mixdowns`)).map(([name]) => name));
+  await at(337, 27, 600); await at(270, 77, 500);
+  await page.waitForFunction(async ([d, known]) => {
+    const { room } = await import('/js/studio/room.js');
+    return room.host.store.list(d).some((name) => name.endsWith('.wav') && !known.includes(name));
+  }, [`${project}/mixdowns`, [...completed]]);
+  await undo();
+  assert.deepEqual(await saved(`${project}/project.json`), original);
+  assert.deepEqual(await audioHash(), beforeAudio);
+  assert.deepEqual(published, [], 'audio exports stay local');
+  await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.host.store.saveAll()));
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#studio.on'), null, { timeout: 60_000 });
+  await page.evaluate(() => import('/js/studio/room.js').then(({ room }) =>
+    room.shown === 'songs' && room.controls.openSong('Demo Song')));
+  await page.waitForFunction(async () => (await import('/js/studio/room.js')).room.controls.state() === 'song');
+  assert.deepEqual(await saved(`${project}/project.json`), original);
+  assert.deepEqual(await audioHash(), beforeAudio);
+  console.log('REL-001 repeated exports left the original project and source audio intact through reload');
+  // Subsequent tour logging has a fresh document after reload.
+  await page.evaluate(() => { window.did = []; });
   await page.setViewportSize({ width: 868, height: 412 }); await page.waitForTimeout(800); await shot('landscape');
   await page.setViewportSize({ width: 1280, height: 800 }); await page.waitForTimeout(800); await shot('desk');
   await page.setViewportSize({ width: 412, height: 868 }); await page.waitForTimeout(800); await shot('again');

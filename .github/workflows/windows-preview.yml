@@ -4,6 +4,15 @@ on:
     branches: ['codex/desktop-vst3']
     paths: ['web/studio/**', 'app/src/main/cpp/**']
   workflow_call:
+    inputs:
+      windows_only:
+        type: boolean
+        default: false
+    secrets:
+      WIN_CSC_LINK:
+        required: false
+      WIN_CSC_KEY_PASSWORD:
+        required: false
   workflow_dispatch:
     inputs:
       publish_midi:
@@ -138,8 +147,16 @@ jobs:
       - name: Package
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --${{ matrix.arch }} --publish never
+          WIN_CSC_LINK: ${{ github.ref == 'refs/heads/integration/deivox-release-consolidation' && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ github.ref == 'refs/heads/integration/deivox-release-consolidation' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+        run: |
+          if [[ -n "$WIN_CSC_LINK" ]]; then
+            npx electron-builder --${{ matrix.arch }} --publish never -c.forceCodeSigning=true
+          else
+            npx electron-builder --${{ matrix.arch }} --publish never
+          fi
       - name: Check packaged Windows executable
+        id: windows
         if: runner.os == 'Windows' && matrix.arch == 'x64'
         shell: pwsh
         run: |
@@ -148,13 +165,39 @@ jobs:
           if (!$p.WaitForExit(150000)) { $p.Kill(); throw 'Startup timed out' }
           if ($p.ExitCode -ne 0) { throw "Startup failed ($($p.ExitCode))" }
           Get-FileHash $exe
+          if ($env:GITHUB_REF -eq 'refs/heads/integration/deivox-release-consolidation') {
+            $env:DEIVOX_PROJECT_SMOKE_PROFILE = Join-Path $env:RUNNER_TEMP 'deivox-rel001-profile'
+            New-Item -ItemType Directory $env:DEIVOX_PROJECT_SMOKE_PROFILE -Force | Out-Null
+            foreach ($mode in @('write', 'read')) {
+              $env:DEIVOX_PROJECT_SMOKE = $mode
+              $project = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -PassThru
+              if (!$project.WaitForExit(150000)) { $project.Kill(); throw "Project $mode timed out" }
+              if ($project.ExitCode -ne 0) { throw "Project $mode failed ($($project.ExitCode))" }
+            }
+            Remove-Item Env:DEIVOX_PROJECT_SMOKE, Env:DEIVOX_PROJECT_SMOKE_PROFILE
+          }
+          if ($env:GITHUB_REF -eq 'refs/heads/integration/deivox-release-consolidation') {
+            $status = (Get-AuthenticodeSignature $exe).Status
+            $hash = Get-FileHash $exe
+            $name = (Get-Item $exe).Name
+            "$($hash.Hash.ToLowerInvariant())  $name" | Set-Content -Encoding ascii "dist/SHA256SUMS"
+            "commit=$env:GITHUB_SHA`nbytes=$((Get-Item $exe).Length)`nsignature=$status" | Set-Content -Encoding ascii "dist/provenance.txt"
+            if ($status -eq 'Valid') {
+              'name=Deivox-Windows-release-x64' >> $env:GITHUB_OUTPUT
+            } else {
+              Write-Warning "The tested EXE has Authenticode status $status and is a validation candidate only."
+              'name=Deivox-Windows-validation-x64' >> $env:GITHUB_OUTPUT
+            }
+          }
       - uses: actions/upload-artifact@v4
         with:
-          name: Deivox-${{ runner.os }}-${{ matrix.arch }}
+          name: ${{ steps.windows.outputs.name || format('Deivox-{0}-{1}', runner.os, matrix.arch) }}
           path: |
             desktop/dist/*.exe
             desktop/dist/*.zip
             desktop/dist/*.tar.gz
+            desktop/dist/SHA256SUMS
+            desktop/dist/provenance.txt
           if-no-files-found: error
   publish-midi:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/desktop-vst3' && inputs.windows_only && inputs.publish_midi

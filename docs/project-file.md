@@ -114,3 +114,17 @@ there comes in beside it.
 Songs, tracks, clips, patterns and pads each have a `uid` that stays theirs on
 every device. The `id` numbers are the engine's and mean nothing outside the one
 song.
+
+## REL-001 private work, exports and reopening
+
+| Platform | Editable storage | Privacy boundary |
+| --- | --- | --- |
+| Android | Files in Documents/Deivox. Structured edits autosave to `project.json` with a last-good backup. Original recorded and imported WAVs stay in `audio/`. Closing the controller attempts a final flush. | Local to the Android device and its storage permissions. The device owner can access the folder using Files or USB. Deivox sign-in does not partition the local library. After an uninstall and reinstall Android may require the file picker to recover the previous install's projects. |
+| Web | The browser's IndexedDB for this origin and browser profile. File changes are written in transactions, normally on a 250 ms cycle, with an additional save request when the page is hidden. | The browser profile is the privacy boundary. Different browser profiles have independent libraries. Deivox accounts sharing one profile can see the same local Studio library. Clearing site data or ending a temporary browsing session can remove that library. |
+| Windows | The same Studio file store inside the desktop application's separate Electron profile. | Browser and Windows libraries are separate, with the desktop library belonging to that Windows application profile. Separate Windows user accounts have separate profiles. Native VST3 state is local to the installation and excluded from portable files. |
+
+A project is private from other Deivox users until the artist explicitly posts audio or creates and shares a separate collaboration project. The local library is not synchronized across devices or segregated by Deivox logins on a shared device. Artists who share a computer or browser should use separate operating-system users or browser profiles.
+
+Audio exports produce separate WAV, M4A or stem ZIP files. They leave the editable arrangement and source media in place. A `.deivox` export packages the editable manifest and media, including supported clips, mixer settings, effects, routing and automation. Exported audio can contain a processed mix while the editable source still exists. The posting flow is separate and requires the artist to choose it. Check automations and capabilities against the project version and platform above, including the Windows native state caveats in [Windows VST3](../desktop/vst3/README.md).
+
+Interrupted renders are staged under a temporary name. Studio exposes the named export only after the renderer succeeds. A short browser read now reports a failed export instead of saving an incomplete file. Free local storage and reopen, or use a verified `.deivox` backup if the device-level store is lost. [REL-001 validation and release checks](release-checklist.md) track runtime evidence separately from these storage guarantees.

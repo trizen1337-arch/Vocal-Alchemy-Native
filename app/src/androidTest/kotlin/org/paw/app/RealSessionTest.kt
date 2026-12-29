@@ -156,7 +156,10 @@ class RealSessionTest {
         assertTrue(c.song.loopEnabled)
         ui { c.setLoopEnabled(false) }
 
-        // Every export, from the real renderer and the phone's own encoder.
+        // Export must leave both the arrangement and original source bytes alone.
+        val editable = ui { c.song }
+        val sourceTakes = editable.tracks.flatMap { it.clips }.map { it.take }.distinct()
+            .associateWith { File(c.projectDir, it).readBytes().contentHashCode() }
         for (kind in ExportKind.entries - ExportKind.Verse) {
             val file = c.exportMixdown(kind)
             assertNotNull("$kind: ${c.message}", file)
@@ -176,6 +179,8 @@ class RealSessionTest {
                 }
             }
         }
+        assertEquals(editable, ui { c.song })
+        assertEquals(sourceTakes, sourceTakes.keys.associateWith { File(c.projectDir, it).readBytes().contentHashCode() })
         assertNull("no cypher, no verse for one", c.exportMixdown(ExportKind.Verse))
         assertTrue(store.mixdownDir(c.projectDir).listFiles()!!.none { it.name.endsWith(".part") })
 
@@ -191,9 +196,18 @@ class RealSessionTest {
         // Closed and opened again, nothing is missing.
         val before = c.song
         ui { c.stop() }
-        assertEquals(before, store.load(c.projectDir))
-        assertFalse(store.opensFromBackup(c.projectDir))
-        ui { c.start() }
+        val dir = c.projectDir
+        val reopened = store.load(dir)!!
+        assertEquals(before, reopened)
+        assertFalse(store.opensFromBackup(dir))
+        ui {
+            c = SongController(context, store, dir, reopened).also { it.start() }
+            c.setLyrics("Edited after reopening")
+        }
+        val repeated = c.exportMixdown(ExportKind.Wav16)
+        assertNotNull(c.message, repeated)
+        assertEquals("Edited after reopening", ui { c.song.lyrics })
+        assertEquals(sourceTakes, sourceTakes.keys.associateWith { File(dir, it).readBytes().contentHashCode() })
     }
 
     /** The beat stands in for a voice: an emulator's microphone hears nothing. */

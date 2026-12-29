@@ -204,7 +204,10 @@ export class Store {
     if (!(await this.need(path))) throw new Error('That file isn\'t here')
     const n = this.size(path)
     const out = new Uint8Array(n)
-    for (let at = 0; at < n; at += 4 << 20) this.read(path, at, out, at, Math.min(4 << 20, n - at))
+    for (let at = 0; at < n; at += 4 << 20) {
+      const wanted = Math.min(4 << 20, n - at)
+      if (this.read(path, at, out, at, wanted) !== wanted) throw new Error('The file could not be read completely')
+    }
     return out
   }
 }

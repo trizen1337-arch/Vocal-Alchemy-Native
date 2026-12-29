@@ -5485,8 +5485,23 @@ class SongController(
         return f
     }
 
+    // An interrupted render must never leave a finished-looking download.
+    // Publish the result in mixdowns only after the renderer closes the file.
+    private inline fun finishExport(suffix: String, write: (File) -> Unit): File {
+        val out = exportFile(suffix)
+        val part = File(out.path + ".part")
+        try {
+            write(part)
+            if (exportCancelled.get()) throw java.io.IOException("Export cancelled")
+            if (!part.renameTo(out)) throw java.io.IOException("Can't create the export file")
+            return out
+        } finally {
+            part.delete()
+        }
+    }
+
     private fun renderExport(snapshot: Song, kind: ExportKind, label: String): File = when (kind) {
-        ExportKind.Wav16, ExportKind.Wav24 -> exportFile("$label.wav").also {
+        ExportKind.Wav16, ExportKind.Wav24 -> finishExport("$label.wav") {
             prepareMixdown(snapshot, snapshot.master)
             run(it, if (kind == ExportKind.Wav24) 24 else 16)
         }
@@ -5495,7 +5510,7 @@ class SongController(
             try {
                 prepareMixdown(snapshot, snapshot.master)
                 run(wav, 16)
-                exportFile("$label.m4a").also { out ->
+                finishExport("$label.m4a") { out ->
                     encodeM4a(wav, out, snapshot.sampleRate) { p ->
                         exportProgress = p
                         !exportCancelled.get()
@@ -5510,7 +5525,7 @@ class SongController(
         ExportKind.Verse -> {
             val loop = cypher?.let { snapshot.cypherLoop(it) } ?: throw java.io.IOException("This song isn't for a cypher any more")
             if (snapshot.tracks.none { !it.backing && !it.mute && it.clips.isNotEmpty() }) throw java.io.IOException("Record your verse first")
-            exportFile(VERSE_FILE).also {
+            finishExport(VERSE_FILE) {
                 // Without the beat and without mastering: the host mixes them all together.
                 val voices = snapshot.tracks.map { t -> if (t.backing) t.copy(mute = true, solo = false) else t }
                 prepareMixdown(snapshot, Track(id = MASTER_TRACK_ID, name = "Master", inputDevice = InputDevice.None, inputMode = INPUT_NONE), voices)

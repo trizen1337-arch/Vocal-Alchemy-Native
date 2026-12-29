@@ -138,3 +138,9 @@ pressed them on the device. In rough order of risk:
 - `app/src/test/kotlin/.../snap/`: the JVM snapshot harness (`ShadowEngine`,
   `Fixtures`, `SnapshotBase`, and one snapshot file per area). `app/src/test/kotlin/.../ui/WaveLinesTest.kt`.
 - `tools/`: `snapshots.sh`, `engine_sanity.cpp`, `effects_sanity.cpp`.
+
+## Consolidated beta 5 validation and known issues
+
+[The release checklist](release-checklist.md) is the current validation gate. The earlier device notes above record historical checks and do not attest to a newly built binary. Use exact-commit CI logs and checksum manifests when reporting release artifacts.
+
+Local projects belong to the device, browser profile or desktop profile. Using multiple Deivox logins in one local profile does not separate Studio projects. Browser storage can be cleared or unavailable. Android recovery after reinstall can require user-mediated file access. Windows VST3 settings remain machine-local and may require reconnecting after moving a project. [REL-001 platform details](project-file.md) describe the supporting behavior.

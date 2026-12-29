@@ -128,7 +128,9 @@ export const page = {
   },
   async share(path) {
     const name = path.split('/').pop(), type = { m4a: 'audio/mp4', zip: 'application/zip' }[name.split('.').pop()] || 'audio/wav';
-    const data = await room.host.store.bytes(path);
+    let data;
+    try { data = await room.host.store.bytes(path); }
+    catch { session.say("The export couldn't be read. Your editable project is still in Studio."); return; }
     if (/\.wav$/i.test(name) && window.deivoxVst3 && data.byteLength <= 128 * 1024 * 1024) {
       try {
         if (await window.deivoxVst3.exportWav(new Uint8Array(data))) return;

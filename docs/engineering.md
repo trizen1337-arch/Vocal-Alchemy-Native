@@ -247,3 +247,10 @@ its header. Run them after touching the pure C++ layers.
 `WaveLinesTest` pins the waveform column arithmetic for trimmed clips. `TakeImportTest`
 covers the WAV import paths (bit exact copies, extensible headers, odd chunks, the
 resampler's accuracy and aliasing) with synthesized files.
+
+## Release decision log
+
+- **REL-001.** Keep editable Studio projects in existing local storage. Posting sends a separate mix, and starting a collaboration is deliberate. Use portable project files as the cross-device transfer path. Preserve native recovery and local VST3 storage.
+- **Export completion.** Stage render output before exposing the final filename. Refuse incomplete export reads. Check manifest and source-media integrity after repeated audio exports.
+- **Beta 5 distribution.** Keep the existing Android identity and signing certificate, advance the version and code, and prepare signed Android and verified Windows candidates through the existing CI workflows. Use detached checksums and exact source provenance. CI builds and draft preparation are independent of production activation.
+- **Download metadata.** Keep Windows site metadata separate from the hosted APK override. Retain working public destinations during staging and switch only after the owner approves publication and the new URLs are publicly resolvable.

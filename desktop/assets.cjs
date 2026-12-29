@@ -11,7 +11,7 @@ function bundle(root, origin, network) {
     if (u.pathname === '/sw.js') return new Response(null, {status:404});
     let route;
     try { route = decodeURIComponent(u.pathname.slice(1)); } catch { return new Response(null,{status:400}); }
-    const name = route.startsWith('studio/a/') || /^(js|icons|fonts|studio|licenses)\//.test(route) && /\.[^/]+$/.test(route) || ['app.css','manifest.webmanifest','get.json'].includes(route) ? route : 'index.html';
+    const name = route.startsWith('studio/a/') || /^(js|icons|fonts|studio|licenses)\//.test(route) && /\.[^/]+$/.test(route) || ['app.css','manifest.webmanifest','get.json','get-windows.json'].includes(route) ? route : 'index.html';
     if (name.includes('..') || name.includes('\\') || name.includes(':') || name.includes('\0')) return new Response(null,{status:400});
     try {
       const bytes = await fs.promises.readFile(path.join(root, name));

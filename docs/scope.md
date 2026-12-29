@@ -149,3 +149,15 @@ is 12 (API 31). License is GPL-3.0.
 
 Automation. MIDI. Buses and sends beyond the master. Background recording through a
 foreground service. Wiring beyond the serial effect chain. Plugin GUIs.
+
+## Development backlog and roadmap
+
+The original recorder scope above is historical. The current consolidated beta is frozen under [the release checklist](release-checklist.md). After beta 5, prioritize recovery and hardware validation before widening distribution. The entries below are unscheduled. Adding a proposal here does not authorize release work.
+
+| Initiative | Next scope to define |
+| --- | --- |
+| Mobile and Studio accessibility | Screen readers, scalable text, contrast and larger touch targets. Accessible navigation, optional spoken feedback and haptics. Explore a simplified recording surface and test it with musicians. |
+| Freestyle Capture | Optional post-recording **local** transcription of isolated vocals and editable lyric sheets. Reuse BARVIS transcripts only with authorization. Preserve the existing recording path, avoid a competing microphone capture or recording interference, and avoid silent paid cloud fallback. |
+| Deivox DAW contest | Scope solo and collaboration formats, participation rules, membership, credit and title rewards before implementation. |
+| Deivox Academy | Develop the curriculum and contextual educational tools around artist workflows. |
+| Development handoff | Keep one current AI handoff, release checklist and decision log. Record owner decisions and keep unscheduled ideas outside active release scope. |

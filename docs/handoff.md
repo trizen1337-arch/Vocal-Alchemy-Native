@@ -1,4 +1,10 @@
-# Handoff, 28 December 2026
+# Deivox AI development handoff
+
+The active release is `integration/deivox-release-consolidation`. Start with [the current release checklist](release-checklist.md), [project persistence](project-file.md), [the scope and backlog](scope.md), and [known issues and verification](status.md). Use the exact artifact source SHA when reproducing a release. Use the two BARVIS handoffs for inference accounting, local migration validation, benchmarks and later owner-approved quality evaluation.
+
+Keep one written release scope and one checklist. Distinguish observed behavior, scripted fixture results, hardware checks and proposed work. When updating a release branch, record the starting refs, verified artifacts, remaining blockers and which production actions need owner approval. New ideas go into the backlog.
+
+## Historical handoff, 28 December 2026
 
 For whoever works on Deivox next. Go on from the newest commit of `claude/deivox-takeover`. It holds all of
 `codex/deivox-song-collabs`, `claude/deivox-clean-sound` and beta 4 (0.1.0-beta.4, version code 30).

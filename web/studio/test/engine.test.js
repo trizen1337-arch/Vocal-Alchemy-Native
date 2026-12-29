@@ -94,6 +94,18 @@ test('what is written is there the next time, brought in when asked for', async 
   h.end()
 })
 
+test('a short export read is refused instead of returning a zero-padded download', async () => {
+  const h = await engine();
+  try {
+    const path = '/cache/render.wav';
+    put(h, path, wav([tone(440, 48000)]));
+    const size = h.store.size(path);
+    h.store.read = () => size - 1;
+    await assert.rejects(h.store.bytes(path), /could not be read completely/);
+    assert.equal(h.store.size(path), size);
+  } finally { h.end(); }
+});
+
 test('the folder for passing files is there, and nothing in it is kept', async () => {
   const db = new Memory()
   const h = await engine(db)

@@ -3,8 +3,9 @@
 # live server. Read-only.
 name: Website checks
 on:
+  workflow_dispatch:
   push:
-    branches: ['claude/deivox-web**', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish']
+    branches: ['claude/deivox-web**', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish', 'integration/deivox-release-consolidation']
     paths: ['desktop/**', '.github/workflows/windows-preview.yml', 'web/**', 'app/src/main/**', '.github/workflows/web.yml']
 permissions:
   contents: read
@@ -272,22 +273,34 @@ jobs:
 
   desktop:
     needs: [tests, studio]
-    if: github.ref == 'refs/heads/codex/desktop-web-polish' && contains(github.event.head_commit.message, '[desktop]')
+    if: github.ref == 'refs/heads/integration/deivox-release-consolidation' || (github.ref == 'refs/heads/codex/desktop-web-polish' && contains(github.event.head_commit.message, '[desktop]'))
     permissions:
       actions: read
       contents: read
     uses: ./.github/workflows/windows-preview.yml
+    with:
+      windows_only: ${{ github.ref == 'refs/heads/integration/deivox-release-consolidation' }}
+    secrets:
+      WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+      WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
   browser-bundle:
     needs: [tests, studio]
-    if: github.ref == 'refs/heads/codex/desktop-web-polish'
+    if: github.ref == 'refs/heads/codex/desktop-web-polish' || github.ref == 'refs/heads/integration/deivox-release-consolidation'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
       - uses: actions/download-artifact@v4
         with: { name: studio, path: web/public/studio }
+      - name: Assemble the deployable site without uploading it
+        run: |
+          node web/build-site.mjs "$RUNNER_TEMP/deivox-site"
+          tar -czf "$RUNNER_TEMP/deivox-web.tar.gz" -C "$RUNNER_TEMP/deivox-site" .
+          (cd "$RUNNER_TEMP" && sha256sum deivox-web.tar.gz > deivox-web.tar.gz.sha256)
       - uses: actions/upload-artifact@v4
         with:
           name: Deivox-browser-site
-          path: web/public
+          path: |
+            ${{ runner.temp }}/deivox-web.tar.gz
+            ${{ runner.temp }}/deivox-web.tar.gz.sha256
           if-no-files-found: error
