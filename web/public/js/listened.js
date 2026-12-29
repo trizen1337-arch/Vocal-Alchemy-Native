@@ -50,7 +50,7 @@ export function ListenedCard({ t }) {
     const best = note.good.find((g) => g.quote) || note.good[0], works = note.good.length, look = note.fix.filter((f) => !f.meant).length;
     return html`<div class="gap"><${Panel} onClick=${open}><div class="line twelve"><${Him}/><div class="grow"><p class="title">Barvis listened</p><p class="small">Automatic feedback, ${ago(note.at)}</p></div><${Icon} g="Right" size=${18} color="var(--dim)"/></div>
       ${best && html`<p class="saidof">${best.quote && html`<b>“${best.quote}”</b> `}${best.text}</p>`}
-      <p class="small bright">${[works && many(works, 'thing works', 'things work'), look ? many(look, 'thing worth a look', 'things worth a look') : 'nothing in the way'].filter(Boolean).join(', ')}${state === 'later' || state === 'waiting' ? '. He listens again soon' : ''}</p><//></div>`;
+      <p class="small bright">${[works && many(works, 'thing works', 'things work'), look ? many(look, 'thing worth a look', 'things worth a look') : 'no specific change suggested'].filter(Boolean).join(', ')}${state === 'later' || state === 'waiting' ? '. He listens again soon' : ''}</p><//></div>`;
   }
   const row = (title, about, more) => html`<div class="gap"><${Panel}><div class="line twelve"><${Him}/><div class="grow"><p class="title">${title}</p><p class="small">${about}</p></div></div>${more}<//></div>`;
   if (state === 'waiting') return row('Barvis is listening', "You'll get a note. It takes a few minutes.");
@@ -87,7 +87,7 @@ export function ListenedPage({ id }) {
     return html`<div class="gapy"><${Panel}><div class="line twelve"><${Him} size=${46}/><div class="grow"><p class="title">Automatic feedback</p><p class="small">${ago(n.at)}${n.wentBy ? `. Went by: ${n.wentBy.split(', ').map(kindName).join(', ')}` : ''}</p></div></div>
         ${n.about && html`<p>What I read in it: ${n.about[0].toLowerCase() + n.about.slice(1)}.</p>`}${n.other && html`<p class="small">${n.other}</p>`}${(v.short.state === 'waiting' || v.short.state === 'later') && html`<p class="small gold">Something changed in the song, so he listens again soon.</p>`}<//></div>
       <${Points} title="What works" list=${n.good} t=${t}/>
-      ${n.fix.length ? html`<${Points} title="Worth a look" list=${n.fix} t=${t} say=${say}/>` : html`<${Section} text="Worth a look"/><p class="small pad">Nothing I can measure or read is in the way.</p>`}
+      ${n.fix.length ? html`<${Points} title="Worth a look" list=${n.fix} t=${t} say=${say}/>` : html`<${Section} text="Worth a look"/><p class="small pad">No specific change stood out from the evidence available.</p>`}
       ${n.ask && html`<${Points} title="Is this on purpose?" list=${[n.ask]} t=${t} say=${say}/>`}
       ${n.puzzled.length > 0 && html`<${Points} title="What I couldn't place" list=${n.puzzled} t=${t} say=${say} how=${false}/><p class="tiny pad">If it means two things at once, I missed it.</p>`}
       ${n.unsure.length > 0 && html`<${Section} text="What I couldn't tell"/><${Panel}>${n.unsure.map((u) => html`<p class="small" key=${u}>${u}</p>`)}${v.mine && /lyrics/.test(n.unsure.join()) && html`<${TextAction} text="Add lyrics" onClick=${() => session.open(`/edit/${id}`)}/>`}<//>`}
@@ -109,13 +109,13 @@ function Full({ v, t, id, load, put }) {
       : html`<${Push} text=${`Get ${o.credits} credits for ${dollars(o.cents)}`} look="fame" onClick=${() => { close(); goPay(`credits_${o.credits}`, `${o.credits} credits for ${dollars(o.cents)}, once`, `/listened/${id}`); }}/><${Push} text="Earn them by judging" look="quiet" onClick=${() => session.go('/judge')}/>`}<${Push} text="Not now" look="quiet" onClick=${close}/></div><//>`);
   return html`<${Section} text="The full read"/>
     ${waits && html`<${Panel}><p class="title">${state === 'later' ? "He's back tomorrow for it" : "He's reading every line"}</p><p class="small">You'll get a note when it's there.</p><//>`}
-    ${note ? html`<${Panel}>${note.path && html`<p>${note.path}</p>`}${note.next && html`<p class="small"><b class="bright">For the next draft:</b> ${note.next}</p>`}<//>
-        ${note.parts.map((p, i) => html`<div class="gap" key=${p.from}><${Panel}><p class="line"><b class="title grow">${PART[p.name] || `Part ${i + 1}`}</b><${When} t=${t} at=${p.at}/></p><p class="small cut">${p.first}</p>${p.does && html`<p>${p.does}</p>`}
-          ${p.best && html`<p class="tiny strong bright">Best line</p><${Point} p=${p.best} t=${t}/>`}${p.also && html`<${Point} p=${p.also} t=${t}/>`}${p.work && html`<p class="tiny strong bright">Work on</p><${Point} p=${p.work} t=${t} say=${say} how=${false}/>`}${p.puzzled && html`<p class="tiny strong bright">Couldn't place</p><${Point} p=${p.puzzled} t=${t} say=${say} how=${false}/>`}${p.rhymes && html`<p class="small">${p.rhymes}</p>`}<//></div>`)}
+    ${note ? html`${(note.path || note.next) && html`<${Panel}>${note.path && html`<p>${note.path}</p>`}${note.next && html`<p class="small"><b class="bright">For the next draft:</b> ${note.next}</p>`}<//>`}
+        ${note.parts.map((p, i) => html`<div class="gap" key=${p.from}><${Panel}><p class="line"><b class="title grow">${PART[p.name] || `Part ${p.number || i + 1}`}</b><${When} t=${t} at=${p.at}/></p><p class="small cut">${p.first}</p>${p.does && html`<p>${p.does}</p>`}
+          ${p.best && html`<p class="tiny strong bright">Close reading</p><${Point} p=${p.best} t=${t}/>`}${p.also && html`<${Point} p=${p.also} t=${t}/>`}${p.work && html`<p class="tiny strong bright">Work on</p><${Point} p=${p.work} t=${t} say=${say} how=${false}/>`}${p.puzzled && html`<p class="tiny strong bright">Couldn't place</p><${Point} p=${p.puzzled} t=${t} say=${say} how=${false}/>`}${p.rhymes && html`<p class="small">${p.rhymes}</p>`}<//></div>`)}
         ${note.numbers.length > 0 && html`<div class="gap"><${Panel}><p class="title">In numbers</p>${note.numbers.map((x) => html`<p class="small" key=${x}>${x}</p>`)}<//></div>`}`
-      : !waits && html`<${Panel}><p>Every part of your song by itself: what it does, its best line, what to work on. And the sound in numbers.</p>
+      : !waits && html`<${Panel}><p>A closer read of how the song develops, with specific passages, sound measurements when available, and options to explore.</p>
         ${state === 'failed' && html`<p class="small gold">He couldn't do it last time.</p>`}
-        ${!o.open ? html`<p class="small">${o.why === 'lyrics' ? 'He needs your lyrics for this one.' : 'He only reads English so far.'}</p>${o.why === 'lyrics' && html`<${Push} small look="quiet" text="Add lyrics" onClick=${() => session.open(`/edit/${id}`)}/>`}`
+        ${!o.open ? html`<p class="small">${o.why === 'lyrics' ? 'Add lyrics, or start your song’s goal with “Instrumental” for a full review if sound measurements are available.' : 'He only reads English so far.'}</p>${o.why === 'lyrics' && html`<${Push} small look="quiet" text="Add lyrics" onClick=${() => session.open(`/edit/${id}`)}/>`}`
           : html`<${Push} text=${o.free ? 'Use included review' : `Read it for ${o.credits} credits`} icon="Ear" onClick=${() => (o.free ? sendHim(id, { kind: 'full' }, load, "He's on it") : pay())}/>${!o.free && html`<p class="tiny">Membership includes weekly full reviews.</p>`}`}<//>`}`;
 }
 

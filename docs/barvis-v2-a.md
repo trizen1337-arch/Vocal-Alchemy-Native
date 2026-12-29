@@ -40,8 +40,10 @@ To reproduce from the repository root, export the verified baseline and run the 
 
 ```sh
 baseline_dir="$(mktemp -d)"
+v2a_dir="$(mktemp -d)"
 git archive 6f66e641704151460d94bf72f865e43a8eded328 social/worker | tar -x -C "$baseline_dir"
-node social/worker/test/barvis-resources.mjs "$baseline_dir/social/worker"
+git archive 97bb4ea36d7a617c40d73b6fba2fb9fab027fae1 social/worker | tar -x -C "$v2a_dir"
+node social/worker/test/barvis-resources.mjs "$baseline_dir/social/worker" "$v2a_dir/social/worker"
 ```
 
 ## Migration and rollback

@@ -11,6 +11,7 @@ import { TRAITS } from './traits.js';
 import { readLyrics } from './words.js';
 import { compare, asLines } from './heard.js';
 import { check, checkDeep } from './check.js';
+import { checkCraft, craftReply, phrasingDetail, rhymeDetail } from './craft.js';
 import { listen, listenDeep } from './listen.js';
 import { askAgain, readAgain, settle, settleDeep, AGAIN_OPTIONS } from './again.js';
 
@@ -87,8 +88,18 @@ export async function readSong(env, styles, song) {
   if (lyrics.count < 12 || !lyrics.english) return null;
   const style = await yardstickOf(env, styles, song, goal), heard = song.heard ? compare(lyrics, song.heard, song.facts?.seconds) : null;
   const useful = (found) => found && found.parts.filter((p) => p.does || p.best).length >= Math.ceil(found.parts.length / 2);
+  const prepare = (j) => checkCraft(j, { lyrics, full: true, goal });
+  const usefulCraft = (r) => r.path || r.parts.some((p) => {
+    if (p.best) return true;
+    const lines = lyrics.lines.slice(p.from - 1, p.to);
+    return rhymeDetail(lines) || phrasingDetail(lines);
+  });
   const raw = await ask(env, WORDS_MODEL, askDeep({ style, goal, lyrics }), DEEP_OPTIONS, undefined,
-    (j) => j && useful(checkDeep(j, { lyrics, style })));
+    (j) => craftReply(j) ? usefulCraft(prepare(j)) : j && useful(checkDeep(j, { lyrics, style })));
+  if (craftReply(raw)) {
+    const words = prepare(raw);
+    return usefulCraft(words) ? listenDeep({ facts: song.facts || null, lyrics, heard, words, style }) : null;
+  }
   const found = raw ? checkDeep(raw, { lyrics, style }) : null;
   const words = found && settleDeep(found, await secondLook(env, found.parts.map((p) => p.work), { lyrics, style, goal, about: found.about }));
   if (!useful(words)) return null;
@@ -110,11 +121,17 @@ export async function hearSong(env, styles, song) {
   let words = null;
   if (lyrics.count >= 12 && lyrics.english) {
     const raw = await ask(env, WORDS_MODEL, askWords({ style, goal, lyrics, typed: own }), WORDS_OPTIONS, undefined,
-      (j) => [j?.strong, j?.weak, j?.details].some(Array.isArray));
-    words = raw ? check(own ? raw : { ...raw, weak: [] }, { lyrics, style }) : { good: [], weak: [], details: [], failed: true, dropped: [] };
+      (j) => craftReply(j) || [j?.strong, j?.weak, j?.details].some(Array.isArray));
+    const legacy = raw && raw.craft === undefined && [raw.strong, raw.weak, raw.details].some(Array.isArray);
+    words = craftReply(raw) ? checkCraft(raw, { lyrics, typed: own, goal })
+      : legacy ? check(own ? raw : { ...raw, weak: [] }, { lyrics, style })
+      : { good: [], weak: [], details: [], failed: true, dropped: [] };
     if (words.weak.length) words = settle(words, await secondLook(env, words.weak, { lyrics, style, goal, about: words.about }));
   }
   const r = listen({ facts: song.facts || null, lyrics, heard, words, style, typed: own, guessed: song.guessed || null });
+  if (!own && typed.count) r.unsure.push(heard?.words
+    ? 'The supplied fragment was brief. Any reading of words here is provisional and based on the transcription.'
+    : 'The supplied fragment was too brief for a developed lyric reading.');
   // What a model that was away has left out, for whoever wants to try again.
   r.missed = [words?.failed && 'words', [...(song.sound || []), ...(song.writing || [])].length > style.asked && 'style'].filter(Boolean);
   return r;

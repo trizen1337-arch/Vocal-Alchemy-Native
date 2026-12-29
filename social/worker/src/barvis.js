@@ -21,6 +21,7 @@ import { RULES } from './rules.js';
 import { kindsOf, offered } from './kinds.js';
 import { readCritique, belongs } from './critique.js';
 import { allStages, hearSong, readSong, keyOf } from './listener/job.js';
+import { instrumentalFull } from './listener/listen.js';
 import { compare } from './listener/heard.js';
 import { readLyrics, wordsIn } from './listener/words.js';
 import { pieces, base64 } from './listener/pieces.js';
@@ -66,6 +67,10 @@ const TODAYS = `(SELECT COUNT(*) FROM barvis_notes WHERE user_id = ?3 AND kind =
 
 const FULLS = "kind = 'full' AND why = 'free' AND state NOT IN ('failed', 'gone')";
 const WEEKLY = `(SELECT COUNT(*) FROM barvis_notes WHERE user_id = ?3 AND ${FULLS} AND created_at > ?9) < ?10`;
+
+// An explicit declaration avoids guessing whether unrecognized vocals exist.
+const audioOnlyFull = (track) => /^instrumental(?:\b|$)/i.test(track.going_for.trim())
+  && !track.lyrics.trim() && parse(track.facts, null);
 
 const hearable = (track) => track.kind === 'song' && !track.battle_only && !track.is_calibration;
 
@@ -231,6 +236,16 @@ export async function work(env) {
   }
   const last = n.tries >= B.tries;
   try {
+    const instrumental = n.kind === 'full' && audioOnlyFull(track);
+    if (instrumental) {
+      const kinds = kindsOf(track);
+      await finish(env, n, track, named(instrumentalFull(instrumental, kinds)), kinds);
+      return true;
+    }
+    if (n.kind === 'full') {
+      const lyrics = readLyrics(track.lyrics);
+      if (lyrics.count < 12 || !lyrics.english) throw new Error('the lyrics required for this review are unavailable');
+    }
     const scoped = scopedReview(env, n, track);
     const heard = await transcript(scoped, n, track, last);
     const kinds = kindsOf(track), meant = parse(track.meant, []);
@@ -358,7 +373,9 @@ async function view(env, user, track, mine) {
   const used = fullPerWeek ? (await env.DB.prepare(`SELECT COUNT(*) n FROM barvis_notes WHERE user_id = ? AND ${FULLS} AND created_at > ?`).bind(user.id, t - 7 * DAY).first()).n : 0;
   const free = used < fullPerWeek;
   if (fullPerWeek) out.includedRemaining = Math.max(0, fullPerWeek - used);
-  out.offer = { credits: full.credits, cents: full.cents, free, have: user.credits, open: l.count >= 12 && l.english, why: l.count < 12 ? 'lyrics' : l.english ? null : 'language' };
+  const instrumental = !!audioOnlyFull(track);
+  out.offer = { credits: full.credits, cents: full.cents, free, have: user.credits, open: instrumental || (l.count >= 12 && l.english),
+    why: instrumental ? null : l.count < 12 ? 'lyrics' : l.english ? null : 'language' };
   return out;
 }
 

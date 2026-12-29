@@ -667,3 +667,23 @@ test('admission, metering and publication work with the actual SQLite UTC clock'
   assert.equal((await on(w, ann, id)).short.state, 'done');
   assert.equal(w.sql('SELECT review_starts FROM ai_days').review_starts, 1);
 });
+
+test('explicit instrumentals can buy a full measurement review with the existing debit and no inference', async () => {
+  let calls = 0;
+  const AI = { run: async () => { calls++; throw new Error('instrumental review must use measurements only'); } };
+  const { w, ann } = await people(AI, 'ann');
+  const id = await post(w, ann, 'Instrumental', { lyrics: '', goingFor: 'Instrumental, with an abrupt stop', facts: { ...FACTS, gaps: [[22, 25]] } });
+  w.sql('UPDATE users SET credits = 100 WHERE id = ?', ann.id);
+  assert.equal((await on(w, ann, id)).offer.open, true);
+  assert.equal((await w.post(`/v1/tracks/${id}/barvis`, ann, { kind: 'full' })).status, 402);
+  assert.equal((await w.post(`/v1/tracks/${id}/barvis`, ann, { kind: 'full', with: 'credits' })).status, 201);
+  await work(w.env);
+  const note = (await on(w, ann, id)).full.note;
+  assert.ok(note.numbers.some((n) => n.includes('LUFS')));
+  assert.match(note.parts.find((p) => p.name === 'break').does, /0:22 to 0:25/);
+  assert.equal(calls, 0);
+  assert.equal(w.sql('SELECT credits FROM users WHERE id = ?', ann.id).credits, 100 - B.full.credits);
+
+  const supplied = await post(w, ann, 'Written text', { lyrics: '私は言葉を書いた', goingFor: 'Instrumental, with samples' });
+  assert.equal((await on(w, ann, supplied)).offer.open, false, 'a declaration does not override supplied lyrics');
+});

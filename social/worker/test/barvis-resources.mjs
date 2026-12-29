@@ -1,4 +1,5 @@
-// Run from any directory: node test/barvis-resources.mjs /path/to/baseline/social/worker
+// Baseline and optional candidate directories must point to Social Workers.
+// Use --craft to exercise the V2-B/C reply schema against a V2-A baseline.
 // Both implementations get the same fake D1, R2, clock and provider fixtures.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -8,9 +9,11 @@ import { pathToFileURL } from 'node:url';
 const LYRICS = 'the kettle sings at seven every morning\nmy mother folds the paper by the door\nI count the coins for coffee and a ticket\nand leave the rest of heaven on the floor\n\nthe river never asked me for a reason\nit carries every summer to the sea';
 const segments = LYRICS.split('\n').filter(Boolean).map((text, i) => ({ start: i, end: i + 0.8, text }));
 const audio = readFileSync(new URL('./listener/songs/short.opus', import.meta.url));
-const current = new URL('../', import.meta.url);
-assert.ok(process.argv[2], 'Provide the baseline Social Worker directory as the first argument');
-const baseline = pathToFileURL(resolve(process.argv[2]) + '/');
+const craft = process.argv.includes('--craft');
+const [baseDir, nextDir] = process.argv.slice(2).filter((arg) => arg !== '--craft');
+assert.ok(baseDir, 'Provide the baseline Social Worker directory as the first argument');
+const current = nextDir ? pathToFileURL(resolve(nextDir) + '/') : new URL('../', import.meta.url);
+const baseline = pathToFileURL(resolve(baseDir) + '/');
 const { neurons } = await import(new URL('src/ai.js', baseline));
 const fixtures = [
   { name: 'Tagged short' },
@@ -23,9 +26,26 @@ const fixtures = [
   { name: 'Interrupted publication then retry', interrupt: true, tags: false, goal: 'A story about leaving' },
 ];
 
+const bytes = (data) => Buffer.byteLength(JSON.stringify(data), 'utf8');
+const opening = {
+  anchors: [{ line: 1, quote: 'the kettle sings at seven' }],
+  reading: 'The kettle gives the daily routine a fixed hour before the narrator leaves, making time feel like an obligation',
+  test: 'Read a draft without the hour and compare whether leaving still feels like a break from a repeated obligation',
+};
+const river = {
+  anchors: [{ line: 5, quote: 'the river never asked me' }],
+  reading: 'The river is given the ability to ask but chooses no question, so leaving can feel free of the explanations people might demand',
+};
+const crossing = {
+  anchors: [opening.anchors[0], river.anchors[0]],
+  reading: 'The fixed time in the kitchen gives way to a river that needs no explanation, turning departure from a scheduled task into a possible release',
+};
+
 function provider(fixture, counters) {
   return { async run(model, input) {
     const i = ++counters.calls;
+    counters.inputBytes += bytes(input);
+    counters.textInputBytes += input.messages ? bytes(input.messages) : 0;
     let result;
     if (model.includes('whisper')) {
       result = { segments, transcription_info: { duration: 8.02, language: 'en' } };
@@ -35,6 +55,9 @@ function provider(fixture, counters) {
       const prompt = input.messages[1].content;
       const value = /^(Style|Kind of writing): "/.test(prompt) ? { known: 'yes', cares: ['story'], takes: {} }
         : prompt.startsWith("The artist's line") ? { meant: [] }
+        : craft && prompt.includes('{"craft":1') ? (prompt.includes('Part 1\n')
+          ? { craft: 1, insights: [opening, river], arc: crossing }
+          : { craft: 1, insights: [opening] })
         : prompt.includes('Part 1\n') ? { about: 'leaving', parts: [
           { part: 1, does: 'It puts you in the kitchen before anything happens.', best: { line: 1, quote: 'the kettle sings at seven', why: 'It puts a time on the day, and says every day is this one.' } },
           { part: 2, does: 'It leaves the house and hands the talking to the river.', best: { line: 5, quote: 'the river never asked me', why: 'It says who did ask without naming them.' } },
@@ -46,6 +69,8 @@ function provider(fixture, counters) {
         completion_tokens: Math.ceil(response.length / 3.5),
       } };
     }
+    counters.outputBytes += bytes(result);
+    counters.textOutputBytes += result.response ? Buffer.byteLength(result.response, 'utf8') : 0;
     counters.neurons += neurons(model, input, result);
     if (fixture.timeout && i === 1) throw new Error('mock timeout after inference');
     return result;
@@ -92,7 +117,7 @@ function instrument(w, counters, fixture) {
 async function measure(root, fixture) {
   const { world } = await import(new URL('test/harness.js', root));
   const { work } = await import(new URL('src/barvis.js', root));
-  const counters = { calls: 0, neurons: 0, d1Reads: 0, d1Writes: 0, d1RowsChanged: 0, d1Trips: 0, r2Gets: 0, r2Heads: 0, r2Puts: 0, r2Deletes: 0 };
+  const counters = { calls: 0, neurons: 0, inputBytes: 0, outputBytes: 0, textInputBytes: 0, textOutputBytes: 0, d1Reads: 0, d1Writes: 0, d1RowsChanged: 0, d1Trips: 0, storedReviewBytes: 0, r2Gets: 0, r2Heads: 0, r2Puts: 0, r2Deletes: 0 };
   const w = world({ AI: provider(fixture, counters) }), user = await w.user('artist');
   w.sql('UPDATE users SET credits = 100 WHERE id = ?', user.id);
   const c = await w.post('/v1/tracks', user, {
@@ -133,15 +158,19 @@ async function measure(root, fixture) {
   const expected = fixture.both ? 2 : 1;
   const notes = w.env.DB.db.prepare("SELECT kind, result FROM barvis_notes WHERE state = 'done' ORDER BY kind").all();
   assert.equal(notes.length, expected, fixture.name);
+  counters.storedReviewBytes = notes.reduce((sum, note) => sum + Buffer.byteLength(note.result, 'utf8'), 0);
   return { counters, notes };
 }
 
-const rows = [];
+const rows = [], illustrations = {};
 for (const fixture of fixtures) {
   const old = await measure(baseline, fixture);
   const next = await measure(current, fixture);
-  assert.deepEqual(next.notes, old.notes, fixture.name);
+  if (!craft) assert.deepEqual(next.notes, old.notes, fixture.name);
   assert.ok(next.counters.calls <= old.counters.calls, fixture.name);
+  if (craft && ['Tagged short', 'Full with an artist goal'].includes(fixture.name)) {
+    illustrations[fixture.name] = { old: JSON.parse(old.notes[0].result), next: JSON.parse(next.notes[0].result) };
+  }
   rows.push({ fixture: fixture.name, old: old.counters, next: next.counters });
 }
 
@@ -157,4 +186,4 @@ function summary(revision) {
 const old = summary('old'), next = summary('next');
 assert.ok(next.neurons.mean <= old.neurons.mean);
 assert.ok(next.neurons.p95 <= old.neurons.p95);
-console.log(JSON.stringify({ rows, old, next }, null, 2));
+console.log(JSON.stringify({ rows, old, next, ...(craft ? { illustrations } : {}) }, null, 2));
