@@ -156,6 +156,9 @@ class RealSessionTest {
         assertTrue(c.song.loopEnabled)
         ui { c.setLoopEnabled(false) }
 
+        // Recording starts an asynchronous rack measurement. Capture the baseline once
+        // that edit has landed, so the export check compares the same settled project.
+        waitFor("vocal rack measured") { lead().rack?.trimDb != null }
         // Export must leave both the arrangement and original source bytes alone.
         val editable = ui { c.song }
         val sourceTakes = editable.tracks.flatMap { it.clips }.map { it.take }.distinct()

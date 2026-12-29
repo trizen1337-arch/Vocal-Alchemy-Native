@@ -170,9 +170,11 @@ try {
   assert.deepEqual(published, [], 'audio exports stay local');
   await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.host.store.saveAll()));
   await page.reload();
-  await page.waitForFunction(() => document.querySelector('#studio.on'), null, { timeout: 60_000 });
-  await page.evaluate(() => import('/js/studio/room.js').then(({ room }) =>
-    room.shown === 'songs' && room.controls.openSong('Demo Song')));
+  await page.waitForFunction(async () => (await import('/js/studio/room.js')).room.ready, null, { timeout: 60_000 });
+  assert.equal(await page.evaluate(async () => {
+    const { room } = await import('/js/studio/room.js');
+    return room.shown === 'songs' && room.controls.openSong('Demo Song');
+  }), true, 'saved project is available from the library after refresh');
   await page.waitForFunction(async () => (await import('/js/studio/room.js')).room.controls.state() === 'song');
   assert.deepEqual(await saved(`${project}/project.json`), original);
   assert.deepEqual(await audioHash(), beforeAudio);
