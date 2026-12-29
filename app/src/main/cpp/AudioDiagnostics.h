@@ -29,6 +29,11 @@ struct AudioRouteReport {
             default: return 0;
         }
     }
+    static float clipThreshold(oboe::AudioFormat f) {
+        if (f == oboe::AudioFormat::I16) return 32767.f / 32768.f;
+        if (f == oboe::AudioFormat::I24) return 8388607.f / 8388608.f;
+        return 1.f;
+    }
     static const char* name(oboe::AudioFormat f) {
         switch (f) {
             case oboe::AudioFormat::I16: return "PCM16";
@@ -130,8 +135,7 @@ public:
         overflows.fetch_add(1, std::memory_order_relaxed);
     }
     void input(const uint8_t* data, size_t frames, int channels, int bytes, bool fp, oboe::AudioFormat format) {
-        const float clip = format == oboe::AudioFormat::I16 ? 32767.f / 32768.f
-                           : format == oboe::AudioFormat::I24 ? 8388607.f / 8388608.f : 1.f;
+        const float clip = AudioRouteReport::clipThreshold(format);
         for (int channel = 0; channel < channels; ++channel) {
             double sum = 0, peak = 0;
             uint64_t clipped = 0, invalid = 0;
