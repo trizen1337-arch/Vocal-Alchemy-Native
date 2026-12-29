@@ -130,14 +130,15 @@ a voice was used, and nobody has listened to this on a phone.* Real recordings w
 | Pieces, takes, fades, grid | `AutoChopTest` | none needed | passes |
 | Page: preview, cancel, apply, undo, redo, save and reload, split and delete after, evening out, takes, long recording left halfway, Barvis | `TracksChopSnapshots` | curves of made sounds; the engine is a stand-in | passes |
 | The same C++ in the browser; a chopped clip exported against the whole one, byte for byte | `web/studio/test/engine.test.js` | made | passes |
-| Listening, a piece played, cut, exported and undone with the real engine on an Android emulator | `RealSessionTest` | made | see the last commit's checks |
+| Listening, a piece played, cut, exported and undone with the real engine on an Android emulator | `RealSessionTest` | made | passes |
 | Asking Barvis, looking, tapping Chop and saving, in real browsers | `web/test/chop.js` | made | passes in WebKit and Chromium |
 
 The full checks ran at f338348 as well: the engine's host checks, all of the app's own tests, the website's tests and its
 tours in WebKit and Chromium pass. *Draw notes* failed once in WebKit and passed when it was run again unchanged. On the
 emulator 18 of 19 tests passed; the other held Barvis to an answer from before he was trained again ("time to cook, get
 me in da booth fam" outside a song: he used to ask whether a new song or Record was meant, now he opens a new song).
-That line was brought up to date and the emulator run again, see the last commit's checks.
+That line was brought up to date and a test of AutoChop with the real engine added; at f51f3ad all of the app's tests and
+the whole emulator run pass.
 
 What it finds, at the usual setting (`tools/autochop/run.sh score`):
 
