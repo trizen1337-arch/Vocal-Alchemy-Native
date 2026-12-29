@@ -76,11 +76,18 @@ but for the drums, piano and bass named so in `PadPiecesTest`, which are recordi
 | One undo step with and without a new track, steps keep playing, saved and read again, another kit leaves them alone | `PadsTest` | the engine is a stand-in | passes |
 | The list: heard, chosen, *Those instead*, put, replaced, undone; Barvis opens it both ways and changes nothing | `TracksChopSnapshots` | drum loop, rap; curves of made sounds | passes |
 | What he understands | `BarvisTest` | | passes |
-| Heard, put on pads, struck and undone with the real engine on an Android emulator | `RealSessionTest` | made voice | @@EMU@@ |
-| Asking Barvis, hearing a piece, putting them on pads, saved, undone, the recording the same file | `web/test/pads.js` | a tone with two rests | @@WEB@@ |
-| The same on a real Windows machine in Edge, and the desktop app starting there with the engine ready | *windows* in `web.yml` | the same | @@WIN@@ |
+| Heard, put on pads, struck and undone with the real engine on an Android emulator | `RealSessionTest` | made voice | passes (20 of 20 in that suite) |
+| Asking Barvis, hearing a piece, putting them on pads, saved, undone, the recording the same file | `web/test/pads.js` | a tone with two rests | passes in WebKit and Chromium |
+| The same on a real Windows machine in Edge, and the desktop app starting there with the engine ready | *windows* in `web.yml` | the same | passes |
 
-@@RUN@@
+The full checks ran on 77ad6d6, the last commit that changes code, on Dec 29, 2026, and every job passed:
+
+- Core loop checks, run 52515793543: host checks, preview build, JVM and Compose tests, and the emulator (20, 12, 6, 1 and 1 tests).
+- Website checks, run 52515793568: web tests, studio, screens and tours in WebKit and Chromium, and the `windows` job (AutoChop and "Pieces on pads" in Edge, and a start of the desktop app).
+
+The run before it (1962988) failed one emulator test: retraining had made Barvis unsure of an older phrase. Four more learned lines and a retrain fixed it. WebKit's "Draw notes" step failed once there too and passed before and after; it is a flake also seen in C-010.
+
+Trial merges at 1962988 were clean with claude/production-readiness-fixes c0c2e42, codex/barvis-speech-reliability a3ad41f, codex/chat-emoji 4fef7a6, codex/p0-005-auth-remediation 38cbc7a and codex/p0-006-publication-readiness 2369277. Each was tried alone, not all together.
 
 Barvis, on 12 new lines about pads that nothing was learned from: 11 came out right with the right way of cutting, and for
 one he asked. On the 203 lines never used for anything 91.6% are right and 2.4% wrong, against 87.1% and 3.4% before;
