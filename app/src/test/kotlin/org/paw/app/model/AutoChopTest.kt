@@ -7,8 +7,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /** What AutoChop makes of a song. What that sounds like is tools/autochop_sanity.cpp. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class AutoChopTest {
     private val clip = Clip(id = 5, take = "audio/lead.wav", srcStart = 1_000, length = 480_000, start = 96_000, fadeIn = 4_800, fadeOut = 9_600, gain = 1.5f, uid = "u5")
     private val old = Clip(id = 2, take = "audio/first.wav", srcStart = 0, length = 700_000, start = 0, uid = "u2")

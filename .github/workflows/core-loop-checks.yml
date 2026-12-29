@@ -114,6 +114,7 @@ jobs:
           python3 tools/contact_sheet.py app/snapshots say
           python3 tools/contact_sheet.py app/snapshots barvis
           python3 tools/contact_sheet.py app/snapshots quiet
+          python3 tools/contact_sheet.py app/snapshots chop
   build:
     if: ${{ !contains(github.event.head_commit.message, '[quick]') }}
     runs-on: ubuntu-24.04
