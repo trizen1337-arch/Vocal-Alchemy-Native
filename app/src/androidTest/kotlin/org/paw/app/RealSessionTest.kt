@@ -234,6 +234,32 @@ class RealSessionTest {
         assertEquals(96_000L, clip().length)
     }
 
+    /** AutoChop with the engine the phone has: it listens, finds the three rests, plays a piece, cuts, exports and goes back. */
+    @Test
+    fun choppingOnTheRealEngine() = runBlocking {
+        val take = writeVoice("take_words_t2.wav", -20.0)
+        ui { c.addTakeToTrack(2, take, 0) }
+        waitFor("tuned", 20_000) { lead().rack?.trimDb != null }
+        val file = File(c.projectDir, take); val sound = file.readBytes()
+        val was = lead().clips.single()
+        val desk = ui { c.openChop(2, was.id, level = false, org.paw.app.model.ChopSettings()) }!!
+        waitFor("listened", 20_000, { "${desk.error}" }) { desk.progress == null }
+        val v = desk.view!!
+        for (at in listOf(1.7, 3.7, 5.7)) assertTrue("a cut in the rest at $at: ${v.cuts.map { it / 48_000.0 }}", v.cuts.any { it / 48_000.0 in at - 0.05..at + 0.35 })
+        assertEquals("nothing is changed by looking", listOf(was), lead().clips)
+        ui { desk.hear(1) }
+        waitFor("a piece plays") { desk.hearing == 1 && c.status.transport != TRANSPORT_STOPPED }
+        ui { desk.quiet() }
+        val before = c.song
+        assertTrue(ui { desk.apply() })
+        ui { desk.close() }
+        assertEquals(v.segments.size, lead().clips.size)
+        assertNotNull(c.message, c.exportMixdown(ExportKind.Wav24))
+        ui { c.undo() }
+        assertEquals(before.tracks, c.song.tracks)
+        assertTrue("the recording is the one it was", sound.contentEquals(file.readBytes()))
+    }
+
     /** Eight seconds of a buzz in syllables, [rms] dBFS while it sounds. */
     private fun writeVoice(name: String, rms: Double): String {
         val n = 8 * 48_000

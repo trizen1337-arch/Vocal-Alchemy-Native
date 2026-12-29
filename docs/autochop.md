@@ -130,6 +130,7 @@ a voice was used, and nobody has listened to this on a phone.* Real recordings w
 | Pieces, takes, fades, grid | `AutoChopTest` | none needed | passes |
 | Page: preview, cancel, apply, undo, redo, save and reload, split and delete after, evening out, takes, long recording left halfway, Barvis | `TracksChopSnapshots` | curves of made sounds; the engine is a stand-in | passes |
 | The same C++ in the browser; a chopped clip exported against the whole one, byte for byte | `web/studio/test/engine.test.js` | made | passes |
+| Listening, a piece played, cut, exported and undone with the real engine on an Android emulator | `RealSessionTest` | made | see the last commit's checks |
 | Asking Barvis, looking, tapping Chop and saving, in real browsers | `web/test/chop.js` | made | passes in WebKit and Chromium |
 
 The full checks ran at f338348 as well: the engine's host checks, all of the app's own tests, the website's tests and its
@@ -197,7 +198,8 @@ Changed: `cpp/{Timeline.cpp,jni_bridge.cpp,CMakeLists.txt}`, `Engine.kt`, `SongC
 
 In: merge the branch into the line that is being released. On 29 December it merged
 without a conflict with each open branch (production-readiness-fixes c0c2e42, barvis-speech-reliability a3ad41f,
-chat-emoji 4fef7a6, p0-005-auth-remediation 38cbc7a, p0-006-publication-readiness 2369277). If another branch adds an act for Barvis there will be one in
+chat-emoji 4fef7a6, p0-005-auth-remediation 38cbc7a, p0-006-publication-readiness 2369277).
+If another branch adds an act for Barvis there will be one in
 `ear.bin`: train again, see above. Then the full checks (a push without
 `[quick]`), and listen on a phone before it reaches testers. No server, database or setting changes with it.
 
