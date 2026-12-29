@@ -13,9 +13,9 @@ Keep one written release scope and one checklist. Distinguish observed behavior,
 
 ### Validation runs
 
-The current candidate is `f6a2d349fb3df19ae39b40cd9bd946c8c173b637`. The seek fix is `a0af310b9ced2e9a7fca8ef2fc06931c192c761c`. The local native reproduction started at frame 36096. The old engine stayed at 36096 when loading the next project and when changing the loop after queuing a seek. The fixed engine reopened at 0 and updated the loop at the requested frame 6000. The native session suite passed 55/55 with the fix.
+The current website and Windows validation candidate is `edf608a3eac8d018d460c30b1faf925012d0ea0f`. It includes the browser reload correction `e88e3fca05aad6474867dfd0f640fc381818f272` and the Windows project fixture correction. Follow the dispatched [Website and Windows run 52627041222](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52627041222) for both corrections. The preceding browser-only dispatch `52626770045` is superseded. The Android and Worker source inputs remain unchanged from their runs below.
 
-Follow [Website and Windows 52624519607](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52624519607), [native Android and signing 52624519653](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52624519653), and [core loop and emulator 52624519855](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52624519855). The Worker source is identical to the successful run below. The latest push superseded the intermediate website and core-loop workflows. The current artifact source remains `f6a2d34` if this handoff is one documentation commit ahead.
+The engine and Android source is `f6a2d349fb3df19ae39b40cd9bd946c8c173b637`. The seek fix is `a0af310b9ced2e9a7fca8ef2fc06931c192c761c`. The local native reproduction started at frame 36096. The old engine stayed at 36096 when loading the next project and when changing the loop after queuing a seek. The fixed engine reopened at 0 and updated the loop at the requested frame 6000. The native session suite passed 55/55 with the fix. Follow [native Android and signing 52624519653](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52624519653) and [core loop and emulator 52624519855](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52624519855). [Website and Windows 52624519607](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52624519607) built the engine and installers with this source SHA and exposed the persistence fixture issues below.
 
 The candidate Studio job passed 19 of 20 checks, including the pending-seek regression and built BARVIS test, with no failures and one ffmpeg-dependent M4A skip. The production web archive is `Deivox-browser-site` from run `52624519607`, 101,495,644 bytes with Actions archive digest `sha256:d7a1a12630f59daae229fb5cfb1522a9b93efe5d537db3856c12cec160651d14`. Its contents are `deivox-web.tar.gz` and `deivox-web.tar.gz.sha256`. Use the inner checksum after download. The archive was built for validation. Website activation still requires owner approval.
 
@@ -37,7 +37,7 @@ The previous website run `52574816363` built the site and uploaded `Deivox-brows
 repo=trizen1337-arch/Vocal-Alchemy-Native
 branch=integration/deivox-release-consolidation
 gh run list --repo "$repo" --branch "$branch" --limit 12
-gh run view 52624519607 --repo "$repo" --json headSha,status,conclusion,jobs
+gh run view 52627041222 --repo "$repo" --json headSha,status,conclusion,jobs
 gh run view 52624519653 --repo "$repo" --json headSha,status,conclusion,jobs
 gh run view 52624519855 --repo "$repo" --json headSha,status,conclusion,jobs
 gh run view 52622469003 --repo "$repo" --json headSha,status,conclusion,jobs
