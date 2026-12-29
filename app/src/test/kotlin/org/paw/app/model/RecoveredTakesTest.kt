@@ -5,6 +5,8 @@ import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.time.Duration
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -115,16 +117,62 @@ class RecoveredTakesTest {
         assertTrue(c.foundTakes.isEmpty())
     }
 
-    @Test fun aTakeThatLandedNeedsNoJournalOnceTheSongIsSaved() {
+    /** A take that is over, as the engine leaves it: the sound and its journal on the disk, and the news of it for the next look. */
+    private fun sung(n: Int): String {
+        val mine = "take_20261227-130000-%06d_t2.wav".format(n)
+        audio(mine).writeText("x"); audio("$mine.rec").writeText("deivox take 1\n")
+        ShadowEngine.takeFrames[mine] = 96_000
+        ShadowEngine.recordResult = longArrayOf(48_000, 0, 1, 1, 2, 96_000) to arrayOf(audio(mine).path)
+        return mine
+    }
+    private fun ready(): SongController {
+        audio(take).delete()
         val c = open()
         c.openStreams(7, 8, duo, "usb:M-Track Duo")
         ShadowEngine.recordToggle = org.paw.app.REC_TOGGLE_STARTED
-        c.selectedTrack = 2; c.toggleRecord()
+        c.selectedTrack = 2
+        return c
+    }
+    // Two things that can each go wrong, so they are waited for one at a time.
+    private fun landsAndIsSaved(c: SongController, mine: String) {
+        until("$mine landed on its track") { c.song.track(2)!!.clips.any { it.take == "audio/$mine" } }
+        until("the song was saved with $mine and its journal went") { !audio("$mine.rec").exists() }
+        val kept = store.load(dir)!!
+        assertTrue("$mine is in the saved song", kept.track(2)!!.clips.any { it.take == "audio/$mine" } && "audio/$mine" in kept.takeOrigins)
+        assertTrue(audio(mine).exists())
+    }
+
+    @Test fun aTakeThatLandedNeedsNoJournalOnceTheSongIsSaved() {
+        val c = ready()
+        c.toggleRecord()
         assertTrue(ShadowEngine.takeNote, ShadowEngine.takeNote.contains("\"delay\""))
-        val mine = "take_20261227-130000-123456_t2.wav"
-        audio(mine).writeText("x"); audio("$mine.rec").writeText("deivox take 1\n"); audio(take).delete()
-        ShadowEngine.takeFrames[mine] = 96_000
-        ShadowEngine.recordResult = longArrayOf(48_000, 0, 1, 1, 2, 96_000) to arrayOf(audio(mine).path)
-        until("landed and saved") { c.song.track(2)!!.clips.size == 1 && !audio("$mine.rec").exists() }
+        landsAndIsSaved(c, sung(1))
+    }
+
+    /** Beginning a take arms its track, and that is saved while the take begins. That save must not be the last one to look for journals. */
+    @Test fun aSaveThatEndsAsATakeBeginsDoesNotLoseItsJournal() {
+        val c = ready()
+        c.toggleRecord()
+        c.renameTrack(2, "Doubles")
+        until("saved") { store.load(dir)!!.track(2)!!.name == "Doubles" }
+        repeat(20) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)); Thread.sleep(5) }
+        landsAndIsSaved(c, sung(1))
+    }
+
+    /** The same over and over on a machine with too much to do, each take beginning in the middle of a save. */
+    @Test fun twoHundredTakesInARowAllLandAndAreSaved() {
+        val busy = AtomicBoolean(true)
+        val others = List(Runtime.getRuntime().availableProcessors()) { thread(isDaemon = true) { var x = 1L; while (busy.get()) x = x * 31 + 7; if (x == 0L) println(x) } }
+        try {
+            val c = ready()
+            for (n in 1..200) {
+                c.renameTrack(1, "Lead $n")
+                c.toggleRecord()
+                landsAndIsSaved(c, sung(n))
+            }
+            assertEquals(200, store.load(dir)!!.track(2)!!.clips.size)
+        } finally {
+            busy.set(false); others.forEach { it.join() }
+        }
     }
 }
