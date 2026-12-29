@@ -7,6 +7,7 @@
 // server's own share fits the free plan's few milliseconds per request.
 
 import { RULES } from './rules.js';
+import { reserveAnonymous, reserveVerified, releaseAttempt } from './authLimits.js';
 import { fail, json, body, now, newId, randomToken, sha256, str, HOUR, DAY } from './util.js';
 import { signupsOpen } from './moderation.js';
 import { profileOf } from './profile.js';
@@ -73,13 +74,17 @@ export function requireFresh(env, user) {
 
 const deviceName = (v) => (typeof v === 'string' ? v.replace(/[^\p{L}\p{N} ._()-]/gu, '').trim().slice(0, 40) : '');
 
-async function issueSession(env, userId, device) {
+async function sessionFor(env, userId, device, { password = null, recovery = null } = {}) {
   const token = randomToken();
   const t = now(env);
   const id = newId();
-  await env.DB.prepare(`INSERT INTO sessions (token_hash, user_id, created_at, last_seen, id, device, confirmed_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-    .bind(await sha256(token), userId, t, t, id, deviceName(device), t).run();
-  return { token, id };
+  const stmt = env.DB.prepare(
+    `INSERT INTO sessions (token_hash, user_id, created_at, last_seen, id, device, confirmed_at)
+     SELECT ?, id, ?, ?, ?, ?, ? FROM users
+     WHERE id = ? AND banned = 0 AND deleted = 0
+       AND (? IS NULL OR password_hash = ?) AND (? IS NULL OR recovery_hash = ?)`,
+  ).bind(await sha256(token), t, t, id, deviceName(device), t, userId, password, password, recovery, recovery);
+  return { token, id, stmt };
 }
 
 /** GET /v1/me/devices: where this account is signed in. */
@@ -160,23 +165,6 @@ const newRecovery = () => code(16).match(/.{4}/g).join('-');
 
 // Guessing -----------------------------------------------------------------
 
-async function sources(request, handle) {
-  const ip = request.headers.get('cf-connecting-ip');
-  return [[handle, RULES.loginFailuresAllowed], ...(ip ? [[`ip:${(await sha256(ip)).slice(0, 20)}`, RULES.addressFailuresAllowed]] : [])];
-}
-
-/** Refuses when this handle, or this internet address, has missed too often lately. */
-async function checkTries(request, env, handle) {
-  const from = await sources(request, handle);
-  const counts = await env.DB.batch(from.map(([who]) =>
-    env.DB.prepare(`SELECT COUNT(*) n FROM login_failures WHERE handle = ? AND at > ?`).bind(who, now(env) - RULES.loginWindowMs)));
-  if (from.some(([, most], i) => counts[i].results[0].n >= most)) fail(429, 'too_many_tries', 'Too many tries. Wait 15 minutes and try again');
-}
-
-async function missed(request, env, handle) {
-  await env.DB.batch((await sources(request, handle)).map(([who]) => env.DB.prepare(`INSERT INTO login_failures (handle, at) VALUES (?, ?)`).bind(who, now(env))));
-}
-
 const handleFrom = (b) => str(b.handle, { min: 3, max: 21, name: 'handle' }).replace(/^@/, '');
 const byHandle = (env, handle) => env.DB.prepare(`SELECT * FROM users WHERE handle = ?`).bind(handle).first();
 
@@ -250,14 +238,14 @@ export async function setTwoStep(request, env, on) {
   const user = await requireUser(request, env);
   requireFresh(env, user);
   if (on) {
-    await checkTries(request, env, user.handle);
     const b = await body(request);
+    const attempt = await reserveVerified(env, 'totp-enrollment', user.session_id);
     if (!(await checkDigits(env, user, b.code))) {
-      await missed(request, env, user.handle);
       fail(400, 'bad_code', "That code isn't right. Check the app and try the next one");
     }
     await env.DB.batch([
       env.DB.prepare(`UPDATE users SET totp_on = 1 WHERE id = ?`).bind(user.id),
+      releaseAttempt(env, attempt),
       env.DB.prepare(`DELETE FROM sessions WHERE user_id = ? AND id != ?`).bind(user.id, user.session_id),
     ]);
   } else {
@@ -267,6 +255,8 @@ export async function setTwoStep(request, env, on) {
 }
 
 // Joining and signing in ---------------------------------------------------
+
+const badInvite = () => fail(403, 'bad_invite', 'That invite code is used up or wrong');
 
 /** POST /v1/signup {handle, key, displayName, inviteCode?, ageOk, device?} */
 export async function signup(request, env) {
@@ -278,6 +268,8 @@ export async function signup(request, env) {
   const displayName = b.displayName ? str(b.displayName, { max: 40, name: 'name' }) : handle;
   const key = keyFrom(b.key, b);
 
+  // Cap account creation and invitation guesses by source only.
+  await reserveAnonymous(env, request, 'signup');
   const t = now(env);
   const first = !(await env.DB.prepare(`SELECT 1 FROM users LIMIT 1`).first());
   const given = cleanCode(b.inviteCode);
@@ -287,12 +279,8 @@ export async function signup(request, env) {
     if (!env.OWNER_CODE || !same(given, cleanCode(env.OWNER_CODE))) fail(403, 'setup_needed', 'Deivox is not open yet');
   } else if (given || !(await signupsOpen(env))) {
     if (!given) fail(403, 'invite_required', 'Deivox is invite-only for now');
-    await checkTries(request, env, 'invite');
     invite = await env.DB.prepare(`SELECT * FROM invites WHERE code = ? AND uses_left > 0 AND created_at > ?`).bind(given, t - RULES.inviteDays * DAY).first();
-    if (!invite) {
-      await missed(request, env, `invite`);
-      fail(403, 'bad_invite', 'That invite code is used up or wrong');
-    }
+    if (!invite) badInvite();
   }
   if (await byHandle(env, handle)) fail(409, 'handle_taken', 'Someone has that handle');
 
@@ -303,58 +291,90 @@ export async function signup(request, env) {
   const crew = crewId ? await env.DB.prepare(`SELECT * FROM crews WHERE id = ? AND status = 'live'`).bind(crewId).first() : null;
   const joins = crew && crew.members_n < RULES.crewMax;
   const inviter = crew ? crew.owner_id : invite && !crewId ? invite.created_by : null;
-  if (invite) {
-    const r = await env.DB.prepare(`UPDATE invites SET uses_left = uses_left - 1 WHERE code = ? AND uses_left > 0`).bind(invite.code).run();
-    if (!r.meta.changes) fail(403, 'bad_invite', 'That invite code is used up or wrong');
-  }
+  const { token, stmt } = await sessionFor(env, id, b.device);
+  const password = await hashKey(env, key);
+  const recoveryHash = await sha256(cleanCode(recovery));
+  // In the same transaction as signup, recheck the invitation and bootstrap
+  // state. Follow-up writes can only use the row created by this request.
   const make = [
     env.DB.prepare(
-      `INSERT INTO users (id, handle, display_name, role, owner, created_at, recovery_hash, password_hash, invited_by, notices_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, handle, displayName, first ? 'admin' : 'user', first ? 1 : 0, t, await sha256(cleanCode(recovery)), await hashKey(env, key), inviter, t),
-    joins && env.DB.prepare(`INSERT OR IGNORE INTO crew_members (crew_id, user_id, role, joined_at) VALUES (?, ?, 'member', ?)`).bind(crew.id, id, t),
-    joins && env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at) SELECT id, ?, 'member', ?, 0 FROM rooms WHERE crew_id = ?`).bind(id, t, crew.id),
-    notice(env, { to: inviter, key: `joined:${id}`, kind: 'friend_joined', actor: id, ref: crew?.slug ?? null }),
+      `INSERT INTO users (id, handle, display_name, role, owner, created_at, recovery_hash, password_hash, invited_by, notices_seen_at)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+       WHERE (? IS NULL OR EXISTS (SELECT 1 FROM invites WHERE code = ? AND uses_left > 0 AND created_at > ?))
+         AND (? = 0 OR NOT EXISTS (SELECT 1 FROM users))`,
+    ).bind(id, handle, displayName, first ? 'admin' : 'user', first ? 1 : 0, t, recoveryHash, password, inviter, t,
+      invite?.code ?? null, invite?.code ?? null, now(env) - RULES.inviteDays * DAY, first ? 1 : 0),
+    invite && env.DB.prepare(`UPDATE invites SET uses_left = uses_left - 1 WHERE code = ? AND EXISTS (SELECT 1 FROM users WHERE id = ?)`).bind(invite.code, id),
+    joins && env.DB.prepare(
+      `INSERT OR IGNORE INTO crew_members (crew_id, user_id, role, joined_at)
+       SELECT ?, id, 'member', ? FROM users WHERE id = ?`,
+    ).bind(crew.id, t, id),
+    joins && env.DB.prepare(
+      `INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at)
+       SELECT rooms.id, users.id, 'member', ?, 0 FROM rooms CROSS JOIN users WHERE crew_id = ? AND users.id = ?`,
+    ).bind(t, crew.id, id),
+    notice(env, { to: inviter, key: `joined:${id}`, kind: 'friend_joined', actor: id, ref: crew?.slug ?? null, requireActor: true }),
+    stmt,
     // Two rooms to walk into from the first day, run by the owner.
     ...(first ? [['m_public', 'Public chat', 'Talk about anything'], ['m_collabs', 'Collabs', 'Find someone to make a song with']].flatMap(([room, name, topic]) => [
-      env.DB.prepare(`INSERT OR IGNORE INTO rooms (id, kind, name, topic, owner_id, status, created_at, last_at, official) VALUES (?, 'public', ?, ?, ?, 'live', ?, ?, 1)`).bind(room, name, topic, id, t, t),
-      env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at) VALUES (?, ?, 'owner', ?, ?)`).bind(room, id, t, t),
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO rooms (id, kind, name, topic, owner_id, status, created_at, last_at, official)
+         SELECT ?, 'public', ?, ?, id, 'live', ?, ?, 1 FROM users WHERE id = ?`,
+      ).bind(room, name, topic, t, t, id),
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at)
+         SELECT ?, id, 'owner', ?, ? FROM users WHERE id = ?`,
+      ).bind(room, t, t, id),
     ]) : []),
   ];
+  let created;
   try {
-    await runAll(env, make);
+    [created] = await runAll(env, make);
   } catch (e) {
     // Two people taking the same handle in the same moment.
     if (await byHandle(env, handle)) fail(409, 'handle_taken', 'Someone has that handle');
     throw e;
   }
-  const { token } = await issueSession(env, id, b.device);
+  if (!created.meta.changes) {
+    if (first) fail(403, 'setup_needed', 'Deivox is not open yet');
+    badInvite();
+  }
   return json({ token, recoveryCode: recovery, user: await profileOf(env, id, id) }, 201);
 }
+
+const badLogin = () => fail(401, 'bad_login', "That handle and password don't match");
 
 /** POST /v1/login {handle, key, code?, device?} */
 export async function login(request, env) {
   const b = await body(request);
   const handle = handleFrom(b);
   const key = keyFrom(b.key, b);
-  await checkTries(request, env, handle);
+  const attempt = await reserveAnonymous(env, request, 'login', handle);
   const user = await byHandle(env, handle);
-  if (!user || !(await checkKey(env, key, user.password_hash))) {
-    await missed(request, env, handle);
-    if (user && !user.password_hash) fail(401, 'no_password', 'This account has no password yet');
-    fail(401, 'bad_login', "That handle and password don't match");
-  }
+  // Use the normal verification work for missing and passwordless accounts.
+  // Only a caller that proves the password can learn about two-step sign-in.
+  const stored = user?.password_hash;
+  const dummy = `${env.AUTH_PEPPER ? 'k2p' : 'k2'}$${ROUNDS}$${'0'.repeat(32)}$${'0'.repeat(64)}`;
+  if (!(await checkKey(env, key, stored || dummy)) || !stored || user.deleted) badLogin();
+  await releaseAttempt(env, attempt).run();
   if (user.banned) fail(403, 'banned');
   if (user.totp_on && !b.code) fail(401, 'code_needed', 'Type the 6 digits from your authenticator app');
-  if (user.totp_on && !(await checkDigits(env, user, b.code))) {
-    await missed(request, env, handle);
-    fail(401, 'bad_code', "That code isn't right. Check the app and try the next one");
+  if (user.totp_on) {
+    // An account-wide limit is safe here because the password was proved.
+    const second = await reserveVerified(env, 'totp-login', user.id);
+    if (!(await checkDigits(env, user, b.code))) {
+      fail(401, 'bad_code', "That code isn't right. Check the app and try the next one");
+    }
+    await releaseAttempt(env, second).run();
   }
   const others = await env.DB.prepare(`SELECT 1 FROM sessions WHERE user_id = ? LIMIT 1`).bind(user.id).first();
-  const { token, id } = await issueSession(env, user.id, b.device);
+  const { token, id, stmt } = await sessionFor(env, user.id, b.device, { password: stored });
+  const issued = await stmt.run();
+  if (!issued.meta.changes) badLogin();
   await runAll(env, [
-    env.DB.prepare(`DELETE FROM login_failures WHERE handle = ?`).bind(handle),
     // A pepper set since this password was made is mixed in now.
-    env.AUTH_PEPPER && user.password_hash.startsWith('k2$') && env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ?`).bind(await hashKey(env, key), user.id),
+    env.AUTH_PEPPER && user.password_hash.startsWith('k2$') && env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?`)
+      .bind(await hashKey(env, key), user.id, stored),
     others && notice(env, { to: user.id, key: `signin:${id}`, kind: 'signed_in', body: deviceName(b.device) }),
   ]);
   return json({ token, user: await profileOf(env, user.id, user.id) });
@@ -364,13 +384,17 @@ export async function login(request, env) {
 export async function confirm(request, env) {
   const user = await requireUser(request, env);
   const b = await body(request);
-  await checkTries(request, env, user.handle);
   if (!user.password_hash) fail(409, 'no_password', 'Set a password first');
-  if (!(await checkKey(env, keyFrom(b.key, b), user.password_hash))) {
-    await missed(request, env, user.handle);
+  const key = keyFrom(b.key, b);
+  const attempt = await reserveVerified(env, 'confirm', user.session_id);
+  if (!(await checkKey(env, key, user.password_hash))) {
     fail(401, 'bad_password', 'That password is wrong');
   }
-  await env.DB.prepare(`UPDATE sessions SET confirmed_at = ? WHERE id = ? AND user_id = ?`).bind(now(env), user.session_id, user.id).run();
+  const [confirmed] = await env.DB.batch([
+    env.DB.prepare(`UPDATE sessions SET confirmed_at = ? WHERE id = ? AND user_id = ?`).bind(now(env), user.session_id, user.id),
+    releaseAttempt(env, attempt),
+  ]);
+  if (!confirmed.meta.changes) fail(401, 'signed_out');
   return json({ ok: true });
 }
 
@@ -397,44 +421,43 @@ export async function changePassword(request, env) {
 
 // Getting back in ----------------------------------------------------------
 
-/** A new password after proof of who it is: everything that was signed in is out, and the old codes are spent. */
-async function takeBack(env, user, key, device) {
-  const recovery = newRecovery();
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE users SET password_hash = ?, recovery_hash = ?, totp_on = 0, totp_secret = NULL WHERE id = ?`)
-      .bind(await hashKey(env, key), await sha256(cleanCode(recovery)), user.id),
-    env.DB.prepare(`DELETE FROM password_claims WHERE user_id = ?`).bind(user.id),
-    env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(user.id),
-    env.DB.prepare(`DELETE FROM login_failures WHERE handle = ?`).bind(user.handle),
-  ]);
-  const { token } = await issueSession(env, user.id, device);
-  return json({ token, recoveryCode: recovery, user: await profileOf(env, user.id, user.id) });
-}
+const badClaim = () => fail(403, 'no_claim', 'That code is wrong or used up');
 
-/**
- * POST /v1/password/claim {handle, key, code, device?}: a new password with
- * the recovery code, or with a reset code from an admin. Either works once;
- * wrong ones count as failed sign-ins.
- */
+/** POST /v1/password/claim: either recovery or a team reset code works once. */
 export async function claimPassword(request, env) {
   const b = await body(request);
   const handle = handleFrom(b);
   const key = keyFrom(b.key, b);
-  const given = cleanCode(b.code);
-  await checkTries(request, env, handle);
+  const attempt = await reserveAnonymous(env, request, 'recovery', handle);
+  const hash = await sha256(cleanCode(b.code));
   const user = await byHandle(env, handle);
-  let ok = false;
-  if (user && given) {
-    const hash = await sha256(given);
-    const claim = await env.DB.prepare(`SELECT code_hash FROM password_claims WHERE user_id = ? AND expires_at > ?`).bind(user.id, now(env)).first();
-    ok = same(hash, user.recovery_hash) || (!!claim?.code_hash && same(hash, claim.code_hash));
-  }
-  if (!ok) {
-    await missed(request, env, handle);
-    fail(403, 'no_claim', 'That code is wrong or used up');
-  }
+  const claim = await env.DB.prepare(`SELECT code_hash FROM password_claims WHERE user_id = ? AND expires_at > ?`)
+    .bind(user?.id ?? '', now(env)).first();
+  const recoveryMatches = same(hash, user?.recovery_hash ?? '0'.repeat(64));
+  const resetMatches = same(hash, claim?.code_hash ?? '0'.repeat(64));
+  if (!user || user.deleted || !((user.recovery_hash && recoveryMatches) || (claim?.code_hash && resetMatches))) badClaim();
   if (user.banned) fail(403, 'banned');
-  return takeBack(env, user, key, b.device);
+
+  const recovery = newRecovery();
+  const recoveryHash = await sha256(cleanCode(recovery));
+  const password = await hashKey(env, key);
+  const { token, stmt } = await sessionFor(env, user.id, b.device, { recovery: recoveryHash });
+  // Recheck the proof inside the write transaction. Once a claim rotates the
+  // hash, a concurrent request with the same code can't rotate it again.
+  const [changed] = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE users SET password_hash = ?1, recovery_hash = ?2, totp_on = 0, totp_secret = NULL
+       WHERE id = ?3 AND deleted = 0 AND banned = 0 AND (recovery_hash = ?4 OR EXISTS (
+         SELECT 1 FROM password_claims WHERE user_id = ?3 AND code_hash = ?4 AND expires_at > ?5
+       ))`,
+    ).bind(password, recoveryHash, user.id, hash, now(env)),
+    env.DB.prepare(`DELETE FROM password_claims WHERE user_id = (SELECT id FROM users WHERE id = ? AND recovery_hash = ?)`).bind(user.id, recoveryHash),
+    env.DB.prepare(`DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE id = ? AND recovery_hash = ?)`).bind(user.id, recoveryHash),
+    stmt,
+  ]);
+  if (!changed.meta.changes) badClaim();
+  await releaseAttempt(env, attempt).run();
+  return json({ token, recoveryCode: recovery, user: await profileOf(env, user.id, user.id) });
 }
 
 /** POST /v1/me/recovery-code: a new one to write down; the old one stops working. */
@@ -470,12 +493,14 @@ export async function createInvite(request, env) {
   const b = await body(request);
   const admin = user.role === 'admin';
   const t = now(env);
-  const open = (await env.DB.prepare(`SELECT COUNT(*) n FROM invites WHERE created_by = ? AND uses_left > 0 AND created_at > ?`)
-    .bind(user.id, t - RULES.inviteDays * DAY).first()).n;
-  if (!admin && open >= RULES.invitesOpen) fail(429, 'invite_limit', `You have ${RULES.invitesOpen} invites out that nobody has used yet`);
-  const uses = Math.max(1, Math.min(admin ? 100 : 5, Number(b.uses) || 1));
+  const uses = Math.max(1, Math.min(admin ? 100 : 5, Math.floor(Number(b.uses)) || 1));
   const made = code(8);
-  await env.DB.prepare(`INSERT INTO invites (code, created_by, uses_left, created_at) VALUES (?, ?, ?, ?)`).bind(made, user.id, uses, t).run();
+  const inserted = await env.DB.prepare(
+    `INSERT INTO invites (code, created_by, uses_left, created_at)
+     SELECT ?1, ?2, ?3, ?4
+     WHERE ?5 = 1 OR (SELECT COUNT(*) FROM invites WHERE created_by = ?2 AND uses_left > 0 AND created_at > ?6) < ?7`,
+  ).bind(made, user.id, uses, t, admin ? 1 : 0, t - RULES.inviteDays * DAY, RULES.invitesOpen).run();
+  if (!inserted.meta.changes) fail(429, 'invite_limit', `You have ${RULES.invitesOpen} invites out that nobody has used yet`);
   return json({ code: made, uses, endsAt: t + RULES.inviteDays * DAY }, 201);
 }
 
