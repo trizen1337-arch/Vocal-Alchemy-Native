@@ -22,6 +22,67 @@ page.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/401
 page.setDefaultTimeout(40_000);
 const shot = async (n) => { await page.waitForTimeout(500); await page.screenshot({ path: path.join(out, `web-${n}.png`) }); console.log('SHOT', n); };
 const ROOT = '/Documents/VocalAlchemyAlpha';
+const checkWav = (b) => {
+  assert.ok(b.length >= 44, `WAV is only ${b.length} bytes`);
+  assert.equal(b.toString('latin1', 0, 4), 'RIFF');
+  assert.equal(b.toString('latin1', 8, 12), 'WAVE');
+  assert.equal(b.readUInt32LE(4), b.length - 8, 'WAV RIFF size does not match the file');
+  let fmt = null, data = 0;
+  for (let at = 12; at + 8 <= b.length;) {
+    const id = b.toString('latin1', at, at + 4), size = b.readUInt32LE(at + 4), body = at + 8;
+    assert.ok(body + size <= b.length, `WAV ${id} chunk runs past the file`);
+    if (id === 'fmt ') {
+      assert.ok(size >= 16, `WAV fmt chunk is only ${size} bytes`);
+      fmt = { tag: b.readUInt16LE(body), channels: b.readUInt16LE(body + 2), rate: b.readUInt32LE(body + 4), bits: b.readUInt16LE(body + 14) };
+    } else if (id === 'data') data = size;
+    at = body + size + (size & 1);
+  }
+  assert.ok(fmt, 'WAV has no fmt chunk');
+  assert.ok(data > 0, 'WAV has no audio data');
+  assert.equal(fmt.tag, 1, 'WAV is not PCM');
+  assert.equal(fmt.channels, 2, 'WAV is not stereo');
+  assert.equal(fmt.rate, 48_000, 'WAV is not 48 kHz');
+  assert.equal(fmt.bits, 16, 'WAV is not 16-bit');
+};
+const checkM4a = (b) => {
+  assert.ok(b.length >= 16, `M4A is only ${b.length} bytes`);
+  const boxes = [];
+  for (let at = 0; at + 8 <= b.length;) {
+    let size = b.readUInt32BE(at), head = 8;
+    if (size === 1) { assert.ok(at + 16 <= b.length, 'M4A box header is truncated'); size = Number(b.readBigUInt64BE(at + 8)); head = 16; }
+    else if (size === 0) size = b.length - at;
+    assert.ok(size >= head && at + size <= b.length, `M4A box at ${at} has invalid size ${size}`);
+    boxes.push({ type: b.toString('latin1', at + 4, at + 8), at, size, head });
+    at += size;
+  }
+  assert.equal(boxes.reduce((n, x) => n + x.size, 0), b.length, 'M4A has trailing bytes');
+  const ftyp = boxes.find((x) => x.type === 'ftyp'), moov = boxes.find((x) => x.type === 'moov'), mdat = boxes.find((x) => x.type === 'mdat');
+  assert.ok(ftyp && ftyp.size >= ftyp.head + 8, 'M4A has no ftyp box');
+  assert.ok(moov, 'M4A has no moov box');
+  assert.ok(mdat && mdat.size > mdat.head, 'M4A has no audio data');
+  assert.ok(b.subarray(moov.at, moov.at + moov.size).includes(Buffer.from('mp4a', 'latin1')), 'M4A has no AAC sample entry');
+};
+const checkStems = (b) => {
+  assert.ok(b.length >= 22, `Stems ZIP is only ${b.length} bytes`);
+  const eocd = b.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  assert.ok(eocd >= 0 && eocd + 22 <= b.length, 'Stems ZIP has no end-of-central-directory record');
+  const count = b.readUInt16LE(eocd + 10), at0 = b.readUInt32LE(eocd + 16), size0 = b.readUInt32LE(eocd + 12);
+  assert.ok(count > 0 && at0 + size0 <= eocd, 'Stems ZIP central directory is invalid');
+  const names = [];
+  for (let i = 0, at = at0; i < count; i++) {
+    assert.ok(at + 46 <= b.length && b.readUInt32LE(at) === 0x02014b50, 'Stems ZIP central directory entry is invalid');
+    const flags = b.readUInt16LE(at + 8), packed = b.readUInt32LE(at + 20), size = b.readUInt32LE(at + 24);
+    const nameLen = b.readUInt16LE(at + 28), extraLen = b.readUInt16LE(at + 30), commentLen = b.readUInt16LE(at + 32), local = b.readUInt32LE(at + 42);
+    assert.ok(at + 46 + nameLen + extraLen + commentLen <= b.length, 'Stems ZIP central directory entry runs past the file');
+    const name = b.toString(flags & 0x800 ? 'utf8' : 'latin1', at + 46, at + 46 + nameLen);
+    assert.ok(local + 30 <= b.length && b.readUInt32LE(local) === 0x04034b50, `Stems ZIP local header is missing for ${name}`);
+    assert.ok(local + 30 + b.readUInt16LE(local + 26) + b.readUInt16LE(local + 28) + packed <= b.length, `Stems ZIP entry ${name} is truncated`);
+    if (!name.endsWith('/')) { assert.ok(size > 0, `Stems ZIP entry ${name} is empty`); names.push(name); }
+    at += 46 + nameLen + extraLen + commentLen;
+  }
+  assert.ok(names.length > 0 && names.every((n) => /\.wav$/i.test(n)), `Stems ZIP entries are not WAV stems: ${names.join(', ')}`);
+};
+const checkExport = { wav: checkWav, m4a: checkM4a, stems: checkStems };
 let failed = null;
 try {
   await page.goto(`${town.url}/dev/as/sots?to=/credits`); await page.getByText('Built on PAW').waitFor();
@@ -61,6 +122,8 @@ try {
     const note = (...x) => window.did.push([Date.now() - t0, ...x].map((v) => typeof v === 'string' ? v : JSON.stringify(v)).join(' '));
     for (const n of ['rename', 'empty', 'remove']) { const own = s[n].bind(s); s[n] = (...x) => { const was = s.kind(x[0]), r = own(...x); note(n, ...x, 'was', was, '->', r); return r; }; }
     const toast = page.toast; page.toast = (t) => { note('says', String(t)); return toast(t); };
+    window.postCalls = [];
+    const post = page.post; page.post = (...x) => { window.postCalls.push(x); return post(...x); };
     const call = room.host.call.bind(room.host), slow = room.host.callSlow.bind(room.host);
     room.host.call = (n, ...x) => { const r = call(n, ...x); if (/mixdown/.test(n) && n !== 'mixdownPermille') note(n, r); return r; };
     room.host.callSlow = (n, ...x) => slow(n, ...x).then((r) => { if (/mixdown/.test(n)) note(n, 'done', String(r).slice(0, 200)); return r; }, (e) => { note(n, 'failed', String(e)); throw e; });
@@ -72,7 +135,14 @@ try {
   const beforeAudio = await audioHash(), published = [];
   page.on('request', (r) => { if (r.method() === 'POST' && /\/v1\/tracks(?:\?|$|\/[^/]+\/publish)/.test(r.url())) published.push(r.url()); });
   const folder = (d) => page.evaluate((d) => import('/js/studio/room.js').then(({ room }) => room.host.store.list(d).map((n) => [n, room.host.store.size(`${d}/${n}`)])), d);
-  for (const [what, y, end] of [['wav', 77, '.wav'], ['m4a', 170, '.m4a'], ['stems', 217, '.zip']]) {
+  // The export menu is 48 dp rows in the app's 400-point coordinates: Post to Deivox,
+  // WAV16, WAV24, M4A, Stems, Dry stems, Project file.
+  const exportRow = { post: 77, wav16: 124, m4a: 217, stems: 264 };
+  const stayedLocal = async (what) => {
+    assert.equal(new URL(page.url()).pathname, '/studio/song', `${what} export left the studio for ${page.url()}`);
+    assert.deepEqual(await page.evaluate(() => window.postCalls.splice(0)), [], `${what} export called the publishing flow`);
+  };
+  for (const [what, y, end] of [['wav', exportRow.wav16, '.wav'], ['m4a', exportRow.m4a, '.m4a'], ['stems', exportRow.stems, '.zip']]) {
     const t1 = Date.now(), done = (f) => f.find(([n]) => n.endsWith(end))?.[0];
     await at(337, 27, 600); await at(270, y, 500);
     let files = [];
@@ -80,16 +150,20 @@ try {
     const made = done(files);
     await page.waitForTimeout(700); console.log(`DID export ${what} in ${Date.now() - t1} ms`, JSON.stringify(files)); await shot(`export-${what}`);
     if (!made) console.log('DID find out', await page.evaluate(() => window.did.splice(0).join(' | ')));
-    if (made) await writeFile(path.join(out, `made${end}`), await saved(`${ROOT}/Demo Song/mixdowns/${made}`));
     assert.ok(made, `No finished ${what} export`);
-    if (made && what !== 'stems') await undo();
+    const data = await saved(`${ROOT}/Demo Song/mixdowns/${made}`);
+    await writeFile(path.join(out, `made${end}`), data);
+    checkExport[what](data);
+    await stayedLocal(what);
+    if (what !== 'stems') await undo();
   }
   const completed = new Set((await folder(`${project}/mixdowns`)).map(([name]) => name));
-  await at(337, 27, 600); await at(270, 77, 500);
+  await at(337, 27, 600); await at(270, exportRow.wav16, 500);
   await page.waitForFunction(async ([d, known]) => {
     const { room } = await import('/js/studio/room.js');
     return room.host.store.list(d).some((name) => name.endsWith('.wav') && !known.includes(name));
   }, [`${project}/mixdowns`, [...completed]]);
+  await stayedLocal('repeated wav');
   await undo();
   assert.deepEqual(await saved(`${project}/project.json`), original);
   assert.deepEqual(await audioHash(), beforeAudio);
@@ -119,7 +193,7 @@ try {
   console.log('DID keep', JSON.stringify(await page.evaluate(() => import('/js/studio/room.js').then(({ room }) => { const s = room.host.store, d = `/Documents/VocalAlchemyAlpha/${s.list('/Documents/VocalAlchemyAlpha').find((n) => n.startsWith('Take test'))}/audio`; return s.list(d).map((n) => [n, s.size(`${d}/${n}`)]); }))));
   if (kind === 'chromium') {
     // From the studio to the feed: export the take and post it.
-    await at(337, 27, 600); await at(270, 77, 5000); await shot('export-take');
+    await at(337, 27, 600); await at(270, exportRow.post, 5000); await shot('export-take');
     await at(200, 403, 2500); console.log('DID post page', page.url()); await shot('post');
   }
   // On a beat from the library.
