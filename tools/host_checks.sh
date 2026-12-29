@@ -29,6 +29,11 @@ g++ -std=c++17 -O3 -fassociative-math -fno-signed-zeros -fno-trapping-math -fno-
 g++ -std=c++17 -O2 -I"$c" -I"$c/effects/signalsmith" tools/clipfx_sanity.cpp "$c"/{ClipFx,WavFile}.cpp /tmp/va_bleed.o -lpthread -o /tmp/clipfx_sanity
 /tmp/clipfx_sanity
 g++ -std=c++17 -O2 -Wall -Wextra -I"$c" -I"$c/effects/signalsmith" tools/tune_sanity.cpp "$c"/{KeyFinder,TempoFinder,WavFile}.cpp -o /tmp/tune_sanity
+# AutoChop: the curves it goes by, where exactly it cuts, and that a chopped clip sounds as it did.
+g++ -std=c++17 -O2 -Wall -Wextra -I"$c" -I"$c/effects/signalsmith" tools/soundmap_sanity.cpp "$c"/{SoundMap,WavFile}.cpp -o /tmp/soundmap_sanity
+/tmp/soundmap_sanity | grep -v "^PASS"
+g++ -std=c++17 -O2 -Wall -Wextra -I"$c" -I"$c/effects/signalsmith" tools/autochop_sanity.cpp "$c"/{SoundMap,Timeline,WavFile}.cpp -o /tmp/autochop_sanity
+/tmp/autochop_sanity
 /tmp/tune_sanity
 g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/recording_sanity.cpp "$c"/{LatencyProbe,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/recording_sanity
 g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/tail_sanity.cpp "$c"/{LatencyProbe,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/tail_sanity

@@ -280,6 +280,17 @@ object Engine {
      *  Half or double may be as right. Empty when it keeps none. */
     external fun findTempo(path: String, srcStart: Long, length: Long): FloatArray
 
+    /** What a recording does over time (SoundMap.h): ten numbers in dB for each
+     *  hop, RMS, peak and eight octaves, for [hops] hops from [firstHop] on.
+     *  Fewer at the end of the file, none when it can't be read. Blocking; ask
+     *  for a minute or less at once, so that it can be stopped in between. */
+    external fun soundMap(path: String, srcStart: Long, hopFrames: Int, firstHop: Long, hops: Int): FloatArray
+
+    /** Where exactly to cut near each of [frames] of a recording: 0 in the
+     *  quietest moment, 1 right before what starts there, 2 where the wave is
+     *  at rest. Blocking. */
+    external fun cutSpots(path: String, frames: LongArray, kinds: IntArray): LongArray
+
     // ---- Effects ----
 
     /** Scans built-ins plus a folder of LADSPA .so files; returns the catalog JSON. */

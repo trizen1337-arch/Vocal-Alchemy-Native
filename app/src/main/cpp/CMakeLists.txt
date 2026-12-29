@@ -21,6 +21,7 @@ add_library(paw-engine SHARED
         Peaks.cpp
         RtCheck.cpp
         Sampler.cpp
+        SoundMap.cpp
         Timeline.cpp
         WavFile.cpp
         effects/BuiltinEffects.cpp

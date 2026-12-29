@@ -91,6 +91,12 @@ class ShadowEngine {
         /** The tempo found in a file, by name. */
         val tempos = java.util.concurrent.ConcurrentHashMap<String, FloatArray>()
 
+        /** The curves of a file, by name; hops of ten numbers (SoundMap.h). */
+        val soundMaps = java.util.concurrent.ConcurrentHashMap<String, FloatArray>()
+        /** How long reading a stretch of them takes, ms, and how many stretches were read. */
+        @Volatile var soundMapMs = 0L
+        val soundMapReads = java.util.concurrent.atomic.AtomicInteger()
+
         /** The note heard and the one it is taken to. */
         @Volatile var readouts: List<Float> = emptyList()
 
@@ -179,6 +185,9 @@ class ShadowEngine {
             voiceLevels.clear()
             keys.clear()
             tempos.clear()
+            soundMaps.clear()
+            soundMapMs = 0L
+            soundMapReads.set(0)
             readouts = emptyList()
             scopeOn = false
             renders.clear()
@@ -522,6 +531,19 @@ class ShadowEngine {
 
     @Implementation
     fun findTempo(path: String, srcStart: Long, length: Long): FloatArray = tempos[java.io.File(path).name] ?: FloatArray(0)
+
+    @Implementation
+    fun soundMap(path: String, srcStart: Long, hopFrames: Int, firstHop: Long, hops: Int): FloatArray {
+        val all = soundMaps[java.io.File(path).name] ?: return FloatArray(0)
+        soundMapReads.incrementAndGet()
+        if (soundMapMs > 0) Thread.sleep(soundMapMs)
+        val from = ((srcStart / hopFrames + firstHop) * 10).coerceAtMost(all.size.toLong()).toInt()
+        return all.copyOfRange(from, minOf(all.size.toLong(), from + hops * 10L).toInt())
+    }
+
+    /** Where it was asked for: finding the exact place is the engine's, and tools/soundmap_sanity.cpp holds it to it. */
+    @Implementation
+    fun cutSpots(path: String, frames: LongArray, kinds: IntArray): LongArray = frames.copyOf()
 
     /** A voice of sorts, for the Picture EQ's background. */
     @Implementation
