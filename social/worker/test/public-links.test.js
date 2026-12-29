@@ -86,3 +86,20 @@ test('preview artwork is gated by the same publication state as its page', async
   await w.del('/v1/me/public-profile', owner);
   assert.equal((await w.get('/artist/artist/art')).status, 404);
 });
+
+test('shared song plays during beta and only offers app handoff when public Android is enabled', async () => {
+  const w = world({ PUBLIC_SITE_ORIGIN: host });
+  const owner = await w.user('launch_artist');
+  const id = await w.track(owner, 'Browser first');
+  await w.put('/v1/tracks/' + id + '/share', owner);
+  const route = '/s/' + id;
+  for (const value of [undefined, 'false', 'true']) {
+    w.env.PUBLIC_ANDROID_APP_HANDOFF = value;
+    const response = await w.get(route);
+    assert.equal(response.status, 200);
+    const html = text(response);
+    assert.ok(html.includes('<audio controls'));
+    assert.equal(html.includes('deivox://track/' + id), value === 'true');
+    assert.ok(!html.includes('http-equiv="refresh"'));
+  }
+});

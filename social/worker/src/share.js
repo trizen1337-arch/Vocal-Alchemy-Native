@@ -64,6 +64,7 @@ export async function sharePage(env, _url, id) {
   if (!r) return missingSong();
   const origin = publicOrigin(env), path = songPath(r.id), cover = r.cover ? path + '/art' : '';
   const artist = esc(r.display_name) + ' @' + esc(r.handle);
+  const appHandoff = env.PUBLIC_ANDROID_APP_HANDOFF === true || env.PUBLIC_ANDROID_APP_HANDOFF === 'true';
   return page(`${r.title} by ${r.display_name}`, {
     head: preview({ canonical: origin + path, title: r.title, description: r.display_name + ' on Deivox',
       image: cover ? origin + cover : '', type: 'music.song' }),
@@ -71,7 +72,7 @@ export async function sharePage(env, _url, id) {
       <p>${r.public_profile ? `<a href="${esc(origin + artistPath(r.handle))}">${artist}</a>` : artist}</p>
       <audio controls preload="none" src="${path}/audio"></audio>
       <a href="${esc(origin + '/track/' + encodeURIComponent(r.id))}">Continue on Deivox</a>
-      <a href="deivox://track/${encodeURIComponent(r.id)}">Open the Android app</a>`,
+      ${appHandoff ? `<a href="deivox://track/${encodeURIComponent(r.id)}">Open in Deivox for Android</a>` : ''}`,
   });
 }
 

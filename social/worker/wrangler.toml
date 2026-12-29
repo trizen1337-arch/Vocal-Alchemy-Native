@@ -14,6 +14,7 @@ TAKEDOWN_CONTACT = ""        # an email; sign-ups and payments can't open withou
 COPYRIGHT_AGENT = ""
 SELLER_NAME = "Trizen Studios" # who sells, as it stands on /terms
 SITE_URL = "https://deivox.risingsunresell.workers.dev" # where people come back to after paying
+# PUBLIC_ANDROID_APP_HANDOFF = "true" # enable on public Android launch after device verification
 
 [[d1_databases]]
 binding = "DB"

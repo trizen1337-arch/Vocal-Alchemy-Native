@@ -95,15 +95,28 @@ fun SocialSession.share(t: Track) {
         val mine = isMe(t.artist)
         SheetBody("Share ${if (t.isPhoto) "this photo" else t.title}") {
             MenuRow("Send in a chat", Glyph.Chat) { close(); shareInChat("track:${t.id}") }
-            if (!t.isPhoto && (s.link != null || mine)) MenuRow("Send a link", Glyph.Share, about = if (s.link != null) "Plays for anyone who opens it, without an account" else "Makes a page where anyone can hear it, without an account") {
-                call {
-                    val song = if (s.link != null) s else fresh(Track.from(api.put("/v1/tracks/${t.id}/share").getJSONObject("track")))
-                    val link = song.publicShareUrl ?: song.link?.let(api::url) ?: return@call
-                    close()
-                    sendOut(context, "${t.title} by ${t.names()}\n${link}")
+            if (!s.isPhoto && (s.link != null || mine)) {
+                fun withSongLink(use: (String) -> Unit) {
+                    call {
+                        val song = if (s.link != null) s else fresh(Track.from(api.put("/v1/tracks/${s.id}/share").getJSONObject("track")))
+                        val url = publicSongLink(song.id, song.publicShareUrl, song.link)
+                        if (url == null) {
+                            message = "The song link isn't available. Try again."
+                            return@call
+                        }
+                        close()
+                        use(url)
+                    }
+                }
+                val description = if (s.link != null) "Plays for anyone who opens it, without an account"
+                    else "Makes a page where anyone can hear it, without an account"
+                MenuRow("Send a link", Glyph.Share, about = description) {
+                    withSongLink { sendOut(context, "${s.title} by ${s.names()}\n$it") }
+                }
+                MenuRow("Copy the link", Glyph.Copy, about = if (s.link == null) description else null) {
+                    withSongLink { copy(context, it); message = "Copied" }
                 }
             }
-            if (s.link != null) MenuRow("Copy the link", Glyph.Copy) { close(); copy(context, s.publicShareUrl ?: api.url(s.link)); message = "Copied" }
             if (s.link != null && mine) MenuRow("Take the link down", Glyph.Close, about = "The page stops working for everyone who has it") { call { fresh(Track.from(api.delete("/v1/tracks/${t.id}/share").getJSONObject("track"))); close(); message = "The link is gone" } }
             if (s.link == null && !mine && !t.isPhoto) Text("${t.artist.label} hasn't opened this one to people outside Deivox.", style = Type.small, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }

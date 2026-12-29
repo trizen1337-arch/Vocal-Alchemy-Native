@@ -24,6 +24,7 @@ try {
     await page.goto(town.url + '/s/' + id);
     await page.getByRole('heading', { name: /South Wicked/ }).waitFor();
     assert.ok(await page.locator('audio[controls]').isVisible());
+    assert.equal(await page.locator('a[href^="deivox://"]').count(), 0);
     assert.ok((await page.locator('meta[property="og:title"]').getAttribute('content')).includes('South Wicked'));
     const audio = await page.request.get(town.url + '/s/' + id + '/audio', { headers: { range: 'bytes=0-1' } });
     assert.equal(audio.status(), 206);
