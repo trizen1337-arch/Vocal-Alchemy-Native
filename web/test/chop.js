@@ -38,7 +38,7 @@ try {
   const file = await sum(), was = await clips(); assert.equal(was.length, 1);
   await barvis(); await ask('chop my vocals'); await page.waitForTimeout(3000); await shot('chop-asked');
   assert.deepEqual(await clips(), was, 'he only shows it');
-  await tap(345, 755, 1500); await shot('chop-done');
+  await tap(325, 692, 1500); await shot('chop-done');
   await until('the clip is in pieces', async () => (await clips()).length > 1);
   const now = await clips(); console.log('DID chop into', now.length, now.map((c) => (c.start / 48000).toFixed(3)).join(' '));
   assert.equal(now[0].start, was[0].start); assert.equal(now.at(-1).start + now.at(-1).length, was[0].start + was[0].length);
