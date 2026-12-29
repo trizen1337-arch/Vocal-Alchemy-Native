@@ -573,6 +573,7 @@ private:
     void wakeDiskLocked();
     void wakeRecordLocked();
     TrackRT* trackForParamsLocked(int trackId);
+    int64_t requestedPositionLocked() const;
     void bumpGenLocked(int64_t position);
     void closeStreamsLocked();
     // Control thread, without the lock: fades the output out and waits, a few

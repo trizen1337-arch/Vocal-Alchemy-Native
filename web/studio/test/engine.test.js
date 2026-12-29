@@ -157,6 +157,38 @@ test('the drum kits and the starter sounds play', async () => {
   h.end()
 })
 
+test('loading clips and changing the loop preserve a pending seek', async () => {
+  const h = await engine()
+  try {
+    const file = '/songs/a/audio/seek.wav'
+    put(h, file, wav([tone(220, 48000, 0.25)]))
+    const state = new Float64Array(26)
+    const playhead = () => {
+      h.call('engineState', 'J', 'v', state)
+      return state[1]
+    }
+    h.m._web_sound(48000, 0, 10, 0)
+    assert.equal(h.call('openStreams', 'iiiz', 's', 0, 1, 48000, true), '')
+    h.call('openSong', 'j', 'v', 7)
+    h.call('transportSeek', 'j', 'v', 12000)
+    h.m._web_audio_process(0)
+    assert.equal(playhead(), 12000)
+
+    h.call('openSong', 'j', 'v', 8)
+    h.call('syncClips', 'jiLJJJJJF', 'v', 8, 1, [file], [0], [48000], [0], [0], [0], [1])
+    h.m._web_audio_process(0)
+    assert.equal(playhead(), 0, 'loading clips should keep the new project at the start')
+
+    h.call('transportSeek', 'j', 'v', 6000)
+    h.call('setLoop', 'jzjj', 'v', 8, true, 4000, 16000)
+    h.m._web_audio_process(0)
+    assert.equal(playhead(), 6000, 'updating the loop should keep the pending seek target')
+  } finally {
+    h.call('closeStreams', '', 'v')
+    h.end()
+  }
+})
+
 test('plays a song and records over it, each in its place', async () => {
   const h = await engine()
   const s = await soundThread(h)

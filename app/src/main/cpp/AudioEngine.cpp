@@ -1385,6 +1385,14 @@ void AudioEngine::rebuildTrackArrayLocked() {
     retireLocked(old, nullptr, nullptr);
 }
 
+int64_t AudioEngine::requestedPositionLocked() const {
+    // A new clip or loop flush can arrive before the callback adopts a seek.
+    // In that case the reported playhead still belongs to the previous generation.
+    return mCbGenSeen.load(std::memory_order_acquire) == mSeekGen.load(std::memory_order_relaxed)
+        ? mPlayhead.load(std::memory_order_relaxed)
+        : mPendingSeek.load(std::memory_order_relaxed);
+}
+
 void AudioEngine::bumpGenLocked(int64_t position) {
     mPendingSeek.store(position, std::memory_order_relaxed);
     const uint64_t gen = mSeekGen.fetch_add(1, std::memory_order_release) + 1;
@@ -1517,7 +1525,7 @@ void AudioEngine::syncTrackClips(int64_t gen, int trackId, std::vector<ClipRef> 
     // recording: capture must not be disturbed, and the controller defers clip
     // syncs until the take is finished.
     if (mTransport.load(std::memory_order_relaxed) != kTransportRecording)
-        bumpGenLocked(mPlayhead.load(std::memory_order_relaxed));
+        bumpGenLocked(requestedPositionLocked());
     else
         wakeDiskLocked();  // new material to render even without a flush
 }
@@ -1691,7 +1699,7 @@ void AudioEngine::setLoop(int64_t gen, bool enabled, int64_t startFrame, int64_t
     // Rings may hold audio rendered under the old mapping; recording defers
     // (capture is linear, the controller re-syncs the loop afterwards).
     if (mTransport.load(std::memory_order_relaxed) != kTransportRecording)
-        bumpGenLocked(mPlayhead.load(std::memory_order_relaxed));
+        bumpGenLocked(requestedPositionLocked());
 }
 
 // -------------------------------------------------------------- recording --
@@ -1777,10 +1785,7 @@ std::string AudioEngine::startRecordLocked(const std::string& dir, const std::st
     // With the loop on and its end still ahead, the take records in cycles.
     // Otherwise the loop is off for the take. (That includes a playhead past
     // the end, which never wraps, so the rings hold the right audio.)
-    const int64_t from = mCbGenSeen.load(std::memory_order_acquire) ==
-                                         mSeekGen.load(std::memory_order_relaxed)
-                                 ? mPlayhead.load(std::memory_order_relaxed)
-                                 : mPendingSeek.load(std::memory_order_relaxed);
+    const int64_t from = requestedPositionLocked();
     const int64_t le = mLoopEnd.load(std::memory_order_relaxed);
     if (mLoopEnabled.load(std::memory_order_relaxed) && from < le) {
         session->result.loopStart = mLoopStart.load(std::memory_order_relaxed);
