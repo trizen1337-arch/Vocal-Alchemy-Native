@@ -36,6 +36,8 @@ The callback uses preallocated aggregate counters and an extra level pass only w
 
 ## Physical Samson A/B
 
+To build an isolated Android diagnostic app from this branch, use `./gradlew --no-daemon -PvaPreview=true -PvaOfflinePreview=true :app:assembleDebug` on a machine with the repository's Android SDK and NDK. Install `app/build/outputs/apk/debug/app-debug.apk` on the test phone. The preview uses a separate app ID and project folder. It can test recording without a production account or deployment.
+
 Use each affected phone, the same C01U Pro and adapter or powered hub, the same headphone route and mic distance, and the same repeated speaking source. Keep wired or mic-direct headphones where possible. Record the phone OS, hub power, app version, input and output route, project rate and whether the screen was on. Compare the exact same route before changing hardware. Use equivalent unprocessed presets with effects, automatic gain or normalization disabled where the apps expose controls. Keep levels comfortably below clipping and change neither hardware gain nor mic placement across the pair.
 
 | Pass | Deivox and BandLab comparison |
@@ -53,3 +55,5 @@ Repeat the dry baseline and overdub in Android Chrome or the desktop app if the 
 Run `tools/host_checks.sh` for the shared engine and `node --test --test-isolation=none --test-reporter=tap web/test/*.test.js` for the website. The focused local native run passed 24 USB/diagnostic, 55 session, 172 timing, 29 monitoring and 47 clean-sound checks. The USB fixture covers variable callback lengths, overflow accounting, and a 20-second capture with simulated 400 ppm input clock skew and uneven input bursts. The website passed 51 tests, including the three new route and report tests, with zero failures and one skip requiring the built Studio bundle. `node web/studio/sync.mjs` regenerated the browser bridges successfully.
 
 Simulated fixtures do not recreate USB firmware, actual Android callback jitter, the hardware's hidden converter, or a phone vendor's audio processing. The skew test checks captured frame count and the absence of ring loss. It does not establish long-session overdub alignment on physical hardware. Isolated-branch CI is required for actual Android/Oboe and WebAssembly compilation. No changes are needed in the Social Worker, project storage schema or distribution metadata.
+
+The isolated CI source is `2a8d7b38604c76ab3e4f7482c5043dff58b7e6b3`. Follow [Android compilation and regressions](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52631388505) and [Website and built Studio validation](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52631390355). These runs use the USB branch. The release branch and its existing jobs are independent.
