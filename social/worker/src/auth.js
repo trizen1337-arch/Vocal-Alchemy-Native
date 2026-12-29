@@ -1,3 +1,4 @@
+import { normalizeEmail } from './identityEmail.js';
 // Accounts: a handle and a password, and a device token once signed in.
 //
 // The password never leaves the phone. The app stretches it (600,000 rounds
@@ -55,7 +56,7 @@ export async function requireUser(request, env) {
 // Someone who is muted still listens, likes, follows, votes, reports, takes
 // their own things down and looks after their account.
 const QUIET = new RegExp(`^/v1/(${[
-  'signout', 'me/(confirm|password|recovery-code|two-step|rules)', 'reports', 'activity/seen', 'career/.+', 'membership', 'shop/.+', 'judge/.+', 'tracks/[^/]+/(play|like|react/.+)', 'comments/[^/]+/like', 'users/[^/]+/(follow|block)',
+  'signout', 'me/(confirm|password|recovery-code|two-step|rules|identity|email|google)', 'reports', 'activity/seen', 'career/.+', 'membership', 'shop/.+', 'judge/.+', 'tracks/[^/]+/(play|like|react/.+)', 'comments/[^/]+/like', 'users/[^/]+/(follow|block)',
   'beats/[^/]+/(save|take)', 'rooms/[^/]+/(mute|join|leave|messages/[^/]+/like)', 'messages/[^/]+/(mute|answer)', 'dm/[^/]+/like', 'battles/[^/]+/(heard|vote|decline)', 'crews/[^/]+/leave',
 ].join('|')})$`);
 const quiet = (request) => ['GET', 'DELETE'].includes(request.method) || QUIET.test(new URL(request.url).pathname);
@@ -79,7 +80,7 @@ export function requireFresh(env, user) {
 
 const deviceName = (v) => (typeof v === 'string' ? v.replace(/[^\p{L}\p{N} ._()-]/gu, '').trim().slice(0, 40) : '');
 
-export async function sessionFor(env, userId, device, { password = null, recovery = null, google = null } = {}) {
+export async function sessionFor(env, userId, device, { password = null, recovery = null, google = null, emailHash = null } = {}) {
   const token = randomToken();
   const t = now(env);
   const id = newId();
@@ -88,10 +89,11 @@ export async function sessionFor(env, userId, device, { password = null, recover
      SELECT ?, id, ?, ?, ?, ?, ? FROM users
      WHERE id = ? AND banned = 0 AND deleted = 0
        AND (? IS NULL OR password_hash = ?) AND (? IS NULL OR recovery_hash = ?)
+       AND (? IS NULL OR email_password_hash = ?)
        AND (? IS NULL OR (google_subject = ? AND role = 'user' AND owner = 0 AND play_reviewer = 0 AND EXISTS (
          SELECT 1 FROM google_flows WHERE state = ? AND subject = ? AND expires_at > ?
        )))`,
-  ).bind(await sha256(token), t, t, id, deviceName(device), t, userId, password, password, recovery, recovery, google?.state ?? null, google?.subject ?? null, google?.state ?? null, google?.subject ?? null, t);
+  ).bind(await sha256(token), t, t, id, deviceName(device), t, userId, password, password, recovery, recovery, emailHash, emailHash, google?.state ?? null, google?.subject ?? null, google?.state ?? null, google?.subject ?? null, t);
   return { token, id, stmt };
 }
 
@@ -305,12 +307,12 @@ export async function signup(request, env, google = null, input = null) {
   // state. Follow-up writes can only use the row created by this request.
   const make = [
     env.DB.prepare(
-      `INSERT INTO users (id, handle, display_name, role, owner, created_at, recovery_hash, password_hash, invited_by, notices_seen_at, age_band, age_source, age_recorded_at, google_subject)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'adult', 'self_declared', ?, ?
+      `INSERT INTO users (id, handle, display_name, role, owner, created_at, recovery_hash, password_hash, invited_by, notices_seen_at, age_band, age_source, age_recorded_at, google_subject, verified_email)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'adult', 'self_declared', ?, ?, ?
        WHERE (? IS NULL OR EXISTS (SELECT 1 FROM invites WHERE code = ? AND uses_left > 0 AND created_at > ?))
          AND (? = 0 OR NOT EXISTS (SELECT 1 FROM users))
          AND (? IS NULL OR EXISTS (SELECT 1 FROM google_flows WHERE state = ? AND subject = ? AND expires_at > ?))`,
-    ).bind(id, handle, displayName, first ? 'admin' : 'user', first ? 1 : 0, t, recoveryHash, password, inviter, t, t, google?.subject ?? null,
+    ).bind(id, handle, displayName, first ? 'admin' : 'user', first ? 1 : 0, t, recoveryHash, password, inviter, t, t, google?.subject ?? null, google?.verified_email ?? null,
       invite?.code ?? null, invite?.code ?? null, now(env) - RULES.inviteDays * DAY, first ? 1 : 0,
       google?.state ?? null, google?.state ?? null, google?.subject ?? null, now(env)),
     google && env.DB.prepare('DELETE FROM google_flows WHERE state = ? AND EXISTS (SELECT 1 FROM users WHERE id = ?)').bind(google.state, id),
@@ -344,6 +346,8 @@ export async function signup(request, env, google = null, input = null) {
     // Two people taking the same handle in the same moment.
     if (await byHandle(env, handle)) fail(409, 'handle_taken', 'Someone has that handle');
     if (google && await env.DB.prepare('SELECT 1 FROM users WHERE google_subject = ?').bind(google.subject).first()) fail(409, 'google_already_linked');
+    if (google?.verified_email && await env.DB.prepare('SELECT 1 FROM users WHERE verified_email = ?').bind(google.verified_email).first())
+      fail(409, 'existing_signin_required', 'Sign in to your existing account, then link Google in settings');
     throw e;
   }
   if (!created.meta.changes) {
@@ -370,25 +374,31 @@ export async function verifySignInCode(env, user, code) {
 /** POST /v1/login {handle, key, code?, device?} */
 export async function login(request, env) {
   const b = await body(request);
-  const handle = handleFrom(b);
+  const byEmail = b.email !== undefined;
+  const email = byEmail ? normalizeEmail(b.email) : null;
+  const handle = byEmail ? null : handleFrom(b);
   const key = keyFrom(b.key, b);
-  const attempt = await reserveAnonymous(env, request, 'login', handle);
-  const user = await byHandle(env, handle);
-  // Use the normal verification work for missing and passwordless accounts.
-  // Only a caller that proves the password can learn about two-step sign-in.
-  const stored = user?.password_hash;
+  // An email alias and handle share a guessing budget. Unknown email addresses
+  // use a fixed subgroup, without storing a submitted address in rate-limit rows.
+  const emailUser = email && await env.DB.prepare('SELECT * FROM users WHERE verified_email = ?').bind(email).first();
+  const attempt = await reserveAnonymous(env, request, 'login', byEmail ? (emailUser?.handle || 'unknown:email') : handle);
+  const user = byEmail ? emailUser : await byHandle(env, handle);
+  const stored = byEmail ? user?.email_password_hash : user?.password_hash;
+  // Use the normal verification work for absent or unconfigured credentials.
   const dummy = `${env.AUTH_PEPPER ? 'k2p' : 'k2'}$${ROUNDS}$${'0'.repeat(32)}$${'0'.repeat(64)}`;
-  if (!(await checkKey(env, key, stored || dummy)) || !stored || user.deleted) badLogin();
+  if (!(await checkKey(env, key, stored || dummy)) || !stored || !user.password_hash || user.deleted) badLogin();
   await releaseAttempt(env, attempt).run();
   if (user.banned) fail(403, 'banned');
   await verifySignInCode(env, user, b.code);
   const others = await env.DB.prepare(`SELECT 1 FROM sessions WHERE user_id = ? LIMIT 1`).bind(user.id).first();
-  const { token, id, stmt } = await sessionFor(env, user.id, b.device, { password: stored });
+  const { token, id, stmt } = await sessionFor(env, user.id, b.device, { password: user.password_hash, emailHash: byEmail ? stored : null });
   const issued = await stmt.run();
   if (!issued.meta.changes) badLogin();
   await runAll(env, [
     // A pepper set since this password was made is mixed in now.
-    env.AUTH_PEPPER && user.password_hash.startsWith('k2$') && env.DB.prepare(`UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?`)
+    env.AUTH_PEPPER && stored.startsWith('k2$') && env.DB.prepare(byEmail
+      ? 'UPDATE users SET email_password_hash = ? WHERE id = ? AND email_password_hash = ?'
+      : 'UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?')
       .bind(await hashKey(env, key), user.id, stored),
     others && notice(env, { to: user.id, key: `signin:${id}`, kind: 'signed_in', body: deviceName(b.device) }),
   ]);
@@ -406,7 +416,9 @@ export async function confirm(request, env) {
     fail(401, 'bad_password', 'That password is wrong');
   }
   const [confirmed] = await env.DB.batch([
-    env.DB.prepare(`UPDATE sessions SET confirmed_at = ? WHERE id = ? AND user_id = ?`).bind(now(env), user.session_id, user.id),
+    env.DB.prepare(`UPDATE sessions SET confirmed_at = ? WHERE id = ? AND user_id = ?
+      AND EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?)`)
+      .bind(now(env), user.session_id, user.id, user.id, user.password_hash),
     releaseAttempt(env, attempt),
   ]);
   if (!confirmed.meta.changes) fail(401, 'signed_out');
@@ -424,13 +436,28 @@ export async function changePassword(request, env) {
   const key = keyFrom(b.key, b);
   if (user.password_hash) requireFresh(env, user);
   const recovery = user.password_hash ? null : newRecovery();
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE users SET password_hash = ?, recovery_hash = ? WHERE id = ?`)
-      .bind(await hashKey(env, key), recovery ? await sha256(cleanCode(recovery)) : user.recovery_hash, user.id),
-    env.DB.prepare(`DELETE FROM sessions WHERE user_id = ? AND id != ?`).bind(user.id, user.session_id),
-    env.DB.prepare(`UPDATE sessions SET confirmed_at = ? WHERE id = ?`).bind(now(env), user.session_id),
-    env.DB.prepare(`DELETE FROM password_claims WHERE user_id = ?`).bind(user.id),
+  // An older client cannot derive the new email key. Disable that alias until
+  // the owner enables it again, so the previous password never survives.
+  const emailHash = b.emailKey && user.email_password_hash && user.verified_email === normalizeEmail(b.email)
+    ? await hashKey(env, keyFrom(b.emailKey)) : null;
+  const passwordHash = await hashKey(env, key);
+  const recoveryHash = recovery ? await sha256(cleanCode(recovery)) : user.recovery_hash;
+  const t = now(env);
+  const [changed] = await env.DB.batch([
+    env.DB.prepare(`UPDATE users SET password_hash = ?, recovery_hash = ?, email_password_hash =
+      CASE WHEN verified_email = ? AND email_password_hash IS NOT NULL THEN ? ELSE NULL END
+      WHERE id = ? AND password_hash IS ? AND deleted = 0 AND banned = 0
+        AND EXISTS (SELECT 1 FROM sessions WHERE id = ? AND user_id = users.id AND (? IS NULL OR confirmed_at >= ?))`)
+      .bind(passwordHash, recoveryHash, user.verified_email, emailHash, user.id, user.password_hash,
+        user.session_id, user.password_hash, t - RULES.confirmMs),
+    env.DB.prepare(`DELETE FROM sessions WHERE user_id = ? AND id != ?
+      AND EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?)`).bind(user.id, user.session_id, user.id, passwordHash),
+    env.DB.prepare(`UPDATE sessions SET confirmed_at = ? WHERE id = ? AND user_id = ?
+      AND EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?)`).bind(t, user.session_id, user.id, user.id, passwordHash),
+    env.DB.prepare(`DELETE FROM password_claims WHERE user_id = ?
+      AND EXISTS (SELECT 1 FROM users WHERE id = ? AND password_hash = ?)`).bind(user.id, user.id, passwordHash),
   ]);
+  if (!changed.meta.changes) fail(409, 'identity_changed', 'Sign in again to update this account');
   return json(recovery ? { ok: true, recoveryCode: recovery } : { ok: true });
 }
 
@@ -461,7 +488,7 @@ export async function claimPassword(request, env) {
   // hash, a concurrent request with the same code can't rotate it again.
   const [changed] = await env.DB.batch([
     env.DB.prepare(
-      `UPDATE users SET password_hash = ?1, recovery_hash = ?2, totp_on = 0, totp_secret = NULL, google_subject = NULL
+      `UPDATE users SET password_hash = ?1, recovery_hash = ?2, totp_on = 0, totp_secret = NULL, google_subject = NULL, email_password_hash = NULL
        WHERE id = ?3 AND deleted = 0 AND banned = 0 AND (recovery_hash = ?4 OR EXISTS (
          SELECT 1 FROM password_claims WHERE user_id = ?3 AND code_hash = ?4 AND expires_at > ?5
        ))`,
@@ -554,4 +581,52 @@ export async function provisionPlayReviewer(request, env, handle) {
     if (!created.meta.changes) fail(409, 'handle_taken');
   }
   return json({ handle: handle.toLowerCase(), rotated: !!account }, account ? 200 : 201, { 'cache-control': 'no-store' });
+}
+
+export async function myIdentity(request, env) {
+  const user = await requireUser(request, env);
+  return json({
+    verifiedEmail: user.verified_email ?? null,
+    emailSignIn: !!user.email_password_hash && !!user.password_hash,
+    canVerifyEmail: !user.play_reviewer && !user.owner && user.role === 'user',
+  }, 200, { 'cache-control': 'no-store' });
+}
+
+export async function enableEmailSignIn(request, env) {
+  const user = await requireUser(request, env);
+  requireFresh(env, user);
+  const b = await body(request);
+  const email = normalizeEmail(b.email);
+  if (!email || email !== user.verified_email || !user.password_hash) fail(409, 'verify_email_first', 'Verify the email address first');
+  const key = keyFrom(b.key);
+  const alternateKey = keyFrom(b.emailKey);
+  const attempt = await reserveVerified(env, 'confirm', user.session_id);
+  if (!await checkKey(env, key, user.password_hash)) fail(401, 'bad_password', 'That password is wrong');
+  const [changed] = await env.DB.batch([
+    env.DB.prepare(`UPDATE users SET email_password_hash = ? WHERE id = ?
+      AND password_hash = ? AND verified_email = ?
+      AND EXISTS (SELECT 1 FROM sessions WHERE id = ? AND user_id = users.id AND confirmed_at >= ?)`)
+      .bind(await hashKey(env, alternateKey), user.id, user.password_hash, email, user.session_id, now(env) - RULES.confirmMs),
+    releaseAttempt(env, attempt),
+  ]);
+  if (!changed.meta.changes) fail(409, 'identity_changed', 'Sign in again to update this account');
+  return json({ emailSignIn: true }, 200, { 'cache-control': 'no-store' });
+}
+
+export async function removeEmailSignIn(request, env) {
+  const user = await requireUser(request, env);
+  requireFresh(env, user);
+  if (!user.verified_email) return json({ ok: true });
+  // Check the remaining usable method and invalidate the old alias atomically.
+  const [changed] = await env.DB.batch([
+    env.DB.prepare(`UPDATE users SET verified_email = NULL, email_password_hash = NULL WHERE id = ?
+      AND verified_email = ? AND (length(password_hash) > 0 OR
+        (? = 1 AND google_subject IS NOT NULL AND role = 'user' AND owner = 0 AND play_reviewer = 0))
+      AND EXISTS (SELECT 1 FROM sessions WHERE id = ? AND user_id = users.id AND confirmed_at >= ?)`)
+      .bind(user.id, user.verified_email, env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.GOOGLE_REDIRECT_URI ? 1 : 0,
+        user.session_id, now(env) - RULES.confirmMs),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ? AND changes() > 0').bind(user.id, user.session_id),
+  ]);
+  if (!changed.meta.changes) fail(409, 'last_signin_method', 'Keep at least one sign-in method');
+  return json({ ok: true });
 }

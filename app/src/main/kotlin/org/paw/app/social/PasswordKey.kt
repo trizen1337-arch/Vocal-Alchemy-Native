@@ -18,6 +18,9 @@ object PasswordKey {
 
     suspend fun of(handle: String, password: String): String = withContext(Dispatchers.Default) { make(handle, password, ROUNDS) }
 
+    suspend fun forEmail(email: String, password: String): String =
+        of("email:" + email.trim().lowercase(java.util.Locale.ROOT), password)
+
     internal fun make(handle: String, password: String, rounds: Int): String {
         val salt = "deivox:" + handle.trim().removePrefix("@").lowercase(java.util.Locale.ROOT)
         // The same letters typed on another keyboard can come as other characters.

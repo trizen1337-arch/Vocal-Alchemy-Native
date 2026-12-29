@@ -33,7 +33,7 @@ export function AccountScreen({ params }) {
   return html`<div class="page account"><${Scroll}><form class="accountform" onSubmit=${(e) => { e.preventDefault(); go(); }}><${Wordmark} width=${150}/>
     <h1 class="h1">${join ? 'Get heard by people who write too' : into ? 'Good to see you' : 'Get back in'}</h1>
     <p class="dim">${join ? 'Every song you post is judged without your name on it. Battle, collab and run with a crew.' : into ? 'Your studio works without this. Signing in is for the rest.' : 'With the recovery code you wrote down when you joined, or a reset code from the team.'}</p>
-    <${Labeled} label="Handle" value=${f.handle} onInput=${(v) => { on('handle')(v); setNeed(false); }} placeholder="yourname" max=${21} name="username" autocomplete="username" hint=${join ? 'Letters, numbers and _. This is how people find you' : null}/>
+    <${Labeled} label=${into ? "Handle or email" : "Handle"} value=${f.handle} onInput=${(v) => { on('handle')(v); setNeed(false); }} placeholder="yourname" max=${into ? 254 : 21} name="username" autocomplete="username" hint=${join ? 'Letters, numbers and _. This is how people find you' : null}/>
     ${join && html`<${Labeled} label="Artist name" value=${f.name} onInput=${on('name')} placeholder="How it's written on a cover" max=${40} capitals/>`}${back && html`<${Labeled} label="Code" value=${f.code} onInput=${on('code')} placeholder="XXXX-XXXX-XXXX-XXXX" max=${40}/>`}
     <${PasswordInput} label=${back ? 'New password' : 'Password'} value=${f.password} onInput=${on('password')} fresh=${!into} hint=${into ? null : LONG} onDone=${into ? go : null}/>
     ${into && needCode && html`<${Labeled} label="Six digits" value=${f.code} onInput=${(x) => on('code')(x.replace(/\D/g, ''))} placeholder="From your authenticator app" max=${6} mode="numeric" autocomplete="one-time-code"/>`}
@@ -76,17 +76,15 @@ export function SettingsPage() {
     <${MenuRow} text="Delete my account" g="Trash" color="#FF8A8F" onClick=${() => ask('Delete your account?', 'Your page, songs, beats, comments and messages are deleted for good. Nobody can bring them back. The songs in your studio stay on this phone.', 'Delete it all', session.deleteAccount)}/><div class="tail"/><//><//>`;
 }
 const size = (b) => (b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(1)} GB` : `${Math.floor(b / 1048576)} MB`);
-function GoogleEntry({ available = true, signup = null, link = false }) {
+function GoogleEntry({ available = true, signup = null, link = false, onChanged = () => {} }) {
   const status = useLoad(link ? 'google-link-status' : 'google-availability', () => api.get('/v1/google'));
   const enabled = status.value?.enabled && (!link || status.value.canLink);
   const [flow, setFlow] = useState(null), [busy, setBusy] = useState(false);
   const [error, setError] = useState(''), [code, setCode] = useState(''), [needCode, setNeedCode] = useState(false);
-  if (link && status.value?.linked) {
-    return html`<${MenuRow} text="Unlink Google sign-in" g="Lock" onClick=${() => session.guarded(async () => {
-      await api.delete('/v1/me/google'); status.again(); session.say('Google sign-in unlinked');
-    })}/>`;
-  }
-  if (!enabled) return null;
+  const unlink = link && status.value?.linked && html`<${MenuRow} text="Unlink Google sign-in" g="Lock" onClick=${() => session.guarded(async () => {
+    await api.delete('/v1/me/google'); status.again(); onChanged(); session.say('Google sign-in unlinked');
+  })}/>`;
+  if (!enabled) return unlink || null;
   const start = async () => {
     setBusy(true); setError('');
     try {
@@ -106,7 +104,7 @@ function GoogleEntry({ available = true, signup = null, link = false }) {
       else if (result.signupRequired) setError('Choose Join to set up a new account.');
       else {
         setFlow(null);
-        if (link) { status.again(); session.say('Google sign-in linked'); }
+        if (link) { status.again(); onChanged(); session.say('Google sign-in linked'); }
         else session.arrive(result);
       }
     } catch (e) {
@@ -115,19 +113,45 @@ function GoogleEntry({ available = true, signup = null, link = false }) {
     } finally { setBusy(false); }
   };
   return html`<div class="barvisways">
+    ${unlink}
     ${flow ? html`<a class="push quiet" href=${flow.url} target="_blank" rel="noopener noreferrer">Open Google</a>
       ${needCode && html`<${Labeled} label="Authenticator code" value=${code} onInput=${setCode} max=${6}/>`}
       <${Push} look="quiet" text="Finish Google sign-in" disabled=${busy || !available} onClick=${finish}/>
       <${TextAction} text="Cancel Google sign-in" onClick=${() => { setFlow(null); setNeedCode(false); setCode(''); setError(''); }}/>`
-      : html`<${Push} look="quiet" text=${link ? 'Link Google sign-in' : 'Continue with Google'} disabled=${busy || !available} onClick=${start}/>`}
+      : html`<${Push} look="quiet" text=${link ? (status.value?.linked ? 'Verify Google email' : 'Link Google sign-in') : 'Continue with Google'} disabled=${busy || !available} onClick=${start}/>`}
     ${error && html`<p role="status" class="small">${error}</p>`}
   </div>`;
 }
 
+function EmailIdentity({ identity }) {
+  const [password, setPassword] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const value = identity.value;
+  if (!value || (!value.verifiedEmail && !value.canVerifyEmail)) return null;
+  const enable = async () => {
+    setBusy(true); setError('');
+    try {
+      await session.enableEmailSignIn(value.verifiedEmail, password);
+      setPassword(''); identity.again();
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+  return html`<${Section} text="Email sign-in"/>
+    ${!value.verifiedEmail ? html`<p class="small">Link or verify a Gmail or Google Workspace account to add a verified email.</p>` : html`
+      <p class="small">${value.verifiedEmail}</p>
+      ${value.emailSignIn ? html`<p class="small">You can sign in with this email and your Deivox password.</p>` : html`
+        <${PasswordInput} label="Current password" value=${password} onInput=${setPassword}/>
+        <${Push} text="Enable email sign-in" disabled=${busy || !password} onClick=${enable}/>`}
+      <${MenuRow} text="Remove verified email" g="Close" onClick=${() => session.guarded(async () => {
+        await api.delete('/v1/me/email'); setPassword(''); identity.again();
+      })}/>`}
+    ${error && html`<p role="alert" class="small">${error}</p>`}`;
+}
+
 export function SecurityPage() {
+  const identity = useLoad('my-identity', () => api.get('/v1/me/identity'));
   useSession();
   const p = session.me, devices = useLoad('devices', async () => (await api.get('/v1/me/devices')).devices);
-  return html`<${Page} title="Sign-in and safety"><${Scroll}><${GoogleEntry} link/><${MenuRow} text=${p.hasPassword ? 'Change the password' : 'Set a password'} g="Key" about=${p.hasPassword ? 'Every other phone is signed out' : "Without one you can't sign in anywhere else"} arrow tint=${p.hasPassword ? undefined : 'var(--warn)'} href="/password"/>
+  return html`<${Page} title="Sign-in and safety"><${Scroll}><${GoogleEntry} link onChanged=${() => identity.again()}/><${EmailIdentity} identity=${identity}/><${MenuRow} text=${p.hasPassword ? 'Change the password' : 'Set a password'} g="Key" about=${p.hasPassword ? 'Every other phone is signed out' : "Without one you can't sign in anywhere else"} arrow tint=${p.hasPassword ? undefined : 'var(--warn)'} href="/password"/>
     <${MenuRow} text="Two-step sign-in" g="Shield" about="Six digits from an app on top of the password" detail=${p.twoStep ? 'On' : 'Off'} arrow href="/two-step"/>
     <${MenuRow} text="New recovery code" g="Refresh" about="Gets you back in if you lose the password. The old one stops working" onClick=${() => ask('Make a new recovery code?', 'The one you wrote down before stops working.', 'Make a new one', session.newRecoveryCode, false)}/>
     <${Section} text="Where you're signed in"/><${Ready} load=${devices} rows=${2}>${(l) => html`${l.map((d) => { const seen = ago(d.seen); return html`<div class="row" key=${d.id}><${Icon} g="Phone" color=${d.here ? 'var(--green)' : 'var(--dim)'}/><span class="grow"><span class="title">${d.device?.trim() || 'A phone'}</span><span class="small" style=${d.here ? 'color:var(--green)' : ''}>${d.here ? 'This phone' : `Last seen ${seen === 'now' ? 'just now' : seen}`}</span></span>${!d.here && html`<${TextAction} text="Sign out" color="#FF8A8F" onClick=${() => session.guarded(async () => { await api.delete(`/v1/me/devices/${d.id}`); devices.again(); session.say('Signed out there'); })}/>`}</div>`; })}

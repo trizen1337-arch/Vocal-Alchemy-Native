@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { world, keyOf } from './harness.js';
 import { ageCapabilities, classifyBirthday, recordVerifiedAgeSignal } from '../src/age.js';
+import { sixDigits } from '../src/auth.js';
+import { RULES } from '../src/rules.js';
 import { sha256 } from '../src/util.js';
 
 const at = Date.UTC(2026, 11, 21);
@@ -78,12 +80,12 @@ function googleWorld() {
   });
 }
 
-async function authorize(w, { user, subject = 'unique_subject', wrongNonce = false } = {}) {
+async function authorize(w, { user, subject = 'unique_subject', wrongNonce = false, email, verified = true, hostedDomain } = {}) {
   const result = await w.post('/v1/google/start', user, { link: !!user });
   assert.equal(result.status, 200);
   const flow = result.body;
   const query = new URL(flow.url).searchParams;
-  assert.equal(query.get('scope'), 'openid');
+  assert.equal(query.get('scope'), 'openid email');
   assert.equal(query.get('code_challenge_method'), 'S256');
   assert.equal(query.get('state'), flow.state);
   w.env.googleFetch = async (url, options) => {
@@ -94,7 +96,7 @@ async function authorize(w, { user, subject = 'unique_subject', wrongNonce = fal
     const seconds = Math.floor(w.now() / 1000);
     const input = encode({ alg: 'RS256', kid: 'test' }) + '.' + encode({
       iss: 'https://accounts.google.com', aud: clientId, nonce: wrongNonce ? 'wrong' : query.get('nonce'),
-      sub: subject, iat: seconds, exp: seconds + 100,
+      sub: subject, iat: seconds, exp: seconds + 100, email, email_verified: verified, hd: hostedDomain,
     });
     return Response.json({ id_token: input + '.' + sign('sha256', Buffer.from(input), pair.privateKey).toString('base64url') });
   };
@@ -153,4 +155,126 @@ test('verified platform observation is private, conservative and ordered', async
   assert.doesNotMatch(JSON.stringify((await w.get('/v1/me', adult)).body), /16_17|google_play/);
   await recordVerifiedAgeSignal(w.env, adult.id, 'google_play', 'adult', at + 2);
   assert.equal((await w.post('/v1/tracks', adult, { title: 'Song', durationMs: 180000 })).status, 201);
+});
+
+const existingEmail = 'existing@gmail.com';
+const emailKey = keyOf('email-alias-proof');
+const enableEmail = (w, user, extra = {}) => w.put('/v1/me/email', user, {
+  email: existingEmail, key: authKey, emailKey, ...extra,
+});
+const emailLogin = (w, key = emailKey, code) => w.post('/v1/login', null, { email: ' Existing@GMAIL.com ', key, code });
+
+test('an existing artist uses email, handle and Google without changing ownership or history', async () => {
+  const w = googleWorld();
+  const owner = await w.user('owner');
+  const member = await w.user('existing');
+  const track = await w.track(member, 'Keep this mix');
+  await w.mutual(owner, member);
+  assert.equal((await w.post('/v1/messages/owner', member, { body: 'Keep this message' })).status, 201);
+  const rules = w.sql('SELECT accepted_at FROM community_rules_acceptances WHERE user_id = ?', member.id).accepted_at;
+  assert.equal((await enableEmail(w, member)).body.error, 'verify_email_first');
+  const link = await authorize(w, { user: member, email: existingEmail });
+  assert.equal((await w.post('/v1/google/finish', member, link)).body.linked, true);
+  assert.equal((await emailLogin(w)).body.error, 'bad_login');
+  assert.equal((await enableEmail(w, member, { key: keyOf('wrong') })).body.error, 'bad_password');
+  assert.equal((await enableEmail(w, member)).body.emailSignIn, true);
+  const aliases = [
+    await emailLogin(w),
+    await w.post('/v1/login', null, { handle: 'existing', key: authKey }),
+    await w.post('/v1/google/finish', null, await authorize(w, { email: existingEmail })),
+  ];
+  for (const result of aliases) {
+    assert.equal(result.status, 200);
+    assert.equal(result.body.user.id, member.id);
+    assert.doesNotMatch(JSON.stringify(result.body.user), /existing@gmail\.com|google_subject|verified_email/);
+  }
+  assert.equal(w.sql('SELECT user_id FROM tracks WHERE id = ?', track).user_id, member.id);
+  assert.equal(w.sql('SELECT from_id FROM messages WHERE body = ?', 'Keep this message').from_id, member.id);
+  assert.equal(w.sql('SELECT followers_n FROM users WHERE id = ?', member.id).followers_n, 1);
+  assert.equal(w.sql('SELECT accepted_at FROM community_rules_acceptances WHERE user_id = ?', member.id).accepted_at, rules);
+});
+
+test('matching email cannot transfer identity or create a duplicate and links only after password sign-in', async () => {
+  const w = googleWorld();
+  const owner = await w.user('owner'), member = await w.user('existing'), other = await w.user('other');
+  const link = await authorize(w, { user: member, email: existingEmail, subject: 'oldsubject' });
+  assert.equal((await w.post('/v1/google/finish', member, link)).body.linked, true);
+  assert.equal((await enableEmail(w, member)).status, 200);
+  assert.equal((await w.del('/v1/me/google', member)).status, 200);
+  const flow = await authorize(w, { email: existingEmail, subject: 'newsubject' });
+  assert.equal((await w.post('/v1/google/finish', null, flow)).body.error, 'existing_signin_required');
+  const { code } = (await w.post('/v1/invites', owner)).body;
+  const blocked = await w.post('/v1/google/finish', null, { ...flow, signup: {
+    handle: 'duplicate', dateOfBirth: dob, key: authKey, inviteCode: code,
+  } });
+  assert.equal(blocked.body.error, 'existing_signin_required');
+  assert.equal(w.sql('SELECT uses_left FROM invites WHERE code = ?', code).uses_left, 1);
+  const conflict = await authorize(w, { user: other, email: existingEmail, subject: 'newsubject' });
+  assert.equal((await w.post('/v1/google/finish', other, conflict)).body.error, 'email_conflict');
+  assert.equal(w.sql('SELECT google_subject FROM users WHERE id = ?', other.id).google_subject, null);
+  const signedIn = await emailLogin(w);
+  const explicit = await authorize(w, { user: signedIn.body, email: existingEmail, subject: 'newsubject' });
+  assert.equal((await w.post('/v1/google/finish', signedIn.body, explicit)).body.linked, true);
+  assert.equal(w.sql('SELECT google_subject FROM users WHERE id = ?', member.id).google_subject, 'newsubject');
+});
+
+test('third-party email claims cannot enroll an alias and removing the last credential is rejected', async () => {
+  const w = googleWorld();
+  await w.user('owner');
+  const member = await w.user('existing');
+  const link = await authorize(w, { user: member, email: 'mail@example.com' });
+  assert.equal((await w.post('/v1/google/finish', member, link)).body.linked, true);
+  assert.equal((await w.get('/v1/me/identity', member)).body.verifiedEmail, null);
+  w.advance(RULES.confirmMs + 1);
+  assert.equal((await w.del('/v1/me/google', member)).body.error, 'confirm_first');
+  assert.equal((await w.post('/v1/me/confirm', member, { key: authKey })).status, 200);
+  await w.env.DB.prepare('UPDATE users SET password_hash = NULL WHERE id = ?').bind(member.id).run();
+  assert.equal((await w.del('/v1/me/google', member)).body.error, 'last_signin_method');
+  assert.ok(w.sql('SELECT google_subject FROM users WHERE id = ?', member.id).google_subject);
+});
+
+test('email shares two-step verification and password changes or recovery retire the old alias proof', async () => {
+  const w = googleWorld();
+  w.env.AUTH_PEPPER = 'test-auth-pepper';
+  await w.user('owner');
+  const member = await w.user('existing');
+  const link = await authorize(w, { user: member, email: existingEmail });
+  assert.equal((await w.post('/v1/google/finish', member, link)).body.linked, true);
+  assert.equal((await enableEmail(w, member)).status, 200);
+  const { secret } = (await w.post('/v1/me/two-step', member)).body;
+  const digits = () => sixDigits(secret, Math.floor(w.now() / 30_000));
+  assert.equal((await w.put('/v1/me/two-step', member, { code: await digits() })).status, 200);
+  assert.equal((await emailLogin(w)).body.error, 'code_needed');
+  w.advance(30_000);
+  assert.equal((await emailLogin(w, emailKey, await digits())).status, 200);
+  const next = keyOf('new-password'), nextAlias = keyOf('new-email-key');
+  assert.equal((await w.post('/v1/me/password', member, { key: next, email: existingEmail, emailKey: nextAlias })).status, 200);
+  assert.equal((await emailLogin(w)).body.error, 'bad_login');
+  assert.equal((await emailLogin(w, nextAlias)).body.error, 'code_needed');
+  assert.equal((await w.post('/v1/me/password', member, { key: authKey })).status, 200);
+  assert.equal((await emailLogin(w, nextAlias)).body.error, 'bad_login');
+  assert.equal((await enableEmail(w, member)).status, 200);
+  assert.equal((await w.post('/v1/password/claim', null, { handle: 'existing', code: member.recovery, key: next })).status, 200);
+  assert.equal((await emailLogin(w)).body.error, 'bad_login');
+  assert.equal((await w.post('/v1/login', null, { handle: 'existing', key: next })).body.user.id, member.id);
+});
+
+test('email and handle guesses share the same source-and-account limit', async () => {
+  const w = googleWorld();
+  await w.user('owner');
+  const member = await w.user('existing');
+  const flow = await authorize(w, { user: member, email: existingEmail });
+  assert.equal((await w.post('/v1/google/finish', member, flow)).body.linked, true);
+  assert.equal((await enableEmail(w, member)).status, 200);
+  const from = (ip, payload) => w.call('POST', '/v1/login', {
+    headers: { 'cf-connecting-ip': ip }, json: payload,
+  });
+  const attacker = '203.0.113.9';
+  for (let i = 0; i < RULES.loginFailuresAllowed; i++) {
+    const identity = i % 2 ? { handle: 'EXISTING' } : { email: existingEmail };
+    assert.equal((await from(attacker, { ...identity, key: keyOf('wrong') })).status, 401);
+  }
+  assert.equal((await from(attacker, { email: existingEmail, key: emailKey })).status, 429);
+  assert.equal((await from(attacker, { handle: 'existing', key: authKey })).status, 429);
+  assert.equal((await from('203.0.113.10', { email: existingEmail, key: emailKey })).body.user.id, member.id);
 });

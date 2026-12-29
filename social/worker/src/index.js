@@ -74,6 +74,9 @@ const ROUTES = [
   // Accounts
   ['POST', '/v1/admin/age-review', reviewAge],
   ['DELETE', '/v1/me/google', unlinkGoogle],
+  ['GET', '/v1/me/identity', auth.myIdentity],
+  ['PUT', '/v1/me/email', auth.enableEmailSignIn],
+  ['DELETE', '/v1/me/email', auth.removeEmailSignIn],
   ['GET', '/v1/google', googleAvailability],
   ['POST', '/v1/google/start', startGoogle],
   ['GET', '/v1/google/callback', googleCallback],

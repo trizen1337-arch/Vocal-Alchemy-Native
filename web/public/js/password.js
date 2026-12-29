@@ -10,4 +10,7 @@ export async function passwordKey(handle, password) {
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: ROUNDS }, base, 256);
   return btoa(String.fromCharCode(...new Uint8Array(bits))).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
 }
+export function emailPasswordKey(email, password) {
+  return passwordKey('email:' + email.trim().toLowerCase(), password);
+}
 export const MIN_PASSWORD = 8;
