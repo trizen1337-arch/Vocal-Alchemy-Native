@@ -4,7 +4,32 @@ The active release is `integration/deivox-release-consolidation`. Start with [th
 
 Keep one written release scope and one checklist. Distinguish observed behavior, scripted fixture results, hardware checks and proposed work. When updating a release branch, record the starting refs, verified artifacts, remaining blockers and which production actions need owner approval. New ideas go into the backlog.
 
-## Release checkpoint, 29 December 2026
+## Active Beta 5 checkpoint, 29 December 2026
+
+- Integration started at `7519a87cc51a836a4073ecfe02af7ff8e8217e98`. The OpenCode branch `opencode/b5-001-export-validation` supplied B5-001 `909fe9b839177b19c46a6d02e503d65b05f8f03f` and B5-002 `32c8465fe531b5ea1e2c67eb658c92937eb7bf54`. Merge `a7243652326fa9ab09b8760ba703d4072623cae3` preserves both. B5-001 follows the current browser Studio menu and checks the resulting WAV, M4A and ZIP files. B5-002 aligns assertions with BARVIS V2 while retaining review visibility and privacy checks.
+- B5-003 `dc98b088ecdfe4ad1b5880fbb6287e7fd40f1170` puts actionable username, invite and birth-date errors next to the fields in web and native signup. Signup still requires the existing age and access checks. `d4c614b5c88fddbbe84dcf4b8c5573ac5ea01017` also updates two Android tests to use date of birth. Local mocked Worker regression passed 343/343, web passed 48 with one built-site skip, and the Chromium registration check passed.
+- Android export test fixture `4e7bcee7e25c85e189351d34685fe2da7bb18d5d` makes the mock renderer write its requested output on success. Previously its no-file success caused the controller's atomic rename to fail. The export test also checks that failure leaves no output behind and success returns a real file. Production export code is identical to `d4c614b`.
+- B5-004 `189a81fc2447c1f74c5bcc7d49c96f302fcb5fbe` adds probe name, sample classifications and representative blocks to a Windows smoke-test failure. The previous [Windows job](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52574816363/job/162680041546) passed native host prechecks and its first wet playback phase, then matched 12 of 96 blocks in bypass against the existing minimum of 32. The deterministic native insert test passed locally. Use a Windows rerun's `observed` and `runs` to distinguish wet leakage, silence and other samples before changing production behavior or expectations. The root cause is open.
+
+### Validation runs
+
+The first candidate, `d4c614b5c88fddbbe84dcf4b8c5573ac5ea01017`, started [Website and Windows 52622469046](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52622469046), [native Android 52622468902](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52622468902), [Android core loop 52622469038](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52622469038) and [Social Worker 52622469003](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52622469003). Use the later Android push's runs for the export fixture changes. The website and Worker inputs are unchanged after `d4c614b`.
+
+The previous website run `52574816363` built the site and uploaded `Deivox-browser-site`, then failed the browser export and flow checks and the Windows smoke test. The previous Android signing run `52574816298` stopped after 826 tests with 9 failures and produced no signed APK or AAB. Alongside the clarified signup and export fixtures, track the Android BARVIS voice route timeout independently from V2 review copy. The previous core loop run `52574816544` passed the old-app move job and failed emulator/JVM validation. Several Social emulator tests reached the required house-rules screen and separate Studio failures included a project state mismatch and a transport timeout. Capture any remaining failures from the current runs before editing their expectations. The preview APK from `52574816544` is for internal testing.
+
+```sh
+repo=trizen1337-arch/Vocal-Alchemy-Native
+branch=integration/deivox-release-consolidation
+gh run list --repo "$repo" --branch "$branch" --limit 12
+gh run view 52622469046 --repo "$repo" --json headSha,status,conclusion,jobs
+gh run view 52622469003 --repo "$repo" --json headSha,status,conclusion,jobs
+gh run view RUN_ID --repo "$repo" --job JOB_ID --log-failed
+gh api "repos/$repo/actions/runs/RUN_ID/artifacts" --jq '.artifacts[] | {name, expired, size_in_bytes, digest}'
+```
+
+If the CLI cannot retrieve a job log because its redirected download is blocked, use the GitHub job page or connector's workflow-job log endpoint. Verify artifact bytes, version and signer against a green run before distributing. BARVIS migration `0037_barvis_pipeline.sql`, production deployment and public release approval still follow the checklist. Beta 5 remains gated on the cross-platform project and export checks and signed distribution artifacts.
+
+## Previous release checkpoint, 29 December 2026
 
 The release build candidate is `7519a87cc51a836a4073ecfe02af7ff8e8217e98` on `integration/deivox-release-consolidation`. This usage checkpoint is a documentation-only commit above the candidate. Build and release provenance must use the candidate SHA. The tested BARVIS source is `75476cd56af23750608a4a5923784071b7ec5b14`. The merge is `c205258b4753366dae1cd6a27a9f23d68e96c90e`, preserving integration baseline `6f66e641704151460d94bf72f865e43a8eded328`. All release code has been committed and pushed. Production, public release publication, and production migrations are pending owner authorization.
 
