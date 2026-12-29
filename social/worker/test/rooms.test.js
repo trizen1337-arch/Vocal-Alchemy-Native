@@ -74,7 +74,14 @@ test('crew rooms, blocks, removals, reports and the slow-down', async () => {
   const outsider = await w.user('outsider');
   const c = await w.call('POST', '/v1/crews', { token: owner.token, json: { name: 'Unity', slug: 'unity' } });
   await w.call('POST', '/v1/crews/join', { token: mate.token, json: { code: c.body.crew.inviteCode } });
+  const [ownerInbox, mateInbox] = await Promise.all([owner, mate].map((user) =>
+    w.call('GET', '/v1/chats', { token: user.token })));
+  const listed = ownerInbox.body.chats.find(({ room }) => room?.kind === 'crew').room;
+  assert.equal(mateInbox.body.chats.filter(({ room }) => room?.id === listed.id).length, 1);
+  assert.equal((await w.call('GET', '/v1/chats', { token: outsider.token })).body.chats.length, 0);
+  assert.equal((await w.call('GET', '/v1/rooms', { token: outsider.token })).body.rooms.some(({ id }) => id === listed.id), false);
   const r = await w.call('GET', '/v1/crews/unity/room', { token: mate.token });
+  assert.equal(r.body.room.id, listed.id);
   assert.equal(r.body.room.kind, 'crew');
   assert.equal(r.body.room.members, 2);
   const id = r.body.room.id;
@@ -102,6 +109,9 @@ test('crew rooms, blocks, removals, reports and the slow-down', async () => {
   assert.equal((await w.call('POST', `/v1/rooms/${id}/messages`, { token: mate.token, json: { body: 'too fast' } })).body.error, 'slow_down');
   w.advance(61_000);
   assert.equal((await w.call('POST', `/v1/rooms/${id}/messages`, { token: mate.token, json: { body: 'ok now' } })).status, 201);
+  await w.call('POST', '/v1/crews/unity/leave', { token: mate.token });
+  assert.equal((await w.call('GET', `/v1/rooms/${id}/messages`, { token: mate.token })).status, 404);
+  assert.equal((await w.call('GET', '/v1/chats', { token: mate.token })).body.chats.some(({ room }) => room?.id === id), false);
 });
 
 test('one chat list for rooms and direct messages', async () => {
