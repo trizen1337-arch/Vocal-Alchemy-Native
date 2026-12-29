@@ -10,10 +10,22 @@ compatibility_date = "2026-12-01"
 [vars]
 OPEN_SIGNUPS = "false"       # crew stage: invite codes only
 PAYMENTS_ENABLED = "true"    # the shop on the website; it stays shut until the seller and Stripe's keys are in, too
-TAKEDOWN_CONTACT = ""        # an email; sign-ups and payments can't open without it
+TAKEDOWN_CONTACT = "deivox.mod@gmail.com" # stands on every legal page; sign-ups and payments can't open without it
 COPYRIGHT_AGENT = ""
 SELLER_NAME = "Trizen Studios" # who sells, as it stands on /terms
 SITE_URL = "https://deivox.risingsunresell.workers.dev" # where people come back to after paying
+
+# Errors are kept for up to 7 days, which is as long as Cloudflare keeps these. The line per visit stays
+# off: it has the full internet address and place, and /privacy says those aren't kept.
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+[observability.traces]
+enabled = false
 
 [[d1_databases]]
 binding = "DB"

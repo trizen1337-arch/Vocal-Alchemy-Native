@@ -2,7 +2,8 @@
 // that everything else goes through as it is.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import worker, { fromHere, readCookie } from '../src/worker.js';
+import { readFileSync } from 'node:fs';
+import worker, { fromHere, readCookie, pages } from '../src/worker.js';
 
 const AT = 'https://deivox.example';
 function env(answer) {
@@ -68,4 +69,20 @@ test('plain http is sent to https', async () => {
 test('cookies are read by their whole name', () => {
   assert.equal(readCookie('a=1; not__Host-deivox=2; __Host-deivox=3', '__Host-deivox'), '3');
   assert.equal(readCookie(null, 'x') || null, null); assert.equal(typeof fromHere, 'function');
+});
+
+/** wrangler.jsonc without its comments. */
+const setup = () => JSON.parse(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
+test('an upload by the book keeps the line per visit off: it has addresses and places in it', () => {
+  const { logs, traces } = setup().observability;
+  assert.deepEqual([logs.enabled, logs.invocation_logs, traces.enabled], [true, false, false]);
+});
+test('every page the server writes wakes the Worker, or the app would show in its place', () => {
+  const first = setup().assets.run_worker_first;
+  for (const p of pages()) assert.ok(first.includes(p), p);
+});
+test('an error line never names a person', async () => {
+  const said = [], was = console.error; console.error = (x) => said.push(x);
+  const r = await ask('/v1/messages/somebody', {}, env(() => { throw new Error('down'); })); console.error = was;
+  assert.equal(r.status, 502); assert.equal(said.length, 1); assert.ok(!said[0].includes('somebody')); assert.match(said[0], /\/v1\/messages/);
 });

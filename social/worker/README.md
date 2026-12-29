@@ -60,6 +60,9 @@ week for everyone; more cost credits earned by judging. Charts count only organi
 **Problems.** Anyone can report one, signed in or not: ten a day for an account or an address, and 300 open ones from
 strangers together. They go 30 days after they are done with, or after 180.
 
+**Logs.** Errors only, up to 7 days, and no line per visit (`observability` in `wrangler.toml`): that one has the full
+internet address and place. An error line says where in Deivox, never who.
+
 **Privacy.** `/privacy` says what is kept and for how long, and it has to stay true. Whoever stores something new
 says so there and moves its date. `test/leaving.test.js` writes one word everywhere a person can write, deletes
 the account, and searches the whole database for it; a new text field belongs in that test.

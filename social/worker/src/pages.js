@@ -8,7 +8,7 @@ import { hasContact } from './moderation.js';
 import { RULES } from './rules.js';
 
 const RULES_DATE = 'December 25, 2026';
-const PRIVACY_DATE = 'December 28, 2026';
+const PRIVACY_DATE = 'December 29, 2026';
 const TERMS_DATE = 'December 27, 2026';
 const SAFETY_DATE = 'December 26, 2026';
 
@@ -94,6 +94,7 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <p>When you play a song, the state or country your connection comes from is added to that artist’s total for the month. It isn’t kept with your name. Artists see it only from ${RULES.placesFrom} listeners a month.</p>
 <h2>Your internet address</h2>
 <p>It’s kept only in scrambled form, and only for three things: stopping someone from guessing passwords (one day), counting a listen on a shared link once (as long as the listen counts), and limiting problem reports from people who aren’t signed in.</p>
+<p>No list of visits is kept. When something breaks, the server writes down the error and the part of Deivox it happened in, without your name or address. Those lines are gone after 7 days.</p>
 <h2>When Barvis listens to a song</h2>
 <p>Barvis is a program that gives automatic feedback. He listens to every song a member posts, to everyone’s first one, and to the ones you send him to. Judges’ words and marks don’t come from him, and nothing he says counts for a chart, a score or a rank.</p>
 <p>For that, your phone or browser measures the sound while you post, things like how loud it is and how much bass there is, and sends the numbers along. On the server, AI models work on the song: one writes down the words it hears, one reads those words, your lyrics, your tags, the numbers and what you said you were going for, and if you didn’t tag the song, one guesses its style. They aren’t told who you are. Both run at Cloudflare, where the song is stored anyway. Cloudflare’s terms say it keeps none of it once the answer is there, and trains no AI with it.</p>

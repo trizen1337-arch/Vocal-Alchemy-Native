@@ -1,6 +1,6 @@
 // What falls due by itself: battle results, contests, last week's charts,
-// yesterday's beat, and uploads that were cut off. There is no timer; whoever's phone asks next sets it
-// going, at most every few minutes, and doing it twice changes nothing.
+// yesterday's beat, and uploads that were cut off. Whoever's phone asks next sets it going, at most every
+// few minutes, and the timer does every ten; doing it twice changes nothing.
 
 import { cached, now, DAY } from './util.js';
 import { RULES } from './rules.js';

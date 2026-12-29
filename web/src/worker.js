@@ -10,6 +10,8 @@
 
 const DOORS = ['/v1/', '/i/', '/s/'];
 const PAGES = new Set(['/rules', '/privacy', '/takedown', '/terms', '/delete-account', '/child-safety']);
+/** For the test that wrangler.jsonc knows them all. A function: Cloudflare takes nothing else from this file. */
+export const pages = () => [...PAGES];
 /** The three answers that carry a new token. */
 const SIGN_INS = new Set(['/v1/signup', '/v1/login', '/v1/password/claim']);
 const SAFE = new Set(['GET', 'HEAD']);
@@ -45,7 +47,8 @@ async function pass(request, env, url) {
     // Made from the request itself, so where it comes from (request.cf) goes along.
     answer = await env.SOCIAL.fetch(new Request(request, { headers, redirect: 'manual' }));
   } catch (e) {
-    console.error(JSON.stringify({ at: 'social', path: url.pathname, error: String(e) }));
+    // Not the whole address: past the first two parts it can name a person (/v1/messages/<handle>).
+    console.error(JSON.stringify({ at: 'social', path: url.pathname.split('/').slice(0, 3).join('/'), error: String(e) }));
     return say(502, 'unreachable', "Can't reach Deivox right now");
   }
 

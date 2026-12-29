@@ -45,6 +45,7 @@ import * as gifts from './gifts.js';
 import * as radio from './radio.js';
 import * as barvis from './barvis.js';
 import { picture } from './media.js';
+import { housekeeping } from './settle.js';
 
 // [method, pattern, handler(request, env, url, ...params)]
 const ROUTES = [
@@ -446,6 +447,10 @@ export async function handle(request, env) {
 export async function scheduled(event, env) {
   if (event?.scheduledTime && new Date(event.scheduledTime).getUTCDay() === 1 && new Date(event.scheduledTime).getUTCHours() === 0) {
     await leagues.draw(env).catch(e => console.error('league draw',e.message));
+  }
+  // What /privacy says is gone after a day or a month goes then, also when nobody is around to set it off.
+  if (event?.scheduledTime && new Date(event.scheduledTime).getUTCMinutes() % 10 === 0) {
+    await housekeeping(env).catch((e) => console.error(JSON.stringify({ at: 'housekeeping', error: String(e?.message || e) })));
   }
   await play.lookAfter(env).catch((e) => console.error(JSON.stringify({ at: 'play', error: String(e?.message || e) })));
   for (let i = 0; i < 2; i++) if (!(await barvis.work(env))) break;

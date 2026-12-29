@@ -7,13 +7,16 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
+  // Errors only, for up to 7 days. The line per visit stays off: it has the full internet
+  // address and place, and /privacy says those aren't kept (test/worker.test.js looks).
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false }, "traces": { "enabled": false } },
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
     // Any address of the app opens the app; the app reads the address itself.
     "not_found_handling": "single-page-application",
     // Only these wake the Worker. Everything else is a file, which costs nothing.
-    "run_worker_first": ["/v1/*", "/i/*", "/s/*", "/rules", "/privacy", "/takedown", "/terms"]
+    "run_worker_first": ["/v1/*", "/i/*", "/s/*", "/rules", "/privacy", "/takedown", "/terms", "/delete-account", "/child-safety"]
   },
   // The social server the Android app talks to, reached inside Cloudflare.
   "services": [{ "binding": "SOCIAL", "service": "deivox-social" }]

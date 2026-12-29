@@ -42,6 +42,11 @@ cyphers, the vocal studio, the mixer and the new shelves (site and server of
    schedule of once a minute, which copies the site over and can be taken off
    when it is whole.
 
+Either way, look afterwards that the line per visit is still off on both Workers: `invocation_logs` has to be
+`false` (`GET /accounts/<account>/workers/scripts/<name>/script-settings`). It holds full internet addresses and
+places, and `/privacy` says those aren't kept. The Wrangler files say so for way 1; way 2 sends its own settings,
+so they have to be in there: `"observability":{"enabled":true,"logs":{"enabled":true,"invocation_logs":false}}`.
+
 Deivox is free software under the GNU GPL, version 3. See `public/licenses`.
 
 ## Memory, and updates while somebody is in the studio
