@@ -139,6 +139,7 @@ internal fun ColumnScope.IoSettings(controller: SongController) {
             modifier = Modifier.padding(vertical = 8.dp),
         )
     }
+    InputCalibrationPanel(controller)
     VSpace(10.dp)
     PanelGroup {
         SectionLabel("Recording diagnostics", Modifier.padding(top = 6.dp, bottom = 2.dp))

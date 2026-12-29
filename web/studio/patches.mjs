@@ -1,5 +1,5 @@
 /** Files with nothing for a browser in them, or done anew in src/. */
-export const skip = ['MainActivity.kt', 'RecordingService.kt', 'QuietTakes.kt', 'Faults.kt', 'AudioDevices.kt', 'AudioDiagnosticsExport.kt', 'BarvisEars.kt', 'Engine.kt', 'ProjectDesk.kt', 'model/AacEncoder.kt', 'model/CodecPump.kt']
+export const skip = ['MainActivity.kt', 'RecordingService.kt', 'QuietTakes.kt', 'Faults.kt', 'AudioDevices.kt', 'AudioDiagnosticsExport.kt', 'ui/InputCalibrationPanel.kt', 'BarvisEars.kt', 'Engine.kt', 'ProjectDesk.kt', 'model/AacEncoder.kt', 'model/CodecPump.kt']
 
 // The app blocks a background thread on the slow calls of the engine. A page
 // has no thread to block, so what makes them can pause instead.
@@ -7,6 +7,7 @@ const waits = (fun, times = 1) => ({ why: `${fun.trim()} can pause`, find: fun, 
 
 /** What is changed in the app's files: find (once, or `times`), put, and why. */
 export const patches = {
+  'ui/IoPanel.kt': [{ why: 'input calibration uses the Android microphone stream', find: '    InputCalibrationPanel(controller)\n', put: '' }],
   'BarvisHome.kt': [{ why: 'his table is fetched before it is read', find: '        val assets = context?.assets\n', put: '        waitFor(web.store.need("/assets/barvis/ear.bin"))\n        val assets = web.context.assets\n' }],
   'MasterDesk.kt': [waits('private fun listen('), waits('internal fun toneOf(')],
   'MixDesk.kt': [waits('private fun listen(')],

@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "AudioDiagnostics.h"
+#include "InputCalibrationCapture.h"
 #include "HoldBack.h"
 #include "LatencyProbe.h"
 #include "LiveSource.h"
@@ -192,6 +193,11 @@ public:
     void closeStreams();
     void setAudioDiagnostics(bool enabled);
     std::string audioDiagnostics();
+    std::string beginInputCalibration(bool quiet);
+    std::string inputCalibrationStatus();
+    std::string finishInputCalibration(uint64_t version);
+    void cancelInputCalibration();
+    uint64_t inputCalibrationVersion() const { return mCalibrationVersion.load(std::memory_order_acquire); }
 
     // Round-trip latency of the currently open route, in frames, or -1 while
     // the streams cannot report one. Bluetooth output runs 15-30x the USB
@@ -633,6 +639,11 @@ private:
     std::atomic<int64_t> mInXRunsPub{0}, mOutXRunsPub{0};
     std::atomic<bool> mInXRunsAvailable{false}, mOutXRunsAvailable{false};
     AudioDiagnostics mAudioDiagnostics;
+    InputCalibrationCapture mInputCalibration;
+    std::atomic<uint64_t> mCalibrationVersion{0};
+    int mCalibrationXruns = -1;  // control lock
+    std::string mCalibrationFailure;  // control lock
+    void cancelInputCalibrationLocked();
     AudioRouteReport mReportInput, mReportOutput;  // control lock
     int mReportRequestedRate = 0;
     bool mReportBuiltinMic = false;

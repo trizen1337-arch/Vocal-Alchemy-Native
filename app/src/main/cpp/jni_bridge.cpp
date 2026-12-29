@@ -271,6 +271,31 @@ JNIEXPORT jstring JNICALL Java_org_paw_app_Engine_audioDiagnostics(JNIEnv* env, 
     return env->NewStringUTF(report.c_str());
 }
 
+#ifndef __EMSCRIPTEN__
+JNIEXPORT jstring JNICALL Java_org_paw_app_ui_InputCalibrationBridge_begin(JNIEnv* env, jobject, jboolean quiet) {
+    const auto error = AudioEngine::instance().beginInputCalibration(quiet != JNI_FALSE);
+    return env->NewStringUTF(error.c_str());
+}
+
+JNIEXPORT jstring JNICALL Java_org_paw_app_ui_InputCalibrationBridge_status(JNIEnv* env, jobject) {
+    const auto status = AudioEngine::instance().inputCalibrationStatus();
+    return env->NewStringUTF(status.c_str());
+}
+
+JNIEXPORT jlong JNICALL Java_org_paw_app_ui_InputCalibrationBridge_version(JNIEnv*, jobject) {
+    return AudioEngine::instance().inputCalibrationVersion();
+}
+
+JNIEXPORT jstring JNICALL Java_org_paw_app_ui_InputCalibrationBridge_finish(JNIEnv* env, jobject, jlong version) {
+    const auto report = AudioEngine::instance().finishInputCalibration(version);
+    return env->NewStringUTF(report.c_str());
+}
+
+JNIEXPORT void JNICALL Java_org_paw_app_ui_InputCalibrationBridge_cancel(JNIEnv*, jobject) {
+    AudioEngine::instance().cancelInputCalibration();
+}
+#endif
+
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_closeStreams(JNIEnv*, jobject) {
     AudioEngine::instance().closeStreams();
 }

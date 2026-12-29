@@ -40,6 +40,7 @@ struct ResultWithValue {
 struct FakeAir {
     static inline std::atomic<int> delay{1000};     // frames, speaker to mic
     static inline std::atomic<float> level{0.5f};   // what the mic picks up of it
+    static inline std::atomic<float> dcOffset{0.0f};
     static inline std::atomic<float> voice{0.0f};   // a 440 Hz singer
     static inline std::vector<float> played;        // mono, everything output
     static inline std::vector<float> stereo;        // the same, as it went out
@@ -140,7 +141,7 @@ public:
             // Frame k of the input is captured in the same instant frame k of
             // the output starts, so a sound played at k arrives at k + delay.
             const int64_t k = readPos + i - FakeAir::delay + kBurst;
-            float v = FakeAir::voice * std::sin(6.2831853f * 440.0f * static_cast<float>((readPos + i) % 48000) / 48000.0f);
+            float v = FakeAir::dcOffset + FakeAir::voice * std::sin(6.2831853f * 440.0f * static_cast<float>((readPos + i) % 48000) / 48000.0f);
             if (k >= 0 && k < static_cast<int64_t>(FakeAir::played.size())) v += FakeAir::level * FakeAir::played[k];
             const int64_t open = readPos + i - openedAt;
             if (open < 7200) v += FakeAir::thump * std::exp(-static_cast<float>(open) / 1500.0f) * std::cos(0.02f * static_cast<float>(open));
