@@ -197,7 +197,7 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 - **Fix:** read the answer, say plainly where the songs are, offer "Save a project file" after a session. **Test:** with the answer forced to no, the notice shows.
 
 ### PR-032 The test for a take that lands and is saved fails now and then
-- **Confirmed that it fails; the reason is likely, not proven.** `RecoveredTakesTest.kt:119-129` ran out of time in run 52422285236. The same app code passed it on `9681415`, so it depends on timing.
+- **Confirmed that it fails; the reason is likely, not proven.** `RecoveredTakesTest.kt:118-129` ran out of time in run 52422285236. The same app code passed it on `9681415`, so it depends on timing.
 - Most likely place: `SongController.kt:1216-1221`. The saving thread looks for journals and then sets `journalsLeft = false`, while the main thread sets it to `true` as a take begins (line 1986). If a save
   ends in that moment, the mark is lost and the finished take's journal stays behind. In that case nothing is lost: line 1230 clears it when the song is next opened. Another cause, one where the take
   doesn't land, isn't ruled out, and that is why this is P2.
