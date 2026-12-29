@@ -28,6 +28,7 @@ SHEETS = {
     "panels": ["setup-portrait", "lyrics-portrait", "mix-portrait", "beats-portrait"],
     "barvis": ["barvis-menu", "barvis-song", "barvis-answer", "barvis-which", "barvis-next", "barvis-miss", "barvis-listening", "barvis-say"],
     "quiet": ["quiet-ask", "quiet-remind", "quiet-cut-off", "quiet-settings", "quiet-found", "quiet-timing"],
+    "chop": ["chop-phrases", "chop-silence", "chop-hits", "chop-beat", "chop-applied", "chop-even-out", "chop-takes"],
     "measure": ["measure-before-1", "measure-after-1", "measure-before-2", "measure-after-2"],
     "hush": [f"hush-{n}" for n in range(1, 8)],
     "socialbarvis": ["social-plus-barvis", "social-barvis", "social-barvis-next"],
