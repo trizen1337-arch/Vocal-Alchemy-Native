@@ -685,7 +685,9 @@ class SongController(
     // The take picker has its own temporary loop. Auditions change only what
     // the engine hears, never the song, the undo stack or a saved project.
     private data class Audition(val trackId: Int, val returnTo: Long)
-    private var audition: Audition? = null
+    private var audition: Audition? by mutableStateOf(null)
+    /** A take, a piece or a preview is played in the place of its track. */
+    internal val auditioning: Boolean get() = audition != null
 
     fun auditionPhrase(trackId: Int, clipId: Int?, phrase: VocalPhrase): Boolean {
         if (phrase.start < 0 || phrase.length < MIN_CLIP_FRAMES) return false
@@ -1751,6 +1753,8 @@ class SongController(
         // only pauses a preview under a running transport, and would bring it
         // back by itself when the song stops.
         stopPreview()
+        // What is only tried out stops, and the song's own clips are back for the next tap.
+        if (audition != null) { endAudition(); return }
         if (status.transport == TRANSPORT_STOPPED) requestFocus()
         // The answer is the state the engine settled on; adopting it saves
         // the button a poll interval of looking wrong.
@@ -1807,6 +1811,7 @@ class SongController(
 
     fun stopAll() {
         cancelResume()
+        endAudition()
         // Non-blocking: the engine punches out a live take and the poll places
         // it a few tens of ms later, once the record thread has finalized it.
         Engine.transportStopAll()

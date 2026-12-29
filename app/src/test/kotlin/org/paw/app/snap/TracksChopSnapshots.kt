@@ -91,6 +91,10 @@ class TracksChopSnapshots : SnapshotBase() {
         snap("chop-silence")
         compose.onNodeWithTag("chop-hear").performClick(); settle()
         assertEquals(ChopDesk.ALL, d.hearing)
+        val song = ShadowEngine.clipsOf[vox.first]
+        compose.runOnIdle { c.playPause() }; settle()
+        assertNull("the play button stops it", d.hearing); assertEquals(sent, ShadowEngine.clipsOf[vox.first])
+        compose.onNodeWithTag("chop-hear").performClick(); settle(); assertEquals(song, ShadowEngine.clipsOf[vox.first])
         assertTrue("the engine plays it without the silent parts", ShadowEngine.clipsOf[vox.first]!!.size > 1)
         assertEquals(before, c.song)
         compose.runOnIdle { d.hear(1) }

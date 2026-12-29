@@ -563,24 +563,23 @@ fun chopSummary(mode: ChopMode, all: List<Segment>, grid: BeatGrid? = null): Str
 /** Where a recording becomes something else, in words: the segment it begins with, and "louder and brighter". */
 data class SegmentChange(val segment: Int, val words: String)
 
-/** What each sounding segment is against the one before it. Small steps are how somebody performs and say nothing. */
+/** Where it becomes something else and stays it: a step from one sounding segment to the next that is also there between
+ *  the three before and the three after. One line sung brighter or softer is how somebody performs and says nothing. */
 fun segmentChanges(all: List<Segment>): List<SegmentChange> {
-    val out = ArrayList<SegmentChange>()
-    var last: Segment? = null
-    for ((i, g) in all.withIndex()) {
-        if (g.kind != SegmentKind.Sound) continue
-        val was = last; last = g
-        if (was == null || was.brightHz <= 0f || g.brightHz <= 0f) continue
-        val louder = g.loudDb - was.loudDb; val brighter = g.brightHz / was.brightHz; val noisier = g.noiseDb - was.noiseDb
-        val words = listOfNotNull(
+    val heard = all.withIndex().filter { (_, g) -> g.kind == SegmentKind.Sound && g.brightHz > 0f }
+    fun middle(from: Int, to: Int, of: (Segment) -> Float) = (max(0, from) until min(heard.size, to)).map { of(heard[it].value) }.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
+    return (1 until heard.size).mapNotNull { n ->
+        val (i, g) = heard[n]; val was = heard[n - 1].value
+        /** The smaller of the two steps, 0 when they don't go the same way. */
+        fun step(of: (Segment) -> Float): Float { val near = of(g) - of(was); val far = middle(n, n + 3, of) - middle(n - 3, n, of); return if (near * far <= 0f) 0f else if (abs(near) < abs(far)) near else far }
+        val louder = step { it.loudDb }; val octaves = step { ln(it.brightHz) / ln(2f) }
+        // Under something loud all the time the background can't be told.
+        val noisier = if (was.loudDb - was.noiseDb < 12f || g.loudDb - g.noiseDb < 12f) 0f else step { it.noiseDb }
+        val tone = listOfNotNull(
             if (louder >= 5f) "louder" else if (louder <= -5f) "softer" else null,
-            if (brighter >= 1.5f) "brighter" else if (brighter <= 1 / 1.5f) "darker" else null,
-            // Under something loud all the time the background can't be told.
-            if (abs(noisier) < 8f || was.loudDb - was.noiseDb < 12f || g.loudDb - g.noiseDb < 12f) null else if (noisier > 0) "with more noise behind it" else "with less noise behind it",
-        )
-        if (words.isEmpty()) continue
-        val (noise, tone) = words.partition { it.startsWith("with") }
-        out += SegmentChange(i, listOf(tone.joinToString(" and "), noise.joinToString("")).filter { it.isNotEmpty() }.joinToString(", "))
+            if (octaves >= 0.6f) "brighter" else if (octaves <= -0.6f) "darker" else null,
+        ).joinToString(" and ")
+        val noise = if (noisier >= 8f) "with more noise behind it" else if (noisier <= -8f) "with less noise behind it" else ""
+        listOf(tone, noise).filter { it.isNotEmpty() }.joinToString(", ").takeIf { it.isNotEmpty() }?.let { SegmentChange(i, it) }
     }
-    return out
 }

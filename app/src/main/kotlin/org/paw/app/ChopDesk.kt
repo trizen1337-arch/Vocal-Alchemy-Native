@@ -161,7 +161,7 @@ class ChopDesk internal constructor(private val c: SongController, private val s
         val clip = clip
         if (clip == null || clip.isPattern) { view = null; progress = null; error = "There is no recording here"; return }
         val s = settings
-        progress = 0f
+        progress = 0f  // looked at anew; what was found before stays in view until then
         job = scope.launch {
             val me = coroutineContext[Job]
             try {
@@ -284,6 +284,9 @@ class ChopDesk internal constructor(private val c: SongController, private val s
         hearing = null
         c.endAudition()
     }
+
+    /** It was stopped from somewhere else: the play button, Record, Undo. */
+    internal fun heardOut() { hearing = null }
 
     /** Puts it into the song, as one step to undo. */
     fun apply(): Boolean {

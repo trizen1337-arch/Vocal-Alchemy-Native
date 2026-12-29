@@ -49,6 +49,15 @@ class SegmentsTest {
         assertTrue(of("drum-loop").cut(ChopMode.Auto).size in 8..24)
     }
 
+    /** What Barvis's "show me where the recording changes" puts beside the lines. */
+    @Test fun itSaysInWordsWhatChanged() {
+        fun words(n: String) = of(n).let { x -> segmentChanges(x.pieces(ChopMode.Auto)).map { it.words } }
+        assertEquals(1, words("soft-then-loud").size); assertTrue("${words("soft-then-loud")}", words("soft-then-loud")[0].startsWith("louder"))
+        assertTrue("${words("another-room")}", words("another-room").any { "noise behind it" in it || "darker" in it || "brighter" in it })
+        // A take that stays as it is has nothing to be said about it.
+        assertEquals(emptyList<String>(), words("rap-clean"))
+    }
+
     @Test fun theSilentPartsAreTheRoomAndNotABreath() {
         val s = of("long-silence").pieces(ChopMode.Silence)
         assertEquals(listOf(SegmentKind.Silent, SegmentKind.Sound, SegmentKind.Silent), s.map { it.kind })

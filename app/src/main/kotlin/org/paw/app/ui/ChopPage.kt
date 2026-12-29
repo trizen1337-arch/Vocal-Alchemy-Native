@@ -70,8 +70,9 @@ internal fun ChopPage(controller: SongController, ui: SongUi, track: Track, clip
     }
     if (desk == null) { LaunchedEffect(Unit) { ui.edit.closeTool() }; return }
     LaunchedEffect(clip, track.clips, controller.song.tempoBpm) { desk.follow() }
+    LaunchedEffect(controller.auditioning) { if (!controller.auditioning) desk.heardOut() }
     val done = { if (desk.apply()) ui.edit.closeTool() }
-    val listening = desk.progress
+    val listening = desk.progress?.takeIf { desk.view == null || it > 0f }
     ToolPage(if (level) "Even out" else "Chop", if (listening != null) (if (listening > 0f) "Listening… ${(listening * 100).roundToInt()}%" else "Listening…") else desk.summary, ui, modifier, done = false) {
         val tall = rememberScrollState()
         Column(Modifier.fillMaxWidth().heightIn(max = 236.dp).verticalScroll(tall), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -104,7 +105,7 @@ private fun ColumnScope.Cuts(c: SongController, ui: SongUi, desk: ChopDesk, trac
     } else Setting("Cuts", if (s.sensitivity < 0.35f) "Few" else if (s.sensitivity > 0.65f) "Many" else "Usual", s.sensitivity, 0.5f) { desk.set(s.copy(sensitivity = it)) }
     Pieces(c, desk)
     for (x in desk.view?.changes.orEmpty().take(12)) Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { desk.view?.let { c.seek(it.from(x.segment)) } }.padding(vertical = 6.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { desk.quiet(); desk.view?.let { c.seek(it.from(x.segment)) } }.padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(clockOf(c, desk.view!!.from(x.segment)), style = NumberStyle)
