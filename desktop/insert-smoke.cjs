@@ -48,14 +48,23 @@ async function exercise(instrument = false) {
   for (const bypass of [0, 1, 0]) {
     m._vst_toggle(0, bypass);
     let matched = 0;
+    const observed = { silence: 0, dry: 0, wet: 0, other: 0 }, runs = [];
     for (let i = 0; i < 96; i++) {
       m._web_audio_process(0);
       const out = new Float32Array(h.memory, offset, 256);
       const expected = bypass ? 0.25 : instrument ? 64/127 : 0.125;
-      if (Math.abs(out[90] - expected) < 0.001 && Math.abs(out[218] + (instrument && !bypass ? 1 : 2) * expected) < 0.001) ++matched;
+      const matches = (left, right) => Math.abs(out[90] - left) < 0.001 && Math.abs(out[218] - right) < 0.001;
+      if (matches(expected, -(instrument && !bypass ? 1 : 2) * expected)) ++matched;
+      const kind = matches(0, 0) ? 'silence' : matches(0.25, -0.5) ? 'dry'
+        : matches(instrument ? 64/127 : 0.125, instrument ? -64/127 : -0.25) ? 'wet' : 'other';
+      ++observed[kind];
+      if (runs.at(-1)?.kind === kind) ++runs.at(-1).count;
+      else runs.push({ block: i, kind, count: 1, left: out[90], right: out[218] });
       if (i % 3 === 2) await wait(9);
     }
-    if (matched < 32) throw Error('VST3 playback mismatch, bypass=' + bypass + ' matching blocks=' + matched);
+    if (matched < 32) throw Error('VST3 playback mismatch ' + JSON.stringify({
+      name, bypass, matched, observed, runs: runs.slice(0, 24),
+    }));
   }
   h.call('transportStopAll', '', 'v');
   h.call('closeStreams', '', 'v');
