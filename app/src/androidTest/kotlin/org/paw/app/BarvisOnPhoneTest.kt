@@ -21,7 +21,7 @@ class BarvisOnPhoneTest {
             // The wordings alone get none of the last four.
             val lines = listOf(
                 Triple("open the charts", Where.App, "charts"), Triple("new song, 92 bpm, then record", Where.App, "new_song+set_tempo+record"), Triple("turn the voice up", Where.Song, "volume"),
-                Triple("why does my bell have a red dot", Where.App, "activity"), Triple("time to cook, get me in da booth fam", Where.App, "which new_song or record"),
+                Triple("why does my bell have a red dot", Where.App, "activity"), Triple("time to cook, get me in da booth fam", Where.App, "new_song"),
                 Triple("show me every take i did", Where.Song, "takes"), Triple("plugged in a usb mic and its not picking it up", Where.Song, "how:usb_mic"),
             )
             for ((line, where, took) in lines) assertEquals(line, took, b.reply(line, where).took)
