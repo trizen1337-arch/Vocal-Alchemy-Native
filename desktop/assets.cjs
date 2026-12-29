@@ -7,7 +7,7 @@ function bundle(root, origin, network) {
   }));
   return async request => {
     const u = new URL(request.url);
-    if (u.origin !== origin || request.method !== 'GET' || /^\/(v1|i|s)\/|^\/(rules|privacy|terms|takedown|delete-account|child-safety)$/.test(u.pathname)) return network(request);
+    if (u.origin !== origin || request.method !== 'GET' || /^\/(v1|i|s|artist)\/|^\/(rules|privacy|terms|takedown|delete-account|child-safety)$/.test(u.pathname)) return network(request);
     if (u.pathname === '/sw.js') return new Response(null, {status:404});
     let route;
     try { route = decodeURIComponent(u.pathname.slice(1)); } catch { return new Response(null,{status:400}); }

@@ -8,7 +8,7 @@ self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((all) => Promise.all(all.filter((k) => k !== KEPT).map((k) => caches.delete(k)))).then(theirs).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
   const r = e.request, url = new URL(r.url);
-  if (r.method !== 'GET' || url.origin !== location.origin || /^\/(v1|i|s)\//.test(url.pathname) || url.pathname.startsWith('/dev/') || r.headers.has('range')) return;
+  if (r.method !== 'GET' || url.origin !== location.origin || /^\/(v1|i|s|artist)\//.test(url.pathname) || url.pathname.startsWith('/dev/') || r.headers.has('range')) return;
   // Every screen is the same page; which one it shows is its own business.
   const key = r.mode === 'navigate' ? '/' : url.pathname;
   // These never change under the same name.
@@ -26,7 +26,7 @@ self.addEventListener('fetch', (e) => {
 // Until 29 December 2026 pictures and shared songs were kept as well.
 async function theirs() {
   const c = await caches.open(KEPT);
-  for (const r of await c.keys()) if (/^\/(i|s)\//.test(new URL(r.url).pathname)) await c.delete(r);
+  for (const r of await c.keys()) if (/^\/(i|s|artist)\//.test(new URL(r.url).pathname)) await c.delete(r);
 }
 // Sounds the studio no longer has. Until 26 December 2026 they were kept by plain names, old ones under new lists.
 async function unused(c, list) {

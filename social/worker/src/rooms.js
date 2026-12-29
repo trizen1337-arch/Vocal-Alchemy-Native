@@ -28,6 +28,10 @@ const memberRow = (env, roomId, userId) =>
 async function access(env, room, user) {
   const m = await memberRow(env, room.id, user.id);
   // A private room or a crew's that you aren't in looks like no room.
+  if (room.kind === 'crew' && !(await env.DB.prepare(
+    `SELECT 1 FROM crew_members m JOIN crews c ON c.id = m.crew_id
+     WHERE m.crew_id = ? AND m.user_id = ? AND c.status = 'live'`,
+  ).bind(room.crew_id, user.id).first())) fail(404, 'no_room');
   if (room.kind !== 'public' && !m) fail(404, 'no_room');
   return { member: m, canPost: !!m };
 }
@@ -71,7 +75,18 @@ async function roomView(env, id, viewer) {
 
 /** The rooms [viewer] is in, for the list of conversations. */
 export async function myRooms(env, viewer, hidden) {
-  const rows = (await env.DB.prepare(`SELECT ${LIST} ${LIST_FROM} WHERE r.status = 'live' AND m.room_id IS NOT NULL ORDER BY r.last_at DESC LIMIT 100`)
+  const missing = (await env.DB.prepare(
+    `SELECT c.id FROM crews c JOIN crew_members cm ON cm.crew_id = c.id
+     LEFT JOIN rooms r ON r.crew_id = c.id
+     LEFT JOIN room_members rm ON rm.room_id = r.id AND rm.user_id = cm.user_id
+     WHERE cm.user_id = ? AND c.status = 'live' AND rm.room_id IS NULL`,
+  ).bind(viewer.id).all()).results;
+  for (const crew of missing) await ensureCrewRoom(env, crew.id);
+  const rows = (await env.DB.prepare(`SELECT ${LIST} ${LIST_FROM}
+    WHERE r.status = 'live' AND m.room_id IS NOT NULL AND (r.kind != 'crew' OR EXISTS (
+      SELECT 1 FROM crew_members cm JOIN crews c ON c.id = cm.crew_id
+      WHERE cm.crew_id = r.crew_id AND cm.user_id = ?1 AND c.status = 'live'
+    )) ORDER BY r.last_at DESC LIMIT 100`)
     .bind(viewer.id).all()).results;
   return rows.map((r) => roomJson(r, viewer, hidden));
 }
@@ -399,18 +414,25 @@ export async function crewRoom(request, env, slug) {
     `SELECT c.* FROM crews c JOIN crew_members m ON m.crew_id = c.id AND m.user_id = ? WHERE c.slug = ? AND c.status = 'live'`,
   ).bind(user.id, slug).first();
   if (!crew) fail(404, 'no_room');
-  let room = await env.DB.prepare(`SELECT id FROM rooms WHERE crew_id = ?`).bind(crew.id).first();
-  if (!room) {
-    const t = now(env);
-    room = { id: newId('m_') };
-    await env.DB.batch([
-      env.DB.prepare(`INSERT OR IGNORE INTO rooms (id, kind, name, topic, owner_id, crew_id, created_at, last_at, picture) VALUES (?, 'crew', ?, '', ?, ?, ?, ?, ?)`)
-        .bind(room.id, crew.name, crew.owner_id, crew.id, t, t, crew.picture),
-      env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at) SELECT ?, user_id, role, ?, 0 FROM crew_members WHERE crew_id = ?`)
-        .bind(room.id, t, crew.id),
-    ]);
-  }
+  const room = await ensureCrewRoom(env, crew.id);
+  if (!room) fail(404, 'no_room');
+  await access(env, room, user);
   return json({ room: await roomView(env, room.id, user) });
+}
+
+async function ensureCrewRoom(env, crewId) {
+  const t = now(env);
+  const [, , room] = await env.DB.batch([
+    env.DB.prepare(`INSERT OR IGNORE INTO rooms (id, kind, name, topic, owner_id, crew_id, created_at, last_at, picture)
+      SELECT ?, 'crew', name, '', owner_id, id, ?, ?, picture FROM crews WHERE id = ? AND status = 'live'`)
+      .bind(newId('m_'), t, t, crewId),
+    env.DB.prepare(`INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at)
+      SELECT r.id, m.user_id, m.role, m.joined_at, 0
+      FROM rooms r JOIN crew_members m ON m.crew_id = r.crew_id
+      WHERE r.crew_id = ? AND r.status = 'live'`).bind(crewId),
+    env.DB.prepare(`SELECT * FROM rooms WHERE crew_id = ? AND status = 'live'`).bind(crewId),
+  ]);
+  return room.results[0];
 }
 
 /** Statements that keep a crew's room in step with the crew. */

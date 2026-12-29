@@ -461,7 +461,8 @@ fun PersonRow(person: Person, session: SocialSession, about: String? = null, ran
 fun FollowButton(on: Boolean, modifier: Modifier = Modifier, height: Dp = 36.dp, onClick: () -> Unit) {
     if (on) Row(modifier.heightIn(min = height).clip(PillShape).background(Colors.raised).clickable(onClick = onClick).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         Icon(Glyph.Check, Colors.dim, 14.dp)
-        Text(" Following", style = Type.title.copy(color = Colors.dim, fontSize = 13.sp))
+        Spacer(Modifier.width(4.dp))
+        Text("Following", style = Type.title.copy(color = Colors.dim, fontSize = 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     } else Push("Follow", onClick, modifier, height = height)
 }
 

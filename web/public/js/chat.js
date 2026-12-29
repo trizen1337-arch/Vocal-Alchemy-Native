@@ -31,7 +31,7 @@ export function ChatsPage() {
 }
 function RoomLine({ r }) {
   const said = r.last ? `${r.last.name?.trim() || r.last.handle || ''}: ${r.last.body?.trim() || 'sent something'}` : r.topic?.trim() || 'Nothing said yet';
-  return html`<${TalkRow} href=${`/room/${r.id}`} face=${html`<${Emblem} picture=${r.picture} name=${r.name} size=${54} glyph=${roomGlyph(r)}/>`} name=${r.name} tick=${r.official} group=${r.kind !== 'public'} at=${r.lastAt} said=${said} unread=${r.unread} muted=${r.muted} about=${r.kind === 'public' && !r.joined ? count(r.members, 'person', 'people') : null}/>`;
+  return html`<${TalkRow} href=${`/room/${r.id}`} face=${html`<${Emblem} picture=${r.picture} name=${r.name} size=${54} glyph=${roomGlyph(r)}/>`} name=${r.name} tick=${r.official} group=${r.kind !== 'public'} at=${r.lastAt} said=${r.kind === 'crew' ? `Crew chat · ${said}` : said} unread=${r.unread} muted=${r.muted} about=${r.kind === 'public' && !r.joined ? count(r.members, 'person', 'people') : null}/>`;
 }
 const TalkRow = ({ face, name, tick, group, at, said, unread, muted, about, href }) => html`<a class="row plain press talkrow" href=${href}>${face}<span class="grow"><span class="line tight">${group && html`<${Icon} g="Group" size=${14} color="var(--dim)"/>`}<span class=${cx('title cut', unread > 0 && 'strong')}>${name}</span>${tick && html`<${Tick} size=${15}/>`}${muted && html`<${Icon} g="BellOff" size=${13} color="var(--dim)"/>`}</span><span class=${cx('small cut', unread > 0 && 'bright')}>${said}</span></span>
   <span class="talkend"><span class="tiny">${about || (at > 0 ? ago(at) : '')}</span><${Badge} n=${unread} className=${cx('own', muted && 'quiet')}/></span></a>`;

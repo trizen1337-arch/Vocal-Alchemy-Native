@@ -56,15 +56,33 @@ export function share(t0) {
   return session.show(({ close }) => {
     useSession();
     const t = session.now(t0), mine = session.isMe(t.artist), photo = isPhoto(t);
-    const out = (link) => sendOut(`${t.title} by ${names(t)}`, location.origin + link);
+    const url = song => song.publicShareUrl || new URL(song.link, location.origin).href;
+    const out = song => sendOut(`${song.title} by ${names(song)}`, url(song));
     return html`<${SheetBody} title=${`Share ${photo ? 'this photo' : t.title}`}>
       <${MenuRow} text="Send in a chat" g="Chat" onClick=${() => { close(); shareInChat(`track:${t.id}`); }}/>
-      ${!photo && (t.link || mine) && html`<${MenuRow} text="Send a link" g="Share" about=${t.link ? 'Plays for anyone who opens it, without an account' : 'Makes a page where anyone can hear it, without an account'} onClick=${() => act(async () => { const link = t.link || session.fresh((await api.put(`/v1/tracks/${t.id}/share`)).track).link; if (link) { close(); out(link); } })}/>`}
-      ${t.link && html`<${MenuRow} text="Copy the link" g="Copy" onClick=${async () => { close(); await copy(location.origin + t.link); session.say('Copied'); }}/>`}
+      ${!photo && (t.link || mine) && html`<${MenuRow} text="Send a link" g="Share" about=${t.link ? 'Plays for anyone who opens it, without an account' : 'Makes a page where anyone can hear it, without an account'} onClick=${() => act(async () => { const song = t.link ? t : session.fresh((await api.put(`/v1/tracks/${t.id}/share`)).track); if (song.link) { close(); out(song); } })}/>`}
+      ${t.link && html`<${MenuRow} text="Copy the link" g="Copy" onClick=${async () => { close(); await copy(url(t)); session.say('Copied'); }}/>`}
       ${t.link && mine && html`<${MenuRow} text="Take the link down" g="Close" about="The page stops working for everyone who has it" onClick=${() => act(async () => { session.fresh((await api.delete(`/v1/tracks/${t.id}/share`)).track); close(); session.say('The link is gone'); })}/>`}
       ${!t.link && !mine && !photo && html`<p class="small pad">${label(t.artist)} hasn't opened this one to people outside Deivox.</p>`}<//>`;
   });
 }
+export function shareProfile(profile) {
+  const mine = session.isMe(profile);
+  session.show(({ close }) => html`<${SheetBody} title="Share artist profile">
+    ${profile.publicProfileUrl ? html`
+      <${MenuRow} text="Send a link" g="Share" onClick=${() => { close(); sendOut(label(profile), profile.publicProfileUrl); }}/>
+      <${MenuRow} text="Copy the link" g="Copy" onClick=${async () => { close(); await copy(profile.publicProfileUrl); session.say('Copied'); }}/>
+      ${mine && html`<${MenuRow} text="Take the link down" g="Close" onClick=${() => act(async () => {
+        await api.delete('/v1/me/public-profile'); close(); await session.refreshMe();
+      })}/>`}` : mine && html`
+      <p class="small pad">A public artist page shows your display name, artwork and the songs you’ve shared publicly.</p>
+      <${MenuRow} text="Make a public profile link" g="Share" onClick=${() => act(async () => {
+        const { url } = await api.put('/v1/me/public-profile');
+        close(); await session.refreshMe(); shareProfile({ ...profile, publicProfileUrl: url });
+      })}/>`}
+  <//>`);
+}
+
 /** Picks a chat for [what] ("track:t_1") and sends it there with a word if there is one. */
 export function shareInChat(what) {
   if (!session.signedIn) return session.open('/account');

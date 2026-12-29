@@ -14,6 +14,7 @@ TAKEDOWN_CONTACT = "deivox.mod@gmail.com" # stands on every legal page; sign-ups
 COPYRIGHT_AGENT = ""
 SELLER_NAME = "Trizen Studios" # who sells, as it stands on /terms
 SITE_URL = "https://deivox.risingsunresell.workers.dev" # where people come back to after paying
+# PUBLIC_ANDROID_APP_HANDOFF = "true" # enable on public Android launch after device verification
 
 # Errors are kept for up to 7 days, which is as long as Cloudflare keeps these. The line per visit stays
 # off: it has the full internet address and place, and /privacy says those aren't kept.

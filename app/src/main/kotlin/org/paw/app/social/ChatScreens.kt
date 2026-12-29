@@ -107,7 +107,7 @@ private fun ChatLine(session: SocialSession, row: ChatRow) {
 @Composable
 private fun RoomLine(session: SocialSession, r: Room) {
     val said = r.lastBody?.let { "${r.lastFrom ?: ""}: ${it.ifBlank { "sent something" }}" } ?: r.topic.ifBlank { "Nothing said yet" }
-    TalkRow({ Emblem(r.picture, r.name, 54.dp, glyph = if (r.kind == "public") Glyph.Globe else null) }, r.name, r.official, r.kind != "public", r.lastAt, said, r.unread, r.muted, if (r.kind == "public" && !r.joined) count(r.members, "person", "people") else null) { session.open(Route.RoomPage(r.id)) }
+    TalkRow({ Emblem(r.picture, r.name, 54.dp, glyph = if (r.kind == "public") Glyph.Globe else null) }, r.name, r.official, r.kind != "public", r.lastAt, if (r.kind == "crew") "Crew chat · $said" else said, r.unread, r.muted, if (r.kind == "public" && !r.joined) count(r.members, "person", "people") else null) { session.open(Route.RoomPage(r.id)) }
 }
 
 @Composable

@@ -697,12 +697,15 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun recoveryWritten() = keepRecovery(null)
 
     private fun arrive(r: JSONObject) {
+        // A logged-out recipient sees sign-in over the song route.
+        val sharedSong = stack.lastOrNull() as? Route.TrackPage
         kept.clear()
         token = r.getString("token")
         prefs.edit().putString(KEY_TOKEN, token).apply()
         r.str("recoveryCode")?.let(::keepRecovery)
         me = Profile.from(r.getJSONObject("user"))
         select(Tab.Feed)
+        sharedSong?.let(::open)
         PulseJob.schedule(appContext)
     }
 

@@ -70,6 +70,12 @@ const ROUTES = [
   ['GET', '/i/:id', (r, env, u, id) => picture(r, env, id)],
   ['GET', '/s/:id', (r, env, u, id) => share.sharePage(env, u, id)],
   ['GET', '/s/:id/audio', (r, env, u, id) => share.shareAudio(r, env, id)],
+  ['GET', '/s/:id/art', (r, env, u, id) => share.publicArtwork(r, env, id)],
+  ['HEAD', '/s/:id/audio', (r, env, u, id) => share.shareAudio(r, env, id)],
+  ['GET', '/artist/:handle', (r, env, u, h) => share.artistPage(env, h)],
+  ['GET', '/artist/:handle/art', (r, env, u, h) => share.publicArtwork(r, env, h, true)],
+  ['PUT', '/v1/me/public-profile', (r, env) => share.publishArtist(r, env, true)],
+  ['DELETE', '/v1/me/public-profile', (r, env) => share.publishArtist(r, env, false)],
   ['POST', '/s/:id/heard', (r, env, u, id) => share.shareHeard(r, env, id)],
 
   // Accounts

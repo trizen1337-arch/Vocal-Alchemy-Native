@@ -8,7 +8,7 @@
 // - The browser only ever talks to its own address.
 // The social server itself is not changed by any of this.
 
-const DOORS = ['/v1/', '/i/', '/s/'];
+const DOORS = ['/v1/', '/i/', '/s/', '/artist/'];
 const PAGES = new Set(['/rules', '/privacy', '/takedown', '/terms', '/delete-account', '/child-safety']);
 /** For the test that wrangler.jsonc knows them all. A function: Cloudflare takes nothing else from this file. */
 export const pages = () => [...PAGES];
