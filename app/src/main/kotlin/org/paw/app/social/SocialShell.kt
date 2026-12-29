@@ -136,6 +136,7 @@ fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
                     .clip(RoundedCornerShape(16.dp)).background(Colors.up).clickable { session.message = null }.padding(horizontal = 18.dp, vertical = 13.dp),
             )
             Sheet(session)
+            if (session.signedIn && session.rulesNeeded) RulesPrompt(session)
             session.freshRecoveryCode?.let { RecoveryCard(session, it) }
         }
     }
@@ -287,6 +288,57 @@ private fun RowScope.BigTile(title: String, about: String, g: Glyph, color: Colo
         Spacer(Modifier.weight(1f))
         Text(title, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(about, style = Type.tiny, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun RulesPrompt(session: SocialSession) {
+    val context = LocalContext.current
+    var version by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(true) }
+    var refresh by remember { mutableStateOf(0) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(refresh) {
+        busy = true
+        error = null
+        version = null
+        try { version = session.api.get("/v1/community-rules").getString("version") }
+        catch (e: java.io.IOException) { error = e.message }
+        finally { busy = false }
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = { if (!busy) session.rulesNeeded = false }) {
+        Column(
+            Modifier.clip(RoundedCornerShape(18.dp)).background(Colors.panel)
+                .verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("House rules", style = Type.h1)
+            Text("Read and accept the house rules before posting or sharing content.", style = Type.body)
+            val current = version
+            if (current != null) Text("Version $current", style = Type.small)
+            Push("Read the house rules",
+                { openLink(context, session.api.url("/rules")) }, Modifier.fillMaxWidth(), look = Look.Quiet)
+            error?.let { Text(it, style = Type.small) }
+            if (current == null) {
+                Push(if (busy) "Loading…" else "Try again", { refresh++ }, Modifier.fillMaxWidth(), enabled = !busy)
+            } else {
+                Push("Accept house rules", {
+                    busy = true
+                    session.call {
+                        try {
+                            session.api.post("/v1/me/rules", "version" to current, "accepted" to true)
+                            session.rulesNeeded = false
+                            session.message = "House rules accepted. Try your action again."
+                        } catch (e: ApiException) {
+                            if (e.code == "rules_changed") refresh++ else error = e.message
+                        } catch (e: java.io.IOException) {
+                            error = e.message
+                        } finally { busy = false }
+                    }
+                }, Modifier.fillMaxWidth(), enabled = !busy)
+            }
+            Push("Not now", { session.rulesNeeded = false }, Modifier.fillMaxWidth(), enabled = !busy, look = Look.Quiet)
+        }
     }
 }
 

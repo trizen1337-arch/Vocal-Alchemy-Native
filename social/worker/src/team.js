@@ -320,6 +320,7 @@ export async function setRole(request, env) {
   const b = await body(request);
   if (!['user', 'reviewer', 'mod', 'admin'].includes(b.role)) fail(400, 'bad_role');
   const u = await userByHandle(env, b.handle || '');
+  if (u.play_reviewer && b.role !== 'user') fail(403, 'play_reviewer_role', 'Play reviewer accounts have ordinary user access');
   if (u.owner || ((u.role === 'admin' || b.role === 'admin') && !admin.owner)) fail(403, 'owner_only', 'Only the owner makes or unmakes admins');
   await runAll(env, [
     env.DB.prepare(`UPDATE users SET role = ? WHERE id = ?`).bind(b.role, u.id),

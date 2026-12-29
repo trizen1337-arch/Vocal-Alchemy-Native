@@ -41,7 +41,7 @@ export function AccountScreen({ params }) {
     ${wrong && html`<p class="wrong" role="alert">${wrong}</p>`}
     <${Push} type="submit" className="tall" text=${busy ? 'One moment' : join ? 'Join' : into ? 'Sign in' : 'Set the password and sign in'} disabled=${!ready || busy}/>
     ${join ? html`<${Push} text="I have an account" look="quiet" onClick=${() => to('in')}/>` : into ? html`<${Push} text="Join instead" look="quiet" onClick=${() => to('join')}/><${TextAction} className="middle" text="I lost my password" onClick=${() => to('back')}/>` : html`<${TextAction} className="middle" text="Back to signing in" onClick=${() => to('in')}/>`}
-    ${join && html`<p class="tiny mid">Your password never leaves this phone; only a scrambled key made from it does.</p><p class="tiny mid">Joining means you keep to the house rules.</p>`}
+    ${join && html`<p class="tiny mid">Your password never leaves this phone; only a scrambled key made from it does.</p><p class="tiny mid">You’ll be asked to accept the house rules before posting.</p>`}
     <p class="rulelinks">${[['House rules', '/rules'], ['Privacy', '/privacy'], ['Takedowns', '/takedown']].map(([t, p]) => html`<a key=${p} href=${p} target="_blank" rel="noopener">${t}</a>`)}</p>
     <${TextAction} className="middle" text="Something isn't working" onClick=${() => session.open('/problem')}/></form><//></div>`;
 }

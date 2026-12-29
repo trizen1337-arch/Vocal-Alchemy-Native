@@ -117,7 +117,7 @@ fun AccountScreen(session: SocialSession) {
                 Way.Back -> TextAction("Back to signing in", { way = Way.In; code = ""; wrong = null }, Modifier.align(Alignment.CenterHorizontally))
             }
             if (way == Way.Join) Text("Your password never leaves this phone; only a scrambled key made from it does.", style = Type.tiny, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            if (way == Way.Join) Text("Joining means you keep to the house rules.", style = Type.tiny, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            if (way == Way.Join) Text("You’ll be asked to accept the house rules before posting.", style = Type.tiny, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             Row(Modifier.align(Alignment.CenterHorizontally)) {
                 for ((name, path) in listOf("House rules" to "/rules", "Privacy" to "/privacy", "Takedowns" to "/takedown"))
                     Text(name, style = Type.small.copy(color = Colors.accent), modifier = Modifier.clip(PillShape).clickable { openLink(context, session.api.url(path)) }.padding(horizontal = 11.dp, vertical = 12.dp))

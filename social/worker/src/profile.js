@@ -1,3 +1,4 @@
+import { requireCommunityRules } from './communityRules.js';
 // Someone's page, what they can change about it, and taking an account away.
 
 import { fail, json, body, now, str, DAY } from './util.js';
@@ -132,6 +133,10 @@ export async function me(request, env) {
 export async function updateMe(request, env) {
   const user = await requireUser(request, env);
   const b = await body(request);
+  if (['displayName', 'bio', 'city', 'links'].some(field => Object.hasOwn(b, field))
+    || (b.pinnedTrackId !== undefined && b.pinnedTrackId !== null)) {
+    await requireCommunityRules(request, env);
+  }
   const name = b.displayName !== undefined ? str(b.displayName, { min: 1, max: 40, name: 'name' }) : user.display_name;
   const bio = b.bio !== undefined ? str(b.bio, { max: 300, name: 'bio' }) : user.bio;
   const city = b.city !== undefined ? str(b.city, { max: 40, name: 'place' }) : user.city;
@@ -199,6 +204,7 @@ export async function deleteMe(request, env) {
   await drop(env, files.map((r) => r.key));
   const q = (sql, ...p) => env.DB.prepare(sql).bind(...p);
   await runAll(env, [
+    q('DELETE FROM community_rules_acceptances WHERE user_id = ?', id),
     q(`UPDATE tracks SET status = 'removed', title = 'Deleted song', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, lyrics = '', description = '', beat_credit = '', guests = '', shared = 0,
          sound_tags = '', writing_tags = '', going_for = '', facts = '', meant = '' WHERE user_id = ?`, id),
     q(`UPDATE beats SET status = 'removed', title = 'Deleted beat', about = '', bytes = 0, audio_key = NULL, cover = NULL WHERE user_id = ?`, id),

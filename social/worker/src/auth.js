@@ -39,18 +39,22 @@ export async function userFromRequest(request, env) {
   return row;
 }
 
+const authenticated = new WeakMap();
+
 export async function requireUser(request, env) {
+  if (authenticated.has(request)) return authenticated.get(request);
   const user = await userFromRequest(request, env);
   if (!user) fail(401, 'signed_out');
   if (user.banned) fail(403, 'banned');
   if (user.muted_until > now(env) && !quiet(request)) fail(403, 'muted', `The team has muted you for another ${howLong(user.muted_until - now(env))}. You can listen, but not post or write`);
+  authenticated.set(request, user);
   return user;
 }
 
 // Someone who is muted still listens, likes, follows, votes, reports, takes
 // their own things down and looks after their account.
 const QUIET = new RegExp(`^/v1/(${[
-  'signout', 'me/(confirm|password|recovery-code|two-step)', 'reports', 'activity/seen', 'career/.+', 'membership', 'shop/.+', 'judge/.+', 'tracks/[^/]+/(play|like|react/.+)', 'comments/[^/]+/like', 'users/[^/]+/(follow|block)',
+  'signout', 'me/(confirm|password|recovery-code|two-step|rules)', 'reports', 'activity/seen', 'career/.+', 'membership', 'shop/.+', 'judge/.+', 'tracks/[^/]+/(play|like|react/.+)', 'comments/[^/]+/like', 'users/[^/]+/(follow|block)',
   'beats/[^/]+/(save|take)', 'rooms/[^/]+/(mute|join|leave|messages/[^/]+/like)', 'messages/[^/]+/(mute|answer)', 'dm/[^/]+/like', 'battles/[^/]+/(heard|vote|decline)', 'crews/[^/]+/leave',
 ].join('|')})$`);
 const quiet = (request) => ['GET', 'DELETE'].includes(request.method) || QUIET.test(new URL(request.url).pathname);
@@ -505,3 +509,38 @@ export async function createInvite(request, env) {
 }
 
 export { code as shortCode };
+
+/** Provision or rotate a dedicated, ordinary account for Play review. */
+export async function provisionPlayReviewer(request, env, handle) {
+  const owner = await requireUser(request, env);
+  if (!owner.owner) fail(403, 'owner_only');
+  requireFresh(env, owner);
+  if (!HANDLE.test(handle)) fail(400, 'bad_handle');
+  const b = await body(request);
+  const key = keyFrom(b.key, b);
+  const account = await byHandle(env, handle);
+  if (account && (!account.play_reviewer || account.owner || account.role !== 'user')) fail(409, 'handle_taken');
+  if (account?.banned || account?.deleted) fail(409, 'reviewer_unavailable', 'This reviewer account cannot be rotated');
+  const password = await hashKey(env, key);
+  const id = account?.id ?? newId('u_');
+  const t = now(env);
+  if (account) {
+    // Match the old credential so simultaneous rotations cannot both report success.
+    const [changed] = await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE users SET password_hash = ?, recovery_hash = '', totp_on = 0, totp_secret = NULL, totp_step = 0
+         WHERE id = ? AND play_reviewer = 1 AND role = 'user' AND owner = 0 AND deleted = 0 AND banned = 0 AND password_hash IS ?`,
+      ).bind(password, id, account.password_hash),
+      env.DB.prepare(`DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE id = ? AND password_hash = ?)`).bind(id, password),
+      env.DB.prepare(`DELETE FROM password_claims WHERE user_id = (SELECT id FROM users WHERE id = ? AND password_hash = ?)`).bind(id, password),
+    ]);
+    if (!changed.meta.changes) fail(409, 'reviewer_changed', 'Retry with the current account state');
+  } else {
+    const created = await env.DB.prepare(
+      `INSERT INTO users (id, handle, display_name, role, owner, created_at, recovery_hash, password_hash, notices_seen_at, play_reviewer)
+       VALUES (?, ?, 'Play Reviewer', 'user', 0, ?, '', ?, ?, 1) ON CONFLICT (handle) DO NOTHING`,
+    ).bind(id, handle.toLowerCase(), t, password, t).run();
+    if (!created.meta.changes) fail(409, 'handle_taken');
+  }
+  return json({ handle: handle.toLowerCase(), rotated: !!account }, account ? 200 : 201, { 'cache-control': 'no-store' });
+}

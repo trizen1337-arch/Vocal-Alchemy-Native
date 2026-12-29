@@ -3,7 +3,7 @@
 // over it. The social tabs need an account and a connection; the studio needs
 // neither.
 import { html, render, useState, useEffect, useRef, useLayoutEffect } from './vendor/preact.js';
-import { session, useSession, useStore, Front, copy } from './core.js';
+import { session, useSession, useStore, Front, copy, api } from './core.js';
 import { player, listens } from './player.js';
 import { uploads } from './uploads.js';
 import { moveWith } from './beat.js';
@@ -71,7 +71,7 @@ function App() {
       ${TABS_.map(([key, , , Tab]) => been.current.has(key) && html`<${Front.Provider} key=${key} value=${bar && session.tab === key}><section class="layer" hidden=${!(bar && session.tab === key)}>${key === 'studio' ? html`<${Tab}/>` : !known ? html`<div class="page splash"/>` : session.signedIn ? html`<${Tab}/>` : html`<${AccountScreen}/>`}</section><//>`)}
       ${known && session.stack.map((s, i) => html`<${Layer} key=${s.key} path=${s.path} front=${i === session.stack.length - 1}/>`)}</main>
     ${uploads.all.slice(0, 3).map((p) => html`<${GoingUp} key=${p.key} p=${p}/>`)}${studio.fetching && html`<${GoingUp} p=${studio.fetching} down/>`}${mini && html`<${MiniPlayer}/>`}${bar && html`<${BottomBar}/>`}<div class=${cx('under', bar ? 'panelled' : (mini || uploads.all.length > 0) && 'raised')}/></div>
-    ${session.message && html`<button type="button" class="toast" role="status" onClick=${() => { session.message = null; session.emit(); }}>${session.message}</button>`}<${Sheet}/>${session.recovery && html`<${RecoveryCard} code=${session.recovery}/>`}${session.signedIn && !session.grown && html`<${AgeCard}/>`}`;
+    ${session.message && html`<button type="button" class="toast" role="status" onClick=${() => { session.message = null; session.emit(); }}>${session.message}</button>`}<${Sheet}/>${session.recovery && html`<${RecoveryCard} code=${session.recovery}/>`}${session.signedIn && !session.grown && html`<${AgeCard}/>`}${session.signedIn && session.grown && session.rulesNeeded && html`<${RulesCard}/>`}`;
 }
 /** The sheet over whatever is open, up from the bottom edge. */
 function Sheet() {
@@ -118,6 +118,38 @@ function PlusMenu({ close }) {
 }
 /** Asked once of whoever joined when it was still 13. */
 const AgeCard = () => html`<div class="recovery" role="dialog" aria-modal="true" aria-label="Are you 18 or older?"><div><h1 class="h1">Are you 18 or older?</h1><p class="dim mid">You need to be at least 18 to use Deivox. Your answer stays on this device.</p><${Push} text="I'm 18 or older" onClick=${session.sayGrown}/><${Push} text="Sign out" look="quiet" onClick=${session.signout}/></div></div>`;
+function RulesCard() {
+  const dialog = useRef(null);
+  const [policy, setPolicy] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const load = async () => {
+    setBusy(true); setError(''); setPolicy(null);
+    try { setPolicy(await api.get('/v1/community-rules')); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+  useEffect(() => { dialog.current.showModal(); load(); }, []);
+  const accept = async () => {
+    setBusy(true); setError('');
+    try {
+      await api.post('/v1/me/rules', { version: policy.version, accepted: true });
+      session.dismissRules();
+      session.say('House rules accepted. Try your action again.');
+    } catch (e) {
+      if (e.code === 'rules_changed') await load();
+      else setError(e.message);
+    } finally { setBusy(false); }
+  };
+  return html`<dialog ref=${dialog} class="rules-dialog" aria-labelledby="rules-title"
+    onCancel=${e => { e.preventDefault(); if (!busy) session.dismissRules(); }}>
+    <h2 id="rules-title" class="h2">House rules</h2>
+    <p>Read and accept the house rules before posting or sharing content.</p>
+    <p><a href="/rules" target="_blank" rel="noopener">Read the house rules${policy ? ' (version ' + policy.version + ')' : ''}</a></p>
+    ${error && html`<p role="alert">${error}</p>`}
+    ${policy ? html`<${Push} text="Accept house rules" disabled=${busy} onClick=${accept}/>`
+      : html`<${Push} text=${busy ? 'Loading…' : 'Try again'} disabled=${busy} onClick=${load}/>`}
+    <${Push} text="Not now" look="quiet" disabled=${busy} onClick=${session.dismissRules}/>
+  </dialog>`;
+}
 /** The code that brings an account back, shown once until it is written down. */
 const RecoveryCard = ({ code }) => html`<div class="recovery"><div><span class="bigspot raised"><${Icon} g="Key" color="var(--warn)" size=${32}/></span><h1 class="h1">Write this down</h1><p class="dim mid">If you ever lose your password or your phone, this code and your handle get you back in. Nobody can send it to you again, us included.</p><b class="codebox">${code}</b><${Push} text="Copy it" look="quiet" icon="Copy" onClick=${() => { copy(code); session.say('Copied'); }}/><${Push} text="I have it somewhere safe" onClick=${() => session.keepRecovery(null)}/></div></div>`;
 

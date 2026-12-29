@@ -5,6 +5,7 @@
 
 import { json } from './util.js';
 import { hasContact } from './moderation.js';
+import { RULES_VERSION } from './communityRules.js';
 import { RULES } from './rules.js';
 
 const RULES_DATE = 'December 25, 2026';
@@ -27,7 +28,7 @@ p{margin:0 0 12px}ul{margin:0 0 12px;padding-left:1.2em}li{margin:0 0 7px}a{colo
 ${kept ? `<nav>${LINKS.filter(([p]) => p !== path).map(([p, name]) => `<a href="${p}">${name}</a>`).join('')}</nav>` : ''}</main></body></html>`, {
   headers: {
     'content-type': 'text/html; charset=utf-8',
-    'cache-control': kept ? 'public, max-age=300' : 'no-store',
+    'cache-control': kept && path !== '/rules' ? 'public, max-age=300' : 'no-store',
     'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
     'x-content-type-options': 'nosniff',
     'referrer-policy': 'no-referrer',
@@ -42,6 +43,7 @@ export const leadBack = (to, not) => page('/paid', not ? 'Nothing was charged' :
 
 /** GET /rules */
 export const rules = (env) => page('/rules', 'House rules', `
+<p>Version ${RULES_VERSION}</p>
 <p class="date">Last changed ${RULES_DATE}</p>
 <p>Deivox is for people who make music and want to be heard fairly. These rules hold everywhere in it: songs, beats, pictures, names, battles, comments and chats.</p>
 <h2>Post what’s yours</h2>

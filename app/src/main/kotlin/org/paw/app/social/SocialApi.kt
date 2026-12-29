@@ -24,6 +24,8 @@ class SocialApi(
     private val baseUrl: () -> String,
     private val token: () -> String?,
 ) {
+    var onRulesRequired: ((String?) -> Unit)? = null
+
     fun url(path: String): String = if (path.startsWith("http")) path else baseUrl().trimEnd('/') + path
 
     /** Headers for a player streaming a protected file. */
@@ -90,7 +92,8 @@ class SocialApi(
         // A file is in the phone's own buffer long before it is through.
         conn.readTimeout = if (file != null || streamed != null) 150_000 else 60_000
         conn.setRequestProperty("Accept", "application/json")
-        token()?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+        val requestToken = token()
+        requestToken?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
         val out = json?.toString()?.toByteArray() ?: bytes
         when {
             out != null -> {
@@ -139,6 +142,7 @@ class SocialApi(
         val status = conn.responseCode
         val text = (if (status >= 400) conn.errorStream else conn.inputStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
         val answer = runCatching { JSONObject(text) }.getOrNull() ?: JSONObject()
+        if (status == 403 && answer.optString("error") == "rules_required") onRulesRequired?.invoke(requestToken)
         if (status >= 400) throw ApiException(status, answer.optString("error", "http_$status"), answer.str("message")?.ifBlank { null } ?: friendly(answer.optString("error"), status), answer.strings("missing"))
         answer
     }

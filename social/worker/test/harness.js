@@ -45,7 +45,7 @@ export function world(vars = {}) {
       return { status: res.status, body: out, headers: res.headers };
     },
     /** Signs up [handle]; the first account is the owner's and needs the owner code. */
-    async user(handle, { invite, ip } = {}) {
+    async user(handle, { invite, ip, acceptedRules = true } = {}) {
       let code = invite ?? (w._admin ? undefined : env.OWNER_CODE);
       if (!code && w._admin) {
         const inv = await w.call('POST', '/v1/invites', { token: w._admin.token, json: { uses: 1 } });
@@ -57,6 +57,11 @@ export function world(vars = {}) {
       });
       if (r.status !== 201) throw new Error(`signup ${handle}: ${r.status} ${JSON.stringify(r.body)}`);
       const u = { handle, token: r.body.token, id: r.body.user.id, recovery: r.body.recoveryCode };
+      if (acceptedRules) {
+        const { version } = (await w.get('/v1/community-rules')).body;
+        const accepted = await w.post('/v1/me/rules', u, { version, accepted: true });
+        if (accepted.status !== 200) throw new Error(`rules ${handle}: ${accepted.status}`);
+      }
       if (!w._admin) w._admin = u;
       return u;
     },

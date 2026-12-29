@@ -230,7 +230,10 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         private set
     var me: Profile? by mutableStateOf(null)
 
-    val api = SocialApi({ serverUrl }, { token })
+    var rulesNeeded by mutableStateOf(false)
+    val api = SocialApi({ serverUrl }, { token }).apply {
+        onRulesRequired = { from -> scope.launch { if (from != null && from == token) rulesNeeded = true } }
+    }
     val player = SocialPlayer(appContext, scope)
     val pictures = Pictures(appContext) { api.url(it) }
 
@@ -704,6 +707,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     }
 
     private fun forgetAccount() {
+        rulesNeeded = false
         uploads.clear()
         token = null
         me = null
