@@ -629,6 +629,9 @@ div.under:has(> .comment) { height: auto; }
 .steps li::before { content: counter(s); flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--raised); color: var(--on); text-align: center; font-size: 13px; line-height: 26px; font-weight: 700; }
 .steps .icon { display: inline-block; vertical-align: -3px; }
 .steps.bare { padding: 6px 0 2px; }
+.beta-access { display: grid; gap: 12px; padding: 0 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr)); }
+.beta-access .getit { margin: 0; min-width: 0; }
+.beta-access .android { grid-column: 1 / -1; }
 .getit { display: flex; flex-direction: column; gap: 12px; }
 .getit a.push { text-decoration: none; }
 .getlogo { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 28px 6px; text-align: center; }

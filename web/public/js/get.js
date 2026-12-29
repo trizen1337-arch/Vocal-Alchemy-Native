@@ -1,6 +1,3 @@
-// One address for getting Deivox, to hand to anybody: the Android app with what
-// to tap, and the website for everything else. What there is to download stands
-// in get.json; the file itself comes from us (src/hosted.js, "app").
 import { html, useState, useEffect } from './vendor/preact.js';
 import { session, useSession, device } from './core.js';
 import { Icon, Push, TextAction, Page, Scroll, Panel, MenuRow } from './look.js';
@@ -8,14 +5,26 @@ import { install, isApple, standalone } from './install.js';
 
 export function GetPage() {
   useSession();
-  const [app, setApp] = useState(null), android = device().startsWith('Android');
-  useEffect(() => { fetch('/get.json').then((r) => r.json()).then(setApp).catch(() => setApp({})); }, []);
-  const size = app?.bytes ? `, ${Math.round(app.bytes / 1e6)} MB` : '';
-  const phone = html`<${Panel} className="getit" key="android"><h2 class="h2">On Android</h2><p class="small">${app?.bytes ? `${app.name}${size}, for Android 12 and newer` : 'For Android 12 and newer'}</p>
-    ${app && !app.bytes ? html`<p>The app is on its way. Until then, use Deivox right here in your browser.</p>` : html`<a class="push main" href=${app ? `/v1/app/${app.file}` : undefined} download=${app?.file}><${Icon} g="Download" size=${18}/><span>Download the app</span></a>
-    <ol class="steps bare"><li><span>When the download is done, open it from the message on your screen, or from <b>Downloads</b>.</span></li><li><span>Android asks if your browser may install apps. Tap <b>Settings</b>, switch it on, go back and tap <b>Install</b>.</span></li><li><span>If Google says it doesn't know this app: it isn't in the Play Store yet. Tap <b>More details</b>, then <b>Install anyway</b>.</span></li><li><span>Open Deivox and sign in. New here? Tap <b>Feed</b>, then join with your invite code.</span></li></ol>
-    <p class="small"><b>Had an older Deivox?</b> This one goes beside it. Open the new one, go to <b>Studio</b> and tap <b>Bring your songs over</b>. Look at your songs before you remove the old one.</p>`}<//>`;
-  const web = html`<${Panel} className="getit" key="web"><h2 class="h2">On iPhone or a computer</h2><p>Nothing to install. Deivox runs in your browser, with the same account and the studio.</p><${Push} text="Open Deivox" look=${android ? 'quiet' : 'main'} icon="Mic" onClick=${() => { session.stack.length ? session.select('studio') : session.firstTab('studio'); }}/>
+  const [app, setApp] = useState(null), platform = device(), android = platform.startsWith('Android');
+  // Only the direct APK depends on the hosted release metadata.
+  useEffect(() => {
+    fetch('/get.json').then((r) => r.ok ? r.json() : null)
+      .then((a) => setApp(a?.bytes > 0 && /^[\w.-]+\.apk$/.test(a.file) ? a : false))
+      .catch(() => setApp(false));
+  }, []);
+  const phone = html`<${Panel} className="getit android" key="android">
+    <h2 class="h2">On Android</h2>
+    <p>Deivox must add your Google account to the internal tester list before you can join. Use that same account in your browser and the Play Store.</p>
+    <a class="push main" href="https://play.google.com/apps/internaltest/4701677003797973693">Join on Google Play</a>
+    <p class="small">Accept the test invitation, then follow the Google Play link to install Deivox.</p>
+    <h3 class="h2">Prefer a direct APK?</h3>
+    <p>No Play invitation needed. Requires Android 12 or newer.</p>
+    ${app ? html`<a class="push quiet" href=${`/v1/app/${app.file}`} download=${app.file}><${Icon} g="Download" size=${18}/><span>Download APK</span></a>
+      <p class="small">${app.name} · ${Math.round(app.bytes / 1e6)} MB · Open the APK from Downloads and follow Android’s installation prompts.</p>
+      <p class="small">Switching versions? Back up your local projects before removing an older app.</p>`
+      : html`<p role="status" class="small">${app === null ? 'Checking for the APK…' : 'APK details are unavailable. Try again later or open Deivox in your browser.'}</p>`}
+    <//>`;
+  const web = html`<${Panel} className="getit" key="web"><h2 class="h2">In your browser</h2><p>Nothing to install. Deivox runs in your browser, with the same account and the studio.</p><${Push} text="Open Deivox" look=${android ? 'quiet' : 'main'} icon="Mic" onClick=${() => { session.stack.length ? session.select('studio') : session.firstTab('studio'); }}/>
     ${isApple() && !standalone() && html`<${TextAction} text="Put it on your Home Screen" onClick=${install}/>`}<//>`;
   const windows = html`<${Panel} className="getit" key="windows">
     <h2 class="h2">On Windows</h2>
@@ -25,6 +34,7 @@ export function GetPage() {
     <p class="small">Unsigned preview. Windows may display a security warning. Real-time VST3 playback is still undergoing validation.</p>
     <p class="small"><a href="https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/tag/deivox-windows-midi-v1">Release notes</a> · <a href="https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/download/deivox-windows-midi-v1/SHA256SUMS">SHA256 checksum</a></p>
     <//>`;
-  return html`<${Page} title="Get Deivox"><${Scroll} className="gaps"><div class="getlogo"><img src="/icons/mark.png" alt="" width="84" height="84"/><p class="mid">Record, make beats, post your songs and get heard by real people.</p></div>${android ? [phone, web, windows] : [web, windows, phone]}
+  return html`<${Page} title="Get Deivox"><${Scroll} className="gaps"><div class="getlogo"><img src="/icons/mark.png" alt="" width="84" height="84"/><p class="mid">Record, make beats, post your songs and get heard by real people.</p></div>
+    <div class="beta-access">${android ? [phone, web, windows] : platform.startsWith('Windows') ? [windows, web, phone] : [web, windows, phone]}</div>
     <${MenuRow} text="Licenses and source" g="Info" about="Deivox is free software under the GPL-3.0, built on PAW" arrow href="/credits"/><div class="tail"/><//><//>`;
 }
