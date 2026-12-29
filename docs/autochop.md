@@ -50,7 +50,7 @@ Three acts in `barvis/Acts.kt`, all `Kind.Go`: they open the page with its previ
 - "How do I chop a sample?" is still answered, not done. "Split the song into stems" is still a no.
 - *Speech recognition wasn't touched* (`Ears.kt`, `BarvisEars.kt`, `ears.js`). `ear.bin` is not speech: it sorts words
   that were already typed or heard. It had to be trained again for the three acts. `codex/barvis-speech-reliability`
-  (a3ad41f) doesn't change `ear.bin`, `Acts.kt` or `Cue.kt`; both branches change `docs/barvis.md`.
+  (a3ad41f) doesn't change `ear.bin`, `Acts.kt` or `Cue.kt`; both branches change `docs/barvis.md`, in different places.
   Any other branch that adds an act: merge the `.jsonl` lines, then train once more, never merge the two `ear.bin`.
 
 ## How it is built
@@ -128,8 +128,9 @@ a voice was used, and nobody has listened to this on a phone.* Real recordings w
 | Chopped equals unchopped, no clicks, silent pauses over older takes, levels, drum attacks | `tools/autochop_sanity.cpp` | made | passes |
 | Cuts, segments, levels on 23 recordings | `SegmentsTest` | made; 3 from real instruments | passes |
 | Pieces, takes, fades, grid | `AutoChopTest` | none needed | passes |
-| Page: preview, cancel, apply, undo, redo, save and reload, split and delete after, evening out, takes, long recording left halfway, Barvis | `TracksChopSnapshots` | curves of made sounds; the engine is a stand-in | see Results |
-| The same C++ in the browser | `web/studio/test/engine.test.js` | made | see Results |
+| Page: preview, cancel, apply, undo, redo, save and reload, split and delete after, evening out, takes, long recording left halfway, Barvis | `TracksChopSnapshots` | curves of made sounds; the engine is a stand-in | RES_PAGE |
+| The same C++ in the browser; a chopped clip exported against the whole one, byte for byte | `web/studio/test/engine.test.js` | made | RES_ENGINE |
+| Asking Barvis, looking, tapping Chop and saving, in real browsers | `web/test/chop.js` | made | RES_BROWSER |
 
 What it finds, at the usual setting (`tools/autochop/run.sh score`):
 
@@ -158,7 +159,7 @@ Measured on a shared Linux machine, not on a phone. Expect a phone to take sever
 | | Time | Memory |
 |---|---|---|
 | Curves of a stereo minute | about 90 ms | 234 KB |
-| Curves of an hour | about 5.4 s, in 60 parts that can be stopped in between | 14 MB |
+| Curves of an hour | about 5.4 s (60 times the minute), in 60 parts that can be stopped in between | 14 MB |
 | Working out an hour from them, every way of cutting | 1.1 to 1.4 s | |
 | 500 exact cuts | 8 ms | |
 
@@ -188,8 +189,10 @@ Changed: `cpp/{Timeline.cpp,jni_bridge.cpp,CMakeLists.txt}`, `Engine.kt`, `SongC
 
 ## Putting it in, and taking it out
 
-In: merge the branch into the line that is being released. Expect a conflict in `docs/barvis.md` with the speech branch, and,
-if another branch added an act for Barvis, in `ear.bin` (train again, see above). Then the full checks (a push without
+In: merge the branch into the line that is being released. On 29 December it merged
+without a conflict with each open branch (production-readiness-fixes c0c2e42, barvis-speech-reliability a3ad41f,
+chat-emoji 4fef7a6, p0-005-auth-remediation 38cbc7a). If another branch adds an act for Barvis there will be one in
+`ear.bin`: train again, see above. Then the full checks (a push without
 `[quick]`), and listen on a phone before it reaches testers. No server, database or setting changes with it.
 
 Out: revert the merge. Songs that were chopped stay as they are and open in every version, because they hold only

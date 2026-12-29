@@ -687,7 +687,7 @@ class SongController(
     private data class Audition(val trackId: Int, val returnTo: Long)
     private var audition: Audition? by mutableStateOf(null)
     /** A take, a piece or a preview is played in the place of its track. */
-    internal val auditioning: Boolean get() = audition != null
+    internal val tryingOut: Boolean get() = audition != null
 
     fun auditionPhrase(trackId: Int, clipId: Int?, phrase: VocalPhrase): Boolean {
         if (phrase.start < 0 || phrase.length < MIN_CLIP_FRAMES) return false

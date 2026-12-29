@@ -70,7 +70,7 @@ internal fun ChopPage(controller: SongController, ui: SongUi, track: Track, clip
     }
     if (desk == null) { LaunchedEffect(Unit) { ui.edit.closeTool() }; return }
     LaunchedEffect(clip, track.clips, controller.song.tempoBpm) { desk.follow() }
-    LaunchedEffect(controller.auditioning) { if (!controller.auditioning) desk.heardOut() }
+    LaunchedEffect(controller.tryingOut) { if (!controller.tryingOut) desk.heardOut() }
     val done = { if (desk.apply()) ui.edit.closeTool() }
     val listening = desk.progress?.takeIf { desk.view == null || it > 0f }
     ToolPage(if (level) "Even out" else "Chop", if (listening != null) (if (listening > 0f) "Listening… ${(listening * 100).roundToInt()}%" else "Listening…") else desk.summary, ui, modifier, done = false) {
