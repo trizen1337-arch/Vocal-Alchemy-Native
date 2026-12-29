@@ -46,3 +46,41 @@
 {"where": "app", "text": "show me barvis feedback", "want": "listened", "slot": "", "also": []}
 {"where": "song", "text": "what did you think of my last song", "want": "listened", "slot": "", "also": []}
 {"where": "app", "text": "what did the judges think of my last song", "want": "feedback", "slot": "", "also": []}
+{"where": "song", "text": "chop my vocals", "want": "chop", "slot": "phrases vocals", "also": []}
+{"where": "song", "text": "split this recording into phrases", "want": "chop", "slot": "phrases", "also": []}
+{"where": "song", "text": "find the silent parts", "want": "chop", "slot": "silence", "also": []}
+{"where": "song", "text": "slice this sample on the beat", "want": "chop", "slot": "beat sample", "also": []}
+{"where": "song", "text": "chop this drum loop", "want": "chop", "slot": "hits drum", "also": []}
+{"where": "song", "text": "analyze this recording", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "find inconsistent volume", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "show me where the recording changes", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "yo barvis chop these vocals up", "want": "chop", "slot": "phrases vocals", "also": []}
+{"where": "song", "text": "separate my verse into phrases", "want": "chop", "slot": "phrases verse", "also": []}
+{"where": "song", "text": "cut this take wherever i stop to breathe", "want": "chop", "slot": "phrases", "also": []}
+{"where": "song", "text": "where are the quiet gaps in my take", "want": "chop", "slot": "silence", "also": []}
+{"where": "song", "text": "get all the dead air out", "want": "chop", "slot": "silence", "also": []}
+{"where": "song", "text": "slice the guitar every bar", "want": "chop", "slot": "beat guitar", "also": []}
+{"where": "song", "text": "cut this break into hits", "want": "chop", "slot": "hits", "also": []}
+{"where": "song", "text": "chopp up the drums", "want": "chop", "slot": "hits drums", "also": []}
+{"where": "song", "text": "anylize my vocals", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "what changes in this recording", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "point out where the sound is different", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "some of my bars are quieter than others", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "level out the loud and soft bits", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "my vocal volume jumps around", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "which lines came out too soft", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "how do i chop just the start off", "want": "how:edit_clip", "slot": "", "also": []}
+{"where": "song", "text": "turn the drums down", "want": "volume", "slot": "drums down", "also": []}
+{"where": "song", "text": "split the vocals from the beat", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "put these chops on the drum pads", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "send my chopped vocals to the pads", "want": "to_pads", "slot": "vocals", "also": []}
+{"where": "song", "text": "can you load the pieces into the sampler", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "chop this drum loop and put it on pads", "want": "to_pads", "slot": "hits drum", "also": []}
+{"where": "song", "text": "slice the sample on the beat and send it to the pads", "want": "to_pads", "slot": "beat sample", "also": []}
+{"where": "song", "text": "make pads out of my chops", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "replace what is on the pads with the new slices", "want": "to_pads", "slot": "swap", "also": []}
+{"where": "song", "text": "drop those vocal chops on my drum machine", "want": "to_pads", "slot": "vocals", "also": []}
+{"where": "song", "text": "i wanna finger drum with these chops", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "take the hits and put them on pads", "want": "to_pads", "slot": "hits", "also": []}
+{"where": "song", "text": "turn this into a kit", "want": "to_pads", "slot": "", "also": []}
+{"where": "song", "text": "spread my ad libs over the pads", "want": "to_pads", "slot": "adlibs", "also": []}

@@ -234,6 +234,46 @@ class RealSessionTest {
         assertEquals(96_000L, clip().length)
     }
 
+    /** AutoChop with the engine the phone has: it listens, finds the three rests, plays a piece, cuts, exports and goes back. */
+    @Test
+    fun choppingOnTheRealEngine() = runBlocking {
+        val take = writeVoice("take_words_t2.wav", -20.0)
+        ui { c.addTakeToTrack(2, take, 0) }
+        waitFor("tuned", 20_000) { lead().rack?.trimDb != null }
+        val file = File(c.projectDir, take); val sound = file.readBytes()
+        val was = lead().clips.single()
+        val desk = ui { c.openChop(2, was.id, level = false, org.paw.app.model.ChopSettings()) }!!
+        waitFor("listened", 20_000, { "${desk.error}" }) { desk.progress == null }
+        val v = desk.view!!
+        for (at in listOf(1.7, 3.7, 5.7)) assertTrue("a cut in the rest at $at: ${v.cuts.map { it / 48_000.0 }}", v.cuts.any { it / 48_000.0 in at - 0.05..at + 0.35 })
+        assertEquals("nothing is changed by looking", listOf(was), lead().clips)
+        ui { desk.hear(1) }
+        waitFor("a piece plays") { desk.hearing == 1 && c.status.transport != TRANSPORT_STOPPED }
+        ui { desk.quiet() }
+        // The same pieces on pads of a new beat track, one heard first, one struck, and taken off again.
+        val whole = c.song
+        val pieces = ui { desk.padPieces() }
+        assertTrue(ui { c.auditionPad(2, pieces[1]) })
+        waitFor("the piece plays as its pad would") { c.status.transport != TRANSPORT_STOPPED }
+        ui { c.endAudition() }
+        val on = ui { c.putOnPads(null, pieces.map { it.sound }) }!!
+        assertEquals(pieces.map { it.sound.srcStart to it.sound.length }, c.song.track(on.track)!!.samples.map { it.srcStart to it.length })
+        ui { c.triggerSample(on.track, on.pads[0]) }
+        Thread.sleep(400)
+        assertTrue("every pad has its sound: ${c.message}", c.message?.contains("could not be read") != true)
+        assertEquals("the clip is still whole", listOf(was), lead().clips)
+        ui { c.undo() }
+        assertEquals(whole.tracks, c.song.tracks)
+        val before = c.song
+        assertTrue(ui { desk.apply() })
+        ui { desk.close() }
+        assertEquals(v.segments.size, lead().clips.size)
+        assertNotNull(c.message, c.exportMixdown(ExportKind.Wav24))
+        ui { c.undo() }
+        assertEquals(before.tracks, c.song.tracks)
+        assertTrue("the recording is the one it was", sound.contentEquals(file.readBytes()))
+    }
+
     /** Eight seconds of a buzz in syllables, [rms] dBFS while it sounds. */
     private fun writeVoice(name: String, rms: Double): String {
         val n = 8 * 48_000
@@ -756,6 +796,23 @@ class RealSessionTest {
         assertTrue("still there", level() > 0.05f)
         ui { c.padUp(id, pad(8).id) }
         waitFor("let go", 1_500) { level() < 0.001f }
+
+        // The same pad as a record: it runs, a finger holds it, a finger turns it, the cut silences it, and it goes.
+        assertTrue(ui { c.deckOn(id, pad(8).id) })
+        waitFor("on the deck") { Engine.deckPlace() == 0 }
+        ui { c.deckMotor(true) }
+        waitFor("it runs") { Engine.deckPlace() > 2_000 && level() > 0.05f }
+        ui { c.deckGrab() }
+        waitFor("held, it is silent", 3_000) { level() < 0.001f }
+        assertTrue("still turned on", Engine.deckTurning())
+        val held = Engine.deckPlace()
+        repeat(12) { ui { c.deckTurn(-300f, 8f) }; Thread.sleep(8) }
+        waitFor("pulled back") { Engine.deckPlace() < held - 1_000 }
+        ui { c.deckCut(true); c.deckLetGo() }
+        val from = Engine.deckPlace()
+        waitFor("it runs on under the cut") { Engine.deckPlace() > from + 500 }
+        ui { c.deckOff() }
+        waitFor("off", 3_000) { Engine.deckPlace() == -1 && level() < 0.001f }
 
         // Played in: four on the floor, by hand, against the clock of the loop.
         ui { c.toggleBeat(id, null) }

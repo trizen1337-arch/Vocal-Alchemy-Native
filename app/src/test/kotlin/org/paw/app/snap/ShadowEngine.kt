@@ -91,6 +91,12 @@ class ShadowEngine {
         /** The tempo found in a file, by name. */
         val tempos = java.util.concurrent.ConcurrentHashMap<String, FloatArray>()
 
+        /** The curves of a file, by name; hops of ten numbers (SoundMap.h). */
+        val soundMaps = java.util.concurrent.ConcurrentHashMap<String, FloatArray>()
+        /** How long reading a stretch of them takes, ms, and how many stretches were read. */
+        @Volatile var soundMapMs = 0L
+        val soundMapReads = java.util.concurrent.atomic.AtomicInteger()
+
         /** The note heard and the one it is taken to. */
         @Volatile var readouts: List<Float> = emptyList()
 
@@ -153,6 +159,10 @@ class ShadowEngine {
         @Volatile var preview: Preview? = null
         /** What ST_PREVIEW_POS says. */
         @Volatile var previewPos: Long = -1L
+        /** What the deck was told: what, index, a, b. */
+        val deck = java.util.Collections.synchronizedList(ArrayList<List<Float>>())
+        @Volatile var deckPlace: Int = -1
+        @Volatile var deckTurning: Boolean = false
         val triggers = java.util.Collections.synchronizedList(ArrayList<Pair<Int, Float>>())
 
         fun reset() {
@@ -179,6 +189,9 @@ class ShadowEngine {
             voiceLevels.clear()
             keys.clear()
             tempos.clear()
+            soundMaps.clear()
+            soundMapMs = 0L
+            soundMapReads.set(0)
             readouts = emptyList()
             scopeOn = false
             renders.clear()
@@ -189,6 +202,9 @@ class ShadowEngine {
             preview = null
             previewPos = -1L
             triggers.clear()
+            deck.clear()
+            deckPlace = -1
+            deckTurning = false
             captureInputs.clear()
             recordRequests.clear()
             chains.clear()
@@ -381,6 +397,17 @@ class ShadowEngine {
     }
 
     @Implementation
+    fun deck(what: Int, index: Int, a: Float, b: Float) {
+        deck += listOf(what.toFloat(), index.toFloat(), a, b)
+    }
+
+    @Implementation
+    fun deckPlace(): Int = deckPlace
+
+    @Implementation
+    fun deckTurning(): Boolean = deckTurning
+
+    @Implementation
     fun triggerSample(index: Int, velocity: Float) {
         triggers += index to velocity
     }
@@ -522,6 +549,19 @@ class ShadowEngine {
 
     @Implementation
     fun findTempo(path: String, srcStart: Long, length: Long): FloatArray = tempos[java.io.File(path).name] ?: FloatArray(0)
+
+    @Implementation
+    fun soundMap(path: String, srcStart: Long, hopFrames: Int, firstHop: Long, hops: Int): FloatArray {
+        val all = soundMaps[java.io.File(path).name] ?: return FloatArray(0)
+        soundMapReads.incrementAndGet()
+        if (soundMapMs > 0) Thread.sleep(soundMapMs)
+        val from = ((srcStart / hopFrames + firstHop) * 10).coerceAtMost(all.size.toLong()).toInt()
+        return all.copyOfRange(from, minOf(all.size.toLong(), from + hops * 10L).toInt())
+    }
+
+    /** Where it was asked for: finding the exact place is the engine's, and tools/soundmap_sanity.cpp holds it to it. */
+    @Implementation
+    fun cutSpots(path: String, frames: LongArray, kinds: IntArray): LongArray = frames.copyOf()
 
     /** A voice of sorts, for the Picture EQ's background. */
     @Implementation

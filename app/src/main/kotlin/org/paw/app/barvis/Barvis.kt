@@ -165,9 +165,11 @@ class Barvis(private val ear: SmallEar? = null) {
             if (last != null && last.act == s.act && (s.slot.isEmpty() || s.slot == last.slot)) continue
             if (last?.act == Act.Studio && s.act in OPENS_SONG) out.removeAt(out.lastIndex)
             if (last?.act == Act.NewSong && s.act in setOf(Act.Record, Act.NewSong)) continue
+            // "Chop it on the beat and put it on the pads" is one page, and how to cut is in the whole line.
+            if (last?.act == Act.Chop && s.act == Act.ToPads) { out[out.lastIndex] = Step(s.act, slotOf(s.act, "", reader.read(line), line, reader)); continue }
             out += s
         }
-        return out.takeIf { it.size > 1 || steps.size > 1 && it.size == 1 && it[0].act == Act.NewSong }
+        return out.takeIf { it.size > 1 || steps.size > 1 && it.size == 1 && it[0].act in setOf(Act.NewSong, Act.ToPads) }
     }
 
     companion object {

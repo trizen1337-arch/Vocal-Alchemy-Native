@@ -14,6 +14,7 @@
 #include "ClipFx.h"
 #include "KeyFinder.h"
 #include "MixTone.h"
+#include "SoundMap.h"
 #include "TempoFinder.h"
 #include "AudioEngine.h"
 #include "EffectHost.h"
@@ -346,6 +347,18 @@ JNIEXPORT void JNICALL Java_org_paw_app_Engine_triggerSample(JNIEnv*, jobject, j
     AudioEngine::instance().triggerSample(index, velocity);
 }
 
+JNIEXPORT void JNICALL Java_org_paw_app_Engine_deck(JNIEnv*, jobject, jint what, jint index, jfloat a, jfloat b) {
+    AudioEngine::instance().deck(what, index, a, b);
+}
+
+JNIEXPORT jint JNICALL Java_org_paw_app_Engine_deckPlace(JNIEnv*, jobject) {
+    return static_cast<jint>(AudioEngine::instance().deckPlace());
+}
+
+JNIEXPORT jboolean JNICALL Java_org_paw_app_Engine_deckTurning(JNIEnv*, jobject) {
+    return AudioEngine::instance().deckTurning() ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_removeTrack(JNIEnv*, jobject, jlong gen,
                                                                jint trackId) {
     AudioEngine::instance().removeTrack(gen, trackId);
@@ -585,6 +598,27 @@ JNIEXPORT jfloatArray JNICALL Java_org_paw_app_Engine_findTempo(JNIEnv* env, job
         const float v[2] = {g.bpm, g.clear};
         env->SetFloatArrayRegion(out, 0, 2, v);
     }
+    return out;
+}
+
+// The curves of a recording (SoundMap.h), kMapValues numbers a hop, for
+// [hops] hops from [firstHop] on; fewer at its end, none when it can't be read.
+JNIEXPORT jfloatArray JNICALL Java_org_paw_app_Engine_soundMap(JNIEnv* env, jobject, jstring path,
+                                                               jlong srcStart, jint hopFrames, jlong firstHop, jint hops) {
+    const std::vector<float> v = soundMap(toStdString(env, path), srcStart, hopFrames, firstHop, hops);
+    jfloatArray out = env->NewFloatArray(static_cast<jsize>(v.size()));
+    if (out && !v.empty()) env->SetFloatArrayRegion(out, 0, static_cast<jsize>(v.size()), v.data());
+    return out;
+}
+
+// Where exactly to cut near each frame of the file; kinds are CutSpot.
+JNIEXPORT jlongArray JNICALL Java_org_paw_app_Engine_cutSpots(JNIEnv* env, jobject, jstring path,
+                                                              jlongArray frames, jintArray kinds) {
+    std::vector<int32_t> what(kinds ? env->GetArrayLength(kinds) : 0);
+    if (!what.empty()) env->GetIntArrayRegion(kinds, 0, static_cast<jsize>(what.size()), reinterpret_cast<jint*>(what.data()));
+    const std::vector<int64_t> spots = cutSpots(toStdString(env, path), toLongVector(env, frames), what);
+    jlongArray out = env->NewLongArray(static_cast<jsize>(spots.size()));
+    if (out && !spots.empty()) env->SetLongArrayRegion(out, 0, static_cast<jsize>(spots.size()), reinterpret_cast<const jlong*>(spots.data()));
     return out;
 }
 

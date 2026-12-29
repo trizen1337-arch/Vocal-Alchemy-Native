@@ -3,9 +3,11 @@ package org.paw.app.snap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -333,6 +335,59 @@ class BeatsSnapshots : SnapshotBase() {
         snap("drums-sound-portrait")
         // The sound as it was is a few steps back, one for each thing done.
         repeat(4) { c.undo() }
+        assertEquals(before, c.song)
+    }
+
+    /** A pad as a record: the finger turns it, a quarter to the right is a quarter of a turn forwards, and the song stays as it was. */
+    @Test fun pads_scratch_portrait() {
+        val c = drums(BeatsTab.Sound)
+        val before = c.song
+        val index = c.song.tracks.filter { it.id < track }.sumOf { it.samples.size }
+        fun told(what: Int) = ShadowEngine.deck.filter { it[0] == what.toFloat() }
+        compose.onNodeWithTag("scratch").performScrollTo().performClick()
+        settle()
+        assertEquals(index.toFloat(), told(org.paw.app.DECK_ON).single()[1])
+        ShadowEngine.deckPlace = 9_000; ShadowEngine.deckTurning = true
+        compose.mainClock.advanceTimeBy(100); settle()
+        compose.onNodeWithText("Stop").assertExists()
+        // From the top round to the right, in ten steps.
+        fun at(i: Int, w: Float, sign: Int = 1): Offset { val a = sign * i / 10f * Math.PI.toFloat() / 2; return Offset(w / 2 + w * 0.4f * kotlin.math.sin(a), w / 2 - w * 0.4f * kotlin.math.cos(a)) }
+        compose.onNodeWithTag("scratch-platter").performTouchInput { down(at(0, width.toFloat())); for (i in 1..10) moveTo(at(i, width.toFloat())) }
+        compose.waitForIdle()
+        assertEquals(1, told(org.paw.app.DECK_GRAB).size)
+        assertEquals(org.paw.app.ui.TURN_FRAMES / 4, told(org.paw.app.DECK_TURN).sumOf { it[2].toDouble() }.toFloat(), 30f)
+        assertTrue(told(org.paw.app.DECK_LET_GO).isEmpty())
+        // The other hand on Cut, while the first one holds the record.
+        compose.onNodeWithTag("record-cut").performTouchInput { down(1, center) }
+        compose.waitForIdle()
+        snap("pads-scratch-portrait")
+        compose.onNodeWithTag("record-cut").performTouchInput { up(1) }
+        compose.onNodeWithTag("scratch-platter").performTouchInput { up() }
+        compose.waitForIdle()
+        assertEquals(listOf(1f, 0f), told(org.paw.app.DECK_CUT).map { it[2] })
+        assertEquals(1, told(org.paw.app.DECK_LET_GO).size)
+        ShadowEngine.deck.clear()
+        compose.onNodeWithTag("scratch-platter").performTouchInput { down(at(0, width.toFloat())); for (i in 1..10) moveTo(at(i, width.toFloat(), -1)); up() }
+        compose.waitForIdle()
+        assertEquals(-org.paw.app.ui.TURN_FRAMES / 4, told(org.paw.app.DECK_TURN).sumOf { it[2].toDouble() }.toFloat(), 30f)
+        ShadowEngine.deck.clear()
+        compose.onNodeWithTag("scratch-platter").performMouseInput {
+            moveTo(at(0, width.toFloat()))
+            press()
+            for (i in 1..10) moveTo(at(i, width.toFloat()))
+            release()
+        }
+        compose.waitForIdle()
+        assertEquals(1, told(org.paw.app.DECK_GRAB).size)
+        assertEquals(org.paw.app.ui.TURN_FRAMES / 4, told(org.paw.app.DECK_TURN).sumOf { it[2].toDouble() }.toFloat(), 30f)
+        assertEquals(1, told(org.paw.app.DECK_LET_GO).size)
+        // Another pad, the motor, and away.
+        compose.onNodeWithTag("record-${pad(c, 1).id}").performScrollTo().performClick(); settle()
+        assertEquals(index + 1f, told(org.paw.app.DECK_ON).last()[1]); assertEquals(pad(c, 1).id, ui.beatsPad)
+        compose.onNodeWithTag("record-spin").performScrollTo().performClick(); settle()
+        assertEquals(0f, told(org.paw.app.DECK_MOTOR).last()[2])
+        compose.onNodeWithContentDescription("Close the record").performScrollTo().performClick(); settle()
+        assertEquals(1, told(org.paw.app.DECK_OFF).size)
         assertEquals(before, c.song)
     }
 

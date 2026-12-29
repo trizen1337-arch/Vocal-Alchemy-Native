@@ -88,6 +88,8 @@ internal fun PadSound(controller: SongController, ui: SongUi, track: Track, stri
         live = to
         done()
     }
+    var scratching by remember(track.id) { mutableStateOf(false) }
+    if (scratching) ScratchPage(controller, ui, track) { scratching = false }
     Column(modifier) {
         if (strip) {
             val scroll = rememberScrollState()
@@ -109,6 +111,8 @@ internal fun PadSound(controller: SongController, ui: SongUi, track: Track, stri
                 val turning = remember(pad.id) { Turning() }
                 PadTitle(controller, ui, track, pad, now, turning, color)
                 PadWave(controller, now, color, Modifier.fillMaxWidth().height(76.dp), onHit = { controller.triggerSample(track.id, pad.id) }, onChange = ::turn, onCommit = ::done)
+                VSpace(8.dp)
+                AppButton("Scratch", { if (controller.deckOn(track.id, pad.id)) scratching = true }, Modifier.fillMaxWidth().testTag("scratch"), accent = Colors.accent, height = 44.dp)
                 VSpace(12.dp)
                 KnobRows(6, Modifier.align(Alignment.CenterHorizontally), rows = listOf(3, 3)) { i, m ->
                     when (i) {

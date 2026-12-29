@@ -142,6 +142,8 @@ private fun ClipMenu(controller: SongController, ui: SongUi, track: Track, clip:
             row("Time-stretch", if (made.stretch != 1f) "%.0f%%".format(made.stretch * 100) else "›") { page(ClipTool.Stretch) }
             row("Shift", "›") { page(ClipTool.Shift) }
             row("Fade", "›") { page(ClipTool.Fade) }
+            row("Chop", "›") { ui.edit.openChop(clip.id) }
+            row("Even out", "›") { ui.edit.openChop(clip.id, level = true) }
             HorizontalDivider(color = Colors.line)
             if (made.beatRemoved || controller.canRemoveBeat(clip)) row("Remove the beat", if (made.beatRemoved) "On" else null) {
                 controller.removeBeat(track.id, clip.id, on = !made.beatRemoved)
@@ -211,6 +213,8 @@ internal fun ClipToolPage(controller: SongController, ui: SongUi, modifier: Modi
         ClipTool.Pitch -> PitchPage(controller, ui, track, clip, modifier)
         ClipTool.Stretch -> StretchPage(controller, ui, track, clip, modifier)
         ClipTool.Takes -> TakesPage(controller, ui, track, clip, modifier)
+        ClipTool.Chop -> ChopPage(controller, ui, track, clip, level = false, modifier)
+        ClipTool.Even -> ChopPage(controller, ui, track, clip, level = true, modifier)
     }
 }
 
@@ -221,6 +225,8 @@ internal fun ToolPage(
     value: String,
     ui: SongUi,
     modifier: Modifier,
+    /** False for a page that has its own buttons to leave it by. */
+    done: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
@@ -233,7 +239,7 @@ internal fun ToolPage(
                 maxLines = 1,
                 modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
             )
-            IconButton(CheckGlyph, onClick = ui.edit::closeTool, tint = Colors.accent, size = 44.dp,
+            if (done) IconButton(CheckGlyph, onClick = ui.edit::closeTool, tint = Colors.accent, size = 44.dp,
                 modifier = Modifier.semantics { contentDescription = "Done" })
         }
         content()

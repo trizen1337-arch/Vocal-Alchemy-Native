@@ -21,6 +21,7 @@
 #include "RingBuffer.h"
 #include "RtCheck.h"
 #include "Sampler.h"
+#include "ScratchDeck.h"
 #include "Timeline.h"
 #include "WavFile.h"
 
@@ -259,6 +260,10 @@ public:
     // drops the touch rather than block.
     // velocity below 0 lets go of a sound that is held.
     void triggerSample(int index, float velocity);
+    // The record a finger turns: see ScratchDeck. The same thread as the pads.
+    void deck(int what, int index, float a, float b);
+    int64_t deckPlace() const { return mDeck.place(); }
+    bool deckTurning() const { return mDeck.turning(); }
     // The song's programmed hits in timeline frames, played while the
     // transport rolls. Replaces the previous list; nullptr clears it.
     void setHits(int64_t gen, std::unique_ptr<HitList> hits);
@@ -688,6 +693,8 @@ private:
     std::atomic<int64_t> mPreviewPosPub{-1};
     RingBuffer mTriggers{sizeof(SampleTrigger) * 256};
     VoicePool mVoices;
+    RingBuffer mDeckEvents{sizeof(ScratchDeck::Event) * 256};
+    ScratchDeck mDeck;  // callback only, but for what it publishes
     std::atomic<LiveSource*> mLive{nullptr};
     std::atomic<int> mLiveTrack{0};
 

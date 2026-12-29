@@ -325,6 +325,8 @@ void AudioEngine::restCallbackLocked() {
     mWasRolling = mClickWas = false;
     mFadeInAt = kFadeIn;
     mByHandLeft = 0;
+    mDeckEvents.discardAll();
+    mDeck.rest();
 }
 
 // What the speaker buffer should hold, in whole bursts.
@@ -825,6 +827,17 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool taking, bool inputLiv
         mByHandLeft = kPlayedByHand;
     }
     mVoices.render(frames, into, VoicePool::Which::Live);
+
+    const SampleBank* const bank = mVoices.bank();
+    ScratchDeck::Event turn;
+    while (mDeck.readyForInput(bank) &&
+           mDeckEvents.read(reinterpret_cast<uint8_t*>(&turn), sizeof turn) == sizeof turn) {
+        mDeck.take(turn, bank);
+    }
+    if (mDeck.active()) {
+        mByHandLeft = kPlayedByHand;
+        mDeck.render(bank, into(mDeck.track()), frames);
+    }
 
     if (LiveSource* live = mLive.load(std::memory_order_acquire); live && live->active()) {
         mByHandLeft = kPlayedByHand;
@@ -2058,6 +2071,14 @@ void AudioEngine::triggerSample(int index, float velocity) {
     PAW_ASSERT_CONTROL();
     const SampleTrigger trig{index, velocity};
     mTriggers.write(reinterpret_cast<const uint8_t*>(&trig), sizeof trig);
+}
+
+void AudioEngine::deck(int what, int index, float a, float b) {
+    PAW_ASSERT_CONTROL();
+    // A paused callback can accumulate motion. Leave room for release and Off.
+    if (what == ScratchDeck::Turn && mDeckEvents.freeSpace() <= 8 * sizeof(ScratchDeck::Event)) return;
+    const ScratchDeck::Event e{what, index, a, b};
+    mDeckEvents.write(reinterpret_cast<const uint8_t*>(&e), sizeof e);
 }
 
 void AudioEngine::setChainControl(int64_t gen, int trackId, int unitIdx, int controlIdx,

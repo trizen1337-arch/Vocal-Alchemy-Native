@@ -191,14 +191,15 @@ bool TimelineRenderer::render(const std::vector<ClipRef>& clips, int64_t startFr
         if (rampIn == 0 && s < wholeStart + cut && sourceStart(clip) > 0) {
             const size_t before = meets(clips, k, wholeStart, true);
             // A clip above that runs on fades itself out over this one.
-            if (before == none || before < k || !goesOn(clips[before])) rampIn = cut;
+            // One turned all the way down has nothing to click, and would only let what is under it through.
+            if (before == none ? clip.gain != 0.0f : before < k || !goesOn(clips[before])) rampIn = cut;
         }
         if (rampOut == 0 && runOn == 0 && e > wholeEnd - cut) {
             const size_t next = meets(clips, k, wholeEnd, false);
             // A file that is played whole ends the way whoever made it wanted.
             const bool itsOwnEnd = clip.srcStart + (wholeEnd - clip.timelineStart) >= reader->frames();
             const bool whole = itsOwnEnd && (sourceStart(clip) == 0 || (next != none && sourceStart(clips[next]) == 0));
-            if (!whole) rampOut = cut;
+            if (!whole && (next != none || clip.gain != 0.0f)) rampOut = cut;
         }
 
         if (rampIn == 0 && rampOut == 0 && runOn == 0) {

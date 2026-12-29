@@ -17,7 +17,7 @@ spoken to, since alpha 25. The owner gave his word for it that evening.
 | `barvis/Talk.kt` | What stands on the card for a line, what the buttons do, steps that wait for the song, the next thing to do, and what a reported miss holds. The same for the app and the website |
 | `barvis/Ears.kt`, `BarvisEars.kt` | Listening while the button is lit; the phone's own recognizer |
 | `BarvisHome.kt` | Loads him once |
-| `barvis/Acts.kt` | The one list of what can be asked for: 93 acts, each with its kind and the wordings it is asked by |
+| `barvis/Acts.kt` | The one list of what can be asked for: 96 acts, each with its kind and the wordings it is asked by |
 | `barvis/HowTo.kt` | 60 how-to answers, and 13 things he says no to |
 | `barvis/Cue.kt` | Reads a line: slang, typos, numbers, names like B£NT$, and the wordings themselves |
 | `barvis/SmallEar.kt`, `assets/barvis/ear.bin` | The trained part: 139 KB, ours |
@@ -29,7 +29,7 @@ spoken to, since alpha 25. The owner gave his word for it that evening.
 | `web/public/js/barvis.js`, `ears.js` | The card, the doors and the listening on the website |
 | `web/studio/ear/` | `barvis/` compiled by itself for the website, fetched when he is first opened |
 | `tools/barvis/` | Trains and scores off the phone, in about 20 seconds |
-| `test/.../barvis/`, `test/resources/barvis/`, `web/test/barvis.test.js` | The tests, the lines people could say, and `heard.txt`: what he takes 438 of them for, which app and website are both held against |
+| `test/.../barvis/`, `test/resources/barvis/`, `web/test/barvis.test.js` | The tests, the lines people could say, and `heard.txt`: what he takes 474 of them for, which app and website are both held against |
 
 `barvis/` has no Android and no Compose in it, so the phone and the website can use the same files.
 
@@ -37,7 +37,7 @@ spoken to, since alpha 25. The owner gave his word for it that evening.
 
 1. **Wordings.** Every act and topic has patterns with alternatives, gaps and places for a name or number. The notation
    is explained at the top of `Cue.kt`.
-2. **The small ear.** One table from pieces of words to the 155 things he knows, trained on the 1,133 lines in
+2. **The small ear.** One table from pieces of words to the 159 things he knows, trained on the 1,326 lines in
    `learned.jsonl` and on about 10,500 lines made from the wordings themselves.
 3. **Both are added up.** Clearly ahead: he does it. Two close together: he shows two or three buttons and asks. Weak:
    "I didn't get that", with the nearest things as buttons. He never makes up an answer: all he can say is written in
@@ -58,6 +58,8 @@ Right the first time, on lines nothing was learned from:
 | The same, wordings alone, without the ear | 203 | 79.8% | 0 | 7.8% | 12.3% |
 | Of the 203, the 107 least like what it learned | 107 | 81.3% | 5.6% | 6.5% | 6.5% |
 | Set aside to choose the weights by | 197 | 82.7% | 7.6% | 3.0% | 6.5% |
+| With the three acts of AutoChop, the 203 again | 203 | 87.1% | 5.4% | 3.8% | 3.4% |
+| With "put the pieces on pads" as well, the 203 again | 203 | 91.6% | 2.9% | 2.9% | 2.4% |
 | Written later: next steps, judge ranks, collaborators, spoken lines, his own feedback | 48 | 85.4% | 8.3% | 2.0% | 4.1% |
 
 As he was handed over the first row was 85.7%. Trainings on nearly the same lines came to 84, 86 and 89%, by chance. He
@@ -116,7 +118,9 @@ knowledge is a list in the app's own code. The compiler, the tests and one comma
 4. **Names:** who they follow or chat with. "lil parsnip" alone opens that page.
 5. **Steps that need a song** wait until it is open: "new song, 92 bpm, then record" does all three.
 6. **Mix for me and Say it** open with the words filled in, and nothing changes before they tap.
-7. **What now?** looks at the song: no beat, no voice, not mixed, not exported. Outside a song: the one worked on last.
+7. **Chop, look at it, even it out** (29 December): opens the page on the recording with a preview, and the tap is theirs.
+   See `autochop.md`. **Put the pieces on pads** opens a list of them and changes no pad before a tap: `autochop-pads.md`.
+8. **What now?** looks at the song: no beat, no voice, not mixed, not exported. Outside a song: the one worked on last.
 
 ## What he may do by himself
 

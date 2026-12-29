@@ -4,7 +4,7 @@
 name: Website checks
 on:
   push:
-    branches: ['claude/deivox-web**', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'codex/desktop-web-polish']
+    branches: ['claude/deivox-web**', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish']
     paths: ['desktop/**', '.github/workflows/windows-preview.yml', 'web/**', 'app/src/main/**', '.github/workflows/web.yml']
 permissions:
   contents: read
@@ -126,12 +126,54 @@ jobs:
         if: always()
         working-directory: web
         run: node --no-warnings test/barvis-song.js /tmp/look ${{ matrix.browser }}
+      - name: AutoChop
+        if: always()
+        working-directory: web
+        run: node --no-warnings test/chop.js /tmp/look ${{ matrix.browser }}
+      - name: Pieces on pads
+        if: always()
+        working-directory: web
+        run: node --no-warnings test/pads.js /tmp/look ${{ matrix.browser }}
       - name: What it exported
         if: always()
         run: sudo apt-get -qq install -y --no-install-recommends ffmpeg unzip > /dev/null; cd /tmp/look; for f in made.wav made.m4a; do echo "DID $f $(ffprobe -v error -show_entries stream=codec_name,sample_rate,channels,duration,start_time -of csv=p=0 $f 2>&1)"; ffmpeg -hide_banner -i $f -af volumedetect -f null - 2>&1 | grep -E 'mean_volume|max_volume' | sed 's/^/DID /'; done; unzip -t made.zip | sed 's/^/DID /'
       - name: Print them
         if: always()
         run: python3 -m pip -q install --break-system-packages pillow && python3 web/test/print.py /tmp/look
+  # The desktop app shows this same studio. On a real Windows: AutoChop and the pads in its own browser engine, and the
+  # desktop app's start. The packages themselves are windows-preview.yml's.
+  windows:
+    needs: studio
+    if: startsWith(github.ref, 'refs/heads/claude/autochop')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@v4
+        with: { name: studio, path: web/public/studio }
+      - working-directory: web
+        run: npm install --no-save --no-audit --no-fund playwright@1.66.1
+      - name: AutoChop
+        working-directory: web
+        env: { BROWSER_AT: 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' }
+        run: node --no-warnings test/chop.js look chromium
+      - name: Pieces on pads
+        if: always()
+        working-directory: web
+        env: { BROWSER_AT: 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' }
+        run: node --no-warnings test/pads.js look chromium
+      - name: The desktop app starts
+        if: always()
+        working-directory: desktop
+        run: |
+          cp ../web/public/icons/icon-512.png icon.png
+          npm install --no-save --no-audit --no-fund electron@latest
+          npx electron . --smoke-test
   look:
     needs: studio
     if: always()

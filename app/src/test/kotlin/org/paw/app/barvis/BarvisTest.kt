@@ -39,6 +39,36 @@ class BarvisTest {
         does("dark with a little echo", Act.SaySound, null, Where.Song)
     }
 
+    /** What was asked for with AutoChop, word for word, and that asking how is still answered instead of done. */
+    @Test fun chopsLooksAndEvensOut() {
+        does("Chop my vocals.", Act.Chop, "phrases vocals", Where.Song)
+        does("Split this recording into phrases.", Act.Chop, "phrases", Where.Song)
+        does("Find the silent parts.", Act.Chop, "silence", Where.Song)
+        does("Slice this sample on the beat.", Act.Chop, "beat sample", Where.Song)
+        does("Chop this drum loop.", Act.Chop, "hits drum", Where.Song)
+        does("Analyze this recording.", Act.Analyze, "", Where.Song)
+        does("Find inconsistent volume.", Act.EvenOut, "", Where.Song)
+        does("Show me where the recording changes.", Act.Analyze, "", Where.Song)
+        does("take out all the silence", Act.Chop, "silence out", Where.Song)
+        assertTrue(barvis.hear("how do i chop a sample", Where.Song) is Heard.Explain)
+        assertTrue(barvis.hear("split this song into stems", Where.Song) is Heard.No)
+        // None of them changes the song by itself: they open a page with the buttons on it.
+        for (a in listOf(Act.Chop, Act.Analyze, Act.EvenOut)) assertEquals(Kind.Go, a.kind)
+    }
+
+    /** From pieces to pads: how to cut, which track, and whether the sounds there are to go. It opens a page too. */
+    @Test fun putsPiecesOnPads() {
+        does("Put the chops on my pads.", Act.ToPads, "", Where.Song)
+        does("chop my vocals onto the pads", Act.ToPads, "phrases vocals", Where.Song)
+        does("put my vocal chops on the drum pads", Act.ToPads, "vocals", Where.Song)
+        does("replace my pads with these chops", Act.ToPads, "swap", Where.Song)
+        does("chop this drum loop and put it on pads", Act.ToPads, "hits drum", Where.Song)
+        does("slice this loop on the beat and load it on the pads", Act.ToPads, "beat", Where.Song)
+        does("open the pads", Act.Pads, null, Where.Song)
+        does("chop my vocals", Act.Chop, null, Where.Song)
+        assertEquals(Kind.Go, Act.ToPads.kind)
+    }
+
     /** With a song open it is this song that is recorded, unless another one is asked for. */
     @Test fun recordsTheSongThatIsOpen() {
         does("let's record", Act.Record, null, Where.Song)

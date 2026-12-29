@@ -8,6 +8,10 @@ import org.paw.app.barvis.Act
 import org.paw.app.barvis.Done
 import org.paw.app.barvis.Next
 import org.paw.app.barvis.Step
+import org.paw.app.model.ChopMode
+import org.paw.app.model.ChopSettings
+import org.paw.app.model.cutPieces
+import org.paw.app.model.Clip
 import org.paw.app.model.MixRole
 import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.TRACK_BEAT
@@ -57,6 +61,40 @@ internal fun SongController.barvis(step: Step, ui: SongUi, exportMenu: () -> Uni
         Act.Play -> { if (status.transport == TRANSPORT_STOPPED) playPause(); Done.Yes() }
         Act.Pause -> { if (status.transport != TRANSPORT_STOPPED) playPause(); Done.Yes() }
         Act.Restart -> { seek(0); Done.Yes("Back at the start") }
+        // They stand on the clip with the buttons under it; what is done to the song is their tap there.
+        Act.Chop -> step.slot.split(' ').let { said ->
+            val named = said.filterNot { it in setOf("phrases", "silence", "hits", "beat", "out", "takes") }.joinToString(" ")
+            showOn(ui, named) { track ->
+                val sung = !track.backing && (track.part ?: roleNamed(track.name))?.voice != false
+                val mode = when (said.first()) { "phrases" -> ChopMode.Phrases; "silence" -> ChopMode.Silence; "hits" -> ChopMode.Hits; "beat" -> ChopMode.Beat; else -> if (sung) ChopMode.Phrases else ChopMode.Hits }
+                ChopSettings(mode, takeOut = "out" in said, under = "takes" in said) to when {
+                    "out" in said -> "The dark parts would go. Nothing changes until you tap Take out"
+                    mode == ChopMode.Silence -> "The silent parts are darker. Take them out if you like, or leave it as it is"
+                    else -> "The lines show where I'd cut. Nothing changes until you tap Chop"
+                }
+            }
+        }
+        Act.ToPads -> step.slot.split(' ').let { said ->
+            val how = when (said.first()) { "phrases" -> ChopMode.Phrases; "silence" -> ChopMode.Silence; "hits" -> ChopMode.Hits; "beat" -> ChopMode.Beat; else -> null }
+            val named = said.filterNot { it in setOf("phrases", "silence", "hits", "beat", "swap") }.joinToString(" ")
+            val swap = "swap" in said
+            val line = if (swap) "Hear them and choose. The pads marked there get new sounds when you tap Replace" else "Hear them and choose. Nothing goes on a pad until you tap Put on pads"
+            // Cut up already and no other way of cutting asked for: those pieces are meant.
+            val cut = if (how == null) recordingMeant(named)?.takeIf { (t, clip) -> t.cutPieces(clip.id).size > 1 } else null
+            if (cut != null) {
+                ui.edit.closeTool()
+                mode(SongMode.Tracks)
+                selectTrack(this, ui, cut.first.id)
+                selectedClip = cut.first.id to cut.second.id
+                ui.open(SongPanel.SampleToKit(cut.first.id, cut.second.id, pieces = swap))
+                Done.Yes(line)
+            } else showOn(ui, named, toPads = swap) { track ->
+                val sung = !track.backing && (track.part ?: roleNamed(track.name))?.voice != false
+                ChopSettings(how ?: if (sung) ChopMode.Phrases else ChopMode.Hits) to line
+            }
+        }
+        Act.Analyze -> showOn(ui, step.slot) { ChopSettings(ChopMode.Auto) to "This is how the recording goes. The lines stand where it changes or rests" }
+        Act.EvenOut -> showOn(ui, step.slot, level = true) { ChopSettings() to "I compare each phrase with the ones around it. Nothing changes until you tap Even out" }
         Act.Undo -> if (canUndo) { undo(); Done.Yes("Taken back. Redo is beside it") } else Done.Not("There's nothing to take back")
         Act.Redo -> if (canRedo) { redo(); Done.Yes("It's back") } else Done.Not("There's nothing to bring back")
         Act.Retake -> if (canRetake) { retake(); Done.Yes() } else Done.Not("There's no take to do over yet")
@@ -129,6 +167,42 @@ internal fun SongController.whatNext(): Next? {
 }
 
 private const val NO_VOICE = "This song has no voice track yet. Add one with the + under the tracks"
+
+/** Opens the Chop page, or Even out, on the recording that is meant, and says what it shows. */
+private fun SongController.showOn(ui: SongUi, word: String, level: Boolean = false, toPads: Boolean? = null, how: (Track) -> Pair<ChopSettings, String>): Done {
+    val (track, clip) = recordingMeant(word) ?: return Done.Not(
+        if (word.isNotBlank() && meant(word).any { t -> t.clips.any { it.isPattern } }) "Those are played from a pattern, so they are in pieces already. This is for recordings"
+        else if (song.tracks.none { t -> t.kind == TRACK_AUDIO && t.clips.isNotEmpty() }) "There's no recording in this song yet" else "Tap the recording you mean, then ask me again",
+    )
+    val (settings, line) = how(track)
+    ui.close()
+    ui.mode = SongMode.Tracks
+    selectTrack(this, ui, track.id)
+    selectedClip = track.id to clip.id
+    ui.edit.openChop(clip.id, settings, level, toPads)
+    return Done.Yes(line)
+}
+
+/** The recording somebody means: the one on the track they named, or the one that is chosen, or on the chosen track, or
+ *  a voice; of several there the one under the line, or the longest. Null when it can't be told. */
+private fun SongController.recordingMeant(word: String): Pair<Track, Clip>? {
+    fun Track.recordings() = if (kind == TRACK_AUDIO) clips.filterNot { it.isPattern } else emptyList()
+    fun on(t: Track): Pair<Track, Clip>? {
+        val all = t.recordings()
+        val at = livePlayhead()
+        return (all.lastOrNull { at >= it.start && at < it.end } ?: all.maxByOrNull { it.length })?.let { t to it }
+    }
+    val named = if (word.isBlank()) emptyList() else meant(word)
+    selectedClip?.let { (tid, cid) ->
+        val t = song.track(tid)
+        val c = t?.recordings()?.find { it.id == cid }
+        if (t != null && c != null && (named.isEmpty() || t in named)) return t to c
+    }
+    named.firstNotNullOfOrNull(::on)?.let { return it }
+    // "My vocals" with a voice in the song that is called something else is that one.
+    val have = song.tracks.filter { it.recordings().isNotEmpty() }
+    return have.find { it.id == selectedTrack }?.let(::on) ?: have.firstOrNull { !it.backing }?.let(::on) ?: have.singleOrNull()?.let(::on)
+}
 
 private fun SongController.trackPanel(ui: SongUi, track: Track?, tab: InspectorTab): Done {
     if (track == null) return Done.Not(NO_VOICE)

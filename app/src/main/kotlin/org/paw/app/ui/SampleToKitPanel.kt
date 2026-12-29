@@ -18,17 +18,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.paw.app.SongController
+import org.paw.app.model.MAX_PAD_FRAMES
+import org.paw.app.model.SAMPLE_RATE
 import org.paw.app.model.TRACK_BEAT
+import org.paw.app.model.cutPieces
 
 // Turns the selected audio clip into a sample on a beat track: which kit it
 // joins (the one Beats mode last showed, to begin with), under what name. Beats mode opens on that kit afterwards, so the new
 // sound is in view.
 
-/** The longest sample the controller keeps; it cuts the rest. Must match
- *  SongController's own limit, which is private to it. */
-private const val MAX_SAMPLE_SECONDS = 30L
+/** The longest sample a pad keeps; the rest is cut. */
+private const val MAX_SAMPLE_SECONDS = MAX_PAD_FRAMES / SAMPLE_RATE
 
 @Composable
 internal fun SampleToKitPanel(controller: SongController, ui: SongUi, p: SongPanel.SampleToKit, modifier: Modifier) {
@@ -47,6 +50,11 @@ internal fun SampleToKitPanel(controller: SongController, ui: SongUi, p: SongPan
     val maxFrames = MAX_SAMPLE_SECONDS * song.sampleRate
     val tooLong = clip.length > maxFrames
     val kept = minOf(clip.length, maxFrames)
+
+    // It was cut up before: the others can come along.
+    val pieces = remember(song.tracks, p) { song.track(p.trackId)?.cutPieces(p.clipId).orEmpty() }
+    var all by remember(p) { mutableStateOf(p.pieces.takeIf { pieces.size > 1 }) }
+    all?.let { over -> PadPicker(controller, ui, p.trackId, pieces, over) { all = null } }
 
     Column(modifier) {
         PanelHeader("Sample to kit", onClose = ui::close)
@@ -75,6 +83,7 @@ internal fun SampleToKitPanel(controller: SongController, ui: SongUi, p: SongPan
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
+            if (pieces.size > 1) AppButton("All ${pieces.size} pieces of it", { all = false }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("kit-pieces"), accent = Colors.accent, height = 44.dp)
             PanelDivider()
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Name", style = BodyStyle, modifier = Modifier.width(72.dp))

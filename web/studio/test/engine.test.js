@@ -28,6 +28,47 @@ test('files: takes are read, measured and changed on a thread', async () => {
   h.end()
 })
 
+test('AutoChop: a recording is read in stretches and cut where the wave rests', async () => {
+  const h = await engine(), path = '/songs/a/audio/two-words.wav'
+  // Made here: a second of tone, half a second of nothing much, a second of tone.
+  const a = tone(330, 120000); for (let i = 48000; i < 72000; i++) a[i] = 0.0005 * Math.sin(i * 1.7)
+  put(h, path, wav([a]))
+  const read = (first, hops) => h.callSlow('soundMap', 'sjiji', 'F', path, 0, 480, first, hops)
+  const all = await read(0, 400), rms = (n) => all[n * 10]
+  assert.equal(all.length, 250 * 10)
+  assert.ok(rms(50) > -11 && rms(50) < -7, `${rms(50)}`)
+  assert.ok(rms(120) < -60, `${rms(120)}`)
+  const parts = [...await read(0, 100), ...await read(100, 100), ...await read(200, 100)]
+  assert.deepEqual(parts, [...all])
+  const [pause, hit] = await h.callSlow('cutSpots', 'sJI', 'J', path, [60000, 72000], [0, 1])
+  assert.ok(pause > 58000 && pause < 62000, `${pause}`)
+  assert.ok(hit > 70800 && hit <= 72000, `${hit}`)
+  h.end()
+})
+
+test('AutoChop: a chopped clip is exported as the whole one was, and without what was taken out', async () => {
+  const h = await engine(), path = '/songs/a/audio/lead.wav'
+  put(h, path, wav([tone(330, 144000).map((x, i) => x * (0.6 + 0.4 * Math.sin(i / 3000)))]))
+  // [from, length, fade in, fade out, gain] of the recording, each where it stood.
+  const out = async (pieces) => {
+    const col = (n) => pieces.map((p) => p[n])
+    h.call('mixdownBegin', '', 'v')
+    h.call('mixdownAddTrack', 'izffzzLJJJJJFLAZFsiI', 'v', 1, false, 0.9, 0.2, false, false, pieces.map(() => path), col(0), col(1), col(0).map((x) => x + 4800), col(2), col(3), col(4), [], [], [], [], 'a', 0, [])
+    h.call('mixdownAddTrack', 'izffzzLJJJJJFLAZFsiI', 'v', -1, true, 1, 0, false, false, [], [], [], [], [], [], [], [], [], [], [], 'a', 0, [])
+    assert.equal(await h.callSlow('mixdownRun', 'isij', 's', 48000, '/songs/out.wav', 32, 153600), '')
+    return f32(h, '/songs/out.wav')
+  }
+  const whole = await out([[0, 144000, 960, 4800, 1]])
+  assert.deepEqual(await out([[0, 50000, 960, 0, 1], [50000, 31234, 0, 0, 1], [81234, 62766, 0, 4800, 1]]), whole)
+  const cut = await out([[0, 48000, 960, 480, 1], [72000, 72000, 480, 4800, 1]])
+  assert.equal(cut.length, whole.length)
+  const at = (b, f) => new Float32Array(b.slice(b.length - (153600 - f) * 8, b.length - (153600 - f) * 8 + 8).buffer)[0]
+  let gap = 0; for (let f = 4800 + 48100; f < 4800 + 71900; f += 7) gap = Math.max(gap, Math.abs(at(cut, f)))
+  assert.ok(gap < 1e-6, `${gap}`)
+  assert.equal(at(cut, 4800 + 100000), at(whole, 4800 + 100000), 'what comes after stands where it stood')
+  h.end()
+})
+
 test('what is written is there the next time, brought in when asked for', async () => {
   const db = new Memory()
   let h = await engine(db)

@@ -23,12 +23,19 @@ g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/effect_audit.cpp "$c/EffectHost.cp
 g++ -std=c++17 -O1 -I"$c" tools/effect_catalog.cpp "$c/EffectHost.cpp" "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o -ldl -lm -o /tmp/effect_catalog
 /tmp/effect_catalog | diff - app/src/test/resources/effects.json || { echo "FAIL  the tests have another catalogue: /tmp/effect_catalog > app/src/test/resources/effects.json"; exit 1; }
 /tmp/effects_sanity
+g++ -std=c++17 -O2 -Wall -Wextra -Iapp/src/main/cpp tools/scratch_sanity.cpp app/src/main/cpp/{WavFile,Sampler}.cpp -o /tmp/scratch_sanity
+/tmp/scratch_sanity
 g++ -std=c++17 -O2 -Iapp/src/main/cpp tools/sampler_sanity.cpp app/src/main/cpp/{WavFile,Sampler}.cpp -o /tmp/sampler_sanity
 /tmp/sampler_sanity
 g++ -std=c++17 -O3 -fassociative-math -fno-signed-zeros -fno-trapping-math -fno-math-errno -Wall -Wextra -I"$c" -c "$c/BleedRemover.cpp" -o /tmp/va_bleed.o
 g++ -std=c++17 -O2 -I"$c" -I"$c/effects/signalsmith" tools/clipfx_sanity.cpp "$c"/{ClipFx,WavFile}.cpp /tmp/va_bleed.o -lpthread -o /tmp/clipfx_sanity
 /tmp/clipfx_sanity
 g++ -std=c++17 -O2 -Wall -Wextra -I"$c" -I"$c/effects/signalsmith" tools/tune_sanity.cpp "$c"/{KeyFinder,TempoFinder,WavFile}.cpp -o /tmp/tune_sanity
+# AutoChop: the curves it goes by, where exactly it cuts, and that a chopped clip sounds as it did.
+g++ -std=c++17 -O2 -Wall -Wextra -I"$c" -I"$c/effects/signalsmith" tools/soundmap_sanity.cpp "$c"/{SoundMap,WavFile}.cpp -o /tmp/soundmap_sanity
+/tmp/soundmap_sanity | grep -v "^PASS"
+g++ -std=c++17 -O2 -Wall -Wextra -I"$c" -I"$c/effects/signalsmith" tools/autochop_sanity.cpp "$c"/{Sampler,SoundMap,Timeline,WavFile}.cpp -o /tmp/autochop_sanity
+/tmp/autochop_sanity
 /tmp/tune_sanity
 g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/recording_sanity.cpp "$c"/{LatencyProbe,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/recording_sanity
 g++ -std=c++17 -O2 -Wall -Wextra -I"$c" tools/tail_sanity.cpp "$c"/{LatencyProbe,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/tail_sanity

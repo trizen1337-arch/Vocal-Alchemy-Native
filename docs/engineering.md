@@ -118,6 +118,13 @@ mass storage mode turns its microSD card into a drive, and recordings are import
 from there (`/XVIVE/XV_0001.wav` and on). The mode is chosen on the recorder at power
 on, so it cannot be an interface and a card reader at once.
 
+### Listening to a recording
+
+`SoundMap` reads the curves of a recording (level, peak, eight octaves, every 10 ms) for AutoChop and what follows it,
+off the audio thread and in stretches that can be stopped. `model/Segments.kt` makes pauses, hits, changes and segments
+of them. See [autochop.md](autochop.md) before writing another analysis. How its pieces get onto pads is in
+[autochop-pads.md](autochop-pads.md); `SongController.putOnPads` is the one way there.
+
 ## Sampler
 
 Finger drumming has to answer within a few milliseconds of the touch, so samples play

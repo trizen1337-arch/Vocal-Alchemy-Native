@@ -21,7 +21,8 @@ export const song = {
   nextPatternId: 2, nextSampleId: 4, tempoBpm: 112, beatsPerBar: 4, beatUnit: 4, loopStart: sec(4), loopEnd: sec(12), loopEnabled: true, clickEnabled: false, countInBars: 0, micBoostDb: 0, lyrics: 'First line of the verse\nand the second after it\n\nthen the hook', takeOrigins: {},
 };
 /** Runs in the page, before the studio has started. */
-export const seed = async ({ song, takes }) => {
+/** [rests] are the seconds of a take where nothing is heard: { name: [[from, to]] }. */
+export const seed = async ({ song, takes, rests = {} }) => {
   const d = await new Promise((ok) => { const r = indexedDB.open('deivox-studio', 1); r.onupgradeneeded = () => { r.result.createObjectStore('names', { keyPath: 'id' }); r.result.createObjectStore('bytes'); }; r.onsuccess = () => ok(r.result); });
   const t = d.transaction(['names', 'bytes'], 'readwrite'), dir = `/Documents/VocalAlchemyAlpha/${song.name}`;
   let id = 100;
@@ -31,11 +32,11 @@ export const seed = async ({ song, takes }) => {
   for (const [name, seconds] of Object.entries(takes)) {
     const n = seconds * 48000, w = new Uint8Array(44 + n * 4), v = new DataView(w.buffer), s = (o, x) => [...x].forEach((c, i) => { w[o + i] = c.charCodeAt(0); });
     s(0, 'RIFF'); v.setUint32(4, w.length - 8, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 2, true); v.setUint32(24, 48000, true); v.setUint32(28, 192000, true); v.setUint16(32, 4, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, n * 4, true);
-    const seed = hash(name) / 10;
+    const seed = hash(name) / 10, quiet = rests[name] || [];
     for (let i = 0; i < n; i++) {
       const at = Math.floor(i / 64), beat = Math.sin(at * 0.35 + seed * 2) > 0.75 ? 1 : 0.55;
       const amp = Math.min(1, Math.max(0.04, Math.abs(0.55 + 0.45 * Math.sin(at * 0.011 + seed)) * beat + 0.15 * Math.sin(at * 0.13 + seed * 3)));
-      const x = Math.round(Math.sin(i * 0.12) * amp * 0.94 * 32767); v.setInt16(44 + i * 4, x, true); v.setInt16(46 + i * 4, x, true);
+      const x = quiet.some(([a, b]) => i >= a * 48000 && i < b * 48000) ? 0 : Math.round(Math.sin(i * 0.12) * amp * 0.94 * 32767); v.setInt16(44 + i * 4, x, true); v.setInt16(46 + i * 4, x, true);
     }
     put(`${dir}/audio/${name}`, w);
   }

@@ -578,7 +578,10 @@ internal fun ClipLane(
         // What a finger is doing to a clip is drawn from the same clip that
         // will be committed, so nothing moves when it lifts.
         val drag = ui.edit.drag
-        fun draw(clip: Clip, carried: Boolean) {
+        // Once for the lane: a chopped clip can be hundreds of pieces.
+        val runs = if (drag == null && track.clips.any { it.fadeIn > 0 || it.fadeOut > 0 }) track.clips.runs() else null
+        val chop = ui.edit.chop?.takeIf { drag == null && it.trackId == track.id }
+        fun draw(clip: Clip, carried: Boolean, index: Int = -1) {
             val x0 = tl.pxOf(clip.start)
             val x1 = tl.pxOf(clip.end)
             if (x1 < 0f || x0 > size.width) return
@@ -599,7 +602,7 @@ internal fun ClipLane(
             // The part a fade takes away is shaded, so it reads as a region
             // and not a stray diagonal.
             // One that was cut through goes on in the next piece.
-            val run = if (drag == null && track.clips.any { it.fadeIn > 0 || it.fadeOut > 0 }) track.clips.let { all -> all.runs().getOrNull(all.indexOfFirst { it.id == clip.id }) } else null
+            val run = runs?.getOrNull(index)
             val fadeIn = run?.fadeIn ?: clip.fadeIn
             val fadeOut = run?.fadeOut ?: clip.fadeOut
             val inAt = if (run == null) x0 else tl.pxOf(run.start)
@@ -613,6 +616,7 @@ internal fun ClipLane(
             if (fadeOut > 0 && fxR < x1) clipRect(x0, top, x1, bot) { drawPath(
                 Path().apply { moveTo(outAt, top); lineTo(fxR, top); lineTo(outAt, bot); close() }, shade,
             ) }
+            chop?.takeIf { it.clipId == clip.id }?.let { drawChop(it, tl, x0, x1, top, bot) }
             // A hairline where one clip meets the next: a cut has to show.
             drawRoundRect(Colors.bg, box, boxSize, corner, style = Stroke(1.dp.toPx()))
             if (!isSel) return
@@ -631,9 +635,9 @@ internal fun ClipLane(
                 }
             }
         }
-        for (clip in track.clips) {
+        for ((i, clip) in track.clips.withIndex()) {
             when {
-                drag == null || drag.clip.id != clip.id || drag.fromTrack != track.id -> draw(clip, false)
+                drag == null || drag.clip.id != clip.id || drag.fromTrack != track.id -> draw(clip, false, i)
                 drag is ClipDrag.Move -> Unit
                 else -> draw(drag.clip, false)
             }
@@ -662,6 +666,25 @@ internal fun ClipLane(
         }
 
         drawLine(Colors.text, Offset(tl.lineX, 0f), Offset(tl.lineX, size.height), strokeWidth = 1.5.dp.toPx())
+    }
+}
+
+/** What the Chop page would do: a line at each cut, what would go in the dark, what would be louder or softer tinted. */
+private fun DrawScope.drawChop(desk: org.paw.app.ChopDesk, tl: TimelineState, x0: Float, x1: Float, top: Float, bot: Float) {
+    val v = desk.view ?: return
+    val l = maxOf(x0, 0f); val r = minOf(x1, size.width)
+    if (r <= l) return
+    clipRect(l, top, r, bot) {
+        for ((i, g) in v.segments.withIndex()) {
+            val a = tl.pxOf(v.from(i)); val b = tl.pxOf(v.to(i))
+            if (b < l || a > r) continue
+            val e = desk.edit(i)
+            val tint = if (e.out) Colors.bg.copy(alpha = 0.75f) else if (e.gainDb != 0f) (if (e.gainDb > 0) Colors.on else Colors.red).copy(alpha = 0.22f)
+                else if (!desk.level && g.kind == org.paw.app.model.SegmentKind.Silent) Colors.bg.copy(alpha = 0.35f) else null
+            if (tint != null) drawRect(tint, Offset(a, top), Size(b - a, bot - top))
+            if (desk.hearing == i) drawRect(Colors.text.copy(alpha = 0.16f), Offset(a, top), Size(b - a, bot - top))
+            if (i > 0 && !desk.level) drawLine(Colors.accent, Offset(a, top), Offset(a, bot), strokeWidth = 1.5.dp.toPx())
+        }
     }
 }
 
