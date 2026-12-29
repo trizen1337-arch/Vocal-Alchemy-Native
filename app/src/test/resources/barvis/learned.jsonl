@@ -1169,3 +1169,124 @@
 {"where": "app", "text": "wertz plok", "want": "none", "slot": "", "also": []}
 {"where": "app", "text": "mnbv cxz", "want": "none", "slot": "", "also": []}
 {"where": "app", "text": "tyghbn uijk", "want": "none", "slot": "", "also": []}
+{"where": "song", "text": "chop up my vocals", "want": "chop", "slot": "phrases vocals", "also": []}
+{"where": "song", "text": "barvis chop this take for me", "want": "chop", "slot": "phrases", "also": []}
+{"where": "song", "text": "chop my verse into lines", "want": "chop", "slot": "phrases verse", "also": []}
+{"where": "song", "text": "split my verse at the pauses", "want": "chop", "slot": "phrases verse", "also": []}
+{"where": "song", "text": "cut this recording into sentences", "want": "chop", "slot": "phrases", "also": []}
+{"where": "song", "text": "slice up the vocals", "want": "chop", "slot": "phrases vocals", "also": []}
+{"where": "song", "text": "chop it up", "want": "chop", "slot": "", "also": []}
+{"where": "song", "text": "chop it", "want": "chop", "slot": "", "also": []}
+{"where": "song", "text": "slice it", "want": "chop", "slot": "", "also": []}
+{"where": "song", "text": "slice this up", "want": "chop", "slot": "", "also": []}
+{"where": "song", "text": "can you split this take into pieces", "want": "chop", "slot": "", "also": []}
+{"where": "song", "text": "chop the hook up line by line", "want": "chop", "slot": "phrases hook", "also": []}
+{"where": "song", "text": "split it phrase by phrase", "want": "chop", "slot": "phrases", "also": []}
+{"where": "song", "text": "break my freestyle into phrases", "want": "chop", "slot": "phrases", "also": []}
+{"where": "song", "text": "cut it up between breaths", "want": "chop", "slot": "phrases", "also": []}
+{"where": "song", "text": "auto chop this", "want": "chop", "slot": "", "also": []}
+{"where": "song", "text": "autochop my voice", "want": "chop", "slot": "phrases voice", "also": []}
+{"where": "song", "text": "find the silence in this take", "want": "chop", "slot": "silence", "also": []}
+{"where": "song", "text": "show me the gaps", "want": "chop", "slot": "silence", "also": []}
+{"where": "song", "text": "where is the dead air", "want": "chop", "slot": "silence", "also": []}
+{"where": "song", "text": "take out all the silence", "want": "chop", "slot": "silence", "also": []}
+{"where": "song", "text": "strip the silence", "want": "chop", "slot": "silence", "also": []}
+{"where": "song", "text": "remove the gaps between my lines", "want": "chop", "slot": "silence", "also": []}
+{"where": "song", "text": "get rid of the silent parts", "want": "chop", "slot": "silence", "also": []}
+{"where": "song", "text": "mark the empty parts", "want": "chop", "slot": "silence", "also": []}
+{"where": "song", "text": "cut out all the pauses", "want": "chop", "slot": "silence", "also": []}
+{"where": "song", "text": "where am i not saying anything", "want": "chop", "slot": "silence", "also": []}
+{"where": "song", "text": "find where nothing is happening", "want": "chop", "slot": "silence", "also": []}
+{"where": "song", "text": "slice this loop to the beat", "want": "chop", "slot": "beat", "also": []}
+{"where": "song", "text": "chop the sample on the beat", "want": "chop", "slot": "beat sample", "also": []}
+{"where": "song", "text": "cut this every bar", "want": "chop", "slot": "beat", "also": []}
+{"where": "song", "text": "split it every four beats", "want": "chop", "slot": "beat", "also": []}
+{"where": "song", "text": "chop it to the grid", "want": "chop", "slot": "beat", "also": []}
+{"where": "song", "text": "slice the piano on every beat", "want": "chop", "slot": "beat piano", "also": []}
+{"where": "song", "text": "cut it up by bars", "want": "chop", "slot": "beat", "also": []}
+{"where": "song", "text": "chop this in time with the song", "want": "chop", "slot": "beat", "also": []}
+{"where": "song", "text": "chop the drum break", "want": "chop", "slot": "hits drum", "also": []}
+{"where": "song", "text": "slice the drums", "want": "chop", "slot": "hits drums", "also": []}
+{"where": "song", "text": "slice up this drum loop", "want": "chop", "slot": "hits drum", "also": []}
+{"where": "song", "text": "cut the loop at every hit", "want": "chop", "slot": "hits", "also": []}
+{"where": "song", "text": "split the drums into single hits", "want": "chop", "slot": "hits drums", "also": []}
+{"where": "song", "text": "slice it at the transients", "want": "chop", "slot": "hits", "also": []}
+{"where": "song", "text": "chop the breakbeat", "want": "chop", "slot": "hits", "also": []}
+{"where": "song", "text": "slice every kick and snare", "want": "chop", "slot": "hits kick", "also": []}
+{"where": "song", "text": "chop up this sample", "want": "chop", "slot": "sample", "also": []}
+{"where": "song", "text": "dice up this loop", "want": "chop", "slot": "hits", "also": []}
+{"where": "song", "text": "chop all my takes the same", "want": "chop", "slot": "phrases", "also": []}
+{"where": "song", "text": "analyze my recording", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "analyze this take", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "analyse the vocals", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "analyze it", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "scan my recording", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "check out what is in this recording", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "inspect this clip", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "study this take and tell me whats in it", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "where does the sound change", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "show me where it changes", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "where does my voice change", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "find where the tone shifts", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "mark the spots where the recording is different", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "when does the sound switch up", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "tell me where the mic sounds different", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "where did the room sound change", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "break this recording down for me", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "look at this take and tell me what you see", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "do an analysis of the audio", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "run an analysis on this clip", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "where is it different", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "does the recording change anywhere", "want": "analyze", "slot": "", "also": []}
+{"where": "song", "text": "even out my vocals", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "even out the volume", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "even out the loud parts and the quiet parts", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "level out my verse", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "smooth out the volume", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "smooth out my levels", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "my volume is all over the place", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "the volume keeps jumping", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "some words are louder than others", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "some lines are way quieter than the rest", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "parts of my verse are too quiet", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "which parts are too loud", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "find the parts that are too quiet", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "show me the loud spots", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "where am i too loud", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "my levels are uneven", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "the loudness is inconsistent in this take", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "make the volume the same all the way through", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "keep my voice at a steady volume", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "make all my lines the same volume", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "fix the uneven parts", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "is my volume consistent", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "i got louder in the middle fix that", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "i moved away from the mic in the middle and it got quiet", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "half of this take is quieter", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "some phrases stick out", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "balance the loud and quiet lines in my verse", "want": "even_out", "slot": "", "also": []}
+{"where": "song", "text": "how do i chop a sample", "want": "how:edit_clip", "slot": "", "also": ["chop"]}
+{"where": "song", "text": "how do i cut one word out", "want": "how:edit_clip", "slot": "", "also": []}
+{"where": "song", "text": "how do i slice my vocals", "want": "how:edit_clip", "slot": "", "also": ["chop"]}
+{"where": "song", "text": "how can i even out my volume", "want": "how:volume", "slot": "", "also": ["even_out"]}
+{"where": "song", "text": "split the drums from this song", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "chop the vocals out of this song", "want": "cant", "slot": "", "also": []}
+{"where": "song", "text": "the whole song is too quiet", "want": "mastering", "slot": "", "also": ["how:master", "volume"]}
+{"where": "song", "text": "turn the quiet track up", "want": "volume", "slot": "quiet up", "also": []}
+{"where": "song", "text": "make this loud", "want": "mastering", "slot": "", "also": ["volume"]}
+{"where": "song", "text": "change the drums", "want": "pads", "slot": "", "also": ["add_drums"]}
+{"where": "song", "text": "cut the beat", "want": "mute", "slot": "beat", "also": ["stop"]}
+{"where": "song", "text": "cut", "want": "stop", "slot": "", "also": []}
+{"where": "song", "text": "cut the music", "want": "stop", "slot": "", "also": ["mute"]}
+{"where": "song", "text": "break it down", "want": "none", "slot": "", "also": ["analyze", "cant"]}
+{"where": "song", "text": "make the verse louder", "want": "volume", "slot": "", "also": []}
+{"where": "song", "text": "make the adlibs quieter", "want": "volume", "slot": "", "also": []}
+{"where": "song", "text": "the bridge should be louder", "want": "volume", "slot": "", "also": []}
+{"where": "song", "text": "make my second voice softer", "want": "volume", "slot": "", "also": []}
+{"where": "song", "text": "theres a hum in every take i did", "want": "how:noise", "slot": "", "also": []}
+{"where": "song", "text": "i can hear my ac in the background of the recording", "want": "how:noise", "slot": "", "also": []}
+{"where": "song", "text": "where are the volume sliders", "want": "mixer", "slot": "", "also": []}
+{"where": "song", "text": "let me see all my recordings of this verse", "want": "takes", "slot": "", "also": []}
+{"where": "song", "text": "list every take of the hook", "want": "takes", "slot": "", "also": []}
+{"where": "song", "text": "show me the takes i did today", "want": "takes", "slot": "", "also": []}
+{"where": "song", "text": "where is the compressor", "want": "effects", "slot": "", "also": []}

@@ -39,6 +39,23 @@ class BarvisTest {
         does("dark with a little echo", Act.SaySound, null, Where.Song)
     }
 
+    /** What was asked for with AutoChop, word for word, and that asking how is still answered instead of done. */
+    @Test fun chopsLooksAndEvensOut() {
+        does("Chop my vocals.", Act.Chop, "phrases vocals", Where.Song)
+        does("Split this recording into phrases.", Act.Chop, "phrases", Where.Song)
+        does("Find the silent parts.", Act.Chop, "silence", Where.Song)
+        does("Slice this sample on the beat.", Act.Chop, "beat sample", Where.Song)
+        does("Chop this drum loop.", Act.Chop, "hits drum", Where.Song)
+        does("Analyze this recording.", Act.Analyze, "", Where.Song)
+        does("Find inconsistent volume.", Act.EvenOut, "", Where.Song)
+        does("Show me where the recording changes.", Act.Analyze, "", Where.Song)
+        does("take out all the silence", Act.Chop, "silence out", Where.Song)
+        assertTrue(barvis.hear("how do i chop a sample", Where.Song) is Heard.Explain)
+        assertTrue(barvis.hear("split this song into stems", Where.Song) is Heard.No)
+        // None of them changes the song by itself: they open a page with the buttons on it.
+        for (a in listOf(Act.Chop, Act.Analyze, Act.EvenOut)) assertEquals(Kind.Go, a.kind)
+    }
+
     /** With a song open it is this song that is recorded, unless another one is asked for. */
     @Test fun recordsTheSongThatIsOpen() {
         does("let's record", Act.Record, null, Where.Song)

@@ -28,6 +28,24 @@ test('files: takes are read, measured and changed on a thread', async () => {
   h.end()
 })
 
+test('AutoChop: a recording is read in stretches and cut where the wave rests', async () => {
+  const h = await engine(), path = '/songs/a/audio/two-words.wav'
+  // Made here: a second of tone, half a second of nothing much, a second of tone.
+  const a = tone(330, 120000); for (let i = 48000; i < 72000; i++) a[i] = 0.0005 * Math.sin(i * 1.7)
+  put(h, path, wav([a]))
+  const read = (first, hops) => h.callSlow('soundMap', 'sjiji', 'F', path, 0, 480, first, hops)
+  const all = await read(0, 400), rms = (n) => all[n * 10]
+  assert.equal(all.length, 250 * 10)
+  assert.ok(rms(50) > -11 && rms(50) < -7, `${rms(50)}`)
+  assert.ok(rms(120) < -60, `${rms(120)}`)
+  const parts = [...await read(0, 100), ...await read(100, 100), ...await read(200, 100)]
+  assert.deepEqual(parts, [...all])
+  const [pause, hit] = await h.callSlow('cutSpots', 'sJI', 'J', path, [60000, 72000], [0, 1])
+  assert.ok(pause > 58000 && pause < 62000, `${pause}`)
+  assert.ok(hit > 70800 && hit <= 72000, `${hit}`)
+  h.end()
+})
+
 test('what is written is there the next time, brought in when asked for', async () => {
   const db = new Memory()
   let h = await engine(db)

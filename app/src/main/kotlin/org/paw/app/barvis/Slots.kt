@@ -16,6 +16,14 @@ internal fun slotOf(a: Act, cue: String, ts: List<Tok>, line: String, reader: Re
     return when (a) {
         // Read in full by what does it: SaySound.kt, MixWish.kt.
         Act.SaySound, Act.MixForMe -> line.trim()
+        // How to cut, then the track that was named: "hits drums". Neither has to be there. "out" beside the silence
+        // when it is to go, "takes" when the ones underneath are meant as well.
+        Act.Chop -> chopMode(ws).let { how ->
+            val out = if (how == "silence" && ws.any { it in TAKING_OUT }) "out" else ""
+            val named = if (how == "beat") ws.firstOrNull { it in TRACK_WORDS && it != "beat" && it != "me" }.orEmpty() else track().takeIf { it != "me" }.orEmpty()
+            listOf(how, out, if ("takes" in ws) "takes" else "", named).filter { it.isNotEmpty() }.joinToString(" ")
+        }
+        Act.Analyze, Act.EvenOut -> track().takeIf { it != "me" }.orEmpty()
         Act.SetTempo -> number(30f..300f).ifEmpty { if (ws.any { it in setOf("faster", "up", "quicker") }) "faster" else if (ws.any { it in setOf("slower", "slow", "down") }) "slower" else "" }
         Act.CountIn -> if (ws.any { it in OFF }) "off" else number(1f..4f)
         Act.Mute -> track().let { t -> if (ws.contains("unmute") || (ws.contains("back") && ws.any { it in BACK_ON && it != "back" })) "$t on".trim() else t }
@@ -30,6 +38,24 @@ internal fun slotOf(a: Act, cue: String, ts: List<Tok>, line: String, reader: Re
             val odd = ts.indices.filter { !reader.knows(ts[it].w) }
             if (cue.isNotEmpty()) cue.trim() else if (odd.isEmpty()) "" else { var end = odd.first(); while (end + 1 in odd) end++; line.substring(ts[odd.first()].from, ts[end].to) }
         }
+        else -> ""
+    }
+}
+
+private val QUIET = setOf("silent", "silence", "silences", "silents", "gap", "gaps", "pauses", "empty", "dead_air", "quiet", "air")
+private val TAKING_OUT = setOf("take", "cut", "remove", "strip", "clean", "get", "delete", "get_rid_of", "kill", "lose")
+private val STRUCK = setOf("drum", "drums", "kick", "kicks", "snare", "snares", "hats", "clap", "claps", "hit", "hits", "transient", "transients", "percussion", "break", "loop", "808", "notes")
+private val SPOKEN = setOf("phrase", "phrases", "line", "lines", "sentence", "sentences", "breath", "breaths", "words", "verse", "vocals", "voice", "adlibs", "freestyle", "hook")
+
+/** Which way of cutting is meant: a word the Chop page knows, or nothing. */
+private fun chopMode(ws: List<String>): String {
+    fun on(vararg what: String) = ws.withIndex().any { (i, w) -> w in what && ws.subList(maxOf(0, i - 3), i).any { it in setOf("on", "to", "by", "every", "each", "with", "into", "in", "at") } }
+    return when {
+        ws.any { it in STRUCK } && !on("beat", "beats", "bar", "bars", "grid", "tempo") -> "hits"
+        on("beat", "beats", "bar", "bars", "grid", "tempo", "measure", "measures") -> "beat"
+        ws.any { it in TAKING_OUT || it in setOf("find", "show", "where", "mark", "detect") } && ws.any { it in QUIET } -> "silence"
+        ws.any { it in SPOKEN } -> "phrases"
+        ws.any { it in QUIET } -> "silence"
         else -> ""
     }
 }
