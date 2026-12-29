@@ -135,7 +135,7 @@ private fun Held(name: String, on: Boolean, modifier: Modifier, onChange: (Boole
 @Composable
 private fun Platter(c: SongController, color: Color, turns: () -> Float, modifier: Modifier) {
     Canvas(
-        modifier.testTag("record").semantics { contentDescription = "Record" }.pointerInput(c) {
+        modifier.testTag("scratch-platter").semantics { contentDescription = "Scratch platter" }.pointerInput(c) {
             awaitEachGesture {
                 val down = awaitFirstDown()
                 val mid = Offset(size.width / 2f, size.height / 2f)

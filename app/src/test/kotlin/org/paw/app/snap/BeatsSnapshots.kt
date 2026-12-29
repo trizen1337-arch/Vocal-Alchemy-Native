@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -351,7 +352,7 @@ class BeatsSnapshots : SnapshotBase() {
         compose.onNodeWithText("Stop").assertExists()
         // From the top round to the right, in ten steps.
         fun at(i: Int, w: Float, sign: Int = 1): Offset { val a = sign * i / 10f * Math.PI.toFloat() / 2; return Offset(w / 2 + w * 0.4f * kotlin.math.sin(a), w / 2 - w * 0.4f * kotlin.math.cos(a)) }
-        compose.onNodeWithTag("record").performTouchInput { down(at(0, width.toFloat())); for (i in 1..10) moveTo(at(i, width.toFloat())) }
+        compose.onNodeWithTag("scratch-platter").performTouchInput { down(at(0, width.toFloat())); for (i in 1..10) moveTo(at(i, width.toFloat())) }
         compose.waitForIdle()
         assertEquals(1, told(org.paw.app.DECK_GRAB).size)
         assertEquals(org.paw.app.ui.TURN_FRAMES / 4, told(org.paw.app.DECK_TURN).sumOf { it[2].toDouble() }.toFloat(), 30f)
@@ -361,14 +362,25 @@ class BeatsSnapshots : SnapshotBase() {
         compose.waitForIdle()
         snap("pads-scratch-portrait")
         compose.onNodeWithTag("record-cut").performTouchInput { up(1) }
-        compose.onNodeWithTag("record").performTouchInput { up() }
+        compose.onNodeWithTag("scratch-platter").performTouchInput { up() }
         compose.waitForIdle()
         assertEquals(listOf(1f, 0f), told(org.paw.app.DECK_CUT).map { it[2] })
         assertEquals(1, told(org.paw.app.DECK_LET_GO).size)
         ShadowEngine.deck.clear()
-        compose.onNodeWithTag("record").performTouchInput { down(at(0, width.toFloat())); for (i in 1..10) moveTo(at(i, width.toFloat(), -1)); up() }
+        compose.onNodeWithTag("scratch-platter").performTouchInput { down(at(0, width.toFloat())); for (i in 1..10) moveTo(at(i, width.toFloat(), -1)); up() }
         compose.waitForIdle()
         assertEquals(-org.paw.app.ui.TURN_FRAMES / 4, told(org.paw.app.DECK_TURN).sumOf { it[2].toDouble() }.toFloat(), 30f)
+        ShadowEngine.deck.clear()
+        compose.onNodeWithTag("scratch-platter").performMouseInput {
+            moveTo(at(0, width.toFloat()))
+            press()
+            for (i in 1..10) moveTo(at(i, width.toFloat()))
+            release()
+        }
+        compose.waitForIdle()
+        assertEquals(1, told(org.paw.app.DECK_GRAB).size)
+        assertEquals(org.paw.app.ui.TURN_FRAMES / 4, told(org.paw.app.DECK_TURN).sumOf { it[2].toDouble() }.toFloat(), 30f)
+        assertEquals(1, told(org.paw.app.DECK_LET_GO).size)
         // Another pad, the motor, and away.
         compose.onNodeWithTag("record-${pad(c, 1).id}").performScrollTo().performClick(); settle()
         assertEquals(index + 1f, told(org.paw.app.DECK_ON).last()[1]); assertEquals(pad(c, 1).id, ui.beatsPad)

@@ -8,6 +8,7 @@ The engine now routes a replacement pad to its own track before rendering it. It
 
 ## Verification and integration
 
+- Local validation passed for the Android Compose touch and mouse test, optimized scratch DSP suite, ASan/UBSan scratch run with leak detection disabled, 55 native session checks, and website unit suite. Touch and mouse are simulated.
 - Core-loop CI run 52523531040 passed its quick job at the recovered commit. The full build and emulator jobs were skipped. The completion branch runs the existing read-only core-loop workflow, including its Android emulator checks.
 - Web and Windows use the separate web Studio engine and have no Scratch Deck control on this branch. The web and desktop trees match the earlier AutoChop-to-pads baseline at `77ad6d6`, whose CI run 52515793568 passed Chromium and WebKit, Windows Edge, and the Electron startup smoke test. Those results cover the existing sampler and AutoChop paths.
 - Keep the AutoChop and sampler ancestor commits when integrating. There are no server settings, database migrations, or project schema changes for DJ-002. The deck ships with an Android build that contains both the Kotlin UI and native engine from this branch.
