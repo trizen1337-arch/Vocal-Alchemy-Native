@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "AudioDiagnostics.h"
 #include "HoldBack.h"
 #include "LatencyProbe.h"
 #include "LiveSource.h"
@@ -189,6 +190,8 @@ public:
     std::string openStreams(int inputDeviceId, int outputDeviceId, int sampleRate,
                             bool builtinMic);
     void closeStreams();
+    void setAudioDiagnostics(bool enabled);
+    std::string audioDiagnostics();
 
     // Round-trip latency of the currently open route, in frames, or -1 while
     // the streams cannot report one. Bluetooth output runs 15-30x the USB
@@ -523,6 +526,8 @@ private:
     // Callback thread only, all five, and only from onAudioReady.
     // applyFaderPanMeter writes the master output and returns its burst peak.
     void captureInput(oboe::AudioStream* in, bool mayStart);
+    void inputReadError(oboe::Result error);
+    void noteStreamLoss();
     void tuneOutput(oboe::AudioStream* out, oboe::AudioStream* in, int frames);
     void adoptSeek(uint64_t gen);
     void keepTails(int frames);
@@ -617,14 +622,20 @@ private:
     int32_t mOutBurst = 0;            // set at open, streams down
     int32_t mOutBufferFrames = 0;     // callback-owned once open
     int32_t mOutBufferCap = 0;        // set at open
-    int32_t mXRunsSeen = 0;           // callback only: last count acted on
+    int32_t mInputXRunsSeen = -1, mOutputXRunsSeen = -1;  // callback only
+    bool mWroteInputLoss = false;  // callback only, reset with streams down
     int mTuneCountdown = 0;           // callback only
     int mExtraBursts = 0;             // learned from dropouts, kept while the device stays
     int mBufferDevice = -1;           // the device they were learned on
     bool mHearsLive = false;          // callback only: a track passes the input through
     int64_t mByHandLeft = 0;          // callback only: frames since a pad or key, counting down
     int32_t mOutBufferAsked = 0;      // callback only
-    std::atomic<int64_t> mXRunsPub{0};
+    std::atomic<int64_t> mInXRunsPub{0}, mOutXRunsPub{0};
+    std::atomic<bool> mInXRunsAvailable{false}, mOutXRunsAvailable{false};
+    AudioDiagnostics mAudioDiagnostics;
+    AudioRouteReport mReportInput, mReportOutput;  // control lock
+    int mReportRequestedRate = 0;
+    bool mReportBuiltinMic = false;
     std::atomic<int64_t> mRingsDry{0};  // times the disk was late for a track
     std::atomic<int> mOutBufferPub{0};
     std::atomic<int> mOutExtraPub{0};

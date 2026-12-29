@@ -1527,7 +1527,57 @@ class SongController(
         }
     }
 
+    var collectingAudioDiagnostics by mutableStateOf(false)
+        private set
+
+    var finishedAudioDiagnostics: String? by mutableStateOf(null)
+        private set
+
+    fun toggleAudioDiagnostics() {
+        finishedAudioDiagnostics = if (collectingAudioDiagnostics) audioDiagnosticsReport() else null
+        collectingAudioDiagnostics = !collectingAudioDiagnostics
+        Engine.setAudioDiagnostics(collectingAudioDiagnostics)
+    }
+
+    fun copyAudioDiagnostics() {
+        val report = finishedAudioDiagnostics ?: audioDiagnosticsReport()
+        exportAudioDiagnostics(context, report)
+    }
+
+    private fun audioDiagnosticsReport(): String {
+        val input = when (currentInput) {
+            InputDevice.Mic -> "built-in or default microphone"
+            InputDevice.None -> "none"
+            InputDevice.AnyUsb, is InputDevice.Usb -> "selected external input"
+        }
+        val output = when (activeOutputRoute.substringBefore(':')) {
+            "phone" -> "built-in or default output"
+            "usb" -> "USB"
+            "wired" -> "wired"
+            "bt" -> "Bluetooth"
+            "hdmi" -> "HDMI"
+            "" -> "unknown"
+            else -> "selected system output"
+        }
+        val tracks = song.tracks.filter { it.armed }
+        val report = org.json.JSONObject(Engine.audioDiagnostics())
+            .put("appVersion", context.packageManager.getPackageInfo(context.packageName, 0).versionName)
+            .put("selectedInput", input)
+            .put("selectedOutput", output)
+            .put("outputSelection", if (outputDevice.isEmpty()) "automatic" else "explicit")
+            .put("armedTracks", tracks.size)
+            .put("monitoringTracks", tracks.count { it.monitor })
+            .put("enabledMonitorEffects", tracks.filter { it.monitor }.sumOf { t -> t.effects.count { !it.bypass } })
+            .put("recording", status.recording)
+        return report.toString()
+    }
+
     fun stop() {
+        if (collectingAudioDiagnostics) {
+            Engine.setAudioDiagnostics(false)
+            collectingAudioDiagnostics = false
+        }
+        finishedAudioDiagnostics = null
         audition = null
         cancelPendingRecord()
         cancelResume()

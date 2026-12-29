@@ -262,6 +262,15 @@ JNIEXPORT jstring JNICALL Java_org_paw_app_Engine_openStreams(
                                      .c_str());
 }
 
+JNIEXPORT void JNICALL Java_org_paw_app_Engine_setAudioDiagnostics(JNIEnv*, jobject, jboolean enabled) {
+    AudioEngine::instance().setAudioDiagnostics(enabled != JNI_FALSE);
+}
+
+JNIEXPORT jstring JNICALL Java_org_paw_app_Engine_audioDiagnostics(JNIEnv* env, jobject) {
+    const auto report = AudioEngine::instance().audioDiagnostics();
+    return env->NewStringUTF(report.c_str());
+}
+
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_closeStreams(JNIEnv*, jobject) {
     AudioEngine::instance().closeStreams();
 }

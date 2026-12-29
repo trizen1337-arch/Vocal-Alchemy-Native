@@ -17,7 +17,7 @@ enum class Usage { Media };
 enum class AudioFormat { Invalid, Unspecified, I16, Float, I24, I32 };
 enum class SampleRateConversionQuality { Medium };
 enum class InputPreset { Camcorder, Unprocessed };
-enum class Result { OK, ErrorDisconnected, ErrorClosed, ErrorUnavailable };
+enum class Result { OK, ErrorInvalidRate, ErrorInvalidFormat, ErrorDisconnected, ErrorClosed, ErrorUnavailable };
 enum class DataCallbackResult { Continue, Stop };
 inline const char* convertToText(Result r) {
     return r == Result::OK ? "ok" : r == Result::ErrorDisconnected ? "disconnected" : r == Result::ErrorClosed ? "closed" : "unavailable";
@@ -128,7 +128,10 @@ public:
     int32_t getBufferCapacityInFrames() const { return kBurst * 2; }
     int32_t getBufferSizeInFrames() const { return kBurst * 2; }
     ResultWithValue<int32_t> setBufferSizeInFrames(int32_t) { return kBurst * 2; }
-    ResultWithValue<int32_t> getXRunCount() { return dir == Direction::Output ? WebSound::missed.load(std::memory_order_relaxed) : 0; }
+    ResultWithValue<int32_t> getXRunCount() {
+        if (dir == Direction::Input) return Result::ErrorUnavailable;
+        return WebSound::missed.load(std::memory_order_relaxed);
+    }
 
 private:
     uint64_t w = 0, r = 0;

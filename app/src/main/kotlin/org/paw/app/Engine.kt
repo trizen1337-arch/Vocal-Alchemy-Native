@@ -23,6 +23,9 @@ object Engine {
 
     external fun closeStreams()
 
+    external fun setAudioDiagnostics(enabled: Boolean)
+    external fun audioDiagnostics(): String
+
     /**
      * Round-trip latency the open route reports, in frames, or -1 when the
      * streams have no timestamp yet. Used to compensate routes the loopback
