@@ -11,6 +11,23 @@ class TalkTest {
     private val barvis = Barvis(SmallEar(File("src/main/assets/barvis/ear.bin").readBytes()))
     private fun ask(line: String, where: Where = Where.App, taking: Boolean = false, next: Next? = null) = barvis.reply(line, where, next = { next }, taking = taking)
 
+    @Test fun spokenTranscriptsPreviewInsteadOfExecuting() {
+        for (line in listOf("yo, Jarvis, pull up my feet!", "hey bar vis could you show me the feed", "um... please open the feed?")) {
+            val result = barvis.spoken(line, Where.App)
+            assertTrue(result.go.isEmpty())
+            assertEquals(line, Act.Feed, result.buttons.single().steps.single().act)
+        }
+        assertEquals(Act.Studio, barvis.spoken("take me to the door", Where.App).buttons.single().steps.single().act)
+        for (line in listOf("don't record", "no, stop", "do not delete my song", "uh...")) {
+            val result = barvis.spoken(line, Where.Song)
+            assertTrue(line, result.go.isEmpty() && result.buttons.isEmpty())
+        }
+        for (line in listOf("delete my song", "mute or unmute", "record", "rewind and play", "shhh crackle")) {
+            for (where in Where.entries) assertTrue(line, barvis.spoken(line, where).go.isEmpty())
+        }
+        assertEquals(Act.Record, barvis.spoken("let's record", Where.Song).buttons.single().steps.single().act)
+    }
+
     @Test fun doesItOrSaysIt() {
         assertEquals(listOf(Act.Feed), ask("open the feed").go.map { it.act })
         val how = ask("how do I tune my voice?")

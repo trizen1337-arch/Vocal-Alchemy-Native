@@ -8,7 +8,7 @@ import { session, useSession, useLoad, api, q, label } from './core.js';
 import { player } from './player.js';
 import { SheetBody, Push, IconButton, Input, cx } from './look.js';
 import { studio } from './door.js';
-import { ears, askDevice } from './ears.js';
+import { ears, askDevice, locales } from './ears.js';
 import { keepProblem } from './team.js';
 
 let him = null;
@@ -91,6 +91,7 @@ let last = null;
 export function BarvisCard({ close, listening = false, how = null }) {
   useSession();
   const [b, setB] = useState(null), [words, setWords] = useState(''), [reply, setReply] = useState(null), [trouble, setTrouble] = useState(null), [lit, setLit] = useState(false), [miss, setMiss] = useState(null), [thanks, setThanks] = useState(false);
+  const [heard, setHeard] = useState([]), [language, setLanguage] = useState(ears.language);
   const box = useRef(null);
   const names = useLoad('barvis-names', async () => {
     if (!session.signedIn || !session.me) return [];
@@ -102,26 +103,52 @@ export function BarvisCard({ close, listening = false, how = null }) {
   useEffect(() => { if (b) { if (how) setReply(b.explain(how)); else if (listening && ears.here) listen(); else box.current?.querySelector('input')?.focus(); } }, [b]);
   const done = (d) => { if (d.not) { setTrouble(d.not); setReply(null); } else { close(); if (d.say) session.say(d.say); } };
   const act = async (steps) => done(await run(steps));
-  const ask = (line) => {
+  const ask = (line, speech = false) => {
     if (!line.trim() || !b) return;
     setTrouble(null); setMiss(null); setThanks(false);
-    const r = b.reply(line, 'app', names, newest, false);
+    if (!speech) setHeard([]);
+    if (speech && !b.spoken) {
+      setTrouble('Refresh to load speech commands, or type instead.');
+      return;
+    }
+    const r = speech ? b.spoken(line, names, newest) : b.reply(line, 'app', names, newest, false);
     last = { line: line.trim(), took: r.took };
     if (r.go.length) act(r.go); else setReply(r);
   };
   const listen = () => {
-    player.stop(); setWords(''); setReply(null); setTrouble(null); setMiss(null); setLit(true);
-    ears.listen(setWords, (s) => { setLit(false); setWords(s); ask(s); }, (why) => { setLit(false); setTrouble(why); });
+    player.stop(); setHeard([]); setWords(''); setReply(null); setTrouble(null); setMiss(null); setLit(true);
+    ears.listen(s => setWords(s.slice(0, 300)), s => {
+      setLit(false);
+      setWords(s.slice(0, 300));
+      setHeard([s, ...ears.alternatives].filter(x => x.length <= 300));
+      if (s.length > 300) setTrouble('Too long. Try a shorter command.');
+      else ask(s, true);
+    }, why => { setLit(false); setTrouble(why); });
   };
   const sayMiss = () => { missed(b.miss(miss.line, 'app', miss.took)); setMiss(null); setThanks(true); last = null; };
   const examples = b && !lit && (reply?.examples || (!reply && !trouble));
   return html`<${SheetBody} title="Barvis"><div class="barvis" ref=${box}>
-    <${Input} value=${words} onInput=${setWords} max=${300} placeholder=${lit ? 'Listening…' : b?.asks || 'Where to, or what do you need?'} onDone=${() => ask(words)}
-      trail=${html`${words && !lit && html`<${IconButton} g="Close" label="Clear the words" size=${40} icon=${16} color="var(--dim)" onClick=${() => { setWords(''); setReply(null); setTrouble(null); setMiss(null); box.current?.querySelector('input')?.focus(); }}/>`}${ears.here && html`<${IconButton} g=${lit ? 'Pause' : 'Record'} label=${lit ? 'Done speaking' : 'Speak'} size=${42} icon=${21} color=${lit ? 'var(--on)' : 'var(--accent)'} onClick=${() => (lit ? ears.enough() : listen())}/>`}`}/>
+    <${Input} value=${words} onInput=${value => {
+      if (lit) { ears.stop(); setLit(false); }
+      setHeard([]); setWords(value); setReply(null); setTrouble(null);
+    }} max=${300} placeholder=${lit ? 'Listening…' : b?.asks || 'Where to, or what do you need?'} onDone=${() => !lit && ask(words, heard.length > 0)}
+      trail=${html`${words && !lit && html`<${IconButton} g="Close" label="Clear the words" size=${40} icon=${16} color="var(--dim)" onClick=${() => { setHeard([]); setWords(''); setReply(null); setTrouble(null); setMiss(null); box.current?.querySelector('input')?.focus(); }}/>`}${ears.here && html`<${IconButton} g=${lit ? 'Pause' : 'Record'} label=${lit ? 'Done speaking' : 'Speak'} size=${42} icon=${21} color=${lit ? 'var(--on)' : 'var(--accent)'} onClick=${() => (lit ? ears.enough() : listen())}/>`}`}/>
     ${lit && ears.note && html`<p class="small">${ears.note}</p>`}
     ${trouble && html`<p class="barvissaid">${trouble}</p>`}
     ${reply && html`${reply.title && html`<p class="title">${reply.title}</p>`}<p class="barvissaid">${reply.text}</p>
       <div class="barvisways">${reply.buttons.map((c) => html`<${Push} key=${c.label} text=${c.label} look=${c.main ? 'main' : 'quiet'} onClick=${() => (c.how ? setReply(b.explain(c.how)) : act(c.steps))}/>`)}</div>`}
+    ${!lit && words.trim() && !reply && html`<${Push} text="Ask Barvis" onClick=${() => ask(words, heard.length > 0)}/>`}
+    ${!lit && ears.here && html`<div class="barvistry">
+      <label class="small">Speech <select class="chip" aria-label="English speech region" value=${language}
+        onChange=${e => { ears.language = e.target.value; setLanguage(ears.language); }}>
+        ${locales.map(tag => html`<option value=${tag}>${tag}</option>`)}
+      </select></label>
+      ${(heard.length > 0 || trouble) && html`<button class="chip" onClick=${listen}>Try again</button>`}
+    </div>`}
+    ${!lit && heard.length > 1 && html`<div class="barvisways">
+      <p class="small">Did you say one of these?</p>
+      ${heard.filter(x => x !== words).map(x => html`<${Push} text=${x} look="quiet" onClick=${() => { setWords(x); ask(x, true); }}/>`)}
+    </div>`}
     ${examples && html`<div class="barvistry">${b.examples.map((e) => html`<button type="button" class="chip" key=${e} onClick=${() => { setWords(e); ask(e); }}>${e}</button>`)}</div>`}
     ${thanks ? html`<p class="small">Thank you. He learns from it</p>` : miss ? html`<p>Send “${miss.line}” to the people who make Deivox, so he learns it? Only this line and what he made of it go out.</p><div class="pair low"><${Push} text="Send it" onClick=${sayMiss}/><${Push} text="No" look="quiet" onClick=${() => { setMiss(null); last = null; }}/></div>`
       : last && !lit && html`<button type="button" class="barvismiss small" onClick=${() => setMiss(last)}>${!reply && !trouble ? `“${last.line.slice(0, 40)}” wasn't what I meant` : "That's not what I meant"}</button>`}

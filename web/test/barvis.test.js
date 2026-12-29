@@ -26,11 +26,21 @@ test('he never posts, sends, follows, blocks, deletes or spends', () => {
 
 // The compiled part, where the site was built.
 const id = await text('../public/studio/build.json').then((t) => JSON.parse(t).id, () => null);
-const built = id && await readFile(new URL(`../public/studio/v/${id}/ear.bin`, import.meta.url)).catch(() => null);
+const modulePath = process.env.BARVIS_TEST_MODULE;
+const built = modulePath ? await readFile(new URL('../../app/src/main/assets/barvis/ear.bin', import.meta.url)) : id && await readFile(new URL(`../public/studio/v/${id}/ear.bin`, import.meta.url)).catch(() => null);
 test('he hears here what he hears in the app', { skip: !built && 'the site is not built here' }, async () => {
-  await import(`../public/studio/v/${id}/barvis.js`);
+  await import(modulePath || `../public/studio/v/${id}/barvis.js`);
   const b = globalThis.deivoxBarvis(new Int8Array(built)), ask = (l, at = 'app', taking = false) => b.reply(l, at, [], null, taking);
   assert.deepEqual(b.acts.map((a) => a.id), acts.map((a) => a.id));
+  for (const phrase of ['yo, Jarvis, pull up my feet!', 'um... please open the feed?', 'hey bar vis could you show me the feed']) {
+    const preview = b.spoken(phrase, [], null);
+    assert.deepEqual(preview.go, []);
+    assert.equal(preview.buttons[0].steps[0].id, 'feed');
+  }
+  for (const phrase of ["don't record", 'no, stop', 'do not delete my song']) {
+    const preview = b.spoken(phrase, [], null);
+    assert.deepEqual([preview.go, preview.buttons], [[], []]);
+  }
   // The same lines as in the app's TalkTest.
   assert.deepEqual(ask('open the feed').go.map((s) => s.id), ['feed']); assert.equal(ask('charts').took, 'charts');
   const how = ask('how do I tune my voice?'); assert.equal(how.title, 'Tune your voice'); assert.equal(how.buttons[0].steps[0].id, 'tune');
