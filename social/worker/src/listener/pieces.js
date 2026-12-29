@@ -29,6 +29,12 @@ function page(packets, granule, seq, kind) {
   return whole;
 }
 
+// Opus packets can carry multiple frames, and later packets can use a
+// different duration from the first. Size on disk is not a duration bound.
+const packetMs = (packet) => (packet[0] & 3) === 3
+  ? MS(packet[0]) * (packet[1] & 63)
+  : MS(packet[0]);
+
 /** Pieces of at most [most] seconds: [{from, seconds, file}]. Each is a file of its own. */
 export function pieces(song, most = 25, least = 17) {
   const [head, tags, ...sound] = packetsOf(song);
@@ -45,7 +51,10 @@ export function pieces(song, most = 25, least = 17) {
       while (i < to && some.length < 50) { const l = Math.floor(sound[i].length / 255) + 1; if (laces + l > 255) break; laces += l; some.push(sound[i++]); }
       files.push(page(some, (i - from) * ms * 48, seq++, i >= to ? 4 : 0));
     }
-    out.push({ from: (from * ms) / 1000, seconds: ((to - from) * ms) / 1000, file: join(files) });
+    const seconds = ((to - from) * ms) / 1000;
+    let decodedMs = 0;
+    for (let i = from; i < to; i++) decodedMs += packetMs(sound[i]);
+    out.push({ from: (from * ms) / 1000, seconds, maxSeconds: Math.max(seconds, decodedMs / 1000), file: join(files) });
     from = to;
   }
   return out;

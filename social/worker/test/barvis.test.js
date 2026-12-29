@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { world } from './harness.js';
+import { FakeD1 } from './fakes.js';
 import { scheduled } from '../src/index.js';
+import { work } from '../src/barvis.js';
+import { activeTrack, claim, scopedReview } from '../src/barvis-queue.js';
+import { neurons, ReviewDeferred, run, take, settle } from '../src/ai.js';
 import { packetsOf, pieces } from '../src/listener/pieces.js';
 import { RULES } from '../src/rules.js';
 import { GENRES } from '../src/rules.js';
@@ -138,7 +142,7 @@ test('forty songs a day, and the rest tomorrow', async () => {
   const { w, ann } = await people(model(), 'ann');
   const t = Date.UTC(2026, 11, 22, 10);
   w.set(t);
-  for (let i = 0; i < B.perDay; i++) w.sql(`INSERT INTO barvis_notes (id, track_id, user_id, kind, why, state, created_at, due_at, started_at) VALUES (?, ?, 'u_x', 'short', 'member', 'done', ?, ?, ?)`, `bv_${i}`, `t_${i}`, t, t, t);
+  w.sql(`INSERT INTO ai_days (day, review_starts) VALUES ('2026-12-22', ?)`, B.perDay);
   const id = await post(w, ann, 'One');
   await tick(w);
   assert.equal((await on(w, ann, id)).short.state, 'later');
@@ -403,4 +407,283 @@ test('Membership caps automatic and manual reviews and never spends credits on c
   assert.equal((await send(last, 'short')).status, 201);
   w.advance(6 * DAY);
   assert.equal((await on(w, ann, last)).includedRemaining, B.memberFullPerWeek);
+});
+
+// Pause an inference call so cancellation and reclaim run while that worker
+// still has a provider request in flight.
+function pauseModel(AI, matches, { fail = false } = {}) {
+  const original = AI.run;
+  const entered = Promise.withResolvers(), released = Promise.withResolvers();
+  let paused = false;
+  AI.run = async (name, input) => {
+    if (!paused && matches(name, input)) {
+      paused = true;
+      entered.resolve();
+      await released.promise;
+      if (fail) throw new Error('provider timed out after accepting the request');
+    }
+    return original(name, input);
+  };
+  return { entered: entered.promise, release: released.resolve };
+}
+
+test('parallel scheduler invocations share the final daily slot and restart at UTC midnight', async () => {
+  const { w, ann, bob } = await people(model(), 'ann', 'bob');
+  await post(w, ann, 'First');
+  await post(w, bob, 'Second');
+  w.env.BARVIS_DAILY_LIMIT = '1';
+  w.env.DB.far = true;
+  w.set(Date.UTC(2026, 11, 22, 23, 59));
+  await Promise.all([tick(w), tick(w)]);
+  assert.equal(w.sql("SELECT COUNT(*) n FROM barvis_notes WHERE started_at IS NOT NULL").n, 1);
+  assert.equal(w.sql("SELECT COUNT(*) n FROM barvis_notes WHERE state = 'done'").n, 1);
+  w.sql("DELETE FROM barvis_notes WHERE state = 'done'");
+  await tick(w);
+  assert.equal(w.sql("SELECT COUNT(*) n FROM barvis_notes WHERE state = 'waiting'").n, 1);
+  w.advance(60_000);
+  await tick(w);
+  assert.equal(w.sql("SELECT COUNT(*) n FROM barvis_notes WHERE state = 'done'").n, 1);
+  assert.deepEqual(w.env.DB.db.prepare('SELECT review_starts FROM ai_days ORDER BY day').all().map((r) => r.review_starts), [1, 1]);
+});
+
+test('a scheduler invocation still processes at most two jobs', async () => {
+  const { w, ann } = await people(model(), 'ann');
+  member(w, ann);
+  for (let i = 0; i < 3; i++) await post(w, ann, `Song ${i}`);
+  await tick(w);
+  assert.equal(w.sql("SELECT COUNT(*) n FROM barvis_notes WHERE state = 'done'").n, 2);
+});
+
+test('concurrent review reservations honor existing writing reservations and retain failed inference charges', async () => {
+  const { w, ann, bob } = await people(model(), 'ann', 'bob');
+  await post(w, ann, 'A');
+  await post(w, bob, 'B');
+  w.env.DB.far = true;
+  const claims = await Promise.all([claim(w.env), claim(w.env)]);
+  assert.equal(new Set(claims.map((n) => n.id)).size, 2);
+  const scopes = await Promise.all(claims.map(async (n) => scopedReview(w.env, n, await activeTrack(w.env, n))));
+  const EAR = '@cf/cloudflare/clef-omni', charge = neurons(EAR, {}, {});
+  assert.ok(await take(w.env, 100));
+  w.sql('UPDATE ai_days SET hears = ?', RULES.ai.stop - 100 - charge);
+  let calls = 0;
+  w.env.AI.run = async () => { calls++; throw new Error('uncertain outcome'); };
+  const results = await Promise.allSettled(scopes.map((env) => run(env, EAR, {})));
+  assert.equal(calls, 1);
+  assert.equal(results.filter((r) => r.reason instanceof ReviewDeferred).length, 1);
+  assert.deepEqual({ ...w.sql('SELECT hears, writes FROM ai_days') }, { hears: RULES.ai.stop - 100, writes: 100 });
+  assert.equal(await take(w.env, 1), false);
+  await settle(w.env, 100, 63);
+  w.env.AI.run = async () => { calls++; return { answers: {} }; };
+  await run(scopes[0], EAR, {});
+  assert.equal(calls, 2);
+  assert.deepEqual({ ...w.sql('SELECT hears, writes FROM ai_days') }, { hears: RULES.ai.stop - 100 + charge, writes: 63 });
+});
+
+test('usage from a provider that returns after midnight settles the original reservation day', { timeout: 10_000 }, async () => {
+  const AI = model(), { w, ann } = await people(AI, 'ann');
+  await post(w, ann, 'A');
+  w.set(Date.UTC(2026, 11, 22, 23, 59));
+  const n = await claim(w.env), env = scopedReview(w.env, n, await activeTrack(w.env, n));
+  const use = { usage: { prompt_tokens: 130, completion_tokens: 50 } };
+  AI.run = async () => use;
+  const pause = pauseModel(AI, () => true);
+  const provider = '@cf/deepseek-ai/deepseek-v4.1-flash-1214', input = { messages: [{ content: 'example' }], max_tokens: 100 };
+  const pending = run(env, provider, input);
+  await pause.entered;
+  assert.ok(w.sql('SELECT hears FROM ai_days ORDER BY day DESC').hears > neurons(provider, input, use));
+  w.advance(60_000);
+  assert.ok(await take(w.env, 11));
+  pause.release();
+  await pending;
+  assert.ok(Math.abs(w.sql("SELECT hears FROM ai_days WHERE day = '2026-12-22'").hears - neurons(provider, input, use)) < 1e-9);
+  assert.deepEqual({ ...w.sql("SELECT hears, writes FROM ai_days WHERE day = '2026-12-23'") }, { hears: 0, writes: 11 });
+});
+
+test('a reservation outage fails closed and the same review can resume without losing a retry', async () => {
+  const AI = model(), { w, ann } = await people(AI, 'ann');
+  const id = await post(w, ann, 'A');
+  const prepare = w.env.DB.prepare.bind(w.env.DB);
+  w.env.DB.prepare = (sql) => {
+    if (/INSERT INTO ai_days/.test(sql)) throw new Error('D1 unavailable');
+    return prepare(sql);
+  };
+  await work(w.env);
+  assert.deepEqual({ ...w.sql('SELECT state, tries, attempts FROM barvis_notes') }, { state: 'waiting', tries: 0, attempts: 1 });
+  assert.equal(AI.said.ears, 0);
+  assert.equal(AI.said.words, 0);
+  w.env.DB.prepare = prepare;
+  w.advance(B.againMs);
+  await work(w.env);
+  assert.equal((await on(w, ann, id)).short.state, 'done');
+  assert.deepEqual({ ...w.sql('SELECT tries, attempts FROM barvis_notes') }, { tries: 1, attempts: 2 });
+});
+
+test('retrying a review uses the original slot and entitlement and reuses a successful transcription', async () => {
+  let failing = true;
+  const AI = model({ down: (name) => /deepseek/.test(name) && failing });
+  const original = AI.run, providers = [];
+  AI.run = (name, input) => { providers.push(name); return original(name, input); };
+  const { w, ann } = await people(AI, 'ann');
+  member(w, ann);
+  w.env.BARVIS_DAILY_LIMIT = '1';
+  await post(w, ann, 'A');
+  await work(w.env);
+  const first = w.sql('SELECT id, started_at, heard_for FROM barvis_notes');
+  const meter = w.sql('SELECT hears FROM ai_days ORDER BY day DESC').hears;
+  assert.ok(first.heard_for && meter > 0);
+  assert.equal(providers.filter((name) => /deepseek/.test(name)).length, 6);
+  failing = false;
+  w.advance(B.againMs);
+  await work(w.env);
+  assert.deepEqual(w.sql('SELECT id, started_at, heard_for FROM barvis_notes'), first);
+  assert.deepEqual({ ...w.sql('SELECT state, tries, attempts, why FROM barvis_notes') }, { state: 'done', tries: 2, attempts: 2, why: 'member' });
+  assert.equal(providers.filter((name) => /whisper/.test(name)).length, 1);
+  assert.ok(w.sql('SELECT hears FROM ai_days ORDER BY day DESC').hears > meter);
+});
+
+test('a reclaimed worker reuses completed stages and only the new lease can publish or notify', { timeout: 10_000 }, async () => {
+  const AI = model({ takes: { short: 'wrong' } }), { w, ann } = await people(AI, 'ann');
+  const id = await post(w, ann, 'A');
+  w.env.DB.db.exec(`CREATE TABLE notice_writes (kind TEXT);
+    CREATE TRIGGER count_notice_insert AFTER INSERT ON notices BEGIN INSERT INTO notice_writes VALUES (NEW.kind); END;
+    CREATE TRIGGER count_notice_update AFTER UPDATE ON notices BEGIN INSERT INTO notice_writes VALUES (NEW.kind); END;`);
+  const pause = pauseModel(AI, (_, input) => input.messages?.[1].content.includes('Lines to look at again'));
+  const original = work(w.env);
+  await pause.entered;
+  assert.equal(AI.said.words, 1);
+  assert.ok(w.sql('SELECT heard, checkpoints FROM barvis_notes').heard);
+  assert.notEqual(w.sql('SELECT checkpoints FROM barvis_notes').checkpoints, '{}');
+  assert.equal(await work(w.env), false);
+  w.advance(B.lostMs + 1);
+  await work(w.env);
+  const done = w.sql('SELECT state, result, done_at, attempts, checkpoints FROM barvis_notes');
+  assert.equal(done.state, 'done');
+  assert.equal(done.attempts, 2);
+  assert.equal(done.checkpoints, '{}');
+  assert.equal(AI.said.ears, 1);
+  assert.equal(AI.said.words, 1);
+  pause.release();
+  await original;
+  await work(w.env);
+  assert.deepEqual(w.sql('SELECT state, result, done_at, attempts, checkpoints FROM barvis_notes'), done);
+  assert.equal(w.sql("SELECT COUNT(*) n FROM notice_writes WHERE kind = 'barvis'").n, 1);
+  assert.equal((await on(w, ann, id)).short.note.automatic, true);
+});
+
+for (const [operation, cancel] of [
+  ['song opt-out', (w, ann, id) => w.patch(`/v1/tracks/${id}`, ann, { barvis: false })],
+  ['account opt-out', (w, ann) => w.patch('/v1/me', ann, { barvisOff: true })],
+  ['track deletion', (w, ann, id) => w.del(`/v1/tracks/${id}`, ann)],
+]) {
+  test(`${operation} fences an in-flight paid review and concurrent cancellation refunds once`, { timeout: 10_000 }, async () => {
+    const AI = model(), { w, ann } = await people(AI, 'ann');
+    const id = await post(w, ann, 'A');
+    w.sql('UPDATE users SET credits = 100 WHERE id = ?', ann.id);
+    assert.equal((await w.post(`/v1/tracks/${id}/barvis`, ann, { kind: 'full', with: 'credits' })).status, 201);
+    w.sql("UPDATE barvis_notes SET tries = ? WHERE kind = 'full'", B.tries - 1);
+    const pause = pauseModel(AI, (name) => /whisper/.test(name), { fail: true });
+    const running = work(w.env);
+    await pause.entered;
+    w.env.DB.far = true;
+    const canceled = await Promise.all([cancel(w, ann, id), cancel(w, ann, id)]);
+    assert.ok(canceled.some((r) => r.status === 200));
+    pause.release();
+    await running;
+    assert.equal(AI.said.words + AI.said.deep, 0);
+    assert.equal(AI.said.ears, 0, 'the failed provider call cannot be retried after cancellation');
+    assert.equal(w.sql("SELECT COUNT(*) n FROM barvis_notes WHERE state = 'gone' AND heard = '' AND result = '' AND checkpoints = '{}'").n, 2);
+    assert.equal(w.sql("SELECT COUNT(*) n FROM credit_ledger WHERE reason = 'read_back'").n, 1);
+    assert.equal(w.sql('SELECT credits FROM users WHERE id = ?', ann.id).credits, 100);
+    assert.equal(w.sql("SELECT COUNT(*) n FROM notices WHERE kind LIKE 'barvis%'").n, 0);
+    assert.ok(w.sql('SELECT hears FROM ai_days ORDER BY day DESC').hears > 0, 'the in-flight provider attempt remains charged');
+  });
+}
+
+test('migration preserves existing reviews and shared meter rows and seeds distinct starts', () => {
+  const db = new FakeD1((file, sqlite) => {
+    if (!file.startsWith('0037')) return;
+    sqlite.exec(`INSERT INTO ai_days (day, hears, writes) VALUES ('2026-12-22', 23, 17);
+      INSERT INTO barvis_notes (id, track_id, user_id, kind, why, state, tries, result, heard, created_at, due_at, started_at)
+      VALUES ('legacy', 'song', 'artist', 'short', 'first', 'done', 2, '{"by":"Barvis"}', '[]',
+        1797897600000, 1797897600000, 1797897600000)`);
+  });
+  const review = db.db.prepare('SELECT * FROM barvis_notes').get();
+  assert.equal(review.state, 'done');
+  assert.equal(review.result, '{"by":"Barvis"}');
+  assert.equal(review.tries, 2);
+  assert.equal(review.heard_for, '');
+  assert.deepEqual({ ...db.db.prepare("SELECT hears, writes, review_starts FROM ai_days WHERE day = '2026-12-22'").get() },
+    { hears: 23, writes: 17, review_starts: 1 });
+});
+
+test('an exhausted stage budget defers across midnight without consuming another daily slot', async () => {
+  const AI = model(), { w, ann } = await people(AI, 'ann');
+  const id = await post(w, ann, 'A');
+  const original = AI.run;
+  AI.run = async (name, input) => {
+    if (name.includes('whisper')) w.sql('UPDATE ai_days SET hears = ?', RULES.ai.stop);
+    return original(name, input);
+  };
+  await work(w.env);
+  assert.deepEqual({ ...w.sql('SELECT state, tries, attempts FROM barvis_notes') }, { state: 'waiting', tries: 0, attempts: 1 });
+  assert.equal((await on(w, ann, id)).short.state, 'later');
+  assert.equal(AI.said.ears, 1);
+  assert.equal(AI.said.styles, 0);
+  w.set(Date.UTC(2026, 11, 22));
+  await work(w.env);
+  assert.equal((await on(w, ann, id)).short.state, 'done');
+  assert.equal(AI.said.ears, 1);
+  assert.deepEqual(w.env.DB.db.prepare('SELECT review_starts FROM ai_days ORDER BY day').all().map((r) => r.review_starts), [1, 0]);
+});
+
+test('replacing audio while inference is running invalidates the publication snapshot and transcription', { timeout: 10_000 }, async () => {
+  const AI = model(), { w, ann } = await people(AI, 'ann');
+  const id = await post(w, ann, 'A');
+  const pause = pauseModel(AI, (_, input) => input.messages?.[1].content.includes('Lines to look at again'));
+  const running = work(w.env);
+  await pause.entered;
+  const old = w.sql('SELECT heard_for FROM barvis_notes').heard_for;
+  // Uploads always use a fresh object key. Simulate a linked replacement
+  // between the provider response and the publication batch.
+  await w.env.MEDIA.put('song/replacement', song);
+  w.sql('UPDATE tracks SET audio_key = ? WHERE id = ?', 'song/replacement', id);
+  pause.release();
+  await running;
+  assert.equal((await on(w, ann, id)).short.state, 'waiting');
+  assert.equal(w.sql("SELECT COUNT(*) n FROM notices WHERE kind = 'barvis'").n, 0);
+  w.advance(B.againMs);
+  await work(w.env);
+  assert.equal((await on(w, ann, id)).short.state, 'done');
+  assert.equal(AI.said.ears, 2);
+  assert.notEqual(w.sql('SELECT heard_for FROM barvis_notes').heard_for, old);
+});
+
+test('admission, metering and publication work with the actual SQLite UTC clock', async () => {
+  const { w, ann } = await people(model(), 'ann');
+  w.set(Date.now());
+  const id = await post(w, ann, 'Actual clock');
+  delete w.env.clock;
+  await work(w.env);
+  assert.equal((await on(w, ann, id)).short.state, 'done');
+  assert.equal(w.sql('SELECT review_starts FROM ai_days').review_starts, 1);
+});
+
+test('explicit instrumentals can buy a full measurement review with the existing debit and no inference', async () => {
+  let calls = 0;
+  const AI = { run: async () => { calls++; throw new Error('instrumental review must use measurements only'); } };
+  const { w, ann } = await people(AI, 'ann');
+  const id = await post(w, ann, 'Instrumental', { lyrics: '', goingFor: 'Instrumental, with an abrupt stop', facts: { ...FACTS, gaps: [[22, 25]] } });
+  w.sql('UPDATE users SET credits = 100 WHERE id = ?', ann.id);
+  assert.equal((await on(w, ann, id)).offer.open, true);
+  assert.equal((await w.post(`/v1/tracks/${id}/barvis`, ann, { kind: 'full' })).status, 402);
+  assert.equal((await w.post(`/v1/tracks/${id}/barvis`, ann, { kind: 'full', with: 'credits' })).status, 201);
+  await work(w.env);
+  const note = (await on(w, ann, id)).full.note;
+  assert.ok(note.numbers.some((n) => n.includes('LUFS')));
+  assert.match(note.parts.find((p) => p.name === 'break').does, /0:22 to 0:25/);
+  assert.equal(calls, 0);
+  assert.equal(w.sql('SELECT credits FROM users WHERE id = ?', ann.id).credits, 100 - B.full.credits);
+
+  const supplied = await post(w, ann, 'Written text', { lyrics: '私は言葉を書いた', goingFor: 'Instrumental, with samples' });
+  assert.equal((await on(w, ann, supplied)).offer.open, false, 'a declaration does not override supplied lyrics');
 });

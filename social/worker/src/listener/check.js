@@ -20,10 +20,11 @@ const COUNTED = ['repeats', 'few_rhymes', 'uneven_lines', 'no_hook'];
 const joined = (s) => wordsIn(s).join(' ');
 
 /** What a sentence says that it can't know, or null. */
-function dishonest(texts, lyrics) {
+export function dishonest(texts, lyrics, { interpretation = false } = {}) {
   const said = texts.join(' '), sung = new Set(lyrics.lines.flatMap((l) => l.words));
   // A bass that is in the lyrics may be named.
-  if ([...said.matchAll(new RegExp(SOUND, 'gi'))].some((m) => !sung.has(m[0].toLowerCase()))) return 'speaks of the sound';
+  const soundClaims = interpretation ? said.replace(/\blisteners?\b/gi, 'reader') : said;
+  if ([...soundClaims.matchAll(new RegExp(SOUND, 'gi'))].some((m) => !sung.has(m[0].toLowerCase()))) return 'speaks of the sound';
   if (/\brhym\w*/i.test(said)) return 'speaks of rhyme, which is counted';
   if (PERSON.test(said)) return 'speaks as a person';
   if (HYPE.test(said)) return 'hype';

@@ -60,7 +60,7 @@ data class BarvisPoint(val id: String, val key: String, val quote: String, val a
 }
 
 /** One part of the song in the full read. */
-data class BarvisPart(val name: String?, val at: Double?, val first: String, val does: String?, val rhymes: String?, val best: BarvisPoint?, val also: BarvisPoint?, val work: BarvisPoint?, val puzzled: BarvisPoint?)
+data class BarvisPart(val number: Int?, val name: String?, val at: Double?, val first: String, val does: String?, val rhymes: String?, val best: BarvisPoint?, val also: BarvisPoint?, val work: BarvisPoint?, val puzzled: BarvisPoint?)
 
 data class BarvisNote(
     val at: Long, val wentBy: List<String>, val other: String?, val about: String?, val good: List<BarvisPoint>, val fix: List<BarvisPoint>, val ask: BarvisPoint?, val puzzled: List<BarvisPoint>, val unsure: List<String>, val useful: Boolean?,
@@ -70,7 +70,7 @@ data class BarvisNote(
         fun from(o: JSONObject) = BarvisNote(
             o.optLong("at"), o.str("wentBy")?.split(", ").orEmpty(), o.str("other"), o.str("about"), o.list("good", BarvisPoint::from), o.list("fix", BarvisPoint::from), o.optJSONObject("ask")?.let(BarvisPoint::from), o.list("puzzled", BarvisPoint::from),
             o.strings("unsure"), if (o.isNull("useful")) null else o.optBoolean("useful"), o.str("path"), o.str("next"),
-            o.list("parts") { p -> BarvisPart(p.str("name"), p.num("at"), p.optString("first"), p.str("does"), p.str("rhymes"), p.optJSONObject("best")?.let(BarvisPoint::from), p.optJSONObject("also")?.let(BarvisPoint::from), p.optJSONObject("work")?.let(BarvisPoint::from), p.optJSONObject("puzzled")?.let(BarvisPoint::from)) },
+            o.list("parts") { p -> BarvisPart(p.optInt("number").takeIf { it > 0 }, p.str("name"), p.num("at"), p.optString("first"), p.str("does"), p.str("rhymes"), p.optJSONObject("best")?.let(BarvisPoint::from), p.optJSONObject("also")?.let(BarvisPoint::from), p.optJSONObject("work")?.let(BarvisPoint::from), p.optJSONObject("puzzled")?.let(BarvisPoint::from)) },
             o.strings("numbers"),
         )
     }
@@ -215,7 +215,7 @@ fun ListenedCard(session: SocialSession, id: String) {
                     append(best.text)
                 }, style = Type.body, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 Text(
-                    listOfNotNull(if (note.good.isNotEmpty()) many(note.good.size, "thing works", "things work") else null, if (look > 0) many(look, "thing worth a look", "things worth a look") else "nothing in the way").joinToString(", ") +
+                    listOfNotNull(if (note.good.isNotEmpty()) many(note.good.size, "thing works", "things work") else null, if (look > 0) many(look, "thing worth a look", "things worth a look") else "no specific change suggested").joinToString(", ") +
                         if (v.state == "later" || v.state == "waiting") ". He listens again soon" else "",
                     style = Type.small.copy(color = Colors.text),
                 )
@@ -321,7 +321,7 @@ fun ListenedPage(session: SocialSession, id: String) {
                 }
                 Points(session, "What works", n.good, t)
                 if (n.fix.isNotEmpty()) Points(session, "Worth a look", n.fix, t, say = say)
-                else { Section("Worth a look"); Text("Nothing I can measure or read is in the way.", style = Type.small, modifier = Modifier.padding(horizontal = 16.dp)) }
+                else { Section("Worth a look"); Text("No specific change stood out from the evidence available.", style = Type.small, modifier = Modifier.padding(horizontal = 16.dp)) }
                 Points(session, "Is this on purpose?", listOfNotNull(n.ask), t, say = say)
                 Points(session, "What I couldn't place", n.puzzled, t, how = false, say = say)
                 if (n.puzzled.isNotEmpty()) Text("If it means two things at once, I missed it.", style = Type.tiny, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
@@ -371,11 +371,11 @@ private fun Full(session: SocialSession, v: BarvisSong, t: Track?, id: String, l
         note.parts.forEachIndexed { i, p ->
             Box(Modifier.padding(top = 10.dp)) {
                 Panel {
-                    Row(verticalAlignment = Alignment.CenterVertically) { Text(PART[p.name] ?: "Part ${i + 1}", style = Type.title, modifier = Modifier.weight(1f)); When(session, t, p.at) }
+                    Row(verticalAlignment = Alignment.CenterVertically) { Text(PART[p.name] ?: "Part ${p.number ?: (i + 1)}", style = Type.title, modifier = Modifier.weight(1f)); When(session, t, p.at) }
                     Text(p.first, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     p.does?.let { Text(it, style = Type.body) }
                     val head = Type.tiny.copy(color = Colors.text, fontWeight = FontWeight.SemiBold)
-                    p.best?.let { Text("Best line", style = head); Point(session, it, t) }
+                    p.best?.let { Text("Close reading", style = head); Point(session, it, t) }
                     p.also?.let { Point(session, it, t) }
                     p.work?.let { Text("Work on", style = head); Point(session, it, t, how = false, say = say) }
                     p.puzzled?.let { Text("Couldn't place", style = head); Point(session, it, t, how = false, say = say) }
@@ -385,10 +385,10 @@ private fun Full(session: SocialSession, v: BarvisSong, t: Track?, id: String, l
         }
         if (note.numbers.isNotEmpty()) Box(Modifier.padding(top = 10.dp)) { Panel { Text("In numbers", style = Type.title); for (x in note.numbers) Text(x, style = Type.small) } }
     } else if (!waits && o != null) Panel {
-        Text("Every part of your song by itself: what it does, its best line, what to work on. And the sound in numbers.", style = Type.body)
+        Text("A closer read of how the song develops, with specific passages, sound measurements when available, and options to explore.", style = Type.body)
         if (v.fullState == "failed") Text("He couldn't do it last time.", style = Type.small.copy(color = Colors.warn))
         if (!o.open) {
-            Text(if (o.why == "lyrics") "He needs your lyrics for this one." else "He only reads English so far.", style = Type.small)
+            Text(if (o.why == "lyrics") "Add lyrics, or start your song’s goal with “Instrumental” for a full review if sound measurements are available." else "He only reads English so far.", style = Type.small)
             if (o.why == "lyrics") Push("Add lyrics", { session.open(Route.EditTrack(id)) }, look = Look.Quiet, height = 38.dp)
         } else {
             o.includedRemaining?.let { left -> Text("Membership · ${count(left, "full review")} available on your rolling 7-day plan", style = Type.small) }
