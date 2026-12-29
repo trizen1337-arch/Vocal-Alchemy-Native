@@ -4,7 +4,7 @@
 // [env.AI] is Cloudflare's Workers AI. [styles] keeps what is known of a style:
 // {get(key), put(key, value)}. Nothing in here can stop a song from going up.
 
-import { run } from '../ai.js';
+import { run, ReviewDeferred, reviewStage } from '../ai.js';
 import { askStyle, readStyle, styleKey, yardstick, jsonIn, STYLE_MODEL, STYLE_OPTIONS } from './style.js';
 import { askWords, askDeep, askMeant, WORDS_MODEL, WORDS_OPTIONS, MEANT_OPTIONS, DEEP_OPTIONS } from './words-ask.js';
 import { TRAITS } from './traits.js';
@@ -17,14 +17,29 @@ import { askAgain, readAgain, settle, settleDeep, AGAIN_OPTIONS } from './again.
 const text = (r) => r?.choices?.[0]?.message?.content ?? r?.response ?? '';
 
 /** Asks for JSON, and once more if what comes back isn't. */
-export async function ask(env, model, messages, options, meter) {
-  for (let i = 0; i < 2; i++) {
-    try {
-      const t = text(await run(env, model, { messages, response_format: { type: 'json_object' }, ...options }, meter)), j = typeof t === 'object' ? t : jsonIn(t);
-      if (j) return j;
-    } catch (e) { if (i) return null; }
-  }
-  return null;
+export function ask(env, model, messages, options, meter, usable = (value) => !!value) {
+  const input = { messages, response_format: { type: 'json_object' }, ...options };
+  return reviewStage(env, [model, input], async () => {
+    for (let i = 0; i < 2; i++) {
+      try {
+        const t = text(await run(env, model, input, meter)), j = typeof t === 'object' ? t : jsonIn(t);
+        if (j) return j;
+      } catch (e) {
+        if (e instanceof ReviewDeferred) throw e;
+        if (i) return null;
+      }
+    }
+    return null;
+  }, usable);
+}
+
+/** Await every started stage before releasing a processing claim. */
+export async function allStages(stages) {
+  const settled = await Promise.allSettled(stages);
+  const error = settled.find((r) => r.status === 'rejected' && r.reason instanceof ReviewDeferred)
+    ?? settled.find((r) => r.status === 'rejected');
+  if (error) throw error.reason;
+  return settled.map((r) => r.value);
 }
 
 /** Under which name a style is kept. */
@@ -40,7 +55,7 @@ async function styleOf(env, styles, name, kind, within = null) {
   const key = keyOf(name, kind, within);
   const kept = await styles.get(key);
   if (kept) return kept;
-  const s = readStyle(name, await ask(env, STYLE_MODEL, askStyle((kind === 'Style' && CALLED[styleKey(name)]) || styleKey(name), kind, within ? CALLED[styleKey(within)] || styleKey(within) : kind === 'Style' ? null : 'hip hop'), STYLE_OPTIONS));
+  const s = readStyle(name, await ask(env, STYLE_MODEL, askStyle((kind === 'Style' && CALLED[styleKey(name)]) || styleKey(name), kind, within ? CALLED[styleKey(within)] || styleKey(within) : kind === 'Style' ? null : 'hip hop'), STYLE_OPTIONS, undefined, (j) => j?.takes && !['yes', 'partly'].includes(j.known)));
   // One it doesn't know is asked about again another time.
   if (s && s.known !== 'no') await styles.put(key, s);
   return s;
@@ -50,15 +65,15 @@ async function styleOf(env, styles, name, kind, within = null) {
 async function secondLook(env, points, { lyrics, style, goal, about }) {
   const seen = points.filter(Boolean);
   if (!seen.length) return new Map();
-  return readAgain(await ask(env, WORDS_MODEL, askAgain({ style, about, goal, lyrics, lines: seen.map((p) => p.line) }), AGAIN_OPTIONS), seen, { lyrics, style });
+  return readAgain(await ask(env, WORDS_MODEL, askAgain({ style, about, goal, lyrics, lines: seen.map((p) => p.line) }), AGAIN_OPTIONS, undefined, (j) => Array.isArray(j?.lines)), seen, { lyrics, style });
 }
 
 /** What a song is held against: its styles, and what its artist meant. */
 async function yardstickOf(env, styles, song, goal) {
-  const [sound, writing, meant] = await Promise.all([
-    Promise.all((song.sound || []).slice(0, 2).map((n) => styleOf(env, styles, n, 'Style'))),
-    Promise.all((song.writing || []).slice(0, 2).map((n) => styleOf(env, styles, n, 'Kind of writing', song.sound?.[0] || null))),
-    goal ? ask(env, STYLE_MODEL, askMeant(goal), MEANT_OPTIONS) : null,
+  const [sound, writing, meant] = await allStages([
+    allStages((song.sound || []).slice(0, 2).map((n) => styleOf(env, styles, n, 'Style'))),
+    allStages((song.writing || []).slice(0, 2).map((n) => styleOf(env, styles, n, 'Kind of writing', song.sound?.[0] || null))),
+    goal ? ask(env, STYLE_MODEL, askMeant(goal), MEANT_OPTIONS, undefined, (j) => Array.isArray(j?.meant)) : null,
   ]);
   return { asked: [...sound, ...writing].filter(Boolean).length, ...yardstick({ sound: sound.filter(Boolean), writing: writing.filter(Boolean), meant: [...(song.meant || []), ...(Array.isArray(meant?.meant) ? meant.meant : []).slice(0, 4)].filter((t) => TRAITS[t]) }) };
 }
@@ -71,9 +86,12 @@ export async function readSong(env, styles, song) {
   const goal = String(song.goal || '').slice(0, 200).trim(), lyrics = readLyrics(song.lyrics || '');
   if (lyrics.count < 12 || !lyrics.english) return null;
   const style = await yardstickOf(env, styles, song, goal), heard = song.heard ? compare(lyrics, song.heard, song.facts?.seconds) : null;
-  const raw = await ask(env, WORDS_MODEL, askDeep({ style, goal, lyrics }), DEEP_OPTIONS), found = raw ? checkDeep(raw, { lyrics, style }) : null;
+  const useful = (found) => found && found.parts.filter((p) => p.does || p.best).length >= Math.ceil(found.parts.length / 2);
+  const raw = await ask(env, WORDS_MODEL, askDeep({ style, goal, lyrics }), DEEP_OPTIONS, undefined,
+    (j) => j && useful(checkDeep(j, { lyrics, style })));
+  const found = raw ? checkDeep(raw, { lyrics, style }) : null;
   const words = found && settleDeep(found, await secondLook(env, found.parts.map((p) => p.work), { lyrics, style, goal, about: found.about }));
-  if (!words || words.parts.filter((p) => p.does || p.best).length < Math.ceil(words.parts.length / 2)) return null;
+  if (!useful(words)) return null;
   return listenDeep({ facts: song.facts || null, lyrics, heard, words, style });
 }
 
@@ -91,9 +109,9 @@ export async function hearSong(env, styles, song) {
   if (heard && !own) { let i = 0; const rows = made.text.split('\n'); heard.at = {}; for (const l of lyrics.lines) { while (i < rows.length && rows[i].trim() !== l.text) i++; if (i < rows.length) heard.at[l.n] = made.at[i++]; } }
   let words = null;
   if (lyrics.count >= 12 && lyrics.english) {
-    const raw = await ask(env, WORDS_MODEL, askWords({ style, goal, lyrics, typed: own }), WORDS_OPTIONS);
-    if (raw && !own) raw.weak = [];
-    words = raw ? check(raw, { lyrics, style }) : { good: [], weak: [], details: [], failed: true, dropped: [] };
+    const raw = await ask(env, WORDS_MODEL, askWords({ style, goal, lyrics, typed: own }), WORDS_OPTIONS, undefined,
+      (j) => [j?.strong, j?.weak, j?.details].some(Array.isArray));
+    words = raw ? check(own ? raw : { ...raw, weak: [] }, { lyrics, style }) : { good: [], weak: [], details: [], failed: true, dropped: [] };
     if (words.weak.length) words = settle(words, await secondLook(env, words.weak, { lyrics, style, goal, about: words.about }));
   }
   const r = listen({ facts: song.facts || null, lyrics, heard, words, style, typed: own, guessed: song.guessed || null });

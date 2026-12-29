@@ -14,13 +14,13 @@ import { fail, json, body, now, newId, dayOf, str, bucket, HOUR, DAY } from './u
 import { requireUser, requireTeam, requireAdmin, rank } from './auth.js';
 import { logged } from './team.js';
 import { reviewPlan } from './members.js';
-import { run, canHear } from './ai.js';
+import { run, ReviewDeferred, reviewStage } from './ai.js';
 import { notice, runAll } from './notices.js';
-import { prize } from './rewards.js';
+import { activeTrack, authorized, cancelClaim, cancelReviews, claim, heardIdentity, queueTired, refund, sameReviewInput, scopedReview, settleClaim, waitForReview } from './barvis-queue.js';
 import { RULES } from './rules.js';
 import { kindsOf, offered } from './kinds.js';
 import { readCritique, belongs } from './critique.js';
-import { hearSong, readSong, keyOf } from './listener/job.js';
+import { allStages, hearSong, readSong, keyOf } from './listener/job.js';
 import { compare } from './listener/heard.js';
 import { readLyrics, wordsIn } from './listener/words.js';
 import { pieces, base64 } from './listener/pieces.js';
@@ -56,7 +56,9 @@ const lineOf = (quote) => `line:${wordsIn(quote).join(' ')}`;
 // Who gets it -----------------------------------------------------------------
 
 const waitingRow = (env, { track, user, kind, why, at, cost = 0, id = newId('bv_') }, only, ...bound) => env.DB.prepare(
-  `INSERT OR IGNORE INTO barvis_notes (id, track_id, user_id, kind, why, cost, created_at, due_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE ${only}`,
+  `INSERT OR IGNORE INTO barvis_notes (id, track_id, user_id, kind, why, cost, created_at, due_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE (${only})
+    AND EXISTS (SELECT 1 FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.id = ?2 AND u.id = ?3
+      AND t.status = 'live' AND t.barvis_off = 0 AND u.barvis_off = 0 AND u.banned = 0 AND u.deleted = 0)`,
 ).bind(id, track.id, user.id, kind, why, cost, now(env), at, ...bound);
 
 const FIRSTS = `(SELECT COUNT(DISTINCT track_id) FROM barvis_notes WHERE user_id = ?3 AND kind = 'short' AND why != 'back' AND state != 'failed' AND track_id != ?2)`;
@@ -87,47 +89,61 @@ export async function again(env, user, track) {
 }
 
 /** Nothing more waits for a song that is gone, or that he is to leave alone. What was paid comes back. */
-export async function letGo(env, where, bound, { wipe = false } = {}) {
-  const open = (await env.DB.prepare(`SELECT id, user_id, cost FROM barvis_notes WHERE ${where} AND state IN ('waiting', 'busy')`).bind(bound).all()).results;
-  return [
-    env.DB.prepare(`UPDATE barvis_notes SET state = 'gone', result = '', heard = '', says = '' WHERE ${where} AND state IN ('waiting', 'busy')`).bind(bound),
-    ...open.filter((o) => o.cost).map((o) => prize(env, o.user_id, o.cost, 'read_back', o.id)),
-    wipe && env.DB.prepare(`UPDATE barvis_notes SET state = 'gone', result = '', heard = '', says = '' WHERE ${where}`).bind(bound),
-  ].filter(Boolean);
+export function letGo(env, where, bound, options) {
+  return cancelReviews(env, where, [bound], options);
 }
 
 // What he does ----------------------------------------------------------------
 
 /** What is known of a style, as job.js wants it. */
 const styleStore = (env) => ({
-  get: async (key) => { const r = await env.DB.prepare(`SELECT answer FROM styles WHERE key = ?`).bind(key).first(); return r ? parse(r.answer, null) : null; },
-  put: (key, s) => env.DB.prepare(`INSERT OR IGNORE INTO styles (key, name, kind, answer, by_model, updated_at) VALUES (?, ?, ?, ?, ?, ?)`)
-    .bind(key, s.name, key.startsWith('s:') ? 'sound' : 'writing', JSON.stringify(s), STYLE_MODEL.split('/').pop(), now(env)).run(),
+  get: async (key) => {
+    try {
+      const r = await env.DB.prepare(`SELECT answer FROM styles WHERE key = ?`).bind(key).first();
+      return parse(r?.answer, null);
+    } catch (error) {
+      throw new ReviewDeferred('style lookup unavailable', { cause: error });
+    }
+  },
+  put: async (key, s) => {
+    const lease = env.barvisLease(now(env));
+    try {
+      await env.DB.prepare(`INSERT OR IGNORE INTO styles (key, name, kind, answer, by_model, updated_at)
+        SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (${lease.sql})`)
+        .bind(key, s.name, key.startsWith('s:') ? 'sound' : 'writing', JSON.stringify(s), STYLE_MODEL.split('/').pop(), now(env), ...lease.args).run();
+    } catch (error) {
+      throw new ReviewDeferred('style storage unavailable', { cause: error });
+    }
+  },
 });
 
-async function transcribe(env, file, language) {
-  for (let i = 0; ; i++) {
-    try {
-      const r = await run(env, EARS, { audio: base64(file), ...(language && { language }) });
-      return { segments: r?.segments || [], language: r?.transcription_info?.language || null };
-    } catch (e) { if (i) throw e; }
-  }
+function transcribe(env, piece, language, start, pass = 'main') {
+  return reviewStage(env, [EARS, pass, start, piece.seconds, language], async () => {
+    for (let i = 0; ; i++) {
+      try {
+        const r = await run(env, EARS, { audio: base64(piece.file), ...(language && { language }) }, { seconds: piece.maxSeconds });
+        if (!Array.isArray(r?.segments)) throw new Error('transcription missing segments');
+        return { segments: r.segments, language: r.transcription_info?.language || null };
+      } catch (e) {
+        if (e instanceof ReviewDeferred || i) throw e;
+      }
+    }
+  });
 }
 
 /** The words of a song with their times, [[start, end, text]]. Cut at quiet spots, a few pieces at a time. */
-async function hearWords(env, track) {
+async function hearWords(env, track, typed, known) {
   if (track.duration_ms > B.listenMs) return null;
   const obj = await bucket(env).get(track.audio_key);
   if (!obj) return null;
   const cut = pieces(new Uint8Array(await new Response(obj.body).arrayBuffer()));
   if (!cut.length) return null;
-  const typed = readLyrics(track.lyrics), known = typed.count >= 12 && typed.english;
-  const middle = cut[cut.length >> 1], first = known ? null : await transcribe(env, middle.file);
+  const middle = cut[cut.length >> 1], first = known ? null : await transcribe(env, middle, null, middle.from);
   const language = known ? 'en' : first.language;
   const out = new Map(), put = (p, r) => out.set(p, r.segments.map((s) => [r1(p.from + s.start), r1(p.from + s.end), String(s.text || '').trim()]).filter((s) => s[2]));
   if (first) put(middle, first);
   const rest = cut.filter((p) => !out.has(p));
-  for (let i = 0; i < rest.length; i += 3) await Promise.all(rest.slice(i, i + 3).map(async (p) => put(p, await transcribe(env, p.file, language))));
+  for (let i = 0; i < rest.length; i += 3) await allStages(rest.slice(i, i + 3).map(async (p) => put(p, await transcribe(env, p, language, p.from))));
   const all = () => cut.flatMap((p) => out.get(p));
   // Now and then a whole verse is passed over that anyone can hear. Asked in shorter pieces it usually comes.
   if (known) {
@@ -137,7 +153,7 @@ async function hearWords(env, track) {
       const [a, z] = [near(c.skipped[0], -1), near(c.skipped.at(-1), 1)];
       for (const p of cut.filter((x) => x.from < z && x.from + x.seconds > a).slice(0, 3)) {
         const small = pieces(p.file, 10, 6), got = [];
-        for (const s of small) got.push(...(await transcribe(env, s.file, language)).segments.map((x) => [r1(p.from + s.from + x.start), r1(p.from + s.from + x.end), String(x.text || '').trim()]).filter((x) => x[2]));
+        for (const s of small) got.push(...(await transcribe(env, s, language, p.from + s.from, 'refine')).segments.map((x) => [r1(p.from + s.from + x.start), r1(p.from + s.from + x.end), String(x.text || '').trim()]).filter((x) => x[2]));
         const words = (l) => l.reduce((n, x) => n + x[2].split(/\s+/).length, 0);
         if (words(got) > words(out.get(p))) out.set(p, got);
       }
@@ -146,10 +162,13 @@ async function hearWords(env, track) {
   return all();
 }
 /** How it sounds, by its middle: half a minute is enough to tell rock from rap. */
-async function hearClip(env, track) {
-  const obj = await bucket(env).get(track.preview_key || track.audio_key).catch(() => null);
-  if (!obj || obj.size > 6e6) return [];
-  return hearSound(env, base64(new Uint8Array(await new Response(obj.body).arrayBuffer())));
+function hearClip(env, track) {
+  const key = track.preview_key || track.audio_key;
+  return hearSound(env, key, async () => {
+    const obj = await bucket(env).get(key).catch(() => null);
+    if (!obj || obj.size > 6e6) return null;
+    return base64(new Uint8Array(await new Response(obj.body).arrayBuffer()));
+  });
 }
 const r1 = (x) => Math.round(x * 10) / 10;
 const asSegments = (heard) => heard?.map(([start, end, text]) => ({ start, end, text })) ?? null;
@@ -164,40 +183,68 @@ function named(r) {
 }
 const pointsOf = (r) => [...(r.fix || []), ...(r.puzzled || []), ...(r.ask ? [r.ask] : []), ...(r.parts || []).flatMap((p) => [p.work, p.puzzled].filter(Boolean))];
 
-/** Takes the song that has waited longest. True when there was one. */
+async function transcript(env, n, track, last) {
+  const typed = readLyrics(track.lyrics), known = typed.count >= 12 && typed.english;
+  const identity = heardIdentity(track, EARS, known ? 'en' : 'auto');
+  let heard = n.heard_for === identity ? parse(n.heard, null) : null;
+  if (!heard) {
+    const earlier = await env.DB.prepare(
+      `SELECT heard FROM barvis_notes WHERE track_id = ? AND user_id = ? AND heard_for = ?
+        AND state IN ('done', 'busy', 'waiting', 'failed') AND heard != '' ORDER BY created_at DESC LIMIT 1`,
+    ).bind(track.id, n.user_id, identity).first().catch((error) => {
+      throw new ReviewDeferred('transcription lookup unavailable', { cause: error });
+    });
+    heard = parse(earlier?.heard, null);
+  }
+  if (!heard) {
+    try { heard = await hearWords(env, track, typed, known); }
+    catch (e) {
+      if (e instanceof ReviewDeferred || !last) throw e;
+      return null;
+    }
+  }
+  if (heard && n.heard_for !== identity) {
+    const lease = authorized(env, n, track, now(env));
+    try {
+      const saved = await env.DB.prepare(`UPDATE barvis_notes SET heard = ?, heard_for = ? WHERE ${lease.sql}`)
+        .bind(JSON.stringify(heard), identity, ...lease.args).run();
+      if (!saved.meta.changes) throw new ReviewDeferred('transcription lease unavailable');
+    } catch (error) {
+      throw new ReviewDeferred('transcription checkpoint unavailable', { cause: error });
+    }
+  }
+  return heard;
+}
+
+/** Takes the next admitted song. A resource interruption stops this tick. */
 export async function work(env) {
   if (!here(env)) return false;
-  const t = now(env);
-  if ((await usedToday(env)) >= dailyLimit(env) || !(await canHear(env))) return false;
-  const n = await env.DB.prepare(
-    `SELECT * FROM barvis_notes WHERE state IN ('waiting', 'busy') AND due_at <= ? ORDER BY kind = 'full' DESC, created_at LIMIT 1`,
-  ).bind(t).first();
-  if (!n) return false;
-  const mine = await env.DB.prepare(`UPDATE barvis_notes SET state = 'busy', tries = tries + 1, started_at = ?1, due_at = ?2 WHERE id = ?3 AND state = ?4 AND due_at = ?5`)
-    .bind(t, t + B.lostMs, n.id, n.state, n.due_at).run();
-  if (!mine.meta.changes) return true;
-  const [track, user] = [await env.DB.prepare(`SELECT * FROM tracks WHERE id = ?`).bind(n.track_id).first(), await env.DB.prepare(`SELECT * FROM users WHERE id = ?`).bind(n.user_id).first()];
-  if (!track || track.status !== 'live' || !track.audio_key || track.barvis_off || user?.barvis_off || user?.banned) { await runAll(env, await letGo(env, 'id = ?', n.id)); return true; }
-  const last = n.tries + 1 >= B.tries;
+  let n, track;
   try {
-    let heard = parse((await env.DB.prepare(`SELECT heard FROM barvis_notes WHERE track_id = ? AND heard != '' ORDER BY created_at DESC LIMIT 1`).bind(track.id).first())?.heard, null);
-    if (!heard) {
-      heard = await hearWords(env, track).catch((e) => { if (!last) throw e; console.error(JSON.stringify({ at: 'barvis ears', track: track.id, said: String(e?.message || e).slice(0, 200) })); return null; });
-    }
-    // Kept once, with the newest: the song stays the same, so nobody has to listen for the words again.
-    if (heard) await env.DB.prepare(`UPDATE barvis_notes SET heard = CASE WHEN id = ?1 THEN ?2 ELSE '' END WHERE track_id = ?3`).bind(n.id, JSON.stringify(heard), track.id).run();
+    n = await claim(env);
+    if (!n) return false;
+    track = await activeTrack(env, n);
+    if (!track) { await runAll(env, cancelClaim(env, n)); return true; }
+  } catch {
+    console.error(JSON.stringify({ at: 'barvis', event: 'admission_unavailable' }));
+    return false;
+  }
+  const last = n.tries >= B.tries;
+  try {
+    const scoped = scopedReview(env, n, track);
+    const heard = await transcript(scoped, n, track, last);
     const kinds = kindsOf(track), meant = parse(track.meant, []);
     const song = { facts: parse(track.facts, null), lyrics: track.lyrics, goal: track.going_for, ...kinds, heard: asSegments(heard), meant: meant.filter((m) => TRAITS[m]) };
     // Nobody said what kind of song it is: then he goes by his ears, and says so.
     if (!kinds.sound.length || !kinds.writing.length) {
       const text = song.lyrics?.trim() || (heard || []).map((h) => h[2]).join('\n');
-      const [s, w] = await Promise.all([kinds.sound.length ? [] : hearClip(env, track), kinds.writing.length ? [] : readWriting(env, text)]);
+      const [s, w] = await allStages([kinds.sound.length ? [] : hearClip(scoped, track), kinds.writing.length ? [] : readWriting(scoped, text)]);
       if (s.length) song.sound = s;
       if (w.length) song.writing = w;
       if (s.length + w.length) song.guessed = [...s, ...w];
     }
-    const store = styleStore(env);
-    const r = n.kind === 'full' ? await readSong(env, store, song) : await hearSong(env, store, song);
+    const store = styleStore(scoped);
+    const r = n.kind === 'full' ? await readSong(scoped, store, song) : await hearSong(scoped, store, song);
     if (!r) throw new Error('the model gave nothing to go by');
     // The third time, what did work is shown, and it says what is missing. With nothing at all there is nothing to show.
     if (r.missed?.length && (!last || (!song.facts && !heard))) throw new Error(`missing: ${r.missed}`);
@@ -208,40 +255,67 @@ export async function work(env) {
     for (const p of r.parts || []) { if (!stays(p.work)) p.work = null; if (!stays(p.puzzled)) p.puzzled = null; }
     await finish(env, n, track, named(r), kinds);
   } catch (e) {
-    console.error(JSON.stringify({ at: 'barvis', note: n.id, tries: n.tries + 1, said: String(e?.message || e).slice(0, 200) }));
-    await runAll(env, last ? [
-      env.DB.prepare(`UPDATE barvis_notes SET state = 'failed', done_at = ? WHERE id = ? AND state = 'busy'`).bind(now(env), n.id),
-      // Nobody hears that he failed, except who paid: they get it back.
-      n.cost > 0 && prize(env, n.user_id, n.cost, 'read_back', n.id),
-      n.kind === 'full' && notice(env, { to: n.user_id, key: `barvis:${n.track_id}`, kind: 'barvis_back', track: n.track_id, body: String(n.cost) }),
-    ] : [env.DB.prepare(`UPDATE barvis_notes SET state = 'waiting', due_at = ? WHERE id = ? AND state = 'busy'`).bind(now(env) + B.againMs * (n.tries + 1), n.id)]);
+    try {
+      if (!(e instanceof ReviewDeferred)) {
+        console.error(JSON.stringify({ at: 'barvis', note: n.id, tries: n.tries, event: 'processing_incomplete' }));
+        const retry = await (last
+          ? failReview(env, n, track)
+          : waitForReview(env, n, now(env) + B.againMs * n.tries, { track }).run());
+        if (retry.meta.changes) return true;
+      }
+      // The authorized snapshot may have changed, or a reservation/storage
+      // operation may be unavailable. Neither uses up a provider retry.
+      const current = await activeTrack(env, n);
+      if (current) {
+        const retry = now(env) + B.againMs;
+        const due = sameReviewInput(track, current) ? Math.max(retry, e?.retryAt ?? 0) : retry;
+        await waitForReview(env, n, due, { defer: true }).run();
+      } else await runAll(env, cancelClaim(env, n));
+    } catch {
+      console.error(JSON.stringify({ at: 'barvis', note: n.id, event: 'recovery_unavailable' }));
+    }
+    return false;
   }
   return true;
 }
 
+async function failReview(env, n, track) {
+  const t = now(env);
+  const { begin, guard, only } = settleClaim(env, n, authorized(env, n, track, t));
+  const out = await runAll(env, [
+    begin,
+    n.cost > 0 && refund(env, guard),
+    n.kind === 'full' && notice(env, { to: n.user_id, key: `barvis:${n.track_id}`, kind: 'barvis_back', track: n.track_id, body: String(n.cost), only }),
+    env.DB.prepare(`UPDATE barvis_notes SET state = 'failed', done_at = ?, checkpoints = '{}' WHERE ${guard.sql}`).bind(t, ...guard.args),
+  ]);
+  return out.at(-1);
+}
+
 async function finish(env, n, track, r, kinds) {
   const t = now(env), told = [];
-  // For learning: what was called a mistake, in which style.
+  const { begin, guard, only } = settleClaim(env, n, authorized(env, n, track, t));
   if (n.kind === 'short') {
     const keys = [...kinds.sound.map((s) => keyOf(s, 'Style')), ...kinds.writing.map((w) => keyOf(w, 'Kind of writing', kinds.sound[0]))];
     for (const id of new Set(r.fix.map((p) => p.id).filter((x) => TRAITS[x]))) for (const key of keys) told.push(env.DB.prepare(
-      `INSERT OR IGNORE INTO style_says (key, trait, user_id, says, created_at) SELECT key, ?2, ?3, 'told', ?4 FROM styles WHERE key = ?1 AND json_extract(answer, '$.takes.' || ?2) = 'wrong'`,
-    ).bind(key, id, n.user_id, t));
+      `INSERT OR IGNORE INTO style_says (key, trait, user_id, says, created_at)
+       SELECT key, ?2, ?3, 'told', ?4 FROM styles WHERE key = ?1 AND json_extract(answer, '$.takes.' || ?2) = 'wrong' AND EXISTS (${only.sql})`,
+    ).bind(key, id, n.user_id, t, ...only.args));
   }
-  const [done] = await runAll(env, [
-    env.DB.prepare(`UPDATE barvis_notes SET state = 'done', result = ?, done_at = ? WHERE id = ? AND state = 'busy'`).bind(JSON.stringify(r), t, n.id),
-    env.DB.prepare(`UPDATE barvis_notes SET state = 'old', result = '', heard = '', says = '' WHERE track_id = ?1 AND kind = ?2 AND state IN ('done', 'failed') AND id != ?3 AND EXISTS (SELECT 1 FROM barvis_notes WHERE id = ?3 AND state = 'done')`).bind(n.track_id, n.kind, n.id),
-    ...told,
-  ]);
-  if (done.meta.changes) await runAll(env, [notice(env, { to: n.user_id, key: `barvis:${n.track_id}`, kind: 'barvis', track: n.track_id, body: n.kind })]);
+  try {
+    const out = await runAll(env, [
+      begin,
+      env.DB.prepare(`UPDATE barvis_notes SET state = 'old', result = '', heard = '', heard_for = '', says = '', checkpoints = '{}'
+        WHERE track_id = ? AND kind = ? AND state IN ('done', 'failed') AND id != ? AND EXISTS (${only.sql})`).bind(n.track_id, n.kind, n.id, ...only.args),
+      ...told,
+      notice(env, { to: n.user_id, key: `barvis:${n.track_id}`, kind: 'barvis', track: n.track_id, body: n.kind, only }),
+      env.DB.prepare(`UPDATE barvis_notes SET state = 'done', result = ?, done_at = ?, checkpoints = '{}' WHERE ${guard.sql}`)
+        .bind(JSON.stringify(r), t, ...guard.args),
+    ]);
+    if (!out.at(-1).meta.changes) throw new ReviewDeferred('publication lease unavailable');
+  } catch (error) {
+    throw new ReviewDeferred('publication unavailable', { cause: error });
+  }
 }
-
-function dailyLimit(env) {
-  const cap = Number(env.BARVIS_DAILY_LIMIT);
-  return Number.isInteger(cap) && cap > 0 && cap <= 2880 ? cap : B.perDay;
-}
-
-const usedToday = async (env) => (await env.DB.prepare(`SELECT COUNT(*) n FROM barvis_notes WHERE started_at >= ?`).bind(Date.parse(`${dayOf(now(env))}T00:00:00Z`)).first()).n;
 
 // What people see -------------------------------------------------------------
 
@@ -263,12 +337,13 @@ function shown(n) {
 }
 
 async function view(env, user, track, mine) {
-  const rows = (await env.DB.prepare(`SELECT * FROM barvis_notes WHERE track_id = ? AND state IN ('waiting', 'busy', 'done', 'failed') ORDER BY created_at DESC`).bind(track.id).all()).results;
+  const rows = (await env.DB.prepare(`SELECT kind, state, started_at, due_at, result, says, done_at FROM barvis_notes
+    WHERE track_id = ? AND state IN ('waiting', 'busy', 'done', 'failed') ORDER BY created_at DESC`).bind(track.id).all()).results;
   const t = now(env), full = B.full, off = track.barvis_off ? 'song' : (mine ? user : await env.DB.prepare(`SELECT barvis_off FROM users WHERE id = ?`).bind(track.user_id).first())?.barvis_off ? 'all' : null;
-  const tired = rows.some((n) => ['waiting', 'busy'].includes(n.state)) && ((await usedToday(env)) >= dailyLimit(env) || !(await canHear(env)));
+  const tired = rows.some((n) => n.state === 'waiting') && await queueTired(env);
   const state = (kind) => {
     const list = rows.filter((n) => n.kind === kind), open = list.find((n) => ['waiting', 'busy'].includes(n.state)), done = list.find((n) => n.state === 'done');
-    return { state: open ? (open.state === 'waiting' && (tired || open.due_at > t + HOUR) ? 'later' : 'waiting') : done ? 'done' : list.length ? 'failed' : 'none', note: shown(done) };
+    return { state: open ? (open.state === 'waiting' && ((tired && open.started_at === null) || open.due_at > t + HOUR) ? 'later' : 'waiting') : done ? 'done' : list.length ? 'failed' : 'none', note: shown(done) };
   };
   const out = { here: here(env), off, mine, short: off ? { state: 'off', note: null } : state('short'), full: off ? { state: 'off', note: null } : state('full') };
   if (!mine || off || !here(env) || track.status !== 'live' || !hearable(track)) return out;
@@ -336,7 +411,7 @@ export async function send(request, env, id) {
 export async function say(request, env, id) {
   const { user, track } = await theirs(request, env, id, true);
   const b = await body(request);
-  const n = await env.DB.prepare(`SELECT * FROM barvis_notes WHERE track_id = ? AND kind = ? AND state = 'done' ORDER BY created_at DESC LIMIT 1`).bind(id, b.kind === 'full' ? 'full' : 'short').first();
+  const n = await env.DB.prepare(`SELECT id, kind, result, says FROM barvis_notes WHERE track_id = ? AND kind = ? AND state = 'done' ORDER BY created_at DESC LIMIT 1`).bind(id, b.kind === 'full' ? 'full' : 'short').first();
   if (!n) fail(404, 'no_note');
   const r = JSON.parse(n.result), says = parse(n.says, {}), t = now(env), stmts = [], learned = [];
   const mark = (trait, to) => { if (TRAITS[trait]) { learned.push(trait); stmts.push(env.DB.prepare(`UPDATE style_says SET says = ?1, created_at = ?2 WHERE trait = ?3 AND user_id = ?4 AND key IN (SELECT value FROM json_each(?5))`).bind(to, t, trait, user.id, JSON.stringify(keysOf(track)))); } };
