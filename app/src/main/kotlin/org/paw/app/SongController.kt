@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import java.io.File
 import java.text.SimpleDateFormat
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.log10
@@ -968,7 +969,7 @@ class SongController(
         this.scope = scope
         // Looked for before a new take can begin one.
         val journals = audioDir.listFiles { f -> f.name.endsWith(".wav$JOURNAL") }.orEmpty().toList()
-        journalsLeft = journals.isNotEmpty()
+        if (journals.isNotEmpty()) journalsDue.incrementAndGet()
         // openSong emptied the engine's sample bank, so whatever was pushed
         // before (by an earlier start of this same song) is gone. The sampler
         // loads on this scope, so it has to exist first.
@@ -1209,16 +1210,21 @@ class SongController(
     data class FoundTake(val track: Int, val rel: String, val frames: Long, val start: Long, val delay: Long, val loopStart: Long, val loopEnd: Long, val gain: Float)
     var foundTakes: List<FoundTake> by mutableStateOf(emptyList())
         private set
-    /** Whether there may be journals beside takes that the saved song has by now. */
-    @Volatile private var journalsLeft = false
+    /** How often there was something new to look for: journals found on opening, or a take that landed. Only ever counted
+     *  up. A yes or no here was set by the screen's thread and taken back by the one that saves, and a save that ended as a
+     *  take began took back the wrong one: that take's journal then stayed until the song was opened again. */
+    private val journalsDue = AtomicInteger()
+    /** What it stood at when a look last left nothing behind. */
+    @Volatile private var journalsDone = 0
 
     /** A journal goes once the song that was saved knows its take. Until then the take isn't safe yet. */
     private fun closeJournals(saved: Song) {
-        if (!journalsLeft || saved.takeOrigins.isEmpty()) return
+        // Read before looking. What comes in while this looks is counted after it, so the next save looks again.
+        val due = journalsDue.get()
+        if (due == journalsDone || saved.takeOrigins.isEmpty()) return
         val all = audioDir.listFiles { f -> f.name.endsWith(".wav$JOURNAL") }.orEmpty()
         val known = all.filter { "audio/" + it.name.removeSuffix(JOURNAL) in saved.takeOrigins }
-        known.forEach { it.delete() }
-        if (known.size == all.size && !status.recording && !status.recPending) journalsLeft = false
+        if (known.count { it.delete() || !it.exists() } == all.size) journalsDone = due
     }
 
     private suspend fun recoverTakes(journals: List<File>, used: Set<String>) {
@@ -1983,7 +1989,6 @@ class SongController(
         if (starting && result != REC_TOGGLE_STARTED) takeOver()
         if (result == REC_TOGGLE_ERROR) message = Engine.lastRecordError()
         else if (result == REC_TOGGLE_STARTED) {
-            journalsLeft = true
             micWatch.begin()
             holdCut(null)
             // Read now, while the route the take is sung through is the open one.
@@ -2087,7 +2092,11 @@ class SongController(
         // A take is an undo step of its own, so the next undo takes its clips
         // off the timeline (the files stay on the recordings screen) instead
         // of reverting an earlier edit and dropping the take with it.
-        if (touched.isNotEmpty()) pushUndo(before)
+        if (touched.isNotEmpty()) {
+            pushUndo(before)
+            // Before the song that knows them can be saved.
+            journalsDue.incrementAndGet()
+        }
         commit(s, *touched.toTypedArray())
         // The loop was locked, or off, while the take ran.
         syncLoop()
