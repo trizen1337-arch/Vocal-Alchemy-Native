@@ -119,7 +119,11 @@ jobs:
               $env:DEIVOX_PROJECT_SMOKE = $mode
               $project = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -PassThru
               if (!$project.WaitForExit(150000)) { $project.Kill(); throw "Project $mode timed out" }
-              if ($project.ExitCode -ne 0) { throw "Project $mode failed ($($project.ExitCode))" }
+              if ($project.ExitCode -ne 0) {
+                $errorFile = Join-Path $env:DEIVOX_PROJECT_SMOKE_PROFILE 'project-smoke-error.txt'
+                if (Test-Path $errorFile) { Get-Content $errorFile }
+                throw "Project $mode failed ($($project.ExitCode))"
+              }
             }
             Remove-Item Env:DEIVOX_PROJECT_SMOKE, Env:DEIVOX_PROJECT_SMOKE_PROFILE
           }

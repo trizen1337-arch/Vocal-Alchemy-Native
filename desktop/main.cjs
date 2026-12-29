@@ -37,25 +37,39 @@ function openStudio() {
       if (ready && testInsert && !app.isPackaged) await require('./insert-smoke.cjs')(wc, testInsert);
       if (ready && projectSmoke) await wc.executeJavaScript(`(async () => {
         const { room } = await import('/js/studio/room.js');
-        const store = room.host.store, root = '/Documents/VocalAlchemyAlpha', name = 'REL-001 private song';
+        const store = room.host.store, root = '/Documents/VocalAlchemyAlpha', title = 'REL-001 private song';
+        const projectFolder = () => {
+          const matches = store.list(root).filter(name => name.startsWith(title + ' '));
+          if (matches.length !== 1) throw new Error('Expected one private project, found ' + matches.length);
+          return matches[0];
+        };
         const wait = async () => {
           for (let i = 0; i < 200 && room.controls.state() !== 'song'; i++) await new Promise(r => setTimeout(r, 100));
           if (room.controls.state() !== 'song') throw new Error('Project did not open');
         };
         if (${JSON.stringify(projectSmoke)} === 'write') {
-          room.controls.newSong(name, null, null, false);
+          if (store.list(root).some(name => name.startsWith(title + ' '))) throw new Error('Project smoke profile already contains the fixture');
+          room.controls.newSong(title, null, null, false, null);
           await wait();
           await store.saveAll();
         } else {
-          if (!store.list(root).includes(name)) throw new Error('Project did not persist through restart');
-          room.controls.openSong(name);
+          if (!room.controls.openSong(projectFolder())) throw new Error('Could not reopen the saved project');
           await wait();
         }
-        const project = JSON.parse(new TextDecoder().decode(await store.bytes(root + '/' + name + '/project.json')));
-        if (project.name !== name || !project.tracks.length) throw new Error('Editable project manifest is unavailable');
+        const manifest = root + '/' + projectFolder() + '/project.json';
+        await store.need(manifest);
+        const project = JSON.parse(new TextDecoder().decode(await store.bytes(manifest)));
+        if (!project.name.startsWith(title + ' ') || !project.tracks.length) throw new Error('Editable project manifest is unavailable');
       })()`);
       app.exit(ready && trusted(home) && !trusted(home + '.example.org') ? 0 : 2);
-    }).catch(error => { console.error(error); app.exit(1); });
+    }).catch(error => {
+      console.error(error);
+      if (projectSmoke) {
+        try { require('node:fs').writeFileSync(path.join(app.getPath('userData'), 'project-smoke-error.txt'), String(error.stack || error)); }
+        catch (writeError) { console.error(writeError); }
+      }
+      app.exit(1);
+    });
     return;
   }
   async function load() {
