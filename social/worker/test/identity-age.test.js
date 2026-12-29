@@ -80,8 +80,8 @@ function googleWorld() {
   });
 }
 
-async function authorize(w, { user, subject = 'unique_subject', wrongNonce = false, email, verified = true, hostedDomain } = {}) {
-  const result = await w.post('/v1/google/start', user, { link: !!user });
+async function authorize(w, { user, subject = 'unique_subject', wrongNonce = false, email, verified = true, hostedDomain, beta = false } = {}) {
+  const result = await w.post('/v1/google/start', user, { link: !!user && !beta, beta, consent: beta });
   assert.equal(result.status, 200);
   const flow = result.body;
   const query = new URL(flow.url).searchParams;
@@ -277,4 +277,68 @@ test('email and handle guesses share the same source-and-account limit', async (
   assert.equal((await from(attacker, { email: existingEmail, key: emailKey })).status, 429);
   assert.equal((await from(attacker, { handle: 'existing', key: authKey })).status, 429);
   assert.equal((await from('203.0.113.10', { email: existingEmail, key: emailKey })).body.user.id, member.id);
+});
+
+test('Play beta has separate consent, allows verified non-Gmail Google contact, and never links identity', async () => {
+  const w = googleWorld();
+  const owner = await w.user('owner');
+  const artist = await w.user('artist');
+  const other = await w.user('other');
+  const start = await w.post('/v1/google/start', artist, { beta: true });
+  assert.equal(start.body.error, 'beta_consent_required');
+  const flow = await authorize(w, { user: artist, beta: true, email: 'artist@example.net' });
+  assert.equal((await w.post('/v1/google/finish', other, { ...flow, consent: true })).status, 403);
+  assert.equal((await w.post('/v1/google/finish', artist, { ...flow })).body.error, 'beta_consent_required');
+  const applied = await w.post('/v1/google/finish', artist, { ...flow, consent: true });
+  assert.deepEqual(applied.body.application, { email: 'artist@example.net', status: 'pending' });
+  assert.equal(applied.body.optIn, null);
+  assert.equal(w.sql('SELECT google_subject, verified_email FROM users WHERE id = ?', artist.id).google_subject, null);
+  assert.equal(w.sql('SELECT verified_email FROM users WHERE id = ?', artist.id).verified_email, null);
+  assert.equal((await w.get('/v1/play-beta/manage', other)).status, 403);
+  const admin = (action, more) => w.post('/v1/play-beta/manage', owner, { action, ...more });
+  await admin('inventory', { capacity: 2, externalSeats: 0, inventoryReady: true });
+  assert.equal((await admin('approve', { email: 'artist@example.net' })).body.entry.status, 'approved');
+  assert.equal((await w.get('/v1/play-beta', artist)).body.optIn, null);
+  assert.equal((await admin('enroll', { email: 'artist@example.net' })).body.error, 'confirm_play_state');
+  await admin('enroll', { email: 'artist@example.net', confirmed: true });
+  assert.match((await w.get('/v1/play-beta', artist)).body.optIn, /4701677003797973693$/);
+  const duplicate = await authorize(w, { user: other, beta: true, email: 'artist@example.net', subject: 'other' });
+  assert.equal((await w.post('/v1/google/finish', other, { ...duplicate, consent: true })).status, 409);
+  const unverified = await authorize(w, { user: other, beta: true, email: 'other@example.net', verified: false });
+  assert.equal((await w.post('/v1/google/finish', other, { ...unverified, consent: true })).body.error, 'beta_email_unverified');
+  await w.post('/v1/play-beta/withdraw', artist);
+  assert.equal((await w.get('/v1/play-beta', artist)).body.optIn, null);
+  assert.equal(w.sql("SELECT holds_seat FROM play_beta_entries WHERE email = 'artist@example.net'").holds_seat, 1);
+  await admin('release', { email: 'artist@example.net', confirmed: true });
+  assert.equal(w.sql("SELECT holds_seat FROM play_beta_entries WHERE email = 'artist@example.net'").holds_seat, 0);
+});
+
+test('Play capacity counts confirmed external and manual seats atomically through simultaneous approvals', async () => {
+  const w = googleWorld();
+  const owner = await w.user('owner');
+  const admin = (action, more) => w.post('/v1/play-beta/manage', owner, { action, ...more });
+  assert.equal(w.sql('SELECT capacity FROM play_beta_pool').capacity, 100);
+  await admin('inventory', { capacity: 3, externalSeats: 2, inventoryReady: true });
+  await admin('manual', { email: 'manual@example.net', fromInventory: true, confirmed: true });
+  assert.equal(w.sql('SELECT external_seats FROM play_beta_pool').external_seats, 1);
+  for (const email of ['a@example.net', 'b@example.net']) w.env.DB.db.prepare("INSERT INTO play_beta_entries(email,status,updated_at) VALUES (?, 'pending', 1)").run(email);
+  w.env.DB.far = true;
+  const decisions = await Promise.all(['a@example.net', 'b@example.net'].map(email => admin('approve', { email })));
+  assert.deepEqual(decisions.map(x => x.body.entry.status).sort(), ['approved', 'waitlisted']);
+  const csv = await w.get('/v1/play-beta/export', owner);
+  const list = Buffer.from(csv.body).toString().trim();
+  assert.match(list, /^[ab]@example\.net$/);
+  assert.equal((await admin('inventory', { capacity: 2, externalSeats: 1, inventoryReady: true })).status, 409);
+});
+
+test('legacy age unknown requires a neutral adult birthday before a Play beta request', async () => {
+  const w = googleWorld();
+  await w.user('owner');
+  const artist = await w.user('artist');
+  await w.env.DB.prepare("UPDATE users SET age_band = 'unknown' WHERE id = ?").bind(artist.id).run();
+  const flow = await authorize(w, { user: artist, beta: true, email: 'artist@example.net' });
+  const apply = dateOfBirth => w.post('/v1/google/finish', artist, { ...flow, consent: true, dateOfBirth });
+  assert.equal((await apply('2014-01-01')).status, 403);
+  assert.equal((await apply('1990-01-01')).status, 200);
+  assert.equal(w.sql('SELECT age_band FROM users WHERE id = ?', artist.id).age_band, 'unknown');
 });

@@ -45,6 +45,7 @@ async function file(request, env) {
   const h = new Headers({ 'content-type': TYPES[name.split('.').pop()] || 'application/octet-stream', etag: got.httpEtag });
   for (const r of now.rules) if (r.at.test(path)) for (const [k, v] of r.set) h.set(k, v);
   if (!h.has('cache-control')) h.set('cache-control', 'no-cache');
+  h.set('x-deivox-site', now.id);
   if (!got.body) return new Response(null, { status: 304, headers: h });
   return new Response(request.method === 'HEAD' ? null : got.body, { headers: h });
 }

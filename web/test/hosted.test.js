@@ -29,6 +29,7 @@ test('a version is copied in parts and shown when all of it is there', async () 
   assert.match(await copy(env, get), /to go|all there/);
   while (await copy(env, get) !== 'there');
   const home = await at('/track/abc');
+  assert.equal(home.headers.get('x-deivox-site'), A);
   assert.equal(await home.text(), '<p>one'); assert.match(home.headers.get('content-security-policy'), /default-src 'self'/); assert.equal(home.headers.get('cross-origin-embedder-policy'), 'require-corp');
   const wasm = await at('/studio/v/1/engine.wasm');
   assert.equal(wasm.headers.get('content-type'), 'application/wasm'); assert.match(wasm.headers.get('cache-control'), /immutable/);
@@ -41,6 +42,7 @@ test('a version is copied in parts and shown when all of it is there', async () 
   assert.equal(await env.FILES.get('current').then((x) => x.text()), A);
   await copy(env, get); assert.equal(await env.FILES.get('current').then((x) => x.text()), B);
   assert.equal(await env.FILES.get('before').then((x) => x.text()), A);
+  assert.equal(await env.FILES.get('current').then((x) => x.text()), B);
 });
 
 test('a page that was open through an update still gets the studio it came with, and nothing else of it', async () => {

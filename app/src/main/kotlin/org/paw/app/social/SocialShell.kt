@@ -354,6 +354,7 @@ private fun RecoveryCard(session: SocialSession, code: String) {
             Text(code, style = Type.h1.copy(fontFeatureSettings = "tnum", letterSpacing = 1.sp), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Colors.raised).padding(vertical = 22.dp, horizontal = 12.dp))
             Push("Copy it", { copy(context, code); session.message = "Copied" }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Copy)
             Push("I have it somewhere safe", { session.recoveryWritten() }, Modifier.fillMaxWidth())
+            Push("Optional Android beta", { session.recoveryWritten(); session.open(Route.Settings) }, Modifier.fillMaxWidth(), look = Look.Quiet)
         }
     }
 }

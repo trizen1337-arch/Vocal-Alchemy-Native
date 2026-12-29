@@ -150,6 +150,8 @@ fun AccountScreen(session: SocialSession) {
 
 @Composable
 fun SettingsPage(session: SocialSession) {
+    var beta by remember { mutableStateOf(false) }
+    if (beta) PlayBetaDialog(session) { beta = false }
     val p = session.me ?: return
     val context = LocalContext.current
     fun set(field: Pair<String, Any?>) = session.call { session.me = Profile.from(session.api.patch("/v1/me", field).getJSONObject("user")) }
@@ -181,6 +183,7 @@ fun SettingsPage(session: SocialSession) {
             MenuRow("Membership", Glyph.Star, about = "More sends to Hot, more space", detail = p.memberUntil?.let { "Until ${day(it, "d MMM")}" }, arrow = true) { session.open(Route.MembershipPage) }
             session.newer?.let { r -> MenuRow("Get Deivox ${r.name}", Glyph.Download, about = r.notes.ifBlank { "A newer version is out" }, tint = Colors.on) { openLink(context, r.url) } }
             Section("Help")
+            MenuRow("Android beta", Glyph.Info) { beta = true }
             MenuRow("Report a problem", Glyph.Info, about = "Something broke, or isn't right", arrow = true) { session.open(Route.Problem) }
             MenuRow("House rules", Glyph.Shield) { openLink(context, session.api.url("/rules")) }
             MenuRow("Privacy", Glyph.Lock, about = "What Deivox keeps about you, and what it doesn't") { openLink(context, session.api.url("/privacy")) }

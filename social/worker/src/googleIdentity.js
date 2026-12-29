@@ -1,4 +1,5 @@
-import { authoritativeGoogleEmail } from './identityEmail.js';
+import { applyPlayBeta } from './playBeta.js';
+import { normalizeEmail, authoritativeGoogleEmail } from './identityEmail.js';
 import { userFromRequest, requireUser, requireFresh, sessionFor, signup, verifySignInCode } from './auth.js';
 import { reserveAnonymous } from './authLimits.js';
 import { RULES } from './rules.js';
@@ -37,15 +38,18 @@ export async function startGoogle(request, env) {
   if (!enabled(env)) fail(503, 'google_unavailable');
   await reserveAnonymous(env, request, 'google-start');
   const b = await body(request);
-  const user = b.link === true ? await requireUser(request, env) : null;
-  if (user) {
+  const beta = b.beta === true;
+  if (beta && b.consent !== true) fail(400, 'beta_consent_required');
+  const user = (b.link === true || beta) ? await requireUser(request, env) : null;
+  if (beta && user.play_reviewer) fail(403, 'beta_unavailable');
+  if (user && !beta) {
     requireFresh(env, user);
     if (user.play_reviewer || user.owner || user.role !== 'user') fail(403, 'google_link_unavailable');
   }
   const state = opaque(), poll = opaque(), pkce = opaque(), nonce = opaque();
   await env.DB.prepare(
-    'INSERT INTO google_flows (state, verifier_hash, pkce, nonce, expires_at, link_session) VALUES (?, ?, ?, ?, ?, ?)',
-  ).bind(state, await sha256(poll), pkce, nonce, now(env) + ttl, user?.session_id ?? null).run();
+    'INSERT INTO google_flows (state, verifier_hash, pkce, nonce, expires_at, link_session, beta_requested) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ).bind(state, await sha256(poll), pkce, nonce, now(env) + ttl, user?.session_id ?? null, beta ? 1 : 0).run();
   const url = new URL(AUTH);
   url.search = new URLSearchParams({
     client_id: env.GOOGLE_CLIENT_ID, redirect_uri: env.GOOGLE_REDIRECT_URI,
@@ -73,7 +77,7 @@ async function googleClaims(get, jwt, audience, nonce, at) {
     || claim.nonce !== nonce || typeof claim.exp !== 'number' || claim.exp <= at / 1000
     || typeof claim.iat !== 'number' || claim.iat > at / 1000 + 60
     || typeof claim.sub !== 'string' || !/^[A-Za-z0-9_-]{1,255}$/.test(claim.sub)) throw Error('Google claims');
-  return { subject: claim.sub, email: authoritativeGoogleEmail(claim) };
+  return { subject: claim.sub, email: authoritativeGoogleEmail(claim), betaEmail: claim.email_verified === true ? normalizeEmail(claim.email) : null };
 }
 
 export async function googleCallback(request, env, url) {
@@ -97,8 +101,8 @@ export async function googleCallback(request, env, url) {
     });
     if (!response.ok) return finish(false);
     const { id_token } = await response.json();
-    const { subject, email } = await googleClaims(get, id_token, env.GOOGLE_CLIENT_ID, flow.nonce, now(env));
-    await env.DB.prepare("UPDATE google_flows SET subject = ?, verified_email = ?, pkce = '', nonce = '' WHERE state = ?").bind(subject, email, state).run();
+    const { subject, email, betaEmail } = await googleClaims(get, id_token, env.GOOGLE_CLIENT_ID, flow.nonce, now(env));
+    await env.DB.prepare("UPDATE google_flows SET subject = ?, verified_email = ?, beta_email = ?, pkce = '', nonce = '' WHERE state = ?").bind(subject, flow.beta_requested ? null : email, flow.beta_requested ? betaEmail : null, state).run();
     return finish(true);
   } catch {
     return finish(false);
@@ -110,10 +114,15 @@ export async function finishGoogle(request, env) {
   const b = await body(request);
   if (!tokenPattern.test(b.state ?? '') || !tokenPattern.test(b.poll ?? '')) fail(400, 'google_expired');
   const flow = await env.DB.prepare(
-    'SELECT state, subject, verified_email, link_session FROM google_flows WHERE state = ? AND verifier_hash = ? AND expires_at > ?',
+    'SELECT state, subject, verified_email, link_session, beta_requested, beta_email FROM google_flows WHERE state = ? AND verifier_hash = ? AND expires_at > ?',
   ).bind(b.state, await sha256(b.poll), now(env)).first();
   if (!flow) fail(400, 'google_expired');
   if (!flow.subject) return json({ pending: true }, 202, noStore);
+  if (flow.beta_requested) {
+    const user = await requireUser(request, env);
+    if (user.session_id !== flow.link_session) fail(403, 'beta_unavailable');
+    return applyPlayBeta(request, env, user, flow, b);
+  }
   const linked = await env.DB.prepare('SELECT * FROM users WHERE google_subject = ? AND deleted = 0').bind(flow.subject).first();
   const emailOwner = flow.verified_email && await env.DB.prepare('SELECT id FROM users WHERE verified_email = ? AND deleted = 0').bind(flow.verified_email).first();
   if (flow.link_session) {
