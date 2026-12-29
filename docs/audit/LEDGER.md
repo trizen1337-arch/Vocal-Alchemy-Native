@@ -23,9 +23,9 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 
 ### PR-001 The website's request log keeps full internet addresses and places, and /privacy says it doesn't
 - **Confirmed**, on the live Worker `deivox`: observability is on with invocation logs, kept, for every request. In the six hours
-  looked at, 3,798 of 3,934 log lines carried `cf-connecting-ip` in the clear, and the log has fields for city, postal code, latitude and
+  looked at, 97% of the log lines carried `cf-connecting-ip` in the clear, and the log has fields for city, postal code, latitude and
   longitude, the browser, and the path, which for chats holds the other person's handle. Sign-in cookies are blanked by Cloudflare
-  (3,170 of 3,170), so no session leaks. Only counts were read, no values. `deivox-social` has invocation logs off.
+  in every line that has any, so no session leaks. Only counts were read, no values. `deivox-social` has invocation logs off.
 - `social/worker/src/pages.js:92-96` promises that the address is "kept only in scrambled form", and that place is kept as state or country and never
   with a person. The Data safety draft (`play/forms.md` on `claude/play-beta`) says the same to Google.
 - **Fix:** turn invocation logs off for `deivox` as for `deivox-social`, and write `observability` into `web/wrangler.jsonc` and
@@ -33,7 +33,7 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 - **Test:** after a few visits, a telemetry query for `$workers.event.request.headers.cf-connecting-ip` on `deivox` counts 0 new lines.
 
 ### PR-002 A picture stays public after the team takes it down, and the team can't take down a profile picture
-- **Confirmed**, reproduced against the test server (`probes/server-probes.test.mjs`). After an admin removes a song, its cover still answers 200 without a
+- **Confirmed**, reproduced against the test server (`probes/wanted.test.mjs`). After an admin removes a song, its cover still answers 200 without a
   sign-in, for up to 30 days (`storage.js:119-128`, `rules.js` `keepRemovedDays`), and browsers and caches may keep it for a year (`media.js:64-70`).
   After a ban, the profile picture still answers 200, with no end date.
 - `team.js:20-23` has no action for an avatar or a banner. All the team can do is ban the account, which leaves the picture up.
@@ -43,7 +43,7 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 - **Test:** hide, remove and ban each make `GET /i/:id` answer 404 to everyone but the team; restore brings it back; the new action is in `mod_actions`.
 
 ### PR-003 What the child safety page promises isn't built
-- **Confirmed.** `/child-safety` (`pages.js:171-197`) says that confirmed material is reported to NCMEC and that "we keep what the law tells us to keep".
+- **Confirmed.** `/child-safety` (`pages.js:184-203`) says that confirmed material is reported to NCMEC and that "we keep what the law tells us to keep".
   There is no hold: files go 30 days after a removal, and deleting the account removes them at once, reported or not
   (`profile.js:180-200`, reproduced). There is no report reason for it either: `moderation.js:39` has "sexual" and nothing about someone under 18.
 - **Rule:** Google asks for a self-certification of these points. US law (18 U.S.C. 2258A(h), read at law.cornell.edu) treats a report to the CyberTipline as a
@@ -164,7 +164,7 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 - **Test:** `leaving.test.js` enters a league, sends a verse, a pitch and a promotion, and finds nothing of the person afterwards.
 
 ### PR-020 The app can't report what Barvis writes
-- **Confirmed as missing; whether Google's rule covers it is unverified.** `reports` takes no such target (`moderation.js:26-38`). Google's AI-Generated Content policy asks for in-app
+- **Confirmed as missing; whether Google's rule covers it is unverified.** `reports` takes no such target (`moderation.js:25-38`). Google's AI-Generated Content policy asks for in-app
   reporting; its help page counts chatbots, pictures and voices, and leaves out AI that improves an existing feature. A reviewer may see it either way.
 - **Fix:** "Report this" next to his words, as an ordinary report with the note attached. **Test:** it reaches the team's queue with the text he wrote.
 
@@ -185,7 +185,7 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 - **Test:** installing Google's copy over the one handed out works on a phone and keeps songs and sign-in.
 
 ### PR-024 Work on `codex/**` isn't tested for Android or the server
-- **Confirmed.** `core-loop-checks.yml:8` and `social-worker.yml` run only for `claude/**`. Since beta 4, 19 commits changed 13 files of the app's code and 8 of the server's; the only checks they
+- **Confirmed.** `core-loop-checks.yml:8` and `social-worker.yml:5` run only for `claude/**`. Since beta 4, 7 commits changed 15 files of the app's code and 7 of the server's; the only checks they
   got were the website's. This audit's branch ran the full Android suite on them for the first time: result in `EVIDENCE.md`.
 - `main` and the release branch have no protection, so anything can be pushed to the branch that signs releases.
 - **Fix:** both workflows for every branch and pull request; protection for the release branch. **Test:** a push to `codex/x` that breaks a server test turns red.
