@@ -819,3 +819,13 @@ div.under:has(> .comment) { height: auto; }
   .scroll { scrollbar-width: thin; scrollbar-color: var(--up) transparent; }
   .stage:not(.wide) .grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
 }
+
+.chat-picker { padding: 8px 16px; }
+.emoji-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(40px, 1fr)); }
+.emoji-grid.catalog { overflow-y: auto; max-height: 32vh; }
+.emoji-grid button, .emoji-add { font-size: 22px; min-height: 44px; border-radius: 14px; }
+.emoji-add { width: 36px; }
+.chat-picker select { margin: 8px 0; padding: 10px; border-radius: 12px; color: var(--text); background: var(--raised); }
+.reaction-counts { display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; }
+.reaction-counts button { min-height: 32px; }
+.reaction-counts [aria-pressed=true], .emoji-grid [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--accent); }

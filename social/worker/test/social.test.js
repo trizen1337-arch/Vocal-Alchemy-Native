@@ -50,7 +50,15 @@ test('a conversation: read marks, hearts, songs sent along, taking a line back, 
   w.advance(5000);
   await w.put(`/v1/dm/${sent}/like`, b);
   assert.equal((await w.put(`/v1/dm/${sent}/like`, a)).status, 404); // not on your own
+  const fire = `/v1/dm/${sent}/reaction?emoji=🔥`;
+  assert.equal((await w.put(fire, a)).status, 404);
+  assert.equal((await w.put(fire, b)).status, 200);
+  await w.put(fire, b);
+  assert.equal((await w.put(fire.replace('🔥','abc'), b)).status, 400);
   const changed = (await w.get(`/v1/messages/bbb?since=${first.cursor}`, a)).body.messages;
+  assert.deepEqual(changed[1].reactions, [{ emoji: '🔥', count: 1, mine: false }]);
+  await w.del(fire, b);
+  assert.deepEqual((await w.get('/v1/messages/aaa', b)).body.messages[1].reactions, []);
   assert.deepEqual(changed.map((m) => [m.read, m.liked]), [[true, false], [true, true]]);
   w.advance(5000);
   assert.equal((await w.del(`/v1/dm/${sent}`, b)).status, 404);
@@ -73,8 +81,21 @@ test('rooms: hearts, replies, only what changed, mute, pictures, who is online',
   const two = await say(b, 'me', { replyTo: one });
   await w.put(`/v1/rooms/${room.id}/messages/${one}/like`, b);
   await w.put(`/v1/rooms/${room.id}/messages/${one}/like`, b);
+  const path = `/v1/rooms/${room.id}/messages/${one}/reaction?emoji=👏🏽`;
+  const outsider = await w.user('outsider');
+  assert.equal((await w.put(path, outsider)).status, 403);
+  assert.equal((await w.put(path.replace('👏🏽', '🔥🔥'), a)).status, 400);
+  assert.equal((await w.put(path.replace('👏🏽', '❤️'), a)).status, 400);
+  await w.put(path, a);
+  await w.put(path, b);
+  await w.put(path, b);
   const news = (await w.get(`/v1/rooms/${room.id}/messages?since=${look.cursor}`, a)).body;
   assert.deepEqual(news.messages.map((m) => [m.id, m.likes]), [[one, 1], [two, 0]]);
+  assert.deepEqual(news.messages[0].reactions, [{ emoji: '👏🏽', count: 2, mine: true }]);
+  w.advance(5000);
+  await w.del(path, b);
+  const delta = (await w.get(`/v1/rooms/${room.id}/messages?since=${news.cursor}`, b)).body;
+  assert.deepEqual(delta.messages[0].reactions, [{ emoji: '👏🏽', count: 1, mine: false }]);
   assert.equal(news.messages[1].replyTo.body, 'who has drums @bbb');
   assert.equal(news.messages[0].role, 'owner');
   assert.ok((await w.get('/v1/activity', b)).body.items.some((n) => n.kind === 'mention' && n.ref === room.id));

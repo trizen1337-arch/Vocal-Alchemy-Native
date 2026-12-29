@@ -124,20 +124,47 @@ function Talking({ s, room }) {
     return html`<div key=${l.id}>${(!b || wholeDay(b.at) !== wholeDay(l.at)) && html`<p class="tiny dayline">${wholeDay(l.at)}</p>`}<${Bubble} s=${s} l=${l} first=${first} room=${room}/></div>`;
   })}</div>`;
 }
+const quick = '❤️ 🔥 😂 🤣 💯 🙌 👏 👍 👎 😎 🎵 🎤 🤯 👀 💪 🤝'.split(' ');
+function Picker({ pick, selected = [] }) {
+  const [full, expand] = useState(false);
+  return html`<div class="chat-picker"><div class="emoji-grid">${quick.map(e => html`<button aria-pressed=${selected.includes(e)} onClick=${() => pick(e)}>${e}</button>`)}</div>
+    ${full ? html`<${AllEmoji} pick=${pick}/>` : html`<button class="push quiet" onClick=${() => expand(true)}>All emoji</button>`}</div>`;
+}
+function AllEmoji({ pick }) {
+  const data = useLoad('chat-emoji', () => api.get('/v1/emoji'));
+  const [name, select] = useState('');
+  return html`<${Ready} load=${data}>${() => {
+    const groups = data.value.groups, names = Object.keys(groups);
+    return html`<select aria-label="Emoji category" value=${name || names[0]} onChange=${e => select(e.target.value)}>
+      ${names.map(n => html`<option>${n}</option>`)}</select>
+      <div key=${name} class="emoji-grid catalog">${groups[name || names[0]].split(' ').map(e => html`<button onClick=${() => pick(e)}>${e}</button>`)}</div>`;
+  }}<//>`;
+}
 function Bubble({ s, l, first, room }) {
   const base = room ? `${s.path}/${l.id}` : `/v1/dm/${l.id}`;
-  const like = () => { s.set({ lines: s.lines.map((x) => (x.id === l.id ? { ...x, youLiked: !l.youLiked, likes: Math.max(0, l.likes + (l.youLiked ? -1 : 1)) } : x)) }); act(() => api.set(`${base}/like`, !l.youLiked)); };
-  const menu = () => session.show(({ close }) => html`<${SheetBody}>${room && canPost(s.talk) && html`<${MenuRow} text="Reply" g="Reply" onClick=${() => { close(); s.set({ replyTo: l }); }}/>`}${l.body?.trim() && html`<${MenuRow} text="Copy" g="Copy" onClick=${() => { close(); copy(l.body); }}/>`}
+  const enabled = room ? canPost(s.talk) : !l.mine;
+  const groups = [...(l.reactions || [])];
+  if (l.likes) groups.unshift({ emoji: '❤️', count: l.likes, mine: l.youLiked });
+  const selected = groups.filter(r => r.mine).map(r => r.emoji);
+  const react = emoji => act(async () => {
+    const path = emoji === '❤️' ? '/like' : '/reaction?emoji=' + q(emoji);
+    await api.set(base + path, !selected.includes(emoji));
+    await s.look();
+  });
+  const menu = () => session.show(({ close }) => html`<${SheetBody}>
+    ${enabled && html`<${Picker} selected=${selected} pick=${e => { close(); react(e); }}/>`}
+    ${room && canPost(s.talk) && html`<${MenuRow} text="Reply" g="Reply" onClick=${() => { close(); s.set({ replyTo: l }); }}/>`}${l.body?.trim() && html`<${MenuRow} text="Copy" g="Copy" onClick=${() => { close(); copy(l.body); }}/>`}
     ${l.from && !l.mine && html`<${MenuRow} text=${`See ${label(l.from)}'s page`} g="Person" onClick=${() => session.open(`/u/${l.from.handle}`)}/>`}${!l.mine && html`<${MenuRow} text="Report" g="Flag" onClick=${() => { close(); report(room ? 'room_message' : 'message', l.id); }}/>`}
     ${session.me?.team > 0 && !l.mine && room?.kind === 'public' && html`<${MenuRow} text="Team tools" g="Shield" tint="var(--warn)" about="Hide it, warn or mute" onClick=${() => { close(); teamTools('room_message', l.id); }}/>`}
     ${l.canRemove && html`<${MenuRow} text="Delete" g="Trash" color="#FF8A8F" onClick=${() => { close(); act(async () => { await api.delete(base); s.set({ lines: s.lines.filter((x) => x.id !== l.id) }); }); }}/>`}<//>`);
-  const held = useHold(menu, () => { if (!l.mine || room) like(); });
+  const held = useHold(menu, () => { if (enabled) react('❤️'); });
   return html`<div class=${cx('bubble', l.mine && 'mine', first && 'first')}>${!l.mine && room && (first ? html`<${Face} person=${l.from || { handle: '?' }} size=${34} className="topface" onClick=${() => l.from && session.open(`/u/${l.from.handle}`)}/>` : html`<span class="noface"/>`)}
     <div class="bcol"><div class="bub" ...${held}>${!l.mine && room && first && l.from && html`<p class="line"><b class="small strong cut" style=${`color:${nameColor(l.from.handle)}`}>${label(l.from)}</b>${(l.role === 'owner' || l.role === 'mod') && html`<${Tag} text=${l.role === 'owner' ? 'Host' : 'Mod'} color="var(--warn)"/>`}</p>`}
         ${l.replyTo && html`<div class="quote"><b class="tiny">${l.replyTo.name?.trim() || l.replyTo.handle}</b><p class="tiny two">${l.replyTo.body?.trim() || 'Deleted'}</p></div>`}${l.attach && html`<${SentCard} a=${l.attach}/>`}${l.body?.trim() && html`<${Words} text=${l.body}/>`}
         <p class="when">${hour(l.at)}${l.mine && l.read != null && html`<${Icon} g="Check" size=${12} color=${l.read ? 'var(--on)' : 'var(--dim)'}/>`}</p></div>
-      ${l.likes > 0 && html`<button type="button" class="blikes tiny" aria-label="Like" onClick=${like}><${Icon} g="HeartFilled" size=${12} color="var(--red)"/>${l.likes > 1 && l.likes}</button>`}</div>
-    ${!l.mine && html`<${IconButton} g=${l.youLiked ? 'HeartFilled' : 'Heart'} label=${l.youLiked ? 'Liked' : 'Like'} size=${38} icon=${17} color=${l.youLiked ? 'var(--red)' : 'var(--dim)'} onClick=${like}/>`}</div>`;
+      ${groups.length > 0 && html`<div class="reaction-counts">${groups.map(r => html`<button class="blikes tiny" disabled=${!enabled}
+        aria-pressed=${r.mine} onClick=${() => react(r.emoji)}>${r.emoji} ${r.count}</button>`)}</div>`}</div>
+    ${enabled && html`<${IconButton} g="Heart" label="React to message" size=${38} icon=${17} onClick=${menu}/>`}</div>`;
 }
 /** Held down, or right clicked: [long]. Pressed twice: [twice]. */
 function useHold(long, twice) {
@@ -168,7 +195,9 @@ function Typing({ s }) {
     s.set({ sending: false });
   };
   return html`<div>${s.replyTo && html`<${Over} g="Reply" text=${`${s.replyTo.from ? label(s.replyTo.from) : 'You'}: ${s.replyTo.body || ''}`} onClose=${() => s.set({ replyTo: null })}/>`}${s.attach && html`<${Over} g="Music" text=${s.attach.title} onClose=${() => s.set({ attach: null })}/>`}
-    <${InputBar} value=${s.text} onInput=${(text) => s.set({ text })} placeholder="Message" onSend=${send} disabled=${s.sending} ready=${!!s.text.trim() || !!s.attach} lead=${html`<${IconButton} g="Plus" label="Add a song or a beat" color="var(--accent)" onClick=${() => attach((x) => s.set({ attach: x }))}/>`}/></div>`;
+    <${InputBar} value=${s.text} onInput=${(text) => s.set({ text })} placeholder="Message" onSend=${send} disabled=${s.sending} ready=${!!s.text.trim() || !!s.attach} lead=${html`<button class="emoji-add" aria-label="Insert emoji" onClick=${() => session.show(({ close }) => html`<${SheetBody} title="Insert emoji"><${Picker} pick=${e => {
+      close(); if (!s.sending && s.text.length + e.length <= 2000) s.set({ text: s.text + e });
+    }}/><//>`)}>😀</button><${IconButton} g="Plus"  label="Add a song or a beat" color="var(--accent)" onClick=${() => attach((x) => s.set({ attach: x }))}/>`}/></div>`;
 }
 /** What to send along: one of your songs, or a beat you saved or made. */
 const attach = (pick) => session.show(({ close }) => {

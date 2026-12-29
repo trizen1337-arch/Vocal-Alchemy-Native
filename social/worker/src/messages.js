@@ -1,3 +1,4 @@
+import { react, grouped } from './chatReactions.js';
 // Direct messages, and the one list that puts them together with rooms.
 // People who follow each other or share a crew just write. Anyone else can
 // send one message, which waits as a request until it is answered.
@@ -89,6 +90,7 @@ export async function thread(request, env, handle, url) {
   }
   const how = await standing(env, user, other);
   const sent = await attachViews(env, rows.map((r) => r.attach));
+  const reactions = await grouped(env, 'dm', rows, user.id);
   return json({
     with: {
       id: other.id, handle: other.handle, displayName: other.display_name, avatar: other.avatar ? `/i/${other.avatar}` : null, verified: !!other.verified,
@@ -101,6 +103,7 @@ export async function thread(request, env, handle, url) {
     cursor: rows.reduce((a, r) => Math.max(a, r.touched_at), since || t - 3000),
     more: !since && rows.length === PAGE,
     messages: rows.map((m) => (m.status !== 'live' ? { id: m.id, gone: true } : {
+      reactions: reactions.get(m.id) || [],
       id: m.id, mine: m.from_id === user.id, body: m.body, at: m.created_at, liked: !!m.liked, attach: sent.get(m.attach) ?? null,
       read: m.from_id === user.id ? !!m.read_at : undefined,
     })),
@@ -157,8 +160,13 @@ export async function muteThread(request, env, handle, on) {
 }
 
 /** PUT or DELETE /v1/dm/:id/like: a heart from whoever got it. DELETE /v1/dm/:id: the writer takes it back. */
-export async function likeMessage(request, env, id, on) {
+export async function likeMessage(request, env, id, on, emoji) {
   const user = await requireUser(request, env);
+  if (emoji !== undefined) {
+    const m = await env.DB.prepare("SELECT from_id FROM messages WHERE id=? AND to_id=? AND status='live'").bind(id, user.id).first();
+    if (!m || await blockedEither(env, user.id, m.from_id)) fail(404, 'no_message');
+    return react(env, 'dm', id, user.id, emoji, on);
+  }
   const r = await env.DB.prepare(`UPDATE messages SET liked = ?, touched_at = ? WHERE id = ? AND to_id = ? AND status = 'live'`).bind(on ? 1 : 0, now(env), id, user.id).run();
   if (!r.meta.changes) fail(404, 'no_message');
   return json({ ok: true });
