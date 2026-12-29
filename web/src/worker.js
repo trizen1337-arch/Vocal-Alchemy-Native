@@ -8,7 +8,7 @@
 // - The browser only ever talks to its own address.
 // The social server itself is not changed by any of this.
 
-const DOORS = ['/v1/', '/i/', '/s/'];
+const DOORS = ['/v1/', '/i/', '/s/', '/artist/'];
 const PAGES = new Set(['/rules', '/privacy', '/takedown', '/terms', '/delete-account', '/child-safety']);
 /** The three answers that carry a new token. */
 const SIGN_INS = new Set(['/v1/signup', '/v1/login', '/v1/password/claim', '/v1/google/finish']);

@@ -1,3 +1,4 @@
+import { publicOrigin } from './publicLinks.js';
 // How people, songs, beats and battles look in an answer. Lists are made
 // with one trip to the database however long they are.
 
@@ -134,7 +135,7 @@ export async function trackViews(env, ids, viewerId, { slots = {}, lyrics = fals
     for (const id of some) {
       const r = byId.get(id);
       if (!r) continue;
-      out.push(trackJson(r, viewerId, t, {
+      const view = trackJson(r, viewerId, t, {
         slot: slots[id],
         liked: likes.has(id),
         reacted: reacted.results.filter((x) => x.track_id === id).map((x) => x.kind),
@@ -142,7 +143,9 @@ export async function trackViews(env, ids, viewerId, { slots = {}, lyrics = fals
         feats: feats.results.filter((f) => f.track_id === id).map((f) => person(f, 'u', t)),
         lyrics: lyrics ? r.lyrics : undefined,
         asks: asks?.results.filter((a) => a.track_id === id),
-      }));
+      });
+      if (view.link) view.publicShareUrl = publicOrigin(env) + view.link;
+      out.push(view);
     }
   }
   return out;

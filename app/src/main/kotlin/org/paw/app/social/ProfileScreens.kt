@@ -105,6 +105,9 @@ private fun PersonPage(session: SocialSession, p: Profile, mine: Boolean, busy: 
     Pull(busy, { again(); songs.again() }) {
         LazyColumn(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)), contentPadding = PaddingValues(bottom = 40.dp)) {
             item { Head(session, p, mine, back, actions) }
+            if (mine || (p.publicProfileUrl != null && !p.youBlocked)) item {
+                MenuRow("Share artist profile", Glyph.Share) { session.shareProfile(p) }
+            }
             item {
                 Tiles {
                     Tile(compact(p.tracks), "songs", Glyph.Music, Color(0xFF9E8CFF))

@@ -97,21 +97,53 @@ fun SocialSession.share(t: Track) {
             MenuRow("Send in a chat", Glyph.Chat) { close(); shareInChat("track:${t.id}") }
             if (!t.isPhoto && (s.link != null || mine)) MenuRow("Send a link", Glyph.Share, about = if (s.link != null) "Plays for anyone who opens it, without an account" else "Makes a page where anyone can hear it, without an account") {
                 call {
-                    val link = s.link ?: fresh(Track.from(api.put("/v1/tracks/${t.id}/share").getJSONObject("track"))).link ?: return@call
+                    val song = if (s.link != null) s else fresh(Track.from(api.put("/v1/tracks/${t.id}/share").getJSONObject("track")))
+                    val link = song.publicShareUrl ?: song.link?.let(api::url) ?: return@call
                     close()
-                    sendOut(context, "${t.title} by ${t.names()}\n${api.url(link)}")
+                    sendOut(context, "${t.title} by ${t.names()}\n${link}")
                 }
             }
-            if (s.link != null) MenuRow("Copy the link", Glyph.Copy) { close(); copy(context, api.url(s.link)); message = "Copied" }
+            if (s.link != null) MenuRow("Copy the link", Glyph.Copy) { close(); copy(context, s.publicShareUrl ?: api.url(s.link)); message = "Copied" }
             if (s.link != null && mine) MenuRow("Take the link down", Glyph.Close, about = "The page stops working for everyone who has it") { call { fresh(Track.from(api.delete("/v1/tracks/${t.id}/share").getJSONObject("track"))); close(); message = "The link is gone" } }
             if (s.link == null && !mine && !t.isPhoto) Text("${t.artist.label} hasn't opened this one to people outside Deivox.", style = Type.small, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
         }
     }
 }
 
+fun SocialSession.shareProfile(profile: Profile) {
+    val mine = isMe(profile.person)
+    show { close ->
+        val context = LocalContext.current
+        val url = profile.publicProfileUrl
+        SheetBody("Share artist profile") {
+            if (url != null) {
+                MenuRow("Send a link", Glyph.Share) { close(); sendOut(context, url) }
+                MenuRow("Copy the link", Glyph.Copy) { close(); copy(context, url); message = "Copied" }
+                if (mine) MenuRow("Take the link down", Glyph.Close) {
+                    call { api.delete("/v1/me/public-profile"); close(); refreshMe() }
+                }
+            } else if (mine) {
+                Text("A public artist page shows your display name, artwork and the songs you’ve shared publicly.",
+                    style = Type.small, modifier = Modifier.padding(horizontal = 20.dp))
+                MenuRow("Make a public profile link", Glyph.Share) {
+                    call {
+                        val link = api.put("/v1/me/public-profile").str("url")
+                        close(); refreshMe(); shareProfile(profile.copy(publicProfileUrl = link))
+                    }
+                }
+            }
+        }
+    }
+}
+
 fun sendOut(context: Context, text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-    context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    try {
+        context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (_: android.content.ActivityNotFoundException) {
+        copy(context, text)
+        android.widget.Toast.makeText(context, "Copied", android.widget.Toast.LENGTH_SHORT).show()
+    }
 }
 
 fun copy(context: Context, text: String) = context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Deivox", text))

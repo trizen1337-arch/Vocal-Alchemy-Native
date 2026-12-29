@@ -84,6 +84,7 @@ data class Profile(
     val othersMaySend: Boolean = true,
     /** Whether Barvis brings you up when others look for people to make a song with. */
     val suggestMe: Boolean = true,
+    val publicProfileUrl: String? = null,
 ) {
     val handle: String get() = person.handle
     val isTeam: Boolean get() = team > 0
@@ -128,6 +129,7 @@ data class Profile(
                 messagesFrom = o.optString("messagesFrom", "requests"),
                 othersMaySend = o.optBoolean("othersMaySend", true),
                 suggestMe = o.optBoolean("suggestMe", true),
+                publicProfileUrl = o.str("publicProfileUrl"),
                 // A server from before there were mods only says that someone is an admin.
                 team = o.optInt("team", if (o.optBoolean("owner")) 3 else if (o.str("role") == "admin") 2 else 0),
                 waiting = o.optInt("waiting"),
@@ -187,6 +189,7 @@ data class Track(
     /** organic | push | crew | boost, in the Hot feed only. */
     val slot: String? = null,
     val link: String? = null,
+    val publicShareUrl: String? = null,
     val judged: Judged? = null,
     val canFinish: Boolean = false,
     val contestId: String? = null,
@@ -243,6 +246,7 @@ data class Track(
             slot = o.str("slot"),
             canFinish = o.optBoolean("canFinish"),
             link = o.str("link"),
+            publicShareUrl = o.str("publicShareUrl"),
             judged = o.optJSONObject("judged")?.let {
                 Judged(it.optInt("count"), if (it.isNull("rating")) null else it.optDouble("rating"), it.optInt("guaranteed", 10), it.optInt("bonusLeft"), it.optInt("feedbackOnly"))
             },

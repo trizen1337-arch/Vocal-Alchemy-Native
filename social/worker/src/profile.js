@@ -1,3 +1,4 @@
+import { artistPath, publicArtist, publicOrigin } from './publicLinks.js';
 import { requireCommunityRules } from './communityRules.js';
 // Someone's page, what they can change about it, and taking an account away.
 
@@ -45,7 +46,7 @@ export async function profileOf(env, id, viewerId) {
   const own = viewerId === id;
   const t = now(env);
   const [user, sums, battles, crew, rel] = await env.DB.batch([
-    env.DB.prepare(`SELECT * FROM users WHERE id = ?`).bind(id),
+    env.DB.prepare(`SELECT *, (${publicArtist}) share_eligible FROM users u WHERE id = ?`).bind(t, id),
     env.DB.prepare(
       `SELECT COUNT(*) tracks, COALESCE(SUM(plays_n), 0) plays, COALESCE(SUM(likes_n), 0) likes, COALESCE(SUM(featured_at IS NOT NULL), 0) featured
          FROM tracks WHERE user_id = ? AND status = 'live' AND is_calibration = 0 AND battle_only = 0`,
@@ -74,6 +75,7 @@ export async function profileOf(env, id, viewerId) {
     id: u.id,
     handle: u.handle,
     displayName: u.display_name,
+    publicProfileUrl: u.public_profile && u.share_eligible ? publicOrigin(env) + artistPath(u.handle) : null,
     bio: u.bio,
     avatar: imagePath(u.avatar),
     banner: imagePath(u.banner),

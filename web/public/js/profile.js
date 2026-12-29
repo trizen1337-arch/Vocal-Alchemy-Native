@@ -3,7 +3,7 @@ import { html, useState, useEffect } from './vendor/preact.js';
 import { session, useSession, useLoad, api, q, isPhoto, label, ago, month, count, compact } from './core.js';
 import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, Tabs, Chips, Empty, Ready, Words, Labeled, Input, MenuRow, MoreMenu, Tile, Tiles, Face, Emblem, Name, Tag, PicturePick, act, colorsOf } from './look.js';
 import { SongRow, BattleRow, PersonRow, PlaylistRow, FollowButton, BATTLE, FEAT, LILAC, PINK } from './cards.js';
-import { trackMenu, personMenu, newPlaylist } from './actions.js';
+import { trackMenu, personMenu, newPlaylist, shareProfile } from './actions.js';
 import { Shield } from './tools.js';
 import { MixList } from './post.js';
 import { TitleTags } from './title.js';
@@ -54,6 +54,7 @@ function Head({ p, mine, back, actions }) {
       <div class="grow">${p.city && html`<p class="small bright line tight"><${Icon} g="Place" size=${13}/><span class="cut">${p.city}</span></p>`}<h1><${Name} person=${p} className="h1"/></h1><${TitleTags} list=${p.tags}/>
         ${p.crew ? html`<a class="small strong gold line tight" href=${`/crew/${p.crew.slug}`}>${p.title && html`<${Emblem} picture=${p.crew.picture} name=${p.crew.name} size=${22}/>`}<span class="cut">${p.crew.name}</span>${p.crew.hiring && html`<${Tag} text="Hiring" color="#BE93FF" icon="Group"/>`}</a>` : p.rookie ? html`<p class="small" style="color:var(--green)">New here</p>` : null}</div></div>
     <div class="headlow"><a class="stat plain" href=${`/follows/${p.handle}`}><b>${compact((p.followers || 0) + you)}</b><span class="small">followers</span></a><a class="stat plain" href=${`/follows/${p.handle}?who=following`}><b>${compact(p.following || 0)}</b><span class="small">following</span></a><span class="grow"/>
+      ${(mine || (p.publicProfileUrl && !p.youBlocked)) && html`<${IconButton} g="Share" label="Share artist profile" back="var(--up)" onClick=${() => shareProfile(p)}/>`}
       ${mine ? html`<${IconButton} g="Edit" label="Edit your page" back="var(--up)" icon=${19} onClick=${() => session.open('/edit-page')}/><${IconButton} g="Bell" label="Activity" back="var(--up)" badge=${session.unreadActivity} onClick=${() => session.open('/activity')}/><${IconButton} g="Chat" label="Chats" back="var(--up)" badge=${session.unreadChats} onClick=${() => session.open('/chats')}/>`
         : html`<${IconButton} g="Battle" label="Call to battle" back="var(--up)" color="#FF8A8F" onClick=${() => session.open(`/verse?call=${p.handle}`)}/><${IconButton} g="Chat" label="Message" back="var(--up)" onClick=${() => session.open(`/chat/${p.handle}`)}/><span class="bigfollow"><${FollowButton} person=${p}/></span>`}</div>
     ${p.followsYou && !mine && html`<p class="tiny pad">Follows you</p>`}${p.youBlocked && html`<p class="small gold pad">You blocked them. Neither of you sees the other anywhere else.</p>`}</div>`;

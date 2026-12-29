@@ -8,7 +8,7 @@ self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((all) => Promise.all(all.filter((k) => k !== KEPT).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
   const r = e.request, url = new URL(r.url);
-  if (r.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/v1/') || url.pathname.startsWith('/dev/') || r.headers.has('range')) return;
+  if (r.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/v1/') || url.pathname.startsWith('/dev/') || url.pathname.startsWith('/s/') || url.pathname.startsWith('/artist/') || r.headers.has('range')) return;
   // Every screen is the same page; which one it shows is its own business.
   const key = r.mode === 'navigate' ? '/' : url.pathname;
   // These never change under the same name.
