@@ -182,7 +182,7 @@ a take is being recorded, and a take that starts stops the reading. Nothing is u
 - *Silence* doesn't take singing's short, ringing rests for silent.
 - Its own beat has no first beat of the bar: "4 beats" starts at the first strong line.
 - Takes are cut alike, but not moved to fit each other in time.
-- Pieces can't be sent to the pads in one tap yet. *Sample to kit* does it by its own hit finder.
+- Pieces go to the pads since C-011, see [autochop-pads.md](autochop-pads.md).
 - Real voices, real rooms and a real phone are untested.
 
 ## Files
@@ -223,7 +223,7 @@ Each of these reads the same segments. None is started.
 | Words and sounds | Phrases with exact edges | A local recognizer that earns its size. Belongs with the speech work |
 | Changing rooms | `changes`, background per second | Effects that differ per piece: a format question |
 | Rearranging | Pieces, shortest move to the beat | A page to order pieces, and closing gaps when asked |
-| Pieces to pads | Cuts from *Hits* | `Sample to kit` taking them |
+| Pieces to pads | Done in C-011, on a branch of its own | [autochop-pads.md](autochop-pads.md) |
 
 To work on it: `tools/autochop/run.sh score` after any change to a number in `Segments.kt`, `run.sh fresh` with another
 seed before believing it, and `tools/host_checks.sh` for the engine.

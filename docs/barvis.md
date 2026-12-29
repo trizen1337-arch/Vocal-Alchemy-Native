@@ -37,7 +37,7 @@ spoken to, since alpha 25. The owner gave his word for it that evening.
 
 1. **Wordings.** Every act and topic has patterns with alternatives, gaps and places for a name or number. The notation
    is explained at the top of `Cue.kt`.
-2. **The small ear.** One table from pieces of words to the 158 things he knows, trained on the 1,292 lines in
+2. **The small ear.** One table from pieces of words to the 159 things he knows, trained on the 1,322 lines in
    `learned.jsonl` and on about 10,500 lines made from the wordings themselves.
 3. **Both are added up.** Clearly ahead: he does it. Two close together: he shows two or three buttons and asks. Weak:
    "I didn't get that", with the nearest things as buttons. He never makes up an answer: all he can say is written in
@@ -59,6 +59,7 @@ Right the first time, on lines nothing was learned from:
 | Of the 203, the 107 least like what it learned | 107 | 81.3% | 5.6% | 6.5% | 6.5% |
 | Set aside to choose the weights by | 197 | 82.7% | 7.6% | 3.0% | 6.5% |
 | With the three acts of AutoChop, the 203 again | 203 | 87.1% | 5.4% | 3.8% | 3.4% |
+| With "put the pieces on pads" as well, the 203 again | 203 | 88.6% | 6.4% | 2.3% | 2.4% |
 | Written later: next steps, judge ranks, collaborators, spoken lines, his own feedback | 48 | 85.4% | 8.3% | 2.0% | 4.1% |
 
 As he was handed over the first row was 85.7%. Trainings on nearly the same lines came to 84, 86 and 89%, by chance. He
@@ -118,7 +119,7 @@ knowledge is a list in the app's own code. The compiler, the tests and one comma
 5. **Steps that need a song** wait until it is open: "new song, 92 bpm, then record" does all three.
 6. **Mix for me and Say it** open with the words filled in, and nothing changes before they tap.
 7. **Chop, look at it, even it out** (29 December): opens the page on the recording with a preview, and the tap is theirs.
-   See `autochop.md`.
+   See `autochop.md`. **Put the pieces on pads** opens a list of them and changes no pad before a tap: `autochop-pads.md`.
 8. **What now?** looks at the song: no beat, no voice, not mixed, not exported. Outside a song: the one worked on last.
 
 ## What he may do by himself

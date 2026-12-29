@@ -57,7 +57,8 @@ internal fun PadPicker(c: SongController, ui: SongUi, trackId: Int, pieces: List
     DisposableEffect(c) { onDispose { c.endAudition() } }
     LaunchedEffect(c.tryingOut) { if (!c.tryingOut) hearing = null }
 
-    val sounds = pieces.indices.filter { it in chosen }.map { pieces[it].sound }
+    val wanted = pieces.indices.filter { it in chosen }
+    val sounds = wanted.map { pieces[it].sound }
     val pads = track?.samples.orEmpty()
     val swap = replacing && pads.isNotEmpty()
     val places = if (!swap) emptySet() else picked ?: pads.take(sounds.size).map { it.id }.toSet()
@@ -119,7 +120,11 @@ internal fun PadPicker(c: SongController, ui: SongUi, trackId: Int, pieces: List
                     }
                 }
             }
-            Text(planOf(sounds.size, fill.got.size, fill.replaced, fill.heavy, track?.name), style = DimStyle.copy(color = if (fill.left > 0) Colors.warn else Colors.dim), modifier = Modifier.testTag("pads-plan"))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(planOf(sounds.size, fill.got.size, fill.replaced, fill.heavy, track?.name), style = DimStyle.copy(color = if (fill.left > 0) Colors.warn else Colors.dim), modifier = Modifier.weight(1f).testTag("pads-plan"))
+                // The second half of a long one, for another beat track.
+                if (fill.left > 0 && fill.got.isNotEmpty()) AppButton("Those instead", { chosen = wanted.drop(fill.got.size).toSet() }, Modifier.testTag("pads-rest"), height = 40.dp)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppButton("Cancel", onClose, Modifier.weight(1f), height = 44.dp)
                 AppButton(if (fill.replaced > 0) "Replace ${fill.replaced}" + (if (fill.got.size > fill.replaced) ", add ${fill.got.size - fill.replaced}" else "") else "Put ${fill.got.size} on pads", { put() }, Modifier.weight(1.4f).testTag("pads-apply"), enabled = fill.got.isNotEmpty(), accent = Colors.accent, filled = true, height = 44.dp, padding = 4.dp)
@@ -135,7 +140,7 @@ private fun planOf(chosen: Int, fit: Int, replaced: Int, heavy: Boolean, track: 
     chosen == 0 -> "Choose the pieces you want"
     heavy -> (if (fit == 0) "Nothing" else "Only the first $fit") + " fits. Pads hold ${MAX_PADS_FRAMES / SAMPLE_RATE / 60} minutes of recordings in all"
     fit == 0 -> "$track has no free pad. Replace some, or take a new beat track"
-    fit < chosen -> "Only the first $fit fit on ${track ?: "it"}. The other ${chosen - fit} stay off"
+    fit < chosen -> "Only the first $fit fit on ${track ?: "one track"}. The other ${chosen - fit} stay off"
     replaced > 0 -> "$replaced ${if (replaced == 1) "pad gets a new sound" else "pads get new sounds"}" + if (fit > replaced) ", ${fit - replaced} go on free pads" else ""
     else -> "In the order they are played. The recording stays as it is"
 }

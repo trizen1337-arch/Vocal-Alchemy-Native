@@ -40,6 +40,26 @@ try {
   const kit = async () => (await saved('Demo Song')).tracks.find((t) => t.id === 5).samples;
   await barvis(); await ask('chop my vocals and put them on my pads'); await page.waitForTimeout(3000); await shot('pads-asked');
   assert.deepEqual(await saved('Demo Song'), was, 'he only shows it');
+  // The first piece by itself, and quiet again.
+  await tap(319, 316, 1200); await shot('pads-hear'); await tap(319, 316);
+  assert.deepEqual(await saved('Demo Song'), was, 'listening changes nothing');
+  await tap(269, 717, 1500); await shot('pads-done');
+  await until('the pads have the pieces', async () => (await kit()).length > 3);
+  const now = await saved('Demo Song'), pads = await kit(), clip = was.tracks[1].clips[0], from = was.tracks.find((t) => t.id === 5).samples;
+  const got = pads.slice(from.length); console.log('DID put on pads', got.length, got.map((p) => ((p.srcStart - clip.srcStart + clip.start) / 48000).toFixed(3)).join(' '));
+  assert.deepEqual(pads.slice(0, from.length), from, 'the pads that were there');
+  assert.ok(got.length >= 3 && got.length <= 29);
+  for (const [i, p] of got.entries()) {
+    assert.equal(p.take, clip.take); assert.ok(p.srcStart >= clip.srcStart && p.srcStart + p.length <= clip.srcStart + clip.length);
+    assert.ok(i === 0 || p.srcStart >= got[i - 1].srcStart + got[i - 1].length, 'in the order they are played');
+  }
+  // The rests are silent, so none of them is on a pad: 4 to 5 s and 8.5 to 9.6 s of the recording.
+  for (const [a, b] of RESTS[VOX]) for (const p of got) assert.ok(p.srcStart / 48000 >= b - 0.1 || (p.srcStart + p.length) / 48000 <= a + 0.1, `no silence from ${a} on a pad`);
+  assert.deepEqual(now.tracks.map((t) => t.clips), was.tracks.map((t) => t.clips), 'every clip is where it was, whole');
+  assert.deepEqual(await sum(), file, 'the recording is untouched');
+  // One Undo, the arrow at the bottom, takes them off again.
+  await tap(86, 829, 1500); await until('undone', async () => (await kit()).length === from.length);
+  assert.deepEqual((await saved('Demo Song')).tracks, was.tracks);
   assert.deepEqual(wrong, []);
 } catch (e) { failed = e; await shot('pads-failed').catch(() => {}); console.log('WRONG', wrong.join('\n')); }
 await Promise.race([browser.close(), new Promise((ok) => setTimeout(ok, 5000))]); town.stop();

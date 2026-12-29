@@ -2,6 +2,7 @@ package org.paw.app.snap
 
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -234,10 +235,16 @@ class TracksChopSnapshots : SnapshotBase() {
         compose.onNodeWithTag("hear-1").performClick(); settle()
         assertTrue(!c.tryingOut); assertEquals(sent, ShadowEngine.clipsOf[drums.first])
         assertEquals("nothing is changed by listening", before, c.song)
-        // Without the second.
+        // There are more than fit. The rest can be chosen by itself; then all again, without the second.
+        val pieces = d.padPieces(); val wanted = pieces.filterIndexed { i, _ -> i != 1 }.map { it.sound }
+        assertEquals(v.segments.size, pieces.size); assertTrue("${pieces.size} pieces", wanted.size > 32)
+        val choice = pieces.count { it.kind != org.paw.app.model.SegmentKind.Silent }
+        compose.onNodeWithTag("pads-apply").assertTextContains("Put 32 on pads")
+        compose.onNodeWithTag("pads-rest").performClick(); settle()
+        compose.onNodeWithTag("pads-apply").assertTextContains("Put ${choice - 32} on pads")
+        compose.onNodeWithTag("pad-pieces").performScrollToNode(hasTestTag("hear-0"))
+        compose.onNodeWithText("All").performClick(); settle()
         compose.onNodeWithTag("piece-1").performClick(); settle()
-        val pieces = d.padPieces(); val wanted = pieces.indices.filter { it != 1 && pieces[it].kind != org.paw.app.model.SegmentKind.Silent }.map { pieces[it].sound }
-        assertTrue("there are more than fit: ${wanted.size}", wanted.size > 32 || wanted.size == v.segments.count { it.kind != org.paw.app.model.SegmentKind.Silent } - 1)
         compose.onNodeWithTag("pads-apply").assertIsEnabled().performClick(); settle()
         val on = ui.beatsTrack!!
         assertEquals(before.tracks.size + 1, c.song.tracks.size)
