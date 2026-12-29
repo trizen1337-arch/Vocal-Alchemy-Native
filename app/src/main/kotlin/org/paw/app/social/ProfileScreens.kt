@@ -3,6 +3,8 @@ package org.paw.app.social
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -135,6 +137,7 @@ private fun PersonPage(session: SocialSession, p: Profile, mine: Boolean, busy: 
 }
 
 /** The banner with who it is over it: picture, name, place, crew, and what can be done. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Head(session: SocialSession, p: Profile, mine: Boolean, back: (() -> Unit)?, actions: @Composable RowScope.() -> Unit) {
     val (a, b) = coverColors(p.handle)
@@ -165,26 +168,34 @@ private fun Head(session: SocialSession, p: Profile, mine: Boolean, back: (() ->
                     } else if (p.person.rookie) Text("New here", style = Type.small.copy(color = Colors.green))
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                // With you in it from the moment you tap Follow.
-                val you = if (mine) 0 else (if (session.following(p.person.copy(youFollow = p.youFollow)) == true) 1 else 0) - (if (p.youFollow) 1 else 0)
-                for ((n, label, followers) in listOf(Triple(p.person.followers + you, "followers", true), Triple(p.following, "following", false))) Column(
-                    Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).clickable { session.open(Route.Follows(p.handle, followers)) }.padding(end = 22.dp, top = 2.dp, bottom = 2.dp),
-                ) { Text(compact(n), style = Type.stat); Text(label, style = Type.small) }
-                Spacer(Modifier.weight(1f))
-                if (mine) {
-                    IconButton(Glyph.Edit, "Edit your page", { session.open(Route.EditProfile) }, back = Colors.up, size = 44.dp, icon = 19.dp)
-                    Spacer(Modifier.width(8.dp))
-                    IconButton(Glyph.Bell, "Activity", { session.open(Route.Activity) }, back = Colors.up, badge = session.unreadActivity, size = 44.dp)
-                    Spacer(Modifier.width(8.dp))
-                    IconButton(Glyph.Chat, "Chats", { session.open(Route.Chats) }, back = Colors.up, badge = session.unreadChats, size = 44.dp)
-                } else {
-                    val following = session.following(p.person.copy(youFollow = p.youFollow)) == true
-                    IconButton(Glyph.Battle, "Call to battle", { session.open(Route.GetVerse(Goal.CallOut(p.handle))) }, back = Colors.up, tint = Color(0xFFFF8A8F), size = 44.dp)
-                    Spacer(Modifier.width(8.dp))
-                    IconButton(Glyph.Chat, "Message", { session.open(Route.Chat(p.handle)) }, back = Colors.up, size = 44.dp)
-                    Spacer(Modifier.width(8.dp))
-                    FollowButton(following, height = 44.dp) { session.follow(p.person, !following) }
+            FlowRow(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row {
+                    // With you in it from the moment you tap Follow.
+                    val you = if (mine) 0 else (if (session.following(p.person.copy(youFollow = p.youFollow)) == true) 1 else 0) - (if (p.youFollow) 1 else 0)
+                    for ((n, label, followers) in listOf(Triple(p.person.followers + you, "followers", true), Triple(p.following, "following", false))) Column(
+                        Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).clickable { session.open(Route.Follows(p.handle, followers)) }.padding(end = 22.dp, top = 2.dp, bottom = 2.dp),
+                    ) { Text(compact(n), style = Type.stat); Text(label, style = Type.small) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (mine) {
+                        IconButton(Glyph.Edit, "Edit your page", { session.open(Route.EditProfile) }, back = Colors.up, size = 44.dp, icon = 19.dp)
+                        Spacer(Modifier.width(8.dp))
+                        IconButton(Glyph.Bell, "Activity", { session.open(Route.Activity) }, back = Colors.up, badge = session.unreadActivity, size = 44.dp)
+                        Spacer(Modifier.width(8.dp))
+                        IconButton(Glyph.Chat, "Chats", { session.open(Route.Chats) }, back = Colors.up, badge = session.unreadChats, size = 44.dp)
+                    } else {
+                        val following = session.following(p.person.copy(youFollow = p.youFollow)) == true
+                        IconButton(Glyph.Battle, "Call to battle", { session.open(Route.GetVerse(Goal.CallOut(p.handle))) }, back = Colors.up, tint = Color(0xFFFF8A8F), size = 44.dp)
+                        Spacer(Modifier.width(8.dp))
+                        IconButton(Glyph.Chat, "Message", { session.open(Route.Chat(p.handle)) }, back = Colors.up, size = 44.dp)
+                        Spacer(Modifier.width(8.dp))
+                        FollowButton(following, height = 44.dp) { session.follow(p.person, !following) }
+                    }
                 }
             }
             if (p.followsYou && !mine) Text("Follows you", style = Type.tiny, modifier = Modifier.padding(start = 16.dp, bottom = 10.dp))
