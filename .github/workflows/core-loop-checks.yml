@@ -5,7 +5,7 @@
 name: Core loop checks
 on:
   push:
-    branches: ['claude/**']
+    branches: ['claude/**', 'codex/scratch-deck-completion']
 permissions:
   contents: read
 concurrency:

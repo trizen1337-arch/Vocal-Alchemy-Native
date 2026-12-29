@@ -325,6 +325,7 @@ void AudioEngine::restCallbackLocked() {
     mWasRolling = mClickWas = false;
     mFadeInAt = kFadeIn;
     mByHandLeft = 0;
+    mDeckEvents.discardAll();
     mDeck.rest();
 }
 
@@ -829,7 +830,10 @@ void AudioEngine::mixTracks(int frames, bool rolling, bool taking, bool inputLiv
 
     const SampleBank* const bank = mVoices.bank();
     ScratchDeck::Event turn;
-    while (mDeckEvents.read(reinterpret_cast<uint8_t*>(&turn), sizeof turn) == sizeof turn) mDeck.take(turn, bank);
+    while (mDeck.readyForInput(bank) &&
+           mDeckEvents.read(reinterpret_cast<uint8_t*>(&turn), sizeof turn) == sizeof turn) {
+        mDeck.take(turn, bank);
+    }
     if (mDeck.active()) {
         mByHandLeft = kPlayedByHand;
         mDeck.render(bank, into(mDeck.track()), frames);
@@ -2071,6 +2075,8 @@ void AudioEngine::triggerSample(int index, float velocity) {
 
 void AudioEngine::deck(int what, int index, float a, float b) {
     PAW_ASSERT_CONTROL();
+    // A paused callback can accumulate motion. Leave room for release and Off.
+    if (what == ScratchDeck::Turn && mDeckEvents.freeSpace() <= 8 * sizeof(ScratchDeck::Event)) return;
     const ScratchDeck::Event e{what, index, a, b};
     mDeckEvents.write(reinterpret_cast<const uint8_t*>(&e), sizeof e);
 }

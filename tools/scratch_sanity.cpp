@@ -117,7 +117,9 @@ int main() {
     }
     {   // Held while it runs, let go again
         Bench b; b.bank.samples = {tone(300, 4)};
-        b.send(D::On); b.send(D::Motor, 1); b.run(480); b.send(D::Motor, 1); b.run(24000);
+        b.send(D::On); b.send(D::Motor, 1); b.run(480);
+        check(b.deck.turning() && b.deck.place() > 0, "Spin in the same burst as selecting a pad starts playback");
+        b.run(24000);
         b.send(D::Grab); b.run(9600);
         const auto held = b.deck.place(); b.run(4800);
         check(std::llabs(b.deck.place() - held) < 5, "a finger holds a running record");
@@ -150,14 +152,21 @@ int main() {
         check(fine, "whatever comes, what comes out is sound");
     }
     {   // Banks
-        Bench b; b.bank.samples = {tone(200, 2), tone(500, 2)};
+        Bench b; b.bank.samples = {tone(200, 2, 7), tone(500, 2, 8)};
         b.send(D::On, 0, 0, 1); b.run(96); b.send(D::Motor, 1); b.run(9600);
         SampleBank other; other.samples = {b.bank.samples[1]};
         const auto at = b.deck.place();
         float buf[kBurst * 2] = {};
         b.deck.render(&other, buf, kBurst);
         check(b.deck.place() > at, "a knob on a pad, a new bank, and it plays on");
-        const auto from = b.out.size(); b.run(960); b.send(D::On, 0, 0, 0); b.run(960); b.send(D::Motor, 1); b.run(9600);
+        const auto from = b.out.size();
+        b.run(960);
+        b.send(D::On, 0, 0, 0);
+        check(!b.deck.readyForInput(&b.bank) && b.deck.track() == 8, "the old track keeps its fade before controls reach the replacement");
+        b.run(kBurst);
+        check(b.deck.readyForInput(&b.bank) && b.deck.track() == 7, "the replacement is routed before its first burst");
+        b.send(D::Motor, 1);
+        b.run(9600);
         check(std::fabs(pitch(b.out, b.out.size() - 4800, b.out.size()) - 200) < 2, "another pad takes its place");
         check(steepest(b.out, from + 200) < 0.5 * 2 * kPi * 500 / kSr * 1.2, "without a click");
         SampleBank none;

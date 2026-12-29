@@ -54,6 +54,7 @@ public:
                 mNextSound = bank->samples[e.index].id;
                 mNextTrack = bank->samples[e.index].trackId;
                 mNext = true;  // when the one before has faded
+                if (mGate <= 0.0f) start(bank);
                 break;
             case Grab:
                 mHeld = true;
@@ -85,20 +86,19 @@ public:
         }
     }
 
+    // Keep controls queued until the replacement pad can receive them.
+    bool readyForInput(const SampleBank* bank) {
+        if (mNext && mGate <= 0.0f) start(bank);
+        return !mNext;
+    }
+
     // Something of it may sound or move in the next burst.
     bool active() const { return mOn || mNext || mGate > 0.0f; }
-    int track() const { return mTrack; }
+    int track() const { return mNext && mGate <= 0.0f ? mNextTrack : mTrack; }
 
     // Adds itself to dst, frames of stereo; dst null: it only moves.
     void render(const SampleBank* bank, float* dst, int frames) {
-        if (mNext && mGate <= 0.0f) {
-            mSound = mNextSound;
-            mTrack = mNextTrack;
-            mBank = nullptr;  // look it up again
-            mAt = mHand = mGoal = mSpeed = mLine = 0.0;
-            mHeld = mMotor = mCut = mNext = false;
-            mOn = true;
-        }
+        if (mNext && mGate <= 0.0f) start(bank);
         if (bank != mBank || !bank) find(bank);
         if (mIndex < 0) {
             mOn = false;
@@ -163,6 +163,19 @@ public:
     }
 
 private:
+    void start(const SampleBank* bank) {
+        mSound = mNextSound;
+        mTrack = mNextTrack;
+        mAt = mHand = mGoal = mSpeed = mLine = 0.0;
+        mHeld = mMotor = mCut = mNext = false;
+        find(bank);
+        mOn = mIndex >= 0;
+        mSpan = 0.0;
+        if (mOn) {
+            const Sample& s = bank->samples[mIndex];
+            mSpan = (s.to() - s.from()) / s.shape.rate;
+        }
+    }
     void find(const SampleBank* bank) {
         mBank = bank;
         mIndex = -1;
