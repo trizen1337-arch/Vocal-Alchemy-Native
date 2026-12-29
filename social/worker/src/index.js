@@ -1,3 +1,4 @@
+import { myPlayBeta, withdrawPlayBeta, reviewPlayBeta, exportPlayBeta, managePlayBeta } from './playBeta.js';
 import { reviewAge } from './ageReview.js';
 import { googleAvailability, startGoogle, googleCallback, finishGoogle, unlinkGoogle } from './googleIdentity.js';
 import { acceptRules, requireCommunityRules, rulesPolicy } from './communityRules.js';
@@ -76,6 +77,11 @@ const ROUTES = [
   ['GET', '/v1/me/identity', auth.myIdentity],
   ['PUT', '/v1/me/email', auth.enableEmailSignIn],
   ['DELETE', '/v1/me/email', auth.removeEmailSignIn],
+  ['GET', '/v1/play-beta', myPlayBeta],
+  ['POST', '/v1/play-beta/withdraw', withdrawPlayBeta],
+  ['GET', '/v1/play-beta/manage', reviewPlayBeta],
+  ['GET', '/v1/play-beta/export', exportPlayBeta],
+  ['POST', '/v1/play-beta/manage', managePlayBeta],
   ['GET', '/v1/google', googleAvailability],
   ['POST', '/v1/google/start', startGoogle],
   ['GET', '/v1/google/callback', googleCallback],
