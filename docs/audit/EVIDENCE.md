@@ -18,7 +18,7 @@ Don't repeat what is here unless the files named have changed since `018334b`. "
 | Recording and export | The take's header is kept right while recording; a full disk is noticed; an export is written aside, read back, then named | PR-007 |
 | Worker use | Typical request 3 ms of processor time, 1 in 100 about 20 ms, limit 1,000 ms; about 6 queries and 46 rows a request; Barvis's AI is capped below the free amount | PR-018 |
 | Storage | The count and the real files match exactly, with nothing left over; two uploads at once can't pass the cap; both buckets are closed to the public | PR-016, 017 |
-| Tests | see below | PR-024, 026, 032 |
+| Tests | see below | PR-024, 026 |
 
 Also held up: passwords are stretched on the device and scrambled again on the server; session tokens are stored scrambled; the website's cookies are `HttpOnly` with an origin
 check and a strict content policy; Stripe's messages are checked, counted once, and refunds take credits back; Google Play purchases are checked on the server;
@@ -38,6 +38,23 @@ imported project files are checked for size, names and hashes. A search through 
 
 769 tests run without a phone (studio, project files, snap, Barvis, social), 41 on an emulator, and some 15 sound programs on the build machine.
 Not covered by any: a real microphone, USB or Bluetooth, calls, other makers' battery managers, iPhone browsers, two phones at once, the server under load, going back after a bad release.
+
+## Runs for the fixes (C-009, 2026-12-29)
+
+| What | Result |
+| --- | --- |
+| Server tests (Node, here) | 282 of 282; 282 of 282 with `codex/chat-emoji` merged in as a trial |
+| Website tests (Node, here) | 32 of 33, 1 skipped |
+| Website in Chromium, `web/test/flows.js` (here) | 21 of 24. The 3 with Barvis need the built studio, which this machine can't build, and fail the same way on `018334b` |
+| Every route the clients use, `social/worker/test/routes.js` | none missing for this line's site and app, for beta 4 and for the live site; 8 missing on the live server's commit |
+| Rehearsal in Cloudflare's own runtime, `tools/rehearsal/rehearse.mjs` | all 11 steps, from `4b7fb89` to this branch |
+| The recorder itself (C++, here), each run with its own `/tmp` | `recovery_sanity` 33 runs of 20 checks, each cutting takes off hundreds of times; `session_sanity` 33 runs of 55; none failed |
+| App, the new take tests on the old code (`491b94c`, run 52430508339) | red as meant: 414 of 416 of the song's own tests; take 72 of 200 landed and was in the saved song, and its journal stayed. The social tests and both compiles passed |
+| App, everything without a phone on the fix (`d26354a`, run 52431222923) | passed: 776 tests, among them 200 takes in a row with every processor kept busy, and one with a save held into the take's beginning. Sound programs and the build passed |
+| App, emulator part of the same run | passed: recording, bringing songs over, and the rest of the emulator tests |
+| Live, read only | both Workers `invocation_logs: false`; from 01:44:30 on, 0 lines with an address |
+
+Not covered: a real phone, and the app's new picture handling against the live server.
 
 ## What it costs as it grows (an estimate, straight-line from today's use)
 

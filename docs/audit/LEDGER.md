@@ -13,8 +13,22 @@ This repository is public. Entries that touch security say what is wrong and how
 | --- | --- | --- |
 | P0 | 0 | |
 | P1 | 11 | PR-001 to PR-011 |
-| P2 | 15 | PR-012 to PR-025, PR-032 |
-| P3 | 6 | PR-026 to PR-031 |
+| P2 | 17 | PR-012 to PR-025, PR-032, PR-033, PR-034 |
+| P3 | 7 | PR-026 to PR-031, PR-035 |
+
+**C-009, the fixes** (branch `claude/production-readiness-fixes`, from `26dff13`). Entries with a **Done** line are fixed on that branch; none of it is live.
+What an entry says below its Done line is how it was found. Test runs are in `EVIDENCE.md`.
+
+| State | Entries |
+| --- | --- |
+| Done on the branch | PR-001 (live setting too), PR-002, PR-012, PR-019, PR-027, PR-032 |
+| Works in a test copy, waits for the owner's yes to go live | PR-011 |
+| Designed or researched, waits for a decision | PR-003, PR-006, PR-010 |
+| Partly | PR-031 |
+| New | PR-033 (Codex), PR-034, PR-035 |
+
+**Numbers of migrations.** 0028 (leagues, on this line), 0029 (chat reactions, `codex/chat-emoji`, not on this line), 0030 (pictures, this branch). They don't touch
+each other's tables and were tried in that order; the next free number is 0031.
 
 **Codex's areas** (Google sign-in, beta enrollment, website onboarding) are touched by PR-004, PR-005, PR-008, PR-009, PR-010 and
 PR-014. Hand those over or agree on them first; this audit changed nothing there.
@@ -22,6 +36,9 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 ## P1: before a public release
 
 ### PR-001 The website's request log keeps full internet addresses and places, and /privacy says it doesn't
+- **Done.** Live since 2026-12-29 01:43 on the owner's word (log setting only): both Workers read back `invocation_logs: false`. In the six hours before, 4,151 of 4,211 lines carried an address;
+  after it, none did. In the code (`0c1c889`): both wrangler files carry the setting, the website's own error line names only the first two parts of a path, `/privacy` says what is kept (errors, 7 days,
+  no list of visits), and `privacy.test.js` keeps them in step. Kept on purpose, and written on `/privacy`: the scrambled address of sign-in tries for a day, and the state or country without a person. See PR-033 for how it is scrambled.
 - **Confirmed**, on the live Worker `deivox`: observability is on with invocation logs, kept, for every request. In the six hours
   looked at, 97% of the log lines carried `cf-connecting-ip` in the clear, and the log has fields for city, postal code, latitude and
   longitude, the browser, and the path, which for chats holds the other person's handle. Sign-in cookies are blanked by Cloudflare
@@ -33,6 +50,9 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 - **Test:** after a few visits, a telemetry query for `$workers.event.request.headers.cf-connecting-ip` on `deivox` counts 0 new lines.
 
 ### PR-002 A picture stays public after the team takes it down, and the team can't take down a profile picture
+- **Done** in `7609cab`, migration 0030. `/i/:id` answers 404 once what it is on is hidden, removed or by a banned account, and works again after a restore. The team can take off and put back an avatar, a banner and the
+  pictures of songs, beats, crews, rooms and playlists (moderators up, logged, person told, file kept 30 days). Copies: `private, max-age=3600` and an ETag in place of a year; the website's offline copy keeps no pictures or shared songs any more; the app asks again after an hour.
+  Buckets stay closed and there is no copy at Cloudflare's edge (Workers Cache is off). **Left:** what a phone with beta 4 or a browser already fetched stays there until the update or its year is over; nobody can call that back.
 - **Confirmed**, reproduced against the test server (`probes/wanted.test.mjs`). After an admin removes a song, its cover still answers 200 without a
   sign-in, for up to 30 days (`storage.js:119-128`, `rules.js` `keepRemovedDays`), and browsers and caches may keep it for a year (`media.js:64-70`).
   After a ban, the profile picture still answers 200, with no end date.
@@ -43,6 +63,7 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 - **Test:** hide, remove and ban each make `GET /i/:id` answer 404 to everyone but the team; restore brings it back; the new action is in `mod_actions`.
 
 ### PR-003 What the child safety page promises isn't built
+- **Designed, not built:** `CHILD-SAFETY-DESIGN.md`, with what to do by hand until then and the decisions it needs (its section 7).
 - **Confirmed.** `/child-safety` (`pages.js:184-203`) says that confirmed material is reported to NCMEC and that "we keep what the law tells us to keep".
   There is no hold: files go 30 days after a removal, and deleting the account removes them at once, reported or not
   (`profile.js:180-200`, reproduced). There is no report reason for it either: `moderation.js:39` has "sexual" and nothing about someone under 18.
@@ -70,6 +91,7 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 - **Test:** no post, comment, message or picture is possible for an account without a stored acceptance of the current version.
 
 ### PR-006 The copy for Google Play joins a closed library to GPL code that isn't all Deivox's
+- **Researched:** `RESEARCH.md`, part 1. PAW's part has one author, so (b) is one letter; (a) is about half a day. Nothing was changed.
 - **Likely a licence conflict; needs a decision by the owner.** `app/build.gradle.kts:150` adds Google's Play Billing Library (Android SDK licence) to an app that
   is GPL-3.0 and still holds PAW's code (`README.md`, "Built on PAW"). `docs/handoff.md` and `docs/play-beta.md` name it as open; nothing has settled it, and that copy is
   already with internal testers.
@@ -98,6 +120,7 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 - **Test:** each row of the form points to a line in the code; each permission in the bundle is in `play/bundle.py`.
 
 ### PR-010 No age signal, with California's rule from January 2027 (Codex: onboarding)
+- **Researched:** `RESEARCH.md`, part 3. As passed, the law makes no exception for apps only adults may use, so it most likely applies from January 1, 2027. There are two ways to ask for the signal; where it goes is Codex's.
 - **Unverified as law; confirmed as missing.** Age is one tick of the person's own (`auth.js:277`, `PlayAge.kt`). Google says that Play Age Signals returns age ranges for
   California from January 2027 on a mandatory basis, and that each developer has to find out what applies to them. An earlier note of the owner's, from the text of the law, says an app has to
   ask for the signal at download and first opening. Whether that holds for an app only adults may use isn't settled here.
@@ -106,6 +129,10 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 - **Test:** with a signal under 18 no account is made; with an error or no signal an adult isn't locked out; nothing but yes or no is kept.
 
 ### PR-011 The live website offers Leagues and Battle Radio, and the live server doesn't have them
+- **Works in a test copy** (`aa07ca7`). What was missing on the live server: migration 0028 and 8 routes (`/v1/leagues`, `/v1/leagues/:mode`, `/v1/battle-radio`, `/v1/battles/:id/promote`, `/v1/matches/:id/verse`, `/v1/pitches`,
+  `/v1/pitches/:id`, `/v1/spotlights/:id`). No feature flag is involved. `tools/rehearsal/rehearse.mjs` starts the live server's code with accounts and songs, moves it to this branch, and plays a league week, a promotion, a pick and a pitch; everything that was there stays.
+  It also shows that the **database has to go first**: the new server on the old database answers 500 for leagues, battles and covers, while the old server runs well on the new database. `node social/worker/test/routes.js <server address>` is the check before any site or app goes out.
+  **Going live** is written out in `README.md` and needs the owner's yes.
 - **Confirmed.** The live site is `a67980f`, whose Battles page has both tabs (`web/public/js/battles.js:14`). The live server is `4b7fb89`, which answers 404 to `/v1/leagues`,
   `/v1/battle-radio` and `/v1/pitches` (run on that commit's own code), and the live database ends at migration 0027 while they need 0028.
 - `018334b`, already built and waiting on `claude/deivox-web-site`, has the same tabs. The Android code there asks for them too, so an app made from it must not go out first.
@@ -115,6 +142,7 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 ## P2: soon
 
 ### PR-012 A new upload by the book would switch things off
+- **Done** in `0c1c889`, with tests that compare the lists.
 - **Confirmed.** The live server has a takedown contact; `social/worker/wrangler.toml:13` has an empty one. `wrangler deploy`, as the README describes it, would replace the live
   value: the contact vanishes from every legal page and the shop closes. `web/wrangler.jsonc:16` leaves out `/delete-account` and `/child-safety`, so
   a site put up that way would show the app there instead of the two pages Google asks for. The way it is put up today isn't affected.
@@ -158,6 +186,7 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 - **Test:** 429 past the limit in a test, normal use of the app stays under a fifth of it.
 
 ### PR-019 Migration 0028 keeps league entries and pitches after an account is deleted
+- **Done** in `aa07ca7`. League entries, verses and pitches go with the account, and an admin's name goes from picks. Match results and promotions stay as a number without a person, because they are other people's results and the books. `/terms` names Battle Radio.
 - **Confirmed**, reproduced. `league_entries` and `playlist_pitches` still hold rows for an account that was deleted; `league_verses`, `league_matches` and `battle_promos` aren't cleaned either. No text of the person's stays, but their number does.
   `profile.js:180-247` and `test/leaving.test.js` don't know these tables. Not live yet, so do it before 0028 is.
 - **Fix:** delete or blank them in `deleteMe`, add them to that test, and add Battle Radio to `/terms`, which lists what credits are for.
@@ -197,6 +226,9 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 - **Fix:** read the answer, say plainly where the songs are, offer "Save a project file" after a session. **Test:** with the answer forced to no, the notice shows.
 
 ### PR-032 The test for a take that lands and is saved fails now and then
+- **Done** in `d26354a`, tests in `491b94c`. It was a race between two threads, not a fault of the test alone and not a loss of anything sung. Beginning a take arms its track, which starts a save; when that save looked for journals before the take's was there
+  and wrote "nothing left" after the take had set the mark, the mark was gone and the journal of a take that was safely saved stayed until the song was opened again. The mark is now a count that only goes up, raised when a take lands and before the song that knows it can be saved.
+  Where it could show: after such a take was undone, the next opening could have offered it once more as "found". No path was seen in which a take or a song is lost.
 - **Confirmed that it fails; the reason is likely, not proven.** `RecoveredTakesTest.kt:118-129` ran out of time in run 52422285236. The same app code passed it on `9681415`, so it depends on timing.
 - Most likely place: `SongController.kt:1216-1221`. The saving thread looks for journals and then sets `journalsLeft = false`, while the main thread sets it to `true` as a take begins (line 1986). If a save
   ends in that moment, the mark is lost and the finished take's journal stays behind. In that case nothing is lost: line 1230 clears it when the song is next opened. Another cause, one where the take
@@ -204,11 +236,22 @@ PR-014. Hand those over or agree on them first; this audit changed nothing there
 - **Fix:** let one thread own the mark, or count takes instead of a yes or no. Make the test say which half didn't happen: landed, or saved.
 - **Test:** `RecoveredTakesTest` passes 200 times in a row on a busy machine, and once with a save held back until after the take has begun.
 
+### PR-033 The scrambled address of a sign-in try can be turned back (Codex: account lockouts)
+- **Confirmed in the code**, not changed here. `auth.js:164` (`sources()`) scrambles the internet address with plain SHA-256. There are few enough IPv4 addresses to try them all, so whoever has the table can turn it back. Kept for a day.
+- **Fix:** put `AUTH_PEPPER` in front, and take only the first half of an IPv6 address, which also stops one person counting as many. Old rows run out by themselves in a day.
+- **Test:** the stored value differs from `sha256(address)`, and two addresses of one IPv6 network share a count.
+
+### PR-034 Songs and beats of a banned account still open for whoever has their number
+- **Confirmed in the code.** Pictures go (PR-002), and lists leave the account out, but `visibleTrack` and `openBeat` don't look at a ban, so someone signed in who has the address can still play the song.
+- **Fix:** refuse there as for a removed one, except to the team. **Decision:** whether a ban should also stop beats that others have already paid for (suggested: no, those stay for the buyer).
+- **Test:** ban, then `GET /v1/tracks/:id` and its audio answer 404 to others and come back when the ban ends.
+
 ## P3: when there is time
 
 - **PR-026 A test fails now and then.** Confirmed: `social/worker/test/fits.test.js:22` failed once in five runs. `fits.js` lets people take turns by a hash of their ids, which are random in the test. Fix the ids. Test: 200 runs in a row.
-- **PR-027 Cleaning up waits for visitors.** Confirmed: `housekeeping` runs only from `/v1/pulse` (`notices.js:83`), so the times /privacy promises (one day, 30 days, 180 days) hold only while someone is around. Call it from the minute timer. Test: `scheduled()` alone clears what is due.
+- **PR-027 Cleaning up waits for visitors. Done in `0c1c889`:** every ten minutes from the timer. Confirmed: `housekeeping` runs only from `/v1/pulse` (`notices.js:83`), so the times /privacy promises (one day, 30 days, 180 days) hold only while someone is around. Call it from the minute timer. Test: `scheduled()` alone clears what is due.
 - **PR-028 Someone whose account was closed can't delete it alone.** Confirmed: sign-in and recovery answer 403. The email way on `/delete-account` stays. Allow a sign-in that can only take songs out and delete. Test: a banned account can do both and nothing else.
 - **PR-029 Left-over save files.** Likely: a save cut off by a crash leaves `project.json.<n>.tmp`, and `delete` looks for `project.json.tmp` (`ProjectStore.kt:259`, `309`). No song is at risk. Clear them on opening. Test: none after a kill in the middle of a save and a new start.
 - **PR-030 Another company's name in the vocal presets.** Confirmed: "From your BandLab presets" for everybody (`InspectorFx.kt:219`). Give it a name of Deivox's own. Test: no such text in the bundle.
-- **PR-031 Notes that mislead the next reader.** Confirmed: `docs/status.md` is PAW's and says the version was never raised; `social/worker/README.md` says migrations 0001 to 0009 and that the app sells nothing; `social/worker/node_modules` is a link to itself; `native-alpha-validation.yml:221` has "beta.4" in a file name. Test: none needed.
+- **PR-031 Notes that mislead the next reader. Partly done:** the self-link (`7609cab`) and `social/worker/README.md` (`0c1c889`); the rest stands. Confirmed: `docs/status.md` is PAW's and says the version was never raised; `social/worker/README.md` says migrations 0001 to 0009 and that the app sells nothing; `social/worker/node_modules` is a link to itself; `native-alpha-validation.yml:221` has "beta.4" in a file name. Test: none needed.
+- **PR-035 A league win over somebody who was banned or left stops counting.** Confirmed in the code: standings leave out matches whose other side is gone, so the winner loses those points. Count them for the one who is still there. Test: standings are the same before and after the loser deletes the account.
