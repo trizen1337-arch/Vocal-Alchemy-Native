@@ -832,3 +832,8 @@ div.under:has(> .comment) { height: auto; }
 .reaction-counts { display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; }
 .reaction-counts button { min-height: 32px; }
 .reaction-counts [aria-pressed=true], .emoji-grid [aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--accent); }
+
+.rules-dialog { margin: auto; width: min(420px, calc(100% - 32px)); padding: 20px; border: 0; border-radius: 18px; background: var(--panel); color: var(--text); }
+.rules-dialog[open] { display: grid; gap: 12px; }
+.rules-dialog::backdrop { background: #000a; }
+.rules-dialog a { text-decoration: underline; }

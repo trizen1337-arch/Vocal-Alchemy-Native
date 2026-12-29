@@ -67,6 +67,7 @@ async function call(method, path, body, type) {
     });
   } catch { throw new ApiError(0, 'offline', "Can't reach Deivox right now"); }
   const answer = await r.json().catch(() => ({}));
+  if (answer.error === 'rules_required') session.askForRules();
   if (!r.ok) throw Object.assign(new ApiError(r.status, answer.error || `http_${r.status}`, answer.message || friendly(answer.error, r.status)), answer.missing && { missing: answer.missing });
   return stamp(answer, performance.now());
 }
@@ -86,7 +87,8 @@ function upload(path, blob, type, progress = () => {}, signal) {
     x.onload = () => {
       clearTimeout(stalled);
       let a = {}; try { a = JSON.parse(x.responseText); } catch { /* no words */ }
-      if (x.status >= 200 && x.status < 300) ok(a); else no(new ApiError(x.status, a.error || `http_${x.status}`, a.message || friendly(a.error, x.status)));
+      if (a.error === 'rules_required') session.askForRules();
+    if (x.status >= 200 && x.status < 300) ok(a); else no(new ApiError(x.status, a.error || `http_${x.status}`, a.message || friendly(a.error, x.status)));
     };
     x.onerror = x.onabort = () => { clearTimeout(stalled); no(new ApiError(0, signal?.aborted ? 'cancelled' : 'offline', "Can't reach Deivox right now")); };
     signal?.addEventListener('abort', () => x.abort());
@@ -395,7 +397,15 @@ class Session extends Store {
     this.select('feed');
     this.pulse();
   }
+  rulesNeeded = false;
+  askForRules = () => {
+    if (!this.signedIn || this.rulesNeeded) return;
+    this.rulesNeeded = true;
+    this.emit();
+  };
+  dismissRules = () => { this.rulesNeeded = false; this.emit(); };
   forget() {
+    this.rulesNeeded = false;
     this.me = false;
     this.unreadChats = this.unreadActivity = 0;
     this.kept.clear(); this.#touched.clear(); this.#plays.clear(); this.#follows.clear(); this.#bouts.clear();
