@@ -1,5 +1,6 @@
 package org.paw.app.model
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -79,5 +80,40 @@ class PadPiecesTest {
         // What is replaced makes room; a kit's own sounds don't count.
         assertEquals(8, f.pads.filledWith(sounds(8, 30), f.pads.map { it.id }.toSet(), 40).got.size)
         assertEquals(8, pads(16).filledWith(sounds(8, 30), emptySet(), 40).got.size)
+    }
+
+    /** Drum hits, vocal chops, instrumental samples and slices on the beat, from what AutoChop finds in them to the pads. */
+    @Test fun everyKindOfSoundGetsThere() {
+        fun fromSound(file: String, mode: ChopMode, perBeat: Float = 1f): Pair<List<PadPiece>, List<Cut>> {
+            val sound = chopSound(File("src/test/resources/autochop/$file.map").takeIf { it.exists() } ?: File("app/src/test/resources/autochop/$file.map"))
+            val whole = Clip(id = 1, take = "audio/$file.wav", srcStart = 0, length = sound.frames, start = 48_000, gain = 1.2f)
+            val set = ChopSettings(mode, perBeat = perBeat)
+            val grid = BeatGrid(0.0, 48_000 * 60 / (sound.bpm.takeIf { it > 0 } ?: 92.0) / perBeat, 1.0 / perBeat)
+            val cuts = sound.read.cuts(set, grid)
+            val parts = sound.read.segments(whole.take, cuts, sound.frames, grid, set.sensitivity)
+            val at = cuts.map { whole.onTimeline(it.at) }
+            val p = padPieces(whole, at, cuts.filter { it.struck }.map { whole.onTimeline(it.at) }.toSet(), parts.map { it.kind }, file, set.fadeMs)
+            assertEquals(file, parts.map { it.start to it.length }, p.map { it.sound.srcStart to it.length })
+            // On an empty track: in order, never on top of each other, as many as there is room for.
+            val f = emptyList<Sample>().filledWith(p.filter { it.kind != SegmentKind.Silent }.map { it.sound }, emptySet(), 1)
+            assertEquals(file, minOf(MAX_PADS, p.count { it.kind != SegmentKind.Silent }), f.got.size)
+            f.pads.zipWithNext { a, b -> assertTrue(file, a.srcStart + a.length <= b.srcStart) }
+            assertTrue(file, f.pads.all { it.gain == 1.2f && it.fadeIn >= 1f && it.fadeOut >= 1f })
+            return p to cuts
+        }
+        for (drums in listOf("drum-loop", "real-drums-live", "real-drums-studio")) fromSound(drums, ChopMode.Hits).let { (p, _) ->
+            assertTrue("$drums: ${p.size}", p.size > 20); assertTrue("hits keep their start", p.drop(1).all { it.sound.fadeIn == 1f })
+        }
+        for (voice in listOf("rap-clean", "rap-noisy", "singing", "speech")) fromSound(voice, ChopMode.Phrases).let { (p, _) ->
+            assertTrue("$voice: ${p.size}", p.size in 4..32); assertTrue("cut in a pause", p.drop(1).all { it.sound.fadeIn == 10f })
+        }
+        for (sample in listOf("instrumental", "real-piano-and-bass", "guitar")) for (mode in listOf(ChopMode.Hits, ChopMode.Auto)) assertTrue("$sample $mode", fromSound(sample, mode).first.size >= 2)
+        for (loop in listOf("drum-loop", "instrumental", "guitar")) {
+            val (p, _) = fromSound(loop, ChopMode.Beat)
+            assertTrue("$loop: ${p.size}", p.size > 8)
+            val usual = p.drop(1).dropLast(1).map { it.length }.sorted().let { it[it.size / 2] }
+            // But for a hit that came a little before or after the line: the cut goes ahead of it, at either end.
+            assertTrue("$loop: slices of one length", p.drop(1).dropLast(1).all { kotlin.math.abs(it.length - usual) <= 48 * 90 })
+        }
     }
 }

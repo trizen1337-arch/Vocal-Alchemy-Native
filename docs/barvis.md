@@ -37,7 +37,7 @@ spoken to, since alpha 25. The owner gave his word for it that evening.
 
 1. **Wordings.** Every act and topic has patterns with alternatives, gaps and places for a name or number. The notation
    is explained at the top of `Cue.kt`.
-2. **The small ear.** One table from pieces of words to the 159 things he knows, trained on the 1,322 lines in
+2. **The small ear.** One table from pieces of words to the 159 things he knows, trained on the 1,326 lines in
    `learned.jsonl` and on about 10,500 lines made from the wordings themselves.
 3. **Both are added up.** Clearly ahead: he does it. Two close together: he shows two or three buttons and asks. Weak:
    "I didn't get that", with the nearest things as buttons. He never makes up an answer: all he can say is written in
@@ -59,7 +59,7 @@ Right the first time, on lines nothing was learned from:
 | Of the 203, the 107 least like what it learned | 107 | 81.3% | 5.6% | 6.5% | 6.5% |
 | Set aside to choose the weights by | 197 | 82.7% | 7.6% | 3.0% | 6.5% |
 | With the three acts of AutoChop, the 203 again | 203 | 87.1% | 5.4% | 3.8% | 3.4% |
-| With "put the pieces on pads" as well, the 203 again | 203 | 88.6% | 6.4% | 2.3% | 2.4% |
+| With "put the pieces on pads" as well, the 203 again | 203 | 91.6% | 2.9% | 2.9% | 2.4% |
 | Written later: next steps, judge ranks, collaborators, spoken lines, his own feedback | 48 | 85.4% | 8.3% | 2.0% | 4.1% |
 
 As he was handed over the first row was 85.7%. Trainings on nearly the same lines came to 84, 86 and 89%, by chance. He

@@ -1320,3 +1320,7 @@
 {"where": "song", "text": "put the phrases on pads", "want": "to_pads", "slot": "phrases", "also": []}
 {"where": "song", "text": "get these chops on the mpc", "want": "to_pads", "slot": "", "also": []}
 {"where": "song", "text": "assign the slices to pads", "want": "to_pads", "slot": "", "also": []}
+{"where": "app", "text": "put me in the booth, im ready to cook", "want": "new_song", "slot": "", "also": []}
+{"where": "app", "text": "lets cook, get me in the booth", "want": "new_song", "slot": "", "also": []}
+{"where": "song", "text": "i plugged in my usb mic and it dont pick me up", "want": "how:usb_mic", "slot": "", "also": []}
+{"where": "song", "text": "usb mic is in but nothing gets picked up", "want": "how:usb_mic", "slot": "", "also": []}

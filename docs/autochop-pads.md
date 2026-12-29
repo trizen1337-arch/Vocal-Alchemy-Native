@@ -63,7 +63,43 @@ SongController.putOnPads()                    List<Sample>.filledWith(), one und
   Without a way of cutting, a recording that is cut already comes with the pieces it has. `ear.bin` was trained again.
   Speech recognition wasn't touched. Another branch with a new act: merge the `.jsonl` lines and train once more.
 
-@@TESTS@@
+## Tests
+
+*No voice in these tests is a real one, and nobody has listened to this on a phone.* The sounds are made by arithmetic,
+but for the drums, piano and bass named so in `PadPiecesTest`, which are recordings from the app's own sounds.
+
+| What | Where | Kinds of sound | Result |
+|---|---|---|---|
+| A pad is the recording from cut to cut at the clip's level, begins and ends in silence, a drum keeps its attack | end of `tools/autochop_sanity.cpp`, through the real sampler | words cut in pauses, drum hits, slices of a held note on the beat | passes |
+| Order, fades, levels, names; free pads, marked pads, too many, too long, too much memory; a recording cut before | `PadPiecesTest` | none needed | passes |
+| Drum hits, vocal chops, instrumental samples and slices on the beat, from AutoChop's own cuts to the pads | `PadPiecesTest` | 10 of AutoChop's sounds: 3 drum loops (2 real), 4 voices, a whole instrumental, real piano and bass, guitar | passes |
+| One undo step with and without a new track, steps keep playing, saved and read again, another kit leaves them alone | `PadsTest` | the engine is a stand-in | passes |
+| The list: heard, chosen, *Those instead*, put, replaced, undone; Barvis opens it both ways and changes nothing | `TracksChopSnapshots` | drum loop, rap; curves of made sounds | passes |
+| What he understands | `BarvisTest` | | passes |
+| Heard, put on pads, struck and undone with the real engine on an Android emulator | `RealSessionTest` | made voice | @@EMU@@ |
+| Asking Barvis, hearing a piece, putting them on pads, saved, undone, the recording the same file | `web/test/pads.js` | a tone with two rests | @@WEB@@ |
+| The same on a real Windows machine in Edge, and the desktop app starting there with the engine ready | *windows* in `web.yml` | the same | @@WIN@@ |
+
+@@RUN@@
+
+Barvis, on 12 new lines about pads that nothing was learned from: 11 came out right with the right way of cutting, and for
+one he asked. On the 203 lines never used for anything 91.6% are right and 2.4% wrong, against 87.1% and 3.4% before;
+trainings on the same lines move by a few points by chance. A first training made him ask about two lines he knew before
+("time to cook, get me in da booth fam", and one about a USB mic), which the emulator's test noticed. Four lines of that
+kind were added to what he learns from, and he knows both again. Claude wrote all of these lines.
+
+## How fast
+
+On a shared Linux machine, not on a phone, which takes several times as long:
+
+| | Time | Memory |
+|---|---|---|
+| Making 400 pieces and laying out the pads | 0.2 ms | |
+| Reading 32 pads of 2 s from the file, once, off the audio thread | 9 ms | 24.6 MB |
+| The most the pads of a song can take this way, 4 minutes | | 92 MB |
+
+Listening to the recording is AutoChop's own and isn't done again. Nothing new runs in the audio callback, nothing is
+uploaded, and no library or service was added.
 
 ## What it can't do
 
