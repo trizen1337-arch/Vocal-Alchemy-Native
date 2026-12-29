@@ -67,14 +67,24 @@ const FLOWS = {
     await fetch(`http://127.0.0.1:${town.town}/demo/barvis`, { method: 'POST' });
     await p.page.reload(); await p.see('Automatic feedback, now').click(); await p.page.waitForURL(/\/listened\//);
     // A tune at 330 Hz has no low end: only what was measured in this browser can tell.
-    await p.see('It will feel light next to other songs').waitFor(); await p.see('He needs your lyrics').waitFor({ state: 'detached' });
+    await p.see(/About \d+% of the measured energy is below 120 Hz\. If weight is part of your aim, audition one low-register change at a time\./).waitFor();
+    await p.see(/Read it for \d+ credits/).waitFor();
+    const offer = (await call('kaylo', 'GET', `/v1/tracks/${id}/barvis`)).barvis.offer;
+    assert.deepEqual([offer.open, offer.why, offer.free], [true, null, false]);
     await p.press("That's on purpose"); await p.see("You said that's on purpose").waitFor(); await p.press('No'); await p.see('Thank you. He learns from that').waitFor();
     const note = (await call('kaylo', 'GET', `/v1/tracks/${id}/barvis`)).barvis.short.note; assert.deepEqual([note.useful, note.fix.some((x) => x.meant)], [false, true]);
+    assert.ok(note.fix.some((x) => x.id === 'thin_low' && x.meant && /^About \d+% of the measured energy is below 120 Hz\./.test(x.text)));
     await p.press('Show me how').catch(() => {});
     // Nobody else hears of it, and it can be switched off.
     const other = await person('nova_slate', `/track/${id}`); await other.see('Kettle').waitFor(); assert.equal(await other.page.getByText('Barvis').count(), 0); await other.done();
     await p.page.goto(`${town.url}/edit/${id}`); await p.page.getByRole('switch', { name: /Let Barvis listen/ }).click(); await p.press('Save'); await p.see('Saved').waitFor();
-    await p.page.goto(`${town.url}/track/${id}`); await p.see('Lyrics').waitFor(); assert.equal(await p.page.getByText('Barvis listened').count(), 0); await p.done();
+    await p.page.goto(`${town.url}/track/${id}`); await p.see('Lyrics').waitFor(); assert.equal(await p.page.getByText('Barvis listened').count(), 0);
+    // Without lyrics, the full read explains what it needs and takes nobody's credits.
+    await p.page.goto(`${town.url}/listened/${town.songs.gold}`);
+    await p.see('Add lyrics, or start your song’s goal with “Instrumental” for a full review if sound measurements are available.').waitFor();
+    const bare = (await call('kaylo', 'GET', `/v1/tracks/${town.songs.gold}/barvis`)).barvis.offer;
+    assert.deepEqual([bare.open, bare.why], [false, 'lyrics']);
+    await p.press('Add lyrics'); await p.page.waitForURL(new RegExp(`/edit/${town.songs.gold}(?:[/?#]|$)`)); await p.done();
   },
   async 'A song on a line that goes dead: it says so, asks again, and never waits for Barvis'() {
     const p = await person('big_lenox', '/post'); let asked = 0;
