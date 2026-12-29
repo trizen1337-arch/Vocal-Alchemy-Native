@@ -12,7 +12,9 @@ function asset(value, extension) {
   // The hosted APK uses its own historically stable storage filename. The
   // Windows button goes directly to GitHub and must describe that exact asset.
   if (extension === '.exe' && file !== value.file) return null;
-  return { ...value, notes: `${releases}/tag/${tag}` };
+  const checksum = typeof value.checksumFile === 'string' && /^[\w.-]+$/.test(value.checksumFile)
+    ? `${releases}/download/${tag}/${value.checksumFile}` : null;
+  return { ...value, checksum, notes: `${releases}/tag/${tag}` };
 }
 
 export function downloadInfo(apk, exe) {

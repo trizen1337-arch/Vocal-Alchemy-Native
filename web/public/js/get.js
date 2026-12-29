@@ -32,7 +32,7 @@ export function GetPage() {
       <p>Desktop Studio with MIDI and experimental VST3 support. Use a project file to move an editable song between desktop and browser.</p>
       ${!win.signed && html`<p class="small">This existing preview is unsigned. Windows may show a security warning.</p>`}
       <a class="push main" href=${win.from}><${Icon} g="Download" size=${18}/><span>Download for Windows</span></a>
-      <p class="small"><a href=${win.notes}>Release notes</a> · SHA-256 <code>${win.sha256}</code></p>`
+      <p class="small"><a href=${win.notes}>Release notes</a> · ${win.checksum ? html`<a href=${win.checksum}>SHA-256 checksum</a>` : html`SHA-256 <code style="overflow-wrap:anywhere">${win.sha256}</code>`}</p>`
       : html`<p role="status" class="small">${downloads === null ? 'Checking for a Windows download…' : 'Windows download details are unavailable. You can open Deivox in your browser.'}</p>`}
     <//>`;
   return html`<${Page} title="Get Deivox"><${Scroll} className="gaps"><div class="getlogo"><img src="/icons/mark.png" alt="" width="84" height="84"/><p class="mid">Record, make beats, post your songs and get heard by real people.</p></div>

@@ -38,6 +38,7 @@ try {
     await page.reload();
     await page.getByText('APK details are unavailable', { exact: false }).waitFor();
     assert.equal(await apk.count(), 0);
+    await page.getByRole('link', { name: 'Download for Windows' }).waitFor();
     assert.ok(await play.isVisible());
     console.log(platform, width, 'passed');
     await page.close();

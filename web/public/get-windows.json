@@ -5,5 +5,6 @@
   "from": "https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/download/deivox-windows-midi-v1/Deivox-Windows-x64.exe",
   "bytes": 194361478,
   "sha256": "620eea2729bf83d474ce6ff54cde2b242c1b77b6738f078da736924d329bb58b",
+  "checksumFile": "SHA256SUMS",
   "signed": false
 }
