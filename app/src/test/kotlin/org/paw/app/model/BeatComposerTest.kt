@@ -151,13 +151,13 @@ class BeatComposerTest {
     @Test fun aLoopIsDrawnWithItsOwnOdds() {
         // Small enough to count every way by hand.
         val rows = listOf(listOf(0, 3, 0, 1, 0, 0, 0), listOf(2, 0, 5, 0, 0, 0, 0), listOf(1, 0, 0, 4, 0, 0, 0), listOf(6, 0, 1, 0, 0, 0, 0)) + List(3) { listOf(1, 0, 0, 0, 0, 0, 0) }
-        val m = Moves(listOf(5, 0, 2, 1, 0, 0, 0), rows, listOf(0, 1, 2, 3, 0, 0, 0), listOf(1, 0, 0, 0, 0, 0, 0)); val odds = HashMap<List<Int>, Long>()
+        val m = Moves(listOf(5, 0, 2, 1, 0, 0, 0), rows, listOf(0, 1, 2, 3, 0, 0, 0)); val odds = HashMap<List<Int>, Long>()
         for (a in 0..6) for (b in 0..6) for (c in 0..6) for (e in 0..6) { val w = m.start[a].toLong() * rows[a][b] * rows[b][c] * rows[c][e] * m.open[e] * rows[e][a]; if (w > 0) odds[listOf(a, b, c, e)] = w }
         val all = odds.values.sum(); val got = HashMap<List<Int>, Int>(); val many = 60_000; for (i in 1..many) got.merge(sampleLoop(Dice(scramble(i)), m, m.start, m.open, 4)!!, 1, Int::plus)
         assertTrue(got.keys.all { it in odds }); for ((l, w) in odds) { val p = w.toDouble() / all; assertEquals("$l", p, (got[l] ?: 0).toDouble() / many, 4.5 * Math.sqrt(p * (1 - p) / many) + 1e-9) }
         assertNull(sampleLoop(Dice(1), m, listOf(0, 1, 0, 0, 0, 0, 0), listOf(0, 0, 0, 0, 5, 0, 0), 4))
         // The heaviest that is allowed stays inside a Long.
-        val heavy = Moves(listOf(100, 0, 0, 0, 0, 0, 0), List(7) { listOf(100, 0, 0, 0, 0, 0, 0) }, List(7) { 5 }, List(7) { 5 }); assertEquals(List(8) { 0 }, sampleLoop(Dice(5), heavy, heavy.start, heavy.open, 8))
+        val heavy = Moves(listOf(100, 0, 0, 0, 0, 0, 0), List(7) { listOf(100, 0, 0, 0, 0, 0, 0) }, List(7) { 5 }); assertEquals(List(8) { 0 }, sampleLoop(Dice(5), heavy, heavy.start, heavy.open, 8))
     }
 
     @Test fun aVoiceGetsRoom() {
