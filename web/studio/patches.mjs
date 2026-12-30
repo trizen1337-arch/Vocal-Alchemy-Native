@@ -7,7 +7,6 @@ const waits = (fun, times = 1) => ({ why: `${fun.trim()} can pause`, find: fun, 
 
 /** What is changed in the app's files: find (once, or `times`), put, and why. */
 export const patches = {
-  'ui/OptionsScreen.kt': [{ why: 'input calibration uses the Android microphone stream', find: '                    InputCalibrationPanel(controller)\n', put: '' }],
   'ui/IoPanel.kt': [{ why: 'input calibration uses the Android microphone stream', find: '    InputCalibrationPanel(controller)\n', put: '' }],
   'BarvisHome.kt': [{ why: 'his table is fetched before it is read', find: '        val assets = context?.assets\n', put: '        waitFor(web.store.need("/assets/barvis/ear.bin"))\n        val assets = web.context.assets\n' }],
   'MasterDesk.kt': [waits('private fun listen('), waits('internal fun toneOf(')],
@@ -130,7 +129,10 @@ export const patches = {
     },
     { why: 'Android\'s own', find: /import android\.media\.\w+\n/g, put: '', times: 4 },
   ],
-  'ui/OptionsScreen.kt': [{ why: 'a browser has no folder to put more effects in', find: '            Section("Effects folder") {', put: '            if (effectsPath.isNotEmpty()) Section("Effects folder") {' }],
+  'ui/OptionsScreen.kt': [
+    { why: 'input calibration uses the Android microphone stream', find: '                    InputCalibrationPanel(controller)\n', put: '' },
+    { why: 'a browser has no folder to put more effects in', find: '            Section("Effects folder") {', put: '            if (effectsPath.isNotEmpty()) Section("Effects folder") {' },
+  ],
   'ui/ProjectListScreen.kt': [{ why: 'pictures come from web/Resources.kt', find: 'import androidx.compose.ui.res.painterResource\n', put: '' }],
   'ui/Theme.kt': [{ why: 'the face comes from web/Resources.kt', find: /import androidx\.compose\.ui\.text\.font\.Font\n/g, put: '' }],
 }
