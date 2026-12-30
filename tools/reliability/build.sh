@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the reliability suite against the engine of any checkout.
-#   tools/reliability/build.sh <checkout> <output> [thread|address]
+#   tools/reliability/build.sh <checkout> <output> [thread|address|""] [reliability|acceptance]
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; c="$(cd "$1" && pwd)/app/src/main/cpp"; out="$(mkdir -p "$2" && cd "$2" && pwd)"; san="${3:-}"
 flags=(-std=c++17 -O2 -g -pthread "-I$here/fakes" "-I$c"); cflags=(-std=gnu11 -O2 "-I$c/effects")
@@ -14,6 +14,8 @@ for f in AudioEngine LatencyProbe RtCheck Peaks MasteringMeter WavFile Timeline 
   while [ "$(jobs -rp | wc -l)" -ge "$(nproc)" ]; do sleep 0.1; done
   g++ "${flags[@]}" -w -c "$c/$f.cpp" -o "$out/$(basename "$f").o" & jobs+=($!)
 done
-g++ "${flags[@]}" -Wall -Wextra -c "$here/reliability.cpp" -o "$out/reliability.o" & jobs+=($!)
+test="${4:-reliability}"
+g++ "${flags[@]}" -Wall -Wextra -c "$here/$test.cpp" -o "$out/$test.o" & jobs+=($!)
 for j in "${jobs[@]}"; do wait "$j"; done
-g++ "${flags[@]}" -Wl,--wrap=fwrite "$out"/*.o -ldl -lm -o "$out/reliability"
+wrap=(); [ "$test" = reliability ] && wrap=(-Wl,--wrap=fwrite)
+g++ "${flags[@]}" "${wrap[@]}" "$out"/*.o -ldl -lm -o "$out/$test"

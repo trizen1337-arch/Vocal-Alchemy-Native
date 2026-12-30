@@ -80,6 +80,54 @@ jobs:
           name: emulator-only-${{ steps.name.outputs.name }}
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 1
+  # The version's own checks: some branches leave them out of their CI.
+  own:
+    needs: targets
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(needs.targets.outputs.refs) }}
+        part: [host, screens, fixes]
+    name: Its own checks, ${{ matrix.part }}, ${{ matrix.ref }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref }}
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: suite
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - if: matrix.part == 'host'
+        run: tools/host_checks.sh
+      # The nine fixes, from outside, and whether the branch's checks hold them.
+      - if: matrix.part == 'fixes'
+        run: |
+          suite/tools/reliability/build.sh . /tmp/acceptance "" acceptance
+          /tmp/acceptance/acceptance 2> /dev/null
+          suite/tools/reliability/remediation_mutants.sh . | tee /tmp/mutants.txt
+          [ "$(grep -c 'caught by' /tmp/mutants.txt)" = 8 ]
+      - if: matrix.part == 'screens'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - if: matrix.part == 'screens'
+        run: |
+          manager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          for go in 1 2 3; do
+            yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
+            test -f "$ANDROID_HOME/ndk/28.2.13676358/source.properties" && break
+            rm -rf "$ANDROID_HOME/ndk/28.2.13676358"
+          done
+          tools/fetch_test_runtime.sh
+          tools/unit_tests.sh -PvaPreview=true || { python3 tools/test_failures.py app/build/test-results | head -60; exit 1; }
   phone:
     needs: [targets, build]
     if: ${{ !cancelled() }}

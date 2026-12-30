@@ -56,7 +56,7 @@ def open_app(): shell(f"am start -W -n {app}/org.paw.app.MainActivity"); time.sl
 # ---- takes
 def takes():
     """Every take on the phone and how many bytes it has."""
-    out = shell("find /sdcard/Documents /data/media/0/Documents /sdcard/Android/data/%s -name 'take_*_t*.wav' -exec stat -c '%%n|%%s|%%Y' {} + 2>/dev/null" % app)
+    out = shell("find /data/media/0 -name 'take_*_t*.wav' -exec stat -c '%n|%s|%Y' {} + 2>/dev/null")
     found = {}
     for l in out.split("\n"):
         p = l.strip().split("|")
@@ -125,7 +125,10 @@ def crashes(): return [l for l in adb("logcat", "-d", "-b", "crash").split("\n")
 
 def during(name, what, seconds=None, cut=False, look=None):
     """A take during which [what] happens."""
-    open_app(); record = into_song()
+    open_app()
+    still = next((n for n in nodes() if n.get("content-desc") in ("Stop recording", "Counting in")), None)
+    if still is not None: print("still recording from before: stopped"); stop(middle(still))
+    record = into_song()
     if not record: return check(False, name, "a song to record in")
     was = pid()
     take, began = start(record)
@@ -134,12 +137,16 @@ def during(name, what, seconds=None, cut=False, look=None):
     for _ in range(10):
         protected = protected or service(); time.sleep(0.3)
     what()
-    grew = takes().get(take, ("", 0))[1]; time.sleep(3); more = takes().get(take, ("", 0))[1]
+    grew = more = takes().get(take, ("", 0))[1]
+    for _ in range(8):  # it is written every two seconds or so
+        time.sleep(1); more = takes().get(take, ("", 0))[1]
+        if more > grew: break
     if look: look()
     shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard"); time.sleep(1)
     open_app(); shell("cmd statusbar collapse"); time.sleep(1)
     if more > grew: stop(record)
     lasted = time.time() - began
+    if any(n.get("content-desc") == "Stop recording" for n in nodes()): print("Stop didn't stop it"); stop(record)
     alive = pid() == was and not crashes()
     path = takes().get(take, (None, 0))[0]
     if not path: return check(False, name, "the take is there")
@@ -148,7 +155,7 @@ def during(name, what, seconds=None, cut=False, look=None):
     # Tapping, asking and pulling take a while on an emulator: the length is right within five seconds, and never too long.
     check(more > grew and protected and alive, name, "the take runs on, in the same app, with its service", f"growing {more > grew}, service {protected}, alive {alive}")
     check(lasted - 6 < h["seconds"] < lasted + 1, name, "it is as long as it lasted", say(h, lasted))
-    check(h["silent"] < 0.3 and h["usual"] > -60, name, "Android never took the microphone away", "longest silence %.1f s" % h["silent"])
+    check(h["silent"] < 0.3 and (h["usual"] > -60 or not hears), name, "Android never took the microphone away", "longest silence %.1f s" % h["silent"])
     return h
 
 adb("root"); time.sleep(4); adb("wait-for-device")
@@ -161,13 +168,22 @@ with wave.open("/tmp/hum.wav", "wb") as w:
 adb("emu", "avd", "hostmicon")
 hum = subprocess.Popen(["paplay", "/tmp/hum.wav"])
 shell(f"am force-stop {app}"); open_app()
+hears = True
+def reference():
+    """Does the emulator hear the hum at all? What it hears is only judged if so."""
+    global hears
+    print("mic:", adb("emu", "avd", "hostmicon").strip(), "| player", hum.poll(), "|", run("bash", "-c", "pactl info | grep Default; pactl list short sink-inputs; pactl list short source-outputs; pactl list source-outputs | grep -E 'Source|Mute|Volume|application.name'").decode().replace("\n", " ; "))
+    h = during("in sight, for comparison", lambda: time.sleep(20))
+    print("mic during it:", run("bash", "-c", "pactl list short source-outputs").decode().strip())
+    hears = bool(h) and h["usual"] > -60
+    if not hears: result("INFO", "the hum", "this emulator doesn't hear the room", "from here on only length and exact silence are judged")
 print("Android", shell("getprop ro.build.version.release").strip(), "API", shell("getprop ro.build.version.sdk").strip())
 
 off = lambda: shell("input keyevent KEYCODE_SLEEP")
 def asleep(): return "Awake" not in shell("dumpsys power | grep mWakefulness=")
 
 if group == "screen":
-    h = during("in sight, for comparison", lambda: time.sleep(30))
+    reference()
     looks = []
     def dark():
         off(); time.sleep(3); print("the screen is off:", asleep())
@@ -187,6 +203,7 @@ if group == "screen":
         for _ in range(12): off(); time.sleep(1.5); shell("input keyevent KEYCODE_WAKEUP"); time.sleep(1)
     during("the screen off and on twelve times", blink)
 else:
+    reference()
     def home(): shell("input keyevent KEYCODE_HOME"); time.sleep(20)
     during("the Home button, twenty seconds", home)
     def other():

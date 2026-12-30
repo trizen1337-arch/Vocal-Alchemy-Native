@@ -511,7 +511,9 @@ void fiddling() {
     }
     const Take t = collect(); const Proof p = prove(t.path, AudioFormat::Float);
     check(p.whole() && t.frames == 48000 * 180 && !t.dropped, "three minutes with everything switched back and forth are the raw input", text("%d rounds of switching, ", n) + p.say());
-    check(E.beginInputCalibration(true).empty(), "and calibration works again afterwards");
+    track(2, true, AudioEngine::kInputCh1, false);  // it may refuse while somebody hears themselves
+    const auto refused = E.beginInputCalibration(true);
+    check(refused.empty(), "and calibration works again afterwards", refused);
     drop(t);
 }
 
