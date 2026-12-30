@@ -4,7 +4,7 @@
 name: Website checks
 on:
   push:
-    branches: ['claude/deivox-web**', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish']
+    branches: ['claude/deivox-web**', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'claude/scratch**', 'codex/desktop-web-polish']
     paths: ['desktop/**', '.github/workflows/windows-preview.yml', 'web/**', 'app/src/main/**', '.github/workflows/web.yml']
 permissions:
   contents: read
@@ -134,6 +134,10 @@ jobs:
         if: always()
         working-directory: web
         run: node --no-warnings test/pads.js /tmp/look ${{ matrix.browser }}
+      - name: A pad on the record
+        if: always()
+        working-directory: web
+        run: node --no-warnings test/scratch.js /tmp/look ${{ matrix.browser }}
       - name: What it exported
         if: always()
         run: sudo apt-get -qq install -y --no-install-recommends ffmpeg unzip > /dev/null; cd /tmp/look; for f in made.wav made.m4a; do echo "DID $f $(ffprobe -v error -show_entries stream=codec_name,sample_rate,channels,duration,start_time -of csv=p=0 $f 2>&1)"; ffmpeg -hide_banner -i $f -af volumedetect -f null - 2>&1 | grep -E 'mean_volume|max_volume' | sed 's/^/DID /'; done; unzip -t made.zip | sed 's/^/DID /'
@@ -144,7 +148,7 @@ jobs:
   # desktop app's start. The packages themselves are windows-preview.yml's.
   windows:
     needs: studio
-    if: startsWith(github.ref, 'refs/heads/claude/autochop')
+    if: startsWith(github.ref, 'refs/heads/claude/autochop') || startsWith(github.ref, 'refs/heads/claude/scratch')
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
@@ -167,6 +171,11 @@ jobs:
         working-directory: web
         env: { BROWSER_AT: 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' }
         run: node --no-warnings test/pads.js look chromium
+      - name: A pad on the record
+        if: always()
+        working-directory: web
+        env: { BROWSER_AT: 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe' }
+        run: node --no-warnings test/scratch.js look chromium
       - name: The desktop app starts
         if: always()
         working-directory: desktop

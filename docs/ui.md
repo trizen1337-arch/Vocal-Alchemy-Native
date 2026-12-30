@@ -157,7 +157,8 @@ connected endpoint), the latency, and a warning when the output is Bluetooth.
 **Sample to kit.** From a selected audio clip: a name, which beat track to put it on
 (or a new one), and Make sample, which opens Beats on that kit. Where the recording was cut
 up, *All n pieces of it* opens the list that the Chop page's *Put the pieces on pads* opens:
-which pieces, on free pads or over marked ones. See [autochop-pads.md](autochop-pads.md).
+which pieces, on free pads or over marked ones. See [autochop-pads.md](autochop-pads.md). *Scratch* under a pad's
+*Sound* puts it on a record: [scratch.md](scratch.md).
 
 **Meter.** A pattern's beats, beat unit, grouping, bars and steps per beat.
 

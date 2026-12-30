@@ -124,6 +124,7 @@ on, so it cannot be an interface and a card reader at once.
 off the audio thread and in stretches that can be stopped. `model/Segments.kt` makes pauses, hits, changes and segments
 of them. See [autochop.md](autochop.md) before writing another analysis. How its pieces get onto pads is in
 [autochop-pads.md](autochop-pads.md); `SongController.putOnPads` is the one way there.
+A pad under a finger like a record is `ScratchDeck.h`: [scratch.md](scratch.md).
 
 ## Sampler
 
