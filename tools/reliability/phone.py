@@ -13,6 +13,7 @@ suite prove that nothing is missing. RESULT lines are as in reliability.cpp."""
 import array, math, re, struct, subprocess, sys, time, wave
 import xml.etree.ElementTree as ET
 
+hears = True
 app, group = sys.argv[1], sys.argv[2]
 minutes = float(sys.argv[3]) if len(sys.argv) > 3 else 10
 failed = 0
@@ -55,8 +56,9 @@ def open_app(): shell(f"am start -W -n {app}/org.paw.app.MainActivity"); time.sl
 
 # ---- takes
 def takes():
-    """Every take on the phone and how many bytes it has."""
-    out = shell("find /data/media/0 -name 'take_*_t*.wav' -exec stat -c '%n|%s|%Y' {} + 2>/dev/null")
+    """Every take on the phone and how many bytes it has. Asked where the app writes them: the
+    folder underneath, /data/media, learns of new bytes many seconds later."""
+    out = shell("find /storage/emulated/0/Documents /storage/emulated/0/Android/data -name 'take_*_t*.wav' -exec stat -c '%n|%s|%Y' {} + 2>/dev/null")
     found = {}
     for l in out.split("\n"):
         p = l.strip().split("|")
@@ -95,10 +97,11 @@ def hear(path):
     """Length, the quietest and the median tenth of a second, exact silence, and jumps in the hum."""
     x, full, rate, bits, channels = read(path)
     tenth = rate // 10
-    loud, still, silent = [], 0, 0
+    loud, still, silent, where = [], 0, 0, []
     for i in range(0, len(x) - tenth, tenth):
         piece = x[i:i + tenth]; top = max(max(piece), -min(piece)) / full
         loud.append(top); still = still + 1 if top == 0 else 0; silent = max(silent, still)
+        if top == 0: where.append(len(loud) / 10)
     db = lambda v: 20 * math.log10(v) if v > 0 else -200
     # The phase of the hum in each hundredth of a second (three turns): it goes on evenly unless sound is missing.
     block = rate // 100; w = 2 * math.pi * 300 / rate
@@ -111,8 +114,8 @@ def hear(path):
         if last is not None and abs((now - last + math.pi) % (2 * math.pi) - math.pi) > 0.3: jumps += 1
         last = now
     order = sorted(loud[3:-3] or loud or [0])
-    return dict(seconds=len(x) / rate, quietest=db(order[0]), usual=db(order[len(order) // 2]), silent=silent / 10, jumps=jumps, form=f"{rate} Hz {bits} bit {channels} ch")
-def say(h, lasted): return "%.1f s in the file of %.1f s, hum %.0f dB, quietest tenth %.0f dB, longest silence %.1f s, %d jumps, %s" % (h["seconds"], lasted, h["usual"], h["quietest"], h["silent"], h["jumps"], h["form"])
+    return dict(seconds=len(x) / rate, quietest=db(order[0]), usual=db(order[len(order) // 2]), silent=silent / 10, where=where[:12], jumps=jumps, form=f"{rate} Hz {bits} bit {channels} ch")
+def say(h, lasted): return "%.1f s in the file of %.1f s, hum %.0f dB, quietest tenth %.0f dB, longest exact silence %.1f s%s, %s%s" % (h["seconds"], lasted, h["usual"], h["quietest"], h["silent"], " at " + str(h["where"]) if h["where"] else "", "%d jumps, " % h["jumps"] if hears else "", h["form"])
 
 # ---- the app from outside
 def pid(): return shell(f"pidof {app}").strip().split(" ")[0]
@@ -145,16 +148,16 @@ def during(name, what, seconds=None, cut=False, look=None):
     shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard"); time.sleep(1)
     open_app(); shell("cmd statusbar collapse"); time.sleep(1)
     if more > grew: stop(record)
-    lasted = time.time() - began
+    lasted = time.time() - began - 2.5  # stop() waits that long after the tap
     if any(n.get("content-desc") == "Stop recording" for n in nodes()): print("Stop didn't stop it"); stop(record)
     alive = pid() == was and not crashes()
     path = takes().get(take, (None, 0))[0]
     if not path: return check(False, name, "the take is there")
     h = hear(path)
     if cut: return h, more > grew, protected, alive, lasted, record, take
-    # Tapping, asking and pulling take a while on an emulator: the length is right within five seconds, and never too long.
+    # Tapping, asking and pulling take a while on an emulator: the length is right within three seconds.
     check(more > grew and protected and alive, name, "the take runs on, in the same app, with its service", f"growing {more > grew}, service {protected}, alive {alive}")
-    check(lasted - 6 < h["seconds"] < lasted + 1, name, "it is as long as it lasted", say(h, lasted))
+    check(lasted - 3 < h["seconds"] < lasted + 3, name, "it is as long as it lasted", say(h, lasted))
     check(h["silent"] < 0.3 and (h["usual"] > -60 or not hears), name, "Android never took the microphone away", "longest silence %.1f s" % h["silent"])
     return h
 
@@ -168,7 +171,6 @@ with wave.open("/tmp/hum.wav", "wb") as w:
 adb("emu", "avd", "hostmicon")
 hum = subprocess.Popen(["paplay", "/tmp/hum.wav"])
 shell(f"am force-stop {app}"); open_app()
-hears = True
 def reference():
     """Does the emulator hear the hum at all? What it hears is only judged if so."""
     global hears
@@ -228,7 +230,7 @@ else:
         r = during(name, fall, cut=True)
         if not isinstance(r, tuple): continue
         h, on, protected, alive, lasted, record, take = r
-        check(alive and 5 < h["seconds"] and h["silent"] < 0.5, name, "what was sung until then is saved", say(h, lasted) + f", app alive {alive}")
+        check(alive and 5 < h["seconds"] and h["silent"] < 0.5, name, "what was sung until then is saved", "about %.0f s before it, " % (8 + 3 * hidden) + say(h, lasted) + f", app alive {alive}")
         time.sleep(2); after = sorted(set(takes()) - before - {take})
         print("what the app says:", said()[:40])
         if after:  # it went on by itself, as a new take

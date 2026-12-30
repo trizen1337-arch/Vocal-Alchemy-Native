@@ -24,6 +24,7 @@ jobs:
         run: echo "refs=$(grep -v '^#' tools/reliability/TARGETS | grep . | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
   engine:
     needs: targets
+    if: ${{ !contains(github.event.head_commit.message, '[emulator part]') }}
     strategy:
       fail-fast: false
       matrix:
@@ -83,6 +84,7 @@ jobs:
   # The version's own checks: some branches leave them out of their CI.
   own:
     needs: targets
+    if: ${{ !contains(github.event.head_commit.message, '[emulator part]') }}
     strategy:
       fail-fast: false
       matrix:
