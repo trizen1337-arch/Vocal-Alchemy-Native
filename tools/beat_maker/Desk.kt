@@ -6,6 +6,7 @@
 //   open   <assets> <folder> <how many of each>
 //   levels <assets> <folder> <beat>: every fader, from a mix of all of it and from the eight bars the app goes by
 //   scout  <assets> <style> <how many>: what is known about each without playing it, a line a seed, for picking
+//   tones  <assets> <file>: how much of every sound lies where, measured on the engine at three heights (Tones.kt)
 //   prints <assets> <file>: the fingerprints that the app's and the website's tests expect (run from the top of the repository)
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -66,6 +67,8 @@ class Desk(assets: File, private val work: File) {
         check(v.size >= 3 + n) { "Nothing to hear in ${f.name}" }
         return SongTone(v[0], v[2], v.slice(3 until 3 + n)) to v.drop(3 + n).chunked(2).filter { it.size == 2 }.map { it[0] to it[1] }
     }
+
+    fun tone(s: Song): SongTone { val f = File(work, "tone.wav"); render(s, f); return toneOf(f).first }
 
     /** LUFS while it sounds. */
     fun loudness(f: File): Float = toneOf(f).first.lufs
@@ -136,6 +139,7 @@ fun main(args: Array<String>) {
     if (args[0] == "stats") return stats(kitsOf(assets), args[2].toInt())
     if (args[0] == "prints") return prints(kitsOf(assets), File(args[2]))
     if (args[0] == "scout") return scout(kitsOf(assets), BeatStyle.entries.first { it.name.equals(args[2], true) }, args[3].toInt())
+    if (args[0] == "tones") { tones(Desk(assets, File("/tmp/tones")), File(args[2])); System.exit(0) }
     val out = File(args[2]).also { it.mkdirs() }
     if (args[0] == "open") {
         val kits = kitsOf(assets)
@@ -182,6 +186,23 @@ fun prints(kits: KitStore, to: File) {
     to.writeText("# style seed variant melody drums length = fingerprint. Made by tools/beat_maker (prints).\n" + (all + first).joinToString("") { r ->
         "${r.style} ${r.seed} ${r.variant} ${r.fresh[BeatLayer.Melody] ?: 0} ${r.fresh[BeatLayer.Drums] ?: 0} ${r.length} = ${makeBeat(r, kits::kit).fingerprint()}\n"
     })
+}
+
+/** The level of each sound in the app's fifteen bands, in dB under its loudness, for a note of a second and a half at three heights. */
+fun tones(desk: Desk, to: File) {
+    val out = StringBuilder("package org.paw.app.model\n\n/** Made by tools/beat_maker (tones), from the app's own engine: loudness, then fifteen bands, at three heights. Not by hand. */\ninternal const val MEASURED_TONES = \"\"\"\n")
+    // And the two guitars as they are heard, which is through an amp.
+    for (row in STARTER_ORDER + listOf("Electric guitar$AMPED", "Palm mute$AMPED")) {
+        val name = row.removeSuffix(AMPED); val fx = if (row == name) emptyList() else BeatStyle.Rock.genre.seats.first { it.name == "Guitar left" }.chain(120)
+        val at = listOf(43, 60, 76).map { p ->
+            val song = Song(name = "t", tempoBpm = 120f, patterns = listOf(Pattern(1, "t", 1, 1, notes = listOf(Note(0, 2880, p, 100)))),
+                tracks = listOf(Track(id = 1, name = "t", kind = TRACK_INSTRUMENT, sound = soundOf(name), effects = fx, clips = listOf(Clip(1, "", 0, 96000, 0, pattern = 1)))))
+            runCatching { desk.tone(song) }.getOrNull()?.let { t -> t.bandDb.map { (t.lufs - it).let { d -> Math.round(d) } } to Math.round(t.lufs) }
+        }
+        println("$row: " + at.joinToString(" | ") { it?.let { (b, l) -> "$l: ${b.joinToString(" ")}" } ?: "silent" })
+        out.append(row).append('=').append(at.joinToString("") { x -> x!!.let { (b, l) -> (listOf(-l) + b).joinToString("") { d -> (40 + d.coerceIn(0, 80)).toChar().toString() } } }).append('\n')
+    }
+    to.writeText(out.append("\"\"\"\n").toString())
 }
 
 /** What thousands of seeds have in common, where nobody has to listen. */

@@ -36,7 +36,7 @@ enum class BeatStyle(val title: String, val tempo: IntRange, val swing: IntRange
 /** What can be rolled again while the rest stays. */
 enum class BeatLayer { Song, Drums, Bass, Chords, Melody, Form }
 
-enum class BeatLength { Short, Full }
+enum class BeatLength { Short, Full, /* only engine 2: */ Loop, Long }
 
 /**
  * Everything a beat is made from. The same recipe is the same beat, on every
@@ -54,6 +54,8 @@ data class BeatRecipe(
     val bpm: Int? = null, /** 0 = C */ val key: Int? = null,
     /** Swung styles are played with the hand of a drummer; false leaves a plain, slightly loose machine. */
     val drummer: Boolean = true,
+    /** 1 is everything in this file and never changes again. 2 is Composer.kt, which goes by what follows (docs/beat-maker-v2.md). */
+    val engine: Int = 1, val shape: Shape = Shape(), val kept: Map<BeatNode, Roll> = emptyMap(), val locks: Set<BeatLayer> = emptySet(),
 ) {
     /** Short enough to read out: "Trap 48213", and what was changed since. */
     val name: String get() = "${style.title} ${seed.toUInt()}" + (if (variant != 0) " v${variant + 1}" else "")
@@ -69,7 +71,7 @@ data class BeatRecipe(
     }
 }
 
-private fun scramble(x: Int): Int {
+internal fun scramble(x: Int): Int {
     var h = x * -1640531527
     h = (h xor (h ushr 15)) * -2048144789
     h = (h xor (h ushr 13)) * -1028477379
@@ -81,6 +83,8 @@ internal class Dice(private var state: Int) {
     fun of(n: Int): Int = (next() ushr 1) % n
     fun of(r: IntRange): Int = r.first + of(r.last - r.first + 1)
     fun chance(percent: Int): Boolean = of(100) < percent
+    /** For weights that are too many for an Int: 62 even bits, so that what is left over of them is nothing to hear. */
+    fun ofLong(n: Long): Long = (((next() ushr 1).toLong() shl 31) or (next() ushr 1).toLong()) % n
     fun <T> pick(all: List<T>): T = all[of(all.size)]
     /** By weight. */
     fun <T> pick(vararg all: Pair<T, Int>): T {
@@ -429,10 +433,16 @@ internal fun soundOf(name: String) = Sound("starter-1", 0, STARTER_ORDER.indexOf
 /** A stretch of a beat: what it is, the bar it starts in and how many it has. */
 data class BeatSection(val name: String, val bar: Int, val bars: Int)
 
+/**
+ * What there is to say about a beat of engine 2. @param said what was put right or lent @param cents how far the tuning of a sky recipe lies from
+ * the keys that are played: nothing of it is heard @param crowd how much stands where a voice would, in the verses, 0..100: an estimate
+ */
+data class BeatAbout(val said: List<String>, val scale: Scale, val cents: List<Pair<String, Int>>, val crowd: Int?)
+
 /** What a beat turned out as, for a name, a tag and a check. */
 data class MadeBeat(
     val song: Song, val recipe: BeatRecipe, val key: String, val chords: String, /** The tune as steps and rhythm, for telling two apart. */ val print: String,
-    val sections: List<BeatSection> = emptyList(),
+    val sections: List<BeatSection> = emptyList(), /** Engine 2 only. */ val about: BeatAbout? = null,
 ) {
     /** What is heard first. */
     val hook: BeatSection get() = sections.first { it.name == "Hook" }
@@ -471,7 +481,7 @@ data class MadeBeat(
     }
 }
 
-fun makeBeat(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat = if (r.style.band) makeBand(r, kitOf) else makeStudio(r, kitOf)
+fun makeBeat(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat = if (r.engine == 2) compose(r, kitOf) else if (r.style.band) makeBand(r, kitOf) else makeStudio(r, kitOf)
 
 internal fun chordNames(chords: List<Chord>, key: Key): String =
     chords.joinToString(" ") { c -> NOTE_NAMES[(c.root + key.root) % 12] + (if ((c.pcs[1] - c.root).mod(12) == 3) "m" else "") + (if (c.pcs.size > 3) (if ((c.pcs[3] - c.root).mod(12) == 11) "maj7" else "7") else "") }
