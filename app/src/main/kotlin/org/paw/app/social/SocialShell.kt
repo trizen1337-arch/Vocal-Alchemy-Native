@@ -298,7 +298,7 @@ private fun RulesPrompt(session: SocialSession) {
     var busy by remember { mutableStateOf(true) }
     var refresh by remember { mutableStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(refresh) {
+    Work(refresh) {
         busy = true
         error = null
         version = null

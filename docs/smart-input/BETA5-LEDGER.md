@@ -98,3 +98,8 @@ The owner asked for the push in the task's thread at 04:30 UTC, once everything 
 Integration 461097e, plus taking back the house rules agreement, plus `codex/owner-news-announcements`. Not live. Going live needs migrations 0038 to 0041, then the server, then the website, then an app build; and for automatic announcements the owner's webhook and `NEWS_RELEASE_WEBHOOK_SECRET`.
 
 Not covered yet: the webhook announces the direct Android download only. It doesn't switch the Get Deivox page, and Windows and the website have no version record of their own. A Windows notice needs a new Windows build that knows its own version.
+
+## House rules button and News post live (Dec 30, 22:39 to 22:50 UTC)
+
+- On the owner's yes to both. Server: 2cb0fe5's four changed files over 48271cc, no migration. Website: `930516b`. News post `y_dhxehhc1ccvm`, not pinned.
+- The Android test of the button failed now and then: the second time the rules opened, the answer had come and the screen still said "Loading…". `RulesPrompt` set its state from the network's thread when a test runs the screen; it now uses `Work`, as every other screen does. On a phone that code already ran on the main thread.
