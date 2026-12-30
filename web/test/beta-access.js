@@ -2,14 +2,16 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { start } from './serve.js';
+import { VERSION } from '../public/js/version.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const browser = await chromium.launch({ executablePath: process.env.BROWSER_AT });
-const town = await start();
+const town = await start(), releaseTag = `deivox-v${VERSION}`;
 try {
   for (const [platform, width, first] of [
     ['Android', 320, 'On Android'], ['iPhone', 390, 'In your browser'],
-    ['Android', 768, 'On Android'], ['Windows', 1360, 'On Windows'],
+    ['Android', 768, 'On Android'], ['Mac', 1360, 'In your browser'],
+    ['Windows', 1360, 'On Windows'],
   ]) {
     const page = await browser.newPage({ viewport: { width, height: 800 }, userAgent: 'Mozilla/5.0 (' + platform + ')' });
     page.setDefaultTimeout(6000);
@@ -24,7 +26,7 @@ try {
     assert.equal(await apk.getAttribute('href'), '/v1/app/' + file);
     assert.equal(await apk.getAttribute('download'), file);
     for (const asset of ['Deivox-Windows-x64.exe', 'SHA256SUMS']) {
-      assert.ok(await page.locator('a[href$="/deivox-windows-midi-v1/' + asset + '"]').isVisible());
+      assert.ok(await page.locator(`a[href$="/${releaseTag}/${asset}"]`).isVisible());
     }
     assert.ok(await page.getByRole('button', { name: 'Open Deivox' }).isVisible());
     if (platform === 'iPhone') assert.ok(await page.getByText('Put it on your Home Screen').isVisible());
@@ -40,6 +42,11 @@ try {
     assert.equal(await apk.count(), 0);
     await page.getByRole('link', { name: 'Download for Windows' }).waitFor();
     assert.ok(await play.isVisible());
+    await page.route('**/get-windows.json', r => r.fulfill({ status: 503, body: 'unavailable' }));
+    await page.reload();
+    await page.getByText('Windows download details are unavailable', { exact: false }).waitFor();
+    assert.equal(await page.getByRole('link', { name: 'Download for Windows' }).count(), 0);
+    assert.equal(await apk.count(), 0);
     console.log(platform, width, 'passed');
     await page.close();
   }

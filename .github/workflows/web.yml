@@ -5,7 +5,7 @@ name: Website checks
 on:
   workflow_dispatch:
   push:
-    branches: ['claude/deivox-web**', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor']
+    branches: ['claude/deivox-web**', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor', 'opencode/web-001-beta5-metadata']
     paths: ['desktop/**', '.github/workflows/windows-preview.yml', 'web/**', 'app/src/main/**', '.github/workflows/web.yml']
 permissions:
   contents: read
@@ -213,7 +213,7 @@ jobs:
         working-directory: web
         run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.browser }}
       - name: Sharing, authentication and download regression
-        if: github.ref == 'refs/heads/integration/deivox-release-consolidation' && matrix.browser == 'chromium'
+        if: (github.ref == 'refs/heads/integration/deivox-release-consolidation' || github.ref == 'refs/heads/opencode/web-001-beta5-metadata') && matrix.browser == 'chromium'
         working-directory: web
         run: |
           node --no-warnings test/public-sharing-browser.js

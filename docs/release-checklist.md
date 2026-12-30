@@ -31,7 +31,7 @@ The Windows workflow reports `Deivox-Windows-release-x64` only for a verified si
 
 ## Distribution gate
 
-The candidate site keeps the published Android Beta 2 APK and existing unsigned Windows MIDI/VST3 preview links. The APK can be overridden through hosted `app/get.json`. The Windows metadata is its own site file, `web/public/get-windows.json`, so the Android override cannot hide it. Keep draft and Actions asset URLs off the public page. After verified beta 5 binaries are approved and their GitHub URLs are public, set the metadata to the exact asset names, byte counts and SHA-256 values, with the corresponding Windows version and signature label. Verify each destination as a signed-out visitor before switching production. The Play link remains the existing private testing invitation.
+The published `deivox-v0.1.0-beta.5` release supplies the website metadata: Android `Deivox-beta-5.apk` (89,796,672 bytes, SHA-256 `345688f5e94bb4badb87e40add1b6451a14e9094aec38e18f98a25137f943db8`) and the unsigned Windows x64 `Deivox-Windows-x64.exe` (194,546,573 bytes, SHA-256 `097441b54179f1952ba08bec28ca9d0ed61bb2f5fba33825d6acd24cff1b11ae`) with its `SHA256SUMS`. `web/public/get.json` and `web/public/get-windows.json` carry those exact values; the APK can be overridden through hosted `app/get.json`, while the Windows metadata is a separate site file so the Android override cannot hide it. Keep draft and Actions asset URLs off the public page and verify each destination as a signed-out visitor before switching production. The Play link remains the existing private testing invitation.
 
 ## Draft notes
 
