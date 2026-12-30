@@ -10,7 +10,7 @@ import { start } from './serve.js';
 const [out, kind = 'webkit'] = process.argv.slice(2);
 await mkdir(out, { recursive: true });
 const town = await start();
-const browser = await playwright[kind].launch(kind === 'chromium' ? { args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] } : {});
+const browser = await playwright[kind].launch(kind === 'chromium' ? { executablePath: process.env.BROWSER_AT, args: ['--autoplay-policy=no-user-gesture-required', '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] } : {});
 const page = await (await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: 2, hasTouch: true })).newPage(), wrong = [];
 await page.addInitScript(() => { try { localStorage.setItem('deivox.studio.paw.quietReminder', 'false'); localStorage.setItem('dvx.grown', 'true'); } catch {} });  // quiet.js is about that
 page.on('pageerror', (e) => wrong.push(`${e.message} ${(e.stack || '').split('\n').slice(0, 8).join(' | ')}`));
@@ -55,9 +55,10 @@ try {
   await tap(304, 457); await page.waitForTimeout(150);
   const close = await made('a close variation'); assert.equal(close.name, `${first.name} v2`);
   await tap(108, 543); await page.waitForTimeout(150); await made('another melody'); await shot('beat-melody');
-  // What can be turned, folded away below, and back up again.
-  await page.mouse.move(206, 600); await page.mouse.wheel(0, 700); await page.waitForTimeout(400); await shot('beat-low');
-  await tap(206, 742); await page.waitForTimeout(400); await page.mouse.wheel(0, 500); await shot('beat-shape'); await page.mouse.wheel(0, 3000); await shot('beat-shape-end'); await page.mouse.wheel(0, -9000); await page.waitForTimeout(300);
+  // What can be turned is folded away below; every part of it is looked at.
+  await tap(206, 668); await page.mouse.move(206, 600);
+  for (const n of [1, 2, 3, 4]) { await page.mouse.wheel(0, 640); await shot(`beat-shape-${n}`); }
+  await page.mouse.wheel(0, -9000); await page.waitForTimeout(300);
   const songs = () => studio((room) => room.host.store.list('/Documents/VocalAlchemyAlpha'));
   const had = await songs().catch(() => []);
   await tap(206, 832);

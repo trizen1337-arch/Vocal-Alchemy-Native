@@ -141,10 +141,10 @@ class BeatPageSnapshots : SnapshotBase() {
         compose.runOnUiThread { room.shape(room.recipe.shape.copy(key = org.paw.app.model.NOTE_NAMES.indexOf(other))) }; settle()
         assertEquals(setOf(BeatLayer.Bass), room.asking!!.locked)
         snap("make-a-beat-asks-portrait")
-        compose.onNodeWithTag("beat-asks-no").performScrollTo().performClick(); settle()
+        compose.onNodeWithTag("beat-asks-no").performClick(); settle()
         assertEquals(null, room.asking); assertEquals(recipe, room.recipe); assertEquals(low, bass())
         compose.runOnUiThread { room.shape(room.recipe.shape.copy(key = org.paw.app.model.NOTE_NAMES.indexOf(other))) }; settle()
-        tap("beat-asks-yes")
+        compose.onNodeWithTag("beat-asks-yes").performClick(); made()
         assertNotEquals(low, bass()); assertTrue(room.made!!.key, room.made!!.key.startsWith(other))
         // One part new, the others as they were.
         val was = drums(); val chords = room.made!!.chords

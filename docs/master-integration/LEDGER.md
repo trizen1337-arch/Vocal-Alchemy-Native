@@ -77,6 +77,7 @@ See "Runs" at the end.
 
 ## Waiting for others (his word of 30 December, 22:40 UTC)
 
+- `opencode/web-001-beta5-metadata` 2f9a285 (DeepSeek, pushed Dec 30 23:04 UTC; one commit on the older `opencode/profile-image-editor`): `get.json`, `get-windows.json` and `get.js` are identical to the integration branch; `beta-publication-check.mjs` and its test are identical to `codex/beta5-distribution`; `downloads.test.js` conflicts and `web.yml` would undo newer lines. In Phase 6 take the publication check and its test, not the branch.
 - Codex's sign-in commit 1276e12: he recovers it. Reconcile in Phase 6.
 - DeepSeek's recovery ledger (DX-RECOVERY-001): investigation done, the ledger comes later. **DeepSeek is recovering the Smart Input reliability harness: nobody
   here touches that.**

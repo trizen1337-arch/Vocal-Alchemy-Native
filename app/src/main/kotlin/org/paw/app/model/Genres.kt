@@ -43,13 +43,13 @@ private fun tape(drive: Float, age: Float, wobble: Float) = fx("paw_tape", drive
 private fun pump(bpm: Int, deep: Float, every: Int = 2) = fx("paw_pumper", 60_000f / bpm * every, deep, 45f)
 
 /** From every degree to every other one, in weights. Rows add up to 100 at the most, and 0 is never. */
-internal class Moves(val start: List<Int>, val rows: List<List<Int>>, /** What the last chord may be when it leads on, and when it comes home. */ val open: List<Int>, val home: List<Int>) {
-    init { require(rows.size == 7 && rows.all { r -> r.size == 7 && r.all { it >= 0 } && r.sum() in 1..100 } && start.sum() in 1..100 && open.max() <= 5 && home.max() <= 5) }
+internal class Moves(val start: List<Int>, val rows: List<List<Int>>, /** What the last chord may be when it leads round to the first. */ val open: List<Int>) {
+    init { require(rows.size == 7 && rows.all { r -> r.size == 7 && r.all { it >= 0 } && r.sum() in 1..100 } && start.sum() in 1..100 && open.max() <= 5) }
 }
-private val DARK = Moves(listOf(60, 0, 4, 10, 2, 22, 2), listOf(listOf(12, 0, 8, 20, 14, 28, 18), listOf(0, 0, 10, 0, 60, 0, 10), listOf(8, 0, 4, 22, 4, 36, 26), listOf(28, 0, 6, 8, 22, 18, 18), listOf(44, 0, 4, 10, 6, 28, 4), listOf(18, 0, 14, 16, 18, 6, 28), listOf(42, 0, 20, 6, 0, 26, 4)), listOf(0, 0, 1, 3, 5, 2, 5), listOf(5, 0, 1, 0, 2, 1, 2))
-private val LIGHT = Moves(listOf(56, 6, 2, 16, 4, 16, 0), listOf(listOf(8, 10, 6, 28, 26, 22, 0), listOf(4, 2, 6, 8, 64, 6, 0), listOf(4, 8, 2, 40, 4, 40, 0), listOf(28, 10, 4, 6, 36, 8, 0), listOf(42, 2, 4, 18, 6, 28, 0), listOf(10, 18, 8, 34, 22, 4, 0), listOf(80, 0, 10, 0, 0, 10, 0)), listOf(0, 2, 0, 4, 5, 1, 0), listOf(5, 0, 1, 1, 1, 2, 0))
+private val DARK = Moves(listOf(60, 0, 4, 10, 2, 22, 2), listOf(listOf(12, 0, 8, 20, 14, 28, 18), listOf(0, 0, 10, 0, 60, 0, 10), listOf(8, 0, 4, 22, 4, 36, 26), listOf(28, 0, 6, 8, 22, 18, 18), listOf(44, 0, 4, 10, 6, 28, 4), listOf(18, 0, 14, 16, 18, 6, 28), listOf(42, 0, 20, 6, 0, 26, 4)), listOf(0, 0, 1, 3, 5, 2, 5))
+private val LIGHT = Moves(listOf(56, 6, 2, 16, 4, 16, 0), listOf(listOf(8, 10, 6, 28, 26, 22, 0), listOf(4, 2, 6, 8, 64, 6, 0), listOf(4, 8, 2, 40, 4, 40, 0), listOf(28, 10, 4, 6, 36, 8, 0), listOf(42, 2, 4, 18, 6, 28, 0), listOf(10, 18, 8, 34, 22, 4, 0), listOf(80, 0, 10, 0, 0, 10, 0)), listOf(0, 2, 0, 4, 5, 1, 0))
 /** What jazz left: round by fourths, seldom straight home. */
-private val SOUL = Moves(listOf(30, 14, 6, 26, 4, 18, 2), listOf(listOf(10, 14, 8, 30, 10, 22, 6), listOf(6, 4, 14, 4, 56, 4, 6), listOf(4, 14, 4, 16, 4, 54, 4), listOf(22, 10, 24, 6, 20, 6, 12), listOf(36, 4, 18, 14, 4, 20, 4), listOf(6, 42, 8, 16, 14, 4, 10), listOf(34, 0, 40, 6, 6, 10, 4)), listOf(0, 3, 1, 3, 5, 2, 3), listOf(4, 0, 2, 1, 1, 2, 1))
+private val SOUL = Moves(listOf(30, 14, 6, 26, 4, 18, 2), listOf(listOf(10, 14, 8, 30, 10, 22, 6), listOf(6, 4, 14, 4, 56, 4, 6), listOf(4, 14, 4, 16, 4, 54, 4), listOf(22, 10, 24, 6, 20, 6, 12), listOf(36, 4, 18, 14, 4, 20, 4), listOf(6, 42, 8, 16, 14, 4, 10), listOf(34, 0, 40, 6, 6, 10, 4)), listOf(0, 3, 1, 3, 5, 2, 3))
 
 private val POCKET = listOf(listOf(0, 10) to 8, listOf(0, 2, 10) to 9, listOf(0, 7, 10) to 10, listOf(0, 3, 10) to 5, listOf(0, 8, 10) to 5, listOf(0, 6, 10) to 6, listOf(0, 10, 11) to 6, listOf(0, 2, 7, 10) to 5, listOf(0, 7, 8) to 4, listOf(0, 5, 10) to 3)
 private val POCKET2 = listOf(listOf(0, 7, 10) to 10, listOf(0, 10, 11) to 6, listOf(0, 2, 10) to 6, listOf(2, 7, 10) to 6, listOf(0, 10, 15) to 6, listOf(0, 7, 10, 15) to 5, listOf(0, 6, 10) to 5, listOf(2, 10) to 4, listOf(0, 10, 14) to 5)

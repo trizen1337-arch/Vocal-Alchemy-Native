@@ -10,5 +10,10 @@ mastering.
    kotlinx-coroutines-core.
 3. `java -Djava.library.path=/tmp/beat -cp ... DeskKt render app/src/main/assets out Trap:3 Lofi:4`
 
+A number with `:new` after it (`Trap:3:new`), or a whole recipe text (`deivox-beat 2;style=Trap;…`), is a beat of the second maker.
+`prints2` writes `beats-v2.txt` again after a change that is meant to change its beats; put `BeatEngine.VERSION` up with it.
+`batch` makes recipes by the hundred with key, sections, sounds and whose they are, marks twins, and goes on where it stopped.
+`blind` makes the listening test. `counted` counts. `tones` measures the sounds again (`MeasuredTones.kt`).
+
 Groove: lean and accents of six performances from the Groove MIDI Dataset, Google LLC, CC BY 4.0. The app's
 Credits page names it.

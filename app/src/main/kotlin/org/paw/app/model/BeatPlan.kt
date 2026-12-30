@@ -226,4 +226,4 @@ internal class BeatPlan(val r: BeatRecipe) {
 /** Without some chords: nothing goes there and nothing comes from there. */
 private fun Moves.without(out: Set<Int>): Moves = if (out.isEmpty()) this else Moves(start.mapIndexed { i, w -> if (i in out) 0 else w },
     rows.mapIndexed { i, r -> if (i in out) List(7) { if (it == i) 1 else 0 } else r.mapIndexed { j, w -> if (j in out) 0 else w }.let { if (it.sum() == 0) List(7) { j -> if (j == 0 && 0 !in out) 1 else 0 } else it } },
-    open.mapIndexed { i, w -> if (i in out) 0 else w }.let { if (it.sum() == 0) List(7) { i -> if (i in out) 0 else 1 } else it }, home.mapIndexed { i, w -> if (i in out) 0 else w }.let { if (it.sum() == 0) List(7) { i -> if (i in out) 0 else 1 } else it })
+    open.mapIndexed { i, w -> if (i in out) 0 else w }.let { if (it.sum() == 0) List(7) { i -> if (i in out) 0 else 1 } else it })

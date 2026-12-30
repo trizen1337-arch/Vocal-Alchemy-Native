@@ -76,14 +76,15 @@ fun BeatPage(room: BeatRoom, onOpen: () -> Unit, onClose: () -> Unit) {
                 if (room.canGoOn) AppButton("Forward", onClick = { room.on() }, accent = Colors.dim, modifier = Modifier.padding(end = 6.dp).testTag("beat-on"))
                 if (room.canGoBack) AppButton("The one before", onClick = { room.back() }, accent = Colors.dim, modifier = Modifier.padding(end = 8.dp).testTag("beat-back"))
             }
+            // Always in sight, however far down the thing was that was touched.
+            Asked(room)
             if (short) Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { TheBeat(room, 62.dp) }
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { Asked(room); Rolls(room); VSpace(10.dp); ShapeIt(room); VSpace(10.dp); OpenIt(room, onOpen); VSpace(12.dp) }
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { Rolls(room); VSpace(10.dp); ShapeIt(room); VSpace(10.dp); OpenIt(room, onOpen); VSpace(12.dp) }
             } else {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                     TheBeat(room)
                     VSpace(16.dp)
-                    Asked(room)
                     Rolls(room)
                     VSpace(10.dp)
                     ShapeIt(room)
@@ -205,7 +206,7 @@ private fun BeatLayer.partName() = if (this == BeatLayer.Form) "Arrangement" els
 @Composable
 private fun Asked(room: BeatRoom) {
     val a = room.asking ?: return
-    Column(Modifier.fillMaxWidth().card().padding(14.dp).testTag("beat-asks")) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).card().padding(14.dp).testTag("beat-asks")) {
         Text("This would change your locked ${namesOf(a.locked)}.", style = NameStyle)
         VSpace(10.dp)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

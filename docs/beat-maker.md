@@ -1,5 +1,8 @@
 # Beat maker: handoff
 
+*There are two makers now.* This page is about the first, which still makes every beat it ever made. The second, what it understands
+and how to change it: `beat-maker-v2.md`. How to find out by ear which is better: `beat-listening-test.md`.
+
 What it is for: a user picks a style, hears a whole beat, and opens it as ordinary tracks they can edit. It is
 made by rules and seeds, offline. The owner also wants to use it to stock the app's beat library.
 

@@ -113,7 +113,7 @@ not offered.** It needs a format change, an event path for bends on three platfo
 | CELESTIAL, OrbitalBodySpec | One field called a period ratio, used once as a frequency | Periods and frequencies are different types here, and turn into each other by swapping |
 | CELESTIAL, TRAPPIST-1 cents | +3.86 to +22.74 | With the periods of Agol et al. 2021 the steps away from the whole-number chain are 3.30, 5.42, 7.73, 10.57, 10.65, 22.67 cents, 60.33 added up from h to b |
 | CELESTIAL | `log2` and `Double` inside generation | Only for the cents that are shown |
-| RESEARCH R3.1 pseudocode | Rescales each start's weights by its own maximum; `coerceAtLeast(1)` | The first biases the start chord, the second makes forbidden moves possible. Backward sums in `Long`, one scale: rows sum to at most 100 and loops have at most 8 chords, so at most 10^16 |
+| RESEARCH R3.1 pseudocode | Rescales each start's weights by its own maximum; `coerceAtLeast(1)` | The first biases the start chord, the second makes forbidden moves possible. Backward sums in `Long`, one scale: rows sum to at most 100 and loops have at most 8 chords, and an end counts at most 5, so below 5·10^18, half of what a `Long` holds |
 | V2 §4.4 | Average two genres' tables | Withdrawn by RESEARCH R6.1; donors instead |
 | V2 §5 | Syncopation and drum overlap must hit one target in every genre | Withdrawn; they are reported, not enforced |
 | V2 §5 | Vocal room from the pitch of notes, 200 Hz to 4 kHz | Pitch isn't where the energy is. Measured spectra instead |
