@@ -66,7 +66,12 @@ jobs:
         run: |
           set -eu
           manager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
-          yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
+          # The download breaks off now and then.
+          for go in 1 2 3; do
+            yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
+            test -f "$ANDROID_HOME/ndk/28.2.13676358/source.properties" && break
+            rm -rf "$ANDROID_HOME/ndk/28.2.13676358"
+          done
       - run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaEmulator=true :app:assembleDebug
       - id: name
         run: echo "name=$(echo '${{ matrix.ref }}' | tr '/' '_')" >> "$GITHUB_OUTPUT"

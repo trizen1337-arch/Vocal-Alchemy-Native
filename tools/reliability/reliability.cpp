@@ -229,6 +229,9 @@ void longTake() {
     if (beat) { check(dry == 0, "the beat never ran dry", text("%" PRId64 " times", dry)); if (!hear) check(Bench::loudestOut > 0.1, "and was heard", text("loudest %.2f", Bench::loudestOut.load())); }
     if (hear) check(under + skips <= std::max(2.0, minutes * 60 * std::abs(arg("drift", 0)) / 500), "hearing yourself holds", text("%" PRId64 " dips, %" PRId64 " frames skipped, fill %d..%d, cushion up to %d frames", under, skips, leastFill, mostFill, mostCushion));
     check(leastBuffer == mostBuffer, "the speaker buffer stays as it is", text("%d..%d frames", leastBuffer, mostBuffer));
+#if defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
+    looks.clear();  // a sanitizer keeps what was freed, so growth says nothing there
+#endif
     if (looks.size() > 20) {
         const size_t tenth = looks.size() / 10;
         double early = 0, late = 0, heapEarly = 0, heapLate = 0;
