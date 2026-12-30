@@ -12,6 +12,10 @@ Use `codex/usb-audio-reliability` for the Samson C01U Pro investigation. Its bas
 
 Start at [the consolidated handoff](smart-input/HANDOFF.md). It covers what was tested, the open defects, the diagnostic app and the next assignment.
 
+## Beta 5 distribution follow-up
+
+The GitHub pre-release is public and both binary checksums passed independently. The download page still points at the older builds and Deivox's update endpoint has no announcement. See the [distribution follow-up in the Beta 5 ledger](smart-input/BETA5-LEDGER.md#distribution-and-notification-follow-up) for the owner access required, exact activation order, announcement copy, client support and the separate maintenance scope.
+
 ## Beta 5 release candidate with Smart Input, 30 December 2026
 
 The candidate is `48271cc` on `integration/deivox-release-consolidation`. It is the release branch as it stood at `fe128b8` plus `claude/beta5-smart-input`, which holds `codex/smart-input-defect-remediation` (`255d917`) and the fixes for what failed in Core loop checks #410. Everything older than this section describes earlier candidates. What was found, fixed and measured is in [the Beta 5 Smart Input ledger](smart-input/BETA5-LEDGER.md), and what goes live in which order in [the audit handoff](audit/README.md).

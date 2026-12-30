@@ -78,3 +78,68 @@ The owner asked for the push in the task's thread at 04:30 UTC, once everything 
 | GitHub release `deivox-v0.1.0-beta.5` | **Draft.** Claude's session may not publish releases, so the owner presses Publish |
 | Downloads on `/get` | Still Beta 2 for Android and the earlier Windows preview, so that no link is dead. After the release is public: put `web/public/get.json` into the bucket as `app/get.json` and `web/public/get-windows.json` as `2f2654f…/get-windows.json`, with the schedule on until the .apk is in the bucket |
 | Google Play | The signed bundle is the artifact `for-google-play` of run 52683380785. Uploading it in Play Console is the owner's |
+
+## Distribution and notification follow-up
+
+### Verified release state
+
+- Integration and publication metadata source: `db8cf4acd49589b54c43e5fbfe0c6b857409da4c`. [GitHub Beta 5 pre-release](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/tag/deivox-v0.1.0-beta.5) is public and targets `48271cc2392b8eeef26ac91fbf43b07ed3c54f64`. The [Android](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52683380785), [Windows and web](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52683380820) and [core checks](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52683380798) succeeded on that SHA. The draft workflow verified APK package, version and signing certificate before attaching it.
+- Downloaded both public assets in full and matched the attached SHA-256 files. There was no new build.
+  - `Deivox-0.1.0-beta.5.apk`, 89,796,672 bytes, `345688f5e94bb4badb87e40add1b6451a14e9094aec38e18f98a25137f943db8`.
+  - `Deivox-Windows-x64.exe`, 194,546,573 bytes, `097441b54179f1952ba08bec28ca9d0ed61bb2f5fba33825d6acd24cff1b11ae`. Unsigned portable x64 build.
+- Google Play internal testing code 31 is owner-confirmed. The [existing opt-in link](https://play.google.com/apps/internaltest/4701677003797973693) reached Google sign-in. Delivery to an enrolled account was not independently tested.
+- Live at the checkpoint: `/get` served snapshot `2f2654fbabf43aeeabca0dccc619a028a1d7b976`. `/get.json` read Beta 2. `/get-windows.json` read MIDI and VST3 preview v1. The Beta 5 hosted APK returned 404. Public `/v1/app` returned `{"newest":null}`. Signed-out News calls returned 401 and the live release composer required sign-in. No production writes occurred.
+- The session could read GitHub releases and runs. GitHub Actions secret listing returned 403 and the repository workflows expose a draft job and a read-only live website check. Cloudflare R2 write access and a signed-in Deivox owner session are needed for the remaining live actions.
+
+### Activate and verify the website downloads
+
+From the repository root with authorized R2 access, get the currently served site SHA from the `x-deivox-site` header again. Back up the two existing metadata objects first. The commands below use the observed snapshot. If the snapshot rolls forward, update the Windows key and the verification SHA to match. Start with the two SHA-256-verified local binaries from the published release.
+
+```sh
+SITE_SHA=2f2654fbabf43aeeabca0dccc619a028a1d7b976
+ORIGIN=https://deivox.risingsunresell.workers.dev
+# APK points to a local copy that has passed sha256sum -c.
+npx wrangler r2 object put deivox-site/app/Deivox-beta-5.apk --file "$APK" --content-type application/vnd.android.package-archive --remote
+curl -fsS -r 0-3 -D - -o /dev/null "$ORIGIN/v1/app/Deivox-beta-5.apk"
+npx wrangler r2 object put deivox-site/app/get.json --file web/public/get.json --content-type application/json --remote
+npx wrangler r2 object put "deivox-site/$SITE_SHA/get-windows.json" --file web/public/get-windows.json --content-type application/json --remote
+node web/test/beta-publication-check.mjs "$ORIGIN" "$SITE_SHA"
+```
+
+Before switching Android metadata, require `206` and `Content-Range: bytes 0-3/89796672` from the hosted APK probe. The scheduled importer reconciles against the currently selected APK and deletes other APK objects. Coordinate the short upload and metadata switch with the existing schedule so it cannot delete the staged Beta 5 APK. Verify the hosted file again after the switch. If activating through the importer instead, the intent is the same: do not point users at the hosted APK until the file resolves. For rollback, restore the previous file before its metadata if the importer has removed it. Restore the previous Windows metadata independently. No Worker deploy, database migration, Play rollout change or app rebuild is needed. The Windows page uses the public GitHub EXE directly.
+
+The updated read-only publication gate checks both live metadata objects and both binaries. Six fixture checks pass. The live gate correctly fails at the stale Android metadata before activation. Run it again after the R2 writes. Use `NODE_USE_ENV_PROXY=1` if Node needs the environment proxy.
+
+### Publish in Deivox with an owner session
+
+The existing [News composer](https://deivox.risingsunresell.workers.dev/new-news) posts to `POST /v1/admin/news`. Check the News tab for an existing Beta 5 entry before posting. Leave the target blank because News targets only support Deivox content routes. Leave the post **unpinned** so it is available in News without creating a feed banner for current installations. The body renderer does not turn raw URLs into buttons. The Play account must already be on the internal tester list.
+
+**Headline**
+
+Deivox Beta 5 is available
+
+**Body**
+
+Beta 5 is available for Android and Windows x64. On Android, Calibrate Input helps you check your mic without changing the recording. USB recording is more reliable, and diagnostics now say when a phone cannot count dropouts. Beta 5 also adds Scratch Deck recording on Android, deeper BARVIS feedback and AutoChop previews, and public links for songs and artist pages.
+
+If you installed through Google Play internal testing, update in Google Play using your enrolled account. For direct Android or Windows downloads, open deivox.risingsunresell.workers.dev/get. Android requires Android 12 or newer. The Windows EXE is unsigned, and MIDI and VST3 are experimental.
+
+Before the website switch, the same copy can be used with the GitHub Beta 5 release page URL in place of the website address. Do not describe the old website download as Beta 5.
+
+The [version composer](https://deivox.risingsunresell.workers.dev/new-release) posts to owner-only `POST /v1/admin/releases` and requires fresh authentication. Use code `31`, name `Beta 5`, note `Input calibration and USB recording improvements. Optional update.` and an HTTPS URL to the verified direct Android APK. Use the hosted APK after activation, or the exact verified GitHub APK URL if R2 access is still pending. No Play clients consume this announcement. Verify `GET https://deivox-social.risingsunresell.workers.dev/v1/app` shows code 31 and the correct URL after the five-minute cache. Verify the News post in a signed-in feed. Record the News ID and release code. The release endpoint upserts by code. News does not deduplicate on its own. If either post is interrupted, check the live state before retrying.
+
+| Existing client | Discovery and destination |
+| --- | --- |
+| Direct Android with a lower code | Checked the published Beta 2 and Beta 5 source. Signed-in Social checks `/v1/app` at most every 12 hours. A newer code displays a dismissible feed notice. `Get it` opens the configured direct APK link. |
+| Direct Android code 31 or higher | The strict greater-than check hides the notice. |
+| Android from Play | The build skips Deivox's version check. Google Play manages updates through the internal track. |
+| Existing Windows | Signed-in News is available. The desktop executable and bundled UI lack a version-aware update check or native version bridge. Windows users can get the verified EXE from GitHub now and from `/get` after activation. |
+| Web | Signed-in News is available. The website already runs the Beta 5 site snapshot and has no installer notice. |
+
+The client matrix describes version checks observed in source. A real upgrade on an older phone, the Google Play delivery and the Windows News surface require signed-in device validation once the publication is live.
+
+### Separate maintenance update
+
+Extend the existing draft workflow with an owner-approved publication step after artifact verification. Keep independent readiness for Android direct, Android Play, Windows and web. Gate direct platforms on published artifact hashes and their own live link probes, Play on the verified internal track code, and web on its served snapshot. Keep the draft workflow's existing artifact provenance checks. Use the publication/verification event or an authenticated manual retry. Avoid adding recurring jobs or paid services.
+
+Reuse the existing release and News tables and authenticated Team controls. Upsert a release by platform, channel and version. Give each release News item a stable release key so retries cannot create a second post. Add owner-only editing and withdrawal in Team. Keep the existing signed-in role checks, fresh authentication for release actions, and audit trail. Preserve `/v1/app` for legacy direct Android clients. A later Windows build needs a narrow native version bridge, local per-version dismissal and a verified destination that opens in the default browser. Keep Play under the store's update management and treat web release news independently. All notices stay optional. Forced updates require separate security policy authorization. No production maintenance workflow or client change was activated in this checkpoint.
