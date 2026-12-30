@@ -1134,7 +1134,7 @@ class SongController(
         private set
 
     /** The app is not on screen; set by the activity. */
-    var hidden = false
+    var hidden by mutableStateOf(false)
         set(away) {
             val back = field && !away
             field = away
@@ -1367,13 +1367,13 @@ class SongController(
      *  them, so by the time the take is collected the open route is another
      *  one, and its delay (Bluetooth: hundreds of ms) would land the take late. */
     private data class TakeRoute(val route: String, val input: InputDevice, val latency: Long, val songLate: Int, val phrase: LyricRun?)
-    private var takeRoute: TakeRoute? = null
+    private var takeRoute: TakeRoute? by mutableStateOf(null)
 
     /** A take a device change ended, waiting for the streams to come back on
      *  the new route so the singer can carry on as a new take from the same
      *  spot. Given up at [deadline] (uptime ms). */
     private data class ResumeTake(val fromRoute: String, val input: InputDevice, val deadline: Long, val phrase: LyricRun?)
-    private var resumeTake: ResumeTake? = null
+    private var resumeTake: ResumeTake? by mutableStateOf(null)
 
     private fun routeName(route: String): String =
         outputOptions.firstOrNull { it.key == route }?.label ?: if (route == PHONE_SPEAKER) "the phone speaker" else "the new output"
@@ -1502,6 +1502,7 @@ class SongController(
         if (health != audioHealth) audioHealth = health
         resumeTakeIfReady(next)
         guardCapture(next.recording || next.recPending)
+        if (hidden && next.inputOpen && !next.recording && !next.recPending) releaseIdleMic?.invoke()
         // The take has gone dead. Android says why, or a call does; a room that is just quiet is never exactly nothing.
         if (next.recording && stateBuf[ST_REC_SILENT] > DEAD_FRAMES && (micWatch.taken || audioManager.mode != AudioManager.MODE_NORMAL)) cutTakeOff(CutWhy.Mic)
         if (wasRecording && !next.recording && !next.recPending) {
@@ -1622,12 +1623,13 @@ class SongController(
         outputDeviceId: Int,
         input: InputDevice,
         outputRoute: String,
+        open: (() -> String)? = null,
     ) {
         val isMic = input == InputDevice.Mic
         micComing = false
-        val err = Engine.openStreams(inputDeviceId, outputDeviceId, SAMPLE_RATE, isMic)
+        val err = open?.invoke() ?: Engine.openStreams(inputDeviceId, outputDeviceId, SAMPLE_RATE, isMic)
         if (err.isNotEmpty()) {
-            cancelPendingRecord()
+            if (releaseIdleMic != null) microphoneUnavailable(err) else cancelPendingRecord()
             message = err
             return
         }
@@ -1644,7 +1646,7 @@ class SongController(
             message = null
             val phrase = phraseWhenOpen
             phraseWhenOpen = null
-            startOrStopRecording(false, phrase, voice = true)
+            startOrStopRecording(armedWhenOpen, phrase, voice = voiceWhenOpen)
         }
     }
 
@@ -1668,6 +1670,36 @@ class SongController(
      */
     var micAway: Boolean by mutableStateOf(false)
         private set
+
+    // Android injects the input-only teardown. The shared controller keeps
+    // the existing stream policy on web and desktop.
+    var releaseIdleMic: (() -> Unit)? = null
+    var configuredInput: InputDevice by mutableStateOf(InputDevice.None)
+    val latencyInput: InputDevice get() = if (currentInput == InputDevice.None) configuredInput else currentInput
+    var calibratingInput by mutableStateOf(false)
+    private var listeningTracks by mutableStateOf(setOf<Int>())
+    val microphoneRequested: Boolean get() = !micAway && (
+        status.recording || status.recPending || takeRoute != null || (!hidden && (resumeTake != null ||
+            recordWhenOpen || startingRecord || calibratingInput || latencyTesting ||
+            song.tracks.any { track ->
+                track.id in listeningTracks && track.armed && track.monitor && recordsFrom(track) &&
+                    inputOptions.any { sameInput(it.device, inputOf(track)) }
+            })))
+    private var armedWhenOpen = false
+    private var voiceWhenOpen = true
+    private var micRequestGeneration = 0
+
+    fun microphoneUnavailable(reason: String) {
+        cancelPendingRecord()
+        recordWhenOpen = false
+        phraseWhenOpen = null
+        calibratingInput = false
+        val listeners = listeningTracks
+        listeningTracks = emptySet()
+        song = song.copy(tracks = song.tracks.map { if (it.id in listeners) it.copy(monitor = false) else it })
+        for (t in song.tracks) syncParams(t)
+        message = reason
+    }
 
     /** It is wanted again and not open yet. */
     private var micComing = false
@@ -1721,7 +1753,7 @@ class SongController(
     private fun syncParams(track: Track) {
         Engine.setTrackParams(
             gen, track.id, track.gain, track.pan, track.mute, track.solo, track.armed,
-            effectiveMode(track), track.monitor,
+            effectiveMode(track), track.monitor && (releaseIdleMic == null || track.id in listeningTracks),
         )
         if (track.id != MASTER_TRACK_ID) Engine.setTrackVoice(gen, track.id, track.isVoice)
     }
@@ -1886,6 +1918,11 @@ class SongController(
     }
 
     fun stopAll() {
+        if (releaseIdleMic != null) {
+            cancelPendingRecord()
+            recordWhenOpen = false
+            phraseWhenOpen = null
+        }
         cancelResume()
         endAudition()
         // Non-blocking: the engine punches out a live take and the poll places
@@ -1940,12 +1977,15 @@ class SongController(
             return
         }
         if (beforeTake { startOrStopRecording(armedOnly, phrase, voice) }) return
-        if (micAway || micComing) {
+        if (micAway || micComing || (releaseIdleMic != null && !captureInputReady())) {
+            val request = ++micRequestGeneration
+            armedWhenOpen = if (releaseIdleMic != null) armedOnly else false
+            voiceWhenOpen = if (releaseIdleMic != null) voice else true
             recordWhenOpen = true
             phraseWhenOpen = phrase
-            micAway = false
+            if (releaseIdleMic == null) micAway = false
             message = "Opening the microphone…"
-            scope?.launch { delay(4000); if (recordWhenOpen) { recordWhenOpen = false; phraseWhenOpen = null; message = "The microphone isn't ready. Try Record again" } }
+            scope?.launch { delay(4000); if (recordWhenOpen && micRequestGeneration == request) { recordWhenOpen = false; phraseWhenOpen = null; message = "The microphone isn't ready. Try Record again" } }
             return
         }
         if (armedOnly) {
@@ -2052,6 +2092,11 @@ class SongController(
         val phrase = pendingPhrase
         cancelPendingRecord()
         if (!captureActiveNow()) toggleNativeRecord(target.name, phrase = phrase)
+    }
+
+    private fun captureInputReady(): Boolean {
+        Engine.engineState(stateBuf)
+        return currentInput != InputDevice.None && stateBuf[ST_INPUT_OPEN] != 0L
     }
 
     /** Check the actual engine immediately, not the previous 33 ms UI poll. */
@@ -2484,6 +2529,7 @@ class SongController(
     fun setMonitor(trackId: Int, on: Boolean) {
         val track = song.track(trackId) ?: return
         if (track.kind != TRACK_AUDIO || track.monitor == on) return
+        listeningTracks = if (on) listeningTracks + trackId else listeningTracks - trackId
         val updated = track.copy(monitor = on)
         commit(song.withTrack(updated), updated)
     }
@@ -5365,7 +5411,7 @@ class SongController(
         private set
 
     fun setLatencyTrim(ms: Int) {
-        Latency.setTrimMs(context, activeOutputRoute, currentInput, ms)
+        Latency.setTrimMs(context, activeOutputRoute, latencyInput, ms)
         latencyVersion++
     }
 
@@ -5382,6 +5428,10 @@ class SongController(
             val monitored = song.tracks.filter { it.monitor }
             for (t in monitored) syncParams(t.copy(monitor = false))
             try {
+                if (releaseIdleMic != null) withTimeoutOrNull(4000) {
+                    while (!hidden && !captureInputReady()) delay(25)
+                }
+                if (hidden && releaseIdleMic != null) return@launch
                 delay(150)
                 var started = Engine.latencyTestStart()
                 if (!started) {
@@ -5406,6 +5456,7 @@ class SongController(
                     message = "Measured %.0f ms. New takes line up with that".format(frames * 1000f / SAMPLE_RATE)
                 }
             } finally {
+                Engine.latencyTestCancel()
                 for (t in monitored) song.track(t.id)?.let { syncParams(it) }
                 latencyTesting = false
             }
