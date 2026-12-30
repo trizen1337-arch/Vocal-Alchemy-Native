@@ -11,7 +11,7 @@
 const DOORS = ['/v1/', '/i/', '/s/', '/artist/'];
 const PAGES = new Set(['/rules', '/privacy', '/takedown', '/terms', '/delete-account', '/child-safety']);
 /** For the test that wrangler.jsonc knows them all. A function: Cloudflare takes nothing else from this file. */
-export const pages = () => [...PAGES];
+export const pages = () => [...PAGES, ...DOORS.map((d) => `${d}*`)];
 /** The three answers that carry a new token. */
 const SIGN_INS = new Set(['/v1/signup', '/v1/login', '/v1/password/claim', '/v1/google/finish']);
 const SAFE = new Set(['GET', 'HEAD']);

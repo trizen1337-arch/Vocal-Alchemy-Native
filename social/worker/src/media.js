@@ -14,7 +14,7 @@ function kindOf(b) {
   return null;
 }
 
-const keyOf = (id) => `img/${id}`;
+export const keyOf = (id) => `img/${id}`;
 
 /** Stores the picture in the request's body and returns its id. [link] makes something show it, given the id. */
 export async function savePicture(request, env, user, kind, link) {

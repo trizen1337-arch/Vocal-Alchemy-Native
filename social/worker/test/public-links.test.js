@@ -72,17 +72,22 @@ test('preview artwork is gated by the same publication state as its page', async
   const w = world();
   const owner = await w.user('artist');
   const track = await w.track(owner);
-  const key = 'test-art.png';
-  await w.env.MEDIA.put(key, Uint8Array.of(137, 80, 78, 71), { httpMetadata: { contentType: 'image/png' } });
-  await w.env.DB.prepare('UPDATE tracks SET cover = ? WHERE id = ?').bind(key, track).run();
-  await w.env.DB.prepare('UPDATE users SET avatar = ? WHERE id = ?').bind(key, owner.id).run();
+  // Sent up as people send them: a picture laid into storage by hand once hid that the page looked for it under another name.
+  const cover = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 4), avatar = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10, 9, 9, 9);
+  for (const [path, bytes] of [['/v1/tracks/' + track + '/cover', cover], ['/v1/me/avatar', avatar]]) {
+    assert.equal((await w.call('PUT', path, { token: owner.token, bytes, headers: { 'content-type': 'image/png' } })).status, 200);
+  }
   assert.equal((await w.get('/s/' + track + '/art')).status, 404);
   await w.put('/v1/tracks/' + track + '/share', owner);
   await w.put('/v1/me/public-profile', owner);
   assert.match(text(await w.get('/s/' + track)), /og:image/);
   assert.match(text(await w.get('/artist/artist')), /og:image/);
-  assert.equal((await w.get('/s/' + track + '/art')).status, 200);
-  assert.equal((await w.get('/artist/artist/art')).status, 200);
+  for (const [path, bytes] of [['/s/' + track + '/art', cover], ['/artist/artist/art', avatar]]) {
+    const art = await w.get(path);
+    assert.deepEqual([art.status, art.headers.get('content-type'), [...art.body]], [200, 'image/png', [...bytes]]);
+  }
+  // Every picture the two pages show is there.
+  for (const at of ['/s/' + track, '/artist/artist']) for (const [, src] of text(await w.get(at)).matchAll(/<img src="([^"]+)"/g)) assert.equal((await w.get(src)).status, 200, src);
   await w.del('/v1/me/public-profile', owner);
   assert.equal((await w.get('/artist/artist/art')).status, 404);
 });

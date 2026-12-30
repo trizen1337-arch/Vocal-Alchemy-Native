@@ -215,7 +215,7 @@ test('a listen on the shared page is a play of its own kind', async () => {
   const html = new TextDecoder().decode(page.body);
   const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
   const hash = createHash('sha256').update(script).digest('base64');
-  assert.ok(page.headers.get('content-security-policy').includes(`script-src 'sha256-${hash}'`), `put sha256-${hash} into share.js`);
+  assert.ok(page.headers.get('content-security-policy').includes(`script-src 'self' 'sha256-${hash}'`), `put sha256-${hash} into share.js`);
   assert.ok(script.includes('/heard'));
 });
 
