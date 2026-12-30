@@ -62,9 +62,9 @@ jobs:
         run: |
           for i in 1 2 3; do yes > /dev/null & done
           bad=0
-          for i in $(seq 1 4); do
+          for i in $(seq 1 12); do
             echo "ROUND $i"
-            ./gradlew --no-daemon --max-workers=2 -PvaPreview=true :app:cleanTestDebugUnitTest :app:testDebugUnitTest --tests 'org.paw.app.snap.Social*' > /tmp/round.txt 2>&1 || { bad=1; grep "FAILED" /tmp/round.txt; python3 tools/test_failures.py app/build/test-results | grep -v "WHY err" | head -20; }
+            ./gradlew --no-daemon --max-workers=2 -PvaPreview=true :app:cleanTestDebugUnitTest :app:testDebugUnitTest --tests '*the_house_rules_can_be_taken_back' > /tmp/round.txt 2>&1 || { bad=1; grep "FAILED" /tmp/round.txt; python3 tools/test_failures.py app/build/test-results | grep -v "WHY err" | head -20; }
           done
           kill $(jobs -p)
           exit $bad
