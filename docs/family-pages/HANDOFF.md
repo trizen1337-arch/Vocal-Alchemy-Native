@@ -17,7 +17,7 @@ The owner's word: "Build it" (Dec 30, 2026), to "Should I build the safety desk 
 | Step | State |
 | --- | --- |
 | 0. This plan | written |
-| 1. Safety desk, server | not started |
+| 1. Safety desk, server | **built, tests pass** (`src/safety.js`, migration 0043, `test/safety.test.js`; the key half in `web/public/js/hold.js`) |
 | 2. Family pages, server | not started |
 | 3. Both on the website | not started |
 | 4. Android | not in this round |
@@ -40,6 +40,19 @@ and it never says why.
 3. **Locked with the owner's public key.** The private key is never on Cloudflare or GitHub. The owner's browser opens the copy.
 4. **Any report about a quiet song pauses its whole page** until the team has looked.
 5. **Library beats only** as the way to work together in this round. Verses from other artists come later and need the lawyer's answer first.
+
+## The safety desk, as built
+
+- On only when `SAFETY_DESK = "true"`, the R2 bucket is bound as `HOLD` and `HOLD_PUBLIC_KEY` holds the owner's public key (base64 SPKI). Miss one and
+  the reason isn't offered and `GET /v1/features` says `safety: false`.
+- `POST /v1/reports` with `reason: "child_safety"` writes the report, hides the thing, opens a hold, locks a copy away and tells the owner.
+- `GET /v1/safety/holds`, `GET /v1/safety/holds/:id`, `GET /v1/safety/holds/:id/items/:kind`, `POST /v1/safety/holds/:id` with
+  `{do: "report", reportNo}`, `{do: "release", misuse?}` or `{do: "keep", until}`. Owner only, two-step sign-in on, password typed in the last 10 minutes.
+- What is held answers 404 for songs and beats, and 403 `with_owner` in the team's tools. The reports list shows one row with nothing in it.
+- The ten-minute housekeeping finishes copies that failed, reminds the owner daily, and empties a hold when its year is over.
+
+Known limits: nobody can decide about the owner's own things but the owner. While an unproven report from a new account is open, the thing stays up and only the
+owner can act on it. The Android app doesn't offer the reason yet and shows the owner's notice as an ordinary "reports" line.
 
 ## Order
 

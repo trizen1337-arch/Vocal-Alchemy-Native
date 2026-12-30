@@ -2,6 +2,7 @@
 // and songs made on it link back. One beat a day is everybody's.
 
 import { fail, json, body, now, newId, str, int, dayOf, DAY, forget } from './util.js';
+import { held } from './safety.js';
 import { requireUser, requireTeam, rank } from './auth.js';
 import { logged } from './team.js';
 import { RULES } from './rules.js';
@@ -28,6 +29,7 @@ async function ownBeat(env, user, id) {
   const b = await env.DB.prepare(`SELECT * FROM beats WHERE id = ?`).bind(id).first();
   if (!b || b.status === 'removed') fail(404, 'no_beat');
   if (b.user_id !== user.id) fail(403, 'not_yours');
+  if (b.status === 'hidden' && (await held(env, 'beat', id))) fail(404, 'no_beat');
   return b;
 }
 
@@ -36,6 +38,7 @@ export async function openBeat(env, id, viewer, { liveOnly = false } = {}) {
   const b = await env.DB.prepare(`SELECT b.* FROM beats b JOIN users u ON u.id = b.user_id
     WHERE b.id = ? AND (? = 1 OR (u.banned = 0 AND u.deleted = 0))`).bind(id, rank(viewer) > 0).first();
   if (!b || (b.status !== 'live' && (liveOnly || (b.user_id !== viewer.id && !rank(viewer))))) fail(404, 'no_beat');
+  if (b.status !== 'live' && (await held(env, 'beat', id))) fail(404, 'no_beat');
   if (b.user_id !== viewer.id && (await blockedEither(env, viewer.id, b.user_id))) fail(404, 'no_beat');
   return b;
 }

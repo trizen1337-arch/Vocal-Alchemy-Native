@@ -65,6 +65,14 @@ export const RULES = {
   // Stage 2
   autoHideReports: 3,                 // distinct reporters before content hides for review
   removedCommentWeightFactor: 0.8,
+  // The safety desk (safety.js)
+  safety: {
+    accountDays: 7,                   // an account this old hides something with one report
+    misuses: 2,                       // ... unless this many were found to be misuse
+    perDay: 10,                       // ... or it reported more than this in a day
+    aroundDays: 30,                   // of a conversation, kept with a reported message
+    keepDays: 365,                    // after the report was filed, as the law asks
+  },
 
   // Problem reports
   problemMax: 2000,

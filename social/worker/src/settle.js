@@ -16,6 +16,7 @@ import { tidyProblems } from './problems.js';
 import { settleHearings } from './hearings.js';
 import { settleReviews } from './teamreviews.js';
 import { stopForBanned } from './pay.js';
+import { sweepHolds } from './safety.js';
 
 export async function housekeeping(env) {
   await cached(env, 'settled', RULES.settleEveryMs, async () => {
@@ -26,6 +27,7 @@ export async function housekeeping(env) {
     await settleHearings(env);
     await settleReviews(env);
     await stopForBanned(env);
+    await sweepHolds(env); // before the storage, which deletes
     await sweepStorage(env);
     await sweepPieces(env);
     await sweepCyphers(env);

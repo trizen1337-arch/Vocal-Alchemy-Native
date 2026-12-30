@@ -8,6 +8,7 @@ import { RULES } from './rules.js';
 import { runAll } from './notices.js';
 import { openEnrollmentSql } from './enrollmentPolicy.js';
 import { tellTeam } from './team.js';
+import { REASON as SAFETY, deskOn, takeIn } from './safety.js';
 
 /** A takedown contact that is really an address. */
 export const hasContact = (env) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(env.TAKEDOWN_CONTACT || '');
@@ -68,11 +69,19 @@ export async function report(request, env) {
   const b = await body(request);
   const type = String(b.targetType || '');
   const id = String(b.targetId || '');
-  const reason = REASONS.includes(b.reason) ? b.reason : fail(400, 'bad_reason');
+  const reason = REASONS.includes(b.reason) || (b.reason === SAFETY && deskOn(env)) ? b.reason : fail(400, 'bad_reason');
   const note = b.note ? str(b.note, { max: 500, name: 'note' }) : '';
   const { t, row } = await target(env, type, id);
   if (row[t.owner] === viewer.id) fail(400, 'self');
   if (type === 'message' && row.to_id !== viewer.id) fail(403, 'not_yours');
+  // Something for the safety desk goes there, also when this person reported it before for another reason.
+  if (reason === SAFETY) {
+    await env.DB.prepare(
+      `INSERT INTO reports (id, reporter_id, target_type, target_id, reason, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (reporter_id, target_type, target_id) DO UPDATE SET reason = excluded.reason, note = excluded.note, status = 'open', created_at = excluded.created_at WHERE reports.reason != excluded.reason`,
+    ).bind(newId('r_'), viewer.id, type, id, reason, note, now(env)).run();
+    return json({ ok: true, hidden: await takeIn(env, viewer, type, id, t, row) }, 201);
+  }
   const made = await env.DB.prepare(
     `INSERT OR IGNORE INTO reports (id, reporter_id, target_type, target_id, reason, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
   ).bind(newId('r_'), viewer.id, type, id, reason, note, now(env)).run();

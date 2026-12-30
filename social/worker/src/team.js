@@ -18,6 +18,7 @@ import { shopOpen, shopReady, takings } from './pay.js';
 import { waitingReviews } from './teamreviews.js';
 import { serve } from './media.js';
 import { pickState } from './editorialPicks.js';
+import { held, closedBySafety } from './safety.js';
 
 const NEEDS = {
   radio: 1, shelf: 1, beatday: 1, dismiss: 1, hide: 1, restore: 1, picture_off: 1, picture_on: 1, warn: 1, mute: 1, unmute: 1,
@@ -45,6 +46,8 @@ const wasUs = (env, type, id) => env.DB.prepare(`SELECT action, was FROM mod_act
 
 /** What it is about, and whose it is. What people wrote in private is there for the team only when someone reported it. */
 async function find(env, type, id) {
+  // What the safety desk has isn't there for the team, admins included.
+  if (await held(env, type, id)) fail(403, 'with_owner', 'The owner is looking after this');
   const { t, row } = await target(env, type, id);
   const room = type === 'room_message' ? await env.DB.prepare(`SELECT kind FROM rooms WHERE id = ?`).bind(row.room_id).first() : type === 'room' ? row : null;
   if (type === 'message' || (room && room.kind !== 'public')) {
@@ -78,6 +81,7 @@ export async function act(request, env) {
   const found = await find(env, type, id);
   const { t, row, who, judge } = found;
   if (TO_PEOPLE.includes(action) && who.id === user.id) fail(400, 'self');
+  if (action === 'unban' && !user.owner && (await closedBySafety(env, who.id))) fail(403, 'with_owner', 'The owner is looking after this');
   const no = await barred(env, user, found);
   if (no) fail(403, ...no);
   const reason = b.reason ? (REASONS.includes(b.reason) ? b.reason : fail(400, 'bad_reason')) : '';
@@ -269,6 +273,10 @@ export async function queue(request, env) {
   ).all()).results;
   const items = [];
   for (const r of rows) {
+    if (await held(env, r.target_type, r.target_id)) {
+      items.unshift({ targetType: r.target_type, targetId: r.target_id, safety: true, reports: r.reports, reasons: [], note: '', firstAt: r.first_at, status: 'hidden', ownerId: null, ownerHandle: null, judge: false, why: 'The owner is looking after this', preview: '' });
+      continue;
+    }
     const found = await find(env, r.target_type, r.target_id).catch(() => null);
     if (!found) continue;
     const { row, who, judge } = found;

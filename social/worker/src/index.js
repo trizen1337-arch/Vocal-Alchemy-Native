@@ -48,6 +48,7 @@ import * as play from './play.js';
 import { fits } from './fits.js';
 import * as hearings from './hearings.js';
 import * as reviews from './teamreviews.js';
+import * as safety from './safety.js';
 import * as referrals from './referrals.js';
 import * as editorial from './editorial.js';
 import { rewardPolicy, setRewardPolicy } from './editorialRewards.js';
@@ -439,6 +440,11 @@ const ROUTES = [
 
   // Reports, and the team's tools
   ['POST', '/v1/reports', (r, env) => mod.report(r, env)],
+  ['GET', '/v1/features', (r, env) => safety.features(env)],
+  ['GET', '/v1/safety/holds', (r, env) => safety.list(r, env)],
+  ['GET', '/v1/safety/holds/:id', (r, env, u, id) => safety.open(r, env, id)],
+  ['POST', '/v1/safety/holds/:id', (r, env, u, id) => safety.decide(r, env, id)],
+  ['GET', '/v1/safety/holds/:id/items/:kind', (r, env, u, id, kind) => safety.item(r, env, id, kind)],
   ['GET', '/v1/admin/reports', (r, env) => team.queue(r, env)],
   ['POST', '/v1/admin/actions', (r, env) => team.act(r, env)],
   ['GET', '/v1/admin/stats', (r, env) => team.stats(r, env)],

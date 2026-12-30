@@ -1,3 +1,4 @@
+import { holdBeforeLeaving } from './safety.js';
 import { selectionSql } from './editorialAccess.js';
 import { artistPath, publicArtist, publicOrigin } from './publicLinks.js';
 import { requireCommunityRules, rulesAccepted } from './communityRules.js';
@@ -193,6 +194,7 @@ export async function deleteMe(request, env) {
   if (user.owner && (await env.DB.prepare(`SELECT 1 FROM users WHERE id != ? AND deleted = 0 LIMIT 1`).bind(user.id).first())) {
     fail(409, 'owner_stays', "The owner's account stays as long as others use Deivox");
   }
+  await holdBeforeLeaving(env, user.id);
   // Nobody goes on paying for an account that is gone.
   await stopRenewing(env, user.id);
   const id = user.id;
