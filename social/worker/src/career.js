@@ -1,7 +1,7 @@
 // Career: credits for each first, a few tasks a week, and a little for
 // coming back every day.
 
-import { fail, json, body, now, dayOf, weekOf, weekStart, DAY } from './util.js';
+import { fail, json, body, now, newId, dayOf, weekOf, weekStart, DAY } from './util.js';
 import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
 import { notice, runAll } from './notices.js';
@@ -11,13 +11,23 @@ import { allowance } from './members.js';
 /** Whoever invited someone is paid when that person posts a first song, so empty accounts pay nothing. */
 export async function rewardInviter(env, user) {
   if (!user.invited_by) return;
-  const r = await env.DB.prepare(
-    `INSERT OR IGNORE INTO career_claims (user_id, step, created_at) SELECT id, ?, ? FROM users WHERE id = ? AND banned = 0`,
-  ).bind(`friend:${user.id}`, now(env), user.invited_by).run();
-  if (!r.meta.changes) return;
+  const step = `friend:${user.id}`;
+  const t = now(env);
+  const amount = RULES.career.friend;
+  // Older claims have no ledger ref. Check them inside the same D1 batch
+  // as the prize (the credit_prize trigger updates the balance) and notice.
+  const only = {
+    sql: `SELECT 1 FROM users WHERE id = ? AND banned = 0 AND deleted = 0
+          AND NOT EXISTS (SELECT 1 FROM career_claims WHERE user_id = ? AND step = ?)`,
+    args: [user.invited_by, user.invited_by, step],
+  };
   await runAll(env, [
-    ...credit(env, user.invited_by, RULES.career.friend, 'friend'),
-    notice(env, { to: user.invited_by, key: `friend:${user.id}`, kind: 'friend_posted', actor: user.id, body: String(RULES.career.friend) }),
+    env.DB.prepare(`INSERT INTO credit_ledger (id, user_id, delta, reason, day, created_at, ref)
+      SELECT ?, ?, ?, 'friend', ?, ?, ? WHERE EXISTS (${only.sql})`)
+      .bind(newId('l_'), user.invited_by, amount, dayOf(t), t, step, ...only.args),
+    notice(env, { to: user.invited_by, key: step, kind: 'friend_posted', actor: user.id, body: String(amount), only }),
+    env.DB.prepare(`INSERT INTO career_claims (user_id, step, created_at)
+      SELECT ?, ?, ? WHERE EXISTS (${only.sql})`).bind(user.invited_by, step, t, ...only.args),
   ]);
 }
 

@@ -353,7 +353,7 @@ class SocialOnPhoneTest {
         val s = session(null)
         val e = runCatching { main { s.login("phone_two", "three words they", null) } }.exceptionOrNull() as ApiException
         assertEquals("bad_login", e.code)
-        assertEquals("That handle and password don't match", e.message)
+        assertEquals("Check your handle or enabled email and password, then try again", e.message)
         main { s.login("phone_two", "three words here", null) }
         assertEquals("phone_two", s.me?.handle)
     }

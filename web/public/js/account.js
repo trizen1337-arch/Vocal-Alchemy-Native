@@ -1,5 +1,5 @@
 // Getting in, staying in and keeping others out.
-import { html, useState } from './vendor/preact.js';
+import { html, useRef, useState } from './vendor/preact.js';
 import { session, useSession, useLoad, api, ago, copy, count, shortDay, longDay, ApiError, device } from './core.js';
 import { moves, letMove } from './beat.js';
 import { cx, Face, Icon, Push, TextAction, Page, Scroll, Input, Labeled, PasswordInput, Empty, Ready, Tag, MenuRow, SwitchRow, Section, Panel, Bar, ask, act, SheetBody } from './look.js';
@@ -11,17 +11,31 @@ import { studio } from './door.js';
 import { useInstall, install, standalone, isApple } from './install.js';
 import { VERSION } from './version.js';
 
-const handleHint = 'Use 3–20 letters, numbers or underscores. Replace spaces with underscores.';
+const handleHint = 'Unique handle, ignoring case. Use 3–20 letters, numbers or underscores. Replace spaces with underscores.';
 const signupField = { bad_handle: 'handle', handle_taken: 'handle', bad_invite: 'invite', invite_required: 'invite', age_required: 'dateOfBirth' };
+// Fixed categories only. Never include entered values or raw network errors.
+function authMessage(e, operation) {
+  if (e.code === 'google_expired') return 'Google sign-in expired. Cancel and start again. [DX-GOOGLE-EXPIRED]';
+  if (e.status === 426 || e.code === 'update_app') return 'Update Deivox and sign in again. [DX-UPDATE]';
+  if (!(e instanceof ApiError) || e.passing) {
+    const kind = e.status === 0 ? 'NETWORK' : 'SERVICE';
+    if (operation === 'JOIN') return `Could not confirm registration. Try signing in with the same handle before joining again. [DX-JOIN-${kind}]`;
+    if (operation === 'RESET') return `Could not confirm reset. Try signing in with the new password before retrying. [DX-RESET-${kind}]`;
+    if (operation === 'GOOGLE') return 'Check your connection and retry Google sign-in. [DX-GOOGLE]';
+    return `Could not confirm sign-in. Check your connection and retry. [DX-LOGIN-${kind}]`;
+  }
+  return e.message || (operation === 'GOOGLE' ? 'Check your sign-in details.' : 'Check the form and retry.');
+}
 const LONG = `At least ${MIN_PASSWORD} characters. A few words in a row are hard to guess and easy to keep`;
 /** Pages the server has: they open beside the app, not in it. */
 export const beside = (path) => window.open(path, '_blank', 'noopener');
 /** Joining, signing in, or getting back in with the code that was written down. */
 export function AccountScreen({ params }) {
   const [way, setWay] = useState('join');
-  const [f, set] = useState({ handle: '', name: '', invite: params?.get('invite') || '', password: '', code: '', dateOfBirth: '' });
+  const [f, set] = useState({ handle: '', name: '', invite: params?.get('invite') || '', password: '', confirm: '', code: '', dateOfBirth: '' });
   const [needCode, setNeed] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(null);
-  const on = (k) => (v) => { setWrong(null); set((o) => ({ ...o, [k]: v })); }, to = (w) => { setWay(w); setWrong(null); if (w !== 'join') on('code')(''); };
+  const submitting = useRef(false);
+  const on = (k) => (v) => { setWrong(null); set((o) => ({ ...o, [k]: v })); }, to = (w) => { setWay(w); setWrong(null); setNeed(false); set(o => ({ ...o, confirm: '', code: '' })); };
   const h = f.handle.trim().replace(/^@/, '').toLowerCase(), join = way === 'join', into = way === 'in', back = way === 'back';
   const handleError = join && f.handle.trim() && !/^[a-z0-9_]{3,20}$/i.test(h) ? handleHint : null;
   const fieldError = (field) => wrong?.field === field ? wrong.message : null;
@@ -31,26 +45,38 @@ export function AccountScreen({ params }) {
     setWrong({ field, message: e.message });
     return true;
   };
-  const ready = h.length >= 3 && !handleError && f.password.length >= MIN_PASSWORD && (join ? !!f.dateOfBirth : into ? !needCode || f.code.length >= 6 : !!f.code.trim());
+  const mismatch = !into && f.confirm && f.confirm !== f.password;
+  const ready = (into || f.confirm === f.password) && h.length >= 3 && !handleError && f.password.length >= MIN_PASSWORD && (join ? !!f.dateOfBirth : into ? !needCode || f.code.length >= 6 : !!f.code.trim());
   const go = async () => {
-    if (!ready || busy) return;
+    if (!ready || submitting.current) return;
+    if (navigator.cookieEnabled === false) {
+      setWrong({ message: 'Allow cookies for Deivox and retry. Your session needs a cookie. [DX-COOKIES]' });
+      return;
+    }
+    submitting.current = true;
     setBusy(true); setWrong(null);
     try {
       if (join) await session.signup({ handle: h, name: f.name.trim(), invite: f.invite.trim(), password: f.password, dateOfBirth: f.dateOfBirth }); else if (into) await session.login(h, f.password, f.code.trim()); else await session.claim(h, f.password, f.code.trim());
-    } catch (e) { if (e.code === 'code_needed') setNeed(true); else if (!signupError(e)) setWrong({ message: e instanceof ApiError && e.status ? e.message : e instanceof ApiError ? "Can't reach Deivox right now. The studio still works offline" : session.trouble(e) }); }
-    setBusy(false);
+    } catch (e) {
+      if (e.code === 'code_needed') setNeed(true);
+      else if (!signupError(e)) {
+        const field = ['bad_code', 'no_claim'].includes(e.code) ? 'code' : e.code === 'bad_login' ? 'handle' : null;
+        setWrong({ field, message: authMessage(e, join ? 'JOIN' : back ? 'RESET' : 'LOGIN') });
+      }
+    } finally { submitting.current = false; setBusy(false); }
   };
   return html`<div class="page account"><${Scroll}><form class="accountform" onSubmit=${(e) => { e.preventDefault(); go(); }}><${Wordmark} width=${150}/>
     <h1 class="h1">${join ? 'Get heard by people who write too' : into ? 'Good to see you' : 'Get back in'}</h1>
     <p class="dim">${join ? 'Every song you post is judged without your name on it. Battle, collab and run with a crew.' : into ? 'Your studio works without this. Signing in is for the rest.' : 'With the recovery code you wrote down when you joined, or a reset code from the team.'}</p>
     <${Labeled} label=${into ? "Handle or email" : "Handle"} value=${f.handle} onInput=${(v) => { on('handle')(v); setNeed(false); }} placeholder="yourname" max=${into ? 254 : 21} name="username" autocomplete="username" hint=${join ? handleHint : null} error=${handleError || fieldError('handle')} errorId="signup-handle-error"/>
-    ${join && html`<${Labeled} label="Artist name" value=${f.name} onInput=${on('name')} placeholder="How it's written on a cover" max=${40} capitals/>`}${back && html`<${Labeled} label="Code" value=${f.code} onInput=${on('code')} placeholder="XXXX-XXXX-XXXX-XXXX" max=${40}/>`}
+    ${join && html`<${Labeled} label="Artist name" value=${f.name} onInput=${on('name')} placeholder="How it's written on a cover" max=${40} capitals hint="Optional display name. Spaces and punctuation are welcome."/>`}${back && html`<${Labeled} label="Code" value=${f.code} onInput=${on('code')} placeholder="XXXX-XXXX-XXXX-XXXX" max=${40} error=${fieldError('code')} errorId="claim-code-error"/>`}
     <${PasswordInput} label=${back ? 'New password' : 'Password'} value=${f.password} onInput=${on('password')} fresh=${!into} hint=${into ? null : LONG} onDone=${into ? go : null}/>
-    ${into && needCode && html`<${Labeled} label="Six digits" value=${f.code} onInput=${(x) => on('code')(x.replace(/\D/g, ''))} placeholder="From your authenticator app" max=${6} mode="numeric" autocomplete="one-time-code"/>`}
-    ${join && html`<${Labeled} label="Invite code" value=${f.invite} onInput=${on('invite')} placeholder="From whoever told you" max=${16} hint="Deivox is invite-only for now" error=${fieldError('invite')} errorId="signup-invite-error"/><div class="labeled"><label class="small">Date of birth <input class="input" type="date" autocomplete="off" aria-invalid=${fieldError('dateOfBirth') ? 'true' : undefined} aria-describedby=${fieldError('dateOfBirth') ? 'signup-date-error' : undefined} value=${f.dateOfBirth} onInput=${e => on('dateOfBirth')(e.target.value)}/></label>${fieldError('dateOfBirth') && html`<span class="wrong" role="alert" id="signup-date-error">${fieldError('dateOfBirth')}</span>`}</div>`}
+    ${!into && html`<${Labeled} label="Confirm password" type="password" autocomplete="new-password" max=${128} value=${f.confirm} onInput=${on('confirm')} error=${mismatch ? 'Passwords differ. Type the same password in both fields.' : null} errorId="confirm-error"/>`}
+    ${into && needCode && html`<${Labeled} label="Six digits" value=${f.code} onInput=${(x) => on('code')(x.replace(/\D/g, ''))} placeholder="From your authenticator app" max=${6} mode="numeric" autocomplete="one-time-code" error=${fieldError('code')} errorId="two-step-error"/>`}
+    ${join && html`<${Labeled} label="Invite code" value=${f.invite} onInput=${on('invite')} placeholder="From whoever told you" max=${16} hint="Required during invite-only access. Otherwise leave blank if you have no code." error=${fieldError('invite')} errorId="signup-invite-error"/><div class="labeled"><label class="small">Date of birth <input class="input" type="date" autocomplete="off" aria-invalid=${fieldError('dateOfBirth') ? 'true' : undefined} aria-describedby=${fieldError('dateOfBirth') ? 'signup-date-error' : undefined} value=${f.dateOfBirth} onInput=${e => on('dateOfBirth')(e.target.value)}/></label>${fieldError('dateOfBirth') && html`<span class="wrong" role="alert" id="signup-date-error">${fieldError('dateOfBirth')}</span>`}</div>`}
     ${wrong && !wrong.field && html`<p class="wrong" role="alert">${wrong.message}</p>`}
     <${Push} type="submit" className="tall" text=${busy ? 'One moment' : join ? 'Join' : into ? 'Sign in' : 'Set the password and sign in'} disabled=${!ready || busy}/>
-    ${!back && html`<${GoogleEntry} available=${!join || ready} onSignupError=${signupError} signup=${join ? async () => ({
+    ${!back && html`<${GoogleEntry} key=${way} available=${!busy && (!join || ready)} onSignupError=${signupError} signup=${join ? async () => ({
       handle: h, displayName: f.name.trim(), inviteCode: f.invite.trim(), dateOfBirth: f.dateOfBirth,
       key: await passwordKey(h, f.password), device: device(),
     }) : null}/>`}
@@ -96,12 +122,16 @@ function GoogleEntry({ available = true, signup = null, link = false, onChanged 
   })}/>`;
   if (!enabled) return unlink || null;
   const start = async () => {
+    if (navigator.cookieEnabled === false) {
+      setError('Allow cookies for Deivox and retry. Your session needs a cookie. [DX-COOKIES]');
+      return;
+    }
     setBusy(true); setError('');
     try {
       if (link) await session.guarded(async () => setFlow(await api.post('/v1/google/start', { link })));
       else setFlow(await api.post('/v1/google/start', { link }));
     }
-    catch (e) { setError(e.message); }
+    catch (e) { setError(authMessage(e, 'GOOGLE')); }
     finally { setBusy(false); }
   };
   const finish = async () => {
@@ -113,13 +143,17 @@ function GoogleEntry({ available = true, signup = null, link = false, onChanged 
       if (result.pending) setError('Finish in the Google tab, then try again.');
       else if (result.signupRequired) setError('Choose Join to set up a new account.');
       else {
+        if (link && !result.linked) throw new ApiError(502, 'incomplete', 'Incomplete Google response');
         setFlow(null);
         if (link) { status.again(); onChanged(); session.say('Google sign-in linked'); }
-        else session.arrive(result);
+        else {
+          if (signup && result.user && result.recoveryCode) session.sayGrown();
+          session.arrive(result);
+        }
       }
     } catch (e) {
       if (e.code === 'code_needed') setNeedCode(true);
-      else if (!signup || !onSignupError(e)) setError(e.message);
+      else if (!signup || !onSignupError(e)) setError(authMessage(e, signup ? 'JOIN' : 'GOOGLE'));
     } finally { setBusy(false); }
   };
   return html`<div class="barvisways">

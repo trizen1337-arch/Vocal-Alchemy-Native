@@ -56,17 +56,24 @@ function stamp(x, t) {
   return x;
 }
 
+const authPaths = new Set(['/v1/signup', '/v1/login', '/v1/signout', '/v1/password/claim', '/v1/google/start', '/v1/google/finish']);
 async function call(method, path, body, type) {
   let r;
   try {
     const raw = body instanceof Blob || body instanceof Uint8Array;
     r = await fetch(path, {
       method, credentials: 'same-origin',
+      signal: authPaths.has(path) ? AbortSignal.timeout?.(60000) : undefined,
       headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': type || 'application/json' }) },
       body: body === undefined ? undefined : raw ? body : JSON.stringify(body),
     });
   } catch { throw new ApiError(0, 'offline', "Can't reach Deivox right now"); }
-  const answer = await r.json().catch(() => ({}));
+  const answer = await r.json().catch(() => {
+    if (r.ok && authPaths.has(path)) {
+      throw new ApiError(502, 'incomplete', 'Incomplete sign-in response');
+    }
+    return {};
+  });
   if (answer.error === 'rules_required') session.askForRules();
   if (!r.ok) throw Object.assign(new ApiError(r.status, answer.error || `http_${r.status}`, answer.message || friendly(answer.error, r.status)), answer.missing && { missing: answer.missing });
   return stamp(answer, performance.now());
@@ -212,7 +219,11 @@ class Session extends Store {
   gone = new Set();
   blockTurn = 0;
   posted = 0;
-  recovery = keep.get('recovery');
+  // Never show an earlier session's recovery code before identity is known.
+  get recovery() {
+    return this.me?.id && this.pendingRecovery?.id === this.me.id ? this.pendingRecovery.code : null;
+  }
+  pendingRecovery = keep.get('recovery');
   /** What screens fetched lately, so going back shows it at once while it is fetched again. */
   kept = new Map();
   #touched = new Map();
@@ -392,11 +403,16 @@ class Session extends Store {
 
   // The account --------------------------------------------------------------
 
-  keepRecovery(code) { this.recovery = code; keep.set('recovery', code); this.emit(); }
+  keepRecovery(code) {
+    this.pendingRecovery = code && this.me?.id ? { id: this.me.id, code } : null;
+    keep.set('recovery', this.pendingRecovery);
+    this.emit();
+  }
   arrive(r) {
+    if (!r?.user?.id) throw new ApiError(502, 'incomplete', 'Incomplete sign-in response');
     this.kept.clear();
-    if (r.recoveryCode) this.keepRecovery(r.recoveryCode);
     this.me = r.user;
+    this.keepRecovery(r.recoveryCode);
     this.stack = [];
     this.select('feed');
     this.pulse();
@@ -421,7 +437,11 @@ class Session extends Store {
   /** They said on this device that they're 18. Whoever joined before that was asked says it once. */
   get grown() { return keep.get('grown') === true; }
   sayGrown = () => { keep.set('grown', true); this.emit(); };
-  async signup({ handle, name, invite, password, dateOfBirth }) { keep.set('grown', true); this.arrive(await api.post('/v1/signup', { handle, displayName: name, inviteCode: invite, dateOfBirth, key: await passwordKey(handle, password), device: device() })); }
+  async signup({ handle, name, invite, password, dateOfBirth }) {
+    const result = await api.post('/v1/signup', { handle, displayName: name, inviteCode: invite, dateOfBirth, key: await passwordKey(handle, password), device: device() });
+    if (result.user && result.recoveryCode) keep.set('grown', true);
+    this.arrive(result);
+  }
   async login(handle, password, code) {
     const email = handle.includes('@') && !handle.startsWith('@') ? handle.trim().toLowerCase() : null;
     const proof = email ? { email, key: await emailPasswordKey(email, password) } : { handle, key: await passwordKey(handle, password) };
@@ -445,10 +465,19 @@ class Session extends Store {
   }
   newRecoveryCode = () => this.guarded(async () => { const r = await api.post('/v1/me/recovery-code'); if (r.recoveryCode) this.keepRecovery(r.recoveryCode); });
   deleteAccount = () => this.guarded(async () => { await api.delete('/v1/me'); this.forget(); this.select('studio'); this.say('Your account and everything you posted is deleted. Your songs in the studio are still here'); });
-  signout = async () => { await this.quietly(() => api.post('/v1/signout')); this.forget(); this.select('studio'); };
+  signout = async () => {
+    const result = await this.quietly(() => api.post('/v1/signout'));
+    // JavaScript cannot clear the HttpOnly cookie on a failed request.
+    if (!result?.ok) {
+      this.say('Sign-out unconfirmed. Reconnect and sign out again before leaving this device. [DX-LOGOUT]');
+      return;
+    }
+    this.forget();
+    this.select('studio');
+  };
   refreshMe = async () => {
     try { this.me = (await api.get('/v1/me')).user; this.me.team ??= this.me.owner ? 3 : this.me.role === 'admin' ? 2 : 0; this.#fine(); keep.set('was', this.me.handle); }
-    catch (e) { if (e.status === 401 || e.status === 403) this.me = false; else { this.trouble(e); if (this.me === null) this.me = false; } }
+    catch (e) { if (e.status === 401 || e.status === 403) this.forget(); else { this.trouble(e); if (this.me === null) this.me = false; } }
     this.emit();
     return this.me;
   };

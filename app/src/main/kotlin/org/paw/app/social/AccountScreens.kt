@@ -46,8 +46,21 @@ import org.paw.app.ui.Colors
 // Getting in, staying in and keeping others out.
 
 private enum class Way { Join, In, Back }
-private enum class SignupField { Handle, Invite, Birth }
-private const val HANDLE_HINT = "Use 3–20 letters, numbers or underscores. Replace spaces with underscores."
+private fun authFailure(way: Way, error: IOException): String {
+    if (error is ApiException) {
+        if (error.status == 426 || error.code == "update_app") return "Update Deivox and sign in again. [DX-UPDATE]"
+        if (error.status in 400..499 && error.status != 408) return error.message ?: "Check the form and retry."
+    }
+    val kind = if (error is ApiException && error.status != 0) "SERVICE" else "NETWORK"
+    return when (way) {
+        Way.Join -> "Could not confirm registration. Try signing in with the same handle before joining again. [DX-JOIN-$kind]"
+        Way.Back -> "Could not confirm reset. Try signing in with the new password before retrying. [DX-RESET-$kind]"
+        Way.In -> "Could not confirm sign-in. Check your connection and retry. [DX-LOGIN-$kind]"
+    }
+}
+
+private enum class SignupField { Handle, Invite, Birth, Code }
+private const val HANDLE_HINT = "Unique handle, ignoring case. Use 3–20 letters, numbers or underscores. Replace spaces with underscores."
 private val signupHandle = Regex("[a-z0-9_]{3,20}")
 private fun signupField(code: String): SignupField? = when (code) {
     "bad_handle", "handle_taken" -> SignupField.Handle
@@ -75,13 +88,14 @@ fun AccountScreen(session: SocialSession) {
     var name by rememberSaveable { mutableStateOf("") }
     var invite by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmation by remember(way) { mutableStateOf("") }
     var month by remember { mutableStateOf("") }
     var day by remember { mutableStateOf("") }
     var year by remember { mutableStateOf("") }
     val dateOfBirth = if (year.length == 4 && month.isNotEmpty() && day.isNotEmpty())
         "$year-${month.padStart(2, '0')}-${day.padStart(2, '0')}" else ""
     var code by remember { mutableStateOf("") }
-    var needCode by remember { mutableStateOf(false) }
+    var needCode by remember(way) { mutableStateOf(false) }
     val play = org.paw.app.BuildConfig.PLAY
     var old by rememberSaveable(way, handle) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -90,7 +104,12 @@ fun AccountScreen(session: SocialSession) {
     // What was wrong is about what stood there then.
     LaunchedEffect(way, handle, password, code, invite, dateOfBirth) { if (!busy) { wrong = null; wrongField = null } }
     fun showSignupError(e: ApiException): Boolean {
-        val field = if (way == Way.Join) signupField(e.code) else null
+        val field = when {
+            way == Way.Join -> signupField(e.code)
+            e.code == "bad_login" -> SignupField.Handle
+            e.code == "bad_code" || e.code == "no_claim" -> SignupField.Code
+            else -> null
+        }
         if (field == null) return false
         wrongField = field
         wrong = e.message
@@ -99,7 +118,8 @@ fun AccountScreen(session: SocialSession) {
     val context = LocalContext.current
     val h = handle.trim().removePrefix("@").lowercase()
     val handleError = if (way == Way.Join && handle.isNotBlank() && !signupHandle.matches(h)) HANDLE_HINT else null
-    val ready = handleError == null && (!play || old || way == Way.Join) && h.length >= 3 && password.length >= PasswordKey.SHORTEST && when (way) { Way.Join -> dateOfBirth.isNotBlank(); Way.In -> !needCode || code.length >= 6; Way.Back -> code.isNotBlank() }
+    val matches = way == Way.In || confirmation == password
+    val ready = matches && handleError == null && (!play || old || way == Way.Join) && h.length >= 3 && password.length >= PasswordKey.SHORTEST && when (way) { Way.Join -> dateOfBirth.isNotBlank(); Way.In -> !needCode || code.length >= 6; Way.Back -> code.isNotBlank() }
     val go = {
         if (ready && !busy) {
             busy = true
@@ -113,8 +133,8 @@ fun AccountScreen(session: SocialSession) {
                         Way.Back -> session.claim(h, password, code.trim())
                     }
                 } catch (e: ApiException) {
-                    if (e.code == "code_needed") needCode = true else if (!showSignupError(e)) wrong = e.message
-                } catch (e: IOException) { wrong = "Can't reach Deivox right now. The studio still works offline" } finally { busy = false }
+                    if (e.code == "code_needed") needCode = true else if (!showSignupError(e)) wrong = authFailure(way, e)
+                } catch (e: IOException) { wrong = authFailure(way, e) } finally { busy = false }
             }
         }
     }
@@ -126,12 +146,18 @@ fun AccountScreen(session: SocialSession) {
             Text(when (way) { Way.Join -> "Every song you post is judged without your name on it. Battle, collab and run with a crew."; Way.In -> "Your studio works without this. Signing in is for the rest."; Way.Back -> "With the recovery code you wrote down when you joined, or a reset code from the team." }, style = Type.body.copy(color = Colors.dim))
             Labeled(if (way == Way.In) "Handle or email" else "Handle", handle, { handle = it; needCode = false }, "yourname", maxLength = if (way == Way.In) 254 else 21, hint = if (way == Way.Join && handleError == null) HANDLE_HINT else null)
             SignupError(handleError ?: wrong.takeIf { wrongField == SignupField.Handle })
-            if (way == Way.Join) Labeled("Artist name", name, { name = it }, "How it's written on a cover", maxLength = 40, capitals = true)
+            if (way == Way.Join) Labeled("Artist name", name, { name = it }, "How it's written on a cover", maxLength = 40, capitals = true, hint = "Optional display name. Spaces and punctuation are welcome.")
             if (way == Way.Back) Labeled("Code", code, { code = it }, "XXXX-XXXX-XXXX-XXXX", maxLength = 40)
+            if (way == Way.Back) SignupError(wrong.takeIf { wrongField == SignupField.Code })
             PasswordInput(if (way == Way.Back) "New password" else "Password", password, { password = it }, hint = if (way != Way.In) "At least ${PasswordKey.SHORTEST} characters. A few words in a row are hard to guess and easy to keep" else null, onDone = if (way == Way.In) go else null)
+            if (way != Way.In) {
+                PasswordInput("Confirm password", confirmation, { confirmation = it })
+                if (confirmation.isNotEmpty() && !matches) SignupError("Passwords differ. Type the same password in both fields.")
+            }
             if (way == Way.In && needCode) Labeled("Six digits", code, { x -> code = x.filter { it.isDigit() } }, "From your authenticator app", maxLength = 6, type = KeyboardType.Number)
+            if (way == Way.In) SignupError(wrong.takeIf { wrongField == SignupField.Code })
             if (way == Way.Join) {
-                Labeled("Invite code", invite, { invite = it }, "From whoever told you", maxLength = 16, hint = "Deivox is invite-only for now")
+                Labeled("Invite code", invite, { invite = it }, "From whoever told you", maxLength = 16, hint = "Required during invite-only access. Otherwise leave blank if you have no code.")
                 SignupError(wrong.takeIf { wrongField == SignupField.Invite })
             }
             if (way == Way.Join) {
@@ -150,7 +176,7 @@ fun AccountScreen(session: SocialSession) {
             SignupError(wrong.takeIf { wrongField == null })
             Push(if (busy) "One moment" else when (way) { Way.Join -> "Join"; Way.In -> "Sign in"; Way.Back -> "Set the password and sign in" }, go, Modifier.fillMaxWidth(), enabled = ready && !busy, height = 52.dp)
             if (way != Way.Back && (!play || old || way == Way.Join)) {
-                GoogleEntry(session, available = way != Way.Join || ready, onSignupError = ::showSignupError, signup = if (way != Way.Join) null else ({
+                GoogleEntry(session, available = !busy && (way != Way.Join || ready), onSignupError = ::showSignupError, signup = if (way != Way.Join) null else ({
                     org.json.JSONObject().put("handle", h).put("displayName", name.trim()).put("inviteCode", invite.trim())
                         .put("dateOfBirth", dateOfBirth).put("key", PasswordKey.of(h, password))
                 }))
@@ -247,10 +273,16 @@ private fun GoogleEntry(
     onSignupError: (ApiException) -> Boolean = { false },
     onChanged: () -> Unit = {},
 ) {
+    fun googleError(e: IOException): String = when {
+        e is ApiException && e.code == "google_expired" -> "Google sign-in expired. Cancel and start again. [DX-GOOGLE-EXPIRED]"
+        e is ApiException && e.status in 400..499 -> e.message ?: "Check your sign-in details."
+        signup != null -> authFailure(Way.Join, e)
+        else -> "Check your connection and retry Google sign-in. [DX-GOOGLE]"
+    }
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(false) }
     var linked by remember { mutableStateOf(false) }
-    var flow by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    var flow by remember(signup != null) { mutableStateOf<org.json.JSONObject?>(null) }
     var busy by remember { mutableStateOf(false) }
     var needCode by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
@@ -275,7 +307,7 @@ private fun GoogleEntry(
                     if (link) session.guarded { flow = session.api.post("/v1/google/start", "link" to true) }.join()
                     else flow = session.api.post("/v1/google/start")
                 }
-                catch (e: IOException) { error = e.message }
+                catch (e: IOException) { error = googleError(e) }
                 finally { busy = false }
             }
         }, Modifier.fillMaxWidth(), look = Look.Quiet, enabled = !busy && available)
@@ -293,9 +325,9 @@ private fun GoogleEntry(
                         else -> { flow = null; if (link) { linked = true; onChanged(); session.message = "Google sign-in linked" } }
                     }
                 } catch (e: ApiException) {
-                    if (e.code == "code_needed") needCode = true else if (signup == null || !onSignupError(e)) error = e.message
+                    if (e.code == "code_needed") needCode = true else if (signup == null || !onSignupError(e)) error = googleError(e)
                 } catch (e: IOException) {
-                    error = e.message
+                    error = googleError(e)
                 } finally { busy = false }
             }
         }, Modifier.fillMaxWidth(), look = Look.Quiet, enabled = !busy && available)
