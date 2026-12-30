@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 c=app/src/main/cpp
+g++ -std=c++17 -O2 -Itools/fakes -I"$c" tools/input_calibration_sanity.cpp -o /tmp/input_calibration_sanity
+/tmp/input_calibration_sanity
 gcc -std=gnu11 -O2 -I"$c/effects" -c "$c/effects/tap/TapDeEsserAdapter.c" -o /tmp/va_tap_deesser.o
 gcc -std=gnu11 -O2 -I"$c/effects" -c "$c/effects/tap/TapTubeWarmthAdapter.c" -o /tmp/va_tap_warmth.o
 g++ -std=c++17 -O2 -I"$c" tools/tap_vocal_sanity.cpp "$c/EffectHost.cpp" "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o -ldl -lm -o /tmp/tap_vocal_sanity
@@ -71,6 +73,13 @@ timeout 120 /tmp/va_instruments/keys_sanity /tmp/va_diagnostic.sf2
 /tmp/va_instruments/starter_levels app/src/main/assets/starter.sf2
 g++ -std=c++17 -O2 -pthread -Itools/fakes -I"$c" tools/monitor_sanity.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/monitor_sanity
 timeout 120 /tmp/monitor_sanity
+g++ -std=c++17 -O2 -pthread -Itools/fakes -I"$c" tools/audio_diagnostics_sanity.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/audio_diagnostics_sanity
+timeout 60 /tmp/audio_diagnostics_sanity
+g++ -std=c++17 -O2 -pthread -Itools/fakes -I"$c" tools/input_calibration_capture_sanity.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/input_calibration_capture_sanity
+timeout 60 /tmp/input_calibration_capture_sanity
+# Smart Input from outside: its windows under a live callback, takes that stay raw, and the defects still open.
+g++ -std=c++17 -O2 -Wall -Wextra -pthread -Itools/fakes -I"$c" tools/smart_input_verification.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/smart_input_verification
+timeout 60 /tmp/smart_input_verification
 # Clicks and fuzz: a held note while a singer's day happens to it.
 g++ -std=c++17 -O2 -Wall -Wextra -pthread -Itools/fakes -I"$c" tools/clean_sanity.cpp "$c"/{AudioEngine,LatencyProbe,RtCheck,Peaks,MasteringMeter,WavFile,Timeline,EffectHost,Mixdown,Sampler}.cpp "$c/effects/BuiltinEffects.cpp" "$c/effects/tap/VocalTapEffects.cpp" /tmp/va_tap_deesser.o /tmp/va_tap_warmth.o /tmp/va_ebur128.o -ldl -lm -o /tmp/clean_sanity
 timeout 60 /tmp/clean_sanity

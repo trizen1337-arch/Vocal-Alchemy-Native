@@ -82,8 +82,8 @@ class SocialOnPhoneTest {
         }
     }
 
-    /** Someone new, in with an invite from the owner. */
-    private fun join(handle: String): SocialSession {
+    /** Someone new, in with an invite from the owner, and by default through with the house rules. */
+    private fun join(handle: String, rules: Boolean = true): SocialSession {
         val owner = session(args.getString("token"))
         val invite = runBlocking { owner.api.post("/v1/invites").getString("code") }
         val s = session(null)
@@ -92,7 +92,22 @@ class SocialOnPhoneTest {
         Log.i("SocialOnPhone", "joining took ${System.currentTimeMillis() - from} ms, most of it making the key")
         assertNotNull("A code to write down", s.freshRecoveryCode)
         main { s.recoveryWritten() }
+        if (rules) runBlocking { s.api.post("/v1/me/rules", "version" to s.api.get("/v1/community-rules").getString("version"), "accepted" to true) }
         return s
+    }
+
+    /** Before the house rules are accepted nothing goes up, and the app asks right there. */
+    @Test
+    fun theHouseRulesComeFirst() {
+        val s = join("phone_nine", rules = false)
+        val jpeg = runBlocking { cutPicture(Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(40, 20, 90)) }, 0f, 0f, 400f, Frame.Face) }
+        val e = runCatching { runBlocking { s.api.picture("/v1/me/avatar", jpeg) } }.exceptionOrNull() as ApiException
+        assertEquals("rules_required", e.code)
+        launch()
+        tap("Accept house rules")
+        wait("the rules to be accepted", 20, { "said ${s.message}" }) { !s.rulesNeeded }
+        runBlocking { s.api.picture("/v1/me/avatar", jpeg) }
+        assertNotNull(runBlocking { org.paw.app.social.Profile.from(s.api.me().getJSONObject("user")) }.person.avatar)
     }
 
     private fun wav(seconds: Int, name: String): File {

@@ -26,7 +26,10 @@ const allNotes = async () => (await studio(async (room, root) => {
   const all = []; for (const n of room.host.store.list(root)) { const p = `${root}/${n}/project.json`; if (n.startsWith('.') || !room.host.store.kind(p)) continue; await room.host.store.need(p); all.push(new TextDecoder().decode(await room.host.store.bytes(p))); } return all;
 }, ROOT)).flatMap((t) => JSON.parse(t).patterns ?? []).flatMap((p) => p.notes ?? []).map(([tick, length, pitch, velocity]) => ({ tick, length, pitch, velocity }));
 const notes = async () => (await allNotes()).length;
-const until = async (what, ok) => { for (const t0 = Date.now(); !(await ok()); await page.waitForTimeout(300)) assert.ok(Date.now() - t0 < 20_000, what); };
+// A note can be in the saved song a frame before it is on the screen, and on a slow machine a frame is long.
+// The next click is a person's, on what they see: so the screen is drawn first.
+const drawn = () => soon('drawing', page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))));
+const until = async (what, ok) => { for (const t0 = Date.now(); !(await ok()); await page.waitForTimeout(300)) assert.ok(Date.now() - t0 < 20_000, what); await drawn(); };
 let failed = null;
 try {
   await page.goto(`${town.url}/dev/as/sots?to=/`);

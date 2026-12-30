@@ -12,6 +12,8 @@
 #include <thread>
 #include <vector>
 
+#include "AudioDiagnostics.h"
+#include "InputCalibrationCapture.h"
 #include "HoldBack.h"
 #include "LatencyProbe.h"
 #include "LiveSource.h"
@@ -162,7 +164,8 @@ public:
     // How much of the speaker buffer is more than the two bursts that every
     // remembered delay was measured with. The delay is longer by as much.
     static constexpr int kStOutputExtra = 25;
-    static constexpr int kStateSlots = 26;
+    static constexpr int kStInputXRunsAvailable = 26;
+    static constexpr int kStateSlots = 27;
 
     static constexpr int kRecEndAsked = 0;
     static constexpr int kRecEndRoute = 1;
@@ -189,6 +192,20 @@ public:
     std::string openStreams(int inputDeviceId, int outputDeviceId, int sampleRate,
                             bool builtinMic);
     void closeStreams();
+    void setAudioDiagnostics(bool enabled);
+    std::string audioDiagnostics();
+    float inputCalibrationPeak() const {
+        if (!mInputOpen.load(std::memory_order_acquire) || mDeviceLost.load(std::memory_order_acquire)) return 0;
+        return std::max(mInPeak[0].load(std::memory_order_relaxed), mInPeak[1].load(std::memory_order_relaxed));
+    }
+    std::string beginInputCalibration(bool quiet);
+    std::string inputCalibrationStatus();
+    std::string finishInputCalibration(uint64_t version);
+    void cancelInputCalibration();
+    bool calibrationInputLost(uint64_t version) const {
+        return version && mCalibrationLostVersion.load(std::memory_order_acquire) == version;
+    }
+    uint64_t inputCalibrationVersion() const { return mCalibrationVersion.load(std::memory_order_acquire); }
 
     // Round-trip latency of the currently open route, in frames, or -1 while
     // the streams cannot report one. Bluetooth output runs 15-30x the USB
@@ -523,6 +540,8 @@ private:
     // Callback thread only, all five, and only from onAudioReady.
     // applyFaderPanMeter writes the master output and returns its burst peak.
     void captureInput(oboe::AudioStream* in, bool mayStart);
+    void inputReadError(oboe::Result error);
+    void noteStreamLoss();
     void tuneOutput(oboe::AudioStream* out, oboe::AudioStream* in, int frames);
     void adoptSeek(uint64_t gen);
     void keepTails(int frames);
@@ -617,14 +636,27 @@ private:
     int32_t mOutBurst = 0;            // set at open, streams down
     int32_t mOutBufferFrames = 0;     // callback-owned once open
     int32_t mOutBufferCap = 0;        // set at open
-    int32_t mXRunsSeen = 0;           // callback only: last count acted on
+    int32_t mInputXRunsSeen = -1, mOutputXRunsSeen = -1;  // callback only
+    bool mWroteInputLoss = false;  // callback only, reset with streams down
     int mTuneCountdown = 0;           // callback only
     int mExtraBursts = 0;             // learned from dropouts, kept while the device stays
     int mBufferDevice = -1;           // the device they were learned on
     bool mHearsLive = false;          // callback only: a track passes the input through
     int64_t mByHandLeft = 0;          // callback only: frames since a pad or key, counting down
     int32_t mOutBufferAsked = 0;      // callback only
-    std::atomic<int64_t> mXRunsPub{0};
+    std::atomic<int64_t> mInXRunsPub{0}, mOutXRunsPub{0};
+    std::atomic<bool> mInXRunsAvailable{false}, mOutXRunsAvailable{false};
+    AudioDiagnostics mAudioDiagnostics;
+    InputCalibrationCapture mInputCalibration;
+    std::atomic<uint64_t> mCalibrationVersion{0}, mCalibrationLostVersion{0};
+    bool mInputXrunsTrustworthy = false;  // set with streams closed
+    bool mCalibrationQuietXrunsChecked = false, mCalibrationGapsChecked = false;  // control lock
+    int mCalibrationXruns = -1;  // control lock
+    std::string mCalibrationFailure;  // control lock
+    void cancelInputCalibrationLocked();
+    AudioRouteReport mReportInput, mReportOutput;  // control lock
+    int mReportRequestedRate = 0;
+    bool mReportBuiltinMic = false;
     std::atomic<int64_t> mRingsDry{0};  // times the disk was late for a track
     std::atomic<int> mOutBufferPub{0};
     std::atomic<int> mOutExtraPub{0};

@@ -162,7 +162,7 @@ test('loading clips and changing the loop preserve a pending seek', async () => 
   try {
     const file = '/songs/a/audio/seek.wav'
     put(h, file, wav([tone(220, 48000, 0.25)]))
-    const state = new Float64Array(26)
+    const state = new Float64Array(27)
     const playhead = () => {
       h.call('engineState', 'J', 'v', state)
       return state[1]

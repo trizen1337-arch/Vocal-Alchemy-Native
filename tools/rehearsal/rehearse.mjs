@@ -159,6 +159,14 @@ try {
   await everyday(p);
   say('new server: everyone is still signed in, and songs, pictures, chats, crews, the radio and the battle are as they were');
 
+  // Nobody has seen the house rules yet: they are asked before posting, and nothing else changes for them.
+  const asked = await call('POST', '/v1/tracks', ana, { json: { title: 'Too soon', durationMs: 60_000 } });
+  assert.deepEqual([asked.status, asked.body.error], [403, 'rules_required']);
+  const { version } = await get('/v1/community-rules');
+  for (const x of [boss, ana, ben, ...judges]) await post('/v1/me/rules', x, { version, accepted: true });
+  await song(ana, 'After the rules');
+  say('new server: people who were here before are asked for the house rules once, and can post after that');
+
   // Leagues, from signing up to the standings.
   const { next } = await get('/v1/leagues', ana);
   for (const x of [ana, ben]) await post('/v1/leagues/acapella', x, { week: next, rounds: 1 });

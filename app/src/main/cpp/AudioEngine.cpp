@@ -13,6 +13,12 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <locale>
+#include <iomanip>
+#ifdef __ANDROID__
+#include <oboe/OboeExtensions.h>
+#endif
+#include <sstream>
 
 #include "EffectHost.h"
 #include "Mix.h"
@@ -115,13 +121,29 @@ std::string AudioEngine::openStreams(int inputDeviceId, int outputDeviceId, int 
     // Only a route change reopens streams under a live take: say so, so the
     // controller can carry on recording on the new route instead of treating
     // it as a stop the singer asked for.
-    if (mRecCapture.exchange(false, std::memory_order_acq_rel))
+    if (mRecCapture.exchange(false, std::memory_order_acq_rel)) {
         mRecEndReason.store(kRecEndRoute, std::memory_order_relaxed);
+        mAudioDiagnostics.interrupted();
+    }
     // A count-in cut short by the reopen must not resume as a frozen number.
     mCountdown.store(0, std::memory_order_release);
     closeStreamsLocked();
 
-    mSampleRate.store(sampleRate, std::memory_order_relaxed);
+    mInXRunsAvailable.store(false, std::memory_order_relaxed);
+    mOutXRunsAvailable.store(false, std::memory_order_relaxed);
+    mInputXRunsSeen = mOutputXRunsSeen = -1;
+    mInputXrunsTrustworthy = false;
+    mInXRunsPub.store(0, std::memory_order_relaxed);
+    mOutXRunsPub.store(0, std::memory_order_relaxed);
+    mReportRequestedRate = sampleRate;
+    mReportBuiltinMic = builtinMic;
+    mReportInput = {};
+    mReportOutput = {};
+    const auto failed = [&](std::string message, oboe::Result error) {
+        mAudioDiagnostics.error(error);
+        closeStreamsLocked();
+        return message;
+    };
 
     oboe::AudioStreamBuilder outB;
     outB.setDirection(oboe::Direction::Output)
@@ -142,7 +164,15 @@ std::string AudioEngine::openStreams(int inputDeviceId, int outputDeviceId, int 
         r = outB.openStream(mOutStream);
     }
     if (r != oboe::Result::OK)
-        return std::string("output stream open failed: ") + oboe::convertToText(r);
+        return failed(std::string("output stream open failed: ") + oboe::convertToText(r), r);
+    mReportOutput = AudioRouteReport::of(*mOutStream, outputDeviceId, 2);
+    // The transport, project and WAV headers all use the project's sample clock.
+    // Oboe may convert hardware to that clock but the app-facing stream must match it.
+    if (mReportOutput.rate != sampleRate)
+        return failed("Output can't use this project's sample rate (" + std::to_string(sampleRate) +
+                      " Hz; opened at " + std::to_string(mReportOutput.rate) + " Hz)", oboe::Result::ErrorInvalidRate);
+    if (mOutStream->getFormat() != oboe::AudioFormat::Float || mReportOutput.channels != 2)
+        return failed("Output didn't open as stereo float audio", oboe::Result::ErrorInvalidFormat);
 
     if (inputDeviceId != 0) {
         oboe::AudioStreamBuilder inB;
@@ -155,47 +185,44 @@ std::string AudioEngine::openStreams(int inputDeviceId, int outputDeviceId, int 
                 ->setSampleRateConversionQuality(oboe::SampleRateConversionQuality::Medium)
                 ->setChannelCount(2)
                 ->setDeviceId(inputDeviceId);
+        int requestedChannels = 2;
         r = inB.openStream(mInStream);
         if (r != oboe::Result::OK) {
             inB.setSharingMode(oboe::SharingMode::Shared);
             r = inB.openStream(mInStream);
         }
-        if (r != oboe::Result::OK) {
-            mOutStream->close();
-            mOutStream.reset();
-            return std::string("input stream open failed: ") + oboe::convertToText(r);
+        if (r != oboe::Result::OK && !builtinMic) {
+            // A single-channel USB endpoint may reject both stereo opens.
+            requestedChannels = 1;
+            inB.setChannelCount(requestedChannels);
+            r = inB.openStream(mInStream);
         }
-        // Interfaces give 2 channels; the phone's own mic may give 1.
-        const int inCh = mInStream->getChannelCount();
-        mInChannels.store(inCh, std::memory_order_relaxed);
-        if (inCh < 1 || inCh > 2) {
-            const std::string msg = "input stream has " + std::to_string(inCh) +
-                                    " channels, expected 1 or 2";
-            mInStream->close();
-            mOutStream->close();
-            mInStream.reset();
-            mOutStream.reset();
-            return msg;
-        }
+        if (r != oboe::Result::OK)
+            return failed(std::string("input stream open failed: ") + oboe::convertToText(r), r);
+        mReportInput = AudioRouteReport::of(*mInStream, inputDeviceId, requestedChannels);
+        if (mReportInput.rate != sampleRate)
+            return failed("Microphone can't use this project's sample rate (" + std::to_string(sampleRate) +
+                          " Hz; opened at " + std::to_string(mReportInput.rate) + " Hz)", oboe::Result::ErrorInvalidRate);
+        const int inCh = mReportInput.channels;
+        if (inCh < 1 || inCh > 2)
+            return failed("Input stream has " + std::to_string(inCh) + " channels, expected 1 or 2", oboe::Result::ErrorInvalidFormat);
         mInFormat = mInStream->getFormat();
-        mInDeviceId.store(mInStream->getDeviceId(), std::memory_order_relaxed);
         mInBytesPerFrame = mInStream->getBytesPerFrame();
         mInBytesPerSample = mInStream->getBytesPerSample();
-        // The input buffers are fixed capacity, sized for the widest frame
-        // Oboe can hand us: the callback must never grow one to meet a wider
-        // format.
-        if (mInBytesPerFrame <= 0 || mInBytesPerFrame > kMaxInFrameBytes) {
-            const std::string msg = "input frame is " + std::to_string(mInBytesPerFrame) +
-                                    " bytes, expected at most " +
-                                    std::to_string(kMaxInFrameBytes);
-            closeStreamsLocked();
-            return msg;
-        }
+        const int pcmBytes = AudioRouteReport::sampleBytes(mInFormat);
+        if (pcmBytes == 0 || mInBytesPerSample != pcmBytes || mInBytesPerFrame != inCh * pcmBytes ||
+            mInBytesPerFrame > kMaxInFrameBytes)
+            return failed("Input stream didn't open with a supported PCM format", oboe::Result::ErrorInvalidFormat);
+        mInChannels.store(inCh, std::memory_order_relaxed);
+        mInDeviceId.store(mInStream->getDeviceId(), std::memory_order_relaxed);
         // Written in place, with the streams stopped: the callback reads both.
         mInBuf.fill(0);
         mInFloat.fill(0.0f);
     }
 
+    mSampleRate.store(sampleRate, std::memory_order_relaxed);
+    mAudioDiagnostics.routeOpening();
+    mWroteInputLoss = false;
     // Hearing yourself starts over on every route: a new cushion for the new
     // input's bursts, nothing of the old one's.
     mMonitor.reset();
@@ -225,16 +252,24 @@ std::string AudioEngine::openStreams(int inputDeviceId, int outputDeviceId, int 
     // Lets the processor know in time how much there is to do.
     mOutStream->setPerformanceHintEnabled(true);
     mOutBufferFrames = mOutStream->getBufferSizeInFrames();
-    {
-        auto x = mOutStream->getXRunCount();
-        mXRunsSeen = x ? x.value() : 0;
-        if (mInStream) {
-            auto xi = mInStream->getXRunCount();
-            if (xi) mXRunsSeen += xi.value();
+    if (auto x = mOutStream->getXRunCount()) {
+        mOutputXRunsSeen = x.value();
+        mOutXRunsAvailable.store(true, std::memory_order_relaxed);
+    }
+    if (mInStream) {
+#ifdef __ANDROID__
+        // The non-MMAP AAudio input implementation can return a stub zero.
+        mInputXrunsTrustworthy = oboe::OboeExtensions::isMMapUsed(mInStream.get());
+#elif !defined(__EMSCRIPTEN__)
+        mInputXrunsTrustworthy = mInStream->reportsInputXruns();
+#endif
+        if (auto x = mInputXrunsTrustworthy ? mInStream->getXRunCount()
+                                           : oboe::ResultWithValue<int32_t>(oboe::Result::ErrorUnavailable)) {
+            mInputXRunsSeen = x.value();
+            mInXRunsAvailable.store(true, std::memory_order_relaxed);
         }
     }
     mTuneCountdown = 0;
-    mXRunsPub.store(0, std::memory_order_relaxed);
     mRingsDry.store(0, std::memory_order_relaxed);
     mOutBufferAsked = 0;
     mOutBufferPub.store(mOutBufferFrames, std::memory_order_relaxed);
@@ -253,18 +288,17 @@ std::string AudioEngine::openStreams(int inputDeviceId, int outputDeviceId, int 
     if (mInStream) {
         r = mInStream->requestStart();
         if (r != oboe::Result::OK) {
-            closeStreamsLocked();
-            return std::string("input start failed: ") + oboe::convertToText(r);
+            return failed(std::string("input start failed: ") + oboe::convertToText(r), r);
         }
     }
     // Publish the input pointer only when the stream is live.
     mInRaw.store(mInStream.get(), std::memory_order_release);
     r = mOutStream->requestStart();
     if (r != oboe::Result::OK) {
-        closeStreamsLocked();
-        return std::string("output start failed: ") + oboe::convertToText(r);
+        return failed(std::string("output start failed: ") + oboe::convertToText(r), r);
     }
 
+    mAudioDiagnostics.routeOpened();
     mInputOpen.store(mInStream != nullptr, std::memory_order_release);
     mStreamsOpen.store(true, std::memory_order_release);
     wakeDiskLocked();  // there is a consumer again
@@ -274,6 +308,7 @@ std::string AudioEngine::openStreams(int inputDeviceId, int outputDeviceId, int 
 }
 
 void AudioEngine::closeStreamsLocked() {
+    cancelInputCalibrationLocked();
     mInRaw.store(nullptr, std::memory_order_release);
     if (mOutStream) mOutStream->stop();  // synchronous: no callback in flight after this
     if (mInStream) {
@@ -400,7 +435,197 @@ void AudioEngine::closeStreams() {
     drainRetiredLocked(true);
 }
 
+void AudioEngine::setAudioDiagnostics(bool enabled) {
+    PAW_ASSERT_CONTROL();
+    mAudioDiagnostics.set(enabled);
+}
+
+std::string AudioEngine::audioDiagnostics() {
+    PAW_ASSERT_CONTROL();
+    std::lock_guard<std::mutex> lock(mControlMutex);
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << "{\"version\":1,\"projectRateHz\":" << mReportRequestedRate << ",\"input\":";
+    mReportInput.print(out);
+    out << ",\"output\":";
+    mReportOutput.print(out);
+    out << ",\"requestedInputPreset\":\"" << (!mReportInput.rate ? "none" : mReportBuiltinMic ? "Camcorder" : "Unprocessed")
+        << "\",\"inputXrunsOnStream\":";
+    if (mInXRunsAvailable.load(std::memory_order_relaxed)) out << mInXRunsPub.load(std::memory_order_relaxed);
+    else out << "null";
+#ifdef __ANDROID__
+    out << ",\"inputMmap\":";
+    if (mInStream) {
+        out << (mInputXrunsTrustworthy ? "true" : "false")
+            << ",\"inputSharingMode\":" << static_cast<int>(mInStream->getSharingMode())
+            << ",\"inputPerformanceMode\":" << static_cast<int>(mInStream->getPerformanceMode());
+    } else out << "null";
+#endif
+    out << ",\"outputXrunsOnStream\":";
+    if (mOutXRunsAvailable.load(std::memory_order_relaxed)) out << mOutXRunsPub.load(std::memory_order_relaxed);
+    else out << "null";
+    out << ",\"outputBufferFrames\":" << mOutBufferPub.load(std::memory_order_relaxed)
+        << ",\"playbackRingStarvationsOnStream\":" << mRingsDry.load(std::memory_order_relaxed)
+        << ",\"recordRingBytes\":" << mRecRing->capacity()
+        << ",\"monitorUnderrunsOnStream\":" << mMonUnderrunsPub.load(std::memory_order_relaxed)
+        << ",\"monitorSkippedFramesOnStream\":" << mMonSkipsPub.load(std::memory_order_relaxed)
+        << ",\"monitorCushionFrames\":" << mMonCushionPub.load(std::memory_order_relaxed)
+        << ",\"monitorFillFrames\":" << mMonFillPub.load(std::memory_order_relaxed)
+        << ",\"monitorGain\":" << mInputGain.load(std::memory_order_relaxed)
+        << ",\"inputOpen\":" << (mInputOpen.load(std::memory_order_relaxed) ? "true" : "false")
+        << ",\"deviceLost\":" << (mDeviceLost.load(std::memory_order_relaxed) ? "true" : "false")
+        << ',';
+    mAudioDiagnostics.print(out);
+    out << '}';
+    return out.str();
+}
+
+// Calibration taps the existing pre-gain input read. It never owns an audio
+// route, and taking the windows moves the buffers out before worker analysis.
+void AudioEngine::cancelInputCalibrationLocked() {
+    mCalibrationVersion.fetch_add(1, std::memory_order_acq_rel);
+    mInputCalibration.clear();
+    mCalibrationFailure.clear();
+}
+
+void AudioEngine::cancelInputCalibration() {
+    PAW_ASSERT_CONTROL();
+    std::lock_guard<std::mutex> lock(mControlMutex);
+    cancelInputCalibrationLocked();
+}
+
+std::string AudioEngine::beginInputCalibration(bool quiet) {
+    PAW_ASSERT_CONTROL();
+    std::lock_guard<std::mutex> lock(mControlMutex);
+    if (!mInputOpen.load(std::memory_order_acquire) || !mInStream || mDeviceLost.load(std::memory_order_acquire))
+        return "Microphone unavailable. Check permission and reconnect the selected input.";
+    if (mRecSessionOwned || mTransport.load(std::memory_order_relaxed) != kTransportStopped)
+        return "Stop playback and recording before calibrating.";
+    if (std::any_of(mRegistry.begin(), mRegistry.end(), [&](const auto& track) { return hearsLive(*track.second); }))
+        return "Turn off Hear yourself before calibrating to keep playback out of the measurement.";
+    if (mPreviewRT.load(std::memory_order_acquire)) return "Stop the preview before calibrating.";
+    if (!quiet && (mInputCalibration.state() != InputCalibrationCapture::Ready ||
+                   mInputCalibration.failure() != InputCalibrationCapture::Failure::None))
+        return "Repeat the quiet step after the input changes.";
+    if (quiet) {
+        cancelInputCalibrationLocked();
+        mCalibrationQuietXrunsChecked = false;
+        if (mReportInput.rate < 8000 || mReportInput.rate > 384000)
+            return "This input rate is unavailable for calibration.";
+    }
+    mCalibrationXruns = -1;
+    mCalibrationGapsChecked = false;
+    if (mInputXrunsTrustworthy) {
+        const auto xruns = mInStream->getXRunCount();
+        if (xruns) mCalibrationXruns = xruns.value();
+    }
+    if (quiet) mInputCalibration.begin(mReportInput);
+    else mInputCalibration.next();
+    return {};
+}
+
+std::string AudioEngine::inputCalibrationStatus() {
+    PAW_ASSERT_CONTROL();
+    std::lock_guard<std::mutex> lock(mControlMutex);
+    using Capture = InputCalibrationCapture;
+    if (!mCalibrationFailure.empty()) return mCalibrationFailure;
+    const auto phase = mInputCalibration.state();
+    const auto failure = mInputCalibration.failure();
+    if (failure == Capture::Failure::Monitoring) {
+        mCalibrationFailure = "Playback or Hear yourself interrupted calibration. Turn it off and retry.";
+    } else if (failure == Capture::Failure::AnalysisGap) {
+        mCalibrationFailure = "Analysis missed input frames. Start a fresh calibration.";
+    } else if (failure == Capture::Failure::CaptureInterrupted ||
+               (phase != Capture::Idle && mDeviceLost.load(std::memory_order_acquire))) {
+        mCalibrationFailure = "Microphone capture was interrupted. Reconnect the input and retry.";
+    } else if (phase == Capture::QuietDone || phase == Capture::Complete) {
+        const auto xruns = mInputXrunsTrustworthy ? mInStream->getXRunCount()
+                                                  : oboe::ResultWithValue<int32_t>(oboe::Result::ErrorUnavailable);
+        if (xruns && mCalibrationXruns >= 0 && xruns.value() != mCalibrationXruns)
+            mCalibrationFailure = "The microphone reported a capture discontinuity. Repeat calibration.";
+        else if (phase == Capture::QuietDone) {
+            mCalibrationQuietXrunsChecked = xruns && mCalibrationXruns >= 0;
+            mInputCalibration.quietAccepted();
+            return "quiet ready";
+        } else {
+            mCalibrationGapsChecked = mCalibrationQuietXrunsChecked && xruns && mCalibrationXruns >= 0;
+            return "complete";
+        }
+    }
+    if (!mCalibrationFailure.empty()) {
+        mInputCalibration.clear();
+        return mCalibrationFailure;
+    }
+    if (phase == Capture::Ready) return "quiet ready";
+    return phase == Capture::Idle ? "idle" : "capturing";
+}
+
+std::string AudioEngine::finishInputCalibration(uint64_t version) {
+    PAW_ASSERT_CONTROL();
+    InputCalibrationCapture::Windows windows;
+    unsigned selectedChannels = 0;
+    bool gapsChecked = false;
+    {
+        std::lock_guard<std::mutex> lock(mControlMutex);
+        if (inputCalibrationVersion() != version || mInputCalibration.state() != InputCalibrationCapture::Complete ||
+            mInputCalibration.failure() != InputCalibrationCapture::Failure::None)
+            return {};
+        gapsChecked = mCalibrationGapsChecked;
+        windows = mInputCalibration.take();
+        for (const auto& [id, track] : mRegistry) {
+            if (!track->armed.load(std::memory_order_relaxed)) continue;
+            const int mode = track->inputMode.load(std::memory_order_relaxed);
+            if (mode == kInputNone) continue;
+            selectedChannels |= windows.route.channels == 1 || mode == kInputCh1 ? 1
+                : mode == kInputCh2 ? 2 : 3;
+        }
+    }
+    const auto result = InputCalibration::analyze(windows.route, {windows.quiet.data(), windows.quiet.size()},
+                                                    {windows.performance.data(), windows.performance.size()}, selectedChannels);
+    if (result.status != InputCalibration::Result::Status::Ok || inputCalibrationVersion() != version) return {};
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::fixed << std::setprecision(1) << windows.route.rate << " Hz, " << windows.route.channels << " channel(s)";
+    if (!gapsChecked) out << "\nInput gaps could not be checked for the full calibration.";
+    const auto level = [&](double value) {
+        if (value > 0) out << 20 * std::log10(value) << " dBFS";
+        else out << "digital silence";
+    };
+    for (size_t i = 0; i < result.channels.size(); ++i) {
+        const auto& channel = result.channels[i];
+        out << "\n\nChannel " << i + 1;
+        if (!channel.selected) out << " (not selected for calibration advice)";
+        out << "\nSignal: ";
+        using Signal = InputCalibration::Signal;
+        out << (channel.availability == Signal::Present ? "present" :
+                channel.availability == Signal::Silent ? "silent or below detection" : "unavailable");
+        out << "\nNoise floor: ";
+        if (channel.noiseFloorDbfs) out << *channel.noiseFloorDbfs << " dBFS";
+        else out << "unavailable";
+        if (channel.signal.validSamples) {
+            out << "\nPeak: "; level(channel.signal.peak);
+            out << "\nRMS: "; level(channel.signal.rms);
+            out << "\nHeadroom: ";
+            if (std::isfinite(channel.signal.headroomDb())) out << channel.signal.headroomDb() << " dB";
+            else out << "unbounded at digital silence";
+            out << "\nClipped samples (quiet / performance): " << channel.quiet.clippedSamples << " / " << channel.signal.clippedSamples
+                << "\nDC offset: " << 100 * channel.signal.dcOffset << "% of full scale";
+        } else out << "\nPerformance measurements unavailable";
+        out << "\nMains hum: ";
+        if (!channel.humMeasured) out << "unavailable";
+        else if (!channel.possible50Hz && !channel.possible60Hz) out << "no strong indication";
+        else {
+            if (channel.possible50Hz) out << "possible 50 Hz";
+            if (channel.possible50Hz && channel.possible60Hz) out << ", ";
+            if (channel.possible60Hz) out << "possible 60 Hz";
+        }
+        for (auto advice : channel.recommendations) out << "\n" << InputCalibration::recommendation(advice);
+    }
+    return inputCalibrationVersion() == version ? out.str() : std::string{};
+}
+
 void AudioEngine::onErrorAfterClose(oboe::AudioStream*, oboe::Result error) {
+    mAudioDiagnostics.error(error);
     LOGE("stream error: %s", oboe::convertToText(error));
     // Oboe has already stopped and closed the stream, so there is no callback
     // left to advance mTicks or drain the input. Clearing the liveness state is
@@ -410,10 +635,19 @@ void AudioEngine::onErrorAfterClose(oboe::AudioStream*, oboe::Result error) {
     mInRaw.store(nullptr, std::memory_order_release);
     mInputOpen.store(false, std::memory_order_release);
     mStreamsOpen.store(false, std::memory_order_release);
-    // Keep whatever was captured: stop capture so the record thread finalizes
-    // the takes, flag the loss, and let Kotlin reopen streams.
-    if (mRecCapture.exchange(false, std::memory_order_acq_rel))
+    noteStreamLoss();
+}
+
+void AudioEngine::noteStreamLoss() {
+    if (!mDeviceLost.load(std::memory_order_acquire))
+        mCalibrationLostVersion.store(inputCalibrationVersion(), std::memory_order_release);
+    mCalibrationVersion.fetch_add(1, std::memory_order_acq_rel);
+    mInputCalibration.interrupted();
+    // Keep the captured frames and let the controller reopen the route.
+    if (mRecCapture.exchange(false, std::memory_order_acq_rel)) {
         mRecEndReason.store(kRecEndRoute, std::memory_order_relaxed);
+        mAudioDiagnostics.interrupted();
+    }
     mRecStopTick.store(mTicks.load(std::memory_order_relaxed), std::memory_order_relaxed);
     mDeviceLost.store(true, std::memory_order_release);
     mTransport.store(kTransportStopped, std::memory_order_relaxed);
@@ -490,6 +724,7 @@ void AudioEngine::captureInput(oboe::AudioStream* in, bool mayStart) {
         for (int i = 0; i < kDrainReadsPerBurst && mInDrainReadsLeft > 0; ++i) {
             --mInDrainReadsLeft;
             auto res = in->read(mInBuf.data(), kInBufFrames, 0);
+            if (!res) inputReadError(res.error());
             if (!res || res.value() < kInBufFrames) {
                 mInDrainReadsLeft = 0;  // caught up
                 break;
@@ -500,13 +735,23 @@ void AudioEngine::captureInput(oboe::AudioStream* in, bool mayStart) {
 
     auto res = in->read(mInBuf.data(), kInBufFrames, 0);
     if (!res) {
-        if (res.error() == oboe::Result::ErrorDisconnected)
-            mDeviceLost.store(true, std::memory_order_relaxed);
+        inputReadError(res.error());
         return;
     }
     const int32_t got = res.value();
-    if (got <= 0) return;
+    if (got <= 0) {
+        if (mSettleLeft <= 0 && mRecStartFrame.load(std::memory_order_relaxed) >= 0 &&
+            mRecCapture.load(std::memory_order_relaxed)) mAudioDiagnostics.emptyRead();
+        return;
+    }
     mInFramesThisBurst = got;
+    if (mSettleLeft <= 0 && mTransport.load(std::memory_order_relaxed) == kTransportStopped &&
+        !mRecCapture.load(std::memory_order_relaxed)) {
+        if (mHearsLive || mByHandLeft > 0 || mPreviewRT.load(std::memory_order_relaxed))
+            mInputCalibration.monitoring();
+        else
+            mInputCalibration.offer(mInBuf.data(), got, mInBytesPerFrame);
+    }
 
     float pl = 0.0f, pr = 0.0f;
     // Moved, the boost is followed instead of jumped to; at rest it is exact.
@@ -550,10 +795,13 @@ void AudioEngine::captureInput(oboe::AudioStream* in, bool mayStart) {
     const int64_t left = limit > 0 ? limit - mRecFramesCaptured.load(std::memory_order_relaxed)
         - mRecDropped.load(std::memory_order_relaxed) : got;
     const auto frames = static_cast<size_t>(std::clamp<int64_t>(left, 0, got));
+    if (mAudioDiagnostics.active() && frames)
+        mAudioDiagnostics.input(mInBuf.data(), frames, inCh, mInBytesPerSample, fl, mInFormat);
     if (mRecRing->write(mInBuf.data(), frames * mInBytesPerFrame)) {
         mRecFramesCaptured.fetch_add(static_cast<int64_t>(frames), std::memory_order_relaxed);
     } else {
         mRecDropped.fetch_add(static_cast<int64_t>(frames), std::memory_order_relaxed);
+        mAudioDiagnostics.overflow(frames);
     }
     if (pl == 0.0f && pr == 0.0f) mRecSilent.fetch_add(static_cast<int64_t>(frames), std::memory_order_relaxed);
     else mRecSilent.store(0, std::memory_order_relaxed);
@@ -563,6 +811,16 @@ void AudioEngine::captureInput(oboe::AudioStream* in, bool mayStart) {
             int expected = kTransportRecording;
             mTransport.compare_exchange_strong(expected, kTransportStopped, std::memory_order_release);
         }
+    }
+}
+
+void AudioEngine::inputReadError(oboe::Result error) {
+    mInputCalibration.interrupted();
+    if (error != oboe::Result::ErrorDisconnected || !mWroteInputLoss)
+        mAudioDiagnostics.error(error);
+    if (error == oboe::Result::ErrorDisconnected && !mWroteInputLoss) {
+        mWroteInputLoss = true;
+        noteStreamLoss();
     }
 }
 
@@ -960,6 +1218,19 @@ void AudioEngine::advancePlayhead(int frames) {
     mPlayhead.store(ph, std::memory_order_release);
 }
 
+namespace {
+int countXRuns(oboe::ResultWithValue<int32_t> value, int32_t& seen,
+               std::atomic<int64_t>& total, std::atomic<bool>& available) {
+    if (!value) return 0;
+    if (seen < 0) available.store(true, std::memory_order_relaxed);
+    const int32_t now = value.value();
+    const int32_t added = seen >= 0 && now > seen ? now - seen : 0;
+    seen = now;
+    if (added) total.fetch_add(added, std::memory_order_relaxed);
+    return added;
+}
+}
+
 // Every 8 bursts: counts the dropouts the device reports, gives the speaker
 // buffer one more burst for them, and fits it to whether anybody hears
 // themselves. Neither call blocks or allocates.
@@ -967,19 +1238,13 @@ void AudioEngine::tuneOutput(oboe::AudioStream* out, oboe::AudioStream* in, int 
     mByHandLeft = std::max<int64_t>(0, mByHandLeft - frames);
     if (!out || --mTuneCountdown > 0) return;
     mTuneCountdown = 8;
-    bool late = false;
-    if (auto x = out->getXRunCount()) {
-        int32_t total = x.value();
-        if (in) {
-            auto xi = in->getXRunCount();
-            if (xi) total += xi.value();
-        }
-        late = total > mXRunsSeen;
-        if (late) mXRunsPub.fetch_add(total - mXRunsSeen, std::memory_order_relaxed);
-        mXRunsSeen = total;
-        // Streams that have only just begun stumble whatever they hold.
-        if (late && mOutGate >= 1.0f) mExtraBursts = std::min(mExtraBursts + 1, kMostExtraBursts);
-    }
+    const int outXruns = countXRuns(out->getXRunCount(), mOutputXRunsSeen, mOutXRunsPub, mOutXRunsAvailable);
+    const int inXruns = in && mInputXrunsTrustworthy ? countXRuns(in->getXRunCount(), mInputXRunsSeen, mInXRunsPub, mInXRunsAvailable) : 0;
+    if (mAudioDiagnostics.active())
+        mAudioDiagnostics.xruns(inXruns, outXruns, mInXRunsAvailable.load(std::memory_order_relaxed));
+    const bool late = outXruns > 0;
+    // Additional speaker buffering only addresses output underruns.
+    if (late && mOutGate >= 1.0f) mExtraBursts = std::min(mExtraBursts + 1, kMostExtraBursts);
     const int32_t want = bufferFor(mHearsLive || mByHandLeft > 0);
     if (want <= 0 || want == mOutBufferFrames) return;
     // The delay a take is placed by stays what it was when it began, but for a dropout.
@@ -999,6 +1264,7 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream, vo
     // since the scope lives for the whole burst. See RtCheck.h.
     PAW_ASSERT_RT();
     PAW_RT_SCOPE();
+    AudioDiagnostics::Callback diagnostics(mAudioDiagnostics, numFrames);
     if (!mFpuConfigured) {  // first burst on this callback thread
         enableFlushToZero();
         mFpuConfigured = true;
@@ -1047,6 +1313,9 @@ oboe::DataCallbackResult AudioEngine::onAudioReady(oboe::AudioStream* stream, vo
     if (in) {
         mMonitor.pull(mMonFloat.data(), frames);
         const MonitorFifo::Stats& ms = mMonitor.stats();
+        if (mAudioDiagnostics.active())
+            mAudioDiagnostics.monitor(ms.underruns - mMonUnderrunsPub.load(std::memory_order_relaxed),
+                                      ms.skips - mMonSkipsPub.load(std::memory_order_relaxed));
         mMonUnderrunsPub.store(ms.underruns, std::memory_order_relaxed);
         mMonSkipsPub.store(ms.skips, std::memory_order_relaxed);
         mMonCushionPub.store(ms.cushion, std::memory_order_relaxed);
@@ -1495,6 +1764,7 @@ void AudioEngine::openSong(int64_t gen) {
         LOGE("openSong while a take is running; punching out first");
         finishRecordAsyncLocked(false);
     }
+    cancelInputCalibrationLocked();
     resetSongScopeLocked();
     mSongGen.store(gen, std::memory_order_release);
     mDropLogged = false;
@@ -1610,6 +1880,7 @@ void AudioEngine::setTrackChain(int64_t gen, int trackId, EffectChain* chain) {
 // -------------------------------------------------------------- transport --
 
 void AudioEngine::playLocked() {
+    if (mInputCalibration.state() != InputCalibrationCapture::Idle) cancelInputCalibrationLocked();
     if (mTransport.load(std::memory_order_relaxed) == kTransportStopped)
         mTransport.store(kTransportPlaying, std::memory_order_release);
     wakeDiskLocked();  // the rings are about to start draining
@@ -1722,6 +1993,7 @@ int AudioEngine::toggleRecordSession(int64_t gen, const std::string& dir,
     const int64_t countIn = mTransport.load(std::memory_order_relaxed) == kTransportStopped
                                     ? std::max<int64_t>(0, countInFramesIfStopped)
                                     : 0;
+    if (mInputCalibration.state() != InputCalibrationCapture::Idle) cancelInputCalibrationLocked();
     mRecError = startRecordLocked(dir, baseName, countIn, frameLimit);
     return mRecError.empty() ? kRecToggleStarted : kRecToggleError;
 }
@@ -1896,6 +2168,7 @@ bool AudioEngine::latencyTestStart() {
     if (!mStreamsOpen.load(std::memory_order_relaxed) || !mInStream || mRecSessionOwned ||
         mTransport.load(std::memory_order_relaxed) != kTransportStopped)
         return false;
+    if (mInputCalibration.state() != InputCalibrationCapture::Idle) cancelInputCalibrationLocked();
     return mProbe.start(mSampleRate.load(std::memory_order_relaxed),
                         mTicks.load(std::memory_order_acquire));
 }
@@ -2201,7 +2474,8 @@ void AudioEngine::stateSnapshot(int64_t* out) {
     out[kStDroppedCalls] = mDroppedCalls.load(std::memory_order_relaxed);
     out[kStMissingTakes] = mMissingTakes.load(std::memory_order_relaxed);
     out[kStPreviewPos] = mPreviewPosPub.load(std::memory_order_relaxed);
-    out[kStXRuns] = open ? mXRunsPub.load(std::memory_order_relaxed) + mRingsDry.load(std::memory_order_relaxed) : 0;
+    out[kStXRuns] = open ? mOutXRunsPub.load(std::memory_order_relaxed) + mInXRunsPub.load(std::memory_order_relaxed) + mRingsDry.load(std::memory_order_relaxed) : 0;
+    out[kStInputXRunsAvailable] = inOpen && mInXRunsAvailable.load(std::memory_order_relaxed) ? 1 : 0;
     out[kStOutputBuffer] = open ? mOutBufferPub.load(std::memory_order_relaxed) : 0;
     out[kStMonitorUnderruns] = inOpen ? mMonUnderrunsPub.load(std::memory_order_relaxed) : 0;
     out[kStMonitorSkips] = inOpen ? mMonSkipsPub.load(std::memory_order_relaxed) : 0;

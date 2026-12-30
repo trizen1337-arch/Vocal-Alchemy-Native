@@ -139,4 +139,30 @@ internal fun ColumnScope.IoSettings(controller: SongController) {
             modifier = Modifier.padding(vertical = 8.dp),
         )
     }
+    InputCalibrationPanel(controller)
+    VSpace(10.dp)
+    PanelGroup {
+        SectionLabel("Recording diagnostics", Modifier.padding(top = 6.dp, bottom = 2.dp))
+        Text(
+            "Collects local audio statistics until you stop or leave the song. Audio is never included.",
+            style = DimStyle,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+        AppButton(
+            if (controller.collectingAudioDiagnostics) "Stop diagnostics" else "Start diagnostics",
+            accent = Colors.accent,
+            onClick = controller::toggleAudioDiagnostics,
+            modifier = Modifier.fillMaxWidth(),
+            height = 48.dp,
+        )
+        if (controller.collectingAudioDiagnostics || controller.finishedAudioDiagnostics != null) {
+            AppButton(
+                "Copy diagnostic report",
+                accent = Colors.accent,
+                onClick = controller::copyAudioDiagnostics,
+                modifier = Modifier.fillMaxWidth(),
+                height = 48.dp,
+            )
+        }
+    }
 }

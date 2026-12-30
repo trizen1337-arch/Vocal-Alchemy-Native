@@ -51,18 +51,18 @@ if (kind !== 'plain') await step('a beat', async () => {
 });
 // The app, the way a phone gets it: whole and the right one, and going on in the middle after a break.
 if (kind === 'plain') await step('the app', async () => {
-  const about = await (await fetch(live + '/get.json')).json(), at = `${live}/v1/app/${about.file}`;
+  const about = await (await fetch(live + '/get.json')).json(), middle = Math.floor(about.bytes / 2), at = `${live}/v1/app/${about.file}`;
   const all = await fetch(at), bytes = Buffer.from(await all.arrayBuffer()), print = (await import('node:crypto')).createHash('sha256').update(bytes).digest('hex');
-  const rest = await fetch(at, { headers: { range: 'bytes=100000000-100000999' } }), part = Buffer.from(await rest.arrayBuffer());
-  if (print !== about.sha256 || bytes.length !== about.bytes || rest.status !== 206 || !part.equals(bytes.subarray(100000000, 100001000))) throw new Error(`${all.status} ${bytes.length} ${print} ${rest.status} ${part.length}`);
+  const rest = await fetch(at, { headers: { range: `bytes=${middle}-${middle + 999}` } }), part = Buffer.from(await rest.arrayBuffer());
+  if (print !== about.sha256 || bytes.length !== about.bytes || rest.status !== 206 || !part.equals(bytes.subarray(middle, middle + 1000))) throw new Error(`${all.status} ${bytes.length} ${print} ${rest.status} ${part.length}`);
   return [about.name, all.headers.get('content-type'), all.headers.get('content-disposition'), bytes.length, 'the right print', rest.headers.get('content-range')];
 });
-// What came with the version of beta 2.
-if (kind === 'plain') await step('beta 2 website', async () => {
-  const of = async (f) => (await page.request.get(`${live}/${f}`)).text(), v = await of('js/version.js');
-  if (!v.includes('0.1.0-beta.2')) throw new Error(v.slice(0, 200));
-  const main = await of('js/app.js');
-  return [v.match(/VERSION = '([^']+)/)[1], main.length];
+// The website is the one built from this app, and has the question for the house rules in it.
+if (kind === 'plain') await step('this version', async () => {
+  const wants = /versionName\s*=\s*"([^"]+)"/.exec(await (await import('node:fs/promises')).readFile(new URL('../../app/build.gradle.kts', import.meta.url), 'utf8'))[1];
+  const has = /VERSION = '([^']+)/.exec(await (await page.request.get(`${live}/js/version.js`)).text())?.[1], rules = await page.request.get(live + '/v1/community-rules');
+  if (has !== wants || rules.status() !== 200) throw new Error(`${has}, not ${wants}; house rules ${rules.status()}`);
+  return [has, await rules.json()];
 });
 for (const s of [...new Set(said)].slice(0, 15)) console.log('LIVE said', s);
 await browser.close();

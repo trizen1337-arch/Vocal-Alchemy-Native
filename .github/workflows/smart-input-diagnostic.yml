@@ -1,0 +1,96 @@
+name: Smart Input diagnostic APK
+# Builds the isolated offline preview for a microphone test on a phone. It only
+# builds: read-only token, no secrets, no signing key, nothing published or deployed.
+on:
+  push:
+    branches: ['claude/smart-input-verification', 'codex/smart-input-defect-remediation']
+    paths: ['app/**', 'gradle/**', '*.gradle.kts', 'gradle.properties', '.github/workflows/smart-input-diagnostic.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: smart-input-diagnostic-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Android SDK packages
+        shell: bash
+        run: |
+          set -eu
+          manager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
+          test -d "$ANDROID_HOME/ndk/28.2.13676358"
+      - name: Compile the offline preview
+        run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaOfflinePreview=true :app:assembleDebug
+      - name: Check what was packaged
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/aapt2" dump badging "$apk" > /tmp/badging.txt
+          grep -E "^package|^application-label:|^native-code|^minSdkVersion|^sdkVersion" /tmp/badging.txt | sed 's/^/BADGE /'
+          grep -q "^package: name='com.deivox.studio.preview'" /tmp/badging.txt
+          "$tools/apksigner" verify --print-certs "$apk" | grep "SHA-256" | sed 's/^/BADGE /'
+          # Every native method of the calibration panel and the report has its code in the engine.
+          mkdir -p /tmp/apk && unzip -qo "$apk" 'lib/arm64-v8a/*' 'classes*.dex' -d /tmp/apk
+          nm=$(ls "$ANDROID_HOME"/ndk/28.2.13676358/toolchains/llvm/prebuilt/*/bin/llvm-nm)
+          "$nm" -D --defined-only /tmp/apk/lib/arm64-v8a/libpaw-engine.so | awk '{print $NF}' > /tmp/symbols.txt
+          for n in ui_InputCalibrationBridge_begin ui_InputCalibrationBridge_status ui_InputCalibrationBridge_version ui_InputCalibrationBridge_finish ui_InputCalibrationBridge_cancel ui_InputCalibrationBridge_peak ui_InputCalibrationBridge_inputLost Engine_setAudioDiagnostics Engine_audioDiagnostics; do
+            grep -qx "Java_org_paw_app_$n" /tmp/symbols.txt
+            echo "JNI $n is there"
+          done
+          mkdir -p out
+          name="Deivox-Smart-Input-diagnostic-${GITHUB_SHA::7}"
+          cp "$apk" "out/$name.apk"
+          (cd out && sha256sum "$name.apk" | tee "$name.apk.sha256" | sed 's/^/BADGE /' && stat -c 'BADGE %s bytes' "$name.apk")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smart-input-diagnostic-apk
+          path: out/
+          if-no-files-found: error
+  # The build other people would get leaves out what nothing seems to call. The
+  # panel's native methods are found by name, so they have to survive that.
+  shrunk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Android SDK packages
+        shell: bash
+        run: |
+          set -eu
+          manager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
+          test -d "$ANDROID_HOME/ndk/28.2.13676358"
+      - name: Compile the shrunk build, kept nowhere
+        run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaOfflinePreview=true :app:assembleRelease
+      - name: The native methods kept their names
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -E "InputCalibrationBridge" app/build/outputs/mapping/release/mapping.txt | sed 's/^/SHRUNK /' | head
+          mkdir -p /tmp/apk && unzip -qo app/build/outputs/apk/release/app-release.apk 'classes*.dex' -d /tmp/apk
+          "$ANDROID_HOME"/build-tools/36.0.0/dexdump -l plain /tmp/apk/classes*.dex > /tmp/dex.txt
+          awk "/Class descriptor/ {on = /Lorg\/paw\/app\/ui\/InputCalibrationBridge;/} on && /name  /" /tmp/dex.txt | sed 's/^/SHRUNK /'
+          for n in begin status version finish cancel peak inputLost; do
+            awk "/Class descriptor/ {on = /Lorg\/paw\/app\/ui\/InputCalibrationBridge;/} on" /tmp/dex.txt | grep -q "name  *: '$n'"
+          done

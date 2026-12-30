@@ -103,12 +103,27 @@ export class Host {
     let got = this.m['_Java_org_paw_app_Engine_' + name](this.env, 0, ...real)
     if (FILLS.has(name)) args.forEach((v, i) => { if ('IFJ'.includes(sig[i])) { const back = this.take(sig[i], real[i]); for (let k = 0; k < back.length; k++) v[k] = back[k] } })
     held.forEach((o) => this.m._web_free(o))
+    if (name === 'setAudioDiagnostics') this.diagnosticEvents = args[0] ? {} : null
     if (ret === 'v') return undefined
     if (ret === 'z') return got !== 0
     if (ret === 'j') return Number(got)
     if ('ifd'.includes(ret)) return got
     const out = this.take(ret, got)
     this.m._web_free(got)
+    if (name === 'audioDiagnostics') {
+      const report = JSON.parse(out)
+      if (report.input) report.input.requestedRouteMatched = this.micSettings?.selectedTrackMatched ?? null
+      if (report.output) report.output.requestedRouteMatched = this.outputSelection === 'explicit' ? true : null
+      report.browser = {
+        contextRateHz: this.ctx?.sampleRate ?? null,
+        input: this.micSettings ?? null,
+        outputSelection: this.outputSelection ?? 'system default',
+        outputBaseLatencyMs: this.ctx?.baseLatency === undefined ? null : this.ctx.baseLatency * 1000,
+        events: this.diagnosticEvents ?? {},
+        inputHardwareXrunsAvailable: false,
+      }
+      return JSON.stringify(report)
+    }
     return out
   }
 
@@ -156,41 +171,107 @@ export class Host {
     }, 4)
   }
 
+  diagnosticEvent(name) {
+    if (this.diagnosticEvents) this.diagnosticEvents[name] = (this.diagnosticEvents[name] ?? 0) + 1
+  }
+
+  copyAudioDiagnostics(report, copied, downloaded) {
+    const download = () => {
+      const url = URL.createObjectURL(new Blob([report], { type: 'application/json' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'deivox-audio-diagnostics.json'
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      downloaded()
+    }
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(report).then(copied, download)
+    else download()
+  }
+
   // ---- sound ----
   /** Opens the speaker and, for inputId other than 0, the microphone; "" when it worked. */
   async openStreams(inputId, outputId, rate, builtin) {
     try {
       await this.openContext(rate)
-      if (outputId > 1 && this.ctx.setSinkId) await this.ctx.setSinkId(this.outputs?.get(outputId) ?? '').catch(() => {})
+      this.outputSelection = 'system default'
+      if (this.ctx.setSinkId) {
+        const sink = outputId > 1 ? this.outputs?.get(outputId) : ''
+        try {
+          if (sink === undefined) throw new Error('Device unavailable')
+          await this.ctx.setSinkId(sink)
+          if (outputId > 1) this.outputSelection = 'explicit'
+        } catch {
+          this.outputSelection = 'requested output unavailable'
+          this.diagnosticEvent('outputSelectionFailed')
+        }
+      }
       this.closeMic()
+      this.micSettings = null
+      const speakerOnly = async (message = '') => {
+        await this.wake()
+        this.m._web_sound(this.ctx.sampleRate, 0, this.outMs(), 0)
+        const error = this.call('openStreams', 'iiiz', 's', 0, outputId, rate, builtin)
+        return error || message
+      }
       let channels = 0, inMs = 0
       if (inputId !== 0) {
         const want = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 }, sampleRate: { ideal: rate } }
         const device = this.inputs?.get(inputId)
-        if (device && !builtin) want.deviceId = { exact: device }
+        if (!builtin) {
+          if (!device) {
+            this.diagnosticEvent('inputSelectionFailed')
+            return await speakerOnly('The selected microphone is unavailable. Reconnect it or choose another input.')
+          }
+          want.deviceId = { exact: device }
+        }
         // Without a microphone the song still plays; pressing Record says what to do.
         const stream = await this.mic(want).catch((e) => { if (['NotAllowedError', 'NotFoundError'].includes(e?.name)) return null; throw e })
-        if (!stream) { await this.wake(); this.m._web_sound(this.ctx.sampleRate, 0, this.outMs(), 0); return this.call('openStreams', 'iiiz', 's', 0, outputId, rate, builtin) }
+        if (!stream && !builtin) {
+          this.diagnosticEvent('inputSelectionFailed')
+          return await speakerOnly('Could not open the selected microphone. Check permissions and reconnect it.')
+        }
+        if (!stream) return await speakerOnly()
+        this.stream = stream
         const track = stream.getAudioTracks()[0]
+        if (!track) {
+          this.diagnosticEvent('inputSelectionFailed')
+          this.closeMic()
+          return await speakerOnly('The selected microphone did not provide an audio track.')
+        }
         const set = track.getSettings?.() ?? {}
         channels = Math.min(2, Math.max(1, set.channelCount ?? 1))
+        const number = value => Number.isFinite(value) ? value : null
+        const flag = value => typeof value === 'boolean' ? value : null
+        this.micSettings = {
+          requestedRateHz: rate, requestedChannels: 2,
+          trackRateHz: number(set.sampleRate), trackSampleBits: number(set.sampleSize),
+          trackChannels: number(set.channelCount),
+          selectedTrackMatched: want.deviceId && typeof set.deviceId === 'string' ? set.deviceId === device : null,
+          echoCancellation: flag(set.echoCancellation), noiseSuppression: flag(set.noiseSuppression),
+          autoGainControl: flag(set.autoGainControl),
+        }
         inMs = (set.latency > 0 ? set.latency : 0.01) * 1000
         this.micGone = false
         // The microphone is taken away: for a call, by another app, or because it was unplugged. What
         // was sung up to then is kept, so the studio hears of it before the sound is opened anew.
-        track.addEventListener('ended', () => { if (this.stream !== stream) return; this.micGone = true; this.onMicTaken?.(); this.m._web_sound_lost() })
+        track.addEventListener('ended', () => { if (this.stream !== stream) return; this.diagnosticEvent('inputEnded'); this.micGone = true; this.onMicTaken?.(); this.m._web_sound_lost() })
         // It can also only go dead, and come back. A short blink is nobody's business.
-        track.addEventListener('mute', () => setTimeout(() => { if (this.stream === stream && track.muted) { this.micGone = true; this.onMicTaken?.() } }, 250))
-        track.addEventListener('unmute', () => { if (this.stream === stream) this.micGone = false })
-        this.stream = stream
+        track.addEventListener('mute', () => setTimeout(() => { if (this.stream === stream && track.muted) { this.diagnosticEvent('inputMuted'); this.micGone = true; this.onMicTaken?.() } }, 250))
+        track.addEventListener('unmute', () => { if (this.stream === stream) { this.diagnosticEvent('inputUnmuted'); this.micGone = false } })
         this.lookAgain?.()  // names are only told once the microphone is allowed
         this.source = this.ctx.createMediaStreamSource(stream)
         this.source.connect(this.node)
       }
       await this.wake()
       this.m._web_sound(this.ctx.sampleRate, channels, this.outMs(), inMs)
-      return this.call('openStreams', 'iiiz', 's', inputId, outputId, rate, builtin)
+      const error = this.call('openStreams', 'iiiz', 's', inputId, outputId, rate, builtin)
+      if (error) this.closeMic()
+      return error
     } catch (e) {
+      this.diagnosticEvent('streamOpenFailed')
+      this.call('closeStreams', '', 'v')
+      this.closeMic()
       return String(e?.message ?? e)
     }
   }
@@ -211,11 +292,11 @@ export class Host {
       numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'max', channelInterpretation: 'discrete',
       processorOptions: { bytes: this.wasm, memory: m.wasmMemory, self: m._web_worklet_self(), stack: m._web_worklet_stack(), stackSize: m._web_worklet_stack_size(), buffers: m._web_worklet_buffers() },
     })
-    this.node.onprocessorerror = () => { this.broken = true; console.error('the sound stopped'); this.onStopped?.('The sound thread ended') }
+    this.node.onprocessorerror = () => { this.diagnosticEvent('processorError'); this.broken = true; console.error('the sound stopped'); this.onStopped?.('The sound thread ended') }
     this.node.port.onmessage = (e) => { this.said = e.data }
     this.node.connect(this.ctx.destination)
     // A call, or another app, takes the sound away: iPhones say so.
-    this.ctx.addEventListener('statechange', () => { if (this.ctx.state === 'interrupted') this.onSoundTaken?.() })
+    this.ctx.addEventListener('statechange', () => { if (this.ctx.state === 'interrupted') { this.diagnosticEvent('contextInterrupted'); this.onSoundTaken?.() } })
   }
   /** Browsers hold sound back until a touch, and a call can take it away. */
   async wake() {
@@ -259,19 +340,32 @@ export class Host {
       const named = all.filter((d) => d.label && d.deviceId && !['default', 'communications'].includes(d.deviceId))
       const own = /built-?in|internal|iphone|ipad|macbook|imac|camera|webcam|microphone array|realtek|speakerphone|android|bottom|front|back/i, air = /airpods|bluetooth|hands-?free|buds|wireless/i, head = /headset|headphone|earphone|earbud|wired/i
       this.inputs = new Map(); this.outputs = new Map()
-      let id = 2
       const inputs = [], outputs = []
-      for (const d of named.filter((d) => d.kind === 'audioinput')) if (!own.test(d.label) && !air.test(d.label) && !head.test(d.label)) { this.inputs.set(id, d.deviceId); inputs.push({ id: id++, name: plain(d.label) }) }
+      for (const d of named.filter((d) => d.kind === 'audioinput')) if (!own.test(d.label) && !air.test(d.label) && !head.test(d.label)) {
+        const id = routeId(d)
+        this.inputs.set(id, d.deviceId)
+        inputs.push({ id, name: plain(d.label) })
+      }
       // What the device plays through by itself. A page isn't told which that
       // is; a headset's own microphone gives it away.
       const mics = named.filter((d) => d.kind === 'audioinput').map((d) => d.label)
       const bt = mics.find((l) => air.test(l)), wired = mics.find((l) => head.test(l))
       outputs.push(bt ? { id: 1, name: plain(bt), kind: 'bluetooth' } : wired ? { id: 1, name: 'Headphones', kind: 'wired' } : { id: 1, name: 'Phone speaker', kind: 'speaker' })
-      if ('setSinkId' in (globalThis.AudioContext?.prototype ?? {})) for (const d of named.filter((d) => d.kind === 'audiooutput')) { this.outputs.set(id, d.deviceId); outputs.push({ id: id++, name: plain(d.label), kind: 'other' }) }
+      if ('setSinkId' in (globalThis.AudioContext?.prototype ?? {})) for (const d of named.filter((d) => d.kind === 'audiooutput')) {
+        const id = routeId(d)
+        this.outputs.set(id, d.deviceId)
+        outputs.push({ id, name: plain(d.label), kind: 'other' })
+      }
       const now = JSON.stringify([inputs, outputs])
       if (now !== was) { was = now; tell(inputs, outputs) }
     }
     const plain = (l) => l.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, '')
+    const ids = new Map()
+    const routeId = d => {
+      const key = d.kind + ':' + d.deviceId
+      if (!ids.has(key)) ids.set(key, ids.size + 2)
+      return ids.get(key)
+    }
     let over = false, was = ''
     this.lookAgain = look
     look()

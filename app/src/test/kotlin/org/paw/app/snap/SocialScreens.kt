@@ -595,6 +595,10 @@ class SocialScreens : SnapshotBase() {
         icon("Make something").performTouchInput { longClick() }
         wait("the microphone") { ears.open }
         compose.runOnIdle { ears.done("show me the battles") }
+        // What was heard is shown first, and nothing happens before the tap.
+        waitFor("Is this what you meant?")
+        assertTrue("Nothing moved before the tap", s.stack.none { it is Route.Battles })
+        text("Open the battles").performScrollTo().performClick()
         wait("the battles") { s.stack.lastOrNull() is Route.Battles }
     }
 

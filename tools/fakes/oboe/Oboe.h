@@ -22,7 +22,7 @@ enum class Usage { Media };
 enum class AudioFormat { Invalid, Unspecified, I16, Float, I24, I32 };
 enum class SampleRateConversionQuality { Medium };
 enum class InputPreset { Camcorder, Unprocessed };
-enum class Result { OK, ErrorDisconnected, ErrorClosed };
+enum class Result { OK, ErrorInvalidRate, ErrorInvalidFormat, ErrorDisconnected, ErrorClosed, ErrorUnavailable };
 enum class DataCallbackResult { Continue, Stop };
 inline const char* convertToText(Result) { return "result"; }
 
@@ -40,6 +40,7 @@ struct ResultWithValue {
 struct FakeAir {
     static inline std::atomic<int> delay{1000};     // frames, speaker to mic
     static inline std::atomic<float> level{0.5f};   // what the mic picks up of it
+    static inline std::atomic<float> dcOffset{0.0f};
     static inline std::atomic<float> voice{0.0f};   // a 440 Hz singer
     static inline std::vector<float> played;        // mono, everything output
     static inline std::vector<float> stereo;        // the same, as it went out
@@ -59,6 +60,11 @@ struct FakeAir {
     // going in, dying away.
     static inline std::atomic<float> thump{0.0f};
     // Output dropouts the "hardware" reports, and the buffer size asked for.
+    static inline std::atomic<int> inputRate{48000}, outputRate{48000};
+    static inline std::atomic<int> micChannels{1};
+    static inline std::atomic<bool> micRejectsStereo{false}, micDisconnected{false};
+    static inline std::atomic<int> inputXruns{0};
+    static inline std::atomic<bool> inputXrunsTrustworthy{true};
     static inline std::atomic<int> xruns{0};
     static inline std::atomic<int> bufferSize{0};
     static inline std::mutex lock;
@@ -114,6 +120,7 @@ public:
     Result close() { return stop(); }
     // Input: mono 16-bit, as a phone mic delivers it.
     ResultWithValue<int32_t> read(void* dst, int32_t frames, int64_t) {
+        if (FakeAir::micDisconnected.load()) return Result::ErrorDisconnected;
         int64_t now = FakeAir::outFrames.load();
         if (const int ppm = FakeAir::drift.load()) now += (now - openedAt) * ppm / 1000000;
         if (const int b = FakeAir::inBurst.load(); b > 0) {
@@ -135,20 +142,25 @@ public:
             // Frame k of the input is captured in the same instant frame k of
             // the output starts, so a sound played at k arrives at k + delay.
             const int64_t k = readPos + i - FakeAir::delay + kBurst;
-            float v = FakeAir::voice * std::sin(6.2831853f * 440.0f * static_cast<float>((readPos + i) % 48000) / 48000.0f);
+            float v = FakeAir::dcOffset + FakeAir::voice * std::sin(6.2831853f * 440.0f * static_cast<float>((readPos + i) % 48000) / 48000.0f);
             if (k >= 0 && k < static_cast<int64_t>(FakeAir::played.size())) v += FakeAir::level * FakeAir::played[k];
             const int64_t open = readPos + i - openedAt;
             if (open < 7200) v += FakeAir::thump * std::exp(-static_cast<float>(open) / 1500.0f) * std::cos(0.02f * static_cast<float>(open));
-            p[i] = static_cast<int16_t>(std::lround(std::fmax(-1.0f, std::fmin(1.0f, v)) * 32767.0f));
+            const auto sample = static_cast<int16_t>(std::lround(std::fmax(-1.0f, std::fmin(1.0f, v)) * 32767.0f));
+            p[i * channels] = sample;
+            if (channels == 2) p[i * channels + 1] = -sample;
         }
         readPos += n;
         return n;
     }
-    int getSampleRate() const { return 48000; }
-    int getChannelCount() const { return dir == Direction::Input ? 1 : 2; }
+    int channels = 1;
+    int getSampleRate() const { return dir == Direction::Input ? FakeAir::inputRate.load() : FakeAir::outputRate.load(); }
+    int getChannelCount() const { return dir == Direction::Input ? channels : 2; }
     AudioFormat getFormat() const { return dir == Direction::Input ? AudioFormat::I16 : AudioFormat::Float; }
     int getDeviceId() const { return 1; }
-    int getBytesPerFrame() const { return dir == Direction::Input ? 2 : 8; }
+    SharingMode getSharingMode() const { return SharingMode::Exclusive; }
+    PerformanceMode getPerformanceMode() const { return PerformanceMode::LowLatency; }
+    int getBytesPerFrame() const { return dir == Direction::Input ? channels * 2 : 8; }
     int getBytesPerSample() const { return dir == Direction::Input ? 2 : 4; }
     ResultWithValue<double> calculateLatencyMillis() { return 10.0; }
     void setPerformanceHintEnabled(bool) {}
@@ -160,12 +172,14 @@ public:
         FakeAir::bufferSize = n;
         return n;
     }
-    ResultWithValue<int32_t> getXRunCount() { return dir == Direction::Output ? FakeAir::xruns.load() : 0; }
+    bool reportsInputXruns() const { return FakeAir::inputXrunsTrustworthy.load(); }
+    ResultWithValue<int32_t> getXRunCount() { return dir == Direction::Output ? FakeAir::xruns.load() : FakeAir::inputXruns.load(); }
 };
 
 class AudioStreamBuilder {
     Direction d = Direction::Output;
     AudioStreamDataCallback* cb = nullptr;
+    int channels = 2;
 public:
     AudioStreamBuilder* setDirection(Direction x) { d = x; return this; }
     AudioStreamBuilder* setPerformanceMode(PerformanceMode) { return this; }
@@ -175,14 +189,17 @@ public:
     AudioStreamBuilder* setFormatConversionAllowed(bool) { return this; }
     AudioStreamBuilder* setSampleRate(int) { return this; }
     AudioStreamBuilder* setSampleRateConversionQuality(SampleRateConversionQuality) { return this; }
-    AudioStreamBuilder* setChannelCount(int) { return this; }
+    AudioStreamBuilder* setChannelCount(int n) { channels = n; return this; }
     AudioStreamBuilder* setDeviceId(int) { return this; }
     AudioStreamBuilder* setInputPreset(InputPreset) { return this; }
     AudioStreamBuilder* setDataCallback(AudioStreamDataCallback* c) { cb = c; return this; }
     AudioStreamBuilder* setErrorCallback(AudioStreamErrorCallback*) { return this; }
     Result openStream(std::shared_ptr<AudioStream>& out) {
+        if (d == Direction::Input && channels == 2 && FakeAir::micRejectsStereo.load())
+            return Result::ErrorInvalidFormat;
         out = std::make_shared<AudioStream>();
         out->dir = d; out->cb = cb;
+        out->channels = std::min(channels, FakeAir::micChannels.load());
         return Result::OK;
     }
 };
