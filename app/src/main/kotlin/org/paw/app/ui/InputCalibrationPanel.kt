@@ -1,7 +1,5 @@
 package org.paw.app.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
 import android.os.SystemClock
 import androidx.annotation.Keep
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,9 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -41,7 +37,6 @@ private enum class CalibrationStep { Start, CountQuiet, Quiet, Ready, CountPerfo
 
 @Composable
 internal fun InputCalibrationPanel(controller: SongController) {
-    val context = LocalContext.current
     val st = controller.status
     val idle = st.transport == TRANSPORT_STOPPED && !st.recording && !st.recPending && !controller.latencyTesting
     var open by remember(controller) { mutableStateOf(false) }
@@ -51,18 +46,16 @@ internal fun InputCalibrationPanel(controller: SongController) {
     var deadline by remember(controller) { mutableStateOf(0L) }
     var countdown by remember(controller) { mutableStateOf(3) }
     var inputPeak by remember(controller) { mutableStateOf(0f) }
+    var resultRoute by remember(controller) { mutableStateOf(controller.latencyInput to controller.activeOutputRoute) }
 
     fun fail(reason: String) {
         InputCalibrationBridge.cancel()
+        controller.calibratingInput = false
         message = reason
         step = CalibrationStep.Failed
     }
 
     fun start(quiet: Boolean) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            fail("Allow microphone access in Android Settings, then reopen Studio.")
-            return
-        }
         val problem = InputCalibrationBridge.begin(quiet)
         if (problem.isNotEmpty()) {
             fail(problem)
@@ -79,7 +72,7 @@ internal fun InputCalibrationPanel(controller: SongController) {
 
     fun prepare(quiet: Boolean) {
         countdown = 3
-        if (quiet) version = InputCalibrationBridge.version()
+        if (quiet) controller.calibratingInput = true
         step = if (quiet) CalibrationStep.CountQuiet else CalibrationStep.CountPerformance
     }
 
@@ -92,17 +85,28 @@ internal fun InputCalibrationPanel(controller: SongController) {
                     countdown = remaining
                     delay(1000)
                 }
-                if (InputCalibrationBridge.version() == version) start(quiet)
+                if (quiet) {
+                    val until = SystemClock.elapsedRealtime() + 5000
+                    while (!controller.status.inputOpen && controller.calibratingInput &&
+                        SystemClock.elapsedRealtime() < until) delay(50)
+                    if (controller.calibratingInput && controller.status.inputOpen) start(true)
+                    else fail("Microphone unavailable. Check permission and reconnect the selected input.")
+                } else if (InputCalibrationBridge.version() == version) start(false)
                 else fail(explainChange())
             }
         }
-        DisposableEffect(controller) { onDispose { InputCalibrationBridge.cancel() } }
+        DisposableEffect(controller) {
+            onDispose {
+                InputCalibrationBridge.cancel()
+                controller.calibratingInput = false
+            }
+        }
         LaunchedEffect(controller) {
             while (true) {
                 inputPeak = if (controller.status.inputOpen && !controller.status.deviceLost)
                     InputCalibrationBridge.peak().takeIf { it.isFinite() } ?: 0f else 0f
                 if (step == CalibrationStep.Quiet || step == CalibrationStep.Ready ||
-                    step == CalibrationStep.Performance || step == CalibrationStep.Result) {
+                    step == CalibrationStep.Performance) {
                     val status = InputCalibrationBridge.status()
                     val interrupted = controller.status.deviceLost || status.startsWith("Microphone capture was interrupted")
                     if (interrupted) {
@@ -111,15 +115,20 @@ internal fun InputCalibrationPanel(controller: SongController) {
                         fail(explainChange())
                     } else if (step == CalibrationStep.Quiet || step == CalibrationStep.Performance) {
                         when (status) {
-                            "quiet ready" -> step = CalibrationStep.Ready
+                            "quiet ready" -> {
+                                step = CalibrationStep.Ready
+                                deadline = SystemClock.elapsedRealtime() + 20_000
+                            }
                             "complete" -> {
                                 val expectedVersion = version
                                 val report = withContext(Dispatchers.Default) { InputCalibrationBridge.finish(expectedVersion) }
                                 if (report.isEmpty() || InputCalibrationBridge.version() != expectedVersion)
                                     fail(explainChange())
                                 else {
+                                    resultRoute = controller.latencyInput to controller.activeOutputRoute
                                     message = report
                                     step = CalibrationStep.Result
+                                    controller.calibratingInput = false
                                 }
                             }
                             "capturing" -> if (SystemClock.elapsedRealtime() >= deadline)
@@ -128,8 +137,12 @@ internal fun InputCalibrationPanel(controller: SongController) {
                         }
                     } else if (step == CalibrationStep.Ready) {
                         if (status != "quiet ready") fail(status)
+                        else if (SystemClock.elapsedRealtime() >= deadline) fail("Calibration timed out. Measure quiet again.")
                     }
                 }
+                if (step == CalibrationStep.Result &&
+                    resultRoute != (controller.latencyInput to controller.activeOutputRoute))
+                    fail("The audio route changed. Start a fresh calibration.")
                 delay(100)
             }
         }
