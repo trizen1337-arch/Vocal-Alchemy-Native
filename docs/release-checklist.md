@@ -36,3 +36,46 @@ The candidate site keeps the published Android Beta 2 APK and existing unsigned 
 ## Draft notes
 
 **Deivox beta 5** brings deeper BARVIS lyrics and instrumentals feedback, stronger review resource protections, and the consolidated universal music sharing and account repairs. Studio saves editable projects locally while you work. Audio export creates a separate mixdown. Use **Project file** for an editable backup or transfer. Project storage belongs to the device, browser profile or desktop installation. Deliberately shared collaborations are separate. [Source and license](https://github.com/trizen1337-arch/Vocal-Alchemy-Native).
+
+## Authorization and editorial release gate · 30 December 2026
+
+The combined candidate was verified locally on `codex/editorial-role-permissions`. Its application code is `7feea48333b68a8668497bd98fc79f418b563da2`, based on `db8cf4acd49589b54c43e5fbfe0c6b857409da4c`. The following commits are in its ancestry.
+
+| Change | Commit |
+| --- | --- |
+| SEC-001 authorization foundation | `c5a937dabddf81d17fcf0b3255d1fe368b25d6a4` |
+| EDIT-001A editorial permissions | `25504ad2b801986672398849d641ff820cbb7a05` |
+| EDIT-001B recognition and promotion | `8c83c6bf3fd2e24febaa3e34b5380685db432d06` |
+| EDIT-002 enhanced rewards | `0b0c8677d4b0c30eaece3673c25bda58aba95920` |
+| Warm-cache rollout regression | `7feea48333b68a8668497bd98fc79f418b563da2` |
+
+A populated SQLite upgrade used the baseline Worker's account creation, session, song, recognition, and spotlight paths. It retained existing sessions, owner privileges, inherited Reviewer access, Premium expiry, ledger references and balances, Featured timestamps, and spotlight expiry. SQLite integrity and foreign-key checks passed, and the credit ledger reconciled to balances. The same checks passed with and without the separate News branch's `0038_news_announcements.sql`. In the News schema variant, an existing announcement retained its formatted body and release code. That variant verifies schema compatibility with News. The News application branch remains separate.
+
+The upgrade reproduced one regression. Cached Beta 5 Hot and Radio lineups continued to promote permanently featured tracks after the Worker changed. The new Worker uses versioned cache keys for both queues and uses those keys when invalidating them. The targeted test failed before the fix and passed after it. The populated upgrade then served fresh queues immediately and preserved Featured recognition through spotlight expiry. The focused regression also verified that a separate explicit Radio pick invalidates the new queue.
+
+### Local validation evidence
+
+| Check | Result |
+| --- | --- |
+| Full Worker and listener regression | 383 passed, no failures or skips. Includes existing-account and authorization regressions, role enforcement, recognition persistence, and concurrent reward and balance checks. |
+| Focused Worker rerun for accounts, editorial selections, Radio, and Hot | 35 passed, no failures or skips. |
+| Search, discovery, social, and editorial files with four-way process isolation | All four test files passed. The previously reported concurrent search failure did not recur in this run. |
+| Full web regression | 53 passed, no failures, one compiled BARVIS test skipped because a built site was unavailable. |
+| Chromium against the local website and Worker | All five scripts passed. Account continuity at phone and desktop widths, private image authorization and revocation, adult registration and invite preservation, signed-out sharing at phone and desktop widths, and editorial selections on mobile and desktop. |
+
+Run from the corresponding package directories.
+
+```sh
+(cd social/worker && node --no-warnings --test --test-isolation=none test/*.test.js test/listener/*.test.js)
+(cd web && node --no-warnings --test --test-isolation=none test/*.test.js)
+```
+
+The Worker and Chromium checks used local synthetic accounts and test doubles. No live inference or production accounts were used.
+
+### Before owner approval
+
+- [ ] Verify the target D1 migration inventory and rehearse the ordered upgrade on an authorized staging copy. Confirm prerequisite migrations through `0037_barvis_pipeline.sql`. The editorial candidate then applies `0039_editorial_assignments.sql`, `0040_editorial_picks.sql`, and `0041_editorial_rewards.sql` in that order. The `0038` gap is intentional on this branch. If News is included in the eventual release candidate, apply its `0038` before `0039`, then validate that combined code candidate.
+- [ ] Run the production web build and built-site BARVIS check, plus Android compilation and the native editorial controls smoke test, against the approved source. If a Windows package is part of that release, verify its bundled website against the same source.
+- [ ] Confirm artifact provenance and agree on the staging and production rollout with the owner. Keep both bonus policies disabled unless the owner separately approves amounts and daily limits. The new migration seeds no policy and historical work earns no retroactive bonus.
+
+No merge, remote migration, deployment, or reward activation was performed. Release approval remains open. [Editorial API and migration handoff](editorial-role-permissions.md)
