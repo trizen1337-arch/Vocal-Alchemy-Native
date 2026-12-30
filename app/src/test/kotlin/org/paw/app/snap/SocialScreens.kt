@@ -910,6 +910,34 @@ class SocialScreens : SnapshotBase() {
     @Test fun settings() = shot("social-settings", "Sign-in and safety", DemoTown.session(Tab.Me, Route.Settings))
     @Test fun safety() = shot("social-security", "This phone", DemoTown.session(Tab.Me, Route.Security))
 
+    /** The agreement to the house rules is taken back in Settings, posting stops, and agreeing again brings it back. */
+    @Test fun the_house_rules_can_be_taken_back() {
+        val s = DemoTown.session(Tab.Me, Route.Settings)
+        fun bio() = runCatching { kotlinx.coroutines.runBlocking { s.api.patch("/v1/me", "bio" to s.me!!.bio) } }.exceptionOrNull()
+        open(s)
+        waitFor("Take back my agreement")
+        assertEquals(null, bio())
+        text("Take back my agreement").performScrollTo().performClick()
+        waitFor("Take back your agreement?")
+        look("social-rules-withdraw", s)
+        text("Cancel").performClick()
+        wait("the question to go") { !there("Take back your agreement?") }
+        assertEquals(true, s.me!!.rulesAccepted)
+        text("Take back my agreement").performScrollTo().performClick()
+        waitFor("Take it back")
+        text("Take it back").performClick()
+        waitFor("Agree to the house rules")
+        assertEquals("rules_required", (bio() as org.paw.app.social.ApiException).code)
+        waitFor("Accept house rules") // what's refused asks right there
+        text("Not now").performClick()
+        wait("the rules to go") { !there("Accept house rules") }
+        text("Agree to the house rules").performScrollTo().performClick()
+        waitFor("Accept house rules")
+        text("Accept house rules").performClick()
+        waitFor("Take back my agreement")
+        assertEquals(null, bio())
+    }
+
     // Help, credits and newer versions ---------------------------------------------------
 
     /** The app asks for the newest version when it opens; what a test puts there has to come after the answer. */

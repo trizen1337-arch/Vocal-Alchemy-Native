@@ -84,6 +84,8 @@ data class Profile(
     val othersMaySend: Boolean = true,
     /** Whether Barvis brings you up when others look for people to make a song with. */
     val suggestMe: Boolean = true,
+    /** Whether the house rules are agreed to. Null from a server that doesn't say. */
+    val rulesAccepted: Boolean? = null,
     val publicProfileUrl: String? = null,
 ) {
     val handle: String get() = person.handle
@@ -129,6 +131,7 @@ data class Profile(
                 messagesFrom = o.optString("messagesFrom", "requests"),
                 othersMaySend = o.optBoolean("othersMaySend", true),
                 suggestMe = o.optBoolean("suggestMe", true),
+                rulesAccepted = if (o.has("rulesAccepted")) o.optBoolean("rulesAccepted") else null,
                 publicProfileUrl = o.str("publicProfileUrl"),
                 // A server from before there were mods only says that someone is an admin.
                 team = o.optInt("team", if (o.optBoolean("owner")) 3 else if (o.str("role") == "admin") 2 else 0),

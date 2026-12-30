@@ -78,3 +78,10 @@ The owner asked for the push in the task's thread at 04:30 UTC, once everything 
 | GitHub release `deivox-v0.1.0-beta.5` | **Draft.** Claude's session may not publish releases, so the owner presses Publish |
 | Downloads on `/get` | Still Beta 2 for Android and the earlier Windows preview, so that no link is dead. After the release is public: put `web/public/get.json` into the bucket as `app/get.json` and `web/public/get-windows.json` as `2f2654f…/get-windows.json`, with the schedule on until the .apk is in the bucket |
 | Google Play | The signed bundle is the artifact `for-google-play` of run 52683380785. Uploading it in Play Console is the owner's |
+
+## House rules: taking the agreement back (Dec 30, after the Beta 5 build)
+
+- Asked once per account, as before. Settings now has "Take back my agreement"; from then on every post, comment, message and page edit is refused with `rules_required` until the person agrees again. What was posted stays.
+- Server: `DELETE /v1/me/rules`, and `rulesAccepted` in the person's own `/v1/me`. No migration.
+- In the website and the Android app. The Beta 5 APK and .exe in the draft release were built before this and don't have the button; the server rule holds for them too.
+- Not live until the server and website are deployed again, server first.

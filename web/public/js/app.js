@@ -144,8 +144,9 @@ function RulesCard() {
     setBusy(true); setError('');
     try {
       await api.post('/v1/me/rules', { version: policy.version, accepted: true });
+      if (session.me) session.me = { ...session.me, rulesAccepted: true };
       session.dismissRules();
-      session.say('House rules accepted. Try your action again.');
+      session.say('House rules accepted. You can post now.');
     } catch (e) {
       if (e.code === 'rules_changed') await load();
       else setError(e.message);
