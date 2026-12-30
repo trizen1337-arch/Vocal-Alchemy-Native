@@ -24,7 +24,7 @@ source) or **not run**. Nobody has done a physical test in this assignment.
 | B1 | Diagnostic APK of `bbd066e` (app source as `71d4d31`) | built, run 52651930005 | CI build |
 | B2 | All 7 native methods present in the APK's engine | yes | CI build |
 | B3 | Shrunk release build keeps the calibration methods | yes | CI build |
-| B4 | Core loop checks on `bbd066e`, run 52651929932 | running | CI build + CI emulator |
+| B4 | Core loop checks on `bbd066e`, run 52651929932 | cancelled for the run that includes B6 | CI build + CI emulator |
 | B5 | Website checks on `bbd066e`, run 52652008839 | running; Studio build, tests and both Flows jobs passed | CI build |
 | B6 | New `SmartInputOnPhoneTest`, the panel tapped through on Android | written, not run yet | CI emulator |
 | C1 | Engineering review | done, [ENGINEERING-REVIEW.md](ENGINEERING-REVIEW.md) | read |

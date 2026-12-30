@@ -1,0 +1,54 @@
+# Samson C01U Pro test on a phone
+
+**Status: not run.** Nobody has done any step on this page yet. It builds on the A/B table in
+[usb-audio-reliability.md](../usb-audio-reliability.md) and adds calibration, order and pass marks.
+
+## About this microphone
+
+From [Samson's manual](https://www.bhphotovideo.com/lit_files/601743.pdf) and
+[the C01U manual](https://c3.zzounds.com/media/C01U_ownman_v4-b4ef4bd5cd734d343c48a9e6da05ba18.pdf), read on 30 December 2026:
+
+- It is a mono microphone. The older C01U's manual gives 16-bit, 48 kHz. The Pro's manual names no format, so the report from step 3 is what counts.
+- **It has no gain knob.** Its level is set by the computer it is plugged into, and Android shows no such control. "Reduce input gain at the interface" can't be followed here: move back instead.
+- The light flashes red when the microphone itself clips. That is before Deivox and can't be repaired later.
+- Its headphone jack can play the microphone directly. That switch is set by the computer too. With Deivox's **Hear yourself** on as well, you hear yourself twice.
+
+## Before you start
+
+1. Install the diagnostic app from the handoff. It is called **Deivox Studio Preview**, sits beside your normal Deivox and has its own songs, so nothing of yours is touched.
+2. Write down: phone model, Android version, adapter or hub, powered or not, and where the headphones are plugged in.
+3. Plug the Samson in, headphones in the Samson, turn **Hear yourself** off, close other audio apps, keep the screen on.
+
+## Part 1: the short test
+
+| # | Do | Pass | Result |
+| --- | --- | --- | --- |
+| 1 | Open the Studio tab, make a new song, and allow the microphone when asked. Open **Song settings** and look under Input. | The Samson is named, not "Phone microphone". | |
+| 2 | In the same panel tap **Calibrate Input**, then **Measure quiet**, and stay silent. Then **Measure performance**, and rap your loudest part. | It finishes both times and gives numbers for each channel. | |
+| 3 | Do step 2 three times without moving. Take a screenshot of each result. | Noise floor within 3 dB each time. Peaks may differ, since you do. | |
+| 4 | Do it once shouting close to the mic, until its light flashes red. | "Clipped samples" isn't 0, or headroom is under 3 dB, and it tells you to lower the level. | |
+| 5 | Tap **Start diagnostics**. Record 60 seconds: talk, pause, talk. Then **Stop diagnostics** and **Copy diagnostic report**, and paste it into a note. | No clicks, gaps or fuzz on playback. In the report `recordDroppedFrames` is 0. | |
+| 6 | Record the same 60 seconds in BandLab, same distance, no effects. | Deivox is no worse than BandLab. | |
+
+**Read the report with care.** `inputXrunsOnStream: 0` doesn't prove that nothing was lost. On Android's
+older input path the system always answers 0 (SI-6 in the handoff). Trust your ears and the length of the file.
+
+## Part 2: the full test
+
+| # | Do | Pass | Result |
+| --- | --- | --- | --- |
+| 7 | Step 5 again with diagnostics off. | Sounds the same, so measuring isn't what causes it. | |
+| 8 | Step 5 over a beat, first with Hear yourself off, then on. | The take is clean both times. Note which one you hear a problem in. | |
+| 9 | Headphones in the phone instead of the Samson, if it has a way. | Same as step 5. | |
+| 10 | Record 10 minutes over a beat with a click at the start and the end. | The last word sits on the beat as the first did. Note any shift in ms. | |
+| 11 | Record 2 minutes with the screen off. | The take is whole. | |
+| 12 | Pull the mic out during a take, wait 5 seconds, plug it back in. | The first part is saved and the next take uses the Samson. | |
+| 13 | Tap **Measure quiet** and pull the mic out. | It stops and says so. Today it says "The audio state changed" instead of "Reconnect the input" (SI-2). | |
+| 14 | Refuse the microphone permission in Android's settings, then calibrate. | It tells you to allow it. It doesn't crash. | |
+| 15 | Export a WAV with no effects and compare it with the take. | They sound the same. | |
+| 16 | Steps 1 to 6 on the second phone that had the scratching. | As above. | |
+
+## What to send back
+
+The filled-in tables, the three calibration screenshots, the diagnostic report as text, and the first moment
+something sounded wrong (step, minute and second, live or on playback). To share a take, use **Share as a project file** on the song.
