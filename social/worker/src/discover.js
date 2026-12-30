@@ -1,9 +1,8 @@
 // Discover: one page that says what is going on, search over everything,
-// handles to finish an @mention with, and the team's news.
+// and handles to finish an @mention with.
 
-import { fail, json, body, now, newId, str, weekOf, weekStart, cached, DAY } from './util.js';
-import { requireUser, requireAdmin } from './auth.js';
-import { logged } from './team.js';
+import { fail, json, now, str, weekOf, weekStart, cached, DAY } from './util.js';
+import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
 import { trackViews, beatViews, person, personCols, imagePath } from './views.js';
 import { hiddenIds, hiddenFromSql, withFollowing } from './graph.js';
@@ -13,7 +12,6 @@ import { beatOfDay } from './beats.js';
 import { discoveryShelves } from './discoveryShelves.js';
 import { ranking } from './top.js';
 import { contestView } from './contests.js';
-import { setPicture, dropPicture } from './media.js';
 import { closest, much } from './find.js';
 import { kindsOf } from './kinds.js';
 
@@ -188,57 +186,3 @@ export async function suggest(request, env, url) {
   }
   return json({ users });
 }
-
-// News ---------------------------------------------------------------------
-
-const newsView = (r) => ({ id: r.id, title: r.title, body: r.body, picture: imagePath(r.picture), target: r.target, pinned: !!r.pinned, at: r.created_at });
-
-/** GET /v1/news?before= ; ?pinned=1 for the one that shows over the feed. */
-export async function news(request, env, url) {
-  await requireUser(request, env);
-  const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
-  const rows = (await env.DB.prepare(
-    url.searchParams.get('pinned') === '1'
-      ? `SELECT * FROM news WHERE status = 'live' AND pinned = 1 AND created_at < ? ORDER BY created_at DESC LIMIT 1`
-      : `SELECT * FROM news WHERE status = 'live' AND created_at < ? ORDER BY created_at DESC LIMIT 20`,
-  ).bind(before).all()).results;
-  return json({ news: rows.map(newsView), next: rows.length === 20 ? rows[19].created_at : null });
-}
-
-/** POST /v1/admin/news {title, body?, target?, pinned?} */
-export async function postNews(request, env) {
-  const admin = await requireUser(request, env);
-  requireAdmin(admin);
-  const b = await body(request);
-  const id = newId('y_');
-  const target = /^(contest|battle|track|playlist|crew):[\w-]+$|^(beatday|clash|judge|top)$/.test(b.target || '') ? b.target : '';
-  await env.DB.batch([
-    ...(b.pinned === true ? [env.DB.prepare(`UPDATE news SET pinned = 0`)] : []),
-    env.DB.prepare(`INSERT INTO news (id, user_id, title, body, target, pinned, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .bind(id, admin.id, str(b.title, { min: 2, max: 80, name: 'title' }), b.body ? str(b.body, { max: 2000, name: 'text' }) : '', target, b.pinned === true ? 1 : 0, now(env)),
-    logged(env, admin, 'news', 'news', id),
-  ]);
-  return json({ id }, 201);
-}
-
-async function newsRow(env, id) {
-  return (await env.DB.prepare(`SELECT * FROM news WHERE id = ? AND status = 'live'`).bind(id).first()) || fail(404, 'no_news');
-}
-
-export async function newsPicture(request, env, id) {
-  const admin = await requireUser(request, env);
-  requireAdmin(admin);
-  const n = await newsRow(env, id);
-  const picture = await setPicture(request, env, admin, { kind: 'news', table: 'news', column: 'picture', id, old: n.picture, on: true });
-  return json({ news: newsView({ ...n, picture }) });
-}
-
-export async function deleteNews(request, env, id) {
-  const admin = await requireUser(request, env);
-  requireAdmin(admin);
-  const n = await newsRow(env, id);
-  await dropPicture(env, n.picture);
-  await env.DB.batch([env.DB.prepare(`UPDATE news SET status = 'removed', picture = NULL WHERE id = ?`).bind(id), logged(env, admin, 'unnews', 'news', id)]);
-  return json({ ok: true });
-}
-

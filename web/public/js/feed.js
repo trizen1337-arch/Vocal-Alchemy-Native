@@ -1,12 +1,13 @@
 // The feed, a song's own page with its comments, and its numbers.
 import { html, useState, useEffect } from './vendor/preact.js';
-import { session, useSession, useLoad, usePages, useStore, api, q, isPhoto, label, ago, day, shortDay, count, compact, grouped, word, earName, GENRES } from './core.js';
+import { session, useSession, useLoad, usePages, useStore, api, q, isPhoto, label, ago, shortDay, count, compact, grouped, word, earName, GENRES } from './core.js';
 import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, More, Tabs, Chips, Empty, Waiting, Ready, Words, Section, Panel, Bar, MoreMenu, Face, Name, InputBar, Input, Labeled, SwitchRow, PicturePick, act, Numbers } from './look.js';
 import { OnAir } from './radio.js';
 import { SongRow, SongCard, BattleCard, PersonRow } from './cards.js';
 import { share, report } from './actions.js';
 import { Shield, teamTools } from './tools.js';
 import { InstallHint } from './install.js';
+import { NewsList } from './news.js';
 import { WhoElse, AskedOn, tagged, onSong } from './tagging.js';
 import { linkProject, unlinkProject } from './collabs.js';
 import { ListenedCard, SongKinds, kindsOf } from './listened.js';
@@ -78,13 +79,6 @@ function Pinned({ read }) {
   const n = useLoad('pinned', async () => (await api.get('/v1/news?pinned=1')).news).value?.[0];
   if (!n || session.flag(`news.${n.id}`)) return null;
   return html`<div class="strip gold"><button type="button" class="grow title cut" onClick=${() => (n.target ? session.follow_(n.target) : read())}>${n.title}</button><${IconButton} g="Close" label="Close" size=${42} icon=${17} onClick=${() => session.flag(`news.${n.id}`, true)}/></div>`;
-}
-function NewsList() {
-  const news = useLoad('news', async () => (await api.get('/v1/news')).news);
-  return html`<${Scroll} again=${news.again} busy=${news.busy} className="gaps"><${Ready} load=${news}>${(l) => (l.length ? l.map((n) => html`<${Panel} key=${n.id} onClick=${n.target ? () => session.follow_(n.target) : undefined}>
-      ${n.picture && html`<img class="newspic" src=${n.picture} alt="" loading="lazy"/>`}<h2>${n.title}</h2>${n.body && html`<${Words} text=${n.body} className="dim"/>`}
-      <div class="line"><span class="tiny grow">${day(n.at)}</span>${n.target && html`<${TextAction} text="Take a look" onClick=${() => session.follow_(n.target)}/>`}${session.me?.role === 'admin' && html`<${MoreMenu} g="Dots" color="var(--dim)" size=${36} items=${[['!Delete', () => act(async () => { await api.delete(`/v1/admin/news/${n.id}`); news.again(); })]]}/>`}</div><//>`)
-    : html`<${Empty} g="News" title="No news yet" body="Contests, winners and what's new in Deivox will be here."/>`)}<//><//>`;
 }
 export function TagScreen({ id }) {
   const pages = usePages(`tag-${id}`, listPage(`/v1/feed/tag/${q(id)}`));

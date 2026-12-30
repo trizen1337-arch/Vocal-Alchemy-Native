@@ -68,7 +68,7 @@ const ON = `CASE i.kind
   WHEN 'crew' THEN EXISTS (SELECT 1 FROM crews WHERE picture = i.id AND ${UP}) OR EXISTS (SELECT 1 FROM crews WHERE banner = i.id AND ${UP})
   WHEN 'room' THEN EXISTS (SELECT 1 FROM rooms WHERE picture = i.id AND ${UP})
   WHEN 'contest' THEN EXISTS (SELECT 1 FROM contests WHERE banner = i.id AND ${UP})
-  WHEN 'news' THEN EXISTS (SELECT 1 FROM news WHERE picture = i.id AND ${UP})
+  WHEN 'news' THEN EXISTS (SELECT 1 FROM news WHERE picture = i.id AND status = 'live')
   ELSE 0 END`;
 
 /**
