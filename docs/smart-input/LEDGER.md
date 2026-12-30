@@ -25,8 +25,20 @@ source) or **not run**. Nobody has done a physical test in this assignment.
 | B2 | All 7 native methods present in the APK's engine | yes | CI build |
 | B3 | Shrunk release build keeps the calibration methods | yes | CI build |
 | B4 | Core loop checks on `bbd066e`, run 52651929932 | cancelled for the run that includes B6 | CI build + CI emulator |
-| B5 | Website checks on `bbd066e`, run 52652008839 | running; Studio build, tests and both Flows jobs passed | CI build |
-| B6 | New `SmartInputOnPhoneTest`, the panel tapped through on Android | written, not run yet | CI emulator |
+| B5 | Website checks on `bbd066e`, run 52652008839 | Studio build, tests, Flows (both browsers) and the Chromium tour pass. The WebKit tour fails only on `secondary click deletes after scrolling`, which also failed at `f6a2d34`, before Smart Input, and passed at `edf608a` | CI build |
+| B6 | New `SmartInputOnPhoneTest`, 2 tests, commit `2258531`, run 52654645462 | pass. Input and output opened at 48 kHz stereo float; 0 dropped frames. The virtual microphone was silent, so no signal was measured | CI emulator |
+| B7 | Host checks, preview APK and its packaging checks on `2258531`, same run | pass | CI build |
+| B8 | JVM and Compose tests, same run | 825 of 826 pass; `SocialScreens.barvis` fails, as on the integration branch (run 52624519855) and on the USB branch (52631388505) | CI build |
+| B9 | Rest of the emulator session, same run | `drumsOnTheRealEngine` and 6 `SocialOnPhoneTest` tests fail, the same seven as on the integration branch (52624519855). Texts and calls 6 of 6, songs after a reinstall 2 of 2 pass | CI emulator |
 | C1 | Engineering review | done, [ENGINEERING-REVIEW.md](ENGINEERING-REVIEW.md) | read |
-| D1 | Samson C01U Pro procedure | not written yet | |
-| D2 | Consolidated handoff | not written yet | |
+| D1 | Samson C01U Pro procedure | written, [SAMSON-TEST.md](SAMSON-TEST.md). **The test itself: not run** | |
+| D2 | Consolidated handoff | written, [HANDOFF.md](HANDOFF.md) | |
+
+## Blockers
+
+- Hardware: a phone and the Samson C01U Pro. Only the owner can run that test.
+- This workspace can't download GitHub artifacts, so the APK was checked by the build that made it and not opened here.
+
+## Remaining
+
+The defects, the next assignment and the acceptance list are in [HANDOFF.md](HANDOFF.md).

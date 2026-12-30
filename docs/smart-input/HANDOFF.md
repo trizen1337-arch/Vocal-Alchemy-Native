@@ -35,7 +35,20 @@ it, so a busy machine can fail it; give it 10 s. And the notes say **Setup → A
 
 ## The diagnostic app
 
-APKBLOCK
+Built by GitHub Actions run [52651930005](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52651930005)
+from commit `bbd066e`, whose app source equals `71d4d31`. Download it there while signed in to GitHub, under **Artifacts**.
+
+| | |
+| --- | --- |
+| Artifact | `smart-input-diagnostic-apk`, a zip of 85,304,619 bytes, kept until 30 March 2027 |
+| Zip SHA-256 | `787fa19a146893fe2879579798eb56ffaa52ed712d376c005d333037d8a452c8` |
+| Inside | `Deivox-Smart-Input-diagnostic-bbd066e.apk`, 126,146,102 bytes, and its checksum |
+| APK SHA-256 | `d1753270c723727d89fd28a597199a5913565e68521c5a7dfa8c2e87da4fde5a` |
+| App | Deivox Studio Preview, `com.deivox.studio.preview`, version 0.1.0-beta.5 (31), Android 12 or newer, arm64, debug key |
+
+It was not opened by hand: the build checked its name, signature and native methods. The same source, as the ordinary
+preview app, ran on the Android emulator. There the calibration screen finished, a reopened input was noticed, and a take
+after it was whole with no dropped frames. The emulator's microphone stayed silent, so **no real sound has gone through calibration on Android yet**.
 
 ## Next assignment for Codex
 
@@ -56,7 +69,7 @@ remembered per microphone or per song; the low cut's frequency.
 | 2 | Which format, channel count and input path the Samson gets on those phones (the report says the first two; the third needs SI-6) | owner, then Codex |
 | 3 | The microphone permission refused and given on a real phone | owner |
 | 4 | SI-1, SI-3 and SI-6 fixed and checked | Codex |
-| 5 | A green core loop run. JVMBLOCK | Codex |
+| 5 | A green core loop run. It fails today on 1 of 826 screen tests (`SocialScreens.barvis`), on `drumsOnTheRealEngine` and on 6 social tests. All eight failed the same way on the integration branch before Smart Input (run 52624519855), so none comes from it | Codex |
 | 6 | Owner's review before anything goes to the integration branch | owner |
 
 ## Files on this branch

@@ -8,6 +8,10 @@ Keep one written release scope and one checklist. Distinguish observed behavior,
 
 Use `codex/usb-audio-reliability` for the Samson C01U Pro investigation. Its base is Beta 5 commit `fe128b86ec7aeb42c6ee581966329c87f9dc5ca4`. The [USB audio handoff](usb-audio-reliability.md) has the recording path, confirmed software defects, opt-in report export, physical A/B procedure and remaining hardware questions. Keep this work off the integration branch until owner review.
 
+## Smart Input verification
+
+Start at [the consolidated handoff](smart-input/HANDOFF.md). It covers what was tested, the open defects, the diagnostic app and the next assignment.
+
 ## Active Beta 5 checkpoint, 29 December 2026
 
 - Integration started at `7519a87cc51a836a4073ecfe02af7ff8e8217e98`. The OpenCode branch `opencode/b5-001-export-validation` supplied B5-001 `909fe9b839177b19c46a6d02e503d65b05f8f03f` and B5-002 `32c8465fe531b5ea1e2c67eb658c92937eb7bf54`. Merge `a7243652326fa9ab09b8760ba703d4072623cae3` preserves both. B5-001 follows the current browser Studio menu and checks the resulting WAV, M4A and ZIP files. B5-002 aligns assertions with BARVIS V2 while retaining review visibility and privacy checks.
