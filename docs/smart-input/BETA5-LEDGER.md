@@ -42,3 +42,15 @@ Not built, on purpose: automatic compensation, gain trim, intelligent guidance (
 ## The server update, rehearsed
 
 `tools/rehearsal/rehearse.mjs` against `4b7fb89`, the server that is live, in Cloudflare's own runtime on a desktop: all 12 steps pass. Database first, then server, then website. People who are there already stay signed in and are asked for the house rules once, before their next post. An app older than Beta 5 has no such question: it only shows the message, so its owner accepts them on the website or updates.
+
+## Results before the merge
+
+| What | Result |
+| --- | --- |
+| [Core loop checks #411](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52679747673), on `4bf3bbb` | Green. Host checks, JVM and screen tests, preview APK. *Emulator*: the four native checks, 23 studio and Smart Input tests, 13 social tests, 6 with texts and calls during a take, songs after a reinstall |
+| [Website checks #199](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52681013347), with the studio fix | Green in Chromium and WebKit |
+| `tools/reliability/run.sh --full` (from `claude/smart-input-reliability`), on `4bf3bbb` | 180 passed, 0 failed, *simulated*: 5, 10 and 30 minute takes, every sample the raw input |
+| `acceptance.cpp` of that branch | 0 failed. Its three OPEN lines: R-5 as above, and two that look at a value the fix moved elsewhere |
+| Worker 343 of 343, web 53 with one skip that needs the built site, `tools/host_checks.sh` | Pass |
+
+Found on the way: the website's studio did not compile with Smart Input in it, because `web/studio/patches.mjs` named `ui/OptionsScreen.kt` twice and only the second counted. Fixed, and `web/test/patches.test.js` looks for it. The WebKit notes test clicked before the note was on the screen now and then; it waits for the drawing.
