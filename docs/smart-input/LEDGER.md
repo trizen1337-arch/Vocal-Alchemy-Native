@@ -51,3 +51,21 @@ source), **owner, physical** (reported by the owner from a real phone) or **not 
 ## Remaining
 
 The defects, the next assignment and the acceptance list are in [HANDOFF.md](HANDOFF.md).
+
+## Second and third assignment, 30 December 2026
+
+| # | Item | Result | How |
+| --- | --- | --- | --- |
+| E1 | Reliability suite on `bbf5147`, full, 22 scenarios | 180 passed, 0 failed; SI-3 and SI-6 there | simulated Oboe, here and CI run 52664632621 |
+| E2 | The same on `e197115` | 180 passed, 0 failed; SI-3 and SI-6 fixed | simulated Oboe, CI run 52667754667 |
+| E3 | 5, 10 and 30 minutes at normal speed on `bbf5147` | 60 passed, 0 failed | simulated Oboe |
+| E4 | Thread and address sanitizers on both | no findings | simulated Oboe |
+| E5 | Screen off for 10 minutes and ten other situations on `e197115` | all takes survive; 1 to 2 s missing when Android's sound system restarts | CI emulator, run 52670882967 |
+| E6 | The suite against four broken engines | 4 of 4 caught | simulated Oboe |
+| F1 | The nine fixes on `e197115` | eight hold, SI-6 partly | [ACCEPTANCE-REVIEW.md](ACCEPTANCE-REVIEW.md) |
+| F2 | Each engine fix taken out | 8 of 8 caught by the branch's own checks | simulated Oboe |
+| F3 | Host checks, JVM and screen tests on `e197115` | host pass; 825 of 826, `SocialScreens.barvis` as before | CI run 52667754667 |
+| F4 | Three calibrations and ordinary takes on the Galaxy S23 Ultra with the Samson | good; one 10 s take of exact silence, unexplained | owner, physical |
+
+Branch `claude/smart-input-reliability`, from `bbf5147`. App source unchanged. Open: R-1 to R-9 in the review.
+Not merged, deployed or released.

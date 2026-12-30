@@ -175,6 +175,7 @@ def reference():
     """Does the emulator hear the hum at all? What it hears is only judged if so."""
     global hears
     print("mic:", adb("emu", "avd", "hostmicon").strip(), "| player", hum.poll(), "|", run("bash", "-c", "pactl info | grep Default; pactl list short sink-inputs; pactl list short source-outputs; pactl list source-outputs | grep -E 'Source|Mute|Volume|application.name'").decode().replace("\n", " ; "))
+    hears = False  # not known yet, so not judged
     h = during("in sight, for comparison", lambda: time.sleep(20))
     print("mic during it:", run("bash", "-c", "pactl list short source-outputs").decode().strip())
     hears = bool(h) and h["usual"] > -60
@@ -236,7 +237,7 @@ else:
         if after:  # it went on by itself, as a new take
             size = takes()[after[-1]][1]; time.sleep(2)
             if takes()[after[-1]][1] > size: stop(record)
-        result("INFO", name, "goes on as a new take by itself" if after else "stops there", f"{len(after)} more takes")
+        result("INFO", name, "goes on as a new take by itself" if after else "the same take runs on" if on else "stops there", "%d more takes, the file is %.1f s shorter than it lasted" % (len(after), lasted - h["seconds"]))
         adb("emu", "avd", "hostmicon")
         during(name + ", the next take", lambda: time.sleep(8))
     # The strictest phones throw the screen away as soon as it is left. The code says that a recreated screen ends the take: what is left of it?
