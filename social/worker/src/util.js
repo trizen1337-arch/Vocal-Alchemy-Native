@@ -120,16 +120,21 @@ export const bump = (env, table, column, id, by = 1, key = 'id') =>
 /** "?, ?, ?" for a list of ids. */
 export const marks = (list) => list.map(() => '?').join(', ');
 
+// Beta 5 put permanent recognition into these queues. Keep its cached
+// lineups separate even if that Worker refills them during a rollout.
+const cacheKey = (key) => (key === 'hot' || key === 'radio') ? `${key}:2` : key;
+
 /** Work whose answer is the same for everyone, kept for [ttlMs] in the database. */
 export async function cached(env, key, ttlMs, make) {
+  const versionedKey = cacheKey(key);
   const t = now(env);
-  const hit = await env.DB.prepare(`SELECT value FROM cache WHERE key = ? AND until > ?`).bind(key, t).first();
+  const hit = await env.DB.prepare(`SELECT value FROM cache WHERE key = ? AND until > ?`).bind(versionedKey, t).first();
   if (hit) return JSON.parse(hit.value);
   const value = await make();
   await env.DB.prepare(`INSERT OR REPLACE INTO cache (key, value, until) VALUES (?, ?, ?)`)
-    .bind(key, JSON.stringify(value), t + ttlMs).run();
+    .bind(versionedKey, JSON.stringify(value), t + ttlMs).run();
   return value;
 }
 
 /** For after a change people expect to see at once. */
-export const forget = (env, key) => env.DB.prepare(`DELETE FROM cache WHERE key = ?`).bind(key);
+export const forget = (env, key) => env.DB.prepare(`DELETE FROM cache WHERE key = ?`).bind(cacheKey(key));

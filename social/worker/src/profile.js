@@ -3,7 +3,7 @@ import { artistPath, publicArtist, publicOrigin } from './publicLinks.js';
 import { requireCommunityRules } from './communityRules.js';
 // Someone's page, what they can change about it, and taking an account away.
 
-import { fail, json, body, now, str, DAY } from './util.js';
+import { fail, json, body, now, str, forget, DAY } from './util.js';
 import { requireUser, requireFresh, rank } from './auth.js';
 import { waiting } from './team.js';
 import { stopRenewing } from './pay.js';
@@ -262,7 +262,7 @@ export async function deleteMe(request, env) {
       : [q(`UPDATE rooms SET status = 'removed', name = 'Closed', topic = '' WHERE id = ?`, r.id)])),
     q(`UPDATE users SET handle = ?, display_name = 'Deleted account', bio = '', city = '', links = '[]', avatar = NULL, banner = NULL, pinned_track = NULL,
          password_hash = NULL, recovery_hash = '', totp_secret = NULL, totp_on = 0, google_subject = NULL, verified_email = NULL, email_password_hash = NULL, age_band = 'unknown', age_hold = 0, age_source = NULL, age_recorded_at = NULL, role = 'user', owner = 0, muted_until = 0, premium_until = 0, banned = 1, deleted = 1, followers_n = 0, following_n = 0 WHERE id = ?`, `gone_${id.slice(2)}`, id),
-    q(`DELETE FROM cache WHERE key = 'hot'`),
+    forget(env, 'hot'),
   ]);
   return json({ ok: true });
 }

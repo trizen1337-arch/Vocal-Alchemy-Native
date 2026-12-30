@@ -175,3 +175,20 @@ test('concurrent duplicate recognition and revocation audit once, with no privat
   assert.equal((await state(w, curator, id)).status, 404);
   assert.equal((await save(w, owner, 'feature', id)).status, 404);
 });
+
+test('warm Beta 5 Hot and Radio caches cannot turn recognition into promotion after upgrade', async () => {
+  const w = world(), owner = await w.user('owner'), artist = await w.user('artist'), fan = await w.user('listener');
+  const song = await w.track(artist, 'Permanent recognition', 30_000);
+  w.advance(21 * DAY);
+  assert.equal((await save(w, owner, 'feature', song)).status, 200);
+  w.advance(1);
+  const cache = w.env.DB.db.prepare('INSERT INTO cache (key, value, until) VALUES (?, ?, ?)');
+  cache.run('hot', JSON.stringify({ organic: [], pushed: [[song, artist.id, 0, 1]], boosted: [] }), w.now() + 120_000);
+  cache.run('radio', JSON.stringify([[song, artist.id, 30_000, 0]]), w.now() + 300_000);
+
+  assert.deepEqual((await w.get('/v1/feed/hot', fan)).body.tracks, []);
+  assert.deepEqual((await w.get('/v1/radio', fan)).body.line, []);
+  assert.deepEqual((await w.get('/v1/feed/featured', fan)).body.tracks.map((t) => t.id), [song]);
+  assert.equal((await w.put(`/v1/radio/${song}`, owner, { note: 'Programmed separately' })).status, 201);
+  assert.deepEqual((await w.get('/v1/radio', fan)).body.line.map((t) => t.id), [song], 'Radio invalidation uses the current cache');
+});
