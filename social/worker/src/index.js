@@ -46,6 +46,7 @@ import * as play from './play.js';
 import { fits } from './fits.js';
 import * as hearings from './hearings.js';
 import * as reviews from './teamreviews.js';
+import * as editorial from './editorial.js';
 import * as gifts from './gifts.js';
 import * as radio from './radio.js';
 import * as barvis from './barvis.js';
@@ -83,6 +84,9 @@ const ROUTES = [
   ['POST', '/v1/admin/age-review', reviewAge],
   ['DELETE', '/v1/me/google', unlinkGoogle],
   ['GET', '/v1/me/identity', auth.myIdentity],
+  ['GET', '/v1/me/editorial', editorial.mine],
+  ['GET', '/v1/admin/editorial/:handle', (r, env, u, handle) => editorial.inspect(r, env, handle)],
+  ['PUT', '/v1/admin/editorial/:handle', (r, env, u, handle) => editorial.setAssignment(r, env, handle)],
   ['PUT', '/v1/me/email', auth.enableEmailSignIn],
   ['DELETE', '/v1/me/email', auth.removeEmailSignIn],
   ['GET', '/v1/play-beta', myPlayBeta],

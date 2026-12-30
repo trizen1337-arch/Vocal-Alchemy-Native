@@ -33,9 +33,10 @@ const spot = (type, id, which) => `${type}:${id}:${which}`;
 const takenOff = (env, type, id, which) => env.DB.prepare(`SELECT id, taken_at FROM images WHERE taken_from = ? ORDER BY taken_at DESC LIMIT 1`).bind(spot(type, id, which)).first();
 
 /** A line in the record, as a statement for a batch. */
-export const logged = (env, by, action, type, id, { about = null, note = '', was = null } = {}) => env.DB.prepare(
-  `INSERT INTO mod_actions (id, admin_id, action, target_type, target_id, note, created_at, person_id, was) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-).bind(newId('m_'), by.id, action, type, id, String(note).slice(0, 500), now(env), about, was);
+export const logged = (env, by, action, type, id, { about = null, note = '', was = null, auditId = newId('m_'), onlyChanged = false } = {}) => env.DB.prepare(
+  `INSERT INTO mod_actions (id, admin_id, action, target_type, target_id, note, created_at, person_id, was)
+   SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? ${onlyChanged ? 'WHERE changes() > 0' : ''}`,
+).bind(auditId, by.id, action, type, id, String(note).slice(0, 500), now(env), about, was);
 
 const PERSON = `id, handle, display_name, role, owner, banned, deleted, verified, premium_until, muted_until, created_at, credits`;
 const nameOf = (type, row) => (type === 'user' ? row.display_name || row.handle : ['message', 'room_message', 'comment'].includes(type) ? '' : row.title || row.name || '');
@@ -365,7 +366,7 @@ export async function people(request, env) {
   return json({ people: rows.map((r) => ({ ...person(r, 'u'), role: r.owner ? 'owner' : r.role, did: r.did })) });
 }
 
-/** POST /v1/admin/roles {handle, role: user|reviewer|mod|admin}. Only the owner makes or unmakes admins. */
+/** POST /v1/admin/roles {handle, role: user|reviewer|mod|admin}. Only the owner changes admin or legacy reviewer roles. */
 export async function setRole(request, env) {
   const admin = await requireUser(request, env);
   requireAdmin(admin);
@@ -374,12 +375,26 @@ export async function setRole(request, env) {
   if (!['user', 'reviewer', 'mod', 'admin'].includes(b.role)) fail(400, 'bad_role');
   const u = await userByHandle(env, b.handle || '');
   if (u.play_reviewer && b.role !== 'user') fail(403, 'play_reviewer_role', 'Play reviewer accounts have ordinary user access');
-  if (u.owner || ((u.role === 'admin' || b.role === 'admin') && !admin.owner)) fail(403, 'owner_only', 'Only the owner makes or unmakes admins');
-  await runAll(env, [
-    env.DB.prepare(`UPDATE users SET role = ? WHERE id = ?`).bind(b.role, u.id),
-    logged(env, admin, 'role', 'user', u.id, { about: u.id, note: b.role, was: u.role }),
-    b.role !== 'user' && b.role !== u.role && notice(env, { to: u.id, key: 'role', kind: 'role', actor: admin.id, body: b.role }),
+  if (u.owner || (!admin.owner && [u.role, b.role].some((role) => role === 'admin' || role === 'reviewer'))) {
+    fail(403, 'owner_only', 'Only the owner changes admin or legacy reviewer roles');
+  }
+  const changesModerator = (u.role === 'mod') !== (b.role === 'mod');
+  const auditId = newId('m_');
+  const [changed] = await runAll(env, [
+    env.DB.prepare(`UPDATE users SET role = ? WHERE id = ? AND role = ? AND owner = 0 AND deleted = 0 AND banned = 0`)
+      .bind(b.role, u.id, u.role),
+    logged(env, admin, 'role', 'user', u.id, { about: u.id, note: b.role, was: u.role, auditId, onlyChanged: true }),
+    // Delegated admins can still manage moderators. Preserve the target's prior
+    // inherited review access so that a moderation change cannot grant or revoke it.
+    !admin.owner && changesModerator && env.DB.prepare(`INSERT INTO editorial_assignments (user_id, kind, key, enabled)
+      SELECT ?, 'permission', 'reviewer', ? WHERE changes() > 0
+      ON CONFLICT (user_id, kind, key) DO NOTHING`).bind(u.id, u.role === 'mod' ? 1 : 0),
+    b.role !== 'user' && b.role !== u.role && notice(env, {
+      to: u.id, key: 'role', kind: 'role', actor: admin.id, body: b.role,
+      only: { sql: 'SELECT 1 FROM mod_actions WHERE id = ?', args: [auditId] },
+    }),
   ]);
+  if (!changed.meta.changes) fail(409, 'role_changed', 'Retry with the current account role');
   return json({ ok: true });
 }
 

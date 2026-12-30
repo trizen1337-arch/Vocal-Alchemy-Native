@@ -7,12 +7,13 @@
 // time. Whoever takes it has to hear the song to its end before there is a
 // page to write on.
 
-import { fail, json, body, int, str, now, newId, dayOf, HOUR } from './util.js';
-import { requireUser, requireAdmin, rank } from './auth.js';
+import { fail, json, privateJson, body, int, str, now, newId, dayOf, HOUR } from './util.js';
+import { requireUser, requireAdmin } from './auth.js';
 import { person, personCols, imagePath } from './views.js';
 import { notice, runAll } from './notices.js';
 import { prize } from './rewards.js';
 import { logged } from './team.js';
+import { requireReviewer, reviewerSql } from './editorial.js';
 import { alike, readCritique, wordsOf } from './critique.js';
 import { KINDS, form, kindFor, partOf } from './reviewform.js';
 import { RULES } from './rules.js';
@@ -21,9 +22,10 @@ const T = RULES.teamReview;
 /** Nobody reviews their own song, one they are on, or one by somebody they have blocked or who blocked them. */
 const FITS = (u, artist, track) => `${u} != ${artist} AND ${u} NOT IN (SELECT user_id FROM track_feats WHERE track_id = ${track} UNION ALL SELECT user_id FROM feat_asks WHERE track_id = ${track} AND status = 'asked')
   AND ${u} NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ${artist}) AND ${u} NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ${artist})`;
-const team = async (env, artist, track) => (await env.DB.prepare(`SELECT u.id FROM users u WHERE (u.role IN ('mod', 'admin', 'reviewer') OR u.owner = 1) AND u.banned = 0 AND u.deleted = 0 AND ${FITS('u.id', '?1', '?2')} LIMIT 50`).bind(artist, track).all()).results.map((u) => u.id);
-/** Mods, admins, and whoever was made a reviewer and nothing else. */
-const requireReviewer = (user) => { if (rank(user) < 1 && user.role !== 'reviewer') fail(403, 'team_only', 'Only the team can do that'); };
+const team = async (env, artist, track) => (await env.DB.prepare(
+  `SELECT u.id FROM users u WHERE ${reviewerSql('u')} AND ${FITS('u.id', '?1', '?2')} LIMIT 50`,
+).bind(artist, track).all()).results.map((u) => u.id);
+const REVIEWER = `EXISTS (SELECT 1 FROM users u WHERE u.id = r.by_id AND ${reviewerSql('u')})`;
 const needMs = (track) => Math.floor(track.duration_ms * T.hear);
 
 async function mine(request, env, trackId) {
@@ -118,24 +120,25 @@ const item = (r) => ({ id: r.id, trackId: r.track_id, title: r.title, cover: ima
 /** GET /v1/team/reviews: what waits, the oldest first, and what I have. */
 export async function queue(request, env) {
   const user = await requireUser(request, env);
-  requireReviewer(user);
+  await requireReviewer(env, user);
   await settleReviews(env);
   const rows = (await env.DB.prepare(`SELECT ${ROW} ${FROM} WHERE (r.status = 'waiting' AND ${FITS('?1', 'r.user_id', 'r.track_id')}) OR (r.status = 'taken' AND r.by_id = ?1) ORDER BY r.created_at`).bind(user.id).all()).results;
   const list = (await env.DB.prepare(
     `SELECT r.*, t.title, t.cover, t.peaks, t.duration_ms, ${personCols('u', 'a')}, ${personCols('b', 'b')} ${FROM} JOIN users b ON b.id = r.by_id WHERE r.status = 'done' AND r.shortlist = 1 AND t.status = 'live' AND t.featured_at IS NULL ORDER BY r.done_at DESC LIMIT 60`,
   ).all()).results;
-  return json({
+  return privateJson({
     mine: rows.filter((r) => r.status === 'taken').map(item), waiting: rows.filter((r) => r.status === 'waiting').map(item),
     shortlist: list.map((r) => ({ ...item(r), review: read(r) })), holdHours: T.holdHours,
   });
 }
 
 /** How many a member of the team could take, for the number on the team's page. */
-export const waitingReviews = async (env, user) => (await env.DB.prepare(`SELECT COUNT(*) n FROM team_reviews r WHERE (r.status = 'waiting' AND ${FITS('?1', 'r.user_id', 'r.track_id')}) OR (r.status = 'taken' AND r.by_id = ?1)`).bind(user.id).first()).n;
+export const waitingReviews = async (env, user) => (await env.DB.prepare(`SELECT COUNT(*) n FROM team_reviews r WHERE EXISTS (SELECT 1 FROM users u WHERE u.id = ?1 AND ${reviewerSql('u')})
+  AND ((r.status = 'waiting' AND ${FITS('?1', 'r.user_id', 'r.track_id')}) OR (r.status = 'taken' AND r.by_id = ?1))`).bind(user.id).first()).n;
 
 async function held(request, env, id) {
   const user = await requireUser(request, env);
-  requireReviewer(user);
+  await requireReviewer(env, user);
   const r = await env.DB.prepare(`SELECT ${ROW} ${FROM} WHERE r.id = ?`).bind(id).first();
   if (!r || r.by_id !== user.id || r.status !== 'taken') fail(404, 'no_review', 'This one isn’t yours any more. Take it again from the list');
   if (r.live !== 'live') fail(409, 'gone', 'The song was taken down. The artist gets the credits back');
@@ -149,21 +152,22 @@ const page = (r) => {
 /** POST /v1/team/reviews/:id/take. One at a time, and it stays with whoever has it for a day. */
 export async function take(request, env, id) {
   const user = await requireUser(request, env);
-  requireReviewer(user);
+  await requireReviewer(env, user);
   const t = now(env);
   const mine = await env.DB.prepare(`SELECT id FROM team_reviews WHERE by_id = ? AND status = 'taken'`).bind(user.id).first();
   if (mine && mine.id !== id) fail(409, 'one_at_a_time', 'Finish the one you have first, or give it back');
   if (!mine) {
     const did = await env.DB.prepare(
-      `UPDATE team_reviews AS r SET status = 'taken', by_id = ?1, taken_at = ?2, ping_at = ?2, heard_ms = 0 WHERE id = ?3 AND status = 'waiting' AND due_at > ?2 AND ${FITS('?1', 'r.user_id', 'r.track_id')}`,
+      `UPDATE team_reviews AS r SET status = 'taken', by_id = ?1, taken_at = ?2, ping_at = ?2, heard_ms = 0 WHERE id = ?3 AND status = 'waiting' AND due_at > ?2 AND ${FITS('?1', 'r.user_id', 'r.track_id')}
+         AND EXISTS (SELECT 1 FROM users u WHERE u.id = ?1 AND ${reviewerSql('u')})`,
     ).bind(user.id, t, id).run();
     if (!did.meta.changes) fail(409, 'taken', 'Someone else has this one, or its time is up');
   }
-  return json(page((await held(request, env, id)).r));
+  return privateJson(page((await held(request, env, id)).r));
 }
 
 /** GET /v1/team/reviews/:id */
-export async function open(request, env, id) { return json(page((await held(request, env, id)).r)); }
+export async function open(request, env, id) { return privateJson(page((await held(request, env, id)).r)); }
 
 /** POST /v1/team/reviews/:id/ping {positionMs}. The time heard grows with the clock and not with the slider. */
 export async function ping(request, env, id) {
@@ -171,14 +175,20 @@ export async function ping(request, env, id) {
   const at = int((await body(request)).positionMs, { min: 0, max: r.duration_ms + 5000, name: 'position' }), t = now(env);
   const more = Math.min(t - r.ping_at, 30_000) * 1.1 + 300;
   const heard = Math.floor(Math.max(r.heard_ms, Math.min(at, r.heard_ms + more, r.duration_ms)));
-  await env.DB.prepare(`UPDATE team_reviews SET heard_ms = ?, ping_at = ? WHERE id = ?`).bind(heard, t, id).run();
-  return json(page({ ...r, heard_ms: heard }));
+  const did = await env.DB.prepare(`UPDATE team_reviews AS r SET heard_ms = ?, ping_at = ?
+    WHERE id = ? AND status = 'taken' AND by_id = ? AND taken_at = ? AND ${REVIEWER}`)
+    .bind(heard, t, id, r.by_id, r.taken_at).run();
+  if (!did.meta.changes) fail(409, 'gone');
+  return privateJson(page({ ...r, heard_ms: heard }));
 }
 
 /** DELETE /v1/team/reviews/:id: back into the line, for somebody else. */
 export async function giveBack(request, env, id) {
-  await held(request, env, id);
-  await env.DB.prepare(`UPDATE team_reviews SET status = 'waiting', by_id = NULL, taken_at = NULL, heard_ms = 0 WHERE id = ? AND status = 'taken'`).bind(id).run();
+  const { r } = await held(request, env, id);
+  const did = await env.DB.prepare(`UPDATE team_reviews AS r SET status = 'waiting', by_id = NULL,
+    taken_at = NULL, heard_ms = 0 WHERE id = ? AND status = 'taken' AND by_id = ? AND taken_at = ? AND ${REVIEWER}`)
+    .bind(id, r.by_id, r.taken_at).run();
+  if (!did.meta.changes) fail(409, 'gone');
   return json({ ok: true });
 }
 
@@ -214,8 +224,9 @@ export async function deliver(request, env, id) {
     if (all.slice(0, i).some(([, x]) => alike(s, x) >= T.alike)) fail(409, 'said_twice', `${name}: you said that further up already`);
   });
   const t = now(env), feature = b.feature === true;
-  const did = await env.DB.prepare(`UPDATE team_reviews SET status = 'done', done_at = ?, kind = ?, said = ?, shortlist = ? WHERE id = ? AND status = 'taken' AND by_id = ?`)
-    .bind(t, kind, JSON.stringify({ marks, words, moments, best, fix }), feature ? 1 : 0, id, user.id).run();
+  const did = await env.DB.prepare(`UPDATE team_reviews AS r SET status = 'done', done_at = ?, kind = ?, said = ?, shortlist = ?
+    WHERE id = ? AND status = 'taken' AND by_id = ? AND taken_at = ? AND ${REVIEWER}`)
+    .bind(t, kind, JSON.stringify({ marks, words, moments, best, fix }), feature ? 1 : 0, id, user.id, r.taken_at).run();
   if (!did.meta.changes) fail(409, 'gone', 'This one was given back in the meantime');
   await runAll(env, [
     notice(env, { to: r.user_id, key: `teamreview:${id}`, kind: 'teamreview', actor: user.id, track: r.track_id, body: feature ? 'shortlist' : `${clock(moments[0].at)} ${moments[0].text}` }),

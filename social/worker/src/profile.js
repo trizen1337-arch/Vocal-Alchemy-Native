@@ -210,6 +210,7 @@ export async function deleteMe(request, env) {
     q('DELETE FROM play_beta_entries WHERE user_id = ? AND holds_seat = 0', id),
     q("UPDATE play_beta_entries SET status = 'withdrawn', user_id = NULL, updated_at = ? WHERE user_id = ?", now(env), id),
     q('DELETE FROM account_age_signals WHERE user_id = ?', id),
+    q('DELETE FROM editorial_assignments WHERE user_id = ?', id),
     q(`UPDATE tracks SET status = 'removed', title = 'Deleted song', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, lyrics = '', description = '', beat_credit = '', guests = '', shared = 0,
          sound_tags = '', writing_tags = '', going_for = '', facts = '', meant = '' WHERE user_id = ?`, id),
     q(`UPDATE beats SET status = 'removed', title = 'Deleted beat', about = '', bytes = 0, audio_key = NULL, cover = NULL WHERE user_id = ?`, id),

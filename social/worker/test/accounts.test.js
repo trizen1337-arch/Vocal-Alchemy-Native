@@ -230,7 +230,8 @@ test('nobody touches the owner, and only the owner makes or removes admins', asy
   assert.equal((await ban(owner, other)).status, 200);
   const fan = await w.user('fan');
   assert.equal((await w.post('/v1/admin/roles', mod, { handle: 'fan', role: 'admin' })).body.error, 'owner_only');
-  assert.equal((await w.post('/v1/admin/roles', mod, { handle: 'fan', role: 'reviewer' })).status, 200);
+  assert.equal((await w.post('/v1/admin/roles', mod, { handle: 'fan', role: 'reviewer' })).body.error, 'owner_only');
+  assert.equal((await w.post('/v1/admin/roles', owner, { handle: 'fan', role: 'reviewer' })).status, 200);
   assert.equal((await ban(mod, fan)).status, 200);
 });
 
