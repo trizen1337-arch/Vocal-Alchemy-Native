@@ -82,6 +82,9 @@ export async function report(request, env) {
       `INSERT INTO reports (id, reporter_id, target_type, target_id, reason, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (reporter_id, target_type, target_id) DO UPDATE SET reason = excluded.reason, note = excluded.note, status = 'open', created_at = excluded.created_at WHERE reports.reason != excluded.reason`,
     ).bind(newId('r_'), viewer.id, type, id, reason, note, now(env)).run();
+    // Whoever said it once and was answered doesn't set it off again.
+    const mine = await env.DB.prepare(`SELECT status FROM reports WHERE reporter_id = ? AND target_type = ? AND target_id = ?`).bind(viewer.id, type, id).first();
+    if (mine.status !== 'open') return json({ ok: true, hidden: false }, 201);
     return json({ ok: true, hidden: await takeIn(env, viewer, type, id, t, row) }, 201);
   }
   const made = await env.DB.prepare(

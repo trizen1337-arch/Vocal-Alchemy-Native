@@ -87,6 +87,8 @@ test('what was looked at and put back doesn’t go again at one word', async () 
   w.env.DB.db.exec(`UPDATE users SET created_at = 0 WHERE handle = 'other'`);
   await says(old, 'track', id);
   await w.post(`/v1/safety/holds/${(await holds())[0].id}`, boss, { do: 'release' });
+  assert.equal((await says(old, 'track', id)).body.hidden, false); // the same person again: nothing comes of it
+  assert.equal((await holds()).length, 0);
   assert.equal((await says(other, 'track', id)).body.hidden, false);
   assert.equal((await holds()).length, 1); // but the owner sees it again
 });
