@@ -12,7 +12,7 @@ data race and no gap.
 
 **The first physical test went well, and it is preliminary.** The owner recorded with the Samson C01U Pro on their phone and
 heard no scratching, and the diagnostic report they sent agrees. The first calibration on hardware missed the voice;
-the second measured it. The owner still reports that calibration doesn't seem to pick them up, so it isn't accepted. See [First physical results](#first-physical-results).
+the second measured it. The owner first found that it didn't seem to pick them up, then that it worked much better. The screen still needs SI-9. See [First physical results](#first-physical-results).
 
 **Its advice isn't ready to act on by itself.** Fix SI-1, SI-3 and SI-6 before any automatic correction uses these numbers.
 
@@ -29,7 +29,7 @@ Samson C01U Pro on a Galaxy S23 Ultra. The owner says it runs the newest Android
 | Latency, compensated | 26.2 ms |
 | Added by hearing yourself | 1.3 ms |
 | Against BandLab | recording quality sounded better, by ear |
-| Calibration | not accepted: one run measured the voice, one didn't, and the owner says it doesn't seem to pick them up. See below |
+| Calibration | usable but confusing: the first run missed the voice, the second measured it, and the owner then said it "seemed to work much better". See below |
 
 **How far this goes.** "So far" is the owner's own wording. Not reported yet: Android version number, adapter,
 number of takes, whether a beat was playing, and the second phone. The 0 dropouts agree with what was heard, but don't prove by
@@ -75,7 +75,8 @@ From the owner's two screenshots, 02:03 and 02:07 UTC. Channel 2 was digital sil
 
 **Run 2 measured a voice on real hardware**: it is 41 dB above the noise floor, and the advice fits the numbers.
 
-**The owner reports (02:07 UTC) that calibration doesn't seem to pick them up, whatever they do.** What the source shows:
+**The owner reported at 02:07 UTC that calibration didn't seem to pick them up, whatever they did, and at 02:08 UTC that it
+"seemed to work much better".** What the source shows about the first impression:
 
 - **Nothing on this screen moves with the voice.** The thin bar above the buttons is the master's level (`Transport.kt:89`). With Hear
   yourself off, the microphone never reaches it. The track's own meter does move, but it is on the Tracks page, hidden here.
@@ -91,7 +92,8 @@ meter must move with the voice. Then rap through the whole window after the tap.
 **Don't apply a trim from this by itself.** Run 2 asks for +19.8 dB to reach -6 dBFS. The recorded take peaked 10 dB louder than
 that run (-15.8 dBFS), so the same trim would have pushed it to +4.0 dBFS, over full scale. Three seconds aren't the take.
 
-**The noise floor isn't repeatable yet.** The two runs differ by 7.4 dB, against the 3 dB this test asks for (SI-7).
+**The noise floor moved 7.4 dB between the runs**, against the 3 dB this test asks for. The owner tests at home with animals and other
+sounds around, so the room alone can explain it. That is also how most people will use it: a quiet step should survive one short noise (SI-7).
 
 **Run 1 in detail.** The performance window was 13.5 dB quieter than the quiet one and about 53 dB below the recorded take, so
 no voice was in those three seconds. Calibration and recording read the same buffer (`AudioEngine::captureInput`), and the
@@ -124,7 +126,7 @@ The app's source was left alone, because this assignment was to verify. SI-1 to 
 | SI-2 | Low | Pull the mic out while measuring and the panel says "The audio state changed", never "Reconnect the input". | `InputCalibrationPanel.kt:74` | Ask for the status before comparing the version. |
 | SI-4 | Medium, seen on hardware | An unused second channel is told to check the cable. With the Samson this happens every time. | `InputCalibration.h:144` | Advise only on channels an armed track uses. |
 | SI-5 | Low | The quiet step starts while Hear yourself plays the mic through the speaker, so it measures itself. | `AudioEngine.cpp:484` | Refuse, or say to turn it off. |
-| SI-7 | Medium, seen on hardware | The quiet step begins on the tap, so the tap's own noise is probably measured: the noise floor moved 7.4 dB between two runs. Also, "Reduce input gain at the interface" can't be followed on a C01U Pro: it has no gain knob, and Android shows no control. | `InputCalibration.h:22`, `InputCalibrationPanel.kt` | Word it as "move back"; skip the first 300 ms. |
+| SI-7 | Medium | The quiet step begins on the tap, and counts every sound in two seconds, the tap and the house included: the noise floor moved 7.4 dB between two runs at home. Also, "Reduce input gain at the interface" can't be followed on a C01U Pro: it has no gain knob, and Android shows no control. | `InputCalibration.h:22`, `InputCalibrationPanel.kt` | Word it as "move back"; skip the first 300 ms and take the floor from the quietest parts, so one bark or bump doesn't set it. |
 | SI-8 | Low | Calibration is hard to find. App settings → Audio shows latency, dropouts and dips, but nothing there leads to it. The owner looked there first. | `OptionsScreen.kt` Audio section, `SetupPanel.kt` | Add a line there that opens Song settings at Calibrate Input. |
 | SI-9 | High for use, seen on hardware | When nobody is heard in the performance window, the panel blames the cable and permissions, though the quiet window just proved the microphone works. Nothing on the screen moves with the voice, there is no countdown, and the words ask you to sing before the button that starts listening. | `InputCalibration.h:144`, `InputCalibrationPanel.kt` | Show a live input level and a countdown, and only say "sing now" once it listens. If the performance isn't clearly above the quiet step, say "I didn't hear you, try again" and keep the result out of any correction. |
 
