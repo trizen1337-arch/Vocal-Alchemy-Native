@@ -54,3 +54,14 @@ Not built, on purpose: automatic compensation, gain trim, intelligent guidance (
 | Worker 343 of 343, web 52 and one skip that needs the built site, `tools/host_checks.sh` | Pass |
 
 Found on the way: the website's studio did not compile with Smart Input in it, because `web/studio/patches.mjs` named `ui/OptionsScreen.kt` twice and only the second counted. Fixed, and `web/test/patches.test.js` looks for it. The WebKit notes test clicked before the note was on the screen now and then; it waits for the drawing.
+
+## The release candidate: `48271cc`
+
+| Run | Result |
+| --- | --- |
+| [Core loop checks #412](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52683380798) with `[release]` | Green. *Emulator, on the build people get*: 4 native checks, 23 + 13 + 6 + 1 + 1 tests, and songs moved out of the old app |
+| [Native alpha validation #48](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52683380785) | Green. APK and Google Play bundle signed with the existing key, version code 31 |
+| [Website checks #200](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52683380820) | Green. Both browsers, and the packaged Windows app with a project kept across a restart |
+| [Draft release](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52687555910) | APK 89,796,672 bytes, `345688f5…43db8`; .exe 194,546,573 bytes, `097441b5…b11ae`, not signed |
+
+No failure is left on this commit. Not done by anybody: listening on a real phone or a real Windows computer with this build.
