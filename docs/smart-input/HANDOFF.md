@@ -11,15 +11,15 @@ and with a calibration still being analysed. The hand-over between the audio cal
 data race and no gap.
 
 **The first physical test went well, and it is preliminary.** The owner recorded with the Samson C01U Pro on their phone and
-heard no scratching, and the diagnostic report they sent agrees. The first calibration on hardware ran to the end but
-heard no performance, so it is inconclusive. See [First physical results](#first-physical-results).
+heard no scratching, and the diagnostic report they sent agrees. The first calibration on hardware missed the voice;
+the second heard it and gave sensible advice. See [First physical results](#first-physical-results).
 
 **Its advice isn't ready to act on by itself.** Fix SI-1, SI-3 and SI-6 before any automatic correction uses these numbers.
 
 ## First physical results
 
 Reported by the owner on 29 December 2026, 20:58 Detroit time (30 December, 01:58 UTC), with the diagnostic app and a physical
-Samson C01U Pro. These are the owner's observations; nobody else has checked them.
+Samson C01U Pro on a Galaxy S23 Ultra. The owner says it runs the newest Android; the version number wasn't given. These are the owner's observations; nobody else has checked them.
 
 | What | Result |
 | --- | --- |
@@ -29,9 +29,9 @@ Samson C01U Pro. These are the owner's observations; nobody else has checked the
 | Latency, compensated | 26.2 ms |
 | Added by hearing yourself | 1.3 ms |
 | Against BandLab | recording quality sounded better, by ear |
-| Calibration | run once, inconclusive, see below |
+| Calibration | works: the second run heard the voice, see below |
 
-**How far this goes.** "So far" is the owner's own wording. Not reported yet: phone model, Android version, adapter,
+**How far this goes.** "So far" is the owner's own wording. Not reported yet: Android version number, adapter,
 number of takes, whether a beat was playing, and the second phone. The 0 dropouts agree with what was heard, but don't prove by
 themselves that no input was lost, because of SI-6. The BandLab comparison is by ear, with no level match reported.
 
@@ -59,19 +59,32 @@ What follows from it:
 - The 0 input xruns still can't be told apart from "not counted" (SI-6).
 - The level leaves room: a trim toward -6 dBFS would be about +9.8 dB for this take.
 
-### The first calibration on hardware
+### Calibration on hardware
 
-From the owner's screenshot. Channel 2 was digital silence. Channel 1:
+From the owner's two screenshots, 02:03 and 02:07 UTC. Channel 2 was digital silence both times. Channel 1:
 
-| Window | Level |
-| --- | --- |
-| Quiet, 2 s | noise floor -70.9 dBFS |
-| Performance, 3 s | peak -71.2 dBFS, RMS -84.4 dBFS, "silent or below detection" |
+| | Run 1 | Run 2, rapping through the window |
+| --- | --- | --- |
+| Signal | silent or below detection | **present** |
+| Noise floor | -70.9 dBFS | -78.3 dBFS |
+| Peak | -71.2 dBFS | -25.8 dBFS |
+| RMS | -84.4 dBFS | -37.3 dBFS |
+| Headroom | 71.2 dB | 25.8 dB |
+| Clipped, hum, DC | none | none |
+| Advice | check the cable (wrong) | move closer or raise the gain (right for this level) |
 
-**Inconclusive.** The performance window was 13.5 dB quieter than the quiet one and about 53 dB below the recorded take, so
+**Run 2 works end to end on real hardware**: the voice is 41 dB above the noise floor, and the advice fits the numbers. That also
+explains run 1 as a missed window and not a dead input.
+
+**Don't apply a trim from this by itself.** Run 2 asks for +19.8 dB to reach -6 dBFS. The recorded take peaked 10 dB louder than
+that run (-15.8 dBFS), so the same trim would have pushed it to +4.0 dBFS, over full scale. Three seconds aren't the take.
+
+**The noise floor isn't repeatable yet.** The two runs differ by 7.4 dB, against the 3 dB this test asks for (SI-7).
+
+**Run 1 in detail.** The performance window was 13.5 dB quieter than the quiet one and about 53 dB below the recorded take, so
 no voice was in those three seconds. Calibration and recording read the same buffer (`AudioEngine::captureInput`), and the
-simulated engine measures a voice there correctly, so the likely reason is timing: it starts on the tap, lasts three seconds and shows no
-meter or countdown. A fault can't be ruled out until it is repeated with somebody rapping through the whole window.
+simulated engine measures a voice there correctly. The reason is timing: it starts on the tap, lasts three seconds and shows no
+meter or countdown.
 
 Nor is -70.9 dBFS the room: the same microphone read -84.4 dBFS a moment later. Something louder was in the quiet window,
 possibly the tap itself (SI-7).
@@ -99,7 +112,7 @@ The app's source was left alone, because this assignment was to verify. SI-1 to 
 | SI-2 | Low | Pull the mic out while measuring and the panel says "The audio state changed", never "Reconnect the input". | `InputCalibrationPanel.kt:74` | Ask for the status before comparing the version. |
 | SI-4 | Medium, seen on hardware | An unused second channel is told to check the cable. With the Samson this happens every time. | `InputCalibration.h:144` | Advise only on channels an armed track uses. |
 | SI-5 | Low | The quiet step starts while Hear yourself plays the mic through the speaker, so it measures itself. | `AudioEngine.cpp:484` | Refuse, or say to turn it off. |
-| SI-7 | Low | "Reduce input gain at the interface" can't be followed on a C01U Pro: it has no gain knob, and Android shows no control. The quiet step also begins on the tap, so the tap's own noise is measured. | `InputCalibration.h:22`, `InputCalibrationPanel.kt` | Word it as "move back"; skip the first 300 ms. |
+| SI-7 | Medium, seen on hardware | The quiet step begins on the tap, so the tap's own noise is probably measured: the noise floor moved 7.4 dB between two runs. Also, "Reduce input gain at the interface" can't be followed on a C01U Pro: it has no gain knob, and Android shows no control. | `InputCalibration.h:22`, `InputCalibrationPanel.kt` | Word it as "move back"; skip the first 300 ms. |
 | SI-8 | Low | Calibration is hard to find. App settings → Audio shows latency, dropouts and dips, but nothing there leads to it. The owner looked there first. | `OptionsScreen.kt` Audio section, `SetupPanel.kt` | Add a line there that opens Song settings at Calibrate Input. |
 | SI-9 | Medium, seen on hardware | When nobody is heard in the performance window, the panel blames the cable and permissions, though the quiet window just proved the microphone works. It has no meter or countdown, so it's easy to miss the three seconds. | `InputCalibration.h:144`, `InputCalibrationPanel.kt` | Show a level and a countdown. If the performance isn't clearly above the quiet step, say "I didn't hear you, try again" and keep the result out of any correction. |
 
@@ -125,20 +138,20 @@ after it was whole with no dropped frames. The emulator's microphone stayed sile
 
 ## Next assignment for Codex
 
-1. Fix the nine defects above: SI-6, SI-1, SI-3, SI-4 and SI-9 first. Turn each `KNOWN` line into an ordinary check.
+1. Fix the nine defects above: SI-6, SI-1, SI-3, SI-4, SI-7 and SI-9 first. Turn each `KNOWN` line into an ordinary check.
 2. Then the first correction: **a trim per USB microphone, suggested by calibration and applied only on a tap**, through
    the path the phone's Mic boost already uses. The WAV stays raw, playback and export match, and no delay is added.
    The paste-ready task list, files not to touch and tests are in [ENGINEERING-REVIEW.md](ENGINEERING-REVIEW.md), section 7.
 3. Offer the existing low cut afterwards. Don't automate a gate, a hum notch or noise reduction from these numbers yet.
 
-Decisions for the owner: tap or automatic; target peak (-6 dBFS suggested) and the most it may add (+24 dB suggested);
+Decisions for the owner: tap or automatic (the numbers above argue for a tap, checked against a real take); target peak (-6 dBFS suggested) and the most it may add (+24 dB suggested);
 remembered per microphone or per song; the low cut's frequency.
 
 ## Still needed before this can be accepted
 
 | # | Requirement | Who |
 | --- | --- | --- |
-| 1 | [Samson C01U Pro test](SAMSON-TEST.md), part 1. Recording and the report passed on one phone; a calibration that hears a voice (steps 2 to 4) and the other affected phone are open | owner |
+| 1 | [Samson C01U Pro test](SAMSON-TEST.md), part 1. Recording, the report and calibration passed on a Galaxy S23 Ultra. Open: the loud test that makes it clip (step 4), Hear yourself on, part 2, and the other affected phone | owner |
 | 2 | Which input path the Samson gets (needs SI-6), and format and channels on the second phone. On the first: 48 kHz float32, 2 channels with only the first in use | owner, then Codex |
 | 3 | The microphone permission refused and given on a real phone | owner |
 | 4 | SI-1, SI-3 and SI-6 fixed and checked | Codex |

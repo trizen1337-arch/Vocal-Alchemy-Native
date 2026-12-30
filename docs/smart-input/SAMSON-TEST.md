@@ -1,7 +1,7 @@
 # Samson C01U Pro test on a phone
 
 **Status: begun.** The owner's first recordings on 29 December were clean; the results are in [the handoff](HANDOFF.md#first-physical-results).
-The first calibration heard no voice, so it has to be repeated. This page builds on the A/B table in
+On a Galaxy S23 Ultra, steps 1, 2, 5 and 6 pass. Step 3 misses its mark so far: the noise floor moved 7.4 dB between two runs. Step 4 and part 2 are open. This page builds on the A/B table in
 [usb-audio-reliability.md](../usb-audio-reliability.md) and adds calibration, order and pass marks.
 
 ## About this microphone

@@ -38,8 +38,8 @@ source), **owner, physical** (reported by the owner from a real phone) or **not 
 
 | # | Item | Result | How |
 | --- | --- | --- | --- |
-| D3 | Recording with the Samson C01U Pro in the diagnostic app, reported 30 December 01:58 UTC | preliminary pass: no audible scratching, 0 dropouts, 0 monitoring dips, 26.2 ms compensated latency, 1.3 ms added by monitoring, sounds better than BandLab. Phone, Android version and take lengths not reported | owner, physical |
-| D4 | Calibration with the Samson, one run, 30 December 02:03 UTC | inconclusive: it finished, but the performance window held no voice (RMS -84.4 dBFS) | owner, physical |
+| D3 | Recording with the Samson C01U Pro in the diagnostic app, reported 30 December 01:58 UTC | preliminary pass: no audible scratching, 0 dropouts, 0 monitoring dips, 26.2 ms compensated latency, 1.3 ms added by monitoring, sounds better than BandLab. Galaxy S23 Ultra, newest Android as the owner put it; number of takes not reported | owner, physical |
+| D4 | Calibration with the Samson on a Galaxy S23 Ultra, two runs, 30 December 02:03 and 02:07 UTC | run 1 held no voice. Run 2 passes: signal present, peak -25.8, RMS -37.3, floor -78.3 dBFS, fitting advice. The floor moved 7.4 dB between runs, over the 3 dB mark | owner, physical |
 | D6 | Diagnostic report from the phone | 34.7 s recorded, 0 dropped frames, 0 errors, 0 xruns reported; 48 kHz float32, channel 2 always 0; Hear yourself off | owner, physical, measured by the app |
 | D5 | Part 2 of the test, and the other affected phone | not run | not run |
 
