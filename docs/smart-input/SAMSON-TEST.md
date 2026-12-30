@@ -16,7 +16,7 @@ From [Samson's manual](https://www.bhphotovideo.com/lit_files/601743.pdf) and
 
 ## Before you start
 
-1. Install the diagnostic app from the handoff. It is called **Deivox Studio Preview**, sits beside your normal Deivox and has its own songs, so nothing of yours is touched.
+1. Install the remediation diagnostic APK from the handoff. Unzip the artifact and verify the supplied SHA-256 before installing it. It is called **Deivox Studio Preview**, sits beside your normal Deivox and has its own songs, so nothing of yours is touched.
 2. Write down: phone model, Android version, adapter or hub, powered or not, and where the headphones are plugged in.
 3. Plug the Samson in, headphones in the Samson, turn **Hear yourself** off, close other audio apps, keep the screen on.
 
@@ -24,15 +24,14 @@ From [Samson's manual](https://www.bhphotovideo.com/lit_files/601743.pdf) and
 
 | # | Do | Pass | Result |
 | --- | --- | --- | --- |
-| 1 | Open the Studio tab, make a new song, and allow the microphone when asked. Tap the dial, the fourth icon at the top (**Song settings**), and scroll to Input. | The Samson is named, not "Phone microphone". | |
-| 2 | In the same panel scroll on, past Output and Take timing, and tap **Calibrate Input**, then **Measure quiet**, and stay silent. Start rapping, tap **Measure performance**, and keep going until the numbers appear (three seconds). | Channel 1 says "Signal: present". Ignore channel 2: the Samson doesn't use it (SI-4). | |
-| 3 | Do step 2 three times without moving. Take a screenshot of each result. | Noise floor within 3 dB each time. Peaks may differ, since you do. | |
-| 4 | Do it once shouting close to the mic, until its light flashes red. | "Clipped samples" isn't 0, or headroom is under 3 dB, and it tells you to lower the level. | |
+| 1 | Open the Studio tab, make a new song, and allow the microphone when asked. Tap the dial, the fourth icon at the top (**Song settings**), and scroll to Input. | The Samson is named and the vocal track uses input 1. The same calibration panel is available under **App settings → Audio** while a song is open. | |
+| 2 | In the same panel scroll on, past Output and Take timing, and tap **Calibrate Input**, then **Measure quiet**, and stay silent. Wait for the quiet countdown and stay silent until **Measure performance** appears. Check that the live input meter responds, then tap **Measure performance**. Wait for **Sing or play now** and rap through the three-second measurement. | Channel 1 says "Signal: present". With the vocal track armed to input 1, channel 2 carries no cable advice. A missed performance gives retry instructions. | |
+| 3 | Do step 2 three times without moving. Take a screenshot of each result. | In a steady room, look for noise-floor readings within about 3 dB. Report a larger change and note background sounds. Peaks can differ between takes. | |
+| 4 | Do it once shouting close to the mic, until its light flashes red. | "Clipped samples" isn't 0, or headroom is under 3 dB, and it suggests moving back. The mic LED can show overload ahead of the stream even when the app’s sample count is zero. | |
 | 5 | Right below that, tap **Start diagnostics**. Record 60 seconds: talk, pause, talk. Then **Stop diagnostics** and **Copy diagnostic report**, and paste it into a note. | No clicks, gaps or fuzz on playback. In the report `recordDroppedFrames` is 0. | |
 | 6 | Record the same 60 seconds in BandLab, same distance, no effects. | Deivox is no worse than BandLab. | |
 
-**Read the report with care.** `inputXrunsOnStream: 0` doesn't prove that nothing was lost. On Android's
-older input path the system always answers 0 (SI-6 in the handoff). Trust your ears and the length of the file.
+**Read the report with care.** `inputXrunsOnStream: null` means the route could not supply a trustworthy count. A measured zero only means the stream reported no xruns. Compare the source WAV duration and audible continuity as well.
 
 ## Part 2: the full test
 
@@ -44,7 +43,7 @@ older input path the system always answers 0 (SI-6 in the handoff). Trust your e
 | 10 | Record 10 minutes over a beat with a click at the start and the end. | The last word sits on the beat as the first did. Note any shift in ms. | |
 | 11 | Record 2 minutes with the screen off. | The take is whole. | |
 | 12 | Pull the mic out during a take, wait 5 seconds, plug it back in. | The first part is saved and the next take uses the Samson. | |
-| 13 | Tap **Measure quiet** and pull the mic out. | It stops and says so. Today it says "The audio state changed" instead of "Reconnect the input" (SI-2). | |
+| 13 | Tap **Measure quiet** and pull the mic out. | It stops and asks you to reconnect the input, even if Android reopened the route before the screen updated. | |
 | 14 | Refuse the microphone permission in Android's settings, then calibrate. | It tells you to allow it. It doesn't crash. | |
 | 15 | Export a WAV with no effects and compare it with the take. | They sound the same. | |
 | 16 | Steps 1 to 6 on the second phone that had the scratching. | As above. | |

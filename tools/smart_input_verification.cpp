@@ -209,6 +209,15 @@ int main() try {
     e.setInputGain(1);
     oboe::FakeAir::dcOffset = 0;
 
+    require(e.beginInputCalibration(true).empty(), "start a calibration before cancelling manually");
+    e.cancelInputCalibration();
+    oboe::FakeAir::dcOffset = 0.25f;
+    require(takeIsRaw(e, "va_si_cancelled", 48000, 0.25f), "every PCM sample stays raw after explicit cancellation");
+    require(e.beginInputCalibration(true).empty(), "start a calibration before reopening the stream");
+    require(e.openStreams(1, 1, 48000, false).empty(), "reopen the calibrated route");
+    require(takeIsRaw(e, "va_si_reopened", 48000, 0.25f), "every PCM sample stays raw after the route is reopened");
+    oboe::FakeAir::dcOffset = 0;
+
     // A worker still analysing when the singer presses Record.
     require(e.beginInputCalibration(true).empty() && waitFor([&] { return e.inputCalibrationStatus() == "quiet ready"; }) &&
             e.beginInputCalibration(false).empty() && waitFor([&] { return e.inputCalibrationStatus() == "complete"; }), "fill both windows");

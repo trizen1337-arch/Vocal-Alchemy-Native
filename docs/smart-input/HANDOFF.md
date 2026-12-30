@@ -3,6 +3,19 @@
 30 December 2026. Branch `claude/smart-input-verification`, from `codex/smart-input-calibration` at `71d4d31`.
 Results and run numbers are in [LEDGER.md](LEDGER.md) and are not repeated here.
 
+## Defect remediation on the isolated branch
+
+The latest Claude verification source was `bbf51479e55b665feed62122da742280375c4d15`. Production fixes are in `afc5334` and `8810d360b0df175849a54504c4ab0d0fed67200e` on `codex/smart-input-defect-remediation`. This pass stops at calibration and diagnostics.
+
+- SI-9 adds the live input meter, a countdown before each capture and an active performance cue. A performance that did not rise clearly above the background gets targeted retry advice.
+- SI-4 uses the armed channel selection and suppresses advice on unused channels. With no selection, a silent second channel beside a working channel receives no cable advice.
+- SI-6 uses Oboe's Android MMAP capability to avoid treating legacy input's stub zero as a measurement. Reports show null for unavailable input counts and retain independent output xruns. Android also reports the granted sharing and performance modes.
+- SI-1 requires at least 12 dB of measured peak headroom before recommending a closer position for quiet input. SI-3 counts converter rails for float and 32-bit streams that carry 16-bit PCM. The count is deliberately conservative near full scale.
+- SI-7 excludes the initial 300 ms and uses the median of 100 ms quiet blocks for the two-second room estimate. SI-2 keeps the reconnect cause through automatic route reopen. SI-5 blocks calibration while software monitoring or a preview is active and rejects contaminated captures.
+- SI-8 opens the calibration controls directly under **App settings → Audio** while a song is open. **Song settings → Audio I/O** remains available.
+
+Local verification passed eight analyzer scenarios, 24 capture/lifecycle checks, 24 USB diagnostics checks, and 37 ordinary Smart Input regression checks. The latter verify raw sample equality after explicit cancellation, stream reopen, and concurrent analysis. Web sync passed and web tests reported 51 passed with the existing built-Studio skip. The exact Android build source for this pass is `8810d360b0df175849a54504c4ab0d0fed67200e`. The [diagnostic APK build](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52662737186) publishes a signed debug preview as `smart-input-diagnostic-apk` after packaging checks. [Android UI validation](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52662737177) is scoped to `SmartInputOnPhoneTest`. Follow [the updated Samson procedure](SAMSON-TEST.md) on the affected phones. The historical results below refer to Claude's verification build.
+
 ## Verdict
 
 **The recording path is sound in every test that can run without a phone, and the app compiles.** Calibrating
