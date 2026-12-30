@@ -117,4 +117,15 @@ class BeatMakerTest {
         }
         assertEquals(STARTER_ORDER, STARTER_ORDER.indices.map { names[it] })
     }
+
+    /** What Barvis reads out of a song beside somebody who writes to it. */
+    @Test fun aMadeBeatSaysWhatItIsAndWhereItsPartsAre() {
+        for (style in BeatStyle.entries) {
+            val made = make(BeatRecipe(style, seed = 14786)); val f = made.song.copy(name = "${style.title} 14786").beatFacts()
+            assertEquals(style.title, f.style)
+            assertEquals(made.song.tempoBpm, f.bpm.toFloat(), 1f)
+            assertEquals("$style", "Hook", f.partAt(made.hook.bar)?.name)
+            assertEquals("$style", "Verse", made.sections.firstOrNull { it.name == "Verse" }?.let { f.partAt(it.bar)?.name } ?: "Verse")
+        }
+    }
 }

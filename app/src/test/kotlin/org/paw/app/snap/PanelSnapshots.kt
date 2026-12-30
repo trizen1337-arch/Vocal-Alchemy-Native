@@ -765,6 +765,22 @@ class PanelSnapshots : SnapshotBase() {
 
     @Test fun lyrics_empty_portrait() { val c = emptyController(app); c.setLyrics(""); songWith(c, panel(SongPanel.Lyrics)); snap("lyrics-empty-portrait") }
 
+    /** Barvis beside somebody who writes: the beat, how the line sits on it, and a rhyme that goes in with a tap. */
+    @Test fun barvis_helps_with_the_words_portrait() {
+        val c = emptyController(app)
+        org.paw.app.BarvisHome.context = app
+        c.setLyrics("")
+        songWith(c, panel(SongPanel.Lyrics))
+        compose.onNodeWithTag("lyrics-editor").performTextInput("Late night, city lights on the wet street\nEverybody talking but nobody ")
+        compose.onNodeWithTag("writer-open").performTouchInput { click() }
+        compose.waitUntil(10_000) { org.paw.app.WriterHome.writer != null }
+        compose.waitForIdle()
+        compose.onNodeWithText("Rhymes with").assertExists()
+        snap("barvis-writes-portrait")
+        compose.onNodeWithTag("word-meet").performTouchInput { click() }
+        assertEquals("Late night, city lights on the wet street\nEverybody talking but nobody meet", c.song.lyrics)
+    }
+
     @Test fun lyrics_workspace_portrait() = verifyLyricsWorkspace()
 
     @Test @Config(qualifiers = "+land")
