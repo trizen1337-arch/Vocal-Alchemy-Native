@@ -11,7 +11,7 @@
 class InputCalibrationCapture {
 public:
     enum Phase { Idle, Quiet, QuietDone, Ready, Performance, Complete, Writing };
-    enum class Failure { None, AnalysisGap, CaptureInterrupted };
+    enum class Failure { None, AnalysisGap, CaptureInterrupted, Monitoring };
     struct Windows {
         AudioRouteReport route;
         std::vector<uint8_t> quiet, performance;
@@ -36,6 +36,14 @@ public:
     }
     void interrupted() {
         if (state() != Idle) error.store(Failure::CaptureInterrupted, std::memory_order_release);
+    }
+
+    void monitoring() {
+        const auto active = state();
+        if (active == Quiet || active == Performance) {
+            Failure expected = Failure::None;
+            error.compare_exchange_strong(expected, Failure::Monitoring);
+        }
     }
 
     void offer(const uint8_t* data, size_t frames, size_t frameBytes) {

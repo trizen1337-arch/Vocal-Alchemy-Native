@@ -291,6 +291,14 @@ JNIEXPORT jstring JNICALL Java_org_paw_app_ui_InputCalibrationBridge_finish(JNIE
     return env->NewStringUTF(report.c_str());
 }
 
+JNIEXPORT jboolean JNICALL Java_org_paw_app_ui_InputCalibrationBridge_inputLost(JNIEnv*, jobject, jlong version) {
+    return AudioEngine::instance().calibrationInputLost(version) ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jfloat JNICALL Java_org_paw_app_ui_InputCalibrationBridge_peak(JNIEnv*, jobject) {
+    return AudioEngine::instance().inputCalibrationPeak();
+}
+
 JNIEXPORT void JNICALL Java_org_paw_app_ui_InputCalibrationBridge_cancel(JNIEnv*, jobject) {
     AudioEngine::instance().cancelInputCalibration();
 }

@@ -30,7 +30,8 @@ struct AudioRouteReport {
         }
     }
     static float clipThreshold(oboe::AudioFormat f) {
-        if (f == oboe::AudioFormat::I16) return 32767.f / 32768.f;
+        if (f == oboe::AudioFormat::I16 || f == oboe::AudioFormat::Float || f == oboe::AudioFormat::I32)
+            return 32767.f / 32768.f;
         if (f == oboe::AudioFormat::I24) return 8388607.f / 8388608.f;
         return 1.f;
     }
@@ -91,6 +92,7 @@ class AudioDiagnostics {
     std::atomic<bool> enabled{false};
     std::atomic<uint32_t> epoch{0};
     std::atomic<int> lastError{0};
+    std::atomic<bool> inputXrunsMeasured{false};
     Count callbacks{0}, minFrames{0}, maxFrames{0}, maxPeriodUs{0}, maxWorkUs{0};
     Count streamErrors{0}, emptyReads{0}, dropped{0}, overflows{0}, interrupts{0}, opens{0};
     Count inputXruns{0}, outputXruns{0}, monitorGaps{0}, monitorSkips{0};
@@ -106,6 +108,7 @@ public:
         streamErrors = 0; emptyReads = 0; dropped = 0; overflows = 0; interrupts = 0; opens = 0;
         inputXruns = 0; outputXruns = 0; monitorGaps = 0; monitorSkips = 0;
         lastError = 0;
+        inputXrunsMeasured = false;
         for (auto& level : levels) level.reset();
         epoch.fetch_add(1, std::memory_order_relaxed);
         enabled.store(true, std::memory_order_release);
@@ -117,8 +120,9 @@ public:
         lastError.store(static_cast<int>(r), std::memory_order_relaxed);
         streamErrors.fetch_add(1, std::memory_order_relaxed);
     }
-    void xruns(int input, int output) {
+    void xruns(int input, int output, bool inputAvailable) {
         if (!active()) return;
+        if (inputAvailable) inputXrunsMeasured.store(true, std::memory_order_relaxed);
         if (input) inputXruns.fetch_add(input, std::memory_order_relaxed);
         if (output) outputXruns.fetch_add(output, std::memory_order_relaxed);
     }
@@ -187,7 +191,9 @@ public:
             << ",\"maxCallbackWorkUs\":" << maxWorkUs.load() << ",\"emptyRecordingReads\":" << emptyReads.load()
             << ",\"recordRingOverflows\":" << overflows.load() << ",\"recordDroppedFrames\":" << dropped.load()
             << ",\"recordInterruptions\":" << interrupts.load() << ",\"successfulStreamOpens\":" << opens.load()
-            << ",\"observedInputXruns\":" << inputXruns.load() << ",\"observedOutputXruns\":" << outputXruns.load()
+            << ",\"observedInputXruns\":";
+        if (inputXrunsMeasured.load()) out << inputXruns.load(); else out << "null";
+        out << ",\"observedOutputXruns\":" << outputXruns.load()
             << ",\"observedMonitorUnderruns\":" << monitorGaps.load() << ",\"observedMonitorSkippedFrames\":" << monitorSkips.load()
             << ",\"streamErrors\":" << streamErrors.load() << ",\"lastOboeError\":" << lastError.load()
             << ",\"inputLevels\":[";

@@ -1,8 +1,3 @@
-// Smart Input, checked from outside: the hand-over of calibration windows under
-// a live callback, the real engine on simulated Oboe, and takes that have to
-// stay the raw input. Lines that begin KNOWN are defects that are still open:
-// they are reproduced here and don't fail the run. When one is fixed its line
-// says so, and it should become an ordinary check.
 #include "AudioEngine.h"
 
 #include <cstdio>
@@ -12,15 +7,11 @@
 using namespace std::chrono_literals;
 
 namespace {
-int checks = 0, known = 0, fixedNow = 0;
+int checks = 0;
 void require(bool ok, const char* what) {
     if (!ok) throw std::runtime_error(what);
     ++checks;
     std::printf("PASS  %s\n", what);
-}
-void defect(bool present, const char* id, const char* what) {
-    if (present) ++known; else ++fixedNow;
-    std::printf("%s %s: %s\n", present ? "KNOWN" : "FIXED", id, what);
 }
 template <class F> bool waitFor(F f, int ms = 6000) {
     for (int i = 0; i < ms / 2; ++i) {
@@ -229,13 +220,13 @@ int main() try {
     oboe::FakeAir::dcOffset = 0;
     require(raw && report != "not yet", "a take started during the analysis is raw as well");
 
-    // --- open defects, each reproduced ------------------------------------------------
+    // --- calibration defect regressions ------------------------------------------------
     using InputCalibration::Advice;
     std::vector<float> clap(48000 * 3, 0.0f);
     for (int i = 0; i < 240; ++i) clap[48000 + i] = static_cast<float>(0.6 * std::sin(6.283185307 * 1000 * i / 48000));
     const auto short_ = analyzed(oboe::AudioFormat::Float, clap.data(), clap.size() * 4);
     std::printf("      a 5 ms sound at 0.6: %.1f dBFS RMS, %.1f dB headroom\n", 20 * std::log10(short_.signal.acRms), short_.signal.headroomDb());
-    defect(advises(short_, Advice::RaiseInput), "SI-1", "a short loud sound with 4.4 dB of headroom left is told to raise the gain");
+    require(!advises(short_, Advice::RaiseInput), "SI-1 a short loud sound with 4.4 dB of headroom never suggests more gain");
 
     std::vector<float> flat(48000, 0.0f);
     for (int i = 0; i < 48000; ++i) flat[i] = std::max(0.0f, std::min(32767.0f / 32768.0f, 1.5f * std::sin(6.2831853f * 200 * i / 48000)));
@@ -245,30 +236,57 @@ int main() try {
     const auto pcm16 = analyzed(oboe::AudioFormat::I16, flat16.data(), flat16.size() * 2);
     std::printf("      the same flattened 16-bit tops: %zu clipped as PCM16, %zu once Android hands them over as float\n",
                 pcm16.signal.clippedSamples, float16.signal.clippedSamples);
-    defect(pcm16.signal.clippedSamples > 0 && float16.signal.clippedSamples == 0, "SI-3",
-           "clipping at the top of a 16-bit converter isn't counted when the stream is float");
+    require(pcm16.signal.clippedSamples > 0 && float16.signal.clippedSamples == pcm16.signal.clippedSamples,
+           "SI-3 float and PCM16 detect the same flattened converter peaks");
 
     std::vector<int16_t> left(48000 * 2, 0);
     for (int i = 0; i < 48000; ++i) left[2 * i] = static_cast<int16_t>(8000 * std::sin(6.2831853f * 200 * i / 48000));
-    defect(advises(analyzed(oboe::AudioFormat::I16, left.data(), left.size() * 2, 2), Advice::CheckInput), "SI-4",
-           "an unused second channel is told to check the cable");
+    const auto unused = analyzed(oboe::AudioFormat::I16, left.data(), left.size() * 2, 2);
+    require(!unused.selected && unused.recommendations.empty(), "SI-4 no advice on an unused silent channel");
 
     require(e.beginInputCalibration(true).empty(), "start before the mic is pulled out");
     const auto before = e.inputCalibrationVersion();
     oboe::FakeAir::micDisconnected = true;
     require(waitFor([&] { return e.inputCalibrationStatus().find("Reconnect the input") != std::string::npos; }), "the engine says to reconnect");
-    defect(e.inputCalibrationVersion() != before, "SI-2",
-           "the version moves with the unplug, and the panel looks at it first: the words to reconnect are never shown");
+    require(e.inputCalibrationVersion() != before && e.calibrationInputLost(before),
+            "SI-2 unplug retains the specific cause for the invalidated calibration");
     oboe::FakeAir::micDisconnected = false;
     require(e.openStreams(1, 1, 48000, false).empty(), "reopen");
 
-    // Hear yourself on through a speaker: the quiet step hears the app itself.
+    require(e.calibrationInputLost(before), "SI-2 the cause survives automatic input reopen");
+
+    using F = oboe::AudioFormat;
+    std::vector<float> quiet(96000), performance(144000);
+    for (size_t i = 0; i < quiet.size(); ++i) quiet[i] = .001f * std::sin(6.2831853 * 200 * i / 48000);
+    std::copy(quiet.begin(), quiet.end(), performance.begin());
+    std::fill(quiet.begin(), quiet.begin() + 480, .1f);
+    std::fill(quiet.begin() + 38000, quiet.begin() + 39000, .1f);
+    const auto view = [](const auto& samples) { return InputCalibration::PcmView{
+        reinterpret_cast<const uint8_t*>(samples.data()), samples.size() * sizeof(float)}; };
+    const auto retry = InputCalibration::analyze(route(48000, 1, F::Float), view(quiet), view(performance)).channels.front();
+    require(retry.noiseFloorDbfs && std::abs(*retry.noiseFloorDbfs + 63.01) < 0.1,
+            "SI-7 button noise and a short later disturbance leave the floor estimate unchanged");
+    require(advises(retry, Advice::RetryPerformance) && !advises(retry, Advice::CheckInput),
+            "SI-9 a performance at background level gets targeted retry guidance");
+
+    oboe::FakeAir::inputXrunsTrustworthy = false;
+    require(e.openStreams(1, 1, 48000, false).empty(), "open a route with a synthetic zero counter");
+    e.setAudioDiagnostics(true);
+    require(field(e.audioDiagnostics(), "inputXrunsOnStream") == -1 &&
+            field(e.audioDiagnostics(), "observedInputXruns") == -1 &&
+            field(e.audioDiagnostics(), "outputXrunsOnStream") == 0,
+            "SI-6 unmeasured input counts are null while a measured output zero stays zero");
+
+    // Hear yourself on through a speaker: the quiet step would hear the app itself.
     oboe::FakeAir::level = 0.5f;
     e.setTrackParams(17, 1, 1, 0, false, false, true, AudioEngine::kInputStereo, true);
-    defect(e.beginInputCalibration(true).empty(), "SI-5", "the quiet step starts while the microphone is played back through the speaker");
+    require(e.beginInputCalibration(true).find("Turn off Hear yourself") != std::string::npos,
+            "SI-5 refuse quiet measurement while software monitoring is enabled");
+    e.setTrackParams(17, 1, 1, 0, false, false, true, AudioEngine::kInputStereo, false);
+    require(e.beginInputCalibration(true).empty(), "SI-5 quiet measurement can start after monitoring is disabled");
     e.closeStreams();
     e.shutdown();
-    std::printf("%d checks passed, %d known defects reproduced, %d no longer there\n", checks, known, fixedNow);
+    std::printf("%d Smart Input verification checks passed\n", checks);
     return 0;
 } catch (const std::exception& error) {
     std::fprintf(stderr, "FAIL  %s\n", error.what());

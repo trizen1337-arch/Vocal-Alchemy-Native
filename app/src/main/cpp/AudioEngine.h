@@ -193,10 +193,17 @@ public:
     void closeStreams();
     void setAudioDiagnostics(bool enabled);
     std::string audioDiagnostics();
+    float inputCalibrationPeak() const {
+        if (!mInputOpen.load(std::memory_order_acquire) || mDeviceLost.load(std::memory_order_acquire)) return 0;
+        return std::max(mInPeak[0].load(std::memory_order_relaxed), mInPeak[1].load(std::memory_order_relaxed));
+    }
     std::string beginInputCalibration(bool quiet);
     std::string inputCalibrationStatus();
     std::string finishInputCalibration(uint64_t version);
     void cancelInputCalibration();
+    bool calibrationInputLost(uint64_t version) const {
+        return version && mCalibrationLostVersion.load(std::memory_order_acquire) == version;
+    }
     uint64_t inputCalibrationVersion() const { return mCalibrationVersion.load(std::memory_order_acquire); }
 
     // Round-trip latency of the currently open route, in frames, or -1 while
@@ -640,7 +647,8 @@ private:
     std::atomic<bool> mInXRunsAvailable{false}, mOutXRunsAvailable{false};
     AudioDiagnostics mAudioDiagnostics;
     InputCalibrationCapture mInputCalibration;
-    std::atomic<uint64_t> mCalibrationVersion{0};
+    std::atomic<uint64_t> mCalibrationVersion{0}, mCalibrationLostVersion{0};
+    bool mInputXrunsTrustworthy = false;  // set with streams closed
     int mCalibrationXruns = -1;  // control lock
     std::string mCalibrationFailure;  // control lock
     void cancelInputCalibrationLocked();

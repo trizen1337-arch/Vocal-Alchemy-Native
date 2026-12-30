@@ -22,7 +22,7 @@ enum class Usage { Media };
 enum class AudioFormat { Invalid, Unspecified, I16, Float, I24, I32 };
 enum class SampleRateConversionQuality { Medium };
 enum class InputPreset { Camcorder, Unprocessed };
-enum class Result { OK, ErrorInvalidRate, ErrorInvalidFormat, ErrorDisconnected, ErrorClosed };
+enum class Result { OK, ErrorInvalidRate, ErrorInvalidFormat, ErrorDisconnected, ErrorClosed, ErrorUnavailable };
 enum class DataCallbackResult { Continue, Stop };
 inline const char* convertToText(Result) { return "result"; }
 
@@ -64,6 +64,7 @@ struct FakeAir {
     static inline std::atomic<int> micChannels{1};
     static inline std::atomic<bool> micRejectsStereo{false}, micDisconnected{false};
     static inline std::atomic<int> inputXruns{0};
+    static inline std::atomic<bool> inputXrunsTrustworthy{true};
     static inline std::atomic<int> xruns{0};
     static inline std::atomic<int> bufferSize{0};
     static inline std::mutex lock;
@@ -169,6 +170,7 @@ public:
         FakeAir::bufferSize = n;
         return n;
     }
+    bool reportsInputXruns() const { return FakeAir::inputXrunsTrustworthy.load(); }
     ResultWithValue<int32_t> getXRunCount() { return dir == Direction::Output ? FakeAir::xruns.load() : FakeAir::inputXruns.load(); }
 };
 
