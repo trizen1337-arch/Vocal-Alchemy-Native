@@ -1,0 +1,62 @@
+# Puts files that were already built, tested and signed by other runs into a
+# DRAFT release. It builds nothing, signs nothing, holds no secret and never
+# publishes: a draft is seen by the owner alone until somebody presses Publish.
+# Runs when release/draft.json changes on a release/ branch.
+name: Draft a release from checked files
+on:
+  push:
+    branches: ['release/**']
+    paths: ['release/draft.json']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: draft-release
+  cancel-in-progress: false
+jobs:
+  draft:
+    if: github.repository == 'trizen1337-arch/Vocal-Alchemy-Native'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Every run named here is green and of the commit that is released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          jq . release/draft.json
+          for k in tag commit android windows android_code; do printf '%s=%s\n' "$k" "$(jq -er --arg k "$k" '.[$k]' release/draft.json)"; done >> "$GITHUB_ENV"
+          for id in $(jq -r '.checks[]' release/draft.json); do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq '[.name, .head_sha, .conclusion] | @tsv' | tee /tmp/run
+            [ "$(cut -f2 /tmp/run)" = "$(jq -r .commit release/draft.json)" ]
+            [ "$(cut -f3 /tmp/run)" = success ]
+          done
+      - uses: actions/download-artifact@v4
+        with: { name: signed-android-apk, path: /tmp/apk, run-id: '${{ env.android }}', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'Deivox-Windows-*-x64', merge-multiple: true, path: /tmp/exe, run-id: '${{ env.windows }}', github-token: '${{ github.token }}' }
+      - name: Look at the files once more
+        run: |
+          set -euo pipefail
+          version=${tag#deivox-v}; mkdir -p /tmp/out
+          (cd /tmp/apk && sha256sum -c *.sha256)
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          want=$(openssl x509 -in tools/keys/com.deivox.pem -noout -fingerprint -sha256 | cut -d= -f2 | tr -d ':' | tr 'A-F' 'a-f')
+          "$tools/apksigner" verify --print-certs "/tmp/apk/Deivox-$version.apk" | grep -F "$want"
+          "$tools/aapt2" dump badging "/tmp/apk/Deivox-$version.apk" > /tmp/badging
+          grep -F "package: name='com.deivox' versionCode='$android_code' versionName='$version'" /tmp/badging
+          (cd /tmp/exe && sha256sum -c SHA256SUMS && cat provenance.txt && grep -Fx "commit=$commit" provenance.txt)
+          cp "/tmp/apk/Deivox-$version.apk" "/tmp/apk/Deivox-$version.apk.sha256" /tmp/out/
+          cp /tmp/exe/*.exe /tmp/out/Deivox-Windows-x64.exe
+          (cd /tmp/out && sha256sum Deivox-Windows-x64.exe > SHA256SUMS && stat -c 'FILE %n %s' * && sha256sum *.apk *.exe | sed 's/^/PRINT /')
+      - name: The draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > /tmp/tags
+          if grep -Fxq "$tag" /tmp/tags; then echo "There is a release $tag already, and it stays as it is"; exit 1; fi
+          gh release create "$tag" /tmp/out/* --repo "$GITHUB_REPOSITORY" --target "$commit" --draft --prerelease --title "$(jq -r .title release/draft.json)" --notes-file release/notes.md
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=5" --jq '.[] | select(.draft) | [.id, .tag_name, (.assets | map("\(.name) \(.size) \(.state)") | join(", "))] | @tsv' | sed 's/^/DRAFT /'
