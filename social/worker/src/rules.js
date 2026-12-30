@@ -65,6 +65,8 @@ export const RULES = {
   // Stage 2
   autoHideReports: 3,                 // distinct reporters before content hides for review
   removedCommentWeightFactor: 0.8,
+  // Quiet pages (quiet.js)
+  quiet: { families: 25, pages: 3, songs: 30, perDay: 5 },
   // The safety desk (safety.js)
   safety: {
     accountDays: 7,                   // an account this old hides something with one report

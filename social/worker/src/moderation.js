@@ -37,6 +37,8 @@ const TARGETS = {
   playlist: { table: 'playlists', owner: 'user_id' },
   crew: { table: 'crews', owner: 'owner_id' },
   room: { table: 'rooms', owner: 'owner_id' },
+  quiet: { table: 'quiet_songs', owner: 'user_id', files: true },
+  quiet_page: { table: 'quiet_pages', owner: 'user_id' },
   user: { table: 'users', owner: 'id', person: true },
 };
 export const REASONS = ['spam', 'harassment', 'hate', 'sexual', 'violence', 'copyright', 'self_harm', 'other'];

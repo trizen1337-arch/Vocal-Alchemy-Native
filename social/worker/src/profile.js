@@ -1,4 +1,5 @@
 import { holdBeforeLeaving } from './safety.js';
+import { leavingQuiet } from './quiet.js';
 import { selectionSql } from './editorialAccess.js';
 import { artistPath, publicArtist, publicOrigin } from './publicLinks.js';
 import { requireCommunityRules, rulesAccepted } from './communityRules.js';
@@ -208,6 +209,7 @@ export async function deleteMe(request, env) {
     env.DB.prepare(`SELECT DISTINCT genre, sound_tags, writing_tags FROM tracks WHERE user_id = ? AND (sound_tags != '' OR writing_tags != '')`).bind(id),
   ])).map((r) => r.results);
   await leavingShared(env, id);
+  await leavingQuiet(env, id);
   await drop(env, files.map((r) => r.key));
   const q = (sql, ...p) => env.DB.prepare(sql).bind(...p);
   await runAll(env, [

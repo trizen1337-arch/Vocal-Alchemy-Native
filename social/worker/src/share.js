@@ -10,7 +10,7 @@ import { requireCommunityRules } from './communityRules.js';
 import { trackView } from './views.js';
 import { placeOf } from './stats.js';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 async function shared(env, id) {
   const r = await env.DB.prepare(
@@ -53,7 +53,7 @@ const SCRIPT_HASH = 'sha256-OLjc7LbmJTTOq1XD0qT96aJh4PDfaAXk/MMJMQV0pDo='; // of
 const WORDMARK = '<svg viewBox="0 0 440 72" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="square" stroke-miterlimit="4" d="M9,9 H31 C52,9 63,20 63,36 C63,52 52,63 31,63 H9 Z M139,9 H94 V63 H139 M94,36 H130 M177,9 V63 M212,9 L237,63 L262,9 M301,9 H321 C336,9 344,20 344,36 C344,52 336,63 321,63 H301 C286,63 278,52 278,36 C278,20 286,9 301,9 Z M378,9 L430,63 M430,9 L378,63"/></svg>';
 const NOTE = '<svg class="note" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm11-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z"/></svg>';
 
-const page = (title, inside, status = 200) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090c15">
+export const page = (title, inside, status = 200) => new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#090c15">
 <title>${esc(title)}</title><style>
 @font-face{font-family:Onest;src:url(/fonts/onest.woff2) format('woff2');font-weight:100 900;font-display:swap}
 :root{color-scheme:dark}*{box-sizing:border-box}[hidden]{display:none!important}
@@ -78,9 +78,10 @@ h1{font-size:25px;line-height:1.2;font-weight:700;margin:20px 0 6px;overflow-wra
   headers: {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',
-    'content-security-policy': "default-src 'none'; img-src 'self'; media-src 'self' blob:; font-src 'self'; style-src 'unsafe-inline'; script-src 'self' '" + SCRIPT_HASH + "'; connect-src 'self'; base-uri 'none'; form-action 'none'",
+    'content-security-policy': "default-src 'none'; img-src 'self'; media-src 'self' blob:; font-src 'self'; style-src 'unsafe-inline'; script-src 'self' '" + SCRIPT_HASH + "'; connect-src 'self'; base-uri 'none'; form-action " + (inside.quiet ? "'self'" : "'none'"),
     'x-content-type-options': 'nosniff',
-    'referrer-policy': 'no-referrer',
+    'referrer-policy': inside.quiet ? 'same-origin' : 'no-referrer',
+    ...(inside.quiet && { 'x-robots-tag': 'noindex, nofollow' }),
   },
 });
 
@@ -92,6 +93,15 @@ function wave(peaks) {
   const drawn = bars.map((v, i) => { const h = Math.max(3, Math.round(v * 40)); return `<rect x="${i * 5}" y="${(40 - h) / 2}" width="3" height="${h}" rx="1.5"/>`; }).join('');
   return ['', ' class="lit"'].map((c) => `<svg${c} viewBox="0 0 ${n * 5 - 2} 40" preserveAspectRatio="none" aria-hidden="true">${drawn}</svg>`).join('');
 }
+/** The player, which SCRIPT brings to life. */
+export const playerOf = (src, ms, peaks) => `<audio controls preload="none" src="${src}"></audio>
+      <div class="player" data-ms="${Number(ms) || 0}" hidden>
+        <button type="button" class="play" aria-label="Play"><svg class="a" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5Z"/></svg><svg class="b" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg></button>
+        <div class="wave">${wave(peaks)}<input class="seek" type="range" min="0" max="1000" value="0" aria-label="Where in the song"></div>
+        <div class="times"><span class="now">0:00</span><span class="end">${clock(Number(ms) || 0)}</span></div>
+      </div><p class="say" role="status"></p>`;
+/** One song in a list of them. */
+export const songRow = (href, art, title, ms) => `<a class="row" href="${esc(href)}">${art}<b>${esc(title)}</b><span>${clock(Number(ms) || 0)}</span></a>`;
 /** A picture over a note, so that one that doesn't come leaves something whole behind. The name beside it says what it is. */
 const artwork = (path, look = '') => `<div class="art${look}">${NOTE}${path ? `<img src="${esc(path)}" alt="">` : ''}</div>`;
 function preview({ canonical, title, description, image, type }) {
@@ -119,12 +129,7 @@ export async function sharePage(env, _url, id) {
     home: origin,
     body: `${artwork(cover)}<h1>${esc(r.title)}${r.explicit ? ' <span class="e" title="Explicit" aria-label="Explicit">E</span>' : ''}</h1>
       ${r.public_profile ? `<a class="by" href="${esc(origin + artistPath(r.handle))}">${artist}</a>` : `<div class="by">${artist}</div>`}
-      <audio controls preload="none" src="${path}/audio"></audio>
-      <div class="player" data-ms="${Number(r.duration_ms) || 0}" hidden>
-        <button type="button" class="play" aria-label="Play"><svg class="a" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5Z"/></svg><svg class="b" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg></button>
-        <div class="wave">${wave(r.peaks)}<input class="seek" type="range" min="0" max="1000" value="0" aria-label="Where in the song"></div>
-        <div class="times"><span class="now">0:00</span><span class="end">${clock(Number(r.duration_ms) || 0)}</span></div>
-      </div><p class="say" role="status"></p>
+      ${playerOf(path + '/audio', r.duration_ms, r.peaks)}
       ${more(origin, '/track/' + encodeURIComponent(r.id), 'Continue on Deivox')}
       ${appHandoff ? `<a class="go" href="deivox://track/${encodeURIComponent(r.id)}">Open in Deivox for Android</a>` : ''}`,
   });

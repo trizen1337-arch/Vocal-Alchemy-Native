@@ -17,6 +17,7 @@ import { settleHearings } from './hearings.js';
 import { settleReviews } from './teamreviews.js';
 import { stopForBanned } from './pay.js';
 import { sweepHolds } from './safety.js';
+import { sweepQuiet } from './quiet.js';
 
 export async function housekeeping(env) {
   await cached(env, 'settled', RULES.settleEveryMs, async () => {
@@ -32,6 +33,7 @@ export async function housekeeping(env) {
     await sweepPieces(env);
     await sweepCyphers(env);
     await sweepShared(env);
+    await sweepQuiet(env);
     await env.DB.batch([
       env.DB.prepare('DELETE FROM google_flows WHERE expires_at <= ?').bind(now(env)),
       env.DB.prepare(`DELETE FROM login_failures WHERE at < ?`).bind(now(env) - DAY),

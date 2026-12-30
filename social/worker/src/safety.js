@@ -61,7 +61,7 @@ export async function closedBySafety(env, personId) {
   return !!(await env.DB.prepare(`SELECT 1 FROM holds WHERE person_id = ? AND state IN ('reported', 'ended') LIMIT 1`).bind(personId).first());
 }
 
-const HIDES = ['track', 'beat', 'comment', 'message', 'room_message', 'playlist', 'user'];
+const HIDES = ['track', 'beat', 'comment', 'message', 'room_message', 'playlist', 'quiet', 'user'];
 const PICTURES = { user: ['avatar', 'banner'], track: ['cover'], beat: ['cover'], playlist: ['cover'], crew: ['picture', 'banner'], room: ['picture'] };
 
 /**
@@ -70,7 +70,7 @@ const PICTURES = { user: ['avatar', 'banner'], track: ['cover'], beat: ['cover']
  * and put back needs the usual number of people as well.
  */
 async function believed(env, viewer, type, id) {
-  if (viewer.owner) return true;
+  if (viewer.owner || viewer.byLink) return true; // whoever has a quiet page's link was given it
   const t = now(env);
   const r = await env.DB.prepare(
     `SELECT (SELECT COUNT(*) FROM reports r JOIN holds h ON h.target_type = r.target_type AND h.target_id = r.target_id AND h.misuse = 1
@@ -110,6 +110,8 @@ async function hide(env, hold, type, id, t, row) {
   const at = now(env), was = { status: row.status ?? null };
   const pics = t.person ? PICTURES.user.filter((w) => row[w]) : [];
   for (const w of pics) was[w] = row[w];
+  // One song of a quiet page closes the page.
+  if (type === 'quiet') was.page = (await env.DB.prepare(`SELECT status FROM quiet_pages WHERE id = ?`).bind(row.page_id).first())?.status;
   await runAll(env, [
     ...(t.person ? [] : setStatus(env, type, t, row, 'hidden')),
     ...pics.flatMap((w) => [
@@ -117,6 +119,7 @@ async function hide(env, hold, type, id, t, row) {
       env.DB.prepare(`UPDATE users SET ${w} = NULL WHERE id = ? AND ${w} = ?`).bind(id, row[w]),
     ]),
     pics.length && forget(env, 'discover'),
+    was.page === 'live' && env.DB.prepare(`UPDATE quiet_pages SET status = 'hidden' WHERE id = ?`).bind(row.page_id),
     // What a list of conversations shows of the newest message is a copy of it.
     ...lastLines(env, type, row, 'Message hidden'),
     env.DB.prepare(`UPDATE holds SET hid = 1, was = ? WHERE id = ?`).bind(JSON.stringify(was), hold.id),
@@ -248,7 +251,7 @@ async function reported(env, user, h, reportNo) {
   const wipe = {
     track: `audio_key = NULL, preview_key = NULL, cover = NULL, bytes = 0, title = 'Removed', description = '', lyrics = '', peaks = '', shared = 0`,
     beat: `audio_key = NULL, cover = NULL, bytes = 0, title = 'Removed', about = '', peaks = ''`,
-    playlist: `cover = NULL, title = 'Removed', about = ''`, comment: `body = ''`, message: `body = ''`, room_message: `body = ''`,
+    playlist: `cover = NULL, title = 'Removed', about = ''`, comment: `body = ''`, quiet: `audio_key = NULL, bytes = 0, title = '', beat = '', peaks = ''`, message: `body = ''`, room_message: `body = ''`,
     user: `avatar = NULL, banner = NULL`, crew: `picture = NULL, banner = NULL`, room: `picture = NULL`,
   }[type];
   await drop(env, [row.audio_key, row.preview_key, ...pics.map(keyOf)]);
@@ -278,6 +281,9 @@ async function released(env, user, h, misuse) {
     );
   } else if (found?.row.status === 'hidden') {
     back.push(...setStatus(env, type, found.t, found.row, was.status || 'live'), ...lastLines(env, type, found.row, String(found.row.body ?? '').slice(0, 120)));
+    if (was.page === 'live') back.push(env.DB.prepare(`UPDATE quiet_pages SET status = 'live' WHERE id = ? AND status = 'hidden'
+      AND NOT EXISTS (SELECT 1 FROM holds h JOIN quiet_songs s ON s.id = h.target_id WHERE h.target_type = 'quiet' AND h.state = 'open' AND h.id != ? AND s.page_id = quiet_pages.id)
+      AND NOT EXISTS (SELECT 1 FROM reports WHERE target_type = 'quiet_page' AND target_id = quiet_pages.id AND status = 'open')`).bind(found.row.page_id, h.id));
   }
   await runAll(env, [
     ...back,

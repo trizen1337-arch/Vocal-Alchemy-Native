@@ -18,7 +18,7 @@ The owner's word: "Build it" (Dec 30, 2026), to "Should I build the safety desk 
 | --- | --- |
 | 0. This plan | written |
 | 1. Safety desk, server | **built, tests pass** (`src/safety.js`, migration 0043, `test/safety.test.js`; the key half in `web/public/js/hold.js`) |
-| 2. Family pages, server | not started |
+| 2. Family pages, server | **built, tests pass** (`src/quiet.js`, migration 0044, `test/quiet.test.js`) |
 | 3. Both on the website | not started |
 | 4. Android | not in this round |
 
@@ -53,6 +53,20 @@ and it never says why.
 
 Known limits: nobody can decide about the owner's own things but the owner. While an unproven report from a new account is open, the thing stays up and only the
 owner can act on it. The Android app doesn't offer the reason yet and shows the owner's notice as an ordinary "reports" line.
+
+## Family pages, as built
+
+- On only when `FAMILY_PAGES = "true"` and the safety desk is on. `GET /v1/features` says `quiet: true` then.
+- The owner lets people in by hand: `POST /v1/admin/quiet {handle, on}`, at most 25 (`RULES.quiet`). Each has up to 3 pages of 30 songs, 5 new songs a day.
+- `GET /v1/quiet` is everything somebody has. Making a page or a song, renaming and a new link take the password typed in the last 10 minutes.
+  Posting takes `agreed: true`. Names with links, @names or phone numbers are refused. Covers are drawn (`GET /v1/looks/0` to `7`), so no photo goes up.
+- `/q/<key>` is the page: songs, a player and "Something's wrong with this". It names no account, tells search engines to stay away, and the title a chat shows
+  for the link is only "Deivox". A plain play count is all that is kept about listening.
+- One report by the link closes the page. An ordinary one goes to the team, who may then listen; "Put it back" opens the page again. A safety one goes to the desk.
+- Deleting a song, a page or the account deletes at once and for good, also with the flags off.
+
+Not built, on purpose: showing quiet songs to everybody, reactions, verses between artists, kids' own accounts. A word filter for titles isn't there either.
+An account from before birthdays were asked counts as a grown-up here, because the owner lets each one in by hand.
 
 ## Order
 

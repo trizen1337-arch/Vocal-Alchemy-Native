@@ -49,6 +49,7 @@ import { fits } from './fits.js';
 import * as hearings from './hearings.js';
 import * as reviews from './teamreviews.js';
 import * as safety from './safety.js';
+import * as quiet from './quiet.js';
 import * as referrals from './referrals.js';
 import * as editorial from './editorial.js';
 import { rewardPolicy, setRewardPolicy } from './editorialRewards.js';
@@ -86,6 +87,26 @@ const ROUTES = [
   ['PUT', '/v1/me/public-profile', (r, env) => share.publishArtist(r, env, true)],
   ['DELETE', '/v1/me/public-profile', (r, env) => share.publishArtist(r, env, false)],
   ['POST', '/s/:id/heard', (r, env, u, id) => share.shareHeard(r, env, id)],
+
+  // Quiet pages: by their link, and for whoever has one
+  ['GET', '/v1/looks/:n', (r, env, u, n) => quiet.drawn(n)],
+  ['GET', '/q/:key', (r, env, u, k) => quiet.quietPage(env, k)],
+  ['GET', '/q/:key/:song', (r, env, u, k, id) => quiet.quietSong(env, k, id)],
+  ['GET', '/q/:key/:song/audio', (r, env, u, k, id) => quiet.quietAudio(r, env, k, id)],
+  ['POST', '/q/:key/:song/heard', (r, env, u, k, id) => quiet.quietHeard(env, k, id)],
+  ['GET', '/q/:key/:song/report', (r, env, u, k, id) => quiet.askReport(env, k, id)],
+  ['POST', '/q/:key/:song/report', (r, env, u, k, id) => quiet.takeReport(r, env, k, id)],
+  ['GET', '/v1/quiet', (r, env) => quiet.mine(r, env)],
+  ['POST', '/v1/quiet/pages', (r, env) => quiet.makePage(r, env), true],
+  ['GET', '/v1/quiet/pages/:id', (r, env, u, id) => quiet.getPage(r, env, id)],
+  ['PATCH', '/v1/quiet/pages/:id', (r, env, u, id) => quiet.editPage(r, env, id), true],
+  ['DELETE', '/v1/quiet/pages/:id', (r, env, u, id) => quiet.dropPage(r, env, id)],
+  ['POST', '/v1/quiet/pages/:id/songs', (r, env, u, id) => quiet.makeSong(r, env, id), true],
+  ['PUT', '/v1/quiet/songs/:id/audio', (r, env, u, id) => quiet.songAudio(r, env, id), true],
+  ['GET', '/v1/quiet/songs/:id/audio', (r, env, u, id) => quiet.hear(r, env, id)],
+  ['DELETE', '/v1/quiet/songs/:id', (r, env, u, id) => quiet.dropSong(r, env, id)],
+  ['GET', '/v1/admin/quiet', (r, env) => quiet.people(r, env)],
+  ['POST', '/v1/admin/quiet', (r, env) => quiet.invite(r, env)],
 
   // Accounts
   ['POST', '/v1/admin/age-review', reviewAge],
@@ -440,7 +461,7 @@ const ROUTES = [
 
   // Reports, and the team's tools
   ['POST', '/v1/reports', (r, env) => mod.report(r, env)],
-  ['GET', '/v1/features', (r, env) => safety.features(env)],
+  ['GET', '/v1/features', (r, env) => safety.features(env, { quiet: quiet.quietOn(env) })],
   ['GET', '/v1/safety/holds', (r, env) => safety.list(r, env)],
   ['GET', '/v1/safety/holds/:id', (r, env, u, id) => safety.open(r, env, id)],
   ['POST', '/v1/safety/holds/:id', (r, env, u, id) => safety.decide(r, env, id)],
