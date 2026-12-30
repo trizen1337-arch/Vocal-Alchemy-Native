@@ -13,11 +13,6 @@ data class Origin(val sound: String, val by: String, val licence: String) {
 /** How much two beats have in common, each 0..100. Alike is a reason to listen to both, and unlike proves nothing. */
 data class Likeness(val drums: Int, val tune: Int, val chords: Int) { val twins: Boolean get() = listOf(drums >= 80, tune >= 70, chords == 100).count { it } >= 2 }
 
-/** What to do with a beat once it is made. */
-enum class BeatUse(val title: String, /** dB kept free for a voice */ val room: Float, val mastered: Boolean) {
-    Record("To record on", 3f, false), Listen("To listen to", 0f, true)
-}
-
 object BeatEngine {
     /** Goes up when a recipe of engine 2 may come to another beat than before. A tool writes it down beside the recipe. */
     const val VERSION = 1

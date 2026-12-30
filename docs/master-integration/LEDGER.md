@@ -1,6 +1,6 @@
 # DX-MASTER-INTEGRATION-002 · execution ledger
 
-Whoever picks this up: read this file first, then the branch of the last finished phase. It says what is done, on which commit it was shown, and what is next. Nothing here is live, merged into `release/beta5` or into the integration branch.
+Whoever picks this up: read this file first, then the branch of the last finished phase. It says what is done, on which commit it was shown, and what is next. Nothing here is merged into `release/beta5` or into the integration branch. One thing is live, on the owner's word: the page of shared songs and artists (below).
 
 Three words are kept apart everywhere below.
 
@@ -15,11 +15,11 @@ Every phase starts where the one before it ended, so the last branch holds all o
 | Phase | Assignment | Branch | State |
 | --- | --- | --- | --- |
 | 1 | DX-CLOSEOUT-001 | `claude/deivox-web-dx-closeout` | done, see below |
-| 2 | DX-STUDIO-UX-001 | `claude/deivox-web-dx-studio` | next |
-| 3 | DX-BEAT-SPEC-001 | `claude/deivox-web-dx-beat` | pending |
-| 4 | DX-BEAT-V2-001 | `claude/deivox-web-dx-beat` | pending |
+| 2 | DX-STUDIO-UX-001 | `claude/deivox-web-dx-studio` | done, see below |
+| 3 | DX-BEAT-SPEC-001 | `claude/deivox-web-dx-beat` | done: `docs/beat-maker-v2.md` |
+| 4 | DX-BEAT-V2-001 | `claude/deivox-web-dx-beat` | built; nobody has listened yet |
 | 5 | DX-RECOVERY-002 | `claude/deivox-web-dx-consolidation` | waits for DeepSeek's ledger where it needs it |
-| 6 | DX-INTEGRATION-AUDIT-001 | `claude/deivox-web-dx-consolidation` | pending |
+| 6 | DX-INTEGRATION-AUDIT-001 | `claude/deivox-web-dx-consolidation` | combined, checks running |
 | 7 | DX-RELEASE-VERIFY-001 | `claude/deivox-web-dx-consolidation` | pending |
 
 The names start with `claude/deivox-web` because the website's and the studio's checks only run on such branches. Never put `[site]`, `[live]` or `[release]` in a commit message here: the first one hands files to the live site's branch.
@@ -65,6 +65,53 @@ Rewards, referrals and open enrollment stay off until the owner sets amounts and
 
 See "Runs" at the end.
 
+## Phase 2 · DX-STUDIO-UX-001
+
+*Cause:* the line where the song is stood fixed at half the width of the lanes, on Android and on the web alike, because both run `ui/Timeline.kt`. At
+the start of a song that leaves half a screen of nothing before bar 1. It was neither padding nor a wrong origin.
+*Now:* the line walks from the names to the middle and only then stands still while the song moves under it. Back at the start it is beside
+the names again. Every change between a place on the screen and a place in the song goes through the one function that knows this, so seeking,
+trimming, snapping, zoom and the place a take lands at stayed as they were. A song that opened before its lanes had a width put the line in the wrong place: 286c33d.
+
+## Phases 3 and 4 · the second beat maker
+
+`docs/beat-maker-v2.md` is the contract, with what the research had wrong. Code: `model/BeatShape`, `Genres`, `Sky`, `Tones`, `BeatPlan`, `BeatParts`, `Composer`,
+`BeatEngine`; on the page, `BeatRoom` and `ui/BeatPage` ("Shape it"). The first maker and its 194 fixed beats are untouched; "Maker: First" brings it back.
+No change to the project file: a beat is a song like any other.
+
+- **Ran** on a desktop: 14 tests of the new maker, 8 of the old, 264 fixed beats of the new; the same 264 and the old 194 in Chromium, all equal. Rendered by the app's own engine: 8 styles, each with the key and tempo the app hears itself.
+- **Not known:** whether it sounds better. `Desk blind` makes the test, `docs/beat-listening-test.md` says how. One pair a style lies in the project's files, `beat-listening-test/`; the key is with the task's notes, unopened by the listener.
+- **Not done:** tuning finer than the piano's keys (the engine plays none; the page says by how many cents it is off), a master for listening from the beat page itself (Export has it), the shop side of a factory.
+
+## Phase 5 · DX-RECOVERY-002
+
+| Asked | Stands |
+| --- | --- |
+| Taking back the agreement to the house rules | On `claude/deivox-web-next-update`, merged here. The other session put it live on the owner's yes, Dec 30 22:39 UTC |
+| BARVIS writing assistant, beat-aware writing, rhymes | **Was missing.** Back from `claude/barvis-writes`, the part that runs on the device. Its other part asks a model on the server: a migration (`0027_writer.sql`, the number is taken now) and a share of the AI budget. That stays on its branch until the owner decides |
+| Scratch deck | In, on Android (`docs/scratch-deck.md`). The website has none; 578949c on `claude/scratch-deck` has a test for a web deck that was never finished |
+| Monitoring and takes | In, by later work. `claude/monitoring-and-takes` is older than what is there |
+| Tutorial with pictures | A page and PDFs outside the repo; `claude/tutorial-pictures` holds only the tool that took them, of a site that has changed since |
+| Smart Input harness | DeepSeek's. Not touched |
+
+Also found and put right: **every shared song and artist page had lost its pictures** (storage was asked for a picture without its folder), and Safari before 18.4 couldn't
+play a shared song. e06afd3 here, dffb955 on `claude/deivox-web-share-page` over the live server's 48271cc. **Live since Dec 30 23:23 UTC** on the owner's "Put it live": only `share.js` and `media.js`
+changed, version 4ba66fb2; the one before is f2f2d0c6. Whoever deploys the server next must have it.
+
+## Phase 6 · what went into `claude/deivox-web-dx-consolidation`
+
+| Candidate | Outcome |
+| --- | --- |
+| `codex/enrollment-referrals` da355f5 | in (Phase 1 stands on it). Off by default |
+| `codex/owner-news-announcements` c1de529, `claude/deivox-web-rules-consent` 2cb0fe5 | in, through `claude/deivox-web-next-update` 50865ed |
+| `deepseek/profile-editor-integration` b3a6fbc | in. `opencode/profile-image-editor` holds the same two patches on an older base: not merged twice |
+| `codex/beta5-distribution` 447f57e | in |
+| `opencode/web-001-beta5-metadata` 2f9a285 | what it adds is in through the line above, byte for byte; not merged |
+| `opencode/b5-001-export-validation`, `codex/barvis-intelligence-v2`, `codex/smart-input-defect-remediation`, `codex/youth-authorization-foundation`, `codex/account-continuity` | were in the integration branch already |
+| `chatgpt/smart-input-guidance-v1` aa528e4 | in (one document) |
+| `codex/android-microphone-lifecycle` 34661e5 | **not in.** It isn't on the owner's list, it changes when the microphone opens and switches monitoring off each time a song is opened, and only a real phone can say if takes stay on time. It merges cleanly; `claude/deivox-web-dx-mic-trial` runs its checks |
+| `claude/smart-input-reliability`, Codex's 1276e12, DeepSeek's ledger | wait, see "Waiting for others" |
+
 ## Runs
 
 | Commit | What | Result |
@@ -73,7 +120,9 @@ See "Runs" at the end.
 | 89911f7 | Website checks 52852141047: tests, studio build, look and tour in WebKit and Chromium | pass |
 | 89911f7 | Core loop checks 52852140901: build, JVM and Compose tests, emulator | pass |
 | 6019d41 (claude/deivox-web-dx-studio) | Website checks 52852632610: the same | pass |
-| 6019d41 | Core loop checks 52852632700: emulator | pass; the JVM and Compose job was still running when this was written |
+| 6019d41 | Core loop checks 52852632700: emulator | pass; the JVM and Compose job failed 2 of 839, put right in 286c33d |
+| 286c33d | Website checks 52856914959; Core loop checks 52856914957: build, JVM and Compose tests | pass |
+| 286c33d | the same run, emulator | first try: one Smart Input test missed a two-second message (`calibratesAndThenRecords`), the other 43 passed; run again |
 
 ## Waiting for others (his word of 30 December, 22:40 UTC)
 
