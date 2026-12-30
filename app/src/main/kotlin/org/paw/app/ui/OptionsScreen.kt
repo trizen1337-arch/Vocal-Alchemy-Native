@@ -154,6 +154,7 @@ fun OptionsScreen(
                     fun ms(frames: Long) = frames * 1000f / org.paw.app.model.SAMPLE_RATE
                     ReadoutRow("Dropouts", "${h.dropouts} since connected · speaker buffer %.1f ms".format(ms(h.bufferFrames)))
                     ReadoutRow("Hear yourself", "adds about %.1f ms · ${h.monitorDips} dips".format(ms(h.monitorCushion)))
+                    InputCalibrationPanel(controller)
                 }
             }
 

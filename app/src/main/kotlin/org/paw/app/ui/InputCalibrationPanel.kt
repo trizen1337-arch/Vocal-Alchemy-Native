@@ -6,6 +6,7 @@ import android.os.SystemClock
 import androidx.annotation.Keep
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +23,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.paw.app.SongController
 import org.paw.app.TRANSPORT_STOPPED
+import kotlin.math.log10
+import kotlin.math.roundToInt
 
 @Keep
 private object InputCalibrationBridge {
@@ -30,9 +33,11 @@ private object InputCalibrationBridge {
     external fun version(): Long
     external fun finish(version: Long): String
     external fun cancel()
+    external fun peak(): Float
+    external fun inputLost(version: Long): Boolean
 }
 
-private enum class CalibrationStep { Start, Quiet, Ready, Performance, Result, Failed }
+private enum class CalibrationStep { Start, CountQuiet, Quiet, Ready, CountPerformance, Performance, Result, Failed }
 
 @Composable
 internal fun InputCalibrationPanel(controller: SongController) {
@@ -44,6 +49,8 @@ internal fun InputCalibrationPanel(controller: SongController) {
     var message by remember(controller) { mutableStateOf("") }
     var version by remember(controller) { mutableStateOf(0L) }
     var deadline by remember(controller) { mutableStateOf(0L) }
+    var countdown by remember(controller) { mutableStateOf(3) }
+    var inputPeak by remember(controller) { mutableStateOf(0f) }
 
     fun fail(reason: String) {
         InputCalibrationBridge.cancel()
@@ -66,21 +73,50 @@ internal fun InputCalibrationPanel(controller: SongController) {
         step = if (quiet) CalibrationStep.Quiet else CalibrationStep.Performance
     }
 
+    fun explainChange() = if (InputCalibrationBridge.inputLost(version) || controller.status.deviceLost)
+        "Microphone capture was interrupted. Reconnect the input and retry."
+    else "The audio state changed. Start a fresh calibration."
+
+    fun prepare(quiet: Boolean) {
+        countdown = 3
+        if (quiet) version = InputCalibrationBridge.version()
+        step = if (quiet) CalibrationStep.CountQuiet else CalibrationStep.CountPerformance
+    }
+
     if (open) {
+        val preparing = step == CalibrationStep.CountQuiet || step == CalibrationStep.CountPerformance
+        LaunchedEffect(preparing) {
+            if (preparing) {
+                val quiet = step == CalibrationStep.CountQuiet
+                for (remaining in 3 downTo 1) {
+                    countdown = remaining
+                    delay(1000)
+                }
+                if (InputCalibrationBridge.version() == version) start(quiet)
+                else fail(explainChange())
+            }
+        }
         DisposableEffect(controller) { onDispose { InputCalibrationBridge.cancel() } }
         LaunchedEffect(controller) {
             while (true) {
-                if (step != CalibrationStep.Start && step != CalibrationStep.Failed) {
-                    if (InputCalibrationBridge.version() != version) {
-                        fail("The audio state changed. Start a fresh calibration.")
+                inputPeak = if (controller.status.inputOpen && !controller.status.deviceLost)
+                    InputCalibrationBridge.peak().takeIf { it.isFinite() } ?: 0f else 0f
+                if (step == CalibrationStep.Quiet || step == CalibrationStep.Ready ||
+                    step == CalibrationStep.Performance || step == CalibrationStep.Result) {
+                    val status = InputCalibrationBridge.status()
+                    val interrupted = controller.status.deviceLost || status.startsWith("Microphone capture was interrupted")
+                    if (interrupted) {
+                        fail("Microphone capture was interrupted. Reconnect the input and retry.")
+                    } else if (InputCalibrationBridge.version() != version) {
+                        fail(explainChange())
                     } else if (step == CalibrationStep.Quiet || step == CalibrationStep.Performance) {
-                        when (val status = InputCalibrationBridge.status()) {
+                        when (status) {
                             "quiet ready" -> step = CalibrationStep.Ready
                             "complete" -> {
                                 val expectedVersion = version
                                 val report = withContext(Dispatchers.Default) { InputCalibrationBridge.finish(expectedVersion) }
                                 if (report.isEmpty() || InputCalibrationBridge.version() != expectedVersion)
-                                    fail("Calibration was interrupted. Start a fresh calibration.")
+                                    fail(explainChange())
                                 else {
                                     message = report
                                     step = CalibrationStep.Result
@@ -91,7 +127,6 @@ internal fun InputCalibrationPanel(controller: SongController) {
                             else -> fail(status)
                         }
                     } else if (step == CalibrationStep.Ready) {
-                        val status = InputCalibrationBridge.status()
                         if (status != "quiet ready") fail(status)
                     }
                 }
@@ -108,16 +143,26 @@ internal fun InputCalibrationPanel(controller: SongController) {
                 modifier = Modifier.fillMaxWidth(), height = 48.dp)
         } else {
             val instructions = when (step) {
-                CalibrationStep.Start -> "Stop playback and stay quiet for two seconds."
-                CalibrationStep.Quiet -> "Listening to the background…"
-                CalibrationStep.Ready -> "Sing or play at your usual level for three seconds, including the loudest part."
-                CalibrationStep.Performance -> "Listening to your performance…"
+                CalibrationStep.Start -> "Stop playback and turn off Hear yourself. When the countdown ends, stay quiet for two seconds."
+                CalibrationStep.CountQuiet -> "Quiet measurement starts in $countdown"
+                CalibrationStep.Quiet -> "Listening now. Stay quiet."
+                CalibrationStep.Ready -> "Get ready. After the countdown, sing or play at your usual level for three seconds."
+                CalibrationStep.CountPerformance -> "Performance starts in $countdown"
+                CalibrationStep.Performance -> "Sing or play now, including the loudest part."
                 CalibrationStep.Result, CalibrationStep.Failed -> message
             }
+            val db = if (inputPeak > 0f) (20 * log10(inputPeak.toDouble())).roundToInt().coerceAtLeast(-80) else -80
+            val meter = if (!st.inputOpen || st.deviceLost) "unavailable" else if (db == -80) "below -80 dBFS" else "$db dBFS"
+            Text("Live input level · $meter", style = BodyStyle)
+            LinearProgressIndicator(progress = { ((db + 80) / 80f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
             Text(instructions, style = BodyStyle)
-            if (step == CalibrationStep.Start || step == CalibrationStep.Failed || step == CalibrationStep.Ready) {
-                AppButton(if (step == CalibrationStep.Ready) "Measure performance" else "Measure quiet",
-                    enabled = idle, accent = Colors.accent, onClick = { start(step != CalibrationStep.Ready) },
+            if (step == CalibrationStep.Start || step == CalibrationStep.Failed || step == CalibrationStep.Ready || step == CalibrationStep.Result) {
+                val label = when (step) {
+                    CalibrationStep.Ready -> "Measure performance"
+                    CalibrationStep.Result -> "Retry calibration"
+                    else -> "Measure quiet"
+                }
+                AppButton(label, enabled = idle, accent = Colors.accent, onClick = { prepare(step != CalibrationStep.Ready) },
                     modifier = Modifier.fillMaxWidth(), height = 48.dp)
             }
             AppButton(if (step == CalibrationStep.Result) "Close calibration" else "Cancel calibration",

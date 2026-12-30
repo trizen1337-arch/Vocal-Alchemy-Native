@@ -8,6 +8,13 @@ apk=app/build/outputs/apk/$build/app-$build.apk
 echo "---- the $build build"
 adb install -r -t "$apk"
 adb install -r -t "app/build/outputs/apk/androidTest/$build/app-$build-androidTest.apk"
+if [ "${ONLY_SMART_INPUT:-}" = true ]; then
+  adb shell am instrument -w -r -e class org.paw.app.SmartInputOnPhoneTest \
+    com.deivox.preview.test/androidx.test.runner.AndroidJUnitRunner | tee /tmp/smart-input.txt
+  result=${PIPESTATUS[0]}
+  [ "$result" -eq 0 ] && grep -Eq '^OK \(3 tests\)' /tmp/smart-input.txt
+  exit $?
+fi
 # Texts and calls in the middle of a take, from this machine.
 calls() {
   # The launcher of a busy emulator likes to say that it isn't responding.

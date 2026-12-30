@@ -5,7 +5,7 @@
 name: Core loop checks
 on:
   push:
-    branches: ['claude/**', 'codex/scratch-deck-completion', 'integration/deivox-release-consolidation']
+    branches: ['claude/**', 'codex/scratch-deck-completion', 'codex/smart-input-defect-remediation', 'integration/deivox-release-consolidation']
 permissions:
   contents: read
 concurrency:
@@ -117,7 +117,7 @@ jobs:
           python3 tools/contact_sheet.py app/snapshots chop
           python3 tools/contact_sheet.py app/snapshots pads
   build:
-    if: ${{ !contains(github.event.head_commit.message, '[quick]') }}
+    if: ${{ github.ref_name != 'codex/smart-input-defect-remediation' && !contains(github.event.head_commit.message, '[quick]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -260,7 +260,7 @@ jobs:
           b=${BUILD^}
           ./gradlew --no-daemon --max-workers=2 -PvaPreview=true -PvaEmulator=true -PvaTestRelease="$([ "$BUILD" = release ] && echo true || echo false)" ":app:assemble$b" ":app:assemble${b}AndroidTest"
       - name: Instrument checks for this Android
-        if: ${{ !contains(github.event.head_commit.message, '[quick]') }}
+        if: ${{ github.ref_name != 'codex/smart-input-defect-remediation' && !contains(github.event.head_commit.message, '[quick]') }}
         run: |
           cmake -S tools/instrument_checks -B /tmp/va_instruments_android \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/28.2.13676358/build/cmake/android.toolchain.cmake" \
@@ -280,6 +280,7 @@ jobs:
       - name: Vocal session on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
+          ONLY_SMART_INPUT: ${{ github.ref_name == 'codex/smart-input-defect-remediation' }}
           ONLY_SOCIAL: ${{ contains(github.event.head_commit.message, '[quick]') }}
           ONLY_CALLS: ${{ contains(github.event.head_commit.message, '[calls]') }}
         with:

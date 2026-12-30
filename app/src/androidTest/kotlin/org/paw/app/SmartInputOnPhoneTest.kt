@@ -31,6 +31,7 @@ import org.junit.runner.RunWith
 import org.paw.app.model.InputDevice
 import org.paw.app.model.ProjectStore
 import org.paw.app.ui.InputCalibrationPanel
+import org.paw.app.ui.OptionsScreen
 
 /**
  * The calibration panel as somebody taps through it, with the engine and
@@ -114,9 +115,13 @@ class SmartInputOnPhoneTest {
     fun calibratesAndThenRecords() {
         ui { Engine.setAudioDiagnostics(true) }
         tap("Calibrate Input")
+        assertTrue(phone.wait(Until.hasObject(By.textContains("Live input level")), 5_000) == true)
         tap("Measure quiet")
+        assertTrue(phone.wait(Until.hasObject(By.textContains("Quiet measurement starts in")), 2_000) == true)
+        tap("Measure performance")
+        assertTrue(phone.wait(Until.hasObject(By.textContains("Performance starts in")), 2_000) == true)
+        assertTrue(phone.wait(Until.hasObject(By.textContains("Sing or play now")), 5_000) == true)
         withTone {
-            tap("Measure performance")
             if (phone.wait(Until.hasObject(By.textContains("Noise floor")), 12_000) != true) throw AssertionError("No result. On the screen: ${shown()}")
         }
         val report = phone.findObject(By.textContains("Noise floor")).text
@@ -153,4 +158,25 @@ class SmartInputOnPhoneTest {
         tap("Cancel calibration")
         assertTrue(phone.wait(Until.hasObject(By.text("Calibrate Input")), 5_000) == true)
     }
+    @Test
+    fun appSettingsOffersCalibration() {
+        activity.onActivity {
+            it.setContent {
+                OptionsScreen(
+                    prefs = AppPrefs.of(context), songsPath = "Songs", effectsPath = "Effects",
+                    onBack = {}, backLabel = "Song", controller = c,
+                )
+            }
+        }
+        val target = By.text("Calibrate Input")
+        for (attempt in 0 until 8) {
+            if (phone.hasObject(target)) break
+            phone.swipe(phone.displayWidth / 2, phone.displayHeight * 3 / 4,
+                phone.displayWidth / 2, phone.displayHeight / 3, 25)
+            phone.waitForIdle()
+        }
+        tap("Calibrate Input")
+        assertTrue(phone.wait(Until.hasObject(By.text("Measure quiet")), 5_000) == true)
+    }
+
 }
