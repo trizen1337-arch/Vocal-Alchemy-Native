@@ -29,12 +29,8 @@ struct AudioRouteReport {
             default: return 0;
         }
     }
-    static float clipThreshold(oboe::AudioFormat f) {
-        if (f == oboe::AudioFormat::I16 || f == oboe::AudioFormat::Float || f == oboe::AudioFormat::I32)
-            return 32767.f / 32768.f;
-        if (f == oboe::AudioFormat::I24) return 8388607.f / 8388608.f;
-        return 1.f;
-    }
+    // Oboe can widen a 16-bit source without changing its positive rail.
+    static constexpr float clipThreshold(oboe::AudioFormat) { return 32767.f / 32768.f; }
     static const char* name(oboe::AudioFormat f) {
         switch (f) {
             case oboe::AudioFormat::I16: return "PCM16";

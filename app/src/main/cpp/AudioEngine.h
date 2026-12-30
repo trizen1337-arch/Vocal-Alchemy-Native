@@ -164,7 +164,8 @@ public:
     // How much of the speaker buffer is more than the two bursts that every
     // remembered delay was measured with. The delay is longer by as much.
     static constexpr int kStOutputExtra = 25;
-    static constexpr int kStateSlots = 26;
+    static constexpr int kStInputXRunsAvailable = 26;
+    static constexpr int kStateSlots = 27;
 
     static constexpr int kRecEndAsked = 0;
     static constexpr int kRecEndRoute = 1;
@@ -649,6 +650,7 @@ private:
     InputCalibrationCapture mInputCalibration;
     std::atomic<uint64_t> mCalibrationVersion{0}, mCalibrationLostVersion{0};
     bool mInputXrunsTrustworthy = false;  // set with streams closed
+    bool mCalibrationQuietXrunsChecked = false, mCalibrationGapsChecked = false;  // control lock
     int mCalibrationXruns = -1;  // control lock
     std::string mCalibrationFailure;  // control lock
     void cancelInputCalibrationLocked();

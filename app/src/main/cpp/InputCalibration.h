@@ -15,13 +15,14 @@ struct PcmView {
 };
 
 enum class Signal { Unavailable, Silent, Present };
-enum class Advice { CheckInput, RetryPerformance, CaptureQuiet, LowerInput, RaiseInput, ReduceBackground, CheckDc, CheckHum };
+enum class Advice { CheckInput, RetryPerformance, CaptureQuiet, QuietClipped, LowerInput, RaiseInput, ReduceBackground, CheckDc, CheckHum };
 
 inline const char* recommendation(Advice a) {
     switch (a) {
         case Advice::CheckInput: return "Watch the live input meter and retry after the cue. If it still stays flat, check the selected input, microphone permission and connection.";
         case Advice::RetryPerformance: return "Your performance was not clear above the background. Check that the live input meter moves, then retry and wait for the cue to start.";
         case Advice::CaptureQuiet: return "Repeat the quiet step with playback stopped to measure the background.";
+        case Advice::QuietClipped: return "A sound clipped during the quiet step. Repeat that step when the room is quiet.";
         case Advice::LowerInput: return "Move back slightly and repeat the loudest passage. If the interface has an input gain control, you can lower it instead.";
         case Advice::RaiseInput: return "Try moving closer, then repeat the loudest passage to check the peaks.";
         case Advice::ReduceBackground: return "Pause fans and playback, move closer to the microphone, and repeat the quiet step.";
@@ -178,14 +179,16 @@ inline Result analyze(const AudioRouteReport& route, PcmView quiet, PcmView sign
         if (out.availability != Signal::Present)
             advice.push_back(out.quiet.peak > 0 ? Advice::RetryPerformance : Advice::CheckInput);
         if (!out.noiseFloorDbfs) advice.push_back(Advice::CaptureQuiet);
-        else if (out.availability != Signal::Present && signalDb >= -75 && signalDb - *out.noiseFloorDbfs < 10)
-            advice.push_back(Advice::ReduceBackground);
-        if (out.signal.clippedSamples || out.quiet.clippedSamples || out.signal.headroomDb() < 3)
-            advice.push_back(Advice::LowerInput);
-        else if (out.availability == Signal::Present && signalDb < -35 && out.signal.headroomDb() >= 12)
-            advice.push_back(out.noiseFloorDbfs && signalDb - *out.noiseFloorDbfs < 10
-                             ? Advice::ReduceBackground : Advice::RaiseInput);
-        else if (out.noiseFloorDbfs && *out.noiseFloorDbfs > -45) advice.push_back(Advice::ReduceBackground);
+        const bool nearBackground = out.noiseFloorDbfs && signalDb - *out.noiseFloorDbfs < 10;
+        bool reduceBackground = out.availability != Signal::Present && signalDb >= -75 && nearBackground;
+        const bool performanceTooLoud = out.signal.clippedSamples || out.signal.headroomDb() < 3;
+        if (performanceTooLoud) advice.push_back(Advice::LowerInput);
+        else if (out.quiet.clippedSamples) advice.push_back(Advice::QuietClipped);
+        else if (out.availability == Signal::Present && signalDb < -35 && out.signal.headroomDb() >= 12) {
+            if (nearBackground) reduceBackground = true;
+            else advice.push_back(Advice::RaiseInput);
+        } else if (out.noiseFloorDbfs && *out.noiseFloorDbfs > -45) reduceBackground = true;
+        if (reduceBackground) advice.push_back(Advice::ReduceBackground);
         if (std::max(std::abs(out.quiet.dcOffset), std::abs(out.signal.dcOffset)) >= .01)
             advice.push_back(Advice::CheckDc);
         if (out.possible50Hz || out.possible60Hz) advice.push_back(Advice::CheckHum);

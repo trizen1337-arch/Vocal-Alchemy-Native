@@ -497,7 +497,9 @@ const val ST_REC_SILENT = 24
 /** How much of the speaker buffer is more than the two bursts that every
  *  remembered delay goes by; see [Latency]. */
 const val ST_OUTPUT_EXTRA = 25
-const val ENGINE_STATE_SLOTS = 26
+/** Whether the open microphone provides a measured dropout count. */
+const val ST_INPUT_XRUNS_AVAILABLE = 26
+const val ENGINE_STATE_SLOTS = 27
 
 /** The take stopped because it was asked to: punch-out, stop, a call. */
 const val REC_END_ASKED = 0
@@ -536,7 +538,15 @@ data class AudioHealth(
     val bufferFrames: Long = 0,
     val monitorDips: Long = 0,
     val monitorCushion: Long = 0,
-)
+    val inputDropoutsCounted: Boolean = false,
+) {
+    val dropoutSummary: String
+        get() = when {
+            inputDropoutsCounted -> "$dropouts since connected"
+            dropouts > 0 -> "Input dropouts not counted · $dropouts other dropouts since connected"
+            else -> "Input dropouts not counted"
+        }
+}
 
 data class EngineStatus(
     val transport: Int = TRANSPORT_STOPPED,

@@ -286,6 +286,36 @@ int main() try {
             field(e.audioDiagnostics(), "outputXrunsOnStream") == 0,
             "SI-6 unmeasured input counts are null while a measured output zero stays zero");
 
+    require(state(e, AudioEngine::kStInputXRunsAvailable) == 0,
+            "R-1 the App settings snapshot marks the input count unavailable");
+    const auto unchecked = calibrate(e, 0, 0.25f);
+    require(unchecked.find("Input gaps could not be checked") != std::string::npos,
+            "R-6 a calibration on an uncounted route states that gap checking was unavailable");
+    oboe::FakeAir::inputXrunsTrustworthy = true;
+    require(e.openStreams(1, 1, 48000, false).empty() &&
+            state(e, AudioEngine::kStInputXRunsAvailable) == 1 &&
+            field(e.audioDiagnostics(), "inputXrunsOnStream") == 0,
+            "R-1 a supported input route reports measured zero distinctly");
+    const auto checked = calibrate(e, 0, 0.25f);
+    require(!checked.empty() && checked.find("Input gaps could not be checked") == std::string::npos,
+            "R-6 a calibration checked in both windows omits the availability warning");
+
+    // Packed 24-bit frames carrying the left-shifted 16-bit converter rails.
+    const uint8_t widened[]{0x00, 0xff, 0x7f, 0x00, 0x00, 0x80, 0x00, 0xfe, 0x7f};
+    require(analyzed(F::I24, widened, sizeof widened).signal.clippedSamples == 2,
+            "R-2 packed 24-bit counts both 16-bit rails and leaves a lower sample alone");
+
+    std::vector<float> steady(96000);
+    for (size_t i = 0; i < steady.size(); ++i) steady[i] = .25f * std::sin(6.2831853 * 200 * i / 48000);
+    std::vector<float> knock(96000);
+    knock[48000] = 1.f;
+    const auto quietClip = InputCalibration::analyze(route(48000, 1, F::Float), view(knock), view(steady)).channels.front();
+    require(quietClip.quiet.clippedSamples == 1 && advises(quietClip, Advice::QuietClipped) &&
+            !advises(quietClip, Advice::LowerInput), "R-3 a clipped quiet transient asks for another quiet sample, not lower performance level");
+    const auto loudRoom = InputCalibration::analyze(route(48000, 1, F::Float), view(steady), view(steady)).channels.front();
+    require(std::count(loudRoom.recommendations.begin(), loudRoom.recommendations.end(), Advice::ReduceBackground) == 1,
+            "R-4 equivalent quiet and performance levels produce one background recommendation");
+
     // Hear yourself on through a speaker: the quiet step would hear the app itself.
     oboe::FakeAir::level = 0.5f;
     e.setTrackParams(17, 1, 1, 0, false, false, true, AudioEngine::kInputStereo, true);

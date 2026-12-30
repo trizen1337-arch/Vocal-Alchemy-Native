@@ -774,7 +774,7 @@ class MainActivity : ComponentActivity() {
         val h = c.audioHealth
         val input = if (st.deviceLost) "lost" else if (!st.inputOpen) "closed" else "${c.currentInput.serialize()}, ${st.inChannels} channels"
         val output = if (st.outputOpen) c.activeOutputRoute.ifEmpty { "open" } else "closed"
-        return "In: $input\nOut: $output\nTracks: ${c.song.tracks.size}\nDropouts: ${h.dropouts}, buffer ${h.bufferFrames}, monitor dips ${h.monitorDips}, cushion ${h.monitorCushion}"
+        return "In: $input\nOut: $output\nTracks: ${c.song.tracks.size}\nDropouts: ${h.dropoutSummary}, buffer ${h.bufferFrames}, monitor dips ${h.monitorDips}, cushion ${h.monitorCushion}"
     }
 
     /** Where a notification or a link wants to go, as "track:t_1", until the screen has seen it. */

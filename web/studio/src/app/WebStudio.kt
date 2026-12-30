@@ -503,7 +503,7 @@ private fun soundOf(c: SongController?): String? {
     val h = c.audioHealth
     val input = if (st.deviceLost) "lost" else if (!st.inputOpen) "closed" else "${c.currentInput.serialize()}, ${st.inChannels} channels"
     val output = if (st.outputOpen) c.activeOutputRoute.ifEmpty { "open" } else "closed"
-    return "In: $input\nOut: $output\nTracks: ${c.song.tracks.size}\nDropouts: ${h.dropouts}, buffer ${h.bufferFrames}, monitor dips ${h.monitorDips}, cushion ${h.monitorCushion}"
+    return "In: $input\nOut: $output\nTracks: ${c.song.tracks.size}\nDropouts: ${h.dropoutSummary}, buffer ${h.bufferFrames}, monitor dips ${h.monitorDips}, cushion ${h.monitorCushion}"
 }
 
 @OptIn(ExperimentalComposeUiApi::class)

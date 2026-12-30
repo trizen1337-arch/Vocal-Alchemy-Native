@@ -1494,6 +1494,7 @@ class SongController(
         if (next != status) status = next
         val health = AudioHealth(
             dropouts = stateBuf[ST_XRUNS],
+            inputDropoutsCounted = stateBuf[ST_INPUT_XRUNS_AVAILABLE] != 0L,
             bufferFrames = stateBuf[ST_OUTPUT_BUFFER],
             monitorDips = stateBuf[ST_MONITOR_UNDERRUNS] + stateBuf[ST_MONITOR_SKIPS],
             monitorCushion = stateBuf[ST_MONITOR_CUSHION],

@@ -47,12 +47,9 @@ jobs:
           mkdir -p /tmp/apk && unzip -qo "$apk" 'lib/arm64-v8a/*' 'classes*.dex' -d /tmp/apk
           nm=$(ls "$ANDROID_HOME"/ndk/28.2.13676358/toolchains/llvm/prebuilt/*/bin/llvm-nm)
           "$nm" -D --defined-only /tmp/apk/lib/arm64-v8a/libpaw-engine.so | awk '{print $NF}' > /tmp/symbols.txt
-          extra=""
-          if [ "$GITHUB_REF_NAME" = codex/smart-input-defect-remediation ]; then
-            extra="ui_InputCalibrationBridge_peak ui_InputCalibrationBridge_inputLost"
-          fi
-          for n in $extra ui_InputCalibrationBridge_begin ui_InputCalibrationBridge_status ui_InputCalibrationBridge_version ui_InputCalibrationBridge_finish ui_InputCalibrationBridge_cancel Engine_setAudioDiagnostics Engine_audioDiagnostics; do
-            grep -qx "Java_org_paw_app_$n" /tmp/symbols.txt && echo "JNI $n is there"
+          for n in ui_InputCalibrationBridge_begin ui_InputCalibrationBridge_status ui_InputCalibrationBridge_version ui_InputCalibrationBridge_finish ui_InputCalibrationBridge_cancel ui_InputCalibrationBridge_peak ui_InputCalibrationBridge_inputLost Engine_setAudioDiagnostics Engine_audioDiagnostics; do
+            grep -qx "Java_org_paw_app_$n" /tmp/symbols.txt
+            echo "JNI $n is there"
           done
           mkdir -p out
           name="Deivox-Smart-Input-diagnostic-${GITHUB_SHA::7}"
@@ -94,8 +91,6 @@ jobs:
           mkdir -p /tmp/apk && unzip -qo app/build/outputs/apk/release/app-release.apk 'classes*.dex' -d /tmp/apk
           "$ANDROID_HOME"/build-tools/36.0.0/dexdump -l plain /tmp/apk/classes*.dex > /tmp/dex.txt
           awk "/Class descriptor/ {on = /Lorg\/paw\/app\/ui\/InputCalibrationBridge;/} on && /name  /" /tmp/dex.txt | sed 's/^/SHRUNK /'
-          extra=""
-          if [ "$GITHUB_REF_NAME" = codex/smart-input-defect-remediation ]; then extra="peak inputLost"; fi
-          for n in $extra begin status version finish cancel; do
+          for n in begin status version finish cancel peak inputLost; do
             awk "/Class descriptor/ {on = /Lorg\/paw\/app\/ui\/InputCalibrationBridge;/} on" /tmp/dex.txt | grep -q "name  *: '$n'"
           done

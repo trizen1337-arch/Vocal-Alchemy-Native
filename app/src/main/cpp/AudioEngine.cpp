@@ -509,10 +509,12 @@ std::string AudioEngine::beginInputCalibration(bool quiet) {
         return "Repeat the quiet step after the input changes.";
     if (quiet) {
         cancelInputCalibrationLocked();
+        mCalibrationQuietXrunsChecked = false;
         if (mReportInput.rate < 8000 || mReportInput.rate > 384000)
             return "This input rate is unavailable for calibration.";
     }
     mCalibrationXruns = -1;
+    mCalibrationGapsChecked = false;
     if (mInputXrunsTrustworthy) {
         const auto xruns = mInStream->getXRunCount();
         if (xruns) mCalibrationXruns = xruns.value();
@@ -542,9 +544,13 @@ std::string AudioEngine::inputCalibrationStatus() {
         if (xruns && mCalibrationXruns >= 0 && xruns.value() != mCalibrationXruns)
             mCalibrationFailure = "The microphone reported a capture discontinuity. Repeat calibration.";
         else if (phase == Capture::QuietDone) {
+            mCalibrationQuietXrunsChecked = xruns && mCalibrationXruns >= 0;
             mInputCalibration.quietAccepted();
             return "quiet ready";
-        } else return "complete";
+        } else {
+            mCalibrationGapsChecked = mCalibrationQuietXrunsChecked && xruns && mCalibrationXruns >= 0;
+            return "complete";
+        }
     }
     if (!mCalibrationFailure.empty()) {
         mInputCalibration.clear();
@@ -558,11 +564,13 @@ std::string AudioEngine::finishInputCalibration(uint64_t version) {
     PAW_ASSERT_CONTROL();
     InputCalibrationCapture::Windows windows;
     unsigned selectedChannels = 0;
+    bool gapsChecked = false;
     {
         std::lock_guard<std::mutex> lock(mControlMutex);
         if (inputCalibrationVersion() != version || mInputCalibration.state() != InputCalibrationCapture::Complete ||
             mInputCalibration.failure() != InputCalibrationCapture::Failure::None)
             return {};
+        gapsChecked = mCalibrationGapsChecked;
         windows = mInputCalibration.take();
         for (const auto& [id, track] : mRegistry) {
             if (!track->armed.load(std::memory_order_relaxed)) continue;
@@ -578,6 +586,7 @@ std::string AudioEngine::finishInputCalibration(uint64_t version) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::fixed << std::setprecision(1) << windows.route.rate << " Hz, " << windows.route.channels << " channel(s)";
+    if (!gapsChecked) out << "\nInput gaps could not be checked for the full calibration.";
     const auto level = [&](double value) {
         if (value > 0) out << 20 * std::log10(value) << " dBFS";
         else out << "digital silence";
@@ -2466,6 +2475,7 @@ void AudioEngine::stateSnapshot(int64_t* out) {
     out[kStMissingTakes] = mMissingTakes.load(std::memory_order_relaxed);
     out[kStPreviewPos] = mPreviewPosPub.load(std::memory_order_relaxed);
     out[kStXRuns] = open ? mOutXRunsPub.load(std::memory_order_relaxed) + mInXRunsPub.load(std::memory_order_relaxed) + mRingsDry.load(std::memory_order_relaxed) : 0;
+    out[kStInputXRunsAvailable] = inOpen && mInXRunsAvailable.load(std::memory_order_relaxed) ? 1 : 0;
     out[kStOutputBuffer] = open ? mOutBufferPub.load(std::memory_order_relaxed) : 0;
     out[kStMonitorUnderruns] = inOpen ? mMonUnderrunsPub.load(std::memory_order_relaxed) : 0;
     out[kStMonitorSkips] = inOpen ? mMonSkipsPub.load(std::memory_order_relaxed) : 0;
