@@ -1,7 +1,7 @@
 # Samson C01U Pro test on a phone
 
 **Status: begun.** The owner's first recordings on 29 December were clean; the results are in [the handoff](HANDOFF.md#first-physical-results).
-Calibration hasn't been run yet. This page builds on the A/B table in
+The first calibration heard no voice, so it has to be repeated. This page builds on the A/B table in
 [usb-audio-reliability.md](../usb-audio-reliability.md) and adds calibration, order and pass marks.
 
 ## About this microphone
@@ -25,7 +25,7 @@ From [Samson's manual](https://www.bhphotovideo.com/lit_files/601743.pdf) and
 | # | Do | Pass | Result |
 | --- | --- | --- | --- |
 | 1 | Open the Studio tab, make a new song, and allow the microphone when asked. Tap the dial, the fourth icon at the top (**Song settings**), and scroll to Input. | The Samson is named, not "Phone microphone". | |
-| 2 | In the same panel scroll on, past Output and Take timing, and tap **Calibrate Input**, then **Measure quiet**, and stay silent. Then **Measure performance**, and rap your loudest part. | It finishes both times and gives numbers for each channel. | |
+| 2 | In the same panel scroll on, past Output and Take timing, and tap **Calibrate Input**, then **Measure quiet**, and stay silent. Start rapping, tap **Measure performance**, and keep going until the numbers appear (three seconds). | Channel 1 says "Signal: present". Ignore channel 2: the Samson doesn't use it (SI-4). | |
 | 3 | Do step 2 three times without moving. Take a screenshot of each result. | Noise floor within 3 dB each time. Peaks may differ, since you do. | |
 | 4 | Do it once shouting close to the mic, until its light flashes red. | "Clipped samples" isn't 0, or headroom is under 3 dB, and it tells you to lower the level. | |
 | 5 | Right below that, tap **Start diagnostics**. Record 60 seconds: talk, pause, talk. Then **Stop diagnostics** and **Copy diagnostic report**, and paste it into a note. | No clicks, gaps or fuzz on playback. In the report `recordDroppedFrames` is 0. | |
