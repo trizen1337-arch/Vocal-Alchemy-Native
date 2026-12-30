@@ -725,9 +725,11 @@ class RealSessionTest {
         try {
             val b = room.controller
             ui { b.openStreams(0, output.id, InputDevice.None, "phone") }
-            for (style in org.paw.app.model.BeatStyle.entries) {
+            // The first maker in two styles, the new one in all.
+            for ((i, style) in org.paw.app.model.BeatStyle.entries.let { it.take(2) + it }.withIndex()) {
                 val began = System.nanoTime()
-                if (style != org.paw.app.model.BeatStyle.Trap) ui { room.style(style) }
+                if (i == 2) ui { room.engine(2) }
+                if (style != room.recipe.style) ui { room.style(style) }
                 waitFor("a $style beat", 90_000) { !room.making }
                 val ms = (System.nanoTime() - began) / 1_000_000
                 assertEquals(null, room.error)

@@ -1,0 +1,265 @@
+# recipe => fingerprint, engine 2, version 1. Made by tools/beat_maker (prints2).
+deivox-beat 2;style=Trap;base=1,0,45,Full,Plain,3,3,-,-,-,-,None,- => F# minor, 148, 1227 hits, 846 notes, 1817708197
+deivox-beat 2;style=Trap;base=1,0,45,Full,Warm,2,1,-,-,-,-,Rap,- => F# harmonic minor, 148, 946 hits, 873 notes, 568165747
+deivox-beat 2;style=Trap;base=7,0,45,Full,Plain,3,3,-,-,-,-,None,- => G minor, 150, 1303 hits, 855 notes, 694314221
+deivox-beat 2;style=Trap;base=7,0,45,Long,Warm,3,3,-,-,-,-,Rap,- => G phrygian, 150, 1837 hits, 1092 notes, 1624251273
+deivox-beat 2;style=Trap;base=4711,0,45,Full,Plain,3,3,-,-,-,-,None,- => A# dorian, 138, 1294 hits, 826 notes, 1072950571
+deivox-beat 2;style=Trap;base=4711,0,45,Long,Warm,2,1,-,-,-,-,Rap,- => A# phrygian, 138, 1318 hits, 1003 notes, 3597094071
+deivox-beat 2;style=Trap;base=48213,0,45,Full,Plain,3,3,-,-,-,-,None,- => A# minor, 150, 1460 hits, 467 notes, 2453369564
+deivox-beat 2;style=Trap;base=48213,0,45,Full,Tense,4,2,-,-,-,-,None,- => A# phrygian, 150, 1509 hits, 492 notes, 1172183121
+deivox-beat 2;style=Trap;base=99999,0,45,Full,Plain,3,3,-,-,-,-,None,- => B minor, 146, 1048 hits, 343 notes, 2412319125
+deivox-beat 2;style=Trap;base=99999,0,45,Long,Tense,5,4,-,-,-,-,None,- => B minor, 146, 1676 hits, 961 notes, 856535700
+deivox-beat 2;style=Trap;base=300,0,45,Short,Plain,3,3,-,-,-,-,None,Overtones~50 => G minor, 134, 500 hits, 353 notes, 1523442287
+deivox-beat 2;style=Trap;base=301,0,45,Short,Plain,3,3,-,-,-,-,None,Fifths~56 => F# dorian, 148, 508 hits, 358 notes, 126116072
+deivox-beat 2;style=Trap;base=302,0,45,Short,Plain,3,3,-,-,-,-,None,Trappist~62 => D harmonic minor, 148, 471 hits, 408 notes, 458774663
+deivox-beat 2;style=Trap;base=303,0,45,Short,Plain,3,3,-,-,-,-,None,Sextet~68 => G# minor, 144, 429 hits, 454 notes, 4185231879
+deivox-beat 2;style=Trap;base=304,0,45,Short,Plain,3,3,-,-,-,-,None,Orbits~74 => F minor, 132, 500 hits, 184 notes, 68483543
+deivox-beat 2;style=Trap;base=305,0,45,Short,Plain,3,3,-,-,-,-,None,Moon~80 => C# minor, 132, 459 hits, 461 notes, 3576300551
+deivox-beat 2;style=Trap;base=306,0,45,Short,Plain,3,3,-,-,-,-,None,Golden~86 => A# harmonic minor, 144, 543 hits, 194 notes, 2088624538
+deivox-beat 2;style=Trap;base=307,0,45,Short,Plain,3,3,-,-,-,-,None,Evening~92 => C yaman, 138, 532 hits, 464 notes, 2244069273
+deivox-beat 2;style=Trap;base=308,0,45,Short,Plain,3,3,-,-,-,-,None,Omega~98 => G# harmonic minor, 146, 519 hits, 367 notes, 1051075787
+deivox-beat 2;style=Trap;base=501,0,45,Full,Plain,3,3,-,-,-,BoomBap~20,None,- => A harmonic minor, 130, 1138 hits, 954 notes, 1296614545
+deivox-beat 2;style=Trap;base=502,0,45,Full,Plain,3,3,-,-,-,Drill~40,None,- => B minor, 142, 1205 hits, 373 notes, 3470511549
+deivox-beat 2;style=Trap;base=503,0,45,Full,Plain,3,3,-,-,-,Lofi~60,None,- => D major, 128, 1333 hits, 941 notes, 411818124
+deivox-beat 2;style=Trap;base=504,0,45,Full,Plain,3,3,-,-,-,RnB~80,None,- => E minor, 132, 1252 hits, 964 notes, 3194263596
+deivox-beat 2;style=Trap;base=505,0,45,Full,Plain,3,3,-,-,-,Rock~100,None,- => F minor, 142, 1096 hits, 661 notes, 1528670587
+deivox-beat 2;style=Trap;base=700,0,45,Short,Plain,3,3,80,0,Major,-,None,- => C major, 80, 492 hits, 467 notes, 175952797
+deivox-beat 2;style=Trap;base=703,0,45,Short,Plain,3,3,95,3,Phrygian,-,None,- => D# phrygian, 95, 532 hits, 399 notes, 46294839
+deivox-beat 2;style=Trap;base=706,0,45,Short,Plain,3,3,110,6,Harmonic,-,None,- => F# harmonic minor, 110, 479 hits, 350 notes, 235662478
+deivox-beat 2;style=Trap;base=709,0,45,Short,Plain,3,3,125,9,MajorPenta,-,None,- => A major pentatonic, 125, 521 hits, 403 notes, 2289292009
+deivox-beat 2;style=Trap;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,- => E minor, 138, 1153 hits, 856 notes, 2598213632
+deivox-beat 2;style=Trap;base=21,2,25,Full,Plain,3,3,-,-,-,-,None,- => E minor, 138, 1108 hits, 857 notes, 369159748
+deivox-beat 2;style=Trap;base=22,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Bass => E minor, 138, 1138 hits, 836 notes, 2298580231
+deivox-beat 2;style=Trap;base=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=9,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Melody => E minor, 138, 1277 hits, 818 notes, 4029452007
+deivox-beat 2;style=Trap;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Drums => E minor, 138, 1180 hits, 916 notes, 3112265095
+deivox-beat 2;style=BoomBap;base=1,0,45,Full,Plain,3,3,-,-,-,-,None,- => F minor, 87, 1022 hits, 1046 notes, 1027468784
+deivox-beat 2;style=BoomBap;base=1,0,45,Full,Warm,2,1,-,-,-,-,Rap,- => F mixolydian, 87, 838 hits, 729 notes, 3684934084
+deivox-beat 2;style=BoomBap;base=7,0,45,Full,Plain,3,3,-,-,-,-,None,- => D minor, 94, 982 hits, 900 notes, 175986324
+deivox-beat 2;style=BoomBap;base=7,0,45,Long,Warm,3,3,-,-,-,-,Rap,- => D dorian, 94, 1372 hits, 1317 notes, 2393046970
+deivox-beat 2;style=BoomBap;base=4711,0,45,Full,Plain,3,3,-,-,-,-,None,- => A blues, 92, 1138 hits, 779 notes, 278527600
+deivox-beat 2;style=BoomBap;base=4711,0,45,Long,Warm,2,1,-,-,-,-,Rap,- => A dorian, 92, 1333 hits, 1170 notes, 1809677188
+deivox-beat 2;style=BoomBap;base=48213,0,45,Full,Plain,3,3,-,-,-,-,None,- => E minor, 86, 1050 hits, 850 notes, 1249213645
+deivox-beat 2;style=BoomBap;base=48213,0,45,Full,Tense,4,2,-,-,-,-,None,- => E mixolydian, 86, 1026 hits, 705 notes, 2884171724
+deivox-beat 2;style=BoomBap;base=99999,0,45,Full,Plain,3,3,-,-,-,-,None,- => B dorian, 95, 962 hits, 773 notes, 786535867
+deivox-beat 2;style=BoomBap;base=99999,0,45,Long,Tense,5,4,-,-,-,-,None,- => B minor, 95, 1790 hits, 1158 notes, 1137144185
+deivox-beat 2;style=BoomBap;base=300,0,45,Short,Plain,3,3,-,-,-,-,None,Overtones~50 => B mixolydian, 91, 435 hits, 379 notes, 1672631904
+deivox-beat 2;style=BoomBap;base=301,0,45,Short,Plain,3,3,-,-,-,-,None,Fifths~56 => D# minor, 87, 455 hits, 375 notes, 3924288162
+deivox-beat 2;style=BoomBap;base=302,0,45,Short,Plain,3,3,-,-,-,-,None,Trappist~62 => E dorian, 87, 385 hits, 501 notes, 1277380292
+deivox-beat 2;style=BoomBap;base=303,0,45,Short,Plain,3,3,-,-,-,-,None,Sextet~68 => E dorian, 87, 480 hits, 499 notes, 745563919
+deivox-beat 2;style=BoomBap;base=304,0,45,Short,Plain,3,3,-,-,-,-,None,Orbits~74 => A mixolydian, 96, 421 hits, 452 notes, 3728878197
+deivox-beat 2;style=BoomBap;base=305,0,45,Short,Plain,3,3,-,-,-,-,None,Moon~80 => G# minor, 86, 376 hits, 509 notes, 2032667780
+deivox-beat 2;style=BoomBap;base=306,0,45,Short,Plain,3,3,-,-,-,-,None,Golden~86 => G minor, 87, 447 hits, 451 notes, 1267905688
+deivox-beat 2;style=BoomBap;base=307,0,45,Short,Plain,3,3,-,-,-,-,None,Evening~92 => B yaman, 87, 423 hits, 367 notes, 1001704120
+deivox-beat 2;style=BoomBap;base=308,0,45,Short,Plain,3,3,-,-,-,-,None,Omega~98 => A# minor, 94, 398 hits, 488 notes, 4036790715
+deivox-beat 2;style=BoomBap;base=501,0,45,Full,Plain,3,3,-,-,-,Drill~20,None,- => G dorian, 95, 1008 hits, 626 notes, 980973417
+deivox-beat 2;style=BoomBap;base=502,0,45,Full,Plain,3,3,-,-,-,Lofi~40,None,- => D# dorian, 84, 1019 hits, 789 notes, 2170661005
+deivox-beat 2;style=BoomBap;base=503,0,45,Full,Plain,3,3,-,-,-,RnB~60,None,- => B minor, 90, 1008 hits, 777 notes, 1125012825
+deivox-beat 2;style=BoomBap;base=504,0,45,Full,Plain,3,3,-,-,-,Rock~80,None,- => C# minor, 91, 884 hits, 528 notes, 3179068251
+deivox-beat 2;style=BoomBap;base=505,0,45,Full,Plain,3,3,-,-,-,Metal~100,None,- => C# harmonic minor, 88, 1052 hits, 737 notes, 2837505982
+deivox-beat 2;style=BoomBap;base=701,0,45,Short,Plain,3,3,85,1,Minor,-,None,- => C# minor, 85, 455 hits, 487 notes, 4243274263
+deivox-beat 2;style=BoomBap;base=704,0,45,Short,Plain,3,3,100,4,Lydian,-,None,- => E lydian, 100, 505 hits, 566 notes, 1395412899
+deivox-beat 2;style=BoomBap;base=707,0,45,Short,Plain,3,3,115,7,Dominant,-,None,- => G phrygian dominant, 115, 423 hits, 445 notes, 4191490945
+deivox-beat 2;style=BoomBap;base=710,0,45,Short,Plain,3,3,130,10,Blues,-,None,- => A# blues, 130, 431 hits, 421 notes, 3139132764
+deivox-beat 2;style=BoomBap;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,- => F# blues, 95, 1179 hits, 983 notes, 2122498952
+deivox-beat 2;style=BoomBap;base=21,2,25,Full,Plain,3,3,-,-,-,-,None,- => F# blues, 95, 1174 hits, 1029 notes, 4275721224
+deivox-beat 2;style=BoomBap;base=22,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Bass => F# blues, 95, 1002 hits, 999 notes, 3230959127
+deivox-beat 2;style=BoomBap;base=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=9,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Melody => F# blues, 95, 1136 hits, 1025 notes, 3037881217
+deivox-beat 2;style=BoomBap;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Drums => F# blues, 95, 1198 hits, 1086 notes, 3656919533
+deivox-beat 2;style=Drill;base=1,0,45,Full,Plain,3,3,-,-,-,-,None,- => C minor, 138, 913 hits, 745 notes, 4124908519
+deivox-beat 2;style=Drill;base=1,0,45,Full,Warm,2,1,-,-,-,-,Rap,- => C minor, 138, 815 hits, 507 notes, 1141134967
+deivox-beat 2;style=Drill;base=7,0,45,Full,Plain,3,3,-,-,-,-,None,- => F# minor, 138, 854 hits, 934 notes, 3542200696
+deivox-beat 2;style=Drill;base=7,0,45,Long,Warm,3,3,-,-,-,-,Rap,- => F# minor, 138, 1110 hits, 1105 notes, 3777565759
+deivox-beat 2;style=Drill;base=4711,0,45,Full,Plain,3,3,-,-,-,-,None,- => E harmonic minor, 142, 753 hits, 362 notes, 363638816
+deivox-beat 2;style=Drill;base=4711,0,45,Long,Warm,2,1,-,-,-,-,Rap,- => E harmonic minor, 142, 990 hits, 1021 notes, 4094551758
+deivox-beat 2;style=Drill;base=48213,0,45,Full,Plain,3,3,-,-,-,-,None,- => A# phrygian, 138, 789 hits, 519 notes, 228191477
+deivox-beat 2;style=Drill;base=48213,0,45,Full,Tense,4,2,-,-,-,-,None,- => A# minor, 138, 752 hits, 605 notes, 1780349698
+deivox-beat 2;style=Drill;base=99999,0,45,Full,Plain,3,3,-,-,-,-,None,- => G# harmonic minor, 140, 872 hits, 355 notes, 1110783503
+deivox-beat 2;style=Drill;base=99999,0,45,Long,Tense,5,4,-,-,-,-,None,- => G# minor, 140, 1107 hits, 1186 notes, 1136578830
+deivox-beat 2;style=Drill;base=300,0,45,Short,Plain,3,3,-,-,-,-,None,Overtones~50 => F# phrygian, 146, 319 hits, 367 notes, 842401396
+deivox-beat 2;style=Drill;base=301,0,45,Short,Plain,3,3,-,-,-,-,None,Fifths~56 => F# harmonic minor, 138, 365 hits, 170 notes, 2847664609
+deivox-beat 2;style=Drill;base=302,0,45,Short,Plain,3,3,-,-,-,-,None,Trappist~62 => E minor, 142, 359 hits, 466 notes, 698200413
+deivox-beat 2;style=Drill;base=303,0,45,Short,Plain,3,3,-,-,-,-,None,Sextet~68 => A harmonic minor, 142, 368 hits, 348 notes, 1465037757
+deivox-beat 2;style=Drill;base=304,0,45,Short,Plain,3,3,-,-,-,-,None,Orbits~74 => G minor, 144, 380 hits, 353 notes, 3756427006
+deivox-beat 2;style=Drill;base=305,0,45,Short,Plain,3,3,-,-,-,-,None,Moon~80 => E minor, 140, 297 hits, 419 notes, 406102405
+deivox-beat 2;style=Drill;base=306,0,45,Short,Plain,3,3,-,-,-,-,None,Golden~86 => C minor, 140, 344 hits, 189 notes, 3816781368
+deivox-beat 2;style=Drill;base=307,0,45,Short,Plain,3,3,-,-,-,-,None,Evening~92 => F yaman, 142, 323 hits, 110 notes, 1193769335
+deivox-beat 2;style=Drill;base=308,0,45,Short,Plain,3,3,-,-,-,-,None,Omega~98 => D minor, 138, 332 hits, 353 notes, 3981366698
+deivox-beat 2;style=Drill;base=501,0,45,Full,Plain,3,3,-,-,-,Lofi~20,None,- => F# minor, 138, 908 hits, 772 notes, 3069435513
+deivox-beat 2;style=Drill;base=502,0,45,Full,Plain,3,3,-,-,-,RnB~40,None,- => A# harmonic minor, 144, 898 hits, 681 notes, 1340719814
+deivox-beat 2;style=Drill;base=503,0,45,Full,Plain,3,3,-,-,-,Rock~60,None,- => C# minor, 140, 810 hits, 528 notes, 2759244211
+deivox-beat 2;style=Drill;base=504,0,45,Full,Plain,3,3,-,-,-,Metal~80,None,- => F# phrygian, 142, 945 hits, 582 notes, 3470146724
+deivox-beat 2;style=Drill;base=505,0,45,Full,Plain,3,3,-,-,-,Country~100,None,- => D# mixolydian, 144, 994 hits, 934 notes, 3851692663
+deivox-beat 2;style=Drill;base=702,0,45,Short,Plain,3,3,90,2,Dorian,-,None,- => D dorian, 90, 361 hits, 199 notes, 1129376796
+deivox-beat 2;style=Drill;base=705,0,45,Short,Plain,3,3,105,5,Mixolydian,-,None,- => F mixolydian, 105, 338 hits, 349 notes, 1409645158
+deivox-beat 2;style=Drill;base=708,0,45,Short,Plain,3,3,120,8,MinorPenta,-,None,- => G# minor pentatonic, 120, 333 hits, 374 notes, 1654659837
+deivox-beat 2;style=Drill;base=711,0,45,Short,Plain,3,3,135,11,Yaman,-,None,- => B yaman, 135, 310 hits, 366 notes, 2597571174
+deivox-beat 2;style=Drill;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,- => A minor, 146, 856 hits, 658 notes, 432913556
+deivox-beat 2;style=Drill;base=21,2,25,Full,Plain,3,3,-,-,-,-,None,- => A minor, 146, 862 hits, 671 notes, 2622084549
+deivox-beat 2;style=Drill;base=22,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Bass => A minor, 146, 811 hits, 632 notes, 512271113
+deivox-beat 2;style=Drill;base=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=9,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Melody => A minor, 146, 797 hits, 684 notes, 2433034608
+deivox-beat 2;style=Drill;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Drums => A minor, 146, 852 hits, 709 notes, 3875683640
+deivox-beat 2;style=Lofi;base=1,0,45,Full,Plain,3,3,-,-,-,-,None,- => D# mixolydian, 76, 1055 hits, 977 notes, 2045283828
+deivox-beat 2;style=Lofi;base=1,0,45,Full,Warm,2,1,-,-,-,-,Rap,- => D# minor, 76, 961 hits, 968 notes, 847163437
+deivox-beat 2;style=Lofi;base=7,0,45,Full,Plain,3,3,-,-,-,-,None,- => F dorian, 76, 1001 hits, 729 notes, 4067324485
+deivox-beat 2;style=Lofi;base=7,0,45,Long,Warm,3,3,-,-,-,-,Rap,- => F minor, 76, 1404 hits, 1089 notes, 35811884
+deivox-beat 2;style=Lofi;base=4711,0,45,Full,Plain,3,3,-,-,-,-,None,- => F# dorian, 78, 876 hits, 715 notes, 3854527731
+deivox-beat 2;style=Lofi;base=4711,0,45,Long,Warm,2,1,-,-,-,-,Rap,- => F# dorian, 78, 1126 hits, 1100 notes, 2757722814
+deivox-beat 2;style=Lofi;base=48213,0,45,Full,Plain,3,3,-,-,-,-,None,- => C# dorian, 81, 975 hits, 740 notes, 3929439670
+deivox-beat 2;style=Lofi;base=48213,0,45,Full,Tense,4,2,-,-,-,-,None,- => C# minor, 81, 986 hits, 694 notes, 2623637732
+deivox-beat 2;style=Lofi;base=99999,0,45,Full,Plain,3,3,-,-,-,-,None,- => G major, 80, 880 hits, 633 notes, 3384444342
+deivox-beat 2;style=Lofi;base=99999,0,45,Long,Tense,5,4,-,-,-,-,None,- => G mixolydian, 80, 1351 hits, 934 notes, 3196915381
+deivox-beat 2;style=Lofi;base=300,0,45,Short,Plain,3,3,-,-,-,-,None,Overtones~50 => C# dorian, 78, 404 hits, 364 notes, 233442194
+deivox-beat 2;style=Lofi;base=301,0,45,Short,Plain,3,3,-,-,-,-,None,Fifths~56 => F# mixolydian, 82, 409 hits, 387 notes, 799168498
+deivox-beat 2;style=Lofi;base=302,0,45,Short,Plain,3,3,-,-,-,-,None,Trappist~62 => C minor, 78, 395 hits, 380 notes, 4051813076
+deivox-beat 2;style=Lofi;base=303,0,45,Short,Plain,3,3,-,-,-,-,None,Sextet~68 => F major, 75, 430 hits, 354 notes, 346261443
+deivox-beat 2;style=Lofi;base=304,0,45,Short,Plain,3,3,-,-,-,-,None,Orbits~74 => C# dorian, 84, 440 hits, 429 notes, 2665691541
+deivox-beat 2;style=Lofi;base=305,0,45,Short,Plain,3,3,-,-,-,-,None,Moon~80 => E dorian, 71, 464 hits, 463 notes, 1635632269
+deivox-beat 2;style=Lofi;base=306,0,45,Short,Plain,3,3,-,-,-,-,None,Golden~86 => A mixolydian, 73, 408 hits, 444 notes, 2387408574
+deivox-beat 2;style=Lofi;base=307,0,45,Short,Plain,3,3,-,-,-,-,None,Evening~92 => A# yaman, 77, 423 hits, 346 notes, 715122748
+deivox-beat 2;style=Lofi;base=308,0,45,Short,Plain,3,3,-,-,-,-,None,Omega~98 => A# major, 85, 383 hits, 432 notes, 2741713826
+deivox-beat 2;style=Lofi;base=501,0,45,Full,Plain,3,3,-,-,-,RnB~20,None,- => A major, 80, 985 hits, 789 notes, 307473000
+deivox-beat 2;style=Lofi;base=502,0,45,Full,Plain,3,3,-,-,-,Rock~40,None,- => G# major, 81, 1004 hits, 724 notes, 1123146916
+deivox-beat 2;style=Lofi;base=503,0,45,Full,Plain,3,3,-,-,-,Metal~60,None,- => G phrygian, 77, 1067 hits, 596 notes, 2566416356
+deivox-beat 2;style=Lofi;base=504,0,45,Full,Plain,3,3,-,-,-,Country~80,None,- => D major, 76, 929 hits, 948 notes, 3312722029
+deivox-beat 2;style=Lofi;base=505,0,45,Full,Plain,3,3,-,-,-,Trap~100,None,- => G# minor, 71, 1021 hits, 363 notes, 324342163
+deivox-beat 2;style=Lofi;base=700,0,45,Short,Plain,3,3,80,0,Major,-,None,- => C major, 80, 436 hits, 429 notes, 631751019
+deivox-beat 2;style=Lofi;base=703,0,45,Short,Plain,3,3,95,3,Phrygian,-,None,- => D# phrygian, 95, 433 hits, 372 notes, 70963535
+deivox-beat 2;style=Lofi;base=706,0,45,Short,Plain,3,3,110,6,Harmonic,-,None,- => F# harmonic minor, 110, 427 hits, 434 notes, 2303588472
+deivox-beat 2;style=Lofi;base=709,0,45,Short,Plain,3,3,125,9,MajorPenta,-,None,- => A major pentatonic, 125, 421 hits, 364 notes, 4185648642
+deivox-beat 2;style=Lofi;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,- => B lydian, 76, 926 hits, 793 notes, 605701754
+deivox-beat 2;style=Lofi;base=21,2,25,Full,Plain,3,3,-,-,-,-,None,- => B lydian, 76, 909 hits, 759 notes, 811996498
+deivox-beat 2;style=Lofi;base=22,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Bass => B lydian, 76, 903 hits, 932 notes, 627232986
+deivox-beat 2;style=Lofi;base=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=9,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Melody => B lydian, 76, 990 hits, 969 notes, 611932686
+deivox-beat 2;style=Lofi;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Drums => B lydian, 76, 902 hits, 981 notes, 1377184048
+deivox-beat 2;style=RnB;base=1,0,45,Full,Plain,3,3,-,-,-,-,None,- => B dorian, 63, 1097 hits, 974 notes, 2195457269
+deivox-beat 2;style=RnB;base=1,0,45,Full,Warm,2,1,-,-,-,-,Rap,- => B minor, 63, 928 hits, 812 notes, 911815181
+deivox-beat 2;style=RnB;base=7,0,45,Full,Plain,3,3,-,-,-,-,None,- => G major, 82, 1042 hits, 1191 notes, 303388264
+deivox-beat 2;style=RnB;base=7,0,45,Long,Warm,3,3,-,-,-,-,Rap,- => G dorian, 82, 1389 hits, 1533 notes, 3231155798
+deivox-beat 2;style=RnB;base=4711,0,45,Full,Plain,3,3,-,-,-,-,None,- => G major, 74, 1212 hits, 1129 notes, 3836999565
+deivox-beat 2;style=RnB;base=4711,0,45,Long,Warm,2,1,-,-,-,-,Rap,- => G dorian, 74, 1286 hits, 1247 notes, 65977593
+deivox-beat 2;style=RnB;base=48213,0,45,Full,Plain,3,3,-,-,-,-,None,- => E minor, 66, 1187 hits, 1025 notes, 3379058726
+deivox-beat 2;style=RnB;base=48213,0,45,Full,Tense,4,2,-,-,-,-,None,- => E minor, 66, 1021 hits, 808 notes, 1768936776
+deivox-beat 2;style=RnB;base=99999,0,45,Full,Plain,3,3,-,-,-,-,None,- => D major, 79, 915 hits, 953 notes, 4176690534
+deivox-beat 2;style=RnB;base=99999,0,45,Long,Tense,5,4,-,-,-,-,None,- => D dorian, 79, 1664 hits, 1185 notes, 2105934760
+deivox-beat 2;style=RnB;base=300,0,45,Short,Plain,3,3,-,-,-,-,None,Overtones~50 => F minor, 80, 445 hits, 498 notes, 3945294595
+deivox-beat 2;style=RnB;base=301,0,45,Short,Plain,3,3,-,-,-,-,None,Fifths~56 => G# dorian, 66, 504 hits, 490 notes, 3934621422
+deivox-beat 2;style=RnB;base=302,0,45,Short,Plain,3,3,-,-,-,-,None,Trappist~62 => A minor, 70, 474 hits, 454 notes, 2568938776
+deivox-beat 2;style=RnB;base=303,0,45,Short,Plain,3,3,-,-,-,-,None,Sextet~68 => B minor, 65, 396 hits, 539 notes, 1805845062
+deivox-beat 2;style=RnB;base=304,0,45,Short,Plain,3,3,-,-,-,-,None,Orbits~74 => E dorian, 83, 447 hits, 479 notes, 3956580654
+deivox-beat 2;style=RnB;base=305,0,45,Short,Plain,3,3,-,-,-,-,None,Moon~80 => G dorian, 65, 391 hits, 474 notes, 1328804091
+deivox-beat 2;style=RnB;base=306,0,45,Short,Plain,3,3,-,-,-,-,None,Golden~86 => A# lydian, 80, 472 hits, 411 notes, 1978967301
+deivox-beat 2;style=RnB;base=307,0,45,Short,Plain,3,3,-,-,-,-,None,Evening~92 => E yaman, 65, 433 hits, 400 notes, 824110211
+deivox-beat 2;style=RnB;base=308,0,45,Short,Plain,3,3,-,-,-,-,None,Omega~98 => C# minor, 71, 439 hits, 623 notes, 1071295405
+deivox-beat 2;style=RnB;base=501,0,45,Full,Plain,3,3,-,-,-,Rock~20,None,- => E minor, 69, 1091 hits, 931 notes, 1902769433
+deivox-beat 2;style=RnB;base=502,0,45,Full,Plain,3,3,-,-,-,Metal~40,None,- => G# major, 82, 1150 hits, 909 notes, 2594113936
+deivox-beat 2;style=RnB;base=503,0,45,Full,Plain,3,3,-,-,-,Country~60,None,- => A# major, 76, 1082 hits, 1068 notes, 4095756395
+deivox-beat 2;style=RnB;base=504,0,45,Full,Plain,3,3,-,-,-,Trap~80,None,- => D# dorian, 70, 987 hits, 865 notes, 863688943
+deivox-beat 2;style=RnB;base=505,0,45,Full,Plain,3,3,-,-,-,BoomBap~100,None,- => C dorian, 78, 1144 hits, 895 notes, 819401681
+deivox-beat 2;style=RnB;base=701,0,45,Short,Plain,3,3,85,1,Minor,-,None,- => C# minor, 85, 474 hits, 473 notes, 1547951084
+deivox-beat 2;style=RnB;base=704,0,45,Short,Plain,3,3,100,4,Lydian,-,None,- => E lydian, 100, 455 hits, 485 notes, 3824414422
+deivox-beat 2;style=RnB;base=707,0,45,Short,Plain,3,3,115,7,Dominant,-,None,- => G phrygian dominant, 115, 442 hits, 391 notes, 927326877
+deivox-beat 2;style=RnB;base=710,0,45,Short,Plain,3,3,130,10,Blues,-,None,- => A# blues, 130, 492 hits, 487 notes, 145046259
+deivox-beat 2;style=RnB;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,- => A# dorian, 75, 959 hits, 807 notes, 4229164355
+deivox-beat 2;style=RnB;base=21,2,25,Full,Plain,3,3,-,-,-,-,None,- => A# dorian, 75, 949 hits, 814 notes, 3541610823
+deivox-beat 2;style=RnB;base=22,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Bass => A# dorian, 75, 975 hits, 990 notes, 2620988764
+deivox-beat 2;style=RnB;base=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=9,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Melody => A# dorian, 75, 994 hits, 976 notes, 2365007003
+deivox-beat 2;style=RnB;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Drums => A# dorian, 75, 969 hits, 946 notes, 744721478
+deivox-beat 2;style=Rock;base=1,0,45,Full,Plain,3,3,-,-,-,-,None,- => D major, 110, 537 hits, 2645 notes, 343983806
+deivox-beat 2;style=Rock;base=1,0,45,Full,Warm,2,1,-,-,-,-,Rap,- => D mixolydian, 110, 389 hits, 2879 notes, 1740437792
+deivox-beat 2;style=Rock;base=7,0,45,Full,Plain,3,3,-,-,-,-,None,- => C# minor, 104, 629 hits, 2231 notes, 3326298731
+deivox-beat 2;style=Rock;base=7,0,45,Long,Warm,3,3,-,-,-,-,Rap,- => C# mixolydian, 104, 808 hits, 3524 notes, 2983528071
+deivox-beat 2;style=Rock;base=4711,0,45,Full,Plain,3,3,-,-,-,-,None,- => D mixolydian, 107, 589 hits, 2431 notes, 1654664528
+deivox-beat 2;style=Rock;base=4711,0,45,Long,Warm,2,1,-,-,-,-,Rap,- => D minor, 107, 403 hits, 2220 notes, 3493382383
+deivox-beat 2;style=Rock;base=48213,0,45,Full,Plain,3,3,-,-,-,-,None,- => C# major, 120, 544 hits, 2702 notes, 1491868844
+deivox-beat 2;style=Rock;base=48213,0,45,Full,Tense,4,2,-,-,-,-,None,- => C# minor, 120, 539 hits, 2398 notes, 2487978213
+deivox-beat 2;style=Rock;base=99999,0,45,Full,Plain,3,3,-,-,-,-,None,- => G major, 132, 572 hits, 2224 notes, 2607914239
+deivox-beat 2;style=Rock;base=99999,0,45,Long,Tense,5,4,-,-,-,-,None,- => G major, 132, 886 hits, 2998 notes, 2944817350
+deivox-beat 2;style=Rock;base=300,0,45,Short,Plain,3,3,-,-,-,-,None,Overtones~50 => G# major, 137, 308 hits, 1031 notes, 1231507647
+deivox-beat 2;style=Rock;base=301,0,45,Short,Plain,3,3,-,-,-,-,None,Fifths~56 => C# major, 133, 318 hits, 1276 notes, 4254916965
+deivox-beat 2;style=Rock;base=302,0,45,Short,Plain,3,3,-,-,-,-,None,Trappist~62 => B minor, 125, 234 hits, 1247 notes, 1061981288
+deivox-beat 2;style=Rock;base=303,0,45,Short,Plain,3,3,-,-,-,-,None,Sextet~68 => D major, 117, 305 hits, 1176 notes, 1161432836
+deivox-beat 2;style=Rock;base=304,0,45,Short,Plain,3,3,-,-,-,-,None,Orbits~74 => C# mixolydian, 115, 388 hits, 1171 notes, 3828874546
+deivox-beat 2;style=Rock;base=305,0,45,Short,Plain,3,3,-,-,-,-,None,Moon~80 => D# minor, 122, 338 hits, 828 notes, 2915149844
+deivox-beat 2;style=Rock;base=306,0,45,Short,Plain,3,3,-,-,-,-,None,Golden~86 => F major, 117, 317 hits, 1244 notes, 2240036222
+deivox-beat 2;style=Rock;base=307,0,45,Short,Plain,3,3,-,-,-,-,None,Evening~92 => C yaman, 139, 318 hits, 1201 notes, 3607345429
+deivox-beat 2;style=Rock;base=308,0,45,Short,Plain,3,3,-,-,-,-,None,Omega~98 => F minor, 106, 322 hits, 1166 notes, 4210199440
+deivox-beat 2;style=Rock;base=501,0,45,Full,Plain,3,3,-,-,-,Metal~20,None,- => C minor, 139, 485 hits, 1790 notes, 3911953595
+deivox-beat 2;style=Rock;base=502,0,45,Full,Plain,3,3,-,-,-,Country~40,None,- => A minor, 148, 500 hits, 2110 notes, 37236233
+deivox-beat 2;style=Rock;base=503,0,45,Full,Plain,3,3,-,-,-,Trap~60,None,- => G harmonic minor, 108, 530 hits, 2636 notes, 2480277208
+deivox-beat 2;style=Rock;base=504,0,45,Full,Plain,3,3,-,-,-,BoomBap~80,None,- => E mixolydian, 152, 799 hits, 1346 notes, 1868891669
+deivox-beat 2;style=Rock;base=505,0,45,Full,Plain,3,3,-,-,-,Drill~100,None,- => G phrygian, 138, 579 hits, 3067 notes, 463033669
+deivox-beat 2;style=Rock;base=702,0,45,Short,Plain,3,3,90,2,Dorian,-,None,- => D dorian, 90, 303 hits, 1245 notes, 174157901
+deivox-beat 2;style=Rock;base=705,0,45,Short,Plain,3,3,105,5,Mixolydian,-,None,- => F mixolydian, 105, 306 hits, 1154 notes, 3603376403
+deivox-beat 2;style=Rock;base=708,0,45,Short,Plain,3,3,120,8,MinorPenta,-,None,- => G# minor pentatonic, 120, 323 hits, 1155 notes, 3648826826
+deivox-beat 2;style=Rock;base=711,0,45,Short,Plain,3,3,135,11,Yaman,-,None,- => B yaman, 135, 373 hits, 1386 notes, 2853115328
+deivox-beat 2;style=Rock;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,- => B minor, 137, 560 hits, 2427 notes, 1318533743
+deivox-beat 2;style=Rock;base=21,2,25,Full,Plain,3,3,-,-,-,-,None,- => B minor, 137, 579 hits, 2427 notes, 2816444249
+deivox-beat 2;style=Rock;base=22,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Bass => B minor, 137, 562 hits, 2455 notes, 3814795600
+deivox-beat 2;style=Rock;base=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=9,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Melody => B minor, 137, 439 hits, 2055 notes, 1849430879
+deivox-beat 2;style=Rock;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Drums => B minor, 137, 574 hits, 2267 notes, 3170693714
+deivox-beat 2;style=Metal;base=1,0,45,Full,Plain,3,3,-,-,-,-,None,- => E phrygian, 141, 767 hits, 1789 notes, 1924911715
+deivox-beat 2;style=Metal;base=1,0,45,Full,Warm,2,1,-,-,-,-,Rap,- => E phrygian, 141, 597 hits, 2630 notes, 1515890229
+deivox-beat 2;style=Metal;base=7,0,45,Full,Plain,3,3,-,-,-,-,None,- => F minor, 142, 579 hits, 2917 notes, 1694071419
+deivox-beat 2;style=Metal;base=7,0,45,Long,Warm,3,3,-,-,-,-,Rap,- => F minor, 142, 577 hits, 3130 notes, 3369600079
+deivox-beat 2;style=Metal;base=4711,0,45,Full,Plain,3,3,-,-,-,-,None,- => D minor, 156, 522 hits, 2778 notes, 1797488007
+deivox-beat 2;style=Metal;base=4711,0,45,Long,Warm,2,1,-,-,-,-,Rap,- => D minor, 156, 553 hits, 3514 notes, 3764043008
+deivox-beat 2;style=Metal;base=48213,0,45,Full,Plain,3,3,-,-,-,-,None,- => F# minor, 167, 482 hits, 2220 notes, 1973930440
+deivox-beat 2;style=Metal;base=48213,0,45,Full,Tense,4,2,-,-,-,-,None,- => F# minor, 167, 477 hits, 1755 notes, 2889767044
+deivox-beat 2;style=Metal;base=99999,0,45,Full,Plain,3,3,-,-,-,-,None,- => B harmonic minor, 143, 807 hits, 3008 notes, 2245242238
+deivox-beat 2;style=Metal;base=99999,0,45,Long,Tense,5,4,-,-,-,-,None,- => B harmonic minor, 143, 1035 hits, 2787 notes, 1446471150
+deivox-beat 2;style=Metal;base=300,0,45,Short,Plain,3,3,-,-,-,-,None,Overtones~50 => F phrygian dominant, 162, 410 hits, 1194 notes, 610749903
+deivox-beat 2;style=Metal;base=301,0,45,Short,Plain,3,3,-,-,-,-,None,Fifths~56 => F minor, 139, 444 hits, 1491 notes, 1884196820
+deivox-beat 2;style=Metal;base=302,0,45,Short,Plain,3,3,-,-,-,-,None,Trappist~62 => A# harmonic minor, 129, 250 hits, 1164 notes, 1045549153
+deivox-beat 2;style=Metal;base=303,0,45,Short,Plain,3,3,-,-,-,-,None,Sextet~68 => E phrygian, 120, 442 hits, 1051 notes, 370170561
+deivox-beat 2;style=Metal;base=304,0,45,Short,Plain,3,3,-,-,-,-,None,Orbits~74 => F# phrygian, 120, 382 hits, 1383 notes, 1398021217
+deivox-beat 2;style=Metal;base=305,0,45,Short,Plain,3,3,-,-,-,-,None,Moon~80 => C minor, 144, 357 hits, 1213 notes, 3046959382
+deivox-beat 2;style=Metal;base=306,0,45,Short,Plain,3,3,-,-,-,-,None,Golden~86 => A# phrygian, 125, 404 hits, 1356 notes, 2303153088
+deivox-beat 2;style=Metal;base=307,0,45,Short,Plain,3,3,-,-,-,-,None,Evening~92 => D yaman, 112, 356 hits, 1180 notes, 3583884726
+deivox-beat 2;style=Metal;base=308,0,45,Short,Plain,3,3,-,-,-,-,None,Omega~98 => F# minor, 131, 240 hits, 1332 notes, 889058930
+deivox-beat 2;style=Metal;base=501,0,45,Full,Plain,3,3,-,-,-,Country~20,None,- => G harmonic minor, 173, 567 hits, 2360 notes, 2035671513
+deivox-beat 2;style=Metal;base=502,0,45,Full,Plain,3,3,-,-,-,Trap~40,None,- => C minor, 156, 772 hits, 1851 notes, 1875431654
+deivox-beat 2;style=Metal;base=503,0,45,Full,Plain,3,3,-,-,-,BoomBap~60,None,- => G# minor, 110, 687 hits, 1793 notes, 2905897326
+deivox-beat 2;style=Metal;base=504,0,45,Full,Plain,3,3,-,-,-,Drill~80,None,- => C# minor, 109, 679 hits, 2738 notes, 2966188256
+deivox-beat 2;style=Metal;base=505,0,45,Full,Plain,3,3,-,-,-,Lofi~100,None,- => E minor, 167, 893 hits, 1818 notes, 2359815681
+deivox-beat 2;style=Metal;base=700,0,45,Short,Plain,3,3,80,0,Major,-,None,- => C major, 80, 384 hits, 1287 notes, 3543080798
+deivox-beat 2;style=Metal;base=703,0,45,Short,Plain,3,3,95,3,Phrygian,-,None,- => D# phrygian, 95, 363 hits, 1221 notes, 3805290997
+deivox-beat 2;style=Metal;base=706,0,45,Short,Plain,3,3,110,6,Harmonic,-,None,- => F# harmonic minor, 110, 356 hits, 1416 notes, 762953338
+deivox-beat 2;style=Metal;base=709,0,45,Short,Plain,3,3,125,9,MajorPenta,-,None,- => A major pentatonic, 125, 446 hits, 1276 notes, 2974092672
+deivox-beat 2;style=Metal;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,- => A# minor, 142, 642 hits, 2753 notes, 1110504388
+deivox-beat 2;style=Metal;base=21,2,25,Full,Plain,3,3,-,-,-,-,None,- => A# minor, 142, 578 hits, 2689 notes, 737369487
+deivox-beat 2;style=Metal;base=22,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Bass => A# minor, 142, 647 hits, 2727 notes, 2131633599
+deivox-beat 2;style=Metal;base=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=9,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Melody => A# minor, 142, 645 hits, 3145 notes, 1898768339
+deivox-beat 2;style=Metal;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Drums => A# minor, 142, 646 hits, 2987 notes, 423636242
+deivox-beat 2;style=Country;base=1,0,45,Full,Plain,3,3,-,-,-,-,None,- => C# major, 107, 1034 hits, 1530 notes, 1433741034
+deivox-beat 2;style=Country;base=1,0,45,Full,Warm,2,1,-,-,-,-,Rap,- => C# major, 107, 898 hits, 1568 notes, 786453037
+deivox-beat 2;style=Country;base=7,0,45,Full,Plain,3,3,-,-,-,-,None,- => D# major, 126, 812 hits, 1339 notes, 1618282628
+deivox-beat 2;style=Country;base=7,0,45,Long,Warm,3,3,-,-,-,-,Rap,- => D# major, 126, 1072 hits, 2202 notes, 1455343033
+deivox-beat 2;style=Country;base=4711,0,45,Full,Plain,3,3,-,-,-,-,None,- => B major, 91, 813 hits, 1123 notes, 3330633817
+deivox-beat 2;style=Country;base=4711,0,45,Long,Warm,2,1,-,-,-,-,Rap,- => B major, 91, 1003 hits, 1912 notes, 1071061124
+deivox-beat 2;style=Country;base=48213,0,45,Full,Plain,3,3,-,-,-,-,None,- => E major, 113, 738 hits, 1651 notes, 3323516649
+deivox-beat 2;style=Country;base=48213,0,45,Full,Tense,4,2,-,-,-,-,None,- => E major, 113, 746 hits, 1354 notes, 1196527541
+deivox-beat 2;style=Country;base=99999,0,45,Full,Plain,3,3,-,-,-,-,None,- => C major, 91, 1032 hits, 1412 notes, 1004528915
+deivox-beat 2;style=Country;base=99999,0,45,Long,Tense,5,4,-,-,-,-,None,- => C major, 91, 1333 hits, 1543 notes, 1078374243
+deivox-beat 2;style=Country;base=300,0,45,Short,Plain,3,3,-,-,-,-,None,Overtones~50 => D minor, 96, 411 hits, 707 notes, 3694693649
+deivox-beat 2;style=Country;base=301,0,45,Short,Plain,3,3,-,-,-,-,None,Fifths~56 => C# major, 120, 343 hits, 809 notes, 2972126053
+deivox-beat 2;style=Country;base=302,0,45,Short,Plain,3,3,-,-,-,-,None,Trappist~62 => D major, 124, 466 hits, 802 notes, 1018411536
+deivox-beat 2;style=Country;base=303,0,45,Short,Plain,3,3,-,-,-,-,None,Sextet~68 => B major pentatonic, 110, 370 hits, 789 notes, 3400251805
+deivox-beat 2;style=Country;base=304,0,45,Short,Plain,3,3,-,-,-,-,None,Orbits~74 => G major, 91, 411 hits, 782 notes, 1207723737
+deivox-beat 2;style=Country;base=305,0,45,Short,Plain,3,3,-,-,-,-,None,Moon~80 => A major, 92, 373 hits, 740 notes, 1123874273
+deivox-beat 2;style=Country;base=306,0,45,Short,Plain,3,3,-,-,-,-,None,Golden~86 => G# major, 119, 413 hits, 803 notes, 1501194181
+deivox-beat 2;style=Country;base=307,0,45,Short,Plain,3,3,-,-,-,-,None,Evening~92 => E yaman, 85, 461 hits, 726 notes, 1774005255
+deivox-beat 2;style=Country;base=308,0,45,Short,Plain,3,3,-,-,-,-,None,Omega~98 => E major, 110, 387 hits, 747 notes, 2589720279
+deivox-beat 2;style=Country;base=501,0,45,Full,Plain,3,3,-,-,-,Trap~20,None,- => A# major, 112, 883 hits, 1514 notes, 2474158972
+deivox-beat 2;style=Country;base=502,0,45,Full,Plain,3,3,-,-,-,BoomBap~40,None,- => F mixolydian, 118, 900 hits, 1794 notes, 1452158817
+deivox-beat 2;style=Country;base=503,0,45,Full,Plain,3,3,-,-,-,Drill~60,None,- => D minor, 91, 1086 hits, 1501 notes, 518376821
+deivox-beat 2;style=Country;base=504,0,45,Full,Plain,3,3,-,-,-,Lofi~80,None,- => F# lydian, 94, 1010 hits, 1510 notes, 3750590732
+deivox-beat 2;style=Country;base=505,0,45,Full,Plain,3,3,-,-,-,RnB~100,None,- => E major, 124, 959 hits, 2118 notes, 827578802
+deivox-beat 2;style=Country;base=701,0,45,Short,Plain,3,3,85,1,Minor,-,None,- => C# minor, 85, 408 hits, 794 notes, 3123433084
+deivox-beat 2;style=Country;base=704,0,45,Short,Plain,3,3,100,4,Lydian,-,None,- => E lydian, 100, 372 hits, 763 notes, 759724610
+deivox-beat 2;style=Country;base=707,0,45,Short,Plain,3,3,115,7,Dominant,-,None,- => G phrygian dominant, 115, 368 hits, 798 notes, 3924397491
+deivox-beat 2;style=Country;base=710,0,45,Short,Plain,3,3,130,10,Blues,-,None,- => A# blues, 130, 487 hits, 758 notes, 4004301873
+deivox-beat 2;style=Country;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,- => A# major, 97, 920 hits, 1545 notes, 88137579
+deivox-beat 2;style=Country;base=21,2,25,Full,Plain,3,3,-,-,-,-,None,- => A# major, 97, 922 hits, 1604 notes, 699320998
+deivox-beat 2;style=Country;base=22,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Bass => A# major, 97, 642 hits, 1638 notes, 413000287
+deivox-beat 2;style=Country;base=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=9,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=23,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Melody => A# major, 97, 936 hits, 1563 notes, 4199966671
+deivox-beat 2;style=Country;base=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Song=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Form=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Harmony=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Groove=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Motif=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Drums=21,0,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Bass=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Chords=24,1,45,Full,Plain,3,3,-,-,-,-,None,-;keep.Melody=21,1,45,Full,Plain,3,3,-,-,-,-,None,-;lock=Drums => A# major, 97, 914 hits, 1510 notes, 834714829

@@ -36,11 +36,11 @@ class BeatPageSnapshots : SnapshotBase() {
     private val store by lazy { ProjectStore(app) }
     private var opened = 0
 
-    private fun open(style: BeatStyle = BeatStyle.Trap, seed: Int = 48213) {
+    private fun open(style: BeatStyle = BeatStyle.Trap, seed: Int = 48213, engine: Int = 1) {
         ShadowEngine.reset()
         ShadowEngine.mixdownError = ""
         ShadowEngine.fontPatches = STARTER_ORDER.withIndex().joinToString(",", "[", "]") { (i, n) -> "[0,$i,\"$n\"]" }
-        val first = BeatRecipe(style, seed)
+        val first = BeatRecipe(style, seed, engine = engine)
         makeBeat(first, KitStore(app)::kit).song.tracks.forEachIndexed { i, t -> ShadowEngine.trackLufs[t.name] = listOf(-12f, -14f, -24f, -20f, -26f, -30f, -27f, -38f)[i] }
         room = BeatRoom(app, store, first)
         content { BeatPage(room, onOpen = { opened++ }, onClose = {}) }
@@ -118,6 +118,44 @@ class BeatPageSnapshots : SnapshotBase() {
         made()
         assertEquals(room.recipe, room.made!!.recipe)
         assertEquals(room.made!!.song.patterns.map { it.hits }, room.controller.song.patterns.map { it.hits })
+    }
+
+    /** The new maker, all that can be turned, and a lock that holds until somebody says otherwise. */
+    @Test fun make_a_beat_shaped() {
+        open(engine = 2); made()
+        val first = room.made!!
+        fun bass() = room.made!!.song.let { s -> s.track(2)!!.clips.map { it.start to s.pattern(it.pattern)!!.notes.map { n -> listOf(n.tick, n.pitch, n.length, n.velocity) } } }
+        fun drums() = room.made!!.song.let { s -> s.track(1)!!.clips.map { it.start to s.pattern(it.pattern)!!.hits } }
+        compose.onNodeWithTag("beat-shape").performScrollTo().performClick(); settle()
+        snap("make-a-beat-shape-portrait")
+        val low = bass()
+        compose.onNodeWithTag("beat-lock-Bass").performScrollTo().performClick(); settle()
+        assertEquals(setOf(BeatLayer.Bass), room.recipe.locks)
+        assertTrue("a lock makes nothing new", !room.making && room.made!!.song === first.song)
+        compose.onNodeWithTag("beat-new-Bass").assertIsNotEnabled()
+        tap("beat-another")
+        assertEquals(low, bass()); assertNotEquals(48213, room.recipe.seed)
+        // What the bass stands on is asked about, and no is no.
+        val recipe = room.recipe
+        compose.onNodeWithTag("beat-key").performScrollTo(); val other = org.paw.app.model.NOTE_NAMES[(room.made!!.key.substringBefore(' ').let { org.paw.app.model.NOTE_NAMES.indexOf(it) } + 5) % 12]
+        compose.runOnUiThread { room.shape(room.recipe.shape.copy(key = org.paw.app.model.NOTE_NAMES.indexOf(other))) }; settle()
+        assertEquals(setOf(BeatLayer.Bass), room.asking!!.locked)
+        snap("make-a-beat-asks-portrait")
+        compose.onNodeWithTag("beat-asks-no").performScrollTo().performClick(); settle()
+        assertEquals(null, room.asking); assertEquals(recipe, room.recipe); assertEquals(low, bass())
+        compose.runOnUiThread { room.shape(room.recipe.shape.copy(key = org.paw.app.model.NOTE_NAMES.indexOf(other))) }; settle()
+        tap("beat-asks-yes")
+        assertNotEquals(low, bass()); assertTrue(room.made!!.key, room.made!!.key.startsWith(other))
+        // One part new, the others as they were.
+        val was = drums(); val chords = room.made!!.chords
+        tap("beat-new-Melody"); assertEquals(was, drums()); assertEquals(chords, room.made!!.chords)
+        // Back, and forward again.
+        val here = room.made!!.fingerprint()
+        compose.onNodeWithTag("beat-back").performClick(); made(); assertNotEquals(here, room.made!!.fingerprint())
+        compose.onNodeWithTag("beat-on").performClick(); made(); assertEquals(here, room.made!!.fingerprint()); assertTrue(!room.canGoOn)
+        // The other maker, and a number of it is its beat.
+        compose.runOnUiThread { room.engine(1) }; made()
+        assertEquals(makeBeat(BeatRecipe(BeatStyle.Trap, room.recipe.seed), KitStore(app)::kit).fingerprint(), room.made!!.fingerprint())
     }
 
     @Config(qualifiers = "+land")

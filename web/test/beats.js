@@ -43,12 +43,21 @@ try {
   const other = lines.map(([what, print], i) => [what, print, here[i]]).filter(([, a, b]) => a !== b);
   assert.equal(other.length, 0, `other beats than in the app: ${other.length} of ${lines.length}, ${JSON.stringify(other.slice(0, 4))}`);
   console.log(`DID compare ${lines.length} beats with the app's: all the same`);
+  const next = (await readFile(new URL('../../app/src/test/resources/beats-v2.txt', import.meta.url), 'utf8')).split('\n').filter((l) => l && !l.startsWith('#')).map((l) => l.split(' => '));
+  assert.ok(next.length >= 200);
+  const web2 = await studio((room, all) => all.map(([t]) => room.controls.beatText(t)), next);
+  const odd = next.map(([t, print], i) => [t, print, web2[i]]).filter(([, a, b]) => a !== b);
+  assert.equal(odd.length, 0, `other beats of the new maker than in the app: ${odd.length} of ${next.length}, ${JSON.stringify(odd.slice(0, 4))}`);
+  console.log(`DID compare ${next.length} beats of the new maker with the app's: all the same`);
 
   // Where they are on the page, in points: Close variation, then New melody.
   const tap = (x, y) => page.touchscreen.tap(x, y);
   await tap(304, 457); await page.waitForTimeout(150);
   const close = await made('a close variation'); assert.equal(close.name, `${first.name} v2`);
   await tap(108, 543); await page.waitForTimeout(150); await made('another melody'); await shot('beat-melody');
+  // What can be turned, folded away below, and back up again.
+  await page.mouse.move(206, 600); await page.mouse.wheel(0, 700); await page.waitForTimeout(400); await shot('beat-low');
+  await tap(206, 742); await page.waitForTimeout(400); await page.mouse.wheel(0, 500); await shot('beat-shape'); await page.mouse.wheel(0, 3000); await shot('beat-shape-end'); await page.mouse.wheel(0, -9000); await page.waitForTimeout(300);
   const songs = () => studio((room) => room.host.store.list('/Documents/VocalAlchemyAlpha'));
   const had = await songs().catch(() => []);
   await tap(206, 832);

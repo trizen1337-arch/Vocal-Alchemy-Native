@@ -8,6 +8,9 @@
 //   scout  <assets> <style> <how many>: what is known about each without playing it, a line a seed, for picking
 //   tones  <assets> <file>: how much of every sound lies where, measured on the engine at three heights (Tones.kt)
 //   counted <assets> <how many>: engine 1 and engine 2 side by side, what can be counted
+//   prints2 <assets> <file>: the same for engine 2, beats-v2.txt
+//   batch  <assets> <folder> <how many> [audio]: recipes with all that is known about each, into batch.jsonl; run again, it goes on where it stopped
+//   blind  <assets> <folder> <pairs a style>: a listening test of the two engines (docs/beat-listening-test.md)
 //   prints <assets> <file>: the fingerprints that the app's and the website's tests expect (run from the top of the repository)
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -140,6 +143,9 @@ fun recipe(text: String): BeatRecipe {
 fun main(args: Array<String>) {
     val assets = File(args[1])
     if (args[0] == "stats") return stats(kitsOf(assets), args[2].toInt())
+    if (args[0] == "prints2") return prints2(kitsOf(assets), File(args[2]))
+    if (args[0] == "batch") { batch(assets, File(args[2]), args[3].toInt(), args.getOrNull(4) == "audio"); System.exit(0) }
+    if (args[0] == "blind") { blind(assets, File(args[2]), args.getOrNull(3)?.toInt() ?: 2); System.exit(0) }
     if (args[0] == "counted") return counted(kitsOf(assets), args[2].toInt())
     if (args[0] == "prints") return prints(kitsOf(assets), File(args[2]))
     if (args[0] == "scout") return scout(kitsOf(assets), BeatStyle.entries.first { it.name.equals(args[2], true) }, args[3].toInt())
@@ -190,6 +196,49 @@ fun prints(kits: KitStore, to: File) {
     to.writeText("# style seed variant melody drums length = fingerprint. Made by tools/beat_maker (prints).\n" + (all + first).joinToString("") { r ->
         "${r.style} ${r.seed} ${r.variant} ${r.fresh[BeatLayer.Melody] ?: 0} ${r.fresh[BeatLayer.Drums] ?: 0} ${r.length} = ${makeBeat(r, kits::kit).fingerprint()}\n"
     })
+}
+
+fun prints2(kits: KitStore, to: File) {
+    val lengths = BeatLength.entries; val all = ArrayList<BeatRecipe>()
+    for (s in BeatStyle.entries) {
+        for (n in listOf(1, 7, 4711, 48213, 99_999)) { all += BeatRecipe(s, n, length = BeatLength.Full, engine = 2); all += BeatRecipe(s, n, length = lengths[n % 4], engine = 2, shape = Shape(BeatMood.entries[1 + n % 6], 1 + n % 5, 1 + n / 3 % 5, voice = Voice.entries[n % 3])) }
+        for ((i, k) in SkyRecipe.entries.withIndex()) all += BeatRecipe(s, 300 + i, length = BeatLength.Short, engine = 2, shape = Shape(sky = Sky(k, 50 + i * 6)))
+        for (i in 1..5) all += BeatRecipe(s, 500 + i, length = BeatLength.Full, engine = 2, shape = Shape(blend = Blend(BeatStyle.entries[(s.ordinal + i) % 8], i * 20)))
+        for ((i, x) in Scale.entries.withIndex()) if (i % 3 == s.ordinal % 3) all += BeatRecipe(s, 700 + i, engine = 2, shape = Shape(scale = x, key = i % 12, bpm = 80 + i * 5))
+        val r = BeatRecipe(s, 21, length = BeatLength.Full, engine = 2); all += r.varied(); all += r.varied(70).varied(25); all += r.lock(BeatLayer.Bass).another(22); all += r.lock(BeatLayer.Melody).another(23).renewed(BeatLayer.Drums, 9)!!; all += r.renewed(BeatLayer.Chords, 24)!!.lock(BeatLayer.Drums).varied()
+    }
+    to.writeText("# recipe => fingerprint, engine 2, version ${BeatEngine.VERSION}. Made by tools/beat_maker (prints2).\n" + all.joinToString("") { "${it.toText()} => ${makeBeat(it, kits::kit).fingerprint()}\n" })
+}
+
+/** Beats by the hundred, for somebody to go through. Each line is done or not there; nothing leaves this computer. */
+fun batch(assets: File, out: File, many: Int, audio: Boolean) {
+    out.mkdirs(); val log = File(out, "batch.jsonl"); val had = if (log.exists()) log.readLines().filter { it.isNotBlank() }.map { org.json.JSONObject(it) } else emptyList()
+    val kits = kitsOf(assets); val desk = if (audio) Desk(assets, File(out, ".work")) else null; val done = had.map { it.getString("recipe") }.toHashSet(); val all = had.map { BeatEngine.make(it.getString("recipe"), kits::kit)!! }.toMutableList()
+    for (i in 0 until many) {
+        val r = BeatRecipe(BeatStyle.entries[i % 8], 20_000 + i, length = BeatLength.Full, engine = 2, shape = Shape(BeatMood.entries[i / 8 % 7], 2 + i / 56 % 3, 2 + i / 24 % 3)); val text = r.toText(); if (text in done) continue
+        val b = makeBeat(r, kits::kit); val twin = all.firstOrNull { it.recipe.style == r.style && BeatEngine.likeness(it, b).twins }; all += b
+        val o = org.json.JSONObject().put("recipe", text).put("engine", BeatEngine.VERSION).put("name", r.name).put("print", b.fingerprint()).put("parts", org.json.JSONObject(BeatEngine.prints(b))).put("key", b.key).put("bpm", b.song.tempoBpm.toInt()).put("chords", b.chords)
+            .put("sections", b.sections.joinToString(" ") { "${it.name}:${it.bars}" }).put("sounds", org.json.JSONArray(BeatEngine.origins(b).map { "${it.sound}: ${it.by}, ${it.licence}" })).put("credit", org.json.JSONArray(BeatEngine.origins(b).filter { it.credit }.map { it.by }))
+            .put("clear", BeatEngine.clear(b)).put("twin", twin?.recipe?.name ?: org.json.JSONObject.NULL).put("state", if (!BeatEngine.clear(b)) "stopped: a sound without a licence" else if (twin != null) "look: like another" else "to be heard")
+        if (desk != null) { val mix = desk.mixed(b.song, r.style.mix); val f = File(out, "${r.name.replace(' ', '-')}.wav"); desk.render(mix, f, bits = 16); val m = desk.measure(mix); o.put("lufs", m.lufs).put("peak", m.truePeakDbtp).put("file", f.name) }
+        log.appendText(o.toString() + "\n")
+    }
+    println("${log.readLines().size} beats in ${log.path}")
+}
+
+/** The two engines side by side, as loud as each other, under names that say nothing. The key to the names lies in a file of its own. */
+fun blind(assets: File, out: File, pairs: Int) {
+    out.mkdirs(); val desk = Desk(assets, File(out, ".work")); val key = StringBuilder("pair,style,a,b\n"); val sheet = StringBuilder("pair,style,which would you rather rap or sing on (a or b),which sounds more like the style (a or b),which groove is better (a or b),anything that sounds wrong\n"); var n = 0
+    for (style in BeatStyle.entries) for (k in 1..pairs) {
+        n++; val seed = 6000 + n * 37; val flip = Dice(scramble(seed)).chance(50); val name = "%02d".format(n)
+        val files = listOf(1, 2).map { e -> val b = makeBeat(BeatRecipe(style, seed, engine = e, length = BeatLength.Full), desk.kits::kit); val h = b.hook
+            // Sixteen bars across a border: the end of a hook or a verse and what comes after.
+            val cut = b.song.cutOut(maxOf(0, h.bar + h.bars - 8), 16); val mix = desk.mixed(cut, style.mix); val f = File(out, ".work/$e.wav"); desk.render(mix, f); val gain = Math.pow(10.0, (-23.0 - desk.loudness(f)) / 20).toFloat()
+            mix.copy(master = mix.master.copy(gain = mix.master.gain * gain)) }
+        for ((i, x) in listOf("a", "b").withIndex()) desk.render(files[if (flip) 1 - i else i], File(out, "$name$x.wav"), bits = 16)
+        key.append("$name,${style.title},${if (flip) "new" else "old"},${if (flip) "old" else "new"}\n"); sheet.append("$name,${style.title},,,,\n"); println("$name ${style.title}")
+    }
+    File(out, "key-open-last.csv").writeText(key.toString()); File(out, "answers.csv").writeText(sheet.toString())
 }
 
 /** What can be counted about engine 2 next to engine 1, a line a style. None of it says that a beat is good. */

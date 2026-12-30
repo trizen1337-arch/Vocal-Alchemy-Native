@@ -24,9 +24,19 @@ import org.paw.app.model.BeatRecipe
 import org.paw.app.model.BeatStyle
 import org.paw.app.model.MadeBeat
 import org.paw.app.model.ProjectStore
+import org.paw.app.model.Shape
 import org.paw.app.model.Song
+import org.paw.app.model.Touches
+import org.paw.app.model.another
 import org.paw.app.model.barStartFrame
+import org.paw.app.model.beatRecipeOf
+import org.paw.app.model.lock
 import org.paw.app.model.makeBeat
+import org.paw.app.model.renewed
+import org.paw.app.model.shaped
+import org.paw.app.model.toText
+import org.paw.app.model.unlock
+import org.paw.app.model.varied
 
 /**
  * "Make a beat" at work: rolls a beat, puts "Mix for me" over it and plays it
@@ -34,7 +44,7 @@ import org.paw.app.model.makeBeat
  * [keep] makes a real one of it. Nothing leaves the phone.
  */
 @Stable
-class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRecipe = BeatRecipe(lastStyle, roll(), length = lastLength)) {
+class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRecipe = BeatRecipe(lastStyle, roll(), length = lastLength, engine = 2, shape = lastShape)) {
     /** Plays it. The screen opens the output for it as for any song. */
     val controller = SongController(context, store, File(context.cacheDir, "beat"), Song(name = "Beat")).also {
         it.putMicAway(true)
@@ -57,10 +67,20 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
     var unmixed: String? by mutableStateOf(null)
         private set
 
-    private val before = ArrayList<BeatRecipe>()
+    private val kept = context.getSharedPreferences("beats", Context.MODE_PRIVATE)
+    /** Kept from one visit to the next, as lines of text: the last ones, newest at the end. */
+    private val before = ArrayList(kept.getString("before", null).orEmpty().split('\n').mapNotNull { beatRecipeOf(it) })
+    private val after = ArrayList<BeatRecipe>()
 
     /** Beats heard before this one that can be gone back to. */
-    var canGoBack: Boolean by mutableStateOf(false)
+    var canGoBack: Boolean by mutableStateOf(before.isNotEmpty())
+        private set
+    /** And from there forward again. */
+    var canGoOn: Boolean by mutableStateOf(false)
+        private set
+
+    /** Something was asked for that a locked part stands on. Nothing has changed yet. */
+    var asking: Touches? by mutableStateOf(null)
         private set
 
     /** Somebody wants it, and it is being looked over a last time. */
@@ -77,29 +97,58 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
 
     init { make() }
 
-    fun style(s: BeatStyle) { lastStyle = s; next(BeatRecipe(s, roll(), length = recipe.length)) }
-    fun another() = next(BeatRecipe(recipe.style, roll(), length = recipe.length))
-    fun newMelody() = next(recipe.copy(fresh = recipe.fresh + (BeatLayer.Melody to roll())))
-    fun newDrums() = next(recipe.copy(fresh = recipe.fresh + (BeatLayer.Drums to roll())))
+    fun style(s: BeatStyle) {
+        lastStyle = s
+        val to = BeatRecipe(s, roll(), length = recipe.length, engine = recipe.engine, shape = recipe.shape.copy(bpm = null, blend = recipe.shape.blend?.takeIf { it.with != s }), change = recipe.change)
+        if (recipe.locks.isEmpty()) next(to) else asking = Touches(recipe.locks, to)
+    }
+    /** A new one; what is locked stays. */
+    fun another() = next(if (recipe.engine == 1) BeatRecipe(recipe.style, roll(), length = recipe.length) else recipe.another(roll()))
+    fun newMelody() = fresh(BeatLayer.Melody)
+    fun newDrums() = fresh(BeatLayer.Drums)
+    /** One part new. Nothing happens to one that is locked. */
+    fun fresh(l: BeatLayer) { if (recipe.engine == 1) next(recipe.copy(fresh = recipe.fresh + (l to roll()))) else recipe.renewed(l, roll())?.let(::next) }
 
     /** The same beat to the ear, with other small decisions. */
-    fun variation() = next(recipe.copy(variant = recipe.variant + 1))
-    fun length(l: BeatLength) { if (l != recipe.length) { lastLength = l; next(recipe.copy(length = l)) } }
+    fun variation() = next(if (recipe.engine == 1) recipe.copy(variant = recipe.variant + 1) else recipe.varied())
+    fun length(l: BeatLength) { if (l != recipe.length) { lastLength = l; if (recipe.engine == 1) next(recipe.copy(length = l)) else change(recipe.shape, l) } }
 
-    fun back() {
-        val last = before.removeLastOrNull() ?: return
-        canGoBack = before.isNotEmpty()
-        recipe = last
-        make()
+    /** Another mood, tempo, key. What a lock stands on is asked about first. */
+    fun shape(to: Shape) { if (to != recipe.shape) change(to, recipe.length) }
+    private fun change(to: Shape, l: BeatLength) {
+        val (r, touches) = recipe.shaped(to, l)
+        if (touches != null) { asking = touches; return }
+        lastShape = to.copy(bpm = null, key = null)
+        next(r)
+    }
+    /** The answer to [asking]: yes, change what is locked too, or leave everything as it is. */
+    fun answer(yes: Boolean) { val a = asking ?: return; asking = null; if (yes) next(a.recipe) }
+
+    /** How far a close variation goes, in percent of the small decisions. Heard from the next one on. */
+    fun strength(percent: Int) = silently(recipe.copy(change = percent))
+    fun lock(l: BeatLayer) = silently(if (l in recipe.locks) recipe.unlock(l) else recipe.lock(l))
+    /** Another recipe for the very same sound. */
+    private fun silently(r: BeatRecipe) { val same = made?.recipe == recipe; recipe = r; if (same) made = made?.copy(recipe = r) }
+
+    /** The maker of before, for a beat that somebody knows by its number, or the new one. */
+    fun engine(n: Int) { if (n != recipe.engine) { asking = null; next(BeatRecipe(recipe.style, recipe.seed, length = recipe.length.let { if (n == 1 && it != BeatLength.Short) BeatLength.Full else it }, engine = n, shape = if (n == 2) lastShape else Shape())) } }
+
+    fun back() { val last = before.removeLastOrNull() ?: return; after += recipe; go(last) }
+    fun on() { val next = after.removeLastOrNull() ?: return; before += recipe; go(next) }
+    private fun go(r: BeatRecipe) { asking = null; recipe = r; remember(); make() }
+    private fun remember() {
+        while (before.size > 50) before.removeAt(0)
+        canGoBack = before.isNotEmpty(); canGoOn = after.isNotEmpty()
+        kept.edit().putString("before", before.joinToString("\n") { it.toText() }).apply()
     }
 
     fun again() = make()
 
     private fun next(r: BeatRecipe) {
         if (made?.recipe == recipe) before += recipe
-        if (before.size > 50) before.removeAt(0)
-        canGoBack = before.isNotEmpty()
+        after.clear(); asking = null
         recipe = r
+        remember()
         make()
     }
 
@@ -206,5 +255,6 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
         private fun roll() = Random.nextInt(1, 100_000)
         private var lastStyle = BeatStyle.Trap
         private var lastLength = BeatLength.Full
+        private var lastShape = Shape()
     }
 }

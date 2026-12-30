@@ -40,6 +40,7 @@ import org.paw.app.model.BeatRecipe
 import org.paw.app.model.BeatStyle
 import org.paw.app.model.ProjectStore
 import org.paw.app.model.makeBeat
+import org.paw.app.model.toText
 import org.paw.app.model.takesUsed
 import org.paw.app.ui.Colors
 import org.paw.app.ui.ExportChoice
@@ -497,6 +498,9 @@ private fun beatPrint(style: String, seed: Int, variant: Int, melody: Int, drums
     return makeBeat(BeatRecipe(BeatStyle.valueOf(style), seed, variant, fresh = fresh, length = if (short) BeatLength.Short else BeatLength.Full), org.paw.app.model.KitStore(web.context)::kit).fingerprint()
 }
 
+/** A beat of the new maker by its recipe, and that the recipe comes back from its text as it went in. */
+private fun beatText(text: String): String? = org.paw.app.model.beatRecipeOf(text)?.takeIf { it.toText() == text }?.let { makeBeat(it, org.paw.app.model.KitStore(web.context)::kit).fingerprint() }
+
 /** For a problem report, as the app words it. No names of songs. */
 private fun soundOf(c: SongController?): String? {
     val st = c?.status ?: return null
@@ -526,6 +530,7 @@ private suspend fun start(host: dynamic, page: dynamic, element: org.w3c.dom.Ele
     controls.beat = { door.beat() }
     // The fingerprint of a beat, for the check that it is the app's to the last hit.
     controls.beatPrint = { style: String, seed: Int, variant: Int, melody: Int, drums: Int, short: Boolean -> beatPrint(style, seed, variant, melody, drums, short) }
+    controls.beatText = { text: String -> beatText(text) }
     controls.settings = { door.settings() }
     controls.later = { steps: String -> door.later(steps) }
     controls.openSong = { name: String -> door.openSong(name) }
