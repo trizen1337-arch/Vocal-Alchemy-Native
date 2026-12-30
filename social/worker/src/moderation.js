@@ -2,10 +2,11 @@
 // are let in: someone to answer a complaint, and a locked-down owner account.
 // What the team does with a report is in team.js, blocking in graph.js.
 
-import { fail, json, body, now, newId, str, flag, forget } from './util.js';
+import { fail, json, body, now, newId, str, forget } from './util.js';
 import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
 import { runAll } from './notices.js';
+import { openEnrollmentSql } from './enrollmentPolicy.js';
 import { tellTeam } from './team.js';
 
 /** A takedown contact that is really an address. */
@@ -20,7 +21,8 @@ export async function readiness(env) {
   return { contact, ownerPassword, ownerTwoStep, ready: contact && ownerPassword && ownerTwoStep };
 }
 
-export const signupsOpen = async (env) => flag(env, 'OPEN_SIGNUPS') && (await readiness(env)).ready;
+export const signupsOpen = async (env) =>
+  !!(await env.DB.prepare(`SELECT ${openEnrollmentSql(env)} AS open`).first()).open;
 
 const TARGETS = {
   track: { table: 'tracks', owner: 'user_id', files: true },

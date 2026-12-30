@@ -46,6 +46,7 @@ import * as play from './play.js';
 import { fits } from './fits.js';
 import * as hearings from './hearings.js';
 import * as reviews from './teamreviews.js';
+import * as referrals from './referrals.js';
 import * as editorial from './editorial.js';
 import { rewardPolicy, setRewardPolicy } from './editorialRewards.js';
 import * as editorialPicks from './editorialPicks.js';
@@ -106,6 +107,12 @@ const ROUTES = [
   ['GET', '/v1/community-rules', rulesPolicy],
   ['POST', '/v1/me/rules', acceptRules],
   ['PUT', '/v1/admin/play-reviewer/:handle', (r, env, u, h) => auth.provisionPlayReviewer(r, env, h)],
+  ['GET', '/v1/enrollment', referrals.availability],
+  ['GET', '/v1/admin/enrollment', referrals.ownerPolicy],
+  ['PUT', '/v1/admin/enrollment', referrals.setPolicy],
+  ['GET', '/v1/career/referrals', referrals.mine],
+  ['POST', '/v1/career/referrals', referrals.generate, true],
+  ['POST', '/v1/career/referrals/:id/claim', (r, env, u, id) => referrals.claim(r, env, id), true],
   ['POST', '/v1/signup', (r, env) => auth.signup(r, env)],
   ['POST', '/v1/login', (r, env) => auth.login(r, env)],
   ['POST', '/v1/password/claim', (r, env) => auth.claimPassword(r, env)],

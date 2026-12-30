@@ -130,9 +130,30 @@ export function TeamPage() {
       <${Section} text="Run it"/><${MenuRow} text="Who helps" g="Shield" about="Mods, admins and reviewers" arrow href="/helpers"/>
       <${MenuRow} text="Help someone back in" g="Key" about="Makes a reset code that works for a day" onClick=${() => askWho('Whose code?', resetCode, { yes: 'Make it', about: "Be sure it's really them. Whoever has this code can take the account." })}/>
       ${rank > 2 && html`<${MenuRow} text="Money" g="Wallet" about="What came in, and what's missing before anything can be sold" detail=${s.takings && dollars(s.takings.monthCents)} arrow href="/money"/>`}
-      <${Section} text="Right now"/><${Tiles}><${Tile} value=${compact(s.users)} label="people" icon="Person" color="var(--accent)"/><${Tile} value=${compact(s.week)} label="this week" icon="Eye" color="var(--on)"/><${Tile} value=${compact(s.members)} label="members" icon="Star" color="var(--warn)"/><${Tile} value=${compact(s.songs)} label="songs" icon="Music" color="var(--warn)"/><${Tile} value=${compact(s.beats)} label="beats" icon="Beat" color="var(--on)"/><${Tile} value=${compact(s.battles)} label="battles" icon="Battle" color=${BATTLE}/><${Tile} value=${compact(s.crews)} label="crews" icon="Group" color=${FEAT}/><//>
+      ${session.me?.owner && html`<${EnrollmentControls}/>`}<${Section} text="Right now"/><${Tiles}><${Tile} value=${compact(s.users)} label="people" icon="Person" color="var(--accent)"/><${Tile} value=${compact(s.week)} label="this week" icon="Eye" color="var(--on)"/><${Tile} value=${compact(s.members)} label="members" icon="Star" color="var(--warn)"/><${Tile} value=${compact(s.songs)} label="songs" icon="Music" color="var(--warn)"/><${Tile} value=${compact(s.beats)} label="beats" icon="Beat" color="var(--on)"/><${Tile} value=${compact(s.battles)} label="battles" icon="Battle" color=${BATTLE}/><${Tile} value=${compact(s.crews)} label="crews" icon="Group" color=${FEAT}/><//>
       <div class="gapy"><${Panel}><p class="line"><span class="title grow">Storage</span><span class="small">${(used / 1e9).toFixed(2)} of ${(most / 1e9).toFixed(0)} GB</span></p><${Bar} value=${used / most} color=${used > most * 0.85 ? 'var(--red)' : 'var(--on)'} height=${7}/><p class="small">${count(s.files, 'file')}${s.uploading > 0 ? `, ${s.uploading} going up` : ''}</p><//></div>
       <div class="gapy"><${Panel}><p class="title">${r.ready ? 'Ready to open' : 'Before anyone can join freely'}</p><${BeforeOpening} r=${r}/><p class="small">Joining: ${s.signups ? 'open to anyone' : 'by invite only'}.  Selling: ${s.payments ? 'open' : 'closed'}.</p><//></div>`}<div class="tail"/>`; }}<//><//><//>`;
+}
+function EnrollmentControls() {
+  const load = useLoad('owner-enrollment', () => api.get('/v1/admin/enrollment'));
+  return html`<${Ready} load=${load}>${(r) => html`<${EnrollmentForm} key=${JSON.stringify(r.enrollment)} initial=${r.enrollment} reload=${load.again}/>`}<//>`;
+}
+function EnrollmentForm({ initial, reload }) {
+  const [p, set] = useState(initial);
+  const update = (key, value) => set((old) => ({ ...old, [key]: value }));
+  const apply = () => session.guarded(async () => {
+    await api.put('/v1/admin/enrollment', p);
+    reload();
+    session.say('Enrollment settings saved');
+  });
+  return html`<${Panel}><${Section} text="Enrollment and referrals"/>
+    ${[['open', 'Open enrollment'], ['generate', 'Allow referral codes'], ['rewards', 'Enable referral rewards'], ['suspended', 'Emergency suspension']].map(([k, label]) =>
+      html`<${SwitchRow} key=${k} text=${label} on=${p[k]} onChange=${(on) => update(k, on)}/>`)}
+    <p class="small">Suspension returns registration to invitation-only and pauses referrals. Changes take effect when saved.</p>
+    ${[['credits', 'Credits per qualified referral'], ['minDays', 'Minimum account age in days'], ['minSongs', 'Minimum published songs'], ['dailyUserCap', 'Daily credits per referrer'], ['dailyTotalCap', 'Daily credits across Deivox']].map(([k, label]) =>
+      html`<${Labeled} key=${k} label=${label} value=${String(p[k])} mode="numeric" onInput=${(v) => update(k, +v.replace(/[^0-9]/g, ''))}/>`)}
+    <${Push} text="Save enrollment settings" onClick=${apply}/>
+  <//>`;
 }
 const Done = ({ done, text, about, onClick }) => html`<button type="button" class="line plainb ticked" disabled=${done || !onClick} onClick=${onClick}><${Icon} g=${done ? 'Check' : 'Clock'} size=${19} color=${done ? 'var(--green)' : 'var(--warn)'}/><span><span class=${done ? 'dim' : ''}>${text}</span>${about && !done && html`<span class="tiny">${about}</span>`}</span></button>`;
 const BeforeOpening = ({ r }) => html`<${Done} done=${r.contact} text="An address for takedown requests" about="An email for anyone whose work was used without asking. It is set on the server"/><${Done} done=${r.ownerPassword} text="The owner's own password" about="So losing a phone doesn't lose Deivox" onClick=${() => session.open('/password')}/><${Done} done=${r.ownerTwoStep} text="Two-step sign-in on the owner's account" onClick=${() => session.open('/two-step')}/>`;

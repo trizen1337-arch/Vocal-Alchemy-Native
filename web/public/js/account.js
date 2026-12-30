@@ -12,17 +12,18 @@ import { useInstall, install, standalone, isApple } from './install.js';
 import { VERSION } from './version.js';
 
 const handleHint = 'Use 3–20 letters, numbers or underscores. Replace spaces with underscores.';
-const signupField = { bad_handle: 'handle', handle_taken: 'handle', bad_invite: 'invite', invite_required: 'invite', age_required: 'dateOfBirth' };
+const signupField = { bad_handle: 'handle', handle_taken: 'handle', bad_invite: 'invite', invite_required: 'invite', bad_referral: 'referral', age_required: 'dateOfBirth' };
 const LONG = `At least ${MIN_PASSWORD} characters. A few words in a row are hard to guess and easy to keep`;
 /** Pages the server has: they open beside the app, not in it. */
 export const beside = (path) => window.open(path, '_blank', 'noopener');
 /** Joining, signing in, or getting back in with the code that was written down. */
 export function AccountScreen({ params }) {
   const [way, setWay] = useState('join');
-  const [f, set] = useState({ handle: '', name: '', invite: params?.get('invite') || '', password: '', code: '', dateOfBirth: '' });
+  const [f, set] = useState({ handle: '', name: '', invite: params?.get('invite') || '', referral: params?.get('referral') || '', password: '', code: '', dateOfBirth: '' });
   const [needCode, setNeed] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(null);
   const on = (k) => (v) => { setWrong(null); set((o) => ({ ...o, [k]: v })); }, to = (w) => { setWay(w); setWrong(null); if (w !== 'join') on('code')(''); };
   const h = f.handle.trim().replace(/^@/, '').toLowerCase(), join = way === 'join', into = way === 'in', back = way === 'back';
+  const enrollment = useLoad(join ? 'enrollment' : null, () => api.get('/v1/enrollment'));
   const handleError = join && f.handle.trim() && !/^[a-z0-9_]{3,20}$/i.test(h) ? handleHint : null;
   const fieldError = (field) => wrong?.field === field ? wrong.message : null;
   const signupError = (e) => {
@@ -36,7 +37,7 @@ export function AccountScreen({ params }) {
     if (!ready || busy) return;
     setBusy(true); setWrong(null);
     try {
-      if (join) await session.signup({ handle: h, name: f.name.trim(), invite: f.invite.trim(), password: f.password, dateOfBirth: f.dateOfBirth }); else if (into) await session.login(h, f.password, f.code.trim()); else await session.claim(h, f.password, f.code.trim());
+      if (join) await session.signup({ handle: h, name: f.name.trim(), invite: f.invite.trim(), referral: f.referral.trim(), password: f.password, dateOfBirth: f.dateOfBirth }); else if (into) await session.login(h, f.password, f.code.trim()); else await session.claim(h, f.password, f.code.trim());
     } catch (e) { if (e.code === 'code_needed') setNeed(true); else if (!signupError(e)) setWrong({ message: e instanceof ApiError && e.status ? e.message : e instanceof ApiError ? "Can't reach Deivox right now. The studio still works offline" : session.trouble(e) }); }
     setBusy(false);
   };
@@ -47,11 +48,14 @@ export function AccountScreen({ params }) {
     ${join && html`<${Labeled} label="Artist name" value=${f.name} onInput=${on('name')} placeholder="How it's written on a cover" max=${40} capitals/>`}${back && html`<${Labeled} label="Code" value=${f.code} onInput=${on('code')} placeholder="XXXX-XXXX-XXXX-XXXX" max=${40}/>`}
     <${PasswordInput} label=${back ? 'New password' : 'Password'} value=${f.password} onInput=${on('password')} fresh=${!into} hint=${into ? null : LONG} onDone=${into ? go : null}/>
     ${into && needCode && html`<${Labeled} label="Six digits" value=${f.code} onInput=${(x) => on('code')(x.replace(/\D/g, ''))} placeholder="From your authenticator app" max=${6} mode="numeric" autocomplete="one-time-code"/>`}
-    ${join && html`<${Labeled} label="Invite code" value=${f.invite} onInput=${on('invite')} placeholder="From whoever told you" max=${16} hint="Deivox is invite-only for now" error=${fieldError('invite')} errorId="signup-invite-error"/><div class="labeled"><label class="small">Date of birth <input class="input" type="date" autocomplete="off" aria-invalid=${fieldError('dateOfBirth') ? 'true' : undefined} aria-describedby=${fieldError('dateOfBirth') ? 'signup-date-error' : undefined} value=${f.dateOfBirth} onInput=${e => on('dateOfBirth')(e.target.value)}/></label>${fieldError('dateOfBirth') && html`<span class="wrong" role="alert" id="signup-date-error">${fieldError('dateOfBirth')}</span>`}</div>`}
+    ${join && html`<${Labeled} label="Invite code" value=${f.invite} onInput=${on('invite')} placeholder="From whoever told you" max=${16} hint=${enrollment.value?.open ? "Optional while enrollment is open" : "Deivox is invite-only for now"} error=${fieldError('invite')} errorId="signup-invite-error"/>
+      ${(enrollment.value?.referrals || f.referral || fieldError('referral')) && html`<${Labeled} label="Referral code" hint="Optional" value=${f.referral} onInput=${on('referral')} max=${16} error=${fieldError('referral')} errorId="signup-referral-error"/>`}
+      ${/^R-[0-9A-F]{14}$/i.test(f.referral) && html`<a class="small" href=${`deivox://referral/${f.referral}`}>Continue in the Android app</a>`}
+      <div class="labeled"><label class="small">Date of birth <input class="input" type="date" autocomplete="off" aria-invalid=${fieldError('dateOfBirth') ? 'true' : undefined} aria-describedby=${fieldError('dateOfBirth') ? 'signup-date-error' : undefined} value=${f.dateOfBirth} onInput=${e => on('dateOfBirth')(e.target.value)}/></label>${fieldError('dateOfBirth') && html`<span class="wrong" role="alert" id="signup-date-error">${fieldError('dateOfBirth')}</span>`}</div>`}
     ${wrong && !wrong.field && html`<p class="wrong" role="alert">${wrong.message}</p>`}
     <${Push} type="submit" className="tall" text=${busy ? 'One moment' : join ? 'Join' : into ? 'Sign in' : 'Set the password and sign in'} disabled=${!ready || busy}/>
     ${!back && html`<${GoogleEntry} available=${!join || ready} onSignupError=${signupError} signup=${join ? async () => ({
-      handle: h, displayName: f.name.trim(), inviteCode: f.invite.trim(), dateOfBirth: f.dateOfBirth,
+      handle: h, displayName: f.name.trim(), inviteCode: f.invite.trim(), referralCode: f.referral.trim(), dateOfBirth: f.dateOfBirth,
       key: await passwordKey(h, f.password), device: device(),
     }) : null}/>`}
     ${join ? html`<${Push} text="I have an account" look="quiet" onClick=${() => to('in')}/>` : into ? html`<${Push} text="Join instead" look="quiet" onClick=${() => to('join')}/><${TextAction} className="middle" text="I lost my password" onClick=${() => to('back')}/>` : html`<${TextAction} className="middle" text="Back to signing in" onClick=${() => to('in')}/>`}

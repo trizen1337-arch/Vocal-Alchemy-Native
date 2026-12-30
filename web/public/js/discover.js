@@ -1,7 +1,7 @@
 // Finding things: the front page of everything, search, playlists, and the
 // steps of someone's career.
 import { html, useState } from './vendor/preact.js';
-import { session, useSession, useLoad, useSettled, api, q, label, count, compact, left, clock, shortDay, sendOut } from './core.js';
+import { session, useSession, useLoad, useSettled, api, q, label, count, compact, left, clock, shortDay, sendOut, copy } from './core.js';
 import { player } from './player.js';
 import { cx, Icon, IconButton, Push, Page, Scroll, Tabs, Empty, Ready, Words, Input, Section, Panel, Bar, MoreMenu, Shelf, Face, Name, act, ask, askLine, changePicture, MenuRow } from './look.js';
 import { SongRow, SongTile, BattleRow, BeatRow, PersonRow, CrewRow, PlaylistRow, PlaylistTile, PlaylistArt, FollowButton, BATTLE, FEAT, PHOTO, SKY } from './cards.js';
@@ -106,8 +106,30 @@ export function CareerScreen() {
         ${w.claimed ? html`<p class="small">Done for this week. New ones in ${left(w.endsAt)}.</p>` : html`<${Push} look="fame" disabled=${!all} text=${all ? `Take ${w.credits} credits` : `${w.credits} credits when all are done`} onClick=${() => take('week')}/>`}<//>
       <${Section} text="Firsts"/>${c.steps.map((s) => { const [name, g, to] = stepOf(s.id), done = s.have >= s.need; return html`<div class="row press" key=${s.id} onClick=${(e) => !done && !e.target.closest('button') && session.open(to)}><span class=${cx('spot small-spot', s.claimed && 'was')}><${Icon} g=${s.claimed ? 'Check' : g} size=${19} color=${s.claimed ? 'var(--green)' : 'var(--warn)'}/></span><span class="grow"><span class=${cx('title', s.claimed && 'dim')}>${name}</span>${s.need > 1 && !done && html`<span class="small">${s.have} of ${s.need}</span>`}</span>
         ${s.claimed ? html`<span class="small">+${s.credits}</span>` : done ? html`<${Push} small look="fame" text=${`Take ${s.credits}`} onClick=${() => take(s.id)}/>` : html`<span class="title gold">+${s.credits}</span><${Icon} g="Right" size=${18} color="var(--dim)"/>`}</div>`; })}
-      <${Section} text="Bring someone"/><${Panel}><p class="dim">Invite an artist. When they post their first song, you get ${c.friends.credits} credits.</p>${c.friends.posted > 0 && html`<p class="small">${count(c.friends.posted, 'friend')} so far.</p>`}<${Push} text="Make an invite" icon="Follow" onClick=${() => act(async () => { const r = await api.post('/v1/invites', {}); invite(r.code); })}/><//>`;
+      <${ReferralPanel} onPaid=${() => { load.again(); session.refreshMe(); }}/><${Section} text="Bring someone"/><${Panel}><p class="dim">Invite an artist. When they post their first song, you get ${c.friends.credits} credits.</p>${c.friends.posted > 0 && html`<p class="small">${count(c.friends.posted, 'friend')} so far.</p>`}<${Push} text="Make an invite" icon="Follow" onClick=${() => act(async () => { const r = await api.post('/v1/invites', {}); invite(r.code); })}/><//>`;
   }}<//><//><//>`;
 }
+function ReferralPanel({ onPaid }) {
+  const load = useLoad('referrals', () => api.get('/v1/career/referrals'));
+  const [busy, setBusy] = useState(false);
+  const run = (action) => act(async () => {
+    if (busy) return;
+    setBusy(true);
+    try { await action(); } finally { setBusy(false); await load.again(); }
+  });
+  const r = load.value;
+  if (!r) return null;
+  return html`<${Section} text="Referrals"/><${Panel}>
+    <p class="small">${r.joined} joined · ${r.paid} rewarded · ${count(r.earned, 'credit')} earned</p>
+    <p class="small">${r.rewards ? 'Rewards require verified accounts and qualifying published songs.' : 'Referral rewards are paused.'}</p>
+    ${r.code ? html`<p>${r.code}</p><${TextAction} text="Copy referral code" onClick=${() => act(() => copy(r.code))}/><${TextAction} text="Copy referral link" onClick=${() => act(() => copy(r.link))}/><${Push} text="Share referral" onClick=${() => sendOut(`Join me on Deivox. Referral code: ${r.code}`, r.link)}/>`
+      : r.canGenerate ? html`<${Push} text="Make referral code" disabled=${busy} onClick=${() => run(() => api.post('/v1/career/referrals', {}))}/>`
+      : html`<p class="small">Code creation is unavailable. When enabled, it requires a linked, verified Google account.</p>`}
+    ${r.claimable.map((id, i) => html`<${TextAction} key=${id} text=${`Claim referral reward ${i + 1}`} onClick=${() => run(async () => {
+      await api.post(`/v1/career/referrals/${q(id)}/claim`, {}); onPaid();
+    })}/>`)}
+  <//>`;
+}
+
 /** An invite as a link that fills the code in by itself. */
 export const invite = (code, words = 'Join me on Deivox.') => sendOut(`${words} My invite code: ${code}`, `${location.origin}/account?invite=${q(code)}`);

@@ -46,12 +46,13 @@ import org.paw.app.ui.Colors
 // Getting in, staying in and keeping others out.
 
 private enum class Way { Join, In, Back }
-private enum class SignupField { Handle, Invite, Birth }
+private enum class SignupField { Handle, Invite, Referral, Birth }
 private const val HANDLE_HINT = "Use 3–20 letters, numbers or underscores. Replace spaces with underscores."
 private val signupHandle = Regex("[a-z0-9_]{3,20}")
 private fun signupField(code: String): SignupField? = when (code) {
     "bad_handle", "handle_taken" -> SignupField.Handle
     "bad_invite", "invite_required" -> SignupField.Invite
+    "bad_referral" -> SignupField.Referral
     "age_required" -> SignupField.Birth
     else -> null
 }
@@ -74,6 +75,11 @@ fun AccountScreen(session: SocialSession) {
     var handle by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var invite by rememberSaveable { mutableStateOf("") }
+    var referral by rememberSaveable { mutableStateOf(session.pendingReferral.orEmpty()) }
+    val enrollment = session.load("enrollment") { session.api.get("/v1/enrollment") }
+    LaunchedEffect(session.pendingReferral) {
+        session.pendingReferral?.let { referral = it; way = Way.Join }
+    }
     var password by remember { mutableStateOf("") }
     var month by remember { mutableStateOf("") }
     var day by remember { mutableStateOf("") }
@@ -88,7 +94,7 @@ fun AccountScreen(session: SocialSession) {
     var wrong by remember { mutableStateOf<String?>(null) }
     var wrongField by remember { mutableStateOf<SignupField?>(null) }
     // What was wrong is about what stood there then.
-    LaunchedEffect(way, handle, password, code, invite, dateOfBirth) { if (!busy) { wrong = null; wrongField = null } }
+    LaunchedEffect(way, handle, password, code, invite, referral, dateOfBirth) { if (!busy) { wrong = null; wrongField = null } }
     fun showSignupError(e: ApiException): Boolean {
         val field = if (way == Way.Join) signupField(e.code) else null
         if (field == null) return false
@@ -108,7 +114,7 @@ fun AccountScreen(session: SocialSession) {
             session.scope.launch {
                 try {
                     when (way) {
-                        Way.Join -> session.signup(h, name.trim(), invite.trim(), dateOfBirth, password)
+                        Way.Join -> session.signup(h, name.trim(), invite.trim(), dateOfBirth, password, referral.trim())
                         Way.In -> session.login(h, password, code.trim())
                         Way.Back -> session.claim(h, password, code.trim())
                     }
@@ -131,8 +137,12 @@ fun AccountScreen(session: SocialSession) {
             PasswordInput(if (way == Way.Back) "New password" else "Password", password, { password = it }, hint = if (way != Way.In) "At least ${PasswordKey.SHORTEST} characters. A few words in a row are hard to guess and easy to keep" else null, onDone = if (way == Way.In) go else null)
             if (way == Way.In && needCode) Labeled("Six digits", code, { x -> code = x.filter { it.isDigit() } }, "From your authenticator app", maxLength = 6, type = KeyboardType.Number)
             if (way == Way.Join) {
-                Labeled("Invite code", invite, { invite = it }, "From whoever told you", maxLength = 16, hint = "Deivox is invite-only for now")
+                Labeled("Invite code", invite, { invite = it }, "From whoever told you", maxLength = 16, hint = if (enrollment.value?.optBoolean("open") == true) "Optional while enrollment is open" else "Deivox is invite-only for now")
                 SignupError(wrong.takeIf { wrongField == SignupField.Invite })
+                if (enrollment.value?.optBoolean("referrals") == true || referral.isNotEmpty() || wrongField == SignupField.Referral) {
+                    Labeled("Referral code", referral, { referral = it }, "Optional", maxLength = 16)
+                    SignupError(wrong.takeIf { wrongField == SignupField.Referral })
+                }
             }
             if (way == Way.Join) {
                 Text("Date of birth", style = Type.body)
@@ -152,7 +162,7 @@ fun AccountScreen(session: SocialSession) {
             if (way != Way.Back && (!play || old || way == Way.Join)) {
                 GoogleEntry(session, available = way != Way.Join || ready, onSignupError = ::showSignupError, signup = if (way != Way.Join) null else ({
                     org.json.JSONObject().put("handle", h).put("displayName", name.trim()).put("inviteCode", invite.trim())
-                        .put("dateOfBirth", dateOfBirth).put("key", PasswordKey.of(h, password))
+                        .put("referralCode", referral.trim()).put("dateOfBirth", dateOfBirth).put("key", PasswordKey.of(h, password))
                 }))
             }
             when (way) {

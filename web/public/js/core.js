@@ -421,7 +421,7 @@ class Session extends Store {
   /** They said on this device that they're 18. Whoever joined before that was asked says it once. */
   get grown() { return keep.get('grown') === true; }
   sayGrown = () => { keep.set('grown', true); this.emit(); };
-  async signup({ handle, name, invite, password, dateOfBirth }) { keep.set('grown', true); this.arrive(await api.post('/v1/signup', { handle, displayName: name, inviteCode: invite, dateOfBirth, key: await passwordKey(handle, password), device: device() })); }
+  async signup({ handle, name, invite, referral, password, dateOfBirth }) { keep.set('grown', true); this.arrive(await api.post('/v1/signup', { handle, displayName: name, inviteCode: invite, referralCode: referral, dateOfBirth, key: await passwordKey(handle, password), device: device() })); }
   async login(handle, password, code) {
     const email = handle.includes('@') && !handle.startsWith('@') ? handle.trim().toLowerCase() : null;
     const proof = email ? { email, key: await emailPasswordKey(email, password) } : { handle, key: await passwordKey(handle, password) };

@@ -304,6 +304,7 @@ private fun SocialSession.doStep(id: String) = when (id) {
 @Composable
 fun CareerScreen(session: SocialSession) {
     val load = session.load("career") { session.api.career() }
+    val referrals = session.load("referrals") { session.api.get("/v1/career/referrals") }
     fun take(step: String?) = session.call {
         val paid = (if (step == null) session.api.post("/v1/career/checkin") else session.api.post("/v1/career/claim", "step" to step)).optInt("paid")
         session.message = "+${count(paid, "credit")}"
@@ -318,6 +319,37 @@ fun CareerScreen(session: SocialSession) {
                         for ((n, label, g) in listOf(Triple(c.credits, "Credits, to be heard more", Glyph.Gem), Triple(c.crowns, "Crowns, for what you won", Glyph.Crown))) Column(
                             Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).background(Brush.verticalGradient(listOf(Colors.warn.copy(alpha = 0.2f), Colors.panel))).padding(14.dp),
                         ) { Icon(g, Colors.warn, 22.dp); Text("$n", style = Type.h1.copy(fontSize = 28.sp, lineHeight = 36.sp)); Text(label, style = Type.tiny) }
+                    }
+                }
+                item {
+                    val context = androidx.compose.ui.platform.LocalContext.current
+                    referrals.value?.let { r ->
+                        Section("Referrals")
+                        Panel {
+                            Text("${r.optInt("joined")} joined · ${r.optInt("paid")} rewarded · ${r.optInt("earned")} credits earned", style = Type.small)
+                            Text(if (r.optBoolean("rewards")) "Rewards require verified accounts and qualifying published songs." else "Referral rewards are paused.", style = Type.small)
+                            val code = r.str("code")
+                            val link = r.str("link")
+                            if (code != null && link != null) {
+                                Text(code, style = Type.title)
+                                TextAction("Copy referral code", { copy(context, code) })
+                                TextAction("Copy referral link", { copy(context, link) })
+                                Push("Share referral", { sendOut(context, "Join me on Deivox. Referral code: $code\n$link") })
+                            } else if (r.optBoolean("canGenerate")) {
+                                Push("Make referral code", { session.call { session.api.post("/v1/career/referrals"); referrals.again() } })
+                            } else Text("Code creation is unavailable. When enabled, it requires a linked, verified Google account.", style = Type.small)
+                            r.optJSONArray("claimable")?.let { ids ->
+                                for (i in 0 until ids.length()) TextAction("Claim referral reward ${i + 1}", {
+                                    session.call {
+                                        val id = ids.getString(i)
+                                        session.api.post("/v1/career/referrals/$id/claim")
+                                        referrals.again()
+                                        load.again()
+                                        session.refreshMe()
+                                    }
+                                })
+                            }
+                        }
                     }
                 }
                 item { MenuRow("Membership", Glyph.Star, about = "More sends to Hot, more space", tint = Colors.warn, detail = session.me?.memberUntil?.let { "Until ${day(it, "d MMM")}" }, arrow = true) { session.open(Route.MembershipPage) } }

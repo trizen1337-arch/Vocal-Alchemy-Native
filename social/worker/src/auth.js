@@ -11,6 +11,7 @@ import { requireAdultRegistration } from './age.js';
 import { RULES } from './rules.js';
 import { reserveAnonymous, reserveVerified, releaseAttempt } from './authLimits.js';
 import { fail, json, body, now, newId, randomToken, sha256, str, HOUR, DAY } from './util.js';
+import { availableReferral, openEnrollmentSql, referralCodeOf } from './enrollmentPolicy.js';
 import { signupsOpen } from './moderation.js';
 import { profileOf } from './profile.js';
 import { notice, runAll } from './notices.js';
@@ -280,7 +281,13 @@ export async function signup(request, env, google = null, input = null) {
 
   const t = now(env);
   const first = !(await env.DB.prepare(`SELECT 1 FROM users LIMIT 1`).first());
-  const given = cleanCode(b.inviteCode);
+  // Referrals use their own input. Recognize an unchanged pasted referral
+  // code in old clients' invitation field as well.
+  const combined = referralCodeOf(b.inviteCode);
+  const pasted = /^R-[0-9A-F]{14}$/.test(combined);
+  const referral = referralCodeOf(b.referralCode) || (pasted ? combined : '');
+  const given = pasted ? '' : cleanCode(b.inviteCode);
+  const badReferral = () => fail(403, 'bad_referral', 'That referral code expired or is unavailable. Check it or leave it blank.');
   let invite = null;
   if (first) {
     if (google) fail(403, 'setup_needed');
@@ -291,6 +298,8 @@ export async function signup(request, env, google = null, input = null) {
     invite = await env.DB.prepare(`SELECT * FROM invites WHERE code = ? AND uses_left > 0 AND created_at > ?`).bind(given, t - RULES.inviteDays * DAY).first();
     if (!invite) badInvite();
   }
+  if (referral && (first || !/^R-[0-9A-F]{14}$/.test(referral) ||
+      !await env.DB.prepare(`SELECT 1 ${availableReferral('?1', '?2')}`).bind(t, referral).first())) badReferral();
   if (await byHandle(env, handle)) fail(409, 'handle_taken', 'That handle is taken. Try a different one.');
 
   const id = newId('u_');
@@ -311,12 +320,20 @@ export async function signup(request, env, google = null, input = null) {
        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'adult', 'self_declared', ?, ?, ?
        WHERE (? IS NULL OR EXISTS (SELECT 1 FROM invites WHERE code = ? AND uses_left > 0 AND created_at > ?))
          AND (? = 0 OR NOT EXISTS (SELECT 1 FROM users))
+         AND (? = 1 OR ? IS NOT NULL OR ${openEnrollmentSql(env)})
+         AND (? = '' OR EXISTS (SELECT 1 ${availableReferral('?', '?')}))
          AND (? IS NULL OR EXISTS (SELECT 1 FROM google_flows WHERE state = ? AND subject = ? AND expires_at > ?))`,
     ).bind(id, handle, displayName, first ? 'admin' : 'user', first ? 1 : 0, t, recoveryHash, password, inviter, t, t, google?.subject ?? null, google?.verified_email ?? null,
       invite?.code ?? null, invite?.code ?? null, now(env) - RULES.inviteDays * DAY, first ? 1 : 0,
+      first ? 1 : 0, invite?.code ?? null, referral, referral, now(env), now(env),
       google?.state ?? null, google?.state ?? null, google?.subject ?? null, now(env)),
     google && env.DB.prepare('DELETE FROM google_flows WHERE state = ? AND EXISTS (SELECT 1 FROM users WHERE id = ?)').bind(google.state, id),
     invite && env.DB.prepare(`UPDATE invites SET uses_left = uses_left - 1 WHERE code = ? AND EXISTS (SELECT 1 FROM users WHERE id = ?)`).bind(invite.code, id),
+    referral && env.DB.prepare(`INSERT INTO referral_signups (id, recruit_id, referrer_id, created_at)
+      SELECT ?1, ?2, c.user_id, ?3 FROM referral_codes c WHERE c.code = ?4 AND EXISTS (SELECT 1 FROM users WHERE id = ?2)`)
+      .bind(newId('rf_'), id, t, referral),
+    referral && env.DB.prepare(`UPDATE referral_codes SET remaining = remaining - 1
+      WHERE code = ?1 AND EXISTS (SELECT 1 FROM referral_signups WHERE recruit_id = ?2)`).bind(referral, id),
     joins && env.DB.prepare(
       `INSERT OR IGNORE INTO crew_members (crew_id, user_id, role, joined_at)
        SELECT ?, id, 'member', ? FROM users WHERE id = ?`,
@@ -352,6 +369,11 @@ export async function signup(request, env, google = null, input = null) {
   }
   if (!created.meta.changes) {
     if (first) fail(403, 'setup_needed', 'Deivox is not open yet');
+    if (invite && !await env.DB.prepare('SELECT 1 FROM invites WHERE code = ? AND uses_left > 0 AND created_at > ?')
+      .bind(invite.code, now(env) - RULES.inviteDays * DAY).first()) badInvite();
+    if (!invite && !(await signupsOpen(env))) fail(403, 'invite_required', 'Deivox is invite-only for now');
+    if (referral && !await env.DB.prepare(`SELECT 1 ${availableReferral('?1', '?2')}`).bind(now(env), referral).first()) badReferral();
+    if (google) fail(409, 'google_unavailable', 'Start Google sign-in again.');
     badInvite();
   }
   return json({ token, recoveryCode: recovery, user: await profileOf(env, id, id) }, 201);

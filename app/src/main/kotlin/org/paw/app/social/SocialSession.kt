@@ -282,11 +282,18 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         stack = emptyList()
     }
 
+    var pendingReferral by mutableStateOf<String?>(null)
+        private set
+
     /** Opens what a notification, a news item or a deivox:// link points at: "track:t_1", "beatday". */
     fun follow(target: String) {
         val kind = target.substringBefore(':')
         val id = target.substringAfter(':', "")
         when (kind) {
+            "referral" -> if (!signedIn && Regex("R-[0-9A-F]{14}").matches(id.uppercase())) {
+                pendingReferral = id.uppercase()
+                open(Route.Account)
+            }
             "track" -> open(Route.TrackPage(id))
             "battle" -> open(Route.BattlePage(id))
             "cypher" -> open(Route.CypherPage(id))
@@ -697,6 +704,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun recoveryWritten() = keepRecovery(null)
 
     private fun arrive(r: JSONObject) {
+        pendingReferral = null
         // A logged-out recipient sees sign-in over the song route.
         val sharedSong = stack.lastOrNull() as? Route.TrackPage
         kept.clear()
@@ -731,8 +739,8 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     private val device: String get() = "${android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${android.os.Build.MODEL}"
 
-    suspend fun signup(handle: String, name: String, invite: String, dateOfBirth: String, password: String) =
-        arrive(api.signup(handle, name, invite, dateOfBirth, PasswordKey.of(handle, password), device))
+    suspend fun signup(handle: String, name: String, invite: String, dateOfBirth: String, password: String, referral: String = "") =
+        arrive(api.signup(handle, name, invite, dateOfBirth, PasswordKey.of(handle, password), device, referral))
     suspend fun finishGoogle(flow: JSONObject, code: String, signup: JSONObject?, link: Boolean): JSONObject {
         val result = api.post("/v1/google/finish", "state" to flow.getString("state"),
             "poll" to flow.getString("poll"), "code" to code, "signup" to signup, "device" to device)
