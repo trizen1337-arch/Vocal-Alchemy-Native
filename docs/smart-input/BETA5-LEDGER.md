@@ -108,7 +108,7 @@ node web/test/beta-publication-check.mjs "$ORIGIN" "$SITE_SHA"
 
 Before switching Android metadata, require `206` and `Content-Range: bytes 0-3/89796672` from the hosted APK probe. The scheduled importer reconciles against the currently selected APK and deletes other APK objects. Coordinate the short upload and metadata switch with the existing schedule so it cannot delete the staged Beta 5 APK. Verify the hosted file again after the switch. If activating through the importer instead, the intent is the same: do not point users at the hosted APK until the file resolves. For rollback, restore the previous file before its metadata if the importer has removed it. Restore the previous Windows metadata independently. No Worker deploy, database migration, Play rollout change or app rebuild is needed. The Windows page uses the public GitHub EXE directly.
 
-The updated read-only publication gate checks both live metadata objects and both binaries. Six fixture checks pass. The live gate correctly fails at the stale Android metadata before activation. Run it again after the R2 writes. Use `NODE_USE_ENV_PROXY=1` if Node needs the environment proxy.
+The updated read-only publication gate checks both live metadata objects and both binaries. Local checks passed 14/14 (six publication, three download metadata, five hosting), with zero failures or skips. The live gate correctly fails at the stale Android metadata before activation. Run it again after the R2 writes. Use `NODE_USE_ENV_PROXY=1` if Node needs the environment proxy.
 
 ### Publish in Deivox with an owner session
 
@@ -130,10 +130,10 @@ The [version composer](https://deivox.risingsunresell.workers.dev/new-release) p
 
 | Existing client | Discovery and destination |
 | --- | --- |
-| Direct Android with a lower code | Checked the published Beta 2 and Beta 5 source. Signed-in Social checks `/v1/app` at most every 12 hours. A newer code displays a dismissible feed notice. `Get it` opens the configured direct APK link. |
+| Direct Android with a lower code | Checked the public Beta 2 (code 28, source `5ce5f12107cb9657e30b26f830bf508e31d72dac`) and Beta 5 (code 31) source. Signed-in Social checks `/v1/app` at most every 12 hours. A newer code displays a dismissible feed notice. `Get it` opens the configured direct APK link. |
 | Direct Android code 31 or higher | The strict greater-than check hides the notice. |
 | Android from Play | The build skips Deivox's version check. Google Play manages updates through the internal track. |
-| Existing Windows | Signed-in News is available. The desktop executable and bundled UI lack a version-aware update check or native version bridge. Windows users can get the verified EXE from GitHub now and from `/get` after activation. |
+| Existing Windows | Signed-in News is available. The previous public Windows preview (source `d2226b4d3ca11304aadb8b1489f3cf502f12cd8b`) and Beta 5 lack a version-aware update check or native version bridge. Windows users can get the verified EXE from GitHub now and from `/get` after activation. |
 | Web | Signed-in News is available. The website already runs the Beta 5 site snapshot and has no installer notice. |
 
 The client matrix describes version checks observed in source. A real upgrade on an older phone, the Google Play delivery and the Windows News surface require signed-in device validation once the publication is live.
