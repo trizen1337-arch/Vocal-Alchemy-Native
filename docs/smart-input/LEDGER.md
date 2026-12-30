@@ -3,7 +3,7 @@
 The one place where progress of this assignment is kept. Every result says how it was obtained:
 **host** (plain C++ on a desktop), **simulated Oboe** (the real engine on `tools/fakes/oboe`),
 **CI build**, **CI emulator** (x86_64 Android 14, virtual sound card), **read** (from the code or a
-source) or **not run**. Nobody has done a physical test in this assignment.
+source), **owner, physical** (reported by the owner from a real phone) or **not run**.
 
 - Branch: `claude/smart-input-verification`, from `codex/smart-input-calibration` at `71d4d31`.
 - The app's own source is unchanged from `71d4d31`. This branch adds tests, one build-only workflow and documents.
@@ -31,12 +31,20 @@ source) or **not run**. Nobody has done a physical test in this assignment.
 | B8 | JVM and Compose tests, same run | 825 of 826 pass; `SocialScreens.barvis` fails, as on the integration branch (run 52624519855) and on the USB branch (52631388505) | CI build |
 | B9 | Rest of the emulator session, same run | `drumsOnTheRealEngine` and 6 `SocialOnPhoneTest` tests fail, the same seven as on the integration branch (52624519855). Texts and calls 6 of 6, songs after a reinstall 2 of 2 pass | CI emulator |
 | C1 | Engineering review | done, [ENGINEERING-REVIEW.md](ENGINEERING-REVIEW.md) | read |
-| D1 | Samson C01U Pro procedure | written, [SAMSON-TEST.md](SAMSON-TEST.md). **The test itself: not run** | |
+| D1 | Samson C01U Pro procedure | written, [SAMSON-TEST.md](SAMSON-TEST.md). The test has begun, see D3 | |
 | D2 | Consolidated handoff | written, [HANDOFF.md](HANDOFF.md) | |
+
+## Physical results
+
+| # | Item | Result | How |
+| --- | --- | --- | --- |
+| D3 | Recording with the Samson C01U Pro in the diagnostic app, reported 30 December 01:58 UTC | preliminary pass: no audible scratching, 0 dropouts, 0 monitoring dips, 26.2 ms compensated latency, 1.3 ms added by monitoring, sounds better than BandLab. Phone, Android version and take lengths not reported | owner, physical |
+| D4 | Calibration with the Samson | not run: the button wasn't found from App settings → Audio. Path given in the handoff | not run |
+| D5 | Part 2 of the test, and the other affected phone | not run | not run |
 
 ## Blockers
 
-- Hardware: a phone and the Samson C01U Pro. Only the owner can run that test.
+- Hardware: only the owner can finish the Samson test.
 - This workspace can't download GitHub artifacts, so the APK was checked by the build that made it and not opened here.
 
 ## Remaining

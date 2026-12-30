@@ -10,10 +10,39 @@ never changed a take: every sample stayed the raw input, with diagnostics on or 
 and with a calibration still being analysed. The hand-over between the audio callback and the panel showed no
 data race and no gap.
 
-**It is not proven on hardware.** No Samson, phone or USB path was tested. Whether the scratching two people
-reported is gone is unknown.
+**The first physical test went well, and it is preliminary.** The owner recorded with the Samson C01U Pro on their phone and
+heard no scratching. Calibration itself hasn't been run on hardware yet. See [First physical results](#first-physical-results).
 
 **Its advice isn't ready to act on by itself.** Fix SI-1, SI-3 and SI-6 before any automatic correction uses these numbers.
+
+## First physical results
+
+Reported by the owner on 29 December 2026, 20:58 Detroit time (30 December, 01:58 UTC), with the diagnostic app and a physical
+Samson C01U Pro. These are the owner's observations; nobody else has checked them.
+
+| What | Result |
+| --- | --- |
+| Scratching | none heard |
+| Dropouts shown | 0 |
+| Dips while hearing yourself | 0 |
+| Latency, compensated | 26.2 ms |
+| Added by hearing yourself | 1.3 ms |
+| Against BandLab | recording quality sounded better, by ear |
+| Calibration | not run yet: the button wasn't found from App settings (see SI-8) |
+
+**How far this goes.** "So far" is the owner's own wording. Not reported yet: phone model, Android version, adapter, length and
+number of takes, whether a beat was playing, and the second phone. The 0 dropouts agree with what was heard, but don't prove by
+themselves that no input was lost, because of SI-6. The BandLab comparison is by ear, with no level match reported.
+
+## Where calibration is in the app
+
+Checked in the source of `bbd066e`, which the diagnostic APK was built from, and on the Song settings screen that CI rendered from the
+same app source (`setup-portrait`, run 52654645462):
+
+**Studio → open a song → the dial, fourth icon at the top → scroll down past Input, Output and Take timing → Calibrate Input.**
+
+Recording diagnostics is right below it. The button is grey while the song plays or records. **App settings → Audio** only shows
+readouts and has no calibration button.
 
 ## Open defects
 
@@ -29,9 +58,10 @@ The app's source was left alone, because this assignment was to verify. SI-1 to 
 | SI-4 | Low | An unused second channel is told to check the cable. | `InputCalibration.h:144` | Advise only on channels an armed track uses. |
 | SI-5 | Low | The quiet step starts while Hear yourself plays the mic through the speaker, so it measures itself. | `AudioEngine.cpp:484` | Refuse, or say to turn it off. |
 | SI-7 | Low | "Reduce input gain at the interface" can't be followed on a C01U Pro: it has no gain knob, and Android shows no control. The quiet step also begins on the tap, so the tap's own noise is measured. | `InputCalibration.h:22`, `InputCalibrationPanel.kt` | Word it as "move back"; skip the first 300 ms. |
+| SI-8 | Low | Calibration is hard to find. App settings → Audio shows latency, dropouts and dips, but nothing there leads to it. The owner looked there first. | `OptionsScreen.kt` Audio section, `SetupPanel.kt` | Add a line there that opens Song settings at Calibrate Input. |
 
 Two smaller things. The 20-second step in `tools/audio_diagnostics_sanity.cpp` waits 2 s and needs more than 1 s of
-it, so a busy machine can fail it; give it 10 s. And the notes say **Setup → Audio I/O**, but in the app it is **Song settings**.
+it, so a busy machine can fail it; give it 10 s. And the notes say **Setup → Audio I/O**, but in the app it is **Song settings**, the dial at the top of a song.
 
 ## The diagnostic app
 
@@ -52,7 +82,7 @@ after it was whole with no dropped frames. The emulator's microphone stayed sile
 
 ## Next assignment for Codex
 
-1. Fix the seven defects above, in that order. Turn each `KNOWN` line into an ordinary check.
+1. Fix the eight defects above, in that order. Turn each `KNOWN` line into an ordinary check.
 2. Then the first correction: **a trim per USB microphone, suggested by calibration and applied only on a tap**, through
    the path the phone's Mic boost already uses. The WAV stays raw, playback and export match, and no delay is added.
    The paste-ready task list, files not to touch and tests are in [ENGINEERING-REVIEW.md](ENGINEERING-REVIEW.md), section 7.
@@ -65,7 +95,7 @@ remembered per microphone or per song; the low cut's frequency.
 
 | # | Requirement | Who |
 | --- | --- | --- |
-| 1 | [Samson C01U Pro test](SAMSON-TEST.md), part 1 on one phone, then on both phones that had the scratching | owner |
+| 1 | [Samson C01U Pro test](SAMSON-TEST.md), part 1. Recording passed on one phone so far, as reported; calibration (steps 2 to 4), the copied report and the other affected phone are open | owner |
 | 2 | Which format, channel count and input path the Samson gets on those phones (the report says the first two; the third needs SI-6) | owner, then Codex |
 | 3 | The microphone permission refused and given on a real phone | owner |
 | 4 | SI-1, SI-3 and SI-6 fixed and checked | Codex |
