@@ -114,6 +114,41 @@ class TimelineGestureTest : SnapshotBase() {
         assertEquals(clips, c.song.tracks)
     }
 
+    @Test fun aSongBeginsBesideTheTrackNames() {
+        open(at = 0.0)
+        val gap = tl.pxOf(0)
+        assertTrue("$gap", gap in 0f..(12 * 2.625f))
+        assertEquals(gap, tl.lineX, 0.5f)
+        // Everything but the gap shows what comes after bar 1.
+        assertTrue(seconds(tl.frameAt(tl.laneWidthPx)) * 100 > tl.laneWidthPx * 0.94f)
+        // A first drag to the left moves the song with the finger at once.
+        val under = tl.frameAt(700f - headerPx)
+        touch { drag(Offset(700f, y(3)), Offset(500f, y(3))) }
+        assertEquals(500f + slop, headerPx + tl.pxOf(under), 6f)
+        assertTrue(tl.lineX <= tl.laneWidthPx / 2 + 0.5f)
+        // Back to the start, bar 1 is back beside them.
+        compose.onNodeWithContentDescription("Back to the start").performClick()
+        settle()
+        assertEquals(0L, tl.lineFrame)
+        assertEquals(gap, tl.pxOf(0), 0.5f)
+    }
+
+    @Test fun aClipAtTheStartIsTrimmedAndCarriedWithoutMovingTheLine() {
+        open(at = 0.0)
+        c.selectedClip = 1 to 1
+        compose.waitForIdle()
+        touch { drag(Offset(x(0.0) + 2f, y(0)), Offset(x(0.5) + 2f, y(0))) }
+        val a = c.song.track(1)!!.clips.first { it.id == 1 }
+        assertNear(0.5, seconds(a.start)); assertNear(0.5, seconds(a.srcStart))
+        assertEquals(0L, tl.lineFrame)
+        // Held and carried back against the names it goes to bar 1 and no further.
+        c.selectedClip = null
+        compose.waitForIdle()
+        touch { drag(Offset(x(2.0), y(0)), Offset(x(1.0), y(0)), hold = 700) }
+        assertEquals(0L, c.song.track(1)!!.clips.first { it.id == 1 }.start)
+        assertEquals(0L, tl.lineFrame)
+    }
+
     @Test fun aThrowGlidesOnAndATouchStopsIt() {
         open()
         touch {

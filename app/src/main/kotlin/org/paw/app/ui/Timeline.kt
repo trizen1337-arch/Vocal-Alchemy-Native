@@ -74,10 +74,19 @@ private const val MAX_FRAMES_PER_PX = 60_000f
 /** How long a seek may take to show up in what the engine reports. */
 private const val SEEK_ECHO_MS = 500L
 
+/** What stays clear beside the track names when bar 1 is up against them, so
+ *  the line there and the grip of a first clip are whole. */
+internal val START_GAP = 8.dp
+
 /**
- * The view over the timeline. The playhead stands still in the middle of the
- * lanes and the song moves under it: [lineFrame] is the frame on that line,
+ * The view over the timeline. [lineFrame] is the frame on the playhead's line,
  * so sliding the song is seeking, and a cut lands where the line is.
+ *
+ * Bar 1 never comes further in than the track names: at the start of a song
+ * the line stands beside them with the whole width ahead of it. Going on, the
+ * line walks to the middle of the lanes, and from there it stands still and
+ * the song moves under it. Going back, the song moves under it until bar 1 is
+ * there again, and only then does the line walk back.
  */
 class TimelineState {
     var framesPerPx by mutableFloatStateOf(300f)
@@ -86,8 +95,22 @@ class TimelineState {
      *  lanes in layout (a draw-phase write is not reliably observed). */
     var laneWidthPx by mutableFloatStateOf(0f)
 
+    /** [START_GAP] in pixels, reported with [laneWidthPx]. */
+    var gapPx by mutableFloatStateOf(0f)
+
+    private var line by mutableLongStateOf(0L)
+
+    /** How far in the line has walked. Never read by itself, see [lineX]. */
+    private var walkedPx by mutableFloatStateOf(Float.MAX_VALUE)
+
     /** The frame under the line. */
-    var lineFrame by mutableLongStateOf(0L)
+    var lineFrame: Long
+        get() = line
+        set(frame) {
+            // Forward the line walks over a song that stands still, until it is in the middle.
+            walkedPx = if (frame > line) lineX + (frame - line) / framesPerPx else lineX
+            line = frame
+        }
 
     /** A finger, or the throw it ended in, has the song: the engine's
      *  playhead waits until it lets go. */
@@ -96,10 +119,24 @@ class TimelineState {
     private var awaited = -1L
     private var awaitedUntil = 0L
 
-    val lineX: Float get() = laneWidthPx / 2f
+    /** Where the line stands: in the middle at most, and with nothing but the gap ahead of bar 1. */
+    val lineX: Float get() = minOf(walkedPx, laneWidthPx / 2f, gapPx + lineFrame / framesPerPx)
 
     fun pxOf(frame: Long): Float = lineX + (frame - lineFrame) / framesPerPx
     fun frameAt(px: Float): Long = lineFrame + ((px - lineX) * framesPerPx).toLong()
+
+    /** Slides the song by [dxPx], as far as a finger went. The song keeps to
+     *  the finger, and a line that isn't in the middle yet goes there as fast. */
+    fun slide(dxPx: Float) {
+        if (dxPx > 0f) {
+            lineFrame = (lineFrame - (dxPx * framesPerPx).toLong()).coerceAtLeast(0)
+        } else {
+            val x = lineX
+            val walk = (laneWidthPx / 2f - x).coerceIn(0f, -dxPx)
+            line += ((walk - dxPx) * framesPerPx).toLong()
+            walkedPx = x + walk
+        }
+    }
 
     /** Zoom around the line, so what is being worked on stays put. */
     fun zoom(factor: Float) {
@@ -110,8 +147,10 @@ class TimelineState {
     /** Show the whole of a song that is [frames] long. */
     fun fitTo(frames: Long) {
         if (laneWidthPx <= 0f) return
-        val farthest = maxOf(lineFrame, frames - lineFrame)
-        framesPerPx = (farthest * 1.04f / lineX).coerceIn(MIN_FRAMES_PER_PX, MAX_FRAMES_PER_PX)
+        // All of it from the names on, unless the line is so far in that the middle comes first.
+        val width = laneWidthPx - gapPx
+        framesPerPx = (maxOf(frames, 2 * lineFrame) * 1.04f / width).coerceIn(MIN_FRAMES_PER_PX, MAX_FRAMES_PER_PX)
+        walkedPx = Float.MAX_VALUE
     }
 
     /** Lets go of the song at [frame], which the engine was asked to seek to.

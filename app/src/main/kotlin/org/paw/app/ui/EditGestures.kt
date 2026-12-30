@@ -147,7 +147,7 @@ internal class TimelineMotion(
     fun drag(dxPx: Float) {
         if (locked || dxPx == 0f) return
         tl.held = true
-        tl.lineFrame = (tl.lineFrame - (dxPx * tl.framesPerPx).toLong()).coerceAtLeast(0)
+        tl.slide(dxPx)
     }
 
     /** The finger is off; [velocity] is in pixels a second, see [throwOf]. */
@@ -356,7 +356,9 @@ internal fun Modifier.timelineGestures(
                 x > tl.laneWidthPx - rim && gone.x > 0 -> -(x - tl.laneWidthPx + rim) / rim
                 else -> 0f
             }.coerceIn(-1.4f, 1.4f)
-            if (push != 0f && controller.status.transport == TRANSPORT_STOPPED) motion.drag(push * 9.dp.toPx())
+            // With bar 1 there already nothing is left to draw along but the line, which stays.
+            val more = push < 0f || tl.frameAt(tl.gapPx) > 0
+            if (push != 0f && more && controller.status.transport == TRANSPORT_STOPPED) motion.drag(push * 9.dp.toPx())
             val up = finger.y - rim
             val low = finger.y - (size.height - rim)
             if (edit.drag is ClipDrag.Move) {

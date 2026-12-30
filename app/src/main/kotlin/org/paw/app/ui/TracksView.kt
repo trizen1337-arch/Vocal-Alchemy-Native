@@ -150,7 +150,10 @@ internal fun TracksView(
                 Modifier
                     .fillMaxSize()
                     .padding(start = headerW)
-                    .onSizeChanged { tl.laneWidthPx = it.width.toFloat() },
+                    .onSizeChanged {
+                        tl.gapPx = with(density) { START_GAP.toPx() }
+                        tl.laneWidthPx = it.width.toFloat()
+                    },
             ) {
                 drawGrid(tl, song, ui.clockAsTime)
                 drawLine(Colors.text, Offset(tl.lineX, 0f), Offset(tl.lineX, size.height), strokeWidth = 1.5.dp.toPx())

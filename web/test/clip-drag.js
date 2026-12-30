@@ -21,9 +21,10 @@ try {
   await page.setViewportSize({width:1280,height:800});
   await page.waitForTimeout(1500);
   await page.screenshot({path:'/tmp/clip-before.png'});
-  await page.mouse.move(766,128);
+  // The song begins beside the track names (168 px and a small gap), so its first clip is just right of them.
+  await page.mouse.move(218,128);
   await page.mouse.down();
-  await page.mouse.move(916,128,{steps:8});
+  await page.mouse.move(368,128,{steps:8});
   await page.mouse.up();
   await page.screenshot({path:'/tmp/clip-after.png'});
   const before = song.tracks[0].clips[0];
