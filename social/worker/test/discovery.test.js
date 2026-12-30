@@ -139,11 +139,11 @@ test('radio and all promoted placements count as plays but cannot place a song o
   const w = world();
   const a = await w.user('artist');
   const id = await w.track(a);
-  for (const source of ['crew', 'push', 'boost', 'radio']) {
+  for (const source of ['crew', 'push', 'boost', 'radio', 'spotlight']) {
     const fan = await w.user('fan' + source);
     await w.post(`/v1/tracks/${id}/play`, fan, { source });
   }
-  assert.deepEqual(Object.values(w.sql('SELECT plays_n, boost_plays_n FROM tracks')), [4, 4]);
+  assert.deepEqual(Object.values(w.sql('SELECT plays_n, boost_plays_n FROM tracks')), [5, 5]);
   for (const week of [weekOf(w.now()), null]) assert.deepEqual(await ranking(w.env, 'songs', week), []);
 });
 

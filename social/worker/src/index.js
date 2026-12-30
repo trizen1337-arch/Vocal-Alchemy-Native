@@ -47,6 +47,7 @@ import { fits } from './fits.js';
 import * as hearings from './hearings.js';
 import * as reviews from './teamreviews.js';
 import * as editorial from './editorial.js';
+import * as editorialPicks from './editorialPicks.js';
 import * as gifts from './gifts.js';
 import * as radio from './radio.js';
 import * as barvis from './barvis.js';
@@ -85,6 +86,7 @@ const ROUTES = [
   ['DELETE', '/v1/me/google', unlinkGoogle],
   ['GET', '/v1/me/identity', auth.myIdentity],
   ['GET', '/v1/me/editorial', editorial.mine],
+  ['GET', '/v1/editorial/tracks/:id', (r, env, u, id) => editorialPicks.trackPicks(r, env, id)],
   ['GET', '/v1/admin/editorial/:handle', (r, env, u, handle) => editorial.inspect(r, env, handle)],
   ['PUT', '/v1/admin/editorial/:handle', (r, env, u, handle) => editorial.setAssignment(r, env, handle)],
   ['PUT', '/v1/me/email', auth.enableEmailSignIn],
@@ -446,8 +448,8 @@ const ROUTES = [
   ['DELETE', '/v1/admin/releases/:code', (r, env, u, code) => problems.takeBack(r, env, code)],
   ['POST', '/v1/admin/roles', (r, env) => team.setRole(r, env)],
   ['POST', '/v1/admin/membership', (r, env) => members.giveMembership(r, env)],
-  ['POST', '/v1/admin/spotlight', (r, env) => team.spotlight(r, env)],
-  ['POST', '/v1/admin/feature', (r, env) => team.feature(r, env)],
+  ['POST', '/v1/admin/spotlight', (r, env) => editorialPicks.spotlight(r, env)],
+  ['POST', '/v1/admin/feature', (r, env) => editorialPicks.feature(r, env)],
   ['POST', '/v1/admin/verify', (r, env) => team.verify(r, env)],
   ['POST', '/v1/admin/password-reset', (r, env) => auth.adminReset(r, env)],
   ['POST', '/v1/admin/calibration', (r, env) => judge.setCalibration(r, env)],

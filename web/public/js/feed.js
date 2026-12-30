@@ -1,11 +1,11 @@
 // The feed, a song's own page with its comments, and its numbers.
 import { html, useState, useEffect } from './vendor/preact.js';
 import { session, useSession, useLoad, usePages, useStore, api, q, isPhoto, label, ago, day, shortDay, count, compact, grouped, word, earName, GENRES } from './core.js';
-import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, More, Tabs, Chips, Empty, Waiting, Ready, Words, Section, Panel, Bar, MoreMenu, Face, Name, InputBar, Input, Labeled, SwitchRow, PicturePick, act, Numbers } from './look.js';
+import { cx, Icon, IconButton, Push, TextAction, MenuRow, Page, Scroll, More, Tabs, Chips, Empty, Waiting, Ready, Words, Section, Panel, Bar, MoreMenu, Face, Name, InputBar, Input, Labeled, SwitchRow, PicturePick, act, Numbers } from './look.js';
 import { OnAir } from './radio.js';
 import { SongRow, SongCard, BattleCard, PersonRow } from './cards.js';
 import { share, report } from './actions.js';
-import { Shield, teamTools } from './tools.js';
+import { Shield, teamTools, editorialPicks } from './tools.js';
 import { InstallHint } from './install.js';
 import { WhoElse, AskedOn, tagged, onSong } from './tagging.js';
 import { linkProject, unlinkProject } from './collabs.js';
@@ -109,6 +109,7 @@ export function TrackPage({ id }) {
       ${t.status !== 'live' && html`<p class="notice">${t.status === 'hidden' ? 'Hidden until the team has decided about it' : "This one isn't out yet"}</p>`}
       ${t.asksYou && html`<div class="gap"><${AskedOn} t=${t} then=${load.again}/></div>`}
       <${SongCard} track=${t} whole/>
+      ${session.me?.canCurate && t.status === 'live' && !isPhoto(t) && !t.battleOnly && html`<div class="gap"><${MenuRow} g="Award" text="Editorial selections" arrow onClick=${() => editorialPicks(id, load.again)}/></div>`}
       ${t.collabId && html`<${LeadCard} g="Handshake" text=${mine ? 'Manage collaboration' : 'Collaborate on this song'} to=${`/collab/${t.collabId}`}/>`}
       ${mine && t.canLinkProject && (t.collabId ? html`<div class="gap"><${TextAction} text="Unlink project" onClick=${() => unlinkProject(t, load.again)}/></div>` : html`<${LeadCard} g="Mic" text="Link a Studio project" onClick=${() => linkProject(t, load.again)}/>`)}
       ${t.battleId && html`<${LeadCard} g="Battle" text="Hear the battle it's from" to=${`/battle/${t.battleId}`}/>`}${t.contestId && html`<${LeadCard} g="Trophy" text="See the contest it's in" to=${`/contest/${t.contestId}`}/>`}
@@ -179,7 +180,7 @@ export function LikersPage({ id }) {
 
 // A song's numbers ------------------------------------------------------------
 
-const SOURCES = { organic: 'Feed, charts and pages', link: 'Shared links', push: 'While it was in Hot', crew: 'Crew push', boost: 'Boosts', radio: 'Deivox Radio', again: 'Played again', own: 'You' };
+const SOURCES = { organic: 'Feed, charts and pages', link: 'Shared links', push: 'While it was in Hot', crew: 'Crew push', boost: 'Boosts', radio: 'Deivox Radio', spotlight: 'Discover spotlight', again: 'Played again', own: 'You' };
 export function NumbersPage({ id }) {
   const load = useLoad(`stats-${id}`, () => api.get(`/v1/tracks/${id}/stats`));
   return html`<${Page} title="Numbers" subtitle=${load.value?.track?.title}><${Scroll} className="gaps" again=${load.again} busy=${load.busy}><${Ready} load=${load}>${(s) => {

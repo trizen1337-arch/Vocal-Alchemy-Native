@@ -23,10 +23,10 @@ test('Deivox Radio: what the team picked, the same for everyone, and it moves wi
   assert.equal((await w.put(`/v1/radio/${songs[0]}`, mod, { note: 'That second verse' })).status, 201);
   assert.equal((await w.put(`/v1/radio/${songs[0]}`, mod, { note: 'That whole second verse' })).status, 200);
   for (let i = 1; i < 4; i++) await w.put(`/v1/radio/${songs[i]}`, boss, {});
-  await w.post('/v1/admin/feature', mod, { trackId: songs[4] });
+  assert.equal((await w.post('/v1/admin/feature', boss, { trackId: songs[4] })).status, 200);
   assert.equal((await w.put('/v1/radio/t_nothing', mod, {})).status, 404);
   const one = await radio(b);
-  assert.deepEqual(one.line.map((t) => t.title).sort(), ['s0', 's1', 's2', 's3', 's4']);
+  assert.deepEqual(one.line.map((t) => t.title).sort(), ['s0', 's1', 's2', 's3']);
   assert.ok(one.line.every((t) => t.slot === 'radio' && !t.boosted));
   assert.deepEqual([one.picks[songs[0]].note, one.picks[songs[0]].by.handle, one.picks[songs[4]]], ['That whole second verse', 'modone', undefined]);
   assert.deepEqual((await radio(a)).line.map((t) => t.id), one.line.map((t) => t.id));
@@ -44,7 +44,7 @@ test('Deivox Radio: what the team picked, the same for everyone, and it moves wi
   await w.post('/v1/admin/actions', boss, { action: 'hide', targetType: 'track', targetId: songs[2] });
   await w.del(`/v1/tracks/${songs[3]}`, a);
   w.advance(10 * 60_000);
-  assert.deepEqual((await radio(b)).line.map((t) => t.title).sort(), ['s0', 's4']);
+  assert.deepEqual((await radio(b)).line.map((t) => t.title).sort(), ['s0']);
   assert.deepEqual((await w.get('/v1/radio/picks', mod)).body.picks.map((p) => p.track.title), ['s0']);
   await w.put('/v1/users/artist/block', b);
   assert.deepEqual((await radio(b)).line, []);

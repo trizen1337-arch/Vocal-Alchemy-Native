@@ -139,19 +139,11 @@ export function interleave(organic, pushed, boosted, length) {
   return out;
 }
 
-/** The turn in Hot that a song featured at [since] has at [t]: when it began, or null between two. */
-export function featuredTurn(since, t) {
-  const gap = RULES.featuredHot.gapHours * HOUR;
-  let start = since;
-  for (let a = 1, b = 2; start + a * gap <= t; [a, b] = [b, a + b]) start += a * gap;
-  return start <= t && t < start + RULES.featuredHot.hours * HOUR ? start : null;
-}
-
 /** Everything that could be in Hot right now, ranked for everyone and kept two minutes. */
 async function hotLine(env) {
   return cached(env, 'hot', RULES.hotCacheMs, async () => {
     const t = now(env);
-    const [songs, pushed, boosted, picked] = (await env.DB.batch([
+    const [songs, pushed, boosted] = (await env.DB.batch([
       env.DB.prepare(
         `SELECT t.id, t.user_id, t.live_at, t.rate_sw sw, t.rate_w w, t.judged_count - t.feedback_n judged_count, t.plays_n - t.boost_plays_n plays, t.likes_n FROM tracks t JOIN users u ON u.id = t.user_id
           WHERE ${LIVE} AND t.kind = 'song' AND t.live_at >= ? ORDER BY t.live_at DESC LIMIT 500`,
@@ -169,12 +161,8 @@ async function hotLine(env) {
             UNION ALL SELECT track_id, starts_at FROM credit_pushes WHERE starts_at <= ?1 AND ends_at > ?1
           ) b JOIN tracks t ON t.id = b.track_id JOIN users u ON u.id = t.user_id WHERE ${LIVE} GROUP BY t.id ORDER BY MAX(b.starts_at) DESC`,
       ).bind(t),
-      env.DB.prepare(`SELECT t.id, t.user_id, t.featured_at FROM tracks t JOIN users u ON u.id = t.user_id WHERE ${LIVE} AND t.kind = 'song' AND t.featured_at IS NOT NULL`),
     ])).map((r) => r.results);
-    // The team's picks whose turn it is stand with the songs that were sent, newest turn first.
-    const sent = new Set(pushed.map((c) => c.id));
-    const turns = picked.map((c) => ({ id: c.id, user_id: c.user_id, at: featuredTurn(c.featured_at, t), pick: 1 })).filter((c) => c.at !== null && !sent.has(c.id));
-    const fresh = [...pushed, ...turns].sort((a, b) => b.at - a.at);
+    const fresh = pushed;
     // Nobody can find a song that starts at the bottom. Its artist's newest, and after the ones somebody sent.
     const had = new Set(fresh.map((c) => c.id)), by = new Set(fresh.map((c) => c.user_id));
     for (const c of songs) {

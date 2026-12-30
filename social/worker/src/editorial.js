@@ -1,28 +1,7 @@
 import { requireFresh, requireUser } from './auth.js';
 import { body, fail, privateJson } from './util.js';
 import { logged } from './team.js';
-
-const KEYS = {
-  permission: ['reviewer', 'judge', 'curator'],
-  title: ['founding_reviewer', 'founding_judge', 'founding_curator'],
-};
-
-// Use the same restrictive bands, holds and verified signals as community access.
-// The SQL predicate is also used inside writes so a revoked grant cannot be used later.
-const eligible = (u) => `${u}.banned = 0 AND ${u}.deleted = 0 AND ${u}.play_reviewer = 0
-  AND ${u}.age_hold = 0 AND ${u}.age_band IN ('unknown', 'adult')
-  AND NOT EXISTS (SELECT 1 FROM account_age_signals WHERE user_id = ${u}.id AND band != 'adult')`;
-
-const inheritedReview = (u) => `(${u}.owner = 1 OR ${u}.role IN ('reviewer', 'mod', 'admin'))`;
-function permissionSql(u, key) {
-  if (!KEYS.permission.includes(key)) throw new TypeError('Unknown editorial permission');
-  return `(${eligible(u)} AND COALESCE(
-    (SELECT enabled FROM editorial_assignments WHERE user_id = ${u}.id AND kind = 'permission' AND key = '${key}'),
-    ${key === 'reviewer' ? inheritedReview(u) : '0'}
-  ))`;
-}
-
-export const reviewerSql = (u) => permissionSql(u, 'reviewer');
+import { eligible, KEYS, permissionSql, reviewerSql } from './editorialAccess.js';
 
 export async function requireEditorialPermission(env, user, key) {
   const allowed = await env.DB.prepare(`SELECT 1 FROM users u WHERE u.id = ? AND ${permissionSql('u', key)}`).bind(user.id).first();

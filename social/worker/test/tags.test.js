@@ -4,7 +4,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { world } from './harness.js';
 import { RULES } from '../src/rules.js';
-import { featuredTurn } from '../src/feeds.js';
 
 const handles = (l) => l.map((p) => p.handle);
 const lines = async (w, u) => (await w.get('/v1/activity', u)).body.items.filter((i) => i.kind.startsWith('feat')).map((i) => i.kind);
@@ -161,35 +160,4 @@ test('who has the song open to judge it and says yes can\'t rate it any more', a
   assert.equal((await w.post(`/v1/judge/${open.id}/rate`, j, { score: 10 })).body.error, 'assignment_closed');
   assert.equal((await w.post('/v1/judge/next', j)).body.assignment, null);
   assert.equal((await w.get(`/v1/tracks/${id}`, a)).body.track.judged.count, 0);
-});
-
-test('a featured song goes into Hot at once, and comes back after longer and longer breaks', async () => {
-  const H = 3_600_000, g = RULES.featuredHot;
-  // Day by day, by the rule itself: 36 hours, then 72, 108, 180, 288 …
-  const starts = [];
-  for (let h = 0, last = null; h < 24 * 60; h++) { const s = featuredTurn(0, h * H); if (s !== null && s !== last) { starts.push(s / H); last = s; } }
-  assert.deepEqual(starts, [0, 36, 108, 216, 396, 684, 1152]);
-  assert.deepEqual([featuredTurn(5, 4), featuredTurn(0, g.hours * H - 1), featuredTurn(0, g.hours * H)], [null, 0, null]);
-
-  const w = world();
-  const boss = await w.user('boss'), a = await w.user('artist');
-  const old = await w.track(a, 'Old gem');
-  w.advance(20 * 24 * H); // too old for Hot by itself
-  for (let i = 0; i < 6; i++) await w.track(a, `new ${i}`);
-  const hot = async () => (await w.get('/v1/feed/hot', a)).body.tracks;
-  assert.ok(!(await hot()).some((t) => t.id === old));
-  await w.post('/v1/admin/feature', boss, { trackId: old });
-  // Right away, on the fourth place, with the word Featured and not "Pushed".
-  const now = await hot();
-  assert.deepEqual([now[3].id, now[3].slot, now[3].featured, now.length], [old, 'organic', true, 7]);
-  w.advance(25 * H);
-  assert.ok(!(await hot()).some((t) => t.id === old));
-  w.advance(12 * H);
-  assert.equal((await hot())[3].id, old);
-  // One that stands high by itself isn't moved down for being picked.
-  const best = (await hot())[0].id;
-  await w.post('/v1/admin/feature', boss, { trackId: best });
-  assert.equal((await hot()).findIndex((t) => t.id === best), 0);
-  await w.post('/v1/admin/feature', boss, { trackId: old, on: false });
-  assert.ok(!(await hot()).some((t) => t.id === old));
 });

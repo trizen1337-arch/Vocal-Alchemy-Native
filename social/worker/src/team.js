@@ -17,9 +17,10 @@ import { person, personCols } from './views.js';
 import { shopOpen, shopReady, takings } from './pay.js';
 import { waitingReviews } from './teamreviews.js';
 import { serve } from './media.js';
+import { pickState } from './editorialPicks.js';
 
 const NEEDS = {
-  radio: 1, feature: 1, shelf: 1, beatday: 1, dismiss: 1, hide: 1, restore: 1, picture_off: 1, picture_on: 1, warn: 1, mute: 1, unmute: 1,
+  radio: 1, shelf: 1, beatday: 1, dismiss: 1, hide: 1, restore: 1, picture_off: 1, picture_on: 1, warn: 1, mute: 1, unmute: 1,
   remove: 2, ban: 2, unban: 2, verify: 2, member: 2, reset: 2, role: 2, credits: 3,
 };
 const TO_PEOPLE = ['warn', 'mute', 'unmute', 'ban', 'unban'];
@@ -186,7 +187,7 @@ export async function card(request, env, type, id) {
   const at = now(env);
   const no = await barred(env, user, found);
   const last = t.person ? null : await wasUs(env, type, id);
-  const [open, log, warned, radio, shelves, spotlight, credit] = (await env.DB.batch([
+  const [open, log, warned, radio, shelves] = (await env.DB.batch([
     env.DB.prepare(`SELECT reason, note FROM reports WHERE target_type = ? AND target_id = ? AND status = 'open' ORDER BY created_at DESC LIMIT 50`).bind(type, id),
     t.person
       ? env.DB.prepare(`SELECT ${LOG} WHERE m.person_id = ?1 OR (m.target_type = 'user' AND m.target_id = ?1) ORDER BY m.created_at DESC, m.rowid DESC LIMIT 20`).bind(id)
@@ -194,8 +195,6 @@ export async function card(request, env, type, id) {
     env.DB.prepare(`SELECT SUM(action = 'warn') warned, SUM(action IN ('hide', 'remove')) taken FROM mod_actions WHERE person_id = ? AND created_at > ?`).bind(who.id, at - 90 * DAY),
     env.DB.prepare(`SELECT r.note, u.handle, u.display_name FROM radio r LEFT JOIN users u ON u.id = r.added_by WHERE r.track_id = ?`).bind(id),
     env.DB.prepare(`SELECT p.title FROM playlist_tracks x JOIN playlists p ON p.id = x.playlist_id AND p.official = 1 AND p.status = 'live' WHERE x.track_id = ? LIMIT 5`).bind(id),
-    env.DB.prepare(`SELECT note, ends_at FROM artist_spotlights WHERE track_id = ? AND ends_at > ?`).bind(id, at),
-    env.DB.prepare(`SELECT 1 FROM track_feats WHERE track_id = ? AND user_id = ?`).bind(id, user.id),
   ])).map((r) => r.results);
   const can = [];
   // Each picture on it, and each the team took off that can still come back.
@@ -205,7 +204,10 @@ export async function card(request, env, type, id) {
     if (row[which] || off) pictures.push({ which, path: `/v1/team/${type}/${encodeURIComponent(id)}/picture/${which}`, off: !!off });
   }
   const add = (...list) => { for (const a of list) if (rank(user) >= NEEDS[a]) can.push(a); };
-  if (type === 'track' && row.status === 'live' && row.kind === 'song' && !row.is_calibration && !row.battle_only) add('radio', 'feature', 'shelf');
+  const editorial = type === 'track' && row.status === 'live' && row.kind === 'song' && !row.is_calibration && !row.battle_only
+    ? await pickState(env, user, id, at) : null;
+  if (type === 'track' && row.status === 'live' && row.kind === 'song' && !row.is_calibration && !row.battle_only) add('radio', 'shelf');
+  if (editorial && (editorial.can_approve || row.featured_at !== null)) can.push('feature');
   if (type === 'beat' && row.status === 'live') add('beatday');
   if (!no) {
     if (open.length) add('dismiss');
@@ -229,8 +231,8 @@ export async function card(request, env, type, id) {
     pictures,
     item: t.person ? null : {
       type, id, name: nameOf(type, row), text: ['message', 'room_message', 'comment'].includes(type) ? row.body : '', status: row.status, at: row.created_at,
-      canSpotlight: can.includes('feature') && who.id !== user.id && !credit.length && !who.banned && !who.deleted,
-      spotlight: spotlight.length ? { note: spotlight[0].note, endsAt: spotlight[0].ends_at } : null,
+      canSpotlight: !!(editorial?.can_approve || editorial?.ends_at),
+      spotlight: editorial?.ends_at ? { note: editorial.note, endsAt: editorial.ends_at } : null,
       radio: radio[0] ? { by: radio[0].display_name || radio[0].handle || '', note: radio[0].note } : null, featured: !!row.featured_at, shelves: shelves.map((s) => s.title),
     },
     reports: { open: open.length, reasons: [...new Set(open.map((r) => r.reason))], notes: open.map((r) => r.note).filter(Boolean).slice(0, 5) },
@@ -418,53 +420,6 @@ export async function giveCredits(request, env) {
 }
 
 // Picking ---------------------------------------------------------------------
-
-// A time-limited introduction to an artist. One song represents them at a time.
-export async function spotlight(request, env) {
-  const user = await requireUser(request, env);
-  requireTeam(user);
-  const b = await body(request);
-  const on = b.on !== false;
-  const id = String(b.trackId || '');
-  const track = await env.DB.prepare(
-    `SELECT t.user_id, EXISTS(SELECT 1 FROM track_feats WHERE track_id = t.id AND user_id = ?) credit
-       FROM tracks t JOIN users u ON u.id = t.user_id
-      WHERE t.id = ? AND t.status = 'live' AND t.kind = 'song' AND t.is_calibration = 0 AND t.battle_only = 0
-        AND u.banned = 0 AND u.deleted = 0`,
-  ).bind(user.id, id).first();
-  if (!track) fail(404, 'no_track');
-  if (track.user_id === user.id || track.credit) fail(403, 'own_work');
-  const note = on ? str(b.note, { name: 'note', min: 1, max: 140 }) : '';
-  const t = now(env);
-  await runAll(env, [
-    on ? env.DB.prepare(
-      `INSERT INTO artist_spotlights (artist_id, track_id, note, added_by, starts_at, ends_at) VALUES (?, ?, ?, ?, ?, ?)
-        ON CONFLICT(artist_id) DO UPDATE SET track_id = excluded.track_id, note = excluded.note, added_by = excluded.added_by,
-          starts_at = excluded.starts_at, ends_at = excluded.ends_at`,
-    ).bind(track.user_id, id, note, user.id, t, t + 7 * DAY)
-      : env.DB.prepare('DELETE FROM artist_spotlights WHERE track_id = ?').bind(id),
-    logged(env, user, on ? 'spotlight' : 'unspotlight', 'track', id, { about: track.user_id }),
-  ]);
-  return json({ ok: true });
-}
-
-/** POST /v1/admin/feature {trackId, on} */
-export async function feature(request, env) {
-  const user = await requireUser(request, env);
-  requireTeam(user);
-  const b = await body(request);
-  const on = b.on !== false;
-  const track = await env.DB.prepare(`SELECT id, user_id, featured_at FROM tracks WHERE id = ? AND status = 'live' AND kind = 'song'`).bind(String(b.trackId || '')).first();
-  if (!track) fail(404, 'no_track');
-  if (on === !!track.featured_at) return json({ ok: true });
-  await runAll(env, [
-    env.DB.prepare(`UPDATE tracks SET featured_at = ? WHERE id = ?`).bind(on ? now(env) : null, track.id),
-    on && notice(env, { to: track.user_id, key: `featured:${track.id}`, kind: 'featured', track: track.id }),
-    logged(env, user, on ? 'feature' : 'unfeature', 'track', track.id),
-    forget(env, 'discover'), forget(env, 'radio'), forget(env, 'hot'),
-  ]);
-  return json({ ok: true });
-}
 
 /** POST /v1/admin/verify {handle, on} */
 export async function verify(request, env) {

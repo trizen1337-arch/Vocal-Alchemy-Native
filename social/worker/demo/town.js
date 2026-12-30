@@ -64,6 +64,7 @@ export async function town(realNow = Date.now()) {
   await must(w.post('/v1/admin/verify', owner, { handle: 'kaylo' }));
   await must(w.post('/v1/admin/verify', owner, { handle: 'beatdoctor' }));
   await must(w.post('/v1/me/confirm', owner, { key: keyOf('test-pass-123') }));
+  await must(w.put('/v1/admin/editorial/quietstorm', owner, { kind: 'permission', key: 'curator', enabled: true }));
   for (const handle of ['versace_v', 'big_lenox']) await must(w.post('/v1/admin/membership', owner, { handle, days: 90 }));
   const strangers = ['quietstorm', 'nova_slate', 'big_lenox']; // to him, though they follow him
   for (const a of all()) for (const b of all()) if (a !== b && !(a === owner && strangers.includes(b.handle))) await must(w.put(`/v1/users/${b.handle}/follow`, a));
@@ -193,7 +194,7 @@ export async function town(realNow = Date.now()) {
   await must(w.put(`/v1/comments/${c1.id}/like`, owner));
   await must(w.put(`/v1/comments/${c1.id}/like`, p.minaray));
   await must(w.put(`/v1/comments/${c1.id}/pin`, owner));
-  await must(w.post('/v1/admin/feature', owner, { trackId: songs.mecca }));
+  await must(w.post('/v1/admin/feature', p.quietstorm, { trackId: songs.mecca }));
   w.sql(`UPDATE tracks SET plays_n = plays_n + 2410 WHERE id = ? RETURNING id`, songs.mecca);
   w.sql(`UPDATE tracks SET plays_n = plays_n + 1040 WHERE id = ? RETURNING id`, songs.wicked);
   // The weeks before, for the owner's statistics: his link went round, and people came by his page.

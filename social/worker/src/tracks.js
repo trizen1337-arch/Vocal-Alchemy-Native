@@ -442,6 +442,7 @@ export async function deleteTrack(request, env, id) {
     ...(await letGo(env, 'track_id = ?', id, { wipe: true })),
     ...forgetTags(env, [track]),
     env.DB.prepare(`DELETE FROM feat_asks WHERE track_id = ?`).bind(id),
+    env.DB.prepare(`DELETE FROM editorial_collaborators WHERE track_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM notices WHERE track_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM track_tags WHERE track_id = ?`).bind(id),
     env.DB.prepare(`DELETE FROM playlist_tracks WHERE track_id = ?`).bind(id),
@@ -495,7 +496,7 @@ export async function play(request, env, id) {
   const viewer = await requireUser(request, env);
   const track = await visibleTrack(env, id, viewer);
   const b = await body(request);
-  const source = ['organic', 'push', 'crew', 'boost', 'radio'].includes(b.source) ? b.source : 'organic';
+  const source = ['organic', 'push', 'crew', 'boost', 'radio', 'spotlight'].includes(b.source) ? b.source : 'organic';
   if (track.kind !== 'song') return json({ counted: false, plays: track.plays_n });
   // Heard on a train, told later: it counts for the day it was heard.
   const t = now(env);

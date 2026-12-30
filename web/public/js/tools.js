@@ -3,7 +3,7 @@
 // It shows only what this member of the team may do; the server decides that,
 // and checks it again when it's done.
 import { html, useState } from './vendor/preact.js';
-import { session, useLoad, api, count, ago, left, longDay, day, copy } from './core.js';
+import { session, useLoad, api, q, count, ago, left, longDay, day, copy } from './core.js';
 import { cx, Icon, IconButton, SheetBody, Section, Panel, MenuRow, SwitchRow, TextAction, Push, Input, Labeled, HandleInput, Ready, ask, askLine, act } from './look.js';
 import { REASONS, addToPlaylist } from './actions.js';
 
@@ -75,14 +75,38 @@ const standing = (p) => [p.handle && `@${p.handle}`, { owner: 'the owner', admin
 /** What's worth hearing: the radio, Featured, Deivox's playlists, the beat of the day. */
 function Picking({ type, id, c, load, then, close }) {
   const i = c.item, radio = (on, note) => act(async () => { if (on) await api.put(`/v1/radio/${id}`, { note }); else await api.delete(`/v1/radio/${id}`); load.again(); then?.(); session.say(on ? "It's on Deivox Radio" : "It's off the radio"); });
-  const spotlight = (on, note = '') => act(async () => { await api.post('/v1/admin/spotlight', { trackId: id, on, note }); load.again(); then?.(); session.say(on ? 'Artist featured for 7 days' : 'Artist feature ended'); });
   if (type === 'beat') return html`<${Section} text="Pick it"/><${MenuRow} text="Beat of the day" g="Calendar" about="In place of the one that is on today" onClick=${() => { close(); act(async () => { await api.post('/v1/admin/beatday', { beatId: id }); then?.(); session.say("It's the beat of the day"); }); }}/>`;
   return html`<${Section} text="Pick it"/>
     <${SwitchRow} text="Deivox Radio" g="Radio" on=${!!i.radio} about=${i.radio?.note?.trim() ? `“${i.radio.note}”` : 'Plays for everyone who tunes in'} onChange=${(on) => radio(on)}/>
     ${i.radio && html`<div class="indent"><${TextAction} text=${i.radio.note?.trim() ? 'Change what you said' : 'Say why you picked it'} onClick=${() => askLine('Why this one?', 'Listeners see it while it plays', (t) => radio(true, t || undefined), { start: i.radio.note, max: 140, lines: 2 })}/></div>`}
-    ${i.canSpotlight && html`<${SwitchRow} text="Feature artist" g="Star" on=${!!i.spotlight} about=${i.spotlight?.note || 'Show this song on Discover for 7 days. Replaces their current feature.'} onChange=${(on) => (on ? askLine('Why this artist?', 'Introduce them to listeners', (note) => note && spotlight(true, note), { max: 140, lines: 2 }) : spotlight(false))}/>`}
-    <${SwitchRow} text="Featured song" g="Award" on=${i.featured} about="On Discover, where everyone looks first" onChange=${(on) => act(async () => { await api.post('/v1/admin/feature', { trackId: id, on }); load.again(); then?.(); session.say(on ? 'Featured' : 'Not featured any more'); })}/>
+    ${(c.can.includes('feature') || i.canSpotlight) && html`<${MenuRow} text="Editorial selections" g="Award" arrow onClick=${() => { close(); editorialPicks(id, then); }}/>`}
     <${MenuRow} text="Add to a playlist" g="AddToList" about=${i.shelves.length ? `On ${i.shelves.join(', ')}` : "One of Deivox's, or your own"} arrow onClick=${() => addToPlaylist({ id })}/>`;
+}
+
+/** A curator can open this directly from a song, without access to Team Tools. */
+export const editorialPicks = (id, then) => session.show(() => html`<${EditorialPicks} id=${id} then=${then}/>`);
+
+function EditorialPicks({ id, then }) {
+  const load = useLoad(`editorial-track-${id}`, () => api.get(`/v1/editorial/tracks/${q(id)}`));
+  const change = (kind, on, note) => act(async () => {
+    await api.post(kind === 'feature' ? '/v1/admin/feature' : '/v1/admin/spotlight', { trackId: id, on, note });
+    then?.();
+    session.say(kind === 'feature' ? (on ? 'Featured' : 'Not featured any more') : (on ? 'Artist featured for 7 days' : 'Artist feature ended'));
+  });
+  return html`<${SheetBody} title="Editorial selections"><${Ready} load=${load}>${(data) => {
+    if (load.busy) return html`<p class="small pad" role="status">Loading editorial selections…</p>`;
+    if (load.failed) return html`<p class="notice pad">${load.failed}</p>`;
+    const featured = data.featuredAt != null, spot = data.spotlight;
+    return html`<${Section} text="Permanent recognition"/>
+      ${(featured || data.canApprove) && html`<${SwitchRow} text="Featured song" g="Award" on=${featured} about="Stays in Featured until someone explicitly revokes it" onChange=${(on) => on
+        ? ask('Recognize this song?', 'The song will be added to Featured.', 'Approve recognition', () => change('feature', true), false)
+        : ask('Revoke recognition?', 'This removes the song from Featured and records who revoked it.', 'Revoke recognition', () => change('feature', false))}/>`}
+      <${Section} text="Temporary Discover spotlight"/>
+      ${(spot || data.canApprove) && html`<${SwitchRow} text="Feature artist" g="Star" on=${!!spot} about=${spot ? `${spot.note} · Ends ${longDay(spot.endsAt)}` : 'Show this song on Discover for 7 days. Replaces their current feature.'} onChange=${(on) => on
+        ? askLine('Why this artist?', 'Introduce them to listeners', (note) => note.trim() && change('spotlight', true, note), { max: 140, lines: 2, yes: 'Approve spotlight' })
+        : ask('End this spotlight?', 'The song keeps any permanent recognition.', 'End spotlight', () => change('spotlight', false))}/>`}
+      ${!data.canApprove && html`<p class="small pad">Someone independent must approve this song.</p>`}`;
+  }}<//><//>`;
 }
 
 /** About whoever it belongs to. */

@@ -59,7 +59,7 @@ export async function discoveryShelves(env, viewer, at) {
   const all = editorial.results;
   const offset = Math.floor(at / HOUR) % Math.max(1, all.length);
   const picks = all.slice(offset).concat(all.slice(0, offset)).slice(0, 8);
-  const used = new Set(picks.map((x) => x.user_id));
+  const used = new Set();
   const songs = new Map(available.results.map((x) => [x.id, x]));
   const choose = (shelf) => {
     const ids = [];
@@ -77,7 +77,7 @@ export async function discoveryShelves(env, viewer, at) {
   const tracks = await trackViews(env, [...picks.map((x) => x.id), ...first, ...emerging], viewer);
   const byId = new Map(tracks.map((x) => [x.id, x]));
   return {
-    spotlights: picks.filter((x) => byId.has(x.id)).map((x) => ({ track: byId.get(x.id), note: x.note, endsAt: x.ends_at })),
+    spotlights: picks.filter((x) => byId.has(x.id)).map((x) => ({ track: { ...byId.get(x.id), slot: 'spotlight', boosted: false }, note: x.note, endsAt: x.ends_at })),
     firstListen: first.map((id) => byId.get(id)).filter(Boolean),
     emerging: emerging.map((id) => byId.get(id)).filter(Boolean),
   };

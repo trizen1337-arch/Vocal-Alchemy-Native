@@ -18,17 +18,16 @@ async function line(env) {
   const t = now(env);
   const day = dayOf(t);
   return cached(env, 'radio', RULES.radio.cacheMs, async () => {
-    const [picks, featured] = (await env.DB.batch([
-      env.DB.prepare(`SELECT t.id, t.user_id, t.duration_ms FROM radio r JOIN tracks t ON t.id = r.track_id JOIN users u ON u.id = t.user_id WHERE ${LIVE} ORDER BY r.added_at DESC LIMIT ${RULES.radio.picksMax}`),
-      env.DB.prepare(`SELECT t.id, t.user_id, t.duration_ms FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.featured_at IS NOT NULL AND ${LIVE} ORDER BY t.featured_at DESC LIMIT 20`),
-    ])).map((r) => r.results);
+    const { results: picks } = await env.DB.prepare(
+      `SELECT t.id, t.user_id, t.duration_ms FROM radio r JOIN tracks t ON t.id = r.track_id JOIN users u ON u.id = t.user_id WHERE ${LIVE} ORDER BY r.added_at DESC LIMIT ${RULES.radio.picksMax}`,
+    ).all();
     const line = picks.map((p) => [p.id, p.user_id, p.duration_ms, 1]);
     const seen = new Set(picks.map((p) => p.id));
     // The best of the app fills what the picks leave open.
     const charted = [...(await ranking(env, 'songs', weekOf(t))), ...(await ranking(env, 'songs', weekOf(t - 7 * DAY)))].slice(0, 60).map((s) => s.id);
     const lengths = charted.length
       ? (await env.DB.prepare(`SELECT t.id, t.user_id, t.duration_ms FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.id IN (${charted.map(() => '?').join(', ')}) AND ${LIVE}`).bind(...charted).all()).results : [];
-    const best = [...featured, ...charted.map((id) => lengths.find((r) => r.id === id)).filter(Boolean)];
+    const best = charted.map((id) => lengths.find((r) => r.id === id)).filter(Boolean);
     for (const s of best) {
       if (line.length >= Math.max(RULES.radio.size, picks.length)) break;
       if (!seen.has(s.id)) { seen.add(s.id); line.push([s.id, s.user_id, s.duration_ms, 0]); }

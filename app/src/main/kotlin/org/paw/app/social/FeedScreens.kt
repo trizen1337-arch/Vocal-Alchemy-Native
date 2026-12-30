@@ -406,7 +406,7 @@ fun LikersPage(session: SocialSession, id: String) {
 
 // A song's numbers -----------------------------------------------------------
 
-private val SOURCES = listOf("organic" to "Feed, charts and pages", "link" to "Shared links", "push" to "While it was in Hot", "crew" to "Crew push", "boost" to "Boosts", "radio" to "Deivox Radio", "again" to "Played again", "own" to "You")
+private val SOURCES = listOf("organic" to "Feed, charts and pages", "link" to "Shared links", "push" to "While it was in Hot", "crew" to "Crew push", "boost" to "Boosts", "radio" to "Deivox Radio", "spotlight" to "Discover spotlight", "again" to "Played again", "own" to "You")
 
 @Composable
 fun StatsPage(session: SocialSession, id: String) {

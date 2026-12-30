@@ -67,7 +67,7 @@ test('editorial assignments require fresh owner credentials and do not grant sta
   for (const path of ['/v1/admin/team', '/v1/admin/reports', `/v1/team/user/${admin.id}`]) {
     assert.equal((await w.get(path, artist)).status, 403);
   }
-  assert.equal((await w.post('/v1/admin/feature', artist, { trackId: 'none' })).status, 403);
+  assert.equal((await w.post('/v1/admin/feature', artist, { trackId: 'none' })).status, 404);
   assert.equal((await w.del('/v1/team/shortlist/none', artist)).status, 403);
   assert.equal((await w.get('/v1/me/editorial', artist)).headers.get('cache-control'), 'private, no-store');
   const publicProfile = (await w.get('/v1/users/artist', admin)).body.user;

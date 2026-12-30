@@ -1,3 +1,4 @@
+import { selectionSql } from './editorialAccess.js';
 import { artistPath, publicArtist, publicOrigin } from './publicLinks.js';
 import { requireCommunityRules } from './communityRules.js';
 // Someone's page, what they can change about it, and taking an account away.
@@ -46,7 +47,7 @@ export async function profileOf(env, id, viewerId) {
   const own = viewerId === id;
   const t = now(env);
   const [user, sums, battles, crew, rel] = await env.DB.batch([
-    env.DB.prepare(`SELECT *, (${publicArtist}) share_eligible FROM users u WHERE id = ?`).bind(t, id),
+    env.DB.prepare(`SELECT *, (${publicArtist}) share_eligible ${own ? `, ${selectionSql('u', '?1')} can_curate` : ''} FROM users u WHERE id = ?2`).bind(t, id),
     env.DB.prepare(
       `SELECT COUNT(*) tracks, COALESCE(SUM(plays_n), 0) plays, COALESCE(SUM(likes_n), 0) likes, COALESCE(SUM(featured_at IS NOT NULL), 0) featured
          FROM tracks WHERE user_id = ? AND status = 'live' AND is_calibration = 0 AND battle_only = 0`,
@@ -117,6 +118,7 @@ export async function profileOf(env, id, viewerId) {
     out.hasPassword = !!u.password_hash;
     out.twoStep = !!u.totp_on;
     out.owner = !!u.owner;
+    out.canCurate = !!u.can_curate;
     out.judgeFor = u.judge_for;
   } else if (viewerId) {
     out.youFollow = !!r.following;
@@ -249,6 +251,7 @@ export async function deleteMe(request, env) {
       'DELETE FROM memberships WHERE user_id = ?', 'DELETE FROM subscriptions WHERE user_id = ?', "DELETE FROM orders WHERE user_id = ? AND status = 'open'", 'DELETE FROM hearings WHERE user_id = ?', 'DELETE FROM team_reviews WHERE user_id = ?',
       'DELETE FROM radio WHERE track_id IN (SELECT id FROM tracks WHERE user_id = ?)', 'DELETE FROM career_claims WHERE user_id = ?', 'DELETE FROM checkins WHERE user_id = ?', 'DELETE FROM sessions WHERE user_id = ?',
       'DELETE FROM password_claims WHERE user_id = ?', 'DELETE FROM barvis_notes WHERE user_id = ?', 'DELETE FROM style_says WHERE user_id = ?', 'DELETE FROM problems WHERE user_id = ?', 'DELETE FROM blocks WHERE blocker_id = ?'].map((sql) => q(sql, id)),
+    q('DELETE FROM editorial_collaborators WHERE user_id = ?1 OR track_id IN (SELECT id FROM tracks WHERE user_id = ?1)', id),
     ...forgetTags(env, tagged),
     // What they ran goes to whoever has been there longest, or closes.
     ...crews.flatMap((c) => (c.heir

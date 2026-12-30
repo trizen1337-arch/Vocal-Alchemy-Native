@@ -220,8 +220,10 @@ private fun Picking(session: SocialSession, type: String, id: String, c: TeamCar
                 else session.askLine("Why this artist?", "Introduce them to listeners", maxLength = 140, lines = 2) { spotlight(true, it) }
             }
         }
-        SwitchRow("Featured song", c.featured, about = "On Discover, where everyone looks first", g = Glyph.Award) { on ->
-            session.call { session.api.post("/v1/admin/feature", "trackId" to id, "on" to on); load.again(); then(); session.message = if (on) "Featured" else "Not featured any more" }
+        if (c.can("feature")) SwitchRow("Featured song", c.featured, about = "Stays in Featured until someone explicitly revokes it", g = Glyph.Award) { on ->
+            fun change() = session.call { session.api.post("/v1/admin/feature", "trackId" to id, "on" to on); load.again(); then(); session.message = if (on) "Featured" else "Not featured any more" }
+            if (on) change()
+            else session.ask("Revoke recognition?", "This removes the song from Featured and records who revoked it.", "Revoke recognition") { change() }
         }
         MenuRow("Add to a playlist", Glyph.AddToList, about = if (c.shelves.isEmpty()) "One of Deivox's, or your own" else "On ${c.shelves.joinToString(", ")}", arrow = true) { session.call { session.addToPlaylist(session.api.track(id)) } }
     }

@@ -117,9 +117,6 @@ export const RULES = {
   // makes room for what they haven't; and a new song has one of the fresh
   // places for its first day, or until enough judges have heard it.
   hot: { sureAt: 1, coolHours: 24, coolPower: 1.6, turnHours: 3, turnBy: 0.4, heardDays: 7, heardFactor: 0.3, newHours: 24, newJudged: 5 },
-  // A featured song goes into Hot at once and comes back again and again: 36
-  // hours after the first time, then 72, 108, 180, 288 … (1, 2, 3, 5, 8 times 36).
-  featuredHot: { gapHours: 36, hours: 24 },
   boostEvery: 5,                      // at most 1 in 5 Hot feed slots is a boost slot
   pushEvery: 4,                       // every 4th organic slot is a fresh (pushed) slot
   sendsPerWeek: 1,                    // free days in Hot, for everyone
