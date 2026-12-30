@@ -297,9 +297,11 @@ fun EditProfilePage(session: SocialSession) {
     var city by rememberSaveable { mutableStateOf(p.city) }
     val links = remember { androidx.compose.runtime.mutableStateMapOf<String, String>().apply { p.links.forEach { put(it.kind, it.url) } } }
     var adding by rememberSaveable { mutableStateOf(false) }
-    var face by remember { mutableStateOf<ByteArray?>(null) }
-    var banner by remember { mutableStateOf<ByteArray?>(null) }
     var saving by remember { mutableStateOf(false) }
+    val savePicture: suspend (String, ByteArray) -> Unit = { path, bytes ->
+        session.me = Profile.from(session.api.picture(path, bytes).getJSONObject("user"))
+        session.message = "Changed"
+    }
     Page("Your page", session, close = true, actions = {
         TextAction(if (saving) "Saving" else "Save", {
             if (!saving && name.isNotBlank()) {
@@ -308,8 +310,6 @@ fun EditProfilePage(session: SocialSession) {
                     try {
                         val list = org.json.JSONArray(links.filterValues { it.isNotBlank() }.map { (k, v) -> org.json.JSONObject().put("kind", k).put("url", v.trim()) })
                         session.api.patch("/v1/me", "displayName" to name.trim(), "bio" to bio.trim(), "city" to city.trim(), "links" to list)
-                        face?.let { session.api.picture("/v1/me/avatar", it) }
-                        banner?.let { session.api.picture("/v1/me/banner", it) }
                         session.me = Profile.from(session.api.me().getJSONObject("user"))
                         session.back()
                         session.message = "Saved"
@@ -320,8 +320,8 @@ fun EditProfilePage(session: SocialSession) {
     }) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Box(Modifier.fillMaxWidth().height(200.dp)) {
-                PicturePick(session, Frame.Banner, banner, Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(144.dp), now = p.banner, label = "Banner") { banner = it }
-                Box(Modifier.align(Alignment.BottomCenter).size(112.dp).clip(CircleShape).background(Colors.bg).padding(5.dp)) { PicturePick(session, Frame.Face, face, Modifier.fillMaxSize(), now = p.person.avatar, label = "Picture") { face = it } }
+                PicturePick(session, Frame.Banner, null, Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(144.dp), now = p.banner, label = "Banner", save = { savePicture("/v1/me/banner", it) })
+                Box(Modifier.align(Alignment.BottomCenter).size(112.dp).clip(CircleShape).background(Colors.bg).padding(5.dp)) { PicturePick(session, Frame.Face, null, Modifier.fillMaxSize(), now = p.person.avatar, label = "Picture", save = { savePicture("/v1/me/avatar", it) }) }
             }
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Labeled("Artist name", name, { name = it }, maxLength = 40, capitals = true)
