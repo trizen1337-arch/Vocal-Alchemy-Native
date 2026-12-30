@@ -1,0 +1,121 @@
+name: Smart Input reliability
+# Long and unkind recording sessions, against each version named in
+# tools/reliability/TARGETS. It only builds and tests: read-only token, no
+# secrets, nothing signed, published or deployed.
+on:
+  push:
+    branches: ['claude/smart-input-reliability']
+    paths: ['tools/reliability/**', '.github/workflows/smart-input-reliability.yml']
+permissions:
+  contents: read
+concurrency:
+  group: smart-input-reliability-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  targets:
+    runs-on: ubuntu-24.04
+    outputs:
+      refs: ${{ steps.read.outputs.refs }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: read
+        run: echo "refs=$(grep -v '^#' tools/reliability/TARGETS | grep . | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+  engine:
+    needs: targets
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(needs.targets.outputs.refs) }}
+        mode: [full, sanitize]
+    name: Simulated hardware, ${{ matrix.mode }}, ${{ matrix.ref }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref }}
+          path: app-under-test
+      - run: tools/reliability/run.sh --app app-under-test --${{ matrix.mode }} --out /tmp/reliability
+  build:
+    needs: targets
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(needs.targets.outputs.refs) }}
+    name: Build ${{ matrix.ref }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Android SDK packages
+        shell: bash
+        run: |
+          set -eu
+          manager=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | head -1)
+          yes | "$manager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358" "cmake;3.31.5" > /dev/null || true
+      - run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaEmulator=true :app:assembleDebug
+      - id: name
+        run: echo "name=$(echo '${{ matrix.ref }}' | tr '/' '_')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-only-${{ steps.name.outputs.name }}
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 1
+  phone:
+    needs: [targets, build]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(needs.targets.outputs.refs) }}
+        group: [screen, life]
+    name: Emulator, ${{ matrix.group }}, ${{ matrix.ref }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: name
+        run: echo "name=$(echo '${{ matrix.ref }}' | tr '/' '_')" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulator-only-${{ steps.name.outputs.name }}
+          path: /tmp/apk
+      - name: Allow hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # What this machine plays is what the emulator's microphone hears.
+      - name: Virtual sound card
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pulseaudio pulseaudio-utils libpulse0 > /dev/null
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=room rate=48000
+          pactl set-default-sink room
+          pactl set-default-source room.monitor
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -audio pa -allow-host-audio
+          script: adb install -r -t /tmp/apk/app-debug.apk && python3 -u tools/reliability/phone.py com.deivox.preview ${{ matrix.group }}
