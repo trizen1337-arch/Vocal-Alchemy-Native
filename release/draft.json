@@ -5,5 +5,10 @@
   "android_code": "31",
   "android": "52683380785",
   "windows": "52683380820",
-  "checks": ["52683380798", "52683380785", "52683380820"]
+  "checks": [
+    "52683380798",
+    "52683380785",
+    "52683380820"
+  ],
+  "made_by": ".github/workflows/draft-release.yml"
 }
