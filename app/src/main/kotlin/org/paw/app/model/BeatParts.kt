@@ -262,7 +262,7 @@ internal fun BeatPlan.seatIn(s: Seat, sound: String, play: Play, b: Block): List
 }
 
 internal fun BeatPlan.chordsBy(s: Seat, sound: String, how: Play, b: Block): List<Note> {
-    val shape = shaped(BeatNode.Chords); val body = bodyOf(sound); val d = of(BeatNode.Chords, "hand ${s.who}", true); val spans = chords(b); val out = ArrayList<Idea>()
+    val shape = shaped(BeatNode.Chords); val body = bodyOf(sound); val d = of(BeatNode.Chords, "hand ${if (s.who == "right") "left" else s.who}", true); val spans = chords(b); val out = ArrayList<Idea>()
     val voice = shape.voice; val low = b.sung && voice != Voice.None
     // A voice wants the middle: in a verse the hand goes down a little and plays less.
     val middle = s.middle + (when (shape.mood) { BeatMood.Dark -> -4; BeatMood.Bright -> 4; BeatMood.Dreamy -> 2; else -> 0 }) - if (low) 4 else 0

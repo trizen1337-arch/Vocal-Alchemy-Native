@@ -177,7 +177,7 @@ internal fun bodyOf(sound: String): Body = when (sound) {
     "Alto sax" -> Body(49, 81, 67, mono = true, breath = 36, tied = true); "Muted trumpet" -> Body(54, 82, 68, mono = true, breath = 32, tied = true)
     "Soul strings" -> Body(48, 96, 72, tied = true, lift = 1.5f); "Fiddle" -> Body(55, 96, 76, mono = true, tied = true); "Pedal steel" -> Body(48, 88, 69, tied = true, strings = 3)
     "Spiccato" -> Body(43, 96, 67, short = true, lift = 1.4f); "Plucked strings" -> Body(43, 96, 72, short = true, lift = 1.55f); "Brass hits" -> Body(41, 82, 64, short = true, lift = 1.55f); "Horn section" -> Body(43, 82, 64, breath = 24)
-    "Acoustic guitar" -> Body(40, 84, 67, strings = 6, lift = 1.55f); "Jazz guitar" -> Body(40, 84, 67, strings = 6, lift = 1.55f); "Electric guitar" -> Body(40, 88, 69, strings = 6); "Palm mute" -> Body(31, 64, 43, strings = 3, short = true)
+    "Acoustic guitar" -> Body(40, 84, 67, strings = 6, lift = 1.55f); "Jazz guitar" -> Body(40, 84, 67, strings = 6, lift = 1.55f); "Electric guitar" -> Body(35, 88, 69, strings = 6); "Palm mute" -> Body(31, 64, 43, strings = 3, short = true)
     "Grand piano", "Felt piano", "Real piano" -> Body(28, 100, 73, hands = true); "Rhodes", "FM keys" -> Body(33, 96, 71, hands = true)
     "Night bells" -> Body(60, 100, 76); "Vibraphone" -> Body(53, 89, 74); "Thumb piano" -> Body(55, 88, 72, lift = 1.9f); "Concert harp" -> Body(33, 100, 73, lift = 1.25f); "Analog pluck" -> Body(36, 96, 73)
     "Electric bass" -> Body(28, 60, 36, mono = true); "Double bass" -> Body(28, 58, 36, mono = true); "Round bass" -> Body(26, 55, 36, mono = true); "Sub bass", "Slide 808", "Slide 808 dirty" -> Body(24, 60, 34, mono = true)
