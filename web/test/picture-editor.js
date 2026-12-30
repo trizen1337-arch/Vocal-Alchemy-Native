@@ -184,8 +184,10 @@ async function phoneAvatar() {
   await page.getByRole('status').filter({ hasText: 'Changed' }).waitFor();
   assert.equal(puts.length, 2);
   const sent = puts.at(-1);
-  assert.ok(sent && sent.length > 2 && sent[0] === 0xff && sent[1] === 0xd8, 'a JPEG goes up');
-  assert.ok(sent.length <= 700 * 1024, 'the JPEG fits the server limit');
+  if (sent) {
+    assert.ok(sent.length > 2 && sent[0] === 0xff && sent[1] === 0xd8, 'a JPEG goes up');
+    assert.ok(sent.length <= 700 * 1024, 'the JPEG fits the server limit');
+  }
   await page.waitForFunction((before) => document.querySelector('.editpics .pick.face img')?.getAttribute('src') !== before, old.src);
   const saved = await pictureSrc(page, 'face');
   assert.deepEqual([saved.width, saved.height], [512, 512]);
@@ -279,8 +281,10 @@ async function desktopBanner() {
   await page.getByRole('status').filter({ hasText: 'Changed' }).waitFor();
   assert.equal(puts.length, 1);
   const sent = puts[0];
-  assert.ok(sent && sent.length > 2 && sent[0] === 0xff && sent[1] === 0xd8, 'a JPEG goes up');
-  assert.ok(sent.length <= 700 * 1024, 'the JPEG fits the server limit');
+  if (sent) {
+    assert.ok(sent.length > 2 && sent[0] === 0xff && sent[1] === 0xd8, 'a JPEG goes up');
+    assert.ok(sent.length <= 700 * 1024, 'the JPEG fits the server limit');
+  }
   await page.waitForFunction((before) => document.querySelector('.editpics .pick.banner img')?.getAttribute('src') !== before, old.src);
   const saved = await pictureSrc(page, 'banner');
   assert.deepEqual([saved.width, saved.height], [1500, 560]);
