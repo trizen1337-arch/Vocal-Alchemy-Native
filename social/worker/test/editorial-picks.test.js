@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { world } from './harness.js';
 import { DAY } from '../src/util.js';
+import { scheduled } from '../src/index.js';
+import { readdirSync, readFileSync } from 'node:fs';
 
 const save = (w, actor, type, trackId, on = true, note = 'Listen to the final verse') =>
   w.post(`/v1/admin/${type}`, actor, { trackId, on, note });
@@ -191,4 +193,25 @@ test('warm Beta 5 Hot and Radio caches cannot turn recognition into promotion af
   assert.deepEqual((await w.get('/v1/feed/featured', fan)).body.tracks.map((t) => t.id), [song]);
   assert.equal((await w.put(`/v1/radio/${song}`, owner, { note: 'Programmed separately' })).status, 201);
   assert.deepEqual((await w.get('/v1/radio', fan)).body.line.map((t) => t.id), [song], 'Radio invalidation uses the current cache');
+});
+
+test('only a person’s approval writes recognition, and neither the clock nor a spotlight that ends takes it away', async () => {
+  const src = new URL('../src/', import.meta.url);
+  const writers = readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.js') &&
+    /SET[^`;]*\bfeatured_at\s*=|INSERT INTO tracks[^`;]*\bfeatured_at\b/.test(readFileSync(new URL(f, src), 'utf8')));
+  assert.deepEqual(writers, ['editorialPicks.js']);
+
+  const w = world(), owner = await w.user('owner'), artist = await w.user('artist');
+  const id = await w.track(artist);
+  for (const type of ['feature', 'spotlight']) assert.equal((await save(w, owner, type, id)).status, 200);
+  const at = w.sql('SELECT featured_at FROM tracks WHERE id = ?', id).featured_at;
+  assert.ok(at);
+  for (let day = 0; day < 9; day++) {
+    w.advance(DAY);
+    await scheduled({ scheduledTime: w.now() }, w.env);
+    await w.get('/v1/discover', artist);
+  }
+  assert.equal(w.sql('SELECT featured_at FROM tracks WHERE id = ?', id).featured_at, at);
+  assert.equal(w.sql('SELECT COUNT(*) n FROM artist_spotlights WHERE ends_at > ?', w.now()).n, 0);
+  assert.equal(w.sql("SELECT COUNT(*) n FROM mod_actions WHERE action = 'unfeature'").n, 0);
 });

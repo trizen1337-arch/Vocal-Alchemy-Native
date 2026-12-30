@@ -314,6 +314,11 @@ class SocialApi(
             "not_found" -> "This part of Deivox isn't ready yet. Try again later"
             "self" -> "That's you"
             "blocked" -> "You two have blocked each other"
+            "owner_only" -> "Only the owner can do that"
+            "not_yours" -> "That isn't yours to change"
+            "too_big" -> "That file is too big"
+            "age_restricted" -> "This account can't do that right now"
+            "already_published" -> "That is already out"
             "storage_not_ready" -> "Uploads aren't set up yet"
             else -> if (status == 0) "Can't reach Deivox right now" else "Something went wrong ($status)"
         }

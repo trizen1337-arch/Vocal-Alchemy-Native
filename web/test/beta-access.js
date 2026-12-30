@@ -23,9 +23,10 @@ try {
     const { file } = await (await page.request.get(town.url + '/get.json')).json();
     assert.equal(await apk.getAttribute('href'), '/v1/app/' + file);
     assert.equal(await apk.getAttribute('download'), file);
-    for (const asset of ['Deivox-Windows-x64.exe', 'SHA256SUMS']) {
-      assert.ok(await page.locator('a[href$="/deivox-windows-midi-v1/' + asset + '"]').isVisible());
-    }
+    // Whichever Windows file the page's own details name, and its checksums beside it.
+    const windows = await (await page.request.get(town.url + '/get-windows.json')).json();
+    for (const address of [windows.from, windows.from.replace(/[^/]+$/, 'SHA256SUMS')])
+      assert.ok(await page.locator(`a[href="${address}"]`).isVisible(), address);
     assert.ok(await page.getByRole('button', { name: 'Open Deivox' }).isVisible());
     if (platform === 'iPhone') assert.ok(await page.getByText('Put it on your Home Screen').isVisible());
     assert.ok(await page.locator('.beta-access, .getit, .getit .push').evaluateAll(nodes =>

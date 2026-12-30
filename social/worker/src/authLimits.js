@@ -1,17 +1,23 @@
 import { RULES } from './rules.js';
 import { fail, newId, now } from './util.js';
 
+const secretOf = (env) => env.AUTH_ADDRESS_KEY || env.AUTH_PEPPER || fail(503, 'setup_needed', 'Sign-in is not set up right now');
+
+async function keyed(env, purpose, value) {
+  const bytes = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', bytes.encode(secretOf(env)), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const result = await crypto.subtle.sign('HMAC', key, bytes.encode(`deivox/${purpose}/v1:${value}`));
+  return [...new Uint8Array(result)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+/** What stands for an email no account has. It is limited like one that has, so that being slowed down says nothing about who is here. */
+export const unknownEmail = async (env, email) => 'email:' + await keyed(env, 'auth-email', email);
+
 // Cloudflare sets this header on ingress. Do not use X-Forwarded-For or
 // caller-provided device IDs as rate-limit identities.
 async function addressKey(env, request) {
-  const secret = env.AUTH_ADDRESS_KEY || env.AUTH_PEPPER;
-  if (!secret) fail(503, 'setup_needed', 'Sign-in is not set up right now');
-  const bytes = new TextEncoder();
-  const key = await crypto.subtle.importKey('raw', bytes.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const digest = async value => {
-    const result = await crypto.subtle.sign('HMAC', key, bytes.encode('deivox/auth-address/v1:' + value));
-    return [...new Uint8Array(result)].map(byte => byte.toString(16).padStart(2, '0')).join('');
-  };
+  secretOf(env); // without it nobody is let in, address or not
+  const digest = value => keyed(env, 'auth-address', value);
   const address = request.headers.get('cf-connecting-ip');
   if (!address) return 'unknown';
   if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address)) return digest(address);

@@ -88,6 +88,8 @@ fun AccountScreen(session: SocialSession) {
         "$year-${month.padStart(2, '0')}-${day.padStart(2, '0')}" else ""
     var code by remember { mutableStateOf("") }
     var needCode by remember { mutableStateOf(false) }
+    // Kept here, and through Android ending the app behind the browser: changing between joining and signing in goes on with it.
+    var googleFlow by rememberSaveable { mutableStateOf<String?>(null) }
     val play = org.paw.app.BuildConfig.PLAY
     var old by rememberSaveable(way, handle) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -104,7 +106,11 @@ fun AccountScreen(session: SocialSession) {
     }
     val context = LocalContext.current
     val h = handle.trim().removePrefix("@").lowercase()
-    val handleError = if (way == Way.Join && handle.isNotBlank() && !signupHandle.matches(h)) HANDLE_HINT else null
+    val handleError = when {
+        way == Way.Join && handle.isNotBlank() && !signupHandle.matches(h) -> HANDLE_HINT
+        way == Way.Back && '@' in h -> "A code belongs to a handle. Type your handle here, not your email."
+        else -> null
+    }
     val ready = handleError == null && (!play || old || way == Way.Join) && h.length >= 3 && password.length >= PasswordKey.SHORTEST && when (way) { Way.Join -> dateOfBirth.isNotBlank(); Way.In -> !needCode || code.length >= 6; Way.Back -> code.isNotBlank() }
     val go = {
         if (ready && !busy) {
@@ -160,7 +166,7 @@ fun AccountScreen(session: SocialSession) {
             SignupError(wrong.takeIf { wrongField == null })
             Push(if (busy) "One moment" else when (way) { Way.Join -> "Join"; Way.In -> "Sign in"; Way.Back -> "Set the password and sign in" }, go, Modifier.fillMaxWidth(), enabled = ready && !busy, height = 52.dp)
             if (way != Way.Back && (!play || old || way == Way.Join)) {
-                GoogleEntry(session, available = way != Way.Join || ready, onSignupError = ::showSignupError, signup = if (way != Way.Join) null else ({
+                GoogleEntry(session, googleFlow, { googleFlow = it }, available = way != Way.Join || ready, onSignupError = ::showSignupError, signup = if (way != Way.Join) null else ({
                     org.json.JSONObject().put("handle", h).put("displayName", name.trim()).put("inviteCode", invite.trim())
                         .put("referralCode", referral.trim()).put("dateOfBirth", dateOfBirth).put("key", PasswordKey.of(h, password))
                 }))
@@ -250,9 +256,13 @@ private fun Warning(title: String, about: String, onClick: () -> Unit) {
     }
 }
 
+/** A Google sign-in that was called off, went wrong or ran out of time. */
+internal val GOOGLE_OVER = setOf("google_cancelled", "google_expired")
+
 @Composable
 private fun GoogleEntry(
-    session: SocialSession, available: Boolean = true, link: Boolean = false,
+    session: SocialSession, pending: String?, keep: (String?) -> Unit,
+    available: Boolean = true, link: Boolean = false,
     signup: (suspend () -> org.json.JSONObject)? = null,
     onSignupError: (ApiException) -> Boolean = { false },
     onChanged: () -> Unit = {},
@@ -260,11 +270,13 @@ private fun GoogleEntry(
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(false) }
     var linked by remember { mutableStateOf(false) }
-    var flow by remember { mutableStateOf<org.json.JSONObject?>(null) }
+    val flow = remember(pending) { pending?.let { org.json.JSONObject(it) } }
     var busy by remember { mutableStateOf(false) }
     var needCode by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
+    // What was wrong was about the other way in.
+    LaunchedEffect(signup != null) { error = null }
     LaunchedEffect(session) {
         val status = runCatching { session.api.get("/v1/google") }.getOrNull()
         enabled = status?.optBoolean("enabled") == true && (!link || status.optBoolean("canLink"))
@@ -282,8 +294,8 @@ private fun GoogleEntry(
             busy = true; error = null
             session.scope.launch {
                 try {
-                    if (link) session.guarded { flow = session.api.post("/v1/google/start", "link" to true) }.join()
-                    else flow = session.api.post("/v1/google/start")
+                    if (link) session.guarded { keep(session.api.post("/v1/google/start", "link" to true).toString()) }.join()
+                    else keep(session.api.post("/v1/google/start").toString())
                 }
                 catch (e: IOException) { error = e.message }
                 finally { busy = false }
@@ -292,7 +304,7 @@ private fun GoogleEntry(
     } else {
         Push("Open Google", { openLink(context, active.getString("url")) }, Modifier.fillMaxWidth(), look = Look.Quiet)
         if (needCode) Labeled("Authenticator code", code, { code = it.filter(Char::isDigit) }, "From your authenticator app", maxLength = 6, type = KeyboardType.Number)
-        Push("Finish Google sign-in", {
+        fun finish() {
             busy = true; error = null
             session.scope.launch {
                 try {
@@ -300,16 +312,27 @@ private fun GoogleEntry(
                     when {
                         result.optBoolean("pending") -> error = "Finish in the Google tab, then try again."
                         result.optBoolean("signupRequired") -> error = "Choose Join to set up a new account."
-                        else -> { flow = null; if (link) { linked = true; onChanged(); session.message = "Google sign-in linked" } }
+                        else -> { keep(null); if (link) { linked = true; onChanged(); session.message = "Google sign-in linked" } }
                     }
                 } catch (e: ApiException) {
-                    if (e.code == "code_needed") needCode = true else if (signup == null || !onSignupError(e)) error = e.message
+                    when {
+                        e.code == "code_needed" -> needCode = true
+                        // Choosing an account at Google can take longer than a typed password counts for.
+                        link && e.code == "confirm_first" -> session.show { close -> ConfirmSheet(session, close) { finish() } }
+                        signup != null && onSignupError(e) -> Unit
+                        else -> {
+                            // Nothing is left to finish: back to where it starts.
+                            if (e.code in GOOGLE_OVER) { keep(null); needCode = false; code = "" }
+                            error = e.message
+                        }
+                    }
                 } catch (e: IOException) {
                     error = e.message
                 } finally { busy = false }
             }
-        }, Modifier.fillMaxWidth(), look = Look.Quiet, enabled = !busy && available)
-        TextAction("Cancel Google sign-in", { flow = null; needCode = false; code = ""; error = null })
+        }
+        Push("Finish Google sign-in", { finish() }, Modifier.fillMaxWidth(), look = Look.Quiet, enabled = !busy && available)
+        TextAction("Cancel Google sign-in", { keep(null); needCode = false; code = ""; error = null })
     }
     error?.let { Text(it, style = Type.small) }
 }
@@ -357,11 +380,12 @@ fun SecurityPage(session: SocialSession) {
     val p = session.me ?: return
     val devices = session.load("devices") { session.api.devices() }
     var identityRefresh by remember { mutableStateOf(0) }
+    var googleFlow by rememberSaveable { mutableStateOf<String?>(null) }
     var identity by remember { mutableStateOf<org.json.JSONObject?>(null) }
     LaunchedEffect(identityRefresh) { identity = runCatching { session.api.get("/v1/me/identity") }.getOrNull() }
     Page("Sign-in and safety", session) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
-            GoogleEntry(session, link = true, onChanged = { identityRefresh++ })
+            GoogleEntry(session, googleFlow, { googleFlow = it }, link = true, onChanged = { identityRefresh++ })
             identity?.let { EmailIdentity(session, it) { identityRefresh++ } }
             MenuRow(if (p.hasPassword) "Change the password" else "Set a password", Glyph.Key, about = if (p.hasPassword) "Every other phone is signed out" else "Without one you can't sign in anywhere else", arrow = true, tint = if (p.hasPassword) Colors.accent else Colors.warn) { session.open(Route.NewPassword) }
             MenuRow("Two-step sign-in", Glyph.Shield, about = "Six digits from an app on top of the password", detail = if (p.twoStep) "On" else "Off", arrow = true) { session.open(Route.TwoStep) }

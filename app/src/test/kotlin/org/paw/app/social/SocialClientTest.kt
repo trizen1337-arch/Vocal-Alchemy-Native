@@ -187,6 +187,21 @@ class SocialClientTest {
         assertFalse(body.has("displayName"))
     }
 
+    /** The same numbers stand in the website's test (password.test.js), so one account opens in both. */
+    @Test
+    fun anEmailTypedAnotherWayMakesTheSameKey() = runBlocking {
+        assertEquals("nBPgFry_fKmK9DnzVv9n3mefmPFYRSpi2H6a7bxNFlM", PasswordKey.forEmail("artist@gmail.com", "caf\u00e9 on 5th"))
+        assertEquals("nBPgFry_fKmK9DnzVv9n3mefmPFYRSpi2H6a7bxNFlM", PasswordKey.forEmail(" Artist@GMAIL.com ", "cafe\u0301 on 5th"))
+    }
+
+    @Test
+    fun aRefusalWithoutWordsIsSaidInTheAppsOwn() = runBlocking {
+        route("/v1/me", status = 401) { """{"error":"signed_out"}""" }
+        val e = runCatching { api.me() }.exceptionOrNull() as ApiException
+        assertEquals("Signed out. Sign in again", e.message)
+        assertEquals(setOf("google_cancelled", "google_expired"), GOOGLE_OVER)
+    }
+
     @Test
     fun everyNoticeHasItsOwnWordsAndLeadsSomewhere() {
         val kinds = listOf(

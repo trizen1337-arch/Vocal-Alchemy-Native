@@ -139,7 +139,8 @@ test('Google link requires the same confirmed session, verifies nonce, and never
   const member = await w.user('member');
   assert.equal((await w.post('/v1/google/start', owner, { link: true })).status, 403);
   const incorrect = await authorize(w, { wrongNonce: true });
-  assert.equal((await w.post('/v1/google/finish', null, incorrect)).status, 202);
+  assert.equal((await w.post('/v1/google/finish', null, incorrect)).body.error, 'google_cancelled');
+  assert.equal((await w.post('/v1/google/finish', null, incorrect)).body.error, 'google_expired');
   const flow = await authorize(w, { user: member });
   assert.equal((await w.post('/v1/google/finish', null, flow)).status, 401);
   assert.equal((await w.post('/v1/google/finish', member, flow)).body.linked, true);
@@ -148,6 +149,78 @@ test('Google link requires the same confirmed session, verifies nonce, and never
   assert.equal((await w.del('/v1/me/google', member)).status, 200);
   const afterUnlink = await authorize(w);
   assert.equal((await w.post('/v1/google/finish', null, afterUnlink)).body.signupRequired, true);
+});
+
+test('backing out at Google, a failed exchange and an expired flow each say so, and a new start works', async () => {
+  const w = googleWorld();
+  await w.user('owner');
+  const start = async () => (await w.post('/v1/google/start')).body;
+  const finish = (flow, more) => w.post('/v1/google/finish', null, { state: flow.state, poll: flow.poll, ...more });
+  const back = (flow, query) => w.get(`/v1/google/callback?state=${flow.state}&${query}`);
+
+  const waiting = await start();
+  assert.equal((await finish(waiting)).body.pending, true);
+  // A return with neither a code nor an error says nothing, so the flow goes on.
+  assert.equal((await back(waiting, 'x=1')).status, 400);
+  assert.equal((await finish(waiting)).body.pending, true);
+  assert.equal((await back(waiting, 'error=access_denied')).status, 400);
+  // Only the device that began it hears of it, and it can't be used after.
+  assert.equal((await finish({ ...waiting, poll: 'x'.repeat(43) })).body.error, 'google_expired');
+  w.env.googleFetch = () => assert.fail('a flow that was called off never reaches Google');
+  assert.equal((await back(waiting, 'code=late')).status, 400);
+  const cancelled = await finish(waiting);
+  assert.equal(cancelled.status, 409);
+  assert.equal(cancelled.body.error, 'google_cancelled');
+  assert.match(cancelled.body.message, /Start it again/);
+
+  const refused = await start();
+  w.env.googleFetch = async () => new Response('no', { status: 400 });
+  assert.equal((await back(refused, 'code=used')).status, 400);
+  assert.equal((await finish(refused)).body.error, 'google_cancelled');
+
+  // A finished flow can't be called off by a late error.
+  const done = await authorize(w);
+  assert.equal((await back(done, 'error=access_denied')).status, 400);
+  assert.equal((await finish(done)).body.signupRequired, true);
+
+  const late = await start();
+  w.advance(11 * 60_000);
+  const expired = await finish(late);
+  assert.equal(expired.body.error, 'google_expired');
+  assert.match(expired.body.message, /Start it again/);
+  assert.equal((await finish(await authorize(w))).body.signupRequired, true);
+});
+
+test('one flow survives changing between joining and signing in', async () => {
+  const w = googleWorld();
+  const owner = await w.user('owner');
+  const { code } = (await w.post('/v1/invites', owner)).body;
+  const signup = { handle: 'switcher', dateOfBirth: dob, key: authKey, inviteCode: code };
+  const flow = await authorize(w);
+  const finish = (f, more) => w.post('/v1/google/finish', null, { ...f, ...more });
+  assert.equal((await finish(flow)).body.signupRequired, true);
+  const made = await finish(flow, { signup });
+  assert.equal(made.status, 201);
+  const again = await authorize(w);
+  assert.equal((await finish(again, { signup: { ...signup, handle: 'second' } })).body.error, 'google_already_linked');
+  assert.equal((await finish(again)).body.user.id, made.body.user.id);
+  assert.equal(w.sql("SELECT COUNT(*) n FROM users WHERE handle = 'second'").n, 0);
+});
+
+test('being slowed down says nothing about whether an email has an account', async () => {
+  const w = googleWorld();
+  await w.user('owner');
+  const member = await w.user('existing');
+  await w.post('/v1/google/finish', member, await authorize(w, { user: member, email: existingEmail }));
+  assert.equal((await enableEmail(w, member)).status, 200);
+  const guess = (email) => w.call('POST', '/v1/login', { headers: { 'cf-connecting-ip': '203.0.113.9' }, json: { email, key: keyOf('wrong') } });
+  const seen = async (email) => { const out = []; for (let i = 0; i <= RULES.loginFailuresAllowed; i++) { const r = await guess(email); out.push([r.status, r.body.error]); } return out; };
+  const known = await seen(existingEmail);
+  assert.deepEqual(await seen('nobody.here@gmail.com'), known);
+  assert.deepEqual(known.at(-1), [429, 'too_many_tries']);
+  // One unknown address used up doesn't stop another, and none is written down as typed.
+  assert.equal((await guess('third@gmail.com')).status, 401);
+  assert.doesNotMatch(JSON.stringify(w.env.DB.db.prepare('SELECT handle FROM login_failures').all()), /gmail|nobody/);
 });
 
 test('verified platform observation is private, conservative and ordered', async () => {

@@ -1,5 +1,5 @@
 // Getting in, staying in and keeping others out.
-import { html, useState } from './vendor/preact.js';
+import { html, useState, useEffect } from './vendor/preact.js';
 import { session, useSession, useLoad, api, ago, copy, count, shortDay, longDay, ApiError, device } from './core.js';
 import { moves, letMove } from './beat.js';
 import { cx, Face, Icon, Push, TextAction, Page, Scroll, Input, Labeled, PasswordInput, Empty, Ready, Tag, MenuRow, SwitchRow, Section, Panel, Bar, ask, act, SheetBody } from './look.js';
@@ -12,6 +12,7 @@ import { useInstall, install, standalone, isApple } from './install.js';
 import { VERSION } from './version.js';
 
 const handleHint = 'Use 3–20 letters, numbers or underscores. Replace spaces with underscores.';
+const handleNotEmail = 'A code belongs to a handle. Type your handle here, not your email.';
 const signupField = { bad_handle: 'handle', handle_taken: 'handle', bad_invite: 'invite', invite_required: 'invite', bad_referral: 'referral', age_required: 'dateOfBirth' };
 const LONG = `At least ${MIN_PASSWORD} characters. A few words in a row are hard to guess and easy to keep`;
 /** Pages the server has: they open beside the app, not in it. */
@@ -24,7 +25,7 @@ export function AccountScreen({ params }) {
   const on = (k) => (v) => { setWrong(null); set((o) => ({ ...o, [k]: v })); }, to = (w) => { setWay(w); setWrong(null); if (w !== 'join') on('code')(''); };
   const h = f.handle.trim().replace(/^@/, '').toLowerCase(), join = way === 'join', into = way === 'in', back = way === 'back';
   const enrollment = useLoad(join ? 'enrollment' : null, () => api.get('/v1/enrollment'));
-  const handleError = join && f.handle.trim() && !/^[a-z0-9_]{3,20}$/i.test(h) ? handleHint : null;
+  const handleError = join && f.handle.trim() && !/^[a-z0-9_]{3,20}$/i.test(h) ? handleHint : back && h.includes('@') ? handleNotEmail : null;
   const fieldError = (field) => wrong?.field === field ? wrong.message : null;
   const signupError = (e) => {
     const field = join && signupField[e.code];
@@ -90,11 +91,14 @@ export function SettingsPage() {
     <${MenuRow} text="Delete my account" g="Trash" color="#FF8A8F" onClick=${() => ask('Delete your account?', 'Your page, songs, beats, comments and messages are deleted for good. Nobody can bring them back. The songs in your studio stay on this phone.', 'Delete it all', session.deleteAccount)}/><div class="tail"/><//><//>`;
 }
 const size = (b) => (b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(1)} GB` : `${Math.floor(b / 1048576)} MB`);
+export const GOOGLE_OVER = ['google_cancelled', 'google_expired'];
 function GoogleEntry({ available = true, signup = null, link = false, onChanged = () => {}, onSignupError = () => false }) {
   const status = useLoad(link ? 'google-link-status' : 'google-availability', () => api.get('/v1/google'));
   const enabled = status.value?.enabled && (!link || status.value.canLink);
   const [flow, setFlow] = useState(null), [busy, setBusy] = useState(false);
   const [error, setError] = useState(''), [code, setCode] = useState(''), [needCode, setNeedCode] = useState(false);
+  // The same flow goes on when they change between joining and signing in. What was wrong was about the other one.
+  useEffect(() => setError(''), [!!signup]);
   const unlink = link && status.value?.linked && html`<${MenuRow} text="Unlink Google sign-in" g="Lock" onClick=${() => session.guarded(async () => {
     await api.delete('/v1/me/google'); status.again(); onChanged(); session.say('Google sign-in unlinked');
   })}/>`;
@@ -123,7 +127,13 @@ function GoogleEntry({ available = true, signup = null, link = false, onChanged 
       }
     } catch (e) {
       if (e.code === 'code_needed') setNeedCode(true);
-      else if (!signup || !onSignupError(e)) setError(e.message);
+      // Choosing an account at Google can take longer than a typed password counts for.
+      else if (link && e.code === 'confirm_first') session.askPassword(finish);
+      else if (!signup || !onSignupError(e)) {
+        // Nothing is left to finish: back to where it starts.
+        if (GOOGLE_OVER.includes(e.code)) { setFlow(null); setNeedCode(false); setCode(''); }
+        setError(e.message);
+      }
     } finally { setBusy(false); }
   };
   return html`<div class="barvisways">

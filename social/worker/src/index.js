@@ -488,7 +488,8 @@ export async function handle(request, env) {
       if (route.communityWrite) await requireCommunityRules(request, env, route.communityWrite === true ? 'publish' : route.communityWrite);
       return await route.handler(request, env, url, ...m.slice(1).map(decodeURIComponent));
     } catch (e) {
-      if (e instanceof HttpError) return json({ error: e.code, message: e.message }, e.status);
+      // Without words of its own a refusal is only its code, and the apps have their words for that.
+      if (e instanceof HttpError) return json({ error: e.code, message: e.message === e.code ? undefined : e.message }, e.status);
       console.error(e);
       return json({ error: 'server_error' }, 500);
     }

@@ -36,8 +36,10 @@ internal fun PlayBetaDialog(session: SocialSession, close: () -> Unit) {
     fun run(action: suspend () -> Unit) {
         busy = true; note = null
         session.scope.launch {
-            try { action() } catch (e: IOException) { note = e.message }
-            finally { busy = false }
+            try { action() } catch (e: IOException) {
+                if (e is ApiException && e.code in GOOGLE_OVER) flow = null
+                note = e.message
+            } finally { busy = false }
         }
     }
     suspend fun loadStatus() {

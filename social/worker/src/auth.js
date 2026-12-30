@@ -9,7 +9,7 @@ import { normalizeEmail } from './identityEmail.js';
 
 import { requireAdultRegistration } from './age.js';
 import { RULES } from './rules.js';
-import { reserveAnonymous, reserveVerified, releaseAttempt } from './authLimits.js';
+import { reserveAnonymous, reserveVerified, releaseAttempt, unknownEmail } from './authLimits.js';
 import { fail, json, body, now, newId, randomToken, sha256, str, HOUR, DAY } from './util.js';
 import { availableReferral, openEnrollmentSql, referralCodeOf } from './enrollmentPolicy.js';
 import { signupsOpen } from './moderation.js';
@@ -362,7 +362,7 @@ export async function signup(request, env, google = null, input = null) {
   } catch (e) {
     // Two people taking the same handle in the same moment.
     if (await byHandle(env, handle)) fail(409, 'handle_taken', 'That handle is taken. Try a different one.');
-    if (google && await env.DB.prepare('SELECT 1 FROM users WHERE google_subject = ?').bind(google.subject).first()) fail(409, 'google_already_linked');
+    if (google && await env.DB.prepare('SELECT 1 FROM users WHERE google_subject = ?').bind(google.subject).first()) fail(409, 'google_already_linked', 'That Google account already has a Deivox account. Choose “I have an account” to sign in with it.');
     if (google?.verified_email && await env.DB.prepare('SELECT 1 FROM users WHERE verified_email = ?').bind(google.verified_email).first())
       fail(409, 'existing_signin_required', 'Sign in to your existing account, then link Google in settings');
     throw e;
@@ -400,10 +400,10 @@ export async function login(request, env) {
   const email = byEmail ? normalizeEmail(b.email) : null;
   const handle = byEmail ? null : handleFrom(b);
   const key = keyFrom(b.key, b);
-  // An email alias and handle share a guessing budget. Unknown email addresses
-  // use a fixed subgroup, without storing a submitted address in rate-limit rows.
+  // An email alias and handle share a guessing budget. An email nobody has gets
+  // one of its own, under a keyed name, so the address itself is never stored.
   const emailUser = email && await env.DB.prepare('SELECT * FROM users WHERE verified_email = ?').bind(email).first();
-  const attempt = await reserveAnonymous(env, request, 'login', byEmail ? (emailUser?.handle || 'unknown:email') : handle);
+  const attempt = await reserveAnonymous(env, request, 'login', byEmail ? (emailUser?.handle || (email ? await unknownEmail(env, email) : 'email:malformed')) : handle);
   const user = byEmail ? emailUser : await byHandle(env, handle);
   const stored = byEmail ? user?.email_password_hash : user?.password_hash;
   // Use the normal verification work for absent or unconfigured credentials.

@@ -1,5 +1,6 @@
 import { html, useState } from './vendor/preact.js';
 import { api, session, useLoad, useSession } from './core.js';
+import { GOOGLE_OVER } from './account.js';
 import { Labeled, MenuRow, Page, Panel, Push, Ready, Scroll, Section } from './look.js';
 
 const next = {
@@ -64,7 +65,7 @@ export function PlayBetaPage() {
         if (result.pending) say('Finish in the Google tab, then try again.');
         else { setFlow(null); setBirthday(''); await status.again(); }
       }
-    } catch (e) { say(e.message); }
+    } catch (e) { if (GOOGLE_OVER.includes(e.code)) setFlow(null); say(e.message); }
     finally { setBusy(false); }
   };
   return html`<${Page} title="Android beta"><${Scroll} className="gaps"><${Ready} load=${status}>${data => {

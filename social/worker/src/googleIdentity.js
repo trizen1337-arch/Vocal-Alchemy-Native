@@ -19,6 +19,11 @@ const base64url = data => btoa(String.fromCharCode(...data)).replaceAll('+', '-'
 const challenge = async s => base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes.encode(s))));
 const noStore = { 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' };
 
+const unavailable = (status = 503) => fail(status, 'google_unavailable', 'Google sign-in is not available here. Use your handle and password.');
+const cannotLink = (status = 403) => fail(status, 'google_link_unavailable', "Google can't be linked to this account right now.");
+const alreadyJoined = () => fail(409, 'google_already_linked', 'That Google account already has a Deivox account. Choose “I have an account” to sign in with it.');
+const expired = () => fail(400, 'google_expired', 'That Google sign-in ran out of time. Start it again.');
+
 function enabled(env) {
   let redirect;
   try { redirect = new URL(env.GOOGLE_REDIRECT_URI); } catch { return false; }
@@ -35,7 +40,7 @@ export async function googleAvailability(request, env) {
 }
 
 export async function startGoogle(request, env) {
-  if (!enabled(env)) fail(503, 'google_unavailable');
+  if (!enabled(env)) unavailable();
   await reserveAnonymous(env, request, 'google-start');
   const b = await body(request);
   const beta = b.beta === true;
@@ -44,7 +49,7 @@ export async function startGoogle(request, env) {
   if (beta && user.play_reviewer) fail(403, 'beta_unavailable');
   if (user && !beta) {
     requireFresh(env, user);
-    if (user.play_reviewer || user.owner || user.role !== 'user') fail(403, 'google_link_unavailable');
+    if (user.play_reviewer || user.owner || user.role !== 'user') cannotLink();
   }
   const state = opaque(), poll = opaque(), pkce = opaque(), nonce = opaque();
   await env.DB.prepare(
@@ -87,7 +92,15 @@ export async function googleCallback(request, env, url) {
     status: ok ? 200 : 400, headers: { ...noStore, 'content-type': 'text/plain; charset=utf-8' },
   });
   const state = url.searchParams.get('state'), code = url.searchParams.get('code');
-  if (!enabled(env) || !tokenPattern.test(state ?? '') || !code || code.length > 2048) return finish(false);
+  if (!enabled(env) || !tokenPattern.test(state ?? '')) return finish(false);
+  // Written down, so the app waiting for this can say so instead of waiting for the flow to expire.
+  const stopped = async (claimed) => {
+    await env.DB.prepare("UPDATE google_flows SET claimed = 2, pkce = '', nonce = '' WHERE state = ? AND claimed = ? AND subject IS NULL").bind(state, claimed).run();
+    return finish(false);
+  };
+  // Google comes back with an error in place of a code when the person backs out there.
+  if (!code && url.searchParams.get('error')) return stopped(0);
+  if (!code || code.length > 2048) return finish(false);
   const flow = await env.DB.prepare('SELECT * FROM google_flows WHERE state = ? AND expires_at > ?').bind(state, now(env)).first();
   if (!flow || flow.claimed) return finish(false);
   const claimed = await env.DB.prepare('UPDATE google_flows SET claimed = 1 WHERE state = ? AND claimed = 0').bind(state).run();
@@ -99,25 +112,29 @@ export async function googleCallback(request, env, url) {
       body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,
         code_verifier: flow.pkce, redirect_uri: env.GOOGLE_REDIRECT_URI, grant_type: 'authorization_code' }),
     });
-    if (!response.ok) return finish(false);
+    if (!response.ok) return stopped(1);
     const { id_token } = await response.json();
     const { subject, email, betaEmail } = await googleClaims(get, id_token, env.GOOGLE_CLIENT_ID, flow.nonce, now(env));
     await env.DB.prepare("UPDATE google_flows SET subject = ?, verified_email = ?, beta_email = ?, pkce = '', nonce = '' WHERE state = ?").bind(subject, flow.beta_requested ? null : email, flow.beta_requested ? betaEmail : null, state).run();
     return finish(true);
   } catch {
-    return finish(false);
+    return stopped(1);
   }
 }
 
 export async function finishGoogle(request, env) {
-  if (!enabled(env)) fail(503, 'google_unavailable');
+  if (!enabled(env)) unavailable();
   const b = await body(request);
-  if (!tokenPattern.test(b.state ?? '') || !tokenPattern.test(b.poll ?? '')) fail(400, 'google_expired');
+  if (!tokenPattern.test(b.state ?? '') || !tokenPattern.test(b.poll ?? '')) expired();
   const flow = await env.DB.prepare(
-    'SELECT state, subject, verified_email, link_session, beta_requested, beta_email FROM google_flows WHERE state = ? AND verifier_hash = ? AND expires_at > ?',
+    'SELECT state, subject, claimed, verified_email, link_session, beta_requested, beta_email FROM google_flows WHERE state = ? AND verifier_hash = ? AND expires_at > ?',
   ).bind(b.state, await sha256(b.poll), now(env)).first();
-  if (!flow) fail(400, 'google_expired');
-  if (!flow.subject) return json({ pending: true }, 202, noStore);
+  if (!flow) expired();
+  if (!flow.subject) {
+    if (flow.claimed !== 2) return json({ pending: true }, 202, noStore);
+    await env.DB.prepare('DELETE FROM google_flows WHERE state = ?').bind(flow.state).run();
+    fail(409, 'google_cancelled', 'Google sign-in was cancelled or could not finish. Start it again.');
+  }
   if (flow.beta_requested) {
     const user = await requireUser(request, env);
     if (user.session_id !== flow.link_session) fail(403, 'beta_unavailable');
@@ -128,8 +145,8 @@ export async function finishGoogle(request, env) {
   if (flow.link_session) {
     const user = await requireUser(request, env);
     requireFresh(env, user);
-    if (user.session_id !== flow.link_session || user.play_reviewer || user.owner || user.role !== 'user') fail(403, 'google_link_unavailable');
-    if ((linked && linked.id !== user.id) || (user.google_subject && user.google_subject !== flow.subject)) fail(409, 'google_already_linked');
+    if (user.session_id !== flow.link_session || user.play_reviewer || user.owner || user.role !== 'user') cannotLink();
+    if ((linked && linked.id !== user.id) || (user.google_subject && user.google_subject !== flow.subject)) fail(409, 'google_already_linked', linked && linked.id !== user.id ? 'That Google account already belongs to a different Deivox account.' : 'A different Google account is linked here. Unlink it first.');
     if (emailOwner && emailOwner.id !== user.id) fail(409, 'email_conflict', 'This email is reserved by a different account. Sign in to that account or request account recovery.');
     const [changed] = await env.DB.batch([
       env.DB.prepare(`UPDATE users SET google_subject = ?, verified_email = COALESCE(verified_email, ?) WHERE id = ? AND (google_subject IS NULL OR google_subject = ?)
@@ -142,7 +159,7 @@ export async function finishGoogle(request, env) {
           flow.subject, user.id, flow.verified_email, user.id, flow.state, now(env)),
       env.DB.prepare('DELETE FROM google_flows WHERE state = ? AND changes() > 0').bind(flow.state),
     ]);
-    if (!changed.meta.changes) fail(409, 'google_link_unavailable');
+    if (!changed.meta.changes) cannotLink(409);
     return json({ linked: true }, 200, noStore);
   }
   if (!linked) {
@@ -150,15 +167,15 @@ export async function finishGoogle(request, env) {
     if (!b.signup || typeof b.signup !== 'object') return json({ signupRequired: true }, 200, noStore);
     return signup(request, env, flow, b.signup);
   }
-  if (b.signup) fail(409, 'google_already_linked');
-  if (linked.banned || linked.play_reviewer || linked.owner || linked.role !== 'user') fail(403, 'google_unavailable');
+  if (b.signup) alreadyJoined();
+  if (linked.banned || linked.play_reviewer || linked.owner || linked.role !== 'user') unavailable(403);
   await verifySignInCode(env, linked, b.code);
   const { token, id, stmt } = await sessionFor(env, linked.id, b.device, { google: flow });
   const [issued] = await env.DB.batch([
     stmt,
     env.DB.prepare('DELETE FROM google_flows WHERE state = ? AND EXISTS (SELECT 1 FROM sessions WHERE id = ?)').bind(flow.state, id),
   ]);
-  if (!issued.meta.changes) fail(400, 'google_expired');
+  if (!issued.meta.changes) expired();
   return json({ token, user: await profileOf(env, linked.id, linked.id) }, 200, noStore);
 }
 
