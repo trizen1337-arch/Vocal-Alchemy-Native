@@ -19,7 +19,7 @@ The owner's word: "Build it" (Dec 30, 2026), to "Should I build the safety desk 
 | 0. This plan | written |
 | 1. Safety desk, server | **built, tests pass** (`src/safety.js`, migration 0043, `test/safety.test.js`; the key half in `web/public/js/hold.js`) |
 | 2. Family pages, server | **built, tests pass** (`src/quiet.js`, migration 0044, `test/quiet.test.js`) |
-| 3. Both on the website | not started |
+| 3. Both on the website | **built** (`web/public/js/quiet.js`, `desk.js`, `hold.js`); browser test `web/test/family-pages-browser.js`, run by the website checks: see "Runs" |
 | 4. Android | not in this round |
 
 ## What it is

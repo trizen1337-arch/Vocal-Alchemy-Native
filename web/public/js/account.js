@@ -71,7 +71,7 @@ export const Wordmark = ({ width = 150 }) => html`<img class="wordmark" src="/ic
 
 export function SettingsPage() {
   useSession();
-  const [, redraw] = useState(0), p = session.me, offer = useInstall(), him = useLoad('barvis', () => api.get('/v1/barvis')).value;
+  const [, redraw] = useState(0), p = session.me, offer = useInstall(), him = useLoad('barvis', () => api.get('/v1/barvis')).value, quiet = useLoad('quiet', () => api.get('/v1/quiet')).value;
   const set = (body) => act(async () => { session.me = (await api.patch('/v1/me', body)).user; session.emit(); });
   const used = p.storageUsed || 0, limit = Math.max(1, p.storageLimit || 0);
   return html`<${Page} title="Settings"><${Scroll}>${!p.hasPassword && html`<button type="button" class="warning" onClick=${() => session.open('/password')}><${Icon} g="Key" size=${26}/><span class="grow"><b class="title">Your account has no password</b><span class="small">If you lose this phone or uninstall the app, you're locked out. Set one now.</span></span><${Icon} g="Right" size=${20}/></button>`}
@@ -81,7 +81,7 @@ export function SettingsPage() {
     <${SwitchRow} text="Covers move with the music" on=${moves()} about="On this device" g="Disc" onChange=${(x) => { letMove(x); redraw((n) => n + 1); }}/>
     <${SwitchRow} text="Barvis can suggest me" on=${p.suggestMe !== false} about="When somebody looks for people to make a song with. They see one of your songs, and he writes to nobody" g="Follow" onChange=${(x) => set({ suggestMe: x })}/>
     ${him?.here && html`<${SwitchRow} text="Barvis listens to my songs" on=${!p.barvisOff} about="Automatic feedback. Off, he leaves all of them alone, and what he said is hidden" g="Ear" onChange=${(x) => set({ barvisOff: !x }).then(() => { for (const k of [...session.kept.keys()]) if (k.startsWith('barvis')) session.kept.delete(k); })}/>`}
-    <${MenuRow} text="Blocked people" g="Block" arrow href="/blocked"/>
+    ${quiet?.on && quiet.invited && html`<${MenuRow} text="Quiet pages" g="Lock" about="Songs only people with your link can hear" arrow href="/quiet"/>`}<${MenuRow} text="Blocked people" g="Block" arrow href="/blocked"/>
     <${Section} text="Space"/><${Panel}><p class="line"><span class="title grow">${size(used)} of ${size(limit)}</span>${p.premium && html`<${Tag} text="Member" color="var(--warn)"/>`}</p><${Bar} value=${used / limit} color=${used > limit * 0.9 ? 'var(--red)' : 'var(--on)'} height=${7}/><p class="small">Songs, previews, beats, pictures and files you share. The studio's own songs are on your phone and don't count.</p><//>
     <${Section} text="App"/><${MenuRow} text="Studio settings" g="Settings" about="Sound, latency, screen" arrow onClick=${studio.settings}/><${MenuRow} text="Membership" g="Star" about="More sends to Hot, more space" detail=${p.memberUntil && `Until ${shortDay(p.memberUntil)}`} arrow href="/membership"/>
     ${!standalone() && (offer || isApple()) && html`<${MenuRow} text="Put Deivox on your Home Screen" g="Download" about="It opens full screen, like an app" tint="var(--on)" onClick=${install}/>`}

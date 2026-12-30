@@ -30,6 +30,14 @@ const server = createServer(async (req, res) => {
   }
   // Or has so many credits: POST /demo/credits {"handle": "sots", "credits": 500}
   if (req.url === '/demo/credits') { const { handle: who, credits } = JSON.parse(body); t.w.env.DB.db.prepare(`UPDATE users SET credits = ? WHERE handle = ?`).run(credits, who); return res.end('{}'); }
+  // Turns the safety desk and the quiet pages on, with a key made for it, and lets someone in: POST /demo/quiet {"handle": "sots"}. Answers with the half that opens.
+  if (req.url === '/demo/quiet') {
+    const { env } = t.w, { FakeR2 } = await import('../test/fakes.js'), { makeKeys } = await import('../../../web/public/js/hold.js'), k = await makeKeys(), { handle: who } = JSON.parse(body);
+    t.w.lockOwner();
+    Object.assign(env, { SAFETY_DESK: 'true', FAMILY_PAGES: 'true', HOLD: new FakeR2(), HOLD_PUBLIC_KEY: k.locks });
+    env.DB.db.prepare(`INSERT OR IGNORE INTO quiet_people (user_id, at) SELECT id, ? FROM users WHERE handle = ?`).run(Date.now() + ahead, who);
+    return res.end(JSON.stringify({ opens: k.opens }));
+  }
   // Opens the shop, with a stand-in for the payment company where whoever goes to pay has paid: POST /demo/shop {"site": "http://localhost:8788"}
   if (req.url === '/demo/shop') {
     const { site } = JSON.parse(body), { env } = t.w, SECRET = 'whsec_demo';

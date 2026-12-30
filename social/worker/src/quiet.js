@@ -177,7 +177,7 @@ export async function getPage(request, env, id) {
   const p = await env.DB.prepare(`SELECT * FROM quiet_pages WHERE id = ? AND status != 'removed'`).bind(id).first();
   if (!p || (p.user_id !== user.id && !(await reviewing(env, user, id)))) fail(404, 'no_page');
   const [v] = await pageViews(env, [p]);
-  return privateJson({ page: p.user_id === user.id ? v : { ...v, link: null } });
+  return privateJson({ page: p.user_id === user.id ? { ...v, yours: true } : { ...v, link: null, yours: false } });
 }
 
 // For the owner -------------------------------------------------------------------
