@@ -8,8 +8,9 @@ import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
 import { person, personCols } from './views.js';
 import { notice, runAll } from './notices.js';
-import { blockedEither, hiddenIds, userByHandle } from './graph.js';
+import { blockedEither, hiddenFromSql, hiddenIds, userByHandle } from './graph.js';
 import { serveObject, incomingOpus, isOpus } from './tracks.js';
+import { openBeat } from './beats.js';
 import { store, drop } from './storage.js';
 import { addPiece, piecesSoFar, dropPieces } from './pieces.js';
 
@@ -80,8 +81,7 @@ export async function createCypher(request, env) {
   if (open >= C.openPerHost) fail(409, 'cypher_limit', `You can run ${C.openPerHost} cyphers at a time. Finish one first`);
   let beat = null;
   if (b.beatId) {
-    beat = await env.DB.prepare(`SELECT id, title, user_id, duration_ms FROM beats WHERE id = ? AND status = 'live'`).bind(String(b.beatId)).first();
-    if (!beat || (beat.user_id !== user.id && (await blockedEither(env, user.id, beat.user_id)))) fail(404, 'no_beat', "That beat isn't there any more");
+    beat = await openBeat(env, String(b.beatId), user, { liveOnly: true });
     if (((intro + bars) * 240_000) / bpm > beat.duration_ms + 400) fail(400, 'beat_short', 'The beat is shorter than that. Fewer bars, or start sooner');
   } else if (b.rightsOk !== true) fail(400, 'rights_required', 'Confirm the beat is yours to share');
   const invite = await invited(env, user, b.invite);
@@ -191,7 +191,7 @@ export async function inviteTo(request, env, id) {
 /** GET /v1/cyphers/:id/beat: for whoever may see the cypher. */
 export async function cypherBeat(request, env, id) {
   const user = await requireUser(request, env), { c } = await seen(env, user, id);
-  const key = c.beat_key ?? (c.beat_id ? (await env.DB.prepare(`SELECT audio_key FROM beats WHERE id = ? AND status = 'live'`).bind(c.beat_id).first())?.audio_key : null);
+  const key = c.beat_key ?? (c.beat_id ? (await openBeat(env, c.beat_id, user, { liveOnly: true })).audio_key : null);
   if (!key) fail(404, 'no_beat', "The beat isn't there any more");
   return serveObject(request, env, key);
 }
@@ -249,7 +249,10 @@ export async function sendTo(request, env, url, id, part, piece, put = true) {
 export async function getVerse(request, env, id, handle) {
   const user = await requireUser(request, env), { c, spot, host } = await seen(env, user, id);
   if (!host && !(spot && holds(spot, now(env)))) fail(403, 'not_yours', 'Verses are for who is in it until the song is out');
-  const v = await env.DB.prepare(`SELECT s.verse_key k FROM cypher_spots s JOIN users u ON u.id = s.user_id WHERE s.cypher_id = ? AND u.handle = ? AND s.state = 'sent'`).bind(c.id, handle.toLowerCase()).first();
+  const v = await env.DB.prepare(`SELECT s.verse_key k FROM cypher_spots s
+    JOIN users u ON u.id = s.user_id AND u.banned = 0 AND u.deleted = 0
+    WHERE s.cypher_id = ? AND u.handle = ? AND s.state = 'sent' ${hiddenFromSql('s.user_id')}`)
+    .bind(c.id, handle.toLowerCase(), user.id, user.id).first();
   if (!v?.k) fail(404, 'no_verse', "That verse isn't there any more");
   return serveObject(request, env, v.k);
 }

@@ -401,7 +401,8 @@ export async function myAsks(request, env) {
 }
 
 export async function visibleTrack(env, id, viewer) {
-  const track = await env.DB.prepare(`SELECT * FROM tracks WHERE id = ?`).bind(id).first();
+  const track = await env.DB.prepare(`SELECT t.* FROM tracks t JOIN users u ON u.id = t.user_id
+    WHERE t.id = ? AND (? = 1 OR (u.banned = 0 AND u.deleted = 0))`).bind(id, rank(viewer) > 0).first();
   if (!track) fail(404, 'no_track');
   const own = viewer && viewer.id === track.user_id;
   // The team hears what it hid, to decide about it.
@@ -462,7 +463,7 @@ export async function media(request, env, id, part) {
   return serveObject(request, env, key);
 }
 
-export async function serveObject(request, env, key, cache = 'private, max-age=3600') {
+export async function serveObject(request, env, key, cache = 'private, no-store') {
   const range = parseRange(request.headers.get('range'));
   const obj = await bucket(env).get(key, range ? { range } : undefined);
   if (!obj) fail(404, 'no_audio');

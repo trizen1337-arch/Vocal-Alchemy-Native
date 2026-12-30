@@ -33,3 +33,17 @@ test('Google device completion keeps the session token in an HttpOnly cookie', a
   assert.match(r.headers.get('set-cookie'), /^__Host-deivox=GOOGLE_SESSION;.*HttpOnly/);
   assert.deepEqual(await r.json(), { user: { handle: 'artist' } });
 });
+
+test('restricted pictures and Range media use the caller session and remain uncacheable through the website', async () => {
+  const e = env(() => new Response(Uint8Array.of(1, 2), { status: 206, headers: { 'cache-control': 'private, no-store' } }));
+  const media = await ask('/v1/media/example/audio', { headers: { cookie: '__Host-deivox=first', range: 'bytes=0-1' } }, e);
+  const picture = await ask('/v1/pictures/example', { headers: { cookie: '__Host-deivox=second' } }, e);
+  await ask('/i/example', { headers: { cookie: '__Host-deivox=second', authorization: 'Bearer not-from-cookie' } }, e);
+  assert.equal(media.status, 206);
+  assert.equal(e.asked[0].headers.range, 'bytes=0-1');
+  assert.deepEqual(e.asked.map((request) => request.headers.authorization), ['Bearer first', 'Bearer second', undefined]);
+  for (const response of [media, picture]) {
+    assert.equal(response.headers.get('cache-control'), 'private, no-store');
+    assert.equal(response.headers.get('vary'), 'cookie');
+  }
+});

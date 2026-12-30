@@ -6,7 +6,7 @@ import { requireUser, rank } from './auth.js';
 import { logged } from './team.js';
 import { notice, runAll } from './notices.js';
 import { RULES } from './rules.js';
-import { trackViews, person, personCols, imagePath } from './views.js';
+import { trackViews, person, personCols, imagePath, privateImagePath } from './views.js';
 import { hiddenFromSql, blockedEither, userByHandle } from './graph.js';
 import { setPicture, dropPicture } from './media.js';
 import { visibleTrack } from './tracks.js';
@@ -18,7 +18,7 @@ const view = (r, viewerId, t) => ({
   id: r.id,
   title: r.title,
   about: r.about,
-  cover: imagePath(r.cover),
+  cover: r.open ? imagePath(r.cover) : privateImagePath(r.cover),
   covers: r.covers ? r.covers.split(' ').map(imagePath) : [], // for a tile of four when it has no cover of its own
   official: !!r.official,
   open: !!r.open,

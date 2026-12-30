@@ -49,7 +49,7 @@ import * as reviews from './teamreviews.js';
 import * as gifts from './gifts.js';
 import * as radio from './radio.js';
 import * as barvis from './barvis.js';
-import { picture } from './media.js';
+import { picture, privatePicture } from './media.js';
 import { housekeeping } from './settle.js';
 
 // [method, pattern, handler(request, env, url, ...params)]
@@ -68,6 +68,7 @@ const ROUTES = [
   ['GET', '/v1/app', (r, env) => problems.newest(env)],
   ['POST', '/v1/problems', (r, env) => problems.tellProblem(r, env)],
   ['GET', '/i/:id', (r, env, u, id) => picture(r, env, id)],
+  ['GET', '/v1/pictures/:id', (r, env, u, id) => privatePicture(r, env, id)],
   ['GET', '/s/:id', (r, env, u, id) => share.sharePage(env, u, id)],
   ['GET', '/s/:id/audio', (r, env, u, id) => share.shareAudio(r, env, id)],
   ['GET', '/s/:id/art', (r, env, u, id) => share.publicArtwork(r, env, id)],

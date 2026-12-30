@@ -11,6 +11,7 @@ export const personCols = (u, p) =>
   `${u}.id ${p}_id, ${u}.handle ${p}_handle, ${u}.display_name ${p}_name, ${u}.avatar ${p}_avatar, ${u}.verified ${p}_verified, ${u}.created_at ${p}_joined, ${u}.premium_until ${p}_member`;
 
 export const imagePath = (id) => (id ? `/i/${id}` : null);
+export const privateImagePath = (id) => (id ? `/v1/pictures/${id}` : null);
 
 /** A person from a row read with [personCols]. */
 export function person(r, p, t = 0) {
@@ -51,7 +52,7 @@ function trackJson(r, viewerId, t, { slot, liked, reacted, feats, rank, lyrics, 
     likes: r.likes_n,
     comments: r.comments_n,
     plays: r.plays_n,
-    cover: imagePath(r.cover),
+    cover: r.status === 'uploading' ? privateImagePath(r.cover) : imagePath(r.cover),
     genre: r.genre,
     ...kindsOf(r), // sound: [], writing: []
     explicit: !!r.explicit,

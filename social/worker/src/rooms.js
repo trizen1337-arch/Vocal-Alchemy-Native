@@ -3,12 +3,13 @@ import { react, grouped } from './chatReactions.js';
 // their owner invites people into, and one per crew. An open room asks only
 // for what changed since it last looked, so a busy room stays cheap.
 
-import { fail, json, body, now, newId, str } from './util.js';
+import { fail, json, privateJson, body, now, newId, str } from './util.js';
 import { requireUser, rank } from './auth.js';
 import { logged } from './team.js';
+import { readAgeCapabilities } from './age.js';
 import { RULES } from './rules.js';
-import { canReach, hiddenFromSql, hiddenIds, userByHandle, withFollowing } from './graph.js';
-import { person, personCols, imagePath } from './views.js';
+import { blockedEither, canReach, hiddenFromSql, hiddenIds, userByHandle, withFollowing } from './graph.js';
+import { person, personCols, imagePath, privateImagePath } from './views.js';
 import { runAll } from './notices.js';
 import { setPicture } from './media.js';
 import { attachment, attachViews, lineFor } from './attach.js';
@@ -45,8 +46,10 @@ function canManage(user, member, room) {
 // A room as a list shows it, read together with the viewer's own row in it.
 const LIST = `r.*, m.role my_role, m.last_read_at, m.muted, ${personCols('u', 'l')},
   CASE WHEN m.room_id IS NULL OR r.last_at <= m.last_read_at THEN 0 ELSE
-    (SELECT COUNT(*) FROM (SELECT 1 FROM room_messages x WHERE x.room_id = r.id AND x.created_at > m.last_read_at AND x.user_id != ?1 AND x.status = 'live' LIMIT 100)) END unread`;
-const LIST_FROM = `FROM rooms r LEFT JOIN room_members m ON m.room_id = r.id AND m.user_id = ?1 LEFT JOIN users u ON u.id = r.last_by`;
+    (SELECT COUNT(*) FROM (SELECT 1 FROM room_messages x JOIN users a ON a.id = x.user_id AND a.banned = 0 AND a.deleted = 0
+      WHERE x.room_id = r.id AND x.created_at > m.last_read_at AND x.user_id != ?1 AND x.status = 'live'
+      ${hiddenFromSql('x.user_id').replaceAll('?', '?1')} LIMIT 100)) END unread`;
+const LIST_FROM = `FROM rooms r LEFT JOIN room_members m ON m.room_id = r.id AND m.user_id = ?1 LEFT JOIN users u ON u.id = r.last_by AND u.banned = 0 AND u.deleted = 0`;
 
 function roomJson(r, viewer, hidden = new Set()) {
   const shown = r.last_by && !hidden.has(r.last_by) && r.l_handle;
@@ -55,7 +58,7 @@ function roomJson(r, viewer, hidden = new Set()) {
     kind: r.kind,
     name: r.name,
     topic: r.topic,
-    picture: imagePath(r.picture),
+    picture: r.kind === 'private' ? privateImagePath(r.picture) : imagePath(r.picture),
     official: !!r.official,
     members: r.members_n,
     joined: !!r.my_role,
@@ -153,7 +156,7 @@ export async function getRoom(request, env, id) {
   ])).map((r) => r.results);
   const faces = await withFollowing(env, people, user.id);
   const fresh = now(env) - RULES.onlineMs;
-  return json({
+  return privateJson({
     room: await roomView(env, id, user),
     online: online[0].n,
     people: people.map((p, i) => ({ ...faces[i], role: p.role, online: !p.hide_online && p.last_active > fresh })),
@@ -306,8 +309,10 @@ export async function roomMessages(request, env, id, url) {
       `SELECT m.id, m.body, m.status, m.created_at, m.touched_at, m.user_id, m.attach, m.reply_to, m.likes_n, rm.role, ${personCols('u', 'u')},
               q.body q_body, q.status q_status, qu.handle q_handle, qu.display_name q_name
          FROM room_messages m JOIN users u ON u.id = m.user_id LEFT JOIN room_members rm ON rm.room_id = m.room_id AND rm.user_id = m.user_id
-         LEFT JOIN room_messages q ON q.id = m.reply_to LEFT JOIN users qu ON qu.id = q.user_id
-        WHERE m.room_id = ?1 AND ${where} ${hiddenFromSql('m.user_id').replaceAll('?', '?3')} ORDER BY ${order} DESC LIMIT ${since ? 200 : PAGE}`,
+         LEFT JOIN room_messages q ON q.id = m.reply_to AND q.room_id = m.room_id
+         LEFT JOIN users qu ON qu.id = q.user_id AND qu.banned = 0 AND qu.deleted = 0
+           ${hiddenFromSql('q.user_id').replaceAll('?', '?3')}
+        WHERE m.room_id = ?1 AND u.banned = 0 AND u.deleted = 0 AND ${where} ${hiddenFromSql('m.user_id').replaceAll('?', '?3')} ORDER BY ${order} DESC LIMIT ${since ? 200 : PAGE}`,
     ).bind(room.id, bind, user.id),
     env.DB.prepare(
       `SELECT l.message_id FROM room_message_likes l JOIN room_messages m ON m.id = l.message_id WHERE l.user_id = ?3 AND m.room_id = ?1 AND ${where} ORDER BY ${order} DESC LIMIT 200`,
@@ -318,11 +323,11 @@ export async function roomMessages(request, env, id, url) {
     await env.DB.prepare(`UPDATE room_members SET last_read_at = ? WHERE room_id = ? AND user_id = ?`).bind(Math.max(now(env), room.last_at), room.id, user.id).run();
   }
   const mine = new Set(likes.map((r) => r.message_id));
-  const sent = await attachViews(env, rows.map((r) => r.attach));
+  const sent = await attachViews(env, rows.map((r) => r.attach), user.id);
   const manage = canManage(user, member, room);
   const t = now(env);
   const reactions = await grouped(env, 'room', rows, user.id);
-  return json({
+  return privateJson({
     canPost,
     cursor: rows.reduce((a, r) => Math.max(a, r.touched_at), since || t - 3000),
     more: !since && rows.length === PAGE,
@@ -350,13 +355,16 @@ export async function sendRoomMessage(request, env, id) {
   const { canPost } = await access(env, room, user);
   if (!canPost) fail(403, 'join_first', 'Join the room to post');
   const b = await body(request);
-  const attach = await attachment(env, b.attach);
+  const attach = await attachment(env, b.attach, user.id);
   const text = str(b.body ?? '', { min: attach ? 0 : 1, max: RULES.messageMax, name: 'message' });
   const t = now(env);
   const recent = (await env.DB.prepare(`SELECT COUNT(*) n FROM room_messages WHERE user_id = ? AND created_at > ?`)
     .bind(user.id, t - 60_000).first()).n;
   if (recent >= RULES.roomMessagesPerMinute) fail(429, 'slow_down', 'Slow down a little');
-  const reply = b.replyTo ? await env.DB.prepare(`SELECT id FROM room_messages WHERE id = ? AND room_id = ? AND status = 'live'`).bind(String(b.replyTo), room.id).first() : null;
+  const reply = b.replyTo ? await env.DB.prepare(`SELECT m.id FROM room_messages m
+    JOIN users u ON u.id = m.user_id AND u.banned = 0 AND u.deleted = 0
+    WHERE m.id = ? AND m.room_id = ? AND m.status = 'live' ${hiddenFromSql('m.user_id')}`)
+    .bind(String(b.replyTo), room.id, user.id, user.id).first() : null;
   const mid = newId('n_');
   await runAll(env, [
     env.DB.prepare(`INSERT INTO room_messages (id, room_id, user_id, body, created_at, touched_at, attach, reply_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -377,10 +385,13 @@ async function messageIn(env, room, mid) {
 /** PUT or DELETE /v1/rooms/:id/messages/:mid/like */
 export async function likeRoomMessage(request, env, id, mid, on, emoji) {
   const user = await requireUser(request, env);
+  if (on && emoji === undefined && !(await readAgeCapabilities(env, user)).contact) fail(403, 'age_restricted');
   const room = await roomById(env, id);
   const { canPost } = await access(env, room, user);
   if (!canPost) fail(403, 'join_first', 'Join the room first');
-  await messageIn(env, room, mid);
+  const message = await messageIn(env, room, mid);
+  const author = await env.DB.prepare('SELECT 1 FROM users WHERE id = ? AND banned = 0 AND deleted = 0').bind(message.user_id).first();
+  if (!author || await blockedEither(env, user.id, message.user_id)) fail(404, 'no_message');
   if (emoji !== undefined) return react(env, 'room', mid, user.id, emoji, on);
   const r = on
     ? await env.DB.prepare(`INSERT OR IGNORE INTO room_message_likes (message_id, user_id, created_at) VALUES (?, ?, ?)`).bind(mid, user.id, now(env)).run()

@@ -32,9 +32,10 @@ async function ownBeat(env, user, id) {
 }
 
 /** A live beat whose maker and [viewer] haven't blocked each other. */
-async function openBeat(env, id, viewer) {
-  const b = await env.DB.prepare(`SELECT * FROM beats WHERE id = ?`).bind(id).first();
-  if (!b || (b.status !== 'live' && b.user_id !== viewer.id && !rank(viewer))) fail(404, 'no_beat');
+export async function openBeat(env, id, viewer, { liveOnly = false } = {}) {
+  const b = await env.DB.prepare(`SELECT b.* FROM beats b JOIN users u ON u.id = b.user_id
+    WHERE b.id = ? AND (? = 1 OR (u.banned = 0 AND u.deleted = 0))`).bind(id, rank(viewer) > 0).first();
+  if (!b || (b.status !== 'live' && (liveOnly || (b.user_id !== viewer.id && !rank(viewer))))) fail(404, 'no_beat');
   if (b.user_id !== viewer.id && (await blockedEither(env, viewer.id, b.user_id))) fail(404, 'no_beat');
   return b;
 }

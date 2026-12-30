@@ -1,11 +1,12 @@
 // Activity: the list behind the bell, and the small poll that keeps the
 // badges right and lets a closed app show a phone notification.
 
-import { json, now, newId } from './util.js';
+import { json, privateJson, now, newId } from './util.js';
 import { requireUser } from './auth.js';
 import { RULES } from './rules.js';
 import { person, personCols, imagePath } from './views.js';
 import { housekeeping } from './settle.js';
+import { hiddenFromSql } from './graph.js';
 
 /**
  * A line in [to]'s activity, as a statement for a batch. [key] says what it is
@@ -31,8 +32,24 @@ export async function runAll(env, stmts) {
 
 const COLS = `n.id, n.kind, n.track_id, n.ref, n.body, n.created_at, t.title, t.cover, t.likes_n, t.judged_count, ${personCols('u', 'a')}`;
 const FROM = `FROM notices n LEFT JOIN users u ON u.id = n.actor_id AND u.banned = 0 LEFT JOIN tracks t ON t.id = n.track_id`;
-const NOT_BLOCKED = `(n.actor_id IS NULL OR (n.actor_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?)
-  AND n.actor_id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?)))`;
+const CREW_ACCESS = (viewer) => `(r.kind != 'crew' OR EXISTS (
+  SELECT 1 FROM crew_members cm JOIN crews c ON c.id = cm.crew_id
+  WHERE cm.crew_id = r.crew_id AND cm.user_id = ${viewer} AND c.status = 'live'
+))`;
+
+const VISIBLE_NOTICE = `(n.actor_id IS NULL OR (EXISTS (SELECT 1 FROM users a WHERE a.id = n.actor_id AND a.banned = 0 AND a.deleted = 0)
+  ${hiddenFromSql('n.actor_id')}))
+  AND (NOT (n.kind = 'mention' AND n.track_id IS NULL AND substr(COALESCE(n.ref, ''), 1, 2) = 'm_')
+    OR EXISTS (SELECT 1 FROM rooms r JOIN room_members m ON m.room_id = r.id AND m.user_id = n.user_id
+      WHERE r.id = n.ref AND r.status = 'live' AND ${CREW_ACCESS('n.user_id')}))`;
+
+const UNREAD_DM = `FROM dm_threads d JOIN users u ON u.id = d.other_id AND u.banned = 0 AND u.deleted = 0
+  WHERE d.user_id = ?1 AND d.unread > 0 AND d.muted = 0 AND d.request < 2
+  ${hiddenFromSql('d.other_id').replaceAll('?', '?1')}`;
+const UNREAD_ROOM = `FROM room_members m JOIN rooms r ON r.id = m.room_id AND r.status = 'live'
+  JOIN users u ON u.id = r.last_by AND u.banned = 0 AND u.deleted = 0
+  WHERE m.user_id = ?1 AND m.muted = 0 AND r.last_at > m.last_read_at AND r.last_by != ?1
+  ${hiddenFromSql('r.last_by').replaceAll('?', '?1')} AND ${CREW_ACCESS('?1')}`;
 
 /** An app from before Barvis would call him "someone", and he is nobody's stand-in. So he is left out unless the app says it knows him. */
 const knows = (url) => (url.searchParams.get('barvis') === '1' ? '' : ` AND n.kind NOT LIKE 'barvis%'`) + (url.searchParams.get('cypher') === '1' ? '' : ` AND n.kind NOT LIKE 'cypher%'`) + (url.searchParams.get('shared') === '1' ? '' : ` AND n.kind NOT LIKE 'shared%'`) + (url.searchParams.get('feedback') === '1' ? '' : ` AND n.kind NOT LIKE 'teamreview%' AND n.kind NOT IN ('gifted', 'gifted_quiet', 'gift_sent', 'sentup')`);
@@ -60,10 +77,10 @@ export async function activity(request, env, url) {
   const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
   const known = knows(url);
   const rows = (await env.DB.prepare(
-    `SELECT ${COLS} ${FROM} WHERE n.user_id = ? AND n.created_at < ? AND ${NOT_BLOCKED}${known} ORDER BY n.created_at DESC LIMIT 40`,
+    `SELECT ${COLS} ${FROM} WHERE n.user_id = ? AND n.created_at < ? AND ${VISIBLE_NOTICE}${known} ORDER BY n.created_at DESC LIMIT 40`,
   ).bind(user.id, before, user.id, user.id).all()).results;
   const t = now(env);
-  return json({
+  return privateJson({
     items: rows.map((r) => view(r, user.notices_seen_at, t)),
     next: rows.length === 40 ? rows[rows.length - 1].created_at : null,
   });
@@ -86,35 +103,19 @@ export async function pulse(request, env, url) {
   const detail = url.searchParams.get('detail') === '1', known = knows(url);
   const t = now(env);
   const stmts = [
-    env.DB.prepare(`SELECT COUNT(*) n FROM notices n WHERE n.user_id = ? AND n.created_at > ? AND ${NOT_BLOCKED}${known}`)
+    env.DB.prepare(`SELECT COUNT(*) n FROM notices n WHERE n.user_id = ? AND n.created_at > ? AND ${VISIBLE_NOTICE}${known}`)
       .bind(user.id, user.notices_seen_at, user.id, user.id),
-    env.DB.prepare(`SELECT COUNT(*) n FROM dm_threads WHERE user_id = ? AND unread > 0 AND muted = 0 AND request < 2
-        AND other_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1)
-        AND other_id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?1)`).bind(user.id),
-    env.DB.prepare(
-      `SELECT COUNT(*) n FROM room_members m JOIN rooms r ON r.id = m.room_id AND r.status = 'live'
-        WHERE m.user_id = ?1 AND m.muted = 0 AND r.last_at > m.last_read_at AND r.last_by IS NOT NULL AND r.last_by != ?1`,
-    ).bind(user.id),
+    env.DB.prepare(`SELECT COUNT(*) n ${UNREAD_DM}`).bind(user.id),
+    env.DB.prepare(`SELECT COUNT(*) n ${UNREAD_ROOM}`).bind(user.id),
   ];
   if (detail) {
     stmts.push(
-      env.DB.prepare(`SELECT ${COLS} ${FROM} WHERE n.user_id = ? AND n.created_at > ? AND ${NOT_BLOCKED}${known} ORDER BY n.created_at DESC LIMIT 5`)
+      env.DB.prepare(`SELECT ${COLS} ${FROM} WHERE n.user_id = ? AND n.created_at > ? AND ${VISIBLE_NOTICE}${known} ORDER BY n.created_at DESC LIMIT 5`)
         .bind(user.id, user.notices_seen_at, user.id, user.id),
-      env.DB.prepare(
-        `SELECT d.last_at, d.last_body, d.unread, ${personCols('u', 'a')} FROM dm_threads d JOIN users u ON u.id = d.other_id AND u.banned = 0
-          WHERE d.user_id = ?1 AND d.unread > 0 AND d.muted = 0 AND d.request < 2 AND d.last_mine = 0
-            AND d.other_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1)
-            AND d.other_id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?1)
-          ORDER BY d.last_at DESC LIMIT 5`,
-      ).bind(user.id),
-      env.DB.prepare(
-        `SELECT r.id, r.name, r.last_at, r.last_body, ${personCols('u', 'a')} FROM room_members m
-           JOIN rooms r ON r.id = m.room_id AND r.status = 'live' JOIN users u ON u.id = r.last_by
-          WHERE m.user_id = ?1 AND m.muted = 0 AND r.last_at > m.last_read_at AND r.last_by != ?1
-            AND r.last_by NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1)
-            AND r.last_by NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?1)
-          ORDER BY r.last_at DESC LIMIT 5`,
-      ).bind(user.id),
+      env.DB.prepare(`SELECT d.last_at, d.last_body, d.unread, ${personCols('u', 'a')}
+        ${UNREAD_DM} AND d.last_mine = 0 ORDER BY d.last_at DESC LIMIT 5`).bind(user.id),
+      env.DB.prepare(`SELECT r.id, r.name, r.last_at, r.last_body, ${personCols('u', 'a')}
+        ${UNREAD_ROOM} ORDER BY r.last_at DESC LIMIT 5`).bind(user.id),
     );
   }
   const r = await env.DB.batch(stmts);
@@ -130,7 +131,7 @@ export async function pulse(request, env, url) {
       ...r[5].results.map((x) => ({ at: x.last_at, who: person(x, 'a', t), body: x.last_body, room: { id: x.id, name: x.name } })),
     ].sort((a, b) => b.at - a.at).slice(0, 5);
   }
-  return json(out);
+  return privateJson(out);
 }
 
 /** The plays a song is congratulated for. */

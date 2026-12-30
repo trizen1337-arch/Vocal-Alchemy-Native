@@ -5,6 +5,7 @@
 
 import { fail, now, newId, bucket } from './util.js';
 import { RULES } from './rules.js';
+import { requireUser } from './auth.js';
 import { store, drop } from './storage.js';
 
 function kindOf(b) {
@@ -62,11 +63,13 @@ const UP = `status NOT IN ('hidden', 'removed')`;
 const ON = `CASE i.kind
   WHEN 'avatar' THEN EXISTS (SELECT 1 FROM users WHERE avatar = i.id)
   WHEN 'banner' THEN EXISTS (SELECT 1 FROM users WHERE banner = i.id)
-  WHEN 'cover' THEN EXISTS (SELECT 1 FROM tracks WHERE cover = i.id AND ${UP})
+  WHEN 'cover' THEN EXISTS (SELECT 1 FROM tracks WHERE cover = i.id AND status = 'live' AND is_calibration = 0)
   WHEN 'beat' THEN EXISTS (SELECT 1 FROM beats WHERE cover = i.id AND ${UP})
-  WHEN 'playlist' THEN EXISTS (SELECT 1 FROM playlists WHERE cover = i.id AND ${UP})
+  WHEN 'playlist' THEN EXISTS (SELECT 1 FROM playlists p JOIN users o ON o.id = p.user_id
+    WHERE p.cover = i.id AND p.status = 'live' AND p.open = 1 AND o.banned = 0 AND o.deleted = 0)
   WHEN 'crew' THEN EXISTS (SELECT 1 FROM crews WHERE picture = i.id AND ${UP}) OR EXISTS (SELECT 1 FROM crews WHERE banner = i.id AND ${UP})
-  WHEN 'room' THEN EXISTS (SELECT 1 FROM rooms WHERE picture = i.id AND ${UP})
+  WHEN 'room' THEN EXISTS (SELECT 1 FROM rooms r JOIN users o ON o.id = r.owner_id
+    WHERE r.picture = i.id AND r.status = 'live' AND r.kind = 'public' AND o.banned = 0 AND o.deleted = 0)
   WHEN 'contest' THEN EXISTS (SELECT 1 FROM contests WHERE banner = i.id AND ${UP})
   WHEN 'news' THEN EXISTS (SELECT 1 FROM news WHERE picture = i.id AND ${UP})
   ELSE 0 END`;
@@ -80,11 +83,35 @@ const ON = `CASE i.kind
 export async function picture(request, env, id) {
   if (!/^[0-9a-z]{8,60}$/.test(id)) fail(404, 'no_picture');
   const on = await env.DB.prepare(
-    `SELECT 1 FROM images i JOIN users u ON u.id = i.user_id WHERE i.id = ? AND i.taken_at IS NULL AND (u.banned = 0 OR i.kind IN ('contest', 'news')) AND ${ON}`,
+    `SELECT i.kind FROM images i JOIN users u ON u.id = i.user_id WHERE i.id = ? AND i.taken_at IS NULL
+      AND ((u.banned = 0 AND u.deleted = 0) OR i.kind IN ('contest', 'news')) AND ${ON}`,
   ).bind(id).first();
   if (!on) fail(404, 'no_picture');
-  // "private" keeps it out of every cache that is shared, Cloudflare's own included.
-  return serve(env, id, `private, max-age=${RULES.pictureKeptSeconds}`, request.headers.get('if-none-match'));
+  // Covers and room artwork can change audience, so check again before use.
+  const cache = ['cover', 'playlist', 'room'].includes(on.kind) ? 'private, no-cache' : `private, max-age=${RULES.pictureKeptSeconds}`;
+  return serve(env, id, cache, request.headers.get('if-none-match'));
+}
+
+/** Viewer-only art uses a different URL from the generic image cache. */
+export async function privatePicture(request, env, id) {
+  const viewer = await requireUser(request, env);
+  if (!/^[0-9a-z]{8,60}$/.test(id)) fail(404, 'no_picture');
+  const allowed = await env.DB.prepare(`
+    SELECT 1 FROM images i JOIN users u ON u.id = i.user_id
+    WHERE i.id = ?1 AND i.taken_at IS NULL AND u.banned = 0 AND u.deleted = 0 AND
+      CASE i.kind
+        WHEN 'cover' THEN EXISTS (SELECT 1 FROM tracks t
+          WHERE t.cover = i.id AND t.user_id = ?2 AND t.status = 'uploading' AND t.is_calibration = 0)
+        WHEN 'playlist' THEN EXISTS (SELECT 1 FROM playlists p
+          WHERE p.cover = i.id AND p.user_id = ?2 AND p.status = 'live')
+        WHEN 'room' THEN EXISTS (SELECT 1 FROM rooms r
+          JOIN room_members m ON m.room_id = r.id AND m.user_id = ?2 JOIN users o ON o.id = r.owner_id
+          WHERE r.picture = i.id AND r.status = 'live' AND r.kind = 'private' AND o.banned = 0 AND o.deleted = 0)
+        ELSE 0
+      END
+  `).bind(id, viewer.id).first();
+  if (!allowed) fail(404, 'no_picture');
+  return serve(env, id, 'private, no-store');
 }
 
 /** The picture itself, for whoever was found to be allowed to see it. */

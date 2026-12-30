@@ -19,6 +19,8 @@ export function json(data, status = 200, headers = {}) {
   });
 }
 
+export const privateJson = (data) => json(data, 200, { 'cache-control': 'private, no-store' });
+
 export async function body(request) {
   const type = request.headers.get('content-type') || '';
   if (!type.includes('application/json')) return {};

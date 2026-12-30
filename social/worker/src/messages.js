@@ -3,10 +3,11 @@ import { react, grouped } from './chatReactions.js';
 // People who follow each other or share a crew just write. Anyone else can
 // send one message, which waits as a request until it is answered.
 
-import { fail, json, body, now, newId, str, DAY } from './util.js';
+import { fail, json, privateJson, body, now, newId, str, DAY } from './util.js';
 import { requireUser } from './auth.js';
+import { readAgeCapabilities } from './age.js';
 import { RULES } from './rules.js';
-import { blockedEither, canReach, hiddenIds, userByHandle } from './graph.js';
+import { blockedEither, canReach, hiddenIds, hiddenFromSql, userByHandle } from './graph.js';
 import { person, personCols } from './views.js';
 import { runAll } from './notices.js';
 import { attachment, attachViews, lineFor } from './attach.js';
@@ -33,7 +34,7 @@ export async function chats(request, env, url) {
   const hidden = await hiddenIds(env, user.id);
   const t = now(env);
   const rows = (await env.DB.prepare(
-    `SELECT d.*, ${personCols('u', 'u')}, u.last_active, u.hide_online FROM dm_threads d JOIN users u ON u.id = d.other_id
+    `SELECT d.*, ${personCols('u', 'u')}, u.last_active, u.hide_online FROM dm_threads d JOIN users u ON u.id = d.other_id AND u.banned = 0 AND u.deleted = 0
       WHERE d.user_id = ? AND d.request < 2 ORDER BY d.last_at DESC LIMIT 150`,
   ).bind(user.id).all()).results.filter((r) => !hidden.has(r.other_id));
   const dms = rows.filter((r) => (r.request === 1) === requests).map((r) => ({
@@ -48,7 +49,7 @@ export async function chats(request, env, url) {
     },
   }));
   const rooms = requests ? [] : (await myRooms(env, user, hidden)).map((room) => ({ type: 'room', at: room.lastAt, room }));
-  return json({
+  return privateJson({
     chats: [...dms, ...rooms].sort((a, b) => b.at - a.at),
     requests: rows.filter((r) => r.request === 1).length,
   });
@@ -59,9 +60,9 @@ export async function inbox(request, env) {
   const user = await requireUser(request, env);
   const hidden = await hiddenIds(env, user.id);
   const rows = (await env.DB.prepare(
-    `SELECT d.*, u.handle, u.display_name FROM dm_threads d JOIN users u ON u.id = d.other_id WHERE d.user_id = ? AND d.request < 2 ORDER BY d.last_at DESC LIMIT 50`,
+    `SELECT d.*, u.handle, u.display_name FROM dm_threads d JOIN users u ON u.id = d.other_id AND u.banned = 0 AND u.deleted = 0 WHERE d.user_id = ? AND d.request < 2 ORDER BY d.last_at DESC LIMIT 50`,
   ).bind(user.id).all()).results;
-  return json({
+  return privateJson({
     conversations: rows.filter((r) => !hidden.has(r.other_id)).map((r) => ({ handle: r.handle, displayName: r.display_name, lastAt: r.last_at, unread: r.unread })),
   });
 }
@@ -89,9 +90,9 @@ export async function thread(request, env, handle, url) {
     ]);
   }
   const how = await standing(env, user, other);
-  const sent = await attachViews(env, rows.map((r) => r.attach));
+  const sent = await attachViews(env, rows.map((r) => r.attach), user.id);
   const reactions = await grouped(env, 'dm', rows, user.id);
-  return json({
+  return privateJson({
     with: {
       id: other.id, handle: other.handle, displayName: other.display_name, avatar: other.avatar ? `/i/${other.avatar}` : null, verified: !!other.verified,
       online: !other.hide_online && other.last_active > t - RULES.onlineMs, seen: other.hide_online ? null : other.last_active || null,
@@ -118,7 +119,7 @@ export async function send(request, env, handle) {
   if (how === 'waiting') fail(403, 'waiting', `Wait for @${other.handle} to answer your first message`);
   if (how === 'no') fail(403, 'not_connected', `@${other.handle} only gets messages from people they follow or share a crew with`);
   const b = await body(request);
-  const attach = await attachment(env, b.attach);
+  const attach = await attachment(env, b.attach, user.id);
   const text = str(b.body ?? '', { min: attach ? 0 : 1, max: RULES.messageMax, name: 'message' });
   const t = now(env);
   const [minute, day] = (await env.DB.batch([
@@ -129,17 +130,27 @@ export async function send(request, env, handle) {
   if (how === 'request' && day >= RULES.requestsPerDay) fail(429, 'request_limit', `Up to ${RULES.requestsPerDay} new people a day`);
   const id = newId('d_');
   const line = lineFor(text, attach).slice(0, 120);
-  await env.DB.batch([
-    env.DB.prepare(`INSERT INTO messages (id, from_id, to_id, body, created_at, touched_at, attach) VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(id, user.id, other.id, text, t, t, attach),
+  const [sent] = await env.DB.batch([
+    // The block and account states may have changed while the body was read.
+    env.DB.prepare(`INSERT INTO messages (id, from_id, to_id, body, created_at, touched_at, attach)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?5, ?6
+      WHERE EXISTS (SELECT 1 FROM users WHERE id = ?2 AND banned = 0 AND deleted = 0 AND muted_until <= ?5 AND age_hold = 0)
+        AND EXISTS (SELECT 1 FROM users WHERE id = ?3 AND banned = 0 AND deleted = 0 AND (?7 = 0 OR dm_from = 'requests'))
+        AND (?7 = 0 OR NOT EXISTS (SELECT 1 FROM dm_threads WHERE user_id = ?3 AND other_id = ?2))
+        AND NOT EXISTS (SELECT 1 FROM blocks WHERE (blocker_id = ?2 AND blocked_id = ?3) OR (blocker_id = ?3 AND blocked_id = ?2))`
+    ).bind(id, user.id, other.id, text, t, attach, how === 'request' ? 1 : 0),
     env.DB.prepare(
-      `INSERT INTO dm_threads (user_id, other_id, last_at, last_mine, last_body) VALUES (?, ?, ?, 1, ?)
+      `INSERT INTO dm_threads (user_id, other_id, last_at, last_mine, last_body)
+       SELECT ?, ?, ?, 1, ? WHERE EXISTS (SELECT 1 FROM messages WHERE id = ?)
        ON CONFLICT (user_id, other_id) DO UPDATE SET last_at = excluded.last_at, last_mine = 1, last_body = excluded.last_body, request = 0`,
-    ).bind(user.id, other.id, t, line),
+    ).bind(user.id, other.id, t, line, id),
     env.DB.prepare(
-      `INSERT INTO dm_threads (user_id, other_id, last_at, last_mine, last_body, unread, request) VALUES (?, ?, ?, 0, ?, 1, ?)
+      `INSERT INTO dm_threads (user_id, other_id, last_at, last_mine, last_body, unread, request)
+       SELECT ?, ?, ?, 0, ?, 1, ? WHERE EXISTS (SELECT 1 FROM messages WHERE id = ?)
        ON CONFLICT (user_id, other_id) DO UPDATE SET last_at = excluded.last_at, last_mine = 0, last_body = excluded.last_body, unread = unread + 1`,
-    ).bind(other.id, user.id, t, line, how === 'request' ? 1 : 0),
+    ).bind(other.id, user.id, t, line, how === 'request' ? 1 : 0, id),
   ]);
+  if (!sent.meta.changes) fail(403, 'contact_unavailable', 'This conversation is unavailable');
   return json({ id, at: t }, 201);
 }
 
@@ -147,6 +158,7 @@ export async function send(request, env, handle) {
 export async function answerRequest(request, env, handle) {
   const user = await requireUser(request, env);
   const other = await userByHandle(env, handle);
+  if (await blockedEither(env, user.id, other.id)) fail(404, 'no_user');
   const b = await body(request);
   await env.DB.prepare(`UPDATE dm_threads SET request = ?, unread = 0 WHERE user_id = ? AND other_id = ? AND request = 1`).bind(b.yes === false ? 2 : 0, user.id, other.id).run();
   return json({ ok: true });
@@ -162,12 +174,17 @@ export async function muteThread(request, env, handle, on) {
 /** PUT or DELETE /v1/dm/:id/like: a heart from whoever got it. DELETE /v1/dm/:id: the writer takes it back. */
 export async function likeMessage(request, env, id, on, emoji) {
   const user = await requireUser(request, env);
+  if (on && emoji === undefined && !(await readAgeCapabilities(env, user)).contact) fail(403, 'age_restricted');
+  const active = `EXISTS (SELECT 1 FROM users u WHERE u.id = from_id AND u.banned = 0 AND u.deleted = 0)
+    ${hiddenFromSql('from_id')}`;
   if (emoji !== undefined) {
-    const m = await env.DB.prepare("SELECT from_id FROM messages WHERE id=? AND to_id=? AND status='live'").bind(id, user.id).first();
-    if (!m || await blockedEither(env, user.id, m.from_id)) fail(404, 'no_message');
+    const m = await env.DB.prepare(`SELECT 1 FROM messages WHERE id = ? AND to_id = ? AND status = 'live' AND ${active}`)
+      .bind(id, user.id, user.id, user.id).first();
+    if (!m) fail(404, 'no_message');
     return react(env, 'dm', id, user.id, emoji, on);
   }
-  const r = await env.DB.prepare(`UPDATE messages SET liked = ?, touched_at = ? WHERE id = ? AND to_id = ? AND status = 'live'`).bind(on ? 1 : 0, now(env), id, user.id).run();
+  const r = await env.DB.prepare(`UPDATE messages SET liked = ?, touched_at = ? WHERE id = ? AND to_id = ? AND status = 'live' AND ${active}`)
+    .bind(on ? 1 : 0, now(env), id, user.id, user.id, user.id).run();
   if (!r.meta.changes) fail(404, 'no_message');
   return json({ ok: true });
 }

@@ -12,6 +12,9 @@ import { notice, runAll } from './notices.js';
 import { credit } from './rewards.js';
 import { readCritique } from './critique.js';
 import { rankOf, earOf, fairness } from './ranks.js';
+import { hiddenFromSql } from './graph.js';
+
+const LISTENABLE = `t.status = 'live' AND u.banned = 0 AND u.deleted = 0 ${hiddenFromSql('t.user_id').replaceAll('?', '?1')}`;
 
 async function currentSession(env, judgeId, t) {
   const s = await env.DB.prepare(
@@ -51,9 +54,7 @@ function assignmentView(a, track, session) {
 // never twice.
 const ELIGIBLE = `
   FROM tracks t JOIN users u ON u.id = t.user_id
- WHERE t.status = 'live' AND t.kind = 'song' AND t.battle_only = 0 AND u.banned = 0 AND t.user_id != ?1
-   AND t.user_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1)
-   AND t.user_id NOT IN (SELECT blocker_id FROM blocks WHERE blocked_id = ?1)
+ WHERE ${LISTENABLE} AND t.kind = 'song' AND t.battle_only = 0 AND t.user_id != ?1
    AND t.user_id NOT IN (SELECT artist_id FROM assignments WHERE judge_id = ?1 AND created_at >= ?2)
    AND t.id NOT IN (SELECT track_id FROM track_feats WHERE user_id = ?1 UNION ALL SELECT track_id FROM feat_asks WHERE user_id = ?1 AND status = 'asked')
    AND t.id NOT IN (SELECT track_id FROM assignments WHERE judge_id = ?1)`;
@@ -94,8 +95,9 @@ export async function next(request, env) {
   const session = await currentSession(env, judge.id, t);
   // An open assignment comes back as it is: asking again can't fish for a better track.
   const open = await env.DB.prepare(
-    `SELECT a.*, t.duration_ms, t.lyrics, t.peaks, t.genre, t.explicit FROM assignments a JOIN tracks t ON t.id = a.track_id
-      WHERE a.judge_id = ? AND a.status = 'open' AND t.status = 'live' ORDER BY a.created_at DESC LIMIT 1`,
+    `SELECT a.*, t.duration_ms, t.lyrics, t.peaks, t.genre, t.explicit FROM assignments a
+      JOIN tracks t ON t.id = a.track_id JOIN users u ON u.id = t.user_id
+      WHERE a.judge_id = ?1 AND a.status = 'open' AND ${LISTENABLE} ORDER BY a.created_at DESC LIMIT 1`,
   ).bind(judge.id).first();
   if (open) return json({ assignment: assignmentView(open, open, session) });
   const picked = await pick(env, judge.id, t);
@@ -114,11 +116,13 @@ export async function next(request, env) {
 
 async function openAssignment(env, judge, id) {
   const a = await env.DB.prepare(
-    `SELECT a.*, t.duration_ms, t.audio_key, t.status track_status FROM assignments a JOIN tracks t ON t.id = a.track_id WHERE a.id = ?`,
-  ).bind(id).first();
-  if (!a || a.judge_id !== judge.id) fail(404, 'no_assignment');
+    `SELECT a.*, t.duration_ms, t.audio_key, (${LISTENABLE}) AS listenable
+      FROM assignments a JOIN tracks t ON t.id = a.track_id JOIN users u ON u.id = t.user_id
+      WHERE a.judge_id = ?1 AND a.id = ?2`,
+  ).bind(judge.id, id).first();
+  if (!a) fail(404, 'no_assignment');
   if (a.status !== 'open') fail(409, 'assignment_closed');
-  if (a.track_status !== 'live') {
+  if (!a.listenable) {
     await env.DB.prepare(`UPDATE assignments SET status = 'expired' WHERE id = ?`).bind(id).run();
     fail(410, 'track_gone');
   }
