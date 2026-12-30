@@ -15,7 +15,7 @@ private class Idea(val step: Int, val long: Int, val pitch: Int, val loud: Int, 
 /** Played by somebody: on the wander of the band, with a lean of his own, louder ones a little sooner. */
 private fun BeatPlan.played(n: BeatNode, who: String, ideas: List<Idea>, steps: Int, lag: Int = 0, body: Body? = null, touch: Int = 5): List<Note> {
     val out = ArrayList<Note>(ideas.size)
-    for (i in ideas) {
+    for (i in ideas.groupBy { it.step to it.pitch }.values.map { same -> same.maxBy { it.long } }) {
         val d = of(n, "$who ${i.step % 64} ${i.pitch % 7}")
         val v = (i.loud + d.of(-touch..touch) + swell(i.step) * 9 / 100).coerceIn(18, 124)
         val crumb = if (g.loose == 0) 0 else d.of(-g.loose / 3..g.loose / 3)
@@ -429,7 +429,7 @@ internal fun BeatPlan.tuneIn(b: Block, sound: String, tune: Tune2, bridge: Tune2
 /** Another one answers with the end of what was said, where nobody plays; and where the tune lies still, a line that goes the other way. */
 internal fun BeatPlan.replyIn(b: Block, sound: String, tune: Tune2): List<Note> {
     val shape = shaped(BeatNode.Melody); val body = bodyOf(sound); val v = shape.voice
-    if (b.scene !in listOf(Scene2.Hook, Scene2.Verse, Scene2.Bridge) || (b.scene == Scene2.Hook && b.nth == 0 && b.next != null) || (b.sung && (b.half == 0 || v == Voice.Rap))) return emptyList()
+    if (b.scene !in listOf(Scene2.Hook, Scene2.Verse, Scene2.Bridge) || (b.sung && (b.half == 0 || v == Voice.Rap))) return emptyList()
     val d = of(BeatNode.Melody, "answer", true); val spans = chords(b); val here = tune.line.filter { it.step < b.steps }; val out = ArrayList<Idea>(); val pace = if (g.half) 2 else if (dust) 2 else 1; val centre = body.middle
     fun at(step: Int) = spans.last { it.step <= step }.chord
     fun calm(c: Chord) = c.pcs.filter { p -> c.pcs.none { (p - it).mod(12) in listOf(1, 11) } }.ifEmpty { c.pcs.take(3) }

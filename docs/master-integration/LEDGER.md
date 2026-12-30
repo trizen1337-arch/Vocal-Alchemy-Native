@@ -69,3 +69,14 @@ See "Runs" at the end.
 
 | Commit | What | Result |
 | --- | --- | --- |
+| 89911f7 (claude/deivox-web-dx-closeout) | Social backend checks 52852141085 | pass, 396 of 396 Worker tests |
+| 89911f7 | Website checks 52852141047: tests, studio build, look and tour in WebKit and Chromium | pass |
+| 89911f7 | Core loop checks 52852140901: build, JVM and Compose tests, emulator | pass |
+| 6019d41 (claude/deivox-web-dx-studio) | Website checks 52852632610: the same | pass |
+| 6019d41 | Core loop checks 52852632700: emulator | pass; the JVM and Compose job was still running when this was written |
+
+## Waiting for others (his word of 30 December, 22:40 UTC)
+
+- Codex's sign-in commit 1276e12: he recovers it. Reconcile in Phase 6.
+- DeepSeek's recovery ledger (DX-RECOVERY-001): investigation done, the ledger comes later. **DeepSeek is recovering the Smart Input reliability harness: nobody
+  here touches that.**

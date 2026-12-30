@@ -7,6 +7,7 @@
 //   levels <assets> <folder> <beat>: every fader, from a mix of all of it and from the eight bars the app goes by
 //   scout  <assets> <style> <how many>: what is known about each without playing it, a line a seed, for picking
 //   tones  <assets> <file>: how much of every sound lies where, measured on the engine at three heights (Tones.kt)
+//   counted <assets> <how many>: engine 1 and engine 2 side by side, what can be counted
 //   prints <assets> <file>: the fingerprints that the app's and the website's tests expect (run from the top of the repository)
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -122,11 +123,13 @@ private val STYLE_MASTER = mapOf(BeatStyle.Trap to MasterStyle.Punch, BeatStyle.
     BeatStyle.RnB to MasterStyle.Tape, BeatStyle.Rock to MasterStyle.Loud, BeatStyle.Metal to MasterStyle.Loud, BeatStyle.Country to MasterStyle.Clarity)
 
 fun recipe(text: String): BeatRecipe {
+    beatRecipeOf(text)?.let { return it }
     val p = text.split(':')
     val style = BeatStyle.entries.first { it.name.equals(p[0], true) }
     var r = BeatRecipe(style, p[1].toInt(), p.getOrNull(2)?.toIntOrNull() ?: 0)
     for (x in p.drop(3)) r = when {
         x == "full" -> r.copy(length = BeatLength.Full)
+        x == "new" -> r.copy(engine = 2)
         x == "machine" -> r.copy(drummer = false)
         '=' in x -> r.copy(fresh = r.fresh + (BeatLayer.valueOf(x.substringBefore('=')) to x.substringAfter('=').toInt()))
         else -> r
@@ -137,6 +140,7 @@ fun recipe(text: String): BeatRecipe {
 fun main(args: Array<String>) {
     val assets = File(args[1])
     if (args[0] == "stats") return stats(kitsOf(assets), args[2].toInt())
+    if (args[0] == "counted") return counted(kitsOf(assets), args[2].toInt())
     if (args[0] == "prints") return prints(kitsOf(assets), File(args[2]))
     if (args[0] == "scout") return scout(kitsOf(assets), BeatStyle.entries.first { it.name.equals(args[2], true) }, args[3].toInt())
     if (args[0] == "tones") { tones(Desk(assets, File("/tmp/tones")), File(args[2])); System.exit(0) }
@@ -186,6 +190,23 @@ fun prints(kits: KitStore, to: File) {
     to.writeText("# style seed variant melody drums length = fingerprint. Made by tools/beat_maker (prints).\n" + (all + first).joinToString("") { r ->
         "${r.style} ${r.seed} ${r.variant} ${r.fresh[BeatLayer.Melody] ?: 0} ${r.fresh[BeatLayer.Drums] ?: 0} ${r.length} = ${makeBeat(r, kits::kit).fingerprint()}\n"
     })
+}
+
+/** What can be counted about engine 2 next to engine 1, a line a style. None of it says that a beat is good. */
+fun counted(kits: KitStore, many: Int) {
+    for (style in BeatStyle.entries) for (engine in 1..2) {
+        val t0 = System.nanoTime(); val all = (1..many).map { makeBeat(BeatRecipe(style, it, length = BeatLength.Full, engine = engine), kits::kit) }; val ms = (System.nanoTime() - t0) / 1e6 / many
+        fun MadeBeat.at(track: Int): List<Pattern> { val f = song.barStartFrame(hook.bar); return song.track(track)?.clips.orEmpty().filter { it.start == f }.map { song.pattern(it.pattern)!! } }
+        fun drums(b: MadeBeat) = b.at(1).flatMap { p -> p.hits.map { h -> (b.song.tracks[0].samples.first { it.id == h.sample }.let { if (it.place >= 0) it.place else 3 }) to (h.tick + 90) / 240 } }.toSet()
+        fun like(a: Set<Any>, b: Set<Any>) = (a intersect b).size.toDouble() / (a union b).size.coerceAtLeast(1)
+        val near = (1..minOf(many, 120)).map { s -> all[s - 1] to makeBeat(BeatRecipe(style, s, variant = 1, length = BeatLength.Full, engine = engine), kits::kit) }
+        var rub = 0; var sung = 0; var fit = 0; var low = 0
+        for (b in all) { val c = (b.at(3) + b.at(6)).flatMap { it.notes }; for (n in b.at(4).flatMap { it.notes }) if (n.length >= 400) { sung++; if (c.any { x -> x.tick < n.tick + 240 && x.end > n.tick + 60 && (x.pitch - n.pitch).mod(12) in listOf(1, 11) }) rub++ }
+            val kick = drums(b).filter { it.first == 0 }.map { it.second }.toSet(); for (n in b.at(2).flatMap { it.notes }) { low++; if ((n.tick + 90) / 240 % 64 in kick) fit++ } }
+        val parts = all.map { b -> b.song.patterns.size.toDouble() }.average()
+        println("$style ${if (engine == 1) "old" else "new"}: %.2f ms; tunes ${all.map { it.print }.toSet().size} of $many; chord loops ${all.map { it.chords }.toSet().size}; two seeds share %.0f%% of a hook's drums, a variation keeps %.0f%%; long notes that rub %.1f%%; bass on the kick %.0f%%; %.0f patterns a song".format(
+            ms, 100 * (0 until many - 1).map { like(drums(all[it]), drums(all[it + 1])) }.average(), 100 * near.map { like(drums(it.first), drums(it.second)) }.average(), 100.0 * rub / sung.coerceAtLeast(1), 100.0 * fit / low.coerceAtLeast(1), parts))
+    }
 }
 
 /** The level of each sound in the app's fifteen bands, in dB under its loudness, for a note of a second and a half at three heights. */

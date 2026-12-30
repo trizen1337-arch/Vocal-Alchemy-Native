@@ -6,8 +6,9 @@ package org.paw.app.model
 private const val S = STEP2
 
 private fun eq(low: Float, mid: Float, hz: Float, high: Float) = Effect("builtin:paw_eq3", listOf(low, mid, hz, high))
-/** Bits of a pad once more, a hair higher and lower: no two hits of a drummer are one recording. */
-private val AGAIN = listOf(Place.Snare, Place.Snare2, Place.Hat, Place.Kick)
+/** Pads that come again a hair higher and lower: a hand that taps the same thing eight times a bar never hits it twice the same. Only these two,
+ *  so that a kick and a snare stay one row each for somebody who edits them. */
+private val AGAIN = listOf(Place.Hat, Place.Snare2)
 
 internal fun compose(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
     val p = BeatPlan(r); val g = p.g; val t = p.table
