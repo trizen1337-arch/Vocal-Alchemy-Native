@@ -56,8 +56,11 @@ test('what Deivox put up itself stays when whoever of the team did it is banned'
   const w = world();
   const [boss, helper] = await people(w, 'boss', 'helper');
   await done(w.post('/v1/admin/roles', boss, { handle: 'helper', role: 'admin' }));
-  const news = (await w.post('/v1/admin/news', helper, { title: 'Hi', body: 'There' })).body;
-  await w.call('PUT', `/v1/admin/news/${news.id ?? news.news.id}/picture`, { token: helper.token, bytes: jpeg(900) });
+  const news = (await w.post('/v1/admin/news', boss, { title: 'Hi', body: 'There' })).body;
+  await w.call('PUT', `/v1/admin/news/${news.id ?? news.news.id}/picture`, { token: boss.token, bytes: jpeg(900) });
+  // Simulate a legacy post and picture made when delegated admins could publish News.
+  w.env.DB.db.prepare('UPDATE news SET user_id = ?').run(helper.id);
+  w.env.DB.db.prepare('UPDATE images SET user_id = ?').run(helper.id);
   const at = `/i/${w.sql(`SELECT id FROM images`).id}`;
   await done(act(w, boss, 'ban', 'user', helper.id));
   assert.equal(await code(w, at), 200);

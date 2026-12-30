@@ -85,3 +85,16 @@ The owner asked for the push in the task's thread at 04:30 UTC, once everything 
 - Server: `DELETE /v1/me/rules`, and `rulesAccepted` in the person's own `/v1/me`. No migration.
 - In the website and the Android app. The Beta 5 APK and .exe in the draft release were built before this and don't have the button; the server rule holds for them too.
 - Not live until the server and website are deployed again, server first.
+
+## Published (Dec 30, 22:05 to 22:10 UTC)
+
+- The owner published the GitHub release at 09:34 UTC, and says code 31 is in Google Play internal testing. Both files' digests on GitHub match this ledger.
+- Get Deivox offers Beta 5 for Android (`app/get.json`, the APK was brought in by the site's own copy job, checked by SHA-256) and Windows (`get-windows.json` under the live site). Opened in a browser: both buttons are there and the APK download starts.
+- The code 31 notice (`releases` table) sent direct installs to Google Play. Its link is now the hosted APK; name and text are the owner's and unchanged.
+- The Scratch Deck plays live and writes nothing into a song: `docs/scratch-deck.md`. The News draft in `codex/beta5-distribution` says "Scratch Deck recording", which is wrong.
+
+## The next update: `claude/deivox-web-next-update`
+
+Integration 461097e, plus taking back the house rules agreement, plus `codex/owner-news-announcements`. Not live. Going live needs migrations 0038 to 0041, then the server, then the website, then an app build; and for automatic announcements the owner's webhook and `NEWS_RELEASE_WEBHOOK_SECRET`.
+
+Not covered yet: the webhook announces the direct Android download only. It doesn't switch the Get Deivox page, and Windows and the website have no version record of their own. A Windows notice needs a new Windows build that knows its own version.

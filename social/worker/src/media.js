@@ -71,7 +71,7 @@ const ON = `CASE i.kind
   WHEN 'room' THEN EXISTS (SELECT 1 FROM rooms r JOIN users o ON o.id = r.owner_id
     WHERE r.picture = i.id AND r.status = 'live' AND r.kind = 'public' AND o.banned = 0 AND o.deleted = 0)
   WHEN 'contest' THEN EXISTS (SELECT 1 FROM contests WHERE banner = i.id AND ${UP})
-  WHEN 'news' THEN EXISTS (SELECT 1 FROM news WHERE picture = i.id AND ${UP})
+  WHEN 'news' THEN EXISTS (SELECT 1 FROM news WHERE picture = i.id AND status = 'live')
   ELSE 0 END`;
 
 /**

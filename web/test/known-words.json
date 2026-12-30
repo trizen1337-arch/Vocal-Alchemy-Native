@@ -1,5 +1,13 @@
 [
  {
+  "words": "Put it out",
+  "why": "The web owner News composer previews first and labels its final action Publish announcement. The installed Android composer retains its previous wording."
+ },
+ {
+  "words": "It's out",
+  "why": "The web owner News composer confirms Announcement published. The installed Android composer retains its previous wording."
+ },
+ {
   "words": "I'm 18 or older",
   "why": "The Google Play build uses this age confirmation. Web and non-Play builds retain the separate signup wording."
  },
