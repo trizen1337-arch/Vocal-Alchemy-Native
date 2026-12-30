@@ -65,3 +65,16 @@ Found on the way: the website's studio did not compile with Smart Input in it, b
 | [Draft release](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/52687555910) | APK 89,796,672 bytes, `345688f5…43db8`; .exe 194,546,573 bytes, `097441b5…b11ae`, not signed |
 
 No failure is left on this commit. Not done by anybody: listening on a real phone or a real Windows computer with this build.
+
+## Going live, 30 December 2026
+
+The owner asked for the push in the task's thread at 04:30 UTC, once everything passed, and for the Windows app and its place on the website at 04:58 UTC.
+
+| Step | State |
+| --- | --- |
+| Database `deivox-social` | Live, 06:05 UTC. Migrations 0028 to 0037, all rows still there. Bookmark from before: `000000a5-00000e47-00005151-c22f864840bca9f1733d121b42d5b158` |
+| Server `deivox-social` | Live, version `24953a2b-3fda-41f4-8de9-cc3fcaaf8467`, `invocation_logs` false, same bindings and secrets. Before: `015f3995-06c7-4b07-8055-6f441c09d6fe` |
+| Website `deivox` | `SITE` `2f2654fbabf43aeeabca0dccc619a028a1d7b976`, built from `7c79923`, Worker version `83a61b53-67e7-482c-9e83-c87b928157d0`. Before: `54d74caa-b011-4ad5-8d44-725cec42003b`, site `e12d347` |
+| GitHub release `deivox-v0.1.0-beta.5` | **Draft.** Claude's session may not publish releases, so the owner presses Publish |
+| Downloads on `/get` | Still Beta 2 for Android and the earlier Windows preview, so that no link is dead. After the release is public: put `web/public/get.json` into the bucket as `app/get.json` and `web/public/get-windows.json` as `2f2654f…/get-windows.json`, with the schedule on until the .apk is in the bucket |
+| Google Play | The signed bundle is the artifact `for-google-play` of run 52683380785. Uploading it in Play Console is the owner's |
