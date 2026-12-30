@@ -1,7 +1,7 @@
 import { myPlayBeta, withdrawPlayBeta, reviewPlayBeta, exportPlayBeta, managePlayBeta } from './playBeta.js';
 import { reviewAge } from './ageReview.js';
 import { googleAvailability, startGoogle, googleCallback, finishGoogle, unlinkGoogle } from './googleIdentity.js';
-import { acceptRules, requireCommunityRules, rulesPolicy } from './communityRules.js';
+import { acceptRules, requireCommunityRules, rulesPolicy, withdrawRules } from './communityRules.js';
 // Deivox social backend: one Worker, D1 for data, R2 for sound and pictures.
 // Bindings (wrangler.toml): DB (D1), MEDIA (R2), AI (Workers AI, for Barvis).
 // Vars: OPEN_SIGNUPS, PAYMENTS_ENABLED, TAKEDOWN_CONTACT, COPYRIGHT_AGENT.
@@ -105,6 +105,7 @@ const ROUTES = [
   ['POST', '/v1/google/finish', finishGoogle],
   ['GET', '/v1/community-rules', rulesPolicy],
   ['POST', '/v1/me/rules', acceptRules],
+  ['DELETE', '/v1/me/rules', withdrawRules],
   ['PUT', '/v1/admin/play-reviewer/:handle', (r, env, u, h) => auth.provisionPlayReviewer(r, env, h)],
   ['POST', '/v1/signup', (r, env) => auth.signup(r, env)],
   ['POST', '/v1/login', (r, env) => auth.login(r, env)],

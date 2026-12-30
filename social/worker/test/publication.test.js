@@ -32,6 +32,35 @@ test('public rules, explicit versioned acceptance, and settings without agreemen
   assert.equal((await w.post('/v1/rooms/m_public/messages', member, { body: 'Hello' })).status, 201);
 });
 
+test('an agreement is asked for once, can be taken back, and nothing goes up until it is given again', async () => {
+  const w = world();
+  await w.user('owner');
+  const member = await w.user('member'), other = await w.user('other');
+  const agreed = async (u) => (await w.get('/v1/me', u)).body.user.rulesAccepted;
+  const say = (body, u = member) => w.post('/v1/rooms/m_public/messages', u, { body });
+  for (const u of [member, other]) await w.post('/v1/rooms/m_public/join', u);
+  assert.equal(await agreed(member), true);
+  assert.equal((await say('One')).status, 201);
+  w.advance(30 * 86400000);
+  assert.equal((await say('A month later, without being asked')).status, 201);
+
+  assert.equal((await w.del('/v1/me/rules', null)).status, 401);
+  assert.equal((await w.del('/v1/me/rules', member)).status, 200);
+  assert.equal((await w.del('/v1/me/rules', member)).status, 200);
+  assert.equal(await agreed(member), false);
+  assert.equal((await say('Two')).body.error, 'rules_required');
+  assert.equal((await w.patch('/v1/me', member, { bio: 'An artist' })).body.error, 'rules_required');
+  assert.equal((await w.patch('/v1/me', member, { hideOnline: true })).status, 200);
+  assert.equal(await agreed(other), true);
+  assert.equal((await say('Still here', other)).status, 201);
+  assert.equal((await w.get('/v1/users/member', other)).body.user?.rulesAccepted, undefined);
+
+  const { version } = (await w.get('/v1/community-rules')).body;
+  assert.equal((await w.post('/v1/me/rules', member, { version, accepted: true })).status, 200);
+  assert.equal(await agreed(member), true);
+  assert.equal((await say('Three')).status, 201);
+});
+
 test('UGC routes require rules before storage or publishing, including method override', async () => {
   const w = world();
   await w.user('owner');
