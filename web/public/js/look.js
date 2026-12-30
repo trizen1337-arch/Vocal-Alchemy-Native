@@ -4,6 +4,7 @@ import { html, useState, useEffect, useRef, useLayoutEffect } from './vendor/pre
 import { GLYPHS } from './glyphs.js';
 import { session, useSession, useLoad, useFront, api, q, label, compact } from './core.js';
 import { Worn, LETTERED, rimOf, spoken } from './title.js';
+import { cropView, gesture, initialState, matrixFor, MAX_ZOOM, moveBy, rotate, unchanged, zoomAt } from './picture-crop.js';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
@@ -339,11 +340,30 @@ export async function shrink(c) {
     if (blob.size <= MOST || quality < 0.3) return blob;
   }
 }
+export function paintCrop(g, from, state, sourceSize, frameSize, outW, outH) {
+  const view = cropView(state, sourceSize, frameSize), m = matrixFor(view, sourceSize, outW);
+  g.save();
+  g.fillStyle = '#090C15'; g.fillRect(0, 0, outW, outH);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+  g.drawImage(from, 0, 0);
+  g.restore();
+}
+export async function cropPicture(from, state, frame) {
+  const [W, H] = FRAMES[frame], c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  paintCrop(c.getContext('2d'), from, state, sizeOf(from), FRAMES[frame], W, H);
+  return shrink(c);
+}
 /** The middle of a picture in the shape of [frame]. */
 export function cutMiddle(b, frame) {
-  const [W, H] = FRAMES[frame], [w, h] = sizeOf(b);
-  const s = Math.min(w / W, h / H);
-  return cutPicture(b, (w - W * s) / 2, (h - H * s) / 2, W * s, H * s, FRAMES[frame]);
+  return cropPicture(b, initialState(), frame);
+}
+async function readUrl(url) {
+  let r;
+  try { r = await fetch(url); } catch { throw new Error("That picture can't be read here"); }
+  if (!r.ok) throw new Error("That picture can't be read here");
+  return readPicture(await r.blob());
 }
 /** Opens the device's own picker for one file. */
 export function pickFile(accept) {
@@ -361,9 +381,17 @@ export const pickPicture = async () => { const f = await pickFile('image/*'); re
 export const changePicture = (frame, send) => act(async () => { const b = await pickPicture(); if (b) { await send(await cutMiddle(b, frame)); session.say('Changed'); } });
 
 /** A picture's place in a form: what is there now, and a tap to pick and place another. */
-export function PicturePick({ frame, picked, now, seed, label: name = 'Add a picture', onPick, className }) {
+export function PicturePick({ frame, picked, now, seed, label: name = 'Add a picture', onPick, save, className }) {
   const url = useUrl(picked);
-  const open = () => act(async () => { const b = await pickPicture(); if (b) session.show(({ close }) => html`<${Cutter} from=${b} frame=${frame} onDone=${(x) => { close(); onPick(x); }}/>`); });
+  const open = () => act(async () => {
+    let b, stored = false, existing = false;
+    if (save && picked) { b = await readPicture(picked); stored = true; }
+    else if (save && now) { b = await readUrl(now); stored = true; existing = true; }
+    else b = await pickPicture();
+    if (!b) return;
+    const busy = { saving: false };
+    session.show(({ close }) => html`<${Cutter} from=${b} frame=${frame} stored=${stored} existing=${existing} doneLabel=${save ? 'Save' : 'Use it'} onClose=${close} onDone=${save || ((x) => onPick?.(x))} onSaving=${(v) => { busy.saving = v; }}/>`, () => !busy.saving);
+  });
   const over = url || now || (seed && frame === 'cover');
   return html`<button type="button" class=${cx('pick', frame, className)} onClick=${open}>${url || now ? html`<img src=${url || now} alt=""/>` : seed && frame === 'cover' ? html`<${Cover} seed=${seed}/>` : html`<span class="spot"><${Icon} g="Image" size=${22}/></span>`}<span class=${over ? 'over' : ''}>${url ? 'Change it' : name}</span></button>`;
 }
@@ -372,27 +400,93 @@ export function useUrl(blob) {
   useEffect(() => { if (!blob) { set(null); return undefined; } const u = URL.createObjectURL(blob); set(u); return () => URL.revokeObjectURL(u); }, [blob]);
   return url;
 }
-/** Placing a picture in its frame: drag it, pinch or slide to zoom, use it. */
-function Cutter({ from, frame, onDone }) {
-  const [W, H] = FRAMES[frame], [w, h] = sizeOf(from);
+/** Placing a picture in its frame: drag it, pinch or slide to zoom, turn it, use it. */
+function Cutter({ from, frame, onDone, onClose, stored: wasStored = false, existing: wasExisting = false, doneLabel = 'Use it', onSaving }) {
+  const [source, setSource] = useState(from);
+  const [stored, setStored] = useState(wasStored);
+  const [existing, setExisting] = useState(wasExisting);
+  const [at, setAt] = useState(initialState), [saving, setSaving] = useState(false);
   const box = useRef(null), canvas = useRef(null), fingers = useRef(new Map());
-  const [at, setAt] = useState({ zoom: 1, x: 0.5, y: 0.5 }); // the middle of what shows, as a share of the picture
-  const view = (a) => { const s = Math.min(w / W, h / H) / a.zoom, vw = W * s, vh = H * s; const x = Math.min(w - vw, Math.max(0, a.x * w - vw / 2)), y = Math.min(h - vh, Math.max(0, a.y * h - vh / 2)); return { x, y, vw, vh }; };
-  useLayoutEffect(() => { const c = canvas.current, v = view(at); c.width = W / 2; c.height = H / 2; c.getContext('2d').drawImage(from, v.x, v.y, v.vw, v.vh, 0, 0, W / 2, H / 2); }, [at]);
+  const frameSize = FRAMES[frame], [sw, sh] = sizeOf(source), changed = !unchanged(at, [sw, sh], frameSize);
+  useEffect(() => () => { if (typeof source?.close === 'function') source.close(); }, [source]);
+  useLayoutEffect(() => {
+    const c = canvas.current, [W, H] = FRAMES[frame], w = Math.max(1, Math.round(W / 2)), h = Math.max(1, Math.round(H / 2));
+    c.width = w; c.height = h;
+    paintCrop(c.getContext('2d'), source, at, [sw, sh], FRAMES[frame], w, h);
+  }, [at, source, frame, sw, sh]);
+  useEffect(() => {
+    const el = box.current;
+    const wheel = (e) => {
+      if (saving) return;
+      e.preventDefault();
+      const r = el.getBoundingClientRect(), x = (e.clientX - r.left) / Math.max(1, r.width), y = (e.clientY - r.top) / Math.max(1, r.height);
+      const factor = Math.exp(-e.deltaY * 0.002);
+      setAt((o) => zoomAt(o, o.zoom * factor, x, y, [sw, sh], FRAMES[frame]));
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, [source, frame, saving, sw, sh]);
   const move = (e) => {
+    if (saving) return;
     const f = fingers.current;
     if (!f.has(e.pointerId)) return;
-    const was = [...f.values()].map((p) => ({ ...p }));
+    const was = [...f.values()];
     f.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    const is = [...f.values()], mid = (p) => ({ x: p.reduce((a, b) => a + b.x, 0) / p.length, y: p.reduce((a, b) => a + b.y, 0) / p.length });
-    const a = mid(was), b = mid(is), wide = box.current.clientWidth;
+    const now = [...f.values()], r = box.current.getBoundingClientRect();
+    const mid = (p) => ({ x: p.reduce((a, b) => a + b.x, 0) / p.length, y: p.reduce((a, b) => a + b.y, 0) / p.length });
     const far = (p) => (p.length > 1 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 1);
-    setAt((o) => { const v = view(o), k = v.vw / wide; const z = Math.min(6, Math.max(1, (o.zoom * far(is)) / far(was))); return { zoom: z, x: (v.x + v.vw / 2 - (b.x - a.x) * k) / w, y: (v.y + v.vh / 2 - (b.y - a.y) * k) / h }; });
+    const norm = (p) => ({ x: (p.x - r.left) / Math.max(1, r.width), y: (p.y - r.top) / Math.max(1, r.height) });
+    const a = norm(mid(was)), b = norm(mid(now)), oldFar = far(was), newFar = far(now);
+    const factor = was.length > 1 && oldFar > 0 ? newFar / oldFar : 1;
+    setAt((o) => gesture(o, { fromX: a.x, fromY: a.y, toX: b.x, toY: b.y, factor }, [sw, sh], FRAMES[frame]));
   };
-  const up = (e) => fingers.current.delete(e.pointerId);
-  return html`<${SheetBody} title="Place it"><div class="pad col">
-    <div class=${cx('cutter', frame)} ref=${box} style=${`aspect-ratio:${W}/${H}`} onPointerDown=${(e) => { e.currentTarget.setPointerCapture(e.pointerId); fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); }} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up}><canvas ref=${canvas}/></div>
-    <input type="range" min="1" max="6" step="0.01" value=${at.zoom} aria-label="Zoom" onInput=${(e) => setAt((o) => ({ ...o, zoom: +e.target.value }))}/>
-    <${Push} text="Use it" onClick=${() => act(async () => { const v = view(at); onDone(await cutPicture(from, v.x, v.y, v.vw, v.vh, FRAMES[frame])); })}/></div><//>`;
+  const up = (e) => { fingers.current.delete(e.pointerId); };
+  const down = (e) => {
+    if (saving || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.currentTarget.focus({ preventScroll: true });
+    try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* a synthetic or finished pointer */ }
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  };
+  const turn = (direction) => setAt((o) => rotate(o, direction, [sw, sh], FRAMES[frame]));
+  const key = (e) => {
+    if (saving) return;
+    const k = e.key, step = e.shiftKey ? 40 : 10, bw = box.current?.clientWidth || 1, bh = box.current?.clientHeight || 1;
+    if (k === 'ArrowLeft') { e.preventDefault(); setAt((o) => moveBy(o, -step, 0, bw, bh, [sw, sh], FRAMES[frame])); }
+    else if (k === 'ArrowRight') { e.preventDefault(); setAt((o) => moveBy(o, step, 0, bw, bh, [sw, sh], FRAMES[frame])); }
+    else if (k === 'ArrowUp') { e.preventDefault(); setAt((o) => moveBy(o, 0, -step, bw, bh, [sw, sh], FRAMES[frame])); }
+    else if (k === 'ArrowDown') { e.preventDefault(); setAt((o) => moveBy(o, 0, step, bw, bh, [sw, sh], FRAMES[frame])); }
+    else if (k === '+' || k === '=') { e.preventDefault(); setAt((o) => zoomAt(o, o.zoom * 1.1, 0.5, 0.5, [sw, sh], FRAMES[frame])); }
+    else if (k === '-' || k === '_') { e.preventDefault(); setAt((o) => zoomAt(o, o.zoom / 1.1, 0.5, 0.5, [sw, sh], FRAMES[frame])); }
+    else if (k === '[') { e.preventDefault(); turn(-1); }
+    else if (k === ']') { e.preventDefault(); turn(1); }
+  };
+  const change = () => act(async () => {
+    const b = await pickPicture();
+    if (!b) return;
+    setSource(b); setAt(initialState()); setStored(false); setExisting(false);
+  });
+  const finish = async () => {
+    if (saving) return;
+    if (stored && !changed) { onClose(); return; }
+    onSaving?.(true); setSaving(true);
+    const ok = await act(async () => { await onDone(await cropPicture(source, at, frame)); return true; });
+    onSaving?.(false); setSaving(false);
+    if (ok) onClose();
+  };
+  const title = existing ? (frame === 'face' ? 'Edit picture' : frame === 'banner' ? 'Edit banner' : 'Edit cover') : 'Place it';
+  return html`<${SheetBody} title=${title} about=${existing ? "This is the saved picture. Parts trimmed before can't be brought back." : undefined}><div class="pad col">
+    <div class=${cx('cutter', frame)} ref=${box} tabindex="0" role="group" aria-label="Picture framing" style=${`aspect-ratio:${frameSize[0]}/${frameSize[1]}`}
+      onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up} onKeyDown=${key}><canvas ref=${canvas} aria-hidden="true"/></div>
+    <div class="cuttertools">
+      <${IconButton} g="RotateLeft" label="Rotate left" size=${46} disabled=${saving} onClick=${() => { if (!saving) turn(-1); }}/>
+      <${IconButton} g="RotateRight" label="Rotate right" size=${46} disabled=${saving} onClick=${() => { if (!saving) turn(1); }}/>
+      <${IconButton} g="Refresh" label="Reset" size=${46} disabled=${saving || !changed} onClick=${() => { if (!saving) setAt(initialState()); }}/>
+    </div>
+    <div class="cutterzoom"><span class="small">Zoom</span><input type="range" min="1" max=${MAX_ZOOM} step="0.01" value=${at.zoom} aria-label="Zoom" aria-valuetext=${`${Math.round(at.zoom * 100)}%`} disabled=${saving}
+      onInput=${(e) => { const z = +e.target.value; if (!saving) setAt((o) => zoomAt(o, z, 0.5, 0.5, [sw, sh], FRAMES[frame])); }}/><span class="small num">${Math.round(at.zoom * 100)}%</span></div>
+    <p class="small mid">Drag to move, pinch or scroll to zoom</p>
+    <div class="cutteractions"><${Push} text="Cancel" look="quiet" disabled=${saving} onClick=${onClose}/><${Push} text=${saving ? 'Saving' : doneLabel} disabled=${saving} onClick=${finish}/></div>
+    <div class="mid"><${TextAction} text="Choose another" onClick=${() => { if (!saving) change(); }}/></div>
+  </div><//>`;
 }
 export { useSession, useFront };

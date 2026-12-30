@@ -100,8 +100,6 @@ export function EditProfilePage() {
   const [f, set] = useState({ name: p.displayName || '', bio: p.bio || '', city: p.city || '' });
   const [links, setLinks] = useState(Object.fromEntries((p.links || []).map((l) => [l.kind, l.url])));
   const [adding, setAdding] = useState(false);
-  const [face, setFace] = useState(null);
-  const [banner, setBanner] = useState(null);
   const [busy, setBusy] = useState(false);
   const on = (k) => (v) => set((o) => ({ ...o, [k]: v }));
   const save = async () => {
@@ -109,15 +107,14 @@ export function EditProfilePage() {
     setBusy(true);
     await act(async () => {
       await api.patch('/v1/me', { displayName: f.name.trim(), bio: f.bio.trim(), city: f.city.trim(), links: Object.entries(links).filter((x) => x[1].trim()).map(([kind, url]) => ({ kind, url: url.trim() })) });
-      if (face) await api.picture('/v1/me/avatar', face);
-      if (banner) await api.picture('/v1/me/banner', banner);
       await session.refreshMe();
       session.back(); session.say('Saved');
     });
     setBusy(false);
   };
+  const savePic = (path) => async (bytes) => { const r = await api.picture(path, bytes); await session.refreshMe(r.user); session.say('Changed'); };
   const off = (what) => act(async () => { await api.delete(`/v1/me/${what}`); await session.refreshMe(); session.say("It's off"); });
-  return html`<${Page} title="Your page" close actions=${html`<${TextAction} text=${busy ? 'Saving' : 'Save'} onClick=${save}/>`}><${Scroll} className="form"><div class="editpics"><${PicturePick} frame="banner" picked=${banner} now=${p.banner} label="Banner" onPick=${setBanner}/><${PicturePick} frame="face" picked=${face} now=${p.avatar} label="Picture" onPick=${setFace}/></div>
+  return html`<${Page} title="Your page" close actions=${html`<${TextAction} text=${busy ? 'Saving' : 'Save'} onClick=${save}/>`}><${Scroll} className="form"><div class="editpics"><${PicturePick} frame="banner" now=${p.banner} label="Banner" save=${savePic('/v1/me/banner')}/><${PicturePick} frame="face" now=${p.avatar} label="Picture" save=${savePic('/v1/me/avatar')}/></div>
     <${Labeled} label="Artist name" value=${f.name} onInput=${on('name')} max=${40} capitals/><${Labeled} label="Motto" value=${f.bio} onInput=${on('bio')} placeholder="What should people know?" max=${300} lines=${2}/><${Labeled} label="Where you're from" value=${f.city} onInput=${on('city')} placeholder="City or hood" max=${40} capitals/>
     <div class="labeled links"><span class="small strong">Links</span>${Object.entries(LINKS).filter(([k]) => links[k] != null || adding).map(([k, name]) => html`<${Input} key=${k} value=${links[k] || ''} onInput=${(v) => setLinks((o) => ({ ...o, [k]: v }))} placeholder=${`${name} address`} max=${200} lead="Link" mode="url"/>`)}${!adding && html`<div><${Push} text="Add a link" look="quiet" icon="Plus" small onClick=${() => setAdding(true)}/></div>`}</div>
     ${p.avatar && html`<${TextAction} text="Take my picture off" color="var(--dim)" onClick=${() => off('avatar')}/>`}${p.banner && html`<${TextAction} text="Take the banner off" color="var(--dim)" onClick=${() => off('banner')}/>`}<//><//>`;

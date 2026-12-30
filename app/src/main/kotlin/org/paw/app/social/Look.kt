@@ -116,12 +116,12 @@ fun Icon(g: Glyph, tint: Color = Colors.text, size: Dp = 22.dp, modifier: Modifi
 
 /** A round touch target holding one icon, with a count or a dot when something waits. */
 @Composable
-fun IconButton(g: Glyph, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = Colors.text, size: Dp = 44.dp, icon: Dp = size * 0.5f, back: Color? = null, badge: Int = 0) {
+fun IconButton(g: Glyph, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tint: Color = Colors.text, size: Dp = 44.dp, icon: Dp = size * 0.5f, back: Color? = null, badge: Int = 0, enabled: Boolean = true) {
     Box(
-        modifier.size(size).clip(CircleShape).then(if (back != null) Modifier.background(back) else Modifier).clickable(onClick = onClick).semantics { contentDescription = label },
+        modifier.size(size).clip(CircleShape).then(if (back != null) Modifier.background(back) else Modifier).clickable(enabled = enabled, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(g, tint, icon)
+        Icon(g, if (enabled) tint else Colors.dim, icon)
         if (badge > 0) Badge(badge, Modifier.align(Alignment.TopEnd).offset(x = (-2).dp, y = 3.dp))
     }
 }

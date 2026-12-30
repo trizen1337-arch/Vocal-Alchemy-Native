@@ -3,7 +3,9 @@ package org.paw.app.social
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.net.Uri
 import android.util.LruCache
 import androidx.compose.foundation.Image
@@ -121,6 +123,13 @@ class Pictures(context: Context, url: (String) -> String, headers: () -> Map<Str
     /** The picture if it is decoded already, at least [side] pixels where it has them. */
     fun ready(path: String, side: Int): ImageBitmap? = decoded.get(key(path, side))
 
+    suspend fun original(path: String): Bitmap? = withContext(Dispatchers.IO) {
+        lines.withPermit {
+            val file = files.kept(path)?.also { askAgain(path) } ?: files.fetch(path)
+            file?.let { BitmapFactory.decodeFile(it.path) }
+        }
+    }
+
     suspend fun load(path: String, side: Int): ImageBitmap? {
         val k = key(path, side)
         decoded.get(k)?.let { return it }
@@ -211,6 +220,26 @@ suspend fun cutPicture(from: Bitmap, left: Float, top: Float, across: Float, fra
     val y = top.toInt().coerceIn(0, from.height - h)
     val scale = (frame.width.toFloat() / w).coerceAtMost(1f)
     jpeg(Bitmap.createBitmap(from, x, y, w, h, Matrix().apply { setScale(scale, scale) }, true))
+}
+
+suspend fun cutPicture(from: Bitmap, state: CropState, frame: Frame): ByteArray = withContext(Dispatchers.Default) {
+    val view = cropView(state, from.width.toFloat(), from.height.toFloat(), frame.width.toFloat(), frame.height.toFloat())
+    val out = Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(out)
+    canvas.drawColor(android.graphics.Color.rgb(9, 12, 21))
+    canvas.drawBitmap(from, cropMatrix(view, from.width.toFloat(), from.height.toFloat(), frame.width.toFloat()), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+    jpeg(out)
+}
+
+fun cropMatrix(view: CropView, sourceWidth: Float, sourceHeight: Float, outWidth: Float): Matrix {
+    val k = outWidth / view.sw
+    return Matrix().apply {
+        postTranslate(-sourceWidth / 2f, -sourceHeight / 2f)
+        postRotate(view.turn * 90f)
+        postTranslate(view.rw / 2f, view.rh / 2f)
+        postTranslate(-view.x, -view.y)
+        postScale(k, k)
+    }
 }
 
 /** The best quality that stays under 600 KB. */
