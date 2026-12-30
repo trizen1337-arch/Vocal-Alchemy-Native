@@ -20,6 +20,10 @@ The candidate is `48271cc` on `integration/deivox-release-consolidation`. It is 
 - Files: `.github/workflows/draft-release.yml` puts files that green runs of one commit already built and signed into a draft release. It builds and signs nothing.
 - Signing: the Android keys were not touched. There is still no Windows certificate, so the .exe is unsigned and the site says so.
 
+## Owner News and release announcements
+
+[News administration and release automation](release-announcements.md) documents the web owner controls, existing Beta 5 notice, D1 migration and optional GitHub webhook. The release branch and production state are separate from the maintenance branch.
+
 ## Beta 5 checkpoint, 29 December 2026
 
 - Integration started at `7519a87cc51a836a4073ecfe02af7ff8e8217e98`. The OpenCode branch `opencode/b5-001-export-validation` supplied B5-001 `909fe9b839177b19c46a6d02e503d65b05f8f03f` and B5-002 `32c8465fe531b5ea1e2c67eb658c92937eb7bf54`. Merge `a7243652326fa9ab09b8760ba703d4072623cae3` preserves both. B5-001 follows the current browser Studio menu and checks the resulting WAV, M4A and ZIP files. B5-002 aligns assertions with BARVIS V2 while retaining review visibility and privacy checks.

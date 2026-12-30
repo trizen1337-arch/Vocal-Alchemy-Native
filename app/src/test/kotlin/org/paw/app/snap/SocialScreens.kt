@@ -93,7 +93,7 @@ class SocialScreens : SnapshotBase() {
             if (realMillis() > end) {
                 snap("social-stuck")
                 val busy = Thread.getAllStackTraces().values.filter { t -> t.any { it.className.startsWith("org.paw.app.social") } }.map { t -> t.take(14).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" } }
-                throw AssertionError("Never came: $what. On the screen: ${words()}. Asked: ${DemoTown.log().replace('\n', ',')}. Still at it: $busy")
+                throw AssertionError("Never came: $what. Last asked: ${DemoTown.log().trim().takeLast(400).replace('\n', ',')}. Still at it: ${busy.toString().take(500)}. On the screen: ${words()}")
             }
             shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(30))
             // Screens that look again every few seconds do so in the test's own time.
@@ -909,6 +909,40 @@ class SocialScreens : SnapshotBase() {
     }
     @Test fun settings() = shot("social-settings", "Sign-in and safety", DemoTown.session(Tab.Me, Route.Settings))
     @Test fun safety() = shot("social-security", "This phone", DemoTown.session(Tab.Me, Route.Security))
+
+    /** The agreement to the house rules is taken back in Settings, posting stops, and agreeing again brings it back. */
+    @Test fun the_house_rules_can_be_taken_back() {
+        val s = DemoTown.session(Tab.Me, Route.Settings)
+        fun bio() = runCatching { kotlinx.coroutines.runBlocking { s.api.patch("/v1/me", "bio" to s.me!!.bio) } }.exceptionOrNull()
+        // Everybody else in the demo town goes on with this account, whatever happens here.
+        fun agreed(what: () -> Unit) = try { what() } finally {
+            kotlinx.coroutines.runBlocking { s.api.post("/v1/me/rules", "version" to s.api.get("/v1/community-rules").getString("version"), "accepted" to true) }
+        }
+        open(s)
+        waitFor("Take back my agreement")
+        agreed {
+            assertEquals(null, bio())
+            text("Take back my agreement").performScrollTo().performClick()
+            waitFor("Take back your agreement?")
+            look("social-rules-withdraw", s)
+            text("Cancel").performClick()
+            wait("the question to go") { !there("Take back your agreement?") }
+            assertEquals(true, s.me!!.rulesAccepted)
+            text("Take back my agreement").performScrollTo().performClick()
+            waitFor("Take it back")
+            text("Take it back").performClick()
+            waitFor("Agree to the house rules")
+            assertEquals("rules_required", (bio() as org.paw.app.social.ApiException).code)
+            waitFor("Accept house rules") // what's refused asks right there
+            text("Not now").performClick()
+            wait("the rules to go") { !there("Accept house rules") }
+            text("Agree to the house rules").performScrollTo().performClick()
+            waitFor("Accept house rules")
+            text("Accept house rules").performClick()
+            waitFor("Take back my agreement")
+            assertEquals(null, bio())
+        }
+    }
 
     // Help, credits and newer versions ---------------------------------------------------
 

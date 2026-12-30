@@ -229,6 +229,16 @@ fun SettingsPage(session: SocialSession) {
             MenuRow("Android beta", Glyph.Info) { beta = true }
             MenuRow("Report a problem", Glyph.Info, about = "Something broke, or isn't right", arrow = true) { session.open(Route.Problem) }
             MenuRow("House rules", Glyph.Shield) { openLink(context, session.api.url("/rules")) }
+            if (p.rulesAccepted == true) MenuRow("Take back my agreement", Glyph.Block, about = "You agreed to the house rules. Without that you can't post") {
+                session.ask("Take back your agreement?", "You can't post, comment or send messages until you agree to the house rules again. What you already posted stays.", "Take it back") {
+                    session.call {
+                        session.api.delete("/v1/me/rules")
+                        session.me = session.me?.copy(rulesAccepted = false)
+                        session.message = "Taken back. You can't post until you agree again"
+                    }
+                }
+            }
+            if (p.rulesAccepted == false) MenuRow("Agree to the house rules", Glyph.Check, about = "You need to before you can post") { session.rulesNeeded = true }
             MenuRow("Privacy", Glyph.Lock, about = "What Deivox keeps about you, and what it doesn't") { openLink(context, session.api.url("/privacy")) }
             MenuRow("Have something taken down", Glyph.Flag, about = "Copyright and abuse") { openLink(context, session.api.url("/takedown")) }
             MenuRow("Credits and licenses", Glyph.Heart, about = "Version ${remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }}", arrow = true) { session.open(Route.Credits) }

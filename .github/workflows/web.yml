@@ -194,6 +194,10 @@ jobs:
       - name: Browser
         working-directory: web
         run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Owner News on phone and desktop
+        if: matrix.browser == 'chromium'
+        working-directory: web
+        run: node --no-warnings test/news-browser.js
       - name: Sharing, authentication and download regression
         if: (github.ref == 'refs/heads/integration/deivox-release-consolidation' || startsWith(github.ref, 'refs/heads/claude/deivox-web-dx')) && matrix.browser == 'chromium'
         working-directory: web
@@ -206,6 +210,10 @@ jobs:
           node --no-warnings test/editorial-picks-browser.js
           node --no-warnings test/authorization-browser.js
           node --no-warnings test/beta-access.js
+      - name: House rules, agreed to and taken back
+        if: matrix.browser == 'chromium'
+        working-directory: web
+        run: node --no-warnings test/rules-browser.js
       - name: Flows
         if: always()
         working-directory: web

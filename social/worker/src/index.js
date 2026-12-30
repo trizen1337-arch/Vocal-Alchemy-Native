@@ -1,7 +1,7 @@
 import { myPlayBeta, withdrawPlayBeta, reviewPlayBeta, exportPlayBeta, managePlayBeta } from './playBeta.js';
 import { reviewAge } from './ageReview.js';
 import { googleAvailability, startGoogle, googleCallback, finishGoogle, unlinkGoogle } from './googleIdentity.js';
-import { acceptRules, requireCommunityRules, rulesPolicy } from './communityRules.js';
+import { acceptRules, requireCommunityRules, rulesPolicy, withdrawRules } from './communityRules.js';
 // Deivox social backend: one Worker, D1 for data, R2 for sound and pictures.
 // Bindings (wrangler.toml): DB (D1), MEDIA (R2), AI (Workers AI, for Barvis).
 // Vars: OPEN_SIGNUPS, PAYMENTS_ENABLED, TAKEDOWN_CONTACT, COPYRIGHT_AGENT.
@@ -28,6 +28,8 @@ import * as career from './career.js';
 import * as members from './members.js';
 import * as playlists from './playlists.js';
 import * as discover from './discover.js';
+import * as news from './news.js';
+import { receive as releaseNews } from './releaseNews.js';
 import * as notices from './notices.js';
 import { groups } from './emoji.js';
 import * as messages from './messages.js';
@@ -69,6 +71,7 @@ const ROUTES = [
   ['GET', '/paid/:id', (r, env, u, id) => pay.backToApp(u, id)],
   ['GET', '/delete-account', (r, env) => pages.deleteAccount(env)],
   ['GET', '/child-safety', (r, env) => pages.childSafety(env)],
+  ['POST', '/v1/webhooks/github-release', (r, env) => releaseNews(r, env)],
   ['GET', '/v1/app', (r, env) => problems.newest(env)],
   ['POST', '/v1/problems', (r, env) => problems.tellProblem(r, env)],
   ['GET', '/i/:id', (r, env, u, id) => picture(r, env, id)],
@@ -106,6 +109,7 @@ const ROUTES = [
   ['POST', '/v1/google/finish', finishGoogle],
   ['GET', '/v1/community-rules', rulesPolicy],
   ['POST', '/v1/me/rules', acceptRules],
+  ['DELETE', '/v1/me/rules', withdrawRules],
   ['PUT', '/v1/admin/play-reviewer/:handle', (r, env, u, h) => auth.provisionPlayReviewer(r, env, h)],
   ['GET', '/v1/enrollment', referrals.availability],
   ['GET', '/v1/admin/enrollment', referrals.ownerPolicy],
@@ -217,7 +221,7 @@ const ROUTES = [
   ['GET', '/v1/search', (r, env, u) => discover.search(r, env, u)],
   ['GET', '/v1/suggest', (r, env, u) => discover.suggest(r, env, u)],
   ['GET', '/v1/fits', (r, env, u) => fits(r, env, u)],
-  ['GET', '/v1/news', (r, env, u) => discover.news(r, env, u)],
+  ['GET', '/v1/news', (r, env, u) => news.list(r, env, u)],
   ['GET', '/v1/career', (r, env) => career.career(r, env)],
   ['POST', '/v1/career/checkin', (r, env) => career.checkin(r, env)],
   ['POST', '/v1/career/claim', (r, env) => career.claim(r, env)],
@@ -469,9 +473,12 @@ const ROUTES = [
   ['DELETE', '/v1/admin/contests/:id', (r, env, u, id) => contests.deleteContest(r, env, id)],
   ['PUT', '/v1/admin/contests/:id/beat', (r, env, u, id) => contests.uploadBeat(r, env, id), true],
   ['PUT', '/v1/admin/contests/:id/banner', (r, env, u, id) => contests.contestBanner(r, env, id), 'editPublicProfile'],
-  ['POST', '/v1/admin/news', (r, env) => discover.postNews(r, env), true],
-  ['PUT', '/v1/admin/news/:id/picture', (r, env, u, id) => discover.newsPicture(r, env, id), true],
-  ['DELETE', '/v1/admin/news/:id', (r, env, u, id) => discover.deleteNews(r, env, id)],
+  ['GET', '/v1/admin/news', (r, env, u) => news.manage(r, env, u)],
+  ['PATCH', '/v1/admin/news/:id', (r, env, u, id) => news.edit(r, env, id), true],
+  ['POST', '/v1/admin/news', (r, env) => news.create(r, env), true],
+  ['GET', '/v1/admin/news/:id/picture', (r, env, u, id) => news.previewPicture(r, env, id)],
+  ['PUT', '/v1/admin/news/:id/picture', (r, env, u, id) => news.picture(r, env, id), true],
+  ['DELETE', '/v1/admin/news/:id', (r, env, u, id) => news.remove(r, env, id)],
 ].map(([method, pattern, handler, communityWrite = false]) => ({ method, communityWrite, re: new RegExp(`^${pattern.replace(/:[a-z]+/g, '([^/]+)')}$`), handler }));
 
 export async function handle(request, env) {

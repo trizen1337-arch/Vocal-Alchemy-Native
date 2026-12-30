@@ -298,7 +298,7 @@ private fun RulesPrompt(session: SocialSession) {
     var busy by remember { mutableStateOf(true) }
     var refresh by remember { mutableStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(refresh) {
+    Work(refresh) {
         busy = true
         error = null
         version = null
@@ -328,7 +328,8 @@ private fun RulesPrompt(session: SocialSession) {
                         try {
                             session.api.post("/v1/me/rules", "version" to current, "accepted" to true)
                             session.rulesNeeded = false
-                            session.message = "House rules accepted. Try your action again."
+                            session.me = session.me?.copy(rulesAccepted = true)
+                            session.message = "House rules accepted. You can post now."
                         } catch (e: ApiException) {
                             if (e.code == "rules_changed") refresh++ else error = e.message
                         } catch (e: java.io.IOException) {

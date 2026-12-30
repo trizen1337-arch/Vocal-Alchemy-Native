@@ -49,6 +49,21 @@ try {
     assert.equal(await input.inputValue(), draft);
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await page.getByText(draft, { exact: true }).waitFor();
+    // Taken back in Settings: nothing more goes up until the rules are accepted again.
+    await page.goto(town.url + '/settings');
+    await page.getByRole('button', { name: /Take back my agreement/ }).click();
+    await page.getByRole('button', { name: 'Take it back', exact: true }).click();
+    const again = page.getByRole('button', { name: /Agree to the house rules/ });
+    await again.waitFor();
+    const refused = await fetch(social + '/v1/rooms/' + town.plaza + '/messages', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token }, body: JSON.stringify({ body: 'No' }),
+    });
+    assert.equal((await refused.json()).error, 'rules_required');
+    await page.reload();
+    await again.click();
+    await dialog.getByRole('button', { name: 'Accept house rules' }).click();
+    await page.getByRole('button', { name: /Take back my agreement/ }).waitFor();
+    await request('/v1/rooms/' + town.plaza + '/messages', 'POST', { body: 'Agreed again ' + width }, token);
     console.log('Rules consent and reviewer access passed at', width, 'px');
     await context.close();
   }
