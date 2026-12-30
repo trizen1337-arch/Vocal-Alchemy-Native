@@ -237,7 +237,12 @@ class Session extends Store {
   }
   #moved(state) {
     // Back closes a sheet first, and stays where it was.
-    if (this.sheet) { this.sheet = null; history.pushState({ n: this.stack.length, tab: this.tab }, '', this.path); return this.emit(); }
+    if (this.sheet) {
+      history.pushState({ n: this.stack.length, tab: this.tab }, '', this.path);
+      if (this.sheet.guard && !this.sheet.guard()) return;
+      this.sheet = null;
+      return this.emit();
+    }
     const n = state?.n ?? 0;
     const at = location.pathname + location.search;
     if (state?.paths && n > this.stack.length) this.stack = state.paths.map(path => ({ key: ++seq, path }));
@@ -297,8 +302,8 @@ class Session extends Store {
     history.pushState({ n: 0, tab }, '', pathOf(tab));
     this.emit();
   };
-  show = (body) => { this.sheet = { key: ++seq, body }; this.emit(); };
-  hideSheet = () => { this.sheet = null; this.emit(); };
+  show = (body, guard) => { this.sheet = { key: ++seq, body, guard }; this.emit(); };
+  hideSheet = () => { if (this.sheet?.guard && !this.sheet.guard()) return; this.sheet = null; this.emit(); };
   say = (text) => {
     this.message = text;
     clearTimeout(this.#hush);
@@ -446,8 +451,8 @@ class Session extends Store {
   newRecoveryCode = () => this.guarded(async () => { const r = await api.post('/v1/me/recovery-code'); if (r.recoveryCode) this.keepRecovery(r.recoveryCode); });
   deleteAccount = () => this.guarded(async () => { await api.delete('/v1/me'); this.forget(); this.select('studio'); this.say('Your account and everything you posted is deleted. Your songs in the studio are still here'); });
   signout = async () => { await this.quietly(() => api.post('/v1/signout')); this.forget(); this.select('studio'); };
-  refreshMe = async () => {
-    try { this.me = (await api.get('/v1/me')).user; this.me.team ??= this.me.owner ? 3 : this.me.role === 'admin' ? 2 : 0; this.#fine(); keep.set('was', this.me.handle); }
+  refreshMe = async (user) => {
+    try { this.me = user || (await api.get('/v1/me')).user; this.me.team ??= this.me.owner ? 3 : this.me.role === 'admin' ? 2 : 0; this.#fine(); keep.set('was', this.me.handle); }
     catch (e) { if (e.status === 401 || e.status === 403) this.me = false; else { this.trouble(e); if (this.me === null) this.me = false; } }
     this.emit();
     return this.me;

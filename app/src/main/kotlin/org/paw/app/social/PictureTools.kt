@@ -1,6 +1,8 @@
 package org.paw.app.social
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Paint
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -9,51 +11,63 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.io.File
 import java.io.IOException
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -71,11 +85,30 @@ fun rememberPicturePick(session: SocialSession, got: suspend (Bitmap) -> Unit): 
 
 /** A picture's place in a form: what is there now, and a tap to pick and cut another. */
 @Composable
-fun PicturePick(session: SocialSession, frame: Frame, picked: ByteArray?, modifier: Modifier = Modifier, now: String? = null, seed: String = "", label: String = "Add a picture", onPick: (ByteArray?) -> Unit) {
+fun PicturePick(
+    session: SocialSession, frame: Frame, picked: ByteArray?, modifier: Modifier = Modifier, now: String? = null,
+    seed: String = "", label: String = "Add a picture", save: (suspend (ByteArray) -> Unit)? = null, onPick: (ByteArray?) -> Unit = {},
+) {
     var cutting by remember { mutableStateOf<Bitmap?>(null) }
-    val open = rememberPicturePick(session) { cutting = it }
+    var stored by remember { mutableStateOf(false) }
+    var existing by remember { mutableStateOf(false) }
+    val pickNew = rememberPicturePick(session) { b -> cutting = b; stored = false; existing = false }
+    val open: () -> Unit = {
+        val bytes = picked
+        when {
+            save != null && bytes != null -> {
+                val b = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                if (b == null) session.message = "That picture can't be read here" else { cutting = b; stored = true; existing = false }
+            }
+            save != null && now != null -> session.call {
+                val b = session.pictures.original(now) ?: throw ApiException(-1, "bad_picture", "That picture can't be read here")
+                cutting = b; stored = true; existing = true
+            }
+            else -> pickNew()
+        }
+    }
     val shape = if (frame == Frame.Face) CircleShape else RoundedCornerShape(18.dp)
-    val shown = remember(picked) { picked?.let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
+    val shown = remember(picked) { picked?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() } }
     Box(modifier.clip(shape).background(Colors.raised).clickable(onClick = open), contentAlignment = Alignment.Center) {
         if (shown != null) Image(shown, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         else if (now != null) Picture(now, Modifier.matchParentSize())
@@ -89,53 +122,200 @@ fun PicturePick(session: SocialSession, frame: Frame, picked: ByteArray?, modifi
             Text(if (shown != null) "Change it" else label, style = Type.small.copy(color = Color.White, fontWeight = FontWeight.SemiBold), textAlign = TextAlign.Center)
         }
     }
-    cutting?.let { b -> Cutter(b, frame, { cutting = null }) { onPick(it); cutting = null } }
+    cutting?.let { b ->
+        val send: suspend (ByteArray) -> Unit = save ?: { bytes -> onPick(bytes) }
+        Cutter(
+            session = session, from = b, frame = frame, stored = stored, existing = existing,
+            doneLabel = if (save != null) "Save" else "Use it", onClose = { cutting = null }, onDone = send,
+        )
+    }
 }
 
-/** Placing a picture in its frame: drag it, pinch it, use it. */
+/** Placing a picture in its frame: drag it, pinch it, turn it, use it. */
 @Composable
-private fun Cutter(from: Bitmap, frame: Frame, onClose: () -> Unit, onDone: (ByteArray) -> Unit) {
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Column(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding()) {
-            TopBar("Place it", onClose, close = true)
-            var zoom by remember { mutableFloatStateOf(1f) }
-            var x by remember { mutableFloatStateOf(Float.NaN) }
-            var y by remember { mutableFloatStateOf(0f) }
-            var width by remember { mutableFloatStateOf(1f) }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                val image = remember(from) { from.asImageBitmap() }
-                Canvas(
-                    Modifier.widthIn(max = maxHeight * frame.width / frame.height).fillMaxWidth().aspectRatio(frame.width.toFloat() / frame.height).clipToBounds().background(Colors.well)
-                        .pointerInput(from) {
-                            detectTransformGestures { at, pan, pinch, _ ->
-                                val fit = maxOf(size.width.toFloat() / from.width, size.height.toFloat() / from.height)
-                                val was = fit * zoom
-                                zoom = (zoom * pinch).coerceIn(1f, 6f)
-                                val s = fit * zoom
-                                // What is under the fingers stays under them.
-                                x = (at.x - (at.x - x) * s / was + pan.x).coerceIn(size.width - from.width * s, 0f)
-                                y = (at.y - (at.y - y) * s / was + pan.y).coerceIn(size.height - from.height * s, 0f)
-                            }
-                        },
-                ) {
-                    val s = maxOf(size.width / from.width, size.height / from.height) * zoom
-                    width = size.width
-                    if (x.isNaN()) { x = (size.width - from.width * s) / 2; y = (size.height - from.height * s) / 2 }
-                    drawImage(image, dstOffset = IntOffset(x.toInt(), y.toInt()), dstSize = IntSize((from.width * s).toInt(), (from.height * s).toInt()))
-                    if (frame == Frame.Face) drawPath(
-                        Path().apply { fillType = PathFillType.EvenOdd; addRect(Rect(Offset.Zero, size)); addOval(Rect(Offset.Zero, size)) },
-                        Colors.bg.copy(alpha = 0.7f),
-                    )
+private fun Cutter(
+    session: SocialSession, from: Bitmap, frame: Frame, stored: Boolean = false, existing: Boolean = false,
+    doneLabel: String = "Use it", onClose: () -> Unit, onDone: suspend (ByteArray) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var source by remember(from) { mutableStateOf(from) }
+    var kept by remember(from) { mutableStateOf(stored) }
+    var old by remember(from) { mutableStateOf(existing) }
+    var state by remember(from) { mutableStateOf(CropState()) }
+    var saving by remember { mutableStateOf(false) }
+    val sw = source.width.toFloat()
+    val sh = source.height.toFloat()
+    val fw = frame.width.toFloat()
+    val fh = frame.height.toFloat()
+    val changed = !cropUnchanged(state, sw, sh, fw, fh)
+    val title = if (old) when (frame) { Frame.Face -> "Edit picture"; Frame.Banner -> "Edit banner"; Frame.Cover -> "Edit cover" } else "Place it"
+    val pickAnother = rememberPicturePick(session) { b -> source = b; state = CropState(); kept = false; old = false }
+    val finish: () -> Unit = {
+        if (!saving) {
+            if (kept && !changed) onClose()
+            else {
+                saving = true
+                scope.launch {
+                    try {
+                        val bytes = cutPicture(source, state, frame)
+                        onDone(bytes)
+                        session.offline = false
+                        saving = false
+                        onClose()
+                    } catch (e: IOException) {
+                        session.message = session.trouble(e)
+                        saving = false
+                    }
                 }
             }
-            Text("Drag and pinch to place it", style = Type.small, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            Push("Use it", {
-                scope.launch {
-                    val s = maxOf(width / from.width, width * frame.height / frame.width / from.height) * zoom
-                    onDone(cutPicture(from, -(x.takeIf { !it.isNaN() } ?: 0f) / s, -y / s, width / s, frame))
+        }
+    }
+    Dialog(
+        onDismissRequest = { if (!saving) onClose() },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false, dismissOnBackPress = !saving, dismissOnClickOutside = false),
+    ) {
+        Column(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding()) {
+            TopBar(title, if (saving) null else onClose, close = true)
+            if (old) Text(
+                "This is the saved picture. Parts trimmed before can't be brought back.",
+                style = Type.small, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
+            )
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val tools: @Composable () -> Unit = {
+                    CropTools(
+                        state = state, changed = changed, saving = saving, doneLabel = doneLabel,
+                        onRotate = { state = rotateCrop(state, it, sw, sh, fw, fh) },
+                        onZoom = { state = zoomCrop(state, it, 0.5f, 0.5f, sw, sh, fw, fh) },
+                        onReset = { state = CropState() },
+                        onCancel = { if (!saving) onClose() },
+                        onSave = finish,
+                        onChoose = { if (!saving) pickAnother() },
+                    )
                 }
-            }, Modifier.fillMaxWidth().padding(16.dp))
+                if (maxWidth > maxHeight) Row(Modifier.fillMaxSize()) {
+                    CropPreview(source, frame, state, !saving, { state = it }, Modifier.weight(1f).fillMaxHeight().padding(12.dp))
+                    Column(Modifier.width(320.dp).fillMaxHeight().verticalScroll(rememberScrollState())) { tools() }
+                } else Column(Modifier.fillMaxSize()) {
+                    CropPreview(source, frame, state, !saving, { state = it }, Modifier.weight(1f).fillMaxWidth().padding(12.dp))
+                    tools()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CropPreview(
+    source: Bitmap, frame: Frame, state: CropState, enabled: Boolean, onChange: (CropState) -> Unit, modifier: Modifier = Modifier,
+) {
+    val current = rememberUpdatedState(state)
+    val change = rememberUpdatedState(onChange)
+    val active = rememberUpdatedState(enabled)
+    val paint = remember { Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG) }
+    val view = cropView(state, source.width.toFloat(), source.height.toFloat(), frame.width.toFloat(), frame.height.toFloat())
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val ratio = frame.width.toFloat() / frame.height
+        val fitW = minOf(maxWidth, maxHeight * ratio).coerceAtLeast(1.dp)
+        Canvas(
+            Modifier.width(fitW).aspectRatio(ratio)
+                .clip(if (frame == Frame.Face) CircleShape else RoundedCornerShape(14.dp))
+                .background(Colors.well)
+                .semantics { contentDescription = "Picture framing" }
+                .pointerInput(source, frame) {
+                    detectTransformGestures { centroid, pan, pinch, _ ->
+                        if (!active.value) return@detectTransformGestures
+                        val srcW = source.width.toFloat()
+                        val srcH = source.height.toFloat()
+                        val frameW = frame.width.toFloat()
+                        val frameH = frame.height.toFloat()
+                        val fromX = centroid.x / size.width
+                        val fromY = centroid.y / size.height
+                        val toX = (centroid.x + pan.x) / size.width
+                        val toY = (centroid.y + pan.y) / size.height
+                        change.value(gestureCrop(current.value, fromX, fromY, toX, toY, pinch, srcW, srcH, frameW, frameH))
+                    }
+                },
+        ) {
+            drawIntoCanvas { canvas ->
+                val native = canvas.nativeCanvas
+                native.save()
+                native.concat(cropMatrix(view, source.width.toFloat(), source.height.toFloat(), size.width))
+                native.drawBitmap(source, 0f, 0f, paint)
+                native.restore()
+            }
+        }
+    }
+}
+
+@Composable
+private fun CropTools(
+    state: CropState, changed: Boolean, saving: Boolean, doneLabel: String,
+    onRotate: (Int) -> Unit, onZoom: (Float) -> Unit, onReset: () -> Unit, onCancel: () -> Unit, onSave: () -> Unit, onChoose: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(Glyph.RotateLeft, "Rotate left", { if (!saving) onRotate(-1) }, enabled = !saving, back = Colors.raised, size = 46.dp)
+            IconButton(Glyph.RotateRight, "Rotate right", { if (!saving) onRotate(1) }, enabled = !saving, back = Colors.raised, size = 46.dp)
+            IconButton(Glyph.Refresh, "Reset", { if (!saving) onReset() }, enabled = !saving && changed, back = Colors.raised, size = 46.dp)
+        }
+        CropZoom(state.zoom, !saving, onZoom)
+        Text("Drag to move, pinch or scroll to zoom", style = Type.small, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Push("Cancel", onCancel, Modifier.weight(1f), look = Look.Quiet, enabled = !saving)
+            Push(if (saving) "Saving" else doneLabel, onSave, Modifier.weight(1f), enabled = !saving)
+        }
+        TextAction("Choose another", onChoose, color = if (saving) Colors.dim else Colors.accent)
+    }
+}
+
+@Composable
+private fun CropZoom(zoom: Float, enabled: Boolean, onZoom: (Float) -> Unit) {
+    val change = rememberUpdatedState(onZoom)
+    val text = "${(zoom * 100).roundToInt()}%"
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Zoom", style = Type.small.copy(color = Colors.text), modifier = Modifier.weight(1f))
+            Text(text, style = Type.small.copy(fontFeatureSettings = "tnum"))
+        }
+        Canvas(
+            Modifier.fillMaxWidth().height(36.dp)
+                .semantics {
+                    contentDescription = "Zoom"
+                    stateDescription = text
+                    progressBarRangeInfo = ProgressBarRangeInfo(zoom.coerceIn(1f, MAX_PICTURE_ZOOM), 1f..MAX_PICTURE_ZOOM, 0)
+                    setProgress { target ->
+                        if (enabled) change.value(target.coerceIn(1f, MAX_PICTURE_ZOOM))
+                        enabled
+                    }
+                }
+                .pointerInput(enabled) {
+                    if (!enabled) return@pointerInput
+                    fun at(x: Float): Float {
+                        val cap = 14.dp.toPx()
+                        return 1f + ((x - cap) / (size.width.toFloat() - 2 * cap).coerceAtLeast(1f)).coerceIn(0f, 1f) * (MAX_PICTURE_ZOOM - 1f)
+                    }
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        change.value(at(down.position.x))
+                        drag(down.id) { move ->
+                            move.consume()
+                            change.value(at(move.position.x))
+                        }
+                    }
+                },
+        ) {
+            val y = size.height / 2f
+            val thick = 6.dp.toPx()
+            val cap = 14.dp.toPx()
+            val x = cap + (size.width - 2 * cap) * ((zoom.coerceIn(1f, MAX_PICTURE_ZOOM) - 1f) / (MAX_PICTURE_ZOOM - 1f))
+            drawRoundRect(Colors.up, Offset(0f, y - thick / 2f), Size(size.width, thick), CornerRadius(thick / 2f))
+            drawRoundRect(if (enabled) Colors.accent else Colors.dim, Offset(0f, y - thick / 2f), Size(x, thick), CornerRadius(thick / 2f))
+            drawCircle(Colors.bg, 11.dp.toPx(), Offset(x, y))
+            drawCircle(if (enabled) Colors.accent else Colors.dim, 8.dp.toPx(), Offset(x, y))
         }
     }
 }
