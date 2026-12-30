@@ -12,7 +12,7 @@ data race and no gap.
 
 **The first physical test went well, and it is preliminary.** The owner recorded with the Samson C01U Pro on their phone and
 heard no scratching, and the diagnostic report they sent agrees. The first calibration on hardware missed the voice;
-the second heard it and gave sensible advice. See [First physical results](#first-physical-results).
+the second measured it. The owner still reports that calibration doesn't seem to pick them up, so it isn't accepted. See [First physical results](#first-physical-results).
 
 **Its advice isn't ready to act on by itself.** Fix SI-1, SI-3 and SI-6 before any automatic correction uses these numbers.
 
@@ -29,7 +29,7 @@ Samson C01U Pro on a Galaxy S23 Ultra. The owner says it runs the newest Android
 | Latency, compensated | 26.2 ms |
 | Added by hearing yourself | 1.3 ms |
 | Against BandLab | recording quality sounded better, by ear |
-| Calibration | works: the second run heard the voice, see below |
+| Calibration | not accepted: one run measured the voice, one didn't, and the owner says it doesn't seem to pick them up. See below |
 
 **How far this goes.** "So far" is the owner's own wording. Not reported yet: Android version number, adapter,
 number of takes, whether a beat was playing, and the second phone. The 0 dropouts agree with what was heard, but don't prove by
@@ -73,8 +73,20 @@ From the owner's two screenshots, 02:03 and 02:07 UTC. Channel 2 was digital sil
 | Clipped, hum, DC | none | none |
 | Advice | check the cable (wrong) | move closer or raise the gain (right for this level) |
 
-**Run 2 works end to end on real hardware**: the voice is 41 dB above the noise floor, and the advice fits the numbers. That also
-explains run 1 as a missed window and not a dead input.
+**Run 2 measured a voice on real hardware**: it is 41 dB above the noise floor, and the advice fits the numbers.
+
+**The owner reports (02:07 UTC) that calibration doesn't seem to pick them up, whatever they do.** What the source shows:
+
+- **Nothing on this screen moves with the voice.** The thin bar above the buttons is the master's level (`Transport.kt:89`). With Hear
+  yourself off, the microphone never reaches it. The track's own meter does move, but it is on the Tracks page, hidden here.
+- **The panel asks for the performance before it listens.** "Sing or play at your usual level for three seconds" appears together with
+  the **Measure performance** button, and listening begins only on that tap. Whoever sings on the words is not recorded.
+- **The last thing on the screen is channel 2**, which for this microphone always says "silent" and blames the cable (SI-4). On the
+  screenshot it takes the lower half, while "Signal: present" is at the very top.
+
+These explain both the impression and run 1, and no path was found where calibration gets other samples than a take does. They don't
+prove there is no intermittent fault. To tell them apart: on the Tracks page, with the vocal track armed and nothing playing, the track's
+meter must move with the voice. Then rap through the whole window after the tap. A moving meter and a silent channel 1 would be a real fault.
 
 **Don't apply a trim from this by itself.** Run 2 asks for +19.8 dB to reach -6 dBFS. The recorded take peaked 10 dB louder than
 that run (-15.8 dBFS), so the same trim would have pushed it to +4.0 dBFS, over full scale. Three seconds aren't the take.
@@ -83,7 +95,7 @@ that run (-15.8 dBFS), so the same trim would have pushed it to +4.0 dBFS, over 
 
 **Run 1 in detail.** The performance window was 13.5 dB quieter than the quiet one and about 53 dB below the recorded take, so
 no voice was in those three seconds. Calibration and recording read the same buffer (`AudioEngine::captureInput`), and the
-simulated engine measures a voice there correctly. The reason is timing: it starts on the tap, lasts three seconds and shows no
+simulated engine measures a voice there correctly. The likely reason is timing: it starts on the tap, lasts three seconds and shows no
 meter or countdown.
 
 Nor is -70.9 dBFS the room: the same microphone read -84.4 dBFS a moment later. Something louder was in the quiet window,
@@ -114,7 +126,7 @@ The app's source was left alone, because this assignment was to verify. SI-1 to 
 | SI-5 | Low | The quiet step starts while Hear yourself plays the mic through the speaker, so it measures itself. | `AudioEngine.cpp:484` | Refuse, or say to turn it off. |
 | SI-7 | Medium, seen on hardware | The quiet step begins on the tap, so the tap's own noise is probably measured: the noise floor moved 7.4 dB between two runs. Also, "Reduce input gain at the interface" can't be followed on a C01U Pro: it has no gain knob, and Android shows no control. | `InputCalibration.h:22`, `InputCalibrationPanel.kt` | Word it as "move back"; skip the first 300 ms. |
 | SI-8 | Low | Calibration is hard to find. App settings → Audio shows latency, dropouts and dips, but nothing there leads to it. The owner looked there first. | `OptionsScreen.kt` Audio section, `SetupPanel.kt` | Add a line there that opens Song settings at Calibrate Input. |
-| SI-9 | Medium, seen on hardware | When nobody is heard in the performance window, the panel blames the cable and permissions, though the quiet window just proved the microphone works. It has no meter or countdown, so it's easy to miss the three seconds. | `InputCalibration.h:144`, `InputCalibrationPanel.kt` | Show a level and a countdown. If the performance isn't clearly above the quiet step, say "I didn't hear you, try again" and keep the result out of any correction. |
+| SI-9 | High for use, seen on hardware | When nobody is heard in the performance window, the panel blames the cable and permissions, though the quiet window just proved the microphone works. Nothing on the screen moves with the voice, there is no countdown, and the words ask you to sing before the button that starts listening. | `InputCalibration.h:144`, `InputCalibrationPanel.kt` | Show a live input level and a countdown, and only say "sing now" once it listens. If the performance isn't clearly above the quiet step, say "I didn't hear you, try again" and keep the result out of any correction. |
 
 Two smaller things. The 20-second step in `tools/audio_diagnostics_sanity.cpp` waits 2 s and needs more than 1 s of
 it, so a busy machine can fail it; give it 10 s. And the notes say **Setup → Audio I/O**, but in the app it is **Song settings**, the dial at the top of a song.
@@ -138,7 +150,7 @@ after it was whole with no dropped frames. The emulator's microphone stayed sile
 
 ## Next assignment for Codex
 
-1. Fix the nine defects above: SI-6, SI-1, SI-3, SI-4, SI-7 and SI-9 first. Turn each `KNOWN` line into an ordinary check.
+1. Fix the nine defects above: SI-9 and SI-4 first, then SI-6, SI-1, SI-3 and SI-7. Turn each `KNOWN` line into an ordinary check.
 2. Then the first correction: **a trim per USB microphone, suggested by calibration and applied only on a tap**, through
    the path the phone's Mic boost already uses. The WAV stays raw, playback and export match, and no delay is added.
    The paste-ready task list, files not to touch and tests are in [ENGINEERING-REVIEW.md](ENGINEERING-REVIEW.md), section 7.
@@ -151,7 +163,7 @@ remembered per microphone or per song; the low cut's frequency.
 
 | # | Requirement | Who |
 | --- | --- | --- |
-| 1 | [Samson C01U Pro test](SAMSON-TEST.md), part 1. Recording, the report and calibration passed on a Galaxy S23 Ultra. Open: the loud test that makes it clip (step 4), Hear yourself on, part 2, and the other affected phone | owner |
+| 1 | [Samson C01U Pro test](SAMSON-TEST.md), part 1. Recording and the report passed on a Galaxy S23 Ultra. Open: calibration the owner can trust, the loud test that makes it clip (step 4), Hear yourself on, part 2, and the other affected phone | owner |
 | 2 | Which input path the Samson gets (needs SI-6), and format and channels on the second phone. On the first: 48 kHz float32, 2 channels with only the first in use | owner, then Codex |
 | 3 | The microphone permission refused and given on a real phone | owner |
 | 4 | SI-1, SI-3 and SI-6 fixed and checked | Codex |
