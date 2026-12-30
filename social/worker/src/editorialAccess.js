@@ -15,9 +15,12 @@ export function permissionSql(u, key) {
   return `(${eligible(u)} AND ${assignedSql(u, key)})`;
 }
 
+export const grantSql = (u, key) => `(SELECT enabled FROM editorial_assignments
+  WHERE user_id = ${u}.id AND kind = 'permission' AND key = '${key}')`;
+
 function assignedSql(u, key) {
   return `COALESCE(
-    (SELECT enabled FROM editorial_assignments WHERE user_id = ${u}.id AND kind = 'permission' AND key = '${key}'),
+    ${grantSql(u, key)},
     ${key === 'reviewer' ? inheritedReview(u) : '0'}
   )`;
 }

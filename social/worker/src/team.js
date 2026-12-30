@@ -300,8 +300,10 @@ export async function log(request, env, url) {
   const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
   // What only concerns the owner's side of things is for admins.
   const rows = (await env.DB.prepare(
-    `SELECT ${LOG} WHERE m.created_at < ? ${rank(user) > 1 ? '' : `AND m.action NOT IN ('credits', 'reset_password', 'member', 'role')`} ORDER BY m.created_at DESC, m.rowid DESC LIMIT 40`,
-  ).bind(before).all()).results;
+    `SELECT ${LOG} WHERE m.created_at < ? AND (? = 1 OR m.action != 'editorial_reward_policy')
+      ${rank(user) > 1 ? '' : `AND m.action NOT IN ('credits', 'reset_password', 'member', 'role')`}
+      ORDER BY m.created_at DESC, m.rowid DESC LIMIT 40`,
+  ).bind(before, user.owner ? 1 : 0).all()).results;
   const names = new Map();
   for (const [type, [table, col]] of Object.entries(TABLES)) {
     const ids = [...new Set(rows.filter((r) => r.target_type === type).map((r) => r.target_id))];

@@ -32,7 +32,7 @@ export async function mine(request, env) {
   return privateJson({ editorial: await access(env, user.id) });
 }
 
-async function requireOwner(request, env) {
+export async function requireOwner(request, env) {
   const user = await requireUser(request, env);
   if (!user.owner) fail(403, 'owner_only');
   return user;

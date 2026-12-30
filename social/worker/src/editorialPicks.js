@@ -1,5 +1,6 @@
 // Permanent recognition and temporary Discover exposure use independent records.
 import { requireUser } from './auth.js';
+import { independentWork } from './editorialConflicts.js';
 import { selectionSql } from './editorialAccess.js';
 import { hiddenFromSql } from './graph.js';
 import { notice, runAll } from './notices.js';
@@ -10,17 +11,7 @@ const target = `t.kind = 'song' AND t.is_calibration = 0 AND t.battle_only = 0`;
 const visible = `t.status = 'live' AND EXISTS (SELECT 1 FROM users a WHERE a.id = t.user_id AND a.banned = 0 AND a.deleted = 0)
   ${hiddenFromSql('t.user_id').replaceAll('?', '?2')}`;
 const actor = `EXISTS (SELECT 1 FROM users e WHERE e.id = ?2 AND ${selectionSql('e', '?3')})`;
-const independent = `t.user_id != ?2
-  AND NOT EXISTS (SELECT 1 FROM track_feats f WHERE f.track_id = t.id AND f.user_id = ?2)
-  AND NOT EXISTS (SELECT 1 FROM editorial_collaborators f WHERE f.track_id = t.id AND f.user_id = ?2)
-  AND NOT EXISTS (SELECT 1 FROM feat_asks f WHERE f.track_id = t.id AND f.user_id = ?2 AND f.status = 'asked')
-  AND NOT EXISTS (SELECT 1 FROM beats b WHERE b.id = t.beat_id AND b.user_id = ?2)
-  AND NOT EXISTS (SELECT 1 FROM collabs c WHERE c.id = t.collab_id AND ?2 IN (c.owner_id, c.partner_id))
-  AND NOT EXISTS (SELECT 1 FROM shared_songs s WHERE s.id IN (t.shared_id, t.collab_id) AND s.host_id = ?2)
-  AND NOT EXISTS (SELECT 1 FROM shared_people p WHERE p.song_id IN (t.shared_id, t.collab_id) AND p.user_id = ?2 AND p.did = 1)
-  AND NOT EXISTS (SELECT 1 FROM cyphers c WHERE c.id = t.cypher_id AND (c.host_id = ?2
-    OR EXISTS (SELECT 1 FROM beats b WHERE b.id = c.beat_id AND b.user_id = ?2)))
-  AND NOT EXISTS (SELECT 1 FROM cypher_spots s WHERE s.cypher_id = t.cypher_id AND s.user_id = ?2 AND s.sent_at IS NOT NULL)`;
+const independent = independentWork('t', '?2');
 
 // An eligible owner can also explicitly revoke recognition on a nonpublic
 // track. This exception is only used on revocations and shares no track data.

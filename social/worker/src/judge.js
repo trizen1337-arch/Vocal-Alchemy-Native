@@ -10,6 +10,7 @@ import { serveObject } from './tracks.js';
 import { trackView, trackViews } from './views.js';
 import { notice, runAll } from './notices.js';
 import { credit } from './rewards.js';
+import { editorialBonus } from './editorialRewards.js';
 import { readCritique } from './critique.js';
 import { rankOf, earOf, fairness } from './ranks.js';
 import { hiddenFromSql } from './graph.js';
@@ -251,7 +252,6 @@ export async function rate(request, env, id) {
   // The listen counts whatever is written; the credit is for words that help.
   const said = readCritique(comment, { marks: m, lyrics: track.lyrics || '', before: past.filter((r) => r.body && r.track_id !== a.track_id).map((r) => r.body) });
   const pays = said.kind === 'useful' ? RULES.creditPerJudgment : 0;
-  const earned = Math.max(0, Math.min(pays, RULES.dailyCreditCap - (await creditsToday(env, judge.id, day))));
   const calib = { calib_count: judge.calib_count, calib_err_avg: judge.calib_err_avg };
   if (a.calibration) {
     calib.calib_err_avg = (judge.calib_err_avg * judge.calib_count + Math.abs(m.score - track.calib_score)) / (judge.calib_count + 1);
@@ -261,43 +261,77 @@ export async function rate(request, env, id) {
   const ear = earOf(rank, judge.judgments + 1);
   const commentId = comment ? newId('c_') : null;
   // The song picked to be judged in return gets the listen instead of the credit.
-  const swap = earned > 0 && judge.judge_for
+  const swap = pays > 0 && judge.judge_for
     ? await env.DB.prepare(`SELECT id, title FROM tracks WHERE id = ? AND user_id = ? AND status = 'live'`).bind(judge.judge_for, judge.id).first()
     : null;
 
+  const judgmentId = newId('j_'), baseId = newId('l_'), swapId = newId('l_'), bonusId = newId('l_');
+  const completed = 'SELECT 1 FROM judgments WHERE id = ?';
   const stmts = [
-    env.DB.prepare(`UPDATE assignments SET status = 'rated' WHERE id = ? AND status = 'open'`).bind(id),
+    env.DB.prepare(`UPDATE assignments SET status = 'rated' WHERE id = ?2 AND judge_id = ?1 AND status = 'open'
+      AND EXISTS (SELECT 1 FROM users e WHERE e.id = ?1 AND e.banned = 0 AND e.deleted = 0)
+      AND EXISTS (SELECT 1 FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.id = assignments.track_id AND ${LISTENABLE})`)
+      .bind(judge.id, id),
     env.DB.prepare(
       `INSERT INTO judgments (id, assignment_id, judge_id, track_id, artist_id, score, weight, calibration, comment_id, week, created_at, bars, delivery, impression, words, points, ear, feedback_only)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(newId('j_'), id, judge.id, a.track_id, a.artist_id, m.score, weight, a.calibration, commentId, weekOf(t), t, m.bars, m.delivery, m.impression, said.kind, said.points, ear, feedback ? 1 : 0),
-    env.DB.prepare(`UPDATE users SET judgments = judgments + 1, judge_rank = ? WHERE id = ?`).bind(rank, judge.id),
-    env.DB.prepare(`UPDATE judge_sessions SET last_at = ? WHERE id = ?`).bind(t, a.session_id),
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0`,
+    ).bind(judgmentId, id, judge.id, a.track_id, a.artist_id, m.score, weight, a.calibration, commentId, weekOf(t), t, m.bars, m.delivery, m.impression, said.kind, said.points, ear, feedback ? 1 : 0),
+    env.DB.prepare(`UPDATE users SET judgments = judgments + 1, judge_rank = ? WHERE id = ? AND EXISTS (${completed})`)
+      .bind(rank, judge.id, judgmentId),
+    env.DB.prepare(`UPDATE judge_sessions SET last_at = ? WHERE id = ? AND EXISTS (${completed})`).bind(t, a.session_id, judgmentId),
     commentId && env.DB.prepare(
-      `INSERT INTO comments (id, track_id, user_id, body, anonymous, created_at) VALUES (?, ?, ?, ?, 1, ?)`,
-    ).bind(commentId, a.track_id, judge.id, comment, t),
+      `INSERT INTO comments (id, track_id, user_id, body, anonymous, created_at) SELECT ?, ?, ?, ?, 1, ? WHERE EXISTS (${completed})`,
+    ).bind(commentId, a.track_id, judge.id, comment, t, judgmentId),
   ];
   if (!a.calibration) {
     stmts.push(
-      env.DB.prepare(
-        `UPDATE tracks SET judged_count = judged_count + 1, bonus_listens = MAX(0, bonus_listens - ?), rate_sw = rate_sw + ?, rate_w = rate_w + ? WHERE id = ?`,
-      ).bind(a.purpose === 'bonus' ? 1 : 0, m.score * weight, weight, a.track_id),
-      notice(env, { to: a.artist_id, key: `judged:${a.track_id}`, kind: 'judged', track: a.track_id, body: comment }),
+      env.DB.prepare(`UPDATE tracks SET judged_count = judged_count + 1, bonus_listens = MAX(0, bonus_listens - ?),
+        rate_sw = rate_sw + ?, rate_w = rate_w + ? WHERE id = ? AND EXISTS (${completed})`)
+        .bind(a.purpose === 'bonus' ? 1 : 0, m.score * weight, weight, a.track_id, judgmentId),
+      notice(env, { to: a.artist_id, key: `judged:${a.track_id}`, kind: 'judged', track: a.track_id, body: comment,
+        only: { sql: completed, args: [judgmentId] } }),
     );
   } else {
-    stmts.push(env.DB.prepare(`UPDATE users SET calib_count = ?, calib_err_avg = ?, judge_weight = ? WHERE id = ?`)
-      .bind(calib.calib_count, calib.calib_err_avg, calibratedWeight(calib.calib_err_avg), judge.id));
+    stmts.push(env.DB.prepare(`UPDATE users SET calib_count = ?, calib_err_avg = ?, judge_weight = ?
+      WHERE id = ? AND EXISTS (${completed})`)
+      .bind(calib.calib_count, calib.calib_err_avg, calibratedWeight(calib.calib_err_avg), judge.id, judgmentId));
   }
-  if (earned > 0) stmts.push(...credit(env, judge.id, earned, 'judged'));
-  if (swap) stmts.push(...credit(env, judge.id, -earned, 'spent_listens'), bump(env, 'tracks', 'bonus_listens', swap.id, earned));
-  await runAll(env, stmts);
+  if (pays > 0) {
+    // Check the existing base-credit limit inside the same transaction.
+    stmts.push(env.DB.prepare(`INSERT INTO credit_ledger (id, user_id, delta, reason, day, created_at, ref)
+      SELECT ?1, ?2, earned, 'judged', ?3, ?4, ?5 FROM
+        (SELECT MIN(?6, ?7 - COALESCE(SUM(delta), 0)) earned FROM credit_ledger
+         WHERE user_id = ?2 AND day = ?3 AND reason = 'judged')
+      WHERE earned > 0 AND EXISTS (SELECT 1 FROM judgments WHERE id = ?8)`)
+      .bind(baseId, judge.id, day, t, id, pays, RULES.dailyCreditCap, judgmentId));
+    if (swap) {
+      stmts.push(
+        env.DB.prepare(`INSERT INTO credit_ledger (id, user_id, delta, reason, day, created_at, ref)
+          SELECT ?, base.user_id, -base.delta, 'spent_listens', base.day, base.created_at, base.ref FROM credit_ledger base
+          WHERE base.id = ? AND EXISTS (SELECT 1 FROM tracks t JOIN users u ON u.id = t.user_id
+            WHERE t.id = ? AND u.id = base.user_id AND u.judge_for = t.id AND t.status = 'live')`).bind(swapId, baseId, swap.id),
+        env.DB.prepare(`UPDATE tracks SET bonus_listens = bonus_listens - (SELECT delta FROM credit_ledger WHERE id = ?1)
+          WHERE id = ?2 AND EXISTS (SELECT 1 FROM credit_ledger WHERE id = ?1)`).bind(swapId, swap.id),
+      );
+    }
+    if (!feedback && !a.calibration) stmts.push(editorialBonus(env, 'judge', judgmentId, bonusId, t));
+  }
+  stmts.push(env.DB.prepare(`SELECT credits,
+    COALESCE((SELECT delta FROM credit_ledger WHERE id = ?1), 0) earned,
+    COALESCE((SELECT -delta FROM credit_ledger WHERE id = ?2), 0) listens,
+    COALESCE((SELECT delta FROM credit_ledger WHERE id = ?3), 0) bonus
+    FROM users WHERE id = ?4`).bind(baseId, swapId, bonusId, judge.id));
+  const results = await runAll(env, stmts);
+  if (!results[0].meta.changes) fail(409, 'assignment_closed');
+  const { credits, earned, listens, bonus } = results.at(-1).results[0];
   // Locked in: now the judge may see whose it was.
   const shown = await trackView(env, a.track_id, judge.id);
   return json({
     revealed: { trackId: track.id, title: track.title, artist: shown.artist, track: shown },
-    creditsEarned: earned,
-    creditsForSong: swap ? { trackId: swap.id, title: swap.title, listens: earned } : null,
-    credits: judge.credits + (swap ? 0 : earned),
+    creditsEarned: earned + bonus,
+    editorialBonus: bonus,
+    creditsForSong: listens ? { trackId: swap.id, title: swap.title, listens } : null,
+    credits,
     capReached: earned < pays,
     words: { kind: said.kind, parts: said.parts.filter((p) => SAYABLE.test(p)).map((p) => p.replace(/^(?:the|this|that) /, '')).slice(0, 3) },
     rank: ear,

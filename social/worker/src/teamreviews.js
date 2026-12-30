@@ -13,6 +13,7 @@ import { person, personCols, imagePath } from './views.js';
 import { notice, runAll } from './notices.js';
 import { prize } from './rewards.js';
 import { logged } from './team.js';
+import { editorialBonus } from './editorialRewards.js';
 import { requireReviewer } from './editorial.js';
 import { reviewerSql } from './editorialAccess.js';
 import { alike, readCritique, wordsOf } from './critique.js';
@@ -225,15 +226,23 @@ export async function deliver(request, env, id) {
     if (all.slice(0, i).some(([, x]) => alike(s, x) >= T.alike)) fail(409, 'said_twice', `${name}: you said that further up already`);
   });
   const t = now(env), feature = b.feature === true;
-  const did = await env.DB.prepare(`UPDATE team_reviews AS r SET status = 'done', done_at = ?, kind = ?, said = ?, shortlist = ?
-    WHERE id = ? AND status = 'taken' AND by_id = ? AND taken_at = ? AND ${REVIEWER}`)
-    .bind(t, kind, JSON.stringify({ marks, words, moments, best, fix }), feature ? 1 : 0, id, user.id, r.taken_at).run();
-  if (!did.meta.changes) fail(409, 'gone', 'This one was given back in the meantime');
-  await runAll(env, [
-    notice(env, { to: r.user_id, key: `teamreview:${id}`, kind: 'teamreview', actor: user.id, track: r.track_id, body: feature ? 'shortlist' : `${clock(moments[0].at)} ${moments[0].text}` }),
-    logged(env, user, 'review', 'track', r.track_id, { about: r.user_id }),
+  const auditId = newId('m_'), ledgerId = newId('l_');
+  const [did, , , , reward] = await env.DB.batch([
+    env.DB.prepare(`UPDATE team_reviews AS r SET status = 'done', done_at = ?1, kind = ?2, said = ?3, shortlist = ?4
+      WHERE id = ?5 AND status = 'taken' AND by_id = ?6 AND taken_at = ?7 AND ${REVIEWER}
+        AND due_at + ?8 > ?1 AND ${FITS('r.by_id', 'r.user_id', 'r.track_id')}
+        AND EXISTS (SELECT 1 FROM tracks t JOIN users a ON a.id = t.user_id
+          WHERE t.id = r.track_id AND t.status = 'live' AND a.banned = 0 AND a.deleted = 0)`)
+      .bind(t, kind, JSON.stringify({ marks, words, moments, best, fix }), feature ? 1 : 0, id, user.id, r.taken_at, T.finishHours * HOUR),
+    logged(env, user, 'review', 'track', r.track_id, { about: r.user_id, auditId, onlyChanged: true }),
+    editorialBonus(env, 'review', id, ledgerId, t, auditId),
+    notice(env, { to: r.user_id, key: `teamreview:${id}`, kind: 'teamreview', actor: user.id, track: r.track_id,
+      body: feature ? 'shortlist' : `${clock(moments[0].at)} ${moments[0].text}`,
+      only: { sql: 'SELECT 1 FROM mod_actions WHERE id = ?', args: [auditId] } }),
+    env.DB.prepare('SELECT delta FROM credit_ledger WHERE id = ?').bind(ledgerId),
   ]);
-  return json({ ok: true }, 201);
+  if (!did.meta.changes) fail(409, 'gone', 'This review is no longer available');
+  return json({ ok: true, editorialBonus: reward.results[0]?.delta ?? 0 }, 201);
 }
 
 /** DELETE /v1/team/shortlist/:id: looked at, and not this time. The review stays as it is. */

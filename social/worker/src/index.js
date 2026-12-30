@@ -47,6 +47,7 @@ import { fits } from './fits.js';
 import * as hearings from './hearings.js';
 import * as reviews from './teamreviews.js';
 import * as editorial from './editorial.js';
+import { rewardPolicy, setRewardPolicy } from './editorialRewards.js';
 import * as editorialPicks from './editorialPicks.js';
 import * as gifts from './gifts.js';
 import * as radio from './radio.js';
@@ -87,6 +88,8 @@ const ROUTES = [
   ['GET', '/v1/me/identity', auth.myIdentity],
   ['GET', '/v1/me/editorial', editorial.mine],
   ['GET', '/v1/editorial/tracks/:id', (r, env, u, id) => editorialPicks.trackPicks(r, env, id)],
+  ['GET', '/v1/admin/editorial-rewards', rewardPolicy],
+  ['PUT', '/v1/admin/editorial-rewards/:kind', (r, env, u, kind) => setRewardPolicy(r, env, kind)],
   ['GET', '/v1/admin/editorial/:handle', (r, env, u, handle) => editorial.inspect(r, env, handle)],
   ['PUT', '/v1/admin/editorial/:handle', (r, env, u, handle) => editorial.setAssignment(r, env, handle)],
   ['PUT', '/v1/me/email', auth.enableEmailSignIn],
