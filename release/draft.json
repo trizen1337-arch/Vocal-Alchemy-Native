@@ -1,0 +1,9 @@
+{
+  "tag": "deivox-v0.1.0-beta.5",
+  "title": "Deivox beta 5",
+  "commit": "48271cc2392b8eeef26ac91fbf43b07ed3c54f64",
+  "android_code": "31",
+  "android": "52683380785",
+  "windows": "52683380820",
+  "checks": ["52683380798", "52683380785", "52683380820"]
+}

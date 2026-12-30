@@ -12,7 +12,15 @@ Use `codex/usb-audio-reliability` for the Samson C01U Pro investigation. Its bas
 
 Start at [the consolidated handoff](smart-input/HANDOFF.md). It covers what was tested, the open defects, the diagnostic app and the next assignment.
 
-## Active Beta 5 checkpoint, 29 December 2026
+## Beta 5 release candidate with Smart Input, 30 December 2026
+
+The candidate is `48271cc` on `integration/deivox-release-consolidation`. It is the release branch as it stood at `fe128b8` plus `claude/beta5-smart-input`, which holds `codex/smart-input-defect-remediation` (`255d917`) and the fixes for what failed in Core loop checks #410. Everything older than this section describes earlier candidates. What was found, fixed and measured is in [the Beta 5 Smart Input ledger](smart-input/BETA5-LEDGER.md), and what goes live in which order in [the audit handoff](audit/README.md).
+
+- The Android failures listed below as open (BARVIS's voice route, `drumsOnTheRealEngine`, six social tests) had causes and are fixed. No test was skipped.
+- Files: `.github/workflows/draft-release.yml` puts files that green runs of one commit already built and signed into a draft release. It builds and signs nothing.
+- Signing: the Android keys were not touched. There is still no Windows certificate, so the .exe is unsigned and the site says so.
+
+## Beta 5 checkpoint, 29 December 2026
 
 - Integration started at `7519a87cc51a836a4073ecfe02af7ff8e8217e98`. The OpenCode branch `opencode/b5-001-export-validation` supplied B5-001 `909fe9b839177b19c46a6d02e503d65b05f8f03f` and B5-002 `32c8465fe531b5ea1e2c67eb658c92937eb7bf54`. Merge `a7243652326fa9ab09b8760ba703d4072623cae3` preserves both. B5-001 follows the current browser Studio menu and checks the resulting WAV, M4A and ZIP files. B5-002 aligns assertions with BARVIS V2 while retaining review visibility and privacy checks.
 - B5-003 `dc98b088ecdfe4ad1b5880fbb6287e7fd40f1170` puts actionable username, invite and birth-date errors next to the fields in web and native signup. Signup still requires the existing age and access checks. `d4c614b5c88fddbbe84dcf4b8c5573ac5ea01017` also updates two Android tests to use date of birth. Local mocked Worker regression passed 343/343, web passed 48 with one built-site skip, and the Chromium registration check passed.
