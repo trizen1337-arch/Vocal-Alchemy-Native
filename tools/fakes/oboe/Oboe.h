@@ -158,6 +158,8 @@ public:
     int getChannelCount() const { return dir == Direction::Input ? channels : 2; }
     AudioFormat getFormat() const { return dir == Direction::Input ? AudioFormat::I16 : AudioFormat::Float; }
     int getDeviceId() const { return 1; }
+    SharingMode getSharingMode() const { return SharingMode::Exclusive; }
+    PerformanceMode getPerformanceMode() const { return PerformanceMode::LowLatency; }
     int getBytesPerFrame() const { return dir == Direction::Input ? channels * 2 : 8; }
     int getBytesPerSample() const { return dir == Direction::Input ? 2 : 4; }
     ResultWithValue<double> calculateLatencyMillis() { return 10.0; }

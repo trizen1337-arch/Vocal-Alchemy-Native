@@ -84,6 +84,8 @@ public:
             case Cut: mCut = e.a > 0.5f; break;
             default: break;
         }
+        // Silenced by the cut there is no fade left, so nothing renders after Off to say so.
+        publish();
     }
 
     // Keep controls queued until the replacement pad can receive them.

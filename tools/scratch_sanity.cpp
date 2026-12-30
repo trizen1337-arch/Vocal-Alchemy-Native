@@ -151,6 +151,15 @@ int main() {
         bool fine = true; for (float x : b.out) fine = fine && std::isfinite(x) && std::fabs(x) <= 0.6f;
         check(fine, "whatever comes, what comes out is sound");
     }
+    {   // Taken off with the cut down: already silent, there is no last fade to wait for
+        Bench b; b.bank.samples = {tone(200, 2, 7)};
+        b.send(D::On); b.run(96); b.send(D::Motor, 1); b.run(9600);
+        b.send(D::Cut, 1); b.run(960);
+        check(b.deck.place() > 0 && b.deck.turning(), "it runs on under the cut");
+        b.send(D::Off);
+        if (b.deck.active()) b.run(960);  // as the engine does: an empty deck isn't rendered
+        check(!b.deck.active() && b.deck.place() == -1 && !b.deck.turning(), "taken off under the cut, the deck says it is empty");
+    }
     {   // Banks
         Bench b; b.bank.samples = {tone(200, 2, 7), tone(500, 2, 8)};
         b.send(D::On, 0, 0, 1); b.run(96); b.send(D::Motor, 1); b.run(9600);
