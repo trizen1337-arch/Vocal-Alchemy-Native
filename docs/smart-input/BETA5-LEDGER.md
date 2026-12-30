@@ -1,0 +1,44 @@
+# Beta 5: Smart Input into the release branch
+
+The one ledger for this step. Branch `claude/beta5-smart-input`, from `codex/smart-input-defect-remediation` at `255d917`.
+Labels: *host* is the real C++ on a desktop, *simulated* the whole engine on simulated Oboe, *emulator* Android 14 in CI, *owner's phone* what the owner reported.
+
+## What was already in the release branch
+
+Nothing of Smart Input. `integration/deivox-release-consolidation` stood at `fe128b8`, an ancestor of Codex's branch, so all 18 of its commits are new there and none of the release branch's work is touched.
+
+## Core loop checks #410 (run 52674720459, on 255d917)
+
+`255d917` took out the conditions that had skipped these checks on this branch, so they ran for the first time. Two jobs failed, nine failures:
+
+| What failed | Cause | Since | Fix |
+| --- | --- | --- | --- |
+| The Android build of `tools/instrument_checks`, so four native checks had no program to run | On Android the engine asks `oboe/OboeExtensions.h` for MMAP and the stream for its sharing and performance mode. The simulated device had none of it. The step's `| tail -5` hid the failed build | Smart Input | The simulated device has them, and a failed build ends the step |
+| `RealSessionTest.drumsOnTheRealEngine` | **A real bug.** Scratch Deck taken off while the cut is down has no fade left, so the engine renders nothing more and the deck never said that it is empty: the screen went on showing a turning record | Before Smart Input (run 52624519855) | `ScratchDeck::take` says it itself. `tools/scratch_sanity.cpp` fails without the fix |
+| `SocialScreens.barvis` | The test is older than "Is this what you meant?": BARVIS shows what it heard and waits for a tap | Before Smart Input | The test checks that nothing moves before the tap, then taps |
+| Six of `SocialOnPhoneTest` | New accounts have to accept the house rules before they post. The tests never did | Before Smart Input | `join` accepts them as anybody does, and `theHouseRulesComeFirst` goes through the question itself |
+
+No test was skipped, loosened or removed.
+
+## Acceptance
+
+| | Result | How |
+| --- | --- | --- |
+| R-1 Dropouts row and problem report say "not counted" where it isn't | Pass | simulated snapshot, JVM `AudioHealthTest`, code of both places read |
+| R-2 packed 24-bit clipping | Pass, 77,106 of 77,106 | host |
+| R-3 knock in the quiet step | Pass, asks for a new quiet step | host |
+| R-4 same advice twice | Pass | host |
+| R-6 result says when gaps couldn't be checked | Pass | simulated |
+| R-8 the branch's own CI conditions | Gone, everything runs | CI |
+| R-5 live level shows the last burst and, with the phone's own mic, the boost | Open, low | known, not a blocker in the review |
+| R-7 a take of exact zeros is mentioned after it ends | Watch | seen once, on the owner's phone |
+| R-9 Android's sound system restarting in a take leaves it 1 to 2 s short | Open, low, older than Smart Input | emulator |
+| SI-1 to SI-9 | Hold. Taking each engine fix out makes its check fail, 8 of 8 | host, simulated |
+
+Not built, on purpose: automatic compensation, gain trim, intelligent guidance (`chatgpt/smart-input-guidance-v1`), Flow Lab. Recorded WAV files stay as the microphone gave them.
+
+**Owner's phone** (Galaxy S23 Ultra, Samson C01U Pro, app of `8810d36`): calibration and ordinary takes. Since that app, `255d917` changed the wording of advice and of the Dropouts row, the clipping mark for packed 24-bit input and what the state snapshot holds; this branch changed only Scratch Deck. The recording path is the same code, so those results still stand for recording. The new words haven't been seen on a phone.
+
+## The server update, rehearsed
+
+`tools/rehearsal/rehearse.mjs` against `4b7fb89`, the server that is live, in Cloudflare's own runtime on a desktop: all 12 steps pass. Database first, then server, then website. People who are there already stay signed in and are asked for the house rules once, before their next post. An app older than Beta 5 has no such question: it only shows the message, so its owner accepts them on the website or updates.
