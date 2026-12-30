@@ -108,7 +108,8 @@ class TimelineState {
         get() = line
         set(frame) {
             // Forward the line walks over a song that stands still, until it is in the middle.
-            walkedPx = if (frame > line) lineX + (frame - line) / framesPerPx else lineX
+            // Before the lanes have a width there is nowhere to walk: a song that opens further in has its line in the middle.
+            walkedPx = if (laneWidthPx <= 0f) Float.MAX_VALUE else if (frame > line) lineX + (frame - line) / framesPerPx else lineX
             line = frame
         }
 
