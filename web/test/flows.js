@@ -264,6 +264,11 @@ const FLOWS = {
     await p.press('Rate it'); await p.see("You've earned").waitFor(); await p.see('+1 credit').waitFor(); await p.see('It was').waitFor();
     await p.done();
   },
+  async 'an open battle and a call-out are answered from the card'() {
+    const p = await person('rookiemarz', '/battles?tab=1');
+    await p.press('Step up'); await p.see("The verse you're answering").waitFor(); await p.see('Or send what you have').waitFor(); await p.done();
+    const s = await person('sots', '/battles?tab=2'); await s.press('Answer it'); await s.see("The verse you're answering").waitFor(); await s.done();
+  },
   async 'voting only after both were heard'() {
     const p = await person('rookiemarz', `/battle/${town.live}`);
     await p.press('Vote for Kay Lo', false); await p.see('Hear both verses first').waitFor();

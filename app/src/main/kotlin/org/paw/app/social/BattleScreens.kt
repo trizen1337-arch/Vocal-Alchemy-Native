@@ -116,15 +116,19 @@ fun BattleScreen(session: SocialSession, id: String) {
     }
 }
 
+/** Whether the person looking may put a verse against it: whoever was called out, or anyone when it's open. */
+internal fun Battle.canAnswer(session: SocialSession) = status == "open" && (session.isMe(calledOut) || (!direct && yourSide == null))
+internal fun SocialSession.answer(b: Battle) = open(Route.GetVerse(Goal.Answer(b.id, b.by?.artist?.handle ?: "")))
+
 /** What the person looking can do about the battle now. */
 @Composable
 private fun Step(session: SocialSession, b: Battle, again: () -> Unit) {
     val called = session.isMe(b.calledOut)
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         when {
-            b.status == "open" && (called || (!b.direct && b.yourSide == null)) -> {
+            b.canAnswer(session) -> {
                 Text(if (called) "${b.by?.artist?.label} is calling you out. You have ${left(b.answerBy)}." else "Anyone can step up. First answer is in.", style = Type.small.copy(fontSize = 14.sp))
-                Push(if (called) "Answer it" else "Step up", { session.open(Route.GetVerse(Goal.Answer(b.id, b.by?.artist?.handle ?: ""))) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Mic)
+                Push(if (called) "Answer it" else "Step up", { session.answer(b) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Mic)
                 if (called) Push("Not this time", { session.ask("Pass on this one?", "${b.by?.artist?.label} hears that you passed. It doesn't count as a loss.", "Pass", danger = false) { session.call { session.api.post("/v1/battles/${b.id}/decline"); again() } } }, Modifier.fillMaxWidth(), look = Look.Quiet)
             }
             b.status == "expired" -> Text("Nobody answered in time.", style = Type.small)

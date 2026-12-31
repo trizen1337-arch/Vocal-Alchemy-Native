@@ -4,7 +4,7 @@ import { html, useState, useEffect } from './vendor/preact.js';
 import { session, useSession, useStore, useLoad, usePages, useSettled, api, q, label, ago, left, day, shortDay, count, clock, grouped, tidy, GENRES, beatFacts, saveAs } from './core.js';
 import { player, playVerse } from './player.js';
 import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, More, Tabs, Chips, Empty, Ready, Words, Input, Section, MoreMenu, Cover, Waveform, PlayDisc, act, ask, askLine, changePicture } from './look.js';
-import { BattleCard, BattleRow, BeatRow, SongRow, PersonRow, CrewRow, Crowns, BATTLE } from './cards.js';
+import { BattleCard, canAnswer, answerIt, BattleRow, BeatRow, SongRow, PersonRow, CrewRow, Crowns, BATTLE } from './cards.js';
 import { shareInChat, report, addToPlaylist } from './actions.js';
 import { Shield } from './tools.js';
 import { useComments, Comments, CommentBar } from './feed.js';
@@ -40,8 +40,8 @@ export function BattleScreen({ id }) {
 /** What the person looking can do about the battle now. */
 function Step({ b, again }) {
   const called = session.isMe(b.calledOut), by = label(b.by?.artist);
-  if (b.status === 'open' && (called || (!b.direct && !b.yourSide))) return html`<div class="pad col stepgap"><p class="small">${called ? `${by} is calling you out. You have ${left(b.answerBy)}.` : 'Anyone can step up. First answer is in.'}</p>
-    <${Push} look="fame" icon="Mic" text=${called ? 'Answer it' : 'Step up'} onClick=${() => session.go(`/verse?answer=${b.id}&vs=${b.by?.artist?.handle || ''}`)}/>
+  if (canAnswer(b)) return html`<div class="pad col stepgap"><p class="small">${called ? `${by} is calling you out. You have ${left(b.answerBy)}.` : 'Anyone can step up. First answer is in.'}</p>
+    <${Push} look="fame" icon="Mic" text=${called ? 'Answer it' : 'Step up'} onClick=${() => answerIt(b)}/>
     ${called && html`<${Push} look="quiet" text="Not this time" onClick=${() => ask('Pass on this one?', `${by} hears that you passed. It doesn't count as a loss.`, 'Pass', () => act(async () => { await api.post(`/v1/battles/${b.id}/decline`); again(); }), false)}/>`}</div>`;
   const said = b.status === 'expired' ? 'Nobody answered in time.' : b.status === 'declined' ? `${label(b.calledOut) || 'They'} passed on this one.` : b.status === 'cancelled' ? 'This one was taken back.' : null;
   if (said) return html`<p class="small pad stepgap">${said}</p>`;

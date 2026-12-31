@@ -321,8 +321,8 @@ fun BattleCard(battle: Battle, session: SocialSession, whole: Boolean = false) {
         }
         Box(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().aspectRatio(1.62f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Verse(b, "by", b.by, session, Modifier.weight(1f).fillMaxHeight())
-                Verse(b, "to", b.to, session, Modifier.weight(1f).fillMaxHeight())
+                Verse(b, "by", b.by, session, Modifier.weight(1f).fillMaxHeight(), whole)
+                Verse(b, "to", b.to, session, Modifier.weight(1f).fillMaxHeight(), whole)
             }
             Box(Modifier.align(Alignment.Center).size(48.dp).clip(CircleShape).background(Colors.panel).padding(3.dp).clip(CircleShape).background(BattleColor), contentAlignment = Alignment.Center) {
                 Icon(Glyph.Battle, Color.White, 22.dp)
@@ -348,13 +348,18 @@ fun BattleCard(battle: Battle, session: SocialSession, whole: Boolean = false) {
 }
 
 @Composable
-private fun Verse(b: Battle, side: String, t: Track?, session: SocialSession, modifier: Modifier) {
+private fun Verse(b: Battle, side: String, t: Track?, session: SocialSession, modifier: Modifier, whole: Boolean) {
     val player = session.player
     if (t == null) {
         Column(modifier.background(Colors.raised).padding(start = 30.dp, end = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Icon(Glyph.Mic, Colors.dim, 30.dp)
             Spacer(Modifier.height(8.dp))
             Text(if (b.direct) "Waiting for ${b.calledOut?.label ?: "an answer"}" else "Waiting for someone to step up", style = Type.small, textAlign = TextAlign.Center)
+            // On the battle's own page the same button stands under the card.
+            if (!whole && b.canAnswer(session)) {
+                Spacer(Modifier.height(10.dp))
+                Push(if (b.direct) "Answer it" else "Step up", { session.answer(b) }, look = Look.Fame, height = 42.dp)
+            }
         }
         return
     }
