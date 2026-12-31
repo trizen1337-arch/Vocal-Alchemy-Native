@@ -109,7 +109,7 @@ changed, version 4ba66fb2; the one before is f2f2d0c6. Whoever deploys the serve
 | `opencode/web-001-beta5-metadata` 2f9a285 | what it adds is in through the line above, byte for byte; not merged |
 | `opencode/b5-001-export-validation`, `codex/barvis-intelligence-v2`, `codex/smart-input-defect-remediation`, `codex/youth-authorization-foundation`, `codex/account-continuity` | were in the integration branch already |
 | `chatgpt/smart-input-guidance-v1` aa528e4 | in (one document) |
-| `codex/android-microphone-lifecycle` 34661e5 | **not in.** It isn't on the owner's list, it changes when the microphone opens and switches monitoring off each time a song is opened, and only a real phone can say if takes stay on time. It merges cleanly; `claude/deivox-web-dx-mic-trial` runs its checks |
+| `codex/android-microphone-lifecycle` 34661e5 | **not in.** It isn't on the owner's list, it changes when the microphone opens and switches monitoring off each time a song is opened, and only a real phone can say if takes stay on time. And it is unfinished: merged on `claude/deivox-web-dx-mic-trial` a663d60 it doesn't compile (`SongController.kt:1138`, a delegated property with a setter of its own; runs 52862332965 and 52862333015). Codex's to finish |
 | `claude/smart-input-reliability`, Codex's 1276e12, DeepSeek's ledger | wait, see "Waiting for others" |
 
 ## Runs
@@ -122,7 +122,14 @@ changed, version 4ba66fb2; the one before is f2f2d0c6. Whoever deploys the serve
 | 6019d41 (claude/deivox-web-dx-studio) | Website checks 52852632610: the same | pass |
 | 6019d41 | Core loop checks 52852632700: emulator | pass; the JVM and Compose job failed 2 of 839, put right in 286c33d |
 | 286c33d | Website checks 52856914959; Core loop checks 52856914957: build, JVM and Compose tests | pass |
-| 286c33d | the same run, emulator | first try: one Smart Input test missed a two-second message (`calibratesAndThenRecords`), the other 43 passed; run again |
+| 286c33d | the same run, emulator | failed twice, on another test each time and always on waiting too long (`calibratesAndThenRecords`, then `aWholeVocalSession` for a background measurement); each passed in the other try. With the same fix all 44 passed on 84e6d0f and on 339c478, so it is the emulator's pace, not the timeline |
+| 84e6d0f (claude/deivox-web-dx-beat) | Core loop checks 52862185644: build, JVM and Compose tests, emulator | pass, 44 of 44 on the emulator |
+| 339c478 (claude/deivox-web-dx-consolidation) | Core loop checks 52862507461: the same | pass, 44 of 44; beats of the new maker made and played on the real engine in all 8 styles, 2.3 to 4.4 s each, -22.0 to -15.1 LUFS, peaks at -3.7 dB or lower |
+| 339c478 | Website checks 52862507476: tests, studio build, profile editor, look and tour in WebKit and Chromium | pass; 194 old and 264 new beats equal to the app's in both browsers |
+| 339c478 | Browser compatibility 52863998912: Chrome, Edge, Firefox, WebKit, WebKit as a phone | pass |
+| 339c478 | Deivox desktop previews 52864001593: Windows x64, VST3 effect and instrument, MIDI, packaged studio | pass; the EXE is unsigned (SHA-256 db10d11a…) and a validation build |
+| fc4964a | On a desktop: 14 tests of the new maker, 8 of the old, 4 of the rhymes | pass |
+| e06afd3, on the later commits too | Social backend checks 52860917242 | pass
 
 ## Waiting for others (his word of 30 December, 22:40 UTC)
 
