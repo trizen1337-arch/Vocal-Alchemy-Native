@@ -11,7 +11,7 @@
 //    work from signing up to the standings. A clock that can be set ahead stands in for waiting.
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -181,6 +181,30 @@ try {
   assert.ok(closed.status >= 400 && closed.status < 500, `a stranger without an invite: ${closed.status}`);
   const rewards = await call('GET', '/v1/admin/editorial-rewards', boss);
   if (rewards.status === 200) say(`new server: a stranger without an invite is turned away (${closed.body.error}); rewards: ${JSON.stringify(rewards.body).slice(0, 160)}`);
+
+  // The one app of December 31: Listener Mode, the safety desk and family pages that are off, listener or artist, blind battles.
+  const has = (await call('GET', '/v1/features')).body;
+  if (has?.blindBattles) {
+    assert.deepEqual([has.safety, has.quiet], [false, false], 'the family pages and the safety desk are off');
+    for (const x of [boss, ana, ben]) assert.equal((await get('/v1/me', x)).user.hereFor, 'make', 'whoever was here before sees the app as it was');
+    for (const path of ['/v1/listen', '/v1/radio/stations', '/v1/explore?facet=sound&term=trap', `/v1/tracks/${t.ana}/music`, '/v1/music/words']) assert.equal((await call('GET', path, ben)).status, 200, path);
+    const quiet = await song(ana, 'Under wraps', { battle: true });
+    p.blind = (await post('/v1/battles', ana, { trackId: quiet, blind: true })).battle.id; p.under = quiet;
+    assert.equal((await call('GET', `/v1/media/${quiet}/audio`, ben)).body.error, 'sealed');
+    const { id: beat } = await post('/v1/beats', ben, { title: 'Made here', durationMs: 60_000, rightsOk: true, bpm: 93 });
+    await put(`/v1/beats/${beat}/audio`, ben, { bytes: sound(3000), type: 'audio/ogg' }); await post(`/v1/beats/${beat}/publish`, ben);
+    const note = JSON.parse(readFileSync(join(NEW, 'social/worker/test/made-notes.txt'), 'utf8').split('\n').find((l) => l.includes('style=BoomBap')));
+    assert.ok((await put(`/v1/beats/${beat}/music`, ben, { json: { made: note } })).music.made.recipe);
+    say('new server: listening and stations answer, the family pages are off, everybody from before is an artist, a blind call is closed to others, and a made beat brings its note');
+
+    // The way back: the server from before on the database the new one has written to.
+    await stop(); await start(old); await everyday(p); await song(ben, 'After going back');
+    const open = (await call('GET', `/v1/media/${quiet}/audio`, ben)).status === 200;
+    say(`back to the old server: everything answers and people can post. It knows nothing of blind calls${open ? ', so their verses can be heard while it runs' : ''}`);
+    await stop(); await start(fresh); await everyday(p);
+    assert.equal((await call('GET', `/v1/media/${quiet}/audio`, ben)).body.error, 'sealed');
+    say('and the new server again: all there, and the blind call is closed again');
+  }
 
   // Leagues, from signing up to the standings.
   const { next } = await get('/v1/leagues', ana);
