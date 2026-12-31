@@ -626,7 +626,7 @@ class SocialScreens : SnapshotBase() {
         gone("Studio settings"); gone("Barvis can suggest me")
         look("social-listener-settings", s)
         compose.runOnIdle { s.back() }
-        waitFor("Songs you like are under Listen")
+        waitFor("@rookiemarz")
         assertEquals(1, icons("Listen")); assertEquals(0, icons("Studio")); gone("Not posted")
         icon("Listen").performClick()
         waitFor("Your station")
