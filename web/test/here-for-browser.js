@@ -44,7 +44,7 @@ try {
   await page.getByRole('button', { name: 'I have it somewhere safe' }).click();
 
   // Four tabs, and the studio isn't one of them.
-  assert.deepEqual(await bar(), ['Feed', 'Radio', 'Discover', 'Me']);
+  assert.deepEqual(await bar(), ['Radio', 'Feed', 'Discover', 'Me']);
   await shot('herefor-feed');
   await tab('Radio');
   await page.getByRole('heading', { name: 'Radio', exact: true }).waitFor(); assert.equal(new URL(page.url()).pathname, '/radio');
@@ -53,7 +53,7 @@ try {
   assert.equal(await seen('Open the studio').count(), 0);
   await shot('herefor-listen');
   // The same tab after a reload, at once.
-  await page.reload(); await page.getByRole('heading', { name: 'Radio', exact: true }).waitFor(); assert.deepEqual(await bar(), ['Feed', 'Radio', 'Discover', 'Me']);
+  await page.reload(); await page.getByRole('heading', { name: 'Radio', exact: true }).waitFor(); assert.deepEqual(await bar(), ['Radio', 'Feed', 'Discover', 'Me']);
   await tab('Discover'); await seen('Judge new music').waitFor();
   for (const t of ['Collabs', 'Beats', 'Contests', 'Get recognized']) assert.equal(await seen(t).count(), 0, t);
   await shot('herefor-discover');
@@ -64,12 +64,12 @@ try {
 
   // From the + to the whole app, and in Settings back again.
   await seen('Make music too').click();
-  await page.waitForURL('**/studio'); assert.deepEqual(await bar(), ['Feed', 'Studio', 'Radio', 'Discover', 'Me']);
+  await page.waitForURL('**/studio'); assert.deepEqual(await bar(), ['Feed', 'Studio', 'Discover', 'Me']);
   await page.goto(town.url + '/settings');
   await mode().waitFor(); assert.equal(await mode().getAttribute('aria-checked'), 'false'); await seen('Studio settings').waitFor();
   await mode().click(); await page.waitForFunction(() => document.querySelector('[role=switch][aria-checked=true]')?.textContent.includes('Listener mode'));
   assert.equal(await seen('Studio settings').count(), 0); await shot('herefor-settings');
-  await page.goto(town.url + '/'); await page.waitForFunction(() => document.querySelector('.bottombar')?.textContent.includes('Radio') && !document.querySelector('.bottombar').textContent.includes('Studio')); assert.deepEqual(await bar(), ['Feed', 'Radio', 'Discover', 'Me']);
+  await page.goto(town.url + '/'); await page.waitForFunction(() => document.querySelector('.bottombar')?.textContent.includes('Radio') && !document.querySelector('.bottombar').textContent.includes('Studio')); assert.deepEqual(await bar(), ['Radio', 'Feed', 'Discover', 'Me']);
   // Asked for by its address, the studio still opens: it is out of the way, not locked.
   await page.goto(town.url + '/studio'); await page.waitForTimeout(500); assert.equal(new URL(page.url()).pathname, '/studio');
 

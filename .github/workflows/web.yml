@@ -311,9 +311,10 @@ jobs:
           git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${{ github.token }}" | base64 -w0)" push -qf "https://github.com/${GITHUB_REPOSITORY}" try:claude/deivox-web-try
   # The built site as files on a branch of its own, for src/hosted.js to copy.
   # Only when asked for with [site] in the message, and only when all is well.
+  # [staging-site] puts it in a branch of its own, for the test server; the live site's branch stays as it is.
   site:
     needs: [tests, studio, tour, look]
-    if: contains(github.event.head_commit.message, '[site]')
+    if: contains(github.event.head_commit.message, '[site]') || contains(github.event.head_commit.message, '[staging-site]')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -337,7 +338,7 @@ jobs:
             console.log(all.length, "files,", Math.round(all.reduce((n, x) => n + x[1], 0) / 1e6), "MB");'
           git init -q -b site && git add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "The website built from ${GITHUB_SHA}"
-          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${{ github.token }}" | base64 -w0)" push -qf "https://github.com/${GITHUB_REPOSITORY}" site:claude/deivox-web-site
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${{ github.token }}" | base64 -w0)" push -qf "https://github.com/${GITHUB_REPOSITORY}" site:${{ contains(github.event.head_commit.message, '[staging-site]') && 'claude/deivox-staging-site' || 'claude/deivox-web-site' }}
           echo "SITE $(git rev-parse HEAD)"
 
   desktop:

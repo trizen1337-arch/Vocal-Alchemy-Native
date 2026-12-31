@@ -27,11 +27,11 @@ database_name = "deivox-social-staging"
 database_id = "3fe576d9-3092-483b-bcde-7a9a5dba8033"
 migrations_dir = "migrations"
 
-[ai]
-binding = "AI"
+# No [ai]: Barvis is off here. Cloudflare's free daily allowance is one for the whole
+# account, and the live app's Barvis would be what goes short.
 
 [triggers]
-crons = ["* * * * *"]        # the next song for Barvis
+crons = ["*/10 * * * *"]     # what has to go after a day or a month
 
 [[r2_buckets]]
 binding = "MEDIA"

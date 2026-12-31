@@ -83,7 +83,8 @@ function App() {
   if (bar) been.current.add(session.tab);
   const young = !!session.me?.young;
   // A grown-ups' page left open before it was known has nothing to show them.
-  useEffect(() => { been.current = new Set([session.tab]); if (young) { player.stop(); if (!YOUNG_TABS.some((t) => t[0] === session.tab)) session.select('feed'); } }, [young]);
+  const was = useRef(false);
+  useEffect(() => { if (was.current === young) return; was.current = young; been.current = new Set(bar ? [session.tab] : []); if (young) { player.stop(); if (!YOUNG_TABS.some((t) => t[0] === session.tab)) session.select('feed'); } }, [young]);
   const mini = !young && !!player.about && !['judge', 'playing'].includes(r?.name) && !(r?.name === 'track' && r.id === player.current) && r?.name !== 'studio';
   const known = session.me !== null;
   // Keep focused tasks (recording, judging, editing and checkout) in their own view.
