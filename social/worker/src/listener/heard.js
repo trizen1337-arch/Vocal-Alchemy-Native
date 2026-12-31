@@ -14,20 +14,20 @@ const same = (w) => NUMBER[w] || w;
 
 /** [segments] are {start, end, text} from the recognizer. */
 export function clean(segments) {
-  return (segments || []).filter((s) => s.text && !NOISE.test(s.text)).map((s) => ({ start: +s.start, end: +s.end, words: wordsIn(s.text), text: s.text.trim() })).filter((s) => s.words.length);
+  return (segments || []).filter((s) => s.text && !NOISE.test(s.text)).map((s) => ({ start: +s.start, end: +s.end, words: wordsIn(s.text), text: s.text.trim(), ...(s.sure !== undefined && { sure: s.sure }) })).filter((s) => s.words.length);
 }
 
-/** What was heard as lines to read: a long stretch is taken apart where the recognizer put a comma, or after a dozen words. [at] is when each line starts. */
+/** What was heard as lines to read: a long stretch is taken apart where the recognizer put a comma, or after a dozen words. [at] is when each line starts, [sure] how sure the recognizer was, where it was kept. */
 export function asLines(segments) {
-  const out = [], at = [];
+  const out = [], at = [], sure = [];
   for (const s of clean(segments)) {
     const all = s.text.split(/\s+/), when = (i) => s.start + ((s.end - s.start) * i) / all.length;
     let line = [], from = 0;
-    const put = (i) => { out.push(line.join(' ')); at.push(when(from)); line = []; from = i; };
+    const put = (i) => { out.push(line.join(' ')); at.push(when(from)); sure.push(s.sure); line = []; from = i; };
     all.forEach((w, i) => { line.push(w); if ((line.length >= 4 && /[,.!?]$/.test(w) && s.words.length > 14) || line.length >= 14) put(i + 1); });
     if (line.length > 2 || !out.length) put(all.length); else if (line.length) out[out.length - 1] += ` ${line.join(' ')}`;
   }
-  return { text: out.join('\n'), at };
+  return { text: out.join('\n'), at, sure };
 }
 
 /** A stretch with plenty of words of which next to none were typed: a guest's verse, mostly. [mine] says for each word heard whether it was typed, [between] how many typed ones are left in that spot. */

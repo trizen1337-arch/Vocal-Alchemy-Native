@@ -3,6 +3,7 @@
 import { readCritique } from '../critique.js';
 import { dishonest } from './check.js';
 import { rhymes, soundOf, wordsIn } from './words.js';
+import { asSaid, isIdea, leaveIt, mayName } from './ideas.js';
 
 const normalize = (s) => s.trim().replace(/\s+/g, ' ');
 const asserted = /\b(?:proves?|clearly intended|the artist must|every listener|listeners? will|your (?:childhood|trauma|diagnosis|intention was)|you (?:clearly )?(?:wanted|intended)|objectively)\b/i;
@@ -10,6 +11,9 @@ const actionable = /\b(?:compare|contrast|read|try|draft|repeat|replace|move|swa
 const generic = /^(?:(?:try to )?(?:improve|polish|tighten|strengthen|work on) (?:the |your )?(?:song|lyrics|writing|delivery|wordplay)|(?:try to )?(?:add|use) more (?:detail|emotion|imagery|variety|depth)(?: to (?:the|these|your) lyrics)?|(?:try to )?(?:make|keep) it (?:better|clearer|stronger))[.! ]*$/i;
 const unsupportedAudio = /\b(?:lufs|bpm|hertz|khz|decibels?|compressor|microphone|frequenc\w*|autotune|vocal delivery|rhythmic timing|offbeat|on beat)\b/i;
 const identity = /\b(?:he|him|his|himself|she|her|hers|herself)\b/i;
+
+/** What stands in quote marks. An apostrophe inside a word ends nothing. */
+const QUOTED = /[“"]([^“”"]{2,}?)[”"]|(?<=^|\s)['‘]([^'’]{4,}?)['’](?=[\s.,;:!?]|$)/g;
 
 // Now and then the model puts a sentence where the 1 belongs. The insights are what counts, and each is checked.
 export const craftReply = (r) => r?.craft !== undefined && Array.isArray(r.insights);
@@ -65,6 +69,48 @@ function insight(item, lyrics, { arc = false, local = false, typed }) {
   const cue = typed ? 'This is one reading.' : 'If I heard those words right, this is one possible reading.';
   const evidence = second ? `Read it alongside “${second.quote}”${typed ? ` (line ${second.line})` : ''}. ` : '';
   return { ...first, say: `${evidence}${cue} ${reading}`, test };
+}
+
+const sameLine = (a, b, lyrics) => {
+  const [x, y] = [a, b].map((p) => new Set(lyrics.lines[p.line - 1].words));
+  return [...x].filter((w) => y.has(w)).length >= Math.min(x.size, y.size) * 0.6;
+};
+/** The line an idea is about: the first one it quotes, or else the one it came from. */
+function about(p, trusted) {
+  const m = [...p.test.matchAll(QUOTED)][0], said = m && (m[1] || m[2]).replace(/[\s.,;:!?]+$/, ''), hit = said && trusted.find((t) => t.text.includes(wordsIn(said).join(' ')));
+  return hit ? { line: hit.l.n, quote: said } : { line: p.line, quote: p.quote };
+}
+
+/**
+ * The same with BARVIS_IDEAS on. [sure] are the lines he heard clearly, null when they were typed. A reading of a line
+ * he isn't sure of comes last and says so, and it never leads to an idea. What to try stands apart from what works.
+ */
+export function checkIdeas(raw, { lyrics, sure = null }) {
+  const found = [], seen = new Set(), trusted = lyrics.lines.filter((l) => !sure || sure.has(l.n)).map((l) => ({ l, text: l.words.join(' ') })), all = lyrics.lines.map((l) => ({ l, text: l.words.join(' ') }));
+  // Words of the song may say what Barvis himself may not, so they are held against the lyrics and then set aside.
+  const own = (text, max, lines, plain = asSaid) => {
+    if (typeof text !== 'string') return null;
+    const said = normalize(text), quotes = [...said.matchAll(QUOTED)].map((m) => wordsIn(m[1] || m[2]).join(' '));
+    return said.length <= max && quotes.every((q) => lines.some((l) => l.text.includes(q))) && checkedText(plain(said.replace(QUOTED, 'that line')), lyrics, max + 200) ? `${said.replace(/[.!?]+$/, '')}.` : null;
+  };
+  for (const entry of raw.insights.slice(0, 8)) {
+    if (!Array.isArray(entry?.anchors) || !entry.anchors.length || entry.anchors.length > 12) continue;
+    const exact = entry.anchors.map((a) => exactAnchor(a, lyrics));
+    if (exact.some((a) => !a)) continue;
+    const two = chosen(exact, false), anchors = two[1]?.line === two[0].line ? two.slice(0, 1) : two, [first, second] = anchors, clear = anchors.every((a) => !sure || sure.has(a.line));
+    const reading = own(fitting(entry.reading, 280), 280, all);
+    // A word that changes when a line comes back is more often misheard than meant, so nothing is made of it.
+    if (!reading || (sure && second && sameLine(first, second, lyrics)) || seen.has(first.repeated)) continue;
+    seen.add(first.repeated);
+    const idea = clear && !anchors.some((a) => leaveIt(lyrics.lines[a.line - 1].text)) && own(entry.test, 260, trusted, mayName);
+    found.push({ ...first, clear, say: `${second ? `Next to “${second.quote}”: ` : ''}${reading}`, test: idea && isIdea(idea) && !leaveIt(idea) ? idea : null });
+  }
+  const best = [...found.filter((p) => p.clear), ...found.filter((p) => !p.clear)].slice(0, 2), one = best.find((p) => p.test);
+  return {
+    craft: true, about: null, details: [], weak: [],
+    good: best.map(({ clear, test, ...p }, i) => ({ ...p, say: !clear ? `If I heard those words right: ${p.say}` : i ? p.say : `${p.say} That’s how I read it.` })),
+    tries: one ? [{ ...about(one, trusted), say: one.test }] : [],
+  };
 }
 
 export function checkCraft(raw, { lyrics, typed = true, full = false, goal }) {

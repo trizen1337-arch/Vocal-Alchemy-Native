@@ -18,18 +18,22 @@ const LIMITS = `Limits, because anything outside them is thrown away unread: "cr
 const context = (style, goal) => `Style: ${style.name || 'not said'}
 The artist was going for: ${goal || 'not said'}${style.aim || ''}`;
 
-export function askWords({ style, goal, lyrics, typed = true }) {
+// With BARVIS_IDEAS: one thing to do, not something to think over. [sure] are the lines he heard clearly, null when they were typed.
+const IDEA_LIMITS = LIMITS.replace(' Every test is at most 30 words and starts with a verb.', '') + ` Write a reading in everyday words, as you would say it out loud. A test is one change for the next take or draft, said in plain words like a friend in the studio would. Say what to do and where, such as repeating a line in the last hook, ending the song on a line, cutting what comes after it, leaving a gap after it, swapping two lines or doubling one. Quote the exact words it is about. Then say in everyday words what people get from it. At most 30 words. Pick the change this song needs most. Never tell the artist to leave something alone, hold something back, compare, consider or think about something, and never write new lyrics for them. Every insight carries its own test, about its own lines. Put the best one first.`;
+const HEARD = 'A machine heard these words. Lines marked * came through clearly. The others may hold wrong words: they are only there for context. When a line comes back with a word or two changed, take that for the machine mishearing it, never for a change the artist made. Take every anchor, and every quote in a test, from a marked line. No section claims or missing-word claims.';
+
+export function askWords({ style, goal, lyrics, typed = true, ideas = false, sure = null }) {
   return [
     { role: 'system', content: SYSTEM },
     { role: 'user', content: `${context(style, goal)}
-${typed ? 'These may be partial lyrics. Discuss only the supplied lines.' : 'Uncertain transcription. Offer a tentative reading of clear words only. No edits, section claims or missing-word claims.'}
+${typed ? 'These may be partial lyrics. Discuss only the supplied lines.' : sure ? HEARD : 'Uncertain transcription. Offer a tentative reading of clear words only. No edits, section claims or missing-word claims.'}
 
 Lyrics:
-${lyrics.lines.map((l) => `${l.n}. ${l.text}`).join('\n')}
+${lyrics.lines.map((l) => `${l.n}. ${sure?.has(l.n) ? '* ' : ''}${l.text}`).join('\n')}
 
-Return JSON {"craft":1,"insights":[${INSIGHT}]}. Give at most two different insights, one optional test total. Use another anchor when the reading connects lines. Empty insights are valid.
+Return JSON {"craft":1,"insights":[${ideas ? INSIGHT.replace(/"test":".*"/, '"test":"one change to try next, and what it does for the song"') : INSIGHT}]}. Give at most two different insights, ${ideas ? 'each with a test' : 'one optional test total'}. Use another anchor when the reading connects lines. Empty insights are valid.
 
-${LIMITS}` },
+${ideas ? IDEA_LIMITS : LIMITS}` },
   ];
 }
 
