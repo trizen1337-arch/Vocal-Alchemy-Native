@@ -6,6 +6,7 @@ import { checkCraft, phrasingDetail, rhymeDetail } from '../../src/listener/craf
 import { hearSong, readSong } from '../../src/listener/job.js';
 import { asText, deepAsText, instrumentalFull } from '../../src/listener/listen.js';
 import { readLyrics } from '../../src/listener/words.js';
+import { askDeep, askWords } from '../../src/listener/words-ask.js';
 
 const PHILOSOPHY = `I keep the moon in the drawer with my unpaid bills
 the tide comes in every time I open it
@@ -167,4 +168,22 @@ test('a deliberate empty reading avoids filler and a full review requires substa
   assert.deepEqual(note.good, []);
   const full = await readSong(env, styles, { lyrics: 'we are here\nwe are close\nwe are waiting\nwe are still', sound: ['folk'], facts });
   assert.equal(full, null, 'a lyric full read needs more than a set of export numbers');
+});
+
+test('what the live model really writes still reaches the artist: many quotes, essays, a sentence where the 1 belongs', async () => {
+  const essay = `${debt.reading.replace(/\.?$/, '.')} ${'The later lines return to the same object and give it another weight without settling which reading holds. '.repeat(5)}`;
+  const many = { ...debt, anchors: [...debt.anchors, { line: 1, quote: 'the moon in the drawer' }, { line: 5, quote: 'the drawer out on the street' }], reading: essay };
+  const { env } = provider({ craft: 'The lyric builds its argument by turning an object over.', insights: [many] });
+  const note = await hearSong(env, styles, { lyrics: PHILOSOPHY, sound: ['art folk'], facts });
+  assert.equal(note.good[0].id, 'words');
+  assert.equal(note.missed.length, 0);
+  assert.ok(note.good[0].text.includes(debt.reading.split('. ')[0]));
+  assert.ok(note.good[0].text.length < 700, 'an essay is cut at a sentence');
+  const wrong = provider(reply([{ ...many, anchors: [...many.anchors, { line: 2, quote: 'words nobody wrote' }] }]));
+  assert.ok(!(await hearSong(wrong.env, styles, { lyrics: PHILOSOPHY, sound: ['art folk'], facts })).good.some((p) => p.id === 'words'), 'one made-up quote still drops the insight');
+});
+
+test('both lyric prompts name the limits that the check holds answers to', () => {
+  const lyrics = readLyrics(PHILOSOPHY), style = { name: 'folk' };
+  for (const m of [askWords({ style, goal: '', lyrics }), askDeep({ style, goal: '', lyrics })]) assert.match(m[1].content, /at most 40 words[\s\S]*Write no digits/);
 });
