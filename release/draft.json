@@ -11,5 +11,6 @@
     "53024736807",
     "53024736738"
   ],
+  "notes": "release/notes.md",
   "made_by": ".github/workflows/draft-release.yml"
 }
