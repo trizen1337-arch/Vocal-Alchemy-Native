@@ -202,6 +202,21 @@ class SocialClientTest {
     }
 
     @Test
+    fun incompleteAccountRefreshIsRecoverableAndCanRetry() = runBlocking {
+        var body = "{}"
+        route("/v1/me") { body }
+        for (reply in listOf("Hello World!", "", "{}", """{"user":null}""", """{"user":"oops"}""", """{"user":{}}""", """{"user":{"id":""}}""")) {
+            body = reply
+            val error = runCatching { api.me() }.exceptionOrNull() as ApiException
+            assertEquals("incomplete", error.code)
+            assertEquals(502, error.status)
+        }
+        body = """{"user":{"id":"u_1","handle":"sots"}}"""
+        assertEquals("u_1", api.me().getJSONObject("user").getString("id"))
+        assertTrue(seen.all { it.contains("auth=Bearer tok123") })
+    }
+
+    @Test
     fun aRefusalWithoutWordsIsSaidInTheAppsOwn() = runBlocking {
         route("/v1/me", status = 401) { """{"error":"signed_out"}""" }
         val e = runCatching { api.me() }.exceptionOrNull() as ApiException

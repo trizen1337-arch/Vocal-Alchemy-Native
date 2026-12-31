@@ -941,7 +941,12 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     }
 
     /** Fetched again beside whatever is open, which says for itself when there is no connection. */
-    fun refreshMe(): Job = scope.launch { quietly { if (signedIn) me = Profile.from(api.me().getJSONObject("user")) } }
+    fun refreshMe(): Job = scope.launch {
+        val requested = token ?: return@launch
+        val result = quietly { api.me() } ?: return@launch
+        // Don't put an old account back on the screen after sign-out or a switch.
+        if (token == requested) result.optJSONObject("user")?.let { me = Profile.from(it) }
+    }
 
     // Paying --------------------------------------------------------------------
 

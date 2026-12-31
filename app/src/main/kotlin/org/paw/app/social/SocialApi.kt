@@ -201,7 +201,12 @@ class SocialApi(
         post("/v1/password/claim", "handle" to handle, "key" to key, "code" to code, "device" to device)
 
     // People -------------------------------------------------------------------
-    suspend fun me() = get("/v1/me")
+    suspend fun me(): JSONObject = get("/v1/me").also { answer ->
+        // Startup polling must not treat a placeholder, empty response, or incomplete
+        // success as an account. Keep the saved session until a real signed_out refusal.
+        if (answer.optJSONObject("user")?.str("id").isNullOrBlank())
+            throw ApiException(502, "incomplete", "Could not refresh your account. Try again when Deivox is available.")
+    }
     suspend fun profile(handle: String) = Profile.from(get("/v1/users/${q(handle)}").getJSONObject("user"))
     suspend fun userTracks(handle: String) = get("/v1/users/${q(handle)}/tracks").list("tracks", Track::from)
     suspend fun userBattles(handle: String) = get("/v1/users/${q(handle)}/battles").list("battles", Battle::from)
