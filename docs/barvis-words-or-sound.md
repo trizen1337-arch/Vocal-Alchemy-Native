@@ -4,10 +4,10 @@
 
 - **Branch:** `claude/barvis-words-or-sound`, ten commits on top of `claude/deivox-web-dx-one-app` cb9c92f. Take its last commit.
 - **Off:** everything new waits for `BARVIS_LEADS=true` on the server. Leave it off; turning it on is the owner's choice. What changes with it off is in the next paragraph.
-- **Migration:** `0048_sound_maps.sql`, a new table for the owner's count of sound maps. Nothing else in the database changes. If the age check has a 0048 as well, one of the two needs the next number.
+- **Migration:** `0048_sound_maps.sql`, a new table for the owner's count of sound maps. Nothing else in the database changes. **The age check's branch also has a 0048** (`0048_age_access.sql`), so rename this one to `0049_sound_maps.sql` when you join them; no code names the file. Alone it has to stay 0048, because a test wants the numbers without a gap.
 - **Passed:** all server tests, all website tests, the phone's build and its JVM and Compose tests, and the screens in Chromium and WebKit.
-- **Failed on 68df461 and put right after it:** the test that maps every kind of file, in both browsers and on the emulator. Only what it expected of two damaged files was wrong: a browser or phone can get less than five seconds out of them, and then "short" is the right answer. See the checks on the last commit for how it went after that.
-- **Also failed once on the emulator:** `SocialOnPhoneTest.aSongGoesUpAndPlaysBack`. The song posted and played to its end, and then the emulator's own player gave an error. This branch doesn't touch playback. If it fails again after the join, look into it.
+- **Put right after it failed:** the test that maps every kind of file, in both browsers and on the emulator. All eleven files did what they should; the test expected too much of two damaged ones (under five seconds of sound, "short" is the right answer), and its lost line cut off the page as well as the measuring part. See the checks on the last commit for how it went after that.
+- **Also failed twice on the emulator:** `SocialOnPhoneTest.aSongGoesUpAndPlaysBack`. The song posted and played to its end; then Keep playing had already gone on to a song of the test town that can't be played, before the test looked. This branch doesn't touch playback, so the test now switches Keep playing off for that song.
 - **Not run:** a real phone, a real iPhone, the live server.
 - **Left:** the notes on the sound say what happens and when, not why it matters. The words half for blended songs hasn't been tried with the model since this was built.
 

@@ -34,13 +34,15 @@ try {
   }
   assert.ok(worked >= 5, `${worked} kinds`);
   const song = await readFile(new URL('a.mp3', from)), fresh = async () => { await page.reload(); await page.getByText('Built on PAW').waitFor(); };
+  // The measuring part alone: the page has a barvis.js of its own, and without that one it wouldn't open.
+  const measuring = '**/studio/v/**/barvis.js*';
   // The measuring part fails to load once.
-  let cut = 1, asked = 0; await page.route('**/barvis.js*', (r) => { asked++; return cut-- > 0 ? r.abort() : r.continue(); }); await fresh();
+  let cut = 1, asked = 0; await page.route(measuring, (r) => { asked++; return cut-- > 0 ? r.abort() : r.continue(); }); await fresh();
   let r = await make('a.mp3', song); console.log('DID lose the line once', JSON.stringify(r.mapped)); assert.deepEqual([r.mapped.why, r.mapped.tries, r.rows.length], ['', 2, 9]);
   // It never loads: the song is there all the same, and it is said why.
   cut = 99; asked = 0; await fresh(); r = await make('a.mp3', song); console.log('DID do without', JSON.stringify(r.mapped)); assert.ok(r.size > 10_000); assert.deepEqual([r.mapped.why, r.mapped.tries, r.rows], ['load', 2, undefined]);
   // It hangs: the song doesn't wait for good.
-  await page.unroute('**/barvis.js*'); await page.route('**/barvis.js*', () => {}); await fresh(); r = await make('a.mp3', song); console.log('DID not wait for good', Math.round(r.took), JSON.stringify(r.mapped)); assert.equal(r.mapped.why, 'time'); assert.ok(r.took < 30_000);
+  await page.unroute(measuring); await page.route(measuring, () => {}); await fresh(); r = await make('a.mp3', song); console.log('DID not wait for good', Math.round(r.took), JSON.stringify(r.mapped)); assert.equal(r.mapped.why, 'time'); assert.ok(r.took < 30_000);
 } catch (e) { failed = e; }
 await Promise.race([browser.close(), new Promise((ok) => setTimeout(ok, 5000))]); town.stop();
 if (failed) console.error(failed);
