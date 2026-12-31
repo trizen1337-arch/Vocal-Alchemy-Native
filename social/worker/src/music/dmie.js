@@ -204,7 +204,7 @@ export function observe(p) {
   const out = [], n = p.n ?? {}, top = (f, k) => Object.entries(p.x?.[f] ?? {}).sort((a, b) => b[1] - a[1]).slice(0, k).map(([w]) => say(w));
   const sound = top('sound', 3), mood = top('mood', 2);
   if (sound.length > 1) { const fam = [...new Set(Object.keys(p.x.sound).flatMap(familiesOf))]; out.push(fam.length > 1 ? `${cap(listed(fam.slice(0, 3).map(say)))} meet in this one` : `${cap(listed(sound))}`); } else if (sound.length) out.push(cap(sound[0]));
-  const feel = [...mood, ...(n.energy?.[1] >= 0.5 ? [ENERGY[n.energy[0]]] : [])];
+  const feel = [...mood, ...(n.energy?.[1] >= 0.5 && !(n.energy[0] <= 2 ? /calm|chill|peaceful/ : /hype|energetic|aggressive/).test(mood.join()) ? [ENERGY[n.energy[0]]] : [])]; // "Calm, sad and very calm" says it twice
   if (feel.length) out.push(cap(listed(feel)));
   if (n.bpm) out.push(`${n.bpm[2] === 'measured' ? 'About ' : ''}${Math.round(n.bpm[0])} BPM${n.key ? ` in ${n.key[0]}` : ''}${n.meter && n.meter[0] !== '4/4' ? `, in ${n.meter[0]}` : ''}`);
   else if (n.key) out.push(`In ${n.key[0]}`);

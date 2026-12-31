@@ -309,7 +309,8 @@ class SocialScreens : SnapshotBase() {
         text("🐐 GOAT").performClick()
         icon("Write to Quiet Storm").performTextInput("The pen on this")
         icon("Send").performClick()
-        waitFor("The pen on this")
+        // It is below what the song is like, which is a tap to open and no more than a line until then.
+        wait("The pen on this") { runCatching { scroll("The pen on this") }.isSuccess }
         val now = runBlocking { s.api.track(DemoTown.song("storm")) }
         assertEquals(!was.youLiked, now.youLiked)
         assertEquals("goat" !in was.yourReactions, "goat" in now.yourReactions)

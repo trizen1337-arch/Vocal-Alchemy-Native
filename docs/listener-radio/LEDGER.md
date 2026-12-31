@@ -52,3 +52,18 @@ Searched: every branch of this repository (text and commit messages), the owner'
 the first half of the chat "Vocal Alchemy BandLab comparison", and the titles and text of files in Google Drive. Chats
 in ChatGPT, Codex and DeepSeek can't be reached from here. So nothing here claims to rest on that research: the families
 and neighbours of styles are written by hand (taxonomy.js) and can be replaced by numbers when they turn up.
+
+## Checks
+
+**Here, on made-up data.** Server and website tests, all of them, at every checkpoint. Simulation of 200 listeners with 36
+songs each over 1600 songs by 400 artists (`test/music-fair.test.js`): 79% of all songs were played at least once, 377 artists
+heard, songs hardly anybody knew got 73% of the seats and are 69% of the town, the very played ones 1.5% of the seats and
+2.3% of the town, 11% bridges to another style, about 14 ms for a choice. Energy leaps of three steps or more: 4% of
+changes, 25% where dice alone decide. The pulse finder on drums made by a program: 150 of 162 right, 9 "don't know", 3
+wrong, nothing found in noise 30 of 30 times.
+
+**With 20,000 songs and 2,000 people** in the test database: Listen 247 ms the first time and 96 ms after, a station about 30 ms, a
+song's details 3 ms. Every new question to the database goes by an index, except the one that draws the songs to choose
+from, once in ten minutes, and the search for songs without a profile, once a day.
+
+**Never done:** a real phone, a real iPhone, real songs through the pulse finder, real listeners, the real database.

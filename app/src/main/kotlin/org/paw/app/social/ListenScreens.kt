@@ -472,7 +472,6 @@ fun MusicCard(session: SocialSession, t: Track) {
                 if (m.notes.isNotEmpty()) m.notes.joinToString(". ") + "." else if (m.yours) "Say how it sounds and feels, and people who like that will find it." else "Nobody has said yet how it sounds.",
                 style = Type.small.copy(color = if (m.notes.isNotEmpty()) Colors.text else Colors.dim),
             )
-            if (!all && words.isNotEmpty()) Cloud(0.dp) { for (w in words.take(5)) Pill(w.name) { session.open(Route.WordPage(w.facet, w.term)) } }
             if (all) {
                 for (w in words) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f).clickable { session.open(Route.WordPage(w.facet, w.term)) }) { Text(w.name, style = Type.title.copy(fontSize = 14.sp)); Text(w.sources.mapNotNull(SAID::get).joinToString(", "), style = Type.tiny) }
@@ -482,7 +481,7 @@ fun MusicCard(session: SocialSession, t: Track) {
                 for (n in m.numbers) numberSaid(n)?.let { Column { Text(it, style = Type.title.copy(fontSize = 14.sp)); Text(n.sources.mapNotNull(SAID::get).joinToString(", "), style = Type.tiny) } }
                 m.decided?.let { CuratorPicks(session, it, ::set) }
             }
-            Cloud(0.dp) {
+            if (all || (m.yours && m.notes.isEmpty())) Cloud(0.dp) {
                 Pill("Station from this", g = Glyph.Radio) { session.open(Route.StationPage("song:${t.id}")) }
                 if (m.yours) Pill("Say more about it", g = Glyph.Edit) { session.open(Route.EditTrack(t.id)) }
             }
