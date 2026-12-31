@@ -168,21 +168,21 @@ class SmartInputOnPhoneTest {
                 )
             }
         }
+        fun up() { phone.swipe(phone.displayWidth / 2, phone.displayHeight * 3 / 4, phone.displayWidth / 2, phone.displayHeight / 3, 25); phone.waitForIdle() }
         val target = By.text("Calibrate Input")
         // The panel that open() puts there says the same. Only once it is gone is what is found a part of the settings.
-        assertTrue("On the screen: ${shown()}", phone.wait(Until.hasObject(By.text("Report a problem")), 10_000) == true)
+        assertTrue("the settings", phone.wait(Until.hasObject(By.text("Report a problem")), 10_000) == true)
         phone.waitForIdle()
-        for (attempt in 0 until 8) {
-            if (phone.hasObject(target)) break
-            phone.swipe(phone.displayWidth / 2, phone.displayHeight * 3 / 4,
-                phone.displayWidth / 2, phone.displayHeight / 3, 25)
-            phone.waitForIdle()
-        }
+        for (attempt in 0 until 8) { if (phone.hasObject(target)) break; up() }
         // A swipe rolls on for a moment: it has to lie still before a finger can meet it.
         var at = phone.findObject(target)?.visibleBounds
         for (look in 0 until 20) { Thread.sleep(250); val now = phone.findObject(target)?.visibleBounds; if (now != null && now == at) break; at = now }
         tap("Calibrate Input")
-        assertTrue("On the screen: ${shown()}", phone.wait(Until.hasObject(By.text("Measure quiet")), 5_000) == true)
+        assertTrue("the panel opens", phone.wait(Until.hasObject(By.textStartsWith("Live input level")), 5_000) == true)
+        // It opens downwards, and its button can lie under the edge of the screen.
+        val start = By.text("Measure quiet")
+        for (attempt in 0 until 4) { if (phone.wait(Until.hasObject(start), 2_000) == true) break; up() }
+        assertTrue("the button in it", phone.hasObject(start))
     }
 
 }
