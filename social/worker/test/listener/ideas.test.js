@@ -51,8 +51,19 @@ test('a line he isn’t sure of counts by what it is trying to say, and he says 
   assert.deepEqual(r.tries, [{ line: 3, quote: 'coffee gone cold', say: `${idea} I may have a word of that line wrong.` }]);
   for (const m of [null, undefined, '', 'Your flow is rushed in this part of the song.']) assert.equal(said('coffee gone cold', 3, idea, { means: m }).good.length, 0, 'he can’t say what it means, so it isn’t used');
   assert.equal(said('vunder tashko', 6, idea, { means }).good.length, 0, 'a broken line never counts');
+  const twice = readLyrics('carry the river back to my door\ncarry the river back to my floor\nthe worst part is how quiet it is\nand the lamp was on the whole time'), g = new Map([[1, 'clear'], [2, 'sense'], [3, 'clear'], [4, 'sense']]);
+  const of = (line, quote, r) => checkIdeas({ craft: 1, insights: [{ anchors: [{ line, quote }], means: 'the river has come all the way into the house', reading: r }] }, { lyrics: twice, grades: g }).good.length;
+  assert.deepEqual([of(1, 'back to my door', reading), of(2, 'back to my floor', reading), of(4, 'the lamp was on', reading)], [1, 0, 1], 'nearly a line that is there already: misheard, not changed');
+  assert.deepEqual([of(3, 'how quiet it is', 'Naming quiet as the worst part turns the fear inward, and people hear it as a dare.'), of(3, 'how quiet it is', 'This is all trash and pathetic, and that is that for now.')], [1, 0]);
   const typed = checkIdeas({ craft: 1, insights: [{ anchors: [{ line: 3, quote: 'coffee gone cold' }], reading, test: idea }] }, { lyrics });
   assert.equal(typed.tries[0].say, idea, 'typed lines are what they are');
+});
+
+test('of two ideas the one that isn’t “do it again” goes first, and nothing is cut after the last line', () => {
+  const tries = (a, b) => checkIdeas({ craft: 1, insights: [[2, 'carry the river back', a], [3, 'coffee gone cold', b]].map(([line, quote, test]) => ({ anchors: [{ line, quote }], reading: `${reading.slice(0, -1)}, as “${quote}” has it.`, test })) }, { lyrics: readLyrics(asLines(SONG).text) }).tries.map((t) => t.say.split(' ')[0]);
+  assert.deepEqual(tries('Repeat “to my door” in the last hook, so it stays with people.', 'Leave a gap after “coffee gone cold” so the morning sits there.'), ['Leave']);
+  assert.deepEqual(tries('Repeat “to my door” in the last hook, so it stays with people.', null), ['Repeat']);
+  assert.deepEqual(tries('Cut everything after “calling the grimblox again” and end the song there, on the phone.', 'Repeat “coffee gone cold” so the morning sits there.'), ['Repeat']);
 });
 
 test('no idea makes more of a line about wanting to die', () => {
