@@ -3270,6 +3270,9 @@ class SongController(
 
     private val tuning = HashMap<Int, kotlinx.coroutines.Job>()
 
+    /** A rack is still being set up for its voice. A voice too quiet to go by ends that too, without a number. */
+    internal val settingRacks: Boolean get() = tuning.values.any { it.isActive }
+
     /**
      * Sets a rack up for the voice it is on, off the main thread: brings the
      * takes to the level it is made for, then measures what the chain does to

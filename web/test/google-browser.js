@@ -60,7 +60,7 @@ try {
     // Too late.
     answers.push({ status: 400, json: { error: 'google_expired', message: 'That Google sign-in ran out of time. Start it again.' } });
     await finish.click();
-    await says.filter({ hasText: 'ran out of time' }).waitFor();
+    await says.filter({ hasText: 'DX-GOOGLE-EXPIRED' }).waitFor();
     await begin.click();
 
     // No account yet: joining goes on with the same flow.
@@ -72,6 +72,7 @@ try {
     assert.ok(await finish.isDisabled(), 'joining still needs its own fields');
     await page.getByLabel('Handle', { exact: true }).fill(' @New_One ');
     await page.getByLabel('Password', { exact: true }).fill('a long password here');
+    await page.getByLabel('Confirm password', { exact: true }).fill('a long password here');
     await page.getByLabel('Date of birth').fill('1990-01-01');
     answers.push(over('google_already_linked', 'That Google account already has a Deivox account. Choose “I have an account” to sign in with it.'));
     await finish.click();

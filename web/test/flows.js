@@ -214,7 +214,7 @@ const FLOWS = {
   async 'join, write the code down, leave, come back'() {
     const { code } = await call('sots', 'POST', '/v1/invites', {});
     const p = await person(null, `/account?invite=${code}`);
-    await p.field('Handle').fill('@Fresh_One'); await p.field('Artist name').fill('Fresh One'); await p.field('Password').fill('four words in here');
+    await p.field('Handle').fill('@Fresh_One'); await p.field('Artist name').fill('Fresh One'); await p.field('Password').fill('four words in here'); await p.field('Confirm password').fill('four words in here');
     assert.equal(await p.field('Invite code').inputValue(), code);
     await p.field('Date of birth').fill('1990-01-01'); await p.press('Join');
     await p.see('Write this down').waitFor(); await p.press('I have it somewhere safe');

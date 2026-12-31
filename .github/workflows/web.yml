@@ -216,6 +216,15 @@ jobs:
         if: matrix.browser == 'chromium'
         working-directory: web
         run: node --no-warnings test/news-browser.js
+      - name: Joining, signing in and Google's way back, as on an iPhone
+        if: startsWith(github.ref, 'refs/heads/claude/deivox-web-dx') && matrix.browser == 'webkit'
+        working-directory: web
+        env:
+          ENGINE: webkit
+          DEVICE: iPhone 13
+        run: |
+          node --no-warnings test/identity-browser.js
+          node --no-warnings test/google-handoff-browser.js
       - name: Sharing, authentication and download regression
         if: (github.ref == 'refs/heads/integration/deivox-release-consolidation' || startsWith(github.ref, 'refs/heads/claude/deivox-web-dx')) && matrix.browser == 'chromium'
         working-directory: web
@@ -224,6 +233,7 @@ jobs:
           node --no-warnings test/identity-browser.js
           node --no-warnings test/account-continuity-browser.js
           node --no-warnings test/google-browser.js
+          node --no-warnings test/google-handoff-browser.js
           node --no-warnings test/enrollment-browser.js
           node --no-warnings test/editorial-picks-browser.js
           node --no-warnings test/authorization-browser.js

@@ -710,7 +710,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         kept.clear()
         token = r.getString("token")
         prefs.edit().putString(KEY_TOKEN, token).apply()
-        r.str("recoveryCode")?.let(::keepRecovery)
+        keepRecovery(r.str("recoveryCode"))
         me = Profile.from(r.getJSONObject("user"))
         select(Tab.Feed)
         sharedSong?.let(::open)
@@ -744,7 +744,11 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     suspend fun finishGoogle(flow: JSONObject, code: String, signup: JSONObject?, link: Boolean): JSONObject {
         val result = api.post("/v1/google/finish", "state" to flow.getString("state"),
             "poll" to flow.getString("poll"), "code" to code, "signup" to signup, "device" to device)
-        if (!link && result.has("token")) arrive(result)
+        if (!result.optBoolean("pending") && !result.optBoolean("signupRequired")) {
+            if (link && !result.optBoolean("linked") || !link && !result.has("token"))
+                throw ApiException(502, "incomplete", "Could not confirm Google sign-in. Try again.")
+            if (!link) arrive(result)
+        }
         return result
     }
     suspend fun login(handle: String, password: String, code: String?) {

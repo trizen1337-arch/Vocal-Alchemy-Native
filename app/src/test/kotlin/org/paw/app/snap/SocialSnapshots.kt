@@ -60,6 +60,7 @@ class SocialSnapshots : SnapshotBase() {
         box("yourname").performTextInput("fresh_face")
         box("How it's written on a cover").performTextInput("Fresh Face")
         box("Password").performTextInput("three words here")
+        box("Confirm password").performScrollTo().performTextInput("three words here")
         box("From whoever told you").performScrollTo().performTextInput(invite.lowercase())
         box("MM").performScrollTo().performTextInput("01")
         box("DD").performScrollTo().performTextInput("01")

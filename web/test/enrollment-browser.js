@@ -30,6 +30,7 @@ try {
   assert.equal(await page.getByRole('link', {name: 'Continue in the Android app'}).getAttribute('href'), 'deivox://referral/' + referral);
   await page.getByLabel('Handle', { exact: true }).fill('open_beta_artist');
   await page.getByLabel('Password', { exact: true }).fill('synthetic local browser password');
+  await page.getByLabel('Confirm password', { exact: true }).fill('synthetic local browser password');
   await page.getByLabel('Date of birth').fill('1990-01-01');
   const join = page.getByRole('button', { name: 'Join', exact: true });
   await join.click();

@@ -158,7 +158,9 @@ class RealSessionTest {
 
         // Recording starts an asynchronous rack measurement. Capture the baseline once
         // that edit has landed, so the export check compares the same settled project.
-        waitFor("vocal rack measured") { lead().rack?.trimDb != null }
+        // The emulator's microphone is sometimes so quiet that there is nothing to measure:
+        // then it ends without a number, and that is settled as well.
+        waitFor("vocal rack measured", 30_000) { !c.settingRacks }
         // Export must leave both the arrangement and original source bytes alone.
         val editable = ui { c.song }
         val sourceTakes = editable.tracks.flatMap { it.clips }.map { it.take }.distinct()

@@ -169,6 +169,13 @@ class SocialClientTest {
     }
 
     @Test
+    fun interruptedSignupDoesNotReturnAPartialSession() = runBlocking {
+        route("/v1/signup", status = 201) { """{"token":"new"}""" }
+        val error = runCatching { api.signup("sots", "", "", "1990-01-01", "key", "test") }.exceptionOrNull()
+        assertEquals("incomplete", (error as ApiException).code)
+    }
+
+    @Test
     fun joiningSendsAKeyAndNeverThePassword() = runBlocking {
         token = null
         route("/v1/signup", status = 201) { """{"token":"new","recoveryCode":"rc","user":{"id":"u_1","handle":"sots"}}""" }

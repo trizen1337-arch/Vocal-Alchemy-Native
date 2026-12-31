@@ -267,7 +267,7 @@ export async function setTwoStep(request, env, on) {
 
 // Joining and signing in ---------------------------------------------------
 
-const badInvite = () => fail(403, 'bad_invite', 'That invite code is used up or wrong');
+const badInvite = () => fail(403, 'bad_invite', 'Check the invite code or request a new one. It may be invalid, expired or used up.');
 
 /** POST /v1/signup {handle, key, displayName, inviteCode?, ageOk, device?} */
 export async function signup(request, env, google = null, input = null) {
@@ -288,6 +288,9 @@ export async function signup(request, env, google = null, input = null) {
   const referral = referralCodeOf(b.referralCode) || (pasted ? combined : '');
   const given = pasted ? '' : cleanCode(b.inviteCode);
   const badReferral = () => fail(403, 'bad_referral', 'That referral code expired or is unavailable. Check it or leave it blank.');
+  // What was typed as an invitation and can't be one is said to be wrong, also while anybody may join.
+  if (!first && b.inviteCode != null && (typeof b.inviteCode !== 'string' ||
+      (!pasted && b.inviteCode.trim() && (!given || /[^a-z0-9\s-]/i.test(b.inviteCode))))) badInvite();
   let invite = null;
   if (first) {
     if (google) fail(403, 'setup_needed');
@@ -379,7 +382,7 @@ export async function signup(request, env, google = null, input = null) {
   return json({ token, recoveryCode: recovery, user: await profileOf(env, id, id) }, 201);
 }
 
-const badLogin = () => fail(401, 'bad_login', "That handle and password don't match");
+const badLogin = () => fail(401, 'bad_login', "Check your handle or enabled email and password, then try again");
 
 export async function verifySignInCode(env, user, code) {
   if (user.totp_on && !code) fail(401, 'code_needed', 'Type the 6 digits from your authenticator app');

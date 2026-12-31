@@ -144,6 +144,13 @@ class SocialApi(
         val answer = runCatching { JSONObject(text) }.getOrNull() ?: JSONObject()
         if (status == 403 && answer.optString("error") == "rules_required") onRulesRequired?.invoke(requestToken)
         if (status >= 400) throw ApiException(status, answer.optString("error", "http_$status"), answer.str("message")?.ifBlank { null } ?: friendly(answer.optString("error"), status), answer.strings("missing"))
+        // A truncated success must not reach arrive() or replace a saved token.
+        if (path == "/v1/google/start" && listOf("url", "poll", "state").any { answer.str(it).isNullOrBlank() })
+            throw ApiException(502, "incomplete", "Start Google sign-in again.")
+        val signingIn = path == "/v1/signup" || path == "/v1/login" || path == "/v1/password/claim" ||
+            (path == "/v1/google/finish" && answer.has("token"))
+        if (signingIn && (answer.str("token").isNullOrBlank() || answer.optJSONObject("user")?.str("id").isNullOrBlank()))
+            throw ApiException(502, "incomplete", "Could not confirm sign-in. Try signing in again.")
         answer
     }
 
