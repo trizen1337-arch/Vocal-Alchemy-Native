@@ -274,9 +274,9 @@ jobs:
       - name: Print them
         if: always()
         run: python3 -m pip -q install --break-system-packages pillow && python3 tools/contact_sheet.py /tmp/look social
-  # The site as it is live, opened signed out, with [live] in the message.
+  # The site as it is live, opened signed out, with [live] in the message. [staging-look] does the same at the test server's.
   live:
-    if: contains(github.event.head_commit.message, '[live]')
+    if: contains(github.event.head_commit.message, '[live]') || contains(github.event.head_commit.message, '[staging-look]')
     strategy:
       fail-fast: false
       matrix:
@@ -291,7 +291,7 @@ jobs:
       - working-directory: web
         run: npm install --no-save --no-audit --no-fund playwright@1.66.1 && npx playwright install --with-deps ${{ matrix.browser == 'webkit' && 'webkit' || 'chromium' }}
       - working-directory: web
-        run: node --no-warnings test/live.js https://deivox.risingsunresell.workers.dev /tmp/look ${{ matrix.browser }}
+        run: node --no-warnings test/live.js https://${{ contains(github.event.head_commit.message, '[staging-look]') && 'deivox-staging' || 'deivox' }}.risingsunresell.workers.dev /tmp/look ${{ matrix.browser }}
       - if: always()
         run: python3 -m pip -q install --break-system-packages pillow && python3 web/test/print.py /tmp/look
   # Only the studio, on a scratch branch, to try it before the rest is done. Nothing copies from there.
