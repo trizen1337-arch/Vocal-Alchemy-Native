@@ -4,6 +4,7 @@
 // Deivox goes by when it suggests something. The songs, playlists and pages are
 // the same ones as everywhere; from each it is one tap to its artist, and from
 // a beat to the studio.
+import { artOf } from './stationArt.js';
 import { html, useState } from './vendor/preact.js';
 import { session, useSession, useStore, useLoad, usePages, api, q, names, label, clock, ago, count, kindName, sendOut } from './core.js';
 import { player } from './player.js';
@@ -22,11 +23,13 @@ export function StationButton({ of, got, size = 56, from }) {
   const on = player.onAir && player.station?.key === of, busy = on && (player.playing || player.loading);
   return html`<button type="button" class="tune" style=${`--s:${size}px`} aria-label=${busy ? 'Pause the station' : 'Play the station'} onClick=${(e) => { e.preventDefault(); e.stopPropagation(); player.tuneTo(of, got, from); }}><${Icon} g=${busy ? 'Pause' : 'Play'} size=${Math.round(size * 0.42)} color="var(--ink)"/></button>`;
 }
+/** A card's pattern, still until its station plays, and its symbol. */
+const StationArt = ({ art }) => html`<svg class=${`lmpat ${art.move}`} viewBox="0 0 175 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g class="ink">${art.lines.map((d) => html`<path d=${d}/>`)}${art.dots && html`<path class="dot" d=${art.dots}/>`}</g></svg><svg class="lmsym" viewBox="0 0 48 48" aria-hidden="true"><path d=${art.symbol}/>${art.solid && html`<path class="dot" d=${art.solid}/>`}</svg>`;
 /** A station as a tile. Its colours come from its name, so each keeps its own. */
 function StationTile({ s, by }) {
   useStore(player);
-  const [a, b] = colorsOf(s.key), on = player.onAir && player.station?.key === s.key;
-  return html`<a class=${cx('lmtile', on && 'on')} href=${stationPath(s.key)} style=${`--a:#${a};--b:#${b}`}>${s.cover && html`<img src=${s.cover} alt="" loading="lazy"/>`}<span class="title two">${s.name}</span><span class="tiny two">${s.about || (by === 'team' ? 'Picked by the team' : count(s.songs, 'song'))}</span>
+  const [a, b] = colorsOf(s.key), on = player.onAir && player.station?.key === s.key, art = artOf(s.key);
+  return html`<a class=${cx('lmtile', on && 'on', art && 'art', on && player.playing && 'live')} href=${stationPath(s.key)} style=${`--a:#${a};--b:#${b}${art?.color ? `;background:${art.color}` : ''}`}>${art && html`<${StationArt} art=${art}/>`}${s.cover && html`<img src=${s.cover} alt="" loading="lazy"/>`}<span class="title two">${s.name}</span><span class="tiny two">${s.about || (by === 'team' ? 'Picked by the team' : count(s.songs, 'song'))}</span>
     <button type="button" class="lmplay" aria-label=${on && player.playing ? `Pause ${s.name}` : `Play ${s.name}`} onClick=${(e) => { e.preventDefault(); e.stopPropagation(); player.tuneTo(s.key); }}><${Icon} g=${on && (player.playing || player.loading) ? 'Pause' : 'Play'} size=${18}/></button></a>`;
 }
 /** Songs in a sideways row, each with why it is there. */

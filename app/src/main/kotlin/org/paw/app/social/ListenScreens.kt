@@ -1,6 +1,7 @@
 package org.paw.app.social
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -174,10 +176,17 @@ private fun PlaySpot(playing: Boolean, label: String, size: Dp, modifier: Modifi
 @Composable
 private fun StationTile(session: SocialSession, name: String, about: String, seed: String, on: Boolean, modifier: Modifier, cover: String? = null, open: () -> Unit, tune: () -> Unit) {
     val busy = on && (session.player.playing || session.player.loading)
-    Box(modifier.height(112.dp).clip(RoundedCornerShape(18.dp)).background(Colors.panel).background(back(seed)).clickable(onClick = open)) {
+    val art = remember(seed) { StationArt.of(seed) }
+    val paint = art?.color
+    Box(modifier.height(112.dp).clip(RoundedCornerShape(18.dp)).background(Colors.panel).then(if (paint != null) Modifier.background(paint) else Modifier.background(back(seed)))
+        .then(if (on && art != null) Modifier.border(2.dp, Colors.accent, RoundedCornerShape(18.dp)) else Modifier).clickable(onClick = open)) {
+        if (art != null) {
+            StationPattern(art, on && session.player.playing)
+            StationSymbol(art, Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 8.dp).size(36.dp))
+        }
         if (cover != null) Cover(cover, seed, Modifier.matchParentSize().alpha(0.28f), corner = 18.dp)
         Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
-            Text(name, style = Type.title.copy(color = if (on) Colors.accent else Colors.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(name, style = Type.title.copy(color = if (on && art == null) Colors.accent else Colors.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(about, style = Type.tiny.copy(color = Colors.text.copy(alpha = 0.82f)), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         PlaySpot(busy, if (busy) "Pause $name" else "Play $name", 40.dp, Modifier.align(Alignment.BottomEnd).padding(end = 0.dp).padding(6.dp), onClick = tune)
