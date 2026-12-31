@@ -14,22 +14,15 @@ The owner's word: "Build it" (Dec 30, 2026), to "Should I build the safety desk 
 
 ## Where it stands
 
-**Paused by the owner on Dec 30, 2026, 23:55 UTC. Go on only when the owner says so.** Then start here:
-
-1. `web/test/family-pages-browser.js` fails in Chromium at its last step (run 52864699914): the report sheet showed the list without "Sexual, and about someone
-   under 18" on top. Everything before that step passed: the key, a page, a song, the link, the report, the desk. Likely cause, not proven: the sheet draws before
-   `/v1/features` has answered (`useFeatures` in `web/public/js/quiet.js`, used in `actions.js`), so the line comes a moment later. People would see the list
-   jump, so load the features before the sheet opens; don't just make the test wait.
-2. The WebKit half of that run wasn't looked at. Read it, then run the website checks again.
-3. After posting a song, the quiet page lies twice in the stack (`session.swap` in `QuietSongPage`), and the one behind may be out of date. Seen in the code, not tried.
+The owner said "Go ahead and finish this but keep off" on Dec 31, 2026, 00:38 UTC. Everything below is built and switched off.
 
 | Step | State |
 | --- | --- |
 | 0. This plan | written |
 | 1. Safety desk, server | **built, tests pass** (`src/safety.js`, migration 0043, `test/safety.test.js`; the key half in `web/public/js/hold.js`) |
 | 2. Family pages, server | **built, tests pass** (`src/quiet.js`, migration 0044, `test/quiet.test.js`) |
-| 3. Both on the website | **built, one browser test fails** (`web/public/js/quiet.js`, `desk.js`, `hold.js`); browser test `web/test/family-pages-browser.js`, run by the website checks: see "Runs" |
-| 4. Android | not in this round |
+| 3. Both on the website | **built, tests pass** (`web/public/js/quiet.js`, `desk.js`, `hold.js`); browser test `web/test/family-pages-browser.js`, run by the website checks: see "Runs" |
+| 4. Android | **built**, see "Runs" (`QuietScreens.kt`, the reason in `Actions.kt`, tests in `SocialScreens.kt`) |
 
 ## What it is
 
@@ -61,7 +54,7 @@ and it never says why.
 - The ten-minute housekeeping finishes copies that failed, reminds the owner daily, and empties a hold when its year is over.
 
 Known limits: nobody can decide about the owner's own things but the owner. While an unproven report from a new account is open, the thing stays up and only the
-owner can act on it. The Android app doesn't offer the reason yet and shows the owner's notice as an ordinary "reports" line.
+owner can act on it. The Android app shows the owner's notice as an ordinary "reports" line.
 
 ## Family pages, as built
 
@@ -86,11 +79,14 @@ An account from before birthdays were asked counts as a grown-up here, because t
 | The team, "Quiet pages" | the owner only: who may have one; `/quiet-people` |
 | Report, first line | "Sexual, and about someone under 18", only while the desk is on |
 
-The owner's key file is read in the browser and never sent. `POST /demo/quiet` switches both on in the demo town, for trying it: `node web/test/serve.js`.
+The Android app has the same, but for the desk: Settings and The team, both "Quiet pages"; the first line of a report; and songs come straight from the studio's mixes.
+An app from before this shows none of it.
+
+The owner's key file is read in the browser and never sent. For trying it: `node web/test/serve.js 8788 --quiet` has both switched on in the demo town.
 
 ## Taking it into the main line
 
-1. Merge `claude/deivox-web-family-pages`. It touches `index.js`, `moderation.js`, `team.js`, `tracks.js`, `beats.js`, `profile.js`, `pages.js`, `share.js`,
+1. Merge `claude/deivox-web-family-pages`. On Dec 31 it merged without a conflict with `claude/deivox-web-dx-consolidation` 96516ec and `claude/deivox-web-next-update` 50865ed. It touches `index.js`, `moderation.js`, `team.js`, `tracks.js`, `beats.js`, `profile.js`, `pages.js`, `share.js`,
    `settle.js`, `rules.js` with a few lines each; the rest is new files.
 2. **Migration numbers.** 0043 and 0044 follow 0042 of the branch it started from. If another branch took those numbers, renumber these two; they only add tables.
 3. The server asks the `holds` table even with the flags off, so what is held stays held if the desk is switched off again. **Both migrations have to be
@@ -107,7 +103,8 @@ The owner's key file is read in the browser and never sent. `POST /demo/quiet` s
 
 ## Not done
 
-- **Android**: no screens. The app has none of it, doesn't offer the reason, and may show the raw word `quiet_page` if the team warns about a page.
+- **Android** opens the safety desk on the website and has no screen of its own for a case: that takes the owner's key file, which has no business on a phone.
+  Not tried on a real phone.
 - A list of words titles may not have, reactions on quiet pages, verses between artists, showing songs to everybody.
 - `docs/audit/probes/wanted.test.mjs`: its first PR-003 line needs the desk switched on in its world. Its second asks to keep things removed for the reason
   "sexual" as well; the desk keeps only what was reported as about someone under 18, so that one stays open.
@@ -141,4 +138,5 @@ The owner's key file is read in the browser and never sent. `POST /demo/quiet` s
 | 89f53e2 | Social backend checks 52864699941 | pass |
 | a047036 | Worker tests here | 427 of 427 |
 | 89f53e2 | Website checks 52864699914: web tests, studio, pictures | pass |
-| 89f53e2 | The same run, `family-pages-browser.js` in Chromium | **fails** at the last step, see "Where it stands" |
+| 89f53e2 | The same run, `family-pages-browser.js` | WebKit passed; Chromium failed at the last step, because the report list was drawn before it was known what is on. Fixed in 7b14163 |
+| 7b14163 | Website checks 52872332673: `family-pages-browser.js` in Chromium and WebKit | pass |
