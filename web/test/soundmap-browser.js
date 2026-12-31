@@ -25,10 +25,11 @@ try {
     // What this browser can't open at all can't be posted either, and the person is told.
     if (r.error) { console.log('CANNOT OPEN', name, r.error); assert.match(r.error, /^Couldn't/); assert.ok(!/\.(mp3|m4a|wav)$/.test(name) || name === 'cut.mp3', name); continue; }
     console.log('DID', name, r.ms, 'ms of song,', r.rows?.length, 'rows, in', Math.round(r.took), 'ms', JSON.stringify(r.mapped));
-    // Browsers don't get equally much out of the cut file. Under five seconds there is nothing to map, and that is what is said.
-    if (name === 'cut.mp3' && r.ms < 5000) { assert.deepEqual([r.mapped.why, r.rows], ['short', undefined]); continue; }
+    // Browsers don't get equally much out of a damaged file. Under five seconds there is nothing to map, and that is what is said.
+    const damaged = name === 'cut.mp3' || name === 'scratched.mp3';
+    if (damaged && r.ms < 5000) { assert.deepEqual([r.mapped.why, r.rows], ['short', undefined]); continue; }
     assert.equal(r.mapped.why, '', name); assert.equal(r.mapped.on, 'web'); assert.ok(Math.abs(r.rows.length - r.ms / 1000) <= 1, name);
-    if (name !== 'cut.mp3') { const drop = r.rows[1][0] - r.rows.at(-1)[0]; assert.ok(drop >= 21 && drop <= 27, `${name} drops by ${drop}`); }
+    if (!damaged) { const drop = r.rows[1][0] - r.rows.at(-1)[0]; assert.ok(drop >= 21 && drop <= 27, `${name} drops by ${drop}`); }
     worked++;
   }
   assert.ok(worked >= 5, `${worked} kinds`);

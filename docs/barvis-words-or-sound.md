@@ -1,5 +1,16 @@
 # Barvis: words or sound first
 
+## For whoever joins this
+
+- **Branch:** `claude/barvis-words-or-sound`, ten commits on top of `claude/deivox-web-dx-one-app` cb9c92f. Take its last commit.
+- **Off:** everything new waits for `BARVIS_LEADS=true` on the server. Leave it off; turning it on is the owner's choice. What changes with it off is in the next paragraph.
+- **Migration:** `0048_sound_maps.sql`, a new table for the owner's count of sound maps. Nothing else in the database changes. If the age check has a 0048 as well, one of the two needs the next number.
+- **Passed:** all server tests, all website tests, the phone's build and its JVM and Compose tests, and the screens in Chromium and WebKit.
+- **Failed on 68df461 and put right after it:** the test that maps every kind of file, in both browsers and on the emulator. Only what it expected of two damaged files was wrong: a browser or phone can get less than five seconds out of them, and then "short" is the right answer. See the checks on the last commit for how it went after that.
+- **Also failed once on the emulator:** `SocialOnPhoneTest.aSongGoesUpAndPlaysBack`. The song posted and played to its end, and then the emulator's own player gave an error. This branch doesn't touch playback. If it fails again after the join, look into it.
+- **Not run:** a real phone, a real iPhone, the live server.
+- **Left:** the notes on the sound say what happens and when, not why it matters. The words half for blended songs hasn't been tried with the model since this was built.
+
 Off unless the server has `BARVIS_LEADS=true`. With it off nothing he says changes (a test holds that), but for three things put right either way: he no longer says that the sound wasn't measured, "I lost you in lines 27 to 30" links to the time and not to 27 seconds, and it isn't said where the recording has other words than the typed ones. One migration, `0048_sound_maps.sql`, for the count of how the map goes. New ones start at 0049.
 
 ## Why
