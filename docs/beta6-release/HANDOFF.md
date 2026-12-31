@@ -31,10 +31,10 @@ BARVIS_LEADS, BARVIS_IDEAS, AGE_SIGNAL, YOUNG_ACCOUNTS, KIDS_SHELF, FEED_NEEDS_A
 - [x] Website: site `1606902dd10597ded0225727a91c315921bef184`, Worker version `df0272e9-3672-419f-9497-2f3589049183`.
 - [x] Open sign-up since 21:34 UTC (`OPEN_SIGNUPS = "true"`, 18 and over, codes still work, limits per address). Joining without a code, under 18 and bad codes refused, signing in, recovery and deleting were played on the test server with this same server code. Nobody has joined the live one that way yet. The owner's own way to close it: Me > The team > Enrollment and referrals, where referral codes are also switched on.
 - [ ] Google sign-in: off. No client is set up anywhere for Deivox. The server needs the secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` = `https://deivox.risingsunresell.workers.dev/v1/google/callback`, entered by the owner. Referral codes need it too.
-- [ ] Downloads. The draft release `deivox-v0.1.0-beta.6` holds the checked files (run 53042202077). **The owner presses Publish** at https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases: this session isn't allowed to.
+- [x] Downloads: the owner published `deivox-v0.1.0-beta.6` on Dec 31, 21:43 UTC. Fetched signed out: both files answer and match the prints below.
   - APK `657a62e800a11bd3606f0da0568778aa666a01fe0f50f96f7e5f5b6e0abf8e76`, 104,897,372 bytes, `com.deivox` 32, signed C1:85:F7...
   - Windows `900dd4e923c6816ce374fd9402153e18e641e7dba09cfb1f32d3ee8ee7c683a2`, 202,985,794 bytes, **not signed**; the packaged file started and kept a project on GitHub's Windows.
-- [ ] Then the download page: put the two files below into the bucket `deivox-site`. Within a minute or two the site brings the APK over, checks it and drops Beta 5's. Not before the release is public, or the button leads nowhere.
+- [x] Download page: Beta 6 since 21:44 UTC, Android and Windows, from the two files below in the bucket `deivox-site`. The site brought the APK over and checked it. To go back: put Beta 5's `app/get.json` (at the end of this page) back and delete `app/get-windows.json`; the site then fetches Beta 5's APK again by itself.
 - [ ] Then the owner's notice in the app: Me > The team > Tell people of a new version, code 32, name Beta 6, link https://deivox.risingsunresell.workers.dev/get
 - [ ] Google Play: `GOOGLE-PLAY.md` beside this page.
 
@@ -50,3 +50,7 @@ BARVIS_LEADS, BARVIS_IDEAS, AGE_SIGNAL, YOUNG_ACCOUNTS, KIDS_SHELF, FEED_NEEDS_A
 1. Google Cloud console > APIs & Services > Credentials > Create credentials > OAuth client ID > Web application, named Deivox. The one authorized redirect URI: `https://deivox.risingsunresell.workers.dev/v1/google/callback`. The consent screen needs only `openid` and `email`.
 2. Cloudflare > Workers > `deivox-social` > Settings > Variables and Secrets: add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` (the address above), each as a **Secret**. The next deploys keep secrets. Never in a chat or in the repository.
 3. The button shows by itself. Try it with an ordinary account: the owner's and the team's can't be linked. It has never been tried with a real Google account.
+
+## Beta 5's `app/get.json`, for going back
+
+    {"name":"Beta 5","version":"0.1.0-beta.5","file":"Deivox-beta-5.apk","from":"https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/download/deivox-v0.1.0-beta.5/Deivox-0.1.0-beta.5.apk","bytes":89796672,"sha256":"345688f5e94bb4badb87e40add1b6451a14e9094aec38e18f98a25137f943db8"}
