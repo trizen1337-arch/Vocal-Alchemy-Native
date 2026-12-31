@@ -1,8 +1,9 @@
 // A song's parts: sung, rapped or both, each judged by what it is.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sectionsOf, leadIn, leadsOf, partAt } from '../../src/listener/sections.js';
+import { sectionsOf, leadIn, leadsOf, partAt, wordsAt } from '../../src/listener/sections.js';
 import { listen } from '../../src/listener/listen.js';
+import { slips } from '../../src/listener/found.js';
 
 const VOCAB = 'river mountain signal paper window copper lantern harbor thunder velvet marble winter silver garden ladder ocean ember shadow timber falcon needle candle meadow canyon'.split(' ');
 let at = 7; const next = () => { at ^= at << 13; at ^= at >>> 17; at ^= at << 5; return VOCAB[(at >>> 0) % VOCAB.length]; };
@@ -43,7 +44,8 @@ test('the tags are where it starts, and what is heard moves it', () => {
   for (const l of ['words', 'sound', 'both']) assert.equal(leadIn(part(null, false), l), l);
 });
 test('parts that agree make one lead, parts that don’t make both, and no parts leave it alone', () => {
-  assert.equal(leadsOf(rap(5, 30), 'words').lead, 'words'); assert.equal(leadsOf(song(), 'words').lead, 'both');
+  assert.equal(leadsOf(rap(5, 30), 'words').lead, 'words'); assert.equal(leadsOf(song(), 'words').lead, 'words', 'two short hooks don’t make it a singer’s song');
+  assert.equal(leadsOf([...hook(5), ...hook(25), ...rap(50, 20)], 'words').lead, 'both'); assert.equal(leadsOf([...hook(5), ...hook(25), ...hook(45), ...rap(70, 8)], 'both').lead, 'sound');
   for (const l of ['words', 'sound', 'both']) assert.equal(leadsOf(rap(5, 30), l).lead, l);
   assert.deepEqual(leadsOf(null, 'sound'), { parts: [], lead: 'sound' });
   const { parts } = leadsOf(song(), 'words');
@@ -57,4 +59,16 @@ test('in a sung part the words come last, in a rapped one the sound does', () =>
   assert.deepEqual(r.good.map((g) => g.text), ['about the verse', 'about the hook']);
   assert.equal(r.leads.length, 4); assert.equal(r.leads[1].by, 'sound');
   assert.equal(listen({ facts: null, lyrics: null, heard, words, style, lead: null }).leads, undefined);
+});
+test('it says what the words do where the sound changes, and only then', () => {
+  const s = [...rap(10), ...rap(60)]; // words until 45, and again from 60
+  assert.equal(wordsAt(s, 10.5), 'in'); assert.equal(wordsAt(s, 59), 'back'); assert.equal(wordsAt(s, 46), 'stop');
+  for (const t of [0, 30, 52, 80, 200]) assert.equal(wordsAt(s, t), null); assert.equal(wordsAt(null, 5), null);
+});
+test('typed words that somebody else’s verse stands in for are no lost voice, and a lost one points at its time', () => {
+  const f = { seconds: 180, lufs: -10, peakDb: -1, spread: 6, silentStart: 0, silentEnd: 0, endDb: -40, sideDb: -10, corr: 1, leftRight: 0, bands: [-5, -6, -8, -9, -14, -16, -20], gaps: [], clipped: [] }, dip = { from: 27, to: 30, share: 0.3, rest: 0.8 };
+  assert.deepEqual(slips(f, { dip, at: { 27: 71 }, untyped: { from: 64, to: 139 } }), []);
+  assert.equal(slips(f, { dip, at: { 27: 71 }, untyped: { from: 100, to: 139 } })[0].at, 71);
+  const r = listen({ facts: f, lyrics: null, heard: { dip, at: { 27: 71 }, words: 90 }, words: { good: [], weak: [], details: [], craft: true }, style: { name: 'x', takes: {}, meant: [], unknown: [] } });
+  assert.equal(r.fix[0].at, 71);
 });

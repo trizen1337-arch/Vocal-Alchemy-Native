@@ -103,7 +103,7 @@ export function leadOf({ sound = [], writing = [], voice = [], others = [], gues
   else if (guessed && ear !== side) lead = 'both';
   // Being rapped doesn't make a song lyrical. Where the music itself isn't about the words, somebody has to say that this one is.
   else if (side === 'words' && s.length && sideOf(mean(s)) !== 'words' && !worked && !w.some((x) => x >= 0.6)) lead = 'both';
-  return { lead, share: Math.round(share * 100) / 100, from: guessed ? 'guess' : 'tags' };
+  return { lead, share: Math.round(share * 100) / 100, from: guessed ? 'guess' : 'tags', ...(worked && !guessed && { worked }) };
 }
 
 /** What to call a tag when a style is asked about: "bounce" or "chopper" by itself could be anything, and "trust" is a subject and not a way to write. */

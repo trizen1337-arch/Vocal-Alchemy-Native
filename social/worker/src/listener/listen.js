@@ -6,7 +6,7 @@ import { phrasingDetail, rhymeDetail } from './craft.js';
 import { find, slips } from './found.js';
 import { doubts } from './aim.js';
 import { hooksOf, soundOf } from './map.js';
-import { partAt } from './sections.js';
+import { partAt, wordsAt } from './sections.js';
 
 const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const secs = (s) => (s < 10 ? s.toFixed(1).replace(/\.0$/, '') : Math.round(s));
@@ -72,7 +72,7 @@ export function listen({ facts, lyrics, heard, words, style, typed = true, guess
   // Where a tag and a measurement don't go together both are named, once.
   const apart = tags ? doubts(tags, has, { facts, heard }) : [];
   for (const x of apart) { unsure.push(x.text); if (x.trait) delete has[x.trait]; }
-  for (const s of slips(facts, heard)) fix.push({ id: s.id, text: SLIP[s.id](s), at: s.from ?? s.at ?? null });
+  for (const s of slips(facts, heard)) fix.push({ id: s.id, text: SLIP[s.id](s), at: (s.id === 'dip' ? s.at : s.from) ?? null });
   for (const [id, d] of Object.entries(has)) {
     // Text patterns are useful evidence. Their absence is not a defect in
     // experimental, incomplete, or automatically transcribed writing.
@@ -90,7 +90,7 @@ export function listen({ facts, lyrics, heard, words, style, typed = true, guess
   const rhyme = typed && lyrics?.english && lyrics.fresh >= 3 && words?.craft && rhymeDetail(lyrics.lines);
   if (rhyme && fromWords.length < 2) fromWords.push({ id: 'rhyme', line: null, at: null, text: rhyme });
   // What the song does over time, where the device sent it and he may lead with it.
-  const moves = lead && facts?.map ? soundOf(facts.map, { hooks: hooksOf(segments), seconds: facts.seconds }) : [];
+  const moves = lead && facts?.map ? soundOf(facts.map, { hooks: hooksOf(segments), seconds: facts.seconds }).map((m) => ({ ...m, text: m.text + withWords(m, segments) })) : [];
   if (!fromWords.length && !good.length && !moves.length && !fix.length && facts && (words?.craft || !words)) {
     good.push({ id: 'dynamics', at: null, text: `The measured loudness spread is ${db(facts.spread)}. ${facts.spread >= 8
       ? 'That range can give transitions shape at a fixed listening level.'
@@ -118,16 +118,26 @@ export function listen({ facts, lyrics, heard, words, style, typed = true, guess
 
 /** Three things at most, by what the song is judged by first. [moves] is what it does over time, [good] what was measured of the whole. */
 function order(lead, words, good, moves, parts) {
+  if (!lead) return [...words.slice(0, 2), ...good.slice(0, 2), ...words.slice(2)].slice(0, 3);
   // In a part that is sung the words come last, and in one that is rapped what the sound does there does.
   const last = (list, by) => { const out = (p) => partAt(parts, p.at)?.lead === by; return [list.filter((p) => !out(p)), list.filter(out)]; };
   const [w, sungWords] = last(words, 'sound'), [m, rapMoves] = last(moves, 'words');
-  const rest = [...rapMoves, ...sungWords];
-  return [...pick(lead, w, good, m), ...rest].slice(0, 3);
+  // What a line does, or the song, goes before a bare rhyme or "it stays the same".
+  const thin = (p) => p.id === 'steady' || p.id === 'rhyme', all = [...weigh(lead, w.filter((p) => !thin(p)), good, m.filter((p) => !thin(p))), ...rapMoves, ...sungWords];
+  return [...all.filter((p) => !thin(p)), ...[...moves, ...words].filter(thin)].slice(0, 3);
 }
-function pick(lead, words, good, moves) {
+function weigh(lead, words, good, moves) {
   if (lead === 'sound') return [...moves.slice(0, 2), ...good.slice(0, 1), ...moves.slice(2), ...words.slice(0, 1)].slice(0, 3);
   if (lead === 'both') return [...words.slice(0, 1), ...moves.slice(0, 1), ...good.slice(0, 1), ...moves.slice(1), ...words.slice(1)].slice(0, 3);
-  return [...words.slice(0, 2), ...good.slice(0, 2), ...moves.slice(0, 1), ...words.slice(2)].slice(0, 3);
+  return [...words.slice(0, 2), ...moves.slice(0, 1), ...good.slice(0, 2), ...moves.slice(1, 2), ...words.slice(2)].slice(0, 3);
+}
+
+/** What the words do where the sound changes, if they do something there. Only what was heard, and when. */
+function withWords(m, segments) {
+  if (!segments || m.at === null || !['drop', 'lift', 'thin'].includes(m.id)) return '';
+  const back = m.back && wordsAt(segments, m.back), at = wordsAt(segments, m.at);
+  const say = { in: (t) => ` The words start right there, at ${time(t)}.`, back: (t) => ` The words come back in right there, at ${time(t)}.`, stop: () => ' The words have just stopped there.' };
+  return back === 'back' || back === 'in' ? say[back](m.back) : at ? say[at](m.at) : '';
 }
 
 const db = (x) => `${x < 0 ? '−' : ''}${Math.abs(x).toFixed(1).replace(/\.0$/, '')} dB`;

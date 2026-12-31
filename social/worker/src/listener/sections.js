@@ -93,13 +93,27 @@ export function leadIn(part, lead) {
   return own === lead || part.sure ? own : 'both';
 }
 
-/** The parts with what each is judged by, and what that makes of the song: one lead where they agree, 'both' where they don't. */
-export function leadsOf(segments, lead) {
+/**
+ * The parts with what each is judged by, and what that makes of the song: by the seconds that go to each. One sung hook
+ * in a rapper's song changes what is said of the hook, not of the song. [worked]: the artist says that the words are
+ * worked on, so that however it is sung it isn't judged by the sound alone.
+ */
+export function leadsOf(segments, lead, worked = false) {
   const found = sectionsOf(segments);
   // Delivered one way from start to end: lead.js has weighed that already, against the tags.
   if (new Set(found.map((p) => p.how)).size < 2) return { parts: found.map((p) => ({ ...p, lead })), lead };
-  const parts = found.map((p) => ({ ...p, lead: leadIn(p, lead) })), all = new Set(parts.map((p) => p.lead));
-  return { parts, lead: all.size === 1 ? [...all][0] : 'both' };
+  const parts = found.map((p) => ({ ...p, lead: leadIn(p, lead) })), long = (l) => parts.filter((p) => p.lead === l).reduce((n, p) => n + p.to - p.from, 0);
+  const sound = (long('sound') + long('both') / 2) / (long('sound') + long('both') + long('words'));
+  return { parts, lead: sound >= 0.6 ? (worked ? 'both' : 'sound') : sound <= 0.4 ? 'words' : 'both' };
+}
+/** What happens in the words where the sound changes at [at]: they come in, they stop, or null. */
+export function wordsAt(segments, at) {
+  const rows = clean(segments).sort((a, b) => a.start - b.start), near = (t) => Math.abs(t - at) <= 1.5;
+  for (let i = 0; i < rows.length; i++) {
+    if (near(rows[i].start) && (!i || rows[i].start - rows[i - 1].end >= 4)) return i ? 'back' : 'in';
+    if (near(rows[i].end) && (i === rows.length - 1 || rows[i + 1].start - rows[i].end >= 4)) return 'stop';
+  }
+  return null;
 }
 /** The part [at] falls in, or null. */
 export const partAt = (parts, at) => (at === null || at === undefined ? null : (parts || []).findLast((p) => at >= p.from - 1) || null);

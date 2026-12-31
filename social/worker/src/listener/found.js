@@ -50,7 +50,11 @@ export function slips(f, h) {
   if (f.silentEnd >= 5) out.push({ id: 'silent_end', s: f.silentEnd });
   if (Math.abs(f.leftRight) >= 4) out.push({ id: 'one_sided', side: f.leftRight > 0 ? 'left' : 'right', db: Math.abs(f.leftRight) });
   if (f.corr < -0.1) out.push({ id: 'cancels' });
-  if (h?.dip) out.push({ id: 'dip', ...h.dip, at: h.at[h.dip.from] ?? null });
+  if (h?.dip) {
+    // Where other words are sung or rapped than were typed, the typed ones can't come through. That is no fault of the voice.
+    const at = h.at[h.dip.from] ?? null, other = h.untyped && at !== null && at >= h.untyped.from - 5 && at <= h.untyped.to + 5;
+    if (!other) out.push({ id: 'dip', ...h.dip, at });
+  }
   return out;
 }
 

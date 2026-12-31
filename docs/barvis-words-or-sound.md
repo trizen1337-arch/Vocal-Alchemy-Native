@@ -1,6 +1,6 @@
 # Barvis: words or sound first
 
-Off unless the server has `BARVIS_LEADS=true`. With it off nothing he says changes (a test holds that). One migration, `0048_sound_maps.sql`, for the count of how the map goes. New ones start at 0049.
+Off unless the server has `BARVIS_LEADS=true`. With it off nothing he says changes (a test holds that), but for three things put right either way: he no longer says that the sound wasn't measured, "I lost you in lines 27 to 30" links to the time and not to 27 seconds, and it isn't said where the recording has other words than the typed ones. One migration, `0048_sound_maps.sql`, for the count of how the map goes. New ones start at 0049.
 
 ## Why
 
@@ -17,7 +17,7 @@ A singer cares about what the song does, a lyrical rapper about the words. Until
 
 A song can have a sung hook and rapped verses, so each part is judged by what it is. The parts come from the words as they were heard and when: a pause of five seconds, a line that comes back, or a pace that changes and stays changed. Syllables a second and how much of the words comes back say whether a part is sung, rapped or both (slow words that don't come back can be slow rap or a half-heard verse, so those are never sure), eight parts at most and none under ten seconds.
 
-The song's own lead is where it starts. A part that is clearly sung goes by the sound and one that is clearly rapped by the words, whatever the tags say; one that isn't clear goes by both. In a singer's song an unclear part stays with the sound. In a sung part what he says of the words comes last, in a rapped part what the sound does there. A song delivered one way from start to end is left to the rule above. Without heard words there are no parts.
+The song's own lead is where it starts. A part that is clearly sung goes by the sound and one that is clearly rapped by the words, whatever the tags say; one that isn't clear goes by both. In a singer's song an unclear part stays with the sound. In a sung part what he says of the words comes last, in a rapped part what the sound does there. The song as a whole goes by the seconds that go to each. Where the sound changes just as the words start, stop or come back, he says so (`wordsAt`). A song delivered one way from start to end is left to the rule above. Without heard words there are no parts.
 
 Why he is unsure, on nine parts of three songs: six were. Four came at 4.1 to 4.9 syllables a second, where slow rap, melodic rap and quick singing overlap; one was rap just over the edge; one was slow with nothing coming back. On the three unsure parts that are typed out in full the typed words gave 4.9, 3.7 and 4.1, in the overlap or just under it, so it isn't what he mishears: speed alone doesn't hold the answer.
 

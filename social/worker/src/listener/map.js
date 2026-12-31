@@ -92,7 +92,9 @@ const size = (m) => Math.max(...Object.entries({ ...m.up, ...m.down }).map(([k, 
 /** [hooks] are [from, to] of the lines that come back. At most three things, the biggest first, told in the order they come. */
 export function soundOf(map, { hooks = [], seconds = 0 } = {}) {
   if (!map) return [];
-  const out = [], rows = levels(map), ms = moments(stepsOf(map)).filter((m) => m.at > 3 && (!seconds || m.at < seconds - 6)), used = new Set();
+  const rows = levels(map), top = Math.max(...rows.map((r) => r.loud)), last = Math.min(seconds || rows.length, rows.findLastIndex((r) => r.loud > top - 40) + 1);
+  // Every song gets smaller when it ends. The last ten seconds that can be heard are that, and not something to name.
+  const out = [], ms = moments(stepsOf(map)).filter((m) => m.at > 3 && m.at < last - 10), used = new Set();
   // Something falls away and comes back.
   for (const [i, m] of ms.entries()) {
     if (used.has(i)) continue;
@@ -101,7 +103,7 @@ export function soundOf(map, { hooks = [], seconds = 0 } = {}) {
     const j = ms.findIndex((x, z) => z > i && x.at - m.at >= 4 && x.at - m.at <= 40 && down.some((k) => x.up[k] >= m.down[k] * 0.5));
     if (j < 0) continue;
     const back = down.filter((k) => ms[j].up[k] >= m.down[k] * 0.5); used.add(i); used.add(j);
-    out.push({ id: 'drop', at: m.at, big: size(m) + 1, text: `At ${time(m.at)} ${list(back.map((k) => FALL[k]))} ${back.length > 1 ? 'drop' : 'drops'} back, and ${back.length > 1 ? 'they return' : 'it returns'} at ${time(ms[j].at)}.` });
+    out.push({ id: 'drop', at: m.at, back: ms[j].at, keys: back, big: size(m) + 1, text: `At ${time(m.at)} ${list(back.map((k) => FALL[k]))} ${back.length > 1 ? 'drop' : 'drops'} back, and ${back.length > 1 ? 'they return' : 'it returns'} at ${time(ms[j].at)}.` });
   }
   for (const [i, m] of ms.entries()) {
     if (used.has(i)) continue;
@@ -109,6 +111,7 @@ export function soundOf(map, { hooks = [], seconds = 0 } = {}) {
     if (up.length >= 2 && !down.length) out.push({ id: 'lift', at: m.at, big: size(m), text: `The song opens up at ${time(m.at)}: ${list(up.map((k) => FALL[k]))} ${up.length > 1 ? 'rise' : 'rises'} together.` });
     else if (down.length >= 2 && !up.length) out.push({ id: 'thin', at: m.at, big: size(m), text: `The song gets smaller at ${time(m.at)}: ${list(down.map((k) => FALL[k]))} ${down.length > 1 ? 'fall' : 'falls'} together.` });
   }
+  again(out, hooks);
   // The hook against what comes right before it.
   const gains = hooks.filter(([a, b]) => a >= 12 && b - a >= 5).map(([a, b]) => { const h = over(rows, a, b), v = over(rows, a - 12, a - 1); return { at: a, loud: h.loud - v.loud, wide: h.wide - v.wide }; });
   if (gains.length >= 2) {
@@ -118,7 +121,21 @@ export function soundOf(map, { hooks = [], seconds = 0 } = {}) {
     else if (Math.abs(loud) < 1 && Math.abs(wide) < 2) out.push({ id: 'hook_same', at: gains[0].at, big: 2, text: 'Your hook sits at about the same level and width as what leads into it.' });
   }
   if (!out.length) out.push({ id: 'steady', at: null, big: 0, text: 'The sound stays about the same from start to end: no part gets clearly bigger or smaller.' });
-  return out.sort((a, b) => b.big - a.big).slice(0, 3).sort((a, b) => (a.at ?? 0) - (b.at ?? 0)).map(({ big, ...p }) => p);
+  return out.sort((a, b) => b.big - a.big).slice(0, 3).sort((a, b) => (a.at ?? 0) - (b.at ?? 0)).map(({ big, keys, ...p }) => p);
+}
+
+const HOW_OFTEN = ['', '', 'twice', 'three times', 'four times', 'five times', 'six times'];
+/** The same thing dropping out for as long, again and again, is one idea in the arrangement: said once, and whether the hook starts there. */
+function again(out, hooks) {
+  for (const d of out.filter((x) => x.id === 'drop')) {
+    if (!out.includes(d)) continue;
+    const same = out.filter((x) => x.id === 'drop' && x.keys.join() === d.keys.join() && Math.abs(x.back - x.at - (d.back - d.at)) <= 2).sort((a, b) => a.at - b.at);
+    if (same.length < 2 || same.length >= HOW_OFTEN.length || same.some((x, i) => i && x.at < same[i - 1].back)) continue;
+    const at = (l) => list(l.map((x) => time(x.at))), hook = same.filter((x) => hooks.some(([a]) => Math.abs(a - x.at) <= 3)), long = Math.round(same.reduce((n, x) => n + x.back - x.at, 0) / same.length), many = d.keys.length > 1;
+    const said = !hook.length ? '' : hook.length === same.length ? ' Your hook starts there every time.' : ` Your hook starts there at ${at(hook)}.`;
+    for (const x of same) out.splice(out.indexOf(x), 1);
+    out.push({ id: 'drops', at: same[0].at, big: Math.max(...same.map((x) => x.big)) + same.length, text: `${list(d.keys.map((k) => FALL[k])).replace(/^t/, 'T')} ${many ? 'drop' : 'drops'} back ${HOW_OFTEN[same.length]}, for about ${long} seconds each time: at ${at(same)}.${said}` });
+  }
 }
 
 /** When the lines that come back are sung or said, by what was heard: [[from, to]]. */

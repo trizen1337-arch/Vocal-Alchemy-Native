@@ -7,6 +7,7 @@ import { world } from '../harness.js';
 import { LISTS } from '../../src/music/taxonomy.js';
 import { cleanTags, kindsOf, SOUNDS, WRITING } from '../../src/kinds.js';
 import { called, earOf, leadOf, leanOf, mixed, stray, unleaned, wider } from '../../src/listener/lead.js';
+import { leadsOf } from '../../src/listener/sections.js';
 import { cleanMap, hooksOf, soundOf, stepsOf } from '../../src/listener/map.js';
 import { hearSong } from '../../src/listener/job.js';
 
@@ -191,4 +192,23 @@ test('a singer’s song with a rapped verse is read for its words, and says whic
   const m = model(), r = await hearSong(m.env, store(), { ...song, heard: [...say(0, 8, 4, 4).map((x) => ({ ...x, text: 'hold me river hold me now' })), ...say(38, 14, 2.5, 8)] });
   assert.ok(m.asked.some((u) => u.includes('Lyrics:')));
   assert.deepEqual([r.lead, r.leads.map((p) => p.by)], ['both', ['sound', 'words']]);
+});
+
+test('the same thing dropping out again and again is said once, with the hook where it starts there', () => {
+  const m = made([{ s: 40 }, { s: 12, bass: -15 }, { s: 40 }, { s: 12, bass: -15 }, { s: 40 }]);
+  const one = soundOf(m, { seconds: 144 }); assert.equal(one.length, 1);
+  assert.equal(one[0].text, 'The low end drops back twice, for about 12 seconds each time: at 0:40 and 1:32.');
+  assert.match(soundOf(m, { seconds: 144, hooks: [[41, 52], [92, 103]] })[0].text, /Your hook starts there every time\.$/);
+  assert.match(soundOf(m, { seconds: 144, hooks: [[41, 52], [70, 80]] })[0].text, /Your hook starts there at 0:40\.$/);
+  // Not for as long: two different things.
+  assert.equal(soundOf(made([{ s: 40 }, { s: 8, bass: -15 }, { s: 40 }, { s: 20, bass: -15 }, { s: 40 }]), { seconds: 148 }).filter((x) => x.id === 'drop').length, 2);
+});
+test('a song tagged lyrical is never left to the sound alone, however it is sung', async () => {
+  const say = Array.from({ length: 24 }, (_, i) => ({ start: i * 5, end: i * 5 + 5, text: i % 2 ? 'oh hold me river hold me now' : 'stay with me river stay with me now' })), quick = Array.from({ length: 8 }, (_, i) => ({ start: 120 + i * 2.5, end: 122.5 + i * 2.5, text: 'cabin garden window lantern copper velvet shadow timber' }));
+  assert.equal(leadsOf([...say, ...quick], 'words').lead, 'sound'); assert.equal(leadsOf([...say, ...quick], 'words', true).lead, 'both');
+  assert.equal(leadOf({ sound: ['country rap'], writing: ['lyrical'] }).worked, true); assert.equal(leadOf({ sound: ['r&b'] }).worked, undefined);
+});
+test('the end of a song is no news', () => {
+  const m = made([{ s: 60 }, { s: 4, bass: -20, high: -20, loud: -20 }, { s: 6, bass: -60, high: -60, loud: -60 }]);
+  assert.deepEqual(soundOf(m, { seconds: 70 }).map((x) => x.id), ['steady']);
 });
