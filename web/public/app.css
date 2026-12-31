@@ -119,7 +119,9 @@ h1, h2, .h1, .h2 { font-size: 18px; line-height: 24px; font-weight: 700; }
 .studiowait { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; }
 .bottombar { flex: none; position: relative; height: 60px; display: flex; justify-content: center; z-index: 5; }
 .bottombar > div { display: flex; width: 100%; max-width: 560px; }
-.plusroom { width: 78px; flex: none; }
+.plusroom { width: 70px; flex: none; }
+/* Half of the room on each side, however many there are on it, so that the + stays in the middle. */
+.barhalf { flex: 1 1 0; min-width: 0; display: flex; }
 .baritem { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--dim); }
 .baritem .bi { height: 30px; display: flex; align-items: center; justify-content: center; }
 .baritem.on .bi { color: var(--accent); }
@@ -723,12 +725,14 @@ div.under:has(> .comment) { height: auto; }
 .rddial button[aria-checked=true]::after { width: 3px; height: 26px; margin-left: -1.5px; background: var(--warn); opacity: 1; box-shadow: 0 0 12px var(--warn); }
 .rddial button:focus-visible { outline-offset: -4px; }
 .rdstage { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 22px 20px 4px; }
-.rdart { position: relative; width: min(66vw, 268px, 40vh); }
+.rdart { position: relative; width: min(66vw, 256px, 34vh); }
 .rdart > .cover { width: 100%; border-radius: 24px; box-shadow: 0 18px 50px #0009, 0 0 0 1px #ffffff14; }
 .rdlive { position: absolute; left: 12px; top: 12px; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; background: #090C15CC; color: #fff; font-size: 12px; font-weight: 700; }
 .rdlive > i { width: 8px; height: 8px; border-radius: 50%; background: var(--red); animation: rdon 1.8s ease-in-out infinite; }
 @keyframes rdon { 50% { opacity: .35; } }
-.rdsong { display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; text-align: center; }
+.rdwait { min-height: calc(min(66vw, 256px, 34vh) + 236px); }
+.rdwait .cover { background: #ffffff12; box-shadow: none; }
+.rdsong { position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; text-align: center; }
 .rdsong > a { max-width: 100%; color: var(--text); }
 .rdsong > .rdby { font-size: 16px; opacity: .82; padding: 2px 0; }
 .rdsong > .small:not(.gold) { color: var(--text); opacity: .78; }
@@ -897,6 +901,7 @@ div.under:has(> .comment) { height: auto; }
   .bottombar::before { content: ''; display: block; flex: none; height: 40px; background: url('/icons/wordmark.svg') 12px center / min(130px, 85%) auto no-repeat; }
   .bottombar > div { flex-direction: column; gap: 6px; }
   .bottombar .plusroom { display: none; }
+  .bottombar .barhalf { display: contents; }
   .bottombar .baritem { flex: none; flex-direction: row; justify-content: flex-start; gap: 14px; height: 50px; padding: 0 16px; border-radius: 12px; }
   .bottombar .baritem:hover { background: var(--raised); }
   .bottombar .baritem.on { background: var(--up); }
@@ -938,7 +943,8 @@ div.under:has(> .comment) { height: auto; }
   .shortcuts .baritem { height: 42px; gap: 10px; padding: 0 12px; }
   .shortcuts b { margin-left: auto; border-radius: 12px; background: var(--up); color: var(--text); font-size: 12px; padding: 0 7px; }
   .stage:not(.wide) { box-shadow: none; max-width: 980px; }
-  .stage:not(.wide):has(> .layer:not([hidden]) > .feedlayout) { max-width: 1180px; }
+  .stage:not(.wide):has(> .layer:not([hidden]) > :is(.feedlayout, .rdpage)) { max-width: 1180px; }
+  .rdback { mask-image: linear-gradient(#000 35%, transparent), linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); mask-composite: intersect; -webkit-mask-image: linear-gradient(#000 35%, transparent), linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent); -webkit-mask-composite: source-in; }
   .feedlayout { padding: 0 24px; }
   .feedlayout > .page { min-width: 0; }
   .home { padding: 12px 0 2px; gap: 8px; }

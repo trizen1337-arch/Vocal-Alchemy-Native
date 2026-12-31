@@ -38,13 +38,16 @@ const dialOf = (d) => {
 };
 /** The dial. The station you pick comes to the needle; the arrow keys turn it too. */
 function Dial({ list, at, onPick }) {
-  const box = useRef(null), first = useRef(true);
-  useEffect(() => {
+  const box = useRef(null);
+  const place = (behavior) => {
     const el = box.current, on = el?.querySelector('[aria-checked=true]');
-    if (!on) return;
-    el.scrollTo({ left: on.offsetLeft + on.offsetWidth / 2 - el.clientWidth / 2, behavior: first.current || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-    first.current = false;
-  }, [at, list.length]);
+    if (on && el.clientWidth) el.scrollTo({ left: on.offsetLeft + on.offsetWidth / 2 - el.clientWidth / 2, behavior });
+  };
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  useEffect(() => place(calm() ? 'instant' : 'smooth'), [at]);
+  useEffect(() => place('instant'), [list.length]);
+  // Shown again, or in a window of another size, it stands right at once.
+  useEffect(() => { const o = new ResizeObserver(() => place('instant')); o.observe(box.current); return () => o.disconnect(); }, []);
   const turn = (e) => {
     const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], to = by && list[list.findIndex((s) => s.key === at) + by];
     if (!by) return;
@@ -78,8 +81,10 @@ export function RadioPage() {
   return html`<div class="page rdpage" style=${`--a:#${a};--b:#${b}`}><div class="rdback" aria-hidden="true">${now && html`<${Cover} key=${now.id} path=${now.cover} seed=${now.id} peaks=${now.peaks}/>`}</div>
     <header class="topbar root"><div class="grow"><h1>Radio</h1></div>${session.me?.team > 0 && html`<${IconButton} g="Shield" label="The team's picks" color="var(--warn)" onClick=${() => session.open('/radio-picks')}/>`}<${IconButton} g="Heart" label="Songs you like" onClick=${() => session.open('/liked')}/><${IconButton} g="Clock" label="What you played" onClick=${() => session.open('/history')}/><${IconButton} g="Settings" label="Your listening" onClick=${() => session.open('/listening')}/></header>
     <${Scroll} again=${again} busy=${load.busy || home.busy}><${Dial} list=${dial} at=${at} onPick=${pick}/>
-      <${Ready} load=${load} big>${() => (!now ? html`<${Empty} g="Radio" title="Nothing on yet" body=${live ? 'The team is picking the first songs.' : "There isn't enough music for this one."}/>` : html`<${OnNow} t=${session.now(now)} pick=${live && got?.picks?.[now.id]} why=${why[now.id]} on=${on} busy=${busy} about=${live ? 'Picked by the team, with new songs in between' : got?.station?.about} open=${!live && `/station/${q(at)}`} onPlay=${() => tune(on ? null : now)} onNext=${() => (on ? player.skip(1) : tune(line[1]))}>
-        ${next.length > 0 && html`<div class="rdnext"><${Section} text="Coming up" action=${next.length > SHORT && (all ? 'Fewer' : 'All')} onAction=${() => setAll(!all)}/>${next.slice(0, all ? LONG : SHORT).map((x) => html`<${RadioRow} key=${x.id} t=${x} note=${live && got?.picks?.[x.id]?.note} why=${why[x.id]} onClick=${() => (on ? player.jump(x.id) : tune(x))} trail=${html`<${MoreMenu} items=${trackMenu(x)} g="Dots" color="var(--dim)" size=${40}/>`}/>`)}</div>`}<//>`)}<//>
+      ${now ? html`<${OnNow} t=${session.now(now)} pick=${live && got?.picks?.[now.id]} why=${why[now.id]} on=${on} busy=${busy} about=${live ? 'Picked by the team, with new songs in between' : got?.station?.about} open=${!live && `/station/${q(at)}`} onPlay=${() => tune(on ? null : now)} onNext=${() => (on ? player.skip(1) : tune(line[1]))}>
+        ${next.length > 0 && html`<div class="rdnext"><${Section} text="Coming up" action=${next.length > SHORT && (all ? 'Fewer' : 'All')} onAction=${() => setAll(!all)}/>${next.slice(0, all ? LONG : SHORT).map((x) => html`<${RadioRow} key=${x.id} t=${x} note=${live ? got?.picks?.[x.id]?.note : null} why=${why[x.id]} onClick=${() => (on ? player.jump(x.id) : tune(x))} trail=${html`<${MoreMenu} items=${trackMenu(x)} g="Dots" color="var(--dim)" size=${40}/>`}/>`)}</div>`}<//>`
+        : got ? html`<${Empty} g="Radio" title="Nothing on yet" body=${live ? 'The team is picking the first songs.' : "There isn't enough music for this one."}/>`
+        : load.failed && !load.busy ? html`<${Ready} load=${load}>${() => null}<//>` : html`<div class="rdstage rdwait" role="status" aria-label="Loading"><div class="rdart"><span class="cover"/></div></div>`}
       ${home.value ? html`<${RadioShelves} d=${home.value}/>` : got && html`<${Ready} load=${home}>${() => null}<//>`}<//></div>`;
 }
 /** What is on, large, with what to do about it. Beside it, or under it on a phone, what comes next. */

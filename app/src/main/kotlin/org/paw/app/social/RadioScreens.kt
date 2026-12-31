@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -233,8 +231,10 @@ fun RadioPage(session: SocialSession) {
                             RadioRow(session, t, if (live) got?.picks?.get(t.id)?.note?.ifBlank { null } else null, why[t.id]) { if (on) session.jumpTo(t) else tune(t) }
                         }
                     } else item("now") {
-                        if (got == null) Ready(load) {}
-                        else Empty(Glyph.Radio, "Nothing on yet", if (live) "The team is picking the first songs." else "There isn't enough music for this one.")
+                        if (got != null) Empty(Glyph.Radio, "Nothing on yet", if (live) "The team is picking the first songs." else "There isn't enough music for this one.")
+                        else if (load.failed != null && !load.busy) Ready(load) {}
+                        // As tall as what comes, so that nothing jumps.
+                        else Box(Modifier.fillMaxWidth().height(coverSide() + 252.dp).padding(top = 22.dp), contentAlignment = Alignment.TopCenter) { Box(Modifier.size(coverSide()).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.07f))) }
                     }
                     val d = home.value
                     if (d != null) radioShelves(session, d) else if (got != null) item("rest") { Ready(home) {} }
@@ -244,12 +244,16 @@ fun RadioPage(session: SocialSession) {
     }
 }
 
+/** How large the cover is: on a small phone the buttons have to fit under it. */
+@Composable
+private fun coverSide() = LocalConfiguration.current.run { minOf(256f, screenHeightDp * 0.34f, screenWidthDp * 0.66f) }.dp
+
 /** What is on, large, with what to do about it. */
 @Composable
 private fun OnNow(session: SocialSession, t: Track, pick: Pick?, why: Why?, busy: Boolean, about: String?, station: String?, onPlay: () -> Unit, onNext: () -> Unit) {
-    val most = minOf(268, (LocalConfiguration.current.screenHeightDp * 0.38f).toInt()).dp
+    val side = coverSide()
     Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 22.dp, bottom = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.widthIn(max = most).fillMaxWidth(0.72f).aspectRatio(1f).shadow(18.dp, RoundedCornerShape(24.dp))) {
+        Box(Modifier.size(side).shadow(18.dp, RoundedCornerShape(24.dp))) {
             Cover(t.cover, t.id, Modifier.matchParentSize(), corner = 24.dp, peaks = t.peaks, art = swaying(session, t.id, busy && session.nowPlaying?.id == t.id))
             if (busy) Row(Modifier.padding(12.dp).height(26.dp).clip(PillShape).background(Colors.bg.copy(alpha = 0.8f)).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(Colors.red)); Spacer(Modifier.width(6.dp))

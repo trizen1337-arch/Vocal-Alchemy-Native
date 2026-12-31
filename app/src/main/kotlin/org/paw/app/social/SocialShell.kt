@@ -228,9 +228,10 @@ private fun BottomBar(session: SocialSession) {
     Box(Modifier.fillMaxWidth().background(Colors.panel), contentAlignment = Alignment.TopCenter) {
         Row(Modifier.navigationBarsPadding().height(BAR).widthIn(max = 560.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val tabs = if (session.listener) Tab.forListeners else Tab.forArtists
-            for (t in tabs.take(2)) BarItem(session, t)
-            Spacer(Modifier.width(78.dp))
-            for (t in tabs.drop(2)) BarItem(session, t)
+            // Each side of the + has half of the room, however many there are on it, so that the + stays in the middle.
+            Row(Modifier.weight(1f)) { for (t in tabs.take(2)) BarItem(session, t) }
+            Spacer(Modifier.width(70.dp))
+            Row(Modifier.weight(1f)) { for (t in tabs.drop(2)) BarItem(session, t) }
         }
         Box(
             Modifier.offset(y = (-16).dp).size(62.dp).clip(CircleShape).background(Colors.panel).padding(4.dp).clip(CircleShape).background(Colors.accent)
