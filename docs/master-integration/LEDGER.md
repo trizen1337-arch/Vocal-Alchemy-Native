@@ -1,5 +1,7 @@
 # DX-MASTER-INTEGRATION-002 · execution ledger
 
+> Dec 31, 2026: everything is together in `claude/deivox-web-dx-everything`; go on from docs/beta6-staging/HANDOFF.md.
+
 Whoever picks this up: read this file first, then the branch of the last finished phase. It says what is done, on which commit it was shown, and what is next. Nothing here is merged into `release/beta5` or into the integration branch. One thing is live, on the owner's word: the page of shared songs and artists (below).
 
 Three words are kept apart everywhere below.

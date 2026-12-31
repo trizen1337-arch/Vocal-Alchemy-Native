@@ -1,10 +1,17 @@
 # Beta 6: everything together, and its test server
 
-Branch `claude/deivox-web-dx-everything`: `codex/beta6-staging` 9c62d553 (one-app, body and beatbox kits, Radio in the artist's Feed and as the listener's home, the staging setup), `claude/barvis-words-or-sound` 74336839 (migration 0048) and `claude/deivox-web-dx-age-access` aa5157b8 (0049; taken again at a703c561, with Google's age check for a copy built with `vaAge`). New migrations start at 0050. Off, as they were: Barvis's words or sound (`BARVIS_LEADS`), the age check (`AGE_SIGNAL`, `YOUNG_ACCOUNTS`, `KIDS_SHELF`, `FEED_NEEDS_AGE`), family pages, the safety desk, rewards, open sign-up, payments.
+Branch `claude/deivox-web-dx-everything`: `codex/beta6-staging` 9c62d553 (one-app, body and beatbox kits, Radio in the artist's Feed and as the listener's home, the staging setup), `claude/barvis-words-or-sound` 74336839 (migration 0048) and `claude/deivox-web-dx-age-access` aa5157b8 (0049; taken again at a703c561, with Google's age check for a copy built with `vaAge`). `claude/barvis-suggestions` becf977 (server only) came last. New migrations start at 0050. Off, as they were: Barvis's words or sound (`BARVIS_LEADS`), its suggestions (`BARVIS_IDEAS`), the age check (`AGE_SIGNAL`, `YOUNG_ACCOUNTS`, `KIDS_SHELF`, `FEED_NEEDS_AGE`), family pages, the safety desk, rewards, open sign-up, payments.
 
 Not in it: `codex/android-mic-lifecycle-fix` (its own emulator run fails in `SmartInputOnPhoneTest.calibratesAndThenRecords`, and it needs a real USB mic) and `codex/backup-recovery-rehearsal` (a document and a script, nothing in the app).
 
 **Never hand out a copy built with `vaAge`** without the owner's yes: Google's library and PAW's licence don't go together. The preview is built without it, and the build stops if any of it is in there.
+
+## What was checked (Dec 31, 2026)
+- Candidate e43c98058: website run 53016021376 (every check, Safari's and Chrome's engines), Android run 53016021386, server run 53016021365. On top of it only Barvis's suggestions and papers: 543 server tests.
+- Migrations 0038 to 0049 from the live server's code (71af4db) with `tools/rehearsal/rehearse.mjs`: fine, also going back. 0001 to 0049 ran on the test server's real D1.
+- The test server: signed-in calls from inside Cloudflare, the website from outside (`[staging-look]`).
+- Not checked: any real phone, iPhone or USB mic; Google sign-in; the website's age pages in a browser; how the levelled body percussion sounds.
+- Put right on the way: the body percussion kit was up to 25 times too quiet; signing in on the website drew two forms; on Android an artist on Radio was put back on the feed when their account came in.
 
 ## The test server (since Dec 31, 2026)
 - App server `https://deivox-social-staging.risingsunresell.workers.dev`, website `https://deivox-staging.risingsunresell.workers.dev`, database `deivox-social-staging`, buckets `deivox-media-staging` and `deivox-site-staging`. The preview app talks to it. The live server, its database, buckets and site have no part in it.

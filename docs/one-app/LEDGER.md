@@ -1,5 +1,7 @@
 # One app: Listener Mode, staff roles, safety desk, quiet pages, the Radio tab and listener or artist, together
 
+**Newer: `claude/deivox-web-dx-everything`, docs/beta6-staging/HANDOFF.md.** This is how the first join was made.
+
 Read this first to go on. Branch `claude/deivox-web-dx-one-app`. The owner said "Join them" on Dec 31, 2026, 09:15 UTC. A candidate only: nothing
 is released, deployed or merged into `release/beta5`, and no migration was run on the live database.
 
