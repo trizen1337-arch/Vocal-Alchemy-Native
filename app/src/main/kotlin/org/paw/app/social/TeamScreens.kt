@@ -62,6 +62,7 @@ fun TeamPage(session: SocialSession) {
                     val on = session.load("features") { session.api.features() }.value
                     // Opening a case takes the owner's key file, which has no business on a phone.
                     if (on?.safety == true) MenuRow("Safety desk", Glyph.Shield, about = "Sexual, and about someone under 18. Only you see these", arrow = true) { openLink(context, "$WEBSITE/safety") }
+                    if (on?.youngGroups?.isNotEmpty() == true) MenuRow("Young people", Glyph.Group, about = "Accounts of 13 to 17, and the parents who said yes", arrow = true) { session.open(Route.YoungPeople) }
                     if (on?.quiet == true) MenuRow("Quiet pages", Glyph.Lock, about = "Who may have one", arrow = true) { session.open(Route.QuietPeople) }
                 }
                 if (rank > 1) MenuRow("Problems", Glyph.Info, about = "What people say went wrong with the app", detail = waits(s.optInt("problems")), arrow = true) { session.open(Route.Problems) }

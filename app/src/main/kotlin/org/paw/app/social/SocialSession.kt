@@ -109,6 +109,10 @@ sealed interface Route {
     data object TwoStep : Route
     data object NewPassword : Route
     data object Blocked : Route
+    data object YoungPost : Route
+    data object Parent : Route
+    data object YoungPeople : Route
+    data object Shelf : Route
     data object QuietPages : Route
     data class QuietPageRoute(val id: String) : Route
     data class QuietSongRoute(val page: String) : Route
@@ -258,9 +262,30 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     private var mine: Profile? by mutableStateOf(null)
     var me: Profile?
         get() = mine
-        set(p) { mine = p; if (p != null) flag(LISTENER, p.hereFor == "listen") }
+        set(p) {
+            val before = mine
+            mine = p
+            if (p != null) flag(LISTENER, p.hereFor == "listen")
+            if (p?.young != before?.young) {
+                stopPlaying()
+                player.songs.clear()
+                kept.clear()
+                hideSheet()
+                stack = emptyList()
+                if (p?.young != null) {
+                    uploads.clear()
+                    listening?.cancel()
+                    unreadChats = 0
+                    unreadActivity = 0
+                    PulseJob.cancel(appContext)
+                    if (tab != Tab.Studio) tab = Tab.Feed
+                }
+            }
+        }
+    val young get() = me?.young
+    val plain get() = me?.plain == true || young != null
     /** Here to listen and be around people: a simpler app, without the studio. As it was last time until the server has said. */
-    val listener: Boolean get() = signedIn && (mine?.let { it.hereFor == "listen" } ?: flag(LISTENER))
+    val listener: Boolean get() = young == null && signedIn && (mine?.let { it.hereFor == "listen" } ?: flag(LISTENER))
 
     var rulesNeeded by mutableStateOf(false)
     val api = SocialApi({ serverUrl }, { token }).apply {
@@ -307,12 +332,17 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun hideSheet() { sheet = null }
 
     fun open(route: Route) {
+        if (route is Route.Post && young != null) {
+            if (young?.canPost == true) open(Route.YoungPost) else message = "Posting songs is off for this account"
+            return
+        }
+        if (!youngAllows(young, route) || (signedIn && me == null && route !in setOf(Route.Account, Route.Problem, Route.Credits, Route.Shelf))) return
         if (route == Route.Radio) return select(Tab.Radio)
         hideSheet()
         if (stack.lastOrNull() != route) stack = stack + route
     }
     /** Opens [route] in place of the screen on top. */
-    fun swap(route: Route) { hideSheet(); stack = stack.dropLast(1) + route }
+    fun swap(route: Route) { if (!youngAllows(young, route) || (signedIn && me == null && route !in setOf(Route.Account, Route.Problem, Route.Credits, Route.Shelf))) return; hideSheet(); stack = stack.dropLast(1) + route }
     fun back(): Boolean {
         if (sheet != null) { hideSheet(); return true }
         if (stack.isEmpty()) return false
@@ -322,7 +352,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun select(t: Tab) {
         pickedTab = true
         hideSheet()
-        tab = t
+        tab = if ((young != null || (signedIn && me == null)) && t !in listOf(Tab.Feed, Tab.Studio, Tab.Me)) Tab.Feed else t
         stack = emptyList()
     }
 
@@ -331,6 +361,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** Opens what a notification, a news item or a deivox:// link points at: "track:t_1", "beatday". */
     fun follow(target: String) {
+        if (young != null) return
         val kind = target.substringBefore(':')
         val id = target.substringAfter(':', "")
         when (kind) {
@@ -581,6 +612,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** Plays [t], or pauses it if it is the one playing. The rest of [from] follows. */
     fun play(t: Track, from: List<Track> = listOf(t)) {
+        if (young != null || (signedIn && me == null)) return
         if (player.current == t.id) return player.toggle()
         battleStation = false
         offAir()
@@ -617,6 +649,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** Tunes in, or pauses. Starts with what is on now, or with [from] of the [line]. */
     fun tuneIn(line: List<Track>, from: Track? = null, why: Map<String, Why> = emptyMap()) {
+        if (young != null || (signedIn && me == null)) return
         val songs = line.filter { it.audio != null }
         val first = from ?: songs.firstOrNull() ?: return
         if (onAir && station == null && (from == null || player.current == first.id)) return player.toggle()
@@ -630,6 +663,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** Tunes in to a station, or pauses it. [got] is what the server gave for it, if a page has that already. */
     fun tuneTo(key: String, got: Station? = null, from: Track? = null) {
+        if (young != null || (signedIn && me == null)) return
         if (onAir && station?.key == key && (from == null || player.current == from.id)) return player.toggle()
         val turn = ++asked
         call {
@@ -697,12 +731,13 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     }
 
     private fun start(t: Track) {
+        if (young != null) return
         val path = t.audio ?: return
         if (onAir) heard = (heard - t.id + t.id).takeLast(60)
         nowPlaying = t
         player.play(t.id, api.url(path), api.authHeaders(), NowPlaying(t.title, t.names(), t.cover, t.durationMs)) {
             val heard = player.lastHeardMs
-            if (t.canFinish && (t.slot == null || t.slot == "organic") && t.durationMs > 0 && heard * 10 >= t.durationMs * 9 && signedIn) {
+            if (!plain && t.canFinish && (t.slot == null || t.slot == "organic") && t.durationMs > 0 && heard * 10 >= t.durationMs * 9 && signedIn) {
                 scope.launch { quietly { api.post("/v1/tracks/${t.id}/finish", "heardMs" to heard) } }
             }
             skip(1, ended = true)
@@ -723,6 +758,8 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     private var listening: Job? = null
 
     fun skip(by: Int, ended: Boolean = false) {
+        if (ended && plain) { player.pause(); return }
+        if (young != null) return
         val songs = queue.songs
         val at = queue.at(player.current)
         val next = songs.getOrNull(at + by)
@@ -744,6 +781,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** A beat, listened to where it is shown. */
     fun play(b: Beat) {
+        if (young != null || (signedIn && me == null)) return
         val path = b.audio ?: return
         battleStation = false
         offAir()
@@ -753,6 +791,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** Anything else with a sound: something sent in a chat. */
     fun play(a: Attachment) {
+        if (young != null || (signedIn && me == null)) return
         val path = a.audio ?: return
         // A song is a song wherever it is played from.
         if (a.kind == "track") return play(Track(a.id, a.title, a.by ?: Person(""), a.durationMs, audio = path, cover = a.cover))
@@ -792,6 +831,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     }
 
     fun playBattleRadio(line: List<Battle>) {
+        if (young != null || (signedIn && me == null)) return
         val pairs = line.filter { it.by?.audio != null && it.to?.audio != null }
         val first = pairs.firstOrNull()?.by ?: return
         battleStation = true
@@ -803,6 +843,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** Plays one verse; the other follows. What was heard is told to the server, which counts votes only from ears. */
     fun playVerse(b: Battle, side: String) {
+        if (young != null || (signedIn && me == null)) return
         val t = (if (side == "by") b.by else b.to) ?: return
         if (player.current == t.id) return player.toggle()
         battleStation = false
@@ -876,7 +917,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         feedSection = 0
         select(Tab.home(listener))
         sharedSong?.let(::open)
-        PulseJob.schedule(appContext)
+        if (young == null) PulseJob.schedule(appContext)
     }
 
     private fun forgetAccount() {
@@ -1007,6 +1048,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     var unreadActivity: Int by mutableIntStateOf(0)
 
     suspend fun pulse() {
+        if (young != null || (signedIn && me == null)) { refreshMe().join(); return }
         val p = quietly { api.get("/v1/pulse?barvis=1&cypher=1&shared=1&feedback=1") } ?: return
         unreadChats = p.optInt("chats")
         unreadActivity = p.optInt("activity")
@@ -1137,6 +1179,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** The form for a beat that was made here, filled in with what is known. That it is theirs to share is for them to say. */
     fun shareBeat(b: org.paw.app.BeatToShare) {
+        if (young != null || (signedIn && me == null)) return
         tidyDrafts()
         drafts[Route.PostBeat] = BeatDraft().apply { use(PickedSound(b.file, b.file.name)); title = b.title.take(80); bpm = b.bpm?.toString() ?: ""; key = b.key; genre = b.genre; note = b.note }
         open(Route.PostBeat)
@@ -1144,6 +1187,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** After an upload: to what came of it, unless the person has gone on to something else. */
     internal fun arriveAt(route: Route) {
+        if (young != null || (signedIn && me == null)) return
         when (stack.lastOrNull()) {
             is Route.Post, is Route.PostPhoto, is Route.PostBeat, is Route.GetVerse, is Route.NewCypher -> stack = stack.filterNot { it is Route.NewCypher || it is Route.Post || it is Route.PostPhoto || it is Route.PostBeat || it is Route.GetVerse || it is Route.Beats } + route
             null -> if (tab != Tab.Studio) open(route)

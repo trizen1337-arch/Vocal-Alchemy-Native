@@ -161,3 +161,9 @@ Read on Dec 31. It is research, not a lawyer's word. In short, and in our words:
 | 7a03d50 | The same run, `emulator`: 23 tests | 22 pass, **1 failed**: `SmartInputOnPhoneTest.calibratesAndThenRecords`, line 123, "Sing or play now" not on the screen within 5 seconds. That is the recorder's input panel; this branch changes only `social/` in the app. It passed on 8d29f3b. The commit with this line runs it once more, with the same app code |
 | eb2c951 | Core loop checks 52878353393: `build` | pass |
 | eb2c951 | The same run, `emulator` | 22 of 23 again, another one failed: `SmartInputOnPhoneTest.appSettingsOffersCalibration` (line 179). The one from the run before passed. So each of the 23 has passed on this app code, never all in one run. `claude/deivox-web-dx-consolidation` d8b6997, without this branch, lost one of 23 as well (`RealSessionTest.aWholeVocalSession`, timed out). It looks like a slow emulator, but the cause wasn't looked for |
+
+## Dec 31 continuation (Codex)
+
+Original family pages and safety desk are already ancestors of the integration baseline `edf75f4`.
+The isolated `codex/youth-family-screens` branch continues the later age-access implementation rather than duplicating the family-pages work.
+See `docs/age-access/HANDOFF.md` for exact scope, test gaps, guardian/owner controls, and policy review requirements. All flags remain off. No migration, release, merge or deployment.
