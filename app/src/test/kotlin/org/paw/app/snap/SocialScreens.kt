@@ -980,7 +980,7 @@ class SocialScreens : SnapshotBase() {
         open(s)
         waitFor("Blocked people")
         assertEquals(false, there("Quiet pages"))
-        assertEquals(Features(), kotlinx.coroutines.runBlocking { s.api.features() })
+        assertEquals(Features(blindBattles = true), kotlinx.coroutines.runBlocking { s.api.features() })
         s.report("user", "u_x")
         waitFor("Harassment or bullying")
         assertEquals(false, there("Sexual, and about someone under 18"))
