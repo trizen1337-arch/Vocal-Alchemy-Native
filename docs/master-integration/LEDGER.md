@@ -8,6 +8,9 @@ Three words are kept apart everywhere below.
 - **Played**: ran against a stand-in (a mocked provider, the demo town, an emulator, a fake microphone).
 - **Needs**: a real phone, PC, provider or listener. Not claimed.
 
+**Since December 31, 10:00 UTC the branch that holds everything is `claude/deivox-web-dx-one-app`**: all below, plus Listener Mode, the staff roles, the
+family pages (off), listener or artist, the Radio tab, blind battles and "Share as a beat". Its state and checks: [docs/one-app/LEDGER.md](../one-app/LEDGER.md).
+
 ## Branches
 
 Every phase starts where the one before it ended, so the last branch holds all of them.

@@ -368,7 +368,7 @@ class SocialScreens : SnapshotBase() {
         waitFor("The verse you're answering. Blind until you do")
     }
     @Test fun a_call_to_battle_is_blind_unless_it_is_switched() {
-        val s = DemoTown.session(Tab.Feed, Route.Post(Mixdown("Under Wraps", mix(), System.currentTimeMillis()), Goal.CallOut(null)))
+        val s = DemoTown.session(Tab.Feed, Route.Post(mixes[2], Goal.CallOut(null)))
         open(s)
         waitFor("Let people hear it first")
         waitFor("Whoever answers first is in. They hear yours once theirs is in.")
