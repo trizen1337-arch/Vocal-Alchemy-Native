@@ -94,6 +94,12 @@ class SmartInputOnPhoneTest {
 
     private fun shown(): String = phone.findObjects(By.pkg(context.packageName)).mapNotNull { runCatching { it.text }.getOrNull() }.distinct().joinToString(" | ")
 
+    private fun scene(n: String) {
+        say("$n focus", phone.executeShellCommand("dumpsys window").lines().filter { "mCurrentFocus" in it || "mFocusedApp" in it }.joinToString { it.trim() })
+        phone.takeScreenshot(File(context.getExternalFilesDir(null), "calib-$n.png"))
+        java.io.ByteArrayOutputStream().let { phone.dumpWindowHierarchy(it); say("$n texts", Regex("text=\"([^\"]+)\"").findAll(it.toString()).joinToString(" | ") { m -> m.groupValues[1] }) }
+    }
+
     private fun tap(label: String) {
         val button = phone.wait(Until.findObject(By.text(label)), 10_000) ?: throw AssertionError("No “$label”. On the screen: ${shown()}")
         button.click()
@@ -177,7 +183,9 @@ class SmartInputOnPhoneTest {
         fun up() { phone.swipe(phone.displayWidth / 2, phone.displayHeight * 3 / 4, phone.displayWidth / 2, phone.displayHeight / 3, 25); phone.waitForIdle() }
         val target = By.text("Calibrate Input")
         // The panel that open() puts there says the same. Only once it is gone is what is found a part of the settings.
-        assertTrue("the settings", phone.wait(Until.hasObject(By.text("Report a problem")), 10_000) == true)
+        val there = phone.wait(Until.hasObject(By.text("Report a problem")), 10_000) == true
+        scene("1")
+        assertTrue("the settings", there)
         phone.waitForIdle()
         for (attempt in 0 until 8) { if (phone.hasObject(target)) break; up() }
         // A swipe rolls on for a moment: it has to lie still before a finger can meet it, and whole on the screen, not with its edge.
@@ -188,11 +196,12 @@ class SmartInputOnPhoneTest {
         fun state() = ui { "${c.status} testing ${c.latencyTesting}" }
         say("button", "$at of ${phone.displayWidth}x${phone.displayHeight}, ${phone.findObjects(target).size} of them, ${state()}")
         seen.clear(); tap("Calibrate Input"); Thread.sleep(1500)
-        say("events 1", seen.toList().joinToString("; ")); say("open 1", "${phone.hasObject(By.text("Cancel calibration"))}")
+        scene("0"); say("events 1", seen.toList().joinToString("; ")); say("open 1", "${phone.hasObject(By.text("Cancel calibration"))}")
         say("focus", phone.executeShellCommand("dumpsys window").lines().filter { "mCurrentFocus" in it || "mFocusedApp" in it }.joinToString())
         seen.clear(); phone.click(at!!.centerX(), at.centerY()); Thread.sleep(1500)
         say("events 2", seen.toList().joinToString("; ")); say("open 2", "${phone.hasObject(By.text("Cancel calibration"))}")
-        for (n in 1..3) { Thread.sleep(1500); phone.takeScreenshot(File(context.getExternalFilesDir(null), "calib-$n.png"))
+        scene("2")
+        for (n in 3..3) { Thread.sleep(1500); phone.takeScreenshot(File(context.getExternalFilesDir(null), "calib-$n.png"))
             say("look $n", ui { "${c.status.transport}" } + " live " + phone.hasObject(By.textStartsWith("Live input level")) + " cancel " + phone.hasObject(By.text("Cancel calibration")) + " quiet " + phone.hasObject(By.text("Measure quiet"))) }
         java.io.ByteArrayOutputStream().let { phone.dumpWindowHierarchy(it); Regex("text=\"([^\"]+)\"[^>]*bounds=\"([^\"]+)\"").findAll(it.toString()).forEach { m -> say("tree", m.groupValues[1] + " " + m.groupValues[2]) } }
         assertTrue("the panel opens. Button $at, now ${where()}. ${state()}. On the screen: ${shown()}", phone.wait(Until.hasObject(By.textStartsWith("Live input level")), 5_000) == true)

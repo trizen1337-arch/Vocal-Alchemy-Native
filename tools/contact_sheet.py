@@ -7,7 +7,7 @@ import sys
 from PIL import Image
 
 SHEETS = {
-    "calib": ["calib-1", "calib-2", "calib-3"],
+    "calib": ["calib-1", "calib-0", "calib-2", "calib-3"],
     "tracks": ["song-vocal-session-portrait", "song-portrait", "song-selected-portrait", "song-recording-portrait"],
     "adding": ["song-vocal-session-portrait", "song-add-portrait", "song-track-menu-portrait", "song-stems-portrait"],
     "tools": ["song-clip-menu-portrait", "song-clip-level-portrait", "song-clip-pitch-portrait", "song-clip-takes-portrait"],
