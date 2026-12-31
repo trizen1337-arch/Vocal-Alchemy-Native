@@ -36,6 +36,9 @@ jobs:
       # The copy for Google Play has another shop in it (app/src/play), and only that.
       - name: Compile the one for Google Play
         run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaPlay=true :app:compileDebugKotlin
+      # The same with Google's age check in it, which no copy that is handed out has (docs/age-access/HANDOFF.md).
+      - name: Compile the one with the age check
+        run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaPlay=true -PvaAge=true :app:compileDebugKotlin
       - uses: actions/cache/restore@v4
         id: runtime
         if: contains(github.event.head_commit.message, '[look]') || contains(github.event.head_commit.message, '[model]') || contains(github.event.head_commit.message, '[again]')
@@ -166,6 +169,11 @@ jobs:
           "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -E "^package|^application-label:|^application:|launchable" | sed 's/^/BADGE /'
           "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -q "^application-label:'Deivox'"
           "$ANDROID_HOME"/build-tools/36.0.0/aapt2 dump badging app/build/outputs/apk/debug/app-debug.apk | grep -q "^package: name='com.deivox.preview'"
+          # Nor is Google's age check, whose licence and this app's don't go together: it is only in a build made with vaAge.
+          rm -rf /tmp/dex && mkdir /tmp/dex && unzip -q -o app/build/outputs/apk/debug/app-debug.apk 'classes*.dex' -d /tmp/dex
+          grep -rql "org/paw/app/social/SocialSession" /tmp/dex
+          if grep -rl "play/agesignals" /tmp/dex; then exit 1; fi
+          echo "BADGE none of Google's age check or shop in it"
           # Every preview has to carry the same signature, or a new one can't be
           # installed over the last and the songs are locked by a reinstall.
           "$ANDROID_HOME"/build-tools/36.0.0/apksigner verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep "SHA-256" | head -1 | tee /tmp/signer.txt | sed 's/^/BADGE /'

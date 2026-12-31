@@ -6,6 +6,10 @@ plugins {
 }
 
 val play = providers.gradleProperty("vaPlay").orNull == "true"
+// Google's age check, only when asked for by name and only in the copy for Google
+// Play. Its library is closed, so no copy with it in goes to anyone before the
+// license is settled (docs/age-access/HANDOFF.md).
+val storeAge = play && providers.gradleProperty("vaAge").orNull == "true"
 val testRelease = providers.gradleProperty("vaTestRelease").orNull == "true"
 
 android {
@@ -111,6 +115,7 @@ android {
     // that the website uses; -PvaPlay=true makes the one for Google Play, which
     // sells only through Google. Neither has the other's code in it.
     sourceSets.getByName("main").kotlin.srcDir(if (play) "src/play/kotlin" else "src/early/kotlin")
+    sourceSets.getByName("main").kotlin.srcDir(if (storeAge) "src/age/kotlin" else "src/noage/kotlin")
 
     buildFeatures {
         compose = true
@@ -149,6 +154,7 @@ dependencies {
     implementation("com.google.oboe:oboe:1.10.0")
     // Only in the copy for Google Play: what is sold there goes through Google.
     if (play) implementation("com.android.billingclient:billing:9.2.1")
+    if (storeAge) implementation("com.google.android.play:age-signals:0.0.6")
 
     androidTestImplementation("androidx.test:core-ktx:1.6.1")
     androidTestImplementation("androidx.test:runner:1.6.2")

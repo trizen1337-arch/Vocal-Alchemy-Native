@@ -247,7 +247,7 @@ class Pages<T : Any>(start: List<T>?, internal var next: Long?) {
  * app, so music and uploads go on when the screen goes. It has its own
  * preferences file; the studio's settings are never touched by it.
  */
-class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPreferences? = null, server: String = BuildDefaults.SERVER) {
+class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPreferences? = null, server: String = BuildDefaults.SERVER, private val storeAge: StoreAge = OurStoreAge()) {
     internal val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences = prefs ?: appContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -864,6 +864,8 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     private fun arrive(r: JSONObject) {
         pendingReferral = null
+        // The store is asked again for whoever this is.
+        prefs.edit().remove(KEY_AGE_ASKED).apply()
         // A logged-out recipient sees sign-in over the song route.
         val sharedSong = stack.lastOrNull() as? Route.TrackPage
         kept.clear()
@@ -900,8 +902,9 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     private val device: String get() = "${android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${android.os.Build.MODEL}"
 
     suspend fun signup(handle: String, name: String, invite: String, dateOfBirth: String, password: String, referral: String = "", hereFor: String = "make") =
-        arrive(api.signup(handle, name, invite, dateOfBirth, PasswordKey.of(handle, password), device, referral, hereFor))
+        arrive(api.signup(handle, name, invite, dateOfBirth, PasswordKey.of(handle, password), device, referral, hereFor, ageSignal()))
     suspend fun finishGoogle(flow: JSONObject, code: String, signup: JSONObject?, link: Boolean): JSONObject {
+        signup?.put("ageSignal", ageSignal())
         val result = api.post("/v1/google/finish", "state" to flow.getString("state"),
             "poll" to flow.getString("poll"), "code" to code, "signup" to signup, "device" to device)
         if (!result.optBoolean("pending") && !result.optBoolean("signupRequired")) {
@@ -964,6 +967,32 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
             // Only when the first screen was the wrong one for them: an artist on Radio stays there.
             if (listener != was && !pickedTab && stack.isEmpty() && tab == Tab.home(was)) tab = Tab.home(listener)
         }
+    }
+
+    // How old the store says --------------------------------------------------------
+
+    /** Held only while the app runs; what is kept on the phone is when it was asked, never what it said. */
+    private var ageSaid: AgeSaid? = null
+    private fun ageSignal(): JSONObject? = ageSaid?.lower?.let { JSONObject().put("source", storeAge.source).put("lower", it) }
+
+    /**
+     * Asks the store for the person's age range, when this copy can and the server wants it, and tells the server for
+     * whoever is signed in. Nothing waits for it, and whatever goes wrong leaves everything as it was.
+     */
+    suspend fun askAge(activity: android.app.Activity) {
+        if (!storeAge.here) return
+        try {
+            if (api.get("/v1/features").optJSONObject("ages")?.optBoolean("ask") != true) return
+            if (ageSaid == null) {
+                if (System.currentTimeMillis() - prefs.getLong(KEY_AGE_ASKED, 0) in 0 until AGE_EVERY) return
+                ageSaid = storeAge.ask(activity) ?: return
+                prefs.edit().putLong(KEY_AGE_ASKED, System.currentTimeMillis()).apply()
+            }
+            val signal = ageSignal() ?: return
+            if (!signedIn) return
+            api.post("/v1/me/age-signal", "source" to signal.getString("source"), "lower" to signal.getInt("lower"))
+            refreshMe()
+        } catch (e: IOException) { /* the next time the app opens */ }
     }
 
     // Paying --------------------------------------------------------------------
@@ -1184,6 +1213,9 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     companion object {
         const val FILE = "social"
         internal const val KEY_TOKEN = "token"
+        internal const val KEY_AGE_ASKED = "age_asked"
+        /** Somebody who said no to sharing isn't asked at every start. */
+        private const val AGE_EVERY = 30L * 24 * 60 * 60 * 1000
         private const val KEY_RECOVERY = "recovery"
         private const val KEY_SHUFFLE = "shuffle"
         private const val KEY_REPEAT = "repeat"
