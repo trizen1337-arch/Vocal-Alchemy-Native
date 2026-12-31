@@ -5,7 +5,7 @@
   "commit": "4ac9d8966679c648b62fa10a188179e186b97f24",
   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
   "format": "PCM WAV mono 48000 Hz 16-bit",
-  "conversion": "Stereo average, linear resampling 44100 to 48000, PCM16 quantization, no normalization or time trim",
+  "conversion": "Stereo average, linear resampling 44100 to 48000, PCM16 quantization, no time trim; then each brought to the usual peak of its pad in the other kits (levelledBy)",
   "status": "candidate; numeric checks passed, auditory QA pending",
   "samples": [
     {
@@ -21,8 +21,8 @@
       },
       "sourceFrames": 48636,
       "peak": 0.444785475730896,
-      "dc": -0.00009828983869724382,
-      "outputPeak": 0.4444865711033343,
+      "dc": -9.828983869724382e-05,
+      "outputPeak": 0.676361083984375,
       "clipped": 0,
       "path": "Samples/body/stomp_l_vl2_rr1.wav",
       "name": "Left stomp",
@@ -31,7 +31,8 @@
       "pad": 0,
       "outputPath": "00.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/stomp_l_vl2_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/stomp_l_vl2_rr1.wav",
+      "levelledBy": 1.522
     },
     {
       "frames": 78021,
@@ -46,8 +47,8 @@
       },
       "sourceFrames": 71682,
       "peak": 0.2939381003379822,
-      "dc": -0.000006096728135890146,
-      "outputPeak": 0.27156480271369127,
+      "dc": -6.096728135890146e-06,
+      "outputPeak": 0.899993896484375,
       "clipped": 0,
       "path": "Samples/body/handclap_vl2_rr1.wav",
       "name": "Handclap",
@@ -56,7 +57,8 @@
       "pad": 1,
       "outputPath": "01.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/handclap_vl2_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/handclap_vl2_rr1.wav",
+      "levelledBy": 3.314
     },
     {
       "frames": 69562,
@@ -71,8 +73,8 @@
       },
       "sourceFrames": 63910,
       "peak": 0.1046869158744812,
-      "dc": 0.00000283557229750109,
-      "outputPeak": 0.09598688781261444,
+      "dc": 2.83557229750109e-06,
+      "outputPeak": 0.822021484375,
       "clipped": 0,
       "path": "Samples/body/fingerclap_vl2_rr1.wav",
       "name": "Finger clap",
@@ -81,7 +83,8 @@
       "pad": 2,
       "outputPath": "02.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/fingerclap_vl2_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/fingerclap_vl2_rr1.wav",
+      "levelledBy": 8.565
     },
     {
       "frames": 46065,
@@ -96,8 +99,8 @@
       },
       "sourceFrames": 42322,
       "peak": 0.04936906695365906,
-      "dc": 0.000017381280295863832,
-      "outputPeak": 0.048824336379766964,
+      "dc": 1.7381280295863832e-05,
+      "outputPeak": 0.696014404296875,
       "clipped": 0,
       "path": "Samples/body/snap_l_rr1.wav",
       "name": "Left snap",
@@ -106,7 +109,8 @@
       "pad": 3,
       "outputPath": "03.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/snap_l_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/snap_l_rr1.wav",
+      "levelledBy": 14.254
     },
     {
       "frames": 52045,
@@ -122,7 +126,7 @@
       "sourceFrames": 47816,
       "peak": 0.3545066714286804,
       "dc": -0.00013598442197304737,
-      "outputPeak": 0.35446878746151933,
+      "outputPeak": 0.805267333984375,
       "clipped": 0,
       "path": "Samples/body/stomp_r_vl2_rr1.wav",
       "name": "Right stomp",
@@ -131,7 +135,8 @@
       "pad": 4,
       "outputPath": "04.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/stomp_r_vl2_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/stomp_r_vl2_rr1.wav",
+      "levelledBy": 2.272
     },
     {
       "frames": 77843,
@@ -146,8 +151,8 @@
       },
       "sourceFrames": 71518,
       "peak": 0.19717687368392944,
-      "dc": -0.0000024858511395327593,
-      "outputPeak": 0.1934744857251647,
+      "dc": -2.4858511395327593e-06,
+      "outputPeak": 0.899993896484375,
       "clipped": 0,
       "path": "Samples/body/handclap_vl1_rr1.wav",
       "name": "Soft handclap",
@@ -156,7 +161,8 @@
       "pad": 5,
       "outputPath": "05.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/handclap_vl1_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/handclap_vl1_rr1.wav",
+      "levelledBy": 4.652
     },
     {
       "frames": 38168,
@@ -171,8 +177,8 @@
       },
       "sourceFrames": 35067,
       "peak": 0.03950953483581543,
-      "dc": -3.563496671275172e-8,
-      "outputPeak": 0.03761728890240182,
+      "dc": -3.563496671275172e-08,
+      "outputPeak": 0.66412353515625,
       "clipped": 0,
       "path": "Samples/body/cheek_lin_rr1.wav",
       "name": "Inner cheek tap",
@@ -181,7 +187,8 @@
       "pad": 6,
       "outputPath": "06.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/cheek_lin_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/cheek_lin_rr1.wav",
+      "levelledBy": 17.65
     },
     {
       "frames": 50171,
@@ -196,8 +203,8 @@
       },
       "sourceFrames": 46095,
       "peak": 0.06185993552207947,
-      "dc": 0.00001285743436659219,
-      "outputPeak": 0.060877365991473455,
+      "dc": 1.285743436659219e-05,
+      "outputPeak": 0.379791259765625,
       "clipped": 0,
       "path": "Samples/body/snap_r_rr1.wav",
       "name": "Right snap",
@@ -206,7 +213,8 @@
       "pad": 7,
       "outputPath": "07.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/snap_r_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/snap_r_rr1.wav",
+      "levelledBy": 6.238
     },
     {
       "frames": 54362,
@@ -221,8 +229,8 @@
       },
       "sourceFrames": 49945,
       "peak": 0.10745590925216675,
-      "dc": 5.09679681463086e-7,
-      "outputPeak": 0.09681372903287436,
+      "dc": 5.09679681463086e-07,
+      "outputPeak": 0.734588623046875,
       "clipped": 0,
       "path": "Samples/body/chestthump_l_vl2_rr1.wav",
       "name": "Chest thump",
@@ -231,7 +239,8 @@
       "pad": 8,
       "outputPath": "08.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/chestthump_l_vl2_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/chestthump_l_vl2_rr1.wav",
+      "levelledBy": 7.589
     },
     {
       "frames": 55115,
@@ -246,8 +255,8 @@
       },
       "sourceFrames": 50637,
       "peak": 0.36121034622192383,
-      "dc": -0.0000018642574774135328,
-      "outputPeak": 0.2993131339549995,
+      "dc": -1.8642574774135328e-06,
+      "outputPeak": 0.545867919921875,
       "clipped": 0,
       "path": "Samples/body/bellycenter_l_vl2_rr1.wav",
       "name": "Belly tap",
@@ -256,7 +265,8 @@
       "pad": 9,
       "outputPath": "09.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/bellycenter_l_vl2_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/bellycenter_l_vl2_rr1.wav",
+      "levelledBy": 1.824
     },
     {
       "frames": 47558,
@@ -271,8 +281,8 @@
       },
       "sourceFrames": 43694,
       "peak": 0.1813737154006958,
-      "dc": -0.00003650278670130733,
-      "outputPeak": 0.1813648700714111,
+      "dc": -3.650278670130733e-05,
+      "outputPeak": 0.616302490234375,
       "clipped": 0,
       "path": "Samples/body/heel_l_vl2_rr1.wav",
       "name": "Heel tap",
@@ -281,7 +291,8 @@
       "pad": 10,
       "outputPath": "10.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/heel_l_vl2_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/heel_l_vl2_rr1.wav",
+      "levelledBy": 3.398
     },
     {
       "frames": 45688,
@@ -296,8 +307,8 @@
       },
       "sourceFrames": 41976,
       "peak": 0.057022690773010254,
-      "dc": 0.0000014597394192857198,
-      "outputPeak": 0.048339468240737586,
+      "dc": 1.4597394192857198e-06,
+      "outputPeak": 0.657379150390625,
       "clipped": 0,
       "path": "Samples/body/pinkysnap_l_rr1.wav",
       "name": "Left pinky snap",
@@ -306,7 +317,8 @@
       "pad": 11,
       "outputPath": "11.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/pinkysnap_l_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/pinkysnap_l_rr1.wav",
+      "levelledBy": 13.599
     },
     {
       "frames": 46860,
@@ -321,8 +333,8 @@
       },
       "sourceFrames": 43053,
       "peak": 0.4847326874732971,
-      "dc": -1.3889198842825155e-7,
-      "outputPeak": 0.38121937662362776,
+      "dc": -1.3889198842825155e-07,
+      "outputPeak": 0.4010009765625,
       "clipped": 0,
       "path": "Samples/body/shoulderout_l_vl2_rr1.wav",
       "name": "Shoulder tap",
@@ -331,7 +343,8 @@
       "pad": 12,
       "outputPath": "12.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/shoulderout_l_vl2_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/shoulderout_l_vl2_rr1.wav",
+      "levelledBy": 1.052
     },
     {
       "frames": 41906,
@@ -346,8 +359,8 @@
       },
       "sourceFrames": 38501,
       "peak": 0.05577719211578369,
-      "dc": 6.689549681397309e-7,
-      "outputPeak": 0.05273761674761785,
+      "dc": 6.689549681397309e-07,
+      "outputPeak": 0.557861328125,
       "clipped": 0,
       "path": "Samples/body/pinkysnap_r_rr1.wav",
       "name": "Right pinky snap",
@@ -356,7 +369,8 @@
       "pad": 13,
       "outputPath": "13.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/pinkysnap_r_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/pinkysnap_r_rr1.wav",
+      "levelledBy": 10.579
     },
     {
       "frames": 69786,
@@ -371,8 +385,8 @@
       },
       "sourceFrames": 64116,
       "peak": 0.019823670387268066,
-      "dc": 0.0000015825871720987233,
-      "outputPeak": 0.019519967958331108,
+      "dc": 1.5825871720987233e-06,
+      "outputPeak": 0.495086669921875,
       "clipped": 0,
       "path": "Samples/body/fingerclap_vl1_rr1.wav",
       "name": "Soft finger clap",
@@ -381,7 +395,8 @@
       "pad": 14,
       "outputPath": "14.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/fingerclap_vl1_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/fingerclap_vl1_rr1.wav",
+      "levelledBy": 25.348
     },
     {
       "frames": 61461,
@@ -396,8 +411,8 @@
       },
       "sourceFrames": 56467,
       "peak": 0.4840366840362549,
-      "dc": 0.0000037161264023169523,
-      "outputPeak": 0.45606019757688154,
+      "dc": 3.7161264023169523e-06,
+      "outputPeak": 0.405029296875,
       "clipped": 0,
       "path": "Samples/body/chestside_r_vl2_rr1.wav",
       "name": "Chest-side tap",
@@ -406,7 +421,8 @@
       "pad": 15,
       "outputPath": "15.wav",
       "license": "CC0-1.0",
-      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/chestside_r_vl2_rr1.wav"
+      "source": "https://github.com/sfzinstruments/body_percussion/blob/4ac9d8966679c648b62fa10a188179e186b97f24/Samples/body/chestside_r_vl2_rr1.wav",
+      "levelledBy": 0.888
     }
   ]
 }

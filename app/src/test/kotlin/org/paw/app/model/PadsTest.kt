@@ -59,7 +59,7 @@ class PadsTest {
 
     /** What is promised about every sound is what is in the app. */
     @Test fun everyKitIsWhole() {
-        assertEquals(15, c.kits.kits.size)
+        assertEquals(17, c.kits.kits.size)
         for (kit in c.kits.kits) {
             assertEquals(Place.entries.size, kit.sounds.size)
             assertTrue(kit.name, kit.line.isNotEmpty())
@@ -82,7 +82,8 @@ class PadsTest {
         val size = (0 until 4).sumOf { (font[at + 4 + it].toInt() and 0xff) shl (8 * it) }
         val names = (0 until size / 38 - 1).map { font.decodeToString(at + 8 + 38 * it, at + 28 + 38 * it).substringBefore('\u0000') }
         assertEquals(94, names.size)
-        assertEquals(names.sorted(), org.paw.app.ui.InstrumentKind.entries.flatMap { it.sounds.toList() }.sorted())
+        // The beatbox is a font of its own beside the starter sounds.
+        assertEquals((names + "Beatbox Keys").sorted(), org.paw.app.ui.InstrumentKind.entries.flatMap { it.sounds.toList() }.sorted())
         // Songs name a sound by its number.
         assertEquals(listOf("Piano", "Soft keys", "808", "808 hard", "Sub bass", "Pluck", "Nylon guitar", "Bells", "Music box", "Strings", "Choir pad", "Brass", "Organ", "Lead", "Flute"), names.take(15))
     }

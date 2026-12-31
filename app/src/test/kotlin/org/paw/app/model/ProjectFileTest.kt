@@ -161,7 +161,7 @@ class ProjectFileTest {
         for (t in listOf("take_1_t1", "edit-20261225-101010-a", "import_beat")) assertArrayEquals(File(dir, "audio/$t.wav").readBytes(), File(r.dir, "audio/$t.wav").readBytes())
         assertFalse("What the song doesn't use stays behind", File(r.dir, "audio/unused.wav").exists())
         assertArrayEquals(ByteArray(9000) { it.toByte() }, sounds(there).file(now.tracks[2].sound!!.font)!!.readBytes())
-        assertEquals("My Rhodes", sounds(there).fonts()[1].name)
+        assertEquals(listOf("My Rhodes"), sounds(there).fonts().filter { !it.builtIn }.map { it.name })
         // The device's own things don't come along.
         assertEquals(listOf(InputDevice.Usb("Their box"), INPUT_CH1, false, false), now.tracks[0].let { listOf(it.inputDevice, it.inputMode, it.armed, it.monitor) })
         assertEquals(InputDevice.None, now.tracks[1].inputDevice)
