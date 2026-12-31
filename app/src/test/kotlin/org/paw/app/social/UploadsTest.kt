@@ -157,6 +157,7 @@ class UploadsTest {
         val open = runBlocking { SocialApi({ DemoTown.url }, { DemoTown.token("sots") }).battles("mine") }.first.filter { it.by?.title == "lostword" }
         assertEquals("One battle, not two", 1, open.size)
         assertEquals("open", open.single().status)
+        assertTrue("Blind unless it was asked for", open.single().blind)
         runBlocking { SocialApi({ DemoTown.url }, { DemoTown.token("sots") }).delete("/v1/tracks/${open.single().by!!.id}") }
     }
 

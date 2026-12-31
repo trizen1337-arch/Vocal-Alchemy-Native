@@ -161,6 +161,8 @@ fun Choice(g: Glyph, title: String, about: String, color: Color, onClick: () -> 
 @Composable
 private fun PostForm(session: SocialSession, d: SongDraft, m: Mixdown, goal: Goal?, change: () -> Unit) {
     val battle = goal is Goal.CallOut || goal is Goal.Answer
+    val canBeBlind = goal is Goal.CallOut && goal.matchup == null && session.load("features") { session.api.features() }.value?.blindBattles == true
+    val blind = canBeBlind && !d.visible
     val key = "file:${m.file.name}"
     val hearing = session.player.current == key && session.player.playing
     val state = readiness(session, m.file, preview = true)
@@ -191,14 +193,16 @@ private fun PostForm(session: SocialSession, d: SongDraft, m: Mixdown, goal: Goa
                 Icon(Glyph.Beat, Colors.on, 16.dp); Spacer(Modifier.width(8.dp)); Text(m.beat.title + (m.beat.by?.let { " by ${it.label}" } ?: ""), style = Type.small.copy(color = Colors.text))
             } else Labeled("Beat by", d.credit, { d.credit = it }, "Name whoever made it", maxLength = 80)
             SwitchRow("Rough words in it", d.explicit, about = "Marks it with an E") { d.explicit = it }
+            if (canBeBlind) SwitchRow("Let people hear it first", d.visible, about = if (d.visible) "People can play your verse right away" else "Off: nobody hears your verse until it's answered, then both open together", g = if (d.visible) null else Glyph.Lock) { d.visible = it }
         }
         Column(Modifier.background(Colors.panel).padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             SendButton(
                 session, d, when (goal) { is Goal.CallOut -> if (goal.matchup != null) "Submit round ${goal.round}" else if (goal.handle != null) "Call out @${goal.handle}" else "Open the battle"; is Goal.Answer -> "Send your answer"; is Goal.Enter -> "Enter it"; is Goal.Cypher -> "Post the cypher"; is Goal.Shared -> "Publish it"; is Goal.Verse, null -> "Post it" },
                 ok = d.title.isNotBlank() && !bad, icon = if (battle) Glyph.Battle else Glyph.Upload,
-            ) { session.post(NewSong(m.file, d.title.trim(), d.about.trim(), d.lyrics.trim(), d.kind, d.explicit, d.on.handles, d.on.guests, m.beat, if (m.beat == null) d.credit.trim() else "", d.cover, goal)) }
+            ) { session.post(NewSong(m.file, d.title.trim(), d.about.trim(), d.lyrics.trim(), d.kind, d.explicit, d.on.handles, d.on.guests, m.beat, if (m.beat == null) d.credit.trim() else "", d.cover, if (goal is Goal.CallOut) goal.copy(visible = d.visible) else goal)) }
             Text(
-                if (goal is Goal.CallOut && goal.matchup != null) "90 seconds maximum. Both verses unlock together. Submissions are final." else if (goal is Goal.CallOut && goal.handle != null) "They get your verse and have three days to answer on the same beat." else if (goal is Goal.CallOut) "Whoever answers first is in. Voting opens after that."
+                if (goal is Goal.CallOut && goal.matchup != null) "90 seconds maximum. Both verses unlock together. Submissions are final." else if (blind) (if ((goal as Goal.CallOut).handle != null) "They have three days to answer on the same beat. They hear yours once theirs is in." else "Whoever answers first is in. They hear yours once theirs is in.")
+                else if (goal is Goal.CallOut && goal.handle != null) "They get your verse and have three days to answer on the same beat." else if (goal is Goal.CallOut) "Whoever answers first is in. Voting opens after that."
                 else if (goal is Goal.Answer) "Voting opens the moment it's up." else "It goes to Recent right away, and to ten judges as they come by.",
                 style = Type.tiny,
             )
@@ -229,7 +233,7 @@ fun GetVersePage(session: SocialSession, goal: Goal, beat: BeatTag?) {
                 Text("Who are you calling out?", style = Type.title)
                 HandleInput(session, who, "@handle, or leave it empty for anyone") { who = it }
             }
-            if (battle?.by != null) { SongRow(battle.by, session, about = "The verse you're answering"); Spacer(Modifier.height(8.dp)) }
+            if (battle?.by != null) { SongRow(battle.by, session, about = if (battle.by.sealed) "The verse you're answering. Blind until you do" else "The verse you're answering"); Spacer(Modifier.height(8.dp)) }
             if (on != null) Choice(Glyph.Record, "Record on ${on.title}", if (goal is Goal.Answer) "The same beat they used, opened in the studio" else "Opens in the studio with the beat in place", Colors.red) { session.recordOnTag(on, aim) }
             if ((goal as? Goal.CallOut)?.matchup == null && (goal !is Goal.Answer || on == null)) Choice(Glyph.Beat, "Pick a beat", "From the library, your saved ones, or upload your own", Colors.on) { session.open(Route.Beats(aim)) }
             if ((goal as? Goal.CallOut)?.matchup == null || on == null) Choice(Glyph.Mic, "Acapella", "No beat, just you", Colors.warn) { session.recordBare(aim) }
@@ -239,6 +243,7 @@ fun GetVersePage(session: SocialSession, goal: Goal, beat: BeatTag?) {
             val songs = mine.orEmpty().filter { session.isMe(it.artist) && !it.isPhoto && !it.battleOnly && it.status == "live" }.take(12)
             if (songs.isNotEmpty() && goal !is Goal.Enter && (goal as? Goal.CallOut)?.matchup == null) {
                 Section("Songs you've posted")
+                if (goal is Goal.CallOut) Text("People can already hear these, so they can't be blind.", style = Type.small, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp))
                 for (t in songs) SongRow(t, session, trail = { Push("Use it", { session.useSong(t, aim) }, height = 38.dp) })
             }
         }

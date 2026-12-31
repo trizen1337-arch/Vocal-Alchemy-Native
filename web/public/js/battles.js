@@ -41,7 +41,7 @@ export function BattleScreen({ id }) {
 function Step({ b, again }) {
   const called = session.isMe(b.calledOut), by = label(b.by?.artist);
   if (canAnswer(b)) return html`<div class="pad col stepgap"><p class="small">${called ? `${by} is calling you out. You have ${left(b.answerBy)}.` : 'Anyone can step up. First answer is in.'}</p>
-    <${Push} look="fame" icon="Mic" text=${called ? 'Answer it' : 'Step up'} onClick=${() => answerIt(b)}/>
+    <${Push} look="fame" icon="Mic" text=${called ? 'Answer it' : 'Respond'} onClick=${() => answerIt(b)}/>
     ${called && html`<${Push} look="quiet" text="Not this time" onClick=${() => ask('Pass on this one?', `${by} hears that you passed. It doesn't count as a loss.`, 'Pass', () => act(async () => { await api.post(`/v1/battles/${b.id}/decline`); again(); }), false)}/>`}</div>`;
   const said = b.status === 'expired' ? 'Nobody answered in time.' : b.status === 'declined' ? `${label(b.calledOut) || 'They'} passed on this one.` : b.status === 'cancelled' ? 'This one was taken back.' : null;
   if (said) return html`<p class="small pad stepgap">${said}</p>`;

@@ -27,9 +27,16 @@ export function person(r, p, t = 0) {
   };
 }
 
+/**
+ * Whether [t] is the verse of a blind call that nobody has answered: then only whoever sent it hears it. One that ran out,
+ * was turned down or taken back stays closed. In another battle that is on or can be heard, it is open.
+ */
+export const sealedSql = (t) => `(${t}.battle_only = 1 AND EXISTS (SELECT 1 FROM battles w WHERE w.by_track = ${t}.id AND w.blind = 1 AND w.status NOT IN ('voting', 'done'))
+  AND NOT EXISTS (SELECT 1 FROM battles w WHERE w.by_track = ${t}.id AND (w.status IN ('voting', 'done') OR (w.status = 'open' AND w.blind = 0)))
+  AND NOT EXISTS (SELECT 1 FROM battles w WHERE w.to_track = ${t}.id AND w.status IN ('voting', 'done')))`;
 const TRACK_COLS = `t.id, t.kind, t.user_id, t.title, t.description, t.duration_ms, t.status, t.audio_key, t.preview_key, t.live_at, t.created_at,
   t.judged_count, t.feedback_n, t.bonus_listens, t.contest_id, t.cover, t.genre, t.explicit, t.peaks, t.beat_id, t.beat_credit, t.battle_only, t.is_calibration,
-  t.featured_at, t.shared, t.likes_n, t.comments_n, t.plays_n, t.reacts, t.rate_sw, t.rate_w, t.guests, t.sound_tags, t.writing_tags, t.going_for, t.barvis_off`;
+  t.featured_at, t.shared, t.likes_n, t.comments_n, t.plays_n, t.reacts, t.rate_sw, t.rate_w, t.guests, t.sound_tags, t.writing_tags, t.going_for, t.barvis_off, ${sealedSql('t')} sealed`;
 
 const TRACK_FROM = `FROM tracks t JOIN users u ON u.id = t.user_id
   LEFT JOIN beats b ON b.id = t.beat_id AND b.status = 'live' LEFT JOIN users bu ON bu.id = b.user_id`;
@@ -69,6 +76,10 @@ function trackJson(r, viewerId, t, { slot, liked, reacted, feats, rank, lyrics, 
     yourReactions: reacted,
     rank, // in this week's chart, if it is there
   };
+  if (r.sealed && viewerId !== r.user_id) {
+    Object.assign(out, { sealed: true, audio: null, preview: null, peaks: '', description: '' });
+    lyrics = lyrics === undefined ? undefined : '';
+  }
   if (slot) {
     out.slot = slot; // organic | push | crew | boost
     out.boosted = slot === 'boost'; // always labeled, never hidden

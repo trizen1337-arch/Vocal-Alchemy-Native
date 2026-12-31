@@ -161,3 +161,52 @@ test('a vote from one side’s own crew counts half, a tie pays nobody, comments
   assert.deepEqual((await w.get('/v1/top/battlers?when=all', a)).body.entries.map((e) => e.artist.handle), ['bravo', 'alpha']);
   assert.equal((await w.get('/v1/top/battles', a)).body.entries.length, 1);
 });
+
+test('a blind call: nobody hears the verse before it is answered, then both open', async () => {
+  const w = world(), a = await w.user('alpha'), b = await w.user('bravo'), fan = await w.user('fan'), mod = await w.user('mod');
+  w.sql(`UPDATE users SET role = 'mod' WHERE id = '${mod.id}'`);
+  assert.equal((await w.get('/v1/features')).body.blindBattles, true);
+  const words = { battle: true, lyrics: 'nobody reads this yet', description: 'about them', peaks: 'abcd' };
+  const send = async (title, to, blind = true) => { const t = await w.track(a, title, 60_000, words); return { t, id: (await w.post('/v1/battles', a, { trackId: t, to, blind })).body.battle.id }; };
+  const heardBy = async (x, u) => [!!(await w.get(`/v1/battles/${x.id}`, u)).body.battle.by.audio, (await w.get(`/v1/media/${x.t}/audio`, u)).status === 200];
+  const { t, id } = await send('under wraps', 'bravo');
+
+  for (const u of [b, fan, mod]) {
+    const seen = (await w.get(`/v1/battles/${id}`, u)).body.battle;
+    assert.deepEqual([seen.blind, seen.by.sealed, seen.by.title, seen.by.audio, seen.by.preview, seen.by.peaks, seen.by.description], [true, true, 'under wraps', null, null, '', '']);
+    for (const at of [`/v1/media/${t}/audio`, `/v1/media/${t}/preview`, `/v1/tracks/${t}`, `/v1/tracks/${t}/comments`]) assert.equal((await w.get(at, u)).body.error, 'sealed', `${u.handle} ${at}`);
+    assert.ok(!JSON.stringify((await w.get('/v1/battles?tab=open', u)).body).includes('nobody reads this yet'));
+  }
+  assert.notEqual((await w.get(`/v1/media/${t}/audio`)).status, 200, 'not without an account either');
+  assert.deepEqual(await heardBy({ t, id }, a), [true, true], 'their own');
+
+  await w.post(`/v1/battles/${id}/answer`, b, { trackId: await verse(w, b, 'back at you') });
+  for (const u of [b, fan, mod]) assert.deepEqual(await heardBy({ t, id }, u), [true, true]);
+  assert.equal((await w.get(`/v1/battles/${id}`, fan)).body.battle.by.sealed, undefined);
+
+  // Passed on, taken back or run out, it stays closed.
+  const passed = await send('passed on', 'bravo'); await w.post(`/v1/battles/${passed.id}/decline`, b);
+  assert.deepEqual(await heardBy(passed, b), [false, false]);
+  const back = await send('taken back'); await w.call('DELETE', `/v1/battles/${back.id}`, { token: a.token });
+  assert.deepEqual(await heardBy(back, fan), [false, false]);
+  // Out in the open in a later one, it is open.
+  assert.equal((await w.post('/v1/battles', a, { trackId: passed.t })).status, 201);
+  assert.equal((await w.get(`/v1/media/${passed.t}/audio`, fan)).status, 200);
+});
+
+test('a blind call: what was reported the team hears, a song that is out can’t be blind, and an older app sends it open', async () => {
+  const w = world(), a = await w.user('alpha'), fan = await w.user('fan'), mod = await w.user('mod');
+  w.sql(`UPDATE users SET role = 'mod' WHERE id = '${mod.id}'`);
+  const t = await verse(w, a, 'closed'), id = (await w.post('/v1/battles', a, { trackId: t, blind: true })).body.battle.id;
+  await w.post('/v1/reports', fan, { targetType: 'battle', targetId: id, reason: 'spam' });
+  assert.equal((await w.get(`/v1/media/${t}/audio`, mod)).status, 200);
+  assert.ok((await w.get(`/v1/battles/${id}`, mod)).body.battle.by.audio);
+  assert.equal((await w.get(`/v1/media/${t}/audio`, fan)).body.error, 'sealed', 'a report opens it to nobody else');
+
+  const out = await w.track(a, 'out already', 60_000);
+  assert.equal((await w.post('/v1/battles', a, { trackId: out, blind: true })).body.error, 'not_blind');
+  assert.equal((await w.post('/v1/battles', a, { trackId: out })).status, 201);
+  const old = await verse(w, a, 'from an older app'), open = (await w.post('/v1/battles', a, { trackId: old })).body.battle;
+  assert.equal(open.blind, false);
+  assert.equal((await w.get(`/v1/media/${old}/audio`, fan)).status, 200);
+});

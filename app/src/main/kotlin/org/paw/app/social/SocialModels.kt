@@ -189,6 +189,8 @@ data class Track(
     val beatCredit: String = "",
     val featured: Boolean = false,
     val battleOnly: Boolean = false,
+    /** The verse of a blind call nobody has answered: whoever sent it hears it, and nobody else. */
+    val sealed: Boolean = false,
     val at: Long = 0,
     val reactions: Map<String, Int> = emptyMap(),
     val yourReactions: Set<String> = emptySet(),
@@ -247,6 +249,7 @@ data class Track(
             beatCredit = o.optString("beatCredit"),
             featured = o.optBoolean("featured"),
             battleOnly = o.optBoolean("battleOnly"),
+            sealed = o.optBoolean("sealed") && o.str("audio") == null,
             at = o.optLong("liveAt"),
             reactions = o.optJSONObject("reactions")?.let { r -> r.keys().asSequence().associateWith { r.optInt(it) } } ?: emptyMap(),
             yourReactions = o.strings("yourReactions").toSet(),
@@ -352,6 +355,8 @@ data class Battle(
     /** by | to | draw, once it is over. */
     val winner: String?,
     val heardBy: Long, val heardTo: Long, val needBy: Long, val needTo: Long,
+    /** Nobody hears the first verse until it is answered. */
+    val blind: Boolean = false,
 ) {
     val live: Boolean get() = status == "voting"
     val label: String get() = title.ifBlank { listOfNotNull(by?.title, to?.title).joinToString(" / ") }
@@ -365,7 +370,7 @@ data class Battle(
                 o.optLong("answerBy"), o.optLong("votingEnds"),
                 o.optJSONObject("by")?.let(Track::from), o.optJSONObject("to")?.let(Track::from), Person.from(o.optJSONObject("calledOut")),
                 o.optInt("votes"), o.optInt("comments"), o.str("yourSide"), o.str("yourVote"), o.num("byShare")?.toFloat(), o.str("winner"),
-                heard?.optLong("by") ?: 0, heard?.optLong("to") ?: 0, need?.optLong("by") ?: 0, need?.optLong("to") ?: 0,
+                heard?.optLong("by") ?: 0, heard?.optLong("to") ?: 0, need?.optLong("by") ?: 0, need?.optLong("to") ?: 0, o.optBoolean("blind"),
             )
         }
     }

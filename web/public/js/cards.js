@@ -63,12 +63,16 @@ function SongFoot({ t, whole }) {
 const FootAction = ({ g, text, onClick }) => html`<button type="button" class="fa" onClick=${onClick}><${Icon} g=${g} size=${20}/>${text}</button>`;
 export const Rank = ({ n }) => html`<b class=${cx('rank', n <= 3 && 'top')}>${n}</b>`;
 
+/** The verse of a blind call nobody has answered: whoever sent it hears it, and nobody else. */
+const shut = (t) => t.sealed && !t.audio;
+const SEALED = "Nobody hears this one until it's answered";
+const LockDisc = ({ size }) => html`<span class="disc" style=${`width:${size}px;height:${size}px;background:rgba(0,0,0,.55)`}><${Icon} g="Lock" size=${Math.round(size * 0.46)} color="#fff"/></span>`;
 /** A song in a list: tap the cover to play it, the rest to open it. */
 export function SongRow({ track, from, rank, about, trail }) {
   useSession(); useStore(player);
   const t = session.now(track), here = player.current === t.id;
-  return html`<div class="row press" onClick=${(e) => { if (!e.target.closest('button,a')) session.open(`/track/${t.id}`); }}>${rank != null && html`<${Rank} n=${rank}/>`}
-    <${Cover} className="c54" path=${t.cover} seed=${t.id} peaks=${t.peaks} label=${`Play ${t.title}`} onClick=${() => (t.audio ? player.song(t, from || [t]) : session.open(`/track/${t.id}`))}>${t.audio && html`<${PlayDisc} playing=${here && player.playing} size=${28}/>`}<//>
+  return html`<div class="row press" onClick=${(e) => { if (shut(t)) { e.preventDefault(); session.say(SEALED); } else if (!e.target.closest('button,a')) session.open(`/track/${t.id}`); }}>${rank != null && html`<${Rank} n=${rank}/>`}
+    <${Cover} className="c54" path=${t.cover} seed=${t.id} peaks=${t.peaks} label=${`Play ${t.title}`} onClick=${() => (t.audio ? player.song(t, from || [t]) : !shut(t) && session.open(`/track/${t.id}`))}>${shut(t) ? html`<${LockDisc} size=${28}/>` : t.audio && html`<${PlayDisc} playing=${here && player.playing} size=${28}/>`}<//>
     <a class="grow plain" href=${`/track/${t.id}`}><span class="line"><span class="title cut" style=${here ? 'color:var(--accent)' : ''}>${isPhoto(t) ? t.description || 'Photo' : t.title}</span>${t.explicit && html`<${Explicit}/>`}</span><span class="small cut">${names(t)}</span>${about && html`<span class="tiny cut">${about}</span>`}</a>${t.collabId && html`<${IconButton} g="Handshake" label="Collaborate" color="var(--accent)" onClick=${() => session.open(`/collab/${t.collabId}`)}/>`}${trail}</div>`;
 }
 /** A song as a tile in a sideways row. */
@@ -93,7 +97,7 @@ export function BattleCard({ battle, whole }) {
     <div class="versus"><${Verse} b=${b} side="by" whole=${whole}/><${Verse} b=${b} side="to" whole=${whole}/><span class="vs"><${Icon} g="Battle" size=${22}/></span></div>
     ${b.title && html`<h2 class="btitle" onClick=${openIt}>${b.title}</h2>`}
     <${VoteBar} b=${b}/>
-    <div class="footbar"><${FootAction} g="Comment" text=${b.comments > 0 ? compact(b.comments) : 'Comment'} onClick=${openIt}/><${FootAction} g="Share" text="Share" onClick=${() => shareInChat(`battle:${b.id}`)}/><span class="grow"/>
+    <div class="footbar">${b.status === 'open' && !whole ? html`<${FootAction} g="Battle" text="Check it out" onClick=${openIt}/>` : html`<${FootAction} g="Comment" text=${b.comments > 0 ? compact(b.comments) : 'Comment'} onClick=${openIt}/>`}<${FootAction} g="Share" text="Share" onClick=${() => shareInChat(`battle:${b.id}`)}/><span class="grow"/>
       <span class="small end">${b.status === 'voting' ? `${count(b.votes, 'vote')}\u00a0 ·\u00a0 ${left(b.votingEnds)} left` : b.status === 'open' ? `${left(b.answerBy)} to answer` : b.status === 'done' ? count(b.votes, 'vote') : ''}</span></div></article>`;
 }
 /** Whether whoever is looking may put a verse against it: the one called out, or anyone when it's open. */
@@ -101,14 +105,14 @@ export const canAnswer = (b) => b.status === 'open' && (session.isMe(b.calledOut
 export const answerIt = (b) => session.go(`/verse?answer=${b.id}&vs=${b.by?.artist?.handle || ''}`);
 function Verse({ b, side, whole }) {
   const t = b[side];
-  if (!t) return html`<div class="verse none"><${Icon} g="Mic" size=${30} color="var(--dim)"/><span class="small">${b.direct ? `Waiting for ${label(b.calledOut) || 'an answer'}` : 'Waiting for someone to step up'}</span>${!whole && canAnswer(b) && html`<${Push} small look="fame" text=${b.direct ? 'Answer it' : 'Step up'} onClick=${() => answerIt(b)}/>`}</div>`;
+  if (!t) return html`<div class="verse none"><${Icon} g="Mic" size=${30} color="var(--dim)"/><span class="small">${b.direct ? `Waiting for ${label(b.calledOut) || 'an answer'}` : 'Waiting for someone to step up'}</span>${!whole && canAnswer(b) && html`<${Push} small look="fame" text=${b.direct ? 'Answer it' : 'Respond'} onClick=${() => answerIt(b)}/>`}</div>`;
   const here = player.current === t.id, heard = b.heard?.[side] || 0, need = b.need?.[side] || 0;
-  return html`<${Cover} className="verse" path=${t.cover} seed=${t.id} peaks=${t.peaks} label=${`Play ${t.title}`} onClick=${() => playVerse(b, side)}><span class="scrim deep"/><${PlayDisc} playing=${here && (player.playing || player.loading)} size=${56}/>
-    <span class="vfoot"><span class="title cut">${t.title}</span>${here ? html`<${Bar} value=${player.progress} height=${3} back="rgba(255,255,255,.3)"/>` : b.status === 'voting' && need > 0 && heard >= need && !b.yourSide && !b.yourVote ? html`<span class="tiny" style="color:var(--green)"><${Icon} g="Check" size=${13}/> Heard</span>` : html`<span class="tiny">${clock(t.durationMs)}</span>`}</span><//>`;
+  return html`<${Cover} className="verse" path=${t.cover} seed=${t.id} peaks=${t.peaks} label=${shut(t) ? `${t.title}, blind` : `Play ${t.title}`} onClick=${() => (!shut(t) ? playVerse(b, side) : whole ? session.say(SEALED) : session.open(`/battle/${b.id}`))}><span class="scrim deep"/>${shut(t) ? html`<${LockDisc} size=${56}/>` : html`<${PlayDisc} playing=${here && (player.playing || player.loading)} size=${56}/>`}
+    <span class="vfoot"><span class="title cut">${t.title}</span>${shut(t) ? html`<span class="tiny">${b.status === 'open' ? 'Opens when answered' : 'Never opened'}</span>` : here ? html`<${Bar} value=${player.progress} height=${3} back="rgba(255,255,255,.3)"/>` : b.status === 'voting' && need > 0 && heard >= need && !b.yourSide && !b.yourVote ? html`<span class="tiny" style="color:var(--green)"><${Icon} g="Check" size=${13}/> Heard</span>` : html`<span class="tiny">${clock(t.durationMs)}</span>`}</span><//>`;
 }
 /** Voting: a thumb for either side once both were heard, and the split after that. */
 function VoteBar({ b }) {
-  if (b.status === 'open') return html`<p class="small votehint">${b.yourSide === 'by' ? 'They hear yours, then answer on the same beat.' : session.isMe(b.calledOut) ? 'Your move: a verse on the same beat.' : b.direct ? `${label(b.calledOut) || 'They'} can answer with a verse on the same beat.` : 'Anyone can answer with a verse on the same beat.'}</p>`;
+  if (b.status === 'open') return html`<p class="small votehint">${b.blind ? (b.yourSide === 'by' ? "Blind: nobody hears yours until it's answered." : session.isMe(b.calledOut) ? 'Your move. You hear theirs once yours is in.' : "Blind: both verses open once it's answered.") : b.yourSide === 'by' ? 'They hear yours, then answer on the same beat.' : session.isMe(b.calledOut) ? 'Your move: a verse on the same beat.' : b.direct ? `${label(b.calledOut) || 'They'} can answer with a verse on the same beat.` : 'Anyone can answer with a verse on the same beat.'}</p>`;
   const live = b.status === 'voting', n = b.need || {}, h = b.heard || {};
   const ready = n.by > 0 && n.to > 0 && h.by >= n.by && h.to >= n.to;
   const can = live && !b.yourSide && !b.yourVote;

@@ -17,6 +17,8 @@ class SongDraft(start: Mixdown? = null) : PostDraft {
     var lyrics by mutableStateOf("")
     var kind by mutableStateOf(SongKind())
     var explicit by mutableStateOf(false)
+    /** A call to battle people can hear before it is answered. */
+    var visible by mutableStateOf(false)
     var credit by mutableStateOf("")
     /** Who else is on it. */
     var on by mutableStateOf(OnSong())
@@ -121,7 +123,7 @@ internal fun draftOf(x: Parcel): Pair<Route, PostDraft> {
             val mix = file?.let { Mixdown(x.title, it, it.lastModified(), b.optString("lyrics"), x.beat, x.goal) }
             Route.Post(mix, x.goal) to SongDraft(mix).apply {
                 title = b.optString("title"); about = b.optString("description"); lyrics = b.optString("lyrics"); kind = SongKind(b.strings("sound"), b.strings("writing"), b.optString("goingFor"), b.optBoolean("barvis", true), SongDetails.from(b.optJSONObject("music"))); explicit = b.optBoolean("explicit")
-                credit = b.optString("beatCredit"); cover = picture
+                credit = b.optString("beatCredit"); cover = picture; visible = (x.goal as? Goal.CallOut)?.visible == true
                 feats = b.optJSONArray("feats")?.let { a -> (0 until a.length()).map(a::getString) } ?: emptyList()
                 on = on.copy(guests = b.strings("guests"))
             }

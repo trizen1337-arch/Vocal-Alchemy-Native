@@ -279,9 +279,10 @@ fun SongRow(track: Track, session: SocialSession, from: List<Track> = listOf(tra
     val t = session.now(track)
     val player = session.player
     val here = player.current == t.id
-    Row(Modifier.fillMaxWidth().clickable { session.open(Route.TrackPage(t.id)) }.padding(horizontal = inset, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+    val shut = { session.message = SEALED }
+    Row(Modifier.fillMaxWidth().clickable { if (t.sealed) shut() else session.open(Route.TrackPage(t.id)) }.padding(horizontal = inset, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         if (rank != null) Rank(rank)
-        Cover(t.cover, t.id, Modifier.size(54.dp).clickable { session.play(t, from) }, peaks = t.peaks) { if (t.audio != null) PlayDisc(here && player.playing, 28.dp) }
+        Cover(t.cover, t.id, Modifier.size(54.dp).clickable { if (t.sealed) shut() else session.play(t, from) }, peaks = t.peaks) { if (t.sealed) LockDisc(28.dp) else if (t.audio != null) PlayDisc(here && player.playing, 28.dp) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -300,6 +301,13 @@ fun SongRow(track: Track, session: SocialSession, from: List<Track> = listOf(tra
 fun Rank(n: Int) = Text("$n", style = Type.stat.copy(color = if (n <= 3) Colors.warn else Colors.dim, fontSize = if (n < 100) 17.sp else 14.sp, fontFeatureSettings = null), textAlign = TextAlign.Center, modifier = Modifier.width(34.dp).padding(end = 6.dp))
 
 // Battles --------------------------------------------------------------------
+
+/** What a tap on the verse of a blind call says. */
+private const val SEALED = "Nobody hears this one until it's answered"
+
+/** Where the play button would be, on a verse that is closed. */
+@Composable
+private fun LockDisc(size: Dp) = Box(Modifier.size(size).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)), contentAlignment = Alignment.Center) { Icon(Glyph.Lock, Color.White, size * 0.46f) }
 
 /** Two verses against each other: both covers side by side, each half plays its own. */
 @Composable
@@ -331,7 +339,8 @@ fun BattleCard(battle: Battle, session: SocialSession, whole: Boolean = false) {
         if (b.title.isNotBlank()) Text(b.title, style = Type.h2, modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp).clickable(onClick = openIt))
         VoteBar(b, session)
         Row(Modifier.fillMaxWidth().padding(start = 6.dp, end = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FootAction(Glyph.Comment, if (b.comments > 0) compact(b.comments) else "Comment", openIt)
+            if (b.status == "open" && !whole) FootAction(Glyph.Battle, "Check it out", openIt)
+            else FootAction(Glyph.Comment, if (b.comments > 0) compact(b.comments) else "Comment", openIt)
             FootAction(Glyph.Share, "Share") { session.shareInChat("battle:${b.id}") }
             Spacer(Modifier.weight(1f))
             Text(
@@ -358,7 +367,7 @@ private fun Verse(b: Battle, side: String, t: Track?, session: SocialSession, mo
             // On the battle's own page the same button stands under the card.
             if (!whole && b.canAnswer(session)) {
                 Spacer(Modifier.height(10.dp))
-                Push(if (b.direct) "Answer it" else "Step up", { session.answer(b) }, look = Look.Fame, height = 42.dp)
+                Push(if (b.direct) "Answer it" else "Respond", { session.answer(b) }, look = Look.Fame, height = 42.dp)
             }
         }
         return
@@ -366,13 +375,14 @@ private fun Verse(b: Battle, side: String, t: Track?, session: SocialSession, mo
     val here = player.current == t.id
     val heard = if (side == "by") b.heardBy else b.heardTo
     val need = if (side == "by") b.needBy else b.needTo
-    Cover(t.cover, t.id, modifier.clickable { session.playVerse(b, side) }, corner = 0.dp, peaks = t.peaks) {
+    Cover(t.cover, t.id, modifier.clickable { if (!t.sealed) session.playVerse(b, side) else if (whole) session.message = SEALED else session.open(Route.BattlePage(b.id)) }, corner = 0.dp, peaks = t.peaks) {
         Scrim(0.85f)
-        PlayDisc(here && (player.playing || player.loading), 56.dp)
+        if (t.sealed) LockDisc(56.dp) else PlayDisc(here && (player.playing || player.loading), 56.dp)
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(9.dp)) {
             Text(t.title, style = Type.title.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(5.dp))
-            if (here) Bar(player.progress, height = 3.dp, back = Color.White.copy(alpha = 0.3f))
+            if (t.sealed) Text(if (b.status == "open") "Opens when answered" else "Never opened", style = Type.tiny, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            else if (here) Bar(player.progress, height = 3.dp, back = Color.White.copy(alpha = 0.3f))
             else if (b.live && need > 0 && b.yourSide == null && b.yourVote == null) Row(verticalAlignment = Alignment.CenterVertically) {
                 if (heard >= need) { Icon(Glyph.Check, Colors.green, 13.dp); Text(" Heard", style = Type.tiny.copy(color = Colors.green)) } else Text(clock(t.durationMs), style = Type.tiny)
             } else Text(clock(t.durationMs), style = Type.tiny)
@@ -385,7 +395,8 @@ private fun Verse(b: Battle, side: String, t: Track?, session: SocialSession, mo
 private fun VoteBar(b: Battle, session: SocialSession) {
     val share = b.byShare
     if (b.status == "open") return Text(
-        if (b.yourSide == "by") "They hear yours, then answer on the same beat." else if (session.isMe(b.calledOut)) "Your move: a verse on the same beat." else if (b.direct) "${b.calledOut?.label ?: "They"} can answer with a verse on the same beat." else "Anyone can answer with a verse on the same beat.",
+        if (b.blind) (if (b.yourSide == "by") "Blind: nobody hears yours until it's answered." else if (session.isMe(b.calledOut)) "Your move. You hear theirs once yours is in." else "Blind: both verses open once it's answered.")
+        else if (b.yourSide == "by") "They hear yours, then answer on the same beat." else if (session.isMe(b.calledOut)) "Your move: a verse on the same beat." else if (b.direct) "${b.calledOut?.label ?: "They"} can answer with a verse on the same beat." else "Anyone can answer with a verse on the same beat.",
         style = Type.small, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
     )
     val ready = b.needBy > 0 && b.needTo > 0 && b.heardBy >= b.needBy && b.heardTo >= b.needTo

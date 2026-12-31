@@ -219,7 +219,7 @@ export async function town(realNow = Date.now()) {
   const call = await verse('call', p.nova_slate, 'Your Move', ['hills', '#9e8cff', '#0c1120', 5], beats.booming);
   const { battle: called } = await must(w.post('/v1/battles', p.nova_slate, { trackId: call, to: 'sots', title: 'Night pen' }));
   const wanted = await verse('wanted', p.quietstorm, 'Anybody Home', ['smoke', '#45a6f5', '#1b2a49', 3], beats.tape);
-  await must(w.post('/v1/battles', p.quietstorm, { trackId: wanted, title: 'Whoever wants it' }));
+  await must(w.post('/v1/battles', p.quietstorm, { trackId: wanted, title: 'Whoever wants it', blind: true }));
 
   // Contest, beat of the day, news, playlists
   const contest = await must(w.post('/v1/admin/contests', owner, { title: 'Flip the Porch Light', rules: 'One verse and one hook, made this week. Keep the beat as it is.\nThe three highest from the judges win.', prize: 'A studio day in Bay City', startsAt: w.now() - DAY, endsAt: realNow + 4 * DAY, beatTitle: 'Porch Light', bpm: 88, beatCleared: true }));

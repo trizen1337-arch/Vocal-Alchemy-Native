@@ -388,7 +388,11 @@ class Uploads internal constructor(private val context: Context, private val s: 
                 patiently(p) { s.api.post("/v1/matches/${goal.matchup}/verse", "trackId" to id, "round" to goal.round) }
                 Arrived(Route.Battles(4), "leagues", "Round ${goal.round} submitted")
             }
-            goal is Goal.CallOut -> callOut(p, id, goal).let { Arrived(Route.BattlePage(it), "battle:$it", if (goal.handle != null) "@${goal.handle} has been called out" else "Your battle is open") }
+            goal is Goal.CallOut -> callOut(p, id, goal).let {
+                val said = if (goal.handle != null) "@${goal.handle} has been called out" else "Your battle is open"
+                // A server from before blind battles puts it up for everybody to hear, and that has to be said.
+                Arrived(Route.BattlePage(it.id), "battle:${it.id}", if (goal.visible || it.blind) said else "$said. People can hear your verse")
+            }
             goal is Goal.Answer -> { answer(p, id, goal); Arrived(Route.BattlePage(goal.battle), "battle:${goal.battle}", "Your answer is in. Voting is open") }
             goal is Goal.Enter -> {
                 val inIt = patiently(p) { s.api.track(id) }.contestId == goal.contest
@@ -424,12 +428,12 @@ class Uploads internal constructor(private val context: Context, private val s: 
         p.progress = 0.98f
     }
 
-    private suspend fun callOut(p: Posting, id: String, goal: Goal.CallOut): String = try {
-        patiently(p) { s.api.post("/v1/battles", "trackId" to id, "to" to goal.handle) }.getJSONObject("battle").getString("id")
+    private suspend fun callOut(p: Posting, id: String, goal: Goal.CallOut): Battle = try {
+        patiently(p) { s.api.post("/v1/battles", "trackId" to id, "to" to goal.handle, "blind" to !goal.visible) }.getJSONObject("battle").let(Battle::from)
     } catch (e: ApiException) {
         // Called out already, on a try whose answer was lost.
         if (e.code != "track_in_battle") throw e
-        s.api.battles("mine").first.firstOrNull { it.by?.id == id }?.id ?: throw e
+        s.api.battles("mine").first.firstOrNull { it.by?.id == id } ?: throw e
     }
 
     private suspend fun answer(p: Posting, id: String, goal: Goal.Answer) = try {

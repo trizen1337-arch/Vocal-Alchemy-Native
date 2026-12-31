@@ -10,7 +10,7 @@ import { RULES, REACTIONS, GENRES } from './rules.js';
 import { prize } from './rewards.js';
 import { allowance } from './members.js';
 import { hiddenFromSql, blockedEither } from './graph.js';
-import { trackView, trackViews, person, personCols } from './views.js';
+import { trackView, trackViews, sealedSql, person, personCols } from './views.js';
 import { notice, runAll, milestone } from './notices.js';
 import { setPicture, dropPicture } from './media.js';
 import { placeOf } from './stats.js';
@@ -422,8 +422,15 @@ export async function visibleTrack(env, id, viewer) {
       `SELECT 1 FROM blocks WHERE (blocker_id = ?1 AND blocked_id = ?2) OR (blocker_id = ?2 AND blocked_id = ?1)`,
     ).bind(viewer.id, track.user_id).first();
     if (blocked) fail(404, 'no_track');
+    if (track.battle_only) await requireOpen(env, id, viewer);
   }
   return track;
+}
+/** Nobody hears the verse of a blind call before it is answered. The team does when somebody reported it, as with private words. */
+async function requireOpen(env, id, viewer) {
+  const r = await env.DB.prepare(`SELECT ${sealedSql('t')} sealed, EXISTS (SELECT 1 FROM reports r WHERE (r.target_type = 'track' AND r.target_id = t.id)
+    OR (r.target_type = 'battle' AND r.target_id IN (SELECT w.id FROM battles w WHERE w.by_track = t.id))) told FROM tracks t WHERE t.id = ?`).bind(id).first();
+  if (r.sealed && !(r.told && rank(viewer) > 0)) fail(403, 'sealed', 'Nobody hears this one until somebody has answered it');
 }
 
 /** GET /v1/tracks/:id: the song with its words, the comment on top and the battle it is in. */

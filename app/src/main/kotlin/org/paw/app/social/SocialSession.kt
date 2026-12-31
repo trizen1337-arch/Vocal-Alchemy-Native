@@ -134,8 +134,8 @@ sealed interface Route {
 
 /** What a new song is for, beyond being heard. */
 sealed interface Goal {
-    /** A verse that calls [handle] out, or anyone when it is null. */
-    data class CallOut(val handle: String?, val matchup: String? = null, val round: Int = 0) : Goal
+    /** A verse that calls [handle] out, or anyone when it is null. It is blind, heard by nobody until it is answered, unless it is [visible]. */
+    data class CallOut(val handle: String?, val matchup: String? = null, val round: Int = 0, val visible: Boolean = false) : Goal
     data class Answer(val battle: String, val against: String) : Goal
     data class Enter(val contest: String, val title: String) : Goal
     /** One verse for a cypher, and the song its host makes of everybody's. */

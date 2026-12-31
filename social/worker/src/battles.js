@@ -3,7 +3,7 @@
 // counts once both sides were heard, checked against the clock like judging.
 
 import { fail, json, body, now, newId, str, int, marks, HOUR, DAY } from './util.js';
-import { requireUser } from './auth.js';
+import { requireUser, rank } from './auth.js';
 import { RULES } from './rules.js';
 import { trackViews, person, personCols } from './views.js';
 import { notice, runAll } from './notices.js';
@@ -32,6 +32,11 @@ export async function battleViews(env, rows, viewer) {
     env.DB.prepare(`SELECT ${personCols('u', 'u')} FROM users u WHERE u.id IN (${marks(called.length ? called : [''])})`).bind(...(called.length ? called : [''])),
   ])).map((r) => r.results);
   const songs = new Map((await trackViews(env, rows.flatMap((r) => [r.by_track, r.to_track]).filter(Boolean), viewer.id)).map((s) => [s.id, s]));
+  // What somebody reported the team has to be able to hear.
+  const closed = rank(viewer) > 0 ? rows.filter((r) => songs.get(r.by_track)?.sealed).map((r) => r.id) : [];
+  if (closed.length) for (const { target_id } of (await env.DB.prepare(`SELECT DISTINCT target_id FROM reports WHERE target_type = 'battle' AND target_id IN (${marks(closed)})`).bind(...closed).all()).results) {
+    const s = songs.get(rows.find((r) => r.id === target_id).by_track); s.audio = `/v1/media/${s.id}/audio`;
+  }
   return rows.map((r) => {
     const vote = votes.find((v) => v.battle_id === r.id)?.side ?? null;
     const heard = (side) => ears.find((e) => e.battle_id === r.id && e.side === side)?.heard_ms ?? 0;
@@ -45,6 +50,7 @@ export async function battleViews(env, rows, viewer) {
       title: r.title,
       status: r.status,
       direct: !!r.direct,
+      blind: !!r.blind, // nobody hears the first verse until it is answered
       createdAt: r.created_at,
       answerBy: r.answer_by,
       votingEnds: r.voting_ends,
@@ -93,6 +99,8 @@ export async function createBattle(request, env) {
   const open = (await env.DB.prepare(`SELECT COUNT(*) n FROM battles WHERE by_id = ? AND status = 'open'`).bind(user.id).first()).n;
   if (open >= RULES.battlesOpenPerUser) fail(409, 'battle_limit', `You can have ${RULES.battlesOpenPerUser} calls waiting at a time`);
   const track = await myVerse(env, user, b.trackId);
+  // A song that is out can be heard already, and saying otherwise would be a lie.
+  if (b.blind === true && !track.battle_only) fail(409, 'not_blind', 'People can hear that song already, so it can’t be sent blind');
   let to = null;
   if (b.to) {
     to = await userByHandle(env, b.to);
@@ -103,8 +111,8 @@ export async function createBattle(request, env) {
   const t = now(env);
   await runAll(env, [
     env.DB.prepare(
-      `INSERT INTO battles (id, title, beat_id, by_id, by_track, to_id, direct, created_at, answer_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, title, track.beat_id, user.id, track.id, to?.id ?? null, to ? 1 : 0, t, t + (to ? RULES.battleAnswerHours * HOUR : RULES.battleOpenDays * DAY)),
+      `INSERT INTO battles (id, title, beat_id, by_id, by_track, to_id, direct, created_at, answer_by, blind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, title, track.beat_id, user.id, track.id, to?.id ?? null, to ? 1 : 0, t, t + (to ? RULES.battleAnswerHours * HOUR : RULES.battleOpenDays * DAY), b.blind === true ? 1 : 0),
     to && notice(env, { to: to.id, key: `battle:${id}`, kind: 'called_out', actor: user.id, track: track.id, ref: id, body: title }),
   ]);
   return json({ battle: await battleView(env, id, user) }, 201);

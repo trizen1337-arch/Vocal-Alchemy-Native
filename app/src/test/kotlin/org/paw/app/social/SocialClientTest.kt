@@ -230,7 +230,7 @@ class SocialClientTest {
     fun aSongRemembersWhatItIsForUntilItGotThere() {
         val song = java.nio.file.Files.createTempDirectory("song").toFile()
         val beat = BeatTag("e_1", "Porch Light", Person("doc", "Beat Doctor"))
-        for (goal in listOf(Goal.Answer("w_1", "nova"), Goal.CallOut("kay"), Goal.CallOut(null), Goal.Enter("x_1", "Flip it"))) {
+        for (goal in listOf(Goal.Answer("w_1", "nova"), Goal.CallOut("kay"), Goal.CallOut(null), Goal.CallOut("kay", visible = true), Goal.Enter("x_1", "Flip it"))) {
             SongNote.write(song, beat, goal)
             assertEquals(beat to goal, SongNote.read(song))
         }

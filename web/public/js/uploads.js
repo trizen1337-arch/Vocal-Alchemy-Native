@@ -192,7 +192,11 @@ class Uploads extends Store {
       await ask(() => api.post('/v1/matches/' + encodeURIComponent(g.matchup) + '/verse', { round: g.round, trackId: id }));
       return ['/battles?tab=4', 'Round submitted'];
     }
-    if (g?.kind === 'callout') return [`/battle/${await this.#callOut(id, g, ask)}`, g.who ? `@${g.who} has been called out` : 'Your battle is open'];
+    if (g?.kind === 'callout') {
+      const b = await this.#callOut(id, g, ask), said = g.who ? `@${g.who} has been called out` : 'Your battle is open';
+      // A server from before blind battles puts it up for everybody to hear, and that has to be said.
+      return [`/battle/${b.id}`, g.visible || b.blind ? said : `${said}. People can hear your verse`];
+    }
     if (g?.kind === 'answer') { await this.#answer(id, g, ask); return [`/battle/${g.battle}`, 'Your answer is in. Voting is open']; }
     if (g?.kind === 'contest') { const t = (await ask(() => api.get(`/v1/tracks/${id}`))).track; return [`/contest/${g.contest}`, t.contestId === g.contest ? `You're in ${g.title}` : `Posted, but ${g.title} is closed`]; }
     return [`/track/${id}`, 'Posted, and up for judging'];
@@ -218,11 +222,11 @@ class Uploads extends Store {
     p.progress = 0.98; this.emit();
   }
   async #callOut(id, g, ask) {
-    try { return (await ask(() => api.post('/v1/battles', { trackId: id, to: g.who }))).battle.id; } catch (e) {
+    try { return (await ask(() => api.post('/v1/battles', { trackId: id, to: g.who, blind: !g.visible }))).battle; } catch (e) {
       // Called out already, on a try whose answer was lost.
       const mine = e.code === 'track_in_battle' && (await api.get('/v1/battles?tab=mine')).battles.find((b) => b.by?.id === id);
       if (!mine) throw e;
-      return mine.id;
+      return mine;
     }
   }
   async #answer(id, g, ask) {

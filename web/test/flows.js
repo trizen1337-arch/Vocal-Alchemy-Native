@@ -266,7 +266,8 @@ const FLOWS = {
   },
   async 'an open battle and a call-out are answered from the card'() {
     const p = await person('rookiemarz', '/battles?tab=1');
-    await p.press('Step up'); await p.see("The verse you're answering").waitFor(); await p.see('Or send what you have').waitFor(); await p.done();
+    await p.see('Opens when answered').waitFor(); await p.see("Blind: both verses open once it's answered.").waitFor(); await p.see('Check it out').waitFor();
+    await p.press('Respond'); await p.see("The verse you're answering. Blind until you do").waitFor(); await p.see('Or send what you have').waitFor(); await p.done();
     const s = await person('sots', '/battles?tab=2'); await s.press('Answer it'); await s.see("The verse you're answering").waitFor(); await s.done();
   },
   async 'voting only after both were heard'() {

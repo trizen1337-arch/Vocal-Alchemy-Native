@@ -16,12 +16,13 @@ export const isCypher = (g) => g?.kind === 'verse' || g?.kind === 'cypher';
 export function goalQuery(g) {
   if (!g || isCypher(g) || g.kind === 'shared') return ''; // those never travel in an address
   const p = new URLSearchParams(g.kind === 'callout' ? { call: g.who || '' } : g.kind === 'answer' ? { answer: g.battle, vs: g.who || '' } : { contest: g.contest, name: g.title || '' });
+  if (g.visible) p.set('visible', '1');
   if (g.matchup) { p.set('matchup', g.matchup); p.set('round', g.round); }
   return p.toString();
 }
 export function goalOf(p) {
   if (p.has('call') && p.has('matchup')) return { ...callOut(p.get('call')), matchup: p.get('matchup'), round: Number(p.get('round')) };
-  if (p.has('call')) return callOut(p.get('call'));
+  if (p.has('call')) return p.has('visible') ? { ...callOut(p.get('call')), visible: true } : callOut(p.get('call'));
   if (p.has('answer')) return answer(p.get('answer'), p.get('vs'));
   if (p.has('contest')) return enter(p.get('contest'), p.get('name'));
   return null;

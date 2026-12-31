@@ -53,7 +53,7 @@ import org.paw.app.ui.Colors
 // (web/public/js/quiet.js); the page behind the link is always the website's.
 
 /** Which of the parts that can be switched are on. An older server knows none of them. */
-data class Features(val safety: Boolean = false, val quiet: Boolean = false)
+data class Features(val safety: Boolean = false, val quiet: Boolean = false, val blindBattles: Boolean = false)
 
 data class QuietSong(val id: String, val title: String, val look: Int, val durationMs: Long, val beat: String, val plays: Int)
 data class QuietPage(val id: String, val name: String, val look: Int, val paused: Boolean, val link: String?, val yours: Boolean, val songs: List<QuietSong>) {
@@ -68,7 +68,7 @@ data class QuietHome(val on: Boolean = false, val invited: Boolean = false, val 
 data class QuietPerson(val handle: String, val pages: Int, val songs: Int)
 
 private suspend fun <T> orNothing(nothing: T, ask: suspend () -> T): T = try { ask() } catch (e: ApiException) { if (e.status == 404) nothing else throw e }
-suspend fun SocialApi.features(): Features = orNothing(Features()) { get("/v1/features").let { Features(it.optBoolean("safety"), it.optBoolean("quiet")) } }
+suspend fun SocialApi.features(): Features = orNothing(Features()) { get("/v1/features").let { Features(it.optBoolean("safety"), it.optBoolean("quiet"), it.optBoolean("blindBattles")) } }
 suspend fun SocialApi.quiet(): QuietHome = orNothing(QuietHome()) { get("/v1/quiet").let { QuietHome(it.optBoolean("on"), it.optBoolean("invited"), it.optInt("most"), it.list("pages", QuietPage::from)) } }
 
 private val LOOKS = listOf(

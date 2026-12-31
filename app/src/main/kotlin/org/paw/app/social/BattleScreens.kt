@@ -128,7 +128,7 @@ private fun Step(session: SocialSession, b: Battle, again: () -> Unit) {
         when {
             b.canAnswer(session) -> {
                 Text(if (called) "${b.by?.artist?.label} is calling you out. You have ${left(b.answerBy)}." else "Anyone can step up. First answer is in.", style = Type.small.copy(fontSize = 14.sp))
-                Push(if (called) "Answer it" else "Step up", { session.answer(b) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Mic)
+                Push(if (called) "Answer it" else "Respond", { session.answer(b) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Mic)
                 if (called) Push("Not this time", { session.ask("Pass on this one?", "${b.by?.artist?.label} hears that you passed. It doesn't count as a loss.", "Pass", danger = false) { session.call { session.api.post("/v1/battles/${b.id}/decline"); again() } } }, Modifier.fillMaxWidth(), look = Look.Quiet)
             }
             b.status == "expired" -> Text("Nobody answered in time.", style = Type.small)

@@ -357,10 +357,25 @@ class SocialScreens : SnapshotBase() {
     @Test fun an_open_battle_is_answered_from_its_card() {
         val s = DemoTown.session(Tab.Feed, Route.Battles(1), handle = "rookiemarz")
         open(s)
-        waitFor("Step up")
-        text("Step up").performClick()
+        waitFor("Respond")
+        // Blind, so there is a lock where the play button would be.
+        waitFor("Opens when answered")
+        waitFor("Blind: both verses open once it's answered.")
+        waitFor("Check it out")
+        look("social-battle-blind", s)
+        text("Respond").performClick()
         wait("a verse to get") { ((s.stack.lastOrNull() as? Route.GetVerse)?.goal as? Goal.Answer)?.against == "quietstorm" }
-        waitFor("The verse you're answering")
+        waitFor("The verse you're answering. Blind until you do")
+    }
+    @Test fun a_call_to_battle_is_blind_unless_it_is_switched() {
+        val s = DemoTown.session(Tab.Feed, Route.Post(Mixdown("Under Wraps", mix(), System.currentTimeMillis()), Goal.CallOut(null)))
+        open(s)
+        waitFor("Let people hear it first")
+        waitFor("Whoever answers first is in. They hear yours once theirs is in.")
+        look("social-battle-send", s)
+        text("Let people hear it first").performScrollTo().performClick()
+        waitFor("People can play your verse right away")
+        waitFor("Whoever answers first is in. Voting opens after that.")
     }
 
     @Test fun a_vote_counts_after_both_were_heard() {
