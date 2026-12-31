@@ -354,6 +354,14 @@ class SocialScreens : SnapshotBase() {
     @Test fun cypher_wanted() = shot("social-cypher-asked", "I'm in", DemoTown.session(Tab.Feed, Route.CypherPage(DemoTown.id("loud"))))
     @Test fun new_cypher() = shot("social-cypher-new", "Start it", DemoTown.session(Tab.Feed, Route.NewCypher()))
     @Test fun battles() = shot("social-battles", "Start a battle", DemoTown.session(Tab.Feed, Route.Battles(1)))
+    @Test fun an_open_battle_is_answered_from_its_card() {
+        val s = DemoTown.session(Tab.Feed, Route.Battles(1), handle = "rookiemarz")
+        open(s)
+        waitFor("Step up")
+        text("Step up").performClick()
+        wait("a verse to get") { ((s.stack.lastOrNull() as? Route.GetVerse)?.goal as? Goal.Answer)?.against == "quietstorm" }
+        waitFor("The verse you're answering")
+    }
 
     @Test fun a_vote_counts_after_both_were_heard() {
         val id = DemoTown.id("live")

@@ -90,15 +90,18 @@ export function BattleCard({ battle, whole }) {
   const Side = (p, won, right) => (p ? html`<a class=${cx('side', right && 'right')} href=${`/u/${p.handle}`}><${Face} person=${p} size=${42} plain=${!!b.winner} ring=${won ? 'var(--warn)' : null}/><${Name} person=${p}/></a>` : html`<span class=${cx('side', right && 'right')}>${right && html`<span class="title dim">You?</span>`}</span>`);
   return html`<article class="card battle">
     <${Band} color=${BATTLE} name=${b.status === 'done' ? 'Battle over' : b.status === 'open' ? (b.direct ? 'Call-out' : 'Open battle') : 'Battle'}>${Side(l, b.winner === 'by')}${Side(r, b.winner === 'to', true)}<//>
-    <div class="versus"><${Verse} b=${b} side="by"/><${Verse} b=${b} side="to"/><span class="vs"><${Icon} g="Battle" size=${22}/></span></div>
+    <div class="versus"><${Verse} b=${b} side="by" whole=${whole}/><${Verse} b=${b} side="to" whole=${whole}/><span class="vs"><${Icon} g="Battle" size=${22}/></span></div>
     ${b.title && html`<h2 class="btitle" onClick=${openIt}>${b.title}</h2>`}
     <${VoteBar} b=${b}/>
     <div class="footbar"><${FootAction} g="Comment" text=${b.comments > 0 ? compact(b.comments) : 'Comment'} onClick=${openIt}/><${FootAction} g="Share" text="Share" onClick=${() => shareInChat(`battle:${b.id}`)}/><span class="grow"/>
       <span class="small end">${b.status === 'voting' ? `${count(b.votes, 'vote')}\u00a0 ·\u00a0 ${left(b.votingEnds)} left` : b.status === 'open' ? `${left(b.answerBy)} to answer` : b.status === 'done' ? count(b.votes, 'vote') : ''}</span></div></article>`;
 }
-function Verse({ b, side }) {
+/** Whether whoever is looking may put a verse against it: the one called out, or anyone when it's open. */
+export const canAnswer = (b) => b.status === 'open' && (session.isMe(b.calledOut) || (!b.direct && !b.yourSide));
+export const answerIt = (b) => session.go(`/verse?answer=${b.id}&vs=${b.by?.artist?.handle || ''}`);
+function Verse({ b, side, whole }) {
   const t = b[side];
-  if (!t) return html`<div class="verse none"><${Icon} g="Mic" size=${30} color="var(--dim)"/><span class="small">${b.direct ? `Waiting for ${label(b.calledOut) || 'an answer'}` : 'Waiting for someone to step up'}</span></div>`;
+  if (!t) return html`<div class="verse none"><${Icon} g="Mic" size=${30} color="var(--dim)"/><span class="small">${b.direct ? `Waiting for ${label(b.calledOut) || 'an answer'}` : 'Waiting for someone to step up'}</span>${!whole && canAnswer(b) && html`<${Push} small look="fame" text=${b.direct ? 'Answer it' : 'Step up'} onClick=${() => answerIt(b)}/>`}</div>`;
   const here = player.current === t.id, heard = b.heard?.[side] || 0, need = b.need?.[side] || 0;
   return html`<${Cover} className="verse" path=${t.cover} seed=${t.id} peaks=${t.peaks} label=${`Play ${t.title}`} onClick=${() => playVerse(b, side)}><span class="scrim deep"/><${PlayDisc} playing=${here && (player.playing || player.loading)} size=${56}/>
     <span class="vfoot"><span class="title cut">${t.title}</span>${here ? html`<${Bar} value=${player.progress} height=${3} back="rgba(255,255,255,.3)"/>` : b.status === 'voting' && need > 0 && heard >= need && !b.yourSide && !b.yourVote ? html`<span class="tiny" style="color:var(--green)"><${Icon} g="Check" size=${13}/> Heard</span>` : html`<span class="tiny">${clock(t.durationMs)}</span>`}</span><//>`;
