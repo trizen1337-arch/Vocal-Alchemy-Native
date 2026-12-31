@@ -127,7 +127,7 @@ private fun PersonPage(session: SocialSession, p: Profile, mine: Boolean, busy: 
             if (p.links.isNotEmpty()) item { LinksRow(p.links) }
             item { Tabs(tabs, tab, { tab = it }, Modifier.padding(top = 10.dp)) }
             when (tab) {
-                0 -> songTab(session, p, songs, mine, order) { order = it }
+                0 -> { songTab(session, p, songs, mine, order) { order = it }; if (p.tracks > 0) item { SoundsLike(session, p.handle) } }
                 1 -> item { UserBattles(session, p, mine) }
                 2 -> item { UserPlaylists(session, p, mine) }
                 else -> item { NotPosted(session) }

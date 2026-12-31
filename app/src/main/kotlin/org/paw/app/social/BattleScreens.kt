@@ -221,6 +221,7 @@ fun BeatScreen(session: SocialSession, id: String, goal: Goal?) {
                     }
                 }
                 if (goal == null) item { Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Push("Battle someone on it", { session.open(Route.GetVerse(Goal.CallOut(null), BeatTag(beat.id, beat.title, beat.by))) }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Battle); Push("Start a collab on it", { session.open(Route.NewCollab(beat = beat.id)) }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Handshake) } }
+                item { BeatMusic(session, beat.id) }
                 item { Section("Songs on this beat") }
                 if (songs.isEmpty()) item { Text("Nobody has recorded on it yet.", style = Type.small, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
                 items(songs, key = { it.id }) { SongRow(it, session, songs, about = "${count(it.plays, "play")}  ·  ${ago(it.at)}") }

@@ -63,6 +63,7 @@ fun DiscoverScreen(session: SocialSession) {
         Pull(load.busy, { load.again() }) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
                 OnAir(session)
+                ListenLead(session)
                 if (d != null) DiscoveryShelves(d, session)
                 Section("Get recognized")
                 val prize = d?.contests?.firstOrNull()

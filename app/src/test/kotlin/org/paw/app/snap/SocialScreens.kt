@@ -270,27 +270,31 @@ class SocialScreens : SnapshotBase() {
         waitFor("People come for")
         look("social-style", s)
     }
-    /** Two tags of each kind at most, and one of one's own. */
+    /** Tags from the long list, by typing or by looking, and one of one's own. */
     @Test fun what_kind_of_song() {
         val id = DemoTown.song("moving")
         val s = DemoTown.session(Tab.Me, Route.EditTrack(id))
         open(s)
         waitFor("How does it sound?")
         waitFor("Hip hop")
-        text("Your own").performScrollTo().performClick()
-        icon("Type a style").performScrollTo().performTextInput("Porch Soul")
+        text("All 233").performScrollTo().performClick()
+        waitFor("Barvis goes by the first two")
+        settle()
+        look("social-tags-all", s)
+        icon("Type to find one").performTextInput("Porch Soul")
         waitFor("Add “porch soul”")
         settle()
         look("social-kinds-own", s)
-        text("Add “porch soul”").performScrollTo().performClick()
+        text("Add “porch soul”").performClick()
         wait("it picked") { !there("Add “porch soul”") && there("Porch soul") }
+        text("Done").performClick()
         settle()
         look("social-kinds", s)
         text("Save").performScrollTo().performClick()
         wait("saved") { s.message == "Saved" }
         s.message = null
         val t = runBlocking { s.api.track(id) }
-        assertEquals(listOf("porch soul") to listOf("conscious"), t.sound to t.writing)
+        assertEquals(listOf("lo-fi", "boom bap", "porch soul") to listOf("conscious"), t.sound to t.writing)
     }
 
     @Test fun feat_song() = shot("social-feat-song", "Three pens", DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("mecca"))))
@@ -709,6 +713,50 @@ class SocialScreens : SnapshotBase() {
     // Deivox Radio, judge sessions and the team ----------------------------------------------
 
     @Test fun radio() = shot("social-radio", "Coming up", DemoTown.session(Tab.Discover, Route.Radio))
+    // Listening ---------------------------------------------------------------------------------
+
+    @Test fun listen() = shot("social-listen", "Your station", DemoTown.session(Tab.Discover, Route.Listen))
+    @Test fun listen_yours() = shot("social-listen-2", "Your station", DemoTown.session(Tab.Discover, Route.Listen), scrollTo = "Open the studio")
+    @Test fun station() = shot("social-station", "It starts with", DemoTown.session(Tab.Discover, Route.StationPage("you")))
+    @Test fun station_of_a_feel() = shot("social-station-word", "More of this", DemoTown.session(Tab.Discover, Route.StationPage("mood:dark")))
+    @Test fun explore() = shot("social-explore", "Trap", DemoTown.session(Tab.Discover, Route.Explore()))
+    @Test fun a_word() = shot("social-word", "Next to it", DemoTown.session(Tab.Discover, Route.WordPage("sound", "trap")))
+    @Test fun liked() = shot("social-liked", "Gold Teeth", DemoTown.session(Tab.Discover, Route.Liked))
+    @Test fun played() = shot("social-history", "Only you can see this", DemoTown.session(Tab.Discover, Route.History))
+    @Test fun listening() = shot("social-listening", "What it goes by", DemoTown.session(Tab.Discover, Route.Listening))
+    @Test fun beats_like() = shot("social-beats-like", "Beats that go with it", DemoTown.session(Tab.Discover, Route.BeatsLike(DemoTown.beat("porch"))))
+    @Test fun what_it_is_like() {
+        val s = DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song("wicked")))
+        open(s)
+        waitFor("Send to Hot")
+        wait("the card") { runCatching { scroll("What it's like") }.isSuccess }
+        text("What it's like").performClick()
+        waitFor("Said by the artist")
+        look("social-music", s)
+    }
+    /** A station plays, is skipped without end, and the queue of a list can be changed. */
+    @Test fun playing_on() {
+        val s = DemoTown.session(Tab.Discover, Route.StationPage("you"))
+        open(s)
+        waitFor("It starts with")
+        icon("Play the station").performClick()
+        wait("it is on") { s.onAir && s.nowPlaying != null && s.station?.key == "you" }
+        s.open(Route.Playing)
+        waitFor("Up next")
+        look("social-playing", s)
+        repeat(12) { val was = s.nowPlaying?.id; s.skip(1); wait("the next one, $it") { s.nowPlaying?.id != was } }
+        assertTrue("The station is still on", s.onAir && s.station?.key == "you")
+        val list = runBlocking { s.api.radio().line }.take(4)
+        s.play(list[0], list)
+        assertEquals("A song somebody picks is no station", null, s.station)
+        s.queue.move(list[3].id, -999, list[0].id)
+        assertEquals(listOf(list[0], list[3], list[1], list[2]).map { it.id }, s.queue.songs.map { it.id })
+        s.skip(1)
+        assertEquals(list[3].id, s.nowPlaying?.id)
+        s.stopPlaying()
+        assertEquals(null, s.nowPlaying)
+    }
+
     @Test fun radio_picks() = shot("social-radio-picks", "First week here, and already this", DemoTown.session(Tab.Discover, Route.RadioPicks))
     private fun judges(song: String, shows: String, name: String) {
         val s = DemoTown.session(Tab.Feed, Route.TrackPage(DemoTown.song(song)))

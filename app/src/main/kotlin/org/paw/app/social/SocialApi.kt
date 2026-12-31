@@ -295,6 +295,9 @@ class SocialApi(
     suspend fun teamCard(type: String, id: String) = TeamCard.from(get("/v1/team/$type/${q(id)}"))
     suspend fun teamLog(before: Long?): Pair<List<Deed>, Long?> { val r = get("/v1/admin/log" + (before?.let { "?before=$it" } ?: "")); return r.list("items", Deed::from) to if (r.isNull("next")) null else r.optLong("next") }
     suspend fun radio() = Station.from(get("/v1/radio"))
+    /** A station: the line for [key] as it is for whoever asks, without the songs in [not], and with less like the ones in [skipped]. */
+    suspend fun station(key: String, not: List<String> = emptyList(), skipped: List<String> = emptyList()) =
+        Station.from(get("/v1/radio/station?key=${q(key)}" + (if (not.isEmpty()) "" else "&not=${not.joinToString(",")}") + if (skipped.isEmpty()) "" else "&skip=${skipped.joinToString(",")}"))
     suspend fun radioPicks() = get("/v1/radio/picks").list("picks") { Pick(it.optJSONObject("track")?.let(Track::from), Person.from(it.optJSONObject("by")), it.optString("note")) }
     suspend fun sessionDesk(track: String) = SessionDesk.from(get("/v1/tracks/$track/session"))
     /** Your playlists, and for the team Deivox's own. */

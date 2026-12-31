@@ -107,6 +107,17 @@ sealed interface Route {
     data object Helpers : Route
     data object Money : Route
     data object Radio : Route
+    data object Listen : Route
+    /** A station by its key: "you", "mood:dark", "song:t_1". */
+    data class StationPage(val key: String) : Route
+    data object Playing : Route
+    data class Explore(val facet: String = "sound") : Route
+    data class WordPage(val facet: String, val term: String) : Route
+    data object Liked : Route
+    data object History : Route
+    data object Listening : Route
+    /** Beats that go with a song, or with a beat; with what one makes when [of] is null. */
+    data class BeatsLike(val of: String? = null) : Route
     data object RadioPicks : Route
     data object NewContest : Route
     data object NewNews : Route
@@ -330,6 +341,8 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
             "problems" -> open(Route.Problems)
             "membership" -> open(Route.MembershipPage)
             "radio" -> open(Route.Radio)
+            "listen" -> open(Route.Listen)
+            "station" -> open(Route.StationPage(id))
             "reports" -> open(Route.Reports)
             "team" -> open(Route.Team)
             "career" -> open(Route.CareerPage)
@@ -389,6 +402,9 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     private val kept = object : LinkedHashMap<String, Any>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Any>) = size > 80
     }
+
+    /** Whatever was kept under [key] is fetched anew the next time. */
+    internal fun forgetKept(key: String) { kept.remove(key) }
 
     @Suppress("UNCHECKED_CAST")
     @Composable
@@ -511,16 +527,51 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     /** The song in the player and the ones around it. */
     var nowPlaying: Track? by mutableStateOf(null)
         private set
-    private var queue: List<Track> = emptyList()
+    val queue = PlayQueue().apply {
+        mixing(this@SocialSession.prefs.getBoolean(KEY_SHUFFLE, false), null)
+        repeat = Repeat.entries.firstOrNull { it.name == this@SocialSession.prefs.getString(KEY_REPEAT, null) } ?: Repeat.Off
+    }
+    /** When a list is over, whether songs like the last one follow. */
+    var goOn: Boolean by mutableStateOf(this.prefs.getBoolean(KEY_GO_ON, true))
+        private set
+    /** A line that stops where it ends, whatever is chosen: the two verses of a battle. */
+    private var closed = false
+    /** The station that is on. Null for the one line that is the same for everybody. */
+    var station: StationInfo? by mutableStateOf(null)
+        private set
+    /** Why a song is on, by its id, as the server says it. */
+    var why: Map<String, Why> by mutableStateOf(emptyMap())
+        private set
+    /** What was on lately, and what was skipped after a moment. Both stay here and go along with the next question, so that a station doesn't repeat itself. */
+    private var heard: List<String> = emptyList()
+    private var jumped: List<String> = emptyList()
+    private var asked = 0
 
     /** Plays [t], or pauses it if it is the one playing. The rest of [from] follows. */
     fun play(t: Track, from: List<Track> = listOf(t)) {
         if (player.current == t.id) return player.toggle()
         battleStation = false
-        onAir = false
-        queue = from.filter { it.audio != null }
+        offAir()
+        closed = t.artist.handle.isBlank()
+        queue.play(from, t.id)
         start(t)
     }
+    private fun offAir() { onAir = false; station = null; why = emptyMap(); closed = false; asked++ }
+
+    fun shuffle(on: Boolean) { queue.mixing(on, player.current, mixed = onAir || battleStation); prefs.edit().putBoolean(KEY_SHUFFLE, on).apply() }
+    /** Off, the whole list, one song, and off again. */
+    fun repeat() { queue.repeat = Repeat.entries[(queue.repeat.ordinal + 1) % Repeat.entries.size]; prefs.edit().putString(KEY_REPEAT, queue.repeat.name).apply() }
+    fun goOn(on: Boolean) { goOn = on; prefs.edit().putBoolean(KEY_GO_ON, on).apply() }
+
+    /** Puts [t] right after what is on, or at the end. With nothing on, it plays. */
+    fun queueUp(t: Track, soon: Boolean) {
+        if (t.audio == null || t.id == player.current) return
+        if (nowPlaying == null) return play(t)
+        queue.add(t, player.current, soon)
+        message = if (soon) "${t.title} plays next" else "${t.title} is in the queue"
+    }
+    /** Goes to a song of the list. */
+    fun jumpTo(t: Track) { if (player.current == t.id) player.toggle() else start(t) }
 
     /** Plays [t] from so many [seconds] on. */
     fun playAt(t: Track, seconds: Double) {
@@ -533,27 +584,89 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         private set
 
     /** Tunes in, or pauses. Starts with what is on now, or with [from] of the [line]. */
-    fun tuneIn(line: List<Track>, from: Track? = null) {
+    fun tuneIn(line: List<Track>, from: Track? = null, why: Map<String, Why> = emptyMap()) {
         val songs = line.filter { it.audio != null }
         val first = from ?: songs.firstOrNull() ?: return
-        if (onAir && (from == null || player.current == first.id)) return player.toggle()
+        if (onAir && station == null && (from == null || player.current == first.id)) return player.toggle()
         battleStation = false
+        offAir()
         onAir = true
-        queue = songs
+        this.why = why
+        queue.line(songs)
         if (player.current == first.id) { if (!player.playing) player.toggle() } else start(first)
     }
 
+    /** Tunes in to a station, or pauses it. [got] is what the server gave for it, if a page has that already. */
+    fun tuneTo(key: String, got: Station? = null, from: Track? = null) {
+        if (onAir && station?.key == key && (from == null || player.current == from.id)) return player.toggle()
+        val turn = ++asked
+        call {
+            val r = got ?: api.station(key)
+            if (turn != asked) return@call
+            val songs = r.line.filter { it.audio != null }
+            val first = from ?: songs.firstOrNull() ?: return@call run { message = "Nothing to play on this one yet" }
+            battleStation = false
+            offAir()
+            onAir = true
+            station = r.station
+            why = r.why
+            heard = emptyList()
+            jumped = emptyList()
+            queue.line(songs)
+            if (player.current == first.id) { if (!player.playing) player.toggle() } else start(first)
+        }
+    }
+
+    private var coming: Job? = null
+    /** More of what is on, put after what is there. Asked for ahead of time, so that no gap is heard. */
+    private fun ahead(): Job? {
+        if (!onAir) return null
+        coming?.takeIf { it.isActive }?.let { return it }
+        if (queue.at(player.current) < queue.songs.size - 3) return null
+        val on = station
+        return scope.launch {
+            val r = quietly { if (on == null) api.radio() else api.station(on.key, (heard + queue.songs.map { it.id }).distinct().takeLast(60), jumped) } ?: return@launch
+            if (!onAir || station?.key != on?.key) return@launch
+            why = why + r.why
+            queue.more(r.line, player.current)
+        }.also { coming = it }
+    }
+
     /** The line is played: what is on by now comes after it. */
-    private fun stayTuned() = call {
-        val more = api.radio().line.filter { it.audio != null && it.id != player.current }
-        if (!onAir) return@call
-        if (more.isEmpty()) return@call player.pause()
-        queue = more
-        start(more.first())
+    private fun stayTuned() {
+        val from = player.current
+        val more = ahead()
+        scope.launch {
+            more?.join()
+            if (!onAir || player.current != from) return@launch
+            val next = queue.after(from).firstOrNull() ?: queue.songs.firstOrNull { it.id != from } ?: return@launch player.pause()
+            start(next)
+        }
+    }
+
+    /** The list is over: goes on with songs like the last one, when that is wanted. */
+    private fun onward() {
+        val t = nowPlaying ?: return player.pause()
+        val turn = ++asked
+        scope.launch {
+            val done = queue.songs.map { it.id }
+            val r = quietly { api.station("song:${t.id}", done.takeLast(60)) }
+            if (turn != asked || player.current != t.id) return@launch
+            val more = r?.line.orEmpty().filter { it.audio != null && it.id !in done }
+            if (r == null || more.isEmpty()) { player.pause(); return@launch }
+            onAir = true
+            station = r.station
+            why = r.why
+            heard = done.takeLast(60)
+            jumped = emptyList()
+            queue.more(more, t.id)
+            start(more.first())
+        }
     }
 
     private fun start(t: Track) {
         val path = t.audio ?: return
+        if (onAir) heard = (heard - t.id + t.id).takeLast(60)
         nowPlaying = t
         player.play(t.id, api.url(path), api.authHeaders(), NowPlaying(t.title, t.names(), t.cover, t.durationMs)) {
             val heard = player.lastHeardMs
@@ -578,17 +691,30 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     private var listening: Job? = null
 
     fun skip(by: Int, ended: Boolean = false) {
-        val at = queue.indexOfFirst { it.id == player.current }
-        val next = queue.getOrNull(at + by)
-        if (at >= 0 && next != null) start(next) else if (battleStation && by > 0) nextBattleBlock() else if (onAir && by > 0) stayTuned() else if (ended) { player.pause(); nowPlaying?.let(::listenTo) } // played again, it counts again
+        val songs = queue.songs
+        val at = queue.at(player.current)
+        val next = songs.getOrNull(at + by)
+        val round = queue.repeat == Repeat.All && !onAir && !battleStation
+        // Gone within half a minute, a station takes it as "not like this, for now".
+        if (onAir && !ended && by > 0) player.current?.takeIf { player.positionMs < 30_000 }?.let { jumped = (jumped - it + it).takeLast(5) }
+        when {
+            // Played again, it counts again.
+            ended && at >= 0 && !battleStation && (queue.repeat == Repeat.One || (round && songs.size == 1)) -> { player.resume(); nowPlaying?.let(::listenTo) }
+            at >= 0 && next != null -> { start(next); ahead() }
+            battleStation && by > 0 -> nextBattleBlock()
+            onAir && by > 0 -> stayTuned()
+            at >= 0 && round && songs.size > 1 -> start(if (by > 0) songs.first() else songs.last())
+            at >= 0 && by > 0 && goOn && !closed && !round && signedIn -> onward()
+            ended -> { player.pause(); nowPlaying?.let(::listenTo) }
+        }
     }
-    val hasNext: Boolean get() = battleStation || onAir || queue.indexOfFirst { it.id == nowPlaying?.id }.let { it >= 0 && it < queue.size - 1 }
+    val hasNext: Boolean get() = battleStation || onAir || queue.at(nowPlaying?.id).let { it >= 0 && (it < queue.songs.size - 1 || queue.repeat == Repeat.All || (goOn && !closed)) }
 
     /** A beat, listened to where it is shown. */
     fun play(b: Beat) {
         val path = b.audio ?: return
         battleStation = false
-        onAir = false
+        offAir()
         nowPlaying = null
         player.play("beat:${b.id}", api.url(path), api.authHeaders(), NowPlaying(b.title, b.by.label, b.cover, b.durationMs))
     }
@@ -600,7 +726,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         if (a.kind == "track") return play(Track(a.id, a.title, a.by ?: Person(""), a.durationMs, audio = path, cover = a.cover))
         val key = if (a.kind == "beat") "beat:${a.id}" else a.id
         battleStation = false
-        onAir = false
+        offAir()
         nowPlaying = null
         player.play(key, api.url(path), api.authHeaders(), NowPlaying(a.title, a.by?.label ?: "", a.cover, a.durationMs))
     }
@@ -637,8 +763,8 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         val pairs = line.filter { it.by?.audio != null && it.to?.audio != null }
         val first = pairs.firstOrNull()?.by ?: return
         battleStation = true
-        onAir = false
-        queue = pairs.flatMap { listOfNotNull(it.by, it.to) }.distinctBy { it.id }
+        offAir()
+        queue.line(pairs.flatMap { listOfNotNull(it.by, it.to) })
         start(first)
         followBattles(pairs)
     }
@@ -648,8 +774,9 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         val t = (if (side == "by") b.by else b.to) ?: return
         if (player.current == t.id) return player.toggle()
         battleStation = false
-        onAir = false
-        queue = listOfNotNull(b.by, b.to)
+        offAir()
+        closed = true
+        queue.line(listOfNotNull(b.by, b.to))
         start(t)
         followBattles(listOf(b))
     }
@@ -686,9 +813,9 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         player.release()
         nowPlaying = null
         battleStation = false
-        onAir = false
+        offAir()
         hearing?.cancel()
-        queue = emptyList()
+        queue.clear()
     }
 
     // The account ---------------------------------------------------------------
@@ -1008,6 +1135,9 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         const val FILE = "social"
         internal const val KEY_TOKEN = "token"
         private const val KEY_RECOVERY = "recovery"
+        private const val KEY_SHUFFLE = "shuffle"
+        private const val KEY_REPEAT = "repeat"
+        private const val KEY_GO_ON = "go_on"
         private const val KEY_NEWEST = "newest"
         private const val KEY_NEWEST_AT = "newest_at"
         private const val SETTLED_NS = 3_000_000_000L

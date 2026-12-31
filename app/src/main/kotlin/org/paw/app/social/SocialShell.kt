@@ -94,7 +94,7 @@ fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 val top = session.stack.lastOrNull()
                 val bar = top == null
-                val mini = session.player.about != null && top !is Route.Judge && (top as? Route.TrackPage)?.id != session.player.current
+                val mini = session.player.about != null && top !is Route.Judge && top != Route.Playing && (top as? Route.TrackPage)?.id != session.player.current
                 // What stands under the screen keeps clear of the phone's own bar for it.
                 val under = (if (bar) BAR else 0.dp) + (if (mini) MINI else 0.dp)
                 Box(
@@ -177,7 +177,7 @@ private fun MiniPlayer(session: SocialSession, last: Boolean) {
     Column(Modifier.fillMaxWidth().background(Colors.raised)) {
         Bar(player.progress, height = 2.dp, back = Colors.line)
         Row(
-            Modifier.fillMaxWidth().height(MINI - 2.dp).clickable(enabled = t != null) { session.open(Route.TrackPage(t!!.id)) }.padding(start = 10.dp, end = 4.dp),
+            Modifier.fillMaxWidth().height(MINI - 2.dp).clickable(enabled = t != null) { session.open(if (t!!.artist.handle.isBlank()) Route.TrackPage(t.id) else Route.Playing) }.padding(start = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Cover(about.cover, player.current?.substringAfter(':') ?: "", Modifier.size(42.dp), corner = 8.dp, peaks = t?.peaks ?: "", art = swaying(session, t?.id, player.playing))
@@ -187,7 +187,7 @@ private fun MiniPlayer(session: SocialSession, last: Boolean) {
                 Text(about.artist, style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val busy = player.playing || player.loading
-            if (session.onAir) { Tag("Radio", Colors.warn, Glyph.Radio, Modifier.clip(PillShape).clickable { session.open(Route.Radio) }); Spacer(Modifier.width(4.dp)) }
+            if (session.onAir) { val on = session.station; Tag(if (on == null) "Radio" else "Station", Colors.warn, Glyph.Radio, Modifier.clip(PillShape).clickable { session.open(if (on == null) Route.Radio else Route.StationPage(on.key)) }); Spacer(Modifier.width(4.dp)) }
             if (busy && session.hasNext) IconButton(Glyph.Next, "Next", { session.skip(1) }, icon = 20.dp)
             IconButton(if (busy) Glyph.Pause else Glyph.Play, if (busy) "Pause" else "Play", { player.toggle() }, icon = 24.dp)
             if (!busy) IconButton(Glyph.Close, "Stop", { session.stopPlaying() }, tint = Colors.dim, icon = 20.dp)
@@ -430,6 +430,15 @@ private fun Screen(route: Route, session: SocialSession) {
         Route.Money -> MoneyPage(session)
         Route.Radio -> RadioPage(session)
         Route.RadioPicks -> RadioPicksPage(session)
+        Route.Listen -> ListenPage(session)
+        is Route.StationPage -> StationPage(session, route.key)
+        Route.Playing -> PlayingPage(session)
+        is Route.Explore -> ExplorePage(session, route.facet)
+        is Route.WordPage -> WordPage(session, route.facet, route.term)
+        Route.Liked -> LikedPage(session)
+        Route.History -> HistoryPage(session)
+        Route.Listening -> ListeningPage(session)
+        is Route.BeatsLike -> BeatsLikePage(session, route.of)
         Route.NewContest -> NewContestPage(session)
         Route.NewNews -> NewNewsPage(session)
         Route.Problem -> ProblemPage(session, { session.back() })

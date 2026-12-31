@@ -7,11 +7,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -101,7 +105,7 @@ data class BarvisSong(
 
 /** Whether he is here, switched off, and comes to the next song: member, first, today or members. */
 data class BarvisSelf(val here: Boolean, val off: Boolean, val next: String, val latest: String?)
-data class Kinds(val sound: List<String> = emptyList(), val writing: List<String> = emptyList())
+data class Kinds(val sound: List<String> = emptyList(), val writing: List<String> = emptyList(), val each: Int = 2)
 
 private suspend fun SocialApi.barvisOn(id: String) = BarvisSong.from(get("/v1/tracks/$id/barvis").getJSONObject("barvis"))
 /** A server from before him has none of this. */
@@ -113,53 +117,182 @@ suspend fun SocialApi.barvisSelf(): BarvisSelf = runCatching { get("/v1/barvis")
 /** "west coast" as it is shown. */
 fun kindName(t: String): String = if (t == "r&b") "R&B" else t.replaceFirstChar { it.uppercase() }
 private fun bare(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
-private const val EACH = 2
+
+/** What an artist says of a song beside its two kinds of tags. [touched] is what was changed by hand; only that is sent, so that nothing is said that nobody said. */
+data class SongDetails(val words: Map<String, List<String>> = emptyMap(), val energy: Int? = null, val bpm: String = "", val key: String = "", val touched: Set<String> = emptySet()) {
+    fun with(facet: String, list: List<String>) = copy(words = words + (facet to list), touched = touched + facet)
+    fun json(): JSONObject? = if (touched.isEmpty()) null else JSONObject().apply {
+        for (f in touched) when (f) {
+            "energy" -> put(f, energy ?: JSONObject.NULL)
+            "bpm" -> put(f, bpm.toDoubleOrNull() ?: JSONObject.NULL)
+            "key" -> put(f, key.trim().ifEmpty { null } ?: JSONObject.NULL)
+            else -> put(f, org.json.JSONArray(words[f].orEmpty()))
+        }
+    }
+
+    companion object {
+        fun from(o: JSONObject?): SongDetails {
+            if (o == null) return SongDetails()
+            val keys = o.keys().asSequence().toSet()
+            return SongDetails((keys - setOf("energy", "bpm", "key")).associateWith { o.strings(it) }, o.num("energy")?.toInt(), o.num("bpm")?.let(::tidy).orEmpty(), o.str("key").orEmpty(), keys)
+        }
+    }
+}
 
 /** What a form knows of how a song is meant, and whether Barvis listens. */
-data class SongKind(val sound: List<String> = emptyList(), val writing: List<String> = emptyList(), val goingFor: String = "", val barvis: Boolean = true) {
+data class SongKind(val sound: List<String> = emptyList(), val writing: List<String> = emptyList(), val goingFor: String = "", val barvis: Boolean = true, val details: SongDetails = SongDetails()) {
     companion object {
         fun of(t: Track) = SongKind(t.sound, t.writing, t.goingFor, !t.barvisOff)
     }
 }
+
+/** One word of a list: what else it is called, what it is a kind of, and what stands next to it. */
+class ListWord(val key: String, val name: String, val also: List<String>, val up: List<String>, val near: List<String>)
+class WordGroup(val name: String?, val words: List<String>)
+/** Everything there is to pick from for one side of a song. */
+class WordList(val facet: String, val name: String, val most: Int, val groups: List<WordGroup>, val words: List<ListWord>) {
+    val by = words.associateBy { it.key }
+    fun nameOf(k: String) = by[k]?.name ?: kindName(k)
+
+    /** How well a word goes with what was typed: its name first, then other ways to say it. 0 is not at all. */
+    fun fits(w: ListWord, typed: String): Int {
+        val t = bare(typed)
+        val n = bare(w.key)
+        return when {
+            t.isEmpty() -> 1
+            n == t -> 9
+            w.also.any { bare(it) == t } -> 8
+            n.startsWith(t) -> 7
+            w.also.any { bare(it).startsWith(t) } -> 5
+            t in n -> 4
+            t.length > 2 && w.also.any { t in bare(it) } -> 3
+            else -> 0
+        }
+    }
+
+    companion object {
+        fun all(o: JSONObject): Map<String, WordList> = o.list("lists") { l ->
+            WordList(
+                l.optString("facet"), l.optString("name"), l.optInt("most", 3), l.list("groups") { WordGroup(it.str("name"), it.strings("words")) },
+                l.list("words") { ListWord(it.optString("key"), it.optString("name"), it.strings("also"), it.strings("up"), it.strings("near")) },
+            )
+        }.associateBy { it.facet }
+    }
+}
+private class WordLists(val by: Map<String, WordList>)
 
 @Composable
 private fun KindChip(text: String, on: Boolean, onClick: () -> Unit) = Box(
     Modifier.height(40.dp).clip(PillShape).background(if (on) Colors.text else Colors.raised).clickable(role = Role.Checkbox, onClick = onClick).semantics { selected = on }.padding(horizontal = 15.dp), contentAlignment = Alignment.Center,
 ) { Text(text, style = Type.title.copy(fontSize = 13.sp, color = if (on) Colors.ink else Colors.text), maxLines = 1) }
 
-/** One of the two lists: what is picked first, then what is offered, and room for one's own. */
-@Composable
-private fun KindPick(session: SocialSession, text: String, options: List<String>, value: List<String>, onChange: (List<String>) -> Unit) {
-    var own by rememberSaveable { mutableStateOf<String?>(null) }
-    val typed = own.orEmpty().trim().lowercase().replace(Regex("\\s+"), " ").take(30)
+/** What the first taps are for, before anybody has picked something. */
+private val QUICK = mapOf(
+    "sound" to "hip hop,trap,boom bap,drill,melodic,r&b,lo-fi,pop,rock,gospel,country,afrobeats,electronic,jazz", "writing" to "lyrical,storytelling,personal,love,conscious,street,party,heartbreak,hustle,christian,funny,freestyle",
+    "mood" to "dark,calm,sad,hype,warm,happy,confident,dreamy,aggressive,hopeful", "moment" to "driving,workout,late night,winding down,party time,focus", "voice" to "rapped,sung,half sung,instrumental,auto-tune,laid-back delivery,fast flow,ad-libs",
+    "instrument" to "808,piano,electric guitar,strings,synth pad,live drums,sampled record,bass guitar", "production" to "polished,raw recording,heavy bass,stripped down,lo-fi sound,live take", "rhythm" to "half time,swung,four on the floor,bouncy,triplet feel,slow groove",
+    "structure" to "verse and hook,hook first,no hook,build and drop", "language" to "english,spanish,french,portuguese,more than one language",
+).mapValues { it.value.split(',') }
+
+/** Every word of a list, to look through or to type for. [more] are ones that other artists have brought; [own] lets somebody add theirs. */
+@OptIn(ExperimentalLayoutApi::class)
+private fun SocialSession.pickWords(list: WordList, value: List<String>, most: Int, more: List<String>, own: Boolean, onChange: (List<String>) -> Unit) = show { close ->
+    var on by remember { mutableStateOf(value) }
+    var text by remember { mutableStateOf("") }
+    val typed = text.trim().lowercase().replace(Regex("\\s+"), " ").take(30)
     fun flip(k: String) {
-        if (k in value) onChange(value - k) else if (value.size < EACH) { onChange(value + k); own = null } else session.message = "Two is the most. Take one off first"
+        if (k in on) on = on - k else if (on.size < most) on = on + k else { message = "$most is the most. Take one off first"; return }
+        onChange(on)
     }
-    val rest = options.filter { it !in value }
-    val found = if (typed.isEmpty()) rest else rest.filter { typed in it || bare(it) == bare(typed) }
+    val found = remember(typed) {
+        if (typed.isEmpty()) emptyList() else (list.words.map { it to list.fits(it, typed) } + more.filter { bare(typed) in bare(it) }.map { ListWord(it, kindName(it), emptyList(), emptyList(), emptyList()) to 2 })
+            .filter { it.second > 0 }.sortedByDescending { it.second }.take(40)
+    }
+    SheetBody(list.name, if (own) "Up to $most. Barvis goes by the first two" else "Up to $most") {
+        Box(Modifier.padding(horizontal = 16.dp)) { Input(text, { text = it }, "Type to find one", maxLength = 30, lead = Glyph.Search, onDone = { found.firstOrNull()?.let { flip(it.first.key) } }) }
+        Box(Modifier.heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp)) {
+            if (on.isEmpty()) Text("Nothing picked yet", style = Type.small)
+            else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { for (k in on) KindChip(list.nameOf(k), true) { flip(k) } }
+        }
+        androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f, fill = false).fillMaxWidth().heightIn(max = 380.dp)) {
+            if (typed.isNotEmpty()) item {
+                Cloud {
+                    for ((w, _) in found) {
+                        // Found under another name, that name is shown, so that nobody wonders why.
+                        val other = if (bare(typed) in bare(w.key)) null else w.also.firstOrNull { bare(typed) in bare(it) }
+                        Pill(w.name, on = w.key in on, small = other) { flip(w.key) }
+                    }
+                    if (own && typed.length > 1 && found.none { it.second >= 8 }) Pill("Add “$typed”", g = Glyph.Plus) { flip(typed); text = "" }
+                }
+                if (found.isEmpty() && !own) Text("Nothing like that in here.", style = Type.small, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
+            } else {
+                val groups = list.groups.ifEmpty { listOf(WordGroup(null, list.words.map { it.key })) }
+                items(groups.size) { i ->
+                    val g = groups[i]
+                    if (g.name != null) Text(g.name, style = Type.small.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp))
+                    Cloud { for (k in g.words) KindChip(list.nameOf(k), k in on) { flip(k) } }
+                }
+                if (more.isNotEmpty()) item {
+                    Text("From other artists", style = Type.small.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp))
+                    Cloud { for (k in more) KindChip(kindName(k), k in on) { flip(k) } }
+                }
+            }
+        }
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { Push("Done", close, Modifier.fillMaxWidth()) }
+    }
+}
+
+/** One list in a form: what is picked, a few to tap at once, and the way to all of them. */
+@Composable
+private fun KindPick(session: SocialSession, list: WordList, text: String, value: List<String>, most: Int = list.most, offered: List<String> = emptyList(), own: Boolean = false, onChange: (List<String>) -> Unit) {
+    fun flip(k: String) { if (k in value) onChange(value - k) else if (value.size < most) onChange(value + k) else session.message = "$most is the most. Take one off first" }
+    val rest = remember(list, value) {
+        // Next to what is picked, its neighbours: they are what somebody most often looks for after it.
+        val near = value.flatMap { k -> list.by[k]?.let { w -> list.words.filter { k in it.up }.map { it.key } + w.near }.orEmpty() }
+        (near + QUICK[list.facet].orEmpty().filter { it in list.by }).distinct().filter { it !in value }.take(14)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row { Text(text, style = Type.small.copy(color = Colors.text, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f)); Text("Up to two", style = Type.tiny) }
+        Row { Text(text, style = Type.small.copy(color = Colors.text, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f)); Text("Up to $most", style = Type.tiny) }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).semantics { contentDescription = text }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (k in value) KindChip(kindName(k), true) { flip(k) }
-            Row(Modifier.height(40.dp).clip(PillShape).border(1.5.dp, Colors.up, PillShape).clickable { own = if (own == null) "" else null }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (own == null) Glyph.Plus else Glyph.Close, Colors.text, 15.dp); Spacer(Modifier.width(6.dp)); Text("Your own", style = Type.title.copy(fontSize = 13.sp), maxLines = 1)
+            for (k in value) KindChip(list.nameOf(k), true) { flip(k) }
+            Row(Modifier.height(40.dp).clip(PillShape).border(1.5.dp, Colors.up, PillShape).clickable { session.pickWords(list, value, most, offered.filter { it !in list.by }, own, onChange) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Glyph.Search, Colors.text, 15.dp); Spacer(Modifier.width(6.dp)); Text("All ${list.words.size}", style = Type.title.copy(fontSize = 13.sp), maxLines = 1)
             }
-            if (own == null) for (k in rest) KindChip(kindName(k), false) { flip(k) }
+            for (k in rest) KindChip(list.nameOf(k), false) { flip(k) }
         }
-        if (own != null) {
-            Input(own!!, { own = it }, "Type a style", maxLength = 30, lead = Glyph.Search, onDone = { if (typed.length > 1) flip(found.firstOrNull { bare(it) == bare(typed) } ?: typed) })
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (typed.length > 1 && options.none { bare(it) == bare(typed) }) KindChip("Add “$typed”", true) { flip(typed) }
-                for (k in found.take(30)) KindChip(kindName(k), false) { flip(k) }
-            }
-        }
+    }
+}
+
+@Composable
+private fun Energy(value: Int?, onChange: (Int?) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Text("How much energy does it have?", style = Type.small.copy(color = Colors.text, fontWeight = FontWeight.Medium))
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf("Very calm", "Calm", "Steady", "Lively", "Full of energy").forEachIndexed { i, name -> KindChip(name, value == i + 1) { onChange(if (value == i + 1) null else i + 1) } }
     }
 }
 
 /** What of a form is about how a song is meant, and whether Barvis listens. [posting] is a new song. */
 @Composable
 fun SongKinds(session: SocialSession, v: SongKind, posting: Boolean = false, onChange: (SongKind) -> Unit) {
-    val kinds = session.load("kinds") { runCatching { session.api.get("/v1/kinds") }.getOrNull().let { r -> if (r == null) Kinds() else Kinds(r.strings("sound"), r.strings("writing")) } }.value ?: Kinds()
+    val kinds = session.load("kinds") { runCatching { session.api.get("/v1/kinds?v=2") }.getOrNull().let { r -> if (r == null) Kinds() else Kinds(r.strings("sound"), r.strings("writing"), r.optInt("each", 2)) } }.value ?: Kinds()
+    val lists = session.load("music-words") { WordLists(WordList.all(session.api.get("/v1/music/words"))) }.value?.by.orEmpty()
+    var more by rememberSaveable { mutableStateOf(false) }
+    val d = v.details
+    lists["sound"]?.let { KindPick(session, it, "How does it sound?", v.sound, kinds.each, kinds.sound, own = true) { l -> onChange(v.copy(sound = l)) } }
+    lists["writing"]?.let { KindPick(session, it, "What kind of writing is it?", v.writing, kinds.each, kinds.writing, own = true) { l -> onChange(v.copy(writing = l)) } }
+    lists["mood"]?.let { KindPick(session, it, "How does it feel?", d.words["mood"].orEmpty()) { l -> onChange(v.copy(details = d.with("mood", l))) } }
+    if (!more && lists.isNotEmpty()) Column {
+        TextAction("Say more about it", { more = true })
+        Text("Voice, instruments, tempo and more. It helps people who like that find your song. Leave out what you don't know", style = Type.tiny)
+    }
+    if (more) {
+        Energy(d.energy) { onChange(v.copy(details = d.copy(energy = it, touched = d.touched + "energy"))) }
+        for (f in listOf("moment", "voice", "instrument", "production", "rhythm", "structure", "language")) lists[f]?.let { l -> KindPick(session, l, l.name, d.words[f].orEmpty()) { x -> onChange(v.copy(details = d.with(f, x))) } }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.weight(1f)) { Labeled("BPM", d.bpm, { x -> onChange(v.copy(details = d.copy(bpm = x.filter { it.isDigit() || it == '.' }, touched = d.touched + "bpm"))) }, "140", maxLength = 6, type = androidx.compose.ui.text.input.KeyboardType.Decimal) }
+            Box(Modifier.weight(1f)) { Labeled("Key", d.key, { x -> onChange(v.copy(details = d.copy(key = x, touched = d.touched + "key"))) }, "Am, F# major", maxLength = 20) }
+        }
+    }
     val him = session.load("barvis") { session.api.barvisSelf() }.value
     KindPick(session, "How does it sound?", kinds.sound, v.sound) { onChange(v.copy(sound = it)) }
     KindPick(session, "What kind of writing is it?", kinds.writing, v.writing) { onChange(v.copy(writing = it)) }

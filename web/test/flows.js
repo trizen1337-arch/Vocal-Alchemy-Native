@@ -57,13 +57,14 @@ const FLOWS = {
     await p.field('Name').fill('Kettle'); await p.field('Lyrics').fill(words);
     await p.see('Automatic feedback, free on your first song').waitFor();
     const sound = p.page.getByRole('group', { name: 'How does it sound?' }), writing = p.page.getByRole('group', { name: 'What kind of writing is it?' });
-    await sound.getByRole('checkbox', { name: 'Hip hop' }).click(); await sound.getByRole('button', { name: 'Your own' }).click();
-    await p.page.getByPlaceholder('Type a style').fill('Velvet drill'); await p.page.getByRole('button', { name: 'Add “velvet drill”' }).click();
-    await sound.getByRole('checkbox', { name: 'Trap' }).click(); await p.see('Two is the most').waitFor(); await writing.getByRole('checkbox', { name: 'Storytelling' }).click();
+    await sound.getByRole('checkbox', { name: 'Hip hop', exact: true }).click(); await sound.getByRole('button', { name: 'All 233' }).click();
+    const all = p.page.getByRole('dialog'), find = all.getByPlaceholder('Type to find one'); await find.fill('Velvet drill'); await all.getByRole('button', { name: 'Add “velvet drill”' }).click();
+    for (const k of ['Trap', 'Boom bap', 'Drill']) { await find.fill(k); await all.getByRole('checkbox', { name: k, exact: true }).first().click(); }
+    await p.see('4 is the most').waitFor(); await all.getByRole('button', { name: 'Done' }).click(); await writing.getByRole('checkbox', { name: 'Storytelling' }).click();
     await p.page.getByLabel('What were you going for?').fill('Quiet on purpose'); await p.press('Post it');
     await p.page.waitForURL(/\/track\//); await p.see('Barvis is listening').waitFor();
     const id = p.page.url().split('/').pop(), t = (await call('kaylo', 'GET', `/v1/tracks/${id}`)).track;
-    assert.deepEqual([t.sound, t.writing, t.goingFor], [['hip hop', 'velvet drill'], ['storytelling'], 'Quiet on purpose']);
+    assert.deepEqual([t.sound, t.writing, t.goingFor], [['hip hop', 'velvet drill', 'trap', 'boom bap'], ['storytelling'], 'Quiet on purpose']);
     await fetch(`http://127.0.0.1:${town.town}/demo/barvis`, { method: 'POST' });
     await p.page.reload(); await p.see('Automatic feedback, now').click(); await p.page.waitForURL(/\/listened\//);
     // A tune at 330 Hz has no low end: only what was measured in this browser can tell.

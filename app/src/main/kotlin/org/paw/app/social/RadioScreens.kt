@@ -45,18 +45,20 @@ import org.paw.app.ui.Colors
 
 private val Dial = Brush.linearGradient(listOf(Colors.warn.copy(alpha = 0.30f), Colors.accent.copy(alpha = 0.26f), Colors.panel))
 
+/** Whether it is this line that is on, and not one of the stations beside it. */
+private val SocialSession.here: Boolean get() = onAir && station == null
 /** The song that is on for you: the one in the player when you're tuned in, or what the line starts with. */
-private fun SocialSession.onNow(line: List<Track>): Track? = if (onAir) nowPlaying ?: line.firstOrNull() else line.firstOrNull()
+private fun SocialSession.onNow(line: List<Track>): Track? = if (here) nowPlaying ?: line.firstOrNull() else line.firstOrNull()
 
 /** Dark where the icon is, and hardly there at the rim. */
 private val Shade = Brush.radialGradient(0f to Colors.bg.copy(alpha = 0.72f), 0.58f to Colors.bg.copy(alpha = 0.72f), 1f to Colors.bg.copy(alpha = 0.25f))
 
 /** With [art] the song's cover fills the button, darkened in the middle so that play can be read on any picture. */
 @Composable
-private fun TuneButton(session: SocialSession, line: List<Track>, size: Int, art: Track? = null) {
-    val busy = session.onAir && (session.player.playing || session.player.loading)
+private fun TuneButton(session: SocialSession, r: Station, size: Int, art: Track? = null) {
+    val busy = session.here && (session.player.playing || session.player.loading)
     Box(
-        Modifier.size(size.dp).clip(CircleShape).background(Colors.warn).clickable { session.tuneIn(line) }.semantics { contentDescription = if (busy) "Pause the radio" else "Play the radio" },
+        Modifier.size(size.dp).clip(CircleShape).background(Colors.warn).clickable { session.tuneIn(r.line, why = r.why) }.semantics { contentDescription = if (busy) "Pause the radio" else "Play the radio" },
         contentAlignment = Alignment.Center,
     ) {
         if (art != null) {
@@ -71,14 +73,14 @@ private fun TuneButton(session: SocialSession, line: List<Track>, size: Int, art
 /** On Discover: what is on, and a button to tune in. Not there while nothing is on. */
 @Composable
 fun OnAir(session: SocialSession) {
-    var line by remember { mutableStateOf<List<Track>>(emptyList()) }
-    Work(Unit) { session.quietly { session.api.radio() }?.let { line = it.line } }
-    val t = session.onNow(line) ?: return
+    var r by remember { mutableStateOf(Station(emptyList(), emptyMap())) }
+    Work(Unit) { session.quietly { session.api.radio() }?.let { r = it } }
+    val t = session.onNow(r.line) ?: return
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).clip(RoundedCornerShape(20.dp)).background(Colors.panel).background(Dial).clickable { session.open(Route.Radio) }.padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TuneButton(session, line, 56, t)
+        TuneButton(session, r, 56, t)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) { Icon(Glyph.Radio, Colors.warn, 16.dp); Text("  Deivox Radio", style = Type.title.copy(color = Colors.warn)) }
@@ -109,18 +111,19 @@ fun RadioPage(session: SocialSession) {
                         Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                             val t = session.now(now)
                             IconButton(if (t.youLiked) Glyph.LikeFilled else Glyph.Like, if (t.youLiked) "Take the like back" else "Like", { session.like(now) }, tint = if (t.youLiked) Colors.accent else Colors.text, size = 50.dp)
-                            TuneButton(session, r.line, 72)
-                            IconButton(Glyph.Next, "Next", { if (session.onAir) session.skip(1) else session.tuneIn(r.line, r.line.getOrNull(1)) }, size = 50.dp)
+                            TuneButton(session, r, 72)
+                            IconButton(Glyph.Next, "Next", { if (session.here) session.skip(1) else session.tuneIn(r.line, r.line.getOrNull(1), r.why) }, size = 50.dp)
                         }
                     }
                 }
                 item { Text("Picked by the team, with the best of the week and new songs nobody has heard yet in between. It's the same line for everyone. No ads, and skip as much as you like.", style = Type.small, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 10.dp)) }
+                item { MenuRow("Stations", Glyph.Headphones, about = "By sound, feel, artist, or made for you", arrow = true) { session.open(Route.Listen) } }
                 val at = r.line.indexOfFirst { it.id == now.id }
                 val next = r.line.drop(at + 1)
                 if (next.isNotEmpty()) item { Section("Coming up") }
                 items(next, key = { it.id }) { t ->
                     val p = r.picks[t.id]
-                    RadioRow(session, t, p?.let { it.note.ifBlank { null } }) { session.tuneIn(r.line, t) }
+                    RadioRow(session, t, p?.let { it.note.ifBlank { null } }, r.why[t.id]) { session.tuneIn(r.line, t, r.why) }
                 }
             }
         }
@@ -128,7 +131,7 @@ fun RadioPage(session: SocialSession) {
 }
 
 @Composable
-private fun RadioRow(session: SocialSession, t: Track, note: String?, trail: @Composable () -> Unit = { MoreMenu(session.trackMenu(t), Glyph.Dots, Colors.dim, 40.dp) }, onClick: () -> Unit) {
+private fun RadioRow(session: SocialSession, t: Track, note: String?, why: Why? = null, trail: @Composable () -> Unit = { MoreMenu(session.trackMenu(t), Glyph.Dots, Colors.dim, 40.dp) }, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, end = 6.dp, top = 7.dp, bottom = 7.dp), verticalAlignment = Alignment.CenterVertically) {
         Cover(t.cover, t.id, Modifier.size(50.dp), corner = 10.dp, peaks = t.peaks)
         Spacer(Modifier.width(12.dp))
@@ -136,6 +139,7 @@ private fun RadioRow(session: SocialSession, t: Track, note: String?, trail: @Co
             Text(t.title, style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(t.names(), style = Type.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (note != null) Text("“$note”", style = Type.tiny.copy(color = Colors.warn), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            else if (why != null) Text(why.text, style = Type.tiny.copy(color = if (why.kind == "team") Colors.warn else Type.tiny.color), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Text(clock(t.durationMs), style = Type.small.copy(fontFeatureSettings = "tnum"))
         trail()

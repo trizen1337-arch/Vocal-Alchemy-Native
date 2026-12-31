@@ -192,6 +192,7 @@ class Uploads internal constructor(private val context: Context, private val s: 
         if (song.kind.sound.isNotEmpty()) body.put("sound", JSONArray(song.kind.sound))
         if (song.kind.writing.isNotEmpty()) body.put("writing", JSONArray(song.kind.writing))
         song.kind.goingFor.trim().ifEmpty { null }?.let { body.put("goingFor", it) }
+        song.kind.details.json()?.let { body.put("music", it) }
         if (!song.kind.barvis) body.put("barvis", false)
         body.put("explicit", song.explicit)
         song.beat?.id?.ifEmpty { null }?.let { body.put("beatId", it) }

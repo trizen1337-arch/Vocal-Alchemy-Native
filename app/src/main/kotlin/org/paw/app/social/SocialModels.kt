@@ -819,12 +819,24 @@ data class TeamCard(
 /** A song the team put on the radio, and why. */
 data class Pick(val track: Track?, val by: Person?, val note: String)
 
+/** Why a song is where it is. [kind] is "team" for what people picked. */
+data class Why(val kind: String, val text: String) {
+    companion object {
+        fun all(o: JSONObject?): Map<String, Why> = o?.keys()?.asSequence()?.mapNotNull { k -> o.optJSONObject(k)?.let { k to Why(it.optString("kind"), it.optString("text")) } }?.toMap().orEmpty()
+    }
+}
+
+/** A station beside Deivox Radio. [by] is "team" for one that people put together. */
+data class StationInfo(val key: String, val name: String, val about: String, val by: String) {
+    companion object { fun from(o: JSONObject) = StationInfo(o.optString("key"), o.optString("name"), o.optString("about"), o.optString("by")) }
+}
+
 /** What is on Deivox Radio now, and what comes after it. */
-data class Station(val line: List<Track>, val picks: Map<String, Pick>) {
+data class Station(val line: List<Track>, val picks: Map<String, Pick>, val why: Map<String, Why> = emptyMap(), val station: StationInfo? = null) {
     companion object {
         fun from(o: JSONObject): Station {
             val p = o.optJSONObject("picks") ?: JSONObject()
-            return Station(o.list("line", Track::from), p.keys().asSequence().associateWith { k -> p.getJSONObject(k).let { Pick(null, Person.from(it.optJSONObject("by")), it.optString("note")) } })
+            return Station(o.list("line", Track::from), why = Why.all(o.optJSONObject("why")), station = o.optJSONObject("station")?.let(StationInfo::from), picks = p.keys().asSequence().associateWith { k -> p.getJSONObject(k).let { Pick(null, Person.from(it.optJSONObject("by")), it.optString("note")) } })
         }
     }
 }

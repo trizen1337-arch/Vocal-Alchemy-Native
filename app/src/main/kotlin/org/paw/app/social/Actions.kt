@@ -40,6 +40,10 @@ import org.paw.app.ui.Colors
 fun SocialSession.trackMenu(t: Track): List<Pair<String, () -> Unit>> = buildList {
     val mine = isMe(t.artist)
     if (!signedIn) { add("Sign in" to { open(Route.Account) }); return@buildList }
+    if (!t.isPhoto && t.audio != null && !t.battleOnly) {
+        if (nowPlaying != null && player.current != t.id) { add("Play it next" to { queueUp(t, true) }); add("Add to the queue" to { queueUp(t, false) }) }
+        add("Station from this song" to { open(Route.StationPage("song:${t.id}")) })
+    }
     if (!t.isPhoto) add("Add to a playlist" to { addToPlaylist(t) })
     add("Send in a chat" to { shareInChat("track:${t.id}") })
     if (mine) {

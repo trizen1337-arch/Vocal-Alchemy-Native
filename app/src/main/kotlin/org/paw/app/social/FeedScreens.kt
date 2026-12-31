@@ -238,6 +238,7 @@ fun TrackPage(session: SocialSession, id: String) {
                 if (mine && t.judged != null && !t.isPhoto && !t.battleOnly) item { JudgedCard(session, t) }
                 if ((mine || t.feats.any { session.isMe(it) }) && !t.isPhoto && !t.battleOnly && t.status == "live") item { ListenedCard(session, t.id) }
                 if (t.lyrics.isNotBlank()) item { LyricsCard(t.lyrics) }
+                if (!t.isPhoto && !t.battleOnly && t.status == "live") item { MusicCard(session, t) }
                 comments(talk, session, artist = t.artist, pinned = t.pinnedComment)
             }
             CommentBar(talk, session, if (mine) "Say something to your listeners" else "Write to ${t.artist.label}") { session.commented(t, 1) }
@@ -482,13 +483,13 @@ internal fun PlaysByDay(days: List<Pair<String, Int>>, title: String = "Plays by
 
 @Composable
 fun EditTrackPage(session: SocialSession, id: String) {
-    val load = session.load("edit-$id") { session.api.track(id) }
+    val load = session.load("edit-$id") { session.api.track(id).let { it to if (it.isPhoto) SongDetails() else session.api.music(id).own } }
     Page("Edit", session, close = true) {
-        Ready(load) { t ->
+        Ready(load) { (t, said) ->
             var title by rememberSaveable { mutableStateOf(t.title) }
             var about by rememberSaveable { mutableStateOf(t.description) }
             var lyrics by rememberSaveable { mutableStateOf(t.lyrics) }
-            var kind by remember { mutableStateOf(SongKind.of(t)) }
+            var kind by remember { mutableStateOf(SongKind.of(t).copy(details = said)) }
             var explicit by rememberSaveable { mutableStateOf(t.explicit) }
             var cover by remember { mutableStateOf<ByteArray?>(null) }
             var who by remember { mutableStateOf(OnSong.of(t)) }
@@ -506,8 +507,9 @@ fun EditTrackPage(session: SocialSession, id: String) {
                 WhoElse(session, who) { who = it }
                 Push("Save", {
                     session.call {
-                        session.fresh(Track.from(session.api.patch("/v1/tracks/$id", "feats" to who.handles, "guests" to who.guests, "title" to if (t.isPhoto) null else title.trim(), "description" to about.trim(), "lyrics" to if (t.isPhoto) null else lyrics, "sound" to if (t.isPhoto) null else kind.sound, "writing" to if (t.isPhoto) null else kind.writing, "goingFor" to if (t.isPhoto) null else kind.goingFor.trim(), "barvis" to if (t.isPhoto) null else kind.barvis, "explicit" to explicit).getJSONObject("track")))
+                        session.fresh(Track.from(session.api.patch("/v1/tracks/$id", "feats" to who.handles, "guests" to who.guests, "title" to if (t.isPhoto) null else title.trim(), "description" to about.trim(), "lyrics" to if (t.isPhoto) null else lyrics, "sound" to if (t.isPhoto) null else kind.sound, "writing" to if (t.isPhoto) null else kind.writing, "goingFor" to if (t.isPhoto) null else kind.goingFor.trim(), "barvis" to if (t.isPhoto) null else kind.barvis, "music" to kind.details.json(), "explicit" to explicit).getJSONObject("track")))
                         cover?.let { session.api.picture("/v1/tracks/$id/cover", it) }
+                        for (k in listOf("edit", "music", "related", "barvis")) session.forgetKept("$k-$id")
                         session.back()
                         session.message = "Saved"
                     }
