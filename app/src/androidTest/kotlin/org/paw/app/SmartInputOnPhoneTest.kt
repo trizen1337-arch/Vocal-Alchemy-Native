@@ -182,6 +182,9 @@ class SmartInputOnPhoneTest {
         fun state() = ui { "${c.status} testing ${c.latencyTesting}" }
         say("button", "$at of ${phone.displayWidth}x${phone.displayHeight}, ${phone.findObjects(target).size} of them, ${state()}")
         tap("Calibrate Input")
+        for (n in 1..3) { Thread.sleep(1500); phone.takeScreenshot(File(context.getExternalFilesDir(null), "calib-$n.png"))
+            say("look $n", ui { "${c.status.transport}" } + " live " + phone.hasObject(By.textStartsWith("Live input level")) + " cancel " + phone.hasObject(By.text("Cancel calibration")) + " quiet " + phone.hasObject(By.text("Measure quiet"))) }
+        java.io.ByteArrayOutputStream().let { phone.dumpWindowHierarchy(it); Regex("text=\"([^\"]+)\"[^>]*bounds=\"([^\"]+)\"").findAll(it.toString()).forEach { m -> say("tree", m.groupValues[1] + " " + m.groupValues[2]) } }
         assertTrue("the panel opens. Button $at, now ${where()}. ${state()}. On the screen: ${shown()}", phone.wait(Until.hasObject(By.textStartsWith("Live input level")), 5_000) == true)
         // It opens downwards, and its button can lie under the edge of the screen.
         val start = By.text("Measure quiet")
