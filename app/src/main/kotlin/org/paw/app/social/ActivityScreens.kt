@@ -136,7 +136,8 @@ fun Notice.line(): String {
         "barvis_back" -> "Barvis couldn't read $song. " + if ((body.toIntOrNull() ?: 0) > 0) "You got *$body credits* back" else "Your free one is still there"
         "radio" -> "$song is on *Deivox Radio*" + if (body.isNotBlank()) ": ${body.replace("*", "")}" else ""
         "shelf" -> "$song is on the Deivox playlist *${body.replace("*", "")}*"
-        "role" -> when (body) { "mod" -> "$by made you a *mod*. The shield on your page has your tools"; "admin" -> "$by made you an *admin*. The shield on your page has your tools"; else -> "$by made you a *reviewer*" }
+        "role" -> when (body) { "mod" -> "$by made you a *mod*. The shield on your page has your tools"; "admin" -> "$by made you an *admin*. The shield on your page has your tools"; else -> "$by made you a *reviewer*. Team reviews are in the menu on your page" }
+        "role_music" -> if (body == "curator") "$by made you a *Music Curator*. On the website you can feature a song from its page" else "$by made you an *Official Judge*"
         "reports" -> "Something was *reported*. Take a look"
         "team" -> teamWords(body)
         else -> "$by did something new"
@@ -168,7 +169,8 @@ fun Notice.target(): String = when (kind) {
     "gift" -> "career"
     "shelf" -> "playlist:$ref"
     "reports" -> "reports"
-    "role" -> if (body == "reviewer") "me" else "team"
+    "role" -> if (body == "reviewer") "teamreviews" else "team"
+    "role_music" -> if (body == "curator") "top" else "judge"
     "session" -> "feedback:$trackId"
     "barvis", "barvis_back" -> "listened:$trackId"
     // Hidden things open for whoever made them; the rest is in the rules.
@@ -207,6 +209,7 @@ private fun glyphOf(kind: String): Pair<Glyph, Color> = when {
     kind == "session" -> Glyph.Gem to Colors.warn
     kind.startsWith("barvis") -> Glyph.Ear to Colors.accent
     kind == "gift" || kind == "bought" || kind == "member" -> Glyph.Star to Colors.warn
+    kind == "role_music" -> Glyph.Award to Colors.warn
     kind == "team" || kind == "role" -> Glyph.Shield to Colors.warn
     kind == "reports" -> Glyph.Flag to Colors.red
     else -> Glyph.Bell to Colors.dim

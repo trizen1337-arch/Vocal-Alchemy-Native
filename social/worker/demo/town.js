@@ -241,8 +241,8 @@ export async function town(realNow = Date.now()) {
     return playlist.id;
   };
   const lists = {
-    pens: await list(owner, 'Serious Pens', [songs.mecca, songs.wicked, songs.storm, songs.moving, songs.night], true, 'Writers first. No skips.'),
-    gym: await list(owner, 'Loud Mornings', [songs.gold, songs.lenox, songs.today, songs.night], true),
+    pens: await list(owner, 'Serious Pens', [songs.storm, songs.night], true, 'Writers first. No skips.'),
+    gym: await list(owner, 'Loud Mornings', [songs.lenox, songs.today, songs.night], true),
     mine: await list(p.kaylo, 'Hooks I wish I wrote', [songs.porch, songs.gold, songs.moving, songs.rookie], false),
   };
   await must(w.post(`/v1/tracks/${songs.night}/push`, p.versace_v));
@@ -291,7 +291,10 @@ export async function town(realNow = Date.now()) {
   await must(w.put(`/v1/radio/${songs.rookie}`, mod, { note: 'First week here, and already this' }));
   w.advance(4 * MIN);
   await must(w.put(`/v1/radio/${songs.night}`, owner, {}));
-  await must(w.put(`/v1/radio/${songs.mecca}`, owner, { note: 'Five blocks, five verses' }));
+  // The owner has a part in these, so the mod picks them.
+  await must(w.put(`/v1/radio/${songs.mecca}`, mod, { note: 'Five blocks, five verses' }));
+  for (const t of [songs.mecca, songs.wicked, songs.moving]) await must(w.put(`/v1/playlists/${lists.pens}/tracks/${t}`, mod));
+  await must(w.put(`/v1/playlists/${lists.gym}/tracks/${songs.gold}`, mod));
   await must(w.put(`/v1/playlists/${lists.gym}/tracks/${songs.porch}`, mod));
   const spam = await say(songs.gold, p.big_lenox, 'FOLLOW ME I FOLLOW BACK FOLLOW ME');
   await must(w.post('/v1/admin/actions', mod, { action: 'hide', targetType: 'comment', targetId: spam.id, reason: 'spam', note: 'Once under your own song is enough' }));

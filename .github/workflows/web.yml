@@ -236,6 +236,7 @@ jobs:
           node --no-warnings test/google-handoff-browser.js
           node --no-warnings test/enrollment-browser.js
           node --no-warnings test/editorial-picks-browser.js
+          node --no-warnings test/roles-browser.js /tmp/look
           node --no-warnings test/authorization-browser.js
           node --no-warnings test/beta-access.js
       - name: House rules, agreed to and taken back

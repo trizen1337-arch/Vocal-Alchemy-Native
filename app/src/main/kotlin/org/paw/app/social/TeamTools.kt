@@ -58,6 +58,8 @@ private fun reasonWords(key: String) = REASONS.firstOrNull { it.first == key }?.
 /** What the team did, in words. The note says how long or why. */
 internal fun Deed.words(): String {
     val it = if (name.isNotBlank()) name else "a ${thing(type)}"
+    val key = note.substringBefore(' ')
+    val given = note.endsWith(" granted")
     return when (action) {
         "hide" -> "hid $it"
         "restore" -> "put $it back"
@@ -91,9 +93,31 @@ internal fun Deed.words(): String {
         "news" -> "wrote the news $it"
         "unnews" -> "deleted the news $it"
         "style" -> "changed how Barvis hears a style"
+        "editorial_permission" -> if (given) "made $it ${if (roleName(key).first() in "AEIOUaeiou") "an" else "a"} ${roleName(key)}" else "took ${roleName(key)} off $it"
+        "editorial_title" -> if (given) "gave $it the title ${roleName(key)}" else "took the title ${roleName(key)} off $it"
+        "age_hold" -> "put $it on hold to look at their age"
+        "age_reviewed" -> "settled the age of $it"
+        "review" -> "reviewed $it"
+        "unshortlist" -> "took $it off the shortlist"
+        "unshelf" -> "took $it off a Deivox playlist"
+        "unpitch" -> "cleared $it from what people sent in"
+        "battle_week" -> "picked $it as the battle of the week"
+        "edit_contest" -> "changed the contest $it"
+        "edit_news" -> "changed the news $it"
+        "problem_done" -> "closed a problem"
+        "problem_open" -> "opened a problem again"
+        "release" -> "told people of a new version"
+        "unrelease" -> "took back word of a version"
+        "test_song" -> "set $it aside to check judges with"
+        "untest_song" -> "put $it back where people hear it"
+        "enrollment_policy" -> "changed how people join"
+        "editorial_reward_policy" -> "changed what reviews and judging earn"
         else -> "$action, $it"
     }
 }
+
+/** Said already, in the line above it. */
+private val SAID = setOf("editorial_permission", "editorial_title", "enrollment_policy", "editorial_reward_policy")
 
 /** The note of a deed, with the reason in words. */
 internal fun Deed.why(): String = when (if (action == "role") note else "") {
@@ -120,6 +144,8 @@ internal fun teamWords(body: String): String {
         "warn" -> "*A warning from the team*" + if (p[1] != "user") " about $what" else ""
         "mute" -> "You're *muted for ${howLong(p[3].toIntOrNull() ?: 24)}*. You can listen, but not post or write"
         "unmute" -> "You can post and write again"
+        "test_song" -> "The team set $what aside to check judges with. Only you and the team see it until it's back"
+        "untest_song" -> "${what.replaceFirstChar { it.uppercase() }} is back where people hear it"
         else -> "The team looked at $what"
     }
     return if (why.isBlank()) told else "$told: $why"
@@ -149,6 +175,10 @@ fun SocialSession.teamTools(type: String, id: String, then: () -> Unit = {}) {
                         if (x.can("dismiss")) Push(if (x.status == "hidden") "It's fine, put it back" else "It's fine", { close(); if (x.status == "hidden") act("restore", "It's back up") else act("dismiss", "Closed") }, Modifier.fillMaxWidth(), look = Look.Quiet, height = 42.dp)
                     }
                     Picking(this@teamTools, type, id, x, load, then, close)
+                    if (x.can("untest")) {
+                        Section("Set aside")
+                        MenuRow("Put it back where people hear it", Glyph.Refresh, about = "It's set aside to check judges with, and nobody else sees it") { close(); guarded { api.post("/v1/admin/calibration", "trackId" to id, "on" to false); message = "It's back"; again() } }
+                    }
                     if (type != "user" && (x.can("hide") || x.can("restore") || x.can("remove"))) {
                         Section("The ${thing(type)}")
                         if (x.can("hide")) MenuRow(if (x.status == "hidden") "Keep it hidden" else "Hide it", Glyph.Eye, about = "Nobody sees it until it's put back. ${x.who} hears why") { why("Why hide it?", "Hide it") { r, n -> act("hide", "It's hidden", "reason" to r, "note" to n) } }
@@ -199,7 +229,8 @@ private fun standing(c: TeamCard): String = listOfNotNull(
 /** What's worth hearing: the radio, Featured, Deivox's playlists, the beat of the day. */
 @Composable
 private fun Picking(session: SocialSession, type: String, id: String, c: TeamCard, load: Load<TeamCard>, then: () -> Unit, close: () -> Unit) {
-    if (!c.can("radio") && !c.can("beatday")) return
+    if (c.own && !c.can("radio") && !c.can("feature")) Text("You have a part in this one, so someone else on the team has to pick it.", style = Type.small, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+    if (listOf("radio", "shelf", "beatday", "feature").none(c::can) && !c.canSpotlight) return
     Section("Pick it")
     if (c.can("radio")) {
         fun radio(on: Boolean, note: String? = null) = session.call {
@@ -208,25 +239,25 @@ private fun Picking(session: SocialSession, type: String, id: String, c: TeamCar
             session.message = if (on) "It's on Deivox Radio" else "It's off the radio"
         }
         SwitchRow("Deivox Radio", c.onRadio, about = if (c.onRadio && c.radioNote.isNotBlank()) "“${c.radioNote}”" else "Plays for everyone who tunes in", g = Glyph.Radio) { radio(it) }
-        if (c.onRadio) Row(Modifier.padding(start = 44.dp)) { TextAction(if (c.radioNote.isBlank()) "Say why you picked it" else "Change what you said", { session.askLine("Why this one?", "Listeners see it while it plays", c.radioNote, maxLength = 140, lines = 2) { radio(true, it.ifBlank { null }) } }) }
-        if (c.canSpotlight) {
-            fun spotlight(on: Boolean, note: String = "") = session.call {
-                session.api.post("/v1/admin/spotlight", "trackId" to id, "on" to on, "note" to note)
-                load.again(); then()
-                session.message = if (on) "Artist featured for 7 days" else "Artist feature ended"
-            }
-            SwitchRow("Feature artist", c.spotlightNote != null, about = c.spotlightNote ?: "Show this song on Discover for 7 days. Replaces their current feature.", g = Glyph.Star) { on ->
-                if (!on) spotlight(false)
-                else session.askLine("Why this artist?", "Introduce them to listeners", maxLength = 140, lines = 2) { spotlight(true, it) }
-            }
-        }
-        if (c.can("feature")) SwitchRow("Featured song", c.featured, about = "Stays in Featured until someone explicitly revokes it", g = Glyph.Award) { on ->
-            fun change() = session.call { session.api.post("/v1/admin/feature", "trackId" to id, "on" to on); load.again(); then(); session.message = if (on) "Featured" else "Not featured any more" }
-            if (on) change()
-            else session.ask("Revoke recognition?", "This removes the song from Featured and records who revoked it.", "Revoke recognition") { change() }
-        }
-        MenuRow("Add to a playlist", Glyph.AddToList, about = if (c.shelves.isEmpty()) "One of Deivox's, or your own" else "On ${c.shelves.joinToString(", ")}", arrow = true) { session.call { session.addToPlaylist(session.api.track(id)) } }
+        if (c.onRadio && !c.own) Row(Modifier.padding(start = 44.dp)) { TextAction(if (c.radioNote.isBlank()) "Say why you picked it" else "Change what you said", { session.askLine("Why this one?", "Listeners see it while it plays", c.radioNote, maxLength = 140, lines = 2) { radio(true, it.ifBlank { null }) } }) }
     }
+    if (c.canSpotlight) {
+        fun spotlight(on: Boolean, note: String = "") = session.call {
+            session.api.post("/v1/admin/spotlight", "trackId" to id, "on" to on, "note" to note)
+            load.again(); then()
+            session.message = if (on) "Artist featured for 7 days" else "Artist feature ended"
+        }
+        SwitchRow("Feature artist", c.spotlightNote != null, about = c.spotlightNote ?: "Show this song on Discover for 7 days. Replaces their current feature.", g = Glyph.Star) { on ->
+            if (!on) spotlight(false)
+            else session.askLine("Why this artist?", "Introduce them to listeners", maxLength = 140, lines = 2) { spotlight(true, it) }
+        }
+    }
+    if (c.can("feature")) SwitchRow("Featured song", c.featured, about = "Stays in Featured until someone explicitly revokes it", g = Glyph.Award) { on ->
+        fun change() = session.call { session.api.post("/v1/admin/feature", "trackId" to id, "on" to on); load.again(); then(); session.message = if (on) "Featured" else "Not featured any more" }
+        if (on) change()
+        else session.ask("Revoke recognition?", "This removes the song from Featured and records who revoked it.", "Revoke recognition") { change() }
+    }
+    if (c.can("shelf")) MenuRow("Add to a playlist", Glyph.AddToList, about = if (c.shelves.isEmpty()) "One of Deivox's, or your own" else "On ${c.shelves.joinToString(", ")}", arrow = true) { session.call { session.addToPlaylist(session.api.track(id)) } }
     if (c.can("beatday")) MenuRow("Beat of the day", Glyph.Calendar, about = "In place of the one that is on today") { close(); session.call { session.api.post("/v1/admin/beatday", "beatId" to id); then(); session.message = "It's the beat of the day" } }
 }
 
@@ -243,14 +274,14 @@ private fun People(session: SocialSession, type: String, c: TeamCard, close: () 
     if (c.can("warn")) MenuRow("Send a warning", Glyph.Flag, about = "They read it in their activity, and it's from the team, not from you") { session.why("What's the warning about?", "Send it") { r, n -> go("warn", "They've been warned", "reason" to r, "note" to n) } }
     if (c.can("mute")) MenuRow("Mute", Glyph.Mute, about = "They can listen, but not post or write") { session.muteFor(name) { h, r, n -> go("mute", "$name is muted", "hours" to h, "reason" to r, "note" to n) } }
     if (c.can("unmute")) MenuRow("Unmute", Glyph.Mic, about = c.mutedUntil?.let { "${left(it)} are left" }) { close(); go("unmute", "$name can post again") }
-    if (c.can("ban")) MenuRow("Ban", Glyph.Block, color = Danger, about = "Signed out everywhere, until an admin lifts it") { session.ask("Ban $name?", "They're signed out everywhere and can't come back until you lift it.", "Ban them") { go("ban", "Banned") } }
+    if (c.can("ban")) MenuRow("Ban", Glyph.Block, color = Danger, about = "Signed out everywhere, until an admin lifts it") { session.ask("Ban $name?", "They're signed out everywhere and can't come back until you lift it. Whatever they were trusted with here ends too, and doesn't come back by itself.", "Ban them") { go("ban", "Banned") } }
     if (c.can("unban")) MenuRow("Lift the ban", Glyph.Follow) { close(); go("unban", "They can sign in again") }
     val handle = c.handle ?: return
     if (type != "user") { MenuRow("Everything about $name", Glyph.Person, arrow = true) { c.personId?.let { session.teamTools("user", it) } }; return }
     if (c.can("verify")) SwitchRow("Verified", c.verified, about = "The tick beside their name", g = Glyph.Verified) { on -> close(); session.call { session.api.post("/v1/admin/verify", "handle" to handle, "on" to on); again(); session.message = if (on) "Verified" else "The tick is gone" } }
     if (c.can("member")) MenuRow("Give membership", Glyph.Star, about = c.memberUntil?.let { "A member until ${day(it, "d MMMM")}" }, arrow = true) { session.giveMembership(name, handle, c.memberUntil != null, again) }
     if (c.can("credits")) MenuRow("Give credits", Glyph.Wallet, about = c.credits?.let { "They have $it" }, arrow = true) { session.giveCredits(name, handle, again) }
-    if (c.can("role")) MenuRow("What they can do here", Glyph.Shield, about = when (c.role) { "admin" -> "An admin"; "mod" -> "A mod"; "reviewer" -> "A reviewer"; else -> "Nothing special" }, arrow = true) { session.show { done -> RoleChoice(session, done, "@$handle", c.role, again) } }
+    if (c.can("role")) MenuRow("What they can do here", Glyph.Shield, about = when (c.role) { "admin" -> "An admin"; "mod" -> "A mod"; else -> if (c.helps) "Has a role in the music" else "Nothing special" }, arrow = true) { close(); session.whatTheyCanDo(handle, c.role, again) }
     if (c.can("reset")) MenuRow("Help them back in", Glyph.Key, about = "Makes a reset code that works for a day") { session.ask("Make a reset code for @$handle?", "Be sure it's really them who asked. Whoever has this code can take the account.", "Make it", danger = false) { session.resetCode(handle) } }
 }
 
@@ -263,7 +294,7 @@ internal fun DeedLine(d: Deed, onClick: (() -> Unit)? = null) {
                 Spacer(Modifier.width(10.dp))
                 Text(ago(d.at), style = Type.tiny)
             }
-            if (d.note.isNotBlank()) Text(d.why(), style = Type.small)
+            if (d.note.isNotBlank() && d.action !in SAID) Text(d.why(), style = Type.small)
         }
     }
     if (onClick == null) row() else Box(Modifier.fillMaxWidth().clickable(onClick = onClick)) { row() }
@@ -315,34 +346,6 @@ internal fun SocialSession.resetCode(handle: String) = guarded {
         SheetBody("Reset code for @${r.optString("handle")}", "Works once, for a day.") {
             Text(code, style = Type.h1, modifier = Modifier.padding(horizontal = 20.dp))
             Push("Copy it", { copy(context, code); message = "Copied" }, Modifier.fillMaxWidth().padding(20.dp), look = Look.Quiet)
-        }
-    }
-}
-
-/** Makes someone part of the team, or not any more. */
-@Composable
-internal fun RoleChoice(session: SocialSession, close: () -> Unit, start: String = "", now: String = "user", then: () -> Unit = {}) {
-    var who by remember { mutableStateOf(start) }
-    val roles = listOf(
-        Triple("mod", "Mod", "Picks for the radio, Featured and Deivox's playlists. Hides things, warns and mutes. All of it can be undone"),
-        Triple("admin", "Admin", "Also takes things down for good, bans, verifies, and runs contests and news. Only the owner makes admins"),
-        Triple("reviewer", "Reviewer", "Writes team reviews. Nothing else"),
-        Triple("user", "Nobody special", "Like everyone else here"),
-    ).filter { it.first != "admin" || session.me?.owner == true }
-    var role by remember { mutableIntStateOf(roles.indexOfFirst { it.first == now }.let { if (it < 0 || start.isEmpty()) 0 else it }) }
-    SheetBody(if (start.isEmpty()) "Who helps?" else "What $start can do", null) {
-        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (start.isEmpty()) HandleInput(session, who) { who = it }
-            Column {
-                roles.forEachIndexed { i, (_, name, about) ->
-                    Row(Modifier.fillMaxWidth().clickable { role = i }.padding(vertical = 9.dp, horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Text(name, style = Type.title.copy(color = if (i == role) Colors.text else Colors.dim)); Text(about, style = Type.small) }
-                        Spacer(Modifier.width(10.dp))
-                        if (i == role) Icon(Glyph.Check, Colors.accent, 20.dp) else Spacer(Modifier.width(20.dp))
-                    }
-                }
-            }
-            Push("Save", { close(); session.guarded { session.api.post("/v1/admin/roles", "handle" to who.trim().removePrefix("@").lowercase(), "role" to roles[role].first); session.message = "Done"; then() } }, Modifier.fillMaxWidth(), enabled = who.trim().length > 2)
         }
     }
 }

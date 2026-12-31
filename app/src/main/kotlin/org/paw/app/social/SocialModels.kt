@@ -79,6 +79,9 @@ data class Profile(
     val team: Int = 0,
     /** How much waits for you there. */
     val waiting: Int = 0,
+    /** Writes team reviews; picks Featured songs. Each is a role of its own, whatever the place in the team. */
+    val canReview: Boolean = false,
+    val canCurate: Boolean = false,
     val mutedUntil: Long? = null,
     /** Whether other people can send your songs to Hot. */
     val othersMaySend: Boolean = true,
@@ -136,6 +139,8 @@ data class Profile(
                 // A server from before there were mods only says that someone is an admin.
                 team = o.optInt("team", if (o.optBoolean("owner")) 3 else if (o.str("role") == "admin") 2 else 0),
                 waiting = o.optInt("waiting"),
+                canReview = o.optBoolean("canReview"),
+                canCurate = o.optBoolean("canCurate"),
                 mutedUntil = if (o.isNull("mutedUntil")) null else o.optLong("mutedUntil").takeIf { it > 0 },
             )
         }
@@ -795,6 +800,10 @@ data class TeamCard(
     val reports: Int, val reasons: List<String>, val notes: List<String>, val who: String, val handle: String?, val personId: String?, val role: String, val verified: Boolean, val memberUntil: Long?, val mutedUntil: Long?,
     val banned: Boolean, val since: Long?, val warned: Int, val taken: Int, val credits: Int?, val log: List<Deed>,
     val canSpotlight: Boolean = false, val spotlightNote: String? = null, val pictures: List<TeamPicture> = emptyList(),
+    /** Whoever looks has a part in it, so someone else picks it. */
+    val own: Boolean = false,
+    /** Holds a role in the music. */
+    val helps: Boolean = false,
 ) {
     fun can(action: String) = action in can
 
@@ -811,6 +820,7 @@ data class TeamCard(
                 p.optBoolean("banned"), time("since"), p.optInt("warned"), p.optInt("taken"), if (p.isNull("credits")) null else p.optInt("credits"), o.list("log", Deed::from),
                 i.optBoolean("canSpotlight"), i.optJSONObject("spotlight")?.str("note"),
                 o.list("pictures") { TeamPicture(it.optString("which"), it.optString("path"), it.optBoolean("off")) },
+                i.optBoolean("own"), p.optBoolean("helps"),
             )
         }
     }

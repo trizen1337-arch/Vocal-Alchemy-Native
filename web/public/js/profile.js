@@ -17,7 +17,7 @@ export function MyPage() {
   useEffect(() => { session.refreshMe(); }, []);
   if (!p) return null;
   const menu = [['Settings', () => session.open('/settings')], ['Your crews', () => session.open('/crews')], ['Collabs', () => session.open('/collabs')], ['Statistics', () => session.open('/stats')], ['What judges said', () => session.open('/feedback')]];
-  if (p.team > 0 || p.role === 'reviewer') menu.push(['Team reviews', () => session.open('/reviews')]);
+  if (p.canReview) menu.push(['Team reviews', () => session.open('/reviews')]);
   return html`<${PersonPage} p=${p} mine again=${session.refreshMe} actions=${html`<a class="credits" href="/career" aria-label=${count(p.credits, 'credit')}><${Icon} g="Gem" size=${16}/>${compact(p.credits)}</a>${p.team > 0 && html`<${IconButton} g="Shield" label="The team" color="var(--warn)" back=${GLASS} badge=${p.waiting || 0} onClick=${() => session.open('/team')}/>`}<${MoreMenu} items=${menu} back=${GLASS}/>`}/>`;
 }
 export function ProfilePage({ id }) {

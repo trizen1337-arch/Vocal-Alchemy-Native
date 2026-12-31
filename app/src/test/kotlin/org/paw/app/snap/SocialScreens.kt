@@ -50,6 +50,7 @@ import org.paw.app.social.OpusExport
 import org.paw.app.social.Person
 import org.paw.app.social.Posting
 import org.paw.app.social.ProblemPage
+import org.paw.app.social.Profile
 import org.paw.app.social.Release
 import org.paw.app.social.Route
 import org.paw.app.social.SocialSession
@@ -812,6 +813,56 @@ class SocialScreens : SnapshotBase() {
     @Test fun reports() = shot("social-reports", "That hook is off an old record", DemoTown.session(Tab.Me, Route.Reports))
     @Test fun team_log() = shot("social-team-log", "Quiet Storm", DemoTown.session(Tab.Me, Route.TeamLog))
     @Test fun helpers() = shot("social-helpers", "Quiet Storm", DemoTown.session(Tab.Me, Route.Helpers))
+    @Test fun one_helper() = shot("social-helper", "Their roles in the music", DemoTown.session(Tab.Me, Route.HelperPage("kaylo")), scrollTo = null)
+    /** Giving, stacking and taking off, against the real server, with the password first. */
+    @Test fun roles_given_and_taken_off() {
+        DemoTown.later(16 * 60_000L)
+        val s = DemoTown.session(Tab.Me, Route.HelperPage("beatdoctor"))
+        fun now() = kotlinx.coroutines.runBlocking { s.api.get("/v1/admin/editorial/beatdoctor").getJSONObject("person") }
+        fun can() = now().getJSONArray("can").let { a -> List(a.length()) { a.getString(it) } }.sorted()
+        fun press(t: String) { text(t).performScrollTo().performClick() }
+        open(s)
+        waitFor("Their roles in the music")
+        press("Music Curator")
+        waitFor("To make sure it's you.")
+        assertEquals("Nothing before the password", emptyList<String>(), can())
+        compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput("test-pass-123")
+        press("Go on")
+        wait("a curator") { "curator" in can() }
+        wait("the sheet to close") { !there("To make sure it's you.") }
+        press("Official Judge")
+        wait("a judge as well") { can() == listOf("curator", "judge") }
+        press("Mod")
+        wait("a mod, with both roles kept") { now().getString("role") == "mod" && can() == listOf("curator", "judge", "reviewer") }
+        waitFor("Comes with being a mod")
+        s.message = null
+        look("social-helper-stacked", s)
+        press("Official Judge")
+        wait("one off, the others stay") { can() == listOf("curator", "reviewer") }
+        press("Take everything off")
+        waitFor("Take it all off")
+        text("Take it all off").performClick()
+        wait("all of it off") { now().getString("role") == "user" && can().isEmpty() }
+    }
+    @Test fun who_picks_featured_songs() {
+        val s = DemoTown.session(Tab.Me, Route.Helpers)
+        kotlinx.coroutines.runBlocking {
+            s.me = Profile.from(s.api.me().getJSONObject("user"))
+            s.confirm("test-pass-123")
+            s.api.post("/v1/admin/roles", "handle" to "minaray", "role" to "admin")
+        }
+        try {
+            open(s)
+            waitFor("Who picks Featured songs?")
+            waitFor("Make curator")
+            look("social-helpers-curators", s)
+            val a = DemoTown.session(Tab.Me, Route.Helpers, handle = "minaray")
+            val list = runCatching { kotlinx.coroutines.runBlocking { a.api.get("/v1/admin/editorial/kaylo") } }
+            assertTrue("Roles are the owner's", list.isFailure)
+        } finally {
+            kotlinx.coroutines.runBlocking { s.api.post("/v1/admin/roles", "handle" to "minaray", "role" to "user") }
+        }
+    }
     @Test fun money() = shot("social-money", "Before the shop can open", DemoTown.session(Tab.Me, Route.Money))
     @Test fun told_by_the_team() {
         val s = DemoTown.session(Tab.Feed, Route.Activity, handle = "big_lenox")

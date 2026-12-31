@@ -4,7 +4,7 @@ import { html, useState, useEffect } from './vendor/preact.js';
 import { session, useSession, useLoad, usePages, api, q, ago, left, day, shortDay, hour, count, compact, copy, keep, device, sendOut, ApiError } from './core.js';
 import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, More, Input, Labeled, HandleInput, askWho, Empty, Ready, Tag, Tabs, Chips, MenuRow, SwitchRow, Section, Panel, Bar, Tile, Tiles, SheetBody, PicturePick, ask, act, pickFile } from './look.js';
 import { SongRow, PersonRow, BATTLE, FEAT } from './cards.js';
-import { teamTools, why, thing, reasonWords, DeedLine, roleChoice, resetCode } from './tools.js';
+import { teamTools, why, thing, reasonWords, DeedLine, resetCode } from './tools.js';
 import { dollars } from './shop.js';
 import { APP, SOURCE, VERSION } from './version.js';
 import { postLog } from './uploads.js';
@@ -128,7 +128,7 @@ export function TeamPage() {
     <p class="small pad">The shield on any song, person, beat or chat has the rest.</p>
     ${rank > 1 && html`<${Section} text="Get things going"/><${MenuRow} text="New contest" g="Trophy" arrow href="/new-contest"/>${session.me?.owner && html`<${MenuRow} text="Write news" g="News" arrow href="/new-news"/>`}
       <${MenuRow} text="Invite people" g="Follow" about="One code for up to 25 people" onClick=${() => act(async () => { const c = (await api.post('/v1/invites', { uses: 25 })).code; sendOut(`Join me on Deivox. Invite code: ${c}`); })}/>${rank > 2 && html`<${MenuRow} text="Tell people of a new version" g="Download" about="A note over the feed, with the link" arrow href="/new-release"/>`}
-      <${Section} text="Run it"/><${MenuRow} text="Who helps" g="Shield" about="Mods, admins and reviewers" arrow href="/helpers"/>
+      <${Section} text="Run it"/><${MenuRow} text="Who helps" g="Shield" about="Mods, admins, reviewers, judges and curators" arrow href="/helpers"/>
       <${MenuRow} text="Help someone back in" g="Key" about="Makes a reset code that works for a day" onClick=${() => askWho('Whose code?', resetCode, { yes: 'Make it', about: "Be sure it's really them. Whoever has this code can take the account." })}/>
       ${rank > 2 && html`<${MenuRow} text="Money" g="Wallet" about="What came in, and what's missing before anything can be sold" detail=${s.takings && dollars(s.takings.monthCents)} arrow href="/money"/>`}
       ${session.me?.owner && html`<${EnrollmentControls}/>`}<${Section} text="Right now"/><${Tiles}><${Tile} value=${compact(s.users)} label="people" icon="Person" color="var(--accent)"/><${Tile} value=${compact(s.week)} label="this week" icon="Eye" color="var(--on)"/><${Tile} value=${compact(s.members)} label="members" icon="Star" color="var(--warn)"/><${Tile} value=${compact(s.songs)} label="songs" icon="Music" color="var(--warn)"/><${Tile} value=${compact(s.beats)} label="beats" icon="Beat" color="var(--on)"/><${Tile} value=${compact(s.battles)} label="battles" icon="Battle" color=${BATTLE}/><${Tile} value=${compact(s.crews)} label="crews" icon="Group" color=${FEAT}/><//>
@@ -164,13 +164,6 @@ export function MoneyPage() {
   return html`<${Page} title="Money"><${Scroll} className="gaps" again=${load.again} busy=${load.busy}><${Ready} load=${load}>${(s) => { const t = s.takings || {}, r = s.shop || {}; return html`<${Panel}><p class="h1 huge">${dollars(t.monthCents || 0)}</p><p class="dim">came in this month, before the payment company's fee</p><p class="small">${dollars(t.totalCents || 0)} in all, from ${count(t.sales || 0, 'sale')}. ${count(s.members || 0, 'member')} now.</p><//>
     <${Panel}><p class="title">${s.payments ? 'The shop is open' : r.test ? 'The shop is open to you alone, with test money' : 'Before the shop can open'}</p><${BeforeOpening} r=${r}/><${Done} done=${r.seller} text="Who sells" about="Your name or your company's, as it stands on the terms page. It is set on the server"/><${Done} done=${r.site} text="The website's address" about="Where people come back to after paying. It is set on the server"/>
       <${Done} done=${r.keys} text="The payment company's keys" about="You put them in yourself. They never go through a chat"/><${Done} done=${r.on} text="The switch" about="The last thing to turn on"/><//><p class="small pad">Everything is sold on the website and nothing in the app, so Google's rules for apps aren't touched.</p>`; }}<//><//><//>`;
-}
-/** Everyone who helps, and what they are. */
-export function HelpersPage() {
-  useSession();
-  const load = useLoad('helpers', async () => (await api.get('/v1/admin/team')).people), add = () => roleChoice('', 'user', load.again), ROLE = { owner: 'Owner', admin: 'Admin', mod: 'Mod' };
-  return html`<${Page} title="Who helps" actions=${html`<${IconButton} g="Plus" label="Add someone" onClick=${add}/>`}><${Scroll}><${Ready} load=${load}>${(l) => html`${l.map((h) => { const role = ROLE[h.role] || 'Reviewer'; return html`<${PersonRow} key=${h.handle} person=${h} follow=${false} about=${h.did > 0 ? `${role}, ${count(h.did, 'thing')} done in 30 days` : role} trail=${h.role !== 'owner' && !session.isMe(h) && (h.role !== 'admin' || session.me?.owner) && html`<${TextAction} text="Change" onClick=${() => roleChoice(`@${h.handle}`, h.role, load.again)}/>`}/>`; })}
-    ${l.length < 2 && html`<${Empty} g="Shield" title="Just you so far" body="A mod can pick songs and keep things clean, and everything a mod does can be undone." action="Add someone" onAction=${add}/>`}`}<//><//><//>`;
 }
 /** Everything the team did, newest first. */
 export function TeamLogPage() {

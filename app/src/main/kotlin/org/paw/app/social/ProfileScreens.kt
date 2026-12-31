@@ -72,7 +72,7 @@ fun MyPage(session: SocialSession) {
             add("Collabs" to { session.open(Route.Collabs()) })
             add("Statistics" to { session.open(Route.MyStats) })
             add("What judges said" to { session.open(Route.FeedbackPage()) })
-            if (p.isTeam || p.role == "reviewer") add("Team reviews" to { session.open(Route.ReviewQueue) })
+            if (p.canReview) add("Team reviews" to { session.open(Route.ReviewQueue) })
         }, back = Color.Black.copy(alpha = 0.45f))
     }
 }
