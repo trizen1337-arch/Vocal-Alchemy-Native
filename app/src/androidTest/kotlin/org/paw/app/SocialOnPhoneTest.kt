@@ -44,6 +44,7 @@ import org.paw.app.social.PulseJob
 import org.paw.app.social.Route
 import org.paw.app.social.SocialSession
 import org.paw.app.social.StudioDoor
+import org.paw.app.social.Tab
 import org.paw.app.social.cutPicture
 
 /**
@@ -83,12 +84,12 @@ class SocialOnPhoneTest {
     }
 
     /** Someone new, in with an invite from the owner, and by default through with the house rules. */
-    private fun join(handle: String, rules: Boolean = true): SocialSession {
+    private fun join(handle: String, rules: Boolean = true, hereFor: String = "make"): SocialSession {
         val owner = session(args.getString("token"))
         val invite = runBlocking { owner.api.post("/v1/invites").getString("code") }
         val s = session(null)
         val from = System.currentTimeMillis()
-        main { s.signup(handle, "Phone $handle", invite, "1990-01-01", "three words here") }
+        main { s.signup(handle, "Phone $handle", invite, "1990-01-01", "three words here", hereFor = hereFor) }
         Log.i("SocialOnPhone", "joining took ${System.currentTimeMillis() - from} ms, most of it making the key")
         assertNotNull("A code to write down", s.freshRecoveryCode)
         main { s.recoveryWritten() }
@@ -485,6 +486,38 @@ class SocialOnPhoneTest {
         assertTrue("As long as the beat: ${b.by?.durationMs}", b.by!!.durationMs in 7_500L..25_000L)
         val theirs = runBlocking { session(args.getString("kaylo")).api.get("/v1/pulse?detail=1") }
         assertTrue("$theirs", theirs.toString().contains("phone_six"))
+    }
+
+    @Test
+    fun radioLivesInTheArtistFeedAndIsTheListenersHome() {
+        val artist = join("phone_nav_artist")
+        assertEquals(Tab.Feed, artist.tab)
+        assertEquals(listOf(Tab.Feed, Tab.Studio, Tab.Discover, Tab.Me), Tab.forArtists)
+        launch()
+        see("Judge now")
+        assertTrue(phone.wait(Until.hasObject(By.text("Radio")), 10_000))
+        phone.findObject(By.text("Radio")).click()
+        wait("artist Radio") { artist.tab == Tab.Radio }
+        assertTrue(phone.wait(Until.hasObject(By.desc("Your listening")), 10_000))
+        phone.findObject(By.text("Recent")).click()
+        wait("Recent in Feed") { artist.tab == Tab.Feed && artist.feedSection == 1 }
+
+        val listener = join("phone_nav_listener", hereFor = "listen")
+        assertEquals(Tab.Radio, listener.tab)
+        assertEquals(listOf(Tab.Radio, Tab.Feed, Tab.Discover, Tab.Me), Tab.forListeners)
+        launch()
+        assertTrue(phone.wait(Until.hasObject(By.desc("Your listening")), 10_000))
+        assertTrue(!phone.hasObject(By.desc("Studio")))
+        press("Feed")
+        wait("listener Feed") { listener.tab == Tab.Feed }
+        press("Radio")
+        wait("listener Radio") { listener.tab == Tab.Radio }
+
+        // A returning listener whose local role is not yet known lands on
+        // Radio when the account comes back, without losing their session.
+        val returning = session(listener.token)
+        main { returning.refreshMe().join() }
+        assertEquals(Tab.Radio, returning.tab)
     }
 
     @Test

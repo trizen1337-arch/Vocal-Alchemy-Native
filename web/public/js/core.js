@@ -214,6 +214,14 @@ class Session extends Store {
   /** Here to listen and be around people: a simpler app, without the studio. As it was last time until the server has said. */
   get listener() { return this.#me ? this.#me.hereFor === 'listen' : this.#me === null && keep.get('listener') === true; }
   tab = 'feed';
+  feedSection = 0;
+  selectFeedSection = (index) => {
+    if (index === 4 && !this.listener) this.select('radio');
+    else if (index >= 0 && index <= 3) {
+      this.feedSection = index;
+      if (this.tab !== 'feed') this.select('feed'); else this.emit();
+    }
+  };
   /** Screens over the tab, oldest first: {key, path}. */
   stack = [];
   message = null;
@@ -424,7 +432,8 @@ class Session extends Store {
     this.me = r.user;
     this.keepRecovery(r.recoveryCode);
     this.stack = [];
-    this.select('feed');
+    this.feedSection = 0;
+    this.select(this.listener ? 'radio' : 'feed');
     this.pulse();
   }
   rulesNeeded = false;

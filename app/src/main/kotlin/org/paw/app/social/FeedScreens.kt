@@ -35,7 +35,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -96,9 +95,17 @@ fun Pull(busy: Boolean, again: () -> Unit, content: @Composable () -> Unit) {
     PullToRefreshBox(isRefreshing = pulled && busy, onRefresh = { pulled = true; again() }, modifier = Modifier.fillMaxSize()) { content() }
 }
 
+/** Radio is an artist Feed section, but listeners have their own primary Radio tab. */
+@Composable
+fun FeedTabs(session: SocialSession) {
+    val sections = listOf("Hot", "Recent", "Following", "News")
+    Tabs(if (session.listener) sections else sections + "Radio",
+        if (session.tab == Tab.Radio) 4 else session.feedSection, session::selectFeedSection)
+}
+
 @Composable
 fun FeedScreen(session: SocialSession) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val tab = session.feedSection
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Push("Judge now", { session.open(Route.Judge) }, look = Look.Fame, icon = Glyph.Gem, height = 40.dp)
@@ -106,7 +113,7 @@ fun FeedScreen(session: SocialSession) {
             IconButton(Glyph.Bell, "Activity", { session.open(Route.Activity) }, badge = session.unreadActivity, icon = 24.dp)
             IconButton(Glyph.Chat, "Chats", { session.open(Route.Chats) }, badge = session.unreadChats, icon = 23.dp)
         }
-        Tabs(listOf("Hot", "Recent", "Following", "News"), tab, { tab = it })
+        FeedTabs(session)
         NewerRow(session)
         // Accounts from the first day have none, and hang on this one phone.
         if (session.me?.hasPassword == false) Row(Modifier.fillMaxWidth().background(Colors.raised).clickable { session.open(Route.NewPassword) }.padding(horizontal = 16.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -114,7 +121,7 @@ fun FeedScreen(session: SocialSession) {
             Text("Set a password so you can't get locked out", style = Type.title.copy(fontSize = 14.sp), modifier = Modifier.weight(1f).padding(horizontal = 11.dp))
             Icon(Glyph.Right, Colors.dim, 17.dp)
         }
-        if (tab != 3) Pinned(session) { tab = 3 }
+        if (tab != 3) Pinned(session) { session.selectFeedSection(3) }
         when (tab) {
             3 -> NewsList(session)
             else -> {

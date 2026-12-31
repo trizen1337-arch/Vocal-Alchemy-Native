@@ -1,8 +1,9 @@
 // The feed, a song's own page with its comments, and its numbers.
 import { html, useState, useEffect } from './vendor/preact.js';
 import { session, useSession, useLoad, usePages, useStore, api, q, isPhoto, label, ago, shortDay, count, compact, grouped, word, earName, GENRES } from './core.js';
-import { cx, Icon, IconButton, Push, TextAction, MenuRow, Page, Scroll, More, Tabs, Chips, Empty, Waiting, Ready, Words, Section, Panel, Bar, MoreMenu, Face, Name, InputBar, Input, Labeled, SwitchRow, PicturePick, act, Numbers } from './look.js';
+import { cx, Icon, IconButton, Push, TextAction, MenuRow, Page, Scroll, More, Chips, Empty, Waiting, Ready, Words, Section, Panel, Bar, MoreMenu, Face, Name, InputBar, Input, Labeled, SwitchRow, PicturePick, act, Numbers } from './look.js';
 import { OnAir } from './radio.js';
+import { FeedTabs } from './feed-tabs.js';
 import { SongRow, SongCard, BattleCard, PersonRow } from './cards.js';
 import { share, report } from './actions.js';
 import { Shield, teamTools, editorialPicks } from './tools.js';
@@ -51,7 +52,7 @@ function ListeningRail() {
 }
 export function FeedScreen() {
   useSession();
-  const [tab, setTab] = useState(0);
+  const tab = session.feedSection;
   const [query] = useState(() => matchMedia('(min-width: 1120px) and (min-height: 500px)'));
   const [wide, setWide] = useState(query.matches);
   useEffect(() => {
@@ -61,10 +62,10 @@ export function FeedScreen() {
   }, [query]);
   return html`<div class="feedlayout"><div class="page"><header class="home"><h1>Feed</h1><${Push} text="Judge now" look="fame" icon="Gem" small onClick=${() => session.open('/judge')}/><span class="grow"/>
       <${IconButton} g="Bell" label="Activity" icon=${24} badge=${session.unreadActivity} onClick=${() => session.open('/activity')}/><${IconButton} g="Chat" label="Chats" icon=${23} badge=${session.unreadChats} onClick=${() => session.open('/chats')}/></header>
-    <${Tabs} options=${['Hot', 'Recent', 'Following', 'News']} selected=${tab} onSelect=${setTab}/>
+    <${FeedTabs}/>
     <${InstallHint}/>
     ${session.me?.hasPassword === false && html`<button type="button" class="strip" onClick=${() => session.open('/password')}><${Icon} g="Key" size=${20} color="var(--warn)"/><span class="grow title">Set a password so you can't get locked out</span><${Icon} g="Right" size=${17} color="var(--dim)"/></button>`}
-    ${tab !== 3 && html`<${Pinned} read=${() => setTab(3)}/>`}
+    ${tab !== 3 && html`<${Pinned} read=${() => session.selectFeedSection(3)}/>`}
     ${tab === 3 ? html`<${NewsList}/>` : html`<${KindFeed} key=${KINDS[tab]} kind=${KINDS[tab]}/>`}</div>${wide && html`<${ListeningRail}/>`}</div>`;
 }
 function KindFeed({ kind }) {

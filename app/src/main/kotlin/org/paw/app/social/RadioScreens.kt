@@ -217,6 +217,7 @@ fun RadioPage(session: SocialSession) {
             IconButton(Glyph.Clock, "What you played", { session.open(Route.History) })
             IconButton(Glyph.Settings, "Your listening", { session.open(Route.Listening) })
         }) {
+            if (!session.listener && session.tab == Tab.Radio) FeedTabs(session)
             Pull(load.busy || home.busy, { load.again(); home.again() }) {
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 34.dp)) {
                     item("dial") { Dial(dial, at) { key -> if (key != at) { follow = session.onAir && (session.player.playing || session.player.loading); at = key } } }

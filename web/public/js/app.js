@@ -69,7 +69,7 @@ function Layer({ path, front }) {
 }
 const TABS_ = [['feed', 'Feed', 'Home', FeedScreen], ['studio', 'Studio', 'Mic', StudioTab], ['radio', 'Radio', 'Radio', RadioPage], ['discover', 'Discover', 'Search', DiscoverScreen], ['me', 'Me', 'Person', MyPage]];
 /** Which of them the bar shows, the first two before the +. Radio is for everybody. */
-const barTabs = () => (session.listener ? ['feed', 'radio', 'discover', 'me'] : ['feed', 'studio', 'radio', 'discover', 'me']).map((k) => TABS_.find((t) => t[0] === k));
+const barTabs = () => (session.listener ? ['radio', 'feed', 'discover', 'me'] : ['feed', 'studio', 'discover', 'me']).map((k) => TABS_.find((t) => t[0] === k));
 function App() {
   useSession(); useStore(player); useStore(uploads);
   const top = session.stack[session.stack.length - 1], bar = !top, r = top && routeOf(top.path), been = useRef(new Set());
@@ -113,7 +113,7 @@ const shortcuts = [
   ['/charts/songs', 'Charts', 'Chart'], ['/playlists', 'Playlists', 'List'], ['/crews', 'Crews', 'Group'],
 ];
 function BottomBar({ nested }) {
-  const item = ([key, name, g]) => { const on = !nested && session.tab === key, me = session.me; return html`<button type="button" class=${cx('baritem', on && 'on')} key=${key} aria-label=${name} aria-current=${on ? 'page' : undefined} onClick=${() => session.select(key)}><span class="bi">${key === 'me' && me ? html`<span class="meface"><${Face} person=${{ ...me, online: false }} size=${24}/></span>` : html`<${Icon} g=${g} size=${24}/>`}</span><span class="tiny">${name}</span></button>`; };
+  const item = ([key, name, g]) => { const on = !nested && (session.tab === key || (!session.listener && key === 'feed' && session.tab === 'radio')), me = session.me; return html`<button type="button" class=${cx('baritem', on && 'on')} key=${key} aria-label=${name} aria-current=${on ? 'page' : undefined} onClick=${() => session.select(key)}><span class="bi">${key === 'me' && me ? html`<span class="meface"><${Face} person=${{ ...me, online: false }} size=${24}/></span>` : html`<${Icon} g=${g} size=${24}/>`}</span><span class="tiny">${name}</span></button>`; };
   return html`<nav class=${cx("bottombar panelled", nested && "nested")}><div><span class="barhalf">${barTabs().slice(0, 2).map(item)}</span><span class="plusroom"/><span class="barhalf">${barTabs().slice(2).map(item)}</span></div><button type="button" class="plus" aria-label=${session.listener ? 'More to do' : 'Make something'} ...${held(() => askBarvis(true))} onClick=${() => session.show(session.listener ? ListenerMenu : PlusMenu)}><${Icon} g="Plus" size=${28}/></button>
     ${session.signedIn && html`<div class="shortcuts">${shortcuts.map(([path, name, icon]) => {
       const active = session.path.split('?')[0] === path;
@@ -198,7 +198,10 @@ document.addEventListener('keydown', listenKeys);
 render(html`<${App}/>`, document.getElementById('app'));
 (async () => {
   await session.refreshMe();
-  if (session.signedIn) { player.restore(); uploads.restore(); session.pulse(); } else if (location.pathname === '/' && !session.stack.length && !session.again) session.firstTab('studio');  // not when they've tapped Feed by then
+  if (session.signedIn) {
+    if (session.listener && location.pathname === '/' && !session.stack.length && !session.again) session.firstTab('radio');
+    player.restore(); uploads.restore(); session.pulse();
+  } else if (location.pathname === '/' && !session.stack.length && !session.again) session.firstTab('studio');  // not when they've tapped Feed by then
 })();
 setInterval(() => { if (document.visibilityState === 'visible') session.pulse(); }, 30_000);
 if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('/sw.js').catch(() => {});

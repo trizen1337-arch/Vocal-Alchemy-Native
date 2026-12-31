@@ -243,7 +243,7 @@ private fun BottomBar(session: SocialSession) {
 
 @Composable
 private fun RowScope.BarItem(session: SocialSession, t: Tab) {
-    val on = session.tab == t
+    val on = session.tab == t || (!session.listener && t == Tab.Feed && session.tab == Tab.Radio)
     val me = session.me
     Column(
         Modifier.weight(1f).fillMaxHeight().clickable { session.select(t) }.semantics { contentDescription = t.label },

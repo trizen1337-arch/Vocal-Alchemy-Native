@@ -39,8 +39,9 @@ enum class Tab(val label: String, val glyph: Glyph) {
     Me("Me", Glyph.Person);
 
     companion object {
-        val forArtists = listOf(Feed, Studio, Radio, Discover, Me)
-        val forListeners = listOf(Feed, Radio, Discover, Me)
+        val forArtists = listOf(Feed, Studio, Discover, Me)
+        val forListeners = listOf(Radio, Feed, Discover, Me)
+        fun home(listener: Boolean) = if (listener) Radio else Feed
     }
 }
 
@@ -283,8 +284,18 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     // Where we are --------------------------------------------------------------
 
-    /** Signed in, the app opens on the feed; otherwise on the studio. */
-    var tab: Tab by mutableStateOf(if (token != null) Tab.Feed else Tab.Studio)
+    /** Artists start on Feed, listeners on Radio; signed-out creators keep the studio. */
+    var tab: Tab by mutableStateOf(if (token != null) Tab.home(listener) else Tab.Studio)
+    private var pickedTab = false
+    var feedSection by mutableIntStateOf(0)
+        private set
+    fun selectFeedSection(index: Int) {
+        if (index == 4 && !listener) select(Tab.Radio)
+        else if (index in 0..3) {
+            feedSection = index
+            if (tab != Tab.Feed) select(Tab.Feed)
+        }
+    }
     var stack: List<Route> by mutableStateOf(emptyList())
         private set
     var message: String? by mutableStateOf(null)
@@ -309,6 +320,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         return true
     }
     fun select(t: Tab) {
+        pickedTab = true
         hideSheet()
         tab = t
         stack = emptyList()
@@ -859,7 +871,8 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         prefs.edit().putString(KEY_TOKEN, token).apply()
         keepRecovery(r.str("recoveryCode"))
         me = Profile.from(r.getJSONObject("user"))
-        select(Tab.Feed)
+        feedSection = 0
+        select(Tab.home(listener))
         sharedSong?.let(::open)
         PulseJob.schedule(appContext)
     }
@@ -945,7 +958,10 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         val requested = token ?: return@launch
         val result = quietly { api.me() } ?: return@launch
         // Don't put an old account back on the screen after sign-out or a switch.
-        if (token == requested) result.optJSONObject("user")?.let { me = Profile.from(it) }
+        if (token == requested) result.optJSONObject("user")?.let {
+            me = Profile.from(it)
+            if (!pickedTab && stack.isEmpty() && tab in listOf(Tab.Feed, Tab.Radio)) tab = Tab.home(listener)
+        }
     }
 
     // Paying --------------------------------------------------------------------

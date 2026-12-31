@@ -30,6 +30,55 @@ function wav(seconds = 10, rate = 44100) {
 const pick = async (p, press, file) => { const [c] = await Promise.all([p.page.waitForEvent('filechooser'), press()]); await c.setFiles(file); };
 
 const FLOWS = {
+  async 'Role navigation: artist Feed Radio and listener home'() {
+    const a = await person('sots');
+    const nav = (p) => p.page.locator('.bottombar .barhalf button');
+    const labels = (p) => nav(p).evaluateAll(items => items.map(x => x.getAttribute('aria-label')));
+    const tabs = (p) => p.page.locator('.layer:not([hidden]) .tabs').first();
+    await a.see('Judge now').waitFor();
+    assert.deepEqual(await labels(a), ['Feed', 'Studio', 'Discover', 'Me']);
+    assert.deepEqual(await tabs(a).getByRole('tab').allTextContents(), ['Hot', 'Recent', 'Following', 'News', 'Radio']);
+    for (const width of [320, 390, 720, 1280]) {
+      await a.page.setViewportSize({ width, height: 900 });
+      const plus = await a.page.locator('.bottombar .plus').boundingBox();
+      for (const button of await nav(a).all()) {
+        const b = await button.boundingBox();
+        assert.ok(b.x + b.width <= plus.x + 1 || b.x >= plus.x + plus.width - 1 ||
+          b.y + b.height <= plus.y + 1 || b.y >= plus.y + plus.height - 1, 'Bottom navigation overlaps + at ' + width);
+      }
+      assert.equal(await a.page.evaluate(() => document.body.scrollWidth), width);
+    }
+    await a.page.setViewportSize({ width: 390, height: 844 });
+    await tabs(a).getByRole('tab', { name: 'Radio' }).click();
+    await a.page.waitForURL('**/radio');
+    assert.equal(await tabs(a).getByRole('tab', { name: 'Radio' }).getAttribute('aria-selected'), 'true');
+    assert.equal(await a.page.locator('.bottombar button[aria-label="Feed"]').getAttribute('aria-current'), 'page');
+    await tabs(a).getByRole('tab', { name: 'Recent' }).click();
+    await a.page.waitForURL(town.url + '/');
+    assert.equal(await tabs(a).getByRole('tab', { name: 'Recent' }).getAttribute('aria-selected'), 'true');
+    await a.done();
+    const prior = (await call('kaylo', 'GET', '/v1/me')).user.hereFor;
+    try {
+      assert.equal((await call('kaylo', 'PATCH', '/v1/me', { hereFor: 'listen' })).status, 200);
+      const l = await person('kaylo');
+      await l.page.waitForURL('**/radio');
+      await l.page.getByRole('heading', { name: 'Radio', exact: true }).waitFor();
+      assert.deepEqual(await labels(l), ['Radio', 'Feed', 'Discover', 'Me']);
+      assert.equal(await l.page.locator('.bottombar button[aria-label="Radio"]').getAttribute('aria-current'), 'page');
+      await l.press('Feed');
+      await tabs(l).getByRole('tab', { name: 'Hot' }).waitFor();
+      assert.deepEqual(await tabs(l).getByRole('tab').allTextContents(), ['Hot', 'Recent', 'Following', 'News']);
+      await l.press('Radio');
+      await l.page.waitForURL('**/radio');
+      await l.done();
+      const shared = await person('kaylo', '/track/' + town.songs.night);
+      assert.match(shared.page.url(), /\/track\//);
+      await shared.page.locator('.layer:not([hidden])').waitFor();
+      await shared.done();
+    } finally {
+      assert.equal((await call('kaylo', 'PATCH', '/v1/me', { hereFor: prior })).status, 200);
+    }
+  },
   async 'A song on a bad line: it comes in pieces, and what came through is not sent again'() {
     const p = await person('big_lenox', '/post'), size = wav(90), seen = []; let sent = 0, n = 0;
     await p.page.route(/\/audio\/piece\?at=/, async (r) => {

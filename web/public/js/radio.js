@@ -6,6 +6,7 @@ import { player } from './player.js';
 import { Icon, IconButton, Page, Scroll, Section, Empty, Ready, Cover, MoreMenu, Input, SheetBody, TextAction, colorsOf, askLine, act } from './look.js';
 import { moveWith } from './beat.js';
 import { RadioShelves } from './listen.js';
+import { FeedTabs } from './feed-tabs.js';
 import { trackMenu } from './actions.js';
 import { teamTools } from './tools.js';
 
@@ -80,6 +81,7 @@ export function RadioPage() {
   const [a, b] = colorsOf(now?.id || at);
   return html`<div class="page rdpage" style=${`--a:#${a};--b:#${b}`}><div class="rdback" aria-hidden="true">${now && html`<${Cover} key=${now.id} path=${now.cover} seed=${now.id} peaks=${now.peaks}/>`}</div>
     <header class="topbar root"><div class="grow"><h1>Radio</h1></div>${session.me?.team > 0 && html`<${IconButton} g="Shield" label="The team's picks" color="var(--warn)" onClick=${() => session.open('/radio-picks')}/>`}<${IconButton} g="Heart" label="Songs you like" onClick=${() => session.open('/liked')}/><${IconButton} g="Clock" label="What you played" onClick=${() => session.open('/history')}/><${IconButton} g="Settings" label="Your listening" onClick=${() => session.open('/listening')}/></header>
+    ${!session.listener && session.tab === 'radio' && html`<${FeedTabs}/>`}
     <${Scroll} again=${again} busy=${load.busy || home.busy}><${Dial} list=${dial} at=${at} onPick=${pick}/>
       ${now ? html`<${OnNow} t=${session.now(now)} pick=${live && got?.picks?.[now.id]} why=${why[now.id]} on=${on} busy=${busy} about=${live ? 'Picked by the team, with new songs in between' : got?.station?.about} open=${!live && `/station/${q(at)}`} onPlay=${() => tune(on ? null : now)} onNext=${() => (on ? player.skip(1) : tune(line[1]))}>
         ${next.length > 0 && html`<div class="rdnext"><${Section} text="Coming up" action=${next.length > SHORT && (all ? 'Fewer' : 'All')} onAction=${() => setAll(!all)}/>${next.slice(0, all ? LONG : SHORT).map((x) => html`<${RadioRow} key=${x.id} t=${x} note=${live ? got?.picks?.[x.id]?.note : null} why=${why[x.id]} onClick=${() => (on ? player.jump(x.id) : tune(x))} trail=${html`<${MoreMenu} items=${trackMenu(x)} g="Dots" color="var(--dim)" size=${40}/>`}/>`)}</div>`}<//>`
