@@ -12,7 +12,8 @@ is released, deployed or merged into `release/beta5`, and no migration was run o
 | `claude/deivox-web-dx-staff-roles` | b60896f | the staff audit's ten gaps and the role screen (docs/staff-roles.md) |
 | `claude/deivox-web-family-pages` | c087065 | safety desk and quiet pages, **off** (docs/family-pages). `claude/family-pages-android` 697b38e is an ancestor of it |
 | `claude/deivox-web-dx-listener-choice` | f846b33 | listener, artist or both, asked when joining, and a switch in Settings (docs/listener-choice.md) |
-| `claude/deivox-web-dx-radio-tab` | 85cca11 | Radio as a tab of its own, with its new look |
+| `claude/deivox-web-dx-radio-tab` | a37425a | Radio as a tab of its own, with its new look |
+| `claude/barvis-lyric-notes-fix-one-app` | 7ca0b4b | the fix for Barvis's lyric notes that is live since Dec 31, 11:19 UTC (71af4db) |
 
 Made on this branch, each asked for by the owner on Dec 31:
 
@@ -46,7 +47,7 @@ words as a curator; someone whose age is being looked at can't either; what a so
 0038 to 0047, in order, on top of the live database, which stands at 0037 (looked up read-only, Dec 31). 0043 safety desk, 0044 quiet pages, 0045 music, 0046
 listener or artist, 0047 blind battles. The staff roles have none. A test runs all of them on an empty database and 0038 to 0047 on one with rows at 0037: same shape in the end, old rows unchanged.
 
-Rehearsed on Dec 31 with `tools/rehearsal/rehearse.mjs` in Cloudflare's own runtime, from the live server (dffb955) with six people, songs, pictures, a chat, a crew
+Rehearsed on Dec 31 with `tools/rehearsal/rehearse.mjs` in Cloudflare's own runtime, from the live server (first dffb955, then 71af4db, live since 11:19 UTC) with six people, songs, pictures, a chat, a crew
 and a battle, all good: the old server runs on the new database, everybody is still signed in on the new one, and going back to the old server after the new one was used works
 too, except that it lets people hear blind calls. **The database goes first**: the new server on the old one fails for Battle Radio, the feed and picks.
  **0043 and 0044 have
@@ -71,4 +72,18 @@ made-up people and a preview is pointed at it. Both need the owner's yes. On the
 
 ## Checks
 
-RUNS
+The candidate is **7ca0b4b**. The commits after it only change this page.
+
+| Check | Ran on | Result |
+| --- | --- | --- |
+| Server tests | 7ca0b4b, here and on GitHub (run 52956465233) | 481 of 481 |
+| Rehearsal of 0038 to 0047, there and back | 7ca0b4b, from the live server 71af4db | all good |
+| Android: build, JVM and Compose tests, native host checks | 7ca0b4b (run 52956465134, with the preview app) | pass, 909 tests |
+| Android emulator | 7ca0b4b, same run | pass |
+| Website: unit tests, pictures, studio, every flow and tour, WebKit and Chromium | 4fa3e4b (run 52954215371). Between it and 7ca0b4b only three files of Barvis's listener on the server changed | pass |
+
+Mended on the way: a beat shared from the website's studio had no key on its form, so a second one could have gone up with the first one's sound (`post.js`); the
+Radio dial's test reloaded before the station played.
+
+**Not tested:** a real phone, a PC, a real iPhone, a real USB microphone, real Google sign-in, real listeners. The preview app against a server that has all of this: only
+the demo town, never a server at Cloudflare.
