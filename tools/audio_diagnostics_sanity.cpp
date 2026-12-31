@@ -121,6 +121,43 @@ int main() try {
     require(field(summary.str(), "recordRingOverflows") == 1 && field(summary.str(), "recordDroppedFrames") == 3,
             "report overflow without claiming those frames were stored");
     engine.closeStreams();
+    require(engine.openDemandStreams(0, 1, 48000, false).empty(), "idle Android route opens only output");
+    require(state(engine, AudioEngine::kStOutputOpen) && !state(engine, AudioEngine::kStInputOpen),
+            "idle has no input capture");
+    engine.transportPlayPause();
+    require(waitFor([&] { return state(engine, AudioEngine::kStPlayhead) > 10000; }), "output rolls with no microphone");
+    const auto beforeInput = state(engine, AudioEngine::kStPlayhead);
+    oboe::FakeAir::inputRate = 44100;
+    require(!engine.openDemandStreams(1, 1, 48000, false).empty() &&
+            !state(engine, AudioEngine::kStInputOpen) && state(engine, AudioEngine::kStTransport),
+            "input negotiation failure leaves playback running");
+    oboe::FakeAir::inputRate = 48000;
+    require(engine.openDemandStreams(1, 1, 48000, false).empty() && state(engine, AudioEngine::kStInputOpen),
+            "input starts after explicit demand");
+    engine.releaseIdleInput();
+    require(!state(engine, AudioEngine::kStInputOpen) && state(engine, AudioEngine::kStTransport) &&
+            state(engine, AudioEngine::kStPlayhead) >= beforeInput, "release while playing preserves the transport");
+    engine.transportStopAll();
+    require(engine.openDemandStreams(1, 1, 48000, false).empty(), "reacquire input for a take");
+    engine.seek(12000);
+    require(engine.toggleRecordSession(4, "/tmp", "va_demand_take", 0, 24000) == AudioEngine::kRecToggleStarted,
+            "start a take with demand-opened input");
+    require(!engine.openDemandStreams(0, 1, 48000, false).empty(),
+            "input-only route change is refused while a take owns the input");
+    engine.releaseIdleInput();
+    require(state(engine, AudioEngine::kStInputOpen), "background release keeps an active take");
+    require(waitFor([&] { return state(engine, AudioEngine::kStRecResultReady) != 0; }),
+            "demand-opened input completes the take");
+    const auto demand = engine.recordResultLongs();
+    // A microphone opened on its own can have nothing yet at the very first burst (the fake's is 192 frames). The take
+    // begins with the next one, says so, and is as long as was asked: what it says is where it is put.
+    require(demand.size() >= 6 && (demand[0] == 12000 || demand[0] == 12192) && demand[1] == 0 && demand[2] == 1 && demand[5] == 24000,
+            "store the complete take, from where it says it began");
+    for (const auto& file : engine.recordResultPaths()) std::remove(file.c_str());
+    engine.releaseIdleInput();
+    require(!state(engine, AudioEngine::kStInputOpen) && state(engine, AudioEngine::kStOutputOpen),
+            "after the take, close input and leave output open");
+    engine.closeStreams();
     engine.shutdown();
     return 0;
 } catch (const std::exception& e) {

@@ -21,6 +21,9 @@ object Engine {
         builtinMic: Boolean,
     ): String
 
+    external fun openDemandStreams(inputDeviceId: Int, outputDeviceId: Int, sampleRate: Int, builtinMic: Boolean): String
+
+    external fun releaseIdleInput()
     external fun closeStreams()
 
     external fun setAudioDiagnostics(enabled: Boolean)

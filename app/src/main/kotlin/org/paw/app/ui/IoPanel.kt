@@ -100,7 +100,7 @@ internal fun ColumnScope.IoSettings(controller: SongController) {
     val context = LocalContext.current
     // A JNI call that takes the engine's control lock: once per route,
     // and again when the stream reopens on it.
-    val input = controller.currentInput
+    val input = controller.latencyInput
     val latencyFrames = remember(controller.activeOutputRoute, st.outputOpen, input, controller.latencyVersion) {
         Latency.frames(context, controller.activeOutputRoute, Engine.routeLatencyFrames(), input)
     }

@@ -262,6 +262,16 @@ JNIEXPORT jstring JNICALL Java_org_paw_app_Engine_openStreams(
                                      .c_str());
 }
 
+JNIEXPORT jstring JNICALL Java_org_paw_app_Engine_openDemandStreams(
+        JNIEnv* env, jobject, jint inputDeviceId, jint outputDeviceId, jint sampleRate, jboolean builtinMic) {
+    const auto error = AudioEngine::instance().openDemandStreams(inputDeviceId, outputDeviceId, sampleRate, builtinMic);
+    return env->NewStringUTF(error.c_str());
+}
+
+JNIEXPORT void JNICALL Java_org_paw_app_Engine_releaseIdleInput(JNIEnv*, jobject) {
+    AudioEngine::instance().releaseIdleInput();
+}
+
 JNIEXPORT void JNICALL Java_org_paw_app_Engine_setAudioDiagnostics(JNIEnv*, jobject, jboolean enabled) {
     AudioEngine::instance().setAudioDiagnostics(enabled != JNI_FALSE);
 }
