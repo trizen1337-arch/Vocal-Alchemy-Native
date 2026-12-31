@@ -156,7 +156,7 @@ internal fun SongController.whatNext(): Next? {
     val sung = voices.any { t -> t.clips.isNotEmpty() }
     val beat = song.tracks.any { t -> t.clips.isNotEmpty() && (t.backing || t.kind == TRACK_BEAT || t.kind == TRACK_INSTRUMENT) }
     return when {
-        !sung && !beat -> Next("This song is empty. Start with something to rap on, or with your voice.", "Add a beat" to one(Act.AddBeat), "Make drums" to one(Act.AddDrums), "Record" to one(Act.Record))
+        !sung && !beat -> Next("This song is empty. Start with a beat, or with your voice.", "Add a beat" to one(Act.AddBeat), "Make drums" to one(Act.AddDrums), "Record" to one(Act.Record))
         !sung -> if (song.lyrics.isBlank()) Next("The beat is in. Your turn: write it down first, or go straight in.", "Record" to one(Act.Record), "Write the lyrics" to one(Act.Lyrics)) else Next("Beat and words are there. Now your voice.", "Record" to one(Act.Record))
         !beat -> Next("Your voice is in, with nothing under it yet.", "Add a beat" to one(Act.AddBeat), "Make drums" to one(Act.AddDrums))
         // "Mix for me" writes down who is who; without that nobody has mixed it with Barvis's help. By hand counts as well.

@@ -153,7 +153,7 @@ function ListenerMenu({ close }) {
 }
 /** Everything that can be made, behind the big +. */
 function PlusMenu({ close }) {
-  return html`<div class="sheetlist plusmenu"><div class="bigtiles">${big('Record', 'A new song in the studio', 'Record', 'var(--red)', () => { close(); studio.bare(null); })}${big('Find a beat', 'And rap on it', 'Beat', 'var(--on)', () => session.go('/beats'))}${big('Write', 'Lyrics first', 'Lyrics', 'var(--warn)', () => { close(); studio.write(); })}</div>
+  return html`<div class="sheetlist plusmenu"><div class="bigtiles">${big('Record', 'A new song in the studio', 'Record', 'var(--red)', () => { close(); studio.bare(null); })}${big('Find a beat', 'And record on it', 'Beat', 'var(--on)', () => session.go('/beats'))}${big('Write', 'Lyrics first', 'Lyrics', 'var(--warn)', () => { close(); studio.write(); })}</div>
     <${MenuRow} text="Make a beat" g="Music" about="Pick a style, hear a whole beat, change any of it" onClick=${() => { close(); studio.makeBeat(); }}/><${MenuRow} text="Post a song" g="Upload" about="A mix from the studio, or a file" onClick=${() => session.go('/post')}/><${MenuRow} text="Start a battle" g="Battle" about="Call someone out, or let anyone step up" onClick=${() => session.go('/verse?call=')}/><${MenuRow} text="Post a photo" g="Image" onClick=${() => session.go('/photo')}/><${MenuRow} text="Share a beat" g="Disc" about="Others record on it, and you're credited" onClick=${() => session.go('/post-beat')}/><${MenuRow} text="Start a collab" g="Handshake" about="A song or a cypher, made with other people" onClick=${() => session.go('/collab/new')}/><${BarvisRow}/></div>`;
 }
 /** Asked once of whoever joined when it was still 13. */

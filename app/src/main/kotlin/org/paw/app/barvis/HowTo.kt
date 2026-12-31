@@ -15,7 +15,7 @@ enum class HowTo(val title: String, val answer: String, val act: Act?, vararg va
         "record|make|start|do|recording|begin|sing a|my|first|the? song|vocals|voice|verse|music|track|recording|something|rap", "+where|how do|to|can? i|you|we? even? start", "use|work this|the|it? app|thing|studio|daw?", "^ how|where * record $", "!nothing|not|wont|doesnt * records|recording|record", "!never used|recorded|done|made", "!press|hit|pressed|tap * nothing|not", "get started|going", "new|beginner|newbie|noob",
     ),
     AddBeat(
-        "Rap over a beat you have", "Open your song and tap “+ Add beat”, then pick the file on your phone: MP3, WAV and M4A all work. Its speed is found for you. For stems or a single track, tap the + under the tracks and “Import”. No beat yet? The + menu has “Find a beat”, and “Make a beat” makes you one.", Act.AddBeat,
+        "Record over a beat you have", "Open your song and tap “+ Add beat”, then pick the file on your phone: MP3, WAV and M4A all work. Its speed is found for you. For stems or a single track, tap the + under the tracks and “Import”. No beat yet? The + menu has “Find a beat”, and “Make a beat” makes you one.", Act.AddBeat,
         "+get|put|add|import|bring|load|use|find|upload|drop|place|insert|open|download a|my|the|own|his|this|that|in|own? beat|beats|mp3|instrumental|track|file from|on|in|into|to|behind|under|here|off|onto|for?", "import", "record|rap|sing over|on|to|with a|my|the? beat|instrumental", "beat from youtube", "!beat * not|wont|dont|cant * show|load|import|work|open", "youtube", "+put|get|have * beat behind|under|with|over my|the? voice|vocals|me|it", "!+bought|downloaded|got|have a|my|the|this? beat * get|here|in|into|use", "+mp3|wav|file|format * beat",
     ),
     Latency(

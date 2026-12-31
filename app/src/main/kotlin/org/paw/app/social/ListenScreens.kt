@@ -340,7 +340,7 @@ fun PlayingPage(session: SocialSession) {
                     if (now != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Pill("Station from this", g = Glyph.Radio) { session.open(Route.StationPage("song:${now.id}")) }
                         Pill("Song and comments", g = Glyph.Comment) { session.open(Route.TrackPage(now.id)) }
-                        now.beat?.id?.ifEmpty { null }?.let { b -> Pill("Rap on this beat", g = Glyph.Mic) { session.open(Route.BeatPage(b)) } }
+                        now.beat?.id?.ifEmpty { null }?.let { b -> Pill("Record on this beat", g = Glyph.Mic) { session.open(Route.BeatPage(b)) } }
                     }
                 }
             }

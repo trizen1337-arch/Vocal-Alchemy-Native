@@ -50,7 +50,7 @@ enum class LibraryEffect(
 
     Compressor("paw_comp", "Compressor", EffectKind.Dynamics, "The full set: threshold, ratio, attack, release", listOf(-24f, 3f, 10f, 120f, 5f), also = "digital"),
     Opto("paw_opto", "Opto compressor", EffectKind.Dynamics, "Smooth and slow. Two knobs, for sung lines", listOf(62f, 40f, 0f), also = "leveling smooth"),
-    Fast("paw_fet", "Fast compressor", EffectKind.Dynamics, "Grabs at once. For rap, ad-libs, anything that jumps out", listOf(10f, -3f, 0.3f, 150f, 4f), also = "fet peak"),
+    Fast("paw_fet", "Fast compressor", EffectKind.Dynamics, "Grabs at once. For fast vocals, ad-libs, anything that jumps out", listOf(10f, -3f, 0.3f, 150f, 4f), also = "fet peak"),
     MultiBand("paw_multiband", "Multiband compressor", EffectKind.Dynamics, "Holds lows, middle and top each on their own",
         listOf(200f, 3500f, -26f, -24f, -32f, 5f, 5f, 4f, 2.5f)),
     Gate("paw_gate", "Noise gate", EffectKind.Dynamics, "Silence between the words", listOf(-48f, 1f, 120f, 200f), also = "background noise"),

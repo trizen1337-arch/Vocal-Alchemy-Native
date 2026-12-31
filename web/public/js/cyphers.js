@@ -39,7 +39,7 @@ export function CypherScreen({ id }) {
       <div class="pad cypherhead"><h1 class="h1">${c.title}</h1><p class="small">${facts(c)}. ${c.status === 'posted' ? 'It is up as one song.' : c.status === 'ended' ? 'This one was called off.' : c.anyone ? 'Anyone can take a free spot.' : 'Only for people who were asked.'}</p></div>
       ${c.status === 'posted' && html`<div class="pad col"><${Push} text="Hear the song" icon="Play" onClick=${() => session.open(`/track/${c.trackId}`)}/></div>`}
       ${c.yourNote && html`<div class="gap"><${Panel}><p class="title">${label(c.host)} would like another take</p><p>${c.yourNote}</p><p class="small">The one you sent stays in until the new one is there.</p><//></div>`}
-      ${c.status !== 'ended' && html`<button type="button" class="row press cypherbeat" onClick=${() => hear(beatKey, c.beatAudio, { title: c.beat.title, artist: c.beat.by ? label(c.beat.by) : '' })}><span class="cspot" style=${`color:${CYPHER};background:${CYPHER}2e`}><${Icon} g=${playing(beatKey) ? 'Pause' : 'Play'} size=${22}/></span><span class="grow"><span class="title cut">${c.beat.title}${by(c.beat.by)}</span><span class="small">${c.introBars ? `Everyone comes in after ${c.introBars} bars, on the same ${c.bars}` : `Everyone raps on the first ${c.bars} bars`}</span></span></button>`}
+      ${c.status !== 'ended' && html`<button type="button" class="row press cypherbeat" onClick=${() => hear(beatKey, c.beatAudio, { title: c.beat.title, artist: c.beat.by ? label(c.beat.by) : '' })}><span class="cspot" style=${`color:${CYPHER};background:${CYPHER}2e`}><${Icon} g=${playing(beatKey) ? 'Pause' : 'Play'} size=${22}/></span><span class="grow"><span class="title cut">${c.beat.title}${by(c.beat.by)}</span><span class="small">${c.introBars ? `Everyone comes in after ${c.introBars} bars, on the same ${c.bars}` : `Everyone records on the first ${c.bars} bars`}</span></span></button>`}
       <${Section} text="Lineup"/>
       ${people.map((p, i) => { const key = `verse:${id}:${p.who.handle}`; return html`<div class="row seatrow" key=${p.who.handle}><span class="turn">${i + 1}</span><a class="plain" href=${`/u/${p.who.handle}`}><${Face} person=${p.who} size=${44}/></a>
         <span class="grow"><span class="title cut">${label(p.who)}</span><span class="small cut">${p.note ? `Asked for another take: ${p.note}` : p.sent ? 'Verse is in' : p.dueAt ? `${left(p.dueAt)} left to send it` : 'Verse still to come'}</span></span>
@@ -114,7 +114,7 @@ export function NewCypherPage({ params, top }) {
       <div class="labeled"><span class="small strong">Ask people onto it</span><${Some} list=${d.invite} onChange=${on('invite')}/></div>
       ${file && html`<${SwitchRow} bare text="This beat is mine to share" on=${d.mine} about="You made it, or you have the rights to it" onChange=${on('mine')}/>`}<//>
     <div class="bottom panelled">${file ? html`<${SendButton} text="Start it" ok=${ok} post=${() => uploads.startCypher({ ...body, beatTitle: name }, file)}/>` : html`<${Push} text="Start it" disabled=${!ok} onClick=${() => act(async () => { const r = await api.post('/v1/cyphers', { ...body, beatId: beat.id }); player.stop(); session.swap(`/cypher/${r.cypher.id}`); })}/>`}
-      <p class="tiny">Everyone raps over the same bars, so you can put the verses in any order. You get a spot yourself.</p></div><//>`;
+      <p class="tiny">Everyone records over the same bars, so you can put the verses in any order. You get a spot yourself.</p></div><//>`;
 }
 /** A beat out of the library, or a file. */
 export function PickBeat({ onPick }) {

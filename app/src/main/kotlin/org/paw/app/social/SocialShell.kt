@@ -281,7 +281,7 @@ private fun PlusMenu(session: SocialSession, close: () -> Unit) {
     Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(bottom = 10.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BigTile("Record", "A new song in the studio", Glyph.Record, Colors.red) { close(); session.recordBare(null) }
-            BigTile("Find a beat", "And rap on it", Glyph.Beat, Colors.on) { go(Route.Beats()) }
+            BigTile("Find a beat", "And record on it", Glyph.Beat, Colors.on) { go(Route.Beats()) }
             BigTile("Write", "Lyrics first", Glyph.Lyrics, Colors.warn) { close(); session.studio?.write() }
         }
         Spacer(Modifier.height(12.dp))

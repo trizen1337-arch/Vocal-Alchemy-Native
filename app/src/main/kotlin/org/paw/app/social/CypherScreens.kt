@@ -142,7 +142,7 @@ fun CypherScreen(session: SocialSession, id: String) {
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(c.beatTitle + (c.beatBy?.let { " by ${it.label}" } ?: ""), style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(if (c.introBars > 0) "Everyone comes in after ${c.introBars} bars, on the same ${c.bars}" else "Everyone raps on the first ${c.bars} bars", style = Type.small)
+                                    Text(if (c.introBars > 0) "Everyone comes in after ${c.introBars} bars, on the same ${c.bars}" else "Everyone records on the first ${c.bars} bars", style = Type.small)
                                 }
                             }
                         }
@@ -345,7 +345,7 @@ fun NewCypherPage(session: SocialSession, route: Route.NewCypher) {
                     session.swap(Route.CypherPage(made.id))
                 }
             }, Modifier.fillMaxWidth(), enabled = ok)
-            Text("Everyone raps over the same bars, so you can put the verses in any order. You get a spot yourself.", style = Type.tiny)
+            Text("Everyone records over the same bars, so you can put the verses in any order. You get a spot yourself.", style = Type.tiny)
         }
     }
 }

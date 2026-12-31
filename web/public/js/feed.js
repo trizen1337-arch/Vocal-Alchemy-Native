@@ -228,4 +228,4 @@ function EditForm({ t, said }) {
     <${WhoElse} value=${who} onChange=${setWho}/>
     <${Push} text=${busy ? 'Saving' : 'Save'} disabled=${busy || (!photo && !f.title.trim())} onClick=${save}/>`;
 }
-export const GenrePick = ({ value, onPick }) => html`<div class="labeled"><span class="small strong">Kind of rap</span><${Chips} inset=${false} options=${GENRES.map((g) => g[1])} selected=${GENRES.findIndex((g) => g[0] === value)} onSelect=${(i) => onPick(GENRES[i][0] === value ? '' : GENRES[i][0])}/></div>`;
+export const GenrePick = ({ value, onPick }) => html`<div class="labeled"><span class="small strong">Genre</span><${Chips} inset=${false} options=${GENRES.map((g) => g[1])} selected=${GENRES.findIndex((g) => g[0] === value)} onSelect=${(i) => onPick(GENRES[i][0] === value ? '' : GENRES[i][0])}/></div>`;

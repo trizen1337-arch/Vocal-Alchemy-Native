@@ -531,7 +531,7 @@ fun EditTrackPage(session: SocialSession, id: String) {
 @Composable
 fun GenrePick(value: String, onPick: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Kind of rap", style = Type.small.copy(color = Colors.text, fontWeight = FontWeight.Medium))
+        Text("Genre", style = Type.small.copy(color = Colors.text, fontWeight = FontWeight.Medium))
         Chips(GENRES.map { it.second }, GENRES.indexOfFirst { it.first == value }, { onPick(if (GENRES[it].first == value) "" else GENRES[it].first) }, inset = 0.dp)
     }
 }
