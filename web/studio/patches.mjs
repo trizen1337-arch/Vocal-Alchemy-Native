@@ -97,7 +97,8 @@ export const patches = {
     { why: 'the drum sounds are read from where the site has them: the engine waits for them, the page could not', find: '        val file = File(dir, name)\n', put: '        if (!name.contains("..")) return File("/assets/kits/$name")\n        val file = File(dir, name)\n' },
   ],
   'model/SoundStore.kt': [
-    { why: 'the starter sounds are read from where the site has them, fetched when first played', find: '        if (id == STARTER_FONT) return starterFile()', put: '        if (id == STARTER_FONT) return File("/assets/starter.sf2")' },
+    { why: 'built-in fonts use the versioned site assets, fetched when first played', find: '        if (id == STARTER_FONT) return assetFile("starter.sf2", starter)', put: '        if (id == STARTER_FONT) return File("/assets/starter.sf2")' },
+    { why: 'the Beatbox Keys font is also served as a versioned site asset', find: '        if (id == BEATBOX_FONT) return assetFile("$BEATBOX_FONT.sf2", beatbox)', put: '        if (id == BEATBOX_FONT) return File("/assets/$BEATBOX_FONT.sf2")' },
     waits('fun patches('), waits('private fun read('), waits('fun import(', 2)],
   'model/TakeImport.kt': [
     waits('fun importTake(', 2), waits('internal fun importCompressed('), waits('private fun decode('),

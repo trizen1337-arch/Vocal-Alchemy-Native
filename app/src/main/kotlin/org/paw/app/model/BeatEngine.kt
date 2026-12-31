@@ -44,6 +44,7 @@ object BeatEngine {
 
     fun originOf(sound: String): Origin { val at = STARTER_ORDER.indexOf(sound)
         return when {
+            sound == "Beatbox Keys" -> Origin(sound, "Alejandro Delgado, Amateur Vocal Percussion Dataset (doi:10.5281/zenodo.3250230)", "CC BY 4.0")
             at < 0 -> Origin(sound, "unknown", "none")
             at < 54 || sound in listOf("Slide 808", "Slide 808 dirty", "Round bass", "Analog pluck", "Night pad", "Dark choir", "Vinyl") -> Origin(sound, "Deivox, computed", "own")
             sound == "Rhodes" -> Origin(sound, "jRhodes3d, Jeffrey Learman", "CC BY 4.0")
