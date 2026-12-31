@@ -58,7 +58,8 @@ export async function discover(request, env) {
     contests: picks.contests.map((c) => contestView(c, t)),
     beatDay: day ? (await beatViews(env, [day.beatId], viewer.id))[0] : null,
     clash: { endsAt: weekStart(t) + 7 * DAY, leader: crew ? { name: crew.name, slug: crew.slug, picture: imagePath(crew.picture), points: Math.round(crews[0].s) } : null, crews: crews.length },
-    top: await trackViews(env, songs.filter((s) => !hidden.has(s.by)).slice(0, 5).map((s) => s.id), viewer.id),
+    // The chart is some minutes old: what was hidden or deleted since isn't in it any more, as on the chart's own page.
+    top: (await trackViews(env, songs.filter((s) => !hidden.has(s.by)).slice(0, 20).map((s) => s.id), viewer.id)).filter((x) => x.status === 'live').slice(0, 5),
     battles: (await visibleBattles(env, battles, viewer)).slice(0, 4),
     featured: await trackViews(env, seen(picks.featured), viewer.id),
     playlists: await playlistViews(env, picks.official, viewer.id),

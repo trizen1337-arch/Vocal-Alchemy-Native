@@ -14,6 +14,7 @@ import { visibleTrack } from '../tracks.js';
 import { openBeat } from '../beats.js';
 import { playlistViews } from '../playlists.js';
 import { runAll, notice } from '../notices.js';
+import { logged } from '../team.js';
 import { RULES } from '../rules.js';
 import { FACETS, LISTS, TAXONOMY, known, upward, below, neighbours, termOf } from './taxonomy.js';
 import { NUMBERS, profiles, build, say, saidOf, cleanDetails, changesSince, roomToSay } from './profile.js';
@@ -508,10 +509,13 @@ export async function setMusic(request, env, id) {
     if (!d.may) fail(403, 'team_only', 'Only the team can do that');
     if (!d.free) fail(403, 'own_work', 'Somebody who isn’t on it has to decide that');
     const yes = cleanDetails(b.is ?? {}, { most: false }), no = cleanDetails(b.not ?? {}, { most: false });
+    const last = async () => (await env.DB.prepare(`SELECT MAX(id) n FROM music_history WHERE of_id = ? AND source = 'curator'`).bind(id).first()).n, before = await last();
     for (const f of new Set([...Object.keys(yes), ...Object.keys(no)])) {
       if (!FACETS[f]) { await say(env, id, 'curator', { [f]: yes[f] ?? null }, { by: user.id }); continue; }
       await say(env, id, 'curator', { [f]: [...(yes[f] ?? []).map((term) => ({ term })), ...(no[f] ?? []).filter((w) => !yes[f]?.includes(w)).map((term) => ({ term, sure: -1 }))] }, { by: user.id });
     }
+    // What the team decides about somebody's work stands in its record, like everything else it does.
+    if ((await last()) !== before) await runAll(env, [logged(env, user, 'music', id.startsWith('e_') ? 'beat' : 'track', id, { about: t.user_id })]);
   } else {
     if (t.user_id !== user.id) fail(403, 'not_yours');
     await roomToSay(env, id);

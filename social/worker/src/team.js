@@ -81,6 +81,12 @@ async function barred(env, user, { who, judge, row }) {
 
 const clean = (s, max) => String(s ?? '').replaceAll('|', '/').replace(/\s+/g, ' ').trim().slice(0, max);
 
+/** Being closed out ends what somebody was trusted with, and a review they had taken goes back in the line. The owner's stays. */
+export const endTrust = (env, userId) => [
+  env.DB.prepare(`UPDATE users SET role = 'user' WHERE id = ? AND owner = 0`).bind(userId),
+  env.DB.prepare(`DELETE FROM editorial_assignments WHERE user_id = ? AND kind = 'permission' AND enabled = 1 AND user_id NOT IN (SELECT id FROM users WHERE owner = 1)`).bind(userId),
+  releaseReviews(env, userId),
+];
 /** Songs someone took to review go back into the line. */
 export const releaseReviews = (env, userId) => env.DB.prepare(`UPDATE team_reviews SET status = 'waiting', by_id = NULL,
   taken_at = NULL, ping_at = NULL, heard_ms = 0 WHERE by_id = ? AND status = 'taken'`).bind(userId);
@@ -186,9 +192,7 @@ export async function act(request, env) {
         was = [who.role, ...(await env.DB.prepare(`SELECT key FROM editorial_assignments WHERE user_id = ? AND kind = 'permission' AND enabled = 1`).bind(who.id).all()).results.map((r) => r.key)].join(',');
         stmts.push(
           env.DB.prepare(`DELETE FROM sessions WHERE user_id = ?`).bind(who.id), close('upheld'),
-          env.DB.prepare(`UPDATE users SET role = 'user' WHERE id = ? AND owner = 0`).bind(who.id),
-          env.DB.prepare(`DELETE FROM editorial_assignments WHERE user_id = ? AND kind = 'permission' AND enabled = 1`).bind(who.id),
-          releaseReviews(env, who.id),
+          ...endTrust(env, who.id),
         );
       }
       break;

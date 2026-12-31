@@ -12,6 +12,7 @@ import { requireUser, requireFresh } from './auth.js';
 import { RULES } from './rules.js';
 import { notice, runAll } from './notices.js';
 import { target, setStatus } from './moderation.js';
+import { endTrust } from './team.js';
 import { drop } from './storage.js';
 import { keyOf } from './media.js';
 
@@ -262,6 +263,7 @@ async function reported(env, user, h, reportNo) {
     ...pics.map((p) => env.DB.prepare(`DELETE FROM images WHERE id = ?`).bind(p)),
     env.DB.prepare(`UPDATE reports SET status = 'upheld' WHERE target_type = ? AND target_id = ? AND status = 'open'`).bind(type, h.target_id),
     env.DB.prepare(`UPDATE users SET banned = 1 WHERE id = ? AND deleted = 0 AND owner = 0`).bind(h.person_id),
+    ...endTrust(env, h.person_id), // as with any ban
     env.DB.prepare(`DELETE FROM sessions WHERE user_id = ? AND user_id NOT IN (SELECT id FROM users WHERE owner = 1)`).bind(h.person_id),
     ...['hot', 'radio', 'discover'].map((k) => forget(env, k)),
     env.DB.prepare(`UPDATE holds SET state = 'reported', report_no = ?, reported_at = ?, decided_at = ?, keep_until = ? WHERE id = ?`).bind(reportNo, at, at, at + S.keepDays * DAY, h.id),

@@ -94,6 +94,7 @@ internal fun Deed.words(): String {
         "news" -> "wrote the news $it"
         "unnews" -> "deleted the news $it"
         "style" -> "changed how Barvis hears a style"
+        "music" -> "said what $it sounds like"
         "editorial_permission" -> if (given) "made $it ${if (roleName(key).first() in "AEIOUaeiou") "an" else "a"} ${roleName(key)}" else "took ${roleName(key)} off $it"
         "editorial_title" -> if (given) "gave $it the title ${roleName(key)}" else "took the title ${roleName(key)} off $it"
         "age_hold" -> "put $it on hold to look at their age"
