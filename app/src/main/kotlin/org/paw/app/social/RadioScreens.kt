@@ -114,7 +114,7 @@ fun RadioPage(session: SocialSession) {
                         }
                     }
                 }
-                item { Text("Picked by the team, with the best of the week in between. It's the same line for everyone.", style = Type.small, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 10.dp)) }
+                item { Text("Picked by the team, with the best of the week and new songs nobody has heard yet in between. It's the same line for everyone. No ads, and skip as much as you like.", style = Type.small, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 10.dp)) }
                 val at = r.line.indexOfFirst { it.id == now.id }
                 val next = r.line.drop(at + 1)
                 if (next.isNotEmpty()) item { Section("Coming up") }

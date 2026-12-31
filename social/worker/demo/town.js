@@ -9,6 +9,7 @@ import { cover, face, peaks } from './paint.js';
 import { dayOf, weekOf } from '../src/util.js';
 import { model, FACTS, HEARD } from './barvis.js';
 import { work } from '../src/barvis.js';
+import { catchUp } from '../src/music/profile.js';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 
@@ -323,6 +324,19 @@ export async function town(realNow = Date.now()) {
   note.run('bv_demo2', songs.wicked, owner.id, 'full', 'free', '', w.now() + 1, w.now());
   await work(env); await work(env);
   w.advance(3 * MIN);
+
+  // What the artists say of their songs, so that there is something to look through and to go by.
+  for (const [key, u, sound, writing, music] of [
+    ['wicked', owner, ['southern', 'boom bap'], ['storytelling'], { mood: ['warm', 'nostalgic'], voice: ['rapped'], instrument: ['bass guitar'], energy: 2, bpm: 90, key: 'Am', language: ['english'] }],
+    ['gold', p.kaylo, ['trap', 'southern'], ['party'], { mood: ['confident', 'hype'], voice: ['rapped', 'ad-libs'], instrument: ['808'], energy: 4, moment: ['workout'], bpm: 142 }],
+    ['mecca', p.oldtown_jay, ['boom bap'], ['lyrical'], { mood: ['dark'], voice: ['rapped'], instrument: ['sampled record'], energy: 3, bpm: 92 }],
+    ['night', p.versace_v, ['drill'], ['street'], { mood: ['dark', 'aggressive'], voice: ['rapped'], instrument: ['808'], energy: 4, moment: ['late night'], bpm: 142 }],
+    ['porch', p.minaray, ['melodic', 'r&b'], ['heartbreak'], { mood: ['sad', 'dreamy'], voice: ['sung'], instrument: ['piano'], energy: 2, moment: ['late night'], bpm: 78 }],
+    ['lenox', p.big_lenox, ['trap'], ['hustle'], { mood: ['hype'], voice: ['rapped'], instrument: ['808'], energy: 5, moment: ['workout'], bpm: 146 }],
+    ['storm', p.quietstorm, ['lo-fi'], ['conscious', 'personal'], { mood: ['calm', 'sad'], voice: ['spoken word'], energy: 1, moment: ['late night'], bpm: 72 }],
+    ['moving', owner, ['lo-fi', 'boom bap'], ['conscious'], { mood: ['hopeful', 'calm'], voice: ['rapped'], instrument: ['piano'], energy: 2, moment: ['late night'], bpm: 84 }],
+  ]) await must(w.patch(`/v1/tracks/${songs[key]}`, u, { sound, writing, music }));
+  await catchUp(env, 200);
 
   // From here on the clock is the real one.
   env.clock = () => Date.now();

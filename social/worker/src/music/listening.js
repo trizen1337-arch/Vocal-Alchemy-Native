@@ -14,7 +14,7 @@ import { playlistViews } from '../playlists.js';
 import { runAll } from '../notices.js';
 import { RULES } from '../rules.js';
 import { FACETS, LISTS, TAXONOMY, known, upward, below, neighbours, termOf } from './taxonomy.js';
-import { NUMBERS, profiles, build, say, saidOf, cleanDetails, changesSince } from './profile.js';
+import { NUMBERS, profiles, build, say, saidOf, cleanDetails, changesSince, roomToSay } from './profile.js';
 import { dress, choose, reason, observe, tasteOf, likeness, vector, say as word, shared } from './dmie.js';
 import { readMade, pocketOf } from './contracts.js';
 
@@ -403,6 +403,7 @@ async function onSong(env, id, user) {
   if (!id.startsWith('e_') && t.kind !== 'song') fail(404, 'no_track');
   return t;
 }
+const ORDER = Object.keys(FACETS);
 async function musicView(env, t, user) {
   const p = (await profiles(env, [t.id])).get(t.id) ?? { x: {}, n: {} }, said = await saidOf(env, t.id), mine = t.user_id === user.id, song = t.id.startsWith('t_');
   const says = song ? (await env.DB.prepare(`SELECT facet, term, yes FROM music_says WHERE track_id = ? AND user_id = ?`).bind(t.id, user.id).all()).results : [];
@@ -413,7 +414,7 @@ async function musicView(env, t, user) {
   return {
     pocket: pocketOf(p, JSON.parse(raw('form') || '[]')),
     made: made ? { by: made.sources[0].version, clear: raw('clear') === 'yes', twins, ...(mine && { recipe: made.value }) } : null,
-    words: said.filter((s) => FACETS[s.facet] && s.term && !s.sources.some((x) => x.sure < 0)).map((s) => ({ ...s, name: named(s.facet, s.term) })), numbers: said.filter((s) => NUMBERS.includes(s.facet)),
+    words: said.filter((s) => FACETS[s.facet] && s.term && !s.sources.some((x) => x.sure < 0)).map((s) => ({ ...s, name: named(s.facet, s.term) })).sort((a, b) => ORDER.indexOf(a.facet) - ORDER.indexOf(b.facet) || b.sources[0].sure - a.sources[0].sure), numbers: said.filter((s) => NUMBERS.includes(s.facet)),
     notes: observe(p), yours: mine, team: rank(user) > 0, youSaid: says.map((s) => ({ facet: s.facet, term: s.term, yes: !!s.yes })),
     canSay: song && !mine && !!(await heardIt(env, t, user)), unknown: Object.keys(FACETS).filter((f) => !p.x[f]),
   };
@@ -431,7 +432,7 @@ export async function music(request, env, id) {
  * {...}}, which goes before everything else. A beat can bring {made}: what the beat maker wrote down (contracts.js).
  */
 export async function setMusic(request, env, id) {
-  const user = await requireUser(request, env), t = await onSong(env, id, user), b = await body(request), at = now(env);
+  const user = await requireUser(request, env), t = await onSong(env, id, user), b = await body(request);
   if (b.as === 'curator') {
     requireTeam(user);
     const yes = cleanDetails(b.is ?? {}, { most: false }), no = cleanDetails(b.not ?? {}, { most: false });
@@ -441,7 +442,7 @@ export async function setMusic(request, env, id) {
     }
   } else {
     if (t.user_id !== user.id) fail(403, 'not_yours');
-    if (await changesSince(env, id, 'artist', at - DAY) >= M.changesPerDay) fail(429, 'enough_changes', 'That’s a lot of changes for one day. Try again tomorrow');
+    await roomToSay(env, id);
     const said = cleanDetails(b);
     // Those two are the song's tags and are changed with them. A beat has no tags, so there they belong here.
     if (id.startsWith('t_')) { delete said.sound; delete said.writing; }

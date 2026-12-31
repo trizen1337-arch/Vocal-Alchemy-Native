@@ -21,6 +21,7 @@ import { rewardInviter } from './career.js';
 import { unjudge } from './judge.js';
 import { queued, again, letGo, cleanFacts, goingFor } from './barvis.js';
 import { cleanTags, genreOf, kindsOf, forgetTags } from './kinds.js';
+import { detailsWith, roomToSay, say } from './music/profile.js';
 
 export { trackView };
 
@@ -144,7 +145,7 @@ export async function createTrack(request, env) {
     beatId = beat?.id ?? null; // a beat taken down since is no reason to refuse the song
   }
   const kinds = { sound: photo ? [] : cleanTags(b.sound ?? []), writing: photo ? [] : cleanTags(b.writing ?? [], 'writing') }, tagged = b.sound !== undefined || b.writing !== undefined;
-  const goal = photo ? '' : goingFor(b.goingFor);
+  const goal = photo ? '' : goingFor(b.goingFor), details = photo ? null : detailsWith(b.music);
   const cypher = b.cypherId && !photo ? await cypherFor(env, user, b.cypherId) : null;
   const shared = b.sharedId && !photo ? await sharedFor(env, user, b.sharedId) : null;
   if (cypher?.beat_id) beatId = cypher.beat_id;
@@ -164,6 +165,7 @@ export async function createTrack(request, env) {
     ...setTags(env, id, description, t),
     ...asks,
   ]);
+  if (details) await say(env, id, 'artist', details, { by: user.id });
   return json({ id, audioUpload: `/v1/tracks/${id}/audio`, previewUpload: `/v1/tracks/${id}/preview` }, 201);
 }
 
@@ -320,6 +322,8 @@ export async function editTrack(request, env, id) {
   // An older app knows only the one genre: where that changes, it decides again.
   const plain = !tagged && b.genre !== undefined ? genre(b.genre) : null, fresh = plain !== null && plain !== track.genre;
   const goal = song && b.goingFor !== undefined ? goingFor(b.goingFor) : track.going_for;
+  const details = song ? detailsWith(b.music) : null;
+  if (details) await roomToSay(env, id);
   const off = b.barvis !== undefined ? (b.barvis === false ? 1 : 0) : track.barvis_off;
   const next = { ...track, lyrics, going_for: goal, barvis_off: off, genre: tagged ? genreOf(kinds) : plain ?? track.genre, sound_tags: tagged ? tagText(kinds.sound) : fresh ? '' : track.sound_tags, writing_tags: tagged ? tagText(kinds.writing) : fresh ? '' : track.writing_tags };
   const heardOther = lyrics !== track.lyrics || goal !== track.going_for || JSON.stringify(kindsOf(next)) !== JSON.stringify(was);
@@ -351,6 +355,7 @@ export async function editTrack(request, env, id) {
     if (guests !== track.guests) stmts.push(env.DB.prepare(`UPDATE tracks SET guests = ? WHERE id = ?`).bind(guests, id));
   }
   await runAll(env, stmts);
+  if (details) await say(env, id, 'artist', details, { by: user.id });
   return json({ track: await trackView(env, id, user.id, { lyrics: true }) });
 }
 

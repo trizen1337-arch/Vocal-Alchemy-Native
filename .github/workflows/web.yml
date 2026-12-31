@@ -5,7 +5,7 @@ name: Website checks
 on:
   workflow_dispatch:
   push:
-    branches: ['claude/deivox-web**', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor']
+    branches: ['claude/deivox-web**', 'claude/listener-radio-dmtc-dmie', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor']
     paths: ['desktop/**', '.github/workflows/windows-preview.yml', 'web/**', 'app/src/main/**', '.github/workflows/web.yml']
 permissions:
   contents: read
@@ -238,6 +238,9 @@ jobs:
           node --no-warnings test/editorial-picks-browser.js
           node --no-warnings test/authorization-browser.js
           node --no-warnings test/beta-access.js
+      - name: Listening, the stations and the tags, on a phone and at a desk
+        working-directory: web
+        run: node --no-warnings test/listen-browser.js ${{ matrix.browser }}
       - name: House rules, agreed to and taken back
         if: matrix.browser == 'chromium'
         working-directory: web

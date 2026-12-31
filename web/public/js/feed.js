@@ -10,7 +10,8 @@ import { InstallHint } from './install.js';
 import { NewsList } from './news.js';
 import { WhoElse, AskedOn, tagged, onSong } from './tagging.js';
 import { linkProject, unlinkProject } from './collabs.js';
-import { ListenedCard, SongKinds, kindsOf } from './listened.js';
+import { ListenedCard, SongKinds, kindsOf, musicOf, saidBy } from './listened.js';
+import { MusicCard } from './listen.js';
 
 /** Battles between the songs: by time where the feed goes by time, else one after every few songs. */
 function mix(f, kind) {
@@ -112,6 +113,7 @@ export function TrackPage({ id }) {
         ${j.feedbackOnly > 0 && html`<p class="small">${count(j.feedbackOnly, 'extra review')} for you alone, not in your score</p>`}${j.count - (j.feedbackOnly || 0) < j.guaranteed && html`<${Bar} value=${(j.count - (j.feedbackOnly || 0)) / j.guaranteed} color="var(--on)"/>`}<//></div>`}
       ${(mine || (t.feats || []).some((p) => session.isMe(p))) && !isPhoto(t) && !t.battleOnly && t.status === 'live' && html`<${ListenedCard} t=${t}/>`}
       ${t.lyrics && html`<${LyricsCard} text=${t.lyrics}/>`}
+      ${!isPhoto(t) && !t.battleOnly && t.status === 'live' && html`<${MusicCard} t=${t}/>`}
       <${Comments} talk=${talk} artist=${t.artist} pinned=${t.pinnedComment}/><//>
     <${CommentBar} talk=${talk} placeholder=${mine ? 'Say something to your listeners' : `Write to ${label(t.artist)}`} sent=${() => session.commented(t, 1)}/><//>`;
 }
@@ -198,11 +200,11 @@ export function PlaysByDay({ days, title = 'Plays by day', none = 'Nothing in th
     <p class="line tiny"><span class="grow">${name(days[0].day)}</span><span>${name(days[days.length - 1].day)}</span></p>`;
 }
 export function EditTrackPage({ id }) {
-  const load = useLoad(`edit-${id}`, async () => (await api.get(`/v1/tracks/${id}`)).track);
-  return html`<${Page} title="Edit" close><${Scroll} className="form"><${Ready} load=${load}>${(t) => html`<${EditForm} key=${t.id} t=${t}/>`}<//><//><//>`;
+  const load = useLoad(`edit-${id}`, async () => { const { track: t } = await api.get(`/v1/tracks/${id}`); return [t, isPhoto(t) ? {} : saidBy((await api.get(`/v1/tracks/${id}/music`)).music)]; });
+  return html`<${Page} title="Edit" close><${Scroll} className="form"><${Ready} load=${load}>${([t, said]) => html`<${EditForm} key=${t.id} t=${t} said=${said}/>`}<//><//><//>`;
 }
-function EditForm({ t }) {
-  const [f, set] = useState({ title: t.title || '', description: t.description || '', lyrics: t.lyrics || '', explicit: !!t.explicit, ...(isPhoto(t) ? {} : kindsOf(t)) }), [who, setWho] = useState(() => onSong(t));
+function EditForm({ t, said }) {
+  const [f, set] = useState({ title: t.title || '', description: t.description || '', lyrics: t.lyrics || '', explicit: !!t.explicit, ...(isPhoto(t) ? {} : { ...kindsOf(t), music: said }) }), [who, setWho] = useState(() => onSong(t));
   const [cover, setCover] = useState(null);
   const [busy, setBusy] = useState(false);
   const on = (k) => (v) => set((o) => ({ ...o, [k]: v }));
@@ -210,10 +212,10 @@ function EditForm({ t }) {
   const save = async () => {
     setBusy(true);
     await act(async () => {
-      const fields = photo ? { description: f.description.trim() } : { ...f, title: f.title.trim(), description: f.description.trim(), goingFor: f.goingFor.trim() };
+      const fields = photo ? { description: f.description.trim() } : { ...f, title: f.title.trim(), description: f.description.trim(), goingFor: f.goingFor.trim(), music: f.music === said ? undefined : musicOf(f.music) };
       session.fresh((await api.patch(`/v1/tracks/${t.id}`, { ...fields, ...tagged(who) })).track);
       if (cover) await api.picture(`/v1/tracks/${t.id}/cover`, cover);
-      session.kept.delete(`track-${t.id}`); session.kept.delete(`barvis-${t.id}`);
+      session.kept.delete(`track-${t.id}`); session.kept.delete(`barvis-${t.id}`); session.kept.delete(`edit-${t.id}`); session.kept.delete(`music-${t.id}`); session.kept.delete(`related-${t.id}`);
       session.back(); session.say('Saved');
     });
     setBusy(false);

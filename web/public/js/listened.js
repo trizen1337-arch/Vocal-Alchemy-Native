@@ -10,28 +10,62 @@ import { dollars, goPay } from './shop.js';
 
 // Tags -------------------------------------------------------------------------
 
-const same = (a, b) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '') === b.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-const EACH = 2;
-/** One of the two lists: what is picked first, then what is offered, and room for one's own. */
-function KindPick({ text, options, value, onChange }) {
-  const [own, setOwn] = useState(null), typed = (own || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 30);
-  const flip = (k) => { if (value.includes(k)) onChange(value.filter((x) => x !== k)); else if (value.length < EACH) { onChange([...value, k]); setOwn(null); } else session.say('Two is the most. Take one off first'); };
-  const rest = options.filter((o) => !value.includes(o)), found = typed ? rest.filter((o) => o.includes(typed) || same(o, typed)) : rest;
-  const chip = (k, on) => html`<button type="button" key=${k} role="checkbox" aria-checked=${on} class=${cx('chip', on && 'on')} onClick=${() => flip(k)}>${kindName(k)}</button>`;
-  return html`<div class="labeled"><span class="line"><span class="small strong bright grow">${text}</span><span class="tiny">Up to two</span></span>
-    <div class="chips" role="group" aria-label=${text}>${value.map((k) => chip(k, true))}<button type="button" class="chip ownkind" aria-expanded=${own !== null} onClick=${() => setOwn(own === null ? '' : null)}><${Icon} g=${own === null ? 'Plus' : 'Close'} size=${15}/>Your own</button>${(own === null ? rest : []).map((k) => chip(k, false))}</div>
-    ${own !== null && html`<${Input} value=${own} onInput=${setOwn} placeholder="Type a style" max=${30} lead="Search" onDone=${() => typed.length > 1 && flip(found.find((o) => same(o, typed)) || typed)}/>
-      <div class="chips">${typed.length > 1 && !options.some((o) => same(o, typed)) && html`<button type="button" class="chip on" onClick=${() => flip(typed)}>Add “${typed}”</button>`}${found.slice(0, 30).map((k) => chip(k, false))}</div>`}</div>`;
+/** All the words there are, asked for once a visit: {facet: {name, most, groups, words}}. */
+const useWords = () => useLoad('music-words', async () => Object.fromEntries((await api.get('/v1/music/words')).lists.map((l) => [l.facet, { ...l, by: new Map(l.words.map((w) => [w.key, w])) }]))).value;
+const nameIn = (list, k) => list?.by.get(k)?.name || kindName(k);
+/** How well a word goes with what was typed: its name first, then other ways to say it. 0 is not at all. */
+const fits = (w, typed) => { const n = bare(w.key), t = bare(typed); if (!t) return 1; if (n === t) return 9; if (w.also.some((a) => bare(a) === t)) return 8; if (n.startsWith(t)) return 7; if (w.also.some((a) => bare(a).startsWith(t))) return 5; return n.includes(t) ? 4 : t.length > 2 && w.also.some((a) => bare(a).includes(t)) ? 3 : 0; };
+const bare = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+/** Every word of a list, to look through or to type for. [more] are ones that other artists have brought. [own] lets somebody add theirs. */
+export const pickWords = ({ list, value, most, more = [], own, onChange }) => session.show(({ close }) => {
+  const [on, set] = useState(value), [text, setText] = useState(''), typed = text.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 30);
+  const put = (next) => { set(next); onChange(next); };
+  const flip = (k) => { if (on.includes(k)) put(on.filter((x) => x !== k)); else if (on.length < most) put([...on, k]); else session.say(`${most} is the most. Take one off first`); };
+  const chip = (k, also) => html`<button type="button" key=${k} role="checkbox" aria-checked=${on.includes(k)} class=${cx('chip', on.includes(k) && 'on')} onClick=${() => flip(k)}>${nameIn(list, k)}${also && html`<span class="tiny">${also}</span>`}</button>`;
+  const found = typed && [...list.words.map((w) => [w, fits(w, typed)]).filter(([, n]) => n), ...more.filter((k) => bare(k).includes(bare(typed))).map((k) => [{ key: k, also: [] }, 2])].sort((a, b) => b[1] - a[1]).slice(0, 40);
+  // Found under another name, that name is shown, so that nobody wonders why.
+  const why = (w) => (!bare(w.key).includes(bare(typed)) ? w.also.find((a) => bare(a).includes(bare(typed))) : null);
+  const groups = list.groups.length ? list.groups : [{ name: null, words: list.words.map((w) => w.key) }];
+  return html`<${SheetBody} title=${list.name} about=${own ? `Up to ${most}. Barvis goes by the first two` : `Up to ${most}`}><div class="pad"><${Input} value=${text} onInput=${setText} placeholder="Type to find one" max=${30} lead="Search" onDone=${() => found?.length && flip(found[0][0].key)}/></div>
+    <div class="lmpicked" aria-live="polite">${on.map((k) => chip(k))}${!on.length && html`<span class="small">Nothing picked yet</span>`}</div>
+    <div class="sheetlist lmpick">${typed ? html`<div class="lmwords pad">${found.map(([w]) => chip(w.key, why(w)))}${own && typed.length > 1 && !found.some(([, n]) => n >= 8) && html`<button type="button" class="chip add" onClick=${() => { flip(typed); setText(''); }}>Add “${typed}”</button>`}</div>${!found.length && !own && html`<p class="small pad">Nothing like that in here.</p>`}`
+      : html`${groups.map((g) => html`${g.name && html`<p class="small strong pad gapten">${g.name}</p>`}<div class="lmwords pad">${g.words.map((k) => chip(k))}</div>`)}${more.length > 0 && html`<p class="small strong pad gapten">From other artists</p><div class="lmwords pad">${more.map((k) => chip(k))}</div>`}`}</div>
+    <div class="pad col"><${Push} text="Done" onClick=${close}/></div><//>`;
+});
+/** One list in a form: what is picked, a few to tap at once, and the way to all of them. */
+function KindPick({ list, text, options, quick, value, most, own, onChange }) {
+  const flip = (k) => { if (value.includes(k)) onChange(value.filter((x) => x !== k)); else if (value.length < most) onChange([...value, k]); else session.say(`${most} is the most. Take one off first`); };
+  // Next to what is picked, its neighbours: they are what somebody most often looks for after it.
+  const near = value.flatMap((k) => { const w = list.by.get(k); return w ? [...list.words.filter((x) => x.up?.includes(k)).map((x) => x.key), ...(w.near || [])] : []; });
+  const rest = [...new Set([...near, ...quick])].filter((k) => !value.includes(k)).slice(0, 14), more = options.filter((k) => !list.by.has(k));
+  const chip = (k, on) => html`<button type="button" key=${k} role="checkbox" aria-checked=${on} class=${cx('chip', on && 'on')} onClick=${() => flip(k)}>${nameIn(list, k)}</button>`;
+  return html`<div class="labeled"><span class="line"><span class="small strong bright grow">${text}</span><span class="tiny">Up to ${most}</span></span>
+    <div class="chips" role="group" aria-label=${text}>${value.map((k) => chip(k, true))}<button type="button" class="chip ownkind" onClick=${() => pickWords({ list, value, most, more, own, onChange })}><${Icon} g="Search" size=${15}/>All ${list.words.length}</button>${rest.map((k) => chip(k, false))}</div></div>`;
 }
-/** What of a form is about how a song is meant, and whether Barvis listens. [v] is {sound, writing, goingFor, barvis}. */
+/** What the first taps are for, before anybody has picked something. */
+const QUICK = { sound: ['hip hop', 'trap', 'boom bap', 'drill', 'melodic', 'r&b', 'lo-fi', 'pop', 'rock', 'gospel', 'country', 'afrobeats', 'electronic', 'jazz'], writing: ['lyrical', 'storytelling', 'personal', 'love', 'conscious', 'street', 'party', 'heartbreak', 'hustle', 'christian', 'funny', 'freestyle'],
+  mood: ['dark', 'calm', 'sad', 'hype', 'warm', 'happy', 'confident', 'dreamy', 'aggressive', 'hopeful'], moment: ['driving', 'workout', 'late night', 'winding down', 'party time', 'focus'], voice: ['rapped', 'sung', 'half sung', 'instrumental', 'auto-tune', 'laid-back delivery', 'fast flow', 'ad-libs'],
+  instrument: ['808', 'piano', 'electric guitar', 'strings', 'synth pad', 'live drums', 'sampled record', 'bass guitar'], production: ['polished', 'raw recording', 'heavy bass', 'stripped down', 'lo-fi sound', 'live take'], rhythm: ['half time', 'swung', 'four on the floor', 'bouncy', 'triplet feel', 'slow groove'], structure: ['verse and hook', 'hook first', 'no hook', 'build and drop'], language: ['english', 'spanish', 'french', 'portuguese', 'more than one language'] };
+/** What of a form is about how a song is meant, and whether Barvis listens. [v] is {sound, writing, goingFor, barvis, music}. */
 export function SongKinds({ v, on, posting }) {
-  const kinds = useLoad('kinds', () => api.get('/v1/kinds')).value || { sound: [], writing: [] }, him = useLoad('barvis', () => api.get('/v1/barvis')).value;
+  const kinds = useLoad('kinds', () => api.get('/v1/kinds?v=2')).value || { sound: [], writing: [], each: 4 }, lists = useWords(), him = useLoad('barvis', () => api.get('/v1/barvis')).value, [more, setMore] = useState(false);
   const about = posting && { member: "Automatic feedback on every song. Only you and who's on it see it", first: 'Automatic feedback, free on your first song. Only you see it', today: "He's heard enough of yours for today. You can send him to it tomorrow" }[him?.next];
-  return html`<${KindPick} text="How does it sound?" options=${kinds.sound} value=${v.sound} onChange=${on('sound')}/><${KindPick} text="What kind of writing is it?" options=${kinds.writing} value=${v.writing} onChange=${on('writing')}/>
+  const m = v.music || {}, put = (k) => (x) => on('music')({ ...m, [k]: x });
+  return html`${lists && html`<${KindPick} own list=${lists.sound} text="How does it sound?" options=${kinds.sound} quick=${QUICK.sound} most=${kinds.each} value=${v.sound} onChange=${on('sound')}/><${KindPick} own list=${lists.writing} text="What kind of writing is it?" options=${kinds.writing} quick=${QUICK.writing} most=${kinds.each} value=${v.writing} onChange=${on('writing')}/>
+      <${KindPick} list=${lists.mood} text="How does it feel?" options=${[]} quick=${QUICK.mood} most=${lists.mood.most} value=${m.mood || []} onChange=${put('mood')}/>
+      ${more ? html`<${Energy} value=${m.energy ?? null} onChange=${put('energy')}/>${['moment', 'voice', 'instrument', 'production', 'rhythm', 'structure', 'language'].map((f) => html`<${KindPick} key=${f} list=${lists[f]} text=${lists[f].name} options=${[]} quick=${QUICK[f].filter((k) => lists[f].by.has(k))} most=${lists[f].most} value=${m[f] || []} onChange=${put(f)}/>`)}
+          <div class="line lmtwo"><${Labeled} label="BPM" value=${m.bpm ?? ''} onInput=${(x) => put('bpm')(x.replace(/[^\d.]/g, ''))} placeholder="140" max=${6} mode="decimal"/><${Labeled} label="Key" value=${m.key ?? ''} onInput=${put('key')} placeholder="Am, F# major" max=${20}/></div>`
+        : html`<div><${TextAction} text="Say more about it" onClick=${() => setMore(true)}/><p class="tiny">Voice, instruments, tempo and more. It helps people who like that find your song. Leave out what you don't know</p></div>`}`}
     ${him?.here && !him.off && html`<div class="labeled"><${Labeled} label="What were you going for?" value=${v.goingFor} onInput=${on('goingFor')} placeholder="Raw on purpose, one take, no hook" max=${200}/><p class="tiny">Only Barvis reads this. What you did on purpose, he won't call a mistake</p></div>
       ${posting && him.next === 'members' ? html`<p class="small">Members get Barvis's feedback on every song. <a class="accent" href="/membership">See membership</a></p>` : html`<${SwitchRow} bare text="Let Barvis listen" on=${v.barvis} about=${about || "Automatic feedback. Only you and who's on the song see it"} onChange=${on('barvis')}/>`}`}`;
 }
-export const noKinds = { sound: [], writing: [], goingFor: '', barvis: true };
+const LEVELS = ['Very calm', 'Calm', 'Steady', 'Lively', 'Full of energy'];
+const Energy = ({ value, onChange }) => html`<div class="labeled"><span class="small strong bright">How much energy does it have?</span><div class="chips" role="radiogroup" aria-label="How much energy does it have?">${LEVELS.map((name, i) => html`<button type="button" key=${name} role="radio" aria-checked=${value === i + 1} class=${cx('chip', value === i + 1 && 'on')} onClick=${() => onChange(value === i + 1 ? null : i + 1)}>${name}</button>`)}</div></div>`;
+/** What is sent of it: only what was touched, so that nothing is said that nobody said. */
+export const musicOf = (m) => { const out = {}; for (const [k, v] of Object.entries(m || {})) out[k] = k === 'bpm' ? (v === '' || v === null ? null : Number(v)) : v === '' ? null : v; return Object.keys(out).length ? out : undefined; };
+/** What the artist has said by hand so far, for a form that changes it. */
+export const saidBy = (music) => { const m = {}, own = (s) => s.sources.some((x) => x.source === 'artist' && x.version === 'hand'); for (const w of music.words) if (own(w) && !['sound', 'writing'].includes(w.facet)) (m[w.facet] ??= []).push(w.term); for (const n of music.numbers) if (own(n)) m[n.facet] = n.facet === 'energy' ? Number(n.value) : n.sources.find((x) => x.source === 'artist').value; return m; };
+export const noKinds = { sound: [], writing: [], goingFor: '', barvis: true, music: {} };
 export const kindsOf = (t) => ({ sound: t.sound || [], writing: t.writing || [], goingFor: t.goingFor || '', barvis: !t.barvisOff });
 
 // On the song's page -------------------------------------------------------------

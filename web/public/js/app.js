@@ -31,6 +31,7 @@ import { studio } from './door.js';
 import { askBarvis } from './barvis.js';
 import { GetFeedbackPage, ReviewQueuePage, WriteReviewPage } from './reviews.js';
 import { ListenedPage, StylesPage, StylePage } from './listened.js';
+import { ListenPage, StationPage, PlayingPage, ExplorePage, WordPage, LikedPage, HistoryPage, ListeningPage, BeatsLikePage, listenKeys } from './listen.js';
 import { ears } from './ears.js';
 import { TitlePaints } from './title.js';
 
@@ -46,7 +47,7 @@ const ROUTES = [
   ['/crew/:id', CrewPage], ['/crews', CrewsPage], ['/crew-new', NewCrewPage], ['/crew-edit/:id', EditCrewPage], ['/contests', ContestsPage], ['/contest/:id', ContestScreen], ['/beatday', BeatDayScreen], ['/charts/:id', ChartsPage], ['/battles', BattlesPage], ['/battle/:id', BattleScreen],
   ['/cyphers', CollabsPage], ['/cypher/:id', CypherScreen], ['/new-cypher', NewCypher], ['/verse', GetVersePage], ['/beats', BeatsPage], ['/beat/:id', BeatScreen], ['/post-beat', PostBeatPage], ['/post', PostPage], ['/photo', PostPhotoPage], ['/judge', JudgePage], ['/feedback', FeedbackScreen], ['/feedback/:id', FeedbackScreen], ['/activity', ActivityPage], ['/career', CareerScreen],
   ['/search', SearchPage], ['/tag/:id', TagScreen], ['/featured', FeaturedPage], ['/playlist/:id', PlaylistScreen], ['/playlists', PlaylistsPage], ['/chats', ChatsPage], ['/chat-new', NewChatPage], ['/chat/:id', ChatPage], ['/room-new', NewRoomPage], ['/room-info/:id', RoomInfoPage], ['/room-add/:id', AddToRoomPage], ['/room/:id', RoomScreen],
-  ['/collabs', CollabsPage], ['/collab/new', NewCollabPage], ['/collab/:id', AnyCollab], ['/account', AccountScreen, true], ['/settings', SettingsPage], ['/beta', PlayBetaPage], ['/security', SecurityPage], ['/two-step', TwoStepPage], ['/password', NewPasswordPage], ['/blocked', BlockedPage], ['/membership', MembershipPage], ['/store', MembershipPage], ['/shop', ShopPage], ['/radio', RadioPage], ['/radio-picks', RadioPicksPage], ['/stats', MyStatsPage],
+  ['/collabs', CollabsPage], ['/collab/new', NewCollabPage], ['/collab/:id', AnyCollab], ['/account', AccountScreen, true], ['/settings', SettingsPage], ['/beta', PlayBetaPage], ['/security', SecurityPage], ['/two-step', TwoStepPage], ['/password', NewPasswordPage], ['/blocked', BlockedPage], ['/membership', MembershipPage], ['/store', MembershipPage], ['/shop', ShopPage], ['/radio', RadioPage], ['/listen', ListenPage], ['/station/:id', StationPage], ['/playing', PlayingPage], ['/explore', ExplorePage], ['/explore/:id', WordPage], ['/liked', LikedPage], ['/history', HistoryPage], ['/listening', ListeningPage], ['/beats-like', BeatsLikePage], ['/radio-picks', RadioPicksPage], ['/stats', MyStatsPage],
   ['/listened/:id', ListenedPage], ['/styles', StylesPage], ['/style/:id', StylePage], ['/team', TeamPage], ['/team-log', TeamLogPage], ['/helpers', HelpersPage], ['/money', MoneyPage], ['/reports', ReportsPage], ['/problems', ProblemsPage], ['/reviews', ReviewQueuePage], ['/review/:id', WriteReviewPage], ['/get-feedback/:id', GetFeedbackPage], ['/new-contest', NewContestPage], ['/news', NewsPage], ['/new-news', NewNewsPage], ['/new-release', NewReleasePage], ['/problem', ProblemPage, true], ['/credits', CreditsPage, true], ['/get', GetPage, true], ['/license', LicensePage, true],
 ].map(([path, Screen, open]) => ({ Screen, open, at: new RegExp(`^${path.replace(/:id/, '([^/]+)')}/?$`) }));
 export function routeOf(path) {
@@ -67,10 +68,10 @@ function App() {
   useSession(); useStore(player); useStore(uploads);
   const top = session.stack[session.stack.length - 1], bar = !top, r = top && routeOf(top.path), been = useRef(new Set());
   if (bar) been.current.add(session.tab);
-  const mini = !!player.about && r?.name !== 'judge' && !(r?.name === 'track' && r.id === player.current) && r?.name !== 'studio';
+  const mini = !!player.about && !['judge', 'playing'].includes(r?.name) && !(r?.name === 'track' && r.id === player.current) && r?.name !== 'studio';
   const known = session.me !== null;
   // Keep focused tasks (recording, judging, editing and checkout) in their own view.
-  const browse = session.signedIn && ['u', 'track', 'follows', 'activity', 'chats', 'chat', 'room', 'search', 'tag', 'radio', 'charts', 'playlists', 'playlist', 'featured', 'battles', 'battle', 'crews', 'crew', 'collabs', 'beats', 'contests', 'cyphers'].includes(r?.name);
+  const browse = session.signedIn && ['u', 'track', 'follows', 'activity', 'chats', 'chat', 'room', 'search', 'tag', 'radio', 'listen', 'station', 'explore', 'liked', 'history', 'listening', 'beats-like', 'charts', 'playlists', 'playlist', 'featured', 'battles', 'battle', 'crews', 'crew', 'collabs', 'beats', 'contests', 'cyphers'].includes(r?.name);
   return html`<${TitlePaints}/><div class="frame"><main class=${cx('stage', (bar ? session.tab : r?.name) === 'studio' && 'wide')}>
       ${TABS_.map(([key, , , Tab]) => been.current.has(key) && html`<${Front.Provider} key=${key} value=${bar && session.tab === key}><section class="layer" hidden=${!(bar && session.tab === key)}>${key === 'studio' ? html`<${Tab}/>` : !known ? html`<div class="page splash"/>` : session.signedIn ? html`<${Tab}/>` : html`<${AccountScreen}/>`}</section><//>`)}
       ${known && session.stack.map((s, i) => html`<${Layer} key=${s.key} path=${s.path} front=${i === session.stack.length - 1}/>`)}</main>
@@ -92,8 +93,8 @@ function Sheet() {
 function MiniPlayer() {
   const a = player.about, t = player.track, busy = player.playing || player.loading, box = useRef(null);
   useEffect(() => (player.playing && t ? moveWith(box.current?.querySelector('.cover'), t) : undefined), [player.playing, t?.id]);
-  return html`<div class="mini raised" ref=${box}><${Bar} value=${player.progress} height=${2} back="var(--line)"/><div class="line"><button type="button" class="plainb line grow" disabled=${!t} onClick=${() => session.open(`/track/${t.id}`)}><${Cover} className="c42" path=${a.cover} seed=${(player.current || '').split(':').pop()} peaks=${t?.peaks}/><span class="grow"><span class="title cut">${a.title}</span><span class="small cut">${a.artist}</span></span></button>
-    ${player.onAir && html`<a class="ontag" href="/radio"><${Icon} g="Radio" size=${12}/>Radio</a>`}${busy && player.hasNext && html`<${IconButton} g="Next" label="Next" icon=${20} onClick=${() => player.skip(1)}/>`}<${IconButton} g=${busy ? 'Pause' : 'Play'} label=${busy ? 'Pause' : 'Play'} icon=${24} onClick=${player.toggle}/>${!busy && html`<${IconButton} g="Close" label="Stop" color="var(--dim)" icon=${20} onClick=${player.stop}/>`}</div></div>`;
+  return html`<div class="mini raised" ref=${box}><${Bar} value=${player.progress} height=${2} back="var(--line)"/><div class="line"><button type="button" class="plainb line grow" disabled=${!t} aria-label=${`Now playing: ${a.title}. Open the player`} onClick=${() => session.open(t.artist?.id ? '/playing' : `/track/${t.id}`)}><${Cover} className="c42" path=${a.cover} seed=${(player.current || '').split(':').pop()} peaks=${t?.peaks}/><span class="grow"><span class="title cut">${a.title}</span><span class="small cut">${a.artist}</span></span></button>
+    ${player.onAir && html`<a class="ontag" href=${player.station ? `/station/${encodeURIComponent(player.station.key)}` : '/radio'}><${Icon} g="Radio" size=${12}/>${player.station ? 'Station' : 'Radio'}</a>`}${busy && player.hasNext && html`<${IconButton} g="Next" label="Next" icon=${20} onClick=${() => player.skip(1)}/>`}<${IconButton} g=${busy ? 'Pause' : 'Play'} label=${busy ? 'Pause' : 'Play'} icon=${24} onClick=${player.toggle}/>${!busy && html`<${IconButton} g="Close" label="Stop" color="var(--dim)" icon=${20} onClick=${player.stop}/>`}</div></div>`;
 }
 /** An upload on its way, or one that didn't get there, whatever screen is open. */
 function GoingUp({ p, down }) {
@@ -102,7 +103,7 @@ function GoingUp({ p, down }) {
     <${IconButton} g="Close" label=${down ? 'Cancel the download' : 'Cancel the upload'} color="var(--dim)" icon=${18} onClick=${() => (down ? studio.cancel() : uploads.drop(p))}/></div>${moving && html`<${Bar} value=${p.progress} color="var(--on)" height=${3} back="var(--line)"/>`}</div>`;
 }
 const shortcuts = [
-  ['/activity', 'Activity', 'Bell'], ['/chats', 'Chats', 'Chat'], ['/battles', 'Battles', 'Battle'],
+  ['/listen', 'Listen', 'Headphones'], ['/activity', 'Activity', 'Bell'], ['/chats', 'Chats', 'Chat'], ['/battles', 'Battles', 'Battle'],
   ['/charts/songs', 'Charts', 'Chart'], ['/playlists', 'Playlists', 'List'], ['/crews', 'Crews', 'Group'],
 ];
 function BottomBar({ nested }) {
@@ -180,10 +181,11 @@ document.addEventListener('click', (e) => {
 session.start();
 session.onPulse = () => { listens.send(); sendProblems(); };
 session.onBack = () => uploads.resume();
+document.addEventListener('keydown', listenKeys);
 render(html`<${App}/>`, document.getElementById('app'));
 (async () => {
   await session.refreshMe();
-  if (session.signedIn) { uploads.restore(); session.pulse(); } else if (location.pathname === '/' && !session.stack.length && !session.again) session.firstTab('studio');  // not when they've tapped Feed by then
+  if (session.signedIn) { player.restore(); uploads.restore(); session.pulse(); } else if (location.pathname === '/' && !session.stack.length && !session.again) session.firstTab('studio');  // not when they've tapped Feed by then
 })();
 setInterval(() => { if (document.visibilityState === 'visible') session.pulse(); }, 30_000);
 if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('/sw.js').catch(() => {});

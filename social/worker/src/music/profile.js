@@ -151,6 +151,18 @@ export function cleanDetails(b, { most = true } = {}) {
   return out;
 }
 
+/** So many changes a day are plenty, and each is written down. */
+export async function roomToSay(env, id) {
+  if (await changesSince(env, id, 'artist', now(env) - 24 * 3600_000) >= RULES.music.changesPerDay) fail(429, 'enough_changes', 'That’s a lot of changes for one day. Try again tomorrow');
+}
+/** What an artist says of a song beside its tags, sent along with a post or a change of it. Its tags have fields of their own there. */
+export function detailsWith(b) {
+  if (b === undefined || b === null) return null;
+  if (typeof b !== 'object' || Array.isArray(b)) fail(400, 'bad_details');
+  const { sound, writing, ...said } = cleanDetails(b);
+  return Object.keys(said).length ? said : null;
+}
+
 /** Writes what [source] says in the lists that [said] has; the others stay. Gives the new profile. */
 export async function say(env, id, source, said, { by = null, version = 'hand', sure = SURE[source], no = false } = {}) {
   const t = now(env), had = (await env.DB.prepare(`SELECT * FROM music_facts WHERE of_id = ? AND source = ?`).bind(id, source).all()).results, stmts = [];

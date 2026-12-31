@@ -7,6 +7,7 @@ import { trackMenu, personMenu, newPlaylist, shareProfile } from './actions.js';
 import { Shield } from './tools.js';
 import { MixList } from './post.js';
 import { TitleTags } from './title.js';
+import { SoundsLike } from './listen.js';
 
 const LINKS = { instagram: 'Instagram', youtube: 'YouTube', spotify: 'Spotify', soundcloud: 'SoundCloud', tiktok: 'TikTok', apple: 'Apple Music', site: 'Website' };
 const GLASS = 'rgba(0,0,0,.45)';
@@ -42,7 +43,7 @@ function PersonPage({ p, mine, back, busy, again, actions }) {
     ${p.bio && html`<${Words} text=${p.bio} className="bio"/>`}
     ${p.links?.length > 0 && html`<div class="links">${p.links.map((l) => html`<a key=${l.url} href=${l.url} target="_blank" rel="noopener noreferrer nofollow"><${Icon} g="Link" size=${14} color="var(--on)"/>${LINKS[l.kind] || l.kind}</a>`)}</div>`}
     <${Tabs} options=${mine ? ['Songs', 'Battles', 'Playlists', 'Not posted'] : ['Songs', 'Battles', 'Playlists']} selected=${tab} onSelect=${setTab}/>
-    ${tab === 0 ? html`<${SongTab} p=${p} songs=${songs} mine=${mine}/>` : tab === 1 ? html`<${UserBattles} p=${p} mine=${mine}/>` : tab === 2 ? html`<${UserPlaylists} p=${p} mine=${mine}/>` : html`<${NotPosted}/>`}<div class="tail"/><//></div>`;
+    ${tab === 0 ? html`<${SongTab} p=${p} songs=${songs} mine=${mine}/>${p.tracks > 0 && html`<${SoundsLike} handle=${p.handle}/>`}` : tab === 1 ? html`<${UserBattles} p=${p} mine=${mine}/>` : tab === 2 ? html`<${UserPlaylists} p=${p} mine=${mine}/>` : html`<${NotPosted}/>`}<div class="tail"/><//></div>`;
 }
 /** The banner with who it is over it: picture, name, place, crew, and what can be done. */
 function Head({ p, mine, back, actions }) {

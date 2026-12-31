@@ -810,6 +810,60 @@ div.under:has(> .comment) { height: auto; }
 @media (prefers-reduced-motion: reduce) { .glint { animation: none; opacity: 0; } }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* Listening: the front page, the stations, the player with its queue, and what a song is like */
+.lmlead { display: flex; align-items: center; gap: 14px; margin: 8px 14px; padding: 12px 14px; border-radius: 20px; background: var(--panel); color: var(--text); }
+.lmlead .grow { display: flex; flex-direction: column; min-width: 0; }
+.lmspot { flex: none; width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.lmgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 8px 16px 0; }
+.lmtile { position: relative; flex: none; width: 150px; min-height: 104px; padding: 12px 12px 48px; border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; gap: 2px; background: linear-gradient(150deg, color-mix(in srgb, var(--a) 46%, transparent), color-mix(in srgb, var(--b) 26%, transparent)), var(--panel); color: var(--text); }
+.lmgrid .lmtile { width: auto; }
+.lmtile .tiny { color: var(--text); opacity: .82; }
+.lmtile > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .28; }
+.lmtile > :not(img) { position: relative; }
+.lmtile.radio { --a: var(--warn); --b: var(--accent); }
+.lmtile.on { box-shadow: inset 0 0 0 2px var(--accent); }
+.lmtile > .lmplay { position: absolute; right: 6px; bottom: 6px; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--text); color: var(--ink); }
+.lmsong { flex: none; display: flex; flex-direction: column; gap: 4px; width: min-content; }
+.lmsong .why { padding: 0 2px; }
+.lmhead { background: linear-gradient(160deg, color-mix(in srgb, var(--a) 46%, transparent), color-mix(in srgb, var(--b) 26%, transparent)), var(--panel); }
+.lmhead .h1 { margin-top: 0; overflow-wrap: anywhere; }
+.lmways, .lmwords, .lmpicked { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lmways { justify-content: center; padding: 6px 16px; }
+.panel .lmways { justify-content: flex-start; padding: 0; }
+.lmwords.pad { padding-top: 4px; padding-bottom: 8px; }
+.lmwords .chip, .lmways .chip, .lmwants .chip, .lmnear .chip, .lmpicked .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; color: var(--text); }
+.lmwords .chip.on, .lmwants .chip.on, .lmpicked .chip.on, .lmways .chip.on { color: var(--ink); }
+.lmwords .chip.on .tiny { color: inherit; opacity: .7; }
+.lmwants { display: inline-flex; gap: 8px; }
+.lmnear { gap: 10px; padding-top: 4px; padding-bottom: 4px; }
+.lmnear > .small { flex: none; }
+.lmsaid { display: flex; flex-direction: column; gap: 8px; }
+.lmsaid .grow { display: flex; flex-direction: column; min-width: 0; }
+.lmpicked { padding: 10px 16px; min-height: 60px; }
+.lmpick { min-height: min(46vh, 420px); }
+.lmtwo { align-items: flex-start; }
+.lmtwo > * { flex: 1; min-width: 0; }
+.lmplayer { display: flex; flex-direction: column; gap: 14px; padding-bottom: 24px; }
+.lmnow { display: flex; flex-direction: column; gap: 14px; padding: 6px 20px 0; }
+.lmcover { width: min(100%, 340px, 46vh); align-self: center; border-radius: 20px; }
+.lmwho { display: flex; align-items: center; gap: 4px; }
+.lmwho .grow { display: flex; flex-direction: column; min-width: 0; }
+.lmseek { display: grid; grid-template-columns: 1fr auto; align-items: center; row-gap: 2px; }
+.lmseek input { grid-column: 1 / -1; width: 100%; height: 32px; margin: 0; appearance: none; background: transparent; cursor: pointer; touch-action: none; }
+.lmseek input::-webkit-slider-runnable-track { height: 5px; border-radius: 9px; background: linear-gradient(90deg, var(--accent) var(--at), var(--up) var(--at)); }
+.lmseek input::-moz-range-track { height: 5px; border-radius: 9px; background: linear-gradient(90deg, var(--accent) var(--at), var(--up) var(--at)); }
+.lmseek input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -6.5px; border: none; border-radius: 50%; background: var(--text); }
+.lmseek input::-moz-range-thumb { width: 18px; height: 18px; border: none; border-radius: 50%; background: var(--text); }
+.lmknobs { display: flex; align-items: center; justify-content: space-between; max-width: 380px; width: 100%; align-self: center; }
+.lmknobs .ib:disabled { opacity: .35; }
+.lmbig { width: 68px; height: 68px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--text); color: var(--ink); }
+.lmqueue { min-width: 0; }
+@media (min-width: 720px) and (min-height: 480px) {
+  .lmplayer { display: grid; grid-template-columns: minmax(280px, 5fr) minmax(0, 6fr); align-items: start; gap: 20px; }
+  .lmnow { position: sticky; top: 0; }
+}
+@media (max-width: 359px) { .lmnow { padding: 4px 14px 0; } .lmgrid { grid-template-columns: 1fr 1fr; } .lmknobs .ib { width: 44px !important; } }
+
 /* Wide windows keep navigation beside the library. The open editor owns the full viewport. */
 @media (min-width: 720px) and (min-height: 480px) {
   .frame:has(> .bottombar) { --rail: clamp(180px, 16vw, 244px); padding-left: var(--rail); }

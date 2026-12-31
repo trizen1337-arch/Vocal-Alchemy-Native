@@ -43,8 +43,13 @@ export function trackMenu(t) {
     m.push(['Report', () => report('track', t.id)]);
   }
   if (me.team > 0) m.push(['Team tools', () => teamTools('track', t.id)]);
-  return m;
+  return !photo && t.audio && !t.battleOnly ? [...toHear(t), ...m] : m;
 }
+/** What anybody can do with a song they hear. */
+const toHear = (t) => [
+  ...(player.track && player.current !== t.id ? [['Play it next', () => player.add(t, true)], ['Add to the queue', () => player.add(t)]] : []),
+  ['Station from this song', () => session.open(`/station/song:${t.id}`)],
+];
 /** Everyone on a song with several artists. */
 // Asked, and looking for themselves here: this is where they say yes.
 export const peopleOf = (t) => session.show(({ close }) => html`<${SheetBody} title="On this song">${session.now(t).asksYou && html`<div class="gap"><${AskedOn} t=${t} then=${close}/></div>`}${peopleOn(t).map((p) => html`<${PersonRow} key=${p.handle} person=${p} follow=${false}/>`)}${(t.guests || []).map((g) => html`<div class="row" key=${g}><span class="cspot guestspot"><${Icon} g="Person" size=${20}/></span><span class="grow"><span class="title">${g}</span><span class="small">Not on Deivox</span></span></div>`)}<//>`);

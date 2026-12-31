@@ -6,7 +6,7 @@ import { cx, Icon, Push, TextAction, Page, Scroll, Input, Labeled, HandleInput, 
 import { SongRow, PHOTO } from './cards.js';
 import { GenrePick } from './feed.js';
 import { WhoElse, tagged } from './tagging.js';
-import { SongKinds, noKinds } from './listened.js';
+import { SongKinds, noKinds, musicOf } from './listened.js';
 import { goalOf, goalQuery, says, isBattle, with_ } from './goals.js';
 import { encoderHere } from './encode.js';
 import { uploads } from './uploads.js';
@@ -98,7 +98,7 @@ function PostForm({ d, set, m, goal, change }) {
       ${!fight && html`<${SongKinds} v=${d} on=${on} posting/>${kind === 'cypher' || kind === 'shared' ? html`<p class="small">${kind === 'cypher' ? 'Everyone with a verse in the cypher' : 'Everybody who worked on it'} is on it, and it's on their page too.</p>` : html`<${WhoElse} value=${d.on} onChange=${on('on')}/>`}`}
       ${m.beat ? html`<span class="beatpill"><${Icon} g="Beat" size=${16} color="var(--on)"/><span class="small bright">${m.beat.title}${m.beat.by ? ` by ${label(m.beat.by)}` : ''}</span></span>` : html`<${Labeled} label="Beat by" value=${d.credit} onInput=${on('credit')} placeholder="Name whoever made it" max=${80}/>`}<${SwitchRow} bare text="Rough words in it" on=${d.explicit} about="Marks it with an E" onChange=${on('explicit')}/><//>
     <div class="bottom panelled"><${SendButton} icon=${fight ? 'Battle' : 'Upload'} ok=${!!d.title.trim() && !ready.bad} text=${goal?.matchup ? `Submit round ${goal.round}` : kind === 'callout' ? (goal.who ? `Call out @${goal.who}` : 'Open the battle') : kind === 'answer' ? 'Send your answer' : kind === 'contest' ? 'Enter it' : kind === 'cypher' ? 'Post the cypher' : kind === 'shared' ? 'Publish it' : 'Post it'}
-        post=${() => uploads.post({ source: m, title: d.title.trim(), about: d.about.trim(), lyrics: d.lyrics.trim(), sound: d.sound, writing: d.writing, goingFor: d.goingFor.trim(), barvis: d.barvis, explicit: d.explicit, ...tagged(d.on), beat: m.beat, beatCredit: m.beat ? '' : d.credit.trim(), cover: d.cover, goal })}/>
+        post=${() => uploads.post({ source: m, title: d.title.trim(), about: d.about.trim(), lyrics: d.lyrics.trim(), sound: d.sound, writing: d.writing, goingFor: d.goingFor.trim(), music: musicOf(d.music), barvis: d.barvis, explicit: d.explicit, ...tagged(d.on), beat: m.beat, beatCredit: m.beat ? '' : d.credit.trim(), cover: d.cover, goal })}/>
       <p class="tiny">${goal?.matchup ? '90 seconds maximum. Both verses unlock together. Submissions are final.' : kind === 'callout' ? (goal.who ? 'They get your verse and have three days to answer on the same beat.' : 'Whoever answers first is in. Voting opens after that.') : kind === 'answer' ? "Voting opens the moment it's up." : 'It goes to Recent right away, and to ten judges as they come by.'}</p></div><//>`;
 }
 /** Puts something that was turned down back on its form, as it was written. */
@@ -108,7 +108,7 @@ export function reopen(p) {
   uploads.forget(p);
   if (p.kind === 'photo') return session.open(`/photo?with=${session.hand({ about: b.description || '', picture: p.cover })}`);
   if (p.kind === 'beat') return session.open(`/post-beat?with=${session.hand({ s: source, d: { title: b.title, about: b.about || '', bpm: b.bpm ? String(b.bpm) : '', key: b.key || '', genre: b.genre || '', mine: true, cover: p.cover } })}`);
-  return session.open(with_('/post', `with=${session.hand({ m: source, draft: { ...blank, title: b.title, about: b.description || '', lyrics: b.lyrics || '', sound: b.sound || [], writing: b.writing || [], goingFor: b.goingFor || '', barvis: b.barvis !== false, explicit: !!b.explicit, credit: b.beatCredit || '', on: { people: (b.feats || []).map((handle) => ({ handle })), guests: b.guests || [] }, cover: p.cover } })}`, goalQuery(p.goal)));
+  return session.open(with_('/post', `with=${session.hand({ m: source, draft: { ...blank, title: b.title, about: b.description || '', lyrics: b.lyrics || '', sound: b.sound || [], writing: b.writing || [], goingFor: b.goingFor || '', music: b.music || {}, barvis: b.barvis !== false, explicit: !!b.explicit, credit: b.beatCredit || '', on: { people: (b.feats || []).map((handle) => ({ handle })), guests: b.guests || [] }, cover: p.cover } })}`, goalQuery(p.goal)));
 }
 
 /** A verse to get: record it on a beat or bare, or send something that is done. */
