@@ -1,0 +1,33 @@
+# Looks at the signed bundle for Google Play that another run made, and says what it is. It builds, signs and publishes nothing.
+name: Look at the bundle for Google Play
+on:
+  push:
+    branches: ['release/**']
+    paths: ['.github/workflows/check-play-bundle.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: echo "RUN=$(jq -er .android release/draft.json)" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with: { name: for-google-play, path: /tmp/play, run-id: '${{ env.RUN }}', github-token: '${{ github.token }}' }
+      - run: |
+          set -euo pipefail
+          cd /tmp/play; sha256sum -c *.sha256; aab=$(ls *.aab)
+          echo "PLAY $(sha256sum "$aab") $(stat -c %s "$aab") bytes"
+          jarsigner -verify "$aab" | head -3 | sed 's/^/PLAY /'
+          got=$(keytool -printcert -jarfile "$aab" | sed -n 's/.*SHA256: *//p' | head -1); echo "PLAY signer $got"
+          [ "$got" = "$(openssl x509 -in "$GITHUB_WORKSPACE/tools/keys/com.deivox.pem" -noout -fingerprint -sha256 | cut -d= -f2)" ]
+          curl -sSfL -o /tmp/bundletool.jar https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar
+          java -jar /tmp/bundletool.jar dump manifest --bundle "$aab" > /tmp/manifest.xml
+          grep -oE 'package="[^"]*"|versionCode="[^"]*"|versionName="[^"]*"|(min|target)SdkVersion="[^"]*"|uses-permission android:name="[^"]*"' /tmp/manifest.xml | sort -u | sed 's/^/PLAY /'
+          mkdir /tmp/dex; unzip -qo "$aab" 'base/dex/*' -d /tmp/dex
+          grep -qa 'org/paw/app/social/SocialSession' /tmp/dex/base/dex/*.dex
+          if grep -qa 'play/agesignals' /tmp/dex/base/dex/*.dex; then echo "PLAY Google's age check is in it"; exit 1; fi
+          echo "PLAY none of Google's age check in it"
