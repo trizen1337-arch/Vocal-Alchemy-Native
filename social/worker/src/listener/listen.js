@@ -2,6 +2,7 @@
 // here, around numbers that were measured; what is said about the words comes
 // from a model and has been through check.js.
 
+import { soundIdea } from './ideas.js';
 import { phrasingDetail, rhymeDetail } from './craft.js';
 import { find, slips } from './found.js';
 import { doubts } from './aim.js';
@@ -65,7 +66,7 @@ const ASK = {
  * [facts] from SongFacts, [lyrics] from readLyrics, [heard] from compare, [words] from check, [style] from yardstick.
  * Everything comes back in pieces, each with where it is from, so that the app can show it and a test can check it.
  */
-export function listen({ facts, lyrics, heard, words, style, typed = true, guessed = null, lead = null, segments = null, tags = null }) {
+export function listen({ facts, lyrics, heard, words, style, typed = true, guessed = null, lead = null, segments = null, tags = null, ideas = false }) {
   const has = find(facts, lyrics, heard, typed), good = [], fix = [], unsure = [];
   if (words && !words.craft && typed && lyrics && lyrics.lines.length >= 8 && words.details.length < 2 && !words.failed) has.vague = {};
   if (words?.failed) delete has.vague;
@@ -113,7 +114,16 @@ export function listen({ facts, lyrics, heard, words, style, typed = true, guess
   // Without measurements the sound is left out, and nothing is said of it: that is for the owner's count (mapcount.js).
   // The tag decides, always. Where the words don't go with it, that is said, and the artist can change the one or leave the other.
   const other = words?.fits === 'no' && words.soundsLike && style.name ? `You tagged it ${style.name}, so that’s what I went by. The words read more like ${words.soundsLike} to me. If that’s closer, change the tag and I’ll listen again.` : null;
-  return { by: 'Barvis', wentBy: style.name, other, ask, about: words?.about || null, good: order(lead?.lead, fromWords, good, moves, lead?.parts), fix: [...fix, ...weak].slice(0, 3), puzzled, unsure, ...(lead && { lead: lead.lead, ...(lead.parts?.length > 1 && { leads: lead.parts.map((p) => ({ from: Math.round(p.from), to: Math.round(p.to), how: p.how, by: p.lead })) }) }) };
+  const works = order(lead?.lead, fromWords, good, moves, lead?.parts);
+  // What to try: one on the words, and one on the sound, about something he named above. A fault that was found goes first, but there is always room for an idea.
+  const tries = [];
+  if (ideas) {
+    for (const p of words?.tries || []) tries.push({ id: 'idea', line: typed ? p.line : null, quote: p.quote, at: when(p.line), text: p.say });
+    const sound = soundIdea(moves.filter((m) => works.some((w) => w.text === m.text)), { voice: (heard?.words || 0) >= 12 && !(tags?.voice || []).includes('instrumental'), meant: style.meant });
+    if (sound) tries.push(sound);
+  }
+  if (lead?.lead === 'sound') tries.reverse();
+  return { by: 'Barvis', wentBy: style.name, other, ask, about: words?.about || null, good: works, fix: [...[...fix, ...weak].slice(0, tries.length ? 2 : 3), ...tries].slice(0, 3), puzzled, unsure, ...(lead && { lead: lead.lead, ...(lead.parts?.length > 1 && { leads: lead.parts.map((p) => ({ from: Math.round(p.from), to: Math.round(p.to), how: p.how, by: p.lead })) }) }) };
 }
 
 /** Three things at most, by what the song is judged by first. [moves] is what it does over time, [good] what was measured of the whole. */

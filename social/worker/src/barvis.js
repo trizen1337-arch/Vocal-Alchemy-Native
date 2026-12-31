@@ -126,6 +126,9 @@ const styleStore = (env) => ({
   },
 });
 
+/** With BARVIS_IDEAS, how sure the recognizer was of a stretch stays with it. */
+const sureOf = (env, s) => (flag(env, 'BARVIS_IDEAS') && Number.isFinite(s.avg_logprob) ? [Math.round(s.avg_logprob * 100) / 100] : []);
+
 function transcribe(env, piece, language, start, pass = 'main') {
   return reviewStage(env, [EARS, pass, start, piece.seconds, language], async () => {
     for (let i = 0; ; i++) {
@@ -149,7 +152,7 @@ async function hearWords(env, track, typed, known) {
   if (!cut.length) return null;
   const middle = cut[cut.length >> 1], first = known ? null : await transcribe(env, middle, null, middle.from);
   const language = known ? 'en' : first.language;
-  const out = new Map(), put = (p, r) => out.set(p, r.segments.map((s) => [r1(p.from + s.start), r1(p.from + s.end), String(s.text || '').trim()]).filter((s) => s[2]));
+  const out = new Map(), put = (p, r) => out.set(p, r.segments.map((s) => [r1(p.from + s.start), r1(p.from + s.end), String(s.text || '').trim(), ...sureOf(env, s)]).filter((s) => s[2]));
   if (first) put(middle, first);
   const rest = cut.filter((p) => !out.has(p));
   for (let i = 0; i < rest.length; i += 3) await allStages(rest.slice(i, i + 3).map(async (p) => put(p, await transcribe(env, p, language, p.from))));
@@ -162,7 +165,7 @@ async function hearWords(env, track, typed, known) {
       const [a, z] = [near(c.skipped[0], -1), near(c.skipped.at(-1), 1)];
       for (const p of cut.filter((x) => x.from < z && x.from + x.seconds > a).slice(0, 3)) {
         const small = pieces(p.file, 10, 6), got = [];
-        for (const s of small) got.push(...(await transcribe(env, s, language, p.from + s.from, 'refine')).segments.map((x) => [r1(p.from + s.from + x.start), r1(p.from + s.from + x.end), String(x.text || '').trim()]).filter((x) => x[2]));
+        for (const s of small) got.push(...(await transcribe(env, s, language, p.from + s.from, 'refine')).segments.map((x) => [r1(p.from + s.from + x.start), r1(p.from + s.from + x.end), String(x.text || '').trim(), ...sureOf(env, x)]).filter((x) => x[2]));
         const words = (l) => l.reduce((n, x) => n + x[2].split(/\s+/).length, 0);
         if (words(got) > words(out.get(p))) out.set(p, got);
       }
@@ -180,7 +183,7 @@ function hearClip(env, track) {
   });
 }
 const r1 = (x) => Math.round(x * 10) / 10;
-const asSegments = (heard) => heard?.map(([start, end, text]) => ({ start, end, text })) ?? null;
+const asSegments = (heard) => heard?.map(([start, end, text, sure]) => ({ start, end, text, ...(sure !== undefined && { sure }) })) ?? null;
 
 /** Gives every point a name of its own, for "That's on purpose". */
 function named(r) {
@@ -267,6 +270,8 @@ export async function work(env) {
       song.leads = true;
       song.tags = claimed(await saidOf(env, track.id));
     }
+    // What to try next, on lines he heard clearly and on the sound (listener/ideas.js): off until it is let out.
+    if (flag(env, 'BARVIS_IDEAS')) song.ideas = true;
     const store = styleStore(scoped);
     const r = n.kind === 'full' ? await readSong(scoped, store, song) : await hearSong(scoped, store, song);
     if (!r) throw new Error('the model gave nothing to go by');
@@ -274,7 +279,7 @@ export async function work(env) {
     if (r.missed?.length && (!last || (!song.facts && !heard))) throw new Error(`missing: ${r.missed}`);
     if (track.duration_ms > B.listenMs) r.unsure?.push('It’s long, so I didn’t listen for every word.');
     // What was on purpose the last time still is.
-    const lines = new Set(meant.filter((m) => m.startsWith('line:'))), stays = (p) => !p?.quote || !lines.has(lineOf(p.quote));
+    const lines = new Set(meant.filter((m) => m.startsWith('line:'))), stays = (p) => (p?.quote ? !lines.has(lineOf(p.quote)) : !(p?.id === 'idea_sound' && meant.includes(p.id)));
     if (r.fix) { r.fix = r.fix.filter(stays); r.puzzled = r.puzzled.filter(stays); }
     for (const p of r.parts || []) { if (!stays(p.work)) p.work = null; if (!stays(p.puzzled)) p.puzzled = null; }
     // What he took it for is kept with the rest, so that it is worked out once (music/profile.js).

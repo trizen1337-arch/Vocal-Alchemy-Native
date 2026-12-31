@@ -712,3 +712,21 @@ test('with BARVIS_LEADS on he goes by what the artist said of the voice, and by 
   assert.equal((await off.w.get('/v1/kinds?v=2', off.ann)).body.barvis, 2);
   assert.equal('map' in JSON.parse(off.w.sql(`SELECT facts FROM tracks WHERE id = ?`, two).facts), false);
 });
+
+test('with BARVIS_IDEAS on, how sure the recognizer was stays with the words', async () => {
+  const lines = ['the kettle sings at seven every day', 'the paper lands beside the open door', 'my father folds the morning into halves', 'and nobody has asked him what it says'];
+  const segments = lines.map((text, i) => ({ start: i * 5, end: i * 5 + 4, text, avg_logprob: -0.2 })), idea = 'End the song on “the paper lands” and cut what follows, so people leave with the morning.';
+  const words = { craft: 1, insights: [{ anchors: [{ line: 2, quote: 'the paper lands' }], reading: 'The narrator lets a small thing arrive on its own, so the day starts without anyone choosing it.', test: idea }] };
+  const ai = model({ takes: {}, words, segments }), { w, ann } = await people(ai, 'ann');
+  w.env.BARVIS_IDEAS = 'true';
+  const id = await post(w, ann, 'Heard only', { lyrics: '' });
+  await tick(w);
+  assert.deepEqual(JSON.parse(w.sql('SELECT heard FROM barvis_notes WHERE track_id = ?', id).heard)[0], [0, 4, lines[0], -0.2]);
+  const { note } = (await on(w, ann, id)).short, point = note.fix.find((p) => p.id === 'idea');
+  assert.deepEqual([point.quote, point.at, point.text], ['the paper lands', 5, idea]);
+  // Off, three things a stretch are kept, as before, and no idea is given.
+  const off = await people(model({ takes: {}, words, segments }), 'ann'), two = await post(off.w, off.ann, 'Heard only', { lyrics: '' });
+  await tick(off.w);
+  assert.equal(JSON.parse(off.w.sql('SELECT heard FROM barvis_notes WHERE track_id = ?', two).heard)[0].length, 3);
+  assert.equal((await on(off.w, off.ann, two)).short.note.fix.some((p) => p.id === 'idea'), false);
+});
