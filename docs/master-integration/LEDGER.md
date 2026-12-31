@@ -153,7 +153,7 @@ Minor enrollment stays off, and so do rewards, referral codes and open sign-up.
 | d47d095 | Social backend checks 52879642269 | pass |
 | d47d095 | Website checks 52879642288, joining and Google in WebKit among them | pass, 69 of 69 and both engines. One job hung while it fetched its browser and was run again |
 | d47d095 | Core loop checks 52879642249: host checks, build, JVM and Compose tests | pass, 872 of 872 |
-| d47d095 | the same, emulator, twice | 43 of 44, the whole vocal session and the 13 social tests among them. `appSettingsOffersCalibration` failed both times: the panel that the test puts there first has a button of the same name, and the test pressed that one while the settings were still coming. The next commit makes it wait for the settings; nothing in the app changed |
+| d47d095 | the same, emulator, twice | 43 of 44, the whole vocal session and the 13 social tests among them. `appSettingsOffersCalibration` failed: the panel that the test puts there first has a button of the same name, and where the panel opens near the bottom, the next button lies under the edge of the screen. The test waits and scrolls now; nothing in the app changed |
 | d47d095 | Native alpha validation 52880305019: Play and direct builds | pass, JVM and Compose tests too |
 | d47d095 | Browser compatibility 52880302839: Chrome, Edge, Firefox, WebKit, WebKit as a phone | pass |
 | d47d095 | Deivox desktop previews 52880300739: Windows x64, VST3, MIDI | pass; unsigned |
