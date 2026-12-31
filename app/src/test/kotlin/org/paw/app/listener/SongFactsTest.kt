@@ -81,4 +81,18 @@ class SongFactsTest {
         assertNull(facts(tone(20.0) { -300.0 }))
         assertNull(SongFacts().finish())
     }
+
+    @Test fun `the song second by second`() {
+        // Ten seconds of a 90 Hz tone, then ten of it 12 dB down, with one side missing at the end.
+        val x = tone(20.0, hz = 90.0) { t -> if (t < 10) -12.0 else -24.0 }
+        for (i in 15 * rate until 20 * rate) x[2 * i + 1] = 0f
+        val f = facts(x)!!; val m = f.map
+        assertEquals(20, m.size); assertTrue(m.all { it.size == 5 })
+        // Halves of a dB: 12 dB down is 24 of them, in the level and in the low end alike.
+        assertEquals(24.0, (m[4][0] - m[13][0]).toDouble(), 1.0); assertEquals(24.0, (m[4][1] - m[13][1]).toDouble(), 1.0)
+        assertEquals(-80, m[4][4]); assertEquals(0, m[18][4])
+        assertTrue(f.json().endsWith("]]}}")); assertTrue("\"map\":{\"v\":1,\"rows\":[[" in f.json())
+        // Seven seconds and a half are seven whole ones.
+        assertEquals(7, facts(tone(7.5) { -12.0 })!!.map.size)
+    }
 }

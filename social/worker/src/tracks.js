@@ -2,7 +2,7 @@
 // A song goes up as Ogg Opus at 128 kbps with a 30-second preview at 96 kbps.
 // The full-quality master never leaves the phone.
 
-import { fail, json, body, now, newId, str, int, dayOf, weekOf, HOUR, bucket, marks, forget } from './util.js';
+import { fail, json, body, now, newId, str, int, dayOf, weekOf, HOUR, bucket, marks, forget, flag } from './util.js';
 import { requireUser, rank } from './auth.js';
 import { held } from './safety.js';
 import { logged } from './team.js';
@@ -162,7 +162,7 @@ export async function createTrack(request, env) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, user.id, title, description, durationMs, t, lyrics, tagged ? genreOf(kinds) : genre(b.genre), b.explicit === true ? 1 : 0, peaks(b.peaks),
       beatId, beatCredit, b.battle === true && !photo ? 1 : 0, b.contestId && !photo ? String(b.contestId) : null, photo ? 'photo' : 'song', guests,
-      tagText(kinds.sound), tagText(kinds.writing), goal, photo ? '' : cleanFacts(b.facts), b.barvis === false ? 1 : 0, cypher?.id ?? null, shared?.id ?? null, photo ? '' : hitText(b.hits)),
+      tagText(kinds.sound), tagText(kinds.writing), goal, photo ? '' : cleanFacts(b.facts, { map: flag(env, 'BARVIS_LEADS') }), b.barvis === false ? 1 : 0, cypher?.id ?? null, shared?.id ?? null, photo ? '' : hitText(b.hits)),
     ...setTags(env, id, description, t),
     ...asks,
   ]);

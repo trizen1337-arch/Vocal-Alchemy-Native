@@ -16,7 +16,9 @@ The numbers were written by hand, as the word lists were. They are open to chang
 
 ## What he says of the sound (`listener/map.js`)
 
-`web/public/js/songmap.js` measures the song once a second (level, low end, voice range, top end, width, hits) and finds where one steps up or down and stays there. The sentences are written around those numbers. A song judged by its sound isn't sent to the model for its words, which saves that call.
+The app's own `SongFacts.kt` measures the song at posting and adds `map` to the facts: for every second the level, the low end, the voice range, the top end and the width, as whole numbers in halves of a dB (`{v:1, rows:[[..5..], ..]}`, about 9 KB for a six-minute song). The website runs the same Kotlin (`web/studio/ear`), so both send the same numbers. If the map fails, the rest of the facts and the song still go up.
+
+The server keeps the map only with `BARVIS_LEADS` on, and only if it is version 1, five whole numbers a second in range, and as long as the song; anything else in it is dropped (`cleanMap`). It finds where something steps up or down and stays there (`stepsOf`), and the sentences are written around those numbers. A step has to be as large as the smallest one he would name, on both sides of it. A song judged by its sound isn't sent to the model for its words, which saves that call.
 
 ## Tags
 
@@ -27,12 +29,15 @@ The numbers were written by hand, as the word lists were. They are open to chang
 
 ## Checked
 
-- 56 changes made to copies of 7 clips the map wasn't set on: 56 of 56 found where they start, 49 where they end, one false step.
-- On a beat whose arrangement is known: 7 of 7 changes found, 2 more that aren't in the plan.
+- The phone's build (JVM) and the website's (JS) gave the same facts and the same map, to the last number, on five whole tracks.
+- Time added at posting: about 40 ms on a six-minute song that already took 1.8 s to measure, on a computer.
+- Whole tracks from start to end (a finished six-minute song and eight beats): 31 of 31 claims held against plain filters. One earlier claim was false (a drop in the hats that wasn't one) and led to the rule on the size of a step.
+- 56 changes made to copies of 7 clips: 55 found where they start, 46 where they end, 6 steps that weren't made.
+- A map that is missing, too long, the wrong shape or out of range is dropped and the song still posts.
 
 ## Not done
 
-- **Nothing sends the map yet.** The website (`encode.js`, `factsOf`) and Android (`SongFacts.kt`) have to add `map: mapOf(...)` to the facts at posting. Until then a song led by its sound falls back on the whole-song measurements and still reads the words.
+- Only one of the whole tracks has singing or rapping on it. Members' songs weren't used, since they are only on the live server.
 - Songs that switch between singing and rapping are weighed as a whole, not part by part.
 - Pitch, tone and feeling can't be told from a finished mix.
 - Not run on a phone, and no artist has read these reviews.

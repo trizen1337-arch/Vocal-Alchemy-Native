@@ -39,8 +39,8 @@ export const here = (env) => !!env.AI;
 
 // What is kept of a song ------------------------------------------------------
 
-/** What a device says it measured, or '' when that makes no sense. It is only ever shown to whoever sent it. */
-export function cleanFacts(x) {
+/** What a device says it measured, or '' when that makes no sense. It is only ever shown to whoever sent it. [map]: whether the numbers for every second are kept too; bad ones cost only themselves. */
+export function cleanFacts(x, { map: keep = false } = {}) {
   if (!x || typeof x !== 'object') return '';
   const n = (v, lo, hi) => (Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100 : null);
   const f = {
@@ -50,7 +50,7 @@ export function cleanFacts(x) {
     gaps: (Array.isArray(x.gaps) ? x.gaps : []).slice(0, 20).map((g) => (Array.isArray(g) ? [n(g[0], 0, 7200), n(g[1], 0, 7200)] : [null, null])),
     clipped: (Array.isArray(x.clipped) ? x.clipped : []).slice(0, RULES.maxTrackMs / 1000).map((s) => n(s, 0, 7200)),
   };
-  const map = cleanMap(x.map);
+  const map = keep ? cleanMap(x.map, f.seconds) : null;
   return JSON.stringify(f).includes('null') || !f.seconds ? '' : JSON.stringify({ ...f, ...(map && { map }) });
 }
 

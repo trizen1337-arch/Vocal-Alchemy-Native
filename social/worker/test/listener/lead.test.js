@@ -7,9 +7,8 @@ import { world } from '../harness.js';
 import { LISTS } from '../../src/music/taxonomy.js';
 import { cleanTags, kindsOf, SOUNDS, WRITING } from '../../src/kinds.js';
 import { called, earOf, leadOf, leanOf, stray, unleaned, wider } from '../../src/listener/lead.js';
-import { cleanMap, hooksOf, soundOf } from '../../src/listener/map.js';
+import { cleanMap, hooksOf, soundOf, stepsOf } from '../../src/listener/map.js';
 import { hearSong } from '../../src/listener/job.js';
-import { mapOf, measure, steps } from '../../../../web/public/js/songmap.js';
 
 const LINES = 'the kettle sings at seven every morning\nmy mother folds the paper by the door\nI count the coins for coffee and a ticket\nand leave the rest of heaven on the floor'.split('\n');
 /** [each] seconds a line: quick is rap, slow is singing. Every line has words of its own when [range]. */
@@ -112,34 +111,30 @@ test('songs from before the long lists', () => {
   assert.equal(leadOf(kindsOf({ genre: 'conscious' })).lead, 'words');
 });
 
-const F = 24000;
-/** A made-up song: a chord and hiss at the sides, a bass and a voice band, [parts] say how strong each is and for how long. */
-function made(parts) {
-  const n = F * parts.reduce((s, p) => s + p.s, 0) + 4096, L = new Float32Array(n), R = new Float32Array(n); let seed = 5, t = 0;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
-  for (const p of [...parts, { ...parts.at(-1), s: 1 }]) for (let i = 0; i < p.s * F && t < n; i++, t++) {
-    const x = t / F, bass = 0.25 * (p.bass ?? 1) * Math.sin(2 * Math.PI * 60 * x), mid = 0.12 * Math.sin(2 * Math.PI * 440 * x) + 0.08 * Math.sin(2 * Math.PI * 990 * x), side = 0.05 * (p.wide ?? 1) * rnd(), g = p.loud ?? 1, top = 0.03 * rnd();
-    L[t] = g * (bass + mid + side + top); R[t] = g * (bass + mid - side + top);
-  }
-  return [L, R];
-}
+/** A song as a device sends it, in halves of a dB: [parts] are {s: seconds, and what is louder or quieter than usual, in dB}. It wavers a little, as songs do. */
+const made = (parts) => ({ v: 1, rows: parts.flatMap((p) => Array.from({ length: p.s }, () => p)).map((p, i) => [-24, 20, 10, 0, -18].map((x, k) => x + 2 * (p[['loud', 'bass', 'voice', 'high', 'wide'][k]] ?? 0) + ((i * 7 + k * 3) % 5) - 2)) });
 
-test('the map finds what was changed, when, and nothing in a steady song', () => {
-  const [l, r] = made([{ s: 40 }]); assert.deepEqual(steps(measure(l, r, F)), []);
-  const s = steps(measure(...made([{ s: 20 }, { s: 12, bass: 0.05 }, { s: 20 }]), F)).filter((x) => x.what === 'bass');
-  assert.equal(s.length, 2); assert.ok(Math.abs(s[0].at - 20) <= 1 && s[0].by < 0 && Math.abs(s[1].at - 32) <= 1 && s[1].by > 0);
+test('steps are found where they are, and none in a steady song', () => {
+  assert.deepEqual(stepsOf(made([{ s: 120 }])), []);
+  assert.deepEqual(stepsOf(made([{ s: 30 }, { s: 12, bass: -15 }, { s: 30 }])).map(([at, k, by]) => [at, k, Math.sign(by)]), [[30, 1, -1], [42, 1, 1]]);
+  // Two seconds of a pause are no change of the song.
+  assert.deepEqual(stepsOf(made([{ s: 30 }, { s: 2, loud: -30, bass: -30 }, { s: 30 }])), []);
 });
 
-test('what he says of the map, and what he leaves', () => {
-  const map = mapOf(...made([{ s: 24 }, { s: 12, bass: 0.05 }, { s: 24 }]), F);
-  assert.deepEqual(cleanMap(JSON.parse(JSON.stringify(map))), map);
-  assert.match(soundOf(map).map((p) => p.text).join(' '), /At 0:2[345] .*the low end.* and (it returns|they return) at 0:3[567]/);
-  assert.equal(soundOf(mapOf(...made([{ s: 40 }]), F))[0].id, 'steady');
+test('what he says of the map', () => {
+  assert.deepEqual(soundOf(made([{ s: 30 }, { s: 12, bass: -15 }, { s: 30 }])).map((p) => p.text), ['At 0:30 the low end drops back, and it returns at 0:42.']);
+  assert.match(soundOf(made([{ s: 30 }, { s: 40, loud: 6, bass: 10 }]))[0].text, /^The song opens up at 0:30: the level and the low end rise together\.$/);
+  assert.match(soundOf(made([{ s: 30 }, { s: 40, loud: -6, high: -10 }]))[0].text, /^The song gets smaller at 0:30/);
+  assert.equal(soundOf(made([{ s: 60 }]))[0].id, 'steady');
   assert.deepEqual(soundOf(null), []);
-  for (const bad of [null, 5, { v: 1 }, { ...map, v: 2 }, { ...map, steps: [[1, 9, 3]] }, { ...map, rows: [['x', 1, 1, 1, 1, 1]] }, { ...map, rows: Array(5000).fill([0, 0, 0, 0, 0, 0]) }]) assert.equal(cleanMap(bad), null);
-  // A hook that comes back louder and wider, twice.
-  const hook = mapOf(...made([{ s: 24, loud: 0.5 }, { s: 12, wide: 4 }, { s: 24, loud: 0.5 }, { s: 12, wide: 4 }]), F);
-  assert.ok(soundOf(hook, { hooks: [[24, 35], [60, 71]] }).some((p) => /^Your hook comes in about \d+ dB louder .*wider, each time\.$/.test(p.text)));
+  const hook = made([{ s: 24 }, { s: 12, loud: 4, wide: 5 }, { s: 24 }, { s: 12, loud: 4, wide: 5 }]);
+  assert.ok(soundOf(hook, { hooks: [[24, 35], [60, 71]] }).some((p) => p.text === 'Your hook comes in about 4 dB louder than what leads into it, and wider, each time.'));
+});
+
+test('a map is numbers for every second or nothing', () => {
+  const map = made([{ s: 60 }]), odd = (rows) => ({ v: 1, rows });
+  assert.deepEqual(cleanMap(JSON.parse(JSON.stringify({ ...map, sound: 'x'.repeat(99) })), 60), map);
+  for (const bad of [null, 5, [], { v: 1 }, { ...map, v: 2 }, odd([]), odd(map.rows.slice(0, 40)), odd(Array(5000).fill(map.rows[0])), odd(map.rows.map((r) => [...r, 1])), odd(map.rows.map((r, i) => (i === 7 ? [1, 2, 3, 4, 'x'] : r))), odd(map.rows.map((r) => r.map((v) => v + 0.5))), odd(map.rows.map((r, i) => (i ? r : [1e9, 0, 0, 0, 0])))]) assert.equal(cleanMap(bad, 60), null);
 });
 
 test('a hook is what comes back', () => {
@@ -149,7 +144,7 @@ test('a hook is what comes back', () => {
 });
 
 test('a singer hears about the sound first, a lyrical rapper about the words, and nothing changes while it is off', async () => {
-  const map = mapOf(...made([{ s: 24 }, { s: 12, bass: 0.05 }, { s: 24 }]), F), facts = { ...FACTS, map }, lyrics = LINES.join('\n');
+  const map = made([{ s: 30 }, { s: 12, bass: -15 }, { s: 30 }]), facts = { ...FACTS, map }, lyrics = LINES.join('\n');
   const m = model(), sung = await hearSong(m.env, store(), { leads: true, facts, lyrics, sound: ['r&b'], heard: SLOW });
   assert.deepEqual([sung.lead, sung.good[0].id], ['sound', 'drop']);
   assert.ok(!m.asked.some((u) => u.includes('Lyrics:')), 'no words are read, so nothing is spent on them');

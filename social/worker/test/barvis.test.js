@@ -691,7 +691,7 @@ test('explicit instrumentals can buy a full measurement review with the existing
 test('with BARVIS_LEADS on he goes by what the artist said of the voice, and by the map the device sent', async () => {
   const ai = model({ takes: {} }), { w, ann } = await people(ai, 'ann');
   w.env.BARVIS_LEADS = 'true';
-  const map = { v: 1, steps: [[20, 1, -9], [32, 1, 9]], rows: Array.from({ length: 30 }, () => [-12, -14, -20, -30, -9, 3]) };
+  const map = { v: 1, rows: Array.from({ length: 60 }, (_, i) => [-24, i >= 20 && i < 32 ? -10 : 20, 10, 0, -18]) };
   const id = await post(w, ann, 'Sung', { sound: ['r&b'], writing: [], facts: { ...FACTS, map } });
   w.sql(`INSERT INTO music_facts (of_id, source, facet, term, value, sure, version, by_id, at) VALUES (?, 'artist', 'voice', 'sung', '', 0.9, 'hand', NULL, 1)`, id);
   await tick(w);
@@ -699,8 +699,12 @@ test('with BARVIS_LEADS on he goes by what the artist said of the voice, and by 
   assert.equal(note.lead, 'sound');
   assert.match(note.good[0].text, /^At 0:20 the low end drops back, and it returns at 0:32\.$/);
   assert.equal(ai.said.words, 0, 'the words weren’t read');
-  // Off, the same song is read as before.
+  // A map that makes no sense is dropped, and the song still goes up with the rest of its numbers.
+  const bad = await post(w, ann, 'Odd', { facts: { ...FACTS, map: { v: 1, rows: 'x'.repeat(50_000) } } });
+  assert.deepEqual(Object.keys(JSON.parse(w.sql(`SELECT facts FROM tracks WHERE id = ?`, bad).facts)).includes('map'), false);
+  // Off, the map isn't kept, and the same song is read as before.
   const off = await people(model({ takes: {} }), 'ann'), two = await post(off.w, off.ann, 'Sung', { sound: ['r&b'], writing: [], facts: { ...FACTS, map } });
   await tick(off.w);
   assert.equal((await on(off.w, off.ann, two)).short.note.lead, undefined);
+  assert.equal('map' in JSON.parse(off.w.sql(`SELECT facts FROM tracks WHERE id = ?`, two).facts), false);
 });

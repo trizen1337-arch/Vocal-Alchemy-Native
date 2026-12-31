@@ -1,17 +1,48 @@
-// What Barvis says about what a song does over time. The numbers come from the
-// device that has the song (web/public/js/songmap.js); the sentences are
-// written here around them, so none can say more than was measured.
+// What Barvis says about what a song does over time. The device that has the
+// song sends a few numbers for every second of it (SongFacts.kt, the same code
+// on the phone and the website). Where something steps up or down is worked
+// out here, and the sentences are written around that, so none can say more
+// than was measured. It doesn't know which instrument it was.
+
+import { RULES } from '../rules.js';
 
 const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-const KEYS = ['loud', 'bass', 'voice', 'high', 'wide', 'hits'];
+const KEYS = ['loud', 'bass', 'voice', 'high', 'wide'];
 const list = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
-const num = (v, lo, hi) => (Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 10) / 10 : null);
 
-/** What a device sent, kept only if all of it is numbers: {v, steps: [[second, which, dB]], rows: [[six numbers for every two seconds]]}. */
-export function cleanMap(m) {
-  if (m?.v !== 1 || !Array.isArray(m.steps) || !Array.isArray(m.rows) || m.steps.length > 80 || m.rows.length > 1000) return null;
-  const steps = m.steps.map((s) => (Array.isArray(s) && KEYS[s[1]] ? [num(s[0], 0, 7200), s[1], num(s[2], -99, 99)] : [null])), rows = m.rows.map((r) => (Array.isArray(r) && r.length === 6 ? r.map((v) => num(v, -120, 40)) : [null]));
-  return [...steps, ...rows].flat().includes(null) ? null : { v: 1, steps, rows };
+/** What a device sent: {v: 1, rows: [[five whole numbers, halves of a dB] a second]}. Nothing else is kept of it, and all of it is dropped if anything is off. */
+export function cleanMap(m, seconds) {
+  const fine = m?.v === 1 && Array.isArray(m.rows) && m.rows.length >= 5 && m.rows.length <= RULES.maxTrackMs / 1000 + 1 && Math.abs(m.rows.length - seconds) <= 2
+    && m.rows.every((r) => Array.isArray(r) && r.length === KEYS.length && r.every((v) => Number.isInteger(v) && v >= -300 && v <= 200));
+  return fine ? { v: 1, rows: m.rows.map((r) => [...r]) } : null;
+}
+
+const median = (a) => { const s = [...a].sort((x, y) => x - y), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : 0; };
+/** How big a step has to be, in dB, to be worth a word, and for how many seconds it has to stay. */
+const STEP = { loud: 3, bass: 5, voice: 5, high: 5, wide: 6 }, LONG = 5;
+/** The rows in dB. What is next to silence counts as equally silent, so that a pause isn't full of steps. */
+function levels(map) {
+  const rows = map.rows.map((r) => Object.fromEntries(KEYS.map((k, i) => [k, r[i] / 2])));
+  for (const k of ['loud', 'bass', 'voice', 'high']) { const top = Math.max(...rows.map((r) => r[k])); for (const r of rows) r[k] = Math.max(r[k], top - 50); }
+  return rows;
+}
+/** Where something steps up or down and stays: [[second, what, dB]]. A song that moves a lot anyway needs a bigger step, so that its pulse isn't taken for a change. */
+export function stepsOf(map) {
+  const rows = levels(map), n = rows.length, out = [];
+  for (const [k, what] of KEYS.entries()) {
+    const x = rows.map((r) => r[what]), rough = median(x.slice(1).map((v, i) => Math.abs(v - x[i]))), least = Math.max(STEP[what], 2.2 * rough), d = new Float64Array(n);
+    for (let t = 3; t <= n - 3; t++) d[t] = median(x.slice(t, t + LONG)) - median(x.slice(Math.max(0, t - LONG), t));
+    for (let t = 3; t < n - 2; t++) {
+      if (Math.abs(d[t]) < least) continue;
+      let e = t; while (e + 1 < n - 2 && Math.sign(d[e + 1]) === Math.sign(d[t]) && Math.abs(d[e + 1]) >= least) e++;
+      // Inside that stretch, the second that splits it best into a before and an after.
+      const lo = Math.max(0, t - LONG), hi = Math.min(n, e + LONG), before = median(x.slice(lo, Math.max(lo + 3, t - 1))), after = median(x.slice(Math.min(hi - 3, e + 1), hi));
+      let at = t, m = Infinity; for (let i = Math.max(2, t - 2); i <= Math.min(n - 2, e + 2); i++) { let c = 0; for (let j = lo; j < hi; j++) c += Math.abs(x[j] - (j < i ? before : after)); if (c < m) { m = c; at = i; } }
+      if (Math.abs(after - before) >= STEP[what]) out.push([at, k, Math.round((after - before) * 10) / 10]);
+      t = e;
+    }
+  }
+  return out.sort((a, b) => a[0] - b[0]);
 }
 
 /** Steps that come together are one moment. */
@@ -20,21 +51,21 @@ function moments(steps) {
   for (const [at, k, by] of steps) { let m = out.at(-1); if (!m || at - m.at > 2) out.push(m = { at, up: {}, down: {} }); (by > 0 ? m.up : m.down)[KEYS[k]] = Math.abs(by); }
   return out;
 }
-const over = (map, a, b) => { const r = map.rows.slice(Math.floor(a / 2), Math.max(Math.floor(a / 2) + 1, Math.ceil(b / 2))); return Object.fromEntries(KEYS.map((k, i) => [k, r.reduce((n, x) => n + x[i], 0) / r.length])); };
+const over = (rows, a, b) => { const r = rows.slice(Math.floor(a), Math.max(Math.floor(a) + 1, Math.ceil(b))); return Object.fromEntries(KEYS.map((k) => [k, r.reduce((n, x) => n + x[k], 0) / Math.max(1, r.length)])); };
 
 const FALL = { bass: 'the low end', high: 'the top end', loud: 'the level', wide: 'the width' };
-const size = (m) => Math.max(...Object.entries({ ...m.up, ...m.down }).map(([k, v]) => (k === 'hits' ? 0 : Math.min(v, 20) / { loud: 3, bass: 5, voice: 5, high: 5, wide: 6 }[k])), 0);
+const size = (m) => Math.max(...Object.entries({ ...m.up, ...m.down }).map(([k, v]) => Math.min(v, 20) / STEP[k]), 0);
 
 /** [hooks] are [from, to] of the lines that come back. At most three things, the biggest first, told in the order they come. */
 export function soundOf(map, { hooks = [], seconds = 0 } = {}) {
   if (!map) return [];
-  const out = [], ms = moments(map.steps).filter((m) => m.at > 3 && (!seconds || m.at < seconds - 6)), used = new Set();
+  const out = [], rows = levels(map), ms = moments(stepsOf(map)).filter((m) => m.at > 3 && (!seconds || m.at < seconds - 6)), used = new Set();
   // Something falls away and comes back.
   for (const [i, m] of ms.entries()) {
     if (used.has(i)) continue;
     const down = Object.keys(m.down).filter((k) => FALL[k]);
     if (!down.length) continue;
-    const j = ms.findIndex((x, z) => z > i && x.at - m.at <= 40 && down.some((k) => x.up[k] >= m.down[k] * 0.5));
+    const j = ms.findIndex((x, z) => z > i && x.at - m.at >= 4 && x.at - m.at <= 40 && down.some((k) => x.up[k] >= m.down[k] * 0.5));
     if (j < 0) continue;
     const back = down.filter((k) => ms[j].up[k] >= m.down[k] * 0.5); used.add(i); used.add(j);
     out.push({ id: 'drop', at: m.at, big: size(m) + 1, text: `At ${time(m.at)} ${list(back.map((k) => FALL[k]))} ${back.length > 1 ? 'drop' : 'drops'} back, and ${back.length > 1 ? 'they return' : 'it returns'} at ${time(ms[j].at)}.` });
@@ -46,7 +77,7 @@ export function soundOf(map, { hooks = [], seconds = 0 } = {}) {
     else if (down.length >= 2 && !up.length) out.push({ id: 'thin', at: m.at, big: size(m), text: `The song gets smaller at ${time(m.at)}: ${list(down.map((k) => FALL[k]))} ${down.length > 1 ? 'fall' : 'falls'} together.` });
   }
   // The hook against what comes right before it.
-  const gains = hooks.filter(([a, b]) => a >= 12 && b - a >= 5).map(([a, b]) => { const h = over(map, a, b), v = over(map, a - 12, a - 1); return { at: a, loud: h.loud - v.loud, wide: h.wide - v.wide }; });
+  const gains = hooks.filter(([a, b]) => a >= 12 && b - a >= 5).map(([a, b]) => { const h = over(rows, a, b), v = over(rows, a - 12, a - 1); return { at: a, loud: h.loud - v.loud, wide: h.wide - v.wide }; });
   if (gains.length >= 2) {
     const loud = gains.reduce((n, g) => n + g.loud, 0) / gains.length, wide = gains.reduce((n, g) => n + g.wide, 0) / gains.length, all = (f) => gains.every(f);
     if (loud >= 1.5 && all((g) => g.loud > 0.5)) out.push({ id: 'hook_up', at: gains[0].at, big: 4, text: `Your hook comes in about ${Math.round(loud)} dB louder than what leads into it${wide >= 3 ? ', and wider' : ''}, each time.` });
