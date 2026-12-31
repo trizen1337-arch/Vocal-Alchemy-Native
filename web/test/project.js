@@ -58,17 +58,20 @@ async function phone(name, songs) {
     file: async (p) => Buffer.from(await page.evaluate((p) => import('/js/studio/room.js').then(async ({ room }) => { const b = await room.host.store.bytes(p); let t = ''; for (let i = 0; i < b.length; i += 32768) t += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(t); }), p), 'base64'),
     audio: (s) => page.evaluate((d) => import('/js/studio/room.js').then(({ room }) => room.host.store.list(d)), `${ROOT}/${s}/audio`),
     open: async (file) => {
-      // New song: in the middle of an empty list with its menu below, else at the bottom with it above.
-      const b = await it.button(80, 200), empty = b.y < 650;
-      await page.touchscreen.tap(b.x, b.y); await page.waitForTimeout(900);
-      if (empty) await it.shot('empty-menu');
-      // On a busy machine the menu may still be on its way up when it is tapped.
+      // New song: in the middle of an empty list with its menu below, else at the bottom with it above. On a busy machine
+      // the box before it may still be going, or its menu coming, when it is tapped: then all of it again, from where things are now.
       let chooser = null;
-      for (let i = 0; !chooser && i < 4; i++) {
+      for (let i = 0; !chooser && i < 5; i++) {
+        if (i) { await page.touchscreen.tap(4, 400); await page.waitForTimeout(1000); }
+        const b = await it.button(80, 200); if (!b) continue;
+        const empty = b.y < 650;
+        await page.touchscreen.tap(b.x, b.y); await page.waitForTimeout(900 + 600 * i);
+        if (empty) await it.shot('empty-menu');
         const coming = page.waitForEvent('filechooser', { timeout: 6_000 }).catch(() => null);
         await page.touchscreen.tap(b.x, empty ? b.y + b.high / 2 + 128 : b.y - b.high / 2 - 32);
         chooser = await coming;
       }
+      assert.ok(chooser, 'New song opens a file');
       await chooser.setFiles(file);
     },
   };
