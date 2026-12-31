@@ -143,7 +143,7 @@ export async function createTrack(request, env) {
     const beat = await env.DB.prepare(`SELECT id FROM beats WHERE id = ? AND status = 'live'`).bind(String(b.beatId)).first();
     beatId = beat?.id ?? null; // a beat taken down since is no reason to refuse the song
   }
-  const kinds = { sound: photo ? [] : cleanTags(b.sound ?? []), writing: photo ? [] : cleanTags(b.writing ?? []) }, tagged = b.sound !== undefined || b.writing !== undefined;
+  const kinds = { sound: photo ? [] : cleanTags(b.sound ?? []), writing: photo ? [] : cleanTags(b.writing ?? [], 'writing') }, tagged = b.sound !== undefined || b.writing !== undefined;
   const goal = photo ? '' : goingFor(b.goingFor);
   const cypher = b.cypherId && !photo ? await cypherFor(env, user, b.cypherId) : null;
   const shared = b.sharedId && !photo ? await sharedFor(env, user, b.sharedId) : null;
@@ -316,7 +316,7 @@ export async function editTrack(request, env, id) {
   const lyrics = b.lyrics !== undefined ? str(b.lyrics, { max: RULES.lyricsMax, name: 'lyrics' }) : track.lyrics;
   const credit = b.beatCredit !== undefined ? str(b.beatCredit, { max: 80, name: 'beat credit' }) : track.beat_credit;
   const song = track.kind === 'song', was = kindsOf(track), tagged = song && (b.sound !== undefined || b.writing !== undefined);
-  const kinds = tagged ? { sound: b.sound !== undefined ? cleanTags(b.sound) : was.sound, writing: b.writing !== undefined ? cleanTags(b.writing) : was.writing } : was;
+  const kinds = tagged ? { sound: b.sound !== undefined ? cleanTags(b.sound) : was.sound, writing: b.writing !== undefined ? cleanTags(b.writing, 'writing') : was.writing } : was;
   // An older app knows only the one genre: where that changes, it decides again.
   const plain = !tagged && b.genre !== undefined ? genre(b.genre) : null, fresh = plain !== null && plain !== track.genre;
   const goal = song && b.goingFor !== undefined ? goingFor(b.goingFor) : track.going_for;

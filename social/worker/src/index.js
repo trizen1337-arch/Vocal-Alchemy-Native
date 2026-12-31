@@ -54,6 +54,7 @@ import { rewardPolicy, setRewardPolicy } from './editorialRewards.js';
 import * as editorialPicks from './editorialPicks.js';
 import * as gifts from './gifts.js';
 import * as radio from './radio.js';
+import * as listening from './music/listening.js';
 import * as barvis from './barvis.js';
 import { picture, privatePicture } from './media.js';
 import { housekeeping } from './settle.js';
@@ -238,8 +239,30 @@ const ROUTES = [
   ['POST', '/v1/gift/:handle', (r, env, u, h) => gifts.give(r, env, h)],
   ['GET', '/v1/radio', (r, env) => radio.radio(r, env)],
   ['GET', '/v1/radio/picks', (r, env) => radio.picks(r, env)],
+  ['GET', '/v1/radio/stations', (r, env) => listening.stations(r, env)],
+  ['GET', '/v1/radio/station', (r, env, u) => listening.station(r, env, u)],
   ['PUT', '/v1/radio/:id', (r, env, u, id) => radio.pick(r, env, id, true)],
   ['DELETE', '/v1/radio/:id', (r, env, u, id) => radio.pick(r, env, id, false)],
+
+  // Listening, and what a song is (music/)
+  ['GET', '/v1/listen', (r, env) => listening.home(r, env)],
+  ['GET', '/v1/listen/history', (r, env, u) => listening.history(r, env, u)],
+  ['DELETE', '/v1/listen/history', (r, env) => listening.clearHistory(r, env)],
+  ['GET', '/v1/listen/liked', (r, env, u) => listening.liked(r, env, u)],
+  ['GET', '/v1/listen/settings', (r, env) => listening.settings(r, env)],
+  ['PUT', '/v1/listen/settings', (r, env) => listening.setSettings(r, env)],
+  ['DELETE', '/v1/listen/taste', (r, env) => listening.resetTaste(r, env)],
+  ['GET', '/v1/explore', (r, env, u) => listening.explore(r, env, u)],
+  ['GET', '/v1/music/words', () => listening.words()],
+  ['GET', '/v1/tracks/:id/related', (r, env, u, id) => listening.related(r, env, id)],
+  ['GET', '/v1/tracks/:id/music', (r, env, u, id) => listening.music(r, env, id)],
+  ['PUT', '/v1/tracks/:id/music', (r, env, u, id) => listening.setMusic(r, env, id), true],
+  ['PUT', '/v1/tracks/:id/music/says', (r, env, u, id) => listening.saySo(r, env, id), 'comment'],
+  ['GET', '/v1/tracks/:id/music/history', (r, env, u, id) => listening.musicHistory(r, env, id)],
+  ['GET', '/v1/users/:handle/music', (r, env, u, h) => listening.artistMusic(r, env, h)],
+  ['GET', '/v1/beats/match', (r, env, u) => listening.beatMatch(r, env, u)],
+  ['GET', '/v1/beats/:id/music', (r, env, u, id) => listening.music(r, env, id)],
+  ['PUT', '/v1/beats/:id/music', (r, env, u, id) => listening.setMusic(r, env, id), true],
 
   // Barvis listens: automatic feedback, for the artist and who is on the song
   ['GET', '/v1/barvis', (r, env) => barvis.mine(r, env)],

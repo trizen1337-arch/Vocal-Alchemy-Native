@@ -225,14 +225,34 @@ export const RULES = {
     memberPerDay: 10, memberFullPerWeek: 3, freeSongs: 1,    // members on every song, everybody else on their first
     tries: 3, againMs: 2 * 60_000, lostMs: 10 * 60_000,
     listenMs: 8 * 60_000,             // longer songs are read and measured, not listened to for words
-    tagsEach: 2, offerFrom: 3,        // a tag this many artists have used is offered to everyone
+    tagsEach: 4, goesBy: 2,           // of each kind on a song, and how many of them, the first ones, Barvis holds it against
+    offerFrom: 3,                     // a tag this many artists have used is offered to everyone
     goalMax: 200,
     learnFrom: 5,                     // artists of a style who say it's no mistake, and more than half of those it was said to
     judgesFrom: 10,                   // judges before the team sees how a style's judges see it
     full: { credits: 60, cents: 99 }, // the full read; members have included reviews every seven days
   },
 
-  radio: { picksMax: 100, size: 40, ahead: 20, cacheMs: 5 * 60_000 },
+  radio: { picksMax: 100, size: 40, ahead: 20, cacheMs: 5 * 60_000,
+    chartEach: 2,                     // songs of one artist among what the chart adds to the line
+    newShare: 0.25,                   // of what the picks leave open: songs that still wait for their first listeners
+    station: 12,                      // songs a station hands out at a time
+    stationFrom: 4 },                 // songs a genre or a mood needs before it has a station
+
+  // What a song is (music/profile.js) and what goes with what (music/dmie.js).
+  // No model is asked for any of this: it is arithmetic on what is known already.
+  music: {
+    catchUp: 25,                      // songs from before that get their profile each time the house is kept
+    historyMost: 40,                  // changes kept for a song
+    changesPerDay: 8,                 // how often an artist may change a song's details in a day
+    saysFrom: 3, saysPerDay: 60,      // listeners who agree before it counts, and how much one of them may say in a day
+    pool: 1600, poolEach: 12, poolMs: 10 * 60_000, // songs looked at when something is suggested, at most this many of one artist
+    quietPlays: 40, quietFollowers: 500, // a song that not many have heard, by an artist not many follow
+    seats: 'MMFMBMFMWM',              // what each ten suggestions are: Match, Fresh ears wanted, a Bridge to another sound, a Wild card
+    apart: 5, perArtist: 2,           // songs between two of the same artist, and how many of theirs in one go
+    restDays: 3,                      // a song heard lately waits, unless there is nothing else
+    tasteDays: 120, tasteMost: 48, tasteMs: 6 * 60 * 60_000, wantsMost: 60,
+  },
 
   crewMax: 50,
   crewsOwned: 3,

@@ -18,7 +18,7 @@ import { run, ReviewDeferred, reviewStage } from './ai.js';
 import { notice, runAll } from './notices.js';
 import { activeTrack, authorized, cancelClaim, cancelReviews, claim, heardIdentity, queueTired, refund, sameReviewInput, scopedReview, settleClaim, waitForReview } from './barvis-queue.js';
 import { RULES } from './rules.js';
-import { kindsOf, offered } from './kinds.js';
+import { kindsOf, offered, allOffered } from './kinds.js';
 import { readCritique, belongs } from './critique.js';
 import { allStages, hearSong, readSong, keyOf } from './listener/job.js';
 import { instrumentalFull } from './listener/listen.js';
@@ -256,7 +256,7 @@ export async function work(env) {
       const [s, w] = await allStages([kinds.sound.length ? [] : hearClip(scoped, track), kinds.writing.length ? [] : readWriting(scoped, text)]);
       if (s.length) song.sound = s;
       if (w.length) song.writing = w;
-      if (s.length + w.length) song.guessed = [...s, ...w];
+      if (s.length + w.length) { song.guessed = [...s, ...w]; song.guess = { v: 1, ...(s.length && { sound: s }), ...(w.length && { writing: w }) }; }
     }
     const store = styleStore(scoped);
     const r = n.kind === 'full' ? await readSong(scoped, store, song) : await hearSong(scoped, store, song);
@@ -268,7 +268,8 @@ export async function work(env) {
     const lines = new Set(meant.filter((m) => m.startsWith('line:'))), stays = (p) => !p?.quote || !lines.has(lineOf(p.quote));
     if (r.fix) { r.fix = r.fix.filter(stays); r.puzzled = r.puzzled.filter(stays); }
     for (const p of r.parts || []) { if (!stays(p.work)) p.work = null; if (!stays(p.puzzled)) p.puzzled = null; }
-    await finish(env, n, track, named(r), kinds);
+    // What he took it for is kept with the rest, so that it is worked out once (music/profile.js).
+    await finish(env, n, track, { ...named(r), ...(song.guess && { guess: song.guess }) }, kinds);
   } catch (e) {
     try {
       if (!(e instanceof ReviewDeferred)) {
@@ -348,6 +349,7 @@ function shown(n) {
   if (!n?.result) return null;
   const r = JSON.parse(n.result), says = parse(n.says, {}), purpose = says.purpose || [];
   for (const p of pointsOf(r)) p.meant = purpose.includes(p.key);
+  delete r.guess;
   return { ...r, at: n.done_at, useful: says.useful ?? null, automatic: true };
 }
 
@@ -463,10 +465,12 @@ export async function mine(request, env) {
   return json({ here: here(env), off: !!user.barvis_off, next, latest: n && !user.barvis_off ? { trackId: n.track_id, title: n.title, done: n.state === 'done', at: n.done_at } : null });
 }
 
-/** GET /v1/kinds: the tags on offer when posting. */
+/** GET /v1/kinds, ?v=2 for the long lists: the tags on offer when posting. */
 export async function kinds(request, env) {
   await requireUser(request, env);
-  return json({ ...(await offered(env)), each: B.tagsEach });
+  // An app that knows the long lists asks for them; one from before draws every tag side by side and takes two of each.
+  if (new URL(request.url).searchParams.get('v') === '2') return json({ ...(await allOffered(env)), each: B.tagsEach, barvis: B.goesBy });
+  return json({ ...(await offered(env)), each: 2 });
 }
 
 // How he learns ---------------------------------------------------------------

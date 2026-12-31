@@ -182,6 +182,8 @@ test('warm Beta 5 Hot and Radio caches cannot turn recognition into promotion af
   const w = world(), owner = await w.user('owner'), artist = await w.user('artist'), fan = await w.user('listener');
   const song = await w.track(artist, 'Permanent recognition', 30_000);
   w.advance(21 * DAY);
+  // Heard by enough people, so that it isn't on the radio as one that waits for its first listeners.
+  w.env.DB.db.exec(`UPDATE tracks SET plays_n = 60 WHERE id = '${song}'`);
   assert.equal((await save(w, owner, 'feature', song)).status, 200);
   w.advance(1);
   const cache = w.env.DB.db.prepare('INSERT INTO cache (key, value, until) VALUES (?, ?, ?)');

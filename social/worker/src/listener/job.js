@@ -133,6 +133,6 @@ export async function hearSong(env, styles, song) {
     ? 'The supplied fragment was brief. Any reading of words here is provisional and based on the transcription.'
     : 'The supplied fragment was too brief for a developed lyric reading.');
   // What a model that was away has left out, for whoever wants to try again.
-  r.missed = [words?.failed && 'words', [...(song.sound || []), ...(song.writing || [])].length > style.asked && 'style'].filter(Boolean);
+  r.missed = [words?.failed && 'words', [...(song.sound || []).slice(0, 2), ...(song.writing || []).slice(0, 2)].length > style.asked && 'style'].filter(Boolean);
   return r;
 }

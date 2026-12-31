@@ -1,0 +1,43 @@
+# DX-LISTENER-001: Listener Mode, Radio, DMTC and DMIE
+
+Read this first to go on with the work. Newest state on top. Design: [ARCHITECTURE.md](ARCHITECTURE.md). What the beat
+maker, the beat library, Barvis and the writing helper can build on: [CONTRACTS.md](CONTRACTS.md).
+
+Branch `claude/listener-radio-dmtc-dmie`. Nothing here is live: no migration was run on the real database, nothing was
+deployed or published, no paid service was added, and accounts for minors stay off.
+
+## Where it starts from
+
+`d47d095` on `claude/deivox-web-dx-consolidation` (Dec 31, 01:34 UTC). It holds everything that was joined before it: the
+integration baseline `461097e`, the share page fix, Codex's sign-in work `1276e12`, Beat Maker 2 and Barvis's writing help.
+On that exact commit, before any change: 407 of 407 server tests and 68 of 69 website tests here (one is skipped by
+design). On GitHub, "Social backend checks", "Browser compatibility" and "Deivox desktop previews" had passed for it.
+"Core loop checks" and "Website checks" were still running then; see "Checks" below for how they ended.
+
+## Steps
+
+| Step | State |
+| --- | --- |
+| A Recover earlier work | done, below |
+| B DMTC: words, sources, history, migration 0045 | done, tested |
+| C DMIE: likeness, seats, reasons, taste, off and reset | done, tested |
+| D Radio: stations, the line for everyone | server done, tested |
+| E Listener Mode: website, then Android | see "Steps of E" |
+| F Barvis and the makers of beats | server and contracts done |
+| G Checks | see "Checks" |
+
+## What was found from before
+
+* Deivox Radio since Dec 25 (`dc184aa`, `092dd3f`, `70a81b6`, cover on the button `040d626`), with the team's picks and
+  notes, the same line for everybody. Kept, and extended.
+* Discovery shelves (`ad5236c`): first listens, emerging artists, spotlights. Kept as they are.
+* Permanent featuring, separate from Radio and Hot (`7feea48`, docs/editorial-role-permissions.md). Untouched.
+* Battle Radio (`debf374`), playlists, artist playlists. Untouched; the team's playlists are now stations too.
+* Two lists of tags (41 sounds, 14 kinds of writing) and Barvis's yardstick for each style. Extended.
+* Measured facts about a song's sound, and when it hits. Used for the first time for finding music.
+
+Not found anywhere: a specification of Listener Mode, of "DMTC" or of "DMIE", and the cross-genre statistical research.
+Searched: every branch of this repository (text and commit messages), the owner's claude.ai chats that can be searched,
+the first half of the chat "Vocal Alchemy BandLab comparison", and the titles and text of files in Google Drive. Chats
+in ChatGPT, Codex and DeepSeek can't be reached from here. So nothing here claims to rest on that research: the families
+and neighbours of styles are written by hand (taxonomy.js) and can be replaced by numbers when they turn up.

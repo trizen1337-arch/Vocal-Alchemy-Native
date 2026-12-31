@@ -6,6 +6,7 @@ import { fail, cached, forget } from './util.js';
 import { GENRES, RULES } from './rules.js';
 import { styleKey } from './listener/style.js';
 import { hateful } from './critique.js';
+import { LISTS, canon, known, upward } from './music/taxonomy.js';
 
 export const SOUNDS = ['hip hop', 'boom bap', 'trap', 'drill', 'melodic', 'lo-fi', 'underground', 'club', 'west coast', 'southern', 'phonk', 'rage', 'jersey club', 'r&b', 'gospel', 'soul', 'funk', 'pop', 'rock',
   'alternative', 'indie', 'punk', 'metal', 'emo', 'shoegaze', 'country', 'folk', 'bluegrass', 'blues', 'jazz', 'classical', 'opera', 'reggae', 'dancehall', 'afrobeats', 'latin', 'electronic', 'house', 'techno', 'drum and bass', 'ambient'];
@@ -25,14 +26,14 @@ export function kindsOf(row) {
 }
 
 /** The genre a song goes under in lists that know only the old ones. */
-export const genreOf = ({ sound, writing }) => sound.map((s) => GENRE_OF[s]).find(Boolean) ?? writing.find((w) => GENRES.includes(w)) ?? (sound.length ? 'other' : '');
+export const genreOf = ({ sound, writing }) => sound.flatMap((s) => upward('sound', s)).map(([s]) => GENRE_OF[s]).find(Boolean) ?? writing.find((w) => GENRES.includes(w)) ?? (sound.length ? 'other' : '');
 
-/** Tags as somebody picked or typed them. */
-export function cleanTags(value) {
+/** Tags as somebody picked or typed them, for one of the two lists. What is only another way to say one of ours becomes ours: "rnb" and "R&B" are one tag. */
+export function cleanTags(value, facet = 'sound') {
   if (!Array.isArray(value)) fail(400, 'bad_tags');
   const out = [];
   for (const v of value) {
-    const t = styleKey(v).slice(0, 30).trim();
+    const t = canon(facet, styleKey(v).slice(0, 30).trim());
     if (!t) continue;
     if (t.length < 2 || hateful(t)) fail(400, 'bad_tag', `“${t}” can’t be a tag`);
     if (!out.includes(t)) out.push(t);
@@ -41,7 +42,13 @@ export function cleanTags(value) {
   return out;
 }
 
-/** What is offered when posting: ours first, then what enough artists have used. */
+const ours = (facet, tag) => known(facet, tag) !== null;
+/** Everything that is offered: ours, then what enough artists have used. */
+export async function allOffered(env) {
+  const { sound, writing } = await offered(env), more = (l, from, facet) => [...LISTS[facet].terms.keys(), ...l.filter((t) => !from.includes(t) && !ours(facet, t))];
+  return { sound: more(sound, SOUNDS, 'sound'), writing: more(writing, WRITING, 'writing') };
+}
+/** The short lists, for apps from before the long ones: ours first, then what enough artists have used. */
 export const offered = (env) => cached(env, 'kinds', RULES.chartCacheMs, async () => {
   const used = async (column) => (await env.DB.prepare(
     `SELECT j.value tag, COUNT(DISTINCT t.user_id) n FROM tracks t, json_each(NULLIF(t.${column}, '')) j WHERE t.status = 'live' GROUP BY j.value HAVING n >= ? ORDER BY n DESC, tag LIMIT 40`,
@@ -55,7 +62,7 @@ export const offered = (env) => cached(env, 'kinds', RULES.chartCacheMs, async (
  * more. For when songs with these [rows]' tags are deleted: they run after that.
  */
 export function forgetTags(env, rows) {
-  const own = [...new Set(rows.flatMap((r) => { const k = kindsOf(r); return [...k.sound, ...k.writing]; }))].filter((t) => !SOUNDS.includes(t) && !WRITING.includes(t)).slice(0, 40);
+  const own = [...new Set(rows.flatMap((r) => { const k = kindsOf(r); return [...k.sound, ...k.writing]; }))].filter((t) => !ours('sound', t) && !ours('writing', t)).slice(0, 40);
   const used = ['sound_tags', 'writing_tags'].map((c) => `EXISTS (SELECT 1 FROM tracks t, json_each(NULLIF(t.${c}, '')) j WHERE j.value = ?1)`).join(' OR ');
   const about = (col) => `(${col} IN ('s:' || ?1, 'w:' || ?1) OR ${col} LIKE 'w:%' AND (substr(${col}, 1, length(?1) + 3) = 'w:' || ?1 || '@' OR substr(${col}, -length(?1) - 1) = '@' || ?1))`;
   return own.flatMap((t) => ['styles', 'style_says'].map((table) => env.DB.prepare(`DELETE FROM ${table} WHERE ${about('key')} AND NOT (${used})`).bind(t))).concat(own.length ? [forget(env, 'kinds')] : []);

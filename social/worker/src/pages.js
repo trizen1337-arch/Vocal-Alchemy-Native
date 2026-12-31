@@ -9,7 +9,7 @@ import { RULES_VERSION } from './communityRules.js';
 import { RULES } from './rules.js';
 
 const RULES_DATE = 'December 25, 2026';
-const PRIVACY_DATE = 'December 29, 2026';
+const PRIVACY_DATE = 'December 31, 2026';
 const TERMS_DATE = 'December 29, 2026';
 const SAFETY_DATE = 'December 26, 2026';
 
@@ -94,6 +94,8 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <p>Messages aren’t encrypted from end to end. They’re for the people in the chat, and the team reads one when it’s reported.</p>
 <h2>Where you are</h2>
 <p>We record when a listen reaches us and whether you heard at least 90% of a song before it ended. We combine this with likes and listens on different days to recommend emerging artists. Artists see totals. Your individual listening history stays private.</p>
+<p>From your listens and likes of the last months Deivox works out a short list of what you tend to play, like “drill, dark, around 140 BPM”, and uses it to suggest songs. It leaves out what songs are about and which language they are in, and it says nothing about who you are. Only you can see it, under Listen, then Your listening. There you can switch it off, start over, ask for more or less of something, and clear the list of what you played. Off means it is deleted and not made again. Skips are used while you listen and are not written down.</p>
+<p>What a song is like (its sound, mood, tempo and so on) comes from its artist, from measurements, from Barvis, from the team, and from listeners who say that a word fits. Others see how many said so, never who.</p>
 <p>When you play a song, the state or country your connection comes from is added to that artist’s total for the month. It isn’t kept with your name. Artists see it only from ${RULES.placesFrom} listeners a month.</p>
 <h2>Your internet address</h2>
 <p>It’s kept only in scrambled form, and only for three things: stopping someone from guessing passwords (one day), counting a listen on a shared link once (as long as the listen counts), and limiting problem reports from people who aren’t signed in.</p>
