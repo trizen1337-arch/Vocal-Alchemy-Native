@@ -91,7 +91,7 @@ class SmartInputOnPhoneTest {
         c.projectDir.deleteRecursively()
     }
 
-    private fun shown(): String = phone.findObjects(By.pkg(context.packageName)).mapNotNull { it.text }.distinct().joinToString(" | ")
+    private fun shown(): String = phone.findObjects(By.pkg(context.packageName)).mapNotNull { runCatching { it.text }.getOrNull() }.distinct().joinToString(" | ")
 
     private fun tap(label: String) {
         val button = phone.wait(Until.findObject(By.text(label)), 10_000) ?: throw AssertionError("No “$label”. On the screen: ${shown()}")
@@ -174,11 +174,15 @@ class SmartInputOnPhoneTest {
         assertTrue("the settings", phone.wait(Until.hasObject(By.text("Report a problem")), 10_000) == true)
         phone.waitForIdle()
         for (attempt in 0 until 8) { if (phone.hasObject(target)) break; up() }
-        // A swipe rolls on for a moment: it has to lie still before a finger can meet it.
-        var at = phone.findObject(target)?.visibleBounds
-        for (look in 0 until 20) { Thread.sleep(250); val now = phone.findObject(target)?.visibleBounds; if (now != null && now == at) break; at = now }
+        // A swipe rolls on for a moment: it has to lie still before a finger can meet it, and whole on the screen, not with its edge.
+        fun where() = runCatching { phone.findObject(target)?.visibleBounds }.getOrNull()
+        fun still(): android.graphics.Rect? { var at = where(); for (look in 0 until 20) { Thread.sleep(250); val now = where(); if (now != null && now == at) break; at = now }; return at }
+        var at = still()
+        for (attempt in 0 until 3) { if (at != null && at.bottom < phone.displayHeight * 4 / 5) break; up(); at = still() }
+        fun state() = ui { "${c.status} testing ${c.latencyTesting}" }
+        say("button", "$at of ${phone.displayWidth}x${phone.displayHeight}, ${phone.findObjects(target).size} of them, ${state()}")
         tap("Calibrate Input")
-        assertTrue("the panel opens", phone.wait(Until.hasObject(By.textStartsWith("Live input level")), 5_000) == true)
+        assertTrue("the panel opens. Button $at, now ${where()}. ${state()}. On the screen: ${shown()}", phone.wait(Until.hasObject(By.textStartsWith("Live input level")), 5_000) == true)
         // It opens downwards, and its button can lie under the edge of the screen.
         val start = By.text("Measure quiet")
         for (attempt in 0 until 4) { if (phone.wait(Until.hasObject(start), 2_000) == true) break; up() }
