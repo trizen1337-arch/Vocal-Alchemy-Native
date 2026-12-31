@@ -75,3 +75,11 @@ from, once in ten minutes, and the search for songs without a profile, once a da
 Tried with `git merge-tree` on Dec 31, 02:53 UTC, changing nothing there. `claude/deivox-web-dx-consolidation` is in already.
 `claude/deivox-web-family-pages` and `claude/family-pages-android` touch the same lines in `settle.js` and `app.js`, and
 `claude/deivox-web-dx-staff-roles` in `app.js` and `same.test.js`: keep both sides, they are lists of pages and of things to do. Migrations: this one is 0045. 0043 and 0044 are the family pages'.
+
+## Sixteen real beats
+
+`social/worker/test/made-notes.txt` holds the notes of 16 beats of the new Beat Maker, two of each style, as `BeatNoteTest` wrote
+them on GitHub (run of `9ebb5b0`). The server reads all of them. Groove, how much the drums push against the beat: drill
+3.3 and 6.8, trap 3 and 3.5, R&B 2.8 and 3.5, boom bap 2 and 2.8, lo-fi 2 and 3, metal 1.8 and 2.8, rock 1.5 and 2, country 0.3.
+Of all their sounds only "Vinyl", which is a noise and no instrument, has no word. When the beat maker changes, take the
+lines from the log of a commit that says [quick] [model] (they are base64 after `APPFILE`) and put them here.

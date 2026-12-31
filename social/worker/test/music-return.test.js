@@ -2,11 +2,12 @@
 // known after each surprise, new songs by artists one likes, and one note a week for who asks for it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { world } from './harness.js';
 import { dress, choose, reason } from '../src/music/dmie.js';
 import { catchUp } from '../src/music/profile.js';
 import { pool, forgetPool } from '../src/music/listening.js';
-import { syncopation, grooveOf } from '../src/music/contracts.js';
+import { syncopation, grooveOf, readMade } from '../src/music/contracts.js';
 import { housekeeping } from '../src/settle.js';
 import { weekStart } from '../src/util.js';
 
@@ -108,4 +109,13 @@ test('across the map never names a song of somebody who is blocked', async () =>
 test('a station as somebody says it to Barvis', async () => {
   const { w } = await town(12), ann = await w.user('ann'), name = async (say) => (await w.get(`/v1/radio/station?key=${encodeURIComponent(`say:${say}`)}`, ann)).body.station.name;
   assert.equal(await name('dark'), 'Dark'); assert.equal(await name('some rnb please'), 'R&B'); assert.equal(await name('boom bap'), 'Boom bap'); assert.equal(await name('real quick'), 'Your station'); assert.equal(await name(''), 'Your station');
+});
+
+test('notes of the real beat maker, as the app writes them (BeatNoteTest.kt): every one is read, and says its style', () => {
+  const lines = readFileSync(new URL('./made-notes.txt', import.meta.url), 'utf8').trim().split('\n').map((l) => JSON.parse(l)); assert.equal(lines.length, 16);
+  for (const n of lines) { const { facts: f } = readMade(n), of = /style=(\w+)/.exec(n.recipe)[1];
+    assert.ok(f.sound.length === 1 && f.instrument?.length && f.key && f.form && f.print.length >= 2 && f.groove >= 0, of); }
+  assert.equal(new Set(lines.map((n) => readMade(n).facts.sound[0].term)).size, 8);
+  console.log(`# groove ${lines.map((n) => `${/style=(\w+)/.exec(n.recipe)[1]} ${readMade(n).facts.groove}`).join(', ')}`);
+  console.log(`# sounds nobody has a word for: ${[...new Set(lines.flatMap((n) => n.sounds.filter((x) => !readMade({ ...n, sounds: [x] }).facts.instrument)))].join(', ') || 'none'}`);
 });
