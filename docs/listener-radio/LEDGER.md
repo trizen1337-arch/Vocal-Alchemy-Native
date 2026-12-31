@@ -96,3 +96,19 @@ them on GitHub (run of `9ebb5b0`). The server reads all of them. Groove, how muc
 3.3 and 6.8, trap 3 and 3.5, R&B 2.8 and 3.5, boom bap 2 and 2.8, lo-fi 2 and 3, metal 1.8 and 2.8, rock 1.5 and 2, country 0.3.
 Of all their sounds only "Vinyl", which is a noise and no instrument, has no word. When the beat maker changes, take the
 lines from the log of a commit that says [quick] [model] (they are base64 after `APPFILE`) and put them here.
+
+## The Radio tab and its new look (Dec 31)
+
+The owner, 09:30 UTC: Radio "probably needs its on tab and the radio look needs an overhaul". Branch `claude/deivox-web-dx-radio-tab`,
+on top of `claude/deivox-web-dx-listener-choice` and the joined app. No migration and nothing new on the server.
+
+- In the bar for everybody. Artists: Feed, Studio, +, Radio, Discover, Me. Listeners: Feed, Radio, +, Discover, Me. Each side of the
+  + has half of the room, so it stays in the middle.
+- Deivox Radio and the Listen page are one screen now (`radio.js`, `RadioScreens.kt`; the shelves under it in `listen.js`,
+  `ListenScreens.kt`). `/listen` and `/radio` both open it. Discover keeps its Deivox Radio card.
+- The dial: tapped while it is quiet, a station is only shown; while the radio plays, it is tuned in to. On the website the arrow
+  keys turn it. With a station on that isn't on the dial, like one from a song, it gets a place there.
+
+Checked at `85cca11`: 477 server and 76 website tests here; on GitHub all of the
+website's browser tests in Chromium and WebKit (phone, small phone, tablet, desk), and Android compiled, for Google Play too,
+with all social screen tests. Not done: the emulator run, which belongs to the joined app, and a real phone.
