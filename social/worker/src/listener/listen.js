@@ -4,6 +4,7 @@
 
 import { phrasingDetail, rhymeDetail } from './craft.js';
 import { find, slips } from './found.js';
+import { doubts } from './aim.js';
 import { hooksOf, soundOf } from './map.js';
 
 const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
@@ -63,10 +64,13 @@ const ASK = {
  * [facts] from SongFacts, [lyrics] from readLyrics, [heard] from compare, [words] from check, [style] from yardstick.
  * Everything comes back in pieces, each with where it is from, so that the app can show it and a test can check it.
  */
-export function listen({ facts, lyrics, heard, words, style, typed = true, guessed = null, lead = null, segments = null }) {
+export function listen({ facts, lyrics, heard, words, style, typed = true, guessed = null, lead = null, segments = null, tags = null }) {
   const has = find(facts, lyrics, heard, typed), good = [], fix = [], unsure = [];
   if (words && !words.craft && typed && lyrics && lyrics.lines.length >= 8 && words.details.length < 2 && !words.failed) has.vague = {};
   if (words?.failed) delete has.vague;
+  // Where a tag and a measurement don't go together both are named, once.
+  const apart = tags ? doubts(tags, has, { facts, heard }) : [];
+  for (const x of apart) { unsure.push(x.text); if (x.trait) delete has[x.trait]; }
   for (const s of slips(facts, heard)) fix.push({ id: s.id, text: SLIP[s.id](s), at: s.from ?? s.at ?? null });
   for (const [id, d] of Object.entries(has)) {
     // Text patterns are useful evidence. Their absence is not a defect in

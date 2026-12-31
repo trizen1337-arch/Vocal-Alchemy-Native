@@ -14,6 +14,7 @@ import { compare, asLines } from './heard.js';
 import { check, checkDeep } from './check.js';
 import { checkCraft, craftReply, phrasingDetail, rhymeDetail } from './craft.js';
 import { listen, listenDeep } from './listen.js';
+import { aimLine, leansOf, sideOf, wantedBy } from './aim.js';
 import { called, leadOf, wider } from './lead.js';
 import { askAgain, readAgain, settle, settleDeep, AGAIN_OPTIONS } from './again.js';
 
@@ -74,21 +75,27 @@ async function secondLook(env, points, { lyrics, style, goal, about }) {
 }
 
 /** What it is judged by first. The artist's own tags count before anything Barvis guessed. */
-function leadFor({ sound = [], writing = [], voice = [], guess = null, heard }) {
-  const own = { sound: guess?.sound ? [] : sound, writing: guess?.writing ? [] : writing }, said = own.sound.length || own.writing.length || voice.length;
-  return leadOf(said ? { ...own, voice, heard } : { sound, writing, heard, guessed: true });
+function leadFor({ sound = [], writing = [], tags = {}, guess = null, heard }) {
+  const voice = tags.voice || [], others = leansOf(tags);
+  const own = { sound: guess?.sound ? [] : sound, writing: guess?.writing ? [] : writing }, said = own.sound.length || own.writing.length || voice.length || others.length;
+  return leadOf(said ? { ...own, voice, others, heard } : { sound, writing, heard, guessed: true });
 }
 
 /** What a song is held against: its styles, and what its artist meant. */
 async function yardstickOf(env, styles, song, goal) {
   // A blend needs every tag it has; before, only the first two of each counted.
-  const most = song.leads ? RULES.barvis.tagsEach : 2;
-  const [sound, writing, meant] = await allStages([
+  const most = song.leads ? RULES.barvis.tagsEach : 2, side = song.leads ? sideOf(song.sound || [], song.tags) : null;
+  const [sound, writing, meant, near] = await allStages([
     allStages((song.sound || []).slice(0, most).map((n) => styleOf(env, styles, n, 'Style', null, !!song.leads))),
     allStages((song.writing || []).slice(0, most).map((n) => styleOf(env, styles, n, 'Kind of writing', song.sound?.[0] || null, !!song.leads))),
     goal ? ask(env, STYLE_MODEL, askMeant(goal), MEANT_OPTIONS, undefined, (j) => Array.isArray(j?.meant)) : null,
+    // Country rap with a banjo is held against country as well.
+    side && !(song.sound || []).includes(side) ? styleOf(env, styles, side, 'Style', null, true) : null,
   ]);
-  return { most, asked: [...sound, ...writing].filter(Boolean).length, ...yardstick({ sound: sound.filter(Boolean), writing: writing.filter(Boolean), meant: [...(song.meant || []), ...(Array.isArray(meant?.meant) ? meant.meant : []).slice(0, 4)].filter((t) => TRAITS[t]) }) };
+  const y = yardstick({ sound: [...sound, near].filter(Boolean), writing: writing.filter(Boolean), meant: [...(song.meant || []), ...(Array.isArray(meant?.meant) ? meant.meant : []).slice(0, 4)].filter((t) => TRAITS[t]) });
+  // What a tag says is on purpose is no fault, whatever the style.
+  if (song.leads) for (const t of wantedBy(song.tags)) y.takes[t] = 'wanted';
+  return { most, asked: [...sound, ...writing].filter(Boolean).length, aim: song.leads ? aimLine(song.tags) : '', ...y };
 }
 
 /**
@@ -143,7 +150,7 @@ export async function hearSong(env, styles, song) {
       : { good: [], weak: [], details: [], failed: true, dropped: [] };
     if (words.weak.length) words = settle(words, await secondLook(env, words.weak, { lyrics, style, goal, about: words.about }));
   }
-  const r = listen({ facts: song.facts || null, lyrics, heard, words, style, typed: own, guessed: song.guessed || null, lead, segments: song.heard });
+  const r = listen({ facts: song.facts || null, lyrics, heard, words, style, typed: own, guessed: song.guessed || null, lead, segments: song.heard, tags: song.leads ? song.tags : null });
   if (!own && typed.count) r.unsure.push(heard?.words
     ? 'The supplied fragment was brief. Any reading of words here is provisional and based on the transcription.'
     : 'The supplied fragment was too brief for a developed lyric reading.');

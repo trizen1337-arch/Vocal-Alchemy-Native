@@ -16,7 +16,7 @@ const INSIGHT = '{"anchors":[{"line":n,"quote":"exact words"}],"reading":"what t
 const LIMITS = `Limits, because anything outside them is thrown away unread: "craft" is exactly the number 1. Every insight has one anchor, or two at most, each a run of 2 to 12 words copied exactly. Every reading is at most 40 words. Every test is at most 30 words and starts with a verb. Write no digits and no line or part numbers in a reading or test. Say "the narrator" or "you", never he, she, his or her. Put quote marks only around words that stand in the lyrics.`;
 
 const context = (style, goal) => `Style: ${style.name || 'not said'}
-The artist was going for: ${goal || 'not said'}`;
+The artist was going for: ${goal || 'not said'}${style.aim || ''}`;
 
 export function askWords({ style, goal, lyrics, typed = true }) {
   return [

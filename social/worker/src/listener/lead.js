@@ -70,6 +70,8 @@ export function earOf(segments) {
 const sideOf = (share) => (share >= 0.6 ? 'words' : share <= 0.4 ? 'sound' : 'both');
 /** The families a sound comes from: country rap has two, hip hop and country. */
 const families = (k) => { const up = (termOf('sound', k)?.up ?? []).filter((u) => termOf('sound', u)); return up.length ? [...new Set(up.flatMap(families))] : [k]; };
+/** All the families of a song's sounds. */
+export const familiesOf = (sound) => [...new Set(sound.map((t) => known('sound', t)).filter(Boolean).flatMap(families))];
 /**
  * Whether [sound] mixes families that are listened to in different ways, in one tag (country rap) or in several (country,
  * trap). Such a mix can go either way: rap over a country sound, or country with a rapper's lines. So the mix itself
@@ -81,13 +83,13 @@ export function mixed(sound) {
 }
 
 /**
- * {lead: 'words' | 'sound' | 'both', share, from}. [sound], [writing] and [voice] are the artist's tags, [guessed] says
+ * {lead: 'words' | 'sound' | 'both', share, from}. [sound], [writing] and [voice] are the artist's tags, [others] the leans of tags from the other lists (aim.js), [guessed] says
  * that the first two are Barvis's own guess, [heard] what was made out. [share] is how much of it is the words, or null.
  */
-export function leadOf({ sound = [], writing = [], voice = [], guessed = false, heard = null }) {
+export function leadOf({ sound = [], writing = [], voice = [], others = [], guessed = false, heard = null }) {
   const leans = (f, l) => l.map((t) => leanOf(f, t)).filter((x) => typeof x === 'number');
   if (voice.some((v) => known('voice', v) === 'instrumental')) return { lead: 'sound', share: 0, from: 'tags' };
-  const s = mixed(sound) ? [0.5] : leans('sound', sound), w = leans('writing', writing), v = leans('voice', voice), parts = [mean(s), mean(w), mean(v)].filter((x) => x !== null), all = [...s, ...w, ...v];
+  const s = mixed(sound) ? [0.5] : leans('sound', sound), w = leans('writing', writing), v = leans('voice', voice), parts = [mean(s), mean(w), mean(v), mean(others)].filter((x) => x !== null), all = [...s, ...w, ...v, ...others];
   const ear = earOf(heard);
   // Only his ears: enough to say it is rapped, too little to say that the words don't matter.
   if (!parts.length) return { lead: ear === 'words' ? 'words' : 'both', share: null, from: ear ? 'ear' : 'nothing' };

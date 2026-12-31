@@ -20,6 +20,7 @@ import { activeTrack, authorized, cancelClaim, cancelReviews, claim, heardIdenti
 import { RULES } from './rules.js';
 import { kindsOf, offered, allOffered } from './kinds.js';
 import { saidOf } from './music/profile.js';
+import { claimed } from './listener/aim.js';
 import { cleanMap } from './listener/map.js';
 import { readCritique, belongs } from './critique.js';
 import { allStages, hearSong, readSong, keyOf } from './listener/job.js';
@@ -261,10 +262,10 @@ export async function work(env) {
       if (w.length) song.writing = w;
       if (s.length + w.length) { song.guessed = [...s, ...w]; song.guess = { v: 1, ...(s.length && { sound: s }), ...(w.length && { writing: w }) }; }
     }
-    // Whether to lead with the words or the sound: off until it is let out. Then what the artist, or a curator, said of the voice counts too.
+    // Whether to lead with the words or the sound: off until it is let out. Then every other list the artist, or a curator, tagged it from counts too.
     if (flag(env, 'BARVIS_LEADS')) {
       song.leads = true;
-      song.voice = (await saidOf(env, track.id)).filter((x) => x.facet === 'voice' && x.sources.some((s) => ['artist', 'curator'].includes(s.source) && s.sure > 0) && !x.sources.some((s) => s.source === 'curator' && s.sure < 0)).map((x) => x.term);
+      song.tags = claimed(await saidOf(env, track.id));
     }
     const store = styleStore(scoped);
     const r = n.kind === 'full' ? await readSong(scoped, store, song) : await hearSong(scoped, store, song);
