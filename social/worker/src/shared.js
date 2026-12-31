@@ -68,7 +68,8 @@ export async function sharedViews(env, rows, viewer, { full = false } = {}) {
       people: on.map((p) => ({ who: person(p, 'u', t), what: p.what, did: !!p.did })), room: Math.max(0, S.people - on.length),
       needs: list(c.needs).map((n) => ({ what: n.what, by: n.by ? handle(n.by) : null })),
       bpm: c.bpm, ms: c.ms, version: c.version, updatedAt: c.updated_at, createdAt: c.created_at, trackId: c.status === 'posted' ? c.track_id : null,
-      inStudio: isIn && holder ? { who: person(holder, 'u', t), since: c.in_since, you: c.in_id === viewer.id } : null,
+      // The editing lease survives a disconnect; it is not evidence of live presence.
+      inStudio: isIn && holder ? { who: person(holder, 'u', t), since: c.in_since, you: c.in_id === viewer.id, live: c.status === 'open' && c.in_seen > t - 60_000 } : null,
       fresh: isIn && c.version > (me?.seen ?? 0) && versions.find((x) => x.song_id === c.id)?.u_id !== viewer.id,
       waiting: isIn ? words.filter((w) => w.song_id === c.id).length : 0,
     };

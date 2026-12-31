@@ -178,3 +178,21 @@ test('a posted mix can lead to a project without granting access to recordings',
   await ok(w.del('/v1/shared/' + id, h));
   assert.equal(await link(h), undefined);
 });
+
+test('live presence expires separately from the editing lease and is member-only', async () => {
+  const w = world(), h = await w.user('host'), a = await w.user('ann'), b = await w.user('bob');
+  const id = await start(w, h, { invite: ['ann', 'bob'] });
+  await ok(w.post(`/v1/shared/${id}/join`, a));
+  await ok(go(w, h, id));
+  const list = async (u) => (await ok(w.get('/v1/shared?tab=mine', u))).songs.find((s) => s.id === id);
+  assert.equal((await list(a)).inStudio.live, true);
+  assert.equal((await list(b)).inStudio, null, 'an invitation is not membership');
+  await w.advance(61_000);
+  assert.equal((await list(a)).inStudio.live, false);
+  assert.equal((await list(a)).inStudio.who.handle, 'host', 'the editing lease remains intact');
+  assert.equal((await ok(go(w, a, id))).turn, false);
+  await ok(w.post(`/v1/shared/${id}/studio/beat`, h, { token: T.host }));
+  assert.equal((await list(a)).inStudio.live, true);
+  await ok(w.post(`/v1/shared/${id}/studio/leave`, h, { token: T.host }));
+  assert.equal((await list(a)).inStudio, null);
+});
