@@ -38,6 +38,7 @@ import { ears } from './ears.js';
 import { TitlePaints } from './title.js';
 import { QuietPagesPage, QuietPagePage, QuietSongPage, QuietPeoplePage } from './quiet.js';
 import { SafetyDeskPage, SafetyCasePage } from './desk.js';
+import { ShelfPage, ParentPage, YoungPeoplePage, YoungSongs, YoungMe, YoungPostPage } from './young.js';
 
 // Safari on a phone zooms in on small type when it is written in, and stays
 // there. It doesn't when told how far; pinching still works in it.
@@ -52,7 +53,7 @@ const ROUTES = [
   ['/cyphers', CollabsPage], ['/cypher/:id', CypherScreen], ['/new-cypher', NewCypher], ['/verse', GetVersePage], ['/beats', BeatsPage], ['/beat/:id', BeatScreen], ['/post-beat', PostBeatPage], ['/post', PostPage], ['/photo', PostPhotoPage], ['/judge', JudgePage], ['/feedback', FeedbackScreen], ['/feedback/:id', FeedbackScreen], ['/activity', ActivityPage], ['/career', CareerScreen],
   ['/search', SearchPage], ['/tag/:id', TagScreen], ['/featured', FeaturedPage], ['/playlist/:id', PlaylistScreen], ['/playlists', PlaylistsPage], ['/chats', ChatsPage], ['/chat-new', NewChatPage], ['/chat/:id', ChatPage], ['/room-new', NewRoomPage], ['/room-info/:id', RoomInfoPage], ['/room-add/:id', AddToRoomPage], ['/room/:id', RoomScreen],
   ['/collabs', CollabsPage], ['/collab/new', NewCollabPage], ['/collab/:id', AnyCollab], ['/account', AccountScreen, true], ['/settings', SettingsPage], ['/beta', PlayBetaPage], ['/security', SecurityPage], ['/two-step', TwoStepPage], ['/password', NewPasswordPage], ['/blocked', BlockedPage], ['/membership', MembershipPage], ['/store', MembershipPage], ['/shop', ShopPage], ['/station/:id', StationPage], ['/playing', PlayingPage], ['/explore', ExplorePage], ['/explore/:id', WordPage], ['/liked', LikedPage], ['/history', HistoryPage], ['/listening', ListeningPage], ['/beats-like', BeatsLikePage], ['/radio-picks', RadioPicksPage], ['/stats', MyStatsPage],
-  ['/listened/:id', ListenedPage], ['/styles', StylesPage], ['/style/:id', StylePage], ['/quiet', QuietPagesPage], ['/quiet/:id', QuietPagePage], ['/quiet-song/:id', QuietSongPage], ['/quiet-people', QuietPeoplePage], ['/safety', SafetyDeskPage], ['/safety/:id', SafetyCasePage], ['/team', TeamPage], ['/team-log', TeamLogPage], ['/helpers', HelpersPage], ['/helper/:id', HelperPage], ['/money', MoneyPage], ['/reports', ReportsPage], ['/problems', ProblemsPage], ['/reviews', ReviewQueuePage], ['/review/:id', WriteReviewPage], ['/get-feedback/:id', GetFeedbackPage], ['/new-contest', NewContestPage], ['/news', NewsPage], ['/new-news', NewNewsPage], ['/new-release', NewReleasePage], ['/problem', ProblemPage, true], ['/credits', CreditsPage, true], ['/get', GetPage, true], ['/license', LicensePage, true],
+  ['/listened/:id', ListenedPage], ['/styles', StylesPage], ['/style/:id', StylePage], ['/quiet', QuietPagesPage], ['/quiet/:id', QuietPagePage], ['/quiet-song/:id', QuietSongPage], ['/quiet-people', QuietPeoplePage], ['/safety', SafetyDeskPage], ['/safety/:id', SafetyCasePage], ['/shelf', ShelfPage, true], ['/parent', ParentPage], ['/young-people', YoungPeoplePage], ['/young-post', YoungPostPage], ['/team', TeamPage], ['/team-log', TeamLogPage], ['/helpers', HelpersPage], ['/helper/:id', HelperPage], ['/money', MoneyPage], ['/reports', ReportsPage], ['/problems', ProblemsPage], ['/reviews', ReviewQueuePage], ['/review/:id', WriteReviewPage], ['/get-feedback/:id', GetFeedbackPage], ['/new-contest', NewContestPage], ['/news', NewsPage], ['/new-news', NewNewsPage], ['/new-release', NewReleasePage], ['/problem', ProblemPage, true], ['/credits', CreditsPage, true], ['/get', GetPage, true], ['/license', LicensePage, true],
 ].map(([path, Screen, open]) => ({ Screen, open, at: new RegExp(`^${path.replace(/:id/, '([^/]+)')}/?$`) }));
 export function routeOf(path) {
   const u = new URL(path, location.origin);
@@ -61,28 +62,37 @@ export function routeOf(path) {
 }
 const Lost = () => html`<${Page} title="Deivox"><${Scroll}><${Empty} g="Search" title="Nothing here" body="That link doesn't lead anywhere any more." action="Go to the feed" onAction=${() => session.select('feed')}/><//><//>`;
 
+/** What somebody under 18 can open. The server lets them no further either (ages.js there). */
+const YOUNG = new Set(['studio', 'security', 'two-step', 'password', 'problem', 'credits', 'get', 'license', 'account', 'shelf', 'young-post']);
+const NotYet = () => html`<${Page} title="Deivox"><${Scroll}><${Empty} g="Lock" title="Not open to your age group" body="This part of Deivox is for people of 18 and over." action="Go to the songs" onAction=${() => session.select('feed')}/><//><//>`;
+
 /** One screen of the stack. The ones underneath stay as they were left, out of sight. */
 function Layer({ path, front }) {
   const [r] = useState(() => routeOf(path));
-  const what = !r ? html`<${Lost}/>` : !r.open && !session.signedIn ? html`<${AccountScreen}/>` : html`<${r.Screen} id=${r.id} params=${r.params}/>`;
+  const what = !r ? html`<${Lost}/>` : session.me?.young && !YOUNG.has(r.name) ? html`<${NotYet}/>` : !r.open && !session.signedIn ? html`<${AccountScreen}/>` : html`<${r.Screen} id=${r.id} params=${r.params}/>`;
   return html`<${Front.Provider} value=${front}><section class="layer" hidden=${!front}>${what}</section><//>`;
 }
 const TABS_ = [['feed', 'Feed', 'Home', FeedScreen], ['studio', 'Studio', 'Mic', StudioTab], ['radio', 'Radio', 'Radio', RadioPage], ['discover', 'Discover', 'Search', DiscoverScreen], ['me', 'Me', 'Person', MyPage]];
+const YOUNG_TABS = [['feed', 'Songs', 'Music', YoungSongs], ['studio', 'Studio', 'Mic', StudioTab], ['me', 'Me', 'Person', YoungMe]];
+const tabs = () => (session.me?.young ? YOUNG_TABS : TABS_);
 /** Which of them the bar shows, the first two before the +. Radio is for everybody. */
 const barTabs = () => (session.listener ? ['radio', 'feed', 'discover', 'me'] : ['feed', 'studio', 'discover', 'me']).map((k) => TABS_.find((t) => t[0] === k));
 function App() {
   useSession(); useStore(player); useStore(uploads);
   const top = session.stack[session.stack.length - 1], bar = !top, r = top && routeOf(top.path), been = useRef(new Set());
   if (bar) been.current.add(session.tab);
-  const mini = !!player.about && !['judge', 'playing'].includes(r?.name) && !(r?.name === 'track' && r.id === player.current) && r?.name !== 'studio';
+  const young = !!session.me?.young;
+  // A grown-ups' page left open before it was known has nothing to show them.
+  useEffect(() => { been.current = new Set([session.tab]); if (young) { player.stop(); if (!YOUNG_TABS.some((t) => t[0] === session.tab)) session.select('feed'); } }, [young]);
+  const mini = !young && !!player.about && !['judge', 'playing'].includes(r?.name) && !(r?.name === 'track' && r.id === player.current) && r?.name !== 'studio';
   const known = session.me !== null;
   // Keep focused tasks (recording, judging, editing and checkout) in their own view.
-  const browse = session.signedIn && ['u', 'track', 'follows', 'activity', 'chats', 'chat', 'room', 'search', 'tag', 'station', 'explore', 'liked', 'history', 'listening', 'beats-like', 'charts', 'playlists', 'playlist', 'featured', 'battles', 'battle', 'crews', 'crew', 'collabs', 'beats', 'contests', 'cyphers'].includes(r?.name);
+  const browse = session.signedIn && !young && ['u', 'track', 'follows', 'activity', 'chats', 'chat', 'room', 'search', 'tag', 'station', 'explore', 'liked', 'history', 'listening', 'beats-like', 'charts', 'playlists', 'playlist', 'featured', 'battles', 'battle', 'crews', 'crew', 'collabs', 'beats', 'contests', 'cyphers'].includes(r?.name);
   return html`<${TitlePaints}/><div class="frame"><main class=${cx('stage', (bar ? session.tab : r?.name) === 'studio' && 'wide')}>
-      ${TABS_.map(([key, , , Tab]) => been.current.has(key) && html`<${Front.Provider} key=${key} value=${bar && session.tab === key}><section class="layer" hidden=${!(bar && session.tab === key)}>${key === 'studio' ? html`<${Tab}/>` : !known ? html`<div class="page splash"/>` : session.signedIn ? html`<${Tab} root/>` : html`<${AccountScreen}/>`}</section><//>`)}
+      ${tabs().map(([key, , , Tab]) => been.current.has(key) && html`<${Front.Provider} key=${key} value=${bar && session.tab === key}><section class="layer" hidden=${!(bar && session.tab === key)}>${key === 'studio' ? html`<${Tab}/>` : !known ? html`<div class="page splash"/>` : session.signedIn ? html`<${Tab} root/>` : html`<${AccountScreen}/>`}</section><//>`)}
       ${known && session.stack.map((s, i) => html`<${Layer} key=${s.key} path=${s.path} front=${i === session.stack.length - 1}/>`)}</main>
     ${uploads.all.slice(0, 3).map((p) => html`<${GoingUp} key=${p.key} p=${p}/>`)}${studio.fetching && html`<${GoingUp} p=${studio.fetching} down/>`}${mini && html`<${MiniPlayer}/>`}${(bar || browse) && html`<${BottomBar} nested=${browse}/>`}<div class=${cx('under', bar ? 'panelled' : (mini || uploads.all.length > 0) && 'raised')}/></div>
-    ${session.message && html`<button type="button" class="toast" role="status" onClick=${() => { session.message = null; session.emit(); }}>${session.message}</button>`}<${Sheet}/>${session.recovery && html`<${RecoveryCard} code=${session.recovery}/>`}${session.signedIn && !session.grown && html`<${AgeCard}/>`}${session.signedIn && session.grown && session.rulesNeeded && html`<${RulesCard}/>`}`;
+    ${session.message && html`<button type="button" class="toast" role="status" onClick=${() => { session.message = null; session.emit(); }}>${session.message}</button>`}<${Sheet}/>${session.recovery && html`<${RecoveryCard} code=${session.recovery}/>`}${session.signedIn && !young && !session.grown && html`<${AgeCard}/>`}${session.signedIn && session.grown && session.rulesNeeded && html`<${RulesCard}/>`}`;
 }
 /** The sheet over whatever is open, up from the bottom edge. */
 function Sheet() {
@@ -113,6 +123,7 @@ const shortcuts = [
   ['/charts/songs', 'Charts', 'Chart'], ['/playlists', 'Playlists', 'List'], ['/crews', 'Crews', 'Group'],
 ];
 function BottomBar({ nested }) {
+  if (session.me?.young) return html`<nav class="bottombar panelled"><div style="justify-content:space-around">${YOUNG_TABS.map(([key, name, g]) => { const on = session.tab === key; return html`<button type="button" class=${cx('baritem', on && 'on')} key=${key} aria-label=${name} aria-current=${on ? 'page' : undefined} onClick=${() => session.select(key)}><span class="bi"><${Icon} g=${g} size=${24}/></span><span class="tiny">${name}</span></button>`; })}</div></nav>`;
   const item = ([key, name, g]) => { const on = !nested && (session.tab === key || (!session.listener && key === 'feed' && session.tab === 'radio')), me = session.me; return html`<button type="button" class=${cx('baritem', on && 'on')} key=${key} aria-label=${name} aria-current=${on ? 'page' : undefined} onClick=${() => session.select(key)}><span class="bi">${key === 'me' && me ? html`<span class="meface"><${Face} person=${{ ...me, online: false }} size=${24}/></span>` : html`<${Icon} g=${g} size=${24}/>`}</span><span class="tiny">${name}</span></button>`; };
   return html`<nav class=${cx("bottombar panelled", nested && "nested")}><div><span class="barhalf">${barTabs().slice(0, 2).map(item)}</span><span class="plusroom"/><span class="barhalf">${barTabs().slice(2).map(item)}</span></div><button type="button" class="plus" aria-label=${session.listener ? 'More to do' : 'Make something'} ...${held(() => askBarvis(true))} onClick=${() => session.show(session.listener ? ListenerMenu : PlusMenu)}><${Icon} g="Plus" size=${28}/></button>
     ${session.signedIn && html`<div class="shortcuts">${shortcuts.map(([path, name, icon]) => {
@@ -198,7 +209,7 @@ document.addEventListener('keydown', listenKeys);
 render(html`<${App}/>`, document.getElementById('app'));
 (async () => {
   await session.refreshMe();
-  if (session.signedIn) {
+  if (session.signedIn && !session.me.young) {
     if (session.listener && location.pathname === '/' && !session.stack.length && !session.again) session.firstTab('radio');
     player.restore(); uploads.restore(); session.pulse();
   } else if (location.pathname === '/' && !session.stack.length && !session.again) session.firstTab('studio');  // not when they've tapped Feed by then

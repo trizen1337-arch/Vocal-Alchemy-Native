@@ -1,0 +1,116 @@
+# Ages: the check, the setups, and what is left
+
+Branch `claude/deivox-web-dx-age-access`, from `claude/deivox-web-dx-one-app` cb9c92f. Written Dec 31, 2026. **Everything is off.** Nothing is deployed, no
+migration was applied, no real account was touched. The owner asked for it on Dec 31 ("we do want to add the age check ... let all ages access the app with
+their proper setups"). That is no yes to a deploy or to a live setting. This is a reading of the law, not legal advice.
+
+## Built
+
+| Where | What |
+| --- | --- |
+| Server, `src/ages.js` | takes the store's age range, puts everybody in a group, and lets under-18s reach only a short list of routes. Whatever route is added later is closed to them until it is listed |
+| Server, `src/young.js` | the only songs view under-18s get, their own songs, and the shelf that needs no account |
+| Server, changed | sign-up (`auth.js`), the owner's age review, `userByHandle` (nobody can write to, invite, gift or call out an under-18), comments and judging on their songs, plain feeds |
+| Website, `web/public/js/young.js` | a Deivox of three tabs for under-18s, the code for a parent, the parent's page, the owner's page, `/shelf`, posting for 16 and 17. Songs stop at their end |
+| Demo town | `POST /demo/ages` switches it all on, `{"plain": true}` the plain feeds too |
+
+It uses Codex's age bands, `account_age_signals` and age holds. There is no second system.
+
+## Not built
+
+1. **Android: nothing.** It needs (a) an `AgeAsker` interface with a version that answers "no signal", so the app builds without either Google library; (b) asking on first
+   opening and at joining, sending only the lower end of the range (`ageSignal: {source: "google_play" | "os", lower}` with sign-up, `POST /v1/me/age-signal` when signed in),
+   nothing on an error; (c) the under-18 screens, by `user.young` of `/v1/me`; (d) stopping after a song when `user.plain`; (e) the words for `kidshelf`,
+   `unkidshelf`, `young_ok` and `young_no` in `TeamTools.kt`. **Until (c) is there, leave `AGE_SIGNAL` and `YOUNG_ACCOUNTS` off**: an old app would only show refusals.
+2. `PlayAge.kt` still asks "Are you 18 or older?" of the whole Play copy. It has to give way once a younger group opens.
+3. `/privacy`, `/rules` and Google Play's Data safety form don't say any of this yet.
+4. No way to move up at a birthday: a new signal from the same sign-in or the owner's review does it. A parent can't.
+5. A browser test for the website part, in the manner of `web/test/family-pages-browser.js`.
+6. Reporting a song on the shelf without an account.
+
+## Settings, all off when missing
+
+| Setting | Does |
+| --- | --- |
+| `AGE_SIGNAL = "true"` | takes what the store says. Under 18 closes the account, except for its songs, its settings and deleting it |
+| `YOUNG_ACCOUNTS = "16_17"` or `"13_15,16_17"` | those groups may have accounts. Under 13 is ignored whatever is written |
+| `KIDS_SHELF = "true"` | `/shelf` |
+| `FEED_NEEDS_AGE = "true"` | the same feed for everybody and no next song by itself, until a store or the owner says 18. Applies to adults |
+
+**Migration `0049_age_access.sql`** (renamed from 0048 when it was joined with Barvis's sound maps). It adds a column and three tables. It has to be applied before this
+server goes up, also with everything off, because deleting an account and storing a signal name them. No code or test names the file.
+
+## How it decides
+
+- The younger of the typed birthday and the store's answer counts. Neither is kept, only the group.
+- **An error, a missing signal or an odd one changes nothing for an adult.** The owner and Play's reviewer are never locked out.
+- The signal comes through the app, so it can be forged. It is used to close at once. Opening again takes the same sign-in, or the owner's `adult_reviewed`, which settles it for good.
+  After signing out and in, an adult who was marked wrongly needs the owner.
+- 13 to 17: they make a code, an adult account types it in and says yes, **and the owner checks each one** before it opens. That a code was typed proves no parent.
+
+## What each group may do
+
+| | Under 13 | 13 to 15 | 16 and 17 | 18 and over | Unknown (accounts from before birthdays were asked) |
+| --- | --- | --- | --- | --- | --- |
+| Account | none | with a parent's yes | with a parent's yes | yes | keeps what it has |
+| Studio on the device | yes | yes | yes | yes | yes |
+| Songs | the shelf a person checked | the shelf | all not marked explicit | all | all |
+| Posting | a parent's quiet page | a parent's quiet page | songs, once the parent switches it on; no pictures, words or names | yes | yes |
+| Comments, chat, follows, collabs, crews | no | no | no | yes | yes |
+| Links, public page | no | no | no | yes | yes |
+| Buying, gifts | no | no | no | yes | yes |
+| Radio, battles, contests, judging | no | no | no | yes | yes |
+| Personal feed, next song by itself | no | no | no | yes, see below | yes, see below |
+| What a parent does | runs the quiet page | yes with their own account, can take it back or delete it | the same, and decides on posting | | |
+
+What isn't known is whether an artist forgot to mark a song explicit. For 16 and 17 that mark is all there is.
+
+## The rules behind it
+
+Read Dec 31, mostly through a fetch tool that summarises; compare the text itself before relying on a word. **C** confirmed on the page named, **R** our reading.
+
+| Rule | |
+| --- | --- |
+| California AB 1043 as changed by AB 1856 ([text](https://legiscan.com/CA/text/AB1856/id/3458545)), from Jan 1, 2027 | **C** the app asks for the signal when downloaded and launched; copies downloaded before 2027 before July 1, 2027; what it says counts as known; up to $2,500 or $7,500 per affected child, Attorney General only; good faith protects from wrong signals. No exception found for adults-only or small apps. **R** adults-only sign-up alone doesn't meet it |
+| California AB 1709 ([bill](https://calmatters.digitaldemocracy.org/bills/ca_202520260ab1709)), from Jan 1, 2027 | **C** no personal feed or autoplay under 16, whatever a parent says; age has to be checked by the signal before giving them, or else as SB 976 says; no size limit found; fines per affected minor. A [court refused to stop it](https://lawyer-monthly.com/2026/12/california-ab-1709-google-meta-tiktok-ruling/) (news report). **R** Hot, which moves down what somebody heard, and going on to the next song may count, for adults' accounts too. That is what `FEED_NEEDS_AGE` is for. The exposure is small while nobody under 18 can join |
+| California SB 976 ([text](https://media.reclaimthenet.org/documents/2026/08/Yh5Hkwc7b4cU.pdf)) | **C** personal feeds for under 18 need a parent's verifiable yes; private by default. **R** met by giving under-18s no such feed and posting off by default. The state's rules on how to tell an age were still proposals where read |
+| New York SAFE for Kids, from Jan 25, 2027 ([rule](https://ag.ny.gov/sites/default/files/2026-07/safe_for_kids_act_rule_text.pdf)) | **C** below 5 million monthly users, or below 20,000 minors, is exempt, unless minors are the main users |
+| COPPA ([16 CFR 312](https://www.ecfr.gov/current/title-16/chapter-I/subchapter-C/part-312)) | **C** a child's voice is personal information; under 13 needs a parent's verifiable yes first, by listed methods. **R** the shelf collects nothing, so it stays clear of that. A typed code is not such a method, so no accounts under 13 |
+| Texas SB 2420 ([Google's page](https://developer.android.com/distribute/age-appropriate-experiences/regional-protections)) | **C** Google verifies ages there and gives signals |
+| Mississippi, Tennessee, Florida and others ([list](https://avpassociation.com/us-state-age-assurance-laws-for-social-media/), an industry group's) | a parent's yes for under 18 or 16, partly in court. **Not read at the source.** Read them before opening 13 to 17 |
+| Google Play ([target audience](https://support.google.com/googleplay/android-developer/answer/9867159), [Families](https://support.google.com/googleplay/android-developer/answer/9893335)) | **C** a children's audience brings the Families policy; 9 to 12 shouldn't be able to deal with each other directly. The Play audience has to be changed before a younger group opens |
+
+**Can't safely be opened yet:** under 13 with accounts or public songs, at all. 13 to 15 and 16 to 17, not until Android is done, the states' laws are read at their source, and
+`/privacy` says it. The shelf and a parent's quiet page are the lightest in law.
+
+The FTC's duty to take intimate pictures down within 48 hours of a request, also from people without an account, is still not built (`docs/family-pages/HANDOFF.md`).
+
+## Google's age libraries and the GPL
+
+- `com.google.android.play:age-signals` 0.0.6: **C** its [terms](https://developer.android.com/google/play/age-signals) limit what the answer may be used for and allow it only in apps updated by Google Play. **R** closed, with limits GPLv3 section 10 doesn't allow.
+- `androidx.credentials.agesignals` 1.0.0-alpha01: **R** the first part is AndroidX, normally Apache 2.0, and fits. The part that gets the answer, `agesignals-provider-play-services`, works through Google Play services and most likely brings closed code. Without it there is no answer.
+- **Neither licence file was read**: they are on `dl.google.com`, which this machine may not reach. Codex may be able to read the two `.pom` files. Neither library was added.
+
+The owner's choices:
+
+1. **Ask PAW's author**, one person (Dirt-m), for a written permission that names Google's age library and its billing library. TAP's De-Esser and Tube Warmth need the same or stay out of that copy. Words for it are in `docs/audit/RESEARCH.md`, section 1.
+2. **Add it without waiting.** Meets California sooner, and most likely goes against PAW's licence. The billing library in the Play copy already has the same problem.
+3. **Wait, and hand out no new Android copies** until 1 is answered. Copies people have are due by July 1.
+
+## For California, what would have to be live, in order
+
+1. A yes to one of the choices above. 2. Android (a) and (b), and the library. 3. The migration, then this server with `AGE_SIGNAL` on. 4. The new app, on Google Play and as the direct download.
+`FEED_NEEDS_AGE` can go on by itself after 3, once Android honours `user.plain`.
+
+## Tests
+
+| | |
+| --- | --- |
+| `social/worker/test/ages.test.js` | 14 pass. One asks every address the server has as a waiting, a 13 to 15, a 16 to 17 and a posting account, and compares what opens |
+| Whole server suite | 495 of 495, run here |
+| Website's unit tests | 76 of 76, run here |
+| **Not tested** | the website's screens in any browser, Android, a phone, a real signal from Google, the migration on a copy of the live database, GitHub's checks (pushed with `[skip ci]`) |
+
+## For Codex
+
+Take the newest commit of this branch into `codex/deivox-one-app-2`, rename the migration to 0049, run the server's and the website's tests, then do "Not built" 1, 5 and 3 in that order.

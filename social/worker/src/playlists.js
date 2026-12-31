@@ -175,7 +175,7 @@ export async function myPlaylists(request, env, url) {
 
 export async function userPlaylists(request, env, handle) {
   const viewer = await requireUser(request, env);
-  const u = await userByHandle(env, handle);
+  const u = await userByHandle(env, handle, { young: true });
   if (await blockedEither(env, viewer.id, u.id)) fail(404, 'no_user');
   const rows = (await env.DB.prepare(
     `SELECT ${COLS} FROM playlists p JOIN users u ON u.id = p.user_id WHERE p.user_id = ? AND p.status = 'live' ${u.id === viewer.id ? '' : 'AND p.open = 1 AND p.songs_n > 0'} ORDER BY p.updated_at DESC LIMIT 60`,

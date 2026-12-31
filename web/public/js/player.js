@@ -300,6 +300,8 @@ class Player extends Store {
   }
   onEnded() {
     this.#over = true;
+    // Where feeds stay plain, the next song waits for a tap (FEED_NEEDS_AGE, ages.js on the server).
+    if (session.me?.plain && this.repeat !== 'one') { this.#over = false; this.positionMs = 0; this.emit(); return; }
     if (this.repeat === 'one' && this.track) { this.el.currentTime = 0; this.#last = 0; this.positionMs = 0; this.el.play().catch(() => this.#fail()); this.emit(); return; }
     if (!this.skip(1)) { this.#over = false; if (this.repeat === 'all' && this.track) { this.el.currentTime = 0; this.#last = 0; this.el.play().catch(() => this.#fail()); } this.positionMs = 0; this.emit(); }
   }

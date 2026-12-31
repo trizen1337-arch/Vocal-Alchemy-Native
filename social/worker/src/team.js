@@ -46,7 +46,7 @@ export const logged = (env, by, action, type, id, { about = null, note = '', was
 // What is between an account and the admins, and what only the owner decides on.
 // Neither stands in the record for those it isn't meant for, wherever it is read.
 const FOR_ADMINS = ['credits', 'reset_password', 'member', 'role', 'editorial_permission', 'editorial_title', 'test_song', 'untest_song', 'problem_done', 'problem_open'];
-const FOR_OWNER = ['editorial_reward_policy', 'enrollment_policy', 'age_hold', 'age_reviewed'];
+const FOR_OWNER = ['editorial_reward_policy', 'enrollment_policy', 'age_hold', 'age_reviewed', 'young_ok', 'young_no'];
 const readable = (user) => {
   const kept = [...(rank(user) > 1 ? [] : FOR_ADMINS), ...(user.owner ? [] : FOR_OWNER)];
   return kept.length ? `AND m.action NOT IN (${kept.map((a) => `'${a}'`).join(', ')})` : '';
@@ -456,7 +456,7 @@ export async function setRole(request, env) {
   requireFresh(env, admin);
   const b = await body(request);
   if (!['user', 'reviewer', 'mod', 'admin'].includes(b.role)) fail(400, 'bad_role');
-  const u = await userByHandle(env, b.handle || '');
+  const u = await userByHandle(env, b.handle || '', { young: b.role === 'user' });
   if (u.play_reviewer && b.role !== 'user') fail(403, 'play_reviewer_role', 'Play reviewer accounts have ordinary user access');
   if (u.owner || (!admin.owner && [u.role, b.role].some((role) => role === 'admin' || role === 'reviewer'))) {
     fail(403, 'owner_only', 'Only the owner changes admin or legacy reviewer roles');

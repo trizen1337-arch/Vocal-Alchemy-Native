@@ -33,7 +33,7 @@ async function insider(request, env, { fresh = false } = {}) {
 }
 
 /** A name that says nothing about where to find somebody. */
-function plain(value, name, max) {
+export function plain(value, name, max) {
   const s = str(String(value ?? '').replace(/\s+/g, ' '), { min: 1, max, name });
   if (/@|https?:|www\.|\b[\w-]+\.(com|net|org|io|me|gg|tv|app|link)\b/i.test(s) || (s.match(/\d/g) ?? []).length > 6) fail(400, 'no_contact', 'Leave out links, @names and phone numbers');
   return s;

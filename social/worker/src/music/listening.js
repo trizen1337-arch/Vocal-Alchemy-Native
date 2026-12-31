@@ -8,6 +8,7 @@ import { requireUser, rank } from '../auth.js';
 import { permissionSql } from '../editorialAccess.js';
 import { independentWork } from '../editorialConflicts.js';
 import { readAgeCapabilities } from '../age.js';
+import { plainFor } from '../ages.js';
 import { trackViews, person, personCols, beatViews } from '../views.js';
 import { hiddenIds, hiddenFromSql, blockedEither, withFollowing } from '../graph.js';
 import { visibleTrack } from '../tracks.js';
@@ -65,7 +66,7 @@ const parse = (text, or) => { try { return text ? JSON.parse(text) : or; } catch
 async function listenerOf(env, user) {
   const [row, able] = await Promise.all([env.DB.prepare(`SELECT * FROM listening WHERE user_id = ?`).bind(user.id).first(), readAgeCapabilities(env, user)]);
   const l = row ?? EMPTY, wants = parse(l.wants, {});
-  return { ...l, id: user.id, user, personal: !!l.personal && !able.youthFiltering, clean: !!l.clean || able.youthFiltering, young: able.youthFiltering, wants: { more: wants.more ?? [], less: wants.less ?? [] } };
+  return { ...l, id: user.id, user, personal: !!l.personal && !able.youthFiltering && !plainFor(env, user), clean: !!l.clean || able.youthFiltering, young: able.youthFiltering, wants: { more: wants.more ?? [], less: wants.less ?? [] } };
 }
 const put = (env, id, set) => {
   const cols = Object.keys(set);

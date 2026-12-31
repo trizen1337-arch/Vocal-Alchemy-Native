@@ -6,6 +6,7 @@
 
 import { fail, json, body, now, newId, weekOf, weekStart, cached, forget, HOUR, DAY } from './util.js';
 import { requireUser } from './auth.js';
+import { plainFor } from './ages.js';
 import { RULES } from './rules.js';
 import { allowance } from './members.js';
 import { trackViews } from './views.js';
@@ -191,7 +192,8 @@ export async function feedHot(request, env, url) {
   const from = Math.max(0, Math.min(400, Number(url.searchParams.get('from')) || 0));
   const crew = new Set(line.pushed.filter((e) => e[2]).map((e) => e[0]));
   const t = now(env), asof = Number(url.searchParams.get('asof')), at = asof > t - DAY && asof <= t ? asof : t;
-  const heard = new Set((await env.DB.prepare(`SELECT DISTINCT track_id FROM plays WHERE user_id = ? AND created_at > ? AND created_at < ?`)
+  // A plain feed is in the same order for everybody.
+  const heard = plainFor(env, viewer) ? new Set() : new Set((await env.DB.prepare(`SELECT DISTINCT track_id FROM plays WHERE user_id = ? AND created_at > ? AND created_at < ?`)
     .bind(viewer.id, at - RULES.hot.heardDays * DAY, at).all()).results.map((r) => r.track_id));
   // One's own songs are no news either.
   const known = (e) => heard.has(e[0]) || e[1] === viewer.id;

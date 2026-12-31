@@ -15,6 +15,17 @@ export function classifyBirthday(value, at) {
 }
 
 const bands = ['under_13', '13_15', '16_17', 'adult'];
+export const isMinor = (band) => bands.indexOf(band) >= 0 && band !== 'adult';
+
+/** What a store's age range comes to: by its lower end, so that a range across two groups counts as the younger one. */
+export function bandOfRange(lower) {
+  if (!Number.isInteger(lower) || lower < 0 || lower > 125) return 'unknown';
+  return lower < 13 ? 'under_13' : lower < 16 ? '13_15' : lower < 18 ? '16_17' : 'adult';
+}
+export const younger = (a, b) => (!isMinor(a) ? (isMinor(b) ? b : a === 'adult' || b === 'adult' ? 'adult' : 'unknown') : isMinor(b) && bands.indexOf(b) < bands.indexOf(a) ? b : a);
+
+/** SQL: whether [u] isn't known to be under 18. */
+export const grownSql = (u) => `(${u}.age_band IN ('unknown', 'adult') AND NOT EXISTS (SELECT 1 FROM account_age_signals WHERE user_id = ${u}.id AND band != 'adult'))`;
 
 // Only server-verified platform observations belong in signal. Client fields
 // cannot grant capabilities. Unknown accounts from before rollout retain access.

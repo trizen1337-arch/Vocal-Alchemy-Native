@@ -50,6 +50,8 @@ import * as hearings from './hearings.js';
 import * as reviews from './teamreviews.js';
 import * as safety from './safety.js';
 import * as quiet from './quiet.js';
+import * as ages from './ages.js';
+import * as young from './young.js';
 import * as referrals from './referrals.js';
 import * as editorial from './editorial.js';
 import { rewardPolicy, setRewardPolicy } from './editorialRewards.js';
@@ -108,6 +110,30 @@ const ROUTES = [
   ['DELETE', '/v1/quiet/songs/:id', (r, env, u, id) => quiet.dropSong(r, env, id)],
   ['GET', '/v1/admin/quiet', (r, env) => quiet.people(r, env)],
   ['POST', '/v1/admin/quiet', (r, env) => quiet.invite(r, env)],
+
+  // Ages: what the store says, a parent's yes, and what people under 18 hear and post (ages.js, young.js)
+  ['GET', '/v1/me/age', (r, env) => ages.myAge(r, env)],
+  ['POST', '/v1/me/age-signal', (r, env) => ages.takeSignal(r, env)],
+  ['POST', '/v1/me/young/code', (r, env) => ages.makeCode(r, env)],
+  ['GET', '/v1/parent', (r, env) => ages.mineAsParent(r, env)],
+  ['POST', '/v1/parent', (r, env) => ages.claimYoung(r, env)],
+  ['PATCH', '/v1/parent/:handle', (r, env, u, h) => ages.setYoung(r, env, h)],
+  ['DELETE', '/v1/parent/:handle', (r, env, u, h) => ages.dropYoung(r, env, h)],
+  ['POST', '/v1/parent/:handle/delete', (r, env, u, h) => ages.dropYoung(r, env, h, profile.erase)],
+  ['GET', '/v1/admin/young', (r, env) => ages.youngQueue(r, env)],
+  ['POST', '/v1/admin/young', (r, env) => ages.checkYoung(r, env)],
+  ['GET', '/v1/shelf', (r, env) => young.shelf(env)],
+  ['GET', '/v1/shelf/:id/audio', (r, env, u, id) => young.shelfAudio(r, env, id)],
+  ['PUT', '/v1/shelf/:id', (r, env, u, id) => young.onShelf(r, env, id, true)],
+  ['DELETE', '/v1/shelf/:id', (r, env, u, id) => young.onShelf(r, env, id, false)],
+  ['GET', '/v1/young/songs', (r, env, u) => young.songs(r, env, u)],
+  ['GET', '/v1/young/mine', (r, env) => young.mine(r, env)],
+  ['POST', '/v1/young/songs', (r, env) => young.makeSong(r, env)],
+  ['PUT', '/v1/young/songs/:id/audio', (r, env, u, id) => young.sendAudio(r, env, id)],
+  ['GET', '/v1/young/songs/:id/audio', (r, env, u, id) => young.songAudio(r, env, id)],
+  ['DELETE', '/v1/young/songs/:id', (r, env, u, id) => tracks.deleteTrack(r, env, id)],
+  ['PUT', '/v1/young/songs/:id/save', (r, env, u, id) => young.save(r, env, id, true)],
+  ['DELETE', '/v1/young/songs/:id/save', (r, env, u, id) => young.save(r, env, id, false)],
 
   // Accounts
   ['POST', '/v1/admin/age-review', reviewAge],
@@ -482,7 +508,7 @@ const ROUTES = [
 
   // Reports, and the team's tools
   ['POST', '/v1/reports', (r, env) => mod.report(r, env)],
-  ['GET', '/v1/features', (r, env) => safety.features(env, { quiet: quiet.quietOn(env), blindBattles: true })],
+  ['GET', '/v1/features', (r, env) => safety.features(env, { quiet: quiet.quietOn(env), blindBattles: true, ages: ages.agesFeature(env) })],
   ['GET', '/v1/safety/holds', (r, env) => safety.list(r, env)],
   ['GET', '/v1/safety/holds/:id', (r, env, u, id) => safety.open(r, env, id)],
   ['POST', '/v1/safety/holds/:id', (r, env, u, id) => safety.decide(r, env, id)],
@@ -540,6 +566,7 @@ export async function handle(request, env) {
     pathMatched = true;
     if (route.method !== method) continue;
     try {
+      await ages.gate(request, env, method, url.pathname);
       if (route.communityWrite) await requireCommunityRules(request, env, route.communityWrite === true ? 'publish' : route.communityWrite);
       return await route.handler(request, env, url, ...m.slice(1).map(decodeURIComponent));
     } catch (e) {

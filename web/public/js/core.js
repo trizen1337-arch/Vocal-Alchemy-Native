@@ -212,7 +212,7 @@ class Session extends Store {
   get me() { return this.#me; }
   set me(x) { this.#me = x; if (x) keep.set('listener', x.hereFor === 'listen'); }
   /** Here to listen and be around people: a simpler app, without the studio. As it was last time until the server has said. */
-  get listener() { return this.#me ? this.#me.hereFor === 'listen' : this.#me === null && keep.get('listener') === true; }
+  get listener() { return this.#me ? this.#me.hereFor === 'listen' && !this.#me.young : this.#me === null && keep.get('listener') === true; }
   tab = 'feed';
   feedSection = 0;
   selectFeedSection = (index) => {
@@ -501,7 +501,7 @@ class Session extends Store {
     return this.me;
   };
   pulse = async () => {
-    if (!this.signedIn) return;
+    if (!this.signedIn || this.me.young) return;
     const p = await this.quietly(() => api.get('/v1/pulse?barvis=1&cypher=1&shared=1&feedback=1'));
     if (!p) return;
     this.unreadChats = p.chats || 0;

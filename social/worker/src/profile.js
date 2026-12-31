@@ -1,5 +1,7 @@
 import { reviewerSql, selectionSql } from './editorialAccess.js';
 import { holdBeforeLeaving } from './safety.js';
+import { ageView, leavingYoung } from './ages.js';
+import { grownSql } from './age.js';
 import { leavingQuiet } from './quiet.js';
 import { artistPath, publicArtist, publicOrigin } from './publicLinks.js';
 import { requireCommunityRules, rulesAccepted } from './communityRules.js';
@@ -49,7 +51,7 @@ export async function profileOf(env, id, viewerId) {
   const own = viewerId === id;
   const t = now(env);
   const [user, sums, battles, crew, rel] = await env.DB.batch([
-    env.DB.prepare(`SELECT *, (${publicArtist}) share_eligible ${own ? `, ${selectionSql('u', '?1')} can_curate, ${reviewerSql('u')} can_review` : ''} FROM users u WHERE id = ?2`).bind(t, id),
+    env.DB.prepare(`SELECT *, (${publicArtist}) share_eligible, NOT ${grownSql('u')} minor, EXISTS (SELECT 1 FROM account_age_signals WHERE user_id = u.id AND band != 'adult') age_signal, EXISTS (SELECT 1 FROM account_age_signals WHERE user_id = u.id AND band = 'adult') age_adult ${own ? `, ${selectionSql('u', '?1')} can_curate, ${reviewerSql('u')} can_review` : ''} FROM users u WHERE id = ?2`).bind(t, id),
     env.DB.prepare(
       `SELECT COUNT(*) tracks, COALESCE(SUM(plays_n), 0) plays, COALESCE(SUM(likes_n), 0) likes, COALESCE(SUM(featured_at IS NOT NULL), 0) featured
          FROM tracks WHERE user_id = ? AND status = 'live' AND is_calibration = 0 AND battle_only = 0`,
@@ -125,6 +127,12 @@ export async function profileOf(env, id, viewerId) {
     out.canCurate = !!u.can_curate;
     out.canReview = !!u.can_review;
     out.judgeFor = u.judge_for;
+    const age = await ageView(env, u);
+    if (age.young) out.young = age.young;
+    out.plain = age.plain;
+  } else if (u.minor) {
+    // Of somebody under 18 others see a name and songs, and nothing to find or reach them by.
+    Object.assign(out, { bio: '', city: '', links: [], avatar: null, banner: null, online: false, crew: null, publicProfileUrl: null, noContact: true, youFollow: !!r.following, followsYou: false, youBlocked: !!r.blocked });
   } else if (viewerId) {
     out.youFollow = !!r.following;
     out.followsYou = !!r.followsYou;
@@ -198,6 +206,11 @@ export async function myBlocks(request, env) {
 export async function deleteMe(request, env) {
   const user = await requireUser(request, env);
   if (user.password_hash) requireFresh(env, user);
+  await erase(env, user);
+  return json({ ok: true });
+}
+/** The account of [user] and all of it, asked for by themselves or by the parent who looks after it (ages.js). */
+export async function erase(env, user) {
   if (user.owner && (await env.DB.prepare(`SELECT 1 FROM users WHERE id != ? AND deleted = 0 LIMIT 1`).bind(user.id).first())) {
     fail(409, 'owner_stays', "The owner's account stays as long as others use Deivox");
   }
@@ -223,6 +236,7 @@ export async function deleteMe(request, env) {
     q('DELETE FROM play_beta_entries WHERE user_id = ? AND holds_seat = 0', id),
     q("UPDATE play_beta_entries SET status = 'withdrawn', user_id = NULL, updated_at = ? WHERE user_id = ?", now(env), id),
     q('DELETE FROM account_age_signals WHERE user_id = ?', id),
+    ...leavingYoung(env, id),
     q('DELETE FROM editorial_assignments WHERE user_id = ?', id),
     q(`UPDATE tracks SET status = 'removed', title = 'Deleted song', bytes = 0, audio_key = NULL, preview_key = NULL, cover = NULL, lyrics = '', description = '', beat_credit = '', guests = '', shared = 0,
          sound_tags = '', writing_tags = '', going_for = '', facts = '', meant = '' WHERE user_id = ?`, id),
@@ -275,5 +289,4 @@ export async function deleteMe(request, env) {
          password_hash = NULL, recovery_hash = '', totp_secret = NULL, totp_on = 0, google_subject = NULL, verified_email = NULL, email_password_hash = NULL, age_band = 'unknown', age_hold = 0, age_source = NULL, age_recorded_at = NULL, role = 'user', owner = 0, muted_until = 0, premium_until = 0, banned = 1, deleted = 1, followers_n = 0, following_n = 0 WHERE id = ?`, `gone_${id.slice(2)}`, id),
     forget(env, 'hot'),
   ]);
-  return json({ ok: true });
 }

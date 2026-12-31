@@ -51,7 +51,7 @@ Rehearsed on Dec 31 with `tools/rehearsal/rehearse.mjs` in Cloudflare's own runt
 and a battle, all good: the old server runs on the new database, everybody is still signed in on the new one, and going back to the old server after the new one was used works
 too, except that it lets people hear blind calls. **The database goes first**: the new server on the old one fails for Battle Radio, the feed and picks.
  **0043 and 0044 have
-to be there before this server goes up, also with both flags off.** New ones start at 0048.
+to be there before this server goes up, also with both flags off.** New ones start at 0050 (0048 sound maps, 0049 ages).
 
 ## The preview app and its server
 

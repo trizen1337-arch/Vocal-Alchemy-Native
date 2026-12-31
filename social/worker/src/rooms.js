@@ -258,7 +258,7 @@ export async function removeMember(request, env, id, handle) {
   if (room.kind === 'crew') fail(409, 'crew_room');
   const { member } = await access(env, room, user);
   if (!canManage(user, member, room)) fail(403, 'not_manager');
-  const other = await userByHandle(env, handle);
+  const other = await userByHandle(env, handle, { young: true });
   const om = await memberRow(env, room.id, other.id);
   if (!om) return json({ ok: true });
   if (om.role === 'owner') fail(403, 'owner');

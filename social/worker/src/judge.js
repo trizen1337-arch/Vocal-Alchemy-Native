@@ -3,6 +3,7 @@
 // played. Judging is double-blind: the judge gets no title, artist or track
 // id until the rating is locked in, and the artist never learns who judged.
 
+import { grownSql } from './age.js';
 import { fail, json, body, now, rand, newId, int, str, dayOf, weekOf, bump, forget, DAY } from './util.js';
 import { requireUser, requireAdmin, requireAbove } from './auth.js';
 import { logged } from './team.js';
@@ -56,7 +57,7 @@ function assignmentView(a, track, session) {
 // never twice.
 const ELIGIBLE = `
   FROM tracks t JOIN users u ON u.id = t.user_id
- WHERE ${LISTENABLE} AND t.kind = 'song' AND t.battle_only = 0 AND t.user_id != ?1
+ WHERE ${LISTENABLE} AND ${grownSql('u')} AND t.kind = 'song' AND t.battle_only = 0 AND t.user_id != ?1
    AND t.user_id NOT IN (SELECT artist_id FROM assignments WHERE judge_id = ?1 AND created_at >= ?2)
    AND t.id NOT IN (SELECT track_id FROM track_feats WHERE user_id = ?1 UNION ALL SELECT track_id FROM feat_asks WHERE user_id = ?1 AND status = 'asked')
    AND t.id NOT IN (SELECT track_id FROM assignments WHERE judge_id = ?1)`;

@@ -1,6 +1,7 @@
 // Follows and blocks, and the checks other stages build on.
 
 import { fail, json, now, dayOf } from './util.js';
+import { grownSql } from './age.js';
 import { requireUser } from './auth.js';
 import { profileOf } from './profile.js';
 import { person, personCols } from './views.js';
@@ -38,15 +39,19 @@ export async function canReach(env, a, b) {
   return !r.blocked && !!(r.mutual || r.crew);
 }
 
-export async function userByHandle(env, handle) {
-  const u = await env.DB.prepare(`SELECT * FROM users WHERE handle = ?`).bind(String(handle).replace(/^@/, '')).first();
-  if (!u || u.banned) fail(404, 'no_user');
+/**
+ * Somebody by their handle. Whoever is known to be under 18 isn't there for writing to, asking, inviting or giving, so that
+ * is how it is unless [young] says that this only looks, blocks, takes away or is the team's.
+ */
+export async function userByHandle(env, handle, { young = false } = {}) {
+  const u = await env.DB.prepare(`SELECT u.*, NOT ${grownSql('u')} minor FROM users u WHERE handle = ?`).bind(String(handle).replace(/^@/, '')).first();
+  if (!u || u.banned || (u.minor && !young)) fail(404, 'no_user');
   return u;
 }
 
 export async function getProfile(request, env, handle) {
   const viewer = await requireUser(request, env);
-  const u = await userByHandle(env, handle);
+  const u = await userByHandle(env, handle, { young: true });
   if (u.id !== viewer.id) {
     // Someone who blocked you looks like no one.
     const blockedYou = await env.DB.prepare(`SELECT 1 FROM blocks WHERE blocker_id = ? AND blocked_id = ?`).bind(u.id, viewer.id).first();
@@ -59,10 +64,11 @@ export async function getProfile(request, env, handle) {
 
 export async function follow(request, env, handle, on) {
   const viewer = await requireUser(request, env);
-  const u = await userByHandle(env, handle);
+  const u = await userByHandle(env, handle, { young: true });
   if (u.id === viewer.id) fail(400, 'self');
   let r;
   if (on) {
+    if (u.minor) fail(403, 'not_for_you', "You can't follow this artist");
     if (await blockedEither(env, viewer.id, u.id)) fail(403, 'blocked');
     r = await env.DB.prepare(`INSERT OR IGNORE INTO follows (follower_id, followee_id, created_at) VALUES (?, ?, ?)`)
       .bind(viewer.id, u.id, now(env)).run();
@@ -78,7 +84,7 @@ export async function follow(request, env, handle, on) {
 /** A block cuts both follows and hides each from the other everywhere. */
 export async function block(request, env, handle, on) {
   const viewer = await requireUser(request, env);
-  const u = await userByHandle(env, handle);
+  const u = await userByHandle(env, handle, { young: true });
   if (u.id === viewer.id) fail(400, 'self');
   if (on) {
     await env.DB.batch([
@@ -116,7 +122,7 @@ export async function withFollowing(env, rows, viewerId) {
 
 export async function listFollows(request, env, handle, which) {
   const viewer = await requireUser(request, env);
-  const u = await userByHandle(env, handle);
+  const u = await userByHandle(env, handle, { young: true });
   const sql = which === 'followers'
     ? `SELECT ${personCols('u', 'u')} FROM follows f JOIN users u ON u.id = f.follower_id WHERE f.followee_id = ? AND u.banned = 0`
     : `SELECT ${personCols('u', 'u')} FROM follows f JOIN users u ON u.id = f.followee_id WHERE f.follower_id = ? AND u.banned = 0`;

@@ -9,6 +9,7 @@ import { logged } from './team.js';
 import { RULES, REACTIONS, GENRES } from './rules.js';
 import { prize } from './rewards.js';
 import { allowance } from './members.js';
+import { grownSql } from './age.js';
 import { hiddenFromSql, blockedEither } from './graph.js';
 import { trackView, trackViews, sealedSql, person, personCols } from './views.js';
 import { notice, runAll, milestone } from './notices.js';
@@ -75,7 +76,7 @@ async function namedIds(env, user, list) {
   const out = [];
   for (const h of list) {
     const handle = String(h).replace(/^@/, '').toLowerCase();
-    const u = await env.DB.prepare(`SELECT id, handle FROM users WHERE handle = ? AND banned = 0`).bind(handle).first();
+    const u = await env.DB.prepare(`SELECT id, handle FROM users u WHERE handle = ? AND banned = 0 AND ${grownSql('u')}`).bind(handle).first();
     // Whoever has blocked them, or is blocked, isn't there for them.
     if (!u || (u.id !== user.id && (await blockedEither(env, user.id, u.id)))) fail(404, 'no_user', `Nobody is called @${handle.slice(0, 30)}`);
     if (u.id !== user.id && !out.some((x) => x.id === u.id)) out.push(u);
@@ -690,6 +691,8 @@ export async function writeComment(env, viewer, b, { target, tellIds, track = nu
 export async function postComment(request, env, id) {
   const viewer = await requireUser(request, env);
   const track = await visibleTrack(env, id, viewer);
+  // Nobody writes to somebody under 18 here, however kindly.
+  if (!(await env.DB.prepare(`SELECT ${grownSql('u')} yes FROM users u WHERE id = ?`).bind(track.user_id).first())?.yes) fail(403, 'comments_closed', 'Comments are off for this song');
   const cid = await writeComment(env, viewer, await body(request), { target: id, tellIds: [track.user_id], track: id });
   return json({ id: cid }, 201);
 }
