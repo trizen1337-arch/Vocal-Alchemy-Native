@@ -138,7 +138,6 @@ export async function makeCode(request, env) {
 
 /** A grown-up who may look after somebody: they gave a birthday and it said 18 or over, and nothing says otherwise. */
 async function grownUp(request, env) {
-  if (!groupsOpen(env).length) fail(404, 'not_found');
   const user = await requireUser(request, env);
   if ((!user.owner && user.age_band !== 'adult') || user.age_hold || user.play_reviewer || isMinor(await groupOf(env, user))) fail(403, 'grown_ups_only', 'This needs an account whose date of birth says 18 or over');
   return user;
@@ -151,6 +150,7 @@ const noted = (env, by, did, about) => env.DB.prepare(`INSERT INTO mod_actions (
 
 /** POST /v1/parent {code, agreed: true, words}. The password was typed a moment ago. */
 export async function claimYoung(request, env) {
+  if (!groupsOpen(env).length) fail(404, 'not_found');
   const user = await grownUp(request, env), b = await body(request);
   requireFresh(env, user);
   if (b.agreed !== true || b.words !== WORDS) fail(400, 'agree_first', 'Read what your yes covers and say that you are their parent or guardian');
@@ -219,7 +219,7 @@ export async function checkYoung(request, env) {
   const owner = await ownerOnly(request, env), b = await body(request);
   requireFresh(env, owner);
   if (typeof b.handle !== 'string' || typeof b.ok !== 'boolean') fail(400, 'bad_field');
-  const y = await env.DB.prepare(`SELECT y.user_id FROM young_people y JOIN users u ON u.id = y.user_id AND u.deleted = 0 WHERE u.handle = ? AND y.parent_id IS NOT NULL`).bind(b.handle).first() || fail(404, 'no_user');
+  const y = await env.DB.prepare(`SELECT u.*, y.user_id FROM young_people y JOIN users u ON u.id = y.user_id AND u.deleted = 0 WHERE u.handle = ? AND y.parent_id IS NOT NULL`).bind(b.handle).first() || fail(404, 'no_user');
   if (b.ok && !groupsOpen(env).includes(await groupOf(env, y))) fail(403, 'not_for_you');
   await env.DB.batch([
     b.ok ? env.DB.prepare(`UPDATE young_people SET checked_by = ?, checked_at = ? WHERE user_id = ?`).bind(owner.id, now(env), y.user_id)
