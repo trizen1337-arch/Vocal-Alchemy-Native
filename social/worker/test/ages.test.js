@@ -168,7 +168,7 @@ const addresses = [...source.matchAll(/\['(GET|HEAD|POST|PUT|PATCH|DELETE)', ['`
 const ACCOUNT = `GET /v1/health|GET /v1/legal|GET /rules|GET /privacy|GET /takedown|GET /terms|GET /delete-account|GET /child-safety|GET /v1/app|GET /v1/emoji|GET /v1/features|GET /v1/community-rules|POST /v1/problems|GET /v1/looks/x1
 GET /v1/me|DELETE /v1/me|GET /v1/me/age|POST /v1/me/age-signal|GET /v1/me/identity|GET /v1/me/devices|DELETE /v1/me/devices|DELETE /v1/me/devices/x1|DELETE /v1/me/rules|DELETE /v1/me/google|DELETE /v1/me/email|DELETE /v1/me/public-profile
 POST /v1/login|POST /v1/signout|POST /v1/password/claim|POST /v1/me/confirm|POST /v1/me/password|POST /v1/me/recovery-code|POST /v1/me/two-step|PUT /v1/me/two-step|DELETE /v1/me/two-step
-GET /v1/shelf|GET /v1/shelf/x1/audio|GET /v1/young/mine|GET /v1/young/songs/x1/audio|DELETE /v1/young/songs/x1`.split(/[|\n]/);
+GET /v1/shelf|GET /v1/shelf/x1/audio|POST /v1/shelf/x1/report|GET /v1/young/mine|GET /v1/young/songs/x1/audio|DELETE /v1/young/songs/x1`.split(/[|\n]/);
 const INSIDE = ['GET /v1/young/songs', 'PUT /v1/young/songs/x1/save', 'DELETE /v1/young/songs/x1/save', 'POST /v1/me/rules', 'POST /v1/reports'];
 
 test('of every address there is, each group reaches its own few', async () => {
@@ -309,4 +309,50 @@ test('a plain feed is in the same order for everybody until 18 is more than type
   assert.equal((await w.get('/v1/me', mum)).body.user.plain, true);
   assert.equal((await said(mum, 18)).body.plain, false);
   assert.notDeepEqual(await order(mum), first);
+});
+
+test('disabling youth flags preserves guardian revocation and does not reopen a youth account', async () => {
+  const { w, mum, artist, kid } = await town();
+  const teen = await kid('teenoff', '16_17', true);
+  w.env.YOUNG_ACCOUNTS = '';
+  w.env.AGE_SIGNAL = 'false';
+  w.env.KIDS_SHELF = 'false';
+  const guardian = await w.get('/v1/parent', mum);
+  assert.equal(guardian.body.on, false);
+  assert.equal(guardian.body.people[0].handle, 'teenoff');
+  assert.equal(guardian.body.people[0].mayPost, false);
+  assert.deepEqual((await w.get('/v1/parent', artist)).body.people, []);
+  assert.equal((await w.patch('/v1/parent/teenoff', mum, { mayPost: true })).status, 403);
+  assert.equal((await w.get('/v1/me/age', teen)).body.young.state, 'closed');
+  assert.equal((await w.get('/v1/shared?tab=mine', teen)).status, 403);
+  assert.equal((await w.del('/v1/parent/teenoff', mum)).status, 200);
+  assert.deepEqual((await w.get('/v1/parent', mum)).body.people, []);
+});
+
+test('direct youth audio and saved-song access honor blocking in both directions', async () => {
+  const { w, artist, kid } = await town();
+  const teen = await kid('teenaudio', '16_17'), id = await w.track(artist, 'A clean song', 60_000);
+  assert.equal((await w.get(`/v1/young/songs/${id}/audio`, teen)).status, 200);
+  // Seed a block as a would-be blocked adult; the youth cannot access social block routes.
+  w.sql('INSERT INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?) RETURNING 1', artist.id, teen.id, w.now());
+  assert.equal((await w.get('/v1/young/songs', teen)).body.songs.some(s => s.id === id), false);
+  assert.equal((await w.get(`/v1/young/songs/${id}/audio`, teen)).status, 404);
+  assert.equal((await w.put(`/v1/young/songs/${id}/save`, teen)).status, 404);
+  w.sql('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ? RETURNING 1', artist.id, teen.id);
+  w.sql('INSERT INTO blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, ?) RETURNING 1', teen.id, artist.id, w.now());
+  assert.equal((await w.get(`/v1/young/songs/${id}/audio`, teen)).status, 404);
+  assert.equal((await w.put(`/v1/young/songs/${id}/save`, teen)).status, 404);
+});
+
+test('anonymous shelf report removes the shelf listing, not the underlying public track', async () => {
+  const { w, boss, artist } = await town({ KIDS_SHELF: 'true' });
+  const id = await w.track(artist, 'Shelf song', 60_000);
+  assert.equal((await w.put(`/v1/shelf/${id}`, boss, { heard: true })).status, 201);
+  const r = await w.post(`/v1/shelf/${id}/report`, null);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('set-cookie'), null);
+  assert.equal((await w.get(`/v1/shelf/${id}/audio`)).status, 404);
+  assert.equal(w.sql('SELECT status FROM tracks WHERE id = ?', id).status, 'live');
+  assert.equal(w.sql("SELECT COUNT(*) n FROM reports WHERE target_id = ? AND reporter_id = 'shelf'", id).n, 1);
+  assert.equal((await w.post(`/v1/shelf/${id}/report`, null)).status, 404);
 });

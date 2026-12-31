@@ -137,3 +137,15 @@ The earlier "Not built" list above is historical; this checkpoint supersedes ite
 - Policy draft requirements (not publication): review retained data, account eligibility, guardian verification/revocation/deletion, youth voice/audio and moderation, public posting, shelf privacy and limits, reporting and age correction, no behavioral feed or autoplay, and Play target audience/Data safety disclosures. Do not claim legal compliance or enable children until independent review and owner approval.
 
 All six family/youth feature flags remain unchanged/off; no production migration, deployment, release, or merge. Beta 6 is not touched.
+
+
+## Beta 7 candidate checkpoint — Dec 31, 2026
+
+Integrated into `codex/beta7-candidate` from Beta 6 a64e8e70. Flags remain off, no under-13 accounts, no live migration, no vaAge build. This checkpoint supersedes the previous readiness notes only for code changes, not validation.
+
+- Fixed the startup redirect that hid the guardian page for signed-in youth (run 53032277888). Restricted direct routes also return to the youth Songs screen; the original browser expectations are retained and a collaboration deep-link case is added.
+- Existing guardians can discover relationships and revoke/delete with flags off; new claims, approvals and posting permission stay closed for disabled groups. Direct audio and save enforce blocking; the anonymous shelf has a fixed-content report action. Local Studio remains available, cloud collaboration is unavailable to youth.
+- Android screens and plain playback remain merged. Keep the Play adult gate as long as younger groups are disabled. Build without vaAge. The browser and device checks must pass before activation.
+- No date of birth is retained; automatic birthday transition cannot be safely implemented from an age band alone. Keep fresh same-sign-in signals and owner review as the correction/transition mechanism. Do not collect birth dates or documents for this candidate.
+- Draft disclosures and owner review checklist: [POLICY-DRAFT.md](POLICY-DRAFT.md). Actual legal review, Play Data safety submission, real Play age response, guardian verification, physical phone and offline/accessibility testing remain approval or device-dependent. Do not enable anything based on this checkpoint.
+- Migration 0049 is existing; next new migration number is 0050. No new migration added or applied.

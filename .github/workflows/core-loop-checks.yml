@@ -5,7 +5,7 @@
 name: Core loop checks
 on:
   push:
-    branches: ['codex/beta6-staging', 'claude/**', 'codex/scratch-deck-completion', 'codex/smart-input-defect-remediation', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor']
+    branches: ['codex/beta7-candidate', 'codex/beta6-staging', 'claude/**', 'codex/scratch-deck-completion', 'codex/smart-input-defect-remediation', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor']
 permissions:
   contents: read
 concurrency:
@@ -38,6 +38,7 @@ jobs:
         run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaPlay=true :app:compileDebugKotlin
       # The same with Google's age check in it, which no copy that is handed out has (docs/age-access/HANDOFF.md).
       - name: Compile the one with the age check
+        if: github.ref != 'refs/heads/codex/beta7-candidate'
         run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaPlay=true -PvaAge=true :app:compileDebugKotlin
       - uses: actions/cache/restore@v4
         id: runtime
@@ -162,6 +163,9 @@ jobs:
           test -d "$ANDROID_HOME/ndk/28.2.13676358"
       - name: Compile preview APK
         run: ./gradlew --no-daemon --max-workers=2 -PvaPreview=true :app:assembleDebug
+      - name: Compile Play Kotlin without the age SDK for Beta 7
+        if: github.ref == 'refs/heads/codex/beta7-candidate'
+        run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaPlay=true :app:compileDebugKotlin
       - name: Name, icon and ID as packaged
         run: |
           # Google's shop is in the other copy, and nothing of it in this one.

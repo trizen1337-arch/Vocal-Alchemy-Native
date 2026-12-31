@@ -44,6 +44,8 @@ try {
   // A direct URL must not make an adult screen appear.
   await kid.goto(town.url + '/chats');
   await kid.getByText('Ask a parent or guardian', { exact: true }).waitFor();
+  await kid.goto(town.url + '/collab/new');
+  await kid.getByText('Ask a parent or guardian', { exact: true }).waitFor();
   await api('POST', '/demo/ages', boss, { plain: true });
   const pass = await api('POST', '/v1/me/young/code', member.token);
   await api('POST', '/v1/parent', boss, { code: pass.code, agreed: true, words: '1' });

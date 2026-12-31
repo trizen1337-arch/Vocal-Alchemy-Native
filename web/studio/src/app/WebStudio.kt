@@ -402,7 +402,7 @@ private fun Studio() {
                 summaries = summaries,
                 library = webLibrary(entries) { id, title -> scope.launch { openShared(id, title, null, null, micOrUsb) } },
                 loading = false,
-                onOpen = { e -> scope.launch { org.paw.app.model.SharedLink.of(e.dir)?.takeIf { page.signedIn() as Boolean && page.online() as Boolean }?.let { openShared(it.id, it.title, null, null, micOrUsb, own = e.dir) } ?: openSong(e.dir) } },
+                onOpen = { e -> scope.launch { org.paw.app.model.SharedLink.of(e.dir)?.takeIf { page.signedIn() as Boolean && page.online() as Boolean && page.libraryAllowed() as Boolean }?.let { openShared(it.id, it.title, null, null, micOrUsb, own = e.dir) } ?: openSong(e.dir) } },
                 onCreate = {
                     val input = usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) }
                     create({ store.createIdea(input, armed = input != null) }) { openSong(it) }
@@ -569,17 +569,19 @@ fun main() {
 // Uses the same list and local-ID merge as Android. Only the view-scoped
 // browser bridge talks to the authenticated shared-project endpoint.
 @Composable
-private fun webLibrary(entries: List<ProjectStore.Entry>, open: (String, String) -> Unit): StudioLibraryState {
+private fun webLibrary(entries: List<ProjectStore.Entry>, open: (String, String) -> Unit): StudioLibraryState? {
     val links = remember(entries) {
         entries.mapNotNull { e -> org.paw.app.model.SharedLink.of(e.dir)?.id?.let { e.dir to it } }.toMap()
     }
     var projects by remember { mutableStateOf(emptyList<StudioLibraryProject>()) }
     var signedIn by remember { mutableStateOf(page.signedIn() as Boolean) }
+    var allowed by remember { mutableStateOf(page.libraryAllowed() as Boolean) }
     var status by remember { mutableStateOf<String?>("Getting collaborations…") }
     DisposableEffect(Unit) {
         val dispose = page.watchLibrary { text: String ->
             val result = JSONObject(text)
             signedIn = result.optBoolean("signedIn")
+            allowed = result.optBoolean("allowed")
             status = result.optString("status").ifBlank { null }
             val songs = result.getJSONArray("projects")
             projects = List(songs.length()) { i ->
@@ -592,10 +594,11 @@ private fun webLibrary(entries: List<ProjectStore.Entry>, open: (String, String)
         onDispose { dispose() }
     }
     LaunchedEffect(projects) { web.Faces.need(projects.joinToString { it.title + it.summary + (it.presence ?: "") }) }
+    if (!allowed) return null
     return StudioLibraryState(links, projects, signedIn, status,
         onStart = { page.libraryStart() },
         onOpen = { project ->
-            if (project.canOpen && page.signedIn() as Boolean && page.online() as Boolean) open(project.id, project.title)
+            if (project.canOpen && page.signedIn() as Boolean && page.online() as Boolean && page.libraryAllowed() as Boolean) open(project.id, project.title)
             else page.libraryDetails(project.id)
         },
         onDetails = { page.libraryDetails(it) })

@@ -41,7 +41,9 @@ export async function groupOf(env, user) {
 
 /** Null for a grown-up, or {group, state: closed | parent | check | open, mayPost}. */
 export async function youngOf(env, user) {
-  if (!strict(env)) return null;
+  // Previously enrolled minors stay restricted after enrolment is disabled.
+  // Preserve the legacy off-switch for un-enrolled, signal-only adult accounts.
+  if (!strict(env) && !isMinor(user.age_band) && (!user.age_signal || !await env.DB.prepare('SELECT 1 FROM young_people WHERE user_id = ?').bind(user.id).first())) return null;
   const group = await groupOf(env, user);
   if (!isMinor(group)) return null;
   if (!groupsOpen(env).includes(group)) return { group, state: 'closed', mayPost: false };
@@ -61,7 +63,7 @@ const ALWAYS = list(
   'GET,DELETE /v1/me', 'GET /v1/me/(identity|devices|age)', 'POST /v1/me/age-signal', 'POST /v1/(signout|login)', 'POST /v1/password/claim',
   'POST /v1/me/(confirm|password|recovery-code)', 'POST,PUT,DELETE /v1/me/two-step', 'DELETE /v1/me/devices(/[^/]+)?', 'DELETE /v1/me/(rules|google|email|public-profile)',
   'GET /v1/(health|legal|app|features|community-rules|emoji)', 'GET /(rules|privacy|terms|takedown|delete-account|child-safety)', 'POST /v1/problems',
-  'GET /v1/shelf', 'GET /v1/shelf/[^/]+/audio', 'GET /v1/young/mine', 'GET /v1/young/songs/[^/]+/audio', 'DELETE /v1/young/songs/[^/]+', 'GET /v1/looks/[^/]+',
+  'GET /v1/shelf', 'GET /v1/shelf/[^/]+/audio', 'POST /v1/shelf/[^/]+/report', 'GET /v1/young/mine', 'GET /v1/young/songs/[^/]+/audio', 'DELETE /v1/young/songs/[^/]+', 'GET /v1/looks/[^/]+',
 );
 const WAITING = list('POST /v1/me/young/code');
 const OPEN = list('GET /v1/young/songs', 'PUT,DELETE /v1/young/songs/[^/]+/save', 'POST /v1/me/rules', 'POST /v1/reports');
@@ -70,7 +72,7 @@ const inside = (rules, method, path) => rules.some(([m, re]) => m.includes(metho
 
 /** Called before every route. Whoever is known to be under 18 gets no further than their group's list. */
 export async function gate(request, env, method, path) {
-  if (!strict(env) || !request.headers.get('authorization')) return;
+  if (!request.headers.get('authorization')) return;
   const user = await peekUser(request, env);
   // Everybody else pays nothing for this: it's all in the row that was read anyway.
   if (!user || (!isMinor(user.age_band) && !user.age_signal)) return;
@@ -154,6 +156,8 @@ export async function claimYoung(request, env) {
   if (b.agreed !== true || b.words !== WORDS) fail(400, 'agree_first', 'Read what your yes covers and say that you are their parent or guardian');
   const attempt = await reserveVerified(env, 'young-code', user.id);
   const hash = await sha256(`young:${String(b.code ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '')}`), t = now(env);
+  const child = await env.DB.prepare('SELECT u.* FROM young_people y JOIN users u ON u.id = y.user_id WHERE y.code_hash = ? AND y.code_until > ? AND y.parent_id IS NULL').bind(hash, t).first();
+  if (!child || !groupsOpen(env).includes(await groupOf(env, child))) fail(404, 'bad_code', "That code isn't right, or its hour is over. Ask for a new one");
   const r = await env.DB.prepare(`UPDATE young_people SET parent_id = ?1, agreed_at = ?2, words = ?3, code_hash = NULL, code_until = 0, checked_by = NULL, checked_at = NULL, may_post = 0
     WHERE code_hash = ?4 AND code_until > ?2 AND parent_id IS NULL AND user_id != ?1`).bind(user.id, t, WORDS, hash).run();
   if (!r.meta.changes) fail(404, 'bad_code', "That code isn't right, or its hour is over. Ask for a new one");
@@ -162,11 +166,11 @@ export async function claimYoung(request, env) {
 }
 /** GET /v1/parent */
 export async function mineAsParent(request, env) {
-  if (!groupsOpen(env).length) return privateJson({ on: false, people: [] });
   const user = await requireUser(request, env);
+  const groups = groupsOpen(env);
   const { results } = await env.DB.prepare(`SELECT u.handle, u.display_name name, u.age_band, ${SAID} said, y.agreed_at, y.checked_at, y.may_post, (SELECT COUNT(*) FROM tracks WHERE user_id = u.id AND status = 'live') songs
     FROM young_people y JOIN users u ON u.id = y.user_id AND u.deleted = 0 WHERE y.parent_id = ? ORDER BY y.agreed_at`).bind(user.id).all();
-  return privateJson({ on: true, people: results.map((r) => ({ handle: r.handle, name: r.name, group: younger(r.age_band, r.said ?? 'unknown'), agreedAt: r.agreed_at, open: !!r.checked_at, mayPost: !!r.may_post, songs: r.songs })) });
+  return privateJson({ on: groups.length > 0, people: results.map((r) => { const group = younger(r.age_band, r.said ?? 'unknown'), enabled = groups.includes(group); return { handle: r.handle, name: r.name, group, agreedAt: r.agreed_at, open: enabled && !!r.checked_at, mayPost: enabled && group === '16_17' && !!r.checked_at && !!r.may_post, songs: r.songs }; }) });
 }
 /** PATCH /v1/parent/:handle {mayPost} */
 export async function setYoung(request, env, handle) {
@@ -174,6 +178,10 @@ export async function setYoung(request, env, handle) {
   requireFresh(env, user);
   const y = await theirs(env, user, handle);
   if (typeof b.mayPost !== 'boolean') fail(400, 'bad_field');
+  if (b.mayPost) {
+    const child = await env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(y.user_id).first();
+    if (!child || !groupsOpen(env).includes('16_17') || await groupOf(env, child) !== '16_17' || !y.checked_at) fail(403, 'not_for_you');
+  }
   await env.DB.prepare(`UPDATE young_people SET may_post = ? WHERE user_id = ? AND parent_id = ?`).bind(b.mayPost ? 1 : 0, y.user_id, user.id).run();
   return mineAsParent(request, env);
 }
@@ -212,6 +220,7 @@ export async function checkYoung(request, env) {
   requireFresh(env, owner);
   if (typeof b.handle !== 'string' || typeof b.ok !== 'boolean') fail(400, 'bad_field');
   const y = await env.DB.prepare(`SELECT y.user_id FROM young_people y JOIN users u ON u.id = y.user_id AND u.deleted = 0 WHERE u.handle = ? AND y.parent_id IS NOT NULL`).bind(b.handle).first() || fail(404, 'no_user');
+  if (b.ok && !groupsOpen(env).includes(await groupOf(env, y))) fail(403, 'not_for_you');
   await env.DB.batch([
     b.ok ? env.DB.prepare(`UPDATE young_people SET checked_by = ?, checked_at = ? WHERE user_id = ?`).bind(owner.id, now(env), y.user_id)
       : env.DB.prepare(`UPDATE young_people SET checked_by = NULL, checked_at = NULL, parent_id = NULL, agreed_at = NULL, may_post = 0 WHERE user_id = ?`).bind(y.user_id),

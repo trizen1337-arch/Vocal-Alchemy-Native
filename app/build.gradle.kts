@@ -37,8 +37,8 @@ android {
         manifestPlaceholders["appLabel"] = if (offline) "Deivox Studio Preview" else "Deivox"
         minSdk = 31
         targetSdk = 36
-        versionCode = 32
-        versionName = "0.1.0-beta.6"
+        versionCode = 33
+        versionName = "0.1.0-beta.7"
 
         // The license asks for the source of this very version, so the app links to the commit it was built from.
         val repo = "https://github.com/trizen1337-arch/Vocal-Alchemy-Native"

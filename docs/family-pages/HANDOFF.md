@@ -167,3 +167,8 @@ Read on Dec 31. It is research, not a lawyer's word. In short, and in our words:
 Original family pages and safety desk are already ancestors of the integration baseline `edf75f4`.
 The isolated `codex/youth-family-screens` branch continues the later age-access implementation rather than duplicating the family-pages work.
 See `docs/age-access/HANDOFF.md` for exact scope, test gaps, guardian/owner controls, and policy review requirements. All flags remain off. No migration, release, merge or deployment.
+
+
+## Beta 7 candidate checkpoint — Dec 31, 2026
+
+Youth screen branch integrated; see ../age-access/HANDOFF.md and POLICY-DRAFT.md. Existing family/safety flags remain off. No under-13 accounts or production policy changes. Unimplemented external safety/legal requirements are not waived by candidate integration. No production action or real data was used.

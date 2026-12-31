@@ -84,6 +84,8 @@ function App() {
   const young = !!session.me?.young;
   // A grown-ups' page left open before it was known has nothing to show them.
   useEffect(() => { if (young) { player.stop(); if (!YOUNG_TABS.some((t) => t[0] === session.tab)) session.select('feed'); } }, [young]);
+  // Direct adult-only URLs never open for a youth account; return to the allowed Songs tab.
+  useEffect(() => { if (young && top && (!r || !YOUNG.has(r.name))) session.select('feed'); }, [young, top?.key]);
   const mini = !young && !!player.about && !['judge', 'playing'].includes(r?.name) && !(r?.name === 'track' && r.id === player.current) && r?.name !== 'studio';
   const known = session.me !== null;
   // Keep focused tasks (recording, judging, editing and checkout) in their own view.
@@ -212,7 +214,7 @@ render(html`<${App}/>`, document.getElementById('app'));
   if (session.signedIn && !session.me.young) {
     if (session.listener && location.pathname === '/' && !session.stack.length && !session.again) session.firstTab('radio');
     player.restore(); uploads.restore(); session.pulse();
-  } else if (location.pathname === '/' && !session.stack.length && !session.again) session.firstTab('studio');  // not when they've tapped Feed by then
+  } else if (!session.signedIn && location.pathname === '/' && !session.stack.length && !session.again) session.firstTab('studio');  // not when they've tapped Feed by then
 })();
 setInterval(() => { if (document.visibilityState === 'visible') session.pulse(); }, 30_000);
 if ('serviceWorker' in navigator && location.hostname !== 'localhost') navigator.serviceWorker.register('/sw.js').catch(() => {});

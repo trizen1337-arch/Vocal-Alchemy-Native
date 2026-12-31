@@ -133,7 +133,9 @@ fun ShelfSongsPage(session: SocialSession) {
             if (!d.optBoolean("on")) Text("The shelf isn't open yet.", style = Type.body)
             else {
                 Text("A person checked each of these songs. Songs stop at their end.", style = Type.small)
-                for (s in d.youngSongs()) YoungSongRow(session, s, shelf = true)
+                for (s in d.youngSongs()) YoungSongRow(session, s, shelf = true) {
+                    TextAction("Report song", { session.ask("Report this song?", "It will come off the shelf until someone checks it. No account or personal details are needed.", "Report song", danger = false) { session.call { session.api.post("/v1/shelf/${s.id}/report"); session.stopPlaying(); data.again(); session.message = "Thank you for telling us" } } })
+                }
             }
         } }
     }
@@ -243,7 +245,7 @@ fun ParentPage(session: SocialSession) {
                 val h = person.getString("handle")
                 Text("@$h", style = Type.title)
                 Text(if (person.optBoolean("open")) "Approved" else "Waiting for Deivox to check", style = Type.small)
-                if (d.optBoolean("on") && person.optString("group") == "16_17") SwitchRow("May post songs", person.optBoolean("mayPost"), about = "Everyone on Deivox can hear them. Nobody can comment or write.") { on -> session.guarded { data.value = session.api.patch("/v1/parent/$h", "mayPost" to on) } }
+                if (d.optBoolean("on") && person.optBoolean("open") && person.optString("group") == "16_17") SwitchRow("May post songs", person.optBoolean("mayPost"), about = "Everyone on Deivox can hear them. Nobody can comment or write.") { on -> session.guarded { data.value = session.api.patch("/v1/parent/$h", "mayPost" to on) } }
                 Push("Take back my yes", { session.ask("Take back your yes?", "Their account waits for a parent again, and posted songs come down.", "Take it back") { session.guarded { session.api.delete("/v1/parent/$h"); data.again() } } }, Modifier.fillMaxWidth(), look = Look.Quiet)
                 Push("Delete the account", { session.ask("Delete this account?", "The account and posted songs are deleted for good. Studio projects stay on their device.", "Delete it all") { session.guarded { session.api.post("/v1/parent/$h/delete"); data.again() } } }, Modifier.fillMaxWidth(), look = Look.Quiet)
             }

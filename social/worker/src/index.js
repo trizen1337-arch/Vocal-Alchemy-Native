@@ -124,6 +124,7 @@ const ROUTES = [
   ['POST', '/v1/admin/young', (r, env) => ages.checkYoung(r, env)],
   ['GET', '/v1/shelf', (r, env) => young.shelf(env)],
   ['GET', '/v1/shelf/:id/audio', (r, env, u, id) => young.shelfAudio(r, env, id)],
+  ['POST', '/v1/shelf/:id/report', (r, env, u, id) => young.reportShelf(r, env, id)],
   ['PUT', '/v1/shelf/:id', (r, env, u, id) => young.onShelf(r, env, id, true)],
   ['DELETE', '/v1/shelf/:id', (r, env, u, id) => young.onShelf(r, env, id, false)],
   ['GET', '/v1/young/songs', (r, env, u) => young.songs(r, env, u)],

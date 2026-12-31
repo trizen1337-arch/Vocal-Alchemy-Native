@@ -16,6 +16,7 @@ import { store } from './storage.js';
 import { held } from './safety.js';
 import { plain } from './quiet.js';
 import { runAll } from './notices.js';
+import { tellTeam } from './team.js';
 
 const LIVE = `t.status = 'live' AND t.kind = 'song' AND t.is_calibration = 0 AND t.battle_only = 0 AND t.explicit = 0 AND t.audio_key IS NOT NULL AND u.banned = 0 AND u.deleted = 0`;
 const SHELF = `${LIVE} AND ${grownSql('u')} AND u.age_hold = 0`;
@@ -37,6 +38,20 @@ export async function shelfAudio(request, env, id) {
   const r = shelfOn(env) && await env.DB.prepare(`SELECT t.audio_key FROM shelf s JOIN tracks t ON t.id = s.track_id JOIN users u ON u.id = t.user_id WHERE t.id = ? AND ${SHELF}`).bind(id).first();
   if (!r) fail(404, 'no_track');
   return serveObject(request, env, r.audio_key);
+}
+/** Anonymous report: no free text, reporter identifier or playback receipt.
+ * Remove only the shelf placement and let the team review the underlying track. */
+export async function reportShelf(request, env, id) {
+  const r = shelfOn(env) && await env.DB.prepare(`SELECT t.user_id FROM shelf s JOIN tracks t ON t.id = s.track_id JOIN users u ON u.id = t.user_id WHERE t.id = ? AND ${SHELF}`).bind(id).first();
+  if (!r) fail(404, 'no_track');
+  const results = await env.DB.batch([
+    env.DB.prepare(`INSERT INTO reports (id, reporter_id, target_type, target_id, reason, note, created_at)
+      SELECT ?, 'shelf', 'track', ?, 'other', 'Anonymous shelf report; check the song before returning it to the shelf.', ? WHERE EXISTS (SELECT 1 FROM shelf WHERE track_id = ?)
+      ON CONFLICT (reporter_id, target_type, target_id) DO UPDATE SET status = 'open', created_at = excluded.created_at, note = excluded.note WHERE reports.status != 'open'`).bind(newId('r_'), id, now(env), id),
+    env.DB.prepare('DELETE FROM shelf WHERE track_id = ?').bind(id),
+  ]);
+  if (results[0].meta.changes) await tellTeam(env, { not: [r.user_id] });
+  return privateJson({ ok: true });
 }
 /** PUT /v1/shelf/:id {heard: true} and DELETE, for the admin and the owner. */
 export async function onShelf(request, env, id, on) {
@@ -74,20 +89,20 @@ export async function songs(request, env, url) {
         AND t.user_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?1 UNION SELECT blocker_id FROM blocks WHERE blocked_id = ?1) ORDER BY t.live_at DESC LIMIT ${PAGE}`).bind(user.id, before).all();
   return privateJson({ songs: results.map((r) => view(r, { saved: !!r.saved })), next: results.length === PAGE ? results[PAGE - 1].live_at : null });
 }
-const hearable = async (env, y, id) => env.DB.prepare(`SELECT t.id, t.audio_key FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.id = ? AND ${forGroup(y.group)}`).bind(id).first();
+const hearable = async (env, y, id, viewerId) => env.DB.prepare(`SELECT t.id, t.audio_key FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.id = ?1 AND ${forGroup(y.group)} AND t.user_id NOT IN (SELECT blocked_id FROM blocks WHERE blocker_id = ?2 UNION SELECT blocker_id FROM blocks WHERE blocked_id = ?2)`).bind(id, viewerId).first();
 
 /** GET /v1/young/songs/:id/audio: their own always, so that nobody loses a song; others' when it's for their group. */
 export async function songAudio(request, env, id) {
   const user = await requireUser(request, env), y = await youngOf(env, user);
   const own = await env.DB.prepare(`SELECT audio_key FROM tracks WHERE id = ? AND user_id = ? AND status IN ('live', 'hidden') AND audio_key IS NOT NULL`).bind(id, user.id).first();
-  const r = own && !(await held(env, 'track', id)) ? own : y?.state === 'open' ? await hearable(env, y, id) : null;
+  const r = own && !(await held(env, 'track', id)) ? own : y?.state === 'open' ? await hearable(env, y, id, user.id) : null;
   if (!r) fail(404, 'no_track');
   return serveObject(request, env, r.audio_key);
 }
 /** PUT and DELETE /v1/young/songs/:id/save. For them alone: the artist isn't told and nothing is counted. */
 export async function save(request, env, id, on) {
   const user = await requireUser(request, env), y = await youngOf(env, user);
-  if (on && !(y && await hearable(env, y, id))) fail(404, 'no_track');
+  if (on && !(y && await hearable(env, y, id, user.id))) fail(404, 'no_track');
   await (on ? env.DB.prepare('INSERT OR IGNORE INTO young_saves (user_id, track_id, at) VALUES (?, ?, ?)').bind(user.id, id, now(env)) : env.DB.prepare('DELETE FROM young_saves WHERE user_id = ? AND track_id = ?').bind(user.id, id)).run();
   return json({ ok: true });
 }

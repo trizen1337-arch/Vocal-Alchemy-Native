@@ -2,7 +2,7 @@
 name: Social backend checks
 on:
   push:
-    branches: ['codex/beta6-staging', 'claude/**', 'integration/deivox-release-consolidation']
+    branches: ['codex/beta7-candidate', 'codex/beta6-staging', 'claude/**', 'integration/deivox-release-consolidation']
     paths: ['social/**', '.github/workflows/social-worker.yml']
 permissions:
   contents: read

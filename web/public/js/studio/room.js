@@ -51,10 +51,12 @@ export const page = {
   signedIn: () => session.signedIn,
   online: () => navigator.onLine !== false,
   // This watch exists only while the Kotlin project-list composable exists.
+  libraryAllowed: () => !session.me?.young,
   watchLibrary(callback) {
     const context = () => ({
-      account: session.me?.id || session.me?.handle || '',
+      account: session.me?.young ? '' : session.me?.id || session.me?.handle || '',
       online: navigator.onLine !== false,
+      allowed: !session.me?.young,
       visible: !!box && session.tab === 'studio' && !session.stack.length && room.shown === 'songs' &&
         document.visibilityState === 'visible',
     });
@@ -63,7 +65,7 @@ export const page = {
       if (!r.ok) throw new Error('Shared projects unavailable');
       return (await r.json()).songs;
     };
-    const feed = libraryFeed(context, request, data => callback(JSON.stringify(data)));
+    const feed = libraryFeed(context, request, data => callback(JSON.stringify({ ...data, allowed: !session.me?.young })));
     const refresh = feed.refresh;
     const off = session.on(refresh);
     libraryRefresh = refresh;
@@ -77,8 +79,8 @@ export const page = {
       document.removeEventListener('visibilitychange', refresh);
     };
   },
-  libraryStart: () => session.go('/collab/new'),
-  libraryDetails: id => session.go('/collab/' + encodeURIComponent(id)),
+  libraryStart: () => { if (!session.me?.young) session.go('/collab/new'); },
+  libraryDetails: id => { if (!session.me?.young) session.go('/collab/' + encodeURIComponent(id)); },
   stopPlaying: () => player.stop(),
   touched: () => touched,
   says: (note, file) => (note ? says(goalFor(fromNote(note).goal, file)) : null),

@@ -45,9 +45,10 @@ const Song = ({ s, path, children }) => { useStore(one); const on = one.id === s
 export function ShelfPage() {
   const load = useLoad('shelf', () => api.get('/v1/shelf'));
   useEffect(() => one.stop, []);
+  const report = s => ask('Report this song?', 'It will come off the shelf until someone checks it. No account or personal details are needed.', 'Report song', () => session.call(async () => { await api.post(`/v1/shelf/${s.id}/report`); if (one.id === s.id) one.stop(); load.again(); session.say('Thank you for telling us'); }), false);
   return html`<${Page} title="Songs for everyone"><${Scroll} className="gaps" again=${load.again} busy=${load.busy}><${Ready} load=${load}>${(d) => (!d.on || !d.songs.length
     ? html`<${Empty} g="Music" title="No songs here yet" body="Songs show up here once a person has listened to them and found them right for children."/>`
-    : html`<p class="small pad">A person listened to each of these. You don't need an account, and we keep nothing about what you play.</p>${d.songs.map((s) => html`<${Song} key=${s.id} s=${s} path=${`/v1/shelf/${s.id}/audio`}/>`)}`)}<//><//><//>`;
+    : html`<p class="small pad">A person listened to each of these. You don't need an account, and we keep nothing about what you play.</p>${d.songs.map((s) => html`<${Song} key=${s.id} s=${s} path=${`/v1/shelf/${s.id}/audio`}><${IconButton} g="Flag" label=${`Report ${s.title}`} onClick=${() => report(s)}/><//>`)}`)}<//><//><//>`;
 }
 
 // With an account ------------------------------------------------------------------
@@ -141,11 +142,11 @@ export function ParentPage() {
   return html`<${Page} title="Someone young you look after" actions=${load.value?.on && html`<${IconButton} g="Plus" label="Type in a code" onClick=${claim}/>`}><${Scroll} className="gaps" again=${load.again} busy=${load.busy}><${Ready} load=${load}>${(d) => (!d.people.length
     ? html`<${Empty} g="Lock" title=${d.on ? 'Nobody yet' : 'Not open yet'} body=${d.on ? 'Someone of 13 to 17 needs a parent’s yes. They make a code on their account, and you type it in here.' : 'Accounts for people under 18 are switched off.'} action=${d.on ? 'Type in a code' : null} onAction=${claim}/>`
     : d.people.map((p) => html`<${Panel} key=${p.handle}><b class="title">@${p.handle}</b><p class="small">${[GROUPS[p.group], p.open ? count(p.songs, 'song') : 'A person at Deivox still has to look at it'].join(', ')}</p>
-      ${p.group === '16_17' && html`<${SwitchRow} bare text="May post songs" about="Everyone on Deivox can hear them. Nobody can comment or write" on=${p.mayPost} onChange=${(x) => set(p, x)}/>`}
+      ${d.on && p.open && p.group === '16_17' && html`<${SwitchRow} bare text="May post songs" about="Everyone on Deivox can hear them. Nobody can comment or write" on=${p.mayPost} onChange=${(x) => set(p, x)}/>`}
       <div class="pair"><${Push} text="Take back my yes" look="quiet" onClick=${() => back(p)}/><${Push} text="Delete the account" look="danger" onClick=${() => erase(p)}/></div><//>`))}<//><//><//>`;
 }
 /** The line in Settings: only while there is something to it. */
-export function ParentRow() { const on = useFeatures().ages; return on?.groups?.length > 0 && !session.me?.young ? html`<${MenuRow} text="Someone young you look after" g="Group" about="Say yes for a child of 13 to 17, and decide what they may do" arrow href="/parent"/>` : null; }
+export function ParentRow() { const on = useFeatures().ages, adult = session.signedIn && !session.me?.young, existing = useLoad(adult ? 'parent' : null, () => api.get('/v1/parent')).value?.people?.length; return adult && (on?.groups?.length > 0 || existing > 0) ? html`<${MenuRow} text="Someone young you look after" g="Group" about="Say yes for a child of 13 to 17, and decide what they may do" arrow href="/parent"/>` : null; }
 
 // For the owner --------------------------------------------------------------------------
 
@@ -153,7 +154,7 @@ export function YoungPeoplePage() {
   useSession();
   const load = useLoad('young-people', () => api.get('/v1/admin/young')), set = (p, ok) => session.guarded(async () => { load.set(await api.post('/v1/admin/young', { handle: p.handle, ok })); session.say(ok ? `@${p.handle} is open` : 'Sent back'); });
   return html`<${Page} title="Young people"><${Scroll} className="gaps" again=${load.again} busy=${load.busy}><${Ready} load=${load}>${(d) => (d.people.length ? html`<p class="small pad">Open one only when you are sure that this grown-up is their parent or guardian. Don't ask for papers here.</p>${d.people.map((p) => html`<${Panel} key=${p.handle}><b class="title">@${p.handle}, ${GROUPS[p.group]}</b><p class="small">@${p.parent} said yes on ${new Date(p.agreedAt).toLocaleDateString()}, and has been here since ${new Date(p.parentSince).toLocaleDateString()}.</p>
-      <div class="pair">${!p.open && html`<${Push} text="I'm sure, open it" onClick=${() => ask(`Open @${p.handle}?`, `You're sure that @${p.parent} is their parent or guardian.`, 'Open it', () => set(p, true), false)}/>`}<${Push} text=${p.open ? 'Close it' : 'Send it back'} look="quiet" onClick=${() => ask(p.open ? `Close @${p.handle}?` : 'Send it back?', 'Their account waits for a parent again.', p.open ? 'Close it' : 'Send it back', () => set(p, false))}/></div><//>`)}`
+      <div class="pair">${d.on && !p.open && html`<${Push} text="I'm sure, open it" onClick=${() => ask(`Open @${p.handle}?`, `You're sure that @${p.parent} is their parent or guardian.`, 'Open it', () => set(p, true), false)}/>`}<${Push} text=${p.open ? 'Close it' : 'Send it back'} look="quiet" onClick=${() => ask(p.open ? `Close @${p.handle}?` : 'Send it back?', 'Their account waits for a parent again.', p.open ? 'Close it' : 'Send it back', () => set(p, false))}/></div><//>`)}`
     : html`<${Empty} g="Group" title="Nobody waits" body=${d.on ? 'When a parent says yes for someone of 13 to 17, it shows up here for you to check.' : 'Accounts for people under 18 are switched off.'}/>`)}<//><//><//>`;
 }
 const shelfIt = (t) => ask('Put it on the shelf for children?', 'Anybody hears it there without an account, children too. Only when you listened to all of it: no explicit words, nothing sexual, no drugs or weapons, nothing about where someone lives.', 'I heard it all, put it there', () => session.guarded(async () => { await api.put(`/v1/shelf/${t.id}`, { heard: true }); session.kept.delete('shelf'); session.say("It's on the shelf"); }), false);
