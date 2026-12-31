@@ -145,7 +145,9 @@ test('a town from before: the migration changes nothing that was there, and ever
     db.exec(`INSERT INTO plays (track_id, user_id, day, week, source, created_at) VALUES ('t_1', 'u_2', '2026-12-20', '2026-W51', 'organic', ${at}); INSERT INTO likes (user_id, track_id, created_at) VALUES ('u_2', 't_1', ${at}); UPDATE tracks SET featured_at = 5 WHERE id = 't_3'`);
     for (const t of ['users', 'tracks', 'plays', 'likes']) seen[t] = JSON.stringify(db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all());
   });
-  for (const t of Object.keys(seen)) assert.equal(JSON.stringify(old.db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all()), seen[t], t);
+  // What people came for was asked later (0046), and everybody from before is an artist.
+  const then = (t) => old.db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all().map(({ here_for: asked, ...r }) => { if (t === 'users') assert.equal(asked, 'make'); return r; });
+  for (const t of Object.keys(seen)) assert.equal(JSON.stringify(then(t)), seen[t], t);
   const env = { ...w.env, DB: old };
   let n = 0; while (await catchUp(env) && n < 10) n++;
   assert.equal(n, Math.ceil(120 / 25), 'a few at a time');

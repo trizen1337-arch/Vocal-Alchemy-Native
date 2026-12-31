@@ -27,12 +27,21 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/** The bottom bar, with + between Studio and Discover. */
+/** Whether this device was last used by somebody who only listens, for before the server has answered. */
+private const val LISTENER = "listener"
+
+/** What can stand behind the bottom bar. Which four it shows is [forArtists] or [forListeners], with + in the middle. */
 enum class Tab(val label: String, val glyph: Glyph) {
     Feed("Feed", Glyph.Home),
     Studio("Studio", Glyph.Mic),
+    Listen("Listen", Glyph.Headphones),
     Discover("Discover", Glyph.Search),
-    Me("Me", Glyph.Person),
+    Me("Me", Glyph.Person);
+
+    companion object {
+        val forArtists = listOf(Feed, Studio, Discover, Me)
+        val forListeners = listOf(Feed, Listen, Discover, Me)
+    }
 }
 
 /** Screens pushed over a tab, newest last. */
@@ -244,7 +253,12 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     val serverUrl: String = server
     var token: String? by mutableStateOf(this.prefs.getString(KEY_TOKEN, null))
         private set
-    var me: Profile? by mutableStateOf(null)
+    private var mine: Profile? by mutableStateOf(null)
+    var me: Profile?
+        get() = mine
+        set(p) { mine = p; if (p != null) flag(LISTENER, p.hereFor == "listen") }
+    /** Here to listen and be around people: a simpler app, without the studio. As it was last time until the server has said. */
+    val listener: Boolean get() = signedIn && (mine?.let { it.hereFor == "listen" } ?: flag(LISTENER))
 
     var rulesNeeded by mutableStateOf(false)
     val api = SocialApi({ serverUrl }, { token }).apply {
@@ -281,6 +295,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun hideSheet() { sheet = null }
 
     fun open(route: Route) {
+        if (route == Route.Listen && listener) return select(Tab.Listen)
         hideSheet()
         if (stack.lastOrNull() != route) stack = stack + route
     }
@@ -871,8 +886,8 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     private val device: String get() = "${android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${android.os.Build.MODEL}"
 
-    suspend fun signup(handle: String, name: String, invite: String, dateOfBirth: String, password: String, referral: String = "") =
-        arrive(api.signup(handle, name, invite, dateOfBirth, PasswordKey.of(handle, password), device, referral))
+    suspend fun signup(handle: String, name: String, invite: String, dateOfBirth: String, password: String, referral: String = "", hereFor: String = "make") =
+        arrive(api.signup(handle, name, invite, dateOfBirth, PasswordKey.of(handle, password), device, referral, hereFor))
     suspend fun finishGoogle(flow: JSONObject, code: String, signup: JSONObject?, link: Boolean): JSONObject {
         val result = api.post("/v1/google/finish", "state" to flow.getString("state"),
             "poll" to flow.getString("poll"), "code" to code, "signup" to signup, "device" to device)

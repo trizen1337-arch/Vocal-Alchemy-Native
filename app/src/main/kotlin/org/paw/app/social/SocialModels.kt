@@ -87,6 +87,8 @@ data class Profile(
     val othersMaySend: Boolean = true,
     /** Whether Barvis brings you up when others look for people to make a song with. */
     val suggestMe: Boolean = true,
+    /** What they came for: "listen", "make" or "both". An older server doesn't say, and those are all artists. */
+    val hereFor: String = "make",
     /** Whether the house rules are agreed to. Null from a server that doesn't say. */
     val rulesAccepted: Boolean? = null,
     val publicProfileUrl: String? = null,
@@ -134,6 +136,7 @@ data class Profile(
                 messagesFrom = o.optString("messagesFrom", "requests"),
                 othersMaySend = o.optBoolean("othersMaySend", true),
                 suggestMe = o.optBoolean("suggestMe", true),
+                hereFor = o.str("hereFor") ?: "make",
                 rulesAccepted = if (o.has("rulesAccepted")) o.optBoolean("rulesAccepted") else null,
                 publicProfileUrl = o.str("publicProfileUrl"),
                 // A server from before there were mods only says that someone is an admin.

@@ -237,6 +237,7 @@ jobs:
           node --no-warnings test/enrollment-browser.js
           node --no-warnings test/editorial-picks-browser.js
           node --no-warnings test/roles-browser.js /tmp/look
+          node --no-warnings test/here-for-browser.js /tmp/look
           node --no-warnings test/authorization-browser.js
           node --no-warnings test/beta-access.js
       - name: Listening, the stations and the tags, on a phone and at a desk

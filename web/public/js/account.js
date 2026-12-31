@@ -33,7 +33,7 @@ export const beside = (path) => window.open(path, '_blank', 'noopener');
 /** Joining, signing in, or getting back in with the code that was written down. */
 export function AccountScreen({ params }) {
   const [way, setWay] = useState('join');
-  const [f, set] = useState({ handle: '', name: '', invite: params?.get('invite') || '', referral: params?.get('referral') || '', password: '', confirm: '', code: '', dateOfBirth: '' });
+  const [f, set] = useState({ handle: '', name: '', invite: params?.get('invite') || '', referral: params?.get('referral') || '', password: '', confirm: '', code: '', dateOfBirth: '', hereFor: 'both' });
   const [needCode, setNeed] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(null);
   const submitting = useRef(false);
   const on = (k) => (v) => { setWrong(null); set((o) => ({ ...o, [k]: v })); }, to = (w) => { setWay(w); setWrong(null); setNeed(false); set(o => ({ ...o, confirm: '', code: '' })); };
@@ -58,7 +58,7 @@ export function AccountScreen({ params }) {
     submitting.current = true;
     setBusy(true); setWrong(null);
     try {
-      if (join) await session.signup({ handle: h, name: f.name.trim(), invite: f.invite.trim(), referral: f.referral.trim(), password: f.password, dateOfBirth: f.dateOfBirth }); else if (into) await session.login(h, f.password, f.code.trim()); else await session.claim(h, f.password, f.code.trim());
+      if (join) await session.signup({ handle: h, name: f.name.trim(), invite: f.invite.trim(), referral: f.referral.trim(), password: f.password, dateOfBirth: f.dateOfBirth, hereFor: f.hereFor }); else if (into) await session.login(h, f.password, f.code.trim()); else await session.claim(h, f.password, f.code.trim());
     } catch (e) {
       if (e.code === 'code_needed') setNeed(true);
       else if (!signupError(e)) {
@@ -68,10 +68,11 @@ export function AccountScreen({ params }) {
     } finally { submitting.current = false; setBusy(false); }
   };
   return html`<div class="page account"><${Scroll}><form class="accountform" onSubmit=${(e) => { e.preventDefault(); go(); }}><${Wordmark} width=${150}/>
-    <h1 class="h1">${join ? 'Get heard by people who write too' : into ? 'Good to see you' : 'Get back in'}</h1>
-    <p class="dim">${join ? 'Every song you post is judged without your name on it. Battle, collab and run with a crew.' : into ? 'Your studio works without this. Signing in is for the rest.' : 'With the recovery code you wrote down when you joined, or a reset code from the team.'}</p>
+    <h1 class="h1">${join ? (f.hereFor === 'listen' ? 'Hear new artists first' : 'Get heard by people who write too') : into ? 'Good to see you' : 'Get back in'}</h1>
+    <p class="dim">${join ? (f.hereFor === 'listen' ? 'Radio without ads, playlists, battles to vote on, and chats with the people behind the songs.' : 'Every song you post is judged without your name on it. Battle, collab and run with a crew.') : into ? 'Your studio works without this. Signing in is for the rest.' : 'With the recovery code you wrote down when you joined, or a reset code from the team.'}</p>
+    ${join && html`<${HereFor} value=${f.hereFor} onChange=${on('hereFor')}/>`}
     <${Labeled} label=${into ? "Handle or email" : "Handle"} value=${f.handle} onInput=${(v) => { on('handle')(v); setNeed(false); }} placeholder="yourname" max=${into ? 254 : 21} name="username" autocomplete="username" hint=${join ? handleHint : null} error=${handleError || fieldError('handle')} errorId="signup-handle-error"/>
-    ${join && html`<${Labeled} label="Artist name" value=${f.name} onInput=${on('name')} placeholder="How it's written on a cover" max=${40} capitals hint="Optional display name. Spaces and punctuation are welcome."/>`}${back && html`<${Labeled} label="Code" value=${f.code} onInput=${on('code')} placeholder="XXXX-XXXX-XXXX-XXXX" max=${40} error=${fieldError('code')} errorId="claim-code-error"/>`}
+    ${join && html`<${Labeled} label=${f.hereFor === 'listen' ? 'Name' : 'Artist name'} value=${f.name} onInput=${on('name')} placeholder=${f.hereFor === 'listen' ? 'How people see you' : "How it's written on a cover"} max=${40} capitals hint="Optional display name. Spaces and punctuation are welcome."/>`}${back && html`<${Labeled} label="Code" value=${f.code} onInput=${on('code')} placeholder="XXXX-XXXX-XXXX-XXXX" max=${40} error=${fieldError('code')} errorId="claim-code-error"/>`}
     <${PasswordInput} label=${back ? 'New password' : 'Password'} value=${f.password} onInput=${on('password')} fresh=${!into} hint=${into ? null : LONG} onDone=${into ? go : null}/>
     ${!into && html`<${Labeled} label="Confirm password" type="password" autocomplete="new-password" max=${128} value=${f.confirm} onInput=${on('confirm')} error=${mismatch ? 'Passwords differ. Type the same password in both fields.' : null} errorId="confirm-error"/>`}
     ${into && needCode && html`<${Labeled} label="Six digits" value=${f.code} onInput=${(x) => on('code')(x.replace(/\D/g, ''))} placeholder="From your authenticator app" max=${6} mode="numeric" autocomplete="one-time-code" error=${fieldError('code')} errorId="two-step-error"/>`}
@@ -82,7 +83,7 @@ export function AccountScreen({ params }) {
     ${wrong && !wrong.field && html`<p class="wrong" role="alert">${wrong.message}</p>`}
     <${Push} type="submit" className="tall" text=${busy ? 'One moment' : join ? 'Join' : into ? 'Sign in' : 'Set the password and sign in'} disabled=${!ready || busy}/>
     ${!back && html`<${GoogleEntry} available=${!busy && (!join || ready)} onSignupError=${signupError} signup=${join ? async () => ({
-      handle: h, displayName: f.name.trim(), inviteCode: f.invite.trim(), referralCode: f.referral.trim(), dateOfBirth: f.dateOfBirth,
+      handle: h, displayName: f.name.trim(), inviteCode: f.invite.trim(), referralCode: f.referral.trim(), dateOfBirth: f.dateOfBirth, hereFor: f.hereFor,
       key: await passwordKey(h, f.password), device: device(),
     }) : null}/>`}
     ${join ? html`<${Push} text="I have an account" look="quiet" onClick=${() => to('in')}/>` : into ? html`<${Push} text="Join instead" look="quiet" onClick=${() => to('join')}/><${TextAction} className="middle" text="I lost my password" onClick=${() => to('back')}/>` : html`<${TextAction} className="middle" text="Back to signing in" onClick=${() => to('in')}/>`}
@@ -90,6 +91,9 @@ export function AccountScreen({ params }) {
     <p class="rulelinks">${[['House rules', '/rules'], ['Privacy', '/privacy'], ['Takedowns', '/takedown']].map(([t, p]) => html`<a key=${p} href=${p} target="_blank" rel="noopener">${t}</a>`)}</p>
     <${TextAction} className="middle" text="Something isn't working" onClick=${() => session.open('/problem')}/></form><//></div>`;
 }
+/** What brings somebody here. It decides what the app shows first, and Settings changes it. */
+const HERE_FOR = [['listen', 'Listener', 'A simpler app: listen, vote and chat, without the studio. You can change this in Settings.'], ['make', 'Artist', 'The studio, beats, battles and your own page.'], ['both', 'Both', 'Everything Deivox has.']];
+const HereFor = ({ value, onChange }) => html`<div class="labeled" role="radiogroup" aria-label="What are you here as?"><span class="small">What are you here as?</span><div class="herefor">${HERE_FOR.map(([id, name]) => html`<button type="button" role="radio" key=${id} aria-checked=${value === id} class=${value === id ? 'on' : ''} onClick=${() => onChange(id)}>${name}</button>`)}</div><span class="tiny">${HERE_FOR.find((x) => x[0] === value)[2]}</span></div>`;
 /** The name as the app draws it. */
 export const Wordmark = ({ width = 150 }) => html`<img class="wordmark" src="/icons/wordmark.svg" width=${width} alt="Deivox"/>`;
 
@@ -102,14 +106,15 @@ export function SettingsPage() {
   const used = p.storageUsed || 0, limit = Math.max(1, p.storageLimit || 0);
   return html`<${Page} title="Settings"><${Scroll}>${!p.hasPassword && html`<button type="button" class="warning" onClick=${() => session.open('/password')}><${Icon} g="Key" size=${26}/><span class="grow"><b class="title">Your account has no password</b><span class="small">If you lose this phone or uninstall the app, you're locked out. Set one now.</span></span><${Icon} g="Right" size=${20}/></button>`}
     <${Section} text="You"/><${MenuRow} text="Your page" g="Person" about="Picture, name, motto, links" arrow href="/edit-page"/><${MenuRow} text="Sign-in and safety" g="Shield" about=${p.twoStep ? 'Two-step sign-in is on' : 'Password, two-step sign-in, devices'} arrow href="/security"/>
+    <${SwitchRow} text="Listener mode" on=${p.hereFor === 'listen'} about="A simpler app without the studio. Nothing is deleted, and you can switch back anytime" g="Headphones" onChange=${(x) => set({ hereFor: x ? 'listen' : 'both' })}/>
     <${SwitchRow} text="Show when I'm around" on=${!p.hideOnline} about="The green dot on your picture" g="Eye" onChange=${(x) => set({ hideOnline: !x })}/><${SwitchRow} text="Take messages from anyone" on=${p.messagesFrom === 'requests'} about="First messages wait as requests. Off, only people you follow back can write" g="Chat" onChange=${(x) => set({ messagesFrom: x ? 'requests' : 'connected' })}/>
-    <${SwitchRow} text="Others can send my songs to Hot" on=${p.othersMaySend !== false} about="With their own free sends or credits. You hear who it was" g="Rocket" onChange=${(x) => set({ othersMaySend: x })}/>
+    ${!session.listener && html`<${SwitchRow} text="Others can send my songs to Hot" on=${p.othersMaySend !== false} about="With their own free sends or credits. You hear who it was" g="Rocket" onChange=${(x) => set({ othersMaySend: x })}/>`}
     <${SwitchRow} text="Covers move with the music" on=${moves()} about="On this device" g="Disc" onChange=${(x) => { letMove(x); redraw((n) => n + 1); }}/>
-    <${SwitchRow} text="Barvis can suggest me" on=${p.suggestMe !== false} about="When somebody looks for people to make a song with. They see one of your songs, and he writes to nobody" g="Follow" onChange=${(x) => set({ suggestMe: x })}/>
-    ${him?.here && html`<${SwitchRow} text="Barvis listens to my songs" on=${!p.barvisOff} about="Automatic feedback. Off, he leaves all of them alone, and what he said is hidden" g="Ear" onChange=${(x) => set({ barvisOff: !x }).then(() => { for (const k of [...session.kept.keys()]) if (k.startsWith('barvis')) session.kept.delete(k); })}/>`}
+    ${!session.listener && html`<${SwitchRow} text="Barvis can suggest me" on=${p.suggestMe !== false} about="When somebody looks for people to make a song with. They see one of your songs, and he writes to nobody" g="Follow" onChange=${(x) => set({ suggestMe: x })}/>`}
+    ${him?.here && !session.listener && html`<${SwitchRow} text="Barvis listens to my songs" on=${!p.barvisOff} about="Automatic feedback. Off, he leaves all of them alone, and what he said is hidden" g="Ear" onChange=${(x) => set({ barvisOff: !x }).then(() => { for (const k of [...session.kept.keys()]) if (k.startsWith('barvis')) session.kept.delete(k); })}/>`}
     ${quiet?.on && quiet.invited && html`<${MenuRow} text="Quiet pages" g="Lock" about="Songs only people with your link can hear" arrow href="/quiet"/>`}<${MenuRow} text="Blocked people" g="Block" arrow href="/blocked"/>
     <${Section} text="Space"/><${Panel}><p class="line"><span class="title grow">${size(used)} of ${size(limit)}</span>${p.premium && html`<${Tag} text="Member" color="var(--warn)"/>`}</p><${Bar} value=${used / limit} color=${used > limit * 0.9 ? 'var(--red)' : 'var(--on)'} height=${7}/><p class="small">Songs, previews, beats, pictures and files you share. The studio's own songs are on your phone and don't count.</p><//>
-    <${Section} text="App"/><${MenuRow} text="Studio settings" g="Settings" about="Sound, latency, screen" arrow onClick=${studio.settings}/><${MenuRow} text="Membership" g="Star" about="More sends to Hot, more space" detail=${p.memberUntil && `Until ${shortDay(p.memberUntil)}`} arrow href="/membership"/>
+    <${Section} text="App"/>${!session.listener && html`<${MenuRow} text="Studio settings" g="Settings" about="Sound, latency, screen" arrow onClick=${studio.settings}/>`}<${MenuRow} text="Membership" g="Star" about="More sends to Hot, more space" detail=${p.memberUntil && `Until ${shortDay(p.memberUntil)}`} arrow href="/membership"/>
     ${!standalone() && (offer || isApple()) && html`<${MenuRow} text="Put Deivox on your Home Screen" g="Download" about="It opens full screen, like an app" tint="var(--on)" onClick=${install}/>`}
     ${device().startsWith('Android') && html`<${MenuRow} text="Get the Android app" g="Phone" about="The studio at full speed, with your account" arrow href="/get"/>`}
     <${Section} text="Help"/><${MenuRow} text="Android beta" g="Info" href="/beta"/><${MenuRow} text="Report a problem" g="Info" about="Something broke, or isn't right" arrow href="/problem"/><${MenuRow} text="House rules" g="Shield" onClick=${() => beside('/rules')}/>${p.rulesAccepted !== undefined && (p.rulesAccepted

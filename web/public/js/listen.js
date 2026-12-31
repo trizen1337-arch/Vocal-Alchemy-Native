@@ -34,10 +34,11 @@ const Row = ({ line, why = {} }) => html`<${Shelf}>${line.map((t) => html`<div c
 
 // The front page ---------------------------------------------------------------------
 
-export function ListenPage() {
+/** [root]: as a tab of its own, for whoever only listens. */
+export function ListenPage({ root }) {
   useSession();
   const load = useLoad('listen', () => api.get('/v1/listen'));
-  return html`<${Page} title="Listen" actions=${html`<${IconButton} g="Heart" label="Songs you like" onClick=${() => session.open('/liked')}/><${IconButton} g="Clock" label="What you played" onClick=${() => session.open('/history')}/><${IconButton} g="Settings" label="Your listening" onClick=${() => session.open('/listening')}/>`}>
+  return html`<${Page} title="Listen" root=${root} actions=${html`<${IconButton} g="Heart" label="Songs you like" onClick=${() => session.open('/liked')}/><${IconButton} g="Clock" label="What you played" onClick=${() => session.open('/history')}/><${IconButton} g="Settings" label="Your listening" onClick=${() => session.open('/listening')}/>`}>
     <${Scroll} again=${load.again} busy=${load.busy}><${Ready} load=${load} big>${(d) => {
       const [top, ...groups] = d.stations, artists = d.artists;
       return html`${top && html`<div class="lmgrid">${top.stations.map((s) => html`<${StationTile} key=${s.key} s=${s}/>`)}<${RadioTile}/></div>`}
@@ -49,7 +50,7 @@ export function ListenPage() {
         ${artists.length > 0 && html`<${Section} text="Artists that fit"/><${Artists} list=${artists}/>`}
         ${groups.map((g) => html`<${Section} key=${g.id} text=${g.name} action=${['mood', 'sound', 'voice', 'moment'].includes(g.id) ? 'Look around' : null} onAction=${() => session.open(`/explore?in=${g.id}`)}/><${Shelf}>${g.stations.slice(0, 16).map((s) => html`<${StationTile} key=${s.key} s=${s} by=${g.by}/>`)}<//>`)}
         <${Section} text="Yours"/><${MenuRow} g="Heart" text="Songs you like" arrow href="/liked"/><${MenuRow} g="List" text="Playlists" arrow href="/playlists"/><${MenuRow} g="Clock" text="What you played" arrow href="/history"/>
-        <${Section} text="Make something"/><${MenuRow} g="Beat" text="Beats that go with your songs" arrow href="/beats-like"/><${MenuRow} g="Mic" text="Open the studio" arrow href="/studio"/><div class="tail"/>`;
+        ${!session.listener && html`<${Section} text="Make something"/><${MenuRow} g="Beat" text="Beats that go with your songs" arrow href="/beats-like"/><${MenuRow} g="Mic" text="Open the studio" arrow href="/studio"/>`}<div class="tail"/>`;
     }}<//><//><//>`;
 }
 function RadioTile() {

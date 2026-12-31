@@ -3,6 +3,7 @@
 // over it. The social tabs need an account and a connection; the studio needs
 // neither.
 import { html, render, useState, useEffect, useRef, useLayoutEffect } from './vendor/preact.js';
+import { act } from './look.js';
 import { session, useSession, useStore, Front, copy, api } from './core.js';
 import { player, listens } from './player.js';
 import { uploads } from './uploads.js';
@@ -66,7 +67,9 @@ function Layer({ path, front }) {
   const what = !r ? html`<${Lost}/>` : !r.open && !session.signedIn ? html`<${AccountScreen}/>` : html`<${r.Screen} id=${r.id} params=${r.params}/>`;
   return html`<${Front.Provider} value=${front}><section class="layer" hidden=${!front}>${what}</section><//>`;
 }
-const TABS_ = [['feed', 'Feed', 'Home', FeedScreen], ['studio', 'Studio', 'Mic', StudioTab], ['discover', 'Discover', 'Search', DiscoverScreen], ['me', 'Me', 'Person', MyPage]];
+const TABS_ = [['feed', 'Feed', 'Home', FeedScreen], ['studio', 'Studio', 'Mic', StudioTab], ['discover', 'Discover', 'Search', DiscoverScreen], ['me', 'Me', 'Person', MyPage], ['listen', 'Listen', 'Headphones', ListenPage]];
+/** Which of them the bar shows, two on each side of the +. */
+const barTabs = () => (session.listener ? ['feed', 'listen', 'discover', 'me'] : ['feed', 'studio', 'discover', 'me']).map((k) => TABS_.find((t) => t[0] === k));
 function App() {
   useSession(); useStore(player); useStore(uploads);
   const top = session.stack[session.stack.length - 1], bar = !top, r = top && routeOf(top.path), been = useRef(new Set());
@@ -76,7 +79,7 @@ function App() {
   // Keep focused tasks (recording, judging, editing and checkout) in their own view.
   const browse = session.signedIn && ['u', 'track', 'follows', 'activity', 'chats', 'chat', 'room', 'search', 'tag', 'radio', 'listen', 'station', 'explore', 'liked', 'history', 'listening', 'beats-like', 'charts', 'playlists', 'playlist', 'featured', 'battles', 'battle', 'crews', 'crew', 'collabs', 'beats', 'contests', 'cyphers'].includes(r?.name);
   return html`<${TitlePaints}/><div class="frame"><main class=${cx('stage', (bar ? session.tab : r?.name) === 'studio' && 'wide')}>
-      ${TABS_.map(([key, , , Tab]) => been.current.has(key) && html`<${Front.Provider} key=${key} value=${bar && session.tab === key}><section class="layer" hidden=${!(bar && session.tab === key)}>${key === 'studio' ? html`<${Tab}/>` : !known ? html`<div class="page splash"/>` : session.signedIn ? html`<${Tab}/>` : html`<${AccountScreen}/>`}</section><//>`)}
+      ${TABS_.map(([key, , , Tab]) => been.current.has(key) && html`<${Front.Provider} key=${key} value=${bar && session.tab === key}><section class="layer" hidden=${!(bar && session.tab === key)}>${key === 'studio' ? html`<${Tab}/>` : !known ? html`<div class="page splash"/>` : session.signedIn ? html`<${Tab} root/>` : html`<${AccountScreen}/>`}</section><//>`)}
       ${known && session.stack.map((s, i) => html`<${Layer} key=${s.key} path=${s.path} front=${i === session.stack.length - 1}/>`)}</main>
     ${uploads.all.slice(0, 3).map((p) => html`<${GoingUp} key=${p.key} p=${p}/>`)}${studio.fetching && html`<${GoingUp} p=${studio.fetching} down/>`}${mini && html`<${MiniPlayer}/>`}${(bar || browse) && html`<${BottomBar} nested=${browse}/>`}<div class=${cx('under', bar ? 'panelled' : (mini || uploads.all.length > 0) && 'raised')}/></div>
     ${session.message && html`<button type="button" class="toast" role="status" onClick=${() => { session.message = null; session.emit(); }}>${session.message}</button>`}<${Sheet}/>${session.recovery && html`<${RecoveryCard} code=${session.recovery}/>`}${session.signedIn && !session.grown && html`<${AgeCard}/>`}${session.signedIn && session.grown && session.rulesNeeded && html`<${RulesCard}/>`}`;
@@ -111,8 +114,8 @@ const shortcuts = [
 ];
 function BottomBar({ nested }) {
   const item = ([key, name, g]) => { const on = !nested && session.tab === key, me = session.me; return html`<button type="button" class=${cx('baritem', on && 'on')} key=${key} aria-label=${name} aria-current=${on ? 'page' : undefined} onClick=${() => session.select(key)}><span class="bi">${key === 'me' && me ? html`<span class="meface"><${Face} person=${{ ...me, online: false }} size=${24}/></span>` : html`<${Icon} g=${g} size=${24}/>`}</span><span class="tiny">${name}</span></button>`; };
-  return html`<nav class=${cx("bottombar panelled", nested && "nested")}><div>${TABS_.slice(0, 2).map(item)}<span class="plusroom"/>${TABS_.slice(2).map(item)}</div><button type="button" class="plus" aria-label="Make something" ...${held(() => askBarvis(true))} onClick=${() => session.show(PlusMenu)}><${Icon} g="Plus" size=${28}/></button>
-    ${session.signedIn && html`<div class="shortcuts">${shortcuts.map(([path, name, icon]) => {
+  return html`<nav class=${cx("bottombar panelled", nested && "nested")}><div>${barTabs().slice(0, 2).map(item)}<span class="plusroom"/>${barTabs().slice(2).map(item)}</div><button type="button" class="plus" aria-label=${session.listener ? 'More to do' : 'Make something'} ...${held(() => askBarvis(true))} onClick=${() => session.show(session.listener ? ListenerMenu : PlusMenu)}><${Icon} g="Plus" size=${28}/></button>
+    ${session.signedIn && html`<div class="shortcuts">${shortcuts.filter(([path]) => path !== '/listen' || !session.listener).map(([path, name, icon]) => {
       const active = session.path.split('?')[0] === path;
       const unread = path === '/activity' ? session.unreadActivity : path === '/chats' ? session.unreadChats : 0;
       return html`<a key=${path} class=${cx('baritem', active && 'on')} href=${path} aria-current=${active ? 'page' : undefined}><${Icon} g=${icon} size=${21}/><span class="tiny">${name}</span>${unread > 0 && html`<b>${unread}</b>`}</a>`;
@@ -127,11 +130,18 @@ function held(what) {
     onClickCapture: (e) => { if (did) { did = false; e.stopPropagation(); e.preventDefault(); e.stopImmediatePropagation(); } },
   };
 }
+const big = (title, about, g, color, on) => html`<button type="button" class="bigtile" onClick=${on}><span class="cspot" style=${`color:${color};background:color-mix(in srgb,${color} 20%,transparent)`}><${Icon} g=${g} size=${21}/></span><span class="title cut">${title}</span><span class="tiny two">${about}</span></button>`;
+const BarvisRow = () => html`<div class="barvisrow"><${MenuRow} text="Ask Barvis" g="Ask" about="Say what you want, he opens it" onClick=${() => askBarvis()}/>${ears.here && html`<${IconButton} g="Record" label="Speak to Barvis" size=${48} icon=${21} color="var(--accent)" onClick=${() => askBarvis(true)}/>`}</div>`;
+/** Behind the big + for whoever only listens. Making music is one tap away, and Settings takes it back. */
+function ListenerMenu({ close }) {
+  const make = () => { close(); act(async () => { session.me = (await api.patch('/v1/me', { hereFor: 'both' })).user; session.emit(); session.select('studio'); session.say('The studio is here now. Settings turns it off again'); }); };
+  return html`<div class="sheetlist plusmenu"><div class="bigtiles">${big('Your station', 'Songs that fit you', 'Headphones', 'var(--accent)', () => session.go('/station/you'))}${big('Judge', 'Hear new songs first', 'Gem', 'var(--warn)', () => session.go('/judge'))}${big('Battles', 'Pick a side', 'Battle', 'var(--red)', () => session.go('/battles'))}</div>
+    <${MenuRow} text="Post a photo" g="Image" onClick=${() => session.go('/photo')}/><${MenuRow} text="Playlists" g="List" onClick=${() => session.go('/playlists')}/><${MenuRow} text="Make music too" g="Mic" about="Adds the studio, beats and collabs" onClick=${make}/><${BarvisRow}/></div>`;
+}
 /** Everything that can be made, behind the big +. */
 function PlusMenu({ close }) {
-  const big = (title, about, g, color, on) => html`<button type="button" class="bigtile" onClick=${on}><span class="cspot" style=${`color:${color};background:color-mix(in srgb,${color} 20%,transparent)`}><${Icon} g=${g} size=${21}/></span><span class="title cut">${title}</span><span class="tiny two">${about}</span></button>`;
   return html`<div class="sheetlist plusmenu"><div class="bigtiles">${big('Record', 'A new song in the studio', 'Record', 'var(--red)', () => { close(); studio.bare(null); })}${big('Find a beat', 'And rap on it', 'Beat', 'var(--on)', () => session.go('/beats'))}${big('Write', 'Lyrics first', 'Lyrics', 'var(--warn)', () => { close(); studio.write(); })}</div>
-    <${MenuRow} text="Make a beat" g="Music" about="Pick a style, hear a whole beat, change any of it" onClick=${() => { close(); studio.makeBeat(); }}/><${MenuRow} text="Post a song" g="Upload" about="A mix from the studio, or a file" onClick=${() => session.go('/post')}/><${MenuRow} text="Start a battle" g="Battle" about="Call someone out, or let anyone step up" onClick=${() => session.go('/verse?call=')}/><${MenuRow} text="Post a photo" g="Image" onClick=${() => session.go('/photo')}/><${MenuRow} text="Share a beat" g="Disc" about="Others record on it, and you're credited" onClick=${() => session.go('/post-beat')}/><${MenuRow} text="Start a collab" g="Handshake" about="A song or a cypher, made with other people" onClick=${() => session.go('/collab/new')}/><div class="barvisrow"><${MenuRow} text="Ask Barvis" g="Ask" about="Say what you want, he opens it" onClick=${() => askBarvis()}/>${ears.here && html`<${IconButton} g="Record" label="Speak to Barvis" size=${48} icon=${21} color="var(--accent)" onClick=${() => askBarvis(true)}/>`}</div></div>`;
+    <${MenuRow} text="Make a beat" g="Music" about="Pick a style, hear a whole beat, change any of it" onClick=${() => { close(); studio.makeBeat(); }}/><${MenuRow} text="Post a song" g="Upload" about="A mix from the studio, or a file" onClick=${() => session.go('/post')}/><${MenuRow} text="Start a battle" g="Battle" about="Call someone out, or let anyone step up" onClick=${() => session.go('/verse?call=')}/><${MenuRow} text="Post a photo" g="Image" onClick=${() => session.go('/photo')}/><${MenuRow} text="Share a beat" g="Disc" about="Others record on it, and you're credited" onClick=${() => session.go('/post-beat')}/><${MenuRow} text="Start a collab" g="Handshake" about="A song or a cypher, made with other people" onClick=${() => session.go('/collab/new')}/><${BarvisRow}/></div>`;
 }
 /** Asked once of whoever joined when it was still 13. */
 const AgeCard = () => html`<div class="recovery" role="dialog" aria-modal="true" aria-label="Are you 18 or older?"><div><h1 class="h1">Are you 18 or older?</h1><p class="dim mid">You need to be at least 18 to use Deivox. Your answer stays on this device.</p><${Push} text="I'm 18 or older" onClick=${session.sayGrown}/><${Push} text="Sign out" look="quiet" onClick=${session.signout}/></div></div>`;

@@ -13,7 +13,7 @@ import { reserveAnonymous, reserveVerified, releaseAttempt, unknownEmail } from 
 import { fail, json, body, now, newId, randomToken, sha256, str, HOUR, DAY } from './util.js';
 import { availableReferral, openEnrollmentSql, referralCodeOf } from './enrollmentPolicy.js';
 import { signupsOpen } from './moderation.js';
-import { profileOf } from './profile.js';
+import { hereForOf, profileOf } from './profile.js';
 import { notice, runAll } from './notices.js';
 import { holdsRole } from './editorialAccess.js';
 
@@ -290,6 +290,8 @@ export async function signup(request, env, google = null, input = null) {
   requireAdultRegistration(b.dateOfBirth, now(env));
   const displayName = b.displayName ? str(b.displayName, { max: 40, name: 'name' }) : handle;
   const key = keyFrom(b.key, b);
+  // Apps from before this was asked don't say, and those are for making music.
+  const hereFor = b.hereFor == null ? 'make' : hereForOf(b.hereFor);
 
   const t = now(env);
   const first = !(await env.DB.prepare(`SELECT 1 FROM users LIMIT 1`).first());
@@ -331,14 +333,14 @@ export async function signup(request, env, google = null, input = null) {
   // state. Follow-up writes can only use the row created by this request.
   const make = [
     env.DB.prepare(
-      `INSERT INTO users (id, handle, display_name, role, owner, created_at, recovery_hash, password_hash, invited_by, notices_seen_at, age_band, age_source, age_recorded_at, google_subject, verified_email)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'adult', 'self_declared', ?, ?, ?
+      `INSERT INTO users (id, handle, display_name, role, owner, created_at, recovery_hash, password_hash, invited_by, notices_seen_at, age_band, age_source, age_recorded_at, google_subject, verified_email, here_for)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'adult', 'self_declared', ?, ?, ?, ?
        WHERE (? IS NULL OR EXISTS (SELECT 1 FROM invites WHERE code = ? AND uses_left > 0 AND created_at > ?))
          AND (? = 0 OR NOT EXISTS (SELECT 1 FROM users))
          AND (? = 1 OR ? IS NOT NULL OR ${openEnrollmentSql(env)})
          AND (? = '' OR EXISTS (SELECT 1 ${availableReferral('?', '?')}))
          AND (? IS NULL OR EXISTS (SELECT 1 FROM google_flows WHERE state = ? AND subject = ? AND expires_at > ?))`,
-    ).bind(id, handle, displayName, first ? 'admin' : 'user', first ? 1 : 0, t, recoveryHash, password, inviter, t, t, google?.subject ?? null, google?.verified_email ?? null,
+    ).bind(id, handle, displayName, first ? 'admin' : 'user', first ? 1 : 0, t, recoveryHash, password, inviter, t, t, google?.subject ?? null, google?.verified_email ?? null, hereFor,
       invite?.code ?? null, invite?.code ?? null, now(env) - RULES.inviteDays * DAY, first ? 1 : 0,
       first ? 1 : 0, invite?.code ?? null, referral, referral, now(env), now(env),
       google?.state ?? null, google?.state ?? null, google?.subject ?? null, now(env)),

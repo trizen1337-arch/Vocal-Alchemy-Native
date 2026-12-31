@@ -120,6 +120,7 @@ fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
                             session.tab == Tab.Studio -> studio()
                             !session.signedIn -> AccountScreen(session)
                             session.tab == Tab.Feed -> FeedScreen(session)
+                            session.tab == Tab.Listen -> ListenPage(session, root = true)
                             session.tab == Tab.Discover -> DiscoverScreen(session)
                             else -> MyPage(session)
                         }
@@ -226,15 +227,14 @@ private fun GoingUp(session: SocialSession, p: Posting, last: Boolean) {
 private fun BottomBar(session: SocialSession) {
     Box(Modifier.fillMaxWidth().background(Colors.panel), contentAlignment = Alignment.TopCenter) {
         Row(Modifier.navigationBarsPadding().height(BAR).widthIn(max = 560.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            BarItem(session, Tab.Feed)
-            BarItem(session, Tab.Studio)
+            val tabs = if (session.listener) Tab.forListeners else Tab.forArtists
+            for (t in tabs.take(2)) BarItem(session, t)
             Spacer(Modifier.width(78.dp))
-            BarItem(session, Tab.Discover)
-            BarItem(session, Tab.Me)
+            for (t in tabs.drop(2)) BarItem(session, t)
         }
         Box(
             Modifier.offset(y = (-16).dp).size(62.dp).clip(CircleShape).background(Colors.panel).padding(4.dp).clip(CircleShape).background(Colors.accent)
-                .combinedClickable(onLongClickLabel = "Speak to Barvis", onLongClick = { session.askBarvis(listening = true) }) { session.show { close -> PlusMenu(session, close) } }.semantics { contentDescription = "Make something" },
+                .combinedClickable(onLongClickLabel = "Speak to Barvis", onLongClick = { session.askBarvis(listening = true) }) { session.show { close -> if (session.listener) ListenerMenu(session, close) else PlusMenu(session, close) } }.semantics { contentDescription = if (session.listener) "More to do" else "Make something" },
             contentAlignment = Alignment.Center,
         ) { Icon(Glyph.Plus, Colors.ink, 28.dp) }
     }
@@ -273,12 +273,41 @@ private fun PlusMenu(session: SocialSession, close: () -> Unit) {
         MenuRow("Post a photo", Glyph.Image) { go(Route.PostPhoto) }
         MenuRow("Share a beat", Glyph.Disc, about = "Others record on it, and you're credited") { go(Route.PostBeat) }
         MenuRow("Start a collab", Glyph.Handshake, about = "A song or a cypher, made with other people") { go(Route.NewCollab()) }
-        // Last and quiet: nobody needs him, and he is where the thumb is.
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).height(1.dp).background(Colors.line))
-        MenuRow("Ask Barvis", Glyph.Ask, about = org.paw.app.barvis.BARVIS_LINE, trail = {
-            if (session.studio?.ears?.here == true) IconButton(Glyph.Record, "Speak to Barvis", { session.askBarvis(listening = true) }, tint = Colors.accent)
-        }) { session.askBarvis() }
+        BarvisRow(session)
     }
+}
+
+/** Behind the big + for whoever only listens. Making music is one tap away, and Settings takes it back. */
+@Composable
+private fun ListenerMenu(session: SocialSession, close: () -> Unit) {
+    Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(bottom = 10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            BigTile("Your station", "Songs that fit you", Glyph.Headphones, Colors.accent) { session.open(Route.StationPage("you")) }
+            BigTile("Judge", "Hear new songs first", Glyph.Gem, Colors.warn) { session.open(Route.Judge) }
+            BigTile("Battles", "Pick a side", Glyph.Battle, Colors.red) { session.open(Route.Battles()) }
+        }
+        Spacer(Modifier.height(12.dp))
+        MenuRow("Post a photo", Glyph.Image) { session.open(Route.PostPhoto) }
+        MenuRow("Playlists", Glyph.List) { session.open(Route.Playlists(false)) }
+        MenuRow("Make music too", Glyph.Mic, about = "Adds the studio, beats and collabs") {
+            close()
+            session.call {
+                session.me = Profile.from(session.api.patch("/v1/me", "hereFor" to "both").getJSONObject("user"))
+                session.select(Tab.Studio)
+                session.message = "The studio is here now. Settings turns it off again"
+            }
+        }
+        BarvisRow(session)
+    }
+}
+
+/** Last and quiet: nobody needs him, and he is where the thumb is. */
+@Composable
+private fun BarvisRow(session: SocialSession) {
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).height(1.dp).background(Colors.line))
+    MenuRow("Ask Barvis", Glyph.Ask, about = org.paw.app.barvis.BARVIS_LINE, trail = {
+        if (session.studio?.ears?.here == true) IconButton(Glyph.Record, "Speak to Barvis", { session.askBarvis(listening = true) }, tint = Colors.accent)
+    }) { session.askBarvis() }
 }
 
 @Composable

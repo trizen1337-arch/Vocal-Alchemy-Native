@@ -122,6 +122,7 @@ fun FeedScreen(session: SocialSession) {
                 val pages = session.pages("feed-$kind") { next -> session.api.feed(kind, next).let { mix(it, kind) to it.next } }
                 FeedList(session, pages, kind) {
                     if (kind == "following") Empty(Glyph.Follow, "Nobody here yet", "Follow a few artists and what they post shows up here.", "Find artists") { session.select(Tab.Discover) }
+                    else if (session.listener) Empty(Glyph.Music, "It's quiet in here", "New songs show up here as soon as somebody posts one.", "Listen") { session.select(Tab.Listen) }
                     else Empty(Glyph.Music, "It's quiet in here", "Be the first. Post a song, and it's up for judging right away.", "Post a song") { session.open(Route.Post()) }
                 }
             }

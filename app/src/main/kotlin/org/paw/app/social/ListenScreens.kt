@@ -236,9 +236,9 @@ fun ListenLead(session: SocialSession) = Row(
 // The front page -------------------------------------------------------------------
 
 @Composable
-fun ListenPage(session: SocialSession) {
+fun ListenPage(session: SocialSession, root: Boolean = false) {
     val load = session.load("listen") { ListenHome.from(session.api.get("/v1/listen")) }
-    Page("Listen", session, actions = {
+    Page("Listen", session, root = root, actions = {
         IconButton(Glyph.Heart, "Songs you like", { session.open(Route.Liked) })
         IconButton(Glyph.Clock, "What you played", { session.open(Route.History) })
         IconButton(Glyph.Settings, "Your listening", { session.open(Route.Listening) })
@@ -272,6 +272,7 @@ fun ListenPage(session: SocialSession) {
                         MenuRow("Songs you like", Glyph.Heart, arrow = true) { session.open(Route.Liked) }
                         MenuRow("Playlists", Glyph.List, arrow = true) { session.open(Route.Playlists(false)) }
                         MenuRow("What you played", Glyph.Clock, arrow = true) { session.open(Route.History) }
+                        if (session.listener) return@item
                         Section("Make something")
                         MenuRow("Beats that go with your songs", Glyph.Beat, arrow = true) { session.open(Route.BeatsLike()) }
                         MenuRow("Open the studio", Glyph.Mic, arrow = true) { session.select(Tab.Studio) }

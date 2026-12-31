@@ -72,6 +72,7 @@ function KindFeed({ kind }) {
   // A song that just went up belongs at the top of Recent.
   useEffect(() => { if (session.posted && kind === 'new') pages.again(); }, [session.posted]);
   return html`<${FeedList} pages=${pages}>${kind === 'following' ? html`<${Empty} g="Follow" title="Nobody here yet" body="Follow a few artists and what they post shows up here." action="Find artists" onAction=${() => session.select('discover')}/>`
+    : session.listener ? html`<${Empty} g="Music" title="It's quiet in here" body="New songs show up here as soon as somebody posts one." action="Listen" onAction=${() => session.select('listen')}/>`
     : html`<${Empty} g="Music" title="It's quiet in here" body="Be the first. Post a song, and it's up for judging right away." action="Post a song" onAction=${() => session.open('/post')}/>`}<//>`;
 }
 /** The one news item kept at the top, until it is closed. */
