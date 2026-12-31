@@ -153,14 +153,14 @@ Minor enrollment stays off, and so do rewards, referral codes and open sign-up.
 | d47d095 | Social backend checks 52879642269 | pass |
 | d47d095 | Website checks 52879642288, joining and Google in WebKit among them | pass, 69 of 69 and both engines. One job hung while it fetched its browser and was run again |
 | d47d095 | Core loop checks 52879642249: host checks, build, JVM and Compose tests | pass, 872 of 872 |
-| d47d095 | the same, emulator, twice | 43 of 44, the whole vocal session and the 13 social tests among them. `appSettingsOffersCalibration` failed: the panel that the test puts there first has a button of the same name, and where the panel opens near the bottom, the next button lies under the edge of the screen. The test waits and scrolls now; nothing in the app changed |
+| d47d095 | the same, emulator, twice | 43 of 44, the whole vocal session and the 13 social tests among them. `appSettingsOffersCalibration` failed, and failed again on f034bda and 4d8cfd0, whose reasons (tapped too early, a button under the edge) were wrong. The cause, seen on 31 December in five tries by itself: the tap arrives and the panel opens, as the pictures show, but the copy of the screen that Android keeps for tests still had the old button. With that copy dropped, the same test found the panel at once, twice out of two. The app was right; only the test changed |
 | d47d095 | Native alpha validation 52880305019: Play and direct builds | pass, JVM and Compose tests too |
 | d47d095 | Browser compatibility 52880302839: Chrome, Edge, Firefox, WebKit, WebKit as a phone | pass |
 | d47d095 | Deivox desktop previews 52880300739: Windows x64, VST3, MIDI | pass; unsigned |
 
 ## Phase 7 · DX-RELEASE-VERIFY-001
 
-The candidate is **d47d095** on `claude/deivox-web-dx-consolidation`. Later commits there are only this ledger.
+The candidate is **d47d095** on `claude/deivox-web-dx-consolidation`. Later commits there are only this ledger and `SmartInputOnPhoneTest`; the app is the same.
 
 | Asked | Stands on d47d095 |
 | --- | --- |
