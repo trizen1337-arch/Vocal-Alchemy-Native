@@ -41,6 +41,7 @@ export function ListenPage() {
       const [top, ...groups] = d.stations, artists = d.artists;
       return html`${top && html`<div class="lmgrid">${top.stations.map((s) => html`<${StationTile} key=${s.key} s=${s}/>`)}<${RadioTile}/></div>`}
         ${d.you.line.length > 0 ? html`<${Section} text=${d.personal ? 'For you' : 'A bit of everything'} action="Play all" onAction=${() => player.song(d.you.line[0], d.you.line)}/><${Row} ...${d.you}/>` : html`<${Empty} g="Headphones" title="Nothing to hear yet" body="As soon as somebody posts a song, it can be heard here."/>`}
+        ${d.newest?.length > 0 && html`<${Section} text="New from artists you follow or like"/><${Row} line=${d.newest}/>`}
         ${d.again.length > 0 && html`<${Section} text="Played lately" action="All" onAction=${() => session.open('/history')}/><${Row} line=${d.again}/>`}
         ${d.because && html`<${Section} text=${`Because you like ${d.because.track.title}`} action="Station" onAction=${() => session.open(stationPath(`song:${d.because.track.id}`))}/><${Row} ...${d.because}/>`}
         ${d.fresh.length > 0 && html`<${Section} text="Waiting for their first listeners"/><${Row} line=${d.fresh}/>`}
@@ -64,7 +65,7 @@ export const ListenLead = () => html`<a class="lmlead press" href="/listen"><spa
 
 export function StationPage({ id }) {
   useSession(); useStore(player);
-  const load = useLoad(`station-${id}`, () => api.get(`/v1/radio/station?key=${q(id)}`)), on = player.onAir && player.station?.key === id, [facet, term] = [id.slice(0, id.indexOf(':')), id.slice(id.indexOf(':') + 1)];
+  const load = useLoad(`station-${id}`, () => api.get(`/v1/radio/station?key=${q(id)}`)), on = player.onAir && player.station?.key === id, facet = id.slice(0, id.indexOf(':'));
   return html`<${Page} title="Station" actions=${html`<${IconButton} g="Share" label="Share" onClick=${() => act(() => share_(load.value?.station.name, stationPath(id)))}/>`}><${Scroll} again=${load.again} busy=${load.busy}><${Ready} load=${load} big>${(r) => {
     // While it is on, what is shown is what is really coming.
     const line = on ? player.queue.slice(Math.max(0, player.at)) : r.line, why = on ? player.why : r.why, now = on && player.track ? player.track : line[0], [a, b] = colorsOf(id);
@@ -73,7 +74,7 @@ export function StationPage({ id }) {
         <div class="knobs"><${StationButton} of=${id} got=${r} size=${72}/>${on && html`<${IconButton} g="Next" label="Next" size=${50} onClick=${() => player.skip(1)}/>`}</div></div>
       <p class="tiny mid wide">${r.station.by === 'team' ? 'Put together by people on the Deivox team.' : 'Put together by what the songs are like. Plays, likes and boosts don’t count.'} Free, no ads, and you can skip as much as you like.</p>
       ${['sound', 'mood', 'moment', 'voice'].includes(facet) && html`<div class="lmways"><${Wants} of=${id}/><${TextAction} text="All its songs" onClick=${() => session.open(`/explore/${q(id)}`)}/></div>`}
-      <${Section} text=${on ? 'Coming up' : 'It starts with'}/>${line.filter((t) => !on || t.id !== now.id).slice(0, 20).map((t) => html`<${LineRow} key=${t.id} t=${t} why=${why[t.id]} onClick=${() => (on ? player.jump(t.id) : player.tuneTo(id, r, t))}/>`)}<div class="tail"/>`;
+      <${Section} text=${on ? 'Coming up' : 'It starts with'}/>${line.filter((t) => !on || t.id !== now.id).slice(0, 24).map((t) => html`<${LineRow} key=${t.id} t=${t} why=${why[t.id]} onClick=${() => (on ? player.jump(t.id) : player.tuneTo(id, r, t))}/>`)}<div class="tail"/>`;
   }}<//><//><//>`;
 }
 const share_ = (name, path) => sendOut(`${name} on Deivox`, location.origin + path);
@@ -212,6 +213,7 @@ export function ListeningPage() {
     ${v.fixed ? html`<p class="small pad gapten">On this account suggestions don't go by what you play, and songs marked explicit are left out.</p>` : html`
       <${SwitchRow} g="Star" text="Suggest by what I play" about="Off, you get a bit of everything, and what was worked out is deleted" on=${v.personal} onChange=${(on) => put({ personal: on })}/>
       <${SwitchRow} g="Block" text="Leave out explicit songs" about="On stations and in suggestions" on=${v.clean} onChange=${(on) => put({ clean: on })}/>
+      <${SwitchRow} g="Bell" text="Tell me about my new week" about="One note on Mondays, when “Your week” has new songs" on=${v.tell} onChange=${(on) => put({ tell: on })}/>
       ${v.personal && html`<${Section} text="What it goes by"/>${v.taste.length ? html`<p class="small pad">This is all that is kept about it. Nothing about what songs say, and nobody else can see it.</p><div class="lmwords pad">${v.taste.map((x) => html`<span class="chip" key=${x.key}>${kindName(x.name)}</span>`)}</div>` : html`<p class="small pad">Nothing yet. Play and like a few songs.</p>`}`}
       ${[['more', 'More of', v.more], ['less', 'Less of', v.less]].map(([k, name, list]) => list.length > 0 && html`<${Section} key=${k} text=${name}/>${list.map((x) => html`<div class="row" key=${x.key}><span class="grow title">${kindName(x.name)}</span><${TextAction} text="Undo" color="var(--dim)" onClick=${() => put({ want: x.key, says: null })}/></div>`)}`)}
       <div class="gap"/><${MenuRow} g="Refresh" text="Start over" about="Forget what I play and what I asked for" onClick=${over}/><${MenuRow} g="Clock" text="What you played" arrow href="/history"/>`}

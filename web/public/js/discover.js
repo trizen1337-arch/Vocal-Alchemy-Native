@@ -3,7 +3,7 @@
 import { html, useState } from './vendor/preact.js';
 import { session, useSession, useLoad, useSettled, api, q, label, count, compact, left, clock, shortDay, sendOut, copy } from './core.js';
 import { player } from './player.js';
-import { cx, Icon, IconButton, Push, Page, Scroll, Tabs, Empty, Ready, Words, Input, Section, Panel, Bar, MoreMenu, Shelf, Face, Name, act, ask, askLine, changePicture, MenuRow } from './look.js';
+import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, Tabs, Empty, Ready, Words, Input, Section, Panel, Bar, MoreMenu, Shelf, Face, Name, act, ask, askLine, changePicture, MenuRow } from './look.js';
 import { SongRow, SongTile, BattleRow, BeatRow, PersonRow, CrewRow, PlaylistRow, PlaylistTile, PlaylistArt, FollowButton, BATTLE, FEAT, PHOTO, SKY } from './cards.js';
 import { newPlaylist, shareInChat, report } from './actions.js';
 import { Shield } from './tools.js';

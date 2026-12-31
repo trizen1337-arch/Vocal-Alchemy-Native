@@ -1,0 +1,88 @@
+// Reasons to come back (docs/listener-radio/RESEARCH.md): a week of one's own that is new every Monday, something
+// known after each surprise, new songs by artists one likes, and one note a week for who asks for it.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { world } from './harness.js';
+import { dress, choose, reason } from '../src/music/dmie.js';
+import { catchUp } from '../src/music/profile.js';
+import { syncopation, grooveOf } from '../src/music/contracts.js';
+import { housekeeping } from '../src/settle.js';
+import { weekStart } from '../src/util.js';
+
+const DAY = 24 * 3600_000, SOUNDS = ['trap', 'boom bap', 'drill', 'r&b', 'lo-fi', 'rock'], MOODS = ['dark', 'calm', 'hype'];
+const dice = (seed) => { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; };
+async function town(n = 40) {
+  const w = world(), boss = await w.user('boss'), songs = [], people = [];
+  for (let i = 0; i < n; i++) { if (i % 10 === 9) w.advance(20 * 60_000); const u = await w.user(`artist${i}`), id = await w.track(u, `Song ${i}`, 180_000, { sound: [SOUNDS[i % 6]], writing: [] }); await w.put(`/v1/tracks/${id}/music`, u, { mood: [MOODS[i % 3]], energy: 1 + (i % 5) }); songs.push(id); people.push(u); }
+  await catchUp(w.env, 200);
+  // The next Monday, a little after midnight.
+  w.advance(weekStart(w.now()) + 7 * DAY + 3600_000 - w.now());
+  return { w, boss, songs, people };
+}
+const cold = (w) => w.env.DB.db.exec(`DELETE FROM cache`);
+
+test('your week: the same songs until Monday, others after it, without what is gone, and it goes on when it is over', async () => {
+  const { w, songs, people } = await town(), ann = await w.user('ann'), week = async (not = []) => (await w.get(`/v1/radio/station?key=week&not=${not.join(',')}`, ann)).body, ids = (r) => r.line.map((t) => t.id);
+  for (const i of [0, 6, 12]) { await w.post(`/v1/tracks/${songs[i]}/play`, ann, {}); await w.put(`/v1/tracks/${songs[i]}/like`, ann); }
+  const first = await week();
+  assert.equal(first.station.name, 'Your week'); assert.equal(first.line.length, 24); assert.equal(new Set(ids(first)).size, 24); assert.ok(first.line.every((t) => t.slot === 'radio'));
+  w.advance(2 * DAY); cold(w); await w.track(people[3], 'Brand new', 180_000, { sound: ['trap'], writing: [] });
+  assert.deepEqual(ids(await week()), ids(first), 'Wednesday, and still the same');
+  // One is taken down, one artist blocks them: both are gone at once, and the rest stays.
+  const [a, b] = ids(first), of = (id) => people[songs.indexOf(id)];
+  await w.del(`/v1/tracks/${a}`, of(a)); await w.put('/v1/users/ann/block', of(b));
+  assert.deepEqual(ids(await week()), ids(first).slice(2));
+  const rest = ids(await week(ids(first))); assert.ok(rest.length > 0 && rest.every((id) => !ids(first).includes(id) || id === undefined), 'over: their station goes on');
+  w.advance(5 * DAY); cold(w);
+  const next = ids(await week()); assert.notDeepEqual(next, ids(first)); assert.equal(next.length, 24);
+  // Off or started over, nothing of it is kept.
+  assert.ok(w.sql(`SELECT mix FROM listening WHERE user_id = ?`, ann.id).mix); await w.del('/v1/listen/taste', ann); assert.equal(w.sql(`SELECT mix FROM listening WHERE user_id = ?`, ann.id).mix, '');
+  await week(); await w.put('/v1/listen/settings', ann, { personal: false }); assert.equal(w.sql(`SELECT mix FROM listening WHERE user_id = ?`, ann.id).mix, '');
+  assert.ok((await week()).line.length > 0, 'without suggestions from listening there is still a week');
+});
+
+test('one note a week, only for who asked, and the week it was switched on has none', async () => {
+  const { w } = await town(12), ann = await w.user('ann'), bob = await w.user('bob');
+  const notes = async (u) => (await w.get('/v1/activity', u)).body.items.filter((n) => n.kind === 'mix').length, clean = async () => { cold(w); await housekeeping(w.env); };
+  assert.equal((await w.get('/v1/listen/settings', ann)).body.tell, false, 'off until somebody wants it');
+  assert.equal((await w.put('/v1/listen/settings', ann, { tell: 'yes' })).status, 400);
+  await w.put('/v1/listen/settings', ann, { tell: true }); await clean(); assert.equal(await notes(ann), 0);
+  w.advance(7 * DAY); await clean(); await clean(); assert.equal(await notes(ann), 1); assert.equal(await notes(bob), 0);
+  const at = w.sql(`SELECT created_at FROM notices WHERE user_id = ? AND kind = 'mix'`, ann.id).created_at; w.advance(3 * DAY); await clean(); assert.equal(w.sql(`SELECT created_at FROM notices WHERE user_id = ? AND kind = 'mix'`, ann.id).created_at, at, 'not again that week');
+  await w.put('/v1/listen/settings', ann, { tell: false }); w.advance(7 * DAY); await clean(); assert.equal(w.sql(`SELECT created_at FROM notices WHERE user_id = ? AND kind = 'mix'`, ann.id).created_at, at);
+});
+
+test('new from artists they follow or like: only what they have not heard, one of each, and likes only while that is on', async () => {
+  const { w, songs, people } = await town(12), ann = await w.user('ann'), names = async () => { cold(w); return (await w.get('/v1/listen', ann)).body.newest.map((t) => t.title); };
+  await w.put('/v1/users/artist1/follow', ann); await w.put(`/v1/tracks/${songs[2]}/like`, ann);
+  w.advance(30 * DAY); assert.deepEqual(await names(), [], 'nothing new, nothing shown');
+  const [one] = [await w.track(people[1], 'Fresh one', 180_000), await w.track(people[2], 'Fresh two', 180_000), await w.track(people[3], 'A stranger', 180_000)];
+  assert.deepEqual((await names()).sort(), ['Fresh one', 'Fresh two']);
+  await w.put('/v1/listen/settings', ann, { personal: false }); assert.deepEqual(await names(), ['Fresh one'], 'following is a choice of its own, a like is not one here');
+  await w.post(`/v1/tracks/${one}/play`, ann, {}); assert.deepEqual(await names(), []);
+});
+
+test('after a surprise something known, worn out songs have a rest, and the energy moves in steps', () => {
+  const r = dice(5), rows = Array.from({ length: 300 }, (_, i) => ({ id: `t${i}`, by: `a${i % 120}`, quiet: i % 9 === 0, explicit: false, p: { x: { sound: { [SOUNDS[i % 6]]: 0.9 }, mood: { [MOODS[i % 3]]: 0.9 } }, n: { energy: [1 + (i * 7) % 5, 0.9, 'artist'] } } }));
+  const pool = dress(rows), had = new Map([['t0', 'liked'], ['t6', 'played'], ['t12', 'liked'], ['t18', 'liked'], ['t24', 'played']]), target = { x: { sound: { trap: 1 }, mood: { dark: 1 } }, n: {} };
+  let after = 0, seen = 0, leaps = 0, steps = 0, loose = 0;
+  for (let k = 0; k < 60; k++) {
+    const got = choose(pool, { target, known: had, seats: 'MMFMBAFMWA', n: 20, random: r }), plain = Array.from({ length: 20 }, () => rows[Math.floor(r() * 300)].p.n.energy[0]);
+    for (const [i, g] of got.entries()) if ((g.seat === 'B' || g.seat === 'W') && got[i + 1]) { seen++; if (got[i + 1].seat === 'A') after++; }
+    for (const g of got) if (g.seat === 'A') assert.match(reason(g, pool, { profile: target, words: 'x' }).text, had.get(g.id) === 'liked' ? /You like this one/ : /played this before/);
+    const e = got.map((g) => g.song.p.n.energy[0]); for (let i = 1; i < e.length; i++) { steps++; if (Math.abs(e[i] - e[i - 1]) >= 3) leaps++; if (Math.abs(plain[i] - plain[i - 1]) >= 3) loose++; }
+  }
+  assert.ok(after / seen > 0.6, `something known after ${after} of ${seen}`); // with five known songs they run out now and then
+  console.log(`# leaps in energy: ${Math.round((leaps / steps) * 100)}% of steps, ${Math.round((loose / steps) * 100)}% where dice alone decide`);
+  assert.ok(leaps * 3 < loose, `${leaps} leaps against ${loose}`);
+});
+
+test('syncopation: none on the beat, more the more it is held over a stronger one', () => {
+  assert.equal(syncopation('x...x...x...x...'), 0); assert.equal(syncopation('x.x.x.x.x.x.x.x.'), 0);
+  assert.equal(syncopation('x.....x.x.......') > 0, false, 'straight into the third beat is no surprise');
+  const some = syncopation('x..x..x...x.....'), more = syncopation('.x.x..x..x.x..x.'); assert.ok(some > 0 && more > some, `${some} ${more}`);
+  assert.equal(syncopation('....x.......x...', 'x.......x.......'), 0, 'a backbeat over a kick that keeps time');
+  assert.equal(syncopation('x..'), null); assert.equal(syncopation('x...o...x...x...'), null);
+  assert.equal(grooveOf({}), null); assert.equal(grooveOf({ kick: ['x...x...x...x...'], snare: ['....x.......x...'] }), 0);
+  assert.ok(grooveOf({ kick: ['x..x..x...x.....', 'x...x...x...x...'], snare: ['....x.......x...'] }) > 0);
+});

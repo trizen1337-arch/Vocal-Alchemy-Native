@@ -8,6 +8,7 @@ import { BattleCard, BattleRow, BeatRow, SongRow, PersonRow, CrewRow, Crowns, BA
 import { shareInChat, report, addToPlaylist } from './actions.js';
 import { Shield } from './tools.js';
 import { useComments, Comments, CommentBar } from './feed.js';
+import { BeatMusic } from './listen.js';
 import { goalOf, goalQuery, says, enter, with_ } from './goals.js';
 import { studio } from './door.js';
 

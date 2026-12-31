@@ -25,6 +25,7 @@ export function noticeLine(n) {
     mention: `${by} mentioned you${said}`, feat: `${by} put you on ${song}`, feat_ask: `${by} says you're on ${song}. Say yes, and it's on your page`, feat_yes: `${by} is on ${song} now`, follow: `${by} follows you now`, judged: more > 0 ? `${more + 1} judges heard ${song}${said}` : `A judge heard ${song}${said}`,
     helpful: `${by} found your words on ${song} helpful. That's a credit for you`, milestone: `${song} passed *${n1} plays*`, featured: `${song} is *featured* now`, verified: "You're *verified*. The tick is on your name",
     signed_in: `Someone signed in on *${body}*. If that wasn't you, change your password`, friend_joined: `${by} joined with your invite`, friend_posted: `${by} posted a first song. You get ${body} credits for bringing them`,
+    mix: '*Your week* has new songs. They stay until Monday',
     beat_used: `${by} made ${song} on your beat *${body}*`, beat_saved: `${by} saved your beat *${body}*`, beatday_won: `${song} came *${place(body)}* on the beat of the day`, chart_won: `${song} finished the week in *${place(body)} place*`,
     clash_won: `*${body.trim() || 'Your crew'}* won the crew clash`, contest_won: `You came *${place(first)}* in *${rest.join('|')}*`, called_out: `${by} calls you out${body.trim() ? `: *${plain}*` : ''}`,
     battle_on: `${by} answered. Voting is open`, battle_declined: `${by} passed on your battle`, battle_expired: `${by} didn't answer in time`, battle_won: `You *won* against ${by}, ${body}%`, battle_lost: `${by} took this one, you got ${body}%`, battle_draw: `You and ${by} came out even`,
@@ -51,6 +52,7 @@ export function noticeTarget(n) {
   if (k.startsWith('shared_')) return k === 'shared_posted' ? `track:${n.trackId}` : n.ref ? `collab:${n.ref}` : '';
   if (k.startsWith('cypher_')) return k === 'cypher_posted' ? `track:${n.trackId}` : n.ref ? `cypher:${n.ref}` : '';
   if (['crew_ask', 'crew_in', 'crew_joined', 'crew_owner', 'clash_won'].includes(k)) return `crew:${n.ref}`;
+  if (k === 'mix') return 'station:week';
   if (k === 'sentup') return `track:${n.trackId}`;
   if (k === 'gifted' || k === 'gift_sent') return `user:${n.who?.handle}`;
   if (k.startsWith('teamreview')) return k === 'teamreview_new' || k === 'teamreview_helped' ? 'teamreviews' : `getfeedback:${n.trackId}`;
@@ -72,6 +74,7 @@ function glyphOf(k) {
   if (k === 'sentup') return ['Rocket', FIRE];
   if (k.startsWith('teamreview')) return ['Shield', '#EDBB5F'];
   if (k.startsWith('gift')) return ['Star', '#EDBB5F'];
+  if (k === 'mix') return ['Headphones', '#A496FF'];
   if (k === 'follow' || k.startsWith('friend')) return ['Follow', '#A496FF'];
   return { signed_in: ['Phone', '#55D4E6'], verified: ['Verified', '#55D4E6'], problem: ['Info', '#EDBB5F'], radio: ['Radio', '#EDBB5F'], shelf: ['List', '#EDBB5F'], session: ['Gem', '#EDBB5F'], barvis: ['Ear', '#A496FF'], barvis_back: ['Ear', '#A496FF'], gift: ['Star', '#EDBB5F'], bought: ['Star', '#EDBB5F'], card: ['Wallet', '#F0616D'], fraud: ['Info', '#F0616D'], member: ['Star', '#EDBB5F'], team: ['Shield', '#EDBB5F'], role: ['Shield', '#EDBB5F'], reports: ['Flag', '#F0616D'] }[k] || ['Bell', '#939DB9'];
 }

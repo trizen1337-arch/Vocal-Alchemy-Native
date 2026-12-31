@@ -66,8 +66,12 @@ CREATE TABLE listening (
   shown_from INTEGER NOT NULL DEFAULT 0,   -- nothing heard before this is in the list of what was played
   wants      TEXT NOT NULL DEFAULT '{}',   -- more or less of something, as they said it
   taste      TEXT NOT NULL DEFAULT '',     -- worked out, at most a few dozen words
-  taste_at   INTEGER NOT NULL DEFAULT 0
+  taste_at   INTEGER NOT NULL DEFAULT 0,
+  mix        TEXT NOT NULL DEFAULT '',     -- this week's songs, by id, so that they stay the same all week
+  tell       INTEGER NOT NULL DEFAULT 0,   -- they asked to be told when there is a new one
+  told       TEXT NOT NULL DEFAULT ''      -- the week they were told of last
 ) WITHOUT ROWID;
+CREATE INDEX listening_tell ON listening(told, user_id) WHERE tell = 1;
 
 CREATE INDEX plays_by ON plays(user_id, created_at);
 

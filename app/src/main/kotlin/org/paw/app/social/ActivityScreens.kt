@@ -71,6 +71,7 @@ fun Notice.line(): String {
         "follow" -> "$by follows you now"
         "judged" -> if (more > 0) "${more + 1} judges heard $song$said" else "A judge heard $song$said"
         "helpful" -> "$by found your words on $song helpful. That's a credit for you"
+        "mix" -> "*Your week* has new songs. They stay until Monday"
         "milestone" -> "$song passed *${body.toIntOrNull()?.let { "%,d".format(it) } ?: body} plays*"
         "featured" -> "$song is *featured* now"
         "verified" -> "You're *verified*. The tick is on your name"
@@ -151,6 +152,7 @@ fun Notice.target(): String = when (kind) {
     "cypher_ask", "cypher_in", "cypher_verse", "cypher_ready", "cypher_again", "cypher_off" -> if (ref != null) "cypher:$ref" else ""
     "crew_ask", "crew_in", "crew_joined", "crew_owner", "clash_won" -> "crew:$ref"
     "follow", "friend_joined", "friend_posted" -> "user:${who?.handle}"
+    "mix" -> "station:week"
     "beat_saved" -> "beat:$ref"
     "sentup" -> "track:$trackId"
     "gifted", "gift_sent" -> "user:${who?.handle}"
@@ -203,6 +205,7 @@ private fun glyphOf(kind: String): Pair<Glyph, Color> = when {
     kind == "problem" -> Glyph.Info to Colors.warn
     kind == "card" || kind == "fraud" -> Glyph.Info to Colors.red
     kind == "radio" -> Glyph.Radio to Colors.warn
+    kind == "mix" -> Glyph.Headphones to Colors.accent
     kind == "shelf" -> Glyph.List to Colors.warn
     kind == "session" -> Glyph.Gem to Colors.warn
     kind.startsWith("barvis") -> Glyph.Ear to Colors.accent

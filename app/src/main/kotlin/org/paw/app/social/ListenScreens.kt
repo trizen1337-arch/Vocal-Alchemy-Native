@@ -78,11 +78,11 @@ data class StationGroup(val id: String, val name: String, val by: String?, val s
 
 private fun fitting(o: JSONObject, name: String = "artists") = o.list(name) { a -> Person.from(a.optJSONObject("person"))?.let { Fitting(it, a.strings("why")) } }
 
-data class ListenHome(val personal: Boolean, val you: Picked, val again: List<Track>, val because: Pair<Track, Picked>?, val fresh: List<Track>, val artists: List<Fitting>, val stations: List<StationGroup>) {
+data class ListenHome(val personal: Boolean, val you: Picked, val again: List<Track>, val because: Pair<Track, Picked>?, val fresh: List<Track>, val newest: List<Track>, val artists: List<Fitting>, val stations: List<StationGroup>) {
     companion object {
         fun from(o: JSONObject) = ListenHome(
             o.optBoolean("personal"), Picked.from(o.optJSONObject("you") ?: JSONObject()), o.list("again", Track::from), o.optJSONObject("because")?.let { Track.from(it.getJSONObject("track")) to Picked.from(it) },
-            o.list("fresh", Track::from), fitting(o),
+            o.list("fresh", Track::from), o.list("newest", Track::from), fitting(o),
             o.list("stations") { g -> StationGroup(g.optString("id"), g.optString("name"), g.str("by"), g.list("stations") { StationCard(it.optString("key"), it.optString("name"), it.str("about"), it.optInt("songs"), it.str("cover")) }) },
         )
     }
@@ -114,12 +114,12 @@ data class Music(
     }
 }
 
-data class ListenSettings(val personal: Boolean, val clean: Boolean, val fixed: Boolean, val more: List<MusicWord>, val less: List<MusicWord>, val taste: List<MusicWord>, val keys: Map<String, String>) {
+data class ListenSettings(val personal: Boolean, val clean: Boolean, val tell: Boolean, val fixed: Boolean, val more: List<MusicWord>, val less: List<MusicWord>, val taste: List<MusicWord>, val keys: Map<String, String>) {
     companion object {
         // Something wanted can be a song or an artist too, so its key is kept as it came.
         fun from(o: JSONObject): ListenSettings {
             fun all(name: String) = o.list(name) { MusicWord(it.optString("facet"), it.optString("key"), it.optString("name")) }
-            return ListenSettings(o.optBoolean("personal"), o.optBoolean("clean"), o.optBoolean("fixed"), all("more"), all("less"), all("taste"), (o.optJSONArray("more").objects().map { it.optString("key") to "more" } + o.optJSONArray("less").objects().map { it.optString("key") to "less" }).toMap())
+            return ListenSettings(o.optBoolean("personal"), o.optBoolean("clean"), o.optBoolean("tell"), o.optBoolean("fixed"), all("more"), all("less"), all("taste"), (o.optJSONArray("more").objects().map { it.optString("key") to "more" } + o.optJSONArray("less").objects().map { it.optString("key") to "less" }).toMap())
         }
     }
 }
@@ -131,7 +131,7 @@ private data class BeatMatch(val beats: List<Beat>, val why: Map<String, Why>)
 private data class ArtistMusic(val words: List<MusicWord>, val artists: List<Fitting>, val station: String?)
 private data class Goes(val picked: Picked, val artists: List<Fitting>, val known: Boolean)
 
-suspend fun SocialApi.music(id: String): Music = Music.from(get("/v1/${if (id.startsWith("e_")) "beats" else "tracks"}/$id/music").getJSONObject("music"))
+suspend fun SocialApi.music(id: String): Music = Music.from((if (id.startsWith("e_")) get("/v1/beats/$id/music") else get("/v1/tracks/$id/music")).getJSONObject("music"))
 
 /** What was fetched for the front page is asked for again: something it goes by has changed. */
 private fun SocialSession.listenChanged() = forgetKept("listen")
@@ -254,6 +254,7 @@ fun ListenPage(session: SocialSession) {
                     }
                     if (d.you.line.isEmpty()) item("none") { Empty(Glyph.Headphones, "Nothing to hear yet", "As soon as somebody posts a song, it can be heard here.") }
                     else item("you") { Section(if (d.personal) "For you" else "A bit of everything", "Play all") { session.play(d.you.line.first(), d.you.line) }; Songs(session, d.you.line, d.you.why) }
+                    if (d.newest.isNotEmpty()) item("newest") { Section("New from artists you follow or like"); Songs(session, d.newest) }
                     if (d.again.isNotEmpty()) item("again") { Section("Played lately", "All") { session.open(Route.History) }; Songs(session, d.again) }
                     d.because?.let { (t, p) -> item("because") { Section("Because you like ${t.title}", "Station") { session.open(Route.StationPage("song:${t.id}")) }; Songs(session, p.line, p.why) } }
                     if (d.fresh.isNotEmpty()) item("fresh") { Section("Waiting for their first listeners"); Songs(session, d.fresh) }
@@ -315,7 +316,7 @@ fun StationPage(session: SocialSession, key: String) {
                 }
                 if (facet in setOf("sound", "mood", "moment", "voice")) item { Cloud { Wants(session, key); Pill("All its songs") { session.open(Route.WordPage(facet, key.substringAfter(':'))) } } }
                 item { Section(if (on) "Coming up" else "It starts with") }
-                items(line.filter { !on || it.id != now.id }.take(20), key = { it.id }) { t -> LineRow(session, t, why[t.id]) { if (on) session.jumpTo(t) else session.tuneTo(key, r, t) } }
+                items(line.filter { !on || it.id != now.id }.take(24), key = { it.id }) { t -> LineRow(session, t, why[t.id]) { if (on) session.jumpTo(t) else session.tuneTo(key, r, t) } }
             }
         }
     }
@@ -604,6 +605,7 @@ fun ListeningPage(session: SocialSession) {
                     item {
                         SwitchRow("Suggest by what I play", v.personal, about = "Off, you get a bit of everything, and what was worked out is deleted", g = Glyph.Star) { put("personal" to it) }
                         SwitchRow("Leave out explicit songs", v.clean, about = "On stations and in suggestions", g = Glyph.Block) { put("clean" to it) }
+                        SwitchRow("Tell me about my new week", v.tell, about = "One note on Mondays, when “Your week” has new songs", g = Glyph.Bell) { put("tell" to it) }
                     }
                     if (v.personal) item {
                         Section("What it goes by")

@@ -3,7 +3,7 @@
 // is in dmie.js; this is where it meets the database, and where it is made sure
 // that nobody is shown what they may not hear.
 
-import { fail, json, privateJson, body, now, rand, marks, cached, forget, DAY } from '../util.js';
+import { fail, json, privateJson, body, now, rand, marks, cached, forget, weekOf, DAY } from '../util.js';
 import { requireUser, requireTeam, rank } from '../auth.js';
 import { readAgeCapabilities } from '../age.js';
 import { trackViews, person, personCols, beatViews } from '../views.js';
@@ -11,7 +11,7 @@ import { hiddenIds, hiddenFromSql, blockedEither, withFollowing } from '../graph
 import { visibleTrack } from '../tracks.js';
 import { openBeat } from '../beats.js';
 import { playlistViews } from '../playlists.js';
-import { runAll } from '../notices.js';
+import { runAll, notice } from '../notices.js';
 import { RULES } from '../rules.js';
 import { FACETS, LISTS, TAXONOMY, known, upward, below, neighbours, termOf } from './taxonomy.js';
 import { NUMBERS, profiles, build, say, saidOf, cleanDetails, changesSince, roomToSay } from './profile.js';
@@ -54,7 +54,7 @@ const has = (p, facet, term) => Object.keys(p?.x?.[facet] ?? {}).some((w) => upw
 
 // How somebody listens ---------------------------------------------------------
 
-const EMPTY = { personal: 1, clean: 0, since: 0, shown_from: 0, wants: '{}', taste: '', taste_at: 0 };
+const EMPTY = { personal: 1, clean: 0, since: 0, shown_from: 0, wants: '{}', taste: '', taste_at: 0, mix: '', tell: 0, told: '' };
 const parse = (text, or) => { try { return text ? JSON.parse(text) : or; } catch { return or; } };
 /** What this listener chose. An account with an age hold gets nothing personal and nothing explicit, whatever is stored. */
 async function listenerOf(env, user) {
@@ -84,6 +84,49 @@ async function taste(env, l) {
 const wantsOf = (l) => ({ more: new Set(l.wants.more), less: new Set(l.wants.less) });
 const resting = async (env, id, days = M.restDays) => new Set((await env.DB.prepare(`SELECT DISTINCT track_id FROM plays WHERE user_id = ? AND created_at > ? LIMIT 500`).bind(id, now(env) - days * DAY).all()).results.map((r) => r.track_id));
 
+/** Songs they like or came back to, and haven't heard too often of late: something known between things that are new. */
+async function knownTo(env, l) {
+  if (!l.personal) return new Map();
+  const { results } = await env.DB.prepare(`SELECT id, MAX(liked) liked, SUM(n) n FROM (
+      SELECT track_id id, 1 liked, 0 n FROM (SELECT * FROM likes WHERE user_id = ?1 AND created_at > ?2 ORDER BY created_at DESC LIMIT 200)
+      UNION ALL SELECT track_id, 0, COUNT(*) FROM (SELECT * FROM plays WHERE user_id = ?1 AND created_at > ?2 ORDER BY created_at DESC LIMIT 400) GROUP BY track_id HAVING MAX(finished) = 1 OR COUNT(*) >= 2)
+    GROUP BY id HAVING n < ?3`).bind(l.id, Math.max(l.since, l.shown_from, now(env) - M.tasteDays * DAY), M.worn).all();
+  return new Map(results.map((r) => [r.id, r.liked ? 'liked' : 'played']));
+}
+
+/**
+ * This week's mix: chosen the first time somebody looks, and the same until Monday, so that there is something to come
+ * back to and something new to come back for. Only the ids and their reasons are kept.
+ */
+async function mixOf(env, l) {
+  const week = weekOf(now(env)), held = parse(l.mix, null);
+  if (held?.week === week) return held;
+  const p = await taste(env, l), known = await knownTo(env, l), rest = await resting(env, l.id, M.mixRestDays);
+  // What they know may have been on lately; only the last days count for that.
+  const lately = await resting(env, l.id);
+  for (const id of known.keys()) if (!lately.has(id)) rest.delete(id);
+  const got = await suggest(env, l, { target: p, words: 'like what you play', n: M.mix, rest, known, seats: M.mixSeats }), made = { week, ids: got.line.map((t) => t.id), why: got.why };
+  // A town with hardly any songs yet has no mix to keep: it is looked for again the next time.
+  if (made.ids.length >= RULES.radio.stationFrom) await put(env, l.id, { mix: JSON.stringify(made) }).run();
+  return made;
+}
+/** Those who asked for it hear that there is a new mix, once a week. It is made when they open it. */
+export async function tellMix(env) {
+  const week = weekOf(now(env));
+  const { results } = await env.DB.prepare(`SELECT l.user_id id FROM listening l JOIN users u ON u.id = l.user_id AND u.banned = 0 AND u.deleted = 0 WHERE l.tell = 1 AND l.told < ? LIMIT ?`).bind(week, M.tellEach).all();
+  if (!results.length || (await pool(env)).songs.length < RULES.radio.stationFrom) return;
+  await runAll(env, results.flatMap(({ id }) => [notice(env, { to: id, key: 'mix', kind: 'mix', ref: 'week' }), env.DB.prepare(`UPDATE listening SET told = ? WHERE user_id = ?`).bind(week, id)]));
+}
+
+/** What came out lately by artists they follow or like, and they haven't heard yet, newest first and one of each. */
+async function newFrom(env, l, n = 12) {
+  const rows = (await env.DB.prepare(`SELECT id FROM (SELECT t.id, t.live_at, ROW_NUMBER() OVER (PARTITION BY t.user_id ORDER BY t.live_at DESC) nth FROM tracks t JOIN users u ON u.id = t.user_id
+      WHERE ${LIVE} AND t.live_at > ?2 AND t.user_id != ?1 AND t.user_id IN (SELECT followee_id FROM follows WHERE follower_id = ?1 UNION SELECT x.user_id FROM likes k JOIN tracks x ON x.id = k.track_id WHERE k.user_id = ?1 AND k.created_at > ?3)
+        AND NOT EXISTS (SELECT 1 FROM plays p WHERE p.track_id = t.id AND p.user_id = ?1)) WHERE nth = 1 ORDER BY live_at DESC LIMIT ?4`)
+    .bind(l.id, now(env) - M.newDays * DAY, l.personal ? l.since : Number.MAX_SAFE_INTEGER, n).all()).results;
+  return trackViews(env, await hearable(env, rows.map((r) => r.id), l.id, { clean: l.clean }), l.id);
+}
+
 const nameOf = async (env, key) => {
   if (!key.startsWith('by:')) { const [f, w] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)]; return { key, facet: f, name: word(w) }; }
   const u = await env.DB.prepare(`SELECT ${personCols('u', 'u')} FROM users u WHERE u.id = ? AND u.banned = 0 AND u.deleted = 0`).bind(key.slice(3)).first();
@@ -92,7 +135,7 @@ const nameOf = async (env, key) => {
 async function settingsView(env, l) {
   const p = await taste(env, l), all = async (keys) => (await Promise.all(keys.map((k) => nameOf(env, k)))).filter(Boolean);
   return {
-    personal: l.personal, clean: l.clean, fixed: l.young,
+    personal: l.personal, clean: l.clean, fixed: l.young, tell: !!l.tell,
     more: await all(l.wants.more), less: await all(l.wants.less),
     // Everything that is kept about it, in words.
     taste: p ? Object.entries(p.x).flatMap(([facet, x]) => Object.entries(x).filter(([, v]) => v >= 0.25).slice(0, 6).map(([w, v]) => ({ key: `${facet}:${w}`, facet, name: word(w), much: v }))).sort((a, b) => b.much - a.much).slice(0, 24) : [],
@@ -104,11 +147,12 @@ export async function settings(request, env) {
   const user = await requireUser(request, env);
   return privateJson(await settingsView(env, await listenerOf(env, user)));
 }
-/** PUT /v1/listen/settings {personal?, clean?} or {want: 'sound:trap' | 'by:<person>', says: 'more' | 'less' | null} */
+/** PUT /v1/listen/settings {personal?, clean?, tell?} or {want: 'sound:trap' | 'by:<person>', says: 'more' | 'less' | null} */
 export async function setSettings(request, env) {
   const user = await requireUser(request, env), l = await listenerOf(env, user), b = await body(request), set = {};
-  if (b.personal !== undefined) { if (typeof b.personal !== 'boolean') fail(400, 'bad_field'); set.personal = b.personal ? 1 : 0; if (!b.personal) Object.assign(set, { taste: '', taste_at: 0 }); }
-  if (b.clean !== undefined) { if (typeof b.clean !== 'boolean') fail(400, 'bad_field'); set.clean = b.clean ? 1 : 0; }
+  if (b.personal !== undefined) { if (typeof b.personal !== 'boolean') fail(400, 'bad_field'); set.personal = b.personal ? 1 : 0; set.mix = ''; if (!b.personal) Object.assign(set, { taste: '', taste_at: 0 }); }
+  if (b.tell !== undefined) { if (typeof b.tell !== 'boolean') fail(400, 'bad_field'); set.tell = b.tell ? 1 : 0; set.told = weekOf(now(env)); }
+  if (b.clean !== undefined) { if (typeof b.clean !== 'boolean') fail(400, 'bad_field'); set.clean = b.clean ? 1 : 0; set.mix = ''; }
   if (b.want !== undefined) {
     const key = String(b.want), i = key.indexOf(':'), f = key.slice(0, i), w = key.slice(i + 1);
     if (f === 'by' ? !/^u_[0-9a-z]{1,30}$/.test(w) : !FACETS[f] || !termOf(f, w)) fail(400, 'bad_want');
@@ -123,7 +167,7 @@ export async function setSettings(request, env) {
 /** DELETE /v1/listen/taste: starts over. What was worked out, what they asked for, and everything heard until now stop counting. */
 export async function resetTaste(request, env) {
   const user = await requireUser(request, env);
-  await put(env, user.id, { taste: '', taste_at: 0, wants: '{}', since: now(env) }).run();
+  await put(env, user.id, { taste: '', taste_at: 0, wants: '{}', mix: '', since: now(env) }).run();
   return privateJson(await settingsView(env, await listenerOf(env, user)));
 }
 
@@ -215,8 +259,9 @@ async function stationOf(env, l, key) {
   const i = key.indexOf(':'), kind = i < 0 ? key : key.slice(0, i), of = i < 0 ? '' : key.slice(i + 1);
   if (kind === 'you') {
     const p = await taste(env, l);
-    return { name: 'Your station', about: p ? 'From what you play and like' : l.personal ? 'It learns from what you play. Until then, a bit of everything' : 'Suggestions from your listening are off, so this is a bit of everything', by: 'computed', make: { target: p, words: 'like what you play' } };
+    return { name: 'Your station', about: p ? 'From what you play and like' : l.personal ? 'It learns from what you play. Until then, a bit of everything' : 'Suggestions from your listening are off, so this is a bit of everything', by: 'computed', make: { target: p, words: 'like what you play', known: await knownTo(env, l), seats: M.yours } };
   }
+  if (kind === 'week') return { name: 'Your week', about: 'New every Monday, and the same all week', by: 'computed', week: true, make: { target: await taste(env, l), words: 'like what you play', known: await knownTo(env, l), seats: M.yours } };
   if (kind === 'new') return { name: 'First listeners', about: 'Songs that hardly anybody has heard yet', by: 'computed', make: { only: (s) => s.quiet, seats: 'W' } };
   if (kind === 'mix') return { name: 'Across the map', about: 'Every song from another corner, with something in common', by: 'computed', across: true };
   if (kind === 'energy' && LEVEL[of]) { const [a, b, name, about] = LEVEL[of]; return { name, about, by: 'computed', make: { only: (s) => s.p.n.energy?.[0] >= a && s.p.n.energy[0] <= b, seats: 'MMFMWMFMMW' } }; }
@@ -261,6 +306,11 @@ export async function station(request, env, url) {
     if (ids.some((id) => !not.has(id))) ids = ids.filter((id) => !not.has(id));
     ids = ids.slice(0, n);
     return privateJson({ station: head, line: await trackViews(env, ids, user.id, { slots: Object.fromEntries(ids.map((id) => [id, 'radio'])) }), why: Object.fromEntries(ids.map((id) => [id, { kind: 'team', text: 'Picked by the team' }])) });
+  }
+  if (s.week) {
+    const mix = await mixOf(env, l), ids = await hearable(env, mix.ids.filter((id) => !not.has(id)), user.id, { clean: l.clean });
+    // When it is over, their own station goes on from there.
+    if (ids.length) return privateJson({ station: head, line: await trackViews(env, ids, user.id, { slots: Object.fromEntries(ids.map((id) => [id, 'radio'])) }), why: Object.fromEntries(ids.filter((id) => mix.why[id]).map((id) => [id, mix.why[id]])) });
   }
   const make = { ...s.make }, songs = await pool(env);
   if (s.across) {
@@ -309,6 +359,7 @@ async function stationGroups(env, l) {
   const team = await playlistViews(env, lists.map((r) => r.id), l.id), energy = Object.entries(LEVEL).map(([k, [a, b, name]]) => ({ key: `energy:${k}`, name, songs: songs.filter((s) => s.p.n?.energy?.[0] >= a && s.p.n.energy[0] <= b).length })).filter((s) => s.songs >= RULES.radio.stationFrom);
   const top = [
     { key: 'you', name: 'Your station', about: p ? 'From what you play and like' : l.personal ? 'It learns from what you play' : 'A bit of everything' },
+    ...(songs.length >= RULES.radio.stationFrom * 2 ? [{ key: 'week', name: 'Your week', about: 'New every Monday' }] : []),
     ...(songs.filter((s) => s.quiet).length >= RULES.radio.stationFrom ? [{ key: 'new', name: 'First listeners', about: 'Songs hardly anybody has heard' }] : []),
     ...(songs.length >= RULES.radio.stationFrom * 2 ? [{ key: 'mix', name: 'Across the map', about: 'Every song from another corner' }] : []),
   ];
@@ -329,7 +380,7 @@ export async function home(request, env) {
   const user = await requireUser(request, env), l = await listenerOf(env, user);
   const p = await taste(env, l), rest = await resting(env, user.id), { rows } = await played(env, l, Infinity, 12);
   const again = await trackViews(env, await hearable(env, rows.map((r) => r.id), user.id), user.id);
-  const you = await suggest(env, l, { target: p, words: 'like what you play', n: 12, rest }), taken = new Set(you.line.map((t) => t.id));
+  const you = await suggest(env, l, { target: p, words: 'like what you play', n: 12, rest, known: await knownTo(env, l), seats: M.yours }), taken = new Set(you.line.map((t) => t.id));
   // One song they liked or finished lately, and what goes with it.
   const last = l.personal && await env.DB.prepare(`SELECT track_id id FROM (SELECT track_id, created_at at FROM likes WHERE user_id = ?1 AND created_at > ?2 UNION ALL SELECT track_id, created_at FROM plays WHERE user_id = ?1 AND finished = 1 AND created_at > ?2) x JOIN tracks t ON t.id = x.track_id AND t.user_id != ?1 ORDER BY at DESC LIMIT 1`).bind(user.id, Math.max(l.since, now(env) - 30 * DAY)).first();
   let because = null;
@@ -338,8 +389,8 @@ export async function home(request, env) {
     if (q && Object.keys(q.x).length) { const g = await suggest(env, l, { target: q, words: `like “${track.title}”`, n: 8, not: new Set([last.id, ...[...taken].slice(0, 4)]), rest, seats: 'MMMMBMMF' }); if (g.line.length >= 3) because = { track, ...g }; }
   }
   const fresh = await suggest(env, l, { target: p, n: 10, not: taken, rest, only: (s) => s.quiet, seats: 'F' });
-  const groups = await stationGroups(env, l);
-  return privateJson({ personal: l.personal, again, you, because, fresh: fresh.line, artists: p ? await alikeArtists(env, l, p, new Set([user.id, ...(await followed(env, user.id))])) : [], stations: groups });
+  const groups = await stationGroups(env, l), newest = await newFrom(env, l);
+  return privateJson({ personal: l.personal, again, newest, you, because, fresh: fresh.line, artists: p ? await alikeArtists(env, l, p, new Set([user.id, ...(await followed(env, user.id))])) : [], stations: groups });
 }
 const followed = async (env, id) => (await env.DB.prepare(`SELECT followee_id x FROM follows WHERE follower_id = ? LIMIT 2000`).bind(id).all()).results.map((r) => r.x);
 

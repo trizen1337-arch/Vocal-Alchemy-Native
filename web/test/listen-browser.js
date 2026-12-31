@@ -51,6 +51,7 @@ await run('a list: shuffle, repeat, the queue and the keys', DESK, '/liked', asy
   await press('Repeat'); await press('Repeating the list'); await press('Repeating this song'); assert.equal((await state()).repeat, 'off');
   await page.locator('body').press('ArrowRight'); await soon(async () => (await state()).at >= 9, 'ten seconds on'); await page.locator('body').press('Shift+ArrowRight'); await soon(async () => (await state()).id === got[1], 'the next by key');
   await page.locator('body').press('s'); assert.equal((await state()).shuffle, true); await page.locator('body').press('s');
+  await page.evaluate(() => document.activeElement?.blur()); // on a button, space presses that button, as it should
   await page.locator('body').press(' '); await soon(async () => !(await state()).playing, 'paused by key'); await page.locator('body').press(' '); await soon(async () => (await state()).playing, 'on again');
   const s = page.getByRole('slider', { name: 'Where in the song' }); await s.focus(); await s.press('End'); await soon(async () => (await state()).at > 60, 'the slider goes'); assert.match(await s.getAttribute('aria-valuetext'), / of /);
 });
@@ -59,13 +60,18 @@ await run('after a reload it is still there, and starts only when tapped', PHONE
   await page.locator('.mini').waitFor(); const s = await state(); assert.equal(s.id, was.id); assert.equal(s.playing, false); assert.equal(s.station, 'new');
   await page.locator('.mini').getByRole('button', { name: 'Play', exact: true }).click(); await soon(async () => (await state()).playing, 'it goes on');
 });
+await run('a week of one\'s own: the same songs when they come back, and a note only if they want it', PHONE, '/listen', async ({ page, see, press, state }) => {
+  await press('Play Your week'); const was = await soon(async () => { const s = await state(); return s.playing && s; }, 'it plays'); assert.equal(was.station, 'week');
+  await page.goto(`${town.url}/station/week`); await see('New every Monday, and the same all week').waitFor(); const line = (await call('sots', 'GET', '/v1/radio/station?key=week')).line.map((t) => t.id); assert.deepEqual(was.queue.slice(0, line.length), line);
+  await page.goto(`${town.url}/listening`); await page.getByRole('switch', { name: 'Tell me about my new week' }).click(); await soon(async () => (await call('sots', 'GET', '/v1/listen/settings')).tell, 'kept');
+});
 await run('looking around: from a feel to its songs, and more or less of it', PHONE, '/explore?in=mood', async ({ page, see, press }) => {
   await page.locator('a.chip', { hasText: 'Dark' }).first().click(); await see('Night Shift').waitFor(); await press('More of this');
   await soon(async () => (await call('sots', 'GET', '/v1/listen/settings')).more.some((x) => x.key === 'mood:dark'), 'it is kept'); await press('More of this'); await soon(async () => !(await call('sots', 'GET', '/v1/listen/settings')).more.length, 'and taken back');
 });
 await run('your listening: what it goes by, starting over, and off', PHONE, '/listening', async ({ page, see, press }) => {
   await see('What it goes by').waitFor(); await see('Trap').waitFor(); await press('Start over', false); await page.getByRole('dialog').getByRole('button', { name: 'Start over', exact: true }).click(); await see('Nothing yet. Play and like a few songs.').waitFor();
-  await page.getByRole('switch', { name: 'Suggest by what I play' }).click(); await soon(async () => (await call('sots', 'GET', '/v1/listen/settings')).personal === false, 'off'); assert.equal(await page.getByText('What it goes by').count(), 0);
+  await page.getByRole('switch', { name: 'Suggest by what I play' }).click(); await soon(async () => (await call('sots', 'GET', '/v1/listen/settings')).personal === false, 'off'); await soon(async () => (await page.getByText('What it goes by').count()) === 0, 'nothing of it left');
   await page.getByRole('switch', { name: 'Suggest by what I play' }).click(); await soon(async () => (await call('sots', 'GET', '/v1/listen/settings')).personal === true, 'on again');
 });
 await run('tags: found by another name, by the group and by hand, and kept with the song', PHONE, `/edit/${S.moving}`, async ({ page, see, press }) => {

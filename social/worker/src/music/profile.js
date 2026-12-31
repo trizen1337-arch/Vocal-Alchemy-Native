@@ -21,7 +21,7 @@ import { MEASURED, measured, readKey, keyName, folded } from './measure.js';
 export const PROFILE = TAXONOMY * 100 + 1;
 export const SOURCES = ['artist', 'barvis', 'curator', 'audience', 'measured', 'generated'];
 /** Numbers and names that are no list. Whose word goes first where they differ: whoever decided it, then whoever wrote it down, then what was measured. */
-export const NUMBERS = ['bpm', 'key', 'meter', 'energy', 'lufs', 'spread', 'low', 'high', 'width', 'pace', 'room'];
+export const NUMBERS = ['bpm', 'key', 'meter', 'energy', 'lufs', 'spread', 'low', 'high', 'width', 'pace', 'room', 'groove'];
 const FIRST = ['curator', 'generated', 'artist', 'audience', 'barvis', 'measured'];
 const SURE = { artist: 0.9, beat: 0.85, barvis: 0.55, curator: 0.97, generated: 1 };
 

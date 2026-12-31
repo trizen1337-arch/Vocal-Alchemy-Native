@@ -249,9 +249,13 @@ export const RULES = {
     pool: 1600, poolEach: 12, poolMs: 10 * 60_000, // songs looked at when something is suggested, at most this many of one artist
     quietPlays: 40, quietFollowers: 500, // a song that not many have heard, by an artist not many follow
     seats: 'MMFMBMFMWM',              // what each ten suggestions are: Match, Fresh ears wanted, a Bridge to another sound, a Wild card
+    yours: 'MMFMBAFMWA',              // the same on one's own station: after each surprise something they know (A), see docs/listener-radio/RESEARCH.md
+    worn: 12,                         // heard this often lately, a song they know has a rest
+    jump: 0.07,                       // what a leap in energy from one song to the next costs, for each step beyond the first
+    mix: 24, mixSeats: 'MFMBAMFMWA', mixRestDays: 30, newDays: 21, // the mix that is new every week, and how long a song counts as new
     apart: 5, perArtist: 2,           // songs between two of the same artist, and how many of theirs in one go
     restDays: 3,                      // a song heard lately waits, unless there is nothing else
-    tasteDays: 120, tasteMost: 48, tasteMs: 6 * 60 * 60_000, wantsMost: 60,
+    tasteDays: 120, tasteMost: 48, tasteMs: 6 * 60 * 60_000, wantsMost: 60, tellEach: 100,
   },
 
   crewMax: 50,

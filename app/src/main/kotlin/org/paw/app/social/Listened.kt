@@ -294,8 +294,6 @@ fun SongKinds(session: SocialSession, v: SongKind, posting: Boolean = false, onC
         }
     }
     val him = session.load("barvis") { session.api.barvisSelf() }.value
-    KindPick(session, "How does it sound?", kinds.sound, v.sound) { onChange(v.copy(sound = it)) }
-    KindPick(session, "What kind of writing is it?", kinds.writing, v.writing) { onChange(v.copy(writing = it)) }
     if (him?.here != true || him.off) return
     Labeled("What were you going for?", v.goingFor, { onChange(v.copy(goingFor = it)) }, "Raw on purpose, one take, no hook", maxLength = 200, hint = "Only Barvis reads this. What you did on purpose, he won't call a mistake")
     if (posting && him.next == "members") {

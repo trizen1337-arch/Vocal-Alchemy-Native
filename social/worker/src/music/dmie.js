@@ -50,6 +50,7 @@ const COUNTED = {
   energy: [0.5, (a, b) => [1, 0.75, 0.35, 0.1, 0][Math.abs(a - b)]],
   key: [0.08, keysFit],
   pace: [0.12, (a, b) => bell(a - b, 1.6)],
+  groove: [0.15, (a, b) => bell(a - b, 5)],
   low: [0.12, (a, b) => bell(a - b, 0.22)],
   high: [0.08, (a, b) => bell(a - b, 0.12)],
 };
@@ -94,11 +95,12 @@ const share = (a, b) => [...a].some((x) => b.has(x));
  *   only     which songs may come at all
  *   wants    {more: Set, less: Set} of "facet:word" and "by:artist", as the listener said it
  *   not      ids that were just played; rest: ids heard in the last days
+ *   known    songs they like or have played, by id: 'liked' or 'played'. Only a seat marked A asks for one
  *   avoid    vectors of songs that were just skipped: less like those, for now
  *   random   0..1
  * Each seat asks for something else (RULES.music.seats), so that neither the most alike nor the best known take all of them.
  */
-export function choose(pool, { target = null, only = () => true, wants = null, not = new Set(), rest = new Set(), n = 12, seats = M.seats, random = Math.random, from = 0, before = [], avoid = [] } = {}) {
+export function choose(pool, { target = null, only = () => true, wants = null, not = new Set(), rest = new Set(), n = 12, seats = M.seats, random = Math.random, from = 0, before = [], avoid = [], known: had = new Map() } = {}) {
   const words = (s) => Object.entries(s.p?.x ?? {}).flatMap(([f, l]) => Object.keys(l).flatMap((w) => [`${f}:${w}`]));
   const v = target && vector(target), home = familyOf(target);
   const open = [];
@@ -125,23 +127,28 @@ export function choose(pool, { target = null, only = () => true, wants = null, n
     F: [(o) => o.s.quiet, (o) => o.like * 0.8 + dice.get(o.s.id) * 0.45],
     B: [(o) => o.across && o.across.known >= 0.3 && o.across.score > 0.25, (o) => o.across.score + dice.get(o.s.id) * 0.2],
     W: [() => true, (o) => dice.get(o.s.id)],
+    A: [(o) => had.has(o.s.id), (o) => o.like * 0.5 + dice.get(o.s.id) * 0.6],
   };
+  // From one song to the next the energy may move, but not from a whisper to a shout.
+  let level = null;
+  const jump = (o) => (level === null || !o.s.p?.n?.energy ? 0 : M.jump * Math.max(0, Math.abs(o.s.p.n.energy[0] - level) - 1));
   while (out.length < n && open.length) {
     const seat = seats[(from + out.length) % seats.length];
     // With few artists the rules give way one by one, and never the other way round: silence helps nobody.
     let pick = null, as = seat;
     for (const [apart, most] of [[M.apart, M.perArtist], [2, M.perArtist + 1], [1, 99], [0, 99]]) {
       const free = apart ? open.filter((o) => fits(o, apart, most)) : open;
-      const [ok, worth] = SEAT[seat], list = free.filter(ok), value = (o) => worth(o) + o.lean - o.tired;
+      const [ok, worth] = SEAT[seat], list = free.filter(ok), value = (o) => worth(o) + o.lean - o.tired - jump(o);
       pick = best(list, value);
-      if (!pick && free.length) { as = 'M'; pick = best(free, (o) => SEAT.M[1](o) + o.lean - o.tired); }
+      if (!pick && free.length) { as = 'M'; pick = best(free, (o) => SEAT.M[1](o) + o.lean - o.tired - jump(o)); }
       if (pick) break;
     }
     if (!pick) break;
     open.splice(open.indexOf(pick), 1);
     used.set(pick.s.by, (used.get(pick.s.by) ?? 0) + 1);
     last.push(pick.s.by);
-    out.push({ id: pick.s.id, by: pick.s.by, seat: as, like: pick.l, across: pick.across, song: pick.s });
+    level = pick.s.p?.n?.energy?.[0] ?? level;
+    out.push({ id: pick.s.id, by: pick.s.by, seat: as, had: had.get(pick.s.id) ?? null, like: pick.l, across: pick.across, song: pick.s });
   }
   return out;
 }
@@ -174,6 +181,7 @@ const up = (f, w) => [...spread(f, { [w]: 1 }).keys()].slice(1);
 /** Why this one, in a line anybody can check against the song. [to] is what it was chosen for: {profile, words: 'like “Song”'} . */
 export function reason(pick, pool, to = null) {
   const p = pick.song.p;
+  if (pick.seat === 'A') return { kind: 'again', text: pick.had === 'liked' ? 'You like this one' : 'You’ve played this before' };
   if (pick.seat === 'F') return { kind: 'fresh', text: 'Not many have heard this one yet' };
   if (pick.seat === 'W') return { kind: 'wild', text: 'Something else for a change' };
   if (pick.seat === 'B' && to?.profile) {
@@ -201,6 +209,7 @@ export function observe(p) {
   if (n.bpm) out.push(`${n.bpm[2] === 'measured' ? 'About ' : ''}${Math.round(n.bpm[0])} BPM${n.key ? ` in ${n.key[0]}` : ''}${n.meter && n.meter[0] !== '4/4' ? `, in ${n.meter[0]}` : ''}`);
   else if (n.key) out.push(`In ${n.key[0]}`);
   if (n.pace) out.push(n.pace[0] >= 4 ? `Busy: about ${n.pace[0]} hits a second` : n.pace[0] <= 1.5 ? 'It leaves a lot of room between the hits' : null);
+  if (n.groove) out.push(n.groove[0] <= 1 ? 'Its drums sit right on the beat' : n.groove[0] >= 6 ? 'Its drums push against the beat' : null);
   if (n.spread && n.spread[0] >= 12) out.push('Its quiet and its loud parts are far apart');
   return out.filter(Boolean);
 }
