@@ -42,7 +42,7 @@ GUITAR = dict(release=.09)
 SOUNDS = [
     ('Live acoustic', [(1, [shiny('acoustic', 1, 2, 1)], 2.2, None), (78, [shiny('acoustic', 1, 3, 1), shiny('acoustic', 1, 3, 2)], 2.2, None), (102, [shiny('acoustic', 1, 4, 1)], 2.2, None)], 28000, 4, (38, 86), GUITAR),
     ('Live electric', [(1, [shiny('electric', 2, 2, 1)], 2.3, None), (78, [shiny('electric', 2, 3, 1)], 2.3, None), (102, [shiny('electric', 2, 4, 1)], 2.3, None)], 22050, 4, (38, 86), dict(release=.07)),
-    ('Live fiddle', [(1, [violin('p')], 2.2, (.9, 2.2)), (84, [violin('f')], 2.8, (1.1, 2.8))], 28000, 3, (55, 94), dict(attack=.012, release=.09)),
+    ('Live fiddle', [(1, [violin('p')], 2.2, (.9, 2.2)), (84, [violin('f')], 2.8, (1.1, 2.8))], 28000, 3, (55, 86), dict(attack=.012, release=.09)),
     ('Banjo', [(1, [ganjo(1), ganjo(2)], 1.5, None)], 28000, 2, (39, 72), dict(release=.05)),
     # No bar steel is free to give away, so this is the electric guitar the way a steel is played: a foot on the volume that
     # takes the pick away and keeps the string up, a bar that sways, and a pedal that pulls single strings up to their note.
@@ -56,6 +56,13 @@ def load(path, held):
     x, r = sf.read(path, always_2d=True); x = x.mean(1)
     e = np.sqrt(np.convolve(x ** 2, np.ones(r // 200) / (r // 200), 'same')); top = np.percentile(e, 97)
     i = int(np.argmax(e > top * (.14 if held else .08))); return x[max(0, i - int(r * .004)):], r
+def fine(x, r, m):
+    """A bow sways, so the pitch is the middle of a second of it: how long eight waves take, not one."""
+    y = signal.resample_poly(x[int(.25 * r):int(1.35 * r)], 6, 1); r = r * 6; y = signal.sosfilt(signal.butter(2, 4500 / (r / 2), output='sos'), y); y = (y - y.mean()) * np.hanning(len(y)); n = 1 << 19
+    a = np.fft.irfft(np.abs(np.fft.rfft(y, n)) ** 2); lag = r / (440 * 2 ** ((m - 69) / 12))
+    for k in (1, 2, 4, 8):
+        w = max(2, int(.012 * k * lag)) if k == 1 else max(2, int(.004 * k * lag)); at = int(round(k * lag)); q = at - w + int(np.argmax(a[at - w:at + w + 1])); lag = (q + (a[q - 1] - a[q + 1]) / (2 * (a[q - 1] - 2 * a[q] + a[q + 1]))) / k
+    return 69 + 12 * np.log2(r / lag / 440)
 def loud(x, r): y = signal.sosfilt(signal.butter(1, [150 / (r / 2), 4000 / (r / 2)], 'band', output='sos'), x[:int(.45 * r)]); return np.sqrt(np.mean(y ** 2)) + np.sqrt(np.mean(x[:int(.45 * r)] ** 2)) * .15 + 1e-9
 def turned(x, a, b, r):
     a, b, n = int(a * r), min(int(b * r), len(x) - 16), int(.2 * r); a = min(a, b - 3 * n); assert a > n + 600, (len(x) / r, a, b)
@@ -77,6 +84,7 @@ def make():
                     k = int(.0015 * r); y[:k] *= np.linspace(0, 1, k); a = b = 0
                     if loop: y, a, b = turned(y, *loop, r)
                     else: y = y[:int(long * r)].copy(); f = int(len(y) * .4); y[-f:] *= np.linspace(1, 0, f) ** 1.5
+                    if name == 'Live fiddle': at = fine(y, r, at)  # not the highest ones: they sway too wide to be in tune anywhere
                     got[m, t] = [m, at, y / loud(y, r), a, b]; size += len(y) * 2
             out.append((start, roots, got))
         print(f'  {name}: {sum(len(g) for _, _, g in out)} recordings, {size / 1e6:.2f} MB'); yield name, out, r, sets
