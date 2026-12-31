@@ -19,7 +19,7 @@ import org.paw.app.barvis.reply
 import org.paw.app.barvis.spoken
 import org.paw.app.barvis.runSteps
 import org.paw.app.barvis.unpacked
-import org.paw.app.listener.SongFacts
+import org.paw.app.listener.SongMeasure
 
 // What the pages can ask of him, in things JavaScript knows. A step is
 // {id, slot, title, kind, inSong}, a button {label, steps, how, main}.
@@ -36,8 +36,8 @@ private fun Reply.out(): dynamic = obj(
 )
 
 fun main() {
-    // Stereo at 48 kHz, piece by piece, and at the end what was measured.
-    js("globalThis").deivoxSongFacts = { val f = SongFacts(); obj("add" to { both: FloatArray, frames: Int -> f.add(both, frames) }, "json" to { f.finish()?.json() ?: "null" }) }
+    // Stereo at 48 kHz, piece by piece, and at the end what was measured, or why it wasn't.
+    js("globalThis").deivoxSongFacts = { val f = SongMeasure { js("performance.now()").unsafeCast<Double>() }; obj("add" to { both: FloatArray, frames: Int -> f.add(both, frames) }, "json" to { f.finish() ?: "null" }, "why" to { f.why }) }
     js("globalThis").deivoxBarvis = { table: ByteArray? ->
         val b = Barvis(table?.let { t -> runCatching { SmallEar(t) }.getOrNull() })
         obj(

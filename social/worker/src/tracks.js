@@ -21,6 +21,8 @@ import { sharedFor, sharedSong } from './shared.js';
 import { rewardInviter } from './career.js';
 import { unjudge } from './judge.js';
 import { queued, again, letGo, cleanFacts, goingFor } from './barvis.js';
+import { outcomeOf } from './listener/map.js';
+import { countMap } from './listener/mapcount.js';
 import { cleanTags, genreOf, kindsOf, forgetTags } from './kinds.js';
 import { detailsWith, roomToSay, say } from './music/profile.js';
 
@@ -154,7 +156,7 @@ export async function createTrack(request, env) {
   const guests = guestNames(b.guests, people.length);
   // Said before the phone spends its data on sending something that won't fit.
   if (Number(b.bytes) > 0) await checkRoom(env, user, Number(b.bytes));
-  const id = newId('t_');
+  const id = newId('t_'), maps = !photo && flag(env, 'BARVIS_LEADS');
   const asks = await asking(env, user, id, people, t, false);
   await runAll(env, [
     env.DB.prepare(
@@ -162,11 +164,12 @@ export async function createTrack(request, env) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(id, user.id, title, description, durationMs, t, lyrics, tagged ? genreOf(kinds) : genre(b.genre), b.explicit === true ? 1 : 0, peaks(b.peaks),
       beatId, beatCredit, b.battle === true && !photo ? 1 : 0, b.contestId && !photo ? String(b.contestId) : null, photo ? 'photo' : 'song', guests,
-      tagText(kinds.sound), tagText(kinds.writing), goal, photo ? '' : cleanFacts(b.facts, { map: flag(env, 'BARVIS_LEADS') }), b.barvis === false ? 1 : 0, cypher?.id ?? null, shared?.id ?? null, photo ? '' : hitText(b.hits)),
+      tagText(kinds.sound), tagText(kinds.writing), goal, photo ? '' : cleanFacts(b.facts, { map: maps, durationMs }), b.barvis === false ? 1 : 0, cypher?.id ?? null, shared?.id ?? null, photo ? '' : hitText(b.hits)),
     ...setTags(env, id, description, t),
     ...asks,
   ]);
   if (details) await say(env, id, 'artist', details, { by: user.id });
+  if (maps) await countMap(env, outcomeOf(b.facts, b.mapped, durationMs));
   return json({ id, audioUpload: `/v1/tracks/${id}/audio`, previewUpload: `/v1/tracks/${id}/preview` }, 201);
 }
 

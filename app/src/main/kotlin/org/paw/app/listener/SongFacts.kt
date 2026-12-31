@@ -60,7 +60,9 @@ class SongFacts {
     private val wide = ArrayList<Double>()      // the sides against the middle, one a step, as power: middle, then side
     private var sumL = 0.0; private var sumR = 0.0; private var sumLR = 0.0
     private var peak = 0.0
-    private val flats = ArrayList<Pair<Int, Float>>()  // which step, how high
+    // The three highest cut-off tops of every second, highest first: more are never asked for, and a song that is cut off
+    // all the way has millions.
+    private val flats = ArrayList<FloatArray>()
     private val held = floatArrayOf(0f, 0f)
     private val run = intArrayOf(0, 0)
     private var last = FloatArray(0)            // the last moment, for how it ends
@@ -83,8 +85,18 @@ class SongFacts {
     }
 
     private fun flat(ch: Int, x: Float) {
-        if (abs(x) > 0.1f && abs(x - held[ch]) < 6e-5f) { if (++run[ch] == FLAT) flats.add(loud.size to abs(x)) }
+        if (abs(x) > 0.1f && abs(x - held[ch]) < 6e-5f) { if (++run[ch] == FLAT) cut(abs(x)) }
         else { run[ch] = 1; held[ch] = x }
+    }
+
+    private fun cut(high: Float) {
+        val s = loud.size / 10
+        while (flats.size <= s) flats.add(FloatArray(3))
+        val top = flats[s]
+        if (high <= top[2]) return
+        val i = if (high > top[0]) 0 else if (high > top[1]) 1 else 2
+        for (k in 2 downTo i + 1) top[k] = top[k - 1]
+        top[i] = high
     }
 
     private fun step() {
@@ -164,7 +176,7 @@ class SongFacts {
         val sound = bands.filterIndexed { i, _ -> !silent[i] }
         val mean = DoubleArray(EDGES.size - 1) { b -> sound.sumOf { it[b] } / max(1, sound.size) }
         val all = max(1e-12, mean.sum())
-        val cut = flats.filter { it.second > peak * 0.8 }.groupingBy { it.first / 10 }.eachCount().filter { it.value >= 3 }
+        val cut = flats.indices.filter { flats[it][2] > peak * 0.8 }
 
         val corr = sumLR / max(1e-9, sqrt(sumL * sumR))
         return Facts(
@@ -174,7 +186,7 @@ class SongFacts {
             endDb = one(end - db(plain.sorted()[n / 2])), floorDb = one(floor - lufs), hiss = (hiss * 100).roundToInt() / 100.0,
             bands = mean.map { one(db(it / all)) }, sideDb = one(if (middle > 0) db(side / middle) else NONE), corr = (corr * 100).roundToInt() / 100.0,
             leftRight = one(db(max(1e-12, sumL)) - db(max(1e-12, sumR))),
-            clipped = cut.keys.sorted(),
+            clipped = cut,
             // Whatever goes wrong with this, the rest is still worth having.
             map = runCatching { map() }.getOrDefault(emptyList()),
         )

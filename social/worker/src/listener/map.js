@@ -10,11 +10,44 @@ const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 const KEYS = ['loud', 'bass', 'voice', 'high', 'wide'];
 const list = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 
-/** What a device sent: {v: 1, rows: [[five whole numbers, halves of a dB] a second]}. Nothing else is kept of it, and all of it is dropped if anything is off. */
-export function cleanMap(m, seconds) {
-  const fine = m?.v === 1 && Array.isArray(m.rows) && m.rows.length >= 5 && m.rows.length <= RULES.maxTrackMs / 1000 + 1 && Math.abs(m.rows.length - seconds) <= 2
-    && m.rows.every((r) => Array.isArray(r) && r.length === KEYS.length && r.every((v) => Number.isInteger(v) && v >= -300 && v <= 200));
-  return fine ? { v: 1, rows: m.rows.map((r) => [...r]) } : null;
+/** What may be wrong with a map, in a word, or null. What a device sends is only believed as far as it goes with itself. */
+export function wrongWith(m, { seconds, durationMs = 0, curve = null, bands = null }) {
+  if (m?.v !== 1 || !Array.isArray(m.rows) || m.rows.length < 5 || m.rows.length > RULES.maxTrackMs / 1000 + 1
+    || !m.rows.every((r) => Array.isArray(r) && r.length === KEYS.length && r.every((v) => Number.isInteger(v) && v >= -300 && v <= 200))) return 'shape';
+  if (Math.abs(m.rows.length - seconds) > 2 || (durationMs && Math.abs(m.rows.length - durationMs / 1000) > 2.5)) return 'length';
+  // The loudness was measured beside it, three seconds at a time. A map that goes its own way is some other song's, or half of one.
+  if (Array.isArray(curve) && curve.length >= 10 && Math.abs(curve.length + 2 - m.rows.length) <= 3 && curve.every(Number.isFinite)) {
+    const top = Math.max(...curve), off = [];
+    for (let s = 0; s < Math.min(curve.length, m.rows.length - 2); s++) if (curve[s] > top - 25) off.push(10 * Math.log10((10 ** (m.rows[s][0] / 20) + 10 ** (m.rows[s + 1][0] / 20) + 10 ** (m.rows[s + 2][0] / 20)) / 3) - curve[s]);
+    const mid = median(off);
+    // The two weigh the bass differently: on real songs they part by more than 6 dB in a second or two at most.
+    if (off.filter((x) => Math.abs(x - mid) > 6).length > off.length * 0.05) return 'implausible';
+    // Stuck: the same row again and again while the song goes on changing.
+    for (let s = 1, from = 0; s <= m.rows.length; s++) if (s === m.rows.length || m.rows[s].some((v, k) => v !== m.rows[from][k])) { const part = curve.slice(from, s - 2); if (s - from >= 10 && Math.max(...part) - Math.min(...part) >= 2) return 'implausible'; from = s; }
+  }
+  // And so was how the low end stands against the top, over the whole song.
+  if (Array.isArray(bands) && bands.length === 7 && bands.every(Number.isFinite)) {
+    const pool = (k) => 10 * Math.log10(m.rows.reduce((n, r) => n + 10 ** (r[k] / 20), 0)), two = (a, b) => 10 * Math.log10(10 ** (a / 10) + 10 ** (b / 10));
+    if (Math.max(...bands) > -90 && two(bands[5], bands[6]) > -80 && Math.abs(pool(1) - pool(3) - (two(bands[0], bands[1]) - two(bands[5], bands[6]))) > 2) return 'implausible';
+  }
+  return null;
+}
+/** The map as it is kept, or null: a wrong one is worse than none. */
+export const cleanMap = (m, seconds, more = {}) => (wrongWith(m, { seconds, ...more }) ? null : { v: 1, rows: m.rows.map((r) => [...r]) });
+
+/** Why a device had none, by its own word. The first two are songs with nothing to map. */
+const WHY = new Set(['short', 'silent', 'time', 'memory', 'damaged', 'code', 'load']);
+/**
+ * How it went with the map of a new song: {state: 'worked' | 'failed' | 'missing', why, app, platform}. [said] is what the
+ * app says of its own measuring. An app from before there were maps says nothing and sends none: that is no failure.
+ */
+export function outcomeOf(facts, said, durationMs) {
+  const word = (x, most) => (typeof x === 'string' && /^[\w.+() -]*$/.test(x) ? x.slice(0, most).trim() : ''), known = !!said && typeof said === 'object';
+  const from = { app: known ? word(said.app, 24) : '', platform: known && ['android', 'web'].includes(said.on) ? said.on : '' };
+  if (facts?.map) { const why = wrongWith(facts.map, { seconds: facts.seconds, durationMs, curve: facts.curve, bands: facts.bands }); return { state: why ? 'failed' : 'worked', why: why ?? '', ...from }; }
+  if (!known) return { state: 'missing', why: 'older app', ...from };
+  const why = WHY.has(said.why) ? said.why : 'code';
+  return { state: ['short', 'silent'].includes(why) ? 'missing' : 'failed', why, ...from };
 }
 
 const median = (a) => { const s = [...a].sort((x, y) => x - y), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : 0; };

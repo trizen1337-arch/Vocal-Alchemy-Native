@@ -79,7 +79,7 @@ jobs:
         with: { name: studio, path: web/public/studio, retention-days: 14 }
       - name: The engine's own checks
         working-directory: web/studio
-        run: node --test --no-warnings ../test/barvis.test.js test/engine.test.js test/same-sound.test.js test/m4a.test.js
+        run: node --test --no-warnings ../test/barvis.test.js ../test/soundmap.test.js test/engine.test.js test/same-sound.test.js test/m4a.test.js
   tour:
     needs: studio
     if: always()
@@ -102,6 +102,10 @@ jobs:
       - name: Drag a sample with the mouse
         working-directory: web
         run: node --no-warnings test/clip-drag.js ${{ matrix.browser }}
+      - name: The sound map of every kind of file
+        if: always()
+        working-directory: web
+        run: node --no-warnings test/soundmap-browser.js ${{ matrix.browser }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

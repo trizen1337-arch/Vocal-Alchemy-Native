@@ -691,8 +691,9 @@ test('explicit instrumentals can buy a full measurement review with the existing
 test('with BARVIS_LEADS on he goes by what the artist said of the voice, and by the map the device sent', async () => {
   const ai = model({ takes: {} }), { w, ann } = await people(ai, 'ann');
   w.env.BARVIS_LEADS = 'true';
+  const BANDS = [-4, -4, -8, -9, -14, -13, -13]; // as they stand in the map
   const map = { v: 1, rows: Array.from({ length: 60 }, (_, i) => [-24, i >= 20 && i < 32 ? -10 : 20, 10, 0, -18]) };
-  const id = await post(w, ann, 'Sung', { sound: ['r&b'], writing: [], facts: { ...FACTS, map } });
+  const id = await post(w, ann, 'Sung', { sound: ['r&b'], writing: [], facts: { ...FACTS, bands: BANDS, map } });
   w.sql(`INSERT INTO music_facts (of_id, source, facet, term, value, sure, version, by_id, at) VALUES (?, 'artist', 'voice', 'sung', '', 0.9, 'hand', NULL, 1)`, id);
   await tick(w);
   const { note } = (await on(w, ann, id)).short;
