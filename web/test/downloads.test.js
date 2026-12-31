@@ -9,10 +9,13 @@ const apk = info('get'), exe = info('get-windows');
 
 test('the downloads are the ones of this app, and an unsigned Windows app says so', () => {
   const { android, windows } = downloadInfo(apk, exe);
-  assert.equal(android.version, VERSION);
+  // The site goes up before the new files are published, so its own get.json may name the version before. What is
+  // published since then stands in the bucket as app/get.json and app/get-windows.json (src/hosted.js).
+  const n = (v) => +/^0\.1\.0-beta\.(\d+)$/.exec(v)[1];
+  assert.ok([n(VERSION), n(VERSION) - 1].includes(n(android.version)), android.version);
   assert.equal(windows.arch, 'x64');
   assert.equal(windows.signed, false);
-  assert.ok(windows.notes.endsWith(`/tag/deivox-v${VERSION}`));
+  assert.ok(windows.notes.endsWith(`/tag/deivox-v${android.version}`));
 });
 
 test('unverified or mismatched assets are omitted without suppressing the other platform', () => {

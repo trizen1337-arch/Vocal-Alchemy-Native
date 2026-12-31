@@ -1,5 +1,5 @@
 {
-  "name":"deivox","productName":"Deivox","version":"0.1.0-beta.5",
+  "name":"deivox","productName":"Deivox","version":"0.1.0-beta.6",
   "description":"Deivox desktop studio","author":"TrizenStudios",
   "license":"GPL-3.0-only","main":"main.cjs",
   "build":{

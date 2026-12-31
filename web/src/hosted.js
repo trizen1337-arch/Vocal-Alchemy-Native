@@ -36,7 +36,7 @@ async function file(request, env) {
   const now = await current(env), path = decodeURIComponent(new URL(request.url).pathname);
   if (!now) return new Response('Deivox is on its way', { status: 503, headers: { 'retry-after': '60' } });
   const ask = (name) => env.FILES.get(`${now.id}/${name}`, { onlyIf: request.headers });
-  let name = path === '/' ? 'index.html' : path.slice(1), got = name === '_headers' || name === 'files.json' ? null : (name === 'get.json' && (await env.FILES.get('app/get.json', { onlyIf: request.headers }))) || (await ask(name));
+  let name = path === '/' ? 'index.html' : path.slice(1), got = name === '_headers' || name === 'files.json' ? null : ((name === 'get.json' || name === 'get-windows.json') && (await env.FILES.get(`app/${name}`, { onlyIf: request.headers }))) || (await ask(name));
   // A page that was open through an update still needs the studio it came with, and its sounds. (kits and starter: names from before 27 December 2026.)
   if (!got && /^\/studio\/(v|a|kits)\/[^/]+\/?.*|^\/studio\/starter\./.test(path)) for (const id of now.before) if ((got = await env.FILES.get(`${id}/${name}`, { onlyIf: request.headers }))) break;
   // Any address of the app opens the app. A missing file of the site is missing.

@@ -104,5 +104,7 @@ test('the app comes from us: brought over once, checked, handed out whole or fro
   await env.FILES.put('app/get.json', JSON.stringify(next)); await copy(env, async (u) => (u.endsWith('b.apk') ? new Response(two) : get(u)));
   assert.equal((await at()).status, 404); assert.equal(await (await at({}, 'Deivox-beta-2.apk')).text(), two);
   assert.equal((await (await worker.fetch(new Request('https://deivox.example/get.json'), env)).json()).name, 'Beta 2'); assert.ok(env.FILES.m.has('app/get.json'));
+  await env.FILES.put('app/get-windows.json', JSON.stringify({ name: 'Beta 2' }));
+  assert.equal((await (await worker.fetch(new Request('https://deivox.example/get-windows.json'), env)).json()).name, 'Beta 2');
   assert.equal((await at({}, '..%2Fcurrent')).status, 404); assert.equal((await at({}, 'other.apk')).status, 404);
 });

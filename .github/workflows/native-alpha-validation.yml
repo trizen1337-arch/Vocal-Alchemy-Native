@@ -125,6 +125,9 @@ jobs:
           # Both are looked for where they belong as well, so that a search that finds nothing can't pass for a clean copy.
           grep -qa '/v1/play/orders' /tmp/aab/base/dex/*.dex && grep -qa 'com/android/billingclient' /tmp/aab/base/dex/*.dex
           grep -qa '/v1/shop/checkout' /tmp/apk/classes*.dex
+          # Google's age check and PAW's licence don't go together, so neither copy has it.
+          if grep -qa 'play/agesignals' /tmp/apk/classes*.dex /tmp/aab/base/dex/*.dex; then echo "Google's age check is in a copy for people"; exit 1; fi
+          grep -qa 'org/paw/app/social/SocialSession' /tmp/apk/classes*.dex
           if grep '^application-debuggable' /tmp/va-badging.txt; then echo "This is a debug build"; exit 1; fi
           # Here already, so a missing icon is known before the long part.
           "$tools/aapt2" dump resources "$apk" > /tmp/va-resources.txt

@@ -8,7 +8,7 @@ main = "src/index.js"
 compatibility_date = "2026-12-01"
 
 [vars]
-OPEN_SIGNUPS = "false"       # crew stage: invite codes only
+OPEN_SIGNUPS = "true"        # anybody 18 or older may join, invite or not, as long as the owner has a password and two-step sign-in
 PAYMENTS_ENABLED = "true"    # the shop on the website; it stays shut until the seller and Stripe's keys are in, too
 TAKEDOWN_CONTACT = "deivox.mod@gmail.com" # stands on every legal page; sign-ups and payments can't open without it
 COPYRIGHT_AGENT = ""
