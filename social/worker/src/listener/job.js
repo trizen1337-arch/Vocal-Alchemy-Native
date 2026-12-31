@@ -17,7 +17,7 @@ import { checkCraft, checkIdeas, craftReply, phrasingDetail, rhymeDetail } from 
 import { listen, listenDeep } from './listen.js';
 import { aimLine, leansOf, sideOf, wantedBy } from './aim.js';
 import { called, leadOf, wider } from './lead.js';
-import { LEAST, sureRows } from './ideas.js';
+import { LEAST, gradeRows } from './ideas.js';
 import { askAgain, readAgain, settle, settleDeep, AGAIN_OPTIONS } from './again.js';
 
 const text = (r) => r?.choices?.[0]?.message?.content ?? r?.response ?? '';
@@ -136,22 +136,22 @@ export async function hearSong(env, styles, song) {
   const style = await yardstickOf(env, styles, song, goal);
   const typed = readLyrics(song.lyrics || ''), own = typed.count >= 12;
   const made = own ? null : asLines(song.heard), lyrics = own ? typed : readLyrics(made.text);
-  const sure = new Set(); // the lines he heard clearly, when nobody typed them
+  const graded = new Map(); // how each line can be used, when nobody typed them
   const heard = song.heard ? compare(own ? typed : null, song.heard, song.facts?.seconds) : null;
   // Nobody has seen these lines, so a number means nothing to them; the time does. readLyrics leaves out what has no words, so they are matched up by their text.
-  if (heard && !own) { let i = 0; const rows = made.text.split('\n'); heard.at = {}; const clear = song.ideas ? sureRows(made) : []; for (const l of lyrics.lines) { while (i < rows.length && rows[i].trim() !== l.text) i++; if (i < rows.length) { if (clear[i]) sure.add(l.n); heard.at[l.n] = made.at[i++]; } } }
+  if (heard && !own) { let i = 0; const rows = made.text.split('\n'); heard.at = {}; const rate = song.ideas ? gradeRows(made) : []; for (const l of lyrics.lines) { while (i < rows.length && rows[i].trim() !== l.text) i++; if (i < rows.length) { graded.set(l.n, rate[i]); heard.at[l.n] = made.at[i++]; } } }
   const whole = song.leads ? leadFor(song) : null, by = whole && leadsOf(song.heard, whole.lead, whole.worked);
   // A song can be sung in one part and rapped in the next: then each part goes by its own.
   const lead = whole && { ...whole, lead: by.lead, parts: by.parts };
-  const ideas = !!song.ideas && (own || sure.size >= LEAST), clear = ideas && !own ? sure : null;
+  const ideas = !!song.ideas && (own || [...graded.values()].filter((g) => g === 'clear' || g === 'sense').length >= LEAST), grades = ideas && !own ? graded : null;
   let words = null;
   // Judged by its sound, and there is something to say about that: the words aren't read, and nothing is spent on them.
   if (lead?.lead === 'sound' && song.facts?.map) words = { good: [], weak: [], details: [], craft: true, skipped: true };
   else if (lyrics.count >= 12 && lyrics.english) {
-    const raw = await ask(env, WORDS_MODEL, askWords({ style, goal, lyrics, typed: own, ideas, sure: clear }), WORDS_OPTIONS, undefined,
+    const raw = await ask(env, WORDS_MODEL, askWords({ style, goal, lyrics, typed: own, ideas, grades }), WORDS_OPTIONS, undefined,
       (j) => craftReply(j) || [j?.strong, j?.weak, j?.details].some(Array.isArray));
     const legacy = raw && raw.craft === undefined && [raw.strong, raw.weak, raw.details].some(Array.isArray);
-    words = craftReply(raw) ? ideas ? checkIdeas(raw, { lyrics, sure: clear }) : checkCraft(raw, { lyrics, typed: own, goal })
+    words = craftReply(raw) ? ideas ? checkIdeas(raw, { lyrics, grades }) : checkCraft(raw, { lyrics, typed: own, goal })
       : legacy ? check(own ? raw : { ...raw, weak: [] }, { lyrics, style })
       : { good: [], weak: [], details: [], failed: true, dropped: [] };
     if (words.weak.length) words = settle(words, await secondLook(env, words.weak, { lyrics, style, goal, about: words.about }));

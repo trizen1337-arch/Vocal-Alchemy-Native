@@ -1,7 +1,7 @@
 // What to try next (BARVIS_IDEAS). The songs here were made up for the tests.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isIdea, leaveIt, soundIdea, sureRows } from '../../src/listener/ideas.js';
+import { gradeRows, isIdea, leaveIt, soundIdea, sureRows } from '../../src/listener/ideas.js';
 import { asLines } from '../../src/listener/heard.js';
 import { readLyrics } from '../../src/listener/words.js';
 import { checkIdeas } from '../../src/listener/craft.js';
@@ -19,6 +19,12 @@ test('he trusts a line that comes back, and one the recognizer was sure of', () 
   assert.deepEqual(sureRows(asLines(SONG.map(({ sure, ...s }) => s))), [false, true, false, true, false], 'a transcript from before has no certainty in it');
 });
 
+test('a line with a word lost in it still makes sense, a broken one doesn’t', () => {
+  const rows = [seg(0, HOOK, -0.6), seg(5, 'my brother is calling the grimblox again', -0.6), seg(10, 'grimblox vunder tashko in the plorn', -0.6), seg(15, 'the light upon the floor', -1.2), seg(20, "I ain't gonna say y'all don't", -0.6)];
+  assert.deepEqual(gradeRows(asLines(rows)), ['sense', 'sense', 'broken', 'broken', 'sense']);
+  assert.equal(gradeRows(asLines([seg(0, "I ain't gonna say y'all don't", -0.2)]))[0], 'clear', 'what people say is no odd word');
+});
+
 test('an idea says what to do', () => {
   for (const t of ['Repeat “to my door” in the last hook.', 'In the last hook, repeat “to my door”.', 'After “a, b”, leave a gap.', 'End the song on “to my door”.']) assert.equal(isIdea(t), true, t);
   for (const t of ['Compare the two lines.', 'Leave it alone.', 'Repeat it and see whether it works.', 'The narrator repeats the line.', 'Leave the line as is.']) assert.equal(isIdea(t), false, t);
@@ -26,25 +32,27 @@ test('an idea says what to do', () => {
   assert.equal(leaveIt("I ain't trying to die"), false);
 });
 
-const lyrics = readLyrics(asLines(SONG).text), sure = new Set([1, 2, 4]);
-const reading = 'The narrator asks for something that cannot be carried, so the wish is bigger than the house.';
-const said = (quote, line, idea, more = []) => checkIdeas({ craft: 1, insights: [{ anchors: [{ line, quote }, ...more], reading, test: idea }] }, { lyrics, sure });
+const lyrics = readLyrics([...asLines(SONG).text.split('\n'), 'vunder tashko plorn in it'].join('\n')), grades = new Map([[1, 'clear'], [2, 'clear'], [3, 'sense'], [4, 'clear'], [5, 'sense'], [6, 'broken']]);
+const reading = 'The narrator asks for something that cannot be carried, so the wish is bigger than the house.', means = 'the coffee was forgotten because the morning went wrong';
+const said = (quote, line, idea, { more = [], means: m, reading: r = reading } = {}) => checkIdeas({ craft: 1, insights: [{ anchors: [{ line, quote }, ...more], means: m, reading: r, test: idea }] }, { lyrics, grades });
 
-test('an idea stands on lines he heard clearly', () => {
+test('an idea on a line he heard clearly', () => {
   const r = said('carry the river back', 2, 'End the song on “to my door” and cut what follows, so people leave with the wish.');
   assert.deepEqual(r.tries, [{ line: 2, quote: 'to my door', say: 'End the song on “to my door” and cut what follows, so people leave with the wish.' }]);
   assert.equal(r.good[0].say, `${reading} That’s how I read it.`);
-  assert.equal(said('coffee gone cold', 3, 'Repeat “coffee gone cold” at the end, so the morning comes back.').tries.length, 0);
-  assert.match(said('coffee gone cold', 3, null).good[0].say, /^If I heard those words right: /);
-  assert.equal(said('carry the river back', 2, 'Cut “coffee gone cold” so the hook comes sooner for people.').tries.length, 0, 'it quotes a line he isn’t sure of');
-  assert.equal(said('carry the river back', 2, 'Cut “tea gone cold” so the hook comes sooner for people.').tries.length, 0, 'it quotes what isn’t there');
-  assert.equal(said('carry the river back', 2, 'Repeat it louder, because your flow is rushed there.').tries.length, 0, 'it speaks of the sound');
-  assert.equal(said('carry the river back', 2, 'Compare “to my door” with the first line of the song.').tries.length, 0);
-  assert.equal(said('carry the river back', 2, null, [{ line: 4, quote: 'back to my door' }]).good.length, 0, 'the same line twice is no development');
-  const plea = (r) => checkIdeas({ craft: 1, insights: [{ anchors: [{ line: 2, quote: 'carry the river back' }], reading: r }] }, { lyrics, sure }).good.length;
-  assert.deepEqual(['The wish sounds like something the narrator has said before.', 'Your voice sounds like something the narrator has said before.'].map(plea), [1, 0]);
-  const typed = checkIdeas({ craft: 1, insights: [{ anchors: [{ line: 3, quote: 'coffee gone cold' }], reading, test: 'Repeat “coffee gone cold” at the end, so the morning comes back.' }] }, { lyrics });
-  assert.equal(typed.tries.length, 1, 'typed lines can all be trusted');
+  for (const t of ['Cut “tea gone cold” so the hook comes sooner for people.', 'Cut “vunder tashko” so the hook comes sooner for people.', 'Repeat it louder, because your flow is rushed there.', 'Compare “to my door” with the first line of the song.']) assert.equal(said('carry the river back', 2, t).tries.length, 0, t);
+  assert.equal(said('carry the river back', 2, null, { more: [{ line: 4, quote: 'back to my door' }] }).good.length, 0, 'the same line twice is no development');
+  assert.deepEqual(['The wish sounds like something the narrator has said before.', 'Your voice sounds like something the narrator has said before.'].map((x) => said('carry the river back', 2, null, { reading: x }).good.length), [1, 0]);
+});
+
+test('a line he isn’t sure of counts by what it is trying to say, and he says how he took it', () => {
+  const idea = 'Repeat “coffee gone cold” at the end, so the morning comes back.', r = said('coffee gone cold', 3, idea, { means });
+  assert.equal(r.good[0].say, `What I took from it: ${means}. ${reading}`);
+  assert.deepEqual(r.tries, [{ line: 3, quote: 'coffee gone cold', say: `${idea} I may have a word of that line wrong.` }]);
+  for (const m of [null, undefined, '', 'Your flow is rushed in this part of the song.']) assert.equal(said('coffee gone cold', 3, idea, { means: m }).good.length, 0, 'he can’t say what it means, so it isn’t used');
+  assert.equal(said('vunder tashko', 6, idea, { means }).good.length, 0, 'a broken line never counts');
+  const typed = checkIdeas({ craft: 1, insights: [{ anchors: [{ line: 3, quote: 'coffee gone cold' }], reading, test: idea }] }, { lyrics });
+  assert.equal(typed.tries[0].say, idea, 'typed lines are what they are');
 });
 
 test('no idea makes more of a line about wanting to die', () => {
@@ -55,9 +63,10 @@ test('no idea makes more of a line about wanting to die', () => {
 });
 
 test('the model is told which lines to stand on, and nothing changes while it is off', () => {
-  const style = { name: 'folk' }, on = askWords({ style, goal: '', lyrics, typed: false, ideas: true, sure })[1].content, off = askWords({ style, goal: '', lyrics, typed: false })[1].content;
-  assert.match(on, /\n2\. \* carry the river/); assert.match(on, /\n3\. coffee gone/); assert.match(on, /Every insight carries its own test/);
-  assert.match(off, /No edits, section claims/); assert.doesNotMatch(off, /\* carry|friend in the studio/);
+  const style = { name: 'folk' }, on = askWords({ style, goal: '', lyrics, typed: false, ideas: true, grades })[1].content, off = askWords({ style, goal: '', lyrics, typed: false })[1].content;
+  assert.match(on, /\n2\. \* carry the river/); assert.match(on, /\n3\. coffee gone/); assert.match(on, /\n6\. \? vunder/); assert.match(on, /"means":/); assert.match(on, /Every insight carries its own test/);
+  assert.match(off, /No edits, section claims/); assert.doesNotMatch(off, /\* carry|friend in the studio|"means"/);
+  assert.doesNotMatch(askWords({ style, goal: '', lyrics, ideas: true })[1].content, /"means"|A machine heard/);
 });
 
 test('an idea for the sound is about something he named', () => {
@@ -78,6 +87,6 @@ test('a whole song: what to try stands under "Worth a look", with its time', asy
   assert.deepEqual(on.fix.map((p) => [p.id, p.quote, p.at, p.text]), [['idea', 'to my door', 5, idea]]);
   const off = await hearSong(env(idea), styles, { sound: ['folk'], writing: ['personal'], heard: SONG });
   assert.deepEqual([off.fix.length, JSON.stringify(off).includes('End the song')], [0, false]);
-  const few = env(idea); await hearSong(few, styles, { sound: ['folk'], writing: ['personal'], heard: SONG.filter((s) => s.start !== 40).map((s) => ({ ...s, sure: -0.9 })), ideas: true });
-  assert.match(few.asked.at(-1), /No edits, section claims/, 'too little he is sure of: he keeps to what he did before');
+  const few = env(idea); await hearSong(few, styles, { sound: ['folk'], writing: ['personal'], heard: SONG.map((s) => ({ ...s, start: s.start / 10, end: s.end / 10, sure: -1.2 })), ideas: true });
+  assert.match(few.asked.at(-1), /No edits, section claims/, 'too little he could make out: he keeps to what he did before');
 });

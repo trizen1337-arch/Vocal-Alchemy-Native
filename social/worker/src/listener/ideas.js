@@ -1,9 +1,11 @@
 // What to try next. Off unless BARVIS_IDEAS is on (barvis.js), and nothing here asks a model.
 //
-// Without typed lyrics Barvis used to suggest nothing at all, because he can't be sure which words he heard right. Two
-// things he already has tell him where he can be: a line that he heard the same way at another place in the song, and how
-// sure the recognizer was. On those lines, and only there, he may say what to try. For a song that is judged by its sound
-// the idea comes from what the sound does over time (map.js).
+// Without typed lyrics Barvis used to suggest nothing at all, because he can't be sure which words he heard right. But a
+// line with a word lost in it still says something, and what it is trying to say matters more than each word of it. So a
+// line is clear, or it makes sense, or it is broken. Clear is one he heard the same way at another place in the song, or
+// one the recognizer was sure of. Of any other he first has to say what it is trying to say, and the artist is told how
+// he heard it. Only a broken line is left out. For a song that is judged by its sound the idea comes from what the sound
+// does over time (map.js).
 
 import { soundOf, wordsIn } from './words.js';
 
@@ -16,9 +18,22 @@ export const LEAST = 3;
 /** The same words again within these seconds may be the recognizer going in circles, not the song. */
 const APART = 10;
 
-const isWord = (w) => { const s = soundOf(w); return !!s && !s.guessed; };
+/** Below this he heard noise, or nearly nothing. */
+const LOST = -0.9;
+/** What people say and the list of words (sounds.js) doesn't have. */
+const SAID = new Set('aint dont didnt doesnt wont cant isnt wasnt werent arent wouldnt couldnt shouldnt hasnt havent hadnt im ima imma ive id ill youre youve youll theyre theyve were weve hes shes its thats whats lets wheres whos yall gonna gotta wanna tryna finna boutta gon nigga niggas wouldve couldve shouldve mustve'.split(' '));
+const isWord = (w) => { if (SAID.has(w)) return true; const s = soundOf(w); return !!s && !s.guessed; };
 
-/** Which rows of asLines() can be trusted, as booleans. */
+/** How each row of asLines() can be used: 'clear', 'sense' or 'broken'. */
+export function gradeRows(made) {
+  const clear = sureRows(made);
+  return made.text.split('\n').map((t, r) => {
+    const w = wordsIn(t), odd = w.filter((x) => !isWord(x)).length;
+    return clear[r] ? 'clear' : w.length < 3 || made.sure?.[r] < LOST || odd > w.length * 0.4 ? 'broken' : 'sense';
+  });
+}
+
+/** Which rows are clear, as booleans. */
 export function sureRows({ text, at, sure = [] }) {
   const rows = text.split('\n').map(wordsIn), seen = new Map();
   rows.forEach((w, r) => { for (let i = 0; i + 3 < w.length; i++) { const k = w.slice(i, i + 4).join(' '); if (!seen.has(k)) seen.set(k, []); seen.get(k).push(at[r]); } });
