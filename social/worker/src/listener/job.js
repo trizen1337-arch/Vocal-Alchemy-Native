@@ -4,6 +4,7 @@
 // [env.AI] is Cloudflare's Workers AI. [styles] keeps what is known of a style:
 // {get(key), put(key, value)}. Nothing in here can stop a song from going up.
 
+import { RULES } from '../rules.js';
 import { run, ReviewDeferred, reviewStage } from '../ai.js';
 import { askStyle, readStyle, styleKey, yardstick, jsonIn, STYLE_MODEL, STYLE_OPTIONS } from './style.js';
 import { askWords, askDeep, askMeant, WORDS_MODEL, WORDS_OPTIONS, MEANT_OPTIONS, DEEP_OPTIONS } from './words-ask.js';
@@ -80,12 +81,14 @@ function leadFor({ sound = [], writing = [], voice = [], guess = null, heard }) 
 
 /** What a song is held against: its styles, and what its artist meant. */
 async function yardstickOf(env, styles, song, goal) {
+  // A blend needs every tag it has; before, only the first two of each counted.
+  const most = song.leads ? RULES.barvis.tagsEach : 2;
   const [sound, writing, meant] = await allStages([
-    allStages((song.sound || []).slice(0, 2).map((n) => styleOf(env, styles, n, 'Style', null, !!song.leads))),
-    allStages((song.writing || []).slice(0, 2).map((n) => styleOf(env, styles, n, 'Kind of writing', song.sound?.[0] || null, !!song.leads))),
+    allStages((song.sound || []).slice(0, most).map((n) => styleOf(env, styles, n, 'Style', null, !!song.leads))),
+    allStages((song.writing || []).slice(0, most).map((n) => styleOf(env, styles, n, 'Kind of writing', song.sound?.[0] || null, !!song.leads))),
     goal ? ask(env, STYLE_MODEL, askMeant(goal), MEANT_OPTIONS, undefined, (j) => Array.isArray(j?.meant)) : null,
   ]);
-  return { asked: [...sound, ...writing].filter(Boolean).length, ...yardstick({ sound: sound.filter(Boolean), writing: writing.filter(Boolean), meant: [...(song.meant || []), ...(Array.isArray(meant?.meant) ? meant.meant : []).slice(0, 4)].filter((t) => TRAITS[t]) }) };
+  return { most, asked: [...sound, ...writing].filter(Boolean).length, ...yardstick({ sound: sound.filter(Boolean), writing: writing.filter(Boolean), meant: [...(song.meant || []), ...(Array.isArray(meant?.meant) ? meant.meant : []).slice(0, 4)].filter((t) => TRAITS[t]) }) };
 }
 
 /**
@@ -145,6 +148,6 @@ export async function hearSong(env, styles, song) {
     ? 'The supplied fragment was brief. Any reading of words here is provisional and based on the transcription.'
     : 'The supplied fragment was too brief for a developed lyric reading.');
   // What a model that was away has left out, for whoever wants to try again.
-  r.missed = [words?.failed && 'words', [...(song.sound || []).slice(0, 2), ...(song.writing || []).slice(0, 2)].length > style.asked && 'style'].filter(Boolean);
+  r.missed = [words?.failed && 'words', [...(song.sound || []).slice(0, style.most), ...(song.writing || []).slice(0, style.most)].length > style.asked && 'style'].filter(Boolean);
   return r;
 }

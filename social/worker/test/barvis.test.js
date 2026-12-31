@@ -697,6 +697,8 @@ test('with BARVIS_LEADS on he goes by what the artist said of the voice, and by 
   await tick(w);
   const { note } = (await on(w, ann, id)).short;
   assert.equal(note.lead, 'sound');
+  const offered = async () => (await w.get('/v1/kinds?v=2', ann)).body;
+  assert.deepEqual([(await offered()).each, (await offered()).barvis], [4, 4], 'he goes by every tag');
   assert.match(note.good[0].text, /^At 0:20 the low end drops back, and it returns at 0:32\.$/);
   assert.equal(ai.said.words, 0, 'the words weren’t read');
   // A map that makes no sense is dropped, and the song still goes up with the rest of its numbers.
@@ -706,5 +708,6 @@ test('with BARVIS_LEADS on he goes by what the artist said of the voice, and by 
   const off = await people(model({ takes: {} }), 'ann'), two = await post(off.w, off.ann, 'Sung', { sound: ['r&b'], writing: [], facts: { ...FACTS, map } });
   await tick(off.w);
   assert.equal((await on(off.w, off.ann, two)).short.note.lead, undefined);
+  assert.equal((await off.w.get('/v1/kinds?v=2', off.ann)).body.barvis, 2);
   assert.equal('map' in JSON.parse(off.w.sql(`SELECT facts FROM tracks WHERE id = ?`, two).facts), false);
 });

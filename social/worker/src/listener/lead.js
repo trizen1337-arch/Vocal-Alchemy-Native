@@ -67,6 +67,19 @@ export function earOf(segments) {
   return fast <= 3.25 && range < 6.5 ? 'sound' : null;
 }
 
+const sideOf = (share) => (share >= 0.6 ? 'words' : share <= 0.4 ? 'sound' : 'both');
+/** The families a sound comes from: country rap has two, hip hop and country. */
+const families = (k) => { const up = (termOf('sound', k)?.up ?? []).filter((u) => termOf('sound', u)); return up.length ? [...new Set(up.flatMap(families))] : [k]; };
+/**
+ * Whether [sound] mixes families that are listened to in different ways, in one tag (country rap) or in several (country,
+ * trap). Such a mix can go either way: rap over a country sound, or country with a rapper's lines. So the mix itself
+ * says nothing about which, and the other tags do. Where both sides are about the sound (pop rock), it isn't one.
+ */
+export function mixed(sound) {
+  const keys = [...new Set(sound.map((t) => known('sound', t)).filter(Boolean))], apart = (l) => new Set(l.map((k) => sideOf(leanOf('sound', k)))).size > 1;
+  return keys.some((k) => families(k).length > 1 && apart(termOf('sound', k).up.filter((u) => termOf('sound', u)))) || (new Set(keys.flatMap(families)).size > 1 && apart(keys));
+}
+
 /**
  * {lead: 'words' | 'sound' | 'both', share, from}. [sound], [writing] and [voice] are the artist's tags, [guessed] says
  * that the first two are Barvis's own guess, [heard] what was made out. [share] is how much of it is the words, or null.
@@ -74,17 +87,20 @@ export function earOf(segments) {
 export function leadOf({ sound = [], writing = [], voice = [], guessed = false, heard = null }) {
   const leans = (f, l) => l.map((t) => leanOf(f, t)).filter((x) => typeof x === 'number');
   if (voice.some((v) => known('voice', v) === 'instrumental')) return { lead: 'sound', share: 0, from: 'tags' };
-  const s = leans('sound', sound), w = leans('writing', writing), v = leans('voice', voice), parts = [mean(s), mean(w), mean(v)].filter((x) => x !== null), all = [...s, ...w, ...v];
+  const s = mixed(sound) ? [0.5] : leans('sound', sound), w = leans('writing', writing), v = leans('voice', voice), parts = [mean(s), mean(w), mean(v)].filter((x) => x !== null), all = [...s, ...w, ...v];
   const ear = earOf(heard);
   // Only his ears: enough to say it is rapped, too little to say that the words don't matter.
   if (!parts.length) return { lead: ear === 'words' ? 'words' : 'both', share: null, from: ear ? 'ear' : 'nothing' };
-  const share = mean(parts), side = share >= 0.6 ? 'words' : share <= 0.4 ? 'sound' : 'both', apart = Math.max(...all) - Math.min(...all) > 0.5;
+  const share = mean(parts), side = sideOf(share), apart = Math.max(...all) - Math.min(...all) > 0.5;
   // Who says the words are worked on gets them read, whatever the music is.
   const worked = [...w, ...v].some((x) => x >= 0.85), said = voice.length > 0 && !guessed;
   let lead = side;
   if (apart || (side === 'sound' && worked)) lead = 'both';
-  else if (!said && ear && ear !== side) lead = 'both';
+  // An artist who says it is lyrical is believed, however slowly the words come.
+  else if (!said && ear && ear !== side && !(side === 'words' && worked && !guessed)) lead = 'both';
   else if (guessed && ear !== side) lead = 'both';
+  // Being rapped doesn't make a song lyrical. Where the music itself isn't about the words, somebody has to say that this one is.
+  else if (side === 'words' && s.length && sideOf(mean(s)) !== 'words' && !worked && !w.some((x) => x >= 0.6)) lead = 'both';
   return { lead, share: Math.round(share * 100) / 100, from: guessed ? 'guess' : 'tags' };
 }
 

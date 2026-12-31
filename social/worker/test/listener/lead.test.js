@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { world } from '../harness.js';
 import { LISTS } from '../../src/music/taxonomy.js';
 import { cleanTags, kindsOf, SOUNDS, WRITING } from '../../src/kinds.js';
-import { called, earOf, leadOf, leanOf, stray, unleaned, wider } from '../../src/listener/lead.js';
+import { called, earOf, leadOf, leanOf, mixed, stray, unleaned, wider } from '../../src/listener/lead.js';
 import { cleanMap, hooksOf, soundOf, stepsOf } from '../../src/listener/map.js';
 import { hearSong } from '../../src/listener/job.js';
 
@@ -92,6 +92,32 @@ test('what a song is judged by first', () => {
   // Somebody's own tag says nothing here, so the rest decides.
   assert.equal(lead({ sound: ['swamp glow'], heard: QUICK }), 'words');
   assert.equal(lead({ sound: ['swamp glow'], writing: ['lyrical'] }), 'words');
+});
+
+test('a blend goes either way, and the other tags decide', async () => {
+  const lead = (sound, writing = [], voice = [], heard = null) => leadOf({ sound, writing, voice, heard }).lead;
+  // In one tag or in several, whichever comes first.
+  for (const s of [['country rap'], ['country', 'hip hop'], ['trap', 'country'], ['country', 'trap'], ['hip hop', 'rock', 'country']]) {
+    assert.equal(mixed(s), true, `${s}`);
+    assert.equal(lead(s), 'both', `${s}`);
+    assert.equal(lead(s, ['love', 'home']), 'both', `${s}: a subject says nothing`);
+    assert.equal(lead(s, [], ['rapped']), 'both', `${s}: rapped isn't lyrical yet`);
+    assert.equal(lead(s, [], [], QUICK), 'both', `${s}: nor is quick`);
+    for (const w of ['lyrical', 'wordplay', 'storytelling', 'conscious']) assert.equal(lead(s, [w], ['rapped']), 'words', `${w} ${s}`);
+    assert.equal(lead(s, ['lyrical'], [], SLOW), 'words', `slow and lyrical ${s}`);
+    assert.equal(lead(s, [], ['sung']), 'sound', `sung ${s}`);
+    assert.equal(lead(s, ['catchy']), 'sound', `catchy ${s}`);
+    assert.equal(lead(s, ['lyrical'], ['sung']), 'both', `sung and lyrical ${s}`);
+  }
+  // Every blend with rap in it that isn't about the sound on both sides.
+  for (const s of ['jazz rap', 'emo rap', 'punk rap', 'pop rap', 'rap rock', 'rap metal', 'christian hip hop', 'chipmunk soul', 'g-funk']) { assert.equal(lead([s]), 'both', s); assert.equal(lead([s], ['lyrical']), 'words', s); }
+  for (const s of [['pop rock'], ['trap soul'], ['synth pop'], ['neo soul', 'gospel']]) { assert.equal(mixed(s), false, `${s}`); assert.equal(lead(s), 'sound', `${s}`); }
+  // Two kinds of rap are no blend.
+  assert.equal(mixed(['boom bap', 'trap']), false);
+  assert.equal(lead(['drill'], [], ['rapped']), 'both'); assert.equal(lead(['drill'], ['lyrical'], ['rapped']), 'words');
+  // Every tag on the song is asked about, not the first two; without the switch it stays two.
+  const song = { sound: ['country', 'trap', 'blues', 'soul'], writing: ['lyrical', 'storytelling', 'home', 'funny'], heard: QUICK }, n = async (leads) => { const m = model(); const r = await hearSong(m.env, store(), { ...song, leads }); assert.deepEqual(r.missed, []); return m.asked.filter((u) => /^(Style|Kind of writing): /.test(u)).length; };
+  assert.equal(await n(true), 8); assert.equal(await n(false), 4);
 });
 
 test('whoever says the words are worked on is never judged by the sound alone', () => {

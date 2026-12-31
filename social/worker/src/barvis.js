@@ -477,7 +477,7 @@ export async function mine(request, env) {
 export async function kinds(request, env) {
   await requireUser(request, env);
   // An app that knows the long lists asks for them; one from before draws every tag side by side and takes two of each.
-  if (new URL(request.url).searchParams.get('v') === '2') return json({ ...(await allOffered(env)), each: B.tagsEach, barvis: B.goesBy });
+  if (new URL(request.url).searchParams.get('v') === '2') return json({ ...(await allOffered(env)), each: B.tagsEach, barvis: flag(env, 'BARVIS_LEADS') ? B.tagsEach : B.goesBy });
   return json({ ...(await offered(env)), each: 2 });
 }
 
