@@ -263,7 +263,7 @@ fun ActivityPage(session: SocialSession) {
                                     Column(Modifier.weight(1f)) { Text("${b.by?.artist?.label} calls you out", style = Type.title); Text("${left(b.answerBy)} to answer", style = Type.small.copy(color = Colors.warn)) }
                                     if (b.by?.audio != null) PlayDisc(session.player.current == b.by.id && session.player.playing, 44.dp, Modifier.clickable { session.play(b.by) }, back = Colors.up)
                                 }
-                                Push("Answer it", { session.open(Route.GetVerse(Goal.Answer(b.id, b.by?.artist?.handle ?: ""))) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Mic)
+                                Push("Answer it", { session.answer(b) }, Modifier.fillMaxWidth(), look = Look.Fame, icon = Glyph.Mic)
                             }
                         }
                     }

@@ -220,7 +220,7 @@ input:-webkit-autofill { -webkit-text-fill-color: var(--text); box-shadow: 0 0 0
 .labeled { display: flex; flex-direction: column; gap: 6px; }
 .labeled.links { gap: 16px; }
 .herefor { display: flex; gap: 4px; padding: 4px; border-radius: 14px; background: var(--raised); }
-.herefor button { flex: 1; min-height: 44px; border-radius: 11px; color: var(--dim); font-weight: 600; }
+.herefor button { flex: 1; min-height: 44px; text-align: center; border-radius: 11px; color: var(--dim); font-weight: 600; }
 .herefor button.on { background: var(--accent); color: var(--ink); }
 .labeled > .strong { font-weight: 500; }
 .inputbar { flex: none; display: flex; align-items: flex-end; padding: 8px 10px; background: var(--panel); }

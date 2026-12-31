@@ -354,6 +354,14 @@ class SocialScreens : SnapshotBase() {
     @Test fun cypher_wanted() = shot("social-cypher-asked", "I'm in", DemoTown.session(Tab.Feed, Route.CypherPage(DemoTown.id("loud"))))
     @Test fun new_cypher() = shot("social-cypher-new", "Start it", DemoTown.session(Tab.Feed, Route.NewCypher()))
     @Test fun battles() = shot("social-battles", "Start a battle", DemoTown.session(Tab.Feed, Route.Battles(1)))
+    @Test fun an_open_battle_is_answered_from_its_card() {
+        val s = DemoTown.session(Tab.Feed, Route.Battles(1), handle = "rookiemarz")
+        open(s)
+        waitFor("Step up")
+        text("Step up").performClick()
+        wait("a verse to get") { ((s.stack.lastOrNull() as? Route.GetVerse)?.goal as? Goal.Answer)?.against == "quietstorm" }
+        waitFor("The verse you're answering")
+    }
 
     @Test fun a_vote_counts_after_both_were_heard() {
         val id = DemoTown.id("live")
@@ -610,6 +618,41 @@ class SocialScreens : SnapshotBase() {
         assertTrue("Nothing moved before the tap", s.stack.none { it is Route.Battles })
         text("Open the battles").performScrollTo().performClick()
         wait("the battles") { s.stack.lastOrNull() is Route.Battles }
+    }
+
+    /** Somebody who only listens: four tabs without the studio, and there and back in Settings and behind the +. */
+    @Test fun listener_mode() {
+        fun gone(t: String) = assertEquals("No “$t”", 0, compose.onAllNodesWithText(t).fetchSemanticsNodes().size)
+        fun icons(t: String) = compose.onAllNodesWithContentDescription(t).fetchSemanticsNodes().size
+        val s = DemoTown.session(Tab.Me, Route.Settings, handle = "rookiemarz")
+        val door = open(s)
+        waitFor("Listener mode")
+        assertTrue("Whoever was here before is an artist", !s.listener)
+        text("Studio settings")
+        text("Listener mode").performClick()
+        wait("a listener") { s.listener }
+        gone("Studio settings"); gone("Barvis can suggest me")
+        look("social-listener-settings", s)
+        compose.runOnIdle { s.back() }
+        waitFor("@rookiemarz")
+        assertEquals(1, icons("Radio")); assertEquals(0, icons("Studio")); gone("Not posted")
+        icon("Radio").performClick()
+        waitFor("Your station")
+        assertEquals("A tab has nothing to go back to", 0, icons("Back"))
+        look("social-listener-listen", s)
+        compose.runOnIdle { s.open(Route.ProfilePage("kaylo")); s.open(Route.Radio) }
+        assertTrue("From anywhere, Radio is the tab", s.tab == Tab.Radio && s.stack.isEmpty())
+        icon("Discover").performClick()
+        waitFor("Judge new music")
+        gone("Collabs"); gone("Get recognized")
+        look("social-listener-discover", s)
+        icon("More to do").performClick()
+        waitFor("Make music too")
+        gone("Make a beat")
+        look("social-listener-plus", s)
+        text("Make music too").performClick()
+        wait("the studio") { s.tab == Tab.Studio && !s.listener }
+        assertEquals(1, icons("Studio")); assertEquals(1, icons("Radio")); assertEquals("", door.asked)
     }
 
     @Test fun plus() {

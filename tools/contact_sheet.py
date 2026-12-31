@@ -70,6 +70,7 @@ SHEETS = {
     "socialradiowide": ["radio-desk", "radio-desk-on"],
     "socialradiosizes": ["radio-small", "radio-small-on", "radio-tablet", "radio-tablet-on"],
     "socialhear": ["social-radio-picks", "social-judges", "social-judges-on", "social-station", "social-station-word", "social-playing"],
+    "sociallistener": ["social-join", "social-listener-settings", "social-listener-listen", "social-listener-discover", "social-listener-plus"],
     "socialhear2": ["social-explore", "social-word", "social-liked", "social-history", "social-listening"],
     "socialhear3": ["social-music", "social-beats-like", "social-tags", "social-tags-all", "social-tags-more"],
     "socialteam": ["social-team", "social-team-more", "social-team-mod", "social-money", "social-helpers"],

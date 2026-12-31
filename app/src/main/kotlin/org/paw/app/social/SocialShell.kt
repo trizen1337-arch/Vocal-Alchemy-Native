@@ -283,7 +283,7 @@ private fun PlusMenu(session: SocialSession, close: () -> Unit) {
 private fun ListenerMenu(session: SocialSession, close: () -> Unit) {
     Column(Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState()).padding(bottom = 10.dp)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BigTile("Your station", "Songs that fit you", Glyph.Headphones, Colors.accent) { session.open(Route.StationPage("you")) }
+            BigTile("Station", "Songs that fit you", Glyph.Headphones, Colors.accent) { session.open(Route.StationPage("you")) }
             BigTile("Judge", "Hear new songs first", Glyph.Gem, Colors.warn) { session.open(Route.Judge) }
             BigTile("Battles", "Pick a side", Glyph.Battle, Colors.red) { session.open(Route.Battles()) }
         }
