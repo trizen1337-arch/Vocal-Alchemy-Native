@@ -27,6 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.input.pointer.pointerInput
 import org.junit.runner.RunWith
 import org.paw.app.model.InputDevice
 import org.paw.app.model.ProjectStore
@@ -158,14 +159,19 @@ class SmartInputOnPhoneTest {
         tap("Cancel calibration")
         assertTrue(phone.wait(Until.hasObject(By.text("Calibrate Input")), 5_000) == true)
     }
+    private val seen = java.util.Collections.synchronizedList(ArrayList<String>())
     @Test
     fun appSettingsOffersCalibration() {
         activity.onActivity {
             it.setContent {
-                OptionsScreen(
-                    prefs = AppPrefs.of(context), songsPath = "Songs", effectsPath = "Effects",
-                    onBack = {}, backLabel = "Song", controller = c,
-                )
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Final); seen += "${e.type} ${e.changes.joinToString { x -> "${x.position} used ${x.isConsumed}" }}" } }
+                }) {
+                    OptionsScreen(
+                        prefs = AppPrefs.of(context), songsPath = "Songs", effectsPath = "Effects",
+                        onBack = {}, backLabel = "Song", controller = c,
+                    )
+                }
             }
         }
         fun up() { phone.swipe(phone.displayWidth / 2, phone.displayHeight * 3 / 4, phone.displayWidth / 2, phone.displayHeight / 3, 25); phone.waitForIdle() }
@@ -181,7 +187,11 @@ class SmartInputOnPhoneTest {
         for (attempt in 0 until 3) { if (at != null && at.bottom < phone.displayHeight * 4 / 5) break; up(); at = still() }
         fun state() = ui { "${c.status} testing ${c.latencyTesting}" }
         say("button", "$at of ${phone.displayWidth}x${phone.displayHeight}, ${phone.findObjects(target).size} of them, ${state()}")
-        tap("Calibrate Input")
+        seen.clear(); tap("Calibrate Input"); Thread.sleep(1500)
+        say("events 1", seen.toList().joinToString("; ")); say("open 1", "${phone.hasObject(By.text("Cancel calibration"))}")
+        say("focus", phone.executeShellCommand("dumpsys window").lines().filter { "mCurrentFocus" in it || "mFocusedApp" in it }.joinToString())
+        seen.clear(); phone.click(at!!.centerX(), at.centerY()); Thread.sleep(1500)
+        say("events 2", seen.toList().joinToString("; ")); say("open 2", "${phone.hasObject(By.text("Cancel calibration"))}")
         for (n in 1..3) { Thread.sleep(1500); phone.takeScreenshot(File(context.getExternalFilesDir(null), "calib-$n.png"))
             say("look $n", ui { "${c.status.transport}" } + " live " + phone.hasObject(By.textStartsWith("Live input level")) + " cancel " + phone.hasObject(By.text("Cancel calibration")) + " quiet " + phone.hasObject(By.text("Measure quiet"))) }
         java.io.ByteArrayOutputStream().let { phone.dumpWindowHierarchy(it); Regex("text=\"([^\"]+)\"[^>]*bounds=\"([^\"]+)\"").findAll(it.toString()).forEach { m -> say("tree", m.groupValues[1] + " " + m.groupValues[2]) } }
