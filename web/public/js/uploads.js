@@ -30,7 +30,7 @@ class Shrink {
           stage: (s) => { this.stage = s; jot(s); uploads.emit(); }, weak: (is) => { if (is !== this.weak) { this.weak = is; if (is) jot('weak line'); uploads.emit(); } },
         });
         this.size = m.song.size + (m.preview?.size || 0);
-        jot(`ready, ${mb(this.size)}, ${Math.round(m.durationMs / 1000)} s`);
+        jot(`ready, ${mb(this.size)}, ${Math.round(m.durationMs / 1000)} s${m.mapped?.why ? `, no sound map: ${m.mapped.why}` : ''}`);
         return m;
       } catch (e) {
         if (e.name === 'AbortError') { jot('left'); throw e; }
@@ -167,7 +167,7 @@ class Uploads extends Store {
     const m = await it.made;
     if (p.goal?.matchup && m.durationMs > 90000) throw new Error("Trim this verse to 90 seconds or less.");
     p.parts = [{ name: 'audio', type: 'audio/ogg', blob: m.song }, m.preview && { name: 'preview', type: 'audio/ogg', blob: m.preview }, p.cover && { name: 'cover', type: 'image/jpeg', blob: p.cover }].filter(Boolean);
-    p.body = { ...p.body, durationMs: m.durationMs, peaks: m.peaks, ...(m.hits && { hits: m.hits }), ...(m.facts && { facts: m.facts }), bytes: p.parts.reduce((n, x) => n + x.blob.size, 0) };
+    p.body = { ...p.body, durationMs: m.durationMs, peaks: m.peaks, ...(m.hits && { hits: m.hits }), ...(m.facts && { facts: m.facts }), ...(m.mapped && { mapped: m.mapped }), bytes: p.parts.reduce((n, x) => n + x.blob.size, 0) };
     p.kept = Promise.resolve(p.kept).then(() => this.#write(p));
     return lead;
   }

@@ -12,6 +12,8 @@ const PRE_SKIP = 3840, LATE = 336;
 const ENCODER = '/js/vendor/opus-encoder.js', QUIET_LINE = 15_000, GIVE_UP = 5 * 60_000;
 /** Always this many samples at once: the encoder takes the first piece's length for all of them. Eight make a page. */
 const PIECE = 960 * 5;
+/** So long the measuring may keep a song waiting that is ready to go. */
+const LATE_MS = 15_000;
 
 /** There is no line, or one so bad that nothing comes through. Worth another try later. */
 export class NoLine extends Error {}
@@ -134,23 +136,49 @@ export function encode(feed, frames, bitrate, { progress = () => {}, signal, ope
     w.postMessage({ command: 'init', encoderApplication: 2049, encoderBitRate: bitrate, encoderFrameSize: 20, encoderComplexity: 10, encoderSampleRate: RATE, originalSampleRate: RATE, maxFramesPerPage: 40, numberOfChannels: 2 });
   });
 }
-/** What can be measured of the song, for Barvis, with the app's own code. Null where that can't be had: a song goes up without it. */
-async function factsOf(left, right, frames, signal, late) {
-  try {
-    const here = (async () => { const { id } = await (await fetch('/studio/build.json')).json(); await import(`/studio/v/${id}/barvis.js`); })();
-    // The song itself never waits for this.
-    if (!(await Promise.race([here.then(() => true), late]))) throw new Error('not here in time');
-    const m = globalThis.deivoxSongFacts(), n = RATE / 4, both = new Float32Array(n * 2);
+/** The app's own code for measuring. [again]: some browsers remember that a file didn't load, unless it is asked for by another name. */
+async function measurer(again) {
+  const { id } = await (await fetch('/studio/build.json', again ? { cache: 'reload' } : {})).json();
+  await import(`/studio/v/${id}/barvis.js${again ? '?again' : ''}`);
+  return { id, open: () => globalThis.deivoxSongFacts() };
+}
+/** These don't get better by trying again: nothing to hear, a broken file, a device that is too slow. */
+const FINAL = ['short', 'silent', 'damaged', 'time'];
+/**
+ * What can be measured of the song, for Barvis: {facts, why, tries, app}. [facts] is null where that can't be had, and
+ * [why] says in a word why the sound map isn't there (SongMeasure.kt has the words, "load" is this page's own). It is
+ * tried twice at most, and [late] ends it wherever it is: a song goes up without it. Only a cancelled post throws.
+ */
+export async function hear(left, right, frames, { signal, late = new Promise(() => {}), load = measurer } = {}) {
+  let over = false, app = '', best = null, why = 'code', tries = 0;
+  late.then(() => { over = true; });
+  const once = async () => {
+    const got = await Promise.race([load(tries > 1), late.then(() => null)]);
+    if (!got) return 'time';
+    app = got.id;
+    const m = got.open(), n = RATE / 4, both = new Float32Array(n * 2);
     let t = performance.now();
-    for (let at = 0; at < frames; at += n) {
+    for (let at = 0; at < frames && !m.why(); at += n) {
       const c = Math.min(n, frames - at);
       for (let i = 0; i < c; i++) { both[i * 2] = left[at + i]; both[i * 2 + 1] = right[at + i]; }
       m.add(both, c);
       // Between two pieces the page gets to draw.
-      if (performance.now() - t > 20) { await new Promise((ok) => setTimeout(ok, 0)); signal?.throwIfAborted?.(); t = performance.now(); }
+      if (performance.now() - t > 20) { await new Promise((ok) => setTimeout(ok, 0)); signal?.throwIfAborted?.(); if (over) return 'time'; t = performance.now(); }
     }
-    return JSON.parse(m.json());
-  } catch (e) { if (e?.name === 'AbortError') throw e; console.warn('not measured', e); return null; }
+    const facts = JSON.parse(m.json());
+    if (facts) best = facts;
+    return m.why() || (facts?.map ? null : 'code');
+  };
+  while (tries < 2) {
+    tries++;
+    try { why = await once(); } catch (e) {
+      if (e?.name === 'AbortError') throw e;
+      console.warn('not measured', e);
+      why = app ? (/memory|allocation|array length/i.test(e?.message) ? 'memory' : 'code') : 'load';
+    }
+    if (!why || over || FINAL.includes(why)) break;
+  }
+  return { facts: best, why, tries, app };
 }
 /** The whole job for one song. [stage] hears what it is at: read, encoder, make, done; [weak] whether the line holds it up. */
 export async function make(blob, withPreview = true, { progress = () => {}, signal, stage = () => {}, weak = () => {} } = {}) {
@@ -168,8 +196,8 @@ export async function make(blob, withPreview = true, { progress = () => {}, sign
   stage('make');
   // A phone short of memory can stop a worker without a word. Once more is worth it.
   const sure = (feed, length, rate, more) => encode(feed(), length, rate, { signal, open, ...more }).catch((e) => { if (e?.name === 'AbortError') throw e; console.warn('once more', e); return encode(feed(), length, rate, { signal, open, ...more }); });
-  let done; const late = new Promise((ok) => { done = () => setTimeout(() => ok(false), 15_000); });
-  const facts = withPreview ? factsOf(left, right, frames, signal, late) : null;
+  let done; const late = new Promise((ok) => { done = () => setTimeout(ok, LATE_MS); });
+  const facts = withPreview ? hear(left, right, frames, { signal, late }) : null;
   facts?.catch(() => {});
   const [song, preview] = await Promise.all([
     sure(() => feeder(left, right, 0, frames), frames, SONG_BITRATE, { progress: (p) => progress(p * 0.98) }),
@@ -178,5 +206,5 @@ export async function make(blob, withPreview = true, { progress = () => {}, sign
   done();
   const known = await facts;
   progress(1); stage('done');
-  return { song, preview, durationMs: Math.floor((frames * 1000) / RATE), peaks: shapeOf(left, frames), hits: hitsOf(left, right, frames), facts: known };
+  return { song, preview, durationMs: Math.floor((frames * 1000) / RATE), peaks: shapeOf(left, frames), hits: hitsOf(left, right, frames), facts: known?.facts ?? null, mapped: known && { why: known.why || '', tries: known.tries, app: known.app, on: 'web' } };
 }

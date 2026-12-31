@@ -107,13 +107,15 @@ internal class Parcel private constructor(val dir: File, private val o: JSONObje
     fun sent(p: Part) { gone.put(p.name); save() }
 
     /** The converted song moves in, and the server gets to know its length and shape. */
-    fun take(made: OpusExport.Made) {
+    fun take(made: OpusExport.Made, app: String = "") {
         fun move(from: File, to: String) { if (!from.renameTo(File(dir, to))) { from.copyTo(File(dir, to), overwrite = true); from.delete() } }
         move(made.song, "song.opus")
         if (kind == "song") move(made.preview, "preview.opus")
         body.put("durationMs", made.durationMs).put("peaks", made.peaks)
         if (made.hits.isNotEmpty()) body.put("hits", made.hits)
         made.facts?.let { runCatching { body.put("facts", JSONObject(it)) } }
+        // Whether the sound map came out, for the count of how often it does. Nothing of the song is in it.
+        if (made.measured > 0) body.put("mapped", JSONObject().put("why", made.mapless ?: "").put("tries", made.measured).put("app", app).put("on", "android"))
         body.put("bytes", parts.sumOf { it.file.length() })
         save()
     }
@@ -356,7 +358,7 @@ class Uploads internal constructor(private val context: Context, private val s: 
             while (!it.made.isCompleted) { p.progress = it.progress * lead; delay(60) }
             val made = it.made.await()
             if ((x.goal as? Goal.CallOut)?.matchup != null && made.durationMs > 90_000L) throw ApiException(400, "long_verse", "Trim this verse to 90 seconds or less.")
-            withContext(Dispatchers.IO) { x.take(made) }
+            withContext(Dispatchers.IO) { x.take(made, runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()) }
         } finally {
             it.stop()
         }

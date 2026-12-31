@@ -15,11 +15,12 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.min
 import kotlin.math.roundToInt
-import org.paw.app.listener.SongFacts
+import org.paw.app.listener.SongMeasure
 import org.paw.app.model.Resampler
 import org.paw.app.model.pump
 
@@ -41,7 +42,7 @@ object OpusExport {
     private const val OPUS_FRAME = 960 // 20 ms at 48 kHz
 
     /** [peaks] is the song's shape: [BARS] letters or digits, 0 silent to z loudest. [facts] is what was measured of the sound, for Barvis. */
-    data class Made(val song: File, val preview: File, val durationMs: Long, val peaks: String, val facts: String? = null, /** When it hits, for its cover to move with. */ val hits: String = "")
+    data class Made(val song: File, val preview: File, val durationMs: Long, val peaks: String, val facts: String? = null, /** When it hits, for its cover to move with. */ val hits: String = "", /** Why the sound map isn't in [facts], in a word (SongMeasure), or null. */ val mapless: String? = null, /** How often it was measured. */ val measured: Int = 0)
     const val BARS = 120
 
     private class Stopped : IOException("Cancelled")
@@ -53,11 +54,12 @@ object OpusExport {
         val song = File(workDir, "song.opus")
         val preview = File(workDir, "preview.opus")
         val stop = AtomicBoolean()
+        val over = AtomicLong() // when the song itself was done
         val beside = Executors.newSingleThreadExecutor()
         try {
             val reading = beside.submit(Callable {
                 // Measured while it is read, before anything is made of it. A beat has no use for it.
-                val facts = if (withPreview) SongFacts() else null
+                val facts = if (withPreview) measure() else null
                 val frames = pcm.use { sink -> decode(input, sink, facts) { p -> pcm.share = p; !stop.get() } }
                 if (frames < RATE) throw IOException("it is shorter than a second")
                 val shape = peaks(pcm.file)
@@ -67,11 +69,13 @@ object OpusExport {
                     val start = if (frames <= window) 0L else min((frames * 0.3).toLong(), frames - window)
                     encode(pcm.file, preview, PREVIEW_BITRATE, startFrame = start, frames = min(window, frames), fadeFrames = RATE / 2) { !stop.get() }
                 }
-                listOf(frames, shape, runCatching { facts?.finish()?.json() }.getOrNull(), if (withPreview) runCatching { Hits.of(pcm.file) }.getOrDefault("") else "")
+                val hits = if (withPreview) runCatching { Hits.of(pcm.file) }.getOrDefault("") else ""
+                Read(frames, shape, hits, facts?.let { ears(it, pcm.file) { !stop.get() && over.get().let { t -> t == 0L || System.nanoTime() - t < WAIT_NS } } })
             })
             val writing = runCatching { encode(pcm.file, song, SONG_BITRATE, behind = pcm) { p -> progress(p * 0.98f) } }
             if (writing.isFailure) stop.set(true)
-            val (frames, shape, facts, hits) = try {
+            over.set(System.nanoTime())
+            val (frames, shape, hits, heard) = try {
                 reading.get()
             } catch (e: ExecutionException) {
                 // What was wrong with the file says more than what came of it.
@@ -80,11 +84,42 @@ object OpusExport {
             writing.getOrThrow()
             if (!looksLikeOggOpus(song) || (withPreview && !looksLikeOggOpus(preview))) throw IOException("the Opus file didn't come out right")
             progress(1f)
-            return Made(song, preview, (frames as Long) * 1000 / RATE, shape as String, facts as String?, hits as String)
+            return Made(song, preview, frames * 1000 / RATE, shape, heard?.facts, hits, heard?.why, heard?.tries ?: 0)
         } finally {
             beside.shutdown()
             pcm.file.delete()
         }
+    }
+
+    private data class Read(val frames: Long, val shape: String, val hits: String, val heard: Heard?)
+    /** What came of the measuring: the numbers, why the map isn't among them, and how often it was tried. */
+    internal class Heard(val facts: String?, val why: String?, val tries: Int)
+    /** So long the second try may keep a song waiting that is ready to go. */
+    private const val WAIT_NS = 5_000_000_000L
+    internal var measure: () -> SongMeasure = { SongMeasure { System.nanoTime() / 1e6 } }
+
+    /** The end of the [first] measuring. If it failed, once more from the raw song, as long as [on] says there is time. */
+    internal fun ears(first: SongMeasure, raw: File, on: () -> Boolean): Heard {
+        val facts = first.finish()
+        val why = first.why ?: return Heard(facts, null, 1)
+        // Nothing to hear is an answer, a broken file stays broken, and a phone that is too slow stays that too.
+        if (why in listOf(SongMeasure.SHORT, SongMeasure.SILENT, SongMeasure.DAMAGED, SongMeasure.TIME)) return Heard(facts, why, 1)
+        return try {
+            val again = measure()
+            val buf = ByteArray(FRAME_BYTES * 4096); val seen = FloatArray(2 * 4096)
+            raw.inputStream().buffered(1 shl 16).use { s ->
+                while (again.why == null) {
+                    val n = s.readNBytes(buf, 0, buf.size)
+                    if (n < FRAME_BYTES) break
+                    val shorts = ByteBuffer.wrap(buf, 0, n).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                    for (i in 0 until n / 2) seen[i] = shorts.get(i) / 32768f
+                    again.add(seen, n / FRAME_BYTES)
+                    if (!on()) again.stop(SongMeasure.TIME)
+                }
+            }
+            val second = again.finish()
+            Heard(second ?: facts, again.why, 2)
+        } catch (e: Throwable) { Heard(facts, why, 2) }
     }
 
     /** The raw song while it is still being read, so [encode] can follow behind. */
@@ -155,7 +190,7 @@ object OpusExport {
     // ---------------------------------------------------------------- decode --
 
     /** Writes [input] as raw stereo 16-bit 48 kHz to [sink]; returns the frame count. */
-    internal fun decode(input: File, sink: OutputStream, facts: SongFacts? = null, progress: (Float) -> Boolean = { true }): Long {
+    internal fun decode(input: File, sink: OutputStream, facts: SongMeasure? = null, progress: (Float) -> Boolean = { true }): Long {
         val writer = PcmWriter(sink, facts)
         if (WavReader.isWav(input)) WavReader.read(input, writer, progress) else decodeWithCodec(input, writer, progress)
         writer.finish()
@@ -163,7 +198,7 @@ object OpusExport {
     }
 
     /** Collects sound at any rate and writes 48 kHz stereo shorts. [facts] gets to see all of it, louder than a short can hold where it is. */
-    internal class PcmWriter(private val sink: OutputStream, private val facts: SongFacts? = null) {
+    internal class PcmWriter(private val sink: OutputStream, private val facts: SongMeasure? = null) {
         private var seen = FloatArray(0)
         var frames = 0L
             private set

@@ -100,6 +100,17 @@ fun TeamPage(session: SocialSession) {
                         Bar(used.toFloat() / most, color = if (used > most * 0.85) Colors.red else Colors.on, height = 7.dp)
                         Text("${count(s.optInt("files"), "file")}" + if (s.optInt("uploading") > 0) ", ${s.optInt("uploading")} going up" else "", style = Type.small)
                     }
+                    s.optJSONObject("maps")?.let { m ->
+                        Panel(Modifier.padding(top = 12.dp)) {
+                            Row { Text("Barvis's sound map", style = Type.title, modifier = Modifier.weight(1f)); Text("Last ${m.optInt("days")} days", style = Type.small) }
+                            Text("${m.optInt("worked")} worked, ${m.optInt("failed")} failed, ${m.optInt("missing")} had none to make", style = Type.small)
+                            val why = m.optJSONArray("why")
+                            for (i in 0 until (why?.length() ?: 0)) why!!.getJSONObject(i).let { w ->
+                                val from = w.optString("from")
+                                Text("${if (w.optString("state") == "failed") "Failed" else "None"}: ${w.optString("text")}${if (from.isEmpty()) "" else " ($from)"}, ${w.optInt("n")}", style = Type.tiny)
+                            }
+                        }
+                    }
                     val ready = s.optJSONObject("ready") ?: JSONObject()
                     Panel(Modifier.padding(top = 12.dp)) {
                         Text(if (ready.optBoolean("ready")) "Ready to open" else "Before anyone can join freely", style = Type.title)

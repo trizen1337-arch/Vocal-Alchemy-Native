@@ -6,7 +6,8 @@
 // the owner. Nobody decides about themselves or about someone who stands
 // beside or above them.
 
-import { fail, json, body, int, now, newId, str, forget, marks, HOUR, DAY } from './util.js';
+import { fail, json, body, int, now, newId, str, forget, marks, HOUR, DAY, flag } from './util.js';
+import { mapCounts } from './listener/mapcount.js';
 import { requireUser, requireAdmin, requireAbove, requireFresh, requireTeam, rank, standing } from './auth.js';
 import { RULES } from './rules.js';
 import { REASONS, target, setStatus, readiness, signupsOpen } from './moderation.js';
@@ -398,6 +399,7 @@ export async function stats(request, env) {
     signups: await signupsOpen(env),
     payments: await shopOpen(env),
     ...(user.owner && { shop: await shopReady(env), takings: await takings(env) }),
+    ...(user.owner && flag(env, 'BARVIS_LEADS') && { maps: await mapCounts(env) }),
   });
 }
 

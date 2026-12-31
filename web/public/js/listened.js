@@ -17,7 +17,7 @@ const nameIn = (list, k) => list?.by.get(k)?.name || kindName(k);
 const fits = (w, typed) => { const n = bare(w.key), t = bare(typed); if (!t) return 1; if (n === t) return 9; if (w.also.some((a) => bare(a) === t)) return 8; if (n.startsWith(t)) return 7; if (w.also.some((a) => bare(a).startsWith(t))) return 5; return n.includes(t) ? 4 : t.length > 2 && w.also.some((a) => bare(a).includes(t)) ? 3 : 0; };
 const bare = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 /** Every word of a list, to look through or to type for. [more] are ones that other artists have brought. [own] lets somebody add theirs. */
-export const pickWords = ({ list, value, most, more = [], own, onChange }) => session.show(({ close }) => {
+export const pickWords = ({ list, value, most, more = [], own, goesBy = 2, onChange }) => session.show(({ close }) => {
   const [on, set] = useState(value), [text, setText] = useState(''), typed = text.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 30);
   const put = (next) => { set(next); onChange(next); };
   const flip = (k) => { if (on.includes(k)) put(on.filter((x) => x !== k)); else if (on.length < most) put([...on, k]); else session.say(`${most} is the most. Take one off first`); };
@@ -26,21 +26,21 @@ export const pickWords = ({ list, value, most, more = [], own, onChange }) => se
   // Found under another name, that name is shown, so that nobody wonders why.
   const why = (w) => (!bare(w.key).includes(bare(typed)) ? w.also.find((a) => bare(a).includes(bare(typed))) : null);
   const groups = list.groups.length ? list.groups : [{ name: null, words: list.words.map((w) => w.key) }];
-  return html`<${SheetBody} title=${list.name} about=${own ? `Up to ${most}. Barvis goes by the first two` : `Up to ${most}`}><div class="pad"><${Input} value=${text} onInput=${setText} placeholder="Type to find one" max=${30} lead="Search" onDone=${() => found?.length && flip(found[0][0].key)}/></div>
+  return html`<${SheetBody} title=${list.name} about=${own ? `Up to ${most}. Barvis goes by ${goesBy < most ? 'the first two' : 'all of them'}` : `Up to ${most}`}><div class="pad"><${Input} value=${text} onInput=${setText} placeholder="Type to find one" max=${30} lead="Search" onDone=${() => found?.length && flip(found[0][0].key)}/></div>
     <div class="lmpicked" aria-live="polite">${on.map((k) => chip(k))}${!on.length && html`<span class="small">Nothing picked yet</span>`}</div>
     <div class="sheetlist lmpick">${typed ? html`<div class="lmwords pad">${found.map(([w]) => chip(w.key, why(w)))}${own && typed.length > 1 && !found.some(([, n]) => n >= 8) && html`<button type="button" class="chip add" onClick=${() => { flip(typed); setText(''); }}>Add “${typed}”</button>`}</div>${!found.length && !own && html`<p class="small pad">Nothing like that in here.</p>`}`
       : html`${groups.map((g) => html`${g.name && html`<p class="small strong pad gapten">${g.name}</p>`}<div class="lmwords pad">${g.words.map((k) => chip(k))}</div>`)}${more.length > 0 && html`<p class="small strong pad gapten">From other artists</p><div class="lmwords pad">${more.map((k) => chip(k))}</div>`}`}</div>
     <div class="pad col"><${Push} text="Done" onClick=${close}/></div><//>`;
 });
 /** One list in a form: what is picked, a few to tap at once, and the way to all of them. */
-function KindPick({ list, text, options, quick, value, most, own, onChange }) {
+function KindPick({ list, text, options, quick, value, most, own, goesBy, onChange }) {
   const flip = (k) => { if (value.includes(k)) onChange(value.filter((x) => x !== k)); else if (value.length < most) onChange([...value, k]); else session.say(`${most} is the most. Take one off first`); };
   // Next to what is picked, its neighbours: they are what somebody most often looks for after it.
   const near = value.flatMap((k) => { const w = list.by.get(k); return w ? [...list.words.filter((x) => x.up?.includes(k)).map((x) => x.key), ...(w.near || [])] : []; });
   const rest = [...new Set([...near, ...quick])].filter((k) => !value.includes(k)).slice(0, 14), more = options.filter((k) => !list.by.has(k));
   const chip = (k, on) => html`<button type="button" key=${k} role="checkbox" aria-checked=${on} class=${cx('chip', on && 'on')} onClick=${() => flip(k)}>${nameIn(list, k)}</button>`;
   return html`<div class="labeled"><span class="line"><span class="small strong bright grow">${text}</span><span class="tiny">Up to ${most}</span></span>
-    <div class="chips" role="group" aria-label=${text}>${value.map((k) => chip(k, true))}<button type="button" class="chip ownkind" onClick=${() => pickWords({ list, value, most, more, own, onChange })}><${Icon} g="Search" size=${15}/>All ${list.words.length}</button>${rest.map((k) => chip(k, false))}</div></div>`;
+    <div class="chips" role="group" aria-label=${text}>${value.map((k) => chip(k, true))}<button type="button" class="chip ownkind" onClick=${() => pickWords({ list, value, most, more, own, goesBy, onChange })}><${Icon} g="Search" size=${15}/>All ${list.words.length}</button>${rest.map((k) => chip(k, false))}</div></div>`;
 }
 /** For a curator, on somebody's song: the words they stand behind go before everybody else's. [decided] is {facet: {is, not}}, [set] sends one list of it. */
 export function CuratorPicks({ decided, set }) {
@@ -58,7 +58,7 @@ export function SongKinds({ v, on, posting }) {
   const kinds = useLoad('kinds', () => api.get('/v1/kinds?v=2')).value || { sound: [], writing: [], each: 4 }, lists = useWords(), him = useLoad('barvis', () => api.get('/v1/barvis')).value, [more, setMore] = useState(false);
   const about = posting && { member: "Automatic feedback on every song. Only you and who's on it see it", first: 'Automatic feedback, free on your first song. Only you see it', today: "He's heard enough of yours for today. You can send him to it tomorrow" }[him?.next];
   const m = v.music || {}, put = (k) => (x) => on('music')({ ...m, [k]: x });
-  return html`${lists && html`<${KindPick} own list=${lists.sound} text="How does it sound?" options=${kinds.sound} quick=${QUICK.sound} most=${kinds.each} value=${v.sound} onChange=${on('sound')}/><${KindPick} own list=${lists.writing} text="What kind of writing is it?" options=${kinds.writing} quick=${QUICK.writing} most=${kinds.each} value=${v.writing} onChange=${on('writing')}/>
+  return html`${lists && html`<${KindPick} own goesBy=${kinds.barvis} list=${lists.sound} text="How does it sound?" options=${kinds.sound} quick=${QUICK.sound} most=${kinds.each} value=${v.sound} onChange=${on('sound')}/><${KindPick} own goesBy=${kinds.barvis} list=${lists.writing} text="What kind of writing is it?" options=${kinds.writing} quick=${QUICK.writing} most=${kinds.each} value=${v.writing} onChange=${on('writing')}/>
       <${KindPick} list=${lists.mood} text="How does it feel?" options=${[]} quick=${QUICK.mood} most=${lists.mood.most} value=${m.mood || []} onChange=${put('mood')}/>
       ${more ? html`<${Energy} value=${m.energy ?? null} onChange=${put('energy')}/>${['moment', 'voice', 'instrument', 'production', 'rhythm', 'structure', 'language'].map((f) => html`<${KindPick} key=${f} list=${lists[f]} text=${lists[f].name} options=${[]} quick=${QUICK[f].filter((k) => lists[f].by.has(k))} most=${lists[f].most} value=${m[f] || []} onChange=${put(f)}/>`)}
           <div class="line lmtwo"><${Labeled} label="BPM" value=${m.bpm ?? ''} onInput=${(x) => put('bpm')(x.replace(/[^\d.]/g, ''))} placeholder="140" max=${6} mode="decimal"/><${Labeled} label="Key" value=${m.key ?? ''} onInput=${put('key')} placeholder="Am, F# major" max=${20}/></div>`
@@ -154,9 +154,9 @@ function Full({ v, t, id, load, put }) {
         ${note.parts.map((p, i) => html`<div class="gap" key=${p.from}><${Panel}><p class="line"><b class="title grow">${PART[p.name] || `Part ${p.number || i + 1}`}</b><${When} t=${t} at=${p.at}/></p><p class="small cut">${p.first}</p>${p.does && html`<p>${p.does}</p>`}
           ${p.best && html`<p class="tiny strong bright">Close reading</p><${Point} p=${p.best} t=${t}/>`}${p.also && html`<${Point} p=${p.also} t=${t}/>`}${p.work && html`<p class="tiny strong bright">Work on</p><${Point} p=${p.work} t=${t} say=${say} how=${false}/>`}${p.puzzled && html`<p class="tiny strong bright">Couldn't place</p><${Point} p=${p.puzzled} t=${t} say=${say} how=${false}/>`}${p.rhymes && html`<p class="small">${p.rhymes}</p>`}<//></div>`)}
         ${note.numbers.length > 0 && html`<div class="gap"><${Panel}><p class="title">In numbers</p>${note.numbers.map((x) => html`<p class="small" key=${x}>${x}</p>`)}<//></div>`}`
-      : !waits && html`<${Panel}><p>A closer read of how the song develops, with specific passages, sound measurements when available, and options to explore.</p>
+      : !waits && html`<${Panel}><p>A closer read of how the song develops, with specific passages and options to explore.</p>
         ${state === 'failed' && html`<p class="small gold">He couldn't do it last time.</p>`}
-        ${!o.open ? html`<p class="small">${o.why === 'lyrics' ? 'Add lyrics, or start your song’s goal with “Instrumental” for a full review if sound measurements are available.' : 'He only reads English so far.'}</p>${o.why === 'lyrics' && html`<${Push} small look="quiet" text="Add lyrics" onClick=${() => session.open(`/edit/${id}`)}/>`}`
+        ${!o.open ? html`<p class="small">${o.why === 'lyrics' ? 'Add lyrics for a full review. If there are none, start your song’s goal with “Instrumental”.' : 'He only reads English so far.'}</p>${o.why === 'lyrics' && html`<${Push} small look="quiet" text="Add lyrics" onClick=${() => session.open(`/edit/${id}`)}/>`}`
           : html`<${Push} text=${o.free ? 'Use included review' : `Read it for ${o.credits} credits`} icon="Ear" onClick=${() => (o.free ? sendHim(id, { kind: 'full' }, load, "He's on it") : pay())}/>${!o.free && html`<p class="tiny">Membership includes weekly full reviews.</p>`}`}<//>`}`;
 }
 

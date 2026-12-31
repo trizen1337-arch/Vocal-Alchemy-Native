@@ -279,7 +279,8 @@ class SocialOnPhoneTest {
         assertTrue("Loud and quiet seconds show: ${t.peaks}", t.peaks.toSet().size > 2)
 
         // Streamed from the server with the account's token, the way the feed does it.
-        main { s.play(t) }
+        // Keep playing is off: with it on the next song can start before anyone sees that this one is over.
+        main { s.goOn(false); s.play(t) }
         wait("sound", 40, { "said ${s.message} loading ${s.player.loading}" }) { s.player.playing && s.player.positionMs > 1500 }
         wait("the playing notification", 20) { notes.activeNotifications.any { it.notification.channelId == "playing" } }
         fun how() = "at ${s.player.positionMs} of ${s.player.durationMs}, playing ${s.player.playing}, loaded ${s.player.current}, said ${s.message}"
@@ -291,7 +292,7 @@ class SocialOnPhoneTest {
         assertTrue("Paused, it stays: ${how()}", !s.player.playing && s.player.positionMs == at)
         main { s.player.resume() }
         wait("the end", 30, ::how) { s.player.positionMs >= 13_000 && !s.player.playing }
-        main { s.stopPlaying() }
+        main { s.stopPlaying(); s.goOn(true) }
         wait("the notification to go", 20) { notes.activeNotifications.none { it.notification.channelId == "playing" } }
         // Listened to, so it counts, for its own artist as well.
         wait("the listen", 20) { runBlocking { s.api.track(t.id) }.plays == 1 }

@@ -57,9 +57,12 @@ class SongFacts {
     private val plain = ArrayList<Double>()     // unweighted power, one a step
     private val bands = ArrayList<DoubleArray>()
     private var side = 0.0; private var middle = 0.0
+    private val wide = ArrayList<Double>()      // the sides against the middle, one a step, as power: middle, then side
     private var sumL = 0.0; private var sumR = 0.0; private var sumLR = 0.0
     private var peak = 0.0
-    private val flats = ArrayList<Pair<Int, Float>>()  // which step, how high
+    // The three highest cut-off tops of every second, highest first: more are never asked for, and a song that is cut off
+    // all the way has millions.
+    private val flats = ArrayList<FloatArray>()
     private val held = floatArrayOf(0f, 0f)
     private val run = intArrayOf(0, 0)
     private var last = FloatArray(0)            // the last moment, for how it ends
@@ -82,13 +85,24 @@ class SongFacts {
     }
 
     private fun flat(ch: Int, x: Float) {
-        if (abs(x) > 0.1f && abs(x - held[ch]) < 6e-5f) { if (++run[ch] == FLAT) flats.add(loud.size to abs(x)) }
+        if (abs(x) > 0.1f && abs(x - held[ch]) < 6e-5f) { if (++run[ch] == FLAT) cut(abs(x)) }
         else { run[ch] = 1; held[ch] = x }
+    }
+
+    private fun cut(high: Float) {
+        val s = loud.size / 10
+        while (flats.size <= s) flats.add(FloatArray(3))
+        val top = flats[s]
+        if (high <= top[2]) return
+        val i = if (high > top[0]) 0 else if (high > top[1]) 1 else 2
+        for (k in 2 downTo i + 1) top[k] = top[k - 1]
+        top[i] = high
     }
 
     private fun step() {
         loud.add(weighed / STEP); plain.add((ll + rr) / 2 / STEP)
         sumL += ll; sumR += rr; sumLR += lr
+        wide.add((ll + rr + 2 * lr) / 4); wide.add((ll + rr - 2 * lr) / 4)
         weighed = 0.0; ll = 0.0; rr = 0.0; lr = 0.0
         val m = spectrum(mid); val s = spectrum(sideways)
         val b = DoubleArray(EDGES.size - 1)
@@ -162,7 +176,7 @@ class SongFacts {
         val sound = bands.filterIndexed { i, _ -> !silent[i] }
         val mean = DoubleArray(EDGES.size - 1) { b -> sound.sumOf { it[b] } / max(1, sound.size) }
         val all = max(1e-12, mean.sum())
-        val cut = flats.filter { it.second > peak * 0.8 }.groupingBy { it.first / 10 }.eachCount().filter { it.value >= 3 }
+        val cut = flats.indices.filter { flats[it][2] > peak * 0.8 }
 
         val corr = sumLR / max(1e-9, sqrt(sumL * sumR))
         return Facts(
@@ -172,9 +186,24 @@ class SongFacts {
             endDb = one(end - db(plain.sorted()[n / 2])), floorDb = one(floor - lufs), hiss = (hiss * 100).roundToInt() / 100.0,
             bands = mean.map { one(db(it / all)) }, sideDb = one(if (middle > 0) db(side / middle) else NONE), corr = (corr * 100).roundToInt() / 100.0,
             leftRight = one(db(max(1e-12, sumL)) - db(max(1e-12, sumR))),
-            clipped = cut.keys.sorted(),
+            clipped = cut,
+            // Whatever goes wrong with this, the rest is still worth having.
+            map = runCatching { map() }.getOrDefault(emptyList()),
         )
     }
+
+    /**
+     * The song second by second, in halves of a dB: level, low end (to 120 Hz), voice range (350 to 5,000), top end (from
+     * 5,000), and how wide it is. Out of what was added up already, so it costs next to nothing. What changes where is
+     * worked out on the server (social/worker/src/listener/map.js), once for the phone and the website.
+     */
+    private fun map(): List<List<Int>> = (0 until loud.size / 10).map { s ->
+        val t = s * 10 until s * 10 + 10
+        fun of(vararg b: Int) = half(db(t.sumOf { i -> b.sumOf { bands[i][it] } } / 10))
+        val m = t.sumOf { wide[2 * it] } / 10; val w = t.sumOf { wide[2 * it + 1] } / 10
+        listOf(half(db(m + w)), of(0, 1), of(3, 4), of(5, 6), half((db(w) - db(m)).coerceIn(-40.0, 10.0)))
+    }
+    private fun half(x: Double) = (x * 2).roundToInt()
 
     private fun one(x: Double) = (x * 10).roundToInt() / 10.0
 
@@ -212,9 +241,12 @@ data class Facts(
     val leftRight: Double,
     /** The seconds in which tops are cut off flat. */
     val clipped: List<Int>,
+    /** Second by second: level, low end, voice range, top end, width, in halves of a dB. */
+    val map: List<List<Int>> = emptyList(),
 ) {
     /** As it goes to the server. */
     fun json(): String = "{\"v\":1,\"seconds\":$seconds,\"lufs\":$lufs,\"peakDb\":$peakDb,\"spread\":$spread,\"curve\":$curve," +
         "\"silentStart\":$silentStart,\"silentEnd\":$silentEnd,\"gaps\":${gaps.map { listOf(it.first, it.second) }},\"endDb\":$endDb," +
-        "\"floorDb\":$floorDb,\"hiss\":$hiss,\"bands\":$bands,\"sideDb\":$sideDb,\"corr\":$corr,\"leftRight\":$leftRight,\"clipped\":$clipped}"
+        "\"floorDb\":$floorDb,\"hiss\":$hiss,\"bands\":$bands,\"sideDb\":$sideDb,\"corr\":$corr,\"leftRight\":$leftRight,\"clipped\":$clipped" +
+        (if (map.isEmpty()) "" else ",\"map\":{\"v\":1,\"rows\":${map.toString().replace(" ", "")}}") + "}"
 }

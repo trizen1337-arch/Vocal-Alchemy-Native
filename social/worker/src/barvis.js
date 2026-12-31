@@ -10,7 +10,7 @@
 // takes the oldest once a minute. So a phone never waits for a model, and
 // nothing is lost when one is away.
 
-import { fail, json, body, now, newId, dayOf, str, bucket, HOUR, DAY } from './util.js';
+import { fail, json, body, now, newId, dayOf, str, bucket, flag, HOUR, DAY } from './util.js';
 import { requireUser, requireTeam, requireAdmin, rank } from './auth.js';
 import { logged } from './team.js';
 import { reviewPlan } from './members.js';
@@ -19,6 +19,9 @@ import { notice, runAll } from './notices.js';
 import { activeTrack, authorized, cancelClaim, cancelReviews, claim, heardIdentity, queueTired, refund, sameReviewInput, scopedReview, settleClaim, waitForReview } from './barvis-queue.js';
 import { RULES } from './rules.js';
 import { kindsOf, offered, allOffered } from './kinds.js';
+import { saidOf } from './music/profile.js';
+import { claimed } from './listener/aim.js';
+import { cleanMap } from './listener/map.js';
 import { readCritique, belongs } from './critique.js';
 import { allStages, hearSong, readSong, keyOf } from './listener/job.js';
 import { instrumentalFull } from './listener/listen.js';
@@ -37,8 +40,8 @@ export const here = (env) => !!env.AI;
 
 // What is kept of a song ------------------------------------------------------
 
-/** What a device says it measured, or '' when that makes no sense. It is only ever shown to whoever sent it. */
-export function cleanFacts(x) {
+/** What a device says it measured, or '' when that makes no sense. It is only ever shown to whoever sent it. [map]: whether the numbers for every second are kept too; bad ones cost only themselves. */
+export function cleanFacts(x, { map: keep = false, durationMs = 0 } = {}) {
   if (!x || typeof x !== 'object') return '';
   const n = (v, lo, hi) => (Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 100) / 100 : null);
   const f = {
@@ -48,7 +51,8 @@ export function cleanFacts(x) {
     gaps: (Array.isArray(x.gaps) ? x.gaps : []).slice(0, 20).map((g) => (Array.isArray(g) ? [n(g[0], 0, 7200), n(g[1], 0, 7200)] : [null, null])),
     clipped: (Array.isArray(x.clipped) ? x.clipped : []).slice(0, RULES.maxTrackMs / 1000).map((s) => n(s, 0, 7200)),
   };
-  return JSON.stringify(f).includes('null') || !f.seconds ? '' : JSON.stringify(f);
+  const map = keep ? cleanMap(x.map, f.seconds, { durationMs, curve: x.curve, bands: f.bands }) : null;
+  return JSON.stringify(f).includes('null') || !f.seconds ? '' : JSON.stringify({ ...f, ...(map && { map }) });
 }
 
 const parse = (text, or) => { try { return text ? JSON.parse(text) : or; } catch { return or; } };
@@ -258,12 +262,17 @@ export async function work(env) {
       if (w.length) song.writing = w;
       if (s.length + w.length) { song.guessed = [...s, ...w]; song.guess = { v: 1, ...(s.length && { sound: s }), ...(w.length && { writing: w }) }; }
     }
+    // Whether to lead with the words or the sound: off until it is let out. Then every other list the artist, or a curator, tagged it from counts too.
+    if (flag(env, 'BARVIS_LEADS')) {
+      song.leads = true;
+      song.tags = claimed(await saidOf(env, track.id));
+    }
     const store = styleStore(scoped);
     const r = n.kind === 'full' ? await readSong(scoped, store, song) : await hearSong(scoped, store, song);
     if (!r) throw new Error('the model gave nothing to go by');
     // The third time, what did work is shown, and it says what is missing. With nothing at all there is nothing to show.
     if (r.missed?.length && (!last || (!song.facts && !heard))) throw new Error(`missing: ${r.missed}`);
-    if (track.duration_ms > B.listenMs) r.unsure?.push('It’s long, so I didn’t listen for every word. I read your lyrics and measured the sound.');
+    if (track.duration_ms > B.listenMs) r.unsure?.push('It’s long, so I didn’t listen for every word.');
     // What was on purpose the last time still is.
     const lines = new Set(meant.filter((m) => m.startsWith('line:'))), stays = (p) => !p?.quote || !lines.has(lineOf(p.quote));
     if (r.fix) { r.fix = r.fix.filter(stays); r.puzzled = r.puzzled.filter(stays); }
@@ -469,7 +478,7 @@ export async function mine(request, env) {
 export async function kinds(request, env) {
   await requireUser(request, env);
   // An app that knows the long lists asks for them; one from before draws every tag side by side and takes two of each.
-  if (new URL(request.url).searchParams.get('v') === '2') return json({ ...(await allOffered(env)), each: B.tagsEach, barvis: B.goesBy });
+  if (new URL(request.url).searchParams.get('v') === '2') return json({ ...(await allOffered(env)), each: B.tagsEach, barvis: flag(env, 'BARVIS_LEADS') ? B.tagsEach : B.goesBy });
   return json({ ...(await offered(env)), each: 2 });
 }
 

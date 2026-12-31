@@ -265,7 +265,7 @@ class SocialScreens : SnapshotBase() {
         settle()
         look("social-listened-full", s)
     }
-    @Test fun barvis_and_a_song_without_lyrics() = shot("social-listened-offer", "Add lyrics, or start your song’s goal with “Instrumental” for a full review if sound measurements are available.", DemoTown.session(Tab.Feed, Route.Listened(DemoTown.song("moving"))))
+    @Test fun barvis_and_a_song_without_lyrics() = shot("social-listened-offer", "Add lyrics for a full review. If there are none, start your song’s goal with “Instrumental”.", DemoTown.session(Tab.Feed, Route.Listened(DemoTown.song("moving"))))
     @Test fun how_barvis_hears_styles() {
         val s = DemoTown.session(Tab.Me, Route.Styles)
         open(s)

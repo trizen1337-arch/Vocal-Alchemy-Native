@@ -105,7 +105,7 @@ data class BarvisSong(
 
 /** Whether he is here, switched off, and comes to the next song: member, first, today or members. */
 data class BarvisSelf(val here: Boolean, val off: Boolean, val next: String, val latest: String?)
-data class Kinds(val sound: List<String> = emptyList(), val writing: List<String> = emptyList(), val each: Int = 2)
+data class Kinds(val sound: List<String> = emptyList(), val writing: List<String> = emptyList(), val each: Int = 2, /** How many of them, the first ones, Barvis goes by. */ val barvis: Int = 2)
 
 private suspend fun SocialApi.barvisOn(id: String) = BarvisSong.from(get("/v1/tracks/$id/barvis").getJSONObject("barvis"))
 /** A server from before him has none of this. */
@@ -196,7 +196,7 @@ private val QUICK = mapOf(
 
 /** Every word of a list, to look through or to type for. [more] are ones that other artists have brought; [own] lets somebody add theirs. */
 @OptIn(ExperimentalLayoutApi::class)
-private fun SocialSession.pickWords(list: WordList, value: List<String>, most: Int, more: List<String>, own: Boolean, onChange: (List<String>) -> Unit) = show { close ->
+private fun SocialSession.pickWords(list: WordList, value: List<String>, most: Int, more: List<String>, own: Boolean, goesBy: Int, onChange: (List<String>) -> Unit) = show { close ->
     var on by remember { mutableStateOf(value) }
     var text by remember { mutableStateOf("") }
     val typed = text.trim().lowercase().replace(Regex("\\s+"), " ").take(30)
@@ -208,7 +208,7 @@ private fun SocialSession.pickWords(list: WordList, value: List<String>, most: I
         if (typed.isEmpty()) emptyList() else (list.words.map { it to list.fits(it, typed) } + more.filter { bare(typed) in bare(it) }.map { ListWord(it, kindName(it), emptyList(), emptyList(), emptyList()) to 2 })
             .filter { it.second > 0 }.sortedByDescending { it.second }.take(40)
     }
-    SheetBody(list.name, if (own) "Up to $most. Barvis goes by the first two" else "Up to $most") {
+    SheetBody(list.name, if (own) "Up to $most. Barvis goes by ${if (goesBy < most) "the first two" else "all of them"}" else "Up to $most") {
         Box(Modifier.padding(horizontal = 16.dp)) { Input(text, { text = it }, "Type to find one", maxLength = 30, lead = Glyph.Search, onDone = { found.firstOrNull()?.let { flip(it.first.key) } }) }
         Box(Modifier.heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp)) {
             if (on.isEmpty()) Text("Nothing picked yet", style = Type.small)
@@ -261,7 +261,7 @@ data class Decided(val yes: List<String> = emptyList(), val not: List<String> = 
 
 /** One list in a form: what is picked, a few to tap at once, and the way to all of them. */
 @Composable
-private fun KindPick(session: SocialSession, list: WordList, text: String, value: List<String>, most: Int = list.most, offered: List<String> = emptyList(), own: Boolean = false, onChange: (List<String>) -> Unit) {
+private fun KindPick(session: SocialSession, list: WordList, text: String, value: List<String>, most: Int = list.most, offered: List<String> = emptyList(), own: Boolean = false, goesBy: Int = 2, onChange: (List<String>) -> Unit) {
     fun flip(k: String) { if (k in value) onChange(value - k) else if (value.size < most) onChange(value + k) else session.message = "$most is the most. Take one off first" }
     val rest = remember(list, value) {
         // Next to what is picked, its neighbours: they are what somebody most often looks for after it.
@@ -272,7 +272,7 @@ private fun KindPick(session: SocialSession, list: WordList, text: String, value
         Row { Text(text, style = Type.small.copy(color = Colors.text, fontWeight = FontWeight.Medium), modifier = Modifier.weight(1f)); Text("Up to $most", style = Type.tiny) }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).semantics { contentDescription = text }, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (k in value) KindChip(list.nameOf(k), true) { flip(k) }
-            Row(Modifier.height(40.dp).clip(PillShape).border(1.5.dp, Colors.up, PillShape).clickable { session.pickWords(list, value, most, offered.filter { it !in list.by }, own, onChange) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.height(40.dp).clip(PillShape).border(1.5.dp, Colors.up, PillShape).clickable { session.pickWords(list, value, most, offered.filter { it !in list.by }, own, goesBy, onChange) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Glyph.Search, Colors.text, 15.dp); Spacer(Modifier.width(6.dp)); Text("All ${list.words.size}", style = Type.title.copy(fontSize = 13.sp), maxLines = 1)
             }
             for (k in rest) KindChip(list.nameOf(k), false) { flip(k) }
@@ -291,12 +291,12 @@ private fun Energy(value: Int?, onChange: (Int?) -> Unit) = Column(verticalArran
 /** What of a form is about how a song is meant, and whether Barvis listens. [posting] is a new song. */
 @Composable
 fun SongKinds(session: SocialSession, v: SongKind, posting: Boolean = false, onChange: (SongKind) -> Unit) {
-    val kinds = session.load("kinds") { runCatching { session.api.get("/v1/kinds?v=2") }.getOrNull().let { r -> if (r == null) Kinds() else Kinds(r.strings("sound"), r.strings("writing"), r.optInt("each", 2)) } }.value ?: Kinds()
+    val kinds = session.load("kinds") { runCatching { session.api.get("/v1/kinds?v=2") }.getOrNull().let { r -> if (r == null) Kinds() else Kinds(r.strings("sound"), r.strings("writing"), r.optInt("each", 2), r.optInt("barvis", 2)) } }.value ?: Kinds()
     val lists = session.load("music-words") { WordLists(WordList.all(session.api.get("/v1/music/words"))) }.value?.by.orEmpty()
     var more by rememberSaveable { mutableStateOf(false) }
     val d = v.details
-    lists["sound"]?.let { KindPick(session, it, "How does it sound?", v.sound, kinds.each, kinds.sound, own = true) { l -> onChange(v.copy(sound = l)) } }
-    lists["writing"]?.let { KindPick(session, it, "What kind of writing is it?", v.writing, kinds.each, kinds.writing, own = true) { l -> onChange(v.copy(writing = l)) } }
+    lists["sound"]?.let { KindPick(session, it, "How does it sound?", v.sound, kinds.each, kinds.sound, own = true, goesBy = kinds.barvis) { l -> onChange(v.copy(sound = l)) } }
+    lists["writing"]?.let { KindPick(session, it, "What kind of writing is it?", v.writing, kinds.each, kinds.writing, own = true, goesBy = kinds.barvis) { l -> onChange(v.copy(writing = l)) } }
     lists["mood"]?.let { KindPick(session, it, "How does it feel?", d.words["mood"].orEmpty()) { l -> onChange(v.copy(details = d.with("mood", l))) } }
     if (!more && lists.isNotEmpty()) Column {
         TextAction("Say more about it", { more = true })
@@ -533,10 +533,10 @@ private fun Full(session: SocialSession, v: BarvisSong, t: Track?, id: String, l
         }
         if (note.numbers.isNotEmpty()) Box(Modifier.padding(top = 10.dp)) { Panel { Text("In numbers", style = Type.title); for (x in note.numbers) Text(x, style = Type.small) } }
     } else if (!waits && o != null) Panel {
-        Text("A closer read of how the song develops, with specific passages, sound measurements when available, and options to explore.", style = Type.body)
+        Text("A closer read of how the song develops, with specific passages and options to explore.", style = Type.body)
         if (v.fullState == "failed") Text("He couldn't do it last time.", style = Type.small.copy(color = Colors.warn))
         if (!o.open) {
-            Text(if (o.why == "lyrics") "Add lyrics, or start your song’s goal with “Instrumental” for a full review if sound measurements are available." else "He only reads English so far.", style = Type.small)
+            Text(if (o.why == "lyrics") "Add lyrics for a full review. If there are none, start your song’s goal with “Instrumental”." else "He only reads English so far.", style = Type.small)
             if (o.why == "lyrics") Push("Add lyrics", { session.open(Route.EditTrack(id)) }, look = Look.Quiet, height = 38.dp)
         } else {
             o.includedRemaining?.let { left -> Text("Membership · ${count(left, "full review")} available on your rolling 7-day plan", style = Type.small) }

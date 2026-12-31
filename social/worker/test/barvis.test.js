@@ -687,3 +687,28 @@ test('explicit instrumentals can buy a full measurement review with the existing
   const supplied = await post(w, ann, 'Written text', { lyrics: '私は言葉を書いた', goingFor: 'Instrumental, with samples' });
   assert.equal((await on(w, ann, supplied)).offer.open, false, 'a declaration does not override supplied lyrics');
 });
+
+test('with BARVIS_LEADS on he goes by what the artist said of the voice, and by the map the device sent', async () => {
+  const ai = model({ takes: {} }), { w, ann } = await people(ai, 'ann');
+  w.env.BARVIS_LEADS = 'true';
+  const BANDS = [-4, -4, -8, -9, -14, -13, -13]; // as they stand in the map
+  const map = { v: 1, rows: Array.from({ length: 60 }, (_, i) => [-24, i >= 20 && i < 32 ? -10 : 20, 10, 0, -18]) };
+  const id = await post(w, ann, 'Sung', { sound: ['r&b'], writing: [], facts: { ...FACTS, bands: BANDS, map } });
+  w.sql(`INSERT INTO music_facts (of_id, source, facet, term, value, sure, version, by_id, at) VALUES (?, 'artist', 'voice', 'sung', '', 0.9, 'hand', NULL, 1)`, id);
+  await tick(w);
+  const { note } = (await on(w, ann, id)).short;
+  assert.equal(note.lead, 'sound');
+  const offered = async () => (await w.get('/v1/kinds?v=2', ann)).body;
+  assert.deepEqual([(await offered()).each, (await offered()).barvis], [4, 4], 'he goes by every tag');
+  assert.match(note.good[0].text, /^At 0:20 the low end drops back, and it returns at 0:32\.$/);
+  assert.equal(ai.said.words, 0, 'the words weren’t read');
+  // A map that makes no sense is dropped, and the song still goes up with the rest of its numbers.
+  const bad = await post(w, ann, 'Odd', { facts: { ...FACTS, map: { v: 1, rows: 'x'.repeat(50_000) } } });
+  assert.deepEqual(Object.keys(JSON.parse(w.sql(`SELECT facts FROM tracks WHERE id = ?`, bad).facts)).includes('map'), false);
+  // Off, the map isn't kept, and the same song is read as before.
+  const off = await people(model({ takes: {} }), 'ann'), two = await post(off.w, off.ann, 'Sung', { sound: ['r&b'], writing: [], facts: { ...FACTS, map } });
+  await tick(off.w);
+  assert.equal((await on(off.w, off.ann, two)).short.note.lead, undefined);
+  assert.equal((await off.w.get('/v1/kinds?v=2', off.ann)).body.barvis, 2);
+  assert.equal('map' in JSON.parse(off.w.sql(`SELECT facts FROM tracks WHERE id = ?`, two).facts), false);
+});
