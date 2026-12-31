@@ -19,8 +19,8 @@ Every phase starts where the one before it ended, so the last branch holds all o
 | 3 | DX-BEAT-SPEC-001 | `claude/deivox-web-dx-beat` | done: `docs/beat-maker-v2.md` |
 | 4 | DX-BEAT-V2-001 | `claude/deivox-web-dx-beat` | built; nobody has listened yet |
 | 5 | DX-RECOVERY-002 | `claude/deivox-web-dx-consolidation` | waits for DeepSeek's ledger where it needs it |
-| 6 | DX-INTEGRATION-AUDIT-001 | `claude/deivox-web-dx-consolidation` | combined, checks running |
-| 7 | DX-RELEASE-VERIFY-001 | `claude/deivox-web-dx-consolidation` | pending |
+| 6 | DX-INTEGRATION-AUDIT-001 | `claude/deivox-web-dx-consolidation` | combined at 339c478, checks pass |
+| 7 | DX-RELEASE-VERIFY-001 | `claude/deivox-web-dx-consolidation` | done but for real devices; NO-GO, see below |
 
 The names start with `claude/deivox-web` because the website's and the studio's checks only run on such branches. Never put `[site]`, `[live]` or `[release]` in a commit message here: the first one hands files to the live site's branch.
 
@@ -112,6 +112,14 @@ changed, version 4ba66fb2; the one before is f2f2d0c6. Whoever deploys the serve
 | `codex/android-microphone-lifecycle` 34661e5 | **not in.** It isn't on the owner's list, it changes when the microphone opens and switches monitoring off each time a song is opened, and only a real phone can say if takes stay on time. And it is unfinished: merged on `claude/deivox-web-dx-mic-trial` a663d60 it doesn't compile (`SongController.kt:1138`, a delegated property with a setter of its own; runs 52862332965 and 52862333015). Codex's to finish |
 | `claude/smart-input-reliability`, Codex's 1276e12, DeepSeek's ledger | wait, see "Waiting for others" |
 
+### The audit's findings on this branch (C-001, `docs/audit`)
+
+Of the eleven P1: PR-001, 002, 004, 005 and 011 are done. Open: **PR-003** (reports about someone under 18: no reason of their own, no hold on evidence; `probes/wanted.test.mjs` still says so),
+**PR-006** (the closed Google payment library beside GPL code in the Play copy), **PR-007** (a real phone), **PR-008** (a way in for Google's reviewers), **PR-009** (Google's forms, on `claude/play-beta`),
+**PR-010** (an age signal; whether California's rule reaches an 18+ app from January 1, 2027 was never settled by a lawyer). Of the P2 still open and worth knowing first: **PR-015** (the manifest doesn't say what
+Android may copy to a backup), **PR-016** (no copy of the songs), **PR-021** (a song goes up without a word about rights). None of them came in with this branch, and beta 5 is out with all of them.
+Minor enrollment stays off, and so do rewards, referral codes and open sign-up.
+
 ## Runs
 
 | Commit | What | Result |
@@ -129,7 +137,46 @@ changed, version 4ba66fb2; the one before is f2f2d0c6. Whoever deploys the serve
 | 339c478 | Browser compatibility 52863998912: Chrome, Edge, Firefox, WebKit, WebKit as a phone | pass |
 | 339c478 | Deivox desktop previews 52864001593: Windows x64, VST3 effect and instrument, MIDI, packaged studio | pass; the EXE is unsigned (SHA-256 db10d11a…) and a validation build |
 | fc4964a | On a desktop: 14 tests of the new maker, 8 of the old, 4 of the rhymes | pass |
-| e06afd3, on the later commits too | Social backend checks 52860917242 | pass
+| e06afd3, on the later commits too | Social backend checks 52860917242 | pass |
+| 339c478 and the live server's 48271cc + dffb955 | `tools/rehearsal/rehearse.mjs` in Cloudflare's runtime on one machine: the live server with people in it, then 0038 to 0042, then the new server | pass; see Phase 7 |
+| 339c478 | Native alpha validation 52864179773: Play and direct builds without the release key | pass: both copies built, package and signature checked, JVM and Compose tests; nothing signed for release and nothing published |
+
+## Phase 7 · DX-RELEASE-VERIFY-001
+
+| Asked | Stands on 339c478 |
+| --- | --- |
+| Android: compile, JVM and Compose tests | pass |
+| Android: recording and lifecycle | pass on the emulator (44 tests, a whole vocal session among them). Not on a phone |
+| Web: Chromium, Firefox, WebKit | pass, Edge and a phone-sized WebKit too. Not on a real iPhone |
+| Worker tests | pass |
+| Windows build, VST3, MIDI | pass on GitHub's Windows machine. Unsigned. Not on somebody's PC |
+| Beats: the same recipe gives the same beat | pass: 194 of the first maker unchanged, 264 of the second, equal on Android's code and in two browsers |
+| Beats: locks, one part anew, recipes as text | pass |
+| Beats: does it sound better | **nobody knows yet.** `docs/beat-listening-test.md`; eight clips are with the owner |
+| Older projects open; editing and export | pass; the project format didn't change |
+| Download facts and files | the publication check passes for beta 5. A new version needs its own numbers |
+| Sharing, accounts | pass; the shared page is live |
+| Paid services | none new. No new package, model or sample; the cap on the AI budget is as it was |
+
+**The way live, rehearsed** (13 steps, all good): database first (0038 to 0042), then the server, then the website, then the apps. The server that is live keeps working on the new database, so going back
+means putting the version before back and leaving the database. The other way round fails (the picks answer 500). People stay signed in, their songs, pictures, chats and the rules they accepted are kept, a
+stranger without an invite is still turned away, and every reward is off.
+
+### GO / NO-GO
+
+**NO-GO for a public release today. GO for trying it: `preview-apk` of run 52862507461 is this branch as an app of its own (`com.deivox.preview`), which goes beside the real one.**
+
+What turns it into a GO, in this order:
+
+1. The owner's phone: record over a beat with the USB microphone, listen back, make a beat, open an old project, export. `docs/audit/HANDOFF-PHONE-TEST.md` has the list.
+2. The Windows app on a PC, the website and a shared song on an iPhone.
+3. The listening test: if the new maker doesn't win, the first one becomes the default again (`BeatRoom`, one line).
+4. Codex's 1276e12 and DeepSeek's harness looked at, or left for the next update on the owner's word.
+5. A real Google sign-in against the candidate: every test here uses a stand-in for Google.
+6. A version of its own: code 31 and 0.1.0-beta.5 are used. Then a signed build (the release key is only reachable from the integration branch), and the download facts of that build.
+7. The owner's yes to: merging, 0038 to 0042 on the live database, the server, the website, the release. Each is a step of its own.
+
+Not needed for a closed test, needed before the public can join: PR-003, 006, 008, 009, 010 above.
 
 ## Waiting for others (his word of 30 December, 22:40 UTC)
 

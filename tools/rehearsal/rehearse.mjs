@@ -88,8 +88,12 @@ const sound = (n) => { const b = new Uint8Array(n).fill(7); b.set([0x4f, 0x67, 0
 const picture = (n) => { const b = new Uint8Array(n).fill(9); b.set([0xff, 0xd8, 0xff, 0xe0]); return b; };
 async function join_(handle, owner) {
   const inviteCode = owner ? (await post('/v1/invites', owner, { uses: 1 })).code : 'open-sesame-owner';
-  const r = await post('/v1/signup', null, { handle, key: keyOf(handle), ageOk: true, inviteCode });
-  return { handle, token: r.token, id: r.user.id };
+  const r = await post('/v1/signup', null, { handle, key: keyOf(handle), ageOk: true, dateOfBirth: '1990-01-01', inviteCode });
+  const who = { handle, token: r.token, id: r.user.id };
+  // A server that has the house rules asks for them before the first post.
+  const rules = await call('GET', '/v1/community-rules');
+  if (rules.status === 200) await post('/v1/me/rules', who, { version: rules.body.version, accepted: true });
+  return who;
 }
 async function song(who, title, more = {}) {
   const { id } = await post('/v1/tracks', who, { title, durationMs: 60_000, ...more });
@@ -135,14 +139,16 @@ try {
   await post(`/v1/battles/${p.battle}/answer`, ben, { trackId: t.ben });
   await everyday(p);
   say('old server: people, songs, pictures, a chat, a crew, the radio and a battle are in, and all of it answers');
-  for (const path of NEWER) { const r = await call('GET', path, ana); assert.deepEqual([r.status, r.body.error], [404, 'not_found']); }
-  say(`old server: ${NEWER.join(', ')} answer 404. This is what the live website runs into`);
+  const lacks = [];
+  for (const path of NEWER) if ((await call('GET', path, ana)).status === 404) lacks.push(path);
+  const hadRules = (await call('GET', '/v1/community-rules')).status === 200;
+  say(`old server: ${lacks.length ? `${lacks.join(', ')} answer 404` : 'leagues, Battle Radio and pitches are there already'}`);
   await stop();
 
   // The wrong way round, to know what it would do. It only looks, but for one battle that can't be made.
   await start(fresh);
   const wrong = [];
-  for (const [what, go] of [['Leagues', () => call('GET', '/v1/leagues', ana)], ['Battle Radio', () => call('GET', '/v1/battle-radio', ana)], ['starting a battle', () => call('POST', '/v1/battles', ben, { json: { trackId: t.ben } })], ['a cover', () => call('GET', p.cover)], ['the feed', () => call('GET', '/v1/feed/new', ana)]]) { const r = await go(); if (r.status >= 500) wrong.push(what); }
+  for (const [what, go] of [['Leagues', () => call('GET', '/v1/leagues', ana)], ['Battle Radio', () => call('GET', '/v1/battle-radio', ana)], ['starting a battle', () => call('POST', '/v1/battles', ben, { json: { trackId: t.ben } })], ['a cover', () => call('GET', p.cover)], ['the feed', () => call('GET', '/v1/feed/new', ana)], ['the news', () => call('GET', '/v1/news', ana)], ['signing up', () => call('POST', '/v1/signup', null, { json: { handle: 'nobody', key: keyOf('nobody'), dateOfBirth: '1990-01-01', inviteCode: 'no such code' } })], ['picks', () => call('GET', '/v1/me/editorial', ana)]]) { const r = await go(); if (r.status >= 500) wrong.push(what); }
   await stop();
   say(`new server on the old database, the wrong order: ${wrong.length ? `fails with 500: ${wrong.join(', ')}` : 'nothing fails'}`);
 
@@ -159,13 +165,22 @@ try {
   await everyday(p);
   say('new server: everyone is still signed in, and songs, pictures, chats, crews, the radio and the battle are as they were');
 
-  // Nobody has seen the house rules yet: they are asked before posting, and nothing else changes for them.
-  const asked = await call('POST', '/v1/tracks', ana, { json: { title: 'Too soon', durationMs: 60_000 } });
-  assert.deepEqual([asked.status, asked.body.error], [403, 'rules_required']);
-  const { version } = await get('/v1/community-rules');
-  for (const x of [boss, ana, ben, ...judges]) await post('/v1/me/rules', x, { version, accepted: true });
+  // Whoever hasn't accepted the house rules is asked before posting, and nothing else changes for them.
+  if (!hadRules) {
+    const asked = await call('POST', '/v1/tracks', ana, { json: { title: 'Too soon', durationMs: 60_000 } });
+    assert.deepEqual([asked.status, asked.body.error], [403, 'rules_required']);
+    const { version } = await get('/v1/community-rules');
+    for (const x of [boss, ana, ben, ...judges]) await post('/v1/me/rules', x, { version, accepted: true });
+  }
   await song(ana, 'After the rules');
-  say('new server: people who were here before are asked for the house rules once, and can post after that');
+  say(`new server: ${hadRules ? 'the house rules accepted before still count' : 'people who were here before are asked for the house rules once'}, and people can post`);
+
+  // What is new and switched off stays off: no rewards, no referral codes, no open sign-up.
+  await get('/v1/news', ana);
+  const closed = await call('POST', '/v1/signup', null, { json: { handle: 'stranger', key: keyOf('stranger'), dateOfBirth: '1990-01-01' } });
+  assert.ok(closed.status >= 400 && closed.status < 500, `a stranger without an invite: ${closed.status}`);
+  const rewards = await call('GET', '/v1/admin/editorial-rewards', boss);
+  if (rewards.status === 200) say(`new server: a stranger without an invite is turned away (${closed.body.error}); rewards: ${JSON.stringify(rewards.body).slice(0, 160)}`);
 
   // Leagues, from signing up to the standings.
   const { next } = await get('/v1/leagues', ana);
