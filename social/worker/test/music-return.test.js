@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { world } from './harness.js';
 import { dress, choose, reason } from '../src/music/dmie.js';
 import { catchUp } from '../src/music/profile.js';
+import { pool, forgetPool } from '../src/music/listening.js';
 import { syncopation, grooveOf } from '../src/music/contracts.js';
 import { housekeeping } from '../src/settle.js';
 import { weekStart } from '../src/util.js';
@@ -85,4 +86,16 @@ test('syncopation: none on the beat, more the more it is held over a stronger on
   assert.equal(syncopation('x..'), null); assert.equal(syncopation('x...o...x...x...'), null);
   assert.equal(grooveOf({}), null); assert.equal(grooveOf({ kick: ['x...x...x...x...'], snare: ['....x.......x...'] }), 0);
   assert.ok(grooveOf({ kick: ['x..x..x...x.....', 'x...x...x...x...'], snare: ['....x.......x...'] }) > 0);
+});
+
+test('songs from before are looked through once, then only what is new or changed; and the songs held for choosing fit in one row', async () => {
+  const { w, songs, people } = await town(12), gone = (id) => w.env.DB.db.prepare(`DELETE FROM music_profiles WHERE of_id = ?`).run(id), has = (id) => !!w.sql(`SELECT 1 FROM music_profiles WHERE of_id = ?`, id);
+  assert.equal(await catchUp(w.env), 0); w.advance(5 * DAY); assert.equal(await catchUp(w.env), 0);
+  gone(songs[0]); assert.equal(await catchUp(w.env), 0, 'an old one is not looked for all day long');
+  const fresh = await w.track(people[1], 'New', 180_000, { sound: ['trap'], writing: [] }); gone(fresh); assert.equal(await catchUp(w.env), 1); assert.ok(has(fresh));
+  w.env.DB.db.prepare(`UPDATE music_profiles SET stale = 1 WHERE of_id = ?`).run(songs[3]); assert.equal(await catchUp(w.env), 1, 'a changed one at once, however old');
+  w.advance(DAY + 1); assert.equal(await catchUp(w.env), 1); assert.ok(has(songs[0]), 'and the old one within a day');
+  // Profiles far larger than any real one: fewer are held, and nothing breaks.
+  w.env.DB.db.prepare(`UPDATE music_profiles SET data = ?`).run(JSON.stringify({ x: { sound: { trap: 0.9 }, ['x'.repeat(200_000)]: {} }, n: {} })); await forgetPool(w.env).run(); w.advance(DAY);
+  const held = (await pool(w.env)).songs.length; assert.ok(held >= 5 && held < 10, `${held}`); assert.ok(w.sql(`SELECT MAX(LENGTH(value)) n FROM cache`).n < 1_900_000);
 });

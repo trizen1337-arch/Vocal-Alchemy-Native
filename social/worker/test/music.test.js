@@ -96,6 +96,14 @@ test('six sources side by side: nobody writes over anybody, a curator goes first
   assert.deepEqual([word(m, 'mood', 'tense').sources[0].source, word(m, 'mood', 'tense').sources[0].sure <= 0.7, m.youSaid, m.canSay], ['audience', true, [{ facet: 'mood', term: 'tense', yes: true }], true]);
   assert.ok(!JSON.stringify(m).includes(fans[1].id), 'never who said it');
   assert.equal((await w.put(`/v1/tracks/${id}/music/says`, fans[0], { facet: 'writing', term: 'christian', yes: true })).body.error, 'bad_word');
+  // An assigned curator needs no other role, is nobody's boss, and never decides about their own work.
+  const cur = await w.user('curt'); assert.equal((await w.get(`/v1/tracks/${id}/music`, cur)).body.music.decided, undefined);
+  assert.equal((await w.put('/v1/admin/editorial/curt', boss, { kind: 'permission', key: 'curator', enabled: true })).status, 200);
+  assert.deepEqual((await w.get(`/v1/tracks/${id}/music`, cur)).body.music.decided, {});
+  assert.deepEqual((await w.put(`/v1/tracks/${id}/music`, cur, { as: 'curator', is: { mood: ['warm'] }, not: { mood: ['hype'] } })).body.music.decided, { mood: { is: ['warm'], not: ['hype'] } });
+  const own = await w.track(cur, 'Mine', 180_000); assert.equal((await w.put(`/v1/tracks/${own}/music`, cur, { as: 'curator', is: { mood: ['warm'] } })).body.error, 'own_work');
+  await w.put('/v1/admin/editorial/curt', boss, { kind: 'permission', key: 'curator', enabled: false });
+  assert.equal((await w.put(`/v1/tracks/${id}/music`, cur, { as: 'curator', is: { mood: ['sad'] } })).body.error, 'team_only');
   // A curator says it isn't so, and that goes before all of them.
   await w.put(`/v1/tracks/${id}/music`, boss, { as: 'curator', is: { mood: ['eerie'] }, not: { mood: ['dark'] } });
   m = await get();

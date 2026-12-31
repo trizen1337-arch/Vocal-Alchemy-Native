@@ -4,7 +4,9 @@
 // that nobody is shown what they may not hear.
 
 import { fail, json, privateJson, body, now, rand, marks, cached, forget, weekOf, DAY } from '../util.js';
-import { requireUser, requireTeam, rank } from '../auth.js';
+import { requireUser, rank } from '../auth.js';
+import { permissionSql } from '../editorialAccess.js';
+import { independentWork } from '../editorialConflicts.js';
 import { readAgeCapabilities } from '../age.js';
 import { trackViews, person, personCols, beatViews } from '../views.js';
 import { hiddenIds, hiddenFromSql, blockedEither, withFollowing } from '../graph.js';
@@ -42,7 +44,9 @@ export async function pool(env) {
       ), some AS (SELECT *, ROW_NUMBER() OVER (ORDER BY live_at DESC) newest, ROW_NUMBER() OVER (ORDER BY dice, id) drawn FROM each_ WHERE nth <= ?2)
       SELECT s.id, s.user_id, s.explicit, (s.plays_n < ?4 AND s.followers_n < ?5) quiet, p.data FROM some s LEFT JOIN music_profiles p ON p.of_id = s.id WHERE s.newest <= ?3 / 2 OR s.drawn <= ?3 LIMIT ?3`)
       .bind(day, M.poolEach, M.pool, M.quietPlays, M.quietFollowers).all();
-    return { until: t + M.poolMs, songs: results.map((r) => [r.id, r.user_id, r.explicit ? 1 : 0, r.quiet ? 1 : 0, r.data ? JSON.parse(r.data) : null]) };
+    // One row holds two million bytes at most. What doesn't fit waits for another day's draw.
+    let room = 1_500_000; const fits = results.filter((r) => (room -= (r.data?.length ?? 0) + 90) > 0);
+    return { until: t + M.poolMs, songs: fits.map((r) => [r.id, r.user_id, r.explicit ? 1 : 0, r.quiet ? 1 : 0, r.data ? JSON.parse(r.data) : null]) };
   });
   const made = dress(rows.songs.map(([id, by, explicit, quiet, p]) => ({ id, by, explicit: !!explicit, quiet: !!quiet, p: p ?? { x: {}, n: {} } })));
   HELD.set(env.DB, { until: rows.until, pool: made });
@@ -455,8 +459,15 @@ async function onSong(env, id, user) {
   return t;
 }
 const ORDER = Object.keys(FACETS);
+/** Who may set a word right for everybody: an assigned curator, who needs no other role, or the team. Never on work of their own. */
+async function decides(env, t, user) {
+  const may = rank(user) > 0 || !!await env.DB.prepare(`SELECT 1 FROM users u WHERE u.id = ? AND ${permissionSql('u', 'curator')}`).bind(user.id).first();
+  return { may, free: may && (t.id.startsWith('t_') ? !!await env.DB.prepare(`SELECT 1 FROM tracks t WHERE t.id = ?1 AND ${independentWork('t', '?2')}`).bind(t.id, user.id).first() : t.user_id !== user.id) };
+}
+/** What curators decided so far, list by list: a list is always sent whole. */
+const decidedIn = (said) => { const out = {}; for (const s of said) for (const x of s.sources) if (x.source === 'curator' && s.term) (out[s.facet] ??= { is: [], not: [] })[x.sure < 0 ? 'not' : 'is'].push(s.term); return out; };
 async function musicView(env, t, user) {
-  const p = (await profiles(env, [t.id])).get(t.id) ?? { x: {}, n: {} }, said = await saidOf(env, t.id), mine = t.user_id === user.id, song = t.id.startsWith('t_');
+  const p = (await profiles(env, [t.id])).get(t.id) ?? { x: {}, n: {} }, said = await saidOf(env, t.id), mine = t.user_id === user.id, song = t.id.startsWith('t_'), decide = (await decides(env, t, user)).free;
   const says = song ? (await env.DB.prepare(`SELECT facet, term, yes FROM music_says WHERE track_id = ? AND user_id = ?`).bind(t.id, user.id).all()).results : [];
   // What only the makers of it need stays apart from what the music is like.
   const raw = (f) => said.find((s) => s.facet === f)?.value ?? null, made = said.find((s) => s.facet === 'recipe');
@@ -466,7 +477,7 @@ async function musicView(env, t, user) {
     pocket: pocketOf(p, JSON.parse(raw('form') || '[]')),
     made: made ? { by: made.sources[0].version, clear: raw('clear') === 'yes', twins, ...(mine && { recipe: made.value }) } : null,
     words: said.filter((s) => FACETS[s.facet] && s.term && !s.sources.some((x) => x.sure < 0)).map((s) => ({ ...s, name: named(s.facet, s.term) })).sort((a, b) => ORDER.indexOf(a.facet) - ORDER.indexOf(b.facet) || b.sources[0].sure - a.sources[0].sure), numbers: said.filter((s) => NUMBERS.includes(s.facet)),
-    notes: observe(p), yours: mine, team: rank(user) > 0, youSaid: says.map((s) => ({ facet: s.facet, term: s.term, yes: !!s.yes })),
+    notes: observe(p), yours: mine, ...(decide && { decided: decidedIn(said) }), youSaid: says.map((s) => ({ facet: s.facet, term: s.term, yes: !!s.yes })),
     canSay: song && !mine && !!(await heardIt(env, t, user)), unknown: Object.keys(FACETS).filter((f) => !p.x[f]),
   };
 }
@@ -479,13 +490,15 @@ export async function music(request, env, id) {
 }
 /**
  * PUT the same: the artist says how it feels, what is in it, how fast it is ({mood: [...], bpm, ...}, list by list; a
- * list that isn't sent stays, null takes a number back). Somebody of the team sends {as: 'curator', is?: {...}, not?:
+ * list that isn't sent stays, null takes a number back). A curator or somebody of the team sends {as: 'curator', is?: {...}, not?:
  * {...}}, which goes before everything else. A beat can bring {made}: what the beat maker wrote down (contracts.js).
  */
 export async function setMusic(request, env, id) {
   const user = await requireUser(request, env), t = await onSong(env, id, user), b = await body(request);
   if (b.as === 'curator') {
-    requireTeam(user);
+    const d = await decides(env, t, user);
+    if (!d.may) fail(403, 'team_only', 'Only the team can do that');
+    if (!d.free) fail(403, 'own_work', 'Somebody who isn’t on it has to decide that');
     const yes = cleanDetails(b.is ?? {}, { most: false }), no = cleanDetails(b.not ?? {}, { most: false });
     for (const f of new Set([...Object.keys(yes), ...Object.keys(no)])) {
       if (!FACETS[f]) { await say(env, id, 'curator', { [f]: yes[f] ?? null }, { by: user.id }); continue; }

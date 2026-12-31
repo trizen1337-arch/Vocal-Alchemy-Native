@@ -8,7 +8,7 @@
 // What nobody knows is left out. It is never filled in, and never held against
 // a song.
 
-import { now, fail, marks } from '../util.js';
+import { DAY, now, fail, marks } from '../util.js';
 import { runAll } from '../notices.js';
 import { kindsOf } from '../kinds.js';
 import { hateful } from '../critique.js';
@@ -192,13 +192,19 @@ export async function profiles(env, ids, { most = 40 } = {}) {
   return out;
 }
 
-/** A few that have none yet or an old one, newest first: how songs from before all this get theirs, without anybody waiting. */
+/**
+ * A few that have none yet or an old one, newest first: how songs from before all this get theirs, without anybody
+ * waiting. Everything is looked through until all have one, and then once a day; in between only what is new or marked.
+ */
 export async function catchUp(env, most = RULES.music.catchUp) {
+  const t = now(env), key = `music-all-${PROFILE}`, all = await env.DB.prepare(`SELECT 1 FROM cache WHERE key = ? AND until > ?`).bind(key, t).first();
   const rows = (await env.DB.prepare(`SELECT id FROM (
-      SELECT t.id, t.live_at at FROM tracks t LEFT JOIN music_profiles p ON p.of_id = t.id WHERE t.status = 'live' AND t.kind = 'song' AND (p.of_id IS NULL OR p.stale = 1 OR p.version != ?1)
-      UNION ALL SELECT b.id, b.live_at FROM beats b LEFT JOIN music_profiles p ON p.of_id = b.id WHERE b.status = 'live' AND (p.of_id IS NULL OR p.stale = 1 OR p.version != ?1)
-    ) ORDER BY at DESC LIMIT ?2`).bind(PROFILE, most).all()).results;
+      SELECT t.id, t.live_at at FROM tracks t LEFT JOIN music_profiles p ON p.of_id = t.id WHERE t.status = 'live' AND t.kind = 'song' AND t.live_at > ?3 AND (p.of_id IS NULL OR p.version != ?1)
+      UNION SELECT b.id, b.live_at FROM beats b LEFT JOIN music_profiles p ON p.of_id = b.id WHERE b.status = 'live' AND b.live_at > ?3 AND (p.of_id IS NULL OR p.version != ?1)
+      UNION SELECT p.of_id, COALESCE(t.live_at, b.live_at) FROM music_profiles p LEFT JOIN tracks t ON t.id = p.of_id AND t.status = 'live' LEFT JOIN beats b ON b.id = p.of_id AND b.status = 'live' WHERE p.stale = 1 AND COALESCE(t.id, b.id) IS NOT NULL
+    ) ORDER BY at DESC LIMIT ?2`).bind(PROFILE, most, all ? t - 2 * DAY : 0).all()).results;
   if (rows.length) await build(env, rows.map((r) => r.id));
+  if (!all && rows.length < most) await env.DB.prepare(`INSERT OR REPLACE INTO cache (key, value, until) VALUES (?, '1', ?)`).bind(key, t + DAY).run();
   return rows.length;
 }
 

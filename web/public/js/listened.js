@@ -42,6 +42,13 @@ function KindPick({ list, text, options, quick, value, most, own, onChange }) {
   return html`<div class="labeled"><span class="line"><span class="small strong bright grow">${text}</span><span class="tiny">Up to ${most}</span></span>
     <div class="chips" role="group" aria-label=${text}>${value.map((k) => chip(k, true))}<button type="button" class="chip ownkind" onClick=${() => pickWords({ list, value, most, more, own, onChange })}><${Icon} g="Search" size=${15}/>All ${list.words.length}</button>${rest.map((k) => chip(k, false))}</div></div>`;
 }
+/** For a curator, on somebody's song: the words they stand behind go before everybody else's. [decided] is {facet: {is, not}}, [set] sends one list of it. */
+export function CuratorPicks({ decided, set }) {
+  const lists = useWords(), of = (f) => decided[f] || { is: [], not: [] }, off = Object.entries(decided).flatMap(([f, d]) => d.not.map((k) => [f, k]));
+  return lists && html`<div class="gap"><p class="small strong bright">For curators</p>
+    ${off.map(([f, k]) => html`<div class="line" key=${f + k}><span class="small grow">Taken off: ${nameIn(lists[f], k)}</span><button type="button" class="chip" onClick=${() => set(f, of(f).is, of(f).not.filter((x) => x !== k))}>Put it back</button></div>`)}
+    ${[['sound', 'How does it sound?'], ['mood', 'How does it feel?']].map(([f, text]) => html`<${KindPick} key=${f} list=${lists[f]} text=${text} options=${[]} quick=${QUICK[f]} most=${lists[f].most} value=${of(f).is} onChange=${(l) => set(f, l, of(f).not.filter((x) => !l.includes(x)))}/>`)}</div>`;
+}
 /** What the first taps are for, before anybody has picked something. */
 const QUICK = { sound: ['hip hop', 'trap', 'boom bap', 'drill', 'melodic', 'r&b', 'lo-fi', 'pop', 'rock', 'gospel', 'country', 'afrobeats', 'electronic', 'jazz'], writing: ['lyrical', 'storytelling', 'personal', 'love', 'conscious', 'street', 'party', 'heartbreak', 'hustle', 'christian', 'funny', 'freestyle'],
   mood: ['dark', 'calm', 'sad', 'hype', 'warm', 'happy', 'confident', 'dreamy', 'aggressive', 'hopeful'], moment: ['driving', 'workout', 'late night', 'winding down', 'party time', 'focus'], voice: ['rapped', 'sung', 'half sung', 'instrumental', 'auto-tune', 'laid-back delivery', 'fast flow', 'ad-libs'],

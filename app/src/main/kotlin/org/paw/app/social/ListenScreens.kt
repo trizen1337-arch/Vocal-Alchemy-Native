@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.json.JSONArray
 import org.json.JSONObject
 import org.paw.app.ui.Colors
 
@@ -94,6 +95,8 @@ data class Music(
     val words: List<MusicWord>, val numbers: List<MusicNumber>, val notes: List<String>, val made: Boolean, val syllables: Pair<Int, Int>?, val yours: Boolean, val canSay: Boolean, val youSaid: Map<String, Boolean>,
     /** What the artist has put in by hand so far. */
     val own: SongDetails,
+    /** What curators decided so far, for who may decide here. */
+    val decided: Map<String, Decided>? = null,
 ) {
     companion object {
         fun from(o: JSONObject): Music {
@@ -109,6 +112,7 @@ data class Music(
                     words.filter { it.optString("facet") !in setOf("sound", "writing") && hand(it) != null }.groupBy({ it.optString("facet") }, { it.optString("term") }),
                     said["energy"]?.toIntOrNull(), said["bpm"].orEmpty(), said["key"].orEmpty(),
                 ),
+                o.optJSONObject("decided")?.let { d -> d.keys().asSequence().associateWith { f -> d.getJSONObject(f).let { Decided(it.strings("is"), it.strings("not")) } } },
             )
         }
     }
@@ -456,6 +460,9 @@ fun MusicCard(session: SocialSession, t: Track) {
     fun say(w: MusicWord, yes: Boolean?) = session.call {
         load.value = Music.from(session.api.put("/v1/tracks/${t.id}/music/says", "facet" to w.facet, "term" to w.term, "yes" to (yes ?: JSONObject.NULL)).getJSONObject("music"))
     }
+    fun set(facet: String, d: Decided) = session.call {
+        load.value = Music.from(session.api.put("/v1/tracks/${t.id}/music", "as" to "curator", "is" to JSONObject().put(facet, JSONArray(d.yes)), "not" to JSONObject().put(facet, JSONArray(d.not))).getJSONObject("music"))
+    }
     Column(Modifier.padding(top = 10.dp)) {
         Panel {
             Row(Modifier.fillMaxWidth().clickable { all = !all }, verticalAlignment = Alignment.CenterVertically) {
@@ -470,8 +477,10 @@ fun MusicCard(session: SocialSession, t: Track) {
                 for (w in words) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f).clickable { session.open(Route.WordPage(w.facet, w.term)) }) { Text(w.name, style = Type.title.copy(fontSize = 14.sp)); Text(w.sources.mapNotNull(SAID::get).joinToString(", "), style = Type.tiny) }
                     if (m.canSay && w.facet !in setOf("writing", "language")) for ((yes, name) in listOf(true to "Fits", false to "Doesn't")) Pill(name, on = m.youSaid[w.key] == yes) { say(w, if (m.youSaid[w.key] == yes) null else yes) }
+                    m.decided?.let { d -> val had = d[w.facet] ?: Decided(); Pill("Take it off") { set(w.facet, Decided(had.yes - w.term, had.not + w.term)) } }
                 }
                 for (n in m.numbers) numberSaid(n)?.let { Column { Text(it, style = Type.title.copy(fontSize = 14.sp)); Text(n.sources.mapNotNull(SAID::get).joinToString(", "), style = Type.tiny) } }
+                m.decided?.let { CuratorPicks(session, it, ::set) }
             }
             Cloud(0.dp) {
                 Pill("Station from this", g = Glyph.Radio) { session.open(Route.StationPage("song:${t.id}")) }

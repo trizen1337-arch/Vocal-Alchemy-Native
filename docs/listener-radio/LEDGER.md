@@ -12,7 +12,7 @@ deployed or published, no paid service was added, and accounts for minors stay o
 integration baseline `461097e`, the share page fix, Codex's sign-in work `1276e12`, Beat Maker 2 and Barvis's writing help.
 On that exact commit, before any change: 407 of 407 server tests and 68 of 69 website tests here (one is skipped by
 design). On GitHub, "Social backend checks", "Browser compatibility" and "Deivox desktop previews" had passed for it.
-"Core loop checks" and "Website checks" were still running then; see "Checks" below for how they ended.
+"Website checks" passed after that. "Core loop checks" was still on its last job, the emulator, when this was written.
 
 ## Steps
 
@@ -22,9 +22,20 @@ design). On GitHub, "Social backend checks", "Browser compatibility" and "Deivox
 | B DMTC: words, sources, history, migration 0045 | done, tested |
 | C DMIE: likeness, seats, reasons, taste, off and reset | done, tested |
 | D Radio: stations, the line for everyone | server done, tested |
-| E Listener Mode: website, then Android | see "Steps of E" |
-| F Barvis and the makers of beats | server and contracts done |
+| E Listener Mode: website, then Android | written on both, see "Steps of E" |
+| E2 Reasons to come back, from the research he sent | done, tested: [RESEARCH.md](RESEARCH.md) |
+| F Barvis and the makers of beats | server, contracts and the app's note done; sending the note is open |
 | G Checks | see "Checks" |
+
+### Steps of E
+
+| What | Website | Android |
+| --- | --- | --- |
+| Player: queue, shuffle, repeat, goes on by itself, stations | `player.js` | `PlayQueue.kt`, `SocialSession.kt` |
+| Listen, a station, what is on, looking around, liked, played, your listening | `listen.js` | `ListenScreens.kt` |
+| The long tag list with search and groups | `listened.js` | `Listened.kt` |
+| "What it's like" on a song, with who says so; curators set it right there | `listen.js` | `ListenScreens.kt` |
+| Kept after closing | the queue comes back, paused | not yet: Android starts empty after the system closed the app |
 
 ## What was found from before
 

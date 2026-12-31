@@ -10,6 +10,7 @@ import { player } from './player.js';
 import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, More, Section, Shelf, Chips, Empty, Ready, Cover, Face, Name, MoreMenu, MenuRow, SwitchRow, Panel, SheetBody, colorsOf, ask, act } from './look.js';
 import { SongRow, SongTile, PersonRow, BeatRow, FollowButton } from './cards.js';
 import { trackMenu, share, addToPlaylist } from './actions.js';
+import { CuratorPicks } from './listened.js';
 
 // What they are made of -------------------------------------------------------------
 
@@ -142,13 +143,15 @@ export function MusicCard({ t }) {
   const load = useLoad(`music-${t.id}`, async () => (await api.get(`/v1/tracks/${t.id}/music`)).music), m = load.value, [all, setAll] = useState(false);
   if (!m) return null;
   const say = (w, yes) => act(async () => load.set((await api.put(`/v1/tracks/${t.id}/music/says`, { facet: w.facet, term: w.term, yes })).music));
+  const set = (facet, is, not) => act(async () => load.set((await api.put(`/v1/tracks/${t.id}/music`, { as: 'curator', is: { [facet]: is }, not: { [facet]: not } })).music)), of = (f) => m.decided?.[f] || { is: [], not: [] };
   const words = m.words.filter((w) => w.facet !== 'structure'), votes = ['sound', 'mood', 'voice', 'instrument', 'rhythm', 'production', 'moment'];
   return html`<div class="gap"><${Panel}><button type="button" class="line wide" aria-expanded=${all} onClick=${() => setAll(!all)}><${Icon} g="Music" size=${18} color="var(--dim)"/><span class="title grow">What it's like</span><${Icon} g=${all ? 'Up' : 'Down'} size=${18} color="var(--dim)"/></button>
       ${m.notes.length > 0 ? html`<p class="small bright">${m.notes.join('. ')}.</p>` : html`<p class="small">${m.yours ? 'Say how it sounds and feels, and people who like that will find it.' : 'Nobody has said yet how it sounds.'}</p>`}
       ${!all && words.length > 0 && html`<div class="lmwords">${words.slice(0, 8).map((w) => html`<a class="chip" key=${keyOf(w.facet, w.term)} href=${`/explore/${q(keyOf(w.facet, w.term))}`}>${w.name}</a>`)}</div>`}
       ${all && html`<div class="lmsaid">${words.map((w) => { const you = m.youSaid.find((x) => x.facet === w.facet && x.term === w.term); return html`<div class="line" key=${keyOf(w.facet, w.term)}><a class="grow plain" href=${`/explore/${q(keyOf(w.facet, w.term))}`}><span class="title t14">${w.name}</span><span class="tiny">${w.sources.map((s) => SAID[s.source]).join(', ')}</span></a>
-          ${m.canSay && votes.includes(w.facet) && [[true, 'Fits'], [false, "Doesn't"]].map(([yes, name]) => html`<button type="button" key=${name} class=${cx('chip', you?.yes === yes && 'on')} aria-pressed=${you?.yes === yes} onClick=${() => say(w, you?.yes === yes ? null : yes)}>${name}</button>`)}</div>`; })}
-        ${m.numbers.filter((n) => NUMBER[n.facet]).map((n) => html`<div class="line" key=${n.facet}><span class="grow"><span class="title t14">${NUMBER[n.facet](n.value)}</span><span class="tiny">${n.sources.map((s) => SAID[s.source]).join(', ')}</span></span></div>`)}</div>`}
+          ${m.canSay && votes.includes(w.facet) && [[true, 'Fits'], [false, "Doesn't"]].map(([yes, name]) => html`<button type="button" key=${name} class=${cx('chip', you?.yes === yes && 'on')} aria-pressed=${you?.yes === yes} onClick=${() => say(w, you?.yes === yes ? null : yes)}>${name}</button>`)}
+          ${m.decided && html`<button type="button" class="chip" onClick=${() => set(w.facet, of(w.facet).is.filter((x) => x !== w.term), [...of(w.facet).not, w.term])}>Take it off</button>`}</div>`; })}
+        ${m.numbers.filter((n) => NUMBER[n.facet]).map((n) => html`<div class="line" key=${n.facet}><span class="grow"><span class="title t14">${NUMBER[n.facet](n.value)}</span><span class="tiny">${n.sources.map((s) => SAID[s.source]).join(', ')}</span></span></div>`)}${m.decided && html`<${CuratorPicks} decided=${m.decided} set=${set}/>`}</div>`}
       <div class="lmways"><a class="chip" href=${stationPath(`song:${t.id}`)}><${Icon} g="Radio" size=${15}/>Station from this</a>${m.yours && html`<a class="chip" href=${`/edit/${t.id}`}><${Icon} g="Edit" size=${15}/>Say more about it</a>`}</div><//></div>
     <${GoesWith} id=${t.id}/>`;
 }

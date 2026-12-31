@@ -242,6 +242,23 @@ private fun SocialSession.pickWords(list: WordList, value: List<String>, most: I
     }
 }
 
+/** For a curator, on somebody's song: the words they stand behind go before everybody else's. [set] sends one list of what was decided. */
+@Composable
+internal fun CuratorPicks(session: SocialSession, decided: Map<String, Decided>, set: (String, Decided) -> Unit) {
+    val lists = session.load("music-words") { WordLists(WordList.all(session.api.get("/v1/music/words"))) }.value?.by ?: return
+    fun of(f: String) = decided[f] ?: Decided()
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("For curators", style = Type.small.copy(color = Colors.text, fontWeight = FontWeight.Medium))
+        for ((f, d) in decided) for (k in d.not) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Taken off: ${lists[f]?.nameOf(k) ?: k}", style = Type.small, modifier = Modifier.weight(1f)); KindChip("Put it back", false) { set(f, d.copy(not = d.not - k)) }
+        }
+        for ((f, text) in listOf("sound" to "How does it sound?", "mood" to "How does it feel?")) lists[f]?.let { KindPick(session, it, text, of(f).yes) { l -> set(f, Decided(l, of(f).not - l.toSet())) } }
+    }
+}
+
+/** What curators decided about one list: words that fit, and words that don't. */
+data class Decided(val yes: List<String> = emptyList(), val not: List<String> = emptyList())
+
 /** One list in a form: what is picked, a few to tap at once, and the way to all of them. */
 @Composable
 private fun KindPick(session: SocialSession, list: WordList, text: String, value: List<String>, most: Int = list.most, offered: List<String> = emptyList(), own: Boolean = false, onChange: (List<String>) -> Unit) {
