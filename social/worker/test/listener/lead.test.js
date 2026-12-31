@@ -184,3 +184,11 @@ test('a singer hears about the sound first, a lyrical rapper about the words, an
   const off = await hearSong(model().env, store(), { facts, lyrics, sound: ['r&b'], heard: SLOW }), was = await hearSong(model().env, store(), { facts: FACTS, lyrics, sound: ['r&b'], heard: SLOW });
   assert.deepEqual(off, was); assert.equal(off.lead, undefined);
 });
+
+test('a singer’s song with a rapped verse is read for its words, and says which part went by what', async () => {
+  const say = (from, n, long, words) => Array.from({ length: n }, (_, i) => ({ start: from + i * long, end: from + (i + 1) * long, text: Array.from({ length: words }, (_, k) => `${'bcdfghklmnprstvw'[(i * 5 + k * 3 + from) % 16]}a${'bdgklmnprst'[(i * 7 + k) % 11]}o`).join(' ') }));
+  const song = { leads: true, facts: { ...FACTS, map: made([{ s: 40 }, { s: 12, bass: -15 }, { s: 30 }]) }, lyrics: LINES.join('\n'), sound: ['r&b'] };
+  const m = model(), r = await hearSong(m.env, store(), { ...song, heard: [...say(0, 8, 4, 4).map((x) => ({ ...x, text: 'hold me river hold me now' })), ...say(38, 14, 2.5, 8)] });
+  assert.ok(m.asked.some((u) => u.includes('Lyrics:')));
+  assert.deepEqual([r.lead, r.leads.map((p) => p.by)], ['both', ['sound', 'words']]);
+});

@@ -6,6 +6,7 @@ import { phrasingDetail, rhymeDetail } from './craft.js';
 import { find, slips } from './found.js';
 import { doubts } from './aim.js';
 import { hooksOf, soundOf } from './map.js';
+import { partAt } from './sections.js';
 
 const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const secs = (s) => (s < 10 ? s.toFixed(1).replace(/\.0$/, '') : Math.round(s));
@@ -112,11 +113,18 @@ export function listen({ facts, lyrics, heard, words, style, typed = true, guess
   if (!facts) unsure.push('I couldn’t measure the sound this time.');
   // The tag decides, always. Where the words don't go with it, that is said, and the artist can change the one or leave the other.
   const other = words?.fits === 'no' && words.soundsLike && style.name ? `You tagged it ${style.name}, so that’s what I went by. The words read more like ${words.soundsLike} to me. If that’s closer, change the tag and I’ll listen again.` : null;
-  return { by: 'Barvis', wentBy: style.name, other, ask, about: words?.about || null, good: order(lead?.lead, fromWords, good, moves), fix: [...fix, ...weak].slice(0, 3), puzzled, unsure, ...(lead && { lead: lead.lead }) };
+  return { by: 'Barvis', wentBy: style.name, other, ask, about: words?.about || null, good: order(lead?.lead, fromWords, good, moves, lead?.parts), fix: [...fix, ...weak].slice(0, 3), puzzled, unsure, ...(lead && { lead: lead.lead, ...(lead.parts?.length > 1 && { leads: lead.parts.map((p) => ({ from: Math.round(p.from), to: Math.round(p.to), how: p.how, by: p.lead })) }) }) };
 }
 
 /** Three things at most, by what the song is judged by first. [moves] is what it does over time, [good] what was measured of the whole. */
-function order(lead, words, good, moves) {
+function order(lead, words, good, moves, parts) {
+  // In a part that is sung the words come last, and in one that is rapped what the sound does there does.
+  const last = (list, by) => { const out = (p) => partAt(parts, p.at)?.lead === by; return [list.filter((p) => !out(p)), list.filter(out)]; };
+  const [w, sungWords] = last(words, 'sound'), [m, rapMoves] = last(moves, 'words');
+  const rest = [...rapMoves, ...sungWords];
+  return [...pick(lead, w, good, m), ...rest].slice(0, 3);
+}
+function pick(lead, words, good, moves) {
   if (lead === 'sound') return [...moves.slice(0, 2), ...good.slice(0, 1), ...moves.slice(2), ...words.slice(0, 1)].slice(0, 3);
   if (lead === 'both') return [...words.slice(0, 1), ...moves.slice(0, 1), ...good.slice(0, 1), ...moves.slice(1), ...words.slice(1)].slice(0, 3);
   return [...words.slice(0, 2), ...good.slice(0, 2), ...moves.slice(0, 1), ...words.slice(2)].slice(0, 3);

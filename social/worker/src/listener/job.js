@@ -11,6 +11,7 @@ import { askWords, askDeep, askMeant, WORDS_MODEL, WORDS_OPTIONS, MEANT_OPTIONS,
 import { TRAITS } from './traits.js';
 import { readLyrics } from './words.js';
 import { compare, asLines } from './heard.js';
+import { leadsOf } from './sections.js';
 import { check, checkDeep } from './check.js';
 import { checkCraft, craftReply, phrasingDetail, rhymeDetail } from './craft.js';
 import { listen, listenDeep } from './listen.js';
@@ -137,7 +138,9 @@ export async function hearSong(env, styles, song) {
   const heard = song.heard ? compare(own ? typed : null, song.heard, song.facts?.seconds) : null;
   // Nobody has seen these lines, so a number means nothing to them; the time does. readLyrics leaves out what has no words, so they are matched up by their text.
   if (heard && !own) { let i = 0; const rows = made.text.split('\n'); heard.at = {}; for (const l of lyrics.lines) { while (i < rows.length && rows[i].trim() !== l.text) i++; if (i < rows.length) heard.at[l.n] = made.at[i++]; } }
-  const lead = song.leads ? leadFor(song) : null;
+  const whole = song.leads ? leadFor(song) : null, by = whole && leadsOf(song.heard, whole.lead);
+  // A song can be sung in one part and rapped in the next: then each part goes by its own.
+  const lead = whole && { ...whole, lead: by.lead, parts: by.parts };
   let words = null;
   // Judged by its sound, and there is something to say about that: the words aren't read, and nothing is spent on them.
   if (lead?.lead === 'sound' && song.facts?.map) words = { good: [], weak: [], details: [], craft: true, skipped: true };
