@@ -52,6 +52,7 @@ object BeatEngine {
             else -> Origin(sound, "Versilian Studios", "CC0 1.0")
         } }
     private fun kitOrigin(kit: String): Origin = when (kit) {
+        HUMAN_BODY_KIT -> Origin(kit, "D. Smolken / Karoryfer Samples", "CC0 1.0")
         "boom-bap-2", "studio-1", "heavy-1" -> Origin(kit, "Virtuosity Drums", "CC0 1.0"); "trap-2", "drill-2", "lofi-2", "rnb-1" -> Origin(kit, "Virtuosity Drums, Versilian Studios, and Deivox, computed", "CC0 1.0")
         "trap-1", "boom-bap-1", "drill-1", "lofi-1", "analog-1", "club-1", "live-1", "hands-1" -> Origin(kit, "Deivox, computed", "own"); else -> Origin(kit, "unknown", "none") }
     /** Nothing in it but what somebody may sell, as far as the list knows. */

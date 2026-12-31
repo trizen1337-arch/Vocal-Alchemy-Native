@@ -25,6 +25,7 @@ enum class Place(val title: String, val group: Int = 0, val cutsItself: Boolean 
 data class Kit(val id: String, val name: String, val sounds: List<String>, val frames: List<Long>) {
     /** A word on what it is for. */
     val line: String get() = when (id) {
+        HUMAN_BODY_KIT -> "Real claps, snaps, stomps and body taps"
         "boom-bap-2" -> "Real drums, through an old sampler"
         "trap-2" -> "Real claps and snares on heavy kicks, dark"
         "drill-2" -> "Dry and tight, room for a sliding 808"

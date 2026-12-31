@@ -36,6 +36,8 @@ enum class BeatStyle(val title: String, val tempo: IntRange, val swing: IntRange
 /** What can be rolled again while the rest stays. */
 enum class BeatLayer { Song, Drums, Bass, Chords, Melody, Form }
 
+const val HUMAN_BODY_KIT = "human-body-1"
+
 enum class BeatLength { Short, Full, /* only engine 2: */ Loop, Long }
 
 /**
@@ -56,6 +58,8 @@ data class BeatRecipe(
     val drummer: Boolean = true,
     /** 1 is everything in this file and never changes again. 2 is Composer.kt, which goes by what follows (docs/beat-maker-v2.md). */
     val engine: Int = 1, val shape: Shape = Shape(), val kept: Map<BeatNode, Roll> = emptyMap(), val locks: Set<BeatLayer> = emptySet(),
+    /** Explicit engine-2 palette; absent from existing recipes. */
+    val drumKit: String? = null,
 ) {
     /** Short enough to read out: "Trap 48213", and what was changed since. */
     val name: String get() = "${style.title} ${seed.toUInt()}" + (if (variant != 0) " v${variant + 1}" else "")
@@ -482,7 +486,15 @@ data class MadeBeat(
     }
 }
 
-fun makeBeat(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat = if (r.engine == 2) compose(r, kitOf) else if (r.style.band) makeBand(r, kitOf) else makeStudio(r, kitOf)
+fun makeBeat(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
+    require(r.drumKit == null || (r.engine == 2 && r.drumKit == HUMAN_BODY_KIT)) { "Unknown drum palette" }
+    val chosen: (String) -> Kit? = if (r.drumKit == null) kitOf else {
+        val selected = kitOf(r.drumKit) ?: error("No kit ${r.drumKit}")
+        val use: (String) -> Kit? = { selected }
+        use
+    }
+    return if (r.engine == 2) compose(r, chosen) else if (r.style.band) makeBand(r, kitOf) else makeStudio(r, kitOf)
+}
 
 internal fun chordNames(chords: List<Chord>, key: Key): String =
     chords.joinToString(" ") { c -> NOTE_NAMES[(c.root + key.root) % 12] + (if ((c.pcs[1] - c.root).mod(12) == 3) "m" else "") + (if (c.pcs.size > 3) (if ((c.pcs[3] - c.root).mod(12) == 11) "maj7" else "7") else "") }

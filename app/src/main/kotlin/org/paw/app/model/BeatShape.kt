@@ -127,6 +127,7 @@ fun BeatRecipe.toText(): String = buildList {
     for ((l, n) in fresh.entries.sortedBy { it.key.ordinal }) add("new.${l.name}=$n")
     for ((n, r) in kept.entries.sortedBy { it.key.ordinal }) add("keep.${n.name}=${r.words()}")
     if (locks.isNotEmpty()) add("lock=" + locks.sortedBy { it.ordinal }.joinToString(",") { it.name })
+    if (drumKit != null) add("kit=$drumKit")
 }.joinToString(";")
 
 /** Null for anything that isn't one, or is from an engine this app doesn't have. It never makes a guess: a wrong beat is worse than none. */
@@ -135,11 +136,11 @@ fun beatRecipeOf(text: String): BeatRecipe? = try {
     if (!p[0].startsWith(HEAD) || engine !in 1..2 || text.length > 8000) null else {
         val at = p.drop(1).associate { it.substringBefore('=') to it.substringAfter('=') }
         val base = rollOf(at.getValue("base"))
-        val known = at.keys.all { k -> k in listOf("style", "base", "bpm", "key", "machine", "lock") || k.startsWith("new.") || k.startsWith("keep.") }
-        if (!known) null else BeatRecipe(BeatStyle.valueOf(at.getValue("style")), base.seed, base.variant, base.change,
+        val known = at.keys.all { k -> k in listOf("style", "base", "bpm", "key", "machine", "lock", "kit") || k.startsWith("new.") || k.startsWith("keep.") }
+        if (!known || (at["kit"] != null && (engine != 2 || at["kit"] != HUMAN_BODY_KIT))) null else BeatRecipe(BeatStyle.valueOf(at.getValue("style")), base.seed, base.variant, base.change,
             fresh = at.filterKeys { it.startsWith("new.") }.map { (k, v) -> BeatLayer.valueOf(k.drop(4)) to v.toInt() }.toMap(), length = base.length,
             bpm = at["bpm"]?.toInt(), key = at["key"]?.toInt(), drummer = "machine" !in at, engine = engine, shape = base.shape,
             kept = at.filterKeys { it.startsWith("keep.") }.map { (k, v) -> BeatNode.valueOf(k.drop(5)) to rollOf(v) }.toMap(),
-            locks = at["lock"]?.split(',')?.map { BeatLayer.valueOf(it) }?.toSet().orEmpty()).takeIf { r -> r.held.all { it in r.kept } }
+            locks = at["lock"]?.split(',')?.map { BeatLayer.valueOf(it) }?.toSet().orEmpty(), drumKit = at["kit"]).takeIf { r -> r.held.all { it in r.kept } }
     }
 } catch (e: Exception) { null }

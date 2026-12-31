@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import org.paw.app.SongController
 import org.paw.app.model.Place
+import org.paw.app.model.HUMAN_BODY_KIT
 import org.paw.app.model.Sample
 import org.paw.app.model.Track
 
@@ -51,10 +52,15 @@ internal fun KitsPanel(controller: SongController, ui: SongUi, trackId: Int, mod
         controller.importPads(trackId, uris) { ui.beatsPad = it; ui.beatsTab = BeatsTab.Pads; ui.close() }
     }
     val now = controller.kitOf(track)?.id
+    var human by remember(trackId) { mutableStateOf(now == HUMAN_BODY_KIT) }
     Column(modifier.background(Colors.panel)) {
         PanelHeader("Drum kits", onClose = ui::close)
+        if (controller.kits.kit(HUMAN_BODY_KIT) != null) Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NameChip("All kits", !human) { human = false }
+            NameChip("Human percussion", human) { human = true }
+        }
         PanelBody(Modifier.weight(1f)) {
-            for (kit in controller.kits.kits) {
+            for (kit in controller.kits.kits.filter { !human || it.id == HUMAN_BODY_KIT }) {
                 val on = kit.id == now
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(CardShape)
@@ -93,6 +99,7 @@ private enum class DrumKind(val title: String, vararg val places: Place) {
     Toms("Toms", Place.Tom),
     Percussion("Percussion", Place.Rim, Place.Perc, Place.Shaker),
     Cymbals("Cymbals and FX", Place.Crash, Place.Fx),
+    Human("Human percussion", *Place.entries.toTypedArray()),
 }
 
 @Composable
@@ -103,7 +110,7 @@ internal fun PadSoundsPanel(controller: SongController, ui: SongUi, trackId: Int
         uri?.let { controller.importPads(trackId, listOf(it), into = padId) { id -> ui.beatsPad = id; ui.close() } }
     }
     // What it is now comes first.
-    var kind by remember(trackId) { mutableStateOf(DrumKind.entries.find { k -> k.places.any { it.ordinal == pad?.place } } ?: DrumKind.Kicks) }
+    var kind by remember(trackId) { mutableStateOf(if (pad?.take?.startsWith("kit/$HUMAN_BODY_KIT/") == true) DrumKind.Human else DrumKind.entries.find { k -> k != DrumKind.Human && k.places.any { it.ordinal == pad?.place } } ?: DrumKind.Kicks) }
     Column(modifier.background(Colors.panel)) {
         PanelHeader(if (pad == null) "Add a sound" else "Sound of ${pad.name}", onClose = ui::close)
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -115,10 +122,10 @@ internal fun PadSoundsPanel(controller: SongController, ui: SongUi, trackId: Int
         Row(
             Modifier.fillMaxWidth().padding(vertical = 6.dp).scrollCues(chips, vertical = false, color = Colors.panel).horizontalScroll(chips).padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) { for (k in DrumKind.entries) NameChip(k.title, k == kind) { kind = k } }
+        ) { for (k in DrumKind.entries.filter { it != DrumKind.Human || controller.kits.kit(HUMAN_BODY_KIT) != null }) NameChip(k.title, k == kind) { kind = k } }
         androidx.compose.runtime.key(kind) {
             PanelBody(Modifier.weight(1f)) {
-                for (kit in controller.kits.kits) {
+                for (kit in controller.kits.kits.filter { if (kind == DrumKind.Human) it.id == HUMAN_BODY_KIT else it.id != HUMAN_BODY_KIT }) {
                     SectionLabel(kit.name, Modifier.padding(top = 8.dp, bottom = 6.dp))
                     Column(Modifier.fillMaxWidth().card()) {
                         for (place in kind.places) {

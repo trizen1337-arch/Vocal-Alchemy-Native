@@ -23,6 +23,7 @@ import org.paw.app.model.BeatLayer
 import org.paw.app.model.BeatLength
 import org.paw.app.model.BeatRecipe
 import org.paw.app.model.BeatStyle
+import org.paw.app.model.HUMAN_BODY_KIT
 import org.paw.app.model.MadeBeat
 import org.paw.app.model.ProjectStore
 import org.paw.app.model.Shape
@@ -115,13 +116,19 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
 
     fun style(s: BeatStyle) {
         lastStyle = s
-        val to = BeatRecipe(s, roll(), length = recipe.length, engine = recipe.engine, shape = recipe.shape.copy(bpm = null, blend = recipe.shape.blend?.takeIf { it.with != s }), change = recipe.change)
+        val to = BeatRecipe(s, roll(), length = recipe.length, engine = recipe.engine, shape = recipe.shape.copy(bpm = null, blend = recipe.shape.blend?.takeIf { it.with != s }), change = recipe.change, drumKit = recipe.drumKit)
         if (recipe.locks.isEmpty()) next(to) else asking = Touches(recipe.locks, to)
     }
     /** A new one; what is locked stays. */
     fun another() = next(if (recipe.engine == 1) BeatRecipe(recipe.style, roll(), length = recipe.length) else recipe.another(roll()))
     fun newMelody() = fresh(BeatLayer.Melody)
     fun newDrums() = fresh(BeatLayer.Drums)
+    /** A drum lock also locks its sounds. */
+    fun humanPercussion(on: Boolean) {
+        if (recipe.engine != 2 || BeatLayer.Drums in recipe.locks) return
+        val kit = if (on) HUMAN_BODY_KIT else null
+        if (kit != recipe.drumKit && (kit == null || controller.kits.kit(kit) != null)) next(recipe.copy(drumKit = kit))
+    }
     /** One part new. Nothing happens to one that is locked. */
     fun fresh(l: BeatLayer) { if (recipe.engine == 1) next(recipe.copy(fresh = recipe.fresh + (l to roll()))) else recipe.renewed(l, roll())?.let(::next) }
 

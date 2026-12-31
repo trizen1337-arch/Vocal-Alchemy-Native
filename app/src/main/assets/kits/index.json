@@ -598,5 +598,45 @@
    148117,
    43254
   ]
+ },
+ {
+  "id": "human-body-1",
+  "name": "Human percussion · Body",
+  "sounds": [
+   "Left stomp",
+   "Handclap",
+   "Finger clap",
+   "Left snap",
+   "Right stomp",
+   "Soft handclap",
+   "Inner cheek tap",
+   "Right snap",
+   "Chest thump",
+   "Belly tap",
+   "Heel tap",
+   "Left pinky snap",
+   "Shoulder tap",
+   "Right pinky snap",
+   "Soft finger clap",
+   "Chest-side tap"
+  ],
+  "frames": [
+   52937,
+   78021,
+   69562,
+   46065,
+   52045,
+   77843,
+   38168,
+   50171,
+   54362,
+   55115,
+   47558,
+   45688,
+   46860,
+   41906,
+   69786,
+   61461
+  ]
  }
 ]
