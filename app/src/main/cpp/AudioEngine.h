@@ -191,6 +191,8 @@ public:
     // Stops the transport. Returns "" on success.
     std::string openStreams(int inputDeviceId, int outputDeviceId, int sampleRate,
                             bool builtinMic);
+    std::string openDemandStreams(int inputDeviceId, int outputDeviceId, int sampleRate, bool builtinMic);
+    void releaseIdleInput();
     void closeStreams();
     void setAudioDiagnostics(bool enabled);
     std::string audioDiagnostics();
@@ -595,6 +597,8 @@ private:
     int64_t requestedPositionLocked() const;
     void bumpGenLocked(int64_t position);
     void closeStreamsLocked();
+    std::string openInputLocked(int inputDeviceId, bool builtinMic);
+    void closeInputLocked();
     // Control thread, without the lock: fades the output out and waits, a few
     // hundredths of a second at most, for the last of it to be played.
     void hush();
@@ -609,6 +613,8 @@ private:
     // Streams.
     std::shared_ptr<oboe::AudioStream> mInStream;
     std::shared_ptr<oboe::AudioStream> mOutStream;
+    int mRequestedOutputId = 0, mRequestedInputId = 0;  // control lock
+    std::atomic<bool> mInputReader{false};
     std::atomic<oboe::AudioStream*> mInRaw{nullptr};  // callback's view of the input
     // Written on the control thread at open/close. Atomic so the 30 Hz state
     // poll can read them without taking mControlMutex.

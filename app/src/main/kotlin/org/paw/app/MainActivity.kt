@@ -88,12 +88,11 @@ class MainActivity : ComponentActivity() {
     }
 
     /**
-     * Bumped when the app returns to the foreground having let its streams go.
+     * Bumped when the app returns to the foreground.
      * A key of the stream-opening effect, so returning reopens on whatever is
      * connected now.
      */
     private var foregroundEpoch by mutableStateOf(0)
-    private var streamsReleased = false
     private val lifecycleStateBuf = LongArray(ENGINE_STATE_SLOTS)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -272,9 +271,16 @@ class MainActivity : ComponentActivity() {
                 val devices = endpoints.usb
 
                 var hasMic by remember { mutableStateOf(hasMicPermission()) }
+                var studioPermission by remember { mutableStateOf<SongController?>(null) }
                 val permissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
-                ) { granted -> hasMic = granted; micAnswer?.invoke(granted); micAnswer = null }
+                ) { granted ->
+                    hasMic = granted
+                    if (!granted) studioPermission?.microphoneUnavailable("Microphone access was denied")
+                    studioPermission = null
+                    micAnswer?.invoke(granted)
+                    micAnswer = null
+                }
                 // Barvis is spoken to through the phone's own speech service. The microphone
                 // is the studio's, so it is taken from an open song for that long.
                 fun ears(c: SongController?) = BarvisEars(
@@ -318,7 +324,9 @@ class MainActivity : ComponentActivity() {
                     // The controller owns its coroutines; nothing song-scoped
                     // runs on the composition scope.
                     val fromBackup = store.opensFromBackup(dir)
+                    // Preserve monitoring preferences stored with the song.
                     controller = SongController(applicationContext, store, dir, song).also {
+                        it.releaseIdleMic = Engine::releaseIdleInput
                         it.asksAboutQuiet = true
                         it.start()
                         it.cypher = (SongNote.read(dir).second as? Goal.Verse)?.cypher
@@ -358,48 +366,43 @@ class MainActivity : ComponentActivity() {
                 val outDevice = endpoints.outputs.firstOrNull { it.key == outPref }
                     ?: endpoints.outputs.firstOrNull()
 
-                // Where beats are made there is nothing to sing into: no input is open.
-                val away = controller?.micAway == true
+                val studioVisible = nav == Nav.Song || nav is Nav.Options
+                val demand = controller?.let { studioVisible && it.microphoneRequested } == true
+                LaunchedEffect(controller, chosenInput) {
+                    controller?.configuredInput = chosenInput
+                    controller?.retryMicrophone()
+                }
                 fun reopenStreams(c: SongController) {
                     val am = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
-                    // Explicit ids only: Android routes "default" to whatever
-                    // USB device is attached, which is what a user picking
-                    // their headphones means to override.
                     val outId = outDevice?.id ?: builtinSpeakerId(am)
-                    val inId = if (chosenInput == InputDevice.Mic) builtinMicId(am)
-                    else usbInputs.first { InputDevice.Usb(it.name) == chosenInput }.id
-                    val listens = hasMic && !c.micAway
-                    c.openStreams(if (listens) inId else 0, outId, if (listens) chosenInput else InputDevice.None, outDevice?.key ?: PHONE_SPEAKER)
+                    val listens = studioVisible && c.microphoneRequested && hasMicPermission()
+                    val inId = if (!listens) 0 else if (chosenInput == InputDevice.Mic) builtinMicId(am)
+                    else usbInputs.firstOrNull { InputDevice.Usb(it.name) == chosenInput }?.id ?: 0
+                    val input = if (inId == 0) InputDevice.None else chosenInput
+                    c.openStreams(inId, outId, input, outDevice?.key ?: PHONE_SPEAKER) {
+                        Engine.openDemandStreams(inId, outId, org.paw.app.model.SAMPLE_RATE, input == InputDevice.Mic)
+                    }
                 }
                 val deviceIds = remember(devices) { devices.map { it.id } }
-                // Everything the open streams go by but the microphone being away.
-                val route = listOf(controller, chosenInput, outDevice?.id, hasMic, deviceIds, foregroundEpoch)
+                val route = listOf(controller, chosenInput, outDevice?.id, deviceIds, foregroundEpoch)
                 val opened = remember { arrayOfNulls<Any>(1) }
-                LaunchedEffect(route, away) {
+                LaunchedEffect(route, demand, hasMic) {
                     val c = controller ?: return@LaunchedEffect
-                    // Playing needs no microphone. It is asked for where it is used.
-                    if (!hasMic && !away && opened[0] != route) permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    if (c.hidden && !c.status.recording && !c.status.recPending) return@LaunchedEffect
                     val was = opened[0] as? List<*>
-                    // Only that changed: whatever plays is not cut off for it.
-                    if (was == route) snapshotFlow { c.quietNow }.first { it }
-                    // Something was plugged in or pulled out with the song open.
-                    else if (was != null && was[0] === c && was.last() == foregroundEpoch) {
-                        // A take isn't moved to another microphone halfway. It
-                        // goes on where it is until it ends, or its microphone goes.
-                        if (chosenInput != c.currentInput) snapshotFlow { (!c.status.recording && !c.status.recPending) || c.status.deviceLost }.first { it }
-                        // One plug arrives as several devices, one after the
-                        // other. Opened once, when they are all there, it is one
-                        // change to hear and not three. Another track's input
-                        // was only chosen: that is there already.
-                        if (was[2] != outDevice?.id || was[4] != deviceIds) delay(PLUG_SETTLES_MS)
+                    if (was != null && was[0] === c) {
+                        // Do not switch the live microphone during a take or while its writer drains.
+                        if (!demand || chosenInput != c.currentInput) {
+                            snapshotFlow { (!c.status.recording && !c.status.recPending) || c.status.deviceLost }.first { it }
+                        }
+                        if (was[2] != outDevice?.id || was[3] != deviceIds) delay(PLUG_SETTLES_MS)
                     }
                     opened[0] = route
                     reopenStreams(c)
-                    // A yanked cable flags deviceLost; reopen on the devices we
-                    // still have. Watched as a flow, not as a composition read:
-                    // this is the nav root, and it must not re-execute per poll.
-                    // What is still connected is known a moment later, and
-                    // starts all of this over by itself.
+                    if (demand && !hasMicPermission() && studioPermission == null && micAnswer == null) {
+                        studioPermission = c
+                        permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    }
                     snapshotFlow { c.status.deviceLost }.collect { lost ->
                         if (lost) { delay(PLUG_SETTLES_MS); reopenStreams(c) }
                     }
@@ -737,13 +740,13 @@ class MainActivity : ComponentActivity() {
                         BackHandler { back() }
                         // A JNI call that takes the engine's control lock:
                         // read it once per route, not once per recomposition.
-                        val latencyFrames = remember(c?.activeOutputRoute) {
+                        val latencyFrames = remember(c?.activeOutputRoute, c?.latencyInput, c?.latencyVersion) {
                             c?.let {
                                 Latency.frames(
                                     this@MainActivity,
                                     it.activeOutputRoute,
                                     Engine.routeLatencyFrames(),
-                                    it.currentInput,
+                                    it.latencyInput,
                                 )
                             } ?: 0L
                         }
@@ -853,10 +856,7 @@ class MainActivity : ComponentActivity() {
         hidden = false
         shown?.hidden = false
         SocialSession.current?.cameBack()
-        if (streamsReleased) {
-            streamsReleased = false
-            foregroundEpoch++
-        }
+        foregroundEpoch++
     }
 
     /**
@@ -880,9 +880,9 @@ class MainActivity : ComponentActivity() {
         val busy = lifecycleStateBuf[ST_TRANSPORT] != TRANSPORT_STOPPED.toLong() ||
             lifecycleStateBuf[ST_RECORDING] != 0L ||
             lifecycleStateBuf[ST_REC_PENDING] != 0L
+        Engine.releaseIdleInput()
         if (!open || busy) return
         Engine.closeStreams()
-        streamsReleased = true
     }
 
     override fun onDestroy() {
