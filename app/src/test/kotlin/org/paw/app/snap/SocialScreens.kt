@@ -667,7 +667,7 @@ class SocialScreens : SnapshotBase() {
         look("social-listener-plus", s)
         text("Make music too").performClick()
         wait("the studio") { s.tab == Tab.Studio && !s.listener }
-        assertEquals(1, icons("Studio")); assertEquals(1, icons("Radio")); assertEquals("", door.asked)
+        assertEquals(1, icons("Studio")); assertEquals("For artists, Radio is in the feed", 0, icons("Radio")); assertEquals("", door.asked)
     }
 
     @Test fun plus() {

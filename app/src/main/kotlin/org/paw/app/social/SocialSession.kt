@@ -959,8 +959,10 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         val result = quietly { api.me() } ?: return@launch
         // Don't put an old account back on the screen after sign-out or a switch.
         if (token == requested) result.optJSONObject("user")?.let {
+            val was = listener
             me = Profile.from(it)
-            if (!pickedTab && stack.isEmpty() && tab in listOf(Tab.Feed, Tab.Radio)) tab = Tab.home(listener)
+            // Only when the first screen was the wrong one for them: an artist on Radio stays there.
+            if (listener != was && !pickedTab && stack.isEmpty() && tab == Tab.home(was)) tab = Tab.home(listener)
         }
     }
 
