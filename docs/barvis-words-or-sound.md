@@ -48,11 +48,14 @@ The server keeps the map only with `BARVIS_LEADS` on, and only if it is version 
 - A map that is missing, too long, the wrong shape or out of range is dropped and the song still posts.
 - 23 whole recordings (6 finished songs, 17 beats and clips): 23 maps, none failed, none wrong when measured again with separate filters. The phone's and the website's build gave the same map for all of them.
 - Wrong maps put in on purpose: another song's was caught 228 of 258 times, a stuck one 23 of 23, one shifted by ten seconds 14 of 23, one played backwards 13 of 23.
+- The same drop made two to six times is said once, with its times. A song's last ten seconds that can be heard are its ending and aren't named.
+- Eight songs by two singers: seven had been heard, and all seven were marked as mostly sung by the pace of the words. Songs tagged for how they sound never turn to the lyrics, and a song tagged for its words goes no further than both when it is sung.
 - Silence, clips under the limit, 15 minutes, mono, odd sample rates, clipping, damaged and cut-off files: no crash and no lost post.
 
 ## Not done
 
-- The parts have been marked on three songs, and the artist hasn't corrected them yet.
+- The parts have been marked on three songs, and nobody has corrected them.
+- The sound notes say what happens and when, not yet why it matters.
 - Some wrong maps get past the check, most of all of songs that stay the same from start to end.
 - Pitch, tone and feeling can't be told from a finished mix.
 - Not run on a phone, and no artist has read these reviews.
