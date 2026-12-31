@@ -708,6 +708,34 @@ div.under:has(> .comment) { height: auto; }
 .station .knobs { display: flex; align-items: center; gap: 20px; margin-top: 14px; }
 .c196 { width: 196px; border-radius: 18px; }
 .t16 { font-size: 16px; }
+/* The Radio tab: a dial over what is on, in the colours of the song. */
+.rdpage { position: relative; isolation: isolate; overflow: hidden; }
+.rdback { position: absolute; inset: 0 0 auto; height: min(620px, 78%); z-index: -1; overflow: hidden; background: linear-gradient(160deg, color-mix(in srgb, var(--a) 46%, var(--bg)), color-mix(in srgb, var(--b) 30%, var(--bg))); mask-image: linear-gradient(#000 35%, transparent); -webkit-mask-image: linear-gradient(#000 35%, transparent); }
+.rdback .cover { position: absolute; inset: -15%; width: 130%; height: 130%; aspect-ratio: auto; border-radius: 0; filter: blur(46px) saturate(1.25); opacity: .55; }
+.rdback::after { content: ''; position: absolute; inset: 0; background: #090C1570; }
+.rdpage > .topbar { background: none; }
+.rddial { position: relative; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none !important; mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent); }
+.rddial::-webkit-scrollbar { display: none; }
+.rddial > div { display: flex; width: max-content; min-width: 100%; padding: 0 42%; background: repeating-linear-gradient(90deg, #E9EDF859 0 1.5px, transparent 1.5px 11px) left bottom / 100% 9px no-repeat; }
+.rddial button { position: relative; flex: none; height: 62px; padding: 0 17px 24px; color: var(--text); opacity: .68; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.rddial button::after { content: ''; position: absolute; left: 50%; bottom: 0; width: 2px; height: 16px; margin-left: -1px; border-radius: 2px; background: var(--text); opacity: .7; }
+.rddial button[aria-checked=true] { color: var(--warn); opacity: 1; font-size: 17px; font-weight: 700; }
+.rddial button[aria-checked=true]::after { width: 3px; height: 26px; margin-left: -1.5px; background: var(--warn); opacity: 1; box-shadow: 0 0 12px var(--warn); }
+.rddial button:focus-visible { outline-offset: -4px; }
+.rdstage { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 22px 20px 4px; }
+.rdart { position: relative; width: min(66vw, 268px, 40vh); }
+.rdart > .cover { width: 100%; border-radius: 24px; box-shadow: 0 18px 50px #0009, 0 0 0 1px #ffffff14; }
+.rdlive { position: absolute; left: 12px; top: 12px; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; background: #090C15CC; color: #fff; font-size: 12px; font-weight: 700; }
+.rdlive > i { width: 8px; height: 8px; border-radius: 50%; background: var(--red); animation: rdon 1.8s ease-in-out infinite; }
+@keyframes rdon { 50% { opacity: .35; } }
+.rdsong { display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; text-align: center; }
+.rdsong > a { max-width: 100%; color: var(--text); }
+.rdsong > .rdby { font-size: 16px; opacity: .82; padding: 2px 0; }
+.rdsong > .small:not(.gold) { color: var(--text); opacity: .78; }
+.rdknobs { display: flex; align-items: center; gap: 26px; }
+.rdstage > .tiny { color: var(--text); opacity: .72; }
+.rdnext { min-width: 0; }
+@media (max-height: 640px) and (max-width: 719px) { .rdstage { gap: 12px; padding-top: 14px; } .rdart { width: 34vh; } }
 .mid.wide { padding: 10px 32px; }
 .ontag { flex: none; display: inline-flex; align-items: center; gap: 4px; margin: 0 4px; padding: 3px 9px; border-radius: 99px; background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); font-size: 11.5px; line-height: 15px; font-weight: 600; }
 .sheetlist.tall { max-height: min(640px, 72vh); }
@@ -815,16 +843,10 @@ div.under:has(> .comment) { height: auto; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* Listening: the front page, the stations, the player with its queue, and what a song is like */
-.lmlead { display: flex; align-items: center; gap: 14px; margin: 8px 14px; padding: 12px 14px; border-radius: 20px; background: var(--panel); color: var(--text); }
-.lmlead .grow { display: flex; flex-direction: column; min-width: 0; }
-.lmspot { flex: none; width: 48px; height: 48px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
-.lmgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 8px 16px 0; }
 .lmtile { position: relative; flex: none; width: 150px; min-height: 104px; padding: 12px 12px 48px; border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; gap: 2px; background: linear-gradient(150deg, color-mix(in srgb, var(--a) 46%, transparent), color-mix(in srgb, var(--b) 26%, transparent)), var(--panel); color: var(--text); }
-.lmgrid .lmtile { width: auto; }
 .lmtile .tiny { color: var(--text); opacity: .82; }
 .lmtile > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .28; }
 .lmtile > :not(img) { position: relative; }
-.lmtile.radio { --a: var(--warn); --b: var(--accent); }
 .lmtile.on { box-shadow: inset 0 0 0 2px var(--accent); }
 .lmtile > .lmplay { position: absolute; right: 6px; bottom: 6px; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--text); color: var(--ink); }
 .lmsong { flex: none; display: flex; flex-direction: column; gap: 4px; width: min-content; }
@@ -866,7 +888,7 @@ div.under:has(> .comment) { height: auto; }
   .lmplayer { display: grid; grid-template-columns: minmax(280px, 5fr) minmax(0, 6fr); align-items: start; gap: 20px; }
   .lmnow { position: sticky; top: 0; }
 }
-@media (max-width: 359px) { .lmnow { padding: 4px 14px 0; } .lmgrid { grid-template-columns: 1fr 1fr; } .lmknobs .ib { width: 44px !important; } }
+@media (max-width: 359px) { .lmnow { padding: 4px 14px 0; } .lmknobs .ib { width: 44px !important; } }
 
 /* Wide windows keep navigation beside the library. The open editor owns the full viewport. */
 @media (min-width: 720px) and (min-height: 480px) {
@@ -956,4 +978,8 @@ div.under:has(> .comment) { height: auto; }
   .bottombar .plus::after { display: none; }
   .shortcuts b { position: absolute; top: 0; right: 0; font-size: 10px; line-height: 16px; padding: 0 4px; }
   .feedlayout { padding-inline: 12px; }
+}
+@media (min-width: 960px) and (min-height: 480px) {
+  .rdnow:has(> .rdnext) { display: grid; grid-template-columns: minmax(300px, 5fr) minmax(0, 6fr); gap: 12px; align-items: center; }
+  .rdnow > .rdnext { margin: 14px 16px 0 0; padding-bottom: 10px; border-radius: 22px; background: #0C1120A6; }
 }

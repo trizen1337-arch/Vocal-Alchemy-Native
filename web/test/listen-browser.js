@@ -1,12 +1,12 @@
 // Listening, done in a real browser over the demo town, on a phone and at a
 // desk: a station, the player with its queue and its keys, looking around, what
 // one is asked by, and the long list of tags.
-//   node web/test/listen-browser.js [webkit|chromium]
+//   node web/test/listen-browser.js [webkit|chromium] [folder for pictures]
 import assert from 'node:assert/strict';
 import * as playwright from 'playwright';
 import { start } from './serve.js';
 
-const [kind = 'chromium'] = process.argv.slice(2);
+const [kind = 'chromium', out] = process.argv.slice(2);
 const browser = await playwright[kind].launch(), town = await start(), S = town.songs;
 const call = (who, method, path, body) => fetch(`http://127.0.0.1:${town.town}${path}`, { method, headers: { authorization: `Bearer ${town.tokens[who]}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then((r) => r.json());
 let bad = 0;
@@ -33,8 +33,8 @@ const PHONE = { width: 390, height: 844 }, SMALL = { width: 320, height: 568 }, 
 
 for (const [where, size] of [['phone', PHONE], ['a small phone', SMALL], ['a desk', DESK]]) {
   await run(`a station plays, goes on and opens as a player (${where})`, size, '/listen', async ({ page, see, press, state }) => {
-    await see('Your station').waitFor(); await see('For you').waitFor();
-    await press('Play Your station'); await soon(async () => (await state()).playing, 'it plays');
+    await see('For you').waitFor(); await page.getByRole('radio', { name: 'Your station' }).click(); await see('More about this station').waitFor(); assert.equal((await state()).id, null, 'looking plays nothing');
+    await press('Play the radio'); await soon(async () => (await state()).playing, 'it plays');
     assert.equal((await state()).station, 'you');
     await page.getByLabel('Open the player').click(); await see('Up next').waitFor();
     const was = await state(); await press('Next'); await soon(async () => (await state()).id !== was.id, 'the next one');
@@ -43,6 +43,18 @@ for (const [where, size] of [['phone', PHONE], ['a small phone', SMALL], ['a des
     await press('Keep playing').catch(() => {}); await see('Goes with it').click(); await soon(async () => (await page.locator('.lmqueue .row').count()) > 2, 'what goes with it');
   });
 }
+await run('the dial: quiet it only looks, playing it goes along, and the keys turn it', PHONE, '/radio', async ({ page, see, press, state }) => {
+  const dial = (name) => page.getByRole('radio', { name, exact: true }); await see('For you').waitFor(); assert.equal(await dial('Deivox Radio').getAttribute('aria-checked'), 'true');
+  await press('Play the radio'); await soon(async () => { const s = await state(); return s.playing && s.station === null; }, 'the line for everybody'); await see('On air').waitFor();
+  await dial('Deivox Radio').focus(); await page.keyboard.press('ArrowRight'); await soon(async () => { const s = await state(); return s.playing && s.station === 'you'; }, 'the next station plays');
+  await soon(() => page.evaluate(() => { const b = document.querySelector('.rddial'), on = b.querySelector('[aria-checked=true]').getBoundingClientRect(), r = b.getBoundingClientRect(); return Math.abs(on.left + on.width / 2 - r.left - r.width / 2) < 3; }), 'it stands at the needle');
+  await press('Pause the radio'); await soon(async () => !(await state()).playing, 'paused'); await dial('First listeners').click(); await see('More about this station').waitFor(); assert.equal((await state()).station, 'you'); assert.equal((await state()).playing, false);
+  await press('Play the radio'); await soon(async () => (await state()).station === 'new', 'that one'); await page.goto(`${town.url}/listen`); await see('Coming up').waitFor(); assert.equal(await dial('First listeners').getAttribute('aria-checked'), 'true');
+});
+if (out) for (const [name, size] of [['desk', DESK], ['small', { width: 360, height: 640 }], ['tablet', { width: 820, height: 1180 }]]) await run(`the Radio tab as it looks (${name})`, size, '/radio', async ({ page, see, press }) => {
+  await see('For you').waitFor(); await page.waitForTimeout(500); await page.screenshot({ path: `${out}/radio-${name}.png` });
+  await page.getByRole('radio', { name: 'Your station' }).click(); await see('More about this station').waitFor(); await press('Play the radio'); await see('On air').waitFor(); await page.waitForTimeout(700); await page.screenshot({ path: `${out}/radio-${name}-on.png` });
+});
 await run('a list: shuffle, repeat, the queue and the keys', DESK, '/liked', async ({ page, see, press, state }) => {
   await soon(async () => (await page.locator('.song').count()) > 2 || (await page.locator('.row').count()) > 2, 'the list'); const got = (await call('sots', 'GET', '/v1/listen/liked')).tracks.map((t) => t.id);
   await page.evaluate(async (id) => { const { player } = await import('/js/player.js'), { api } = await import('/js/core.js'); const l = (await api.get('/v1/listen/liked')).tracks; player.song(l.find((t) => t.id === id), l); }, got[0]);
@@ -61,7 +73,7 @@ await run('after a reload it is still there, and starts only when tapped', PHONE
   await page.locator('.mini').getByRole('button', { name: 'Play', exact: true }).click(); await soon(async () => (await state()).playing, 'it goes on');
 });
 await run('a week of one\'s own: the same songs when they come back, and a note only if they want it', PHONE, '/listen', async ({ page, see, press, state }) => {
-  await press('Play Your week'); const was = await soon(async () => { const s = await state(); return s.playing && s; }, 'it plays'); assert.equal(was.station, 'week');
+  await page.getByRole('radio', { name: 'Your week' }).click(); await see('More about this station').waitFor(); await press('Play the radio'); const was = await soon(async () => { const s = await state(); return s.playing && s; }, 'it plays'); assert.equal(was.station, 'week');
   await page.goto(`${town.url}/station/week`); await see('New every Monday, and the same all week').waitFor(); const line = (await call('sots', 'GET', '/v1/radio/station?key=week')).line.map((t) => t.id); assert.deepEqual(was.queue.slice(0, line.length), line);
   await page.goto(`${town.url}/listening`); await page.getByRole('switch', { name: 'Tell me about my new week' }).click(); await soon(async () => (await call('sots', 'GET', '/v1/listen/settings')).tell, 'kept');
 });

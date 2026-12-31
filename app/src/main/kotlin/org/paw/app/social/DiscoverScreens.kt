@@ -63,7 +63,6 @@ fun DiscoverScreen(session: SocialSession) {
         Pull(load.busy, { load.again() }) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
                 OnAir(session)
-                if (!session.listener) ListenLead(session)
                 if (d != null) DiscoveryShelves(d, session)
                 if (!session.listener) {
                 Section("Get recognized")

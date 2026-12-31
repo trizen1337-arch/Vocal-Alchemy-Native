@@ -110,8 +110,8 @@ const FLOWS = {
     const [a, b] = [await call('kaylo', 'GET', '/v1/radio'), await call('nova_slate', 'GET', '/v1/radio')];
     assert.deepEqual(a.line.map((t) => t.id), b.line.map((t) => t.id));
     const p = await person('kaylo', '/radio'); await p.see('Coming up').waitFor(); assert.equal(await p.page.getByLabel("The team's picks").count(), 0);
-    const title = () => p.page.locator('.station a.h1').textContent(), first = await title();
-    await p.press('Next'); await p.page.waitForFunction((t) => document.querySelector('.station a.h1').textContent !== t, first); await p.done();
+    const title = () => p.page.locator('.rdsong a.h1').textContent(), first = await title();
+    await p.press('Next'); await p.page.waitForFunction((t) => document.querySelector('.rdsong a.h1').textContent !== t, first); await p.done();
     const l = await person('big_lenox', '/activity'); await l.see('is on Deivox Radio').waitFor(); await l.done();
   },
   async 'on somebody\'s song: they ask, a yes puts it on both pages, and a song that is long up gets its people'() {
