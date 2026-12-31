@@ -20,4 +20,4 @@ No extra question to the model and no second listen. The answer is a few words l
 
 ## Checked
 
-Server tests, and the question itself on nine songs without typed lyrics and two with. Not run: a real phone, the live server, ideas on the sound for a song by a singer.
+Server tests; the question itself on nine songs without typed lyrics and two with; and the ideas on the sound on what was measured in thirteen songs, eight of them sung. After the last try the model is asked for a spare idea, because one of the nine quoted a line he wasn't sure of and was left without; that change itself hasn't been tried with the model. Not run: a real phone, the live server.
