@@ -90,7 +90,7 @@ fun PostPage(session: SocialSession, route: Route.Post) {
 
 /** Where the song comes from: the studio's mixes, or any file on the phone. */
 @Composable
-private fun SongChoices(session: SocialSession, onPick: (Mixdown) -> Unit) {
+internal fun SongChoices(session: SocialSession, onPick: (Mixdown) -> Unit) {
     var copying by remember { mutableStateOf(false) }
     val file = rememberSoundPick(session, { copying = it }) { onPick(Mixdown(titleOf(it.name), it.file, System.currentTimeMillis())) }
     val mixes = rememberMixes(session)

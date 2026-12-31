@@ -58,6 +58,12 @@ fun TeamPage(session: SocialSession) {
                 fun waits(n: Int) = if (n > 0) "$n waiting" else "None"
                 Section("Look after it")
                 MenuRow("Reports", Glyph.Flag, detail = waits(s.optInt("reports")), arrow = true) { session.open(Route.Reports) }
+                if (rank > 2) {
+                    val on = session.load("features") { session.api.features() }.value
+                    // Opening a case takes the owner's key file, which has no business on a phone.
+                    if (on?.safety == true) MenuRow("Safety desk", Glyph.Shield, about = "Sexual, and about someone under 18. On the website, on your computer", arrow = true) { openLink(context, "$WEBSITE/safety") }
+                    if (on?.quiet == true) MenuRow("Quiet pages", Glyph.Lock, about = "Who may have one", arrow = true) { session.open(Route.QuietPeople) }
+                }
                 if (rank > 1) MenuRow("Problems", Glyph.Info, about = "What people say went wrong with the app", detail = waits(s.optInt("problems")), arrow = true) { session.open(Route.Problems) }
                 MenuRow("What the team did", Glyph.Clock, arrow = true) { session.open(Route.TeamLog) }
                 Section("Pick what's good")
@@ -201,7 +207,10 @@ fun ReportsPage(session: SocialSession) {
             if (list == null) item { Ready(load) {} }
             else if (list.isEmpty()) item { Empty(Glyph.Check, "All clear", "Nothing is waiting to be looked at.") }
             else items(list, key = { it.targetType + it.targetId }) { x ->
-                Panel {
+                if (x.safety) Panel {
+                    Text("A safety report", style = Type.title)
+                    Text(if (session.me?.team == 3) "This one is for you alone. Open the safety desk on the website, on your computer." else "The owner is looking after this.", style = Type.small)
+                } else Panel {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Tag(if (x.targetType == "user") "Person" else thing(x.targetType).replaceFirstChar { it.uppercase() }, Colors.on)
                         Spacer(Modifier.width(8.dp))
@@ -221,6 +230,7 @@ fun ReportsPage(session: SocialSession) {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (x.targetType in listOf("track", "battle", "playlist", "crew", "room", "beat")) TextAction("Look at it", { session.follow("${x.targetType}:${x.targetId}") })
+                        if (x.targetType == "quiet_page") TextAction("Look at it", { session.open(Route.QuietPageRoute(x.targetId)) })
                         if (x.targetType == "user" && x.ownerHandle != null) TextAction("Look at them", { session.open(Route.ProfilePage(x.ownerHandle)) })
                         Spacer(Modifier.weight(1f))
                         TextAction("Team tools", { session.teamTools(x.targetType, x.targetId) { load.again() } })

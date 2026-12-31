@@ -14,6 +14,15 @@ import { firstDay, town } from './town.js';
 let ahead = Math.max(0, 3600_000 - (Date.now() % 86400_000));
 const t = process.argv.includes('--first-day') ? firstDay(Date.now() + ahead) : await town(Date.now() + ahead);
 t.w.env.clock = () => Date.now() + ahead;
+async function quiet(who) {
+  const { env } = t.w, { FakeR2 } = await import('../test/fakes.js'), { makeKeys } = await import('../../../web/public/js/hold.js'), k = await makeKeys();
+  t.w.lockOwner();
+  Object.assign(env, { SAFETY_DESK: 'true', FAMILY_PAGES: 'true', HOLD: new FakeR2(), HOLD_PUBLIC_KEY: k.locks });
+  env.DB.db.prepare(`INSERT OR IGNORE INTO quiet_people (user_id, at) SELECT id, ? FROM users WHERE handle = ?`).run(Date.now() + ahead, who);
+  return k.opens;
+}
+// From the start with --quiet, for the app's tests, and with everyone's password typed just now.
+if (process.argv.includes('--quiet')) { await quiet('sots'); t.w.env.DB.db.prepare(`UPDATE sessions SET confirmed_at = ?`).run(Date.now() + ahead + 3600_000); }
 const lately = []; // the last requests, for a test that wants to know what it asked
 const server = createServer(async (req, res) => {
   const parts = [];
@@ -31,13 +40,7 @@ const server = createServer(async (req, res) => {
   // Or has so many credits: POST /demo/credits {"handle": "sots", "credits": 500}
   if (req.url === '/demo/credits') { const { handle: who, credits } = JSON.parse(body); t.w.env.DB.db.prepare(`UPDATE users SET credits = ? WHERE handle = ?`).run(credits, who); return res.end('{}'); }
   // Turns the safety desk and the quiet pages on, with a key made for it, and lets someone in: POST /demo/quiet {"handle": "sots"}. Answers with the half that opens.
-  if (req.url === '/demo/quiet') {
-    const { env } = t.w, { FakeR2 } = await import('../test/fakes.js'), { makeKeys } = await import('../../../web/public/js/hold.js'), k = await makeKeys(), { handle: who } = JSON.parse(body);
-    t.w.lockOwner();
-    Object.assign(env, { SAFETY_DESK: 'true', FAMILY_PAGES: 'true', HOLD: new FakeR2(), HOLD_PUBLIC_KEY: k.locks });
-    env.DB.db.prepare(`INSERT OR IGNORE INTO quiet_people (user_id, at) SELECT id, ? FROM users WHERE handle = ?`).run(Date.now() + ahead, who);
-    return res.end(JSON.stringify({ opens: k.opens }));
-  }
+  if (req.url === '/demo/quiet') return res.end(JSON.stringify({ opens: await quiet(JSON.parse(body).handle) }));
   // Opens the shop, with a stand-in for the payment company where whoever goes to pay has paid: POST /demo/shop {"site": "http://localhost:8788"}
   if (req.url === '/demo/shop') {
     const { site } = JSON.parse(body), { env } = t.w, SECRET = 'whsec_demo';

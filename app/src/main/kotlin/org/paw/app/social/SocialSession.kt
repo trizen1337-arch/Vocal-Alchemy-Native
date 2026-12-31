@@ -99,6 +99,10 @@ sealed interface Route {
     data object TwoStep : Route
     data object NewPassword : Route
     data object Blocked : Route
+    data object QuietPages : Route
+    data class QuietPageRoute(val id: String) : Route
+    data class QuietSongRoute(val page: String) : Route
+    data object QuietPeople : Route
     data object MembershipPage : Route
     data object ReviewQueue : Route
     data object Team : Route

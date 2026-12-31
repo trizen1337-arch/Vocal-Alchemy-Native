@@ -283,7 +283,7 @@ class SocialApi(
     suspend fun report(type: String, id: String, reason: String, note: String = "") = post("/v1/reports", "targetType" to type, "targetId" to id, "reason" to reason, "note" to note.ifBlank { null })
     suspend fun reportQueue() = get("/v1/admin/reports").list("items") {
         ReportItem(it.optString("targetType"), it.optString("targetId"), it.optInt("reports"), it.strings("reasons"), it.optString("note"), it.optString("status"),
-            it.optString("ownerId"), it.str("ownerHandle"), it.optString("preview"), it.str("why"))
+            it.optString("ownerId"), it.str("ownerHandle"), it.optString("preview"), it.str("why"), it.optBoolean("safety"))
     }
     suspend fun teamCard(type: String, id: String) = TeamCard.from(get("/v1/team/$type/${q(id)}"))
     suspend fun teamLog(before: Long?): Pair<List<Deed>, Long?> { val r = get("/v1/admin/log" + (before?.let { "?before=$it" } ?: "")); return r.list("items", Deed::from) to if (r.isNull("next")) null else r.optLong("next") }
