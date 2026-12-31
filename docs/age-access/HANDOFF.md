@@ -18,10 +18,11 @@ It uses Codex's age bands, `account_age_signals` and age holds. There is no seco
 
 ## Not built
 
-1. **Android: nothing.** It needs (a) an `AgeAsker` interface with a version that answers "no signal", so the app builds without either Google library; (b) asking on first
-   opening and at joining, sending only the lower end of the range (`ageSignal: {source: "google_play" | "os", lower}` with sign-up, `POST /v1/me/age-signal` when signed in),
-   nothing on an error; (c) the under-18 screens, by `user.young` of `/v1/me`; (d) stopping after a song when `user.plain`; (e) the words for `kidshelf`,
-   `unkidshelf`, `young_ok` and `young_no` in `TeamTools.kt`. **Until (c) is there, leave `AGE_SIGNAL` and `YOUNG_ACCOUNTS` off**: an old app would only show refusals.
+1. **Android: only the asking is built.** On opening and after signing in, the app asks Google for the range, if the copy has Google's library in it and `/v1/features` says
+   `ages.ask`, and sends the lower end alone: `StoreAge.kt`, `SocialSession.askAge`, `app/src/age`, `app/src/noage`. It keeps only when it asked, waits 30 days before asking
+   again, and does nothing on an error. Still to do: (c) the under-18 screens, by `user.young` of `/v1/me`; (d) stopping after a song when `user.plain`; (e) the words for
+   `kidshelf`, `unkidshelf`, `young_ok` and `young_no` in `TeamTools.kt`. **Until (c) is there, leave `AGE_SIGNAL` and `YOUNG_ACCOUNTS` off**: an old app would only show refusals.
+   The "Are you 18 or older?" page still comes before the asking.
 2. `PlayAge.kt` still asks "Are you 18 or older?" of the whole Play copy. It has to give way once a younger group opens.
 3. `/privacy`, `/rules` and Google Play's Data safety form don't say any of this yet.
 4. No way to move up at a birthday: a new signal from the same sign-in or the owner's review does it. A parent can't.
@@ -89,17 +90,20 @@ The FTC's duty to take intimate pictures down within 48 hours of a request, also
 
 - `com.google.android.play:age-signals` 0.0.6: **C** its [terms](https://developer.android.com/google/play/age-signals) limit what the answer may be used for and allow it only in apps updated by Google Play. **R** closed, with limits GPLv3 section 10 doesn't allow.
 - `androidx.credentials.agesignals` 1.0.0-alpha01: **R** the first part is AndroidX, normally Apache 2.0, and fits. The part that gets the answer, `agesignals-provider-play-services`, works through Google Play services and most likely brings closed code. Without it there is no answer.
-- **Neither licence file was read**: they are on `dl.google.com`, which this machine may not reach. Codex may be able to read the two `.pom` files. Neither library was added.
+- **Neither licence file was read**: they are on `dl.google.com`, which this machine may not reach. Codex may be able to read the two `.pom` files. The first is now in the code (below), the second is not.
 
-The owner's choices:
+**The owner chose on Dec 31, 2026: add Google Play's library without asking PAW's author first.** So it is in the code, behind a switch of the build:
 
-1. **Ask PAW's author**, one person (Dirt-m), for a written permission that names Google's age library and its billing library. TAP's De-Esser and Tube Warmth need the same or stay out of that copy. Words for it are in `docs/audit/RESEARCH.md`, section 1.
-2. **Add it without waiting.** Meets California sooner, and most likely goes against PAW's licence. The billing library in the Play copy already has the same problem.
-3. **Wait, and hand out no new Android copies** until 1 is answered. Copies people have are due by July 1.
+- `-PvaPlay=true -PvaAge=true` puts it in. No workflow that makes a file for people passes `vaAge`; the `[quick]` check only compiles it. The direct download never has it, so it asks nobody:
+  the second library is the only way there, and it wasn't part of the choice.
+- The GPL's limits begin when a copy is handed out, also to testers. **A copy with it in most likely goes against PAW's licence, and only PAW's author (Dirt-m) can allow it**, with TAP's
+  author for the De-Esser and Tube Warmth. The owner's choice doesn't settle that for them. The billing library in the Play copy has the same problem already.
+- The choice was about the code, not a yes to a release. Handing out a copy built with `vaAge` needs the owner's own yes at that time.
+- Words for asking the author are in `docs/audit/RESEARCH.md`, section 1. Asking can still go on beside this.
 
 ## For California, what would have to be live, in order
 
-1. A yes to one of the choices above. 2. Android (a) and (b), and the library. 3. The migration, then this server with `AGE_SIGNAL` on. 4. The new app, on Google Play and as the direct download.
+1. The owner's yes to hand out a copy with Google's library in it. 2. Android (c) and (d), above. 3. The migration, then this server with `AGE_SIGNAL` on. 4. The new app, on Google Play and as the direct download.
 `FEED_NEEDS_AGE` can go on by itself after 3, once Android honours `user.plain`.
 
 ## Tests
@@ -109,7 +113,11 @@ The owner's choices:
 | `social/worker/test/ages.test.js` | 14 pass. One asks every address the server has as a waiting, a 13 to 15, a 16 to 17 and a posting account, and compares what opens |
 | Whole server suite | 495 of 495, run here |
 | Website's unit tests | 76 of 76, run here |
-| **Not tested** | the website's screens in any browser, Android, a phone, a real signal from Google, the migration on a copy of the live database, GitHub's checks (pushed with `[skip ci]`) |
+| `StoreAgeTest.kt` | 5 pass on GitHub: only when the server wants it, only the lower end, nothing kept of the answer, errors change nothing |
+| Android builds | the ordinary copy, the Google Play copy and the one with `vaAge` all compile on GitHub |
+| **Found by GitHub's browser run and fixed** | `aa5157b` drew a hidden second copy of the tab behind every page, for everybody (`been.current` in `app.js`). **Whoever joined `aa5157b` needs the commit after `c120163` too** |
+| Not from this work | `UploadsTest.oneAfterTheOther` can fail by chance: it reads a list the test's server is still adding to |
+| **Not tested** | the under-18 pages in any browser, a phone, a real answer from Google, the shrunk release build with `vaAge`, the migration on a copy of the live database |
 
 ## For Codex
 
