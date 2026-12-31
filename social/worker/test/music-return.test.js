@@ -99,3 +99,8 @@ test('songs from before are looked through once, then only what is new or change
   w.env.DB.db.prepare(`UPDATE music_profiles SET data = ?`).run(JSON.stringify({ x: { sound: { trap: 0.9 }, ['x'.repeat(200_000)]: {} }, n: {} })); await forgetPool(w.env).run(); w.advance(DAY);
   const held = (await pool(w.env)).songs.length; assert.ok(held >= 5 && held < 10, `${held}`); assert.ok(w.sql(`SELECT MAX(LENGTH(value)) n FROM cache`).n < 1_900_000);
 });
+
+test('across the map never names a song of somebody who is blocked', async () => {
+  const { w, people } = await town(12), ann = await w.user('ann'); for (const p of people.slice(1)) await w.put(`/v1/users/ann/block`, p);
+  for (let i = 0; i < 12; i++) { const r = (await w.get('/v1/radio/station?key=mix', ann)).body; assert.ok(r.line.every((t) => t.artist.handle === 'artist0')); assert.ok(!/Song ([1-9])/.test(JSON.stringify(r.why)), JSON.stringify(r.why)); }
+});

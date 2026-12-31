@@ -191,7 +191,7 @@ const PAGE = 40;
 export async function history(request, env, url) {
   const user = await requireUser(request, env), l = await listenerOf(env, user);
   const { rows, next } = await played(env, l, Number(url.searchParams.get('before')) || Infinity, PAGE);
-  const tracks = await trackViews(env, await hearable(env, rows.map((r) => r.id), user.id), user.id), at = new Map(rows.map((r) => [r.id, r.at]));
+  const tracks = await trackViews(env, await hearable(env, rows.map((r) => r.id), user.id, { clean: l.young }), user.id), at = new Map(rows.map((r) => [r.id, r.at]));
   return privateJson({ plays: tracks.map((track) => ({ track, at: at.get(track.id) })), next });
 }
 async function played(env, l, before, n) {
@@ -207,9 +207,9 @@ export async function clearHistory(request, env) {
 }
 /** GET /v1/listen/liked?before= : the songs they liked, newest first. */
 export async function liked(request, env, url) {
-  const user = await requireUser(request, env), before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
+  const user = await requireUser(request, env), l = await listenerOf(env, user), before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
   const rows = (await env.DB.prepare(`SELECT track_id id, created_at at FROM likes WHERE user_id = ? AND created_at < ? ORDER BY created_at DESC LIMIT ?`).bind(user.id, before, PAGE + 1).all()).results;
-  const tracks = await trackViews(env, await hearable(env, rows.slice(0, PAGE).map((r) => r.id), user.id), user.id);
+  const tracks = await trackViews(env, await hearable(env, rows.slice(0, PAGE).map((r) => r.id), user.id, { clean: l.young }), user.id);
   return privateJson({ tracks, next: rows.length > PAGE ? rows[PAGE - 1].at : null });
 }
 
@@ -319,7 +319,10 @@ export async function station(request, env, url) {
   const make = { ...s.make }, songs = await pool(env);
   if (s.across) {
     // From whatever was on last, or from anywhere: a bridge each time.
-    const last = songs.songs.find((x) => x.id === [...not].at(-1)), start = last ?? songs.songs[Math.floor(rand(env) * songs.songs.length)], title = start && (await env.DB.prepare(`SELECT title FROM tracks WHERE id = ? AND status = 'live'`).bind(start.id).first())?.title;
+    let start = songs.songs.find((x) => x.id === [...not].at(-1)) ?? songs.songs[Math.floor(rand(env) * songs.songs.length)];
+    // Its title is said out loud, so it has to be one they may hear.
+    if (start && !(await hearable(env, [start.id], user.id, { clean: l.clean })).length) start = null;
+    const title = start && (await env.DB.prepare(`SELECT title FROM tracks WHERE id = ? AND status = 'live'`).bind(start.id).first())?.title;
     Object.assign(make, { target: start?.p ?? null, words: title ? `like “${title}”` : 'too', seats: 'BBFBWBBFBW' });
   }
   if (skipped.length) make.avoid = songs.songs.filter((x) => skipped.includes(x.id)).map((x) => x.v);
@@ -383,7 +386,7 @@ async function stationGroups(env, l) {
 export async function home(request, env) {
   const user = await requireUser(request, env), l = await listenerOf(env, user);
   const p = await taste(env, l), rest = await resting(env, user.id), { rows } = await played(env, l, Infinity, 12);
-  const again = await trackViews(env, await hearable(env, rows.map((r) => r.id), user.id), user.id);
+  const again = await trackViews(env, await hearable(env, rows.map((r) => r.id), user.id, { clean: l.clean }), user.id);
   const you = await suggest(env, l, { target: p, words: 'like what you play', n: 12, rest, known: await knownTo(env, l), seats: M.yours }), taken = new Set(you.line.map((t) => t.id));
   // One song they liked or finished lately, and what goes with it.
   const last = l.personal && await env.DB.prepare(`SELECT track_id id FROM (SELECT track_id, created_at at FROM likes WHERE user_id = ?1 AND created_at > ?2 UNION ALL SELECT track_id, created_at FROM plays WHERE user_id = ?1 AND finished = 1 AND created_at > ?2) x JOIN tracks t ON t.id = x.track_id AND t.user_id != ?1 ORDER BY at DESC LIMIT 1`).bind(user.id, Math.max(l.since, now(env) - 30 * DAY)).first();
