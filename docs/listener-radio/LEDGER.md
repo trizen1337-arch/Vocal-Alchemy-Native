@@ -12,7 +12,9 @@ deployed or published, no paid service was added, and accounts for minors stay o
 integration baseline `461097e`, the share page fix, Codex's sign-in work `1276e12`, Beat Maker 2 and Barvis's writing help.
 On that exact commit, before any change: 407 of 407 server tests and 68 of 69 website tests here (one is skipped by
 design). On GitHub, "Social backend checks", "Browser compatibility" and "Deivox desktop previews" had passed for it.
-"Website checks" passed after that. "Core loop checks" was still on its last job, the emulator, when this was written.
+"Website checks" passed after that. "Core loop checks" built it, passed 872 of 872 tests and 43 of 44 on the emulator. The
+one left, a microphone calibration test, pressed another button of the same name. Its owner mended the test in `f034bda`,
+which changes no part of the app and is merged here.
 
 ## Steps
 
@@ -67,3 +69,9 @@ song's details 3 ms. Every new question to the database goes by an index, except
 from, once in ten minutes, and the search for songs without a profile, once a day.
 
 **Never done:** a real phone, a real iPhone, real songs through the pulse finder, real listeners, the real database.
+
+## Putting it together with the other branches
+
+Tried with `git merge-tree` on Dec 31, 02:53 UTC, changing nothing there. `claude/deivox-web-dx-consolidation` is in already.
+`claude/deivox-web-family-pages` and `claude/family-pages-android` touch the same lines in `settle.js` and `app.js`, and
+`claude/deivox-web-dx-staff-roles` in `app.js` and `same.test.js`: keep both sides, they are lists of pages and of things to do. Migrations: this one is 0045. 0043 and 0044 are the family pages'.

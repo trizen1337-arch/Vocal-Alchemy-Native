@@ -102,6 +102,9 @@ the player with its queue. From a song there is a way to its artist, its beat, c
 
 ## Costs
 
-No AI call anywhere in this. The songs to choose from are held for ten minutes in the server's cache and in memory, at
-most 1600, at most 12 by one artist. A choice took about 14 ms for 1600 songs on our test machine. A page of Listen reads a few
-hundred rows of the database, most of them by index. See "Checks" in the [ledger](LEDGER.md).
+No AI call anywhere in this, and no new service. The songs to choose from are held for ten minutes in the server's cache
+and in memory, at most 1600, at most 12 by one artist. On our test machine a choice takes about 15 ms for 1600 songs, and about
+29 ms more when a copy of the server has just started and reads them in. The $5 plan includes 30 million ms of computing
+a month (Cloudflare's price page, read Dec 31, 2026). That is some 650,000 lines of songs even if every one needed both,
+and more is $0.02 for each further million ms. A page of Listen reads a few hundred rows of the database, most of them by
+index; 25 billion a month are included. See "Checks" in the [ledger](LEDGER.md).
