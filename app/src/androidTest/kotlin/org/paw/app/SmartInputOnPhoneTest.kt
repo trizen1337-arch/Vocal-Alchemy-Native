@@ -7,6 +7,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import java.io.File
@@ -91,7 +93,21 @@ class SmartInputOnPhoneTest {
         c.projectDir.deleteRecursively()
     }
 
-    private fun shown(): String = phone.findObjects(By.pkg(context.packageName)).mapNotNull { it.text }.distinct().joinToString(" | ")
+    private fun shown(): String = phone.findObjects(By.pkg(context.packageName)).mapNotNull { runCatching { it.text }.getOrNull() }.distinct().joinToString(" | ")
+
+    /**
+     * Looks at the screen as it is. Android keeps a copy of it for tests, and in the long settings that copy went on
+     * showing the button after the panel had opened: the picture had the panel, the copy didn't until it was dropped.
+     */
+    private fun appears(what: BySelector, ms: Long): Boolean {
+        val until = System.currentTimeMillis() + ms
+        while (true) {
+            if (Build.VERSION.SDK_INT >= 34) tools.uiAutomation.clearCache()
+            if (phone.hasObject(what)) return true
+            if (System.currentTimeMillis() > until) return false
+            Thread.sleep(100)
+        }
+    }
 
     private fun tap(label: String) {
         val button = phone.wait(Until.findObject(By.text(label)), 10_000) ?: throw AssertionError("No “$label”. On the screen: ${shown()}")
@@ -174,15 +190,19 @@ class SmartInputOnPhoneTest {
         assertTrue("the settings", phone.wait(Until.hasObject(By.text("Report a problem")), 10_000) == true)
         phone.waitForIdle()
         for (attempt in 0 until 8) { if (phone.hasObject(target)) break; up() }
-        // A swipe rolls on for a moment: it has to lie still before a finger can meet it.
-        var at = phone.findObject(target)?.visibleBounds
-        for (look in 0 until 20) { Thread.sleep(250); val now = phone.findObject(target)?.visibleBounds; if (now != null && now == at) break; at = now }
+        // A swipe rolls on for a moment: it has to lie still before a finger can meet it, and whole on the screen, not with its edge.
+        fun where() = runCatching { phone.findObject(target)?.visibleBounds }.getOrNull()
+        fun still(): android.graphics.Rect? { var at = where(); for (look in 0 until 20) { Thread.sleep(250); val now = where(); if (now != null && now == at) break; at = now }; return at }
+        var at = still()
+        for (attempt in 0 until 3) { if (at != null && at.bottom < phone.displayHeight * 4 / 5) break; up(); at = still() }
+        fun state() = ui { "${c.status} testing ${c.latencyTesting}" }
+        say("button", "$at of ${phone.displayWidth}x${phone.displayHeight}, ${phone.findObjects(target).size} of them, ${state()}")
         tap("Calibrate Input")
-        assertTrue("the panel opens", phone.wait(Until.hasObject(By.textStartsWith("Live input level")), 5_000) == true)
+        assertTrue("the panel opens. Button $at, now ${where()}. ${state()}. On the screen: ${shown()}", appears(By.textStartsWith("Live input level"), 5_000))
         // It opens downwards, and its button can lie under the edge of the screen.
         val start = By.text("Measure quiet")
-        for (attempt in 0 until 4) { if (phone.wait(Until.hasObject(start), 2_000) == true) break; up() }
-        assertTrue("the button in it", phone.hasObject(start))
+        for (attempt in 0 until 4) { if (appears(start, 2_000)) break; up() }
+        assertTrue("the button in it", appears(start, 2_000))
     }
 
 }
