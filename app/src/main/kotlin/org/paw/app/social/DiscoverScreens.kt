@@ -63,8 +63,8 @@ fun DiscoverScreen(session: SocialSession) {
         Pull(load.busy, { load.again() }) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 30.dp)) {
                 OnAir(session)
-                ListenLead(session)
                 if (d != null) DiscoveryShelves(d, session)
+                if (!session.listener) {
                 Section("Get recognized")
                 val prize = d?.contests?.firstOrNull()
                 Lead(Glyph.Trophy, "Contests", Colors.warn, if (prize != null) if (d.contests.size == 1) prize.prize.ifBlank { "1 open" } else "${d.contests.size} open" else null) { session.open(Route.Contests) }
@@ -72,13 +72,15 @@ fun DiscoverScreen(session: SocialSession) {
                 Lead(Glyph.Group, "Crew clash", FeatColor, d?.clashLeader?.let { "$it leads" }) { session.open(Route.Charts("crews")) }
                 Lead(Glyph.Chart, "Charts", Colors.accent) { session.open(Route.Charts()) }
                 Lead(Glyph.Rocket, "Your career", Colors.on, session.me?.let { count(it.credits, "credit") }) { session.open(Route.CareerPage) }
+                }
                 Section("Connect")
+                if (session.listener) Lead(Glyph.Chart, "Charts", Colors.accent) { session.open(Route.Charts()) }
                 Lead(Glyph.Gem, "Judge new music", Colors.warn) { session.open(Route.Judge) }
                 Lead(Glyph.Battle, "Battles", BattleColor, d?.let { if (it.liveBattles > 0) "${it.liveBattles} on now" else if (it.openCalls > 0) "${it.openCalls} open" else null }) { session.open(Route.Battles()) }
-                Lead(Glyph.Handshake, "Collabs", Colors.accent, d?.openCollabs?.takeIf { it > 0 }?.let { "$it open" }) { session.open(Route.Collabs(0)) }
+                if (!session.listener) Lead(Glyph.Handshake, "Collabs", Colors.accent, d?.openCollabs?.takeIf { it > 0 }?.let { "$it open" }) { session.open(Route.Collabs(0)) }
                 Lead(Glyph.Chat, "Chats", Color(0xFF45A6F5), d?.online?.takeIf { it > 1 }?.let { "$it online" }, dot = true) { session.open(Route.Chats) }
                 Lead(Glyph.Handshake, "Crews", FeatColor) { session.open(Route.Crews) }
-                Lead(Glyph.Beat, "Beats", Colors.on, d?.beats?.takeIf { it > 0 }?.let { compact(it) }) { session.open(Route.Beats()) }
+                if (!session.listener) Lead(Glyph.Beat, "Beats", Colors.on, d?.beats?.takeIf { it > 0 }?.let { compact(it) }) { session.open(Route.Beats()) }
                 if (d == null) Ready(load) {} else {
                     if (d.top.isNotEmpty()) { Section("Top this week", "Charts", Glyph.Fire, Color(0xFFFF9A4D)) { session.open(Route.Charts()) }; Shelf { for (t in d.top) SongTile(t, session, d.top) } }
                     if (d.battles.isNotEmpty()) { Section("Pick a side", "All", Glyph.Battle, BattleColor) { session.open(Route.Battles()) }; for (b in d.battles.take(3)) BattleRow(b, session) }

@@ -151,11 +151,11 @@ fun TopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, 
 
 /** A whole pushed screen: its bar on top and [content] under it, clear of the phone's bars and the keyboard. */
 @Composable
-fun Page(title: String, session: SocialSession, subtitle: String? = null, close: Boolean = false, clear: Boolean = false, actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
-    // [clear] lets what is behind the page show through its top.
+fun Page(title: String, session: SocialSession, subtitle: String? = null, close: Boolean = false, clear: Boolean = false, root: Boolean = false, actions: @Composable RowScope.() -> Unit = {}, content: @Composable ColumnScope.() -> Unit) {
+    // [clear] lets what is behind the page show through its top; [root] is a tab, with nothing to go back to.
     val back = if (clear) Color.Transparent else Colors.bg
     Column(Modifier.fillMaxSize().background(back).safeDrawingPadding()) {
-        TopBar(title, { session.back() }, subtitle = subtitle, close = close, actions = actions, back = back)
+        TopBar(title, if (root) null else ({ session.back(); Unit }), subtitle = subtitle, close = close, actions = actions, back = back)
         content()
     }
 }

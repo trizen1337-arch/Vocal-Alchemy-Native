@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -186,22 +187,6 @@ private fun StationTile(session: SocialSession, name: String, about: String, see
 private fun StationTile(session: SocialSession, s: StationCard, by: String?, modifier: Modifier) =
     StationTile(session, s.name, s.about ?: if (by == "team") "Picked by the team" else count(s.songs, "song"), s.key, session.onAir && session.station?.key == s.key, modifier, s.cover, { session.open(Route.StationPage(s.key)) }) { session.tuneTo(s.key) }
 
-/** Deivox Radio among the stations: the same line for everybody. */
-@Composable
-private fun RadioTile(session: SocialSession, modifier: Modifier) {
-    val on = session.onAir && session.station == null
-    val busy = on && (session.player.playing || session.player.loading)
-    Box(modifier.height(112.dp).clip(RoundedCornerShape(18.dp)).background(Colors.panel).background(Brush.linearGradient(listOf(Colors.warn.copy(alpha = 0.42f), Colors.accent.copy(alpha = 0.26f)))).clickable { session.open(Route.Radio) }) {
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp)) {
-            Text("Deivox Radio", style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("The same line for everyone, live", style = Type.tiny.copy(color = Colors.text.copy(alpha = 0.82f)), maxLines = 2)
-        }
-        PlaySpot(busy, if (busy) "Pause the radio" else "Play the radio", 40.dp, Modifier.align(Alignment.BottomEnd).padding(6.dp)) {
-            if (on) session.player.toggle() else session.call { val r = session.api.radio(); if (r.line.isEmpty()) session.message = "Nothing on yet" else session.tuneIn(r.line, why = r.why) }
-        }
-    }
-}
-
 /** Songs in a sideways row, each with why it is there. */
 @Composable
 private fun Songs(session: SocialSession, line: List<Track>, why: Map<String, Why> = emptyMap()) = Shelf {
@@ -221,64 +206,29 @@ private fun Artists(session: SocialSession, list: List<Fitting>) = Shelf {
     }
 }
 
-/** On Discover, over everything else: the way in. */
-@Composable
-fun ListenLead(session: SocialSession) = Row(
-    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).clip(RoundedCornerShape(20.dp)).background(Colors.panel).clickable { session.open(Route.Listen) }.padding(horizontal = 14.dp, vertical = 12.dp),
-    verticalAlignment = Alignment.CenterVertically,
-) {
-    Box(Modifier.size(48.dp).clip(CircleShape).background(Colors.accent.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) { Icon(Glyph.Headphones, Colors.accent, 26.dp) }
-    Spacer(Modifier.width(14.dp))
-    Column(Modifier.weight(1f)) { Text("Listen", style = Type.title.copy(fontSize = 16.sp)); Text("Your station, moods, sounds and new artists", style = Type.small) }
-    Icon(Glyph.Right, Colors.dim, 18.dp)
-}
+// The rest of the Radio tab ----------------------------------------------------------
 
-// The front page -------------------------------------------------------------------
-
-@Composable
-fun ListenPage(session: SocialSession) {
-    val load = session.load("listen") { ListenHome.from(session.api.get("/v1/listen")) }
-    Page("Listen", session, actions = {
-        IconButton(Glyph.Heart, "Songs you like", { session.open(Route.Liked) })
-        IconButton(Glyph.Clock, "What you played", { session.open(Route.History) })
-        IconButton(Glyph.Settings, "Your listening", { session.open(Route.Listening) })
-    }) {
-        Pull(load.busy, { load.again() }) {
-            Ready(load, big = true) { d ->
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 34.dp)) {
-                    val top = d.stations.firstOrNull()
-                    if (top != null) item("top") {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            // The last one is Deivox Radio itself.
-                            for (two in (top.stations.map<StationCard, StationCard?> { it } + null).chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                for (s in two) if (s == null) RadioTile(session, Modifier.weight(1f)) else StationTile(session, s, top.by, Modifier.weight(1f))
-                                if (two.size == 1) Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-                    if (d.you.line.isEmpty()) item("none") { Empty(Glyph.Headphones, "Nothing to hear yet", "As soon as somebody posts a song, it can be heard here.") }
-                    else item("you") { Section(if (d.personal) "For you" else "A bit of everything", "Play all") { session.play(d.you.line.first(), d.you.line) }; Songs(session, d.you.line, d.you.why) }
-                    if (d.newest.isNotEmpty()) item("newest") { Section("New from artists you follow or like"); Songs(session, d.newest) }
-                    if (d.again.isNotEmpty()) item("again") { Section("Played lately", "All") { session.open(Route.History) }; Songs(session, d.again) }
-                    d.because?.let { (t, p) -> item("because") { Section("Because you like ${t.title}", "Station") { session.open(Route.StationPage("song:${t.id}")) }; Songs(session, p.line, p.why) } }
-                    if (d.fresh.isNotEmpty()) item("fresh") { Section("Waiting for their first listeners"); Songs(session, d.fresh) }
-                    if (d.artists.isNotEmpty()) item("artists") { Section("Artists that fit"); Artists(session, d.artists) }
-                    items(d.stations.drop(1), key = { "s-${it.id}" }) { g ->
-                        Section(g.name, if (g.id in setOf("mood", "sound", "voice", "moment")) "Look around" else null) { session.open(Route.Explore(g.id)) }
-                        Shelf { for (s in g.stations.take(16)) StationTile(session, s, g.by, Modifier.width(150.dp)) }
-                    }
-                    item("yours") {
-                        Section("Yours")
-                        MenuRow("Songs you like", Glyph.Heart, arrow = true) { session.open(Route.Liked) }
-                        MenuRow("Playlists", Glyph.List, arrow = true) { session.open(Route.Playlists(false)) }
-                        MenuRow("What you played", Glyph.Clock, arrow = true) { session.open(Route.History) }
-                        Section("Make something")
-                        MenuRow("Beats that go with your songs", Glyph.Beat, arrow = true) { session.open(Route.BeatsLike()) }
-                        MenuRow("Open the studio", Glyph.Mic, arrow = true) { session.select(Tab.Studio) }
-                    }
-                }
-            }
-        }
+/** Under the dial: songs that fit, and every other station. Deivox Radio and your own stations are on the dial itself. */
+fun LazyListScope.radioShelves(session: SocialSession, d: ListenHome) {
+    if (d.you.line.isNotEmpty()) item("you") { Section(if (d.personal) "For you" else "A bit of everything", "Play all") { session.play(d.you.line.first(), d.you.line) }; Songs(session, d.you.line, d.you.why) }
+    if (d.newest.isNotEmpty()) item("newest") { Section("New from artists you follow or like"); Songs(session, d.newest) }
+    items(d.stations.drop(1), key = { "s-${it.id}" }) { g ->
+        Section(g.name, if (g.id in setOf("mood", "sound", "voice", "moment")) "Look around" else null) { session.open(Route.Explore(g.id)) }
+        Shelf { for (s in g.stations.take(16)) StationTile(session, s, g.by, Modifier.width(150.dp)) }
+    }
+    if (d.fresh.isNotEmpty()) item("fresh") { Section("Waiting for their first listeners"); Songs(session, d.fresh) }
+    d.because?.let { (t, p) -> item("because") { Section("Because you like ${t.title}", "Station") { session.open(Route.StationPage("song:${t.id}")) }; Songs(session, p.line, p.why) } }
+    if (d.artists.isNotEmpty()) item("artists") { Section("Artists that fit"); Artists(session, d.artists) }
+    if (d.again.isNotEmpty()) item("again") { Section("Played lately", "All") { session.open(Route.History) }; Songs(session, d.again) }
+    item("yours") {
+        Section("Yours")
+        MenuRow("Songs you like", Glyph.Heart, arrow = true) { session.open(Route.Liked) }
+        MenuRow("Playlists", Glyph.List, arrow = true) { session.open(Route.Playlists(false)) }
+        MenuRow("What you played", Glyph.Clock, arrow = true) { session.open(Route.History) }
+        if (session.listener) return@item
+        Section("Make something")
+        MenuRow("Beats that go with your songs", Glyph.Beat, arrow = true) { session.open(Route.BeatsLike()) }
+        MenuRow("Open the studio", Glyph.Mic, arrow = true) { session.select(Tab.Studio) }
     }
 }
 
@@ -356,7 +306,7 @@ fun PlayingPage(session: SocialSession) {
     val now = loaded?.takeIf { it.artist.handle.isNotBlank() }?.let(session::now)
     val from = if (session.onAir) session.station?.name ?: "Deivox Radio" else null
     Page("Now playing", session, from, close = true, actions = { if (now != null) { IconButton(Glyph.Share, "Share", { session.share(now) }); MoreMenu(session.trackMenu(now), Glyph.Dots) } }) {
-        if (about == null) return@Page Empty(Glyph.Headphones, "Nothing is playing", "Pick a station or a song, and it plays on while you look around.", "Listen") { session.back(); session.open(Route.Listen) }
+        if (about == null) return@Page Empty(Glyph.Headphones, "Nothing is playing", "Pick a station or a song, and it plays on while you look around.", "Listen") { session.open(Route.Radio) }
         val busy = player.playing || player.loading
         val why = loaded?.let { session.why[it.id] }
         val next = queue.after(player.current)

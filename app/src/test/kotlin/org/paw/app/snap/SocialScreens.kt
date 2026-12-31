@@ -635,6 +635,41 @@ class SocialScreens : SnapshotBase() {
         wait("the battles") { s.stack.lastOrNull() is Route.Battles }
     }
 
+    /** Somebody who only listens: four tabs without the studio, and there and back in Settings and behind the +. */
+    @Test fun listener_mode() {
+        fun gone(t: String) = assertEquals("No “$t”", 0, compose.onAllNodesWithText(t).fetchSemanticsNodes().size)
+        fun icons(t: String) = compose.onAllNodesWithContentDescription(t).fetchSemanticsNodes().size
+        val s = DemoTown.session(Tab.Me, Route.Settings, handle = "rookiemarz")
+        val door = open(s)
+        waitFor("Listener mode")
+        assertTrue("Whoever was here before is an artist", !s.listener)
+        text("Studio settings")
+        text("Listener mode").performClick()
+        wait("a listener") { s.listener }
+        gone("Studio settings"); gone("Barvis can suggest me")
+        look("social-listener-settings", s)
+        compose.runOnIdle { s.back() }
+        waitFor("@rookiemarz")
+        assertEquals(1, icons("Radio")); assertEquals(0, icons("Studio")); gone("Not posted")
+        icon("Radio").performClick()
+        waitFor("Your station")
+        assertEquals("A tab has nothing to go back to", 0, icons("Back"))
+        look("social-listener-listen", s)
+        compose.runOnIdle { s.open(Route.ProfilePage("kaylo")); s.open(Route.Radio) }
+        assertTrue("From anywhere, Radio is the tab", s.tab == Tab.Radio && s.stack.isEmpty())
+        icon("Discover").performClick()
+        waitFor("Judge new music")
+        gone("Collabs"); gone("Get recognized")
+        look("social-listener-discover", s)
+        icon("More to do").performClick()
+        waitFor("Make music too")
+        gone("Make a beat")
+        look("social-listener-plus", s)
+        text("Make music too").performClick()
+        wait("the studio") { s.tab == Tab.Studio && !s.listener }
+        assertEquals(1, icons("Studio")); assertEquals(1, icons("Radio")); assertEquals("", door.asked)
+    }
+
     @Test fun plus() {
         val s = DemoTown.session()
         val door = open(s)
@@ -741,11 +776,29 @@ class SocialScreens : SnapshotBase() {
 
     // Deivox Radio, judge sessions and the team ----------------------------------------------
 
-    @Test fun radio() = shot("social-radio", "Coming up", DemoTown.session(Tab.Discover, Route.Radio))
+    @Test fun radio() = shot("social-radio", "Coming up", DemoTown.session(Tab.Radio))
+    @Test fun radio_further() = shot("social-radio-2", "Coming up", DemoTown.session(Tab.Radio), scrollTo = "Look around")
+    /** The dial: only looking while it is quiet, and heard at once while the radio is on. */
+    @Test fun turning_the_dial() {
+        val s = DemoTown.session(Tab.Radio)
+        open(s)
+        waitFor("Your station")
+        text("Your station").performClick()
+        waitFor("More about this station")
+        assertEquals("Nothing plays by looking", null, s.nowPlaying)
+        icon("Play the radio").performClick()
+        wait("it is on") { s.onAir && s.station?.key == "you" && s.nowPlaying != null }
+        look("social-radio-on", s)
+        text("First listeners").performScrollTo().performClick()
+        wait("the next station") { s.onAir && s.station?.key == "new" }
+        text("Deivox Radio").performScrollTo().performClick()
+        wait("the line for everybody") { s.onAir && s.station == null && s.nowPlaying != null }
+        s.stopPlaying()
+    }
+
     // Listening ---------------------------------------------------------------------------------
 
-    @Test fun listen() = shot("social-listen", "Your station", DemoTown.session(Tab.Discover, Route.Listen))
-    @Test fun listen_yours() = shot("social-listen-2", "Your station", DemoTown.session(Tab.Discover, Route.Listen), scrollTo = "Open the studio")
+    @Test fun radio_yours() = shot("social-radio-3", "Coming up", DemoTown.session(Tab.Radio), scrollTo = "Open the studio")
     @Test fun station() = shot("social-station", "It starts with", DemoTown.session(Tab.Discover, Route.StationPage("you")))
     @Test fun station_of_a_feel() = shot("social-station-word", "More of this", DemoTown.session(Tab.Discover, Route.StationPage("mood:dark")))
     @Test fun explore() = shot("social-explore", "Trap", DemoTown.session(Tab.Discover, Route.Explore()))
@@ -869,10 +922,10 @@ class SocialScreens : SnapshotBase() {
         val s = DemoTown.session(Tab.Feed, Route.TrackPage(id))
         open(s)
         tools("Plays for everyone who tunes in")
-        text("Deivox Radio").performClick()
+        text("Deivox Radio").performScrollTo().performClick()
         waitFor("Say why you picked it")
         assertTrue("It's on the radio", kotlinx.coroutines.runBlocking { s.api.radioPicks().any { it.track?.id == id } })
-        text("Deivox Radio").performClick()
+        text("Deivox Radio").performScrollTo().performClick()
         waitFor("Plays for everyone who tunes in")
         assertTrue("It's off again", kotlinx.coroutines.runBlocking { s.api.radioPicks().none { it.track?.id == id } })
     }

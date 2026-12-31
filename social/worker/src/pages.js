@@ -83,6 +83,7 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <li>Your songs, beats, pictures, lyrics, comments and messages</li>
 <li>What you do here: who you follow and block, likes, listens, judging, votes, contests, leagues, crews, credits, membership, and whose pages you visit</li>
 <li>Who invited you, when you joined and when you were last around</li>
+<li>Whether you said you’re here to listen, to make music, or both. Only you see it, and you change it in Settings</li>
 <li>When you agreed to the house rules, until you take that back in Settings</li>
 <li>What the team did about something of yours, and why</li>
 <li>The model of each phone you’re signed in on, so you can sign it out</li>

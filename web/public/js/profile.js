@@ -42,7 +42,7 @@ function PersonPage({ p, mine, back, busy, again, actions }) {
       ${p.contestWins > 0 && html`<${Tile} value=${p.contestWins} label=${p.contestWins === 1 ? 'contest win' : 'contest wins'} icon="Trophy" color="var(--warn)"/>`}${p.featured > 0 && html`<${Tile} value=${p.featured} label="featured" icon="Award" color="var(--warn)"/>`}<${Tile} value=${month(p.since)} label="here since" icon="Calendar" color=${FEAT}/><//>
     ${p.bio && html`<${Words} text=${p.bio} className="bio"/>`}
     ${p.links?.length > 0 && html`<div class="links">${p.links.map((l) => html`<a key=${l.url} href=${l.url} target="_blank" rel="noopener noreferrer nofollow"><${Icon} g="Link" size=${14} color="var(--on)"/>${LINKS[l.kind] || l.kind}</a>`)}</div>`}
-    <${Tabs} options=${mine ? ['Songs', 'Battles', 'Playlists', 'Not posted'] : ['Songs', 'Battles', 'Playlists']} selected=${tab} onSelect=${setTab}/>
+    <${Tabs} options=${mine && !session.listener ? ['Songs', 'Battles', 'Playlists', 'Not posted'] : ['Songs', 'Battles', 'Playlists']} selected=${tab} onSelect=${setTab}/>
     ${tab === 0 ? html`<${SongTab} p=${p} songs=${songs} mine=${mine}/>${p.tracks > 0 && html`<${SoundsLike} handle=${p.handle}/>`}` : tab === 1 ? html`<${UserBattles} p=${p} mine=${mine}/>` : tab === 2 ? html`<${UserPlaylists} p=${p} mine=${mine}/>` : html`<${NotPosted}/>`}<div class="tail"/><//></div>`;
 }
 /** The banner with who it is over it: picture, name, place, crew, and what can be done. */
@@ -69,7 +69,7 @@ function SongTab({ p, songs, mine }) {
   const [order, setOrder] = useState(0);
   return html`<${Ready} load=${songs}>${(list) => {
     const all = list.filter((t) => !session.gone.has(t.id));
-    if (!all.length) return mine ? html`<${Empty} g="Music" title="Nothing posted yet" body="Export a mix in the studio, or pick a file from any app." action="Post a song" onAction=${() => session.open('/post')}/>` : html`<${Empty} g="Music" title="Nothing posted yet" body=${`${label(p)} hasn't put anything up.`}/>`;
+    if (!all.length) return mine && session.listener ? html`<${Empty} g="Heart" title="Songs you like are under Radio" body="Your page shows who you are and who you follow." action="Songs you like" onAction=${() => session.open('/liked')}/>` : mine ? html`<${Empty} g="Music" title="Nothing posted yet" body="Export a mix in the studio, or pick a file from any app." action="Post a song" onAction=${() => session.open('/post')}/>` : html`<${Empty} g="Music" title="Nothing posted yet" body=${`${label(p)} hasn't put anything up.`}/>`;
     const by = [(a, b) => b.liveAt - a.liveAt, (a, b) => b.plays - a.plays, (a, b) => b.likes - a.likes][order];
     const rest = all.filter((t) => t.id !== p.pinned?.id); if (order) rest.sort(by);
     return html`${p.pinned && html`<p class="tiny gold line pinline"><${Icon} g="Pin" size=${13}/>At the top</p><${SongRow} track=${p.pinned} from=${all} trail=${html`<${SongEnd} t=${p.pinned}/>`}/>`}

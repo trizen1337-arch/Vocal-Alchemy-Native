@@ -201,14 +201,18 @@ export const clock = (ms) => { const s = Math.max(0, Math.floor((ms || 0) / 1000
 
 // Where we are ---------------------------------------------------------------
 
-export const TABS = { '/': 'feed', '/studio': 'studio', '/discover': 'discover', '/me': 'me' };
+export const TABS = { '/': 'feed', '/studio': 'studio', '/radio': 'radio', '/listen': 'radio', '/discover': 'discover', '/me': 'me' };
 const pathOf = (tab) => Object.keys(TABS).find((k) => TABS[k] === tab);
 const SETTLED = 3000;
 let seq = 0;
 
 class Session extends Store {
+  #me = null;
   /** null: not known yet; false: signed out. */
-  me = null;
+  get me() { return this.#me; }
+  set me(x) { this.#me = x; if (x) keep.set('listener', x.hereFor === 'listen'); }
+  /** Here to listen and be around people: a simpler app, without the studio. As it was last time until the server has said. */
+  get listener() { return this.#me ? this.#me.hereFor === 'listen' : this.#me === null && keep.get('listener') === true; }
   tab = 'feed';
   /** Screens over the tab, oldest first: {key, path}. */
   stack = [];
@@ -443,8 +447,8 @@ class Session extends Store {
   /** They said on this device that they're 18. Whoever joined before that was asked says it once. */
   get grown() { return keep.get('grown') === true; }
   sayGrown = () => { keep.set('grown', true); this.emit(); };
-  async signup({ handle, name, invite, referral, password, dateOfBirth }) {
-    const result = await api.post('/v1/signup', { handle, displayName: name, inviteCode: invite, referralCode: referral, dateOfBirth, key: await passwordKey(handle, password), device: device() });
+  async signup({ handle, name, invite, referral, password, dateOfBirth, hereFor }) {
+    const result = await api.post('/v1/signup', { handle, displayName: name, inviteCode: invite, referralCode: referral, dateOfBirth, hereFor, key: await passwordKey(handle, password), device: device() });
     if (result.user && result.recoveryCode) keep.set('grown', true);
     this.arrive(result);
   }

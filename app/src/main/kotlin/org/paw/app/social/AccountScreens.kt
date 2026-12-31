@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -88,6 +89,7 @@ fun AccountScreen(session: SocialSession) {
     var handle by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var invite by rememberSaveable { mutableStateOf("") }
+    var hereFor by rememberSaveable { mutableStateOf("both") }
     var referral by rememberSaveable { mutableStateOf(session.pendingReferral.orEmpty()) }
     val enrollment = session.load("enrollment") { session.api.get("/v1/enrollment") }
     LaunchedEffect(session.pendingReferral) {
@@ -140,7 +142,7 @@ fun AccountScreen(session: SocialSession) {
             session.scope.launch {
                 try {
                     when (way) {
-                        Way.Join -> session.signup(h, name.trim(), invite.trim(), dateOfBirth, password, referral.trim())
+                        Way.Join -> session.signup(h, name.trim(), invite.trim(), dateOfBirth, password, referral.trim(), hereFor)
                         Way.In -> session.login(h, password, code.trim())
                         Way.Back -> session.claim(h, password, code.trim())
                     }
@@ -154,11 +156,12 @@ fun AccountScreen(session: SocialSession) {
         Column(Modifier.widthIn(max = 460.dp).fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
             Spacer(Modifier.height(30.dp))
             Wordmark(150.dp)
-            Text(when (way) { Way.Join -> "Get heard by people who write too"; Way.In -> "Good to see you"; Way.Back -> "Get back in" }, style = Type.h1)
-            Text(when (way) { Way.Join -> "Every song you post is judged without your name on it. Battle, collab and run with a crew."; Way.In -> "Your studio works without this. Signing in is for the rest."; Way.Back -> "With the recovery code you wrote down when you joined, or a reset code from the team." }, style = Type.body.copy(color = Colors.dim))
+            Text(when (way) { Way.Join -> if (hereFor == "listen") "Hear new artists first" else "Get heard by people who write too"; Way.In -> "Good to see you"; Way.Back -> "Get back in" }, style = Type.h1)
+            Text(when (way) { Way.Join -> if (hereFor == "listen") "Radio without ads, playlists, battles to vote on, and chats with the people behind the songs." else "Every song you post is judged without your name on it. Battle, collab and run with a crew."; Way.In -> "Your studio works without this. Signing in is for the rest."; Way.Back -> "With the recovery code you wrote down when you joined, or a reset code from the team." }, style = Type.body.copy(color = Colors.dim))
+            if (way == Way.Join) HereFor(hereFor) { hereFor = it }
             Labeled(if (way == Way.In) "Handle or email" else "Handle", handle, { handle = it; needCode = false }, "yourname", maxLength = if (way == Way.In) 254 else 21, hint = if (way == Way.Join && handleError == null) HANDLE_HINT else null)
             SignupError(handleError ?: wrong.takeIf { wrongField == SignupField.Handle })
-            if (way == Way.Join) Labeled("Artist name", name, { name = it }, "How it's written on a cover", maxLength = 40, capitals = true, hint = "Optional display name. Spaces and punctuation are welcome.")
+            if (way == Way.Join) Labeled(if (hereFor == "listen") "Name" else "Artist name", name, { name = it }, if (hereFor == "listen") "How people see you" else "How it's written on a cover", maxLength = 40, capitals = true, hint = "Optional display name. Spaces and punctuation are welcome.")
             if (way == Way.Back) Labeled("Code", code, { code = it }, "XXXX-XXXX-XXXX-XXXX", maxLength = 40)
             if (way == Way.Back) SignupError(wrong.takeIf { wrongField == SignupField.Code })
             PasswordInput(if (way == Way.Back) "New password" else "Password", password, { password = it }, hint = if (way != Way.In) "At least ${PasswordKey.SHORTEST} characters. A few words in a row are hard to guess and easy to keep" else null, onDone = if (way == Way.In) go else null)
@@ -194,7 +197,7 @@ fun AccountScreen(session: SocialSession) {
             if (way != Way.Back && (!play || old || way == Way.Join)) {
                 GoogleEntry(session, googleFlow, { googleFlow = it }, available = !busy && (way != Way.Join || ready), onSignupError = ::showSignupError, signup = if (way != Way.Join) null else ({
                     org.json.JSONObject().put("handle", h).put("displayName", name.trim()).put("inviteCode", invite.trim())
-                        .put("referralCode", referral.trim()).put("dateOfBirth", dateOfBirth).put("key", PasswordKey.of(h, password))
+                        .put("referralCode", referral.trim()).put("dateOfBirth", dateOfBirth).put("hereFor", hereFor).put("key", PasswordKey.of(h, password))
                 }))
             }
             when (way) {
@@ -215,6 +218,30 @@ fun AccountScreen(session: SocialSession) {
     }
 }
 
+/** What brings somebody here. It decides what the app shows first, and Settings changes it. */
+@Composable
+private fun HereFor(value: String, onChange: (String) -> Unit) {
+    val all = listOf(
+        Triple("listen", "Listener", "A simpler app: listen, vote and chat, without the studio. You can change this in Settings."),
+        Triple("make", "Artist", "The studio, beats, battles and your own page."),
+        Triple("both", "Both", "Everything Deivox has."),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("What are you here as?", style = Type.small)
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Colors.raised).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for ((id, name) in all) {
+                val on = id == value
+                Box(
+                    Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(11.dp)).background(if (on) Colors.accent else Color.Transparent)
+                        .selectable(selected = on, role = androidx.compose.ui.semantics.Role.RadioButton) { onChange(id) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(name, style = Type.title.copy(fontSize = 14.sp, color = if (on) Colors.ink else Colors.dim)) }
+            }
+        }
+        Text(all.first { it.first == value }.third, style = Type.tiny)
+    }
+}
+
 // Settings -------------------------------------------------------------------
 
 @Composable
@@ -230,13 +257,14 @@ fun SettingsPage(session: SocialSession) {
             Section("You")
             MenuRow("Your page", Glyph.Person, about = "Picture, name, motto, links", arrow = true) { session.open(Route.EditProfile) }
             MenuRow("Sign-in and safety", Glyph.Shield, about = if (p.twoStep) "Two-step sign-in is on" else "Password, two-step sign-in, devices", arrow = true) { session.open(Route.Security) }
+            SwitchRow("Listener mode", p.hereFor == "listen", about = "A simpler app without the studio. Nothing is deleted, and you can switch back anytime", g = Glyph.Headphones) { set("hereFor" to if (it) "listen" else "both") }
             SwitchRow("Show when I'm around", !p.hideOnline, about = "The green dot on your picture", g = Glyph.Eye) { set("hideOnline" to !it) }
             SwitchRow("Take messages from anyone", p.messagesFrom == "requests", about = "First messages wait as requests. Off, only people you follow back can write", g = Glyph.Chat) { set("messagesFrom" to if (it) "requests" else "connected") }
-            SwitchRow("Others can send my songs to Hot", p.othersMaySend, about = "With their own free sends or credits. You hear who it was", g = Glyph.Rocket) { set("othersMaySend" to it) }
+            if (!session.listener) SwitchRow("Others can send my songs to Hot", p.othersMaySend, about = "With their own free sends or credits. You hear who it was", g = Glyph.Rocket) { set("othersMaySend" to it) }
             var still by remember { mutableStateOf(session.flag(STILL_COVERS)) }
             SwitchRow("Covers move with the music", !still, about = "On this device", g = Glyph.Disc) { still = !it; session.flag(STILL_COVERS, still) }
-            SwitchRow("Barvis can suggest me", p.suggestMe, about = "When somebody looks for people to make a song with. They see one of your songs, and he writes to nobody", g = Glyph.Follow) { set("suggestMe" to it) }
-            if (session.load("barvis") { session.api.barvisSelf() }.value?.here == true) SwitchRow("Barvis listens to my songs", !p.barvisOff, about = "Automatic feedback. Off, he leaves all of them alone, and what he said is hidden", g = Glyph.Ear) { set("barvisOff" to !it) }
+            if (!session.listener) SwitchRow("Barvis can suggest me", p.suggestMe, about = "When somebody looks for people to make a song with. They see one of your songs, and he writes to nobody", g = Glyph.Follow) { set("suggestMe" to it) }
+            if (session.load("barvis") { session.api.barvisSelf() }.value?.here == true && !session.listener) SwitchRow("Barvis listens to my songs", !p.barvisOff, about = "Automatic feedback. Off, he leaves all of them alone, and what he said is hidden", g = Glyph.Ear) { set("barvisOff" to !it) }
             if (session.load("quiet") { session.api.quiet() }.value?.let { it.on && it.invited } == true) MenuRow("Quiet pages", Glyph.Lock, about = "Songs only people with your link can hear", arrow = true) { session.open(Route.QuietPages) }
             MenuRow("Blocked people", Glyph.Block, arrow = true) { session.open(Route.Blocked) }
             MenuRow("Phone notifications", Glyph.Bell, detail = if (PulseJob.allowed(context)) "On" else "Off", arrow = true) {
@@ -249,7 +277,7 @@ fun SettingsPage(session: SocialSession) {
                 Text("Songs, previews, beats, pictures and files you share. The studio's own songs are on your phone and don't count.", style = Type.small)
             }
             Section("App")
-            MenuRow("Studio settings", Glyph.Settings, about = "Sound, latency, screen", arrow = true) { session.studio?.settings() }
+            if (!session.listener) MenuRow("Studio settings", Glyph.Settings, about = "Sound, latency, screen", arrow = true) { session.studio?.settings() }
             MenuRow("Membership", Glyph.Star, about = "More sends to Hot, more space", detail = p.memberUntil?.let { "Until ${day(it, "d MMM")}" }, arrow = true) { session.open(Route.MembershipPage) }
             session.newer?.let { r -> MenuRow("Get Deivox ${r.name}", Glyph.Download, about = r.notes.ifBlank { "A newer version is out" }, tint = Colors.on) { openLink(context, r.url) } }
             Section("Help")

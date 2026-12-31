@@ -1,5 +1,5 @@
-// Listening: everything for somebody who came to hear music. A front page that
-// starts with their own station, a player that fills the screen with its queue,
+// Listening: everything for somebody who came to hear music. What stands under
+// the dial on the Radio tab (radio.js), a page for each station, a player that fills the screen with its queue,
 // what they liked and played, ways to look around by sound and feel, and what
 // Deivox goes by when it suggests something. The songs, playlists and pages are
 // the same ones as everywhere; from each it is one tap to its artist, and from
@@ -32,35 +32,23 @@ function StationTile({ s, by }) {
 /** Songs in a sideways row, each with why it is there. */
 const Row = ({ line, why = {} }) => html`<${Shelf}>${line.map((t) => html`<div class="lmsong" key=${t.id}><${SongTile} track=${t} from=${line}/>${why[t.id] && html`<span class="tiny two why">${why[t.id].text}</span>`}</div>`)}<//>`;
 
-// The front page ---------------------------------------------------------------------
+// The rest of the Radio tab ------------------------------------------------------------
 
-export function ListenPage() {
+/** Under the dial: songs that fit, and every other station. Deivox Radio and your own stations are on the dial itself. */
+export function RadioShelves({ d }) {
   useSession();
-  const load = useLoad('listen', () => api.get('/v1/listen'));
-  return html`<${Page} title="Listen" actions=${html`<${IconButton} g="Heart" label="Songs you like" onClick=${() => session.open('/liked')}/><${IconButton} g="Clock" label="What you played" onClick=${() => session.open('/history')}/><${IconButton} g="Settings" label="Your listening" onClick=${() => session.open('/listening')}/>`}>
-    <${Scroll} again=${load.again} busy=${load.busy}><${Ready} load=${load} big>${(d) => {
-      const [top, ...groups] = d.stations, artists = d.artists;
-      return html`${top && html`<div class="lmgrid">${top.stations.map((s) => html`<${StationTile} key=${s.key} s=${s}/>`)}<${RadioTile}/></div>`}
-        ${d.you.line.length > 0 ? html`<${Section} text=${d.personal ? 'For you' : 'A bit of everything'} action="Play all" onAction=${() => player.song(d.you.line[0], d.you.line)}/><${Row} ...${d.you}/>` : html`<${Empty} g="Headphones" title="Nothing to hear yet" body="As soon as somebody posts a song, it can be heard here."/>`}
-        ${d.newest?.length > 0 && html`<${Section} text="New from artists you follow or like"/><${Row} line=${d.newest}/>`}
-        ${d.again.length > 0 && html`<${Section} text="Played lately" action="All" onAction=${() => session.open('/history')}/><${Row} line=${d.again}/>`}
-        ${d.because && html`<${Section} text=${`Because you like ${d.because.track.title}`} action="Station" onAction=${() => session.open(stationPath(`song:${d.because.track.id}`))}/><${Row} ...${d.because}/>`}
-        ${d.fresh.length > 0 && html`<${Section} text="Waiting for their first listeners"/><${Row} line=${d.fresh}/>`}
-        ${artists.length > 0 && html`<${Section} text="Artists that fit"/><${Artists} list=${artists}/>`}
-        ${groups.map((g) => html`<${Section} key=${g.id} text=${g.name} action=${['mood', 'sound', 'voice', 'moment'].includes(g.id) ? 'Look around' : null} onAction=${() => session.open(`/explore?in=${g.id}`)}/><${Shelf}>${g.stations.slice(0, 16).map((s) => html`<${StationTile} key=${s.key} s=${s} by=${g.by}/>`)}<//>`)}
-        <${Section} text="Yours"/><${MenuRow} g="Heart" text="Songs you like" arrow href="/liked"/><${MenuRow} g="List" text="Playlists" arrow href="/playlists"/><${MenuRow} g="Clock" text="What you played" arrow href="/history"/>
-        <${Section} text="Make something"/><${MenuRow} g="Beat" text="Beats that go with your songs" arrow href="/beats-like"/><${MenuRow} g="Mic" text="Open the studio" arrow href="/studio"/><div class="tail"/>`;
-    }}<//><//><//>`;
-}
-function RadioTile() {
-  useStore(player);
-  const on = player.onAir && !player.station, busy = on && (player.playing || player.loading);
-  const tune = (e) => { e.preventDefault(); e.stopPropagation(); if (on) player.toggle(); else act(async () => { const r = await api.get('/v1/radio'); if (!r.line.length) session.say('Nothing on yet'); else player.tuneIn(r.line, null, r.why); }); };
-  return html`<a class=${cx('lmtile radio', on && 'on')} href="/radio"><span class="title two">Deivox Radio</span><span class="tiny two">The same line for everyone, live</span><button type="button" class="lmplay" aria-label=${busy ? 'Pause the radio' : 'Play the radio'} onClick=${tune}><${Icon} g=${busy ? 'Pause' : 'Play'} size=${18}/></button></a>`;
+  const [, ...groups] = d.stations;
+  return html`${d.you.line.length > 0 && html`<${Section} text=${d.personal ? 'For you' : 'A bit of everything'} action="Play all" onAction=${() => player.song(d.you.line[0], d.you.line)}/><${Row} ...${d.you}/>`}
+    ${d.newest?.length > 0 && html`<${Section} text="New from artists you follow or like"/><${Row} line=${d.newest}/>`}
+    ${groups.map((g) => html`<${Section} key=${g.id} text=${g.name} action=${['mood', 'sound', 'voice', 'moment'].includes(g.id) ? 'Look around' : null} onAction=${() => session.open(`/explore?in=${g.id}`)}/><${Shelf}>${g.stations.slice(0, 16).map((s) => html`<${StationTile} key=${s.key} s=${s} by=${g.by}/>`)}<//>`)}
+    ${d.fresh.length > 0 && html`<${Section} text="Waiting for their first listeners"/><${Row} line=${d.fresh}/>`}
+    ${d.because && html`<${Section} text=${`Because you like ${d.because.track.title}`} action="Station" onAction=${() => session.open(stationPath(`song:${d.because.track.id}`))}/><${Row} ...${d.because}/>`}
+    ${d.artists.length > 0 && html`<${Section} text="Artists that fit"/><${Artists} list=${d.artists}/>`}
+    ${d.again.length > 0 && html`<${Section} text="Played lately" action="All" onAction=${() => session.open('/history')}/><${Row} line=${d.again}/>`}
+    <${Section} text="Yours"/><${MenuRow} g="Heart" text="Songs you like" arrow href="/liked"/><${MenuRow} g="List" text="Playlists" arrow href="/playlists"/><${MenuRow} g="Clock" text="What you played" arrow href="/history"/>
+    ${!session.listener && html`<${Section} text="Make something"/><${MenuRow} g="Beat" text="Beats that go with your songs" arrow href="/beats-like"/><${MenuRow} g="Mic" text="Open the studio" arrow href="/studio"/>`}<div class="tail"/>`;
 }
 const Artists = ({ list }) => html`<${Shelf}>${list.map(({ person: p, why }) => html`<div class="atile" key=${p.id}><${Face} person=${p} size=${p.member ? 76 : 96} onClick=${() => session.open(`/u/${p.handle}`)}/><${Name} person=${p}/>${why.length > 0 && html`<span class="tiny two mid">${why.map(kindName).join(', ')}</span>`}${!session.isMe(p) && html`<${FollowButton} person=${p}/>`}</div>`)}<//>`;
-/** On Discover, over everything else: the way in. */
-export const ListenLead = () => html`<a class="lmlead press" href="/listen"><span class="lmspot"><${Icon} g="Headphones" size=${26}/></span><span class="grow"><span class="title t16">Listen</span><span class="small two">Your station, moods, sounds and new artists</span></span><${Icon} g="Right" size=${18} color="var(--dim)"/></a>`;
 
 // A station ----------------------------------------------------------------------------
 

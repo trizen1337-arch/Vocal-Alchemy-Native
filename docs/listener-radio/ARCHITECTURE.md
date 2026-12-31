@@ -97,7 +97,10 @@ tables of their own, and nothing here reads those.
 ## The screens
 
 Website `web/public/js/listen.js`, `player.js`. Android `ListenScreens.kt`, `PlayQueue.kt`, `SocialSession.kt`. The same
-screens and words on both. Listen is reached from Discover; the player's bar stays at the bottom of every page and opens
+screens and words on both. The Radio tab (`radio.js`, `RadioScreens.kt`) is where all of it starts: a dial with Deivox Radio
+in front and the stations behind it, what is on, and under it the songs, stations and artists that fit. It is in the bar for
+artists and listeners alike; `/listen` opens it too. Turning the dial while the radio plays tunes in to that station; while
+it is quiet it only shows it. The player's bar stays at the bottom of every page and opens
 the player with its queue. From a song there is a way to its artist, its beat, comments, and into the studio.
 
 ## Costs

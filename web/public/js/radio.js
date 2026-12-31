@@ -1,9 +1,11 @@
 // Deivox Radio: one line of songs for everyone, picked by the team, with the
 // best of the week in between. It goes on by itself while you do other things.
-import { html, useState, useEffect } from './vendor/preact.js';
+import { html, useState, useEffect, useRef } from './vendor/preact.js';
 import { session, useSession, useStore, useLoad, useSettled, api, q, label, names, clock, count } from './core.js';
 import { player } from './player.js';
-import { Icon, IconButton, Page, Scroll, Section, Empty, Ready, Cover, MoreMenu, Input, MenuRow, SheetBody, askLine, act } from './look.js';
+import { Icon, IconButton, Page, Scroll, Section, Empty, Ready, Cover, MoreMenu, Input, SheetBody, TextAction, colorsOf, askLine, act } from './look.js';
+import { moveWith } from './beat.js';
+import { RadioShelves } from './listen.js';
 import { trackMenu } from './actions.js';
 import { teamTools } from './tools.js';
 
@@ -24,20 +26,76 @@ export function OnAir() {
   const t = onNow(line);
   return t && html`<a class="onair press" href="/radio"><${TuneButton} line=${line} why=${why} size=${56} art=${t}/><span class="grow"><span class="title gold line tight"><${Icon} g="Radio" size=${16}/>Deivox Radio</span><span class="title t16 cut">${t.title}</span><span class="small cut">${names(t)}</span></span><${Icon} g="Right" size=${18} color="var(--dim)"/></a>`;
 }
+// The Radio tab ----------------------------------------------------------------------------
+// A dial with Deivox Radio in front and the stations behind it, what is on, and
+// under it everything else there is to hear.
+
+const LIVE = 'live';
+/** What the dial has: the line that is the same for everybody, your own, the team's, and some of each kind. */
+const dialOf = (d) => {
+  const of = (id, n) => d?.stations.find((g) => g.id === id)?.stations.slice(0, n) || [];
+  return [{ key: LIVE, name: 'Deivox Radio' }, ...of('top', 9), ...of('team', 3), ...of('mood', 6), ...of('moment', 4)];
+};
+/** The dial. The station you pick comes to the needle; the arrow keys turn it too. */
+function Dial({ list, at, onPick }) {
+  const box = useRef(null);
+  const place = (behavior) => {
+    const el = box.current, on = el?.querySelector('[aria-checked=true]');
+    if (on && el.clientWidth) el.scrollTo({ left: on.offsetLeft + on.offsetWidth / 2 - el.clientWidth / 2, behavior });
+  };
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  useEffect(() => place(calm() ? 'instant' : 'smooth'), [at]);
+  useEffect(() => place('instant'), [list.length]);
+  // Shown again, or in a window of another size, it stands right at once.
+  useEffect(() => { const o = new ResizeObserver(() => place('instant')); o.observe(box.current); return () => o.disconnect(); }, []);
+  const turn = (e) => {
+    const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key], to = by && list[list.findIndex((s) => s.key === at) + by];
+    if (!by) return;
+    e.preventDefault(); e.stopPropagation();
+    if (to) { onPick(to.key); box.current.querySelectorAll('[role=radio]')[list.indexOf(to)].focus({ preventScroll: true }); }
+  };
+  return html`<div class="rddial" role="radiogroup" aria-label="Stations" ref=${box} onKeyDown=${turn}><div>${list.map((s) => html`<button type="button" key=${s.key} role="radio" aria-checked=${s.key === at} tabindex=${s.key === at ? 0 : -1} onClick=${() => onPick(s.key)}>${s.name}</button>`)}</div></div>`;
+}
+const SHORT = 4, LONG = 24;
 export function RadioPage() {
   useSession(); useStore(player);
-  const load = useLoad('radio', () => api.get('/v1/radio'));
-  return html`<${Page} title="Deivox Radio" actions=${session.me?.team > 0 && html`<${IconButton} g="Shield" label="The team's picks" color="var(--warn)" onClick=${() => session.open('/radio-picks')}/>`}><${Scroll} again=${load.again} busy=${load.busy}><${Ready} load=${load} big>${({ line, picks, why = {} }) => {
-    const now = onNow(line);
-    if (!now) return html`<${Empty} g="Radio" title="Nothing on yet" body="The team is picking the first songs."/>`;
-    const p = picks[now.id], t = session.now(now), next = line.slice(line.findIndex((x) => x.id === now.id) + 1);
-    return html`<div class="station"><${Cover} className="c196" path=${now.cover} seed=${now.id} peaks=${now.peaks}/><a class="h1 mid" href=${`/track/${now.id}`}>${now.title}</a><a class="dim mid" href=${`/u/${now.artist.handle}`}>${names(now)}</a>
-        ${p && html`<p class="small gold mid">${p.note?.trim() ? `“${p.note}”  ${p.by ? label(p.by) : 'The team'}` : `Picked by ${p.by ? label(p.by) : 'the team'}`}</p>`}
-        <div class="knobs"><${IconButton} g=${t.youLiked ? 'LikeFilled' : 'Like'} label=${t.youLiked ? 'Take the like back' : 'Like'} color=${t.youLiked ? 'var(--accent)' : 'var(--text)'} size=${50} onClick=${() => session.like(now)}/><${TuneButton} line=${line} why=${why} size=${72}/><${IconButton} g="Next" label="Next" size=${50} onClick=${() => (here() ? player.skip(1) : player.tuneIn(line, line[1], why))}/></div></div>
-      <p class="small mid wide">Picked by the team, with the best of the week and new songs nobody has heard yet in between. It's the same line for everyone. No ads, and skip as much as you like.</p>
-      <${MenuRow} g="Headphones" text="Stations" about="By sound, feel, artist, or made for you" arrow href="/listen"/>
-      ${next.length > 0 && html`<${Section} text="Coming up"/>${next.map((x) => html`<${RadioRow} key=${x.id} t=${x} note=${picks[x.id]?.note} why=${why[x.id]} onClick=${() => player.tuneIn(line, x, why)} trail=${html`<${MoreMenu} items=${trackMenu(x)} g="Dots" color="var(--dim)" size=${40}/>`}/>`)}`}<div class="tail"/>`;
-  }}<//><//><//>`;
+  const onKey = player.onAir ? player.station?.key ?? LIVE : null, [at, setAt] = useState(onKey ?? LIVE), [all, setAll] = useState(false);
+  // Whatever is tuned in to elsewhere, the dial stands on it.
+  useEffect(() => { if (onKey) setAt(onKey); }, [onKey]);
+  useEffect(() => setAll(false), [at]);
+  const home = useLoad('listen', () => api.get('/v1/listen')), live = at === LIVE;
+  const load = useLoad(live ? 'radio' : `station-${at}`, () => api.get(live ? '/v1/radio' : `/v1/radio/station?key=${q(at)}`)), got = load.value;
+  const dial = dialOf(home.value);
+  if (!dial.some((s) => s.key === at)) dial.splice(1, 0, { key: at, name: (onKey === at && player.station?.name) || got?.station?.name || 'Station' });
+  const on = onKey === at, busy = on && (player.playing || player.loading);
+  // While it is on, what is shown is what is really coming.
+  const line = (on && player.queue.length ? player.queue.slice(Math.max(0, player.at)) : got?.line) || [], why = (on ? player.why : got?.why) || {};
+  const now = (on && player.track) || line[0], next = line.filter((x) => x.id !== now?.id);
+  const tune = (from) => (live ? player.tuneIn(got?.line || line, from, why) : player.tuneTo(at, got, from));
+  // With the radio on, turning the dial is hearing the next station. With it off, it is only looking.
+  const follow = useRef(false);
+  const pick = (key) => { if (key === at) return; follow.current = player.onAir && (player.playing || player.loading); setAt(key); };
+  useEffect(() => { if (!got || !follow.current) return; follow.current = false; if (!on) tune(null); }, [got, at]);
+  const again = () => { load.again(); home.again(); };
+  const [a, b] = colorsOf(now?.id || at);
+  return html`<div class="page rdpage" style=${`--a:#${a};--b:#${b}`}><div class="rdback" aria-hidden="true">${now && html`<${Cover} key=${now.id} path=${now.cover} seed=${now.id} peaks=${now.peaks}/>`}</div>
+    <header class="topbar root"><div class="grow"><h1>Radio</h1></div>${session.me?.team > 0 && html`<${IconButton} g="Shield" label="The team's picks" color="var(--warn)" onClick=${() => session.open('/radio-picks')}/>`}<${IconButton} g="Heart" label="Songs you like" onClick=${() => session.open('/liked')}/><${IconButton} g="Clock" label="What you played" onClick=${() => session.open('/history')}/><${IconButton} g="Settings" label="Your listening" onClick=${() => session.open('/listening')}/></header>
+    <${Scroll} again=${again} busy=${load.busy || home.busy}><${Dial} list=${dial} at=${at} onPick=${pick}/>
+      ${now ? html`<${OnNow} t=${session.now(now)} pick=${live && got?.picks?.[now.id]} why=${why[now.id]} on=${on} busy=${busy} about=${live ? 'Picked by the team, with new songs in between' : got?.station?.about} open=${!live && `/station/${q(at)}`} onPlay=${() => tune(on ? null : now)} onNext=${() => (on ? player.skip(1) : tune(line[1]))}>
+        ${next.length > 0 && html`<div class="rdnext"><${Section} text="Coming up" action=${next.length > SHORT && (all ? 'Fewer' : 'All')} onAction=${() => setAll(!all)}/>${next.slice(0, all ? LONG : SHORT).map((x) => html`<${RadioRow} key=${x.id} t=${x} note=${live ? got?.picks?.[x.id]?.note : null} why=${why[x.id]} onClick=${() => (on ? player.jump(x.id) : tune(x))} trail=${html`<${MoreMenu} items=${trackMenu(x)} g="Dots" color="var(--dim)" size=${40}/>`}/>`)}</div>`}<//>`
+        : got ? html`<${Empty} g="Radio" title="Nothing on yet" body=${live ? 'The team is picking the first songs.' : "There isn't enough music for this one."}/>`
+        : load.failed && !load.busy ? html`<${Ready} load=${load}>${() => null}<//>` : html`<div class="rdstage rdwait" role="status" aria-label="Loading"><div class="rdart"><span class="cover"/></div></div>`}
+      ${home.value ? html`<${RadioShelves} d=${home.value}/>` : got && html`<${Ready} load=${home}>${() => null}<//>`}<//></div>`;
+}
+/** What is on, large, with what to do about it. Beside it, or under it on a phone, what comes next. */
+function OnNow({ t, pick, why, on, busy, about, open, onPlay, onNext, children }) {
+  const art = useRef(null);
+  useEffect(() => (busy && player.track?.id === t.id ? moveWith(art.current?.querySelector('.cover'), t) : undefined), [busy, t.id]);
+  return html`<div class="rdnow"><div class="rdstage"><div class="rdart" ref=${art}><${Cover} key=${t.id} path=${t.cover} seed=${t.id} peaks=${t.peaks} big/>${busy && html`<span class="rdlive"><i/>On air</span>`}</div>
+      <div class="rdsong"><a class="h1 cut" href=${`/track/${t.id}`}>${t.title}</a><a class="rdby cut" href=${`/u/${t.artist.handle}`}>${names(t)}</a>
+        ${pick ? html`<p class="small gold two">${pick.note?.trim() ? `“${pick.note}”  ${pick.by ? label(pick.by) : 'The team'}` : `Picked by ${pick.by ? label(pick.by) : 'the team'}`}</p>` : why && html`<p class=${why.kind === 'team' ? 'small gold two' : 'small two'}>${why.text}</p>`}</div>
+      <div class="rdknobs"><${IconButton} g=${t.youLiked ? 'LikeFilled' : 'Like'} label=${t.youLiked ? 'Take the like back' : 'Like'} color=${t.youLiked ? 'var(--accent)' : 'var(--text)'} size=${52} icon=${25} onClick=${() => session.like(t)}/><button type="button" class="tune" style="--s:80px" aria-label=${busy ? 'Pause the radio' : 'Play the radio'} onClick=${onPlay}><${Icon} g=${busy ? 'Pause' : 'Play'} size=${34} color="var(--ink)"/></button><${IconButton} g="Next" label="Next" size=${52} icon=${25} onClick=${onNext}/></div>
+      <p class="tiny mid">${about ? `${about.replace(/[.]$/, '')}. ` : ''}No ads, and skip as much as you like.</p>${open && html`<${TextAction} text="More about this station" onClick=${() => session.open(open)}/>`}</div>${children}</div>`;
 }
 const RadioRow = ({ t, note, why, trail, onClick }) => html`<div class="row press" role="button" tabindex="0" onKeyDown=${(e) => e.key === 'Enter' && e.target === e.currentTarget && onClick()} onClick=${(e) => { if (!e.target.closest('button')) onClick(); }}><${Cover} className="c50" path=${t.cover} seed=${t.id} peaks=${t.peaks}/><span class="grow"><span class="title cut">${t.title}</span><span class="small cut">${names(t)}</span>${note?.trim() && html`<span class="tiny gold two">“${note}”</span>` || (why && html`<span class=${why.kind === 'team' ? 'tiny gold two' : 'tiny two'}>${why.text}</span>`)}</span><span class="small num">${clock(t.durationMs)}</span>${trail}</div>`;
 

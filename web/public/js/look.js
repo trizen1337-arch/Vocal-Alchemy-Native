@@ -28,9 +28,9 @@ export function Push({ text, onClick, look = 'main', disabled, icon, small, clas
 export const TextAction = ({ text, onClick, color, className }) => html`<button type="button" class=${cx('ta', className)} style=${color ? `color:${color}` : undefined} onClick=${onClick}>${text}</button>`;
 
 /** The top of a pushed screen, and what is under it. [bare] leaves the scrolling to the content. */
-export function Page({ title, subtitle, close, actions, children, className }) {
+export function Page({ title, subtitle, close, actions, children, className, root }) {
   return html`<div class=${cx('page', className)}>
-    <header class="topbar"><${IconButton} g=${close ? 'Close' : 'Back'} label="Back" onClick=${session.back}/>
+    <header class=${cx('topbar', root && 'root')}>${!root && html`<${IconButton} g=${close ? 'Close' : 'Back'} label="Back" onClick=${session.back}/>`}
       <div class="grow"><h1>${title}</h1>${subtitle && html`<p class="tiny cut">${subtitle}</p>`}</div>${actions}</header>
     ${children}</div>`;
 }

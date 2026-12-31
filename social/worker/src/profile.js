@@ -114,6 +114,7 @@ export async function profileOf(env, id, viewerId) {
     out.barvisOff = !!u.barvis_off;
     out.othersMaySend = !u.no_sends;
     out.suggestMe = !u.no_fits;
+    out.hereFor = u.here_for;
     out.messagesFrom = u.dm_from;
     out.storageUsed = await userBytes(env, id);
     out.storageLimit = storageLimit(env, u);
@@ -137,7 +138,10 @@ export async function me(request, env) {
   return json({ user: await profileOf(env, user.id, user.id), open: await signupsOpen(env) });
 }
 
-/** PATCH /v1/me {displayName?, bio?, city?, links?, pinnedTrackId?, hideOnline?, messagesFrom?, barvisOff?, othersMaySend?, suggestMe?} */
+/** To listen, to make music, or both. */
+export const hereForOf = (x) => (['listen', 'make', 'both'].includes(x) ? x : fail(400, 'bad_field', 'Say whether you listen, make music, or both'));
+
+/** PATCH /v1/me {displayName?, bio?, city?, links?, pinnedTrackId?, hideOnline?, messagesFrom?, barvisOff?, othersMaySend?, suggestMe?, hereFor?} */
 export async function updateMe(request, env) {
   const user = await requireUser(request, env);
   const b = await body(request);
@@ -154,6 +158,7 @@ export async function updateMe(request, env) {
   const alone = b.othersMaySend !== undefined ? (b.othersMaySend === true ? 0 : 1) : user.no_sends;
   const unnamed = b.suggestMe !== undefined ? (b.suggestMe === true ? 0 : 1) : user.no_fits;
   const from = b.messagesFrom !== undefined ? (['requests', 'connected'].includes(b.messagesFrom) ? b.messagesFrom : fail(400, 'bad_field')) : user.dm_from;
+  const hereFor = b.hereFor !== undefined ? hereForOf(b.hereFor) : user.here_for;
   let pinned = user.pinned_track;
   if (b.pinnedTrackId !== undefined) {
     pinned = b.pinnedTrackId === null ? null
@@ -161,8 +166,8 @@ export async function updateMe(request, env) {
     if (pinned === undefined) fail(404, 'no_track');
   }
   await runAll(env, [
-    env.DB.prepare(`UPDATE users SET display_name = ?, bio = ?, city = ?, links = ?, hide_online = ?, dm_from = ?, pinned_track = ?, barvis_off = ?, no_sends = ?, no_fits = ? WHERE id = ?`)
-      .bind(name, bio, city, links, hide, from, pinned, quiet, alone, unnamed, user.id),
+    env.DB.prepare(`UPDATE users SET display_name = ?, bio = ?, city = ?, links = ?, hide_online = ?, dm_from = ?, pinned_track = ?, barvis_off = ?, no_sends = ?, no_fits = ?, here_for = ? WHERE id = ?`)
+      .bind(name, bio, city, links, hide, from, pinned, quiet, alone, unnamed, hereFor, user.id),
     // Switched off for good: nothing more waits, and what was paid for it comes back.
     ...(quiet && !user.barvis_off ? await letGo(env, 'user_id = ?', user.id) : []),
   ]);
