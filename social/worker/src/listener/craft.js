@@ -73,8 +73,14 @@ function insight(item, lyrics, { arc = false, local = false, typed }) {
 
 /** Two lines that share most of their words, whichever is longer. */
 const near = (a, b) => { const [x, y] = [a, b].map((l) => new Set(l.words)), both = [...x].filter((w) => y.has(w)).length; return { both, most: Math.max(x.size, y.size), close: both >= Math.max(x.size, y.size) * 0.7 }; };
+const same = (a, b, lyrics) => { const n = near(lyrics.lines[a.line - 1], lyrics.lines[b.line - 1]); return n.both === n.most; };
 /** A line that isn't clear and comes close to another one is that line misheard, more often than a change of it. */
-const misheard = (p, lyrics) => lyrics.lines.some((l) => { const n = near(lyrics.lines[p.line - 1], l); return n.close && n.both < n.most; });
+const misheard = (p, lyrics) => lyrics.lines[p.line - 1].words.length >= 5 && lyrics.lines.some((l) => { const n = near(lyrics.lines[p.line - 1], l); return l.words.length >= 5 && n.close && n.both < n.most; });
+/** "Cut the lines after “a” and end on “b”" can't be done. Where it ends is what is meant. */
+const oneEnd = (test) => {
+  const m = typeof test === 'string' && /^cut (?:the |all the |everything |what comes )?(?:\w+ )?(?:lines? )?after [“"]([^“”"]+)[”"],? and (end [^“”"]*[“"]([^“”"]+)[”"].*)$/i.exec(test.trim());
+  return m && wordsIn(m[1]).join(' ') !== wordsIn(m[3]).join(' ') ? `E${m[2].slice(1)}` : test;
+};
 const ENDS = /\bend (?:the |your )?(?:song|track|it)\b|\bcut (?:everything|what|the lines?)\b[^.]*\bafter\b/i;
 /** The line an idea is about: the first one it quotes, or else the one it came from. */
 function about(p, lines) {
@@ -106,15 +112,15 @@ export function checkIdeas(raw, { lyrics, grades = null }) {
     if (anchors.some((a) => gradeOf(a.line) === 'broken')) continue;
     const clear = anchors.every((a) => gradeOf(a.line) === 'clear'), means = clear ? null : own(entry.means, 160), reading = own(fitting(entry.reading, 280), 280);
     // A word that changes when a line comes back is more often misheard than meant, so nothing is made of it.
-    if (!reading || (!clear && !means) || (grades && ((second && near(lyrics.lines[first.line - 1], lyrics.lines[second.line - 1]).close) || anchors.some((a) => gradeOf(a.line) === 'sense' && misheard(a, lyrics)))) || seen.has(first.repeated)) continue;
+    if (!reading || (!clear && !means) || (grades && ((second && same(first, second, lyrics)) || anchors.some((a) => gradeOf(a.line) === 'sense' && misheard(a, lyrics)))) || seen.has(first.repeated)) continue;
     seen.add(first.repeated);
-    const idea = !anchors.some((a) => leaveIt(lyrics.lines[a.line - 1].text)) && own(entry.test, 260, mayName);
+    const idea = !anchors.some((a) => leaveIt(lyrics.lines[a.line - 1].text)) && own(oneEnd(entry.test), 260, mayName);
     found.push({ ...first, means, say: `${second ? `Next to “${second.quote}”: ` : ''}${reading}`, test: idea && isIdea(idea) && !leaveIt(idea) ? idea : null });
     if (found.length === 2) break;
   }
-  // Doing a line again is the easy answer, so another kind of change goes first. Nothing can be cut after the last line.
+  // The model puts its best one first, and it is right about that. Nothing can be cut after the last line.
   const last = all.at(-1).l.n, can = found.filter((p) => p.test && !(ENDS.test(p.test) && about(p, whole).line >= last));
-  const one = can.find((p) => !/^(?:try (?:to )?)?repeat/i.test(p.test)) || can[0], on = one && about(one, whole);
+  const one = can[0], on = one && about(one, whole);
   return {
     craft: true, about: null, details: [], weak: [],
     good: found.map(({ means, test, ...p }, i) => ({ ...p, say: means ? `What I took from it: ${means[0].toLowerCase()}${means.slice(1)} ${p.say}` : i ? p.say : `${p.say} That’s how I read it.` })),

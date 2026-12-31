@@ -43,7 +43,7 @@ export function sureRows({ text, at, sure = [] }) {
     if (sure[r] >= SURE && w.every(isWord)) return true;
     const again = new Uint8Array(w.length);
     for (let i = 0; i + 3 < w.length; i++) if (seen.get(w.slice(i, i + 4).join(' ')).some((t) => Math.abs(t - at[r]) >= APART)) again.fill(1, i, i + 4);
-    return again.reduce((n, x) => n + x, 0) >= w.length * 0.9;
+    return again.every(Boolean);
   });
 }
 
@@ -57,9 +57,9 @@ const NOT = /\b(?:not|never|don'?t|ain'?t|didn'?t|won'?t)\b/i;
 export const leaveIt = (line) => LEAVE.test(line) && !NOT.test(line);
 
 /** "It sounds like a plea" and "people hear it as a dare" are ways of saying what words do. They say nothing of a voice. */
-export const asSaid = (text) => text.replace(/\bsounds? (?:like|as (?:if|though))\b/gi, 'reads like').replace(/\b(listeners?|people|you|anyone) (?:re-?)?hears?\b/gi, '$1 gets');
+export const asSaid = (text) => text.replace(/\bsounds? (?:like|as (?:if|though)|less|more)\b/gi, 'reads like').replace(/\b(listeners?|people|you|anyone) (?:re-?)?hears?\b/gi, '$1 gets');
 /** An idea may name these. It says what to do with them and what people get from it, not how the song sounds now. */
-export const mayName = (text) => (typeof text === 'string' ? asSaid(text).replace(/\b(?:beat|voices?|ad-?libs?|hears?|listen(?:s|ing)?)\b/gi, 'part') : text);
+export const mayName = (text) => (typeof text === 'string' ? asSaid(text).replace(/\b(?:beat|voices?|ad-?libs?|hears?|heard|listen(?:s|ing)?)\b/gi, 'part') : text);
 
 // What to try on the sound, by what it does. The first of these that he said is the one he has an idea for.
 const TRY = {
