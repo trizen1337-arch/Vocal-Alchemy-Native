@@ -246,6 +246,10 @@ jobs:
         if: matrix.browser == 'chromium'
         working-directory: web
         run: node --no-warnings test/rules-browser.js
+      - name: Quiet pages and the safety desk, switched on in the demo town
+        if: always()
+        working-directory: web
+        run: mkdir -p /tmp/look && node --no-warnings test/family-pages-browser.js /tmp/look ${{ matrix.browser }}
       - name: Flows
         if: always()
         working-directory: web

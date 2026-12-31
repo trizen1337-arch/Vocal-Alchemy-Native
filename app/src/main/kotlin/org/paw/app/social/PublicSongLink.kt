@@ -2,7 +2,7 @@ package org.paw.app.social
 
 import java.net.URI
 
-private const val WEBSITE = "https://deivox.risingsunresell.workers.dev"
+internal const val WEBSITE = "https://deivox.risingsunresell.workers.dev"
 private val songId = Regex("[A-Za-z0-9_-]+")
 
 /** Older social Workers return just /s/:id. Share it on the website as well. */

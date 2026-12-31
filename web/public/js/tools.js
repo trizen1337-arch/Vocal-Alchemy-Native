@@ -10,7 +10,7 @@ import { roleName, whatTheyCanDo } from './roles.js';
 
 const DANGER = '#FF8A8F';
 /** What a thing is called in the team's sheet and in what people are told. */
-export const thing = (type) => ({ track: 'song', room_message: 'message', message: 'message', room: 'chat', user: 'account' }[type] || type);
+export const thing = (type) => ({ track: 'song', room_message: 'message', message: 'message', room: 'chat', user: 'account', quiet_page: 'quiet page' }[type] || type);
 /** What a picture is called, by where it stands. */
 export const pictureWords = (which, type) => ({ avatar: 'profile picture', banner: type === 'crew' ? 'crew banner' : 'banner', cover: 'cover' }[which] || (type === 'crew' ? 'crew picture' : 'picture'));
 export const reasonWords = (key) => REASONS.find((r) => r[0] === key)?.[1] || key;

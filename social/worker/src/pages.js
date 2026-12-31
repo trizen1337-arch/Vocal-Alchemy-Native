@@ -3,6 +3,7 @@
 // page says has to stay true: whoever stores something new says so there, and
 // moves the date.
 
+import { deskOn } from './safety.js';
 import { json } from './util.js';
 import { hasContact } from './moderation.js';
 import { RULES_VERSION } from './communityRules.js';
@@ -113,7 +114,7 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <p>Deivox runs on Cloudflare, which stores the data, handles every connection, internet addresses included, and runs the AI models Barvis listens with, on our behalf. Stripe handles payments, if you make one${env.PLAY_SERVICE_ACCOUNT ? ', or Google in the app from Google Play' : ''}. Nobody else gets it, unless the law makes us hand something over.</p>
 <h2>How long it’s kept</h2>
 <p>As long as you have your account. Page visits go after ${Math.round(RULES.keepVisitsDays / 30.4)} months. A song, beat or picture the team takes down is kept for ${RULES.keepRemovedDays} days, in case that was a mistake.</p>
-<p>You can delete your account in Settings, and it happens right away. Your page, songs, beats, pictures, comments and messages are gone for good. A crew or chat room you ran goes on with whoever has been in it longest. A membership stops renewing. What’s left says “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, reports about broken rules, reviews you wrote for the team, which the artists paid for, and what the team did about them, and what you bought, for the books. Safety copies of the database are gone within 30 days.</p>
+<p>You can delete your account in Settings, and it happens right away. Your page, songs, beats, pictures, comments and messages are gone for good. A crew or chat room you ran goes on with whoever has been in it longest. A membership stops renewing. What’s left says “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, reports about broken rules, reviews you wrote for the team, which the artists paid for, and what the team did about them, and what you bought, for the books. Safety copies of the database are gone within 30 days.${heldLine(env)}</p>
 <h2>What you can ask for</h2>
 <p>A copy of what Deivox has about you, or that something wrong is put right or deleted. Write from anywhere; we may ask you something to be sure it’s you.</p>
 <h2>Under 18</h2>
@@ -168,6 +169,9 @@ export const takedown = (env) => page('/takedown', 'Takedown requests', `
 <p>If your song was taken down and you think that was wrong, write to the same address.</p>
 ${env.COPYRIGHT_AGENT ? `<p>Designated copyright agent: ${esc(env.COPYRIGHT_AGENT)}</p>` : ''}`);
 
+/** Said only while it is so. */
+const heldLine = (env) => (deskOn(env) ? ' If we had to report something to the authorities, we keep a copy of it for a year, as the law asks, also when the account is deleted. Only the owner can open it.' : '');
+
 /** GET /delete-account: Google Play wants one that anyone can open, app or no app, and that names the app. */
 export const deleteAccount = (env) => page('/delete-account', 'Delete your Deivox account', `
 <p class="date">For the Deivox app and the Deivox website. They share one account</p>
@@ -181,7 +185,7 @@ export const deleteAccount = (env) => page('/delete-account', 'Delete your Deivo
 <h2>What is deleted</h2>
 <p>Your page, songs, beats, pictures, lyrics, comments, messages, who you follow, and how you sign in. It’s gone for good, and nobody can bring it back. A membership stops renewing.</p>
 <h2>What is kept</h2>
-<p>Under the name “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, reports about broken rules and what the team did about them, and what you bought, for the books. Safety copies of the database are gone within 30 days.</p>
+<p>Under the name “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, reports about broken rules and what the team did about them, and what you bought, for the books. Safety copies of the database are gone within 30 days.${heldLine(env)}</p>
 <p>Songs in the studio are on your phone, not on Deivox’s server. They stay there until you delete them.</p>
 <h2>Only some of it</h2>
 <p>You can also delete one song, beat, picture, comment or message and keep your account: tap the three dots next to it.</p>`);
@@ -197,7 +201,7 @@ export const childSafety = (env) => page('/child-safety', 'Child safety on Deivo
 <li>Offering, asking for or linking to such material, or making light of it</li>
 </ul>
 <h2>How to tell us</h2>
-<p>In the app and on the website, tap the three dots next to a song, comment, message, room or person and pick Report. For anything else, use Settings, “Report a problem”, or write to ${write(env)}. Nobody is told who reported them.</p>
+<p>In the app and on the website, tap the three dots next to a song, comment, message, room or person and pick Report${deskOn(env) ? ', then “Sexual, and about someone under 18”. That hides it right away' : ''}. For anything else, use Settings, “Report a problem”, or write to ${write(env)}. Nobody is told who reported them.</p>
 <h2>What we do</h2>
 <ul>
 <li>A person looks at each report. When we know of such material, it’s taken down and the account behind it is closed.</li>

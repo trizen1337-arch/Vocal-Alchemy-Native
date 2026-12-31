@@ -16,7 +16,7 @@
     // Any address of the app opens the app; the app reads the address itself.
     "not_found_handling": "single-page-application",
     // Only these wake the Worker. Everything else is a file, which costs nothing.
-    "run_worker_first": ["/v1/*", "/i/*", "/s/*", "/artist/*", "/rules", "/privacy", "/takedown", "/terms", "/delete-account", "/child-safety"]
+    "run_worker_first": ["/v1/*", "/i/*", "/s/*", "/artist/*", "/q/*", "/rules", "/privacy", "/takedown", "/terms", "/delete-account", "/child-safety"]
   },
   // The social server the Android app talks to, reached inside Cloudflare.
   "services": [{ "binding": "SOCIAL", "service": "deivox-social" }]

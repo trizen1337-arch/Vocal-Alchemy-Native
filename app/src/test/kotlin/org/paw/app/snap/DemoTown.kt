@@ -21,6 +21,9 @@ object DemoTown : Town()
 /** The same on its first day: the owner's account from before the update, and nothing else. */
 object FirstDay : Town("--first-day")
 
+/** With the safety desk and the quiet pages switched on, which they are nowhere else. */
+object QuietTown : Town("--quiet")
+
 open class Town(private vararg val how: String) {
     private val world: JSONObject by lazy {
         val script = File("../social/worker/demo/serve.js").canonicalFile

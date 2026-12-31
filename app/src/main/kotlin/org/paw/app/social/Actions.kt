@@ -384,13 +384,24 @@ internal val REASONS = listOf(
     "self_harm" to "Someone may be in danger", "other" to "Something else",
 )
 
+/** Offered while the safety desk is on, and first. */
+private val SAFETY = "child_safety" to "Sexual, and about someone under 18"
+
 fun SocialSession.report(type: String, id: String) {
     if (!signedIn) return open(Route.Account)
+    // Asked before the sheet opens, so that nothing jumps in under a finger. A slow line doesn't hold it up for long.
+    scope.launch {
+        val on = kotlinx.coroutines.withTimeoutOrNull(2_500) { quietly { api.features() } }?.safety == true
+        reportSheet(type, id, if (on) listOf(SAFETY) + REASONS else REASONS)
+    }
+}
+
+private fun SocialSession.reportSheet(type: String, id: String, reasons: List<Pair<String, String>>) {
     show { close ->
         var reason by remember { mutableStateOf<String?>(null) }
         var note by remember { mutableStateOf("") }
         SheetBody(if (reason == null) "What's wrong with it?" else "Anything to add?", if (reason == null) null else "A person looks at every report. They won't be told it was you.") {
-            if (reason == null) Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) { for ((key, label) in REASONS) MenuRow(label, arrow = true) { reason = key } }
+            if (reason == null) Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) { for ((key, label) in reasons) MenuRow(label, arrow = true) { reason = key } }
             else Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Input(note, { note = it }, "What should we know? You can leave this empty", maxLength = 500, lines = 3)
                 Push("Report it", { close(); call { api.report(type, id, reason!!, note.trim()); message = "Thank you. We'll look at it" } }, Modifier.fillMaxWidth())

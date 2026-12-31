@@ -42,6 +42,7 @@ internal fun thing(type: String): String = when (type) {
     "room_message", "message" -> "message"
     "room" -> "chat"
     "user" -> "account"
+    "quiet_page" -> "quiet page"
     else -> type
 }
 

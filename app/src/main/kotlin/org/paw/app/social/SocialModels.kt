@@ -782,6 +782,8 @@ data class ReportItem(
     val targetType: String, val targetId: String, val reports: Int, val reasons: List<String>, val note: String, val status: String, val ownerId: String, val ownerHandle: String?, val preview: String,
     /** Why this one is for someone else on the team. */
     val why: String? = null,
+    /** With the owner's safety desk: there is nothing to see here. */
+    val safety: Boolean = false,
 )
 
 /** What was done, by whom of the team. */

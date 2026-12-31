@@ -4,6 +4,7 @@
 
 import { fail, json, body, now, newId, str, int, dayOf, weekOf, HOUR, bucket, marks, forget } from './util.js';
 import { requireUser, rank } from './auth.js';
+import { held } from './safety.js';
 import { logged } from './team.js';
 import { RULES, REACTIONS, GENRES } from './rules.js';
 import { prize } from './rewards.js';
@@ -213,6 +214,7 @@ async function ownTrack(env, user, id) {
   const track = await env.DB.prepare(`SELECT * FROM tracks WHERE id = ?`).bind(id).first();
   if (!track || track.status === 'removed') fail(404, 'no_track');
   if (track.user_id !== user.id) fail(403, 'not_yours');
+  if (track.status === 'hidden' && (await held(env, 'track', id))) fail(404, 'no_track');
   return track;
 }
 
@@ -410,6 +412,8 @@ export async function visibleTrack(env, id, viewer) {
     WHERE t.id = ? AND (? = 1 OR (u.banned = 0 AND u.deleted = 0))`).bind(id, rank(viewer) > 0).first();
   if (!track) fail(404, 'no_track');
   const own = viewer && viewer.id === track.user_id;
+  // What the safety desk has isn't there for anybody, whoever posted it included.
+  if (track.status !== 'live' && (await held(env, 'track', id))) fail(404, 'no_track');
   // The team hears what it hid, to decide about it.
   if (track.status !== 'live' && !own && !rank(viewer)) fail(404, 'no_track');
   if (track.is_calibration && rank(viewer) < 2) fail(404, 'no_track');

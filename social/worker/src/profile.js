@@ -1,4 +1,6 @@
 import { reviewerSql, selectionSql } from './editorialAccess.js';
+import { holdBeforeLeaving } from './safety.js';
+import { leavingQuiet } from './quiet.js';
 import { artistPath, publicArtist, publicOrigin } from './publicLinks.js';
 import { requireCommunityRules, rulesAccepted } from './communityRules.js';
 // Someone's page, what they can change about it, and taking an account away.
@@ -194,6 +196,7 @@ export async function deleteMe(request, env) {
   if (user.owner && (await env.DB.prepare(`SELECT 1 FROM users WHERE id != ? AND deleted = 0 LIMIT 1`).bind(user.id).first())) {
     fail(409, 'owner_stays', "The owner's account stays as long as others use Deivox");
   }
+  await holdBeforeLeaving(env, user.id);
   // Nobody goes on paying for an account that is gone.
   await stopRenewing(env, user.id);
   const id = user.id;
@@ -207,6 +210,7 @@ export async function deleteMe(request, env) {
     env.DB.prepare(`SELECT DISTINCT genre, sound_tags, writing_tags FROM tracks WHERE user_id = ? AND (sound_tags != '' OR writing_tags != '')`).bind(id),
   ])).map((r) => r.results);
   await leavingShared(env, id);
+  await leavingQuiet(env, id);
   await drop(env, files.map((r) => r.key));
   const q = (sql, ...p) => env.DB.prepare(sql).bind(...p);
   await runAll(env, [

@@ -1,5 +1,6 @@
 // What can be done with a song, a person or a battle from anywhere: the menus
 // and the sheets they open.
+import { useFeatures, knowFeatures } from './quiet.js';
 import { html, useState } from './vendor/preact.js';
 import { session, useSession, useLoad, api, q, isPhoto, peopleOn, names, label, left, weekday, count, sendOut, copy } from './core.js';
 import { player } from './player.js';
@@ -194,12 +195,15 @@ const battleWith = (t) => session.show(({ close }) => {
 // Keeping it clean ------------------------------------------------------------
 
 export const REASONS = [['spam', 'Spam'], ['harassment', 'Harassment or bullying'], ['hate', 'Hate'], ['sexual', 'Sexual content'], ['violence', 'Violence or threats'], ['copyright', "It uses someone's work without permission"], ['self_harm', 'Someone may be in danger'], ['other', 'Something else']];
-export function report(type, id) {
+/** Offered while the safety desk is on, and first. */
+const SAFETY = ['child_safety', 'Sexual, and about someone under 18'];
+export async function report(type, id) {
   if (!session.signedIn) return session.open('/account');
+  await knowFeatures();
   return session.show(({ close }) => {
     const [why, setWhy] = useState(null);
-    const [note, setNote] = useState('');
-    if (!why) return html`<${SheetBody} title="What's wrong with it?"><div class="sheetlist">${REASONS.map(([k, name]) => html`<${MenuRow} key=${k} text=${name} arrow onClick=${() => setWhy(k)}/>`)}</div><//>`;
+    const [note, setNote] = useState(''), on = useFeatures().safety;
+    if (!why) return html`<${SheetBody} title="What's wrong with it?"><div class="sheetlist">${[...(on ? [SAFETY] : []), ...REASONS].map(([k, name]) => html`<${MenuRow} key=${k} text=${name} arrow onClick=${() => setWhy(k)}/>`)}</div><//>`;
     return html`<${SheetBody} title="Anything to add?" about="A person looks at every report. They won't be told it was you."><div class="pad col"><${Input} value=${note} onInput=${setNote} placeholder="What should we know? You can leave this empty" max=${500} lines=${3}/>
       <${Push} text="Report it" onClick=${() => { close(); act(async () => { await api.post('/v1/reports', { targetType: type, targetId: id, reason: why, note: note.trim() }); session.say("Thank you. We'll look at it"); }); }}/></div><//>`;
   });

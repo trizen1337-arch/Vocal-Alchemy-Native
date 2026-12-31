@@ -36,7 +36,7 @@ async function pickSound() {
 const mixed = (x) => ({ key: `x${x.id}`, mix: x.id, name: x.name, song: x.song, size: x.size, modified: x.modified, lyrics: x.lyrics, beat: x.beat, goal: x.goal, blob: x.blob });
 const FILE_ABOUT = 'MP3, WAV, M4A, FLAC or OGG, from any app';
 /** Where the song comes from: the studio's mixes, or any file on the phone. */
-function SongChoices({ onPick }) {
+export function SongChoices({ onPick }) {
   const mixes = useLoad('mixes', studio.mixes).value;
   return html`<${Choice} g="Upload" title="A file on this phone" about=${FILE_ABOUT} color="var(--accent)" onClick=${async () => { const s = await pickSound(); if (s) onPick(s); }}/><${Section} text="From the studio"/>
     ${!mixes ? html`<${Waiting} rows=${3}/>` : mixes.length ? mixes.slice(0, 40).map((x) => html`<${MixRow} key=${x.id} x=${x} onClick=${() => onPick(mixed(x))}/>`) : html`<p class="small pad gapy">Open a song in the studio and export it. The mix shows up here.</p>`}`;

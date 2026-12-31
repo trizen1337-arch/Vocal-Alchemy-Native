@@ -17,6 +17,10 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import org.paw.app.social.Features
+import org.paw.app.social.features
+import org.paw.app.social.quiet
+import org.paw.app.social.report
 import org.paw.app.social.askBarvis
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTextReplacement
@@ -859,6 +863,53 @@ class SocialScreens : SnapshotBase() {
         settle()
         look("social-team-playlists", s)
     }
+    // Quiet pages and the safety desk, in a town where they are switched on ------------------
+
+    @Test fun quiet_pages() {
+        val s = QuietTown.session(Tab.Me, Route.QuietPages)
+        open(s)
+        waitFor("No quiet page yet")
+        look("social-quiet-none", s)
+        text("Make one").performClick()
+        waitFor("Stage name")
+        look("social-quiet-new", s)
+        s.hideSheet()
+        val id = kotlinx.coroutines.runBlocking {
+            val page = s.api.post("/v1/quiet/pages", "name" to "Little Comet", "look" to 2).getJSONObject("page").getString("id")
+            val song = s.api.post("/v1/quiet/pages/$page/songs", "title" to "Moon Boots", "look" to 1, "durationMs" to 8000, "agreed" to true)
+            s.api.upload(song.getString("audioUpload"), File("../social/worker/test/listener/songs/short.opus"), "audio/ogg")
+            page
+        }
+        s.open(Route.QuietPageRoute(id))
+        waitFor("Moon Boots")
+        waitFor("Copy it")
+        look("social-quiet-page", s)
+        s.open(Route.QuietSongRoute(id))
+        waitFor("South Wicked")
+        text("South Wicked").performClick()
+        waitFor("I may share this song")
+        look("social-quiet-song", s)
+        assertEquals("one page, and one song on it", 1, kotlinx.coroutines.runBlocking { s.api.quiet() }.pages.single().songs.size)
+    }
+    @Test fun who_may_have_quiet_pages() = shot("social-quiet-people", "@sots", QuietTown.session(Tab.Me, Route.QuietPeople))
+    @Test fun the_reason_that_comes_first() {
+        val s = QuietTown.session(Tab.Feed, handle = "kaylo")
+        open(s)
+        s.report("user", "u_x")
+        waitFor("Sexual, and about someone under 18")
+        look("social-report-safety", s)
+    }
+    @Test fun neither_is_there_while_it_is_off() {
+        val s = DemoTown.session(Tab.Me, Route.Settings)
+        open(s)
+        waitFor("Blocked people")
+        assertEquals(false, there("Quiet pages"))
+        assertEquals(Features(), kotlinx.coroutines.runBlocking { s.api.features() })
+        s.report("user", "u_x")
+        waitFor("Harassment or bullying")
+        assertEquals(false, there("Sexual, and about someone under 18"))
+    }
+
     @Test fun reports() = shot("social-reports", "That hook is off an old record", DemoTown.session(Tab.Me, Route.Reports))
     @Test fun team_log() = shot("social-team-log", "Quiet Storm", DemoTown.session(Tab.Me, Route.TeamLog))
     @Test fun helpers() = shot("social-helpers", "Quiet Storm", DemoTown.session(Tab.Me, Route.Helpers))
