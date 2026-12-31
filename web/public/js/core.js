@@ -492,7 +492,7 @@ class Session extends Store {
     return this.me;
   };
   pulse = async () => {
-    if (!this.signedIn) return;
+    if (!this.signedIn || this.me.young) return;
     const p = await this.quietly(() => api.get('/v1/pulse?barvis=1&cypher=1&shared=1&feedback=1'));
     if (!p) return;
     this.unreadChats = p.chats || 0;

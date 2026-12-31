@@ -44,13 +44,13 @@ export async function onShelf(request, env, id, on) {
   requireAdmin(user);
   const log = (did) => env.DB.prepare(`INSERT INTO mod_actions (id, admin_id, action, target_type, target_id, created_at) VALUES (?, ?, ?, 'track', ?, ?)`).bind(newId('m_'), user.id, did, id, now(env));
   if (!on) {
-    await runAll(env, [env.DB.prepare('DELETE FROM shelf WHERE track_id = ?').bind(id), log('unshelf')]);
+    await runAll(env, [env.DB.prepare('DELETE FROM shelf WHERE track_id = ?').bind(id), log('unkidshelf')]);
     return json({ ok: true });
   }
   if ((await body(request)).heard !== true) fail(400, 'hear_first', 'Listen to all of it first');
   const t = await env.DB.prepare(`SELECT t.title, u.display_name artist FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.id = ? AND ${SHELF}`).bind(id).first();
   if (!t) fail(409, 'not_for_children', "This song can't go there: it is marked explicit, isn't out, or its artist isn't 18");
-  await runAll(env, [env.DB.prepare('INSERT OR REPLACE INTO shelf (track_id, title, artist, by_id, added_at) VALUES (?, ?, ?, ?, ?)').bind(id, plain(t.title, 'title', 80), plain(t.artist, 'name', 40), user.id, now(env)), log('shelf')]);
+  await runAll(env, [env.DB.prepare('INSERT OR REPLACE INTO shelf (track_id, title, artist, by_id, added_at) VALUES (?, ?, ?, ?, ?)').bind(id, plain(t.title, 'title', 80), plain(t.artist, 'name', 40), user.id, now(env)), log('kidshelf')]);
   return json({ ok: true }, 201);
 }
 

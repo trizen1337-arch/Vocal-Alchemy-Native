@@ -1,5 +1,5 @@
 // Ages: what the phone's store says, which group somebody is in, and what that
-// group may do. docs/age-access/RULES-BY-AGE.md has the reasons.
+// group may do. docs/age-access/HANDOFF.md has the reasons.
 //
 // Somebody under 18 never gets the grown-ups' Deivox with parts hidden. Their
 // account reaches only the few routes listed here, and those answer with songs

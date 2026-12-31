@@ -45,7 +45,7 @@ export const logged = (env, by, action, type, id, { about = null, note = '', was
 // What is between an account and the admins, and what only the owner decides on.
 // Neither stands in the record for those it isn't meant for, wherever it is read.
 const FOR_ADMINS = ['credits', 'reset_password', 'member', 'role', 'editorial_permission', 'editorial_title', 'test_song', 'untest_song', 'problem_done', 'problem_open'];
-const FOR_OWNER = ['editorial_reward_policy', 'enrollment_policy', 'age_hold', 'age_reviewed'];
+const FOR_OWNER = ['editorial_reward_policy', 'enrollment_policy', 'age_hold', 'age_reviewed', 'young_ok', 'young_no'];
 const readable = (user) => {
   const kept = [...(rank(user) > 1 ? [] : FOR_ADMINS), ...(user.owner ? [] : FOR_OWNER)];
   return kept.length ? `AND m.action NOT IN (${kept.map((a) => `'${a}'`).join(', ')})` : '';

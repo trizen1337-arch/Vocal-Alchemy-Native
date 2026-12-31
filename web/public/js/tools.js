@@ -6,6 +6,7 @@ import { html, useState } from './vendor/preact.js';
 import { session, useLoad, api, q, count, ago, left, longDay, day, copy } from './core.js';
 import { cx, Icon, IconButton, SheetBody, Section, Panel, MenuRow, SwitchRow, TextAction, Push, Input, Labeled, Ready, ask, askLine, act } from './look.js';
 import { REASONS, addToPlaylist } from './actions.js';
+import { ShelfRow } from './young.js';
 import { roleName, whatTheyCanDo } from './roles.js';
 
 const DANGER = '#FF8A8F';
@@ -23,6 +24,7 @@ export function deedWords(d) {
   return {
     hide: `hid ${it}`, restore: `put ${it} back`, remove: `took ${it} down`, picture_off: `took a picture off ${it}`, picture_on: `put a picture back on ${it}`, dismiss: `found nothing wrong with ${it}`, warn: person ? `warned ${it}` : `gave a warning about ${it}`, mute: person ? `muted ${it}` : `muted someone over ${it}`,
     unmute: person ? `unmuted ${it}` : `unmuted someone over ${it}`, ban: person ? `banned ${it}` : `banned someone over ${it}`, unban: person ? `let ${it} back in` : `let someone back in`,
+    kidshelf: `put ${it} on the shelf for children`, unkidshelf: `took ${it} off the shelf for children`, young_ok: `opened ${it}, a young person's`, young_no: `closed ${it}, a young person's`,
     radio: `put ${it} on the radio`, unradio: `took ${it} off the radio`, spotlight: `featured the artist behind ${it}`, unspotlight: `ended the artist feature for ${it}`, feature: `featured ${it}`, unfeature: `took ${it} off Featured`, shelf: `put ${it} on a Deivox playlist`, official: `made ${it} a Deivox playlist`, unofficial: `gave ${it} back as a normal playlist`,
     beatday: `made ${it} the beat of the day`, verify: `verified ${it}`, unverify: `took the tick off ${it}`, member: `changed the membership of ${it}`, role: `changed what ${it} can do`, credits: `gave credits to ${it}`, reset_password: `made a reset code for ${it}`,
     contest: `opened the contest ${it}`, uncontest: `deleted the contest ${it}`, news: `wrote the news ${it}`, unnews: `deleted the news ${it}`, style: 'changed how Barvis hears a style', music: `said what ${it} sounds like`,
@@ -69,6 +71,7 @@ export const teamTools = (type, id, then) => session.show(({ close }) => {
       ${can('dismiss') && html`<${Push} small look="quiet" text=${hidden ? "It's fine, put it back" : "It's fine"} onClick=${() => { close(); if (hidden) go('restore', "It's back up"); else go('dismiss', 'Closed'); }}/>`}<//>`}
     ${i?.own && !can('radio') && !can('feature') && html`<p class="small pad">You have a part in this one, so someone else on the team has to pick it.</p>`}
     ${(can('radio') || can('shelf') || can('beatday') || can('feature') || i?.canSpotlight) && html`<${Picking} type=${type} id=${id} c=${c} load=${load} then=${then} close=${close}/>`}
+    ${type === 'track' && html`<${ShelfRow} t=${{ id, explicit: i?.explicit }} close=${close}/>`}
     ${can('untest') && html`<${Section} text="Set aside"/><${MenuRow} text="Put it back where people hear it" g="Refresh" about="It's set aside to check judges with, and nobody else sees it" onClick=${() => { close(); act(async () => { await api.post('/v1/admin/calibration', { trackId: id, on: false }); again(); session.say("It's back"); }); }}/>`}
     ${type !== 'user' && ['hide', 'restore', 'remove'].some(can) && html`<${Section} text=${`The ${thing(type)}`}/>
       ${can('hide') && html`<${MenuRow} text=${hidden ? 'Keep it hidden' : 'Hide it'} g="Eye" about=${`Nobody sees it until it's put back. ${who.name} hears why`} onClick=${() => why('Why hide it?', 'Hide it', (r) => go('hide', "It's hidden", r))}/>`}

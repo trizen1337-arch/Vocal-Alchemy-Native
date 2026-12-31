@@ -1,5 +1,7 @@
 // Getting in, staying in and keeping others out.
 import { html, useRef, useState, useEffect } from './vendor/preact.js';
+import { useFeatures } from './quiet.js';
+import { ParentRow } from './young.js';
 import { session, useSession, useLoad, api, ago, copy, count, shortDay, longDay, ApiError, device } from './core.js';
 import { moves, letMove } from './beat.js';
 import { cx, Face, Icon, Push, TextAction, Page, Scroll, Input, Labeled, PasswordInput, Empty, Ready, Tag, MenuRow, SwitchRow, Section, Panel, Bar, ask, act, SheetBody } from './look.js';
@@ -38,7 +40,7 @@ export function AccountScreen({ params }) {
   const submitting = useRef(false);
   const on = (k) => (v) => { setWrong(null); set((o) => ({ ...o, [k]: v })); }, to = (w) => { setWay(w); setWrong(null); setNeed(false); set(o => ({ ...o, confirm: '', code: '' })); };
   const h = f.handle.trim().replace(/^@/, '').toLowerCase(), join = way === 'join', into = way === 'in', back = way === 'back';
-  const enrollment = useLoad(join ? 'enrollment' : null, () => api.get('/v1/enrollment'));
+  const ages = useFeatures().ages, enrollment = useLoad(join ? 'enrollment' : null, () => api.get('/v1/enrollment'));
   const handleError = join && f.handle.trim() && !/^[a-z0-9_]{3,20}$/i.test(h) ? handleHint : back && h.includes('@') ? handleNotEmail : null;
   const fieldError = (field) => wrong?.field === field ? wrong.message : null;
   const signupError = (e) => {
@@ -81,6 +83,7 @@ export function AccountScreen({ params }) {
       ${/^R-[0-9A-F]{14}$/i.test(f.referral) && html`<a class="small" href=${`deivox://referral/${f.referral}`}>Continue in the Android app</a>`}
       <div class="labeled"><label class="small">Date of birth <input class="input" type="date" autocomplete="off" aria-invalid=${fieldError('dateOfBirth') ? 'true' : undefined} aria-describedby=${fieldError('dateOfBirth') ? 'signup-date-error' : undefined} value=${f.dateOfBirth} onInput=${e => on('dateOfBirth')(e.target.value)}/></label>${fieldError('dateOfBirth') && html`<span class="wrong" role="alert" id="signup-date-error">${fieldError('dateOfBirth')}</span>`}</div>`}
     ${wrong && !wrong.field && html`<p class="wrong" role="alert">${wrong.message}</p>`}
+    ${wrong?.field === 'dateOfBirth' && ages?.shelf && html`<${Push} text="Hear songs without an account" look="quiet" onClick=${() => session.open('/shelf')}/>`}
     <${Push} type="submit" className="tall" text=${busy ? 'One moment' : join ? 'Join' : into ? 'Sign in' : 'Set the password and sign in'} disabled=${!ready || busy}/>
     ${!back && html`<${GoogleEntry} available=${!busy && (!join || ready)} onSignupError=${signupError} signup=${join ? async () => ({
       handle: h, displayName: f.name.trim(), inviteCode: f.invite.trim(), referralCode: f.referral.trim(), dateOfBirth: f.dateOfBirth, hereFor: f.hereFor,
@@ -112,7 +115,7 @@ export function SettingsPage() {
     <${SwitchRow} text="Covers move with the music" on=${moves()} about="On this device" g="Disc" onChange=${(x) => { letMove(x); redraw((n) => n + 1); }}/>
     ${!session.listener && html`<${SwitchRow} text="Barvis can suggest me" on=${p.suggestMe !== false} about="When somebody looks for people to make a song with. They see one of your songs, and he writes to nobody" g="Follow" onChange=${(x) => set({ suggestMe: x })}/>`}
     ${him?.here && !session.listener && html`<${SwitchRow} text="Barvis listens to my songs" on=${!p.barvisOff} about="Automatic feedback. Off, he leaves all of them alone, and what he said is hidden" g="Ear" onChange=${(x) => set({ barvisOff: !x }).then(() => { for (const k of [...session.kept.keys()]) if (k.startsWith('barvis')) session.kept.delete(k); })}/>`}
-    ${quiet?.on && quiet.invited && html`<${MenuRow} text="Quiet pages" g="Lock" about="Songs only people with your link can hear" arrow href="/quiet"/>`}<${MenuRow} text="Blocked people" g="Block" arrow href="/blocked"/>
+    ${quiet?.on && quiet.invited && html`<${MenuRow} text="Quiet pages" g="Lock" about="Songs only people with your link can hear" arrow href="/quiet"/>`}<${ParentRow}/><${MenuRow} text="Blocked people" g="Block" arrow href="/blocked"/>
     <${Section} text="Space"/><${Panel}><p class="line"><span class="title grow">${size(used)} of ${size(limit)}</span>${p.premium && html`<${Tag} text="Member" color="var(--warn)"/>`}</p><${Bar} value=${used / limit} color=${used > limit * 0.9 ? 'var(--red)' : 'var(--on)'} height=${7}/><p class="small">Songs, previews, beats, pictures and files you share. The studio's own songs are on your phone and don't count.</p><//>
     <${Section} text="App"/>${!session.listener && html`<${MenuRow} text="Studio settings" g="Settings" about="Sound, latency, screen" arrow onClick=${studio.settings}/>`}<${MenuRow} text="Membership" g="Star" about="More sends to Hot, more space" detail=${p.memberUntil && `Until ${shortDay(p.memberUntil)}`} arrow href="/membership"/>
     ${!standalone() && (offer || isApple()) && html`<${MenuRow} text="Put Deivox on your Home Screen" g="Download" about="It opens full screen, like an app" tint="var(--on)" onClick=${install}/>`}

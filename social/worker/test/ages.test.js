@@ -1,4 +1,4 @@
-// Ages: what a store says, and what each group reaches (docs/age-access/RULES-BY-AGE.md).
+// Ages: what a store says, and what each group reaches (docs/age-access/HANDOFF.md).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
