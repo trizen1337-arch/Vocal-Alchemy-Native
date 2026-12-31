@@ -72,6 +72,7 @@ SHEETS = {
     "socialhear3": ["social-music", "social-beats-like", "social-tags", "social-tags-all", "social-tags-more"],
     "socialteam": ["social-team", "social-team-more", "social-team-mod", "social-money", "social-helpers"],
     "socialtools": ["social-tools-song", "social-tools-why", "social-tools-mod", "social-tools-mod-more", "social-team-playlists"],
+    "socialroles": ["social-helpers", "social-helpers-curators", "social-helper", "social-helper-stacked"],
     "socialtools2": ["social-tools-person", "social-tools-role", "social-reports", "social-team-log", "social-told"],
     "socialin": ["social-frame-studio", "social-join", "social-recovery", "social-stuck"],
     "socialfirst": ["first-home", "first-discover", "first-me", "first-judge", "first-judge-nothing", "first-news"],

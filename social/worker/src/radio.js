@@ -14,6 +14,7 @@ import { hiddenIds } from './graph.js';
 import { ranking } from './top.js';
 import { notice, runAll } from './notices.js';
 import { RULES } from './rules.js';
+import { isIndependent, requireIndependent } from './editorialConflicts.js';
 
 const LIVE = `t.status = 'live' AND t.kind = 'song' AND t.is_calibration = 0 AND t.battle_only = 0 AND u.banned = 0`;
 
@@ -100,6 +101,7 @@ export async function pick(request, env, id, on) {
   const note = b.note ? str(b.note, { max: 140, name: 'note' }) : '';
   const t = await env.DB.prepare(`SELECT t.id, t.user_id FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.id = ? AND ${LIVE}`).bind(id).first();
   if (!t) fail(404, 'no_track');
+  requireIndependent(await isIndependent(env, user, id));
   const r = await env.DB.prepare(`INSERT OR IGNORE INTO radio (track_id, added_by, note, added_at) SELECT ?1, ?2, ?3, ?4 WHERE (SELECT COUNT(*) FROM radio r JOIN tracks t ON t.id = r.track_id AND t.status = 'live') < ?5`)
     .bind(id, user.id, note, now(env), RULES.radio.picksMax).run();
   if (!r.meta.changes) {

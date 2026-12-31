@@ -50,6 +50,7 @@ import org.paw.app.social.OpusExport
 import org.paw.app.social.Person
 import org.paw.app.social.Posting
 import org.paw.app.social.ProblemPage
+import org.paw.app.social.Profile
 import org.paw.app.social.Release
 import org.paw.app.social.Route
 import org.paw.app.social.SocialSession
@@ -823,7 +824,7 @@ class SocialScreens : SnapshotBase() {
         tools("Give membership")
         look("social-tools-person", s)
         text("What they can do here").performScrollTo().performClick()
-        waitFor("Nobody special")
+        waitFor("Their roles in the music")
         settle()
         look("social-tools-role", s)
     }
@@ -861,6 +862,63 @@ class SocialScreens : SnapshotBase() {
     @Test fun reports() = shot("social-reports", "That hook is off an old record", DemoTown.session(Tab.Me, Route.Reports))
     @Test fun team_log() = shot("social-team-log", "Quiet Storm", DemoTown.session(Tab.Me, Route.TeamLog))
     @Test fun helpers() = shot("social-helpers", "Quiet Storm", DemoTown.session(Tab.Me, Route.Helpers))
+    @Test fun one_helper() = shot("social-helper", "Their roles in the music", DemoTown.session(Tab.Me, Route.HelperPage("kaylo")), scrollTo = null)
+    /** The town's accounts have a stand-in for a password. This gives the owner one that can be typed, and types it. */
+    private fun typed(s: SocialSession) = kotlinx.coroutines.runBlocking {
+        s.me = Profile.from(s.api.me().getJSONObject("user"))
+        if (runCatching { s.confirm("test-pass-123") }.isFailure) {
+            val stand = java.security.MessageDigest.getInstance("SHA-256").digest("app:test-pass-123".toByteArray())
+            s.api.post("/v1/me/confirm", "key" to java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(stand))
+            s.api.post("/v1/me/password", "key" to org.paw.app.social.PasswordKey.of("sots", "test-pass-123"))
+        }
+    }
+    /** Giving, stacking and taking off, against the real server, with the password first. */
+    @Test fun roles_given_and_taken_off() {
+        val s = DemoTown.session(Tab.Me, Route.HelperPage("beatdoctor"))
+        typed(s)
+        DemoTown.later(11 * 60_000L)  // what was typed counts for ten
+        fun now() = kotlinx.coroutines.runBlocking { s.api.get("/v1/admin/editorial/beatdoctor").getJSONObject("person") }
+        fun can() = now().getJSONArray("can").let { a -> List(a.length()) { a.getString(it) } }.sorted()
+        fun press(t: String) { text(t).performScrollTo().performClick() }
+        open(s)
+        waitFor("Their roles in the music")
+        press("Music Curator")
+        waitFor("To make sure it's you.")
+        assertEquals("Nothing before the password", emptyList<String>(), can())
+        compose.onAllNodes(androidx.compose.ui.test.hasSetTextAction()).onFirst().performTextInput("test-pass-123")
+        text("Go on").performClick()
+        wait("a curator") { "curator" in can() }
+        wait("the sheet to close") { !there("To make sure it's you.") }
+        press("Official Judge")
+        wait("a judge as well") { can() == listOf("curator", "judge") }
+        press("Mod")
+        wait("a mod, with both roles kept") { now().getString("role") == "mod" && can() == listOf("curator", "judge", "reviewer") }
+        waitFor("Comes with being a mod")
+        s.message = null
+        look("social-helper-stacked", s)
+        press("Official Judge")
+        wait("one off, the others stay") { can() == listOf("curator", "reviewer") }
+        press("Take everything off")
+        waitFor("Take it all off")
+        text("Take it all off").performClick()
+        wait("all of it off") { now().getString("role") == "user" && can().isEmpty() }
+    }
+    @Test fun who_picks_featured_songs() {
+        val s = DemoTown.session(Tab.Me, Route.Helpers)
+        typed(s)
+        kotlinx.coroutines.runBlocking { s.api.post("/v1/admin/roles", "handle" to "minaray", "role" to "admin") }
+        try {
+            open(s)
+            waitFor("Who picks Featured songs?")
+            waitFor("Make curator")
+            look("social-helpers-curators", s)
+            val a = DemoTown.session(Tab.Me, Route.Helpers, handle = "minaray")
+            val list = runCatching { kotlinx.coroutines.runBlocking { a.api.get("/v1/admin/editorial/kaylo") } }
+            assertTrue("Roles are the owner's", list.isFailure)
+        } finally {
+            kotlinx.coroutines.runBlocking { s.api.post("/v1/admin/roles", "handle" to "minaray", "role" to "user") }
+        }
+    }
     @Test fun money() = shot("social-money", "Before the shop can open", DemoTown.session(Tab.Me, Route.Money))
     @Test fun told_by_the_team() {
         val s = DemoTown.session(Tab.Feed, Route.Activity, handle = "big_lenox")

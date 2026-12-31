@@ -105,6 +105,7 @@ sealed interface Route {
     data object Reports : Route
     data object TeamLog : Route
     data object Helpers : Route
+    data class HelperPage(val handle: String) : Route
     data object Money : Route
     data object Radio : Route
     data object Listen : Route

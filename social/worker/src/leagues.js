@@ -5,6 +5,8 @@ import { requireUser, requireTeam } from './auth.js';
 import { blockedEither, hiddenIds } from './graph.js';
 import { settleBattles } from './battles.js';
 import { beatOfDay } from './beats.js';
+import { isIndependent, requireIndependent } from './editorialConflicts.js';
+import { logged } from './team.js';
 
 const WEEK = 7 * DAY;
 export const monday = t => Math.floor((t - 4 * DAY) / WEEK) * WEEK + 4 * DAY;
@@ -157,8 +159,14 @@ export async function spotlight(request,env,id) {
   const user = await requireUser(request,env);
   requireTeam(user);
   const t = now(env);
-  const r = await env.DB.prepare(`INSERT OR REPLACE INTO battle_spotlights SELECT ?,id,? FROM battles
-    WHERE id=? AND status IN ('done','voting') AND answered_at>=?`).bind(monday(t),user.id,id,t-WEEK).run();
+  const battle = await env.DB.prepare('SELECT by_id,to_id,by_track,to_track FROM battles WHERE id=?').bind(id).first();
+  if (battle) requireIndependent(![battle.by_id,battle.to_id].includes(user.id)
+    && (await Promise.all([battle.by_track,battle.to_track].filter(Boolean).map(track=>isIndependent(env,user,track)))).every(Boolean));
+  const [r] = await env.DB.batch([
+    env.DB.prepare(`INSERT OR REPLACE INTO battle_spotlights SELECT ?,id,? FROM battles
+      WHERE id=? AND status IN ('done','voting') AND answered_at>=?`).bind(monday(t),user.id,id,t-WEEK),
+    logged(env,user,'battle_week','battle',id,{onlyChanged:true}),
+  ]);
   if (!r.meta.changes) fail(409,'not_recent','Pick a battle from the last seven days.');
   return json({ok:true});
 }

@@ -10,8 +10,11 @@ import { trackViews, person, personCols, imagePath, privateImagePath } from './v
 import { hiddenFromSql, blockedEither, userByHandle } from './graph.js';
 import { setPicture, dropPicture } from './media.js';
 import { visibleTrack } from './tracks.js';
+import { independentWork, isIndependent, requireIndependent } from './editorialConflicts.js';
 
-const COLS = `p.*, ${personCols('u', 'u')},
+/** The team's own playlists belong to the team. Whoever made one and has left it has no say in it any more. */
+const MADE_BY_TEAM = `(u.owner = 1 OR (u.role IN ('mod', 'admin') AND u.age_hold = 0))`;
+const COLS = `p.*, ${MADE_BY_TEAM} by_team, ${personCols('u', 'u')},
   (SELECT group_concat(cover, ' ') FROM (SELECT t.cover FROM playlist_tracks x JOIN tracks t ON t.id = x.track_id AND t.status = 'live' AND t.cover IS NOT NULL WHERE x.playlist_id = p.id ORDER BY x.position LIMIT 4)) covers`;
 
 const view = (r, viewerId, t) => ({
@@ -24,7 +27,7 @@ const view = (r, viewerId, t) => ({
   open: !!r.open,
   songs: r.songs_n,
   by: person(r, 'u', t),
-  yours: r.user_id === viewerId,
+  yours: r.user_id === viewerId && (!r.official || !!r.by_team),
   updatedAt: r.updated_at,
 });
 
@@ -39,7 +42,8 @@ export async function playlistViews(env, ids, viewerId) {
 async function own(env, user, id, least = 1) {
   const p = await env.DB.prepare(`SELECT * FROM playlists WHERE id = ? AND status = 'live'`).bind(id).first();
   if (!p) fail(404, 'no_playlist');
-  if (p.user_id !== user.id && !(p.official && rank(user) >= least)) fail(403, 'not_yours');
+  const mine = p.user_id === user.id;
+  if (p.official ? rank(user) < (mine ? 1 : least) : !mine) fail(403, 'not_yours');
   return p;
 }
 
@@ -52,12 +56,14 @@ export async function createPlaylist(request, env) {
   const title = str(b.title, { min: 1, max: 60, name: 'title' });
   const n = (await env.DB.prepare(`SELECT COUNT(*) n FROM playlists WHERE user_id = ? AND status = 'live'`).bind(user.id).first()).n;
   if (n >= RULES.playlistsPerUser && !rank(user)) fail(409, 'playlist_limit', `Up to ${RULES.playlistsPerUser} playlists`);
+  const official = b.official === true && rank(user) > 0;
+  if (official && b.trackId) requireIndependent(await isIndependent(env, user, (await visibleTrack(env, String(b.trackId), user)).id));
   const id = newId('l_');
   const t = now(env);
   await env.DB.prepare(`INSERT INTO playlists (id, user_id, title, about, official, open, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(id, user.id, title, b.about ? str(b.about, { max: 300, name: 'about' }) : '', b.official === true && rank(user) ? 1 : 0, b.open === false ? 0 : 1, t, t).run();
-  if (b.official === true && rank(user)) await runAll(env, [logged(env, user, 'official', 'playlist', id), forget(env, 'discover')]);
-  if (b.trackId) await put(env, user, { id, title, official: b.official === true && rank(user) > 0 }, String(b.trackId));
+    .bind(id, user.id, title, b.about ? str(b.about, { max: 300, name: 'about' }) : '', official ? 1 : 0, b.open === false ? 0 : 1, t, t).run();
+  if (official) await runAll(env, [logged(env, user, 'official', 'playlist', id), forget(env, 'discover')]);
+  if (b.trackId) await put(env, user, { id, title, official }, String(b.trackId));
   return json({ playlist: await one(env, id, user.id) }, 201);
 }
 
@@ -65,6 +71,11 @@ export async function editPlaylist(request, env, id) {
   const user = await requireUser(request, env);
   const p = await own(env, user, id);
   const b = await body(request);
+  // A playlist of one's own songs doesn't become one of Deivox's by its maker's hand.
+  if (b.official === true && rank(user) && !p.official) {
+    requireIndependent(!(await env.DB.prepare(`SELECT 1 FROM playlist_tracks x JOIN tracks t ON t.id = x.track_id
+      WHERE x.playlist_id = ?1 AND NOT (${independentWork('t', '?2')}) LIMIT 1`).bind(id, user.id).first()));
+  }
   await env.DB.batch([
     env.DB.prepare(`UPDATE playlists SET title = ?, about = ?, open = ?, official = ?, updated_at = ? WHERE id = ?`).bind(
       b.title !== undefined ? str(b.title, { min: 1, max: 60, name: 'title' }) : p.title,
@@ -101,6 +112,7 @@ export async function playlistCover(request, env, id, on) {
 async function put(env, user, { id, title, official }, trackId) {
   const track = await visibleTrack(env, trackId, user);
   if (track.kind !== 'song' || track.status !== 'live') fail(404, 'no_track');
+  if (official) requireIndependent(await isIndependent(env, user, trackId));
   const r = await env.DB.prepare(
     `INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position, added_at)
      SELECT ?1, ?2, COALESCE((SELECT MAX(position) FROM playlist_tracks WHERE playlist_id = ?1), 0) + 1, ?3 WHERE (SELECT COUNT(*) FROM playlist_tracks WHERE playlist_id = ?1) < ?4`,
@@ -119,7 +131,12 @@ export async function playlistTrack(request, env, id, trackId, on) {
   const user = await requireUser(request, env);
   const p = await own(env, user, id);
   if (on) await put(env, user, p, trackId);
-  else await env.DB.prepare(`DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?`).bind(id, trackId).run();
+  else {
+    await runAll(env, [
+      env.DB.prepare(`DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?`).bind(id, trackId),
+      p.official && logged(env, user, 'unshelf', 'track', trackId, { note: p.title, onlyChanged: true }),
+    ]);
+  }
   return json({ playlist: await one(env, id, user.id) });
 }
 
@@ -153,7 +170,7 @@ export async function myPlaylists(request, env, url) {
     `SELECT ${COLS}, EXISTS(SELECT 1 FROM playlist_tracks x WHERE x.playlist_id = p.id AND x.track_id = ?1) has FROM playlists p JOIN users u ON u.id = p.user_id
       WHERE ${where} AND p.status = 'live' ORDER BY p.updated_at DESC LIMIT 200`,
   ).bind(url.searchParams.get('track') || '', user.id).all()).results.map((r) => ({ ...view(r, user.id, now(env)), has: !!r.has }));
-  return json({ playlists: await list('p.user_id = ?2'), ...(rank(user) && { official: await list('p.official = 1 AND p.user_id != ?2') }) });
+  return json({ playlists: await list(`p.user_id = ?2 AND (p.official = 0 OR ${MADE_BY_TEAM})`), ...(rank(user) && { official: await list('p.official = 1 AND p.user_id != ?2') }) });
 }
 
 export async function userPlaylists(request, env, handle) {

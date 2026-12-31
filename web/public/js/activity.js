@@ -40,7 +40,7 @@ export function noticeLine(n) {
     teamreview: `${by} from the team reviewed ${song}${body === 'shortlist' ? ', and put it on the *shortlist for featuring*' : ''}`, teamreview_late: `${rest[0] === 'gone' ? `${song} came down before the team got to it` : `The team didn't get to ${song} in time`}. You got *${first} credits* back`, teamreview_new: 'An artist asked for a *team review*', teamreview_helped: `${by} says your review of ${song} helped`,
     card: "Your card didn't go through for your *membership*. Change it to stay a member", fraud: `${by} may have paid with a *stolen card*. Refund it in Stripe before the bank takes it back`,
     session: rest[1] === '0' ? `All *${rest[0]} judges* heard ${song}` : `*${first} of ${rest[0]}* judges heard ${song}. You got *${rest[1]} credits* back`, barvis: body === 'full' ? `Barvis read *${n.title}* line by line` : `Barvis listened to ${song}`, barvis_back: `Barvis couldn't read ${song}. ${+body ? `You got *${body} credits* back` : 'Your free one is still there'}`, radio: `${song} is on *Deivox Radio*${said}`, shelf: `${song} is on the Deivox playlist *${plain}*`,
-    role: { mod: `${by} made you a *mod*. The shield on your page has your tools`, admin: `${by} made you an *admin*. The shield on your page has your tools` }[body] || `${by} made you a *reviewer*`, reports: 'Something was *reported*. Take a look', team: teamWords(body),
+    role: { mod: `${by} made you a *mod*. The shield on your page has your tools`, admin: `${by} made you an *admin*. The shield on your page has your tools` }[body] || `${by} made you a *reviewer*. Team reviews are in the menu on your page`, role_music: body === 'curator' ? `${by} made you a *Music Curator*. You can feature a song from its page` : `${by} made you an *Official Judge*`, reports: 'Something was *reported*. Take a look', team: teamWords(body),
   };
   return words[n.kind] || `${by} did something new`;
 }
@@ -57,7 +57,7 @@ export function noticeTarget(n) {
   if (k === 'gifted' || k === 'gift_sent') return `user:${n.who?.handle}`;
   if (k.startsWith('teamreview')) return k === 'teamreview_new' || k === 'teamreview_helped' ? 'teamreviews' : `getfeedback:${n.trackId}`;
   if (['follow', 'friend_joined', 'friend_posted'].includes(k)) return `user:${n.who?.handle}`;
-  return { beat_saved: `beat:${n.ref}`, contest_won: `contest:${n.ref}`, judged: `feedback:${n.trackId}`, review: `feedback:${n.trackId}`, signed_in: 'devices', problem: 'problems', member: 'membership', verified: 'me', bought: 'membership', card: 'shop', fraud: `user:${n.who?.handle}`, gift: 'career', gifted_quiet: 'membership', shelf: `playlist:${n.ref}`, reports: 'reports', role: n.body === 'reviewer' ? 'me' : 'team', session: `feedback:${n.trackId}`, barvis: `listened:${n.trackId}`, barvis_back: `listened:${n.trackId}`, team: n.trackId ? `track:${n.trackId}` : 'rules' }[k] || (n.trackId ? `track:${n.trackId}` : n.ref ? `battle:${n.ref}` : '');
+  return { beat_saved: `beat:${n.ref}`, contest_won: `contest:${n.ref}`, judged: `feedback:${n.trackId}`, review: `feedback:${n.trackId}`, signed_in: 'devices', problem: 'problems', member: 'membership', verified: 'me', bought: 'membership', card: 'shop', fraud: `user:${n.who?.handle}`, gift: 'career', gifted_quiet: 'membership', shelf: `playlist:${n.ref}`, reports: 'reports', role: n.body === 'reviewer' ? 'teamreviews' : 'team', role_music: n.body === 'curator' ? 'top' : 'judge', session: `feedback:${n.trackId}`, barvis: `listened:${n.trackId}`, barvis_back: `listened:${n.trackId}`, team: n.trackId ? `track:${n.trackId}` : 'rules' }[k] || (n.trackId ? `track:${n.trackId}` : n.ref ? `battle:${n.ref}` : '');
 }
 const HIRING = '#9B4DFF', FIRE = '#FF9A4D';
 function glyphOf(k) {
@@ -76,7 +76,7 @@ function glyphOf(k) {
   if (k.startsWith('gift')) return ['Star', '#EDBB5F'];
   if (k === 'mix') return ['Headphones', '#A496FF'];
   if (k === 'follow' || k.startsWith('friend')) return ['Follow', '#A496FF'];
-  return { signed_in: ['Phone', '#55D4E6'], verified: ['Verified', '#55D4E6'], problem: ['Info', '#EDBB5F'], radio: ['Radio', '#EDBB5F'], shelf: ['List', '#EDBB5F'], session: ['Gem', '#EDBB5F'], barvis: ['Ear', '#A496FF'], barvis_back: ['Ear', '#A496FF'], gift: ['Star', '#EDBB5F'], bought: ['Star', '#EDBB5F'], card: ['Wallet', '#F0616D'], fraud: ['Info', '#F0616D'], member: ['Star', '#EDBB5F'], team: ['Shield', '#EDBB5F'], role: ['Shield', '#EDBB5F'], reports: ['Flag', '#F0616D'] }[k] || ['Bell', '#939DB9'];
+  return { signed_in: ['Phone', '#55D4E6'], verified: ['Verified', '#55D4E6'], problem: ['Info', '#EDBB5F'], radio: ['Radio', '#EDBB5F'], shelf: ['List', '#EDBB5F'], session: ['Gem', '#EDBB5F'], barvis: ['Ear', '#A496FF'], barvis_back: ['Ear', '#A496FF'], gift: ['Star', '#EDBB5F'], bought: ['Star', '#EDBB5F'], card: ['Wallet', '#F0616D'], fraud: ['Info', '#F0616D'], member: ['Star', '#EDBB5F'], team: ['Shield', '#EDBB5F'], role: ['Shield', '#EDBB5F'], role_music: ['Award', '#EDBB5F'], reports: ['Flag', '#F0616D'] }[k] || ['Bell', '#939DB9'];
 }
 const partOf = (at) => { const d = Date.now() - at; return d < 86400_000 ? 'Today' : d < 7 * 86400_000 ? 'This week' : 'Earlier'; };
 export function ActivityPage() {

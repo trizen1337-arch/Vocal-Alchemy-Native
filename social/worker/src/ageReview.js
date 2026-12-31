@@ -7,8 +7,9 @@ export async function reviewAge(request, env) {
   requireFresh(env, owner);
   const { handle, decision } = await body(request);
   if (typeof handle !== 'string' || !['hold', 'adult_reviewed'].includes(decision)) fail(400, 'bad_age_decision');
-  const target = await env.DB.prepare('SELECT id, owner, role, play_reviewer FROM users WHERE handle = ? AND deleted = 0').bind(handle).first();
-  if (!target || target.owner || target.role !== 'user' || target.play_reviewer) fail(404, 'no_user');
+  const target = await env.DB.prepare('SELECT id, owner, play_reviewer FROM users WHERE handle = ? AND deleted = 0').bind(handle).first();
+  // People who help run Deivox too: their place in it waits while the hold is on (rank in auth.js).
+  if (!target || target.owner || target.play_reviewer) fail(404, 'no_user');
   const hold = decision === 'hold';
   if (!hold) {
     const active = await env.DB.prepare('SELECT age_hold FROM users WHERE id = ?').bind(target.id).first();

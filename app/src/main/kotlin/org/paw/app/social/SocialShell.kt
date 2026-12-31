@@ -427,6 +427,7 @@ private fun Screen(route: Route, session: SocialSession) {
         Route.Reports -> ReportsPage(session)
         Route.TeamLog -> TeamLogPage(session)
         Route.Helpers -> HelpersPage(session)
+        is Route.HelperPage -> HelperPage(session, route.handle)
         Route.Money -> MoneyPage(session)
         Route.Radio -> RadioPage(session)
         Route.RadioPicks -> RadioPicksPage(session)

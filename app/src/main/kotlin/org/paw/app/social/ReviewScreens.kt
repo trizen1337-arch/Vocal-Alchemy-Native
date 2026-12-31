@@ -248,8 +248,8 @@ fun ReviewQueuePage(session: SocialSession) {
                             Waits(r, "Put up by ${review.by?.label ?: "the team"}, ${ago(review.at)}")
                             ReviewCard(session, review, r.track, mine = false)
                             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Push("Not this time", { session.call { session.api.delete("/v1/team/shortlist/${review.id}"); load.again() } }, Modifier.weight(1f), look = Look.Quiet, enabled = (session.me?.team ?: 0) > 1, height = 42.dp)
-                                Push("Feature it", { session.call { session.api.post("/v1/admin/feature", "trackId" to r.track.id, "on" to true); load.again(); session.message = "${r.track.title} is featured" } }, Modifier.weight(1f), look = Look.Fame, icon = Glyph.Award, height = 42.dp)
+                                if ((session.me?.team ?: 0) > 1) Push("Not this time", { session.call { session.api.delete("/v1/team/shortlist/${review.id}"); load.again() } }, Modifier.weight(1f), look = Look.Quiet, height = 42.dp)
+                                if (session.me?.canCurate == true) Push("Feature it", { session.call { session.api.post("/v1/admin/feature", "trackId" to r.track.id, "on" to true); load.again(); session.message = "${r.track.title} is featured" } }, Modifier.weight(1f), look = Look.Fame, icon = Glyph.Award, height = 42.dp)
                             }
                         }
                     }

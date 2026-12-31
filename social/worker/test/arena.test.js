@@ -105,7 +105,11 @@ test('both participants can boost an active casual matchup, no duplicate debits 
   assert.equal((await quote(a)).credits,0);
   assert.equal((await quote(b)).credits,200);
   assert.equal((await w.put('/v1/spotlights/'+id,b)).status,403);
-  assert.equal((await w.put('/v1/spotlights/'+id,a)).status,200);
+  // The owner is one of the two in it, so somebody else on the team has to pick it.
+  assert.equal((await w.put('/v1/spotlights/'+id,a)).body.error,'own_work');
+  const mod=await w.user('picker');
+  await w.post('/v1/admin/roles',a,{handle:'picker',role:'mod'});
+  assert.equal((await w.put('/v1/spotlights/'+id,mod)).status,200);
   const radio=async()=>(await w.get('/v1/battle-radio',c)).body;
   const line=await radio();
   assert.equal(line.sponsored,id);

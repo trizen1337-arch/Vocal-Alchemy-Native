@@ -73,7 +73,7 @@ fun TeamPage(session: SocialSession) {
                     MenuRow("Invite people", Glyph.Follow, about = "One code for up to 25 people") { session.call { val r = session.api.post("/v1/invites", "uses" to 25); sendOut(context, "Join me on Deivox. Invite code: ${r.getString("code")}") } }
                     if (rank > 2) MenuRow("Tell people of a new version", Glyph.Download, about = "A note over the feed, with the link", arrow = true) { session.open(Route.NewRelease) }
                     Section("Run it")
-                    MenuRow("Who helps", Glyph.Shield, about = "Mods, admins and reviewers", arrow = true) { session.open(Route.Helpers) }
+                    MenuRow("Who helps", Glyph.Shield, about = "Mods, admins, reviewers, judges and curators", arrow = true) { session.open(Route.Helpers) }
                     MenuRow("Help someone back in", Glyph.Key, about = "Makes a reset code that works for a day") {
                         session.askWho("Whose code?", "Make it", "Be sure it's really them. Whoever has this code can take the account.") { who -> session.resetCode(who) }
                     }
@@ -150,28 +150,6 @@ fun MoneyPage(session: SocialSession) {
         }
     }
 }
-
-/** Everyone who helps, and what they are. */
-@Composable
-fun HelpersPage(session: SocialSession) {
-    val load = session.load("helpers") { session.api.get("/v1/admin/team").list("people") { o -> Person.from(o)?.let { Helper(it, o.optString("role"), o.optInt("did")) } } }
-    val add = { session.show { close -> RoleChoice(session, close) { load.again() } } }
-    Page("Who helps", session, actions = { IconButton(Glyph.Plus, "Add someone", add) }) {
-        Ready(load) { list ->
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 30.dp)) {
-                items(list, key = { it.person.handle }) { h ->
-                    val role = when (h.role) { "owner" -> "Owner"; "admin" -> "Admin"; "mod" -> "Mod"; else -> "Reviewer" }
-                    PersonRow(h.person, session, follow = false, about = if (h.did > 0) "$role, ${count(h.did, "thing")} done in 30 days" else role, trail = {
-                        if (h.role != "owner" && !session.isMe(h.person) && (h.role != "admin" || session.me?.owner == true)) TextAction("Change", { session.show { close -> RoleChoice(session, close, "@${h.person.handle}", h.role) { load.again() } } })
-                    })
-                }
-                if (list.size < 2) item { Empty(Glyph.Shield, "Just you so far", "A mod can pick songs and keep things clean, and everything a mod does can be undone.", "Add someone", onAction = add) }
-            }
-        }
-    }
-}
-
-private data class Helper(val person: Person, val role: String, val did: Int)
 
 /** Everything the team did, newest first. */
 @Composable

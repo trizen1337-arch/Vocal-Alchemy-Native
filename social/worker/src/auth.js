@@ -15,6 +15,7 @@ import { availableReferral, openEnrollmentSql, referralCodeOf } from './enrollme
 import { signupsOpen } from './moderation.js';
 import { profileOf } from './profile.js';
 import { notice, runAll } from './notices.js';
+import { holdsRole } from './editorialAccess.js';
 
 const HANDLE = /^[a-z0-9_]{3,20}$/i;
 
@@ -25,7 +26,9 @@ export async function userFromRequest(request, env) {
   if (!m) return null;
   const hash = await sha256(m[1]);
   const row = await env.DB.prepare(
-    `SELECT u.*, s.id session_id, s.last_seen, s.created_at session_at, s.confirmed_at FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
+    `SELECT u.*, s.id session_id, s.last_seen, s.created_at session_at, s.confirmed_at,
+       EXISTS (SELECT 1 FROM account_age_signals g WHERE g.user_id = u.id AND g.band != 'adult') age_signal
+       FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
   ).bind(hash).first();
   if (!row) return null;
   const t = now(env);
@@ -64,7 +67,16 @@ const quiet = (request) => ['GET', 'DELETE'].includes(request.method) || QUIET.t
 const howLong = (ms) => { const h = Math.ceil(ms / HOUR); return h < 2 ? 'hour' : h < 48 ? `${h} hours` : `${Math.ceil(h / 24)} days`; };
 
 /** Where someone stands in the team: 0 not in it, 1 mod, 2 admin, 3 the owner. */
-export const rank = (user) => (user?.owner ? 3 : { mod: 1, admin: 2 }[user?.role] ?? 0);
+export const standing = (user) => (user?.owner ? 3 : { mod: 1, admin: 2 }[user?.role] ?? 0);
+/** What someone may do there right now. Nobody helps run Deivox while their age is being looked at, or under 18. Their place waits for them. */
+export const rank = (user) => (!user?.owner && (user?.age_hold || user?.age_signal || !['unknown', 'adult'].includes(user?.age_band ?? 'unknown')) ? 0 : standing(user));
+
+/** Nobody but the owner decides about themselves, or about someone beside or above them. */
+export function requireAbove(user, who) {
+  if (user.owner) return;
+  if (who.id === user.id) fail(403, 'yours', 'This is about you. Someone else on the team has to decide');
+  if (standing(who) >= rank(user)) fail(403, 'owner_only', 'Only the owner can do that to an admin');
+}
 
 export function requireTeam(user) {
   if (rank(user) < 1) fail(403, 'team_only', 'Only the team can do that');
@@ -544,6 +556,8 @@ export async function adminReset(request, env) {
   const user = await byHandle(env, handleFrom(await body(request)));
   if (!user || user.deleted) fail(404, 'no_user', 'Nobody has that handle');
   if (user.owner || (user.role === 'admin' && !admin.owner)) fail(403, 'owner_only', "An admin's password can't be reset this way");
+  // Whoever has the code can take the account, and with it a role that only the owner gives.
+  if (!admin.owner && (await holdsRole(env, user))) fail(403, 'owner_only', 'Only the owner makes a code for someone with a role in the music');
   const reset = code(8);
   const expiresAt = now(env) + RULES.resetCodeMs;
   await env.DB.batch([
@@ -558,7 +572,7 @@ export async function adminReset(request, env) {
 export async function createInvite(request, env) {
   const user = await requireUser(request, env);
   const b = await body(request);
-  const admin = user.role === 'admin';
+  const admin = rank(user) > 1;
   const t = now(env);
   const uses = Math.max(1, Math.min(admin ? 100 : 5, Math.floor(Number(b.uses)) || 1));
   const made = code(8);

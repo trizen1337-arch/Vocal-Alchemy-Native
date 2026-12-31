@@ -46,7 +46,7 @@ test('who can do what: mods undoable things, admins the rest, the owner money an
 test('nobody decides about themselves, their equals or whoever is above them', async () => {
   const { w, boss, admin, mod, mod2, a, act, can } = await town();
   const mine = await w.track(mod, 'Mine');
-  assert.deepEqual(await can(mod, 'track', mine), ['radio', 'shelf']);
+  assert.deepEqual(await can(mod, 'track', mine), []);
   assert.match((await w.get(`/v1/team/track/${mine}`, mod)).body.why, /yours/);
   assert.equal((await act(mod, 'hide', 'track', mine)).body.error, 'yours');
   await w.post('/v1/reports', a, { targetType: 'track', targetId: mine, reason: 'spam' });

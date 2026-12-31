@@ -70,6 +70,7 @@ test('beat of the day: one a day, the best songs win, and it takes turns', async
   const one = await beat(w, p, 'one');
   const two = await beat(w, p, 'two');
   const [a, b] = [await w.user('aaa'), await w.user('bbb')];
+  await w.post('/v1/admin/roles', p, { handle: 'bbb', role: 'mod' });
   await w.put(`/v1/beats/${one}/save`, a);
   assert.equal((await w.get('/v1/beatday', a)).body.today.beat.id, one);
   const ta = await w.track(a, 'a on one', 60_000, { beatId: one });
@@ -88,6 +89,7 @@ test('beat of the day: one a day, the best songs win, and it takes turns', async
   assert.equal((await w.get('/v1/users/aaa', a)).body.user.crowns, 2);
   assert.ok((await w.get('/v1/activity', b)).body.items.some((n) => n.kind === 'beatday_won' && n.body === '1'));
   assert.equal((await w.post('/v1/admin/beatday', a, { beatId: one })).body.error, 'team_only');
-  assert.equal((await w.post('/v1/admin/beatday', p, { beatId: one })).status, 200);
+  assert.equal((await w.post('/v1/admin/beatday', p, { beatId: one })).body.error, 'own_work');
+  assert.equal((await w.post('/v1/admin/beatday', b, { beatId: one })).status, 200);
   assert.equal((await w.get('/v1/beatday', a)).body.today.beat.id, one);
 });

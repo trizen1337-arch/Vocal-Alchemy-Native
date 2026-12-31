@@ -455,9 +455,7 @@ const ROUTES = [
   ['DELETE', '/v1/rooms/:id/messages/:mid/reaction', (r, env, u, id, m) => rooms.likeRoomMessage(r, env, id, m, false, u.searchParams.get('emoji'))],
   ['DELETE', '/v1/rooms/:id/messages/:mid', (r, env, u, id, m) => rooms.removeRoomMessage(r, env, id, m)],
 
-  // Buying inside the app, which stays shut
-  ['GET', '/v1/reviews/queue', (r, env) => money.reviewQueue(r, env)],
-  ['POST', '/v1/reviews/:id', (r, env, u, id) => money.deliverReview(r, env, id), true],
+  // What a paid reviewer of the first days wrote
   ['GET', '/v1/tracks/:id/reviews', (r, env, u, id) => money.myReviews(r, env, id)],
 
   // Reports, and the team's tools
@@ -466,7 +464,7 @@ const ROUTES = [
   ['POST', '/v1/admin/actions', (r, env) => team.act(r, env)],
   ['GET', '/v1/admin/stats', (r, env) => team.stats(r, env)],
   ['GET', '/v1/admin/log', (r, env, u) => team.log(r, env, u)],
-  ['GET', '/v1/admin/team', (r, env) => team.people(r, env)],
+  ['GET', '/v1/admin/team', (r, env, u) => team.people(r, env, u)],
   ['GET', '/v1/team/reviews', (r, env) => reviews.queue(r, env)],
   ['GET', '/v1/team/reviews/:id', (r, env, u, id) => reviews.open(r, env, id)],
   ['POST', '/v1/team/reviews/:id', (r, env, u, id) => reviews.deliver(r, env, id), true],

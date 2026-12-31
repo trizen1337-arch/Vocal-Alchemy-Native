@@ -1,3 +1,5 @@
+> Since DX-OPS-002 and 003 (`docs/staff-roles.md`) the owner gives these from a screen, `GET` and `PUT` also answer `person`, giving a role sends the person a notice, and own work can't be picked for the radio, Deivox playlists or the beat of the day either.
+
 # EDIT-001A · Editorial permissions
 
 Base commit `c5a937dabddf81d17fcf0b3255d1fe368b25d6a4`. Migration `0039_editorial_assignments.sql` is additive. Apply it before running the changed Worker. The separate owner News branch uses `0038`. These migrations can be applied in that order. Local migration fixtures preserve existing moderation roles, Reviewer access and credit balances.

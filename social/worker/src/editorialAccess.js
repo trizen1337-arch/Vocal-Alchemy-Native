@@ -30,3 +30,7 @@ export const selectionSql = (u, at) => `(${eligible(u)} AND ${u}.muted_until <= 
   AND (${u}.owner = 1 OR ${assignedSql(u, 'curator')}))`;
 
 export const reviewerSql = (u) => permissionSql(u, 'reviewer');
+
+/** Whether the owner gave [user] a role in the music, held back for now or not. */
+export const holdsRole = async (env, user) => user.role === 'reviewer'
+  || !!(await env.DB.prepare(`SELECT 1 FROM editorial_assignments WHERE user_id = ? AND kind = 'permission' AND enabled = 1 LIMIT 1`).bind(user.id).first());
