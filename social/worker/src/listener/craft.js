@@ -11,7 +11,8 @@ const generic = /^(?:(?:try to )?(?:improve|polish|tighten|strengthen|work on) (
 const unsupportedAudio = /\b(?:lufs|bpm|hertz|khz|decibels?|compressor|microphone|frequenc\w*|autotune|vocal delivery|rhythmic timing|offbeat|on beat)\b/i;
 const identity = /\b(?:he|him|his|himself|she|her|hers|herself)\b/i;
 
-export const craftReply = (r) => r?.craft === 1 && Array.isArray(r.insights);
+// Now and then the model puts a sentence where the 1 belongs. The insights are what counts, and each is checked.
+export const craftReply = (r) => r?.craft !== undefined && Array.isArray(r.insights);
 
 function exactAnchor(anchor, lyrics) {
   if (!Number.isInteger(anchor?.line) || typeof anchor.quote !== 'string') return null;
@@ -30,14 +31,34 @@ function checkedText(value, lyrics, max) {
     && !dishonest([text], lyrics, { interpretation: true }) && !['insult', 'hate'].includes(readCritique(text).kind) ? text.replace(/[.!?]+$/, '') + '.' : null;
 }
 
+/** As many whole sentences from the start as fit. A long reading is cut, never lost for its length. */
+function fitting(value, max) {
+  if (typeof value !== 'string') return value;
+  let text = normalize(value);
+  while (text.length > max) {
+    const end = Math.max(...['. ', '! ', '? '].map((mark) => text.lastIndexOf(mark, text.length - 2)));
+    if (end < 0) break;
+    text = text.slice(0, end + 1);
+  }
+  return text;
+}
+
+/** Two quotes at most. Of more, the first is kept with the last, for a relationship the last one from another part. */
+function chosen(anchors, arc) {
+  if (anchors.length < 3) return anchors;
+  const [first, ...rest] = anchors;
+  return [first, (arc && rest.findLast((a) => a.block !== first.block)) || rest.at(-1)];
+}
+
 function insight(item, lyrics, { arc = false, local = false, typed }) {
-  if (!Array.isArray(item?.anchors) || item.anchors.length < 1 || item.anchors.length > 2) return null;
-  const anchors = item.anchors.map((anchor) => exactAnchor(anchor, lyrics));
-  if (anchors.some((a) => !a)) return null;
+  if (!Array.isArray(item?.anchors) || item.anchors.length < 1 || item.anchors.length > 12) return null;
+  const exact = item.anchors.map((anchor) => exactAnchor(anchor, lyrics));
+  if (exact.some((a) => !a)) return null;
+  const anchors = chosen(exact, arc);
   const [first, second] = anchors;
   if (second?.line === first.line || (local && second && second.block !== first.block)
       || (arc && (!second || second.block === first.block))) return null;
-  const reading = checkedText(item.reading, lyrics, 280);
+  const reading = checkedText(fitting(item.reading, 280), lyrics, 280);
   if (!reading) return null;
   const possible = typed && checkedText(item.test, lyrics, 260);
   const test = possible && actionable.test(possible) && !generic.test(possible) ? possible : null;
