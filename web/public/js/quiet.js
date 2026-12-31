@@ -1,13 +1,16 @@
 // Quiet pages: songs for people who have the link, and nobody else. A grown-up
 // runs them from their own account and types the password for every change, so
 // whoever holds the phone can't post by themselves.
-import { html, useState, useEffect } from './vendor/preact.js';
-import { session, useSession, useLoad, api, q, count, copy, sendOut } from './core.js';
+import { html, useState, useEffect, useRef } from './vendor/preact.js';
+import { session, useSession, useFront, useLoad, api, q, count, copy, sendOut } from './core.js';
 import { cx, Icon, IconButton, Push, TextAction, Page, Scroll, Labeled, Empty, Ready, MenuRow, SwitchRow, Section, Panel, HandleInput, SheetBody, ask, askWho } from './look.js';
 import { SongChoices, nameFor } from './post.js';
 
 const LOOKS = [0, 1, 2, 3, 4, 5, 6, 7];
-export const useFeatures = () => useLoad('features', () => api.get('/v1/features').catch((e) => { if (e.status === 404) return {}; throw e; })).value || {};
+const features = () => api.get('/v1/features').catch((e) => { if (e.status === 404) return {}; throw e; });
+export const useFeatures = () => useLoad('features', features).value || {};
+/** The same before something opens, so that nothing jumps in under a finger. A line that is down or slow doesn't hold it up for long. */
+export const knowFeatures = () => (session.kept.has('features') ? null : Promise.race([features().then((v) => session.kept.set('features', v)).catch(() => {}), new Promise((ok) => setTimeout(ok, 2500))]));
 const Drawn = ({ n, size = 56, round }) => html`<img src=${`/v1/looks/${n}`} alt="" width=${size} height=${size} style=${`border-radius:${round ? '50%' : '12px'};flex:none`}/>`;
 const LookPick = ({ value, onPick }) => html`<div class="labeled"><span class="small strong">Cover</span><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px" role="radiogroup" aria-label="Cover">${LOOKS.map((n) => html`<button key=${n} type="button" role="radio" aria-checked=${value === n} aria-label=${`Cover ${n + 1}`} onClick=${() => onPick(n)} style=${`padding:3px;border-radius:16px;line-height:0;outline:${value === n ? '3px solid var(--accent)' : 'none'}`}><img src=${`/v1/looks/${n}`} alt="" style="width:100%;border-radius:12px"/></button>`)}</div></div>`;
 
@@ -45,7 +48,9 @@ function Listen({ id }) {
 
 export function QuietPagePage({ id }) {
   useSession();
-  const load = useLoad(`quiet-${id}`, async () => (await api.get(`/v1/quiet/pages/${q(id)}`)).page), p = load.value;
+  const load = useLoad(`quiet-${id}`, async () => (await api.get(`/v1/quiet/pages/${q(id)}`)).page), p = load.value, front = useFront(), been = useRef(false);
+  // Come back to from adding a song.
+  useEffect(() => { if (front && been.current) load.again(); been.current = true; }, [front]);
   const change = (body, says) => session.guarded(async () => { load.set({ ...(await api.patch(`/v1/quiet/pages/${id}`, body)).page, yours: true }); session.kept.delete('quiet'); if (says) session.say(says); });
   const drop = () => ask('Delete this page?', 'The page and every song on it are deleted for good. The link stops working.', 'Delete it all', () => session.guarded(async () => { await api.delete(`/v1/quiet/pages/${id}`); session.kept.delete('quiet'); session.back(); session.say('Deleted'); }));
   const dropSong = (s) => ask(`Delete “${s.title}”?`, 'It is deleted for good. The song in the studio stays.', 'Delete it', () => session.guarded(async () => { await api.delete(`/v1/quiet/songs/${s.id}`); load.again(); session.kept.delete('quiet'); }));
@@ -78,7 +83,8 @@ export function QuietSongPage({ id }) {
           const { audioUpload } = await api.post(`/v1/quiet/pages/${id}/songs`, { title: f.title.trim(), look: f.look, durationMs: made.durationMs, peaks: made.peaks, beatId: m.beat?.id, agreed: true });
           await api.upload(audioUpload, made.song, 'audio/ogg', (x) => setBusy(`Sending it ${Math.floor(x * 100)}%`));
           for (const k of ['quiet', `quiet-${id}`]) session.kept.delete(k);
-          session.swap(`/quiet/${id}`); session.say("It's on the page");
+          if (session.stack[session.stack.length - 2]?.path === `/quiet/${id}`) session.back(); else session.swap(`/quiet/${id}`);
+          session.say("It's on the page");
         } finally { setBusy(''); }
       });
     } finally { setBusy(''); }

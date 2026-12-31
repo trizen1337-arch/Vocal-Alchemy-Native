@@ -1,6 +1,6 @@
 // What can be done with a song, a person or a battle from anywhere: the menus
 // and the sheets they open.
-import { useFeatures } from './quiet.js';
+import { useFeatures, knowFeatures } from './quiet.js';
 import { html, useState } from './vendor/preact.js';
 import { session, useSession, useLoad, api, q, isPhoto, peopleOn, names, label, left, weekday, count, sendOut, copy } from './core.js';
 import { player } from './player.js';
@@ -192,8 +192,9 @@ const battleWith = (t) => session.show(({ close }) => {
 export const REASONS = [['spam', 'Spam'], ['harassment', 'Harassment or bullying'], ['hate', 'Hate'], ['sexual', 'Sexual content'], ['violence', 'Violence or threats'], ['copyright', "It uses someone's work without permission"], ['self_harm', 'Someone may be in danger'], ['other', 'Something else']];
 /** Offered while the safety desk is on, and first. */
 const SAFETY = ['child_safety', 'Sexual, and about someone under 18'];
-export function report(type, id) {
+export async function report(type, id) {
   if (!session.signedIn) return session.open('/account');
+  await knowFeatures();
   return session.show(({ close }) => {
     const [why, setWhy] = useState(null);
     const [note, setNote] = useState(''), on = useFeatures().safety;

@@ -59,6 +59,7 @@ try {
   await shot(boss, 'new-song');
   await put.click();
   await boss.getByText('Moon Boots', { exact: true }).waitFor();
+  assert.equal(await boss.evaluate(() => history.state?.n), 3); // the settings, the list, the page, and the page not twice
   await shot(boss, 'page');
   assert.deepEqual(boss.wrong, []);
 
