@@ -50,6 +50,7 @@ SHEETS = {
     "socialcypher": ["social-cypher", "social-cypher-asked", "social-cypher-new"],
     "socialbattle": ["social-battle", "social-battle-voted", "social-battle-called", "social-get-verse", "social-battle-start"],
     "socialbattles": ["social-battles", "social-battle-over", "social-beats", "social-beat", "social-beatday"],
+    "socialblind": ["social-battle-blind", "social-battle-send", "make-a-beat-share-portrait"],
     "socialtop": ["social-charts", "social-charts-battles", "social-charts-crews", "social-contests", "social-contest"],
     "socialjudge": ["social-judge", "social-judge-song", "social-judge-done", "social-judge-nothing", "social-feedback", "social-career"],
     "socialfind": ["social-discover", "social-discover-more", "social-search", "social-playlist", "social-share"],
