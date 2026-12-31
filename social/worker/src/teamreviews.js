@@ -249,7 +249,11 @@ export async function deliver(request, env, id) {
 export async function pass(request, env, id) {
   const user = await requireUser(request, env);
   requireAdmin(user);
-  const did = await env.DB.prepare(`UPDATE team_reviews SET shortlist = -1 WHERE id = ? AND shortlist = 1`).bind(id).run();
+  const track = (await env.DB.prepare(`SELECT track_id FROM team_reviews WHERE id = ?`).bind(id).first())?.track_id ?? '';
+  const [did] = await env.DB.batch([
+    env.DB.prepare(`UPDATE team_reviews SET shortlist = -1 WHERE id = ? AND shortlist = 1`).bind(id),
+    logged(env, user, 'unshortlist', 'track', track, { onlyChanged: true }),
+  ]);
   if (!did.meta.changes) fail(404, 'no_review');
   return json({ ok: true });
 }

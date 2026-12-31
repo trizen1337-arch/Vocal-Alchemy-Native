@@ -4,6 +4,7 @@ import { body, now, newId, dayOf, fail, json, HOUR } from './util.js';
 import { battleViews } from './battles.js';
 import { hiddenFromSql } from './graph.js';
 import { trackViews } from './views.js';
+import { logged } from './team.js';
 
 const LIVE = `FROM battles b JOIN tracks x ON x.id=b.by_track JOIN tracks y ON y.id=b.to_track
   JOIN users a ON a.id=b.by_id JOIN users z ON z.id=b.to_id
@@ -104,7 +105,10 @@ export async function inbox(request,env,id) {
   const user = await requireUser(request,env);
   requireTeam(user);
   if (id) {
-    await env.DB.prepare('DELETE FROM playlist_pitches WHERE track_id=?').bind(id).run();
+    await env.DB.batch([
+      env.DB.prepare('DELETE FROM playlist_pitches WHERE track_id=?').bind(id),
+      logged(env,user,'unpitch','track',id,{onlyChanged:true}),
+    ]);
     return json({ok:true});
   }
   const rows = (await env.DB.prepare(`SELECT t.id FROM playlist_pitches p JOIN tracks t ON p.track_id=t.id

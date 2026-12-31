@@ -15,6 +15,7 @@ import { blockedEither, hiddenFromSql } from './graph.js';
 import { chartScore } from './top.js';
 import { crown, prize } from './rewards.js';
 import { closest, much } from './find.js';
+import { requireIndependent } from './editorialConflicts.js';
 
 const tempo = (v) => {
   if (v === undefined || v === null || v === '') return null;
@@ -261,8 +262,9 @@ export async function setBeatDay(request, env) {
   const b = await body(request);
   const day = /^\d{4}-\d{2}-\d{2}$/.test(b.day || '') ? b.day : dayOf(now(env));
   if (day < dayOf(now(env))) fail(400, 'bad_day');
-  const beat = await env.DB.prepare(`SELECT id FROM beats WHERE id = ? AND status = 'live'`).bind(String(b.beatId || '')).first();
+  const beat = await env.DB.prepare(`SELECT id, user_id FROM beats WHERE id = ? AND status = 'live'`).bind(String(b.beatId || '')).first();
   if (!beat) fail(404, 'no_beat');
+  requireIndependent(beat.user_id !== user.id);
   await env.DB.batch([
     env.DB.prepare(`INSERT INTO beat_days (day, beat_id) VALUES (?, ?) ON CONFLICT (day) DO UPDATE SET beat_id = excluded.beat_id`).bind(day, beat.id),
     logged(env, user, 'beatday', 'beat', beat.id, { note: day }),

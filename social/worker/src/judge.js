@@ -3,8 +3,9 @@
 // played. Judging is double-blind: the judge gets no title, artist or track
 // id until the rating is locked in, and the artist never learns who judged.
 
-import { fail, json, body, now, rand, newId, int, str, dayOf, weekOf, bump, DAY } from './util.js';
-import { requireUser, requireAdmin } from './auth.js';
+import { fail, json, body, now, rand, newId, int, str, dayOf, weekOf, bump, forget, DAY } from './util.js';
+import { requireUser, requireAdmin, requireAbove } from './auth.js';
+import { logged } from './team.js';
 import { RULES } from './rules.js';
 import { serveObject } from './tracks.js';
 import { trackView, trackViews } from './views.js';
@@ -491,14 +492,33 @@ export async function spend(env, user, amount, reason) {
   await credit(env, user.id, -amount, reason)[0].run();
 }
 
-/** POST /v1/admin/calibration {trackId, score}: set a track aside with a known rating. */
+/**
+ * POST /v1/admin/calibration {trackId, score, on?}: sets a song aside with a
+ * known rating, to see how close judges come. With on: false it goes back to
+ * where it was. It is written down, and the artist hears of it both ways,
+ * since nobody else sees the song in the meantime.
+ */
 export async function setCalibration(request, env) {
   const admin = await requireUser(request, env);
   requireAdmin(admin);
   const b = await body(request);
-  const score = int(b.score, { min: 1, max: 10, name: 'score' });
-  const r = await env.DB.prepare(`UPDATE tracks SET is_calibration = 1, calib_score = ? WHERE id = ? AND status = 'live'`)
-    .bind(score, String(b.trackId || '')).run();
-  if (!r.meta.changes) fail(404, 'no_track');
-  return json({ ok: true });
+  if (b.on !== undefined && typeof b.on !== 'boolean') fail(400, 'bad_field', 'on must be true or false');
+  const on = b.on !== false, score = on ? int(b.score, { min: 1, max: 10, name: 'score' }) : null, id = String(b.trackId || '');
+  const track = await env.DB.prepare(`SELECT t.title, t.is_calibration, u.id, u.role, u.owner FROM tracks t JOIN users u ON u.id = t.user_id
+    WHERE t.id = ? AND t.kind = 'song' AND (t.status = 'live' OR t.is_calibration = 1)`).bind(id).first();
+  if (!track || (!on && !track.is_calibration)) fail(404, 'no_track');
+  if (track.id !== admin.id) requireAbove(admin, track);
+  const auditId = newId('m_'), title = String(track.title ?? '').replaceAll('|', '/').slice(0, 50);
+  const [did] = await runAll(env, [
+    on ? env.DB.prepare(`UPDATE tracks SET is_calibration = 1, calib_score = ?1 WHERE id = ?2 AND status = 'live' AND (is_calibration = 0 OR calib_score IS NOT ?1)`).bind(score, id)
+      : env.DB.prepare(`UPDATE tracks SET is_calibration = 0, calib_score = NULL WHERE id = ? AND is_calibration = 1`).bind(id),
+    logged(env, admin, on ? 'test_song' : 'untest_song', 'track', id, { about: track.id, note: on ? `rated ${score}` : '', auditId, onlyChanged: true }),
+    // A judge who has it open right now would be held against a rating that is gone.
+    !on && env.DB.prepare(`UPDATE assignments SET status = 'expired' WHERE track_id = ? AND calibration = 1 AND status = 'open'`).bind(id),
+    on !== !!track.is_calibration && notice(env, { to: track.id, key: `team:track:${id}`, kind: 'team', track: id, body: [on ? 'test_song' : 'untest_song', 'track', '', '', title, ''].join('|'),
+      only: { sql: 'SELECT 1 FROM mod_actions WHERE id = ?', args: [auditId] } }),
+    ...['discover', 'hot', 'radio'].map((k) => forget(env, k)),
+  ]);
+  if (!did.meta.changes && !on) fail(404, 'no_track');
+  return json({ ok: true, on });
 }

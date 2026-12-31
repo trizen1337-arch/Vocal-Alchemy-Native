@@ -1,6 +1,8 @@
 import { requireFresh, requireUser } from './auth.js';
-import { body, fail, privateJson } from './util.js';
-import { logged } from './team.js';
+import { body, fail, newId, privateJson } from './util.js';
+import { logged, releaseReviews, rolesOf } from './team.js';
+import { notice, runAll } from './notices.js';
+import { person, personCols } from './views.js';
 import { eligible, KEYS, permissionSql, reviewerSql } from './editorialAccess.js';
 
 export async function requireEditorialPermission(env, user, key) {
@@ -45,10 +47,19 @@ async function targetOf(env, handle) {
   return target;
 }
 
+/** Everything the page for one person shows the owner: their place in the team, what they were given or refused, and their titles. */
+async function whole(env, id) {
+  const [[u], lines] = (await env.DB.batch([
+    env.DB.prepare(`SELECT ${personCols('u', 'u')}, u.role, u.owner, (${eligible('u')}) fit FROM users u WHERE u.id = ?`).bind(id),
+    env.DB.prepare('SELECT kind, key, enabled FROM editorial_assignments WHERE user_id = ?').bind(id),
+  ])).map((r) => r.results);
+  return { ...person(u, 'u'), ...rolesOf(u.owner ? 'owner' : u.role, lines), held: !u.owner && !u.fit };
+}
+
 export async function inspect(request, env, handle) {
   await requireOwner(request, env);
   const { id } = await targetOf(env, handle);
-  return privateJson({ editorial: await access(env, id) });
+  return privateJson({ editorial: await access(env, id), person: await whole(env, id) });
 }
 
 export async function setAssignment(request, env, handle) {
@@ -67,11 +78,21 @@ export async function setAssignment(request, env, handle) {
     SELECT id, ?2, ?3, ?4 FROM users WHERE id = ?1 AND deleted = 0 AND (?4 = 0 OR (play_reviewer = 0 AND banned = 0))
     ON CONFLICT (user_id, kind, key) DO UPDATE SET enabled = excluded.enabled
     WHERE editorial_assignments.enabled != excluded.enabled`).bind(target.id, kind, key, enabled ? 1 : 0);
+  const auditId = newId('m_');
   const audit = logged(env, owner, 'editorial_' + kind, 'user', target.id, {
-    about: target.id, note: key + (enabled ? ' granted' : ' revoked'), onlyChanged: true,
+    about: target.id, note: key + (enabled ? ' granted' : ' revoked'), auditId, onlyChanged: true,
   });
-  const release = env.DB.prepare(`UPDATE team_reviews SET status = 'waiting', by_id = NULL,
-    taken_at = NULL, ping_at = NULL, heard_ms = 0 WHERE by_id = ? AND status = 'taken'`).bind(target.id);
-  await env.DB.batch(kind === 'permission' && key === 'reviewer' && !enabled ? [update, audit, release] : [update, audit]);
-  return privateJson({ editorial: await access(env, target.id) });
+  const role = kind === 'permission', only = { sql: 'SELECT 1 FROM mod_actions WHERE id = ?', args: [auditId] };
+  await runAll(env, [
+    update, audit,
+    // They hear of a role they got, with the way to it. A title is shown to nobody yet, so nothing is said of one.
+    role && enabled && notice(env, { to: target.id, key: `role:${key}`, kind: key === 'reviewer' ? 'role' : 'role_music', actor: owner.id, body: key, only }),
+    role && !enabled && env.DB.prepare('DELETE FROM notices WHERE user_id = ? AND key = ?').bind(target.id, `role:${key}`),
+    // A reset code from before would let its maker into an account that can now do more.
+    role && enabled && env.DB.prepare('DELETE FROM password_claims WHERE user_id = ?').bind(target.id),
+    role && key === 'reviewer' && !enabled && releaseReviews(env, target.id),
+    // The reviewers of old have it as their place in the team. It ends there as well.
+    role && key === 'reviewer' && !enabled && env.DB.prepare(`UPDATE users SET role = 'user' WHERE id = ? AND role = 'reviewer'`).bind(target.id),
+  ]);
+  return privateJson({ editorial: await access(env, target.id), person: await whole(env, target.id) });
 }

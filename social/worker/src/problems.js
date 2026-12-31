@@ -6,6 +6,7 @@ import { fail, json, body, now, str, int, sha256, dayOf, DAY } from './util.js';
 import { requireUser, requireAdmin, requireFresh, userFromRequest } from './auth.js';
 import { RULES } from './rules.js';
 import { notice, runAll } from './notices.js';
+import { logged } from './team.js';
 
 const text = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
@@ -53,8 +54,12 @@ export async function listProblems(request, env, url) {
 
 /** PUT or DELETE /v1/admin/problems/:id/done */
 export async function closeProblem(request, env, id, done) {
-  requireAdmin(await requireUser(request, env));
-  const r = await env.DB.prepare(`UPDATE problems SET done_at = ? WHERE id = ?`).bind(done ? now(env) : null, id).run();
+  const admin = await requireUser(request, env);
+  requireAdmin(admin);
+  const [r] = await env.DB.batch([
+    env.DB.prepare(`UPDATE problems SET done_at = ? WHERE id = ?`).bind(done ? now(env) : null, id),
+    logged(env, admin, done ? 'problem_done' : 'problem_open', 'problem', id, { onlyChanged: true }),
+  ]);
   if (!r.meta.changes) fail(404, 'no_problem');
   return json({ ok: true });
 }
@@ -80,8 +85,11 @@ export async function announce(request, env) {
   const b = await body(request);
   const url = str(b.url, { min: 12, max: 300, name: 'link' });
   if (!URL.canParse(url) || new URL(url).protocol !== 'https:') fail(400, 'bad_link', 'The link has to start with https://');
-  await env.DB.prepare(`INSERT OR REPLACE INTO releases (code, name, notes, url, created_at) VALUES (?, ?, ?, ?, ?)`)
-    .bind(int(b.code, { min: 1, max: 2_000_000_000, name: 'number' }), str(b.name, { min: 1, max: 40, name: 'version' }), text(b.notes, 600), url, now(env)).run();
+  const code = int(b.code, { min: 1, max: 2_000_000_000, name: 'number' }), name = str(b.name, { min: 1, max: 40, name: 'version' });
+  await env.DB.batch([
+    env.DB.prepare(`INSERT OR REPLACE INTO releases (code, name, notes, url, created_at) VALUES (?, ?, ?, ?, ?)`).bind(code, name, text(b.notes, 600), url, now(env)),
+    logged(env, admin, 'release', 'release', String(code), { note: name }),
+  ]);
   return json({ ok: true }, 201);
 }
 
@@ -90,6 +98,9 @@ export async function takeBack(request, env, code) {
   const admin = await requireUser(request, env);
   requireAdmin(admin);
   if (!admin.owner) fail(403, 'owner_only', 'Only the owner announces a version');
-  await env.DB.prepare(`DELETE FROM releases WHERE code = ?`).bind(Number(code)).run();
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM releases WHERE code = ?`).bind(Number(code)),
+    logged(env, admin, 'unrelease', 'release', String(Number(code)), { note: `number ${Number(code)}`, onlyChanged: true }),
+  ]);
   return json({ ok: true });
 }

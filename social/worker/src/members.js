@@ -4,7 +4,7 @@
 // that everyone has today is taken away to be sold back.
 
 import { fail, json, body, int, now, newId, dayOf, DAY } from './util.js';
-import { requireUser, requireAdmin, requireFresh } from './auth.js';
+import { requireUser, requireAdmin, requireAbove, requireFresh } from './auth.js';
 import { logged } from './team.js';
 import { userByHandle } from './graph.js';
 import { notice, runAll } from './notices.js';
@@ -100,6 +100,7 @@ export async function giveMembership(request, env) {
   const b = await body(request);
   const days = int(b.days, { min: 0, max: 366, name: 'days' });
   const u = await userByHandle(env, b.handle || '');
+  requireAbove(admin, u);
   const t = now(env);
   const until = days ? Math.max(t, u.premium_until) + days * DAY : 0;
   await runAll(env, [

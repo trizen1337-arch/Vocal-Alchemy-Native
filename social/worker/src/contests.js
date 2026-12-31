@@ -72,7 +72,8 @@ export async function createContest(request, env) {
 
 /** PATCH and DELETE /v1/admin/contests/:id */
 export async function editContest(request, env, id) {
-  requireAdmin(await requireUser(request, env));
+  const admin = await requireUser(request, env);
+  requireAdmin(admin);
   const c = await contestRow(env, id);
   const b = await body(request);
   const [startsAt, endsAt] = dates(b, c);
@@ -83,6 +84,7 @@ export async function editContest(request, env, id) {
       b.rules !== undefined ? words(b.rules, 2000) : c.rules, b.prize !== undefined ? words(b.prize, 200) : c.prize,
       startsAt, endsAt, b.beatTitle !== undefined ? words(b.beatTitle, 80) : c.beat_title, b.bpm !== undefined ? beatsPerMinute(b.bpm) : c.bpm, b.credits !== undefined ? creditsFrom(b.credits) : c.credits, id,
     ),
+    logged(env, admin, 'edit_contest', 'contest', id),
     forget(env, 'discover'),
   ]);
   return json({ contest: contestView(await contestRow(env, id), now(env)) });
@@ -108,6 +110,7 @@ export async function contestBanner(request, env, id) {
   requireAdmin(admin);
   const c = await contestRow(env, id);
   const picture = await setPicture(request, env, admin, { kind: 'contest', table: 'contests', column: 'banner', id, old: c.banner, on: true });
+  await logged(env, admin, 'edit_contest', 'contest', id, { note: 'banner' }).run();
   return json({ contest: contestView({ ...c, banner: picture }, now(env)) });
 }
 
@@ -121,6 +124,7 @@ export async function uploadBeat(request, env, id) {
     link: (key) => [env.DB.prepare(`UPDATE contests SET beat_key = ? WHERE id = ?`).bind(key, id)],
   });
   await drop(env, [c.beat_key]);
+  await logged(env, admin, 'edit_contest', 'contest', id, { note: 'beat' }).run();
   return json({ ok: true });
 }
 
