@@ -8,6 +8,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import * as playwright from 'playwright';
 import { start } from './serve.js';
+import { openFirst } from './songs.js';
 import { seed, song, takes } from './demosong.js';
 
 const [out, kind = 'webkit'] = process.argv.slice(2);
@@ -38,7 +39,7 @@ try {
   await page.goto(`${town.url}/dev/as/sots?to=/credits`); await page.getByText('Built on PAW').waitFor(); await page.evaluate(seed, { song, takes, rests: RESTS });
   await page.goto(`${town.url}/studio`);
   await page.waitForFunction(() => document.querySelector('#studio.on'), null, { timeout: 90_000 }); await page.waitForTimeout(1500);
-  await tap(175, 111, 2500);
+  await openFirst(page);
   const clips = async () => (await saved('Demo Song')).tracks[1].clips;
   const sum = () => studio(async (room, p) => { await room.host.store.need(p); const b = await room.host.store.bytes(p); let h = 0; for (let i = 0; i < b.length; i++) h = (h * 31 + b[i]) | 0; return [b.length, h]; }, `${ROOT}/Demo Song/audio/${VOX}`);
   // What there was is what there is, but for the pads that are new.

@@ -6,6 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import * as playwright from 'playwright';
 import { start } from './serve.js';
+import { openFirst } from './songs.js';
 
 const [out, kind = 'chromium'] = process.argv.slice(2);
 if (kind !== 'chromium') { console.log('No microphone here'); process.exit(0); }
@@ -42,7 +43,7 @@ try {
 
   await enter(); await rest(1500);
   // Into the song: the first in the list.
-  await page.touchscreen.tap(170, 111); await rest(3500);
+  await openFirst(page, 3500);
   console.log('DID find', JSON.stringify(await studio((room, d) => room.host.store.list(d).map((x) => [x, room.host.store.kind(`${d}/${x}`), room.host.store.size(`${d}/${x}`)]), `${ROOT}/${await folder()}/audio`)));
   await until('the recovered take', async () => (await files('audio')).some((n) => /r_t\d+\.wav$/.test(n)));
   await shot('found-take');

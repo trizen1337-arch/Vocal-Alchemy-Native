@@ -174,7 +174,9 @@ export async function mineAsParent(request, env) {
 }
 /** PATCH /v1/parent/:handle {mayPost} */
 export async function setYoung(request, env, handle) {
-  const user = await grownUp(request, env), b = await body(request);
+  const b = await body(request);
+  // A no needs nothing but being their parent here, as taking the whole yes back does: whatever is on hold or switched off.
+  const user = b.mayPost === false ? await requireUser(request, env) : await grownUp(request, env);
   requireFresh(env, user);
   const y = await theirs(env, user, handle);
   if (typeof b.mayPost !== 'boolean') fail(400, 'bad_field');

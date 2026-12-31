@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import * as playwright from 'playwright';
 import { start } from './serve.js';
+import { openFirst } from './songs.js';
 import { seed, song, takes } from './demosong.js';
 
 const [out, kind = 'webkit'] = process.argv.slice(2);
@@ -95,7 +96,7 @@ try {
   // Where things are in the app's own pictures, 400 points across there.
   const at = (x, y, wait = 700) => page.touchscreen.tap(x * 1.03, y * 1.03).then(() => page.waitForTimeout(wait));
   const state = () => page.evaluate(() => import('/js/studio/room.js').then(({ room }) => ({ state: room.controls.state(), sound: room.host.ctx?.state, shown: room.shown, songs: room.host.store.list?.('/Documents/VocalAlchemyAlpha')?.length })));
-  await at(170, 108, 2500); console.log('DID open', JSON.stringify(await state())); await shot('song');
+  await openFirst(page); console.log('DID open', JSON.stringify(await state())); await shot('song');
   await at(300, 125); await shot('song-selected'); await at(300, 620);
   await at(226, 740, 1200); await shot('fx'); await page.evaluate(() => history.back()); await page.waitForTimeout(700);
   await at(377, 27); await shot('menu'); await page.evaluate(() => history.back()); await page.waitForTimeout(700); console.log('DID close the menu', JSON.stringify(await state()));

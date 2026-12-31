@@ -243,7 +243,11 @@ test('the shelf needs no account, keeps nothing, and shows the title as it was h
 
 test('16 and 17 post when their parent switched it on: a song, and nobody can write to them', async () => {
   const { w, boss, mum, artist, kid, post } = await town();
-  const quiet = await kid('quiet', '16_17'), kay = await kid('kay', '16_17', true), teen = await kid('teen', '13_15', true);
+  const quiet = await kid('quiet', '16_17'), kay = await kid('kay', '16_17', true), teen = await kid('teen', '13_15');
+  // 13 to 15 don't post: a parent can't switch it on, and one that is in the row all the same opens nothing.
+  assert.equal((await w.patch('/v1/parent/teen', mum, { mayPost: true })).body.error, 'not_for_you');
+  assert.equal(w.sql('SELECT may_post m FROM young_people WHERE user_id = ?', teen.id).m, 0);
+  w.sql('UPDATE young_people SET may_post = 1 WHERE user_id = ? RETURNING 1', teen.id);
   assert.equal((await w.post('/v1/young/songs', quiet, { title: 'x', durationMs: 5000, agreed: true })).body.error, 'ask_parent');
   assert.equal((await w.post('/v1/young/songs', teen, { title: 'x', durationMs: 5000, agreed: true })).body.error, 'ask_parent');
   assert.equal((await w.post('/v1/young/songs', kay, { title: 'x', durationMs: 5000, agreed: true })).body.error, 'rules_required');
@@ -355,4 +359,37 @@ test('anonymous shelf report removes the shelf listing, not the underlying publi
   assert.equal(w.sql('SELECT status FROM tracks WHERE id = ?', id).status, 'live');
   assert.equal(w.sql("SELECT COUNT(*) n FROM reports WHERE target_id = ? AND reporter_id = 'shelf'", id).n, 1);
   assert.equal((await w.post(`/v1/shelf/${id}/report`, null)).status, 404);
+});
+
+test("a parent's no to posting counts at once, whatever is switched off and whatever is on hold", async () => {
+  const { w, boss, mum, kid, post } = await town();
+  const kay = await kid('kay', '16_17', true), stored = () => w.sql('SELECT may_post m FROM young_people WHERE user_id = ?', kay.id).m;
+  const c = await post(kay);
+  assert.ok(c.id);
+  const again = () => w.post('/v1/young/songs', kay, { title: 'Again', durationMs: 5000, agreed: true });
+  assert.equal((await w.patch('/v1/parent/kay', mum, { mayPost: false })).status, 200);
+  assert.equal(stored(), 0);
+  assert.equal((await again()).body.error, 'ask_parent');
+  assert.equal((await w.patch('/v1/parent/kay', mum, { mayPost: true })).status, 200);
+  assert.equal((await again()).status, 201);
+  // The parent's own account is looked into: they can't say yes, and can say no.
+  w.sql('UPDATE users SET age_hold = 1 WHERE id = ? RETURNING 1', mum.id);
+  assert.equal((await w.patch('/v1/parent/kay', mum, { mayPost: true })).body.error, 'grown_ups_only');
+  assert.equal((await w.patch('/v1/parent/kay', mum, { mayPost: false })).status, 200);
+  assert.equal(stored(), 0);
+  w.sql('UPDATE users SET age_hold = 0 WHERE id = ? RETURNING 1', mum.id);
+  assert.equal((await w.patch('/v1/parent/kay', mum, { mayPost: true })).status, 200);
+  // All switched off: the no is kept, and is still a no when it is on again.
+  const was = w.env.YOUNG_ACCOUNTS;
+  w.env.YOUNG_ACCOUNTS = ''; w.env.AGE_SIGNAL = 'false';
+  assert.equal((await again()).body.error, 'age_closed');
+  assert.equal((await w.patch('/v1/parent/kay', mum, { mayPost: true })).status, 403);
+  assert.equal((await w.patch('/v1/parent/kay', mum, { mayPost: false })).status, 200);
+  w.env.YOUNG_ACCOUNTS = was; w.env.AGE_SIGNAL = 'true';
+  assert.equal((await again()).body.error, 'ask_parent');
+  // And the owner's no takes posting with it.
+  assert.equal((await w.patch('/v1/parent/kay', mum, { mayPost: true })).status, 200);
+  assert.equal((await w.post('/v1/admin/young', boss, { handle: 'kay', ok: false })).status, 200);
+  assert.equal(stored(), 0);
+  assert.equal((await again()).body.error, 'parent_first');
 });

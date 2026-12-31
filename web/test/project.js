@@ -9,6 +9,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import * as playwright from 'playwright';
 import { start } from './serve.js';
+import { MORE, SHARE, mine } from './songs.js';
 import { seed, song, takes } from './demosong.js';
 
 const [out, kind = 'webkit', fromApp = path.join(import.meta.dirname, 'from-the-app.deivox')] = process.argv.slice(2);
@@ -33,17 +34,19 @@ async function phone(name, songs) {
     shot: async (n) => { await page.waitForTimeout(400); await page.screenshot({ path: path.join(out, `web-project-${n}.png`) }); },
     // Places in the app's own pictures, 400 points across.
     tap: async (x, y, wait = 800) => { await page.touchscreen.tap(x * 1.03, y * 1.03); await page.waitForTimeout(wait); },
-    /** Where the one violet button at least this wide is. */
-    button: async (wide = 240) => {
+    /** The first song's row opened, and Share in it. */
+    share: async (n) => { await mine(page); await page.touchscreen.tap(...MORE); await page.waitForTimeout(800); await it.shot(n); await page.touchscreen.tap(...SHARE); await page.waitForTimeout(1500); },
+    /** Where the one violet button at least this wide is, from [top] down: the list's chosen filter is violet as well. */
+    button: async (wide = 240, top = 0) => {
       const png = (await page.screenshot()).toString('base64');
-      return page.evaluate(async ([b64, wide]) => {
+      return page.evaluate(async ([b64, wide, top]) => {
         const bmp = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob()), c = document.createElement('canvas');
         c.width = bmp.width; c.height = bmp.height; const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
         const d = g.getImageData(0, 0, c.width, c.height).data, rows = [];
         let left = c.width, right = 0;
-        for (let y = 0; y < c.height; y++) { let n = 0, l = c.width, r = 0; for (let x = 0; x < c.width; x += 4) { const i = (y * c.width + x) * 4; if (d[i] > 150 && d[i] < 175 && d[i + 1] > 130 && d[i + 1] < 165 && d[i + 2] > 240) { n++; l = Math.min(l, x); r = x; } } if (n * 4 > wide) { rows.push(y); left = Math.min(left, l); right = Math.max(right, r); } }
+        for (let y = top; y < c.height; y++) { let n = 0, l = c.width, r = 0; for (let x = 0; x < c.width; x += 4) { const i = (y * c.width + x) * 4; if (d[i] > 150 && d[i] < 175 && d[i + 1] > 130 && d[i + 1] < 165 && d[i + 2] > 240) { n++; l = Math.min(l, x); r = x; } } if (n * 4 > wide) { rows.push(y); left = Math.min(left, l); right = Math.max(right, r); } }
         return rows.length > 20 ? { x: (left + right) / 2, y: (rows[0] + rows[rows.length - 1]) / 2, high: rows[rows.length - 1] - rows[0] } : null;
-      }, [png, wide]);
+      }, [png, wide, top]);
     },
     main: async (what, wait = 60_000) => {
       const end = Date.now() + wait; let b = null;
@@ -56,7 +59,7 @@ async function phone(name, songs) {
     audio: (s) => page.evaluate((d) => import('/js/studio/room.js').then(({ room }) => room.host.store.list(d)), `${ROOT}/${s}/audio`),
     open: async (file) => {
       // New song: in the middle of an empty list with its menu below, else at the bottom with it above.
-      const b = await it.button(80), empty = b.y < 650;
+      const b = await it.button(80, 200), empty = b.y < 650;
       await page.touchscreen.tap(b.x, b.y); await page.waitForTimeout(900);
       if (empty) await it.shot('empty-menu');
       // On a busy machine the menu may still be on its way up when it is tapped.
@@ -75,7 +78,7 @@ const sha = (b) => createHash('sha256').update(b).digest('hex');
 let failed = null;
 try {
   const a = await phone('a', true);
-  await a.tap(359, 107); await a.shot('row'); await a.tap(200, 155, 1500);
+  await a.share('row');
   let b = await a.main('Make the file'); await a.shot('asking');
   await a.page.touchscreen.tap(b.x, b.y);
   await a.page.waitForTimeout(1500); b = await a.main('Send it'); await a.shot('made');
@@ -131,7 +134,7 @@ try {
     await c.page.touchscreen.tap(b.x, b.y); await c.page.waitForTimeout(3000); await c.shot('app-song');
     // And back into a file here, for the app's own test to open (app/src/test/resources/from-the-site.deivox).
     await c.page.evaluate(() => import('/js/studio/room.js').then(({ room }) => room.controls.leave())); await c.page.waitForTimeout(1500);
-    await c.tap(359, 107); await c.tap(200, 155, 1500); b = await c.main('Make the file'); await c.page.touchscreen.tap(b.x, b.y);
+    await c.share('app-row'); b = await c.main('Make the file'); await c.page.touchscreen.tap(b.x, b.y);
     await c.page.waitForTimeout(1500); b = await c.main('Send it');
     const back = c.page.waitForEvent('download', { timeout: 20_000 }); await c.page.touchscreen.tap(b.x, b.y + 62);
     const small = path.join(out, 'small.deivox'); await (await back).saveAs(small);

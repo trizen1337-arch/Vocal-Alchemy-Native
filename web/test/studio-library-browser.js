@@ -21,7 +21,7 @@ try {
     await context.addInitScript(() => { localStorage.setItem('dvx.grown', 'true'); localStorage.setItem('dvx.flag.install', 'true'); });
     const p = await context.newPage();
     await p.goto(town.url + '/dev/as/' + who + '?to=/studio');
-    await p.waitForFunction(async () => (await import('/js/studio/room.js')).room.ready, undefined, { timeout: 90000 });
+    for (const t = Date.now(); !(await p.evaluate(() => import('/js/studio/room.js').then(({ room }) => !!room.ready)).catch(() => false)); await p.waitForTimeout(300)) assert.ok(Date.now() - t < 90_000, 'the studio is ready');
     // Observe exactly the same view-scoped authenticated bridge the WASM list consumes.
     await p.evaluate(async () => {
       const { page } = await import('/js/studio/room.js');

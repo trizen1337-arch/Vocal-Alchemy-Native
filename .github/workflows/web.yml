@@ -5,7 +5,7 @@ name: Website checks
 on:
   workflow_dispatch:
   push:
-    branches: ['codex/beta7-candidate', 'codex/beta6-staging', 'claude/deivox-web**', 'claude/listener-radio-dmtc-dmie', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor']
+    branches: ['codex/beta7-candidate', 'claude/beta7-candidate', 'codex/beta6-staging', 'claude/deivox-web**', 'claude/listener-radio-dmtc-dmie', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor']
     paths: ['social/**', 'desktop/**', '.github/workflows/windows-preview.yml', 'web/**', 'app/src/main/**', '.github/workflows/web.yml']
 permissions:
   contents: read
@@ -24,7 +24,7 @@ jobs:
       - run: npm test
         working-directory: web
       - name: Desktop host tests for candidate
-        if: github.ref == 'refs/heads/codex/beta7-candidate'
+        if: endsWith(github.ref, '/beta7-candidate')
         run: node --test desktop/*.test.cjs
   pictures:
     runs-on: ubuntu-24.04
@@ -233,7 +233,7 @@ jobs:
           node --no-warnings test/identity-browser.js
           node --no-warnings test/google-handoff-browser.js
       - name: Sharing, authentication and download regression
-        if: (github.ref == 'refs/heads/integration/deivox-release-consolidation' || startsWith(github.ref, 'refs/heads/claude/deivox-web-dx') || github.ref == 'refs/heads/codex/beta6-staging' || github.ref == 'refs/heads/codex/beta7-candidate') && matrix.browser == 'chromium'
+        if: (github.ref == 'refs/heads/integration/deivox-release-consolidation' || startsWith(github.ref, 'refs/heads/claude/deivox-web-dx') || github.ref == 'refs/heads/codex/beta6-staging' || endsWith(github.ref, '/beta7-candidate')) && matrix.browser == 'chromium'
         working-directory: web
         run: |
           node --no-warnings test/public-sharing-browser.js
@@ -259,11 +259,11 @@ jobs:
         working-directory: web
         run: mkdir -p /tmp/look && node --no-warnings test/family-pages-browser.js /tmp/look ${{ matrix.browser }}
       - name: Youth on the synthetic test server
-        if: always() && github.ref == 'refs/heads/codex/beta7-candidate' && matrix.browser == 'chromium'
+        if: always() && endsWith(github.ref, '/beta7-candidate') && matrix.browser == 'chromium'
         working-directory: web
         run: node --no-warnings test/young-browser.js
       - name: Two-account Studio Library on the synthetic test server
-        if: always() && github.ref == 'refs/heads/codex/beta7-candidate' && matrix.browser == 'chromium'
+        if: always() && endsWith(github.ref, '/beta7-candidate') && matrix.browser == 'chromium'
         working-directory: web
         run: node --no-warnings test/studio-library-browser.js
       - name: Flows
@@ -354,13 +354,13 @@ jobs:
 
   desktop:
     needs: [tests, studio]
-    if: github.ref == 'refs/heads/codex/beta7-candidate' || github.ref == 'refs/heads/integration/deivox-release-consolidation' || (github.ref == 'refs/heads/codex/desktop-web-polish' && contains(github.event.head_commit.message, '[desktop]'))
+    if: endsWith(github.ref, '/beta7-candidate') || github.ref == 'refs/heads/integration/deivox-release-consolidation' || (github.ref == 'refs/heads/codex/desktop-web-polish' && contains(github.event.head_commit.message, '[desktop]'))
     permissions:
       actions: read
       contents: read
     uses: ./.github/workflows/windows-package.yml
     with:
-      windows_only: ${{ github.ref == 'refs/heads/integration/deivox-release-consolidation' || github.ref == 'refs/heads/codex/beta7-candidate' }}
+      windows_only: ${{ github.ref == 'refs/heads/integration/deivox-release-consolidation' || endsWith(github.ref, '/beta7-candidate') }}
     secrets:
       WIN_CSC_LINK: ${{ github.ref == 'refs/heads/integration/deivox-release-consolidation' && secrets.WIN_CSC_LINK || '' }}
       WIN_CSC_KEY_PASSWORD: ${{ github.ref == 'refs/heads/integration/deivox-release-consolidation' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
