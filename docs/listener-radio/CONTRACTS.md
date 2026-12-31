@@ -20,6 +20,8 @@ and a change of meaning gets a new version. Everything needs a signed in account
 * `crowd` is how much stands where a voice would. It is kept as `room`, 0 to 1.
 * `prints` tell beats apart. Three of four parts in common count as twins, and the beat's page says how many it has.
 * `clear` is whether every sound in it has a licence that allows selling, as far as the beat maker's own list knows.
+* **Not proof.** The note comes from somebody's phone, and somebody who tries can write one by hand. It is good for finding
+  and labelling. Before a beat is sold on the word of `clear`, a store has to make the beat again from its recipe and look.
 * `drums`, optional: up to 16 bars of kick and snare. They give `groove`, how much they push against the beat.
 * `{made: null}` takes it back.
 
