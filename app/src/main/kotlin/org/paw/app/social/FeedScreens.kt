@@ -240,6 +240,7 @@ fun TrackPage(session: SocialSession, id: String) {
                 if (t.lyrics.isNotBlank()) item { LyricsCard(t.lyrics) }
                 if (!t.isPhoto && !t.battleOnly && t.status == "live") item { MusicCard(session, t) }
                 comments(talk, session, artist = t.artist, pinned = t.pinnedComment)
+                if (!t.isPhoto && !t.battleOnly && t.status == "live") item { GoesWith(session, t.id) }
             }
             CommentBar(talk, session, if (mine) "Say something to your listeners" else "Write to ${t.artist.label}") { session.commented(t, 1) }
         }

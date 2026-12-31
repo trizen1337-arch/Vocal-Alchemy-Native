@@ -11,7 +11,7 @@ import { NewsList } from './news.js';
 import { WhoElse, AskedOn, tagged, onSong } from './tagging.js';
 import { linkProject, unlinkProject } from './collabs.js';
 import { ListenedCard, SongKinds, kindsOf, musicOf, saidBy } from './listened.js';
-import { MusicCard } from './listen.js';
+import { MusicCard, GoesWith } from './listen.js';
 
 /** Battles between the songs: by time where the feed goes by time, else one after every few songs. */
 function mix(f, kind) {
@@ -114,7 +114,7 @@ export function TrackPage({ id }) {
       ${(mine || (t.feats || []).some((p) => session.isMe(p))) && !isPhoto(t) && !t.battleOnly && t.status === 'live' && html`<${ListenedCard} t=${t}/>`}
       ${t.lyrics && html`<${LyricsCard} text=${t.lyrics}/>`}
       ${!isPhoto(t) && !t.battleOnly && t.status === 'live' && html`<${MusicCard} t=${t}/>`}
-      <${Comments} talk=${talk} artist=${t.artist} pinned=${t.pinnedComment}/><//>
+      <${Comments} talk=${talk} artist=${t.artist} pinned=${t.pinnedComment}/>${!isPhoto(t) && !t.battleOnly && t.status === 'live' && html`<${GoesWith} id=${t.id}/>`}<//>
     <${CommentBar} talk=${talk} placeholder=${mine ? 'Say something to your listeners' : `Write to ${label(t.artist)}`} sent=${() => session.commented(t, 1)}/><//>`;
 }
 const LeadCard = ({ g, text, to, onClick = () => session.open(to) }) => html`<div class="gap"><${Panel} onClick=${onClick}><div class="line"><${Icon} g=${g} size=${20} color="var(--warn)"/><span class="title grow">${text}</span><${Icon} g="Right" size=${18} color="var(--dim)"/></div><//></div>`;

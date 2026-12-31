@@ -472,7 +472,7 @@ fun MusicCard(session: SocialSession, t: Track) {
                 if (m.notes.isNotEmpty()) m.notes.joinToString(". ") + "." else if (m.yours) "Say how it sounds and feels, and people who like that will find it." else "Nobody has said yet how it sounds.",
                 style = Type.small.copy(color = if (m.notes.isNotEmpty()) Colors.text else Colors.dim),
             )
-            if (!all && words.isNotEmpty()) Cloud(0.dp) { for (w in words.take(8)) Pill(w.name) { session.open(Route.WordPage(w.facet, w.term)) } }
+            if (!all && words.isNotEmpty()) Cloud(0.dp) { for (w in words.take(5)) Pill(w.name) { session.open(Route.WordPage(w.facet, w.term)) } }
             if (all) {
                 for (w in words) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f).clickable { session.open(Route.WordPage(w.facet, w.term)) }) { Text(w.name, style = Type.title.copy(fontSize = 14.sp)); Text(w.sources.mapNotNull(SAID::get).joinToString(", "), style = Type.tiny) }
@@ -487,9 +487,13 @@ fun MusicCard(session: SocialSession, t: Track) {
                 if (m.yours) Pill("Say more about it", g = Glyph.Edit) { session.open(Route.EditTrack(t.id)) }
             }
         }
-        val r = session.load("related-${t.id}") { goes(session, t.id) }.value
-        if (r != null && r.picked.line.isNotEmpty()) { Section("Goes with it"); Songs(session, r.picked.line, r.picked.why) }
     }
+}
+/** Below what people said about a song: where to go from it. */
+@Composable
+fun GoesWith(session: SocialSession, id: String) {
+    val r = session.load("related-$id") { goes(session, id) }.value ?: return
+    if (r.picked.line.isNotEmpty()) Column { Section("Goes with it"); Songs(session, r.picked.line, r.picked.why) }
 }
 private fun numberSaid(n: MusicNumber): String? = when (n.facet) {
     "bpm" -> n.value.toDoubleOrNull()?.let { "${Math.round(it)} BPM" }
