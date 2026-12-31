@@ -429,6 +429,8 @@ data class Shared(
     /** Who has it open in the studio, and whether that is oneself. */
     val inStudio: Person?, val youAreIn: Boolean, val fresh: Boolean, val waiting: Int,
     val lyrics: String, val parts: List<SongPart>, val mix: String?, val mixMs: Long, val mixOf: Int, val words: List<WaitingWords>, val versions: List<SongVersion>, val asked: List<Person>, val wants: List<WantsIn>,
+    /** True only when the editing lease has a recent server heartbeat. Older servers omit it. */
+    val studioLive: Boolean = false,
 ) {
     companion object {
         fun from(o: JSONObject): Shared {
@@ -442,6 +444,7 @@ data class Shared(
                 o.list("words") { WaitingWords(it.optString("id"), Person.from(it.optJSONObject("who")), it.optString("heading"), it.optString("body"), it.optBoolean("mine")) },
                 o.list("versions") { SongVersion(it.optInt("n"), Person.from(it.optJSONObject("who")), it.optBoolean("back"), it.optLong("at")) },
                 o.list("asked") { Person.from(it) }, o.list("wants") { x -> Person.from(x.optJSONObject("who"))?.let { WantsIn(it, x.str("what") ?: "") } },
+                there?.optBoolean("live") == true,
             )
         }
     }

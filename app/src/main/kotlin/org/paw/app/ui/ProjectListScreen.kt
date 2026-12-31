@@ -78,8 +78,13 @@ fun ProjectListScreen(
     onOpenFile: () -> Unit = {},
     /** Pick a style and hear a whole beat; null where there is none. */
     onMakeBeat: (() -> Unit)? = null,
+    library: StudioLibraryState? = null,
 ) {
-    val empty = !loading && entries.isEmpty()
+    var filter by remember { mutableStateOf(StudioLibraryFilter.All) }
+    val rows = remember(entries, library?.localLinks, library?.projects, filter) {
+        studioLibraryRows(entries, library?.localLinks.orEmpty(), library?.projects.orEmpty(), filter)
+    }
+    val empty = !loading && entries.isEmpty() && library == null
     BoxWithConstraints(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding()) {
         val compact = maxWidth < COMPACT_WIDTH
         Column(
@@ -109,6 +114,24 @@ fun ProjectListScreen(
                 VSpace(12.dp)
             }
 
+            if (library != null) {
+                Text("Studio Library", style = TitleStyle.copy(fontSize = 20.sp))
+                VSpace(8.dp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StudioLibraryFilter.entries.forEach { choice ->
+                        AppButton(choice.label, accent = if (choice == filter) Colors.accent else Colors.dim,
+                            filled = choice == filter, modifier = Modifier.weight(1f), onClick = { filter = choice })
+                    }
+                }
+                if (filter != StudioLibraryFilter.Mine) {
+                    VSpace(8.dp)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(library.status ?: "Shared projects", style = DimStyle, modifier = Modifier.weight(1f))
+                        AppButton(if (library.signedIn) "Start collab" else "Sign in", onClick = library.onStart)
+                    }
+                }
+                VSpace(8.dp)
+            }
             val listState = rememberLazyListState()
             when {
                 loading -> Text("Getting your songs…", style = DimStyle)
@@ -119,9 +142,28 @@ fun ProjectListScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     contentPadding = PaddingValues(bottom = 16.dp),
                 ) {
-                    items(entries, key = { it.dir.absolutePath }) { entry ->
-                        val start = initialRow?.takeIf { it.first == entry.name }?.second ?: SongRowMode.Idle
-                        SongRow(entry, summaries[entry.dir], compact, start, onOpen, onRename, onDelete, onShare)
+                    if (library == null) {
+                        items(entries, key = { it.dir.absolutePath }) { entry ->
+                            val start = initialRow?.takeIf { it.first == entry.name }?.second ?: SongRowMode.Idle
+                            SongRow(entry, summaries[entry.dir], compact, start, onOpen, onRename, onDelete, onShare)
+                        }
+                    } else {
+                        items(rows, key = { it.key }) { row ->
+                            val entry = row.local
+                            val shared = row.shared
+                            if (entry != null) {
+                                val start = initialRow?.takeIf { it.first == entry.name }?.second ?: SongRowMode.Idle
+                                SongRow(entry, summaries[entry.dir], compact, start, onOpen, onRename, onDelete, onShare,
+                                    sharedInfo = shared?.summary ?: if (row.linked) "Collab · on this device" else null,
+                                    presence = shared?.presence,
+                                    onCollabDetails = shared?.let { project -> { library.onDetails(project.id) } })
+                            } else if (shared != null) {
+                                CloudProjectRow(shared, onOpen = { library.onOpen(shared) }, onDetails = { library.onDetails(shared.id) })
+                            }
+                        }
+                        if (rows.isEmpty()) item {
+                            Text(if (filter == StudioLibraryFilter.Collabs) "No collaborations to show" else "No projects yet", style = DimStyle)
+                        }
                     }
                 }
             }
@@ -215,6 +257,9 @@ private fun SongRow(
     onRename: (ProjectStore.Entry, String) -> Boolean,
     onDelete: (ProjectStore.Entry, Boolean) -> Unit,
     onShare: (ProjectStore.Entry) -> Unit,
+    sharedInfo: String? = null,
+    presence: String? = null,
+    onCollabDetails: (() -> Unit)? = null,
 ) {
     var mode by remember(entry.dir) { mutableStateOf(initialMode) }
     var name by remember(entry.dir) { mutableStateOf(entry.name) }
@@ -295,6 +340,8 @@ private fun SongRow(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                        if (sharedInfo != null) Text(sharedInfo, style = DimStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (presence != null) Text(presence, style = DimStyle.copy(color = Colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     IconButton(
                         MoreGlyph,
@@ -304,6 +351,10 @@ private fun SongRow(
                     )
                 }
                 if (open) {
+                    onCollabDetails?.let { details ->
+                        VSpace(8.dp)
+                        AppButton("Collaboration details", onClick = { mode = SongRowMode.Idle; details() }, modifier = Modifier.fillMaxWidth().padding(end = 8.dp))
+                    }
                     VSpace(8.dp)
                     AppButton("Share as a project file", accent = Colors.accent, onClick = { mode = SongRowMode.Idle; onShare(entry) },
                         modifier = Modifier.fillMaxWidth().padding(end = 8.dp))
@@ -378,4 +429,69 @@ private fun SongThumbnail(summary: ProjectStore.Summary?, modifier: Modifier) {
             }
         }
     }
+}
+
+@Composable
+private fun CloudProjectRow(project: StudioLibraryProject, onOpen: () -> Unit, onDetails: () -> Unit) {
+    Row(Modifier.fillMaxWidth().card().clickable(onClick = onOpen).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        SongThumbnail(null, Modifier.size(width = 76.dp, height = 44.dp))
+        HSpace(12.dp)
+        Column(Modifier.weight(1f)) {
+            Text(project.title, style = NameStyle.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(project.summary, style = DimStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            project.presence?.let { Text(it, style = DimStyle.copy(color = Colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Text(editedAt(project.updatedAt), style = NumberDimStyle.copy(fontSize = 11.sp))
+        }
+        IconButton(MoreGlyph, tint = Colors.dim, onClick = onDetails)
+    }
+}
+
+/** Shared metadata is fetched for the signed-in account, never written to disk. */
+enum class StudioLibraryFilter(val label: String) { All("All"), Mine("Mine"), Collabs("Collabs") }
+
+data class StudioLibraryProject(
+    val id: String, val title: String, val summary: String, val updatedAt: Long,
+    val presence: String?, val canOpen: Boolean,
+)
+
+data class StudioLibraryState(
+    val localLinks: Map<java.io.File, String>,
+    val projects: List<StudioLibraryProject>,
+    val signedIn: Boolean,
+    val status: String?,
+    val onStart: () -> Unit,
+    val onOpen: (StudioLibraryProject) -> Unit,
+    val onDetails: (String) -> Unit,
+)
+
+internal data class StudioLibraryRow(
+    val local: ProjectStore.Entry? = null, val shared: StudioLibraryProject? = null, val linked: Boolean = false,
+) {
+    val key: String get() = local?.let { "local:${it.dir.absolutePath}" } ?: "shared:${shared!!.id}"
+    val at: Long get() = maxOf(local?.lastModified ?: 0L, shared?.updatedAt ?: 0L)
+}
+
+/** Match by immutable shared ID, never title. Do not hide a local project,
+ * including additional local copies or copies no longer accessible online. */
+internal fun studioLibraryRows(
+    entries: List<ProjectStore.Entry>,
+    links: Map<java.io.File, String>,
+    projects: List<StudioLibraryProject>,
+    filter: StudioLibraryFilter,
+): List<StudioLibraryRow> {
+    val byId = projects.associateBy { it.id }
+    val local = entries.map { entry ->
+        val id = links[entry.dir]
+        StudioLibraryRow(entry, id?.let { byId[it] }, id != null)
+    }
+    val ids = entries.mapNotNull { links[it.dir] }.toSet()
+    val cloud = projects.distinctBy { it.id }.filter { it.id !in ids }.map { StudioLibraryRow(shared = it, linked = true) }
+    return (local + cloud).filter { row ->
+        when (filter) {
+            StudioLibraryFilter.All -> true
+            StudioLibraryFilter.Mine -> !row.linked
+            StudioLibraryFilter.Collabs -> row.linked
+        }
+    }.sortedByDescending { it.at }
 }

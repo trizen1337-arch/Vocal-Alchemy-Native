@@ -1,4 +1,5 @@
 import { setupMidi } from './midi.js';
+import { libraryFeed } from './library.js';
 import { installInserts } from './inserts.js';
 // The studio on the page: it is the app's own (web/studio), drawn on one canvas
 // that lives as long as the page does. The tab and the open song only say where
@@ -49,6 +50,35 @@ export const page = {
   toast: (t) => session.say(t),
   signedIn: () => session.signedIn,
   online: () => navigator.onLine !== false,
+  // This watch exists only while the Kotlin project-list composable exists.
+  watchLibrary(callback) {
+    const context = () => ({
+      account: session.me?.id || session.me?.handle || '',
+      online: navigator.onLine !== false,
+      visible: !!box && session.tab === 'studio' && !session.stack.length && room.shown === 'songs' &&
+        document.visibilityState === 'visible',
+    });
+    const request = async signal => {
+      const r = await fetch('/v1/shared?tab=mine', { credentials: 'same-origin', cache: 'no-store', signal, headers: { accept: 'application/json' } });
+      if (!r.ok) throw new Error('Shared projects unavailable');
+      return (await r.json()).songs;
+    };
+    const feed = libraryFeed(context, request, data => callback(JSON.stringify(data)));
+    const refresh = feed.refresh;
+    const off = session.on(refresh);
+    libraryRefresh = refresh;
+    for (const event of ['online', 'offline']) addEventListener(event, refresh);
+    document.addEventListener('visibilitychange', refresh);
+    refresh();
+    return () => {
+      off(); feed.dispose();
+      if (libraryRefresh === refresh) libraryRefresh = null;
+      for (const event of ['online', 'offline']) removeEventListener(event, refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  },
+  libraryStart: () => session.go('/collab/new'),
+  libraryDetails: id => session.go('/collab/' + encodeURIComponent(id)),
   stopPlaying: () => player.stop(),
   touched: () => touched,
   says: (note, file) => (note ? says(goalFor(fromNote(note).goal, file)) : null),
@@ -245,7 +275,7 @@ export function start() {
 export function again() { room.failed = null; turn(); return start().catch(() => {}); }
 
 // Where it stands: over the box the tab or the open song leaves for it.
-let box = null, size = '';
+let box = null, size = '', libraryRefresh = null;
 const seen = new ResizeObserver(() => place());
 function place() {
   if (!el) return;
@@ -257,7 +287,7 @@ function place() {
   const now = `${Math.round(r.width)} ${Math.round(r.height)}`;
   if (now !== size) { size = now; dispatchEvent(new Event('resize')); }
 }
-export function stand(b) { if (box) seen.unobserve(box); box = b; if (b) seen.observe(b); place(); }
+export function stand(b) { if (box) seen.unobserve(box); box = b; if (b) seen.observe(b); place(); libraryRefresh?.(); }
 addEventListener('resize', place);
 addEventListener('pointerdown', () => { touched = performance.now(); }, { capture: true, passive: true });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && wantAwake) page.keepAwake(true); });

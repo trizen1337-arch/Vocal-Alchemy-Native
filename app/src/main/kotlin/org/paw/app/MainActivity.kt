@@ -634,6 +634,7 @@ class MainActivity : ComponentActivity() {
                     Nav.Projects -> SocialShell(social) { ProjectListScreen(
                         entries = entries,
                         summaries = summaries,
+                        library = org.paw.app.social.studioLibrary(applicationContext, lifecycle, social, entries) { id, title -> openShared(id, title) },
                         loading = !songsReady,
                         onOpen = { openOwn(it.dir) },
                         onCreate = {
@@ -926,3 +927,4 @@ object RescueDesk {
         if (state !is RescueState.Working) state = null
     }
 }
+
