@@ -10,7 +10,7 @@
 // takes the oldest once a minute. So a phone never waits for a model, and
 // nothing is lost when one is away.
 
-import { fail, json, body, now, newId, dayOf, str, bucket, HOUR, DAY } from './util.js';
+import { fail, json, body, now, newId, dayOf, str, bucket, flag, HOUR, DAY } from './util.js';
 import { requireUser, requireTeam, requireAdmin, rank } from './auth.js';
 import { logged } from './team.js';
 import { reviewPlan } from './members.js';
@@ -19,6 +19,8 @@ import { notice, runAll } from './notices.js';
 import { activeTrack, authorized, cancelClaim, cancelReviews, claim, heardIdentity, queueTired, refund, sameReviewInput, scopedReview, settleClaim, waitForReview } from './barvis-queue.js';
 import { RULES } from './rules.js';
 import { kindsOf, offered, allOffered } from './kinds.js';
+import { saidOf } from './music/profile.js';
+import { cleanMap } from './listener/map.js';
 import { readCritique, belongs } from './critique.js';
 import { allStages, hearSong, readSong, keyOf } from './listener/job.js';
 import { instrumentalFull } from './listener/listen.js';
@@ -48,7 +50,8 @@ export function cleanFacts(x) {
     gaps: (Array.isArray(x.gaps) ? x.gaps : []).slice(0, 20).map((g) => (Array.isArray(g) ? [n(g[0], 0, 7200), n(g[1], 0, 7200)] : [null, null])),
     clipped: (Array.isArray(x.clipped) ? x.clipped : []).slice(0, RULES.maxTrackMs / 1000).map((s) => n(s, 0, 7200)),
   };
-  return JSON.stringify(f).includes('null') || !f.seconds ? '' : JSON.stringify(f);
+  const map = cleanMap(x.map);
+  return JSON.stringify(f).includes('null') || !f.seconds ? '' : JSON.stringify({ ...f, ...(map && { map }) });
 }
 
 const parse = (text, or) => { try { return text ? JSON.parse(text) : or; } catch { return or; } };
@@ -257,6 +260,11 @@ export async function work(env) {
       if (s.length) song.sound = s;
       if (w.length) song.writing = w;
       if (s.length + w.length) { song.guessed = [...s, ...w]; song.guess = { v: 1, ...(s.length && { sound: s }), ...(w.length && { writing: w }) }; }
+    }
+    // Whether to lead with the words or the sound: off until it is let out. Then what the artist, or a curator, said of the voice counts too.
+    if (flag(env, 'BARVIS_LEADS')) {
+      song.leads = true;
+      song.voice = (await saidOf(env, track.id)).filter((x) => x.facet === 'voice' && x.sources.some((s) => ['artist', 'curator'].includes(s.source) && s.sure > 0) && !x.sources.some((s) => s.source === 'curator' && s.sure < 0)).map((x) => x.term);
     }
     const store = styleStore(scoped);
     const r = n.kind === 'full' ? await readSong(scoped, store, song) : await hearSong(scoped, store, song);

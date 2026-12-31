@@ -687,3 +687,20 @@ test('explicit instrumentals can buy a full measurement review with the existing
   const supplied = await post(w, ann, 'Written text', { lyrics: '私は言葉を書いた', goingFor: 'Instrumental, with samples' });
   assert.equal((await on(w, ann, supplied)).offer.open, false, 'a declaration does not override supplied lyrics');
 });
+
+test('with BARVIS_LEADS on he goes by what the artist said of the voice, and by the map the device sent', async () => {
+  const ai = model({ takes: {} }), { w, ann } = await people(ai, 'ann');
+  w.env.BARVIS_LEADS = 'true';
+  const map = { v: 1, steps: [[20, 1, -9], [32, 1, 9]], rows: Array.from({ length: 30 }, () => [-12, -14, -20, -30, -9, 3]) };
+  const id = await post(w, ann, 'Sung', { sound: ['r&b'], writing: [], facts: { ...FACTS, map } });
+  w.sql(`INSERT INTO music_facts (of_id, source, facet, term, value, sure, version, by_id, at) VALUES (?, 'artist', 'voice', 'sung', '', 0.9, 'hand', NULL, 1)`, id);
+  await tick(w);
+  const { note } = (await on(w, ann, id)).short;
+  assert.equal(note.lead, 'sound');
+  assert.match(note.good[0].text, /^At 0:20 the low end drops back, and it returns at 0:32\.$/);
+  assert.equal(ai.said.words, 0, 'the words weren’t read');
+  // Off, the same song is read as before.
+  const off = await people(model({ takes: {} }), 'ann'), two = await post(off.w, off.ann, 'Sung', { sound: ['r&b'], writing: [], facts: { ...FACTS, map } });
+  await tick(off.w);
+  assert.equal((await on(off.w, off.ann, two)).short.note.lead, undefined);
+});

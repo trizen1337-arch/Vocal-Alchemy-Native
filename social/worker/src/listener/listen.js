@@ -4,6 +4,7 @@
 
 import { phrasingDetail, rhymeDetail } from './craft.js';
 import { find, slips } from './found.js';
+import { hooksOf, soundOf } from './map.js';
 
 const time = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const secs = (s) => (s < 10 ? s.toFixed(1).replace(/\.0$/, '') : Math.round(s));
@@ -62,7 +63,7 @@ const ASK = {
  * [facts] from SongFacts, [lyrics] from readLyrics, [heard] from compare, [words] from check, [style] from yardstick.
  * Everything comes back in pieces, each with where it is from, so that the app can show it and a test can check it.
  */
-export function listen({ facts, lyrics, heard, words, style, typed = true, guessed = null }) {
+export function listen({ facts, lyrics, heard, words, style, typed = true, guessed = null, lead = null, segments = null }) {
   const has = find(facts, lyrics, heard, typed), good = [], fix = [], unsure = [];
   if (words && !words.craft && typed && lyrics && lyrics.lines.length >= 8 && words.details.length < 2 && !words.failed) has.vague = {};
   if (words?.failed) delete has.vague;
@@ -83,7 +84,9 @@ export function listen({ facts, lyrics, heard, words, style, typed = true, guess
   const fromWords = (words?.good || []).map((p) => ({ id: 'words', line: typed ? p.line : null, quote: p.quote, at: when(p.line), text: p.say }));
   const rhyme = typed && lyrics?.english && lyrics.fresh >= 3 && words?.craft && rhymeDetail(lyrics.lines);
   if (rhyme && fromWords.length < 2) fromWords.push({ id: 'rhyme', line: null, at: null, text: rhyme });
-  if (!fromWords.length && !good.length && !fix.length && facts && (words?.craft || !words)) {
+  // What the song does over time, where the device sent it and he may lead with it.
+  const moves = lead && facts?.map ? soundOf(facts.map, { hooks: hooksOf(segments), seconds: facts.seconds }) : [];
+  if (!fromWords.length && !good.length && !moves.length && !fix.length && facts && (words?.craft || !words)) {
     good.push({ id: 'dynamics', at: null, text: `The measured loudness spread is ${db(facts.spread)}. ${facts.spread >= 8
       ? 'That range can give transitions shape at a fixed listening level.'
       : 'A compact range can keep the surface consistent. Compare how much of the form comes from other changes at a fixed listening level.'}` });
@@ -97,14 +100,22 @@ export function listen({ facts, lyrics, heard, words, style, typed = true, guess
   if (!style.name) unsure.push('You didn’t say what style it is, so I kept to what holds anywhere. Tag it and I’ll listen again.');
   if (!lyrics?.lines.length) unsure.push(heard?.words ? 'I had no lyrics to read.' : heard ? 'I found no words in it from the available transcription, so this is about the sound alone.' : 'I had no words to read. This is based on the measurements available.');
   else if (!lyrics.english) unsure.push('I only read English so far, so I left the words alone.');
-  else if (!typed) unsure.push('I went by the words as I made them out. I get some of them wrong, so add your lyrics and I’ll read those.');
+  else if (!typed && lead?.lead !== 'sound') unsure.push('I went by the words as I made them out. I get some of them wrong, so add your lyrics and I’ll read those.');
   if (heard?.untyped) unsure.push(`From ${time(heard.untyped.from)} to ${time(heard.untyped.to)} there are words that aren’t in the lyrics you typed. I left that stretch out of the lyric analysis. You can add it if you want it included.`);
   if (heard?.skipped?.length) unsure.push(`I caught nothing of lines ${heard.skipped[0]} to ${heard.skipped.at(-1)}. That can be my ears, so check that spot yourself.`);
+  if (words?.skipped) unsure.push('I went by the sound for this one and left the words alone.');
   if (words?.failed) unsure.push('I couldn’t get to the lyrics this time.');
   if (!facts) unsure.push('I couldn’t measure the sound this time.');
   // The tag decides, always. Where the words don't go with it, that is said, and the artist can change the one or leave the other.
   const other = words?.fits === 'no' && words.soundsLike && style.name ? `You tagged it ${style.name}, so that’s what I went by. The words read more like ${words.soundsLike} to me. If that’s closer, change the tag and I’ll listen again.` : null;
-  return { by: 'Barvis', wentBy: style.name, other, ask, about: words?.about || null, good: [...fromWords.slice(0, 2), ...good.slice(0, 2), ...fromWords.slice(2)].slice(0, 3), fix: [...fix, ...weak].slice(0, 3), puzzled, unsure };
+  return { by: 'Barvis', wentBy: style.name, other, ask, about: words?.about || null, good: order(lead?.lead, fromWords, good, moves), fix: [...fix, ...weak].slice(0, 3), puzzled, unsure, ...(lead && { lead: lead.lead }) };
+}
+
+/** Three things at most, by what the song is judged by first. [moves] is what it does over time, [good] what was measured of the whole. */
+function order(lead, words, good, moves) {
+  if (lead === 'sound') return [...moves.slice(0, 2), ...good.slice(0, 1), ...moves.slice(2), ...words.slice(0, 1)].slice(0, 3);
+  if (lead === 'both') return [...words.slice(0, 1), ...moves.slice(0, 1), ...good.slice(0, 1), ...moves.slice(1), ...words.slice(1)].slice(0, 3);
+  return [...words.slice(0, 2), ...good.slice(0, 2), ...moves.slice(0, 1), ...words.slice(2)].slice(0, 3);
 }
 
 const db = (x) => `${x < 0 ? '−' : ''}${Math.abs(x).toFixed(1).replace(/\.0$/, '')} dB`;
