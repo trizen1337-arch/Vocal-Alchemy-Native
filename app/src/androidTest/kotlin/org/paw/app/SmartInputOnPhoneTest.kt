@@ -169,14 +169,20 @@ class SmartInputOnPhoneTest {
             }
         }
         val target = By.text("Calibrate Input")
+        // The panel that open() puts there says the same. Only once it is gone is what is found a part of the settings.
+        assertTrue("On the screen: ${shown()}", phone.wait(Until.hasObject(By.text("Report a problem")), 10_000) == true)
+        phone.waitForIdle()
         for (attempt in 0 until 8) {
             if (phone.hasObject(target)) break
             phone.swipe(phone.displayWidth / 2, phone.displayHeight * 3 / 4,
                 phone.displayWidth / 2, phone.displayHeight / 3, 25)
             phone.waitForIdle()
         }
+        // A swipe rolls on for a moment: it has to lie still before a finger can meet it.
+        var at = phone.findObject(target)?.visibleBounds
+        for (look in 0 until 20) { Thread.sleep(250); val now = phone.findObject(target)?.visibleBounds; if (now != null && now == at) break; at = now }
         tap("Calibrate Input")
-        assertTrue(phone.wait(Until.hasObject(By.text("Measure quiet")), 5_000) == true)
+        assertTrue("On the screen: ${shown()}", phone.wait(Until.hasObject(By.text("Measure quiet")), 5_000) == true)
     }
 
 }
