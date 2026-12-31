@@ -198,6 +198,8 @@ data class NewSong(
 
 data class NewBeat(
     val file: File, val title: String, val about: String = "", val genre: String = "", val bpm: Double? = null, val key: String = "", val cover: ByteArray? = null,
+    /** What the beat maker wrote down about it, as it goes to the server. */
+    val note: String? = null,
 )
 
 /**
@@ -1084,7 +1086,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     /** The form for a beat that was made here, filled in with what is known. That it is theirs to share is for them to say. */
     fun shareBeat(b: org.paw.app.BeatToShare) {
         tidyDrafts()
-        drafts[Route.PostBeat] = BeatDraft().apply { use(PickedSound(b.file, b.file.name)); title = b.title.take(80); bpm = b.bpm?.toString() ?: ""; key = b.key; genre = b.genre }
+        drafts[Route.PostBeat] = BeatDraft().apply { use(PickedSound(b.file, b.file.name)); title = b.title.take(80); bpm = b.bpm?.toString() ?: ""; key = b.key; genre = b.genre; note = b.note }
         open(Route.PostBeat)
     }
 

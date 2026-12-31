@@ -105,7 +105,7 @@ function PostForm({ d, set, m, goal, change }) {
 /** Puts something that was turned down back on its form, as it was written. */
 export function reopen(p) {
   if (p.kind === 'verse' || p.kind === 'cypher') { uploads.forget(p); return p.kind === 'verse' ? session.open(`/cypher/${p.goal.cypher.id}`) : session.open('/new-cypher'); }
-  const b = p.body, source = p.source && { key: `r${p.key}`, name: p.source.name, song: p.source.song || p.title, mix: p.source.mix, size: 0, modified: Date.now(), blob: p.source.blob, beat: p.beat, goal: p.goal, lyrics: b.lyrics };
+  const b = p.body, source = p.source && { key: `r${p.key}`, name: p.source.name, song: p.source.song || p.title, mix: p.source.mix, size: 0, modified: Date.now(), blob: p.source.blob, beat: p.beat, goal: p.goal, lyrics: b.lyrics, note: p.note };
   uploads.forget(p);
   if (p.kind === 'photo') return session.open(`/photo?with=${session.hand({ about: b.description || '', picture: p.cover })}`);
   if (p.kind === 'beat') return session.open(`/post-beat?with=${session.hand({ s: source, d: { title: b.title, about: b.about || '', bpm: b.bpm ? String(b.bpm) : '', key: b.key || '', genre: b.genre || '', mine: true, cover: p.cover } })}`);
@@ -155,7 +155,7 @@ export function PostBeatPage({ params }) {
   if (!s) return html`<${Page} title="Share a beat" close><${Scroll}><div class="gapy"><p class="small pad gapy">Anyone can record on it, and every song made with it carries your name.</p><${BeatChoices} onPick=${pick}/></div><//><//>`;
   return html`<${Page} title="Share a beat" close><${Scroll} className="form loose"><div class="line"><${PicturePick} frame="cover" picked=${d.cover} onPick=${on('cover')} className="p120"/><div class="grow"><p class="title two">${s.name}</p><p class="small" style=${ready.bad ? 'color:var(--warn)' : ''}>${ready.text}</p><${TextAction} text="Change" onClick=${() => session.show(({ close }) => html`<${SheetBody} title="Pick another beat"><div class="sheetlist"><${BeatChoices} onPick=${(x) => { pick(x); close(); }}/></div><//>`)}/></div></div>
       <${Labeled} label="Name" value=${d.title} onInput=${on('title')} max=${80} capitals/><div class="two11"><${Labeled} label="Tempo" value=${d.bpm} onInput=${(x) => on('bpm')(x.replace(/[^\d.]/g, ''))} placeholder="BPM" max=${6} mode="decimal"/><${Labeled} label="Key" value=${d.key} onInput=${on('key')} placeholder="Am, F#" max=${12}/></div><${GenrePick} value=${d.genre} onPick=${on('genre')}/><${Labeled} label="About it" value=${d.about} onInput=${on('about')} placeholder="How it feels, what it's for" max=${300} lines=${2}/><${SwitchRow} bare text="I made it, or I may share it" on=${d.mine} about="Others will record on it. Only share beats that are yours to give" onChange=${on('mine')}/><//>
-    <div class="bottom"><${SendButton} text="Share it" ok=${!!d.title.trim() && d.mine && !ready.bad} post=${() => uploads.postBeat({ source: s, title: d.title.trim(), about: d.about.trim(), genre: d.genre, bpm: +d.bpm || null, key: d.key.trim(), cover: d.cover })}/></div><//>`;
+    <div class="bottom"><${SendButton} text="Share it" ok=${!!d.title.trim() && d.mine && !ready.bad} post=${() => uploads.postBeat({ source: s, title: d.title.trim(), about: d.about.trim(), genre: d.genre, bpm: +d.bpm || null, key: d.key.trim(), cover: d.cover, note: s.note })}/></div><//>`;
 }
 export function BeatChoices({ onPick }) {
   const mixes = useLoad('mixes', studio.mixes).value || [];

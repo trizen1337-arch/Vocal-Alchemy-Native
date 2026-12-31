@@ -50,8 +50,11 @@ class BeatDraft : PostDraft {
     /** "I made it, or I may share it." */
     var mine by mutableStateOf(false)
     var cover: ByteArray? by mutableStateOf(null)
+    /** What the beat maker wrote down about [sound], and about no other. */
+    var note: String? = null
 
     fun use(s: PickedSound) {
+        note = null
         val was = sound
         if (title.isBlank() || title == was?.let { titleOf(it.name) }) title = titleOf(s.name)
         if (bpm.isBlank() || bpm == was?.let { tempoIn(it.name) }) bpm = tempoIn(s.name)
@@ -113,7 +116,7 @@ internal fun draftOf(x: Parcel): Pair<Route, PostDraft> {
             title = b.optString("title")
             bpm = b.num("bpm")?.let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() } ?: ""
             if (file != null) use(PickedSound(file, file.name))
-            about = b.optString("about"); key = b.optString("key"); genre = b.optString("genre"); mine = true; cover = picture
+            about = b.optString("about"); key = b.optString("key"); genre = b.optString("genre"); mine = true; cover = picture; note = x.note
         }
         "cypher" -> Route.NewCypher() to CypherDraft().apply {
             if (file != null) use(PickedSound(file, file.name))

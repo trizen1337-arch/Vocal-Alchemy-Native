@@ -6,8 +6,8 @@ import org.json.JSONObject
 
 // What the beat maker tells the parts of Deivox that find music: one small note
 // about a beat it made (docs/listener-radio/CONTRACTS.md, "made"). The server
-// works out what it means from the recipe. Nothing sends it yet: whoever has a
-// made beat posted hands it in as {made: ...}.
+// works out what it means from the recipe. "Share as a beat" in the beat maker
+// sends it along (BeatRoom.share), once the beat is up.
 
 /** One bar of [track]'s first four in the hook, sixteen steps: 'x' where something of [places] is hit. Null for a beat that isn't in four. */
 private fun MadeBeat.barsOf(track: Track, places: Set<Place>): List<String>? {

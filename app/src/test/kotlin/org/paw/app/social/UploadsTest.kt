@@ -161,6 +161,24 @@ class UploadsTest {
         runBlocking { SocialApi({ DemoTown.url }, { DemoTown.token("sots") }).delete("/v1/tracks/${open.single().by!!.id}") }
     }
 
+    /** What the beat maker wrote down goes along with its beat. One that can't be read keeps no beat from going up. */
+    @Test
+    fun aMadeBeatBringsItsNote() {
+        val s = session()
+        val note = File("../social/worker/test/made-notes.txt").readLines().first { "style=Country" in it }
+        val wav = File.createTempFile("beat", ".wav").apply { writeText("beat") }
+        val api = SocialApi({ DemoTown.url }, { DemoTown.token("sots") })
+        for ((title, n) in listOf("With its note" to note, "With a wrong one" to "{\"v\":9}")) {
+            s.uploads.post(NewBeat(wav, title, genre = "other", bpm = 96.0, note = n))
+            wait(title, s) { s.uploads.all.isEmpty() }
+            assertEquals("Your beat is up. You'll hear when someone gets on it", s.message)
+            val beat = runBlocking { api.beats("sort=new&by=sots") }.first.single { it.title == title }
+            val made = runBlocking { api.get("/v1/beats/${beat.id}/music") }.getJSONObject("music").optJSONObject("made")
+            if (n == note) assertEquals(org.json.JSONObject(note).getString("recipe"), made!!.getString("recipe")) else assertNull(made)
+            runBlocking { api.delete("/v1/beats/${beat.id}") }
+        }
+    }
+
     @Test
     fun withNoLineAtAllItWaitsForTheNextVisit() {
         val s = session()

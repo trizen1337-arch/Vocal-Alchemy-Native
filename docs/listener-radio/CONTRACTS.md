@@ -25,8 +25,10 @@ and a change of meaning gets a new version. Everything needs a signed in account
 * `drums`, optional: up to 16 bars of kick and snare. They give `groove`, how much they push against the beat.
 * `{made: null}` takes it back.
 
-**Open:** the app makes the note but doesn't send it. Posting a made beat goes through the studio and an export, and the
-recipe has to travel with it. That belongs to whoever owns the beat maker (`claude/deivox-web-dx-*`).
+**Who sends it:** "Share as a beat" in the beat maker, on Android and the website, once the beat is up
+(`BeatRoom.noteOf`, `Uploads.put`, `uploads.js`). A note the server refuses, or a server without the route, never keeps a
+beat from going up. A beat that was opened as a song first, changed and exported from the studio goes up without a note,
+because the note would no longer be true of it. Nor does the maker of before (`deivox-beat 1`) write one.
 
 ## What there is to read
 

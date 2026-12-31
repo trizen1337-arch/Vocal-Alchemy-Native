@@ -330,7 +330,7 @@ fun PostBeatPage(session: SocialSession) {
                 SwitchRow("I made it, or I may share it", d.mine, about = "Others will record on it. Only share beats that are yours to give") { d.mine = it }
             }
             SendButton(session, d, "Share it", ok = d.title.isNotBlank() && d.mine && !bad, Modifier.padding(16.dp)) {
-                session.postBeat(NewBeat(s.file, d.title.trim(), d.about.trim(), d.genre, d.bpm.toDoubleOrNull(), d.key.trim(), d.cover))
+                session.postBeat(NewBeat(s.file, d.title.trim(), d.about.trim(), d.genre, d.bpm.toDoubleOrNull(), d.key.trim(), d.cover, d.note))
             }
         }
     }

@@ -142,7 +142,7 @@ export const page = {
   },
   async post(path) { await room.host.store.saveAll(); const m = await mixAt(path); await gone(); if (m) session.open(`/post?with=${session.hand(m)}`); },
   /** The form for a beat that was made here, filled in with what is known. */
-  async shareBeat(path, title, bpm, key, genre) { await room.host.store.saveAll(); const s = await mixAt(path); await gone(); if (s) session.open(`/post-beat?with=${session.hand({ s, d: { title: title.slice(0, 80), about: '', bpm: bpm ? String(bpm) : '', key, genre, mine: false, cover: null } })}`); },
+  async shareBeat(path, title, bpm, key, genre, note) { await room.host.store.saveAll(); const s = await mixAt(path); await gone(); if (s) session.open(`/post-beat?with=${session.hand({ s: note ? { ...s, note } : s, d: { title: title.slice(0, 80), about: '', bpm: bpm ? String(bpm) : '', key, genre, mine: false, cover: null } })}`); },
   // A song made together: the way to the server. Every answer is text, {ok} or {no}.
   call: (method, path, body) => sayingWhy(async () => ({ ok: await ({ GET: () => api.get(path), POST: () => api.post(path, body ? JSON.parse(body) : {}), PUT: () => api.put(path, body ? JSON.parse(body) : undefined), DELETE: () => api.delete(path) })[method]() })),
   text: (path) => sayingWhy(async () => { const r = await reach(path); return { ok: { text: await r.text() } }; }),

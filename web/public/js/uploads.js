@@ -71,8 +71,8 @@ class Uploads extends Store {
   sendVerse(source, goal) { return this.#add('verse', goal.cypher.title, {}, {}, { source, goal }); }
   /** A cypher on a beat of one's own, which goes up right after. */
   startCypher(body, source) { return this.#add('cypher', body.title, body, { rightsOk: true }, { source }); }
-  #add(kind, title, body, more, { source, cover, goal, beat }) {
-    const p = { kind, title, body: { ...body, ...more }, progress: 0, step: 'Getting it ready', failed: null, refused: false, sent: [], id: null, live: false, at: Date.now(), key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, goal: goal || null, beat: beat || null, source, cover, parts: null };
+  #add(kind, title, body, more, { source, cover, goal, beat, note }) {
+    const p = { kind, title, body: { ...body, ...more }, progress: 0, step: 'Getting it ready', failed: null, refused: false, sent: [], id: null, live: false, at: Date.now(), key: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, goal: goal || null, beat: beat || null, note: note || null, source, cover, parts: null };
     this.all = [...this.all, p];
     p.kept = this.#write(p);
     this.#go();
@@ -84,9 +84,9 @@ class Uploads extends Store {
       const bytes = async (b) => (b ? await b.arrayBuffer() : null);
       if (p.source && !p.sourceBytes) p.sourceBytes = p.parts ? null : await bytes(await p.source.blob());
       if (p.cover && !p.coverBytes) p.coverBytes = await bytes(p.cover);
-      const { kind, title, body, sent, id, live, at, key, goal, beat, why } = p;
+      const { kind, title, body, sent, id, live, at, key, goal, beat, note, why } = p;
       if (!this.all.includes(p)) return;
-      await db.put('outbox', key, { kind, title, body, sent, id, live, at, key, goal, beat, why, who: session.me?.handle, source: p.source && { name: p.source.name, song: p.source.song, mix: p.source.mix, bytes: p.sourceBytes }, cover: p.coverBytes, parts: p.parts && (await Promise.all(p.parts.map(async (x) => ({ name: x.name, type: x.type, bytes: await bytes(x.blob) })))) });
+      await db.put('outbox', key, { kind, title, body, sent, id, live, at, key, goal, beat, note, why, who: session.me?.handle, source: p.source && { name: p.source.name, song: p.source.song, mix: p.source.mix, bytes: p.sourceBytes }, cover: p.coverBytes, parts: p.parts && (await Promise.all(p.parts.map(async (x) => ({ name: x.name, type: x.type, bytes: await bytes(x.blob) })))) });
       p.sourceBytes = p.sourceBytes && true;
     } catch (e) { console.warn('kept in memory only', e); }
   }
@@ -219,6 +219,8 @@ class Uploads extends Store {
       try { await ask(() => api.post(`${base(p)}/${p.id}/publish`)); } catch (e) { if (e.code !== 'already_published') throw e; }
       p.live = true; this.#note(p);
     }
+    // The beat is up either way: a server that can't read the beat maker's note, or doesn't know of any, does without.
+    if (p.kind === 'beat' && p.note) try { await ask(() => api.put(`/v1/beats/${p.id}/music`, { made: JSON.parse(p.note) })); } catch (e) { if (!(e instanceof ApiError) || e.passing) throw e; }
     p.progress = 0.98; this.emit();
   }
   async #callOut(id, g, ask) {

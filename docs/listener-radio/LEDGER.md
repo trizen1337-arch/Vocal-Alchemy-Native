@@ -26,7 +26,7 @@ which changes no part of the app and is merged here.
 | D Radio: stations, the line for everyone | done, tested |
 | E Listener Mode: website, then Android | done, tested, see "Steps of E" |
 | E2 Reasons to come back, from the research he sent | done, tested: [RESEARCH.md](RESEARCH.md) |
-| F Barvis and the makers of beats | server, contracts and the app's note done; sending the note is open |
+| F Barvis and the makers of beats | done; "Share as a beat" sends the note (one-app branch) |
 | G Checks | done, see "Checks". Not on a real phone |
 
 ### Steps of E

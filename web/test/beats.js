@@ -79,6 +79,11 @@ try {
   const third = await made('one to share'); await shot('beat-share'); await tap(108, 832);
   await page.waitForURL('**/post-beat**'); await page.getByText('I made it, or I may share it').waitFor(); await shot('beat-shared');
   assert.equal(await page.getByLabel('Name', { exact: true }).inputValue(), third.name); assert.match(await page.getByLabel('Tempo', { exact: true }).inputValue(), /^\d{2,3}$/); assert.ok(await page.getByLabel('Key', { exact: true }).inputValue());
+  // It goes up, and what the beat maker wrote down about it goes along.
+  await page.getByText('I made it, or I may share it').click(); await page.getByRole('button', { name: 'Share it' }).click();
+  await page.waitForURL('**/beat/e_**', { timeout: 240_000 }); await shot('beat-up');
+  const { made: said } = await page.evaluate(async () => (await (await import('/js/core.js')).api.get(`/v1/beats/${location.pathname.split('/').pop()}/music`)).music);
+  assert.match(said?.recipe || '', /^deivox-beat 2;style=/); assert.match(said.by, /^beat maker/); console.log('DID share it with its note:', said.recipe);
   assert.deepEqual(wrong, []);
 } catch (e) { failed = e; await shot('beat-failed').catch(() => {}); console.log('WRONG', wrong.join('\n')); }
 await browser.close(); town.stop();

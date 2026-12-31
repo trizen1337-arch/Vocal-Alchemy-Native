@@ -388,7 +388,7 @@ private fun Studio() {
             // As in the app's MainActivity: what is on somebody else's beat, or for something, isn't a beat to give out.
             onBeat = controller?.song?.takeIf { link == null && note.isNullOrBlank() && it.isBeat }?.let { song -> {
                 exportChoice = null
-                val b = song.toShare(file); leaveSong { page.shareBeat(b.file.path, b.title, b.bpm ?: 0, b.key, b.genre) }
+                val b = song.toShare(file); leaveSong { page.shareBeat(b.file.path, b.title, b.bpm ?: 0, b.key, b.genre, b.note ?: "") }
             } },
         )
     }
@@ -423,7 +423,7 @@ private fun Studio() {
                 else {
                     BackHandler { leaveSong() }
                     org.paw.app.ui.BeatPage(room, onOpen = { room.open { dir -> scope.launch { openSong(dir) } } }, onClose = { leaveSong() },
-                        onShare = if (page.signedIn() as Boolean) ({ room.share { b -> leaveSong { page.shareBeat(b.file.path, b.title, b.bpm ?: 0, b.key, b.genre) } } }) else null)
+                        onShare = if (page.signedIn() as Boolean) ({ room.share { b -> leaveSong { page.shareBeat(b.file.path, b.title, b.bpm ?: 0, b.key, b.genre, b.note ?: "") } } }) else null)
                 }
             }
 
@@ -440,7 +440,7 @@ private fun Studio() {
                         onBack = { leaveSong() },
                         onOpenSettings = { nav = Nav.Options(fromSong = true) },
                         onProjectFile = { ProjectDesk.ask(store, c.projectDir, c.song) },
-                        onShareBeat = if (page.signedIn() as Boolean && ownIdea) ({ file -> val b = c.song.toShare(file); leaveSong { page.shareBeat(b.file.path, b.title, b.bpm ?: 0, b.key, b.genre) } }) else null,
+                        onShareBeat = if (page.signedIn() as Boolean && ownIdea) ({ file -> val b = c.song.toShare(file); leaveSong { page.shareBeat(b.file.path, b.title, b.bpm ?: 0, b.key, b.genre, b.note ?: "") } }) else null,
                         // As in the app's MainActivity; what lies outside the studio is the page's (js/barvis.js).
                         elsewhere = { steps -> leaveSong { page.barvis(steps.packed()) }; org.paw.app.barvis.Done.Yes() },
                         todo = todo,

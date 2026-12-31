@@ -18,6 +18,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.paw.app.model.BeatEngine
 import org.paw.app.model.BeatLayer
 import org.paw.app.model.BeatLength
 import org.paw.app.model.BeatRecipe
@@ -33,14 +34,15 @@ import org.paw.app.model.beatRecipeOf
 import org.paw.app.model.isVoice
 import org.paw.app.model.lock
 import org.paw.app.model.makeBeat
+import org.paw.app.model.note
 import org.paw.app.model.renewed
 import org.paw.app.model.shaped
 import org.paw.app.model.toText
 import org.paw.app.model.unlock
 import org.paw.app.model.varied
 
-/** A beat of one's own as a finished file, with what is known of it, for the form that shares it. */
-class BeatToShare(val file: File, val title: String, val bpm: Int? = null, val key: String = "", val genre: String = "")
+/** A beat of one's own as a finished file, with what is known of it, for the form that shares it. [note] is what the beat maker wrote down about it, for the parts of Deivox that find music. */
+class BeatToShare(val file: File, val title: String, val bpm: Int? = null, val key: String = "", val genre: String = "", val note: String? = null)
 
 /** Whether this could be given out as a beat: something plays, and nobody sings on it. */
 val Song.isBeat: Boolean get() = tracks.any { it.clips.isNotEmpty() } && tracks.none { it.isVoice && it.clips.isNotEmpty() }
@@ -256,7 +258,7 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
                 val file = File(store.mixdownDir(dir), "${dir.name}.${out.extension}")
                 withContext(Dispatchers.IO) { out.copyTo(file, overwrite = true); out.delete() }
                 sharing = false
-                done(BeatToShare(file, beat.recipe.name, beat.song.tempoBpm.toInt(), shortKey(beat.key), genreOf(beat.recipe.style)))
+                done(BeatToShare(file, beat.recipe.name, beat.song.tempoBpm.toInt(), shortKey(beat.key), genreOf(beat.recipe.style), noteOf(beat)))
             } catch (e: java.io.IOException) {
                 unmixed = "Couldn't make its file: ${e.message ?: "storage error"}"
             } finally { sharing = false }
@@ -294,6 +296,8 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
 
         /** A beat's page has room for twelve letters: "C# phrygian dominant" is "C#" there. */
         internal fun shortKey(key: String) = if (key.length <= 12) key else key.substringBefore(' ') + if (key.endsWith("minor")) " minor" else ""
+        /** Only the maker of now writes one that the server can read. Sharing goes on without it. */
+        internal fun noteOf(b: MadeBeat): String? = if (b.recipe.engine == 1) null else runCatching { BeatEngine.note(b).toString() }.getOrNull()
         /** The kind of beat it is, as the beats of Deivox are sorted (GENRES). */
         internal fun genreOf(s: BeatStyle) = when (s) {
             BeatStyle.Trap -> "trap"; BeatStyle.BoomBap -> "boom-bap"; BeatStyle.Drill -> "drill"; BeatStyle.Lofi -> "lo-fi"

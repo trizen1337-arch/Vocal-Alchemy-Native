@@ -82,6 +82,8 @@ internal class Parcel private constructor(val dir: File, private val o: JSONObje
     val source: File? = o.str("source")?.let(::File)
     val goal: Goal? = goalOf(o)
     val beat: BeatTag? = beatOf(o)
+    /** What the beat maker wrote down about a beat. It is handed in once the beat is up. */
+    val note: String? = o.str("note")
     val at: Long = o.getLong("at")
     val base: String get() = when (kind) { "beat" -> "/v1/beats"; "verse", "cypher" -> "/v1/cyphers"; else -> "/v1/tracks" }
     val battle: Boolean get() = goal is Goal.CallOut || goal is Goal.Answer
@@ -129,10 +131,11 @@ internal class Parcel private constructor(val dir: File, private val o: JSONObje
         private const val NAME = "post.json"
         const val COVER = "cover.jpg"
 
-        fun create(folder: File, kind: String, title: String, body: JSONObject, source: File?, picture: ByteArray?, goal: Goal?, beat: BeatTag? = null): Parcel {
+        fun create(folder: File, kind: String, title: String, body: JSONObject, source: File?, picture: ByteArray?, goal: Goal?, beat: BeatTag? = null, note: String? = null): Parcel {
             val dir = File(folder, System.nanoTime().toString()).apply { mkdirs() }
             if (picture != null) File(dir, COVER).writeBytes(picture)
             val o = JSONObject().put("kind", kind).put("title", title).put("body", body).put("source", source?.path ?: JSONObject.NULL).put("at", System.currentTimeMillis())
+            note?.let { o.put("note", it) }
             goal?.write(o)
             beat?.write(o)
             return Parcel(dir, o).also { it.save() }
@@ -212,7 +215,7 @@ class Uploads internal constructor(private val context: Context, private val s: 
         beat.genre.ifBlank { null }?.let { body.put("genre", it) }
         beat.bpm?.let { body.put("bpm", it) }
         beat.key.ifBlank { null }?.let { body.put("key", it) }
-        return add(Parcel.create(folder, "beat", beat.title, body, beat.file, beat.cover, null))
+        return add(Parcel.create(folder, "beat", beat.title, body, beat.file, beat.cover, null, note = beat.note))
     }
 
     /** The voice for a cypher. It goes to the cypher itself and is no post. */
@@ -424,6 +427,10 @@ class Uploads internal constructor(private val context: Context, private val s: 
                 if (e.code != "already_published") throw e
             }
             x.live = true
+        }
+        // The beat is up either way: a server that can't read the note, or doesn't know of any, does without.
+        x.note?.takeIf { x.kind == "beat" }?.let { n ->
+            try { patiently(p) { s.api.put("/v1/beats/$id/music", "made" to JSONObject(n)) } } catch (e: ApiException) { if (e.passing) throw e }
         }
         p.progress = 0.98f
     }

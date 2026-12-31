@@ -133,6 +133,10 @@ class BeatPageSnapshots : SnapshotBase() {
         assertTrue(!room.sharing && opened == 0)
         store.delete(dir, false)
         assertEquals(listOf("C# phrygian", "C#", "A# minor"), listOf("C# phrygian", "C# phrygian dominant", "A# harmonic minor").map { BeatRoom.shortKey(it) })
+        // The maker of before writes no note the server could read; the one of now does, and it is about this beat.
+        assertEquals(null, b.note)
+        val now = org.paw.app.model.makeBeat(BeatRecipe(BeatStyle.Country, 2026, engine = 2), KitStore(app)::kit)
+        assertEquals(now.recipe, org.paw.app.model.beatRecipeOf(org.json.JSONObject(BeatRoom.noteOf(now)!!).getString("recipe")))
         for (s in BeatStyle.entries) assertTrue(s.name, org.paw.app.social.GENRES.any { it.first == BeatRoom.genreOf(s) })
     }
 
