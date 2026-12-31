@@ -140,10 +140,20 @@ Minor enrollment stays off, and so do rewards, referral codes and open sign-up.
 | e06afd3, on the later commits too | Social backend checks 52860917242 | pass |
 | 339c478 and the live server's 48271cc + dffb955 | `tools/rehearsal/rehearse.mjs` in Cloudflare's runtime on one machine: the live server with people in it, then 0038 to 0042, then the new server | pass; see Phase 7 |
 | 339c478 | Native alpha validation 52864179773: Play and direct builds without the release key | pass: both copies built, package and signature checked, JVM and Compose tests; nothing signed for release and nothing published |
+| 96516ec | Website checks 52870475041; Browser compatibility 52871139083; Deivox desktop previews 52871136307 | pass |
+| 96516ec | host checks in Core loop checks 52870475046 and Native alpha validation 52870610031 | **failed**: the new fiddle was 9.5 cents off by the app's own test, 9 is allowed. Put right in 61f8580 |
+| 61f8580 | Website checks 52873041861: tests, studio, look and tour in WebKit and Chromium | pass |
+| 61f8580 | Browser compatibility 52873777076: Chrome, Edge, Firefox, WebKit, WebKit as a phone | pass |
+| 61f8580 | Deivox desktop previews 52873774648: Windows x64, VST3, MIDI | pass; unsigned |
+| 61f8580 | Core loop checks 52873041900: JVM and Compose tests | 871 of 872; the one left still counted 89 starter sounds. d8b6997 corrects two such counts in tests and nothing else |
+| d8b6997, the candidate | Core loop checks 52876021252: host checks, build, JVM and Compose tests, emulator | R2 |
+| d8b6997 | Native alpha validation 52876064694: Play and direct builds | R3 |
 
 ## Phase 7 · DX-RELEASE-VERIFY-001
 
-| Asked | Stands on 339c478 |
+The candidate is **d8b6997** on `claude/deivox-web-dx-consolidation`. Later commits there are only this ledger.
+
+| Asked | Stands on d8b6997 (what ships is the same as in 61f8580) |
 | --- | --- |
 | Android: compile, JVM and Compose tests | pass |
 | Android: recording and lifecycle | pass on the emulator (44 tests, a whole vocal session among them). Not on a phone |
@@ -152,11 +162,11 @@ Minor enrollment stays off, and so do rewards, referral codes and open sign-up.
 | Windows build, VST3, MIDI | pass on GitHub's Windows machine. Unsigned. Not on somebody's PC |
 | Beats: the same recipe gives the same beat | pass: 194 of the first maker unchanged, 264 of the second, equal on Android's code and in two browsers |
 | Beats: locks, one part anew, recipes as text | pass |
-| Beats: does it sound better | **nobody knows yet.** `docs/beat-listening-test.md`; eight clips are with the owner |
+| Beats: does it sound better | **nobody knows yet.** `docs/beat-listening-test.md`; eight clips are with the owner. Country was built anew on what the owner heard ("like digital synthesis"), and is "much better" now |
 | Older projects open; editing and export | pass; the project format didn't change |
 | Download facts and files | the publication check passes for beta 5. A new version needs its own numbers |
 | Sharing, accounts | pass; the shared page is live |
-| Paid services | none new. No new package, model or sample; the cap on the AI budget is as it was |
+| Paid services | none new. No new package or model; the new recordings are CC0; the cap on the AI budget is as it was |
 
 **The way live, rehearsed** (13 steps, all good): database first (0038 to 0042), then the server, then the website, then the apps. The server that is live keeps working on the new database, so going back
 means putting the version before back and leaving the database. The other way round fails (the picks answer 500). People stay signed in, their songs, pictures, chats and the rules they accepted are kept, a
@@ -164,7 +174,7 @@ stranger without an invite is still turned away, and every reward is off.
 
 ### GO / NO-GO
 
-**NO-GO for a public release today. GO for trying it: `preview-apk` of run 52862507461 is this branch as an app of its own (`com.deivox.preview`), which goes beside the real one.**
+**NO-GO for a public release today. GO for trying it: `preview-apk` of run 52876021252 is this branch as an app of its own (`com.deivox.preview`), which goes beside the real one.**
 
 What turns it into a GO, in this order:
 
