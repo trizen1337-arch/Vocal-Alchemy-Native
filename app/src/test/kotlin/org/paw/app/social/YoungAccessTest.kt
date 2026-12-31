@@ -1,10 +1,14 @@
 package org.paw.app.social
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.MainScope
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -44,5 +48,31 @@ class YoungAccessTest {
         assertEquals("guardian", y.parent)
         assertTrue(y.canPost)
         assertFalse(YoungAccess.from(JSONObject()).open)
+    }
+
+    /** Before the server has said who this is: right after the start, or without a line. */
+    @Test fun onlyAPhoneThatKnewSomebodyYoungWaitsForTheServer() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val prefs = context.getSharedPreferences("young-${System.nanoTime()}", Context.MODE_PRIVATE)
+        prefs.edit().putString("token", "t").commit()
+        fun session() = SocialSession(context, MainScope(), prefs, "http://127.0.0.1:9")
+        val grown = session()
+        assertTrue(grown.signedIn)
+        assertNull(grown.me)
+        assertFalse(grown.unsure)
+        grown.open(Route.TrackPage("t_1"))
+        assertEquals(listOf<Route>(Route.TrackPage("t_1")), grown.stack)
+        grown.select(Tab.Discover)
+        assertEquals(Tab.Discover, grown.tab)
+
+        prefs.edit().putBoolean("flag_young", true).commit()
+        val young = session()
+        assertTrue(young.unsure)
+        young.open(Route.TrackPage("t_1"))
+        assertEquals(emptyList<Route>(), young.stack)
+        young.open(Route.Problem)
+        assertEquals(listOf<Route>(Route.Problem), young.stack)
+        young.select(Tab.Discover)
+        assertEquals(Tab.Feed, young.tab)
     }
 }

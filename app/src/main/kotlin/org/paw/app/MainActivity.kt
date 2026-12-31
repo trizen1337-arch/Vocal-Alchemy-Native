@@ -463,7 +463,7 @@ class MainActivity : ComponentActivity() {
                 }
                 // A song out of the list: through the server when it is made together.
                 fun openOwn(dir: File) {
-                    val link = org.paw.app.model.SharedLink.of(dir)?.takeIf { social.signedIn && social.young == null }
+                    val link = org.paw.app.model.SharedLink.of(dir)?.takeIf { social.signedIn && social.young == null && !social.unsure }
                     if (link != null) openShared(link.id, link.title, own = dir) else openSong(dir)
                 }
                 fun mix(song: String, dir: File, file: File, lyrics: String): Mixdown {
@@ -634,7 +634,7 @@ class MainActivity : ComponentActivity() {
                     Nav.Projects -> SocialShell(social) { ProjectListScreen(
                         entries = entries,
                         summaries = summaries,
-                        library = if (social.young == null) org.paw.app.social.studioLibrary(applicationContext, lifecycle, social, entries) { id, title -> openShared(id, title) } else null,
+                        library = if (social.young == null && !social.unsure) org.paw.app.social.studioLibrary(applicationContext, lifecycle, social, entries) { id, title -> openShared(id, title) } else null,
                         loading = !songsReady,
                         onOpen = { openOwn(it.dir) },
                         onCreate = {
@@ -927,4 +927,3 @@ object RescueDesk {
         if (state !is RescueState.Working) state = null
     }
 }
-

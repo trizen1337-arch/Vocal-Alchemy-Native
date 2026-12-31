@@ -29,6 +29,7 @@ import org.json.JSONObject
 
 /** Whether this device was last used by somebody who only listens, for before the server has answered. */
 private const val LISTENER = "listener"
+private const val YOUNG = "young"
 
 /** What can stand behind the bottom bar. Which of them it shows is [forArtists] or [forListeners], the first two before the +. Radio is for everybody. */
 enum class Tab(val label: String, val glyph: Glyph) {
@@ -265,7 +266,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         set(p) {
             val before = mine
             mine = p
-            if (p != null) flag(LISTENER, p.hereFor == "listen")
+            if (p != null) { flag(LISTENER, p.hereFor == "listen"); flag(YOUNG, p.young != null) }
             if (p?.young != before?.young) {
                 stopPlaying()
                 player.songs.clear()
@@ -284,6 +285,11 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         }
     val young get() = me?.young
     val plain get() = me?.plain == true || young != null
+    /**
+     * This phone last knew the account as somebody under 18's, and the server hasn't said anything yet since the app started: it stays
+     * with their few pages. Nobody else waits for that: without a line, or a moment after the start, a grown-up's app is what it was.
+     */
+    val unsure: Boolean get() = signedIn && mine == null && flag(YOUNG)
     /** Here to listen and be around people: a simpler app, without the studio. As it was last time until the server has said. */
     val listener: Boolean get() = young == null && signedIn && (mine?.let { it.hereFor == "listen" } ?: flag(LISTENER))
 
@@ -336,13 +342,13 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
             if (young?.canPost == true) open(Route.YoungPost) else message = "Posting songs is off for this account"
             return
         }
-        if (!youngAllows(young, route) || (signedIn && me == null && route !in setOf(Route.Account, Route.Problem, Route.Credits, Route.Shelf))) return
+        if (!youngAllows(young, route) || (unsure && route !in setOf(Route.Account, Route.Problem, Route.Credits, Route.Shelf))) return
         if (route == Route.Radio) return select(Tab.Radio)
         hideSheet()
         if (stack.lastOrNull() != route) stack = stack + route
     }
     /** Opens [route] in place of the screen on top. */
-    fun swap(route: Route) { if (!youngAllows(young, route) || (signedIn && me == null && route !in setOf(Route.Account, Route.Problem, Route.Credits, Route.Shelf))) return; hideSheet(); stack = stack.dropLast(1) + route }
+    fun swap(route: Route) { if (!youngAllows(young, route) || (unsure && route !in setOf(Route.Account, Route.Problem, Route.Credits, Route.Shelf))) return; hideSheet(); stack = stack.dropLast(1) + route }
     fun back(): Boolean {
         if (sheet != null) { hideSheet(); return true }
         if (stack.isEmpty()) return false
@@ -352,7 +358,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun select(t: Tab) {
         pickedTab = true
         hideSheet()
-        tab = if ((young != null || (signedIn && me == null)) && t !in listOf(Tab.Feed, Tab.Studio, Tab.Me)) Tab.Feed else t
+        tab = if ((young != null || unsure) && t !in listOf(Tab.Feed, Tab.Studio, Tab.Me)) Tab.Feed else t
         stack = emptyList()
     }
 
@@ -612,7 +618,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** Plays [t], or pauses it if it is the one playing. The rest of [from] follows. */
     fun play(t: Track, from: List<Track> = listOf(t)) {
-        if (young != null || (signedIn && me == null)) return
+        if (young != null || unsure) return
         if (player.current == t.id) return player.toggle()
         battleStation = false
         offAir()
@@ -649,7 +655,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** Tunes in, or pauses. Starts with what is on now, or with [from] of the [line]. */
     fun tuneIn(line: List<Track>, from: Track? = null, why: Map<String, Why> = emptyMap()) {
-        if (young != null || (signedIn && me == null)) return
+        if (young != null || unsure) return
         val songs = line.filter { it.audio != null }
         val first = from ?: songs.firstOrNull() ?: return
         if (onAir && station == null && (from == null || player.current == first.id)) return player.toggle()
@@ -663,7 +669,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** Tunes in to a station, or pauses it. [got] is what the server gave for it, if a page has that already. */
     fun tuneTo(key: String, got: Station? = null, from: Track? = null) {
-        if (young != null || (signedIn && me == null)) return
+        if (young != null || unsure) return
         if (onAir && station?.key == key && (from == null || player.current == from.id)) return player.toggle()
         val turn = ++asked
         call {
@@ -781,7 +787,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** A beat, listened to where it is shown. */
     fun play(b: Beat) {
-        if (young != null || (signedIn && me == null)) return
+        if (young != null || unsure) return
         val path = b.audio ?: return
         battleStation = false
         offAir()
@@ -791,7 +797,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** Anything else with a sound: something sent in a chat. */
     fun play(a: Attachment) {
-        if (young != null || (signedIn && me == null)) return
+        if (young != null || unsure) return
         val path = a.audio ?: return
         // A song is a song wherever it is played from.
         if (a.kind == "track") return play(Track(a.id, a.title, a.by ?: Person(""), a.durationMs, audio = path, cover = a.cover))
@@ -831,7 +837,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     }
 
     fun playBattleRadio(line: List<Battle>) {
-        if (young != null || (signedIn && me == null)) return
+        if (young != null || unsure) return
         val pairs = line.filter { it.by?.audio != null && it.to?.audio != null }
         val first = pairs.firstOrNull()?.by ?: return
         battleStation = true
@@ -843,7 +849,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** Plays one verse; the other follows. What was heard is told to the server, which counts votes only from ears. */
     fun playVerse(b: Battle, side: String) {
-        if (young != null || (signedIn && me == null)) return
+        if (young != null || unsure) return
         val t = (if (side == "by") b.by else b.to) ?: return
         if (player.current == t.id) return player.toggle()
         battleStation = false
@@ -925,6 +931,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         uploads.clear()
         token = null
         me = null
+        flag(YOUNG, false)
         unreadChats = 0
         unreadActivity = 0
         kept.clear()
@@ -1048,7 +1055,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     var unreadActivity: Int by mutableIntStateOf(0)
 
     suspend fun pulse() {
-        if (young != null || (signedIn && me == null)) { refreshMe().join(); return }
+        if (young != null || unsure) { refreshMe().join(); return }
         val p = quietly { api.get("/v1/pulse?barvis=1&cypher=1&shared=1&feedback=1") } ?: return
         unreadChats = p.optInt("chats")
         unreadActivity = p.optInt("activity")
@@ -1179,7 +1186,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** The form for a beat that was made here, filled in with what is known. That it is theirs to share is for them to say. */
     fun shareBeat(b: org.paw.app.BeatToShare) {
-        if (young != null || (signedIn && me == null)) return
+        if (young != null || unsure) return
         tidyDrafts()
         drafts[Route.PostBeat] = BeatDraft().apply { use(PickedSound(b.file, b.file.name)); title = b.title.take(80); bpm = b.bpm?.toString() ?: ""; key = b.key; genre = b.genre; note = b.note }
         open(Route.PostBeat)
@@ -1187,7 +1194,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     /** After an upload: to what came of it, unless the person has gone on to something else. */
     internal fun arriveAt(route: Route) {
-        if (young != null || (signedIn && me == null)) return
+        if (young != null || unsure) return
         when (stack.lastOrNull()) {
             is Route.Post, is Route.PostPhoto, is Route.PostBeat, is Route.GetVerse, is Route.NewCypher -> stack = stack.filterNot { it is Route.NewCypher || it is Route.Post || it is Route.PostPhoto || it is Route.PostBeat || it is Route.GetVerse || it is Route.Beats } + route
             null -> if (tab != Tab.Studio) open(route)
