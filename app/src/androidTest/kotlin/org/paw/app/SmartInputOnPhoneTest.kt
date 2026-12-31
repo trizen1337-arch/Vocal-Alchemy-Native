@@ -201,6 +201,8 @@ class SmartInputOnPhoneTest {
         seen.clear(); phone.click(at!!.centerX(), at.centerY()); Thread.sleep(1500)
         say("events 2", seen.toList().joinToString("; ")); say("open 2", "${phone.hasObject(By.text("Cancel calibration"))}")
         scene("2")
+        fun sees() = listOf("Live input level", "Measure quiet", "Cancel calibration").joinToString { t -> "$t ${phone.hasObject(By.textStartsWith(t))}" }
+        say("cached", sees()); say("cleared", "${tools.uiAutomation.clearCache()} " + sees()); Thread.sleep(3000); say("later", sees()); tools.uiAutomation.clearCache(); say("cleared again", sees())
         for (n in 3..3) { Thread.sleep(1500); phone.takeScreenshot(File(context.getExternalFilesDir(null), "calib-$n.png"))
             say("look $n", ui { "${c.status.transport}" } + " live " + phone.hasObject(By.textStartsWith("Live input level")) + " cancel " + phone.hasObject(By.text("Cancel calibration")) + " quiet " + phone.hasObject(By.text("Measure quiet"))) }
         java.io.ByteArrayOutputStream().let { phone.dumpWindowHierarchy(it); Regex("text=\"([^\"]+)\"[^>]*bounds=\"([^\"]+)\"").findAll(it.toString()).forEach { m -> say("tree", m.groupValues[1] + " " + m.groupValues[2]) } }
