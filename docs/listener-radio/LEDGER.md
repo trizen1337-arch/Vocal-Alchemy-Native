@@ -23,11 +23,11 @@ which changes no part of the app and is merged here.
 | A Recover earlier work | done, below |
 | B DMTC: words, sources, history, migration 0045 | done, tested |
 | C DMIE: likeness, seats, reasons, taste, off and reset | done, tested |
-| D Radio: stations, the line for everyone | server done, tested |
-| E Listener Mode: website, then Android | written on both, see "Steps of E" |
+| D Radio: stations, the line for everyone | done, tested |
+| E Listener Mode: website, then Android | done, tested, see "Steps of E" |
 | E2 Reasons to come back, from the research he sent | done, tested: [RESEARCH.md](RESEARCH.md) |
 | F Barvis and the makers of beats | server, contracts and the app's note done; sending the note is open |
-| G Checks | see "Checks" |
+| G Checks | done, see "Checks". Not on a real phone |
 
 ### Steps of E
 
@@ -56,6 +56,19 @@ in ChatGPT, Codex and DeepSeek can't be reached from here. So nothing here claim
 and neighbours of styles are written by hand (taxonomy.js) and can be replaced by numbers when they turn up.
 
 ## Checks
+
+**The candidate is `1619015`.** What ran on GitHub, and on which commit:
+
+| What | Commit | Result |
+| --- | --- | --- |
+| Core loop checks 52916679279: engine, build, preview app, JVM and Compose tests | 1619015 | pass |
+| the same, emulator | 1619015 | pass, 44 of 44, 13 of them social |
+| Social backend checks 52916679317 | 1619015 | pass, 432 of 432 |
+| Website checks 52892510726: tests, studio, pictures, every flow and the listening tour, in Chromium and WebKit | 33be960 | pass. Nothing of the website or the app differs between the two |
+
+On 33be960 one older studio test (`InstrumentTest`) had run out of time and one of the microphone calibration had missed a two
+second wait. Neither is about listening, and both passed on 1619015.
+
 
 **Here, on made-up data.** Server and website tests, all of them, at every checkpoint. Simulation of 200 listeners with 36
 songs each over 1600 songs by 400 artists (`test/music-fair.test.js`): 79% of all songs were played at least once, 377 artists
