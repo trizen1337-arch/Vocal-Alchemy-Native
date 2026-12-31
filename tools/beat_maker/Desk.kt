@@ -11,6 +11,7 @@
 //   prints2 <assets> <file>: the same for engine 2, beats-v2.txt
 //   batch  <assets> <folder> <how many> [audio]: recipes with all that is known about each, into batch.jsonl; run again, it goes on where it stopped
 //   blind  <assets> <folder> <pairs a style>: a listening test of the two engines (docs/beat-listening-test.md)
+//   taste  <assets> <folder> <recipes>: sixteen bars of each, equally loud
 //   prints <assets> <file>: the fingerprints that the app's and the website's tests expect (run from the top of the repository)
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -146,6 +147,7 @@ fun main(args: Array<String>) {
     if (args[0] == "prints2") return prints2(kitsOf(assets), File(args[2]))
     if (args[0] == "batch") { batch(assets, File(args[2]), args[3].toInt(), args.getOrNull(4) == "audio"); System.exit(0) }
     if (args[0] == "blind") { blind(assets, File(args[2]), args.getOrNull(3)?.toInt() ?: 2); System.exit(0) }
+    if (args[0] == "taste") { taste(assets, File(args[2]), args.drop(3)); System.exit(0) }
     if (args[0] == "counted") return counted(kitsOf(assets), args[2].toInt())
     if (args[0] == "prints") return prints(kitsOf(assets), File(args[2]))
     if (args[0] == "scout") return scout(kitsOf(assets), BeatStyle.entries.first { it.name.equals(args[2], true) }, args[3].toInt())
@@ -239,6 +241,15 @@ fun blind(assets: File, out: File, pairs: Int) {
         key.append("$name,${style.title},${if (flip) "new" else "old"},${if (flip) "old" else "new"}\n"); sheet.append("$name,${style.title},,,,\n"); println("$name ${style.title}")
     }
     File(out, "key-open-last.csv").writeText(key.toString()); File(out, "answers.csv").writeText(sheet.toString())
+}
+
+/** Sixteen bars of each: the end of a hook and what comes after, all equally loud. */
+fun taste(assets: File, out: File, which: List<String>) {
+    out.mkdirs(); val desk = Desk(assets, File(out, ".work"))
+    for (a in which) { val r = recipe(a); val b = makeBeat(r, desk.kits::kit); val h = b.hook; val mix = desk.mixed(b.song.cutOut(maxOf(0, h.bar + h.bars - 8), 16), r.style.mix)
+        val f = File(out, ".work/x.wav"); desk.render(mix, f); val gain = Math.pow(10.0, (-20.0 - desk.loudness(f)) / 20).toFloat()
+        desk.render(mix.copy(master = mix.master.copy(gain = mix.master.gain * gain)), File(out, a.replace(':', '-') + ".wav"), bits = 16)
+        println("$a ${b.key} ${b.song.tempoBpm} " + mix.tracks.joinToString { "${it.name}/${it.sound?.name ?: "kit"} ${"%.1f".format(File(out, ".work/s.wav").let { w -> desk.render(mix, w, listOf(it), Track(id = MASTER_TRACK_ID, name = "Master")); desk.loudness(w) })}" }) }
 }
 
 /** What can be counted about engine 2 next to engine 1, a line a style. None of it says that a beat is good. */

@@ -73,7 +73,7 @@ internal class BeatPlan(val r: BeatRecipe) {
     val said = ArrayList<String>()
     val sky: Sky? = song.sky?.takeIf { it.influence > 0 }
     val bpm: Int = song.bpm ?: sd.of(g.tempo).let { if (g.half) it / 2 * 2 else it }
-    val root: Int = sd.of(12).let { song.key ?: it }
+    val root: Int = sd.of(12).let { song.key ?: g.keys[it] }
     val scale: Scale = run {
         val tilt = when (song.mood) { BeatMood.Dark, BeatMood.Tense -> listOf(Scale.Phrygian, Scale.Harmonic, Scale.Minor); BeatMood.Bright -> listOf(Scale.Major, Scale.Lydian, Scale.Mixolydian); BeatMood.Warm -> listOf(Scale.Dorian, Scale.Major); BeatMood.Dreamy -> listOf(Scale.Lydian, Scale.Dorian); else -> emptyList() }
         val drawn = sd.pick(*giving(Gift.Harmony).scales.map { (s, w) -> s to if (s in tilt) w * 3 / 2 else w }.toTypedArray())

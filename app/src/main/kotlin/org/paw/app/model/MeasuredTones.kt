@@ -91,6 +91,11 @@ Brass hits=>sfZC5302469=CHR=edie[;I-915:@CK=tkihga\?L.169<?
 Night pad=6Y1/,4578>KTQRW_7jihK-/e3<CQSU^k6wwxwuZ-0b4>KTYa
 Dark choir=4xwm;;2,78EMQV\g4xsxpj-b.9CJPV]h4xxxurke+\BKRXal
 Vinyl=L<77310368:<EUanNPD>885324688:CPMsdRF>;86335889;
+Live acoustic=@UTTE43.1<>@EFPY@XWVWI-D077:>DPU>a^ZTDEH5?0785AP
+Live electric=?PLG2/151;=DQZ_k?VSQPJ2H2453;@OY>`^aYROK2A9375?Q
+Live fiddle=AhfdH@-3477<J[[i@ojkeX.=1848<HVZ>mnnocQM2M533<JP
+Banjo=A`RTQ5.03:>CDMYdBb\\YC02-78BPUcnBd]VUWHB,J;ACHQ]
+Live steel=:eaV0.324@MS_eru:toja\0Z1254@K_k8xroledg4b8256CT
 Electric guitar, amp==g_O2/824778=Lex;g^TTU3K27536D\x9pead`^V4J506D\x
 Palm mute, amp=CdWH4.401466=KbxCnbTIG0E/4228HcxCh^OEDOK+D357E_x
 """

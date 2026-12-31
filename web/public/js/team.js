@@ -77,6 +77,7 @@ const PARTS = [
   ['Versilian Community Sample Library', 'Versilian Studios and contributors', 'The recorded grand piano, FM keys, harp, vibraphone, chimes, thumb piano and ocarina; claps and cymbals in the kits', 'CC0 1.0', 'https://github.com/sgossner/VCSL', 'vsco-2-CC0-1.0.txt'],
   ['jRhodes3d', 'Jeffrey Learman', 'The recorded Rhodes, made shorter', 'CC BY 4.0', 'https://github.com/sfzinstruments/jlearman.jRhodes3d', 'jrhodes3d-CC-BY-4.0.txt'],
   ['Meatbass, Weresax, Emilyguitar, Shinyguitar, Black And Blue Basses', 'Karoryfer Samples', 'The recorded basses, guitars and saxophone', 'CC0 1.0', 'https://github.com/sfzinstruments', 'karoryfer-CC0-1.0.txt'],
+  ['Ganjo', 'itsclipping', 'The banjo', 'CC0 1.0', 'https://github.com/sfzinstruments/ganjo', 'ganjo-CC0-1.0.txt'],
   ['CMU Pronouncing Dictionary', 'Carnegie Mellon University', 'How words sound, so Barvis finds the rhymes', 'BSD', 'https://github.com/cmusphinx/cmudict', 'cmudict-BSD.txt'],
   ['wordfreq', 'Robyn Speer', 'Which words are common', 'CC BY-SA 4.0', 'https://github.com/rspeer/wordfreq', 'wordfreq-CC-BY-SA-4.0.txt'],
   ['Whisper', 'OpenAI', 'Writes down the words Barvis hears, on the server', 'MIT', 'https://github.com/openai/whisper', 'whisper-MIT.txt'],

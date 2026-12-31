@@ -181,4 +181,27 @@ class BeatComposerTest {
             var h: List<Int>? = null; now += travel(spans.map { lead(it.chord.pcs, p.root, h, 62, false).also { v -> h = v } }); h = null; before += travel(spans.map { voice(it.chord, p.key, h, 62).also { v -> h = v } }) }
         assertTrue("$now, before $before", now <= before)
     }
+
+    /** What belongs in a style, and what doesn't. A blend that somebody asks for is another matter. */
+    @Test fun everyStyleKeepsToItsOwn() {
+        val band = listOf(BeatStyle.Rock, BeatStyle.Metal, BeatStyle.Country); val seen = HashMap<BeatStyle, MutableSet<String>>()
+        for (style in BeatStyle.entries) for (seed in 1..60) for (mood in listOf(BeatMood.Warm, BeatMood.Hard)) {
+            val b = makeBeat(BeatRecipe(style, seed, engine = 2, length = BeatLength.Full, shape = Shape(mood = mood)), kits::kit); val name = "$style $seed $mood"
+            seen.getOrPut(style) { sortedSetOf() } += b.song.tracks.mapNotNull { it.sound?.name }
+            // A band is people with instruments in their hands: nothing computed, in the drums either.
+            if (style in band) for (o in BeatEngine.origins(b)) assertTrue("$name: ${o.sound}", "computed" !in o.by)
+            if (style == BeatStyle.Country) { val s = seen.getValue(style); assertTrue("$name: $s", s.all { it in listOf("Live acoustic", "Live electric", "Live fiddle", "Live steel", "Banjo", "Real piano", "Electric bass", "Double bass") })
+                assertTrue(name, b.song.tracks.any { it.sound?.name == "Live acoustic" }) }
+            // Eight-oh-eights are for the styles that are built on them.
+            if (style !in listOf(BeatStyle.Trap, BeatStyle.Drill, BeatStyle.RnB)) assertTrue(name, b.song.tracks.none { it.sound?.name.orEmpty().contains("808") })
+        }
+        for (s in listOf("Banjo", "Live fiddle", "Live electric", "Live steel")) assertTrue(s, s in seen.getValue(BeatStyle.Country))
+    }
+
+    /** On the steel one string is pulled up while the others lie still, and nothing else in the app reads a velocity that way. */
+    @Test fun oneStringBends() {
+        val c = listOf(60, 64, 67).map { Note(0, 960, it, 91) } + listOf(60, 65, 69).map { Note(960, 960, it, 83) }
+        val t = touched(c, "Live steel"); assertEquals(listOf(1, 1), t.groupBy { it.tick }.values.map { x -> x.count { it.velocity % 4 == 3 } })
+        assertEquals(c.map { it.tick to it.pitch }, t.map { it.tick to it.pitch }); assertTrue(touched(c, "Live acoustic") === c)
+    }
 }

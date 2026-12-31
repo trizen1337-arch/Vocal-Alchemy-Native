@@ -418,13 +418,14 @@ internal fun chops(r: BeatRecipe, key: Key, chords: List<Chord>, bars: Int): Lis
 
 // ---- sounds ----
 
-/** In the order they are in the starter font (tools/starter_sounds.py, then tools/recorded_sounds.py, then tools/studio_sounds.py). */
+/** In the order they are in the starter font (tools/starter_sounds.py, then tools/recorded_sounds.py, then tools/studio_sounds.py, then tools/live_sounds.py). */
 internal val STARTER_ORDER = ("Piano|Soft keys|808|808 hard|Sub bass|Pluck|Nylon guitar|Bells|Music box|Strings|Choir pad|Brass|Organ|Lead|Flute|Dusty piano|Electric keys|Clav|" +
     "Harpsichord|Church organ|Marimba|Vibes|Kalimba|Glockenspiel|Steel drum|Upright bass|Finger bass|Synth bass|Reese bass|Steel guitar|Clean guitar|Muted guitar|Harp|Koto|Sitar|" +
     "Violin|Cello|Pizzicato|Short strings|Tremolo strings|Voices ooh|Trumpet|Low brass|Clarinet|Pan flute|Whistle lead|Square lead|Saw lead|Super saw|Synth brass|Warm pad|Glass pad|Dark pad|Sweep pad|" +
     "Real piano|Rhodes|Double bass|Soul strings|Horn section|Alto sax|Muted trumpet|Jazz guitar|" +
     "Electric guitar|Palm mute|Acoustic guitar|Electric bass|Fiddle|Pedal steel|Steel bend|Slide bass|" +
-    "Slide 808|Slide 808 dirty|Round bass|Grand piano|Felt piano|FM keys|Vibraphone|Night bells|Thumb piano|Concert harp|Analog pluck|Real flute|Ocarina|Spiccato|Plucked strings|Brass hits|Night pad|Dark choir|Vinyl").split('|')
+    "Slide 808|Slide 808 dirty|Round bass|Grand piano|Felt piano|FM keys|Vibraphone|Night bells|Thumb piano|Concert harp|Analog pluck|Real flute|Ocarina|Spiccato|Plucked strings|Brass hits|Night pad|Dark choir|Vinyl|" +
+    "Live acoustic|Live electric|Live fiddle|Banjo|Live steel").split('|')
 
 internal fun soundOf(name: String) = Sound("starter-1", 0, STARTER_ORDER.indexOf(name).also { check(it >= 0) { name } }, name)
 

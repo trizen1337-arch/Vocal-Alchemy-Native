@@ -31,3 +31,8 @@ without, `sky` in the recipe) before anybody says that it is heard at all.
 ## Written down for each round
 
 The commit, `BeatEngine.VERSION`, who made the files, how many people, their style, every answer. An answer nobody gave is not made up.
+
+## What was heard
+
+- December 31, 2026, the owner, clip 8 (country): "Country needs more live sounding guitars violins and stuff like digital synthesis sound", and "Proper styling gates".
+  Answered with new recordings, a banjo, a steel that bends and rules for what belongs in a style. No pick between a and b yet, for any style.

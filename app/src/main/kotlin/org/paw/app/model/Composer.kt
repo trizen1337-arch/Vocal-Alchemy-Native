@@ -40,7 +40,7 @@ internal fun compose(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
     val chairs = g.seats.mapNotNull { s ->
         val sound = if (s.sounds.isNotEmpty()) sd.pick(*s.sounds.toTypedArray()) else if (s.id == 3) t.chords else t.bed
         if (sound.isEmpty()) return@mapNotNull null
-        val play = if (s.sounds.isNotEmpty()) s.play else if (s.id == 3) t.play.let { x -> if (x == Play.Ring || x == Play.Chop && !p.dust) (if (g.half) Play.Push else Play.Lazy) else x } else s.play
+        val play = if (sound == "Banjo") Play.Roll else if (s.sounds.isNotEmpty()) s.play else if (s.id == 3) t.play.let { x -> if (x == Play.Ring || x == Play.Chop && !p.dust) (if (g.half) Play.Push else Play.Lazy) else x } else s.play
         var chain = if (lends && sound == "Electric guitar" && s.sounds.isEmpty()) leadChain(ROCKS, sound, p.bpm, false).dropLast(2) else s.chain(p.bpm)
         // Room for words: a shallow dip where they are, on what plays under them. For the whole song, and small.
         if (shape.voice != Voice.None && s.who != "needle") chain = chain + if (shape.voice == Voice.Rap) eq(0f, -2.5f, 2400f, 0f) else eq(0f, -2f, 1500f, 0f)
@@ -71,7 +71,7 @@ internal fun compose(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
     val tracks = listOfNotNull(
         Track(id = 1, name = "Drums", kind = TRACK_BEAT, samples = pads + twins, gain = g.drumGain, clips = lanes[1].orEmpty(), effects = g.drumChain, inputDevice = InputDevice.None, inputMode = INPUT_NONE, part = MixRole.Drums),
         track(2, if (p.bassSound.startsWith("Slide 808")) p.bassSound.removePrefix("Slide ") else p.bassSound, p.bassSound, g.bassGain, 0f, bassFx, MixRole.Bass),
-        track(4, if (leadSound == "Electric guitar") "Lead guitar" else leadSound, leadSound, (if (leadSound == "Electric guitar" && g.style != BeatStyle.Country) 0.42f else 0.7f) * bodyOf(leadSound).lift, 0f, leadChain(if (leadSound == "Electric guitar" && !wood) ROCKS else g, leadSound, p.bpm, false), MixRole.Melody),
+        track(4, if (leadSound == "Electric guitar" || leadSound == "Live electric") "Lead guitar" else leadSound, leadSound, (if (leadSound == "Electric guitar" && g.style != BeatStyle.Country) 0.42f else 0.7f) * bodyOf(leadSound).lift, 0f, leadChain(if (leadSound == "Electric guitar" && !wood) ROCKS else g, leadSound, p.bpm, false), MixRole.Melody),
     ) + chairs.mapNotNull { c -> track(c.seat.id, c.name, c.sound, c.seat.gain * (if (c.seat.sounds.isEmpty()) bodyOf(c.sound).lift else 1f), c.seat.pan, c.chain, c.seat.role) } + listOfNotNull(
         track(9, replySound, replySound, (if (dust) 0.42f else 0.5f) * bodyOf(replySound).lift, 0.28f * side, leadChain(g, replySound, p.bpm, true), MixRole.Sounds),
         chairs.firstOrNull { it.seat.id == 3 }?.let { c -> track(10, "${c.name}, far", c.sound, 0.72f * bodyOf(c.sound).lift, 0f, farChain(dust), MixRole.Sounds) })

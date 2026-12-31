@@ -10,7 +10,7 @@ internal enum class Hats { /** eighths, sixteenths in between as it gets busier 
 internal enum class Under { /** with it, sliding */ Slides, /** with it, and walking into the next chord */ Leans, /** eighths, whatever the feet do */ Drives, /** root and fifth, a run at the end */ Steps, /** exactly on it */ Locked }
 
 /** What a hand does with a chord. */
-internal enum class Play { Hold, Pick, Pulse, Push, /** struck late, its top again */ Lazy, /** muted, low */ Chug, /** power chords ringing on the riff */ Ring, /** down, up, thumb */ Strum, /** between the beats */ Off, /** pieces of a record */ Chop }
+internal enum class Play { Hold, Pick, Pulse, Push, /** struck late, its top again */ Lazy, /** muted, low */ Chug, /** power chords ringing on the riff */ Ring, /** down, up, thumb */ Strum, /** between the beats */ Off, /** pieces of a record */ Chop, /** three fingers on a banjo */ Roll }
 
 internal enum class Hold3 { Drone, Loop, Riff }
 
@@ -30,6 +30,7 @@ internal class Genre(
     /** Fifths side by side are fine. */ val parallel: Boolean = true, /** Chord to chord, by function: how a loop may go that isn't one of the known ones. */ val moves: Moves,
     val tables: List<Pair<Table, Int>>, val seats: List<Seat>, val phrases: List<List<Int>>, val long: Int, val middle: Int = 73,
     val forms: Map<BeatLength, List<String>>, val drumChain: List<Effect>, val drumGain: Float, val bassGain: Float, val bassChain: List<Effect>, val harmonies: Boolean = false,
+    /** Where it is played, one drawn of twelve: a band with guitars likes the keys its open strings are in. */ val keys: List<Int> = (0..11).toList(),
 )
 
 private fun fx(id: String, vararg v: Float) = Effect("builtin:$id", v.toList())
@@ -79,7 +80,7 @@ private val TRAP = Genre(BeatStyle.Trap, "trap-2", 128..152, 50..50, half = true
     back = listOf(8, 24), clap = 90, hats = listOf(Hats.Runs to 1), ghosts = listOf(11, 14, 15, 27, 30), timelines = listOf(euclid(3, 16, 2), euclid(5, 16, 3), euclid(3, 16, 6), euclid(5, 16, 7)), hands = listOf(Place.Rim to 4, Place.Perc to 4, Place.Snap to 3),
     under = listOf(Under.Slides to 1), basses = listOf("Slide 808" to 6, "Slide 808 dirty" to 5),
     scales = listOf(Scale.Minor to 62, Scale.Harmonic to 22, Scale.Phrygian to 12, Scale.Dorian to 4), loops = mapOf(true to DARKS, false to MAJORS), slots = listOf(32 to 8, 16 to 2), size = 3..3, moves = DARK,
-    tables = listOf(Table("Grand piano", Play.Pick, "Night bells", "Dark choir", "Real flute", listOf(BeatMood.Dark, BeatMood.Tense)) to 6, Table("Acoustic guitar", Play.Pick, "Real flute", "Night pad", "Night bells", listOf(BeatMood.Warm, BeatMood.Bright)) to 6, Table("Night pad", Play.Hold, "Night bells", "Dark choir", "Plucked strings", listOf(BeatMood.Dreamy, BeatMood.Dark)) to 5, Table("Felt piano", Play.Pulse, "Real flute", "Dark choir", "Concert harp", listOf(BeatMood.Warm, BeatMood.Dreamy)) to 5,
+    tables = listOf(Table("Grand piano", Play.Pick, "Night bells", "Dark choir", "Real flute", listOf(BeatMood.Dark, BeatMood.Tense)) to 6, Table("Live acoustic", Play.Pick, "Real flute", "Night pad", "Night bells", listOf(BeatMood.Warm, BeatMood.Bright)) to 6, Table("Night pad", Play.Hold, "Night bells", "Dark choir", "Plucked strings", listOf(BeatMood.Dreamy, BeatMood.Dark)) to 5, Table("Felt piano", Play.Pulse, "Real flute", "Dark choir", "Concert harp", listOf(BeatMood.Warm, BeatMood.Dreamy)) to 5,
         Table("Spiccato", Play.Pulse, "Concert harp", "Soul strings", "Brass hits", listOf(BeatMood.Tense, BeatMood.Hard)) to 4, Table("Night pad", Play.Hold, "Analog pluck", "Dark choir", "Night bells", listOf(BeatMood.Dreamy)) to 5, Table("Concert harp", Play.Pick, "Ocarina", "Night pad", "Plucked strings", listOf(BeatMood.Bright, BeatMood.Dreamy)) to 4, Table("FM keys", Play.Push, "Analog pluck", "Night pad", "Real flute", listOf(BeatMood.Bright)) to 4, Table("Grand piano", Play.Push, "Soul strings", "Dark choir", "Night bells", listOf(BeatMood.Hard, BeatMood.Tense)) to 4),
     seats = desk(0.72f, 0.36f), phrases = PHRASES2, long = 7, forms = BEAT_FORMS, drumChain = listOf(fx("paw_shaper", 18f, -8f, 0f), fx("paw_comp", -12f, 2f, 22f, 90f, 1f), fx("paw_drive", 1.2f, 14_000f, 0f)), drumGain = 0.72f, bassGain = 0.8f, bassChain = listOf(fx("paw_drive", 1.6f, 5000f, 0f), fx("paw_comp", -14f, 2.5f, 25f, 120f, 1f)))
 
@@ -90,7 +91,7 @@ private val DRILL = Genre(BeatStyle.Drill, "drill-2", 138..146, 50..50, half = t
     under = listOf(Under.Slides to 1), basses = listOf("Slide 808 dirty" to 6, "Slide 808" to 4),
     scales = listOf(Scale.Minor to 50, Scale.Harmonic to 32, Scale.Phrygian to 14, Scale.Dominant to 4), loops = mapOf(true to DARKS, false to MAJORS), slots = listOf(32 to 9, 16 to 1), size = 3..3, moves = DARK,
     tables = listOf(Table("Grand piano", Play.Pulse, "Soul strings", "Dark choir", "Spiccato", listOf(BeatMood.Dark, BeatMood.Tense)) to 6, Table("Soul strings", Play.Hold, "Grand piano", "Dark choir", "Night bells", listOf(BeatMood.Dreamy, BeatMood.Dark)) to 6, Table("Dark choir", Play.Hold, "Night bells", "Soul strings", "Plucked strings", listOf(BeatMood.Dark, BeatMood.Dreamy)) to 5, Table("Spiccato", Play.Push, "Grand piano", "Dark choir", "Real flute", listOf(BeatMood.Hard, BeatMood.Tense)) to 5,
-        Table("Acoustic guitar", Play.Pick, "Ocarina", "Dark choir", "Plucked strings", listOf(BeatMood.Warm, BeatMood.Bright)) to 4, Table("Felt piano", Play.Pick, "Plucked strings", "Soul strings", "Night bells", listOf(BeatMood.Warm)) to 4, Table("Concert harp", Play.Pick, "Soul strings", "Dark choir", "Grand piano", listOf(BeatMood.Bright, BeatMood.Dreamy)) to 3),
+        Table("Live acoustic", Play.Pick, "Ocarina", "Dark choir", "Plucked strings", listOf(BeatMood.Warm, BeatMood.Bright)) to 4, Table("Felt piano", Play.Pick, "Plucked strings", "Soul strings", "Night bells", listOf(BeatMood.Warm)) to 4, Table("Concert harp", Play.Pick, "Soul strings", "Dark choir", "Grand piano", listOf(BeatMood.Bright, BeatMood.Dreamy)) to 3),
     seats = desk(0.72f, 0.36f), phrases = PHRASES2, long = 8, forms = BEAT_FORMS, drumChain = listOf(fx("paw_shaper", 18f, -8f, 0f), fx("paw_comp", -12f, 2f, 22f, 90f, 1f), fx("paw_drive", 1.2f, 14_000f, 0f)), drumGain = 0.74f, bassGain = 0.76f, bassChain = listOf(fx("paw_drive", 1.2f, 5000f, 0f), fx("paw_comp", -14f, 2.5f, 25f, 120f, 1f)))
 
 private val BOOM = Genre(BeatStyle.BoomBap, "boom-bap-2", 84..96, 57..64, loose = 6, late = 5..12, kicks = POCKET, answers = POCKET2,
@@ -132,7 +133,7 @@ private val ROCK = Genre(BeatStyle.Rock, "studio-1", 104..152, 50..50, loose = 6
     seats = listOf(Seat(3, listOf("Electric guitar" to 1), Play.Ring, MixRole.Melody, 0.85f, { CRUNCH }, pan = -0.8f, who = "left", name = "Guitar left"), Seat(5, listOf("Electric guitar" to 1), Play.Ring, MixRole.Melody, 0.85f, { CRUNCH }, pan = 0.8f, from = 45, who = "right", name = "Guitar right"),
         Seat(6, listOf("Palm mute" to 1), Play.Chug, MixRole.Melody, 0.95f, { CRUNCH }, pan = -0.45f, hook = false, who = "left", name = "Muted guitar"),
         Seat(7, listOf("Electric guitar" to 1), Play.Pick, MixRole.Sounds, 0.6f, { b -> listOf(fx("paw_gain", 4f), lowCut2(170f), fx("paw_comp", -24f, 3f, 10f, 140f, 4f), fx("paw_chorus", 0.6f, 55f, 45f), echo(b, 24f, 28f, 5000f), plate(2f, 18f, 7000f)) }, pan = 0.35f, hook = false, from = 35, middle = 60, who = "clean", name = "Clean guitar")),
-    phrases = RIFFS, long = 8, middle = 69, forms = BAND_FORMS, drumChain = listOf(fx("paw_comp", -16f, 3f, 20f, 110f, 3f)), drumGain = 0.8f, bassGain = 0.7f, bassChain = listOf(fx("paw_comp", -24f, 4f, 12f, 110f, 4f), fx("paw_drive", 1.5f, 4000f, -1f)), harmonies = true)
+    phrases = RIFFS, long = 8, middle = 69, forms = BAND_FORMS, drumChain = listOf(fx("paw_comp", -16f, 3f, 20f, 110f, 3f)), drumGain = 0.8f, bassGain = 0.7f, bassChain = listOf(fx("paw_comp", -24f, 4f, 12f, 110f, 4f), fx("paw_drive", 1.5f, 4000f, -1f)), harmonies = true, keys = listOf(4, 4, 4, 9, 9, 9, 2, 2, 7, 7, 0, 11))
 
 private val METAL = Genre(BeatStyle.Metal, "heavy-1", 108..176, 50..50, loose = 4, late = 0..2,
     kicks = listOf(listOf(0, 2, 3, 6, 7, 8, 10, 11, 14, 15) to 7, listOf(0, 3, 6, 9, 12, 14) to 6, listOf(0, 3, 4, 7, 10, 11, 14) to 6, listOf(0, 1, 6, 7, 8, 13) to 4, listOf(0, 2, 5, 8, 9, 12) to 4, listOf(0, 1, 3, 6, 8, 9, 11, 14) to 5), answers = listOf(listOf(0, 3, 6, 9, 12, 15) to 5, listOf(0, 2, 3, 6, 7, 8, 11, 14) to 5, listOf(0, 3, 6, 7, 10, 13) to 5, listOf(0, 1, 2, 6, 9, 10) to 4),
@@ -150,20 +151,23 @@ private val COUNTRY = Genre(BeatStyle.Country, "studio-1", 84..126, 50..64, shuf
     back = listOf(4, 12, 20, 28), clap = 0, hats = listOf(Hats.Eighths to 5, Hats.Train to 4), ghosts = listOf(7, 15, 23, 31), timelines = listOf(listOf(4, 12), listOf(2, 6, 10, 14)), hands = listOf(Place.Snap to 3, Place.Shaker to 3),
     under = listOf(Under.Steps to 1), basses = listOf("Electric bass" to 5, "Double bass" to 4), scales = listOf(Scale.Major to 66, Scale.Mixolydian to 20, Scale.Minor to 8, Scale.MajorPenta to 6),
     loops = mapOf(false to listOf(listOf(0, 3, 4, 0) to 7, listOf(0, 0, 3, 4) to 5, listOf(0, 3, 0, 4) to 6, listOf(0, 4, 5, 3) to 6, listOf(5, 3, 0, 4) to 4, listOf(0, 5, 3, 4) to 5, listOf(3, 4, 0, 0) to 3), true to listOf(listOf(0, 6, 5, 6) to 5, listOf(0, 3, 0, 4) to 4, listOf(0, 2, 6, 0) to 4)), slots = listOf(16 to 1), size = 3..3, moves = LIGHT,
-    tables = listOf(Table("Acoustic guitar", Play.Strum, "Fiddle", "", "") to 4, Table("Acoustic guitar", Play.Strum, "Pedal steel", "", "") to 4, Table("Acoustic guitar", Play.Strum, "Electric guitar", "", "") to 3),
-    seats = listOf(Seat(3, listOf("Acoustic guitar" to 1), Play.Strum, MixRole.Melody, 0.95f, { listOf(lowCut2(90f), fx("paw_comp", -22f, 3f, 12f, 120f, 3f), plate(1.2f, 9f, 8000f)) }, pan = -0.35f, middle = 59, who = "strum"),
-        Seat(5, listOf("Real piano" to 5, "Electric guitar" to 6), Play.Off, MixRole.Sounds, 0.56f, { TWANG.take(3) + plate(1.2f, 10f, 8000f) }, pan = 0.42f, from = 40, middle = 63, who = "picks", name = "Picks"),
-        Seat(6, listOf("Pedal steel" to 1), Play.Hold, MixRole.Sounds, 0.45f, { b -> weep(b) }, pan = 0.2f, from = 50, middle = 66, who = "steel", name = "Steel swells")),
-    phrases = RIFFS, long = 8, middle = 71, forms = BAND_FORMS, drumChain = listOf(fx("paw_comp", -16f, 2.2f, 22f, 110f, 2f)), drumGain = 0.8f, bassGain = 0.76f, bassChain = listOf(fx("paw_comp", -22f, 3.5f, 14f, 120f, 3f), highCut2(3500f)), harmonies = true)
+    // Nobody in this band plays a computed sound. The steel is an electric guitar played like one, so it has less to say than the rest.
+    tables = listOf(Table("Live acoustic", Play.Strum, "Live fiddle", "", "") to 5, Table("Live acoustic", Play.Strum, "Live electric", "", "") to 4, Table("Live acoustic", Play.Strum, "Live steel", "", "") to 2),
+    seats = listOf(Seat(3, listOf("Live acoustic" to 1), Play.Strum, MixRole.Melody, 1.05f, { listOf(lowCut2(90f), fx("paw_comp", -22f, 2.5f, 18f, 120f, 2f), plate(1.1f, 7f, 8000f)) }, pan = -0.35f, middle = 59, who = "strum"),
+        Seat(5, listOf("Banjo" to 6, "Live electric" to 5, "Real piano" to 3), Play.Off, MixRole.Melody, 0.8f, { listOf(lowCut2(170f), fx("paw_comp", -22f, 2.5f, 10f, 110f, 2f), plate(1.1f, 8f, 8000f)) }, pan = 0.42f, from = 40, middle = 63, who = "picks", name = "Picks"),
+        Seat(6, listOf("Live steel" to 5, "Live fiddle" to 4), Play.Hold, MixRole.Sounds, 0.5f, { b -> weep(b) }, pan = 0.2f, from = 50, middle = 66, who = "steel", name = "Swells")),
+    phrases = RIFFS, long = 8, middle = 71, forms = BAND_FORMS, drumChain = listOf(fx("paw_comp", -16f, 2.2f, 22f, 110f, 2f)), drumGain = 0.8f, bassGain = 0.76f, bassChain = listOf(fx("paw_comp", -22f, 3.5f, 14f, 120f, 3f), highCut2(3500f)), harmonies = true, keys = listOf(7, 7, 7, 2, 2, 2, 9, 9, 4, 4, 0, 0))
 
 internal val GENRES: Map<BeatStyle, Genre> by lazy { listOf(TRAP, BOOM, DRILL, LOFI, RNB, ROCK, METAL, COUNTRY).associateBy { it.style } }
 internal val BeatStyle.genre: Genre get() = GENRES.getValue(this)
 
 /** What a tune or an answer goes through, by who plays it. */
 internal fun leadChain(g: Genre, sound: String, bpm: Int, answers: Boolean): List<Effect> = when {
-    sound == "Electric guitar" && g.style == BeatStyle.Country -> TWANG
+    sound == "Live electric" || sound == "Electric guitar" && g.style == BeatStyle.Country -> TWANG
     sound == "Electric guitar" -> leadAmp(bpm, if (g.style == BeatStyle.Metal) 6.5f else 4.5f)
-    sound == "Pedal steel" -> weep(bpm)
+    sound == "Pedal steel" || sound == "Live steel" -> weep(bpm)
+    // A small room and no more: a bow close by, not a string pad.
+    sound == "Live fiddle" || sound == "Banjo" -> listOf(lowCut2(190f), fx("paw_comp", -22f, 2f, 20f, 160f, 2f), plate(1.3f, 13f, 7500f))
     g.style == BeatStyle.BoomBap || g.style == BeatStyle.Lofi -> listOf(lowCut2(if (answers) 260f else 220f), highCut2(if (answers) 5200f else 6500f), tape(2f, 28f, 16f), echo(bpm, if (answers) 24f else 16f, 28f, 3500f), plate(2.5f, 24f, 5200f))
     else -> listOf(lowCut2(if (answers) 300f else 220f), echo(bpm, if (answers) 26f else 20f, if (answers) 36f else 28f), plate(2.8f, if (answers) 30f else 24f, 7500f))
 }
@@ -175,9 +179,10 @@ internal class Body(val low: Int, val high: Int, val middle: Int, val mono: Bool
 internal fun bodyOf(sound: String): Body = when (sound) {
     "Real flute" -> Body(60, 93, 75, mono = true, breath = 40, tied = true); "Ocarina" -> Body(64, 89, 77, mono = true, breath = 36, tied = true)
     "Alto sax" -> Body(49, 81, 67, mono = true, breath = 36, tied = true); "Muted trumpet" -> Body(54, 82, 68, mono = true, breath = 32, tied = true)
-    "Soul strings" -> Body(48, 96, 72, tied = true, lift = 1.5f); "Fiddle" -> Body(55, 96, 76, mono = true, tied = true); "Pedal steel" -> Body(48, 88, 69, tied = true, strings = 3)
+    "Soul strings" -> Body(48, 96, 72, tied = true, lift = 1.5f); "Fiddle" -> Body(55, 96, 76, mono = true, tied = true); "Live fiddle" -> Body(55, 96, 74, tied = true, strings = 2, lift = 1.5f); "Live steel" -> Body(47, 88, 69, tied = true, strings = 3); "Banjo" -> Body(43, 76, 64, strings = 4, short = true, lift = 1.6f)
+    "Pedal steel" -> Body(48, 88, 69, tied = true, strings = 3)
     "Spiccato" -> Body(43, 96, 67, short = true, lift = 1.4f); "Plucked strings" -> Body(43, 96, 72, short = true, lift = 1.55f); "Brass hits" -> Body(41, 82, 64, short = true, lift = 1.55f); "Horn section" -> Body(43, 82, 64, breath = 24)
-    "Acoustic guitar" -> Body(40, 84, 67, strings = 6, lift = 1.55f); "Jazz guitar" -> Body(40, 84, 67, strings = 6, lift = 1.55f); "Electric guitar" -> Body(35, 88, 69, strings = 6); "Palm mute" -> Body(31, 64, 43, strings = 3, short = true)
+    "Acoustic guitar" -> Body(40, 84, 67, strings = 6, lift = 1.55f); "Live acoustic" -> Body(40, 84, 67, strings = 6, lift = 1.9f); "Live electric" -> Body(40, 88, 69, strings = 6, lift = 1.6f); "Jazz guitar" -> Body(40, 84, 67, strings = 6, lift = 1.55f); "Electric guitar" -> Body(35, 88, 69, strings = 6); "Palm mute" -> Body(31, 64, 43, strings = 3, short = true)
     "Grand piano", "Felt piano", "Real piano" -> Body(28, 100, 73, hands = true); "Rhodes", "FM keys" -> Body(33, 96, 71, hands = true)
     "Night bells" -> Body(60, 100, 76); "Vibraphone" -> Body(53, 89, 74); "Thumb piano" -> Body(55, 88, 72, lift = 1.9f); "Concert harp" -> Body(33, 100, 73, lift = 1.25f); "Analog pluck" -> Body(36, 96, 73)
     "Electric bass" -> Body(28, 60, 36, mono = true); "Double bass" -> Body(28, 58, 36, mono = true); "Round bass" -> Body(26, 55, 36, mono = true); "Sub bass", "Slide 808", "Slide 808 dirty" -> Body(24, 60, 34, mono = true)

@@ -275,6 +275,7 @@ internal fun BeatPlan.chordsBy(s: Seat, sound: String, how: Play, b: Block): Lis
     val push = (listOf(0) + (if (with) kick.filter { it in 1 until 16 } else gaps.filter { it in listOf(3, 6, 7, 10, 11, 14) }).let { c -> if (c.isEmpty()) listOf(6, 10) else c }.let { c -> List(1 + shape.complexity / 2) { d.pick(c) } }).distinct().sorted()
     val lazy = List(2) { d.pick(listOf(0, 10), listOf(0, 6, 10), listOf(0, 7), listOf(0, 3, 10), listOf(0, 6, 11), listOf(0, 8, 14), listOf(0, 10, 13)) }
     val strum = d.pick(listOf(0, 2, 4, 6, 8, 10, 12, 14), listOf(0, 3, 6, 8, 10, 12, 14), listOf(0, 4, 6, 8, 12, 14), listOf(0, 6, 8, 14), listOf(0, 4, 6, 10, 12, 14)); val lick = d.pick(listOf(10, 11, 14), listOf(6, 7, 10), listOf(11, 12, 14), listOf(7, 10, 13))
+    val rolls = of(BeatNode.Chords, "roll", true).pick(listOf(0, 1, 3, 0, 1, 3, 2, 3), listOf(1, 0, 3, 1, 0, 3, 1, 2), listOf(2, 1, 3, 2, 1, 3, 2, 0), listOf(0, 2, 1, 3, 0, 2, 1, 3))
     val chop = d.pick(listOf(0, 6, 10, 16, 22, 26), listOf(0, 3, 6, 10, 16, 19, 22, 26), listOf(0, 10, 16, 26), listOf(0, 6, 12, 16, 22, 28), listOf(0, 4, 10, 16, 20, 26), listOf(0, 7, 10, 16, 23, 26), listOf(0, 8, 14, 16, 24, 30)); val shapes3 = List(3) { d.of(3) }
     fun chord(step: Int, long: Int, v: List<Int>, l: Int, tied: Boolean = false) { for ((i, p) in v.withIndex()) out += Idea(step, long, p, l - (v.size - 1 - i) * 2, tied) }
     val low0 = if (g.hold == Hold3.Riff) 36 else 40
@@ -302,6 +303,9 @@ internal fun BeatPlan.chordsBy(s: Seat, sound: String, how: Play, b: Block): Lis
             Play.Off -> for (at0 in 0 until x.long step B) { val bar = (x.step + at0) / B
                 if (s.who == "guitar") { if (bar % 2 == 1) lick.forEachIndexed { i, p -> if (at0 + p < x.long) { val top = v.last() - i * 2; val a = snap(top); out += Idea(x.step + at0 + p, if (i == 2) 3 else 1, a, loud - i * 4); out += Idea(x.step + at0 + p, if (i == 2) 3 else 1, snap(a - 4), loud - 4 - i * 4) } } }
                 else for (p in listOf(2, 6, 10, 14)) if (at0 + p < x.long && (p != 14 || bar % 2 == 0)) chord(x.step + at0 + p, 1, v, loud - if (p % 8 == 2) 0 else 6) }
+            // Thumb, first and middle finger, never the same string twice in a row, in threes against the four, and the short string on top ringing through it.
+            Play.Roll -> { val high = into(c.root + root + 7, 67, 78).let { h -> if (h > body.high) h - 12 else h }; val strings = listOf(v[0], v[1 % v.size], v[2 % v.size], high); val slow = b.sung || b.busy < 62
+                for (k in 0 until x.long step (if (slow) 2 else 1)) { val i = (x.step + k) / (if (slow) 2 else 1) % 8; out += Idea(x.step + k, 2, strings[rolls[i]], loud + (if (i in listOf(0, 3, 6)) 6 else -5) - (if (rolls[i] == 3) 8 else 0)) } }
             Play.Chop -> { val from = x.step / 32 * 32; for (two in from until x.end step 32) chop.forEachIndexed { i, p -> val step = two + p; if (step in x.step until x.end) { val end = minOf(two + (chop.getOrNull(i + 1) ?: 32), x.end); val part = (if (p % 16 == 0) 0 else shapes3[i % 3]); chord(step, end - step, when (part) { 0 -> v; 1 -> v.takeLast(3); else -> v.takeLast(2) }, loud + 4 - part * 7) } } }
         }
     }
@@ -309,8 +313,23 @@ internal fun BeatPlan.chordsBy(s: Seat, sound: String, how: Play, b: Block): Lis
     val notes = played(BeatNode.Chords, s.who.ifEmpty { "hand" }, out, b.steps, lag, body)
     // Fingers don't land at once.
     val roll = if (play == Play.Strum) 10 else if (body.strings > 0) 5 else if (body.hands || play == Play.Hold) 7 else 0
-    val spread = notes.groupBy { it.tick / (S / 2) }.values.flatMap { c -> c.sortedBy { it.pitch }.mapIndexed { i, n -> val by = i * roll; n.copy(tick = (n.tick + by).coerceAtMost(b.steps * S - 40), length = (n.length - by).coerceAtLeast(40)) } }
-    return roomed(playable(spread, body).first, if (g.harmonies) sound + AMPED else sound, b, shape.voice)
+    val spread = notes.groupBy { it.tick / (S / 2) }.values.flatMap { c -> c.sortedBy { it.pitch }.let { all -> if (play == Play.Strum && (c.minOf { it.tick } + S / 2) / S % 4 == 2) all.reversed() else all }.mapIndexed { i, n -> val by = i * roll; n.copy(tick = (n.tick + by).coerceAtMost(b.steps * S - 40), length = (n.length - by).coerceAtLeast(40)) } }
+    return touched(roomed(playable(spread, body).first, if (g.harmonies) sound + AMPED else sound, b, shape.voice), sound)
+}
+
+/** Which notes come from under themselves. In the font (tools/live_sounds.py) a velocity that leaves 3 when divided by 4 starts low and is pulled up: on
+ *  the steel one string of a chord while the others lie still, and on both where a line jumps up to something that stays. Nobody else reads it. */
+internal fun touched(notes: List<Note>, sound: String): List<Note> {
+    if (sound != "Live steel" && sound != "Live fiddle") return notes
+    val row = notes.sortedWith(compareBy({ it.tick }, { it.pitch })); val out = ArrayList<Note>(); var i = 0; var last: List<Note> = emptyList()
+    while (i < row.size) {
+        val c = row.drop(i).takeWhile { it.tick - row[i].tick <= S / 2 }; i += c.size
+        val stays = c.maxOf { it.length } >= 3 * S; val fresh = last.isEmpty() || c.map { it.pitch }.toSet() != last.map { it.pitch }.toSet()
+        val which = when { !stays || !fresh -> -1; c.size >= 3 -> 1; c.size == 2 -> 0; last.isEmpty() || c[0].pitch > last.maxOf { it.pitch } -> 0; else -> -1 }
+        c.forEachIndexed { k, n -> val v = n.velocity.coerceIn(4, 126); out += n.copy(velocity = if (k == which) v / 4 * 4 + 3 else if (v % 4 == 3) v - 1 else v) }
+        last = c
+    }
+    return out
 }
 
 /** The nearest note of the scale, downwards first. */
@@ -423,7 +442,7 @@ internal fun BeatPlan.tuneIn(b: Block, sound: String, tune: Tune2, bridge: Tune2
         if (more && (b.peak || g.harmonies) && !body.mono && x.long >= 4) listOf(me, Idea(x.step, x.long, snap(x.pitch - if ((x.pitch - root).mod(12) in listOf(0, 7)) 8 else 4), l - 14, tied)) else listOf(me)
     }
     val notes = played(BeatNode.Melody, "tune", ideas, b.steps, if (g.loose == 0) 0 else 8, body)
-    return roomed(playable(notes, body).first, sound, b, v)
+    return touched(roomed(playable(notes, body).first, sound, b, v), sound)
 }
 
 /** Another one answers with the end of what was said, where nobody plays; and where the tune lies still, a line that goes the other way. */
@@ -450,5 +469,5 @@ internal fun BeatPlan.replyIn(b: Block, sound: String, tune: Tune2): List<Note> 
         for (x in spans) { if (x.step / 16 in busy) continue; val guide = listOfNotNull(x.chord.pcs.getOrNull(1), x.chord.pcs.getOrNull(3) ?: x.chord.pcs.getOrNull(2)); val t = here.filter { it.step in x.step until x.end }; val rises = t.isNotEmpty() && t.last().pitch > t.first().pitch
             p = guide.flatMap { g0 -> (-1..1).map { into(g0 + root, 36, 47) + 24 + it * 12 } }.minBy { q -> abs(q - p) * 3 + abs(q - centre + 6) + if ((q > p) == rises) 2 else 0 }; out += Idea(x.step, minOf(x.long, 14), p, 66, body.tied) }
     }
-    return playable(played(BeatNode.Melody, "answer", out.sortedBy { it.step }, b.steps, if (g.loose == 0) 0 else 10, body), body).first
+    return touched(playable(played(BeatNode.Melody, "answer", out.sortedBy { it.step }, b.steps, if (g.loose == 0) 0 else 10, body), body).first, sound)
 }

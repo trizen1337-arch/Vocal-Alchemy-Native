@@ -67,6 +67,15 @@ from the chord before and falls by step. One highest note. Scales with a way up 
 *Playable.* Range, one voice for what has one voice, breath for what has lungs, two hands, six strings, four limbs, chokes. Electronic sounds are
 exempt. Repairs are counted.
 
+*A style keeps to its own.* Rock, metal and country are played by people with instruments: nothing computed, in the drums either. Country has an
+acoustic guitar, always, and around it a fiddle, a clean electric guitar, a banjo, a steel or a piano, in the keys that guitars like. Eight-oh-eights
+stay in trap, drill and R&B. A test holds all of that over 120 beats a style; only a blend that somebody asks for steps over it.
+
+*Nobody plays a note the same way twice.* The five sounds of `tools/live_sounds.py` have other recordings for soft and loud, and takes that go round by
+the last digit of the velocity, since a SoundFont has no other way. On the steel and the fiddle a velocity that leaves 3 when divided by 4 starts low
+and is pulled up; `touched` decides which notes that is. No pedal steel with a licence to give it away was found, so that one is an electric guitar:
+no pick, a swaying bar, and one string of a chord that bends while the others lie still.
+
 *Blending takes whole things.* A blend names a donor for each dimension (sounds, tunes, harmony, percussion, chain). More blend moves more
 dimensions in a fixed order; the back beat, the kick, the tempo and the form stay with the first genre. Nothing is averaged. What doesn't fit
 (half time over full time, harmony and scale from two places) is put right by a rule and said.

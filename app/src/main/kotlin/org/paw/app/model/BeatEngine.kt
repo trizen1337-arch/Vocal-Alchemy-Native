@@ -47,7 +47,8 @@ object BeatEngine {
             at < 0 -> Origin(sound, "unknown", "none")
             at < 54 || sound in listOf("Slide 808", "Slide 808 dirty", "Round bass", "Analog pluck", "Night pad", "Dark choir", "Vinyl") -> Origin(sound, "Deivox, computed", "own")
             sound == "Rhodes" -> Origin(sound, "jRhodes3d, Jeffrey Learman", "CC BY 4.0")
-            sound in listOf("Double bass", "Alto sax", "Jazz guitar", "Electric guitar", "Palm mute", "Acoustic guitar", "Electric bass", "Slide bass", "Pedal steel", "Steel bend") -> Origin(sound, "Karoryfer Samples", "CC0 1.0")
+            sound in listOf("Double bass", "Alto sax", "Jazz guitar", "Electric guitar", "Palm mute", "Acoustic guitar", "Electric bass", "Slide bass", "Pedal steel", "Steel bend", "Live acoustic", "Live electric", "Live steel") -> Origin(sound, "Karoryfer Samples", "CC0 1.0")
+            sound == "Banjo" -> Origin(sound, "Ganjo, itsclipping", "CC0 1.0")
             else -> Origin(sound, "Versilian Studios", "CC0 1.0")
         } }
     private fun kitOrigin(kit: String): Origin = when (kit) {
