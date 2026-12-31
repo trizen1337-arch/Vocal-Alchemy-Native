@@ -4,6 +4,8 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
+import { keyOf } from '../../social/worker/test/harness.js';
+import { passwordKey } from '../public/js/password.js';
 import { start } from './serve.js';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -30,7 +32,10 @@ try {
   const look = (page, name) => out && page.screenshot({ path: `${out}/${name}.png`, fullPage: false });
   const saved = (page) => page.waitForResponse((r) => r.request().method() !== 'GET' && /\/v1\/admin\/(editorial|roles)/.test(r.url()));
 
-  // His word from before has run out, so the first switch asks for the password. A wrong one gives nothing.
+  // The town's accounts have a stand-in for a password. The owner gets one that can be typed.
+  assert.equal((await api('sots', 'POST', '/v1/me/confirm', { key: keyOf('test-pass-123') })).status, 200);
+  assert.equal((await api('sots', 'POST', '/v1/me/password', { key: await passwordKey('sots', 'test-pass-123') })).status, 200);
+  // What was typed before has run out, so the first switch asks for the password. A wrong one gives nothing.
   await fetch(`http://127.0.0.1:${town.town}/demo/later`, { method: 'POST', body: JSON.stringify({ ms: 2 * 3600_000 }) });
   const p = await open('sots', '/helper/kaylo');
   const role = (name) => p.getByRole('switch', { name });

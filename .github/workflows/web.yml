@@ -251,6 +251,14 @@ jobs:
         if: always()
         working-directory: web
         run: node --no-warnings test/look.js /tmp/look ${{ matrix.browser }}
+      - name: Keep the pictures of the staff screens
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staff-screens-${{ matrix.browser }}
+          path: /tmp/look/social-helper*.png
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Print them
         if: always()
         run: python3 -m pip -q install --break-system-packages pillow && python3 tools/contact_sheet.py /tmp/look social
