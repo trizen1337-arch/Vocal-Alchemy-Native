@@ -56,8 +56,8 @@ const LEAVE = /\b(?:suicid\w*|overdos\w*|kill(?:ing)? myself|end(?:ing)? (?:it a
 const NOT = /\b(?:not|never|don'?t|ain'?t|didn'?t|won'?t)\b/i;
 export const leaveIt = (line) => LEAVE.test(line) && !NOT.test(line);
 
-/** "It sounds like a plea" is a way of saying what words do. It says nothing of a voice. */
-export const asSaid = (text) => text.replace(/\bsounds? (?:like|as (?:if|though))\b/gi, 'reads like');
+/** "It sounds like a plea" and "people hear it as a dare" are ways of saying what words do. They say nothing of a voice. */
+export const asSaid = (text) => text.replace(/\bsounds? (?:like|as (?:if|though))\b/gi, 'reads like').replace(/\b(listeners?|people|you|anyone) (?:re-?)?hears?\b/gi, '$1 gets');
 /** An idea may name these. It says what to do with them and what people get from it, not how the song sounds now. */
 export const mayName = (text) => (typeof text === 'string' ? asSaid(text).replace(/\b(?:beat|voices?|ad-?libs?|hears?|listen(?:s|ing)?)\b/gi, 'part') : text);
 
