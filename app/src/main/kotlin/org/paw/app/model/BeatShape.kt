@@ -137,7 +137,7 @@ fun beatRecipeOf(text: String): BeatRecipe? = try {
         val at = p.drop(1).associate { it.substringBefore('=') to it.substringAfter('=') }
         val base = rollOf(at.getValue("base"))
         val known = at.keys.all { k -> k in listOf("style", "base", "bpm", "key", "machine", "lock", "kit") || k.startsWith("new.") || k.startsWith("keep.") }
-        if (!known || (at["kit"] != null && (engine != 2 || at["kit"] != HUMAN_BODY_KIT))) null else BeatRecipe(BeatStyle.valueOf(at.getValue("style")), base.seed, base.variant, base.change,
+        if (!known || (at["kit"] != null && (engine != 2 || !isHumanPercussionKit(at["kit"])))) null else BeatRecipe(BeatStyle.valueOf(at.getValue("style")), base.seed, base.variant, base.change,
             fresh = at.filterKeys { it.startsWith("new.") }.map { (k, v) -> BeatLayer.valueOf(k.drop(4)) to v.toInt() }.toMap(), length = base.length,
             bpm = at["bpm"]?.toInt(), key = at["key"]?.toInt(), drummer = "machine" !in at, engine = engine, shape = base.shape,
             kept = at.filterKeys { it.startsWith("keep.") }.map { (k, v) -> BeatNode.valueOf(k.drop(5)) to rollOf(v) }.toMap(),

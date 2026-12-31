@@ -51,6 +51,7 @@ import org.paw.app.model.BeatLength
 import org.paw.app.model.BeatMood
 import org.paw.app.model.BeatStyle
 import org.paw.app.model.HUMAN_BODY_KIT
+import org.paw.app.model.BEATBOX_KIT
 import org.paw.app.model.Blend
 import org.paw.app.model.MadeBeat
 import org.paw.app.model.NOTE_NAMES
@@ -238,11 +239,12 @@ private fun ShapeIt(room: BeatRoom) {
             }
             if (r.locks.isNotEmpty()) Text("The key, tempo and arrangement stay with it.", style = DimStyle)
         }
-        if (room.controller.kits.kit(HUMAN_BODY_KIT) != null) Group("Drum palette", if (BeatLayer.Drums in r.locks) "Unlock drums to change their sounds" else "Use real body percussion") {
+        if (room.controller.kits.kit(HUMAN_BODY_KIT) != null) Group("Drum palette", if (BeatLayer.Drums in r.locks) "Unlock drums to change their sounds" else "Choose real body or vocal percussion") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AppButton("Style kit", enabled = BeatLayer.Drums !in r.locks, filled = r.drumKit == null, modifier = Modifier.weight(1f).testTag("beat-kit-style"), onClick = { room.humanPercussion(false) })
                 AppButton("Human percussion", enabled = BeatLayer.Drums !in r.locks, filled = r.drumKit == HUMAN_BODY_KIT, modifier = Modifier.weight(1f).testTag("beat-kit-human"), onClick = { room.humanPercussion(true) })
             }
+            if (room.controller.kits.kit(BEATBOX_KIT) != null) AppButton("Vocal beatbox", enabled = BeatLayer.Drums !in r.locks, filled = r.drumKit == BEATBOX_KIT, modifier = Modifier.fillMaxWidth().testTag("beat-kit-beatbox"), onClick = { room.drumPalette(BEATBOX_KIT) })
         }
         Group("Mood", s.mood.line) { Chips(BeatMood.entries, s.mood, { it.title }, "mood") { room.shape(s.copy(mood = it)) } }
         Group("Energy", listOf("Very calm", "Calm", "As the style is", "Driving", "All out")[s.energy - 1]) { Segmented(listOf("1", "2", "3", "4", "5"), s.energy - 1, { room.shape(s.copy(energy = it + 1)) }, Modifier.fillMaxWidth().testTag("beat-energy")) }

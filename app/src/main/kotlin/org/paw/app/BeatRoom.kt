@@ -124,9 +124,9 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
     fun newMelody() = fresh(BeatLayer.Melody)
     fun newDrums() = fresh(BeatLayer.Drums)
     /** A drum lock also locks its sounds. */
-    fun humanPercussion(on: Boolean) {
-        if (recipe.engine != 2 || BeatLayer.Drums in recipe.locks) return
-        val kit = if (on) HUMAN_BODY_KIT else null
+    fun humanPercussion(on: Boolean) = drumPalette(if (on) HUMAN_BODY_KIT else null)
+    fun drumPalette(kit: String?) {
+        if (recipe.engine != 2 || BeatLayer.Drums in recipe.locks || (kit != null && !org.paw.app.model.isHumanPercussionKit(kit))) return
         if (kit != recipe.drumKit && (kit == null || controller.kits.kit(kit) != null)) next(recipe.copy(drumKit = kit))
     }
     /** One part new. Nothing happens to one that is locked. */

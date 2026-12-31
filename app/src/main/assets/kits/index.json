@@ -638,5 +638,45 @@
    69786,
    61461
   ]
+ },
+ {
+  "id": "beatbox-1",
+  "name": "Human percussion · Vocal beatbox",
+  "sounds": [
+   "Vocal kick 1",
+   "Vocal snare 1",
+   "Vocal snare 2",
+   "Closed vocal hat 1",
+   "Vocal kick 2",
+   "Vocal snare 3",
+   "Closed vocal hat 2",
+   "Open vocal hat 1",
+   "Vocal kick 3",
+   "Vocal kick 4",
+   "Vocal snare 4",
+   "Closed vocal hat 3",
+   "Open vocal hat 2",
+   "Closed vocal hat 4",
+   "Open vocal hat 3",
+   "Open vocal hat 4"
+  ],
+  "frames": [
+   14209,
+   14209,
+   14209,
+   14209,
+   14209,
+   14209,
+   14209,
+   14209,
+   14209,
+   14209,
+   14209,
+   14209,
+   14209,
+   14209,
+   14209,
+   14209
+  ]
  }
 ]

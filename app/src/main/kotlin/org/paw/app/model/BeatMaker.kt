@@ -37,6 +37,8 @@ enum class BeatStyle(val title: String, val tempo: IntRange, val swing: IntRange
 enum class BeatLayer { Song, Drums, Bass, Chords, Melody, Form }
 
 const val HUMAN_BODY_KIT = "human-body-1"
+const val BEATBOX_KIT = "beatbox-1"
+fun isHumanPercussionKit(id: String?): Boolean = id == HUMAN_BODY_KIT || id == BEATBOX_KIT
 
 enum class BeatLength { Short, Full, /* only engine 2: */ Loop, Long }
 
@@ -487,7 +489,7 @@ data class MadeBeat(
 }
 
 fun makeBeat(r: BeatRecipe, kitOf: (String) -> Kit?): MadeBeat {
-    require(r.drumKit == null || (r.engine == 2 && r.drumKit == HUMAN_BODY_KIT)) { "Unknown drum palette" }
+    require(r.drumKit == null || (r.engine == 2 && isHumanPercussionKit(r.drumKit))) { "Unknown drum palette" }
     val chosen: (String) -> Kit? = if (r.drumKit == null) kitOf else {
         val selected = kitOf(r.drumKit) ?: error("No kit ${r.drumKit}")
         val use: (String) -> Kit? = { selected }

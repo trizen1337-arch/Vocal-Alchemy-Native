@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import org.paw.app.SongController
 import org.paw.app.TRANSPORT_STOPPED
+import org.paw.app.model.BEATBOX_FONT
 import org.paw.app.model.Note
 import org.paw.app.model.NoteGrid
 import org.paw.app.model.Pattern
@@ -91,6 +92,7 @@ internal fun KeysMode(
     // Record is about the instrument on the screen.
     LaunchedEffect(track.id) { controller.selectedTrack = track.id }
     LaunchedEffect(track.id, track.sound) { controller.openKeys(track.id) }
+    LaunchedEffect(track.sound?.font) { if (track.sound?.font == BEATBOX_FONT) low = 48 }
     DisposableEffect(track.id) { onDispose { controller.quietKeys() } }
     LaunchedEffect(controller.partToShow) {
         controller.partToShow?.let { if (song.pattern(it)?.track == track.id) ui.beatsPattern = it }
@@ -179,6 +181,7 @@ internal fun KeysMode(
         }
         if (!notes) {
             PlayTools(controller, track, low) { low = it }
+            if (track.sound?.font == BEATBOX_FONT) Text("Beatbox: MIDI 48–63 · vocal kicks, snares and hats", style = DimStyle, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
             Line()
             Keyboard(
                 lowest = low, rows = if (short) 1 else 2, octaves = if (short) 2 else 1, color = color, inKey = inKey,

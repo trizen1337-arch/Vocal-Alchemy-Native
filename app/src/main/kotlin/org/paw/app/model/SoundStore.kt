@@ -10,6 +10,7 @@ import org.json.JSONArray
 import org.paw.app.Engine
 
 const val STARTER_FONT = "starter-1"
+const val BEATBOX_FONT = "beatbox-keys-1"
 
 /** One patch of a font. */
 data class Patch(val bank: Int, val program: Int, val name: String)
@@ -26,9 +27,10 @@ data class SoundFont(val id: String, val name: String, val file: File, val built
 class SoundStore(private val context: Context, root: File) {
     private val dir = File(root, "sounds")
     private val starter = File(context.filesDir, "$STARTER_FONT.sf2")
+    private val beatbox = File(context.filesDir, "$BEATBOX_FONT.sf2")
     private val patches = java.util.concurrent.ConcurrentHashMap<String, List<Patch>>()
 
-    fun fonts(): List<SoundFont> = listOf(SoundFont(STARTER_FONT, "Starter sounds", starter, builtIn = true)) + own()
+    fun fonts(): List<SoundFont> = listOf(SoundFont(STARTER_FONT, "Starter sounds", starter, builtIn = true), SoundFont(BEATBOX_FONT, "Vocal beatbox (CC BY 4.0)", beatbox, builtIn = true)) + own()
 
     private fun own(): List<SoundFont> = (dir.listFiles { f -> f.isFile && f.name.endsWith(".sf2") } ?: emptyArray())
         .mapNotNull { f ->
@@ -39,20 +41,21 @@ class SoundStore(private val context: Context, root: File) {
 
     /** The file of [id], or null when this phone doesn't have it. */
     fun file(id: String): File? {
-        if (id == STARTER_FONT) return starterFile()
+        if (id == STARTER_FONT) return assetFile("starter.sf2", starter)
+        if (id == BEATBOX_FONT) return assetFile("$BEATBOX_FONT.sf2", beatbox)
         return own().firstOrNull { it.id == id }?.file
     }
 
     @Synchronized
-    private fun starterFile(): File {
+    private fun assetFile(asset: String, target: File): File {
         // For an asset this is all of it.
-        val size = context.assets.open("starter.sf2").use { it.available().toLong() }
-        if (starter.length() != size) {
-            val part = File(starter.path + ".part")
-            context.assets.open("starter.sf2").use { from -> part.outputStream().use { from.copyTo(it) } }
-            if (!part.renameTo(starter)) throw IOException("No room for the starter sounds")
+        val size = context.assets.open(asset).use { it.available().toLong() }
+        if (target.length() != size) {
+            val part = File(target.path + ".part")
+            context.assets.open(asset).use { from -> part.outputStream().use { from.copyTo(it) } }
+            if (!part.renameTo(target)) throw IOException("No room for the instrument sounds")
         }
-        return starter
+        return target
     }
 
     /** The patches of a font, by bank and number. Throws with a reason fit to

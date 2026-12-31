@@ -50,6 +50,7 @@ internal enum class InstrumentKind(val title: String, vararg val sounds: String)
     Winds("Brass and winds", "Brass hits", "Real flute", "Ocarina", "Horn section", "Alto sax", "Muted trumpet", "Brass", "Low brass", "Trumpet", "Synth brass", "Flute", "Pan flute", "Clarinet"),
     Leads("Leads", "Lead", "Whistle lead", "Square lead", "Saw lead", "Super saw"),
     Pads("Pads", "Night pad", "Warm pad", "Glass pad", "Dark pad", "Sweep pad", "Vinyl"),
+    Beatbox("Beatbox", "Beatbox Keys"),
 }
 
 /** A font with what is in it, or why it can't be read. */
@@ -103,7 +104,7 @@ internal fun SoundsPanel(controller: SongController, ui: SongUi, trackId: Int, m
             for (k in InstrumentKind.entries) NameChip(k.title, k == kind) {
                 kind = k.takeIf { kind != k }
                 // With nothing written for it yet, the first of the kind can be played at once.
-                if (kind != null && controller.patternsFor(trackId).all { it.notes.isEmpty() }) all.find { it.font.builtIn }?.let { own ->
+                if (kind != null && controller.patternsFor(trackId).all { it.notes.isEmpty() }) all.find { it.font.builtIn && it.patches.any { patch -> patch.name == k.sounds[0] } }?.let { own ->
                     own.patches.find { it.name == k.sounds[0] }?.let { p -> Sound(own.font.id, p.bank, p.program, p.name).let { controller.setSound(trackId, it); controller.auditionSound(trackId, it) } }
                 }
             }
@@ -157,7 +158,7 @@ internal fun SoundsPanel(controller: SongController, ui: SongUi, trackId: Int, m
                 }
                 for ((of, some) in sorted) {
                     if (some.isEmpty()) continue
-                    if (of != null) item(key = "kind ${of.name}") { SectionLabel(of.title, Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp)) }
+                    if (of != null) item(key = "kind ${font.id} ${of.name}") { SectionLabel(of.title, Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp)) }
                     items(some, key = { "${font.id} ${it.bank} ${it.program}" }) { p ->
                         val sound = Sound(font.id, p.bank, p.program, p.name)
                         val on = track.sound?.let { it.font == font.id && it.bank == p.bank && it.program == p.program } == true

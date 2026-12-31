@@ -26,6 +26,7 @@ data class Kit(val id: String, val name: String, val sounds: List<String>, val f
     /** A word on what it is for. */
     val line: String get() = when (id) {
         HUMAN_BODY_KIT -> "Real claps, snaps, stomps and body taps"
+        BEATBOX_KIT -> "Vocal kicks, snares and hats · AVP (CC BY 4.0)"
         "boom-bap-2" -> "Real drums, through an old sampler"
         "trap-2" -> "Real claps and snares on heavy kicks, dark"
         "drill-2" -> "Dry and tight, room for a sliding 808"

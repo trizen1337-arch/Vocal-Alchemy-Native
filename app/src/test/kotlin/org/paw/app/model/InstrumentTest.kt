@@ -464,7 +464,7 @@ class InstrumentTest {
     @Test
     fun fontsAreCopiedOnceNamedAfterTheirContentAndCheckedFirst() {
         val sounds = SoundStore(context, store.root)
-        assertEquals(listOf(STARTER_FONT), sounds.fonts().map { it.id })
+        assertEquals(listOf(STARTER_FONT, BEATBOX_FONT), sounds.fonts().map { it.id })
         val bytes = ByteArray(5000) { (it * 7).toByte() }
         val font = sounds.import(bytes.inputStream(), "My: piano (v2).sf2")
         assertEquals("My  piano  v2", font.name)
@@ -474,7 +474,7 @@ class InstrumentTest {
         assertEquals(font, sounds.import(bytes.inputStream(), "Copy.sf2"))
         // Found again from the folder alone, as after a reinstall.
         val later = SoundStore(context, store.root)
-        assertEquals(listOf(STARTER_FONT, font.id), later.fonts().map { it.id })
+        assertEquals(listOf(STARTER_FONT, BEATBOX_FONT, font.id), later.fonts().map { it.id })
         assertEquals(font.file, later.file(font.id))
         // What isn't a font leaves nothing behind.
         ShadowEngine.fontPatches = "!Not a SoundFont"
@@ -487,6 +487,9 @@ class InstrumentTest {
         assertEquals(was, dir.list()!!.toSet())
         assertTrue(later.delete(font.id))
         assertFalse(later.delete(STARTER_FONT))
+        assertFalse(later.delete(BEATBOX_FONT))
+        val beatbox = requireNotNull(later.file(BEATBOX_FONT))
+        assertEquals("sfbk", String(beatbox.inputStream().use { it.readNBytes(12) }, 8, 4))
         assertNull(later.file(font.id))
     }
 
