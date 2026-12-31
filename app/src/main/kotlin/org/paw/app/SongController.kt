@@ -5421,6 +5421,84 @@ class SongController(
     var measuring: Boolean by mutableStateOf(false)
         private set
 
+    /** Studio Check only works on a private, stopped song with a simple routing graph. */
+    internal fun studioCheckReady(): Boolean = canWorkOnPhrase() && !importing &&
+        status.transport == TRANSPORT_STOPPED && !tryingOut && shared == null && lookOnly == null &&
+        org.paw.app.model.SharedLink.of(projectDir) == null && mixHeard == null && masterHeard == null
+
+    internal suspend fun studioCheck(snapshot: Song, vocals: Set<Int>, cancel: java.util.concurrent.atomic.AtomicBoolean): org.paw.app.model.StudioEvidence {
+        check(studioCheckReady() && song === snapshot) { "Stop playback and finish any recording or render first" }
+        val audible = snapshot.tracks.filterNot { it.mute }
+        check(vocals.isNotEmpty() && vocals.all { id -> audible.any { it.id == id && it.kind == TRACK_AUDIO } } &&
+            audible.any { it.id !in vocals }) { "Choose audible vocal tracks and leave at least one other track" }
+        check(!snapshot.master.mute && snapshot.tracks.none { it.solo || it.isBus || it.output != MASTER_TRACK_ID || it.sends.isNotEmpty() ||
+            it.effects.any { e -> e.pluginId == MAKE_ROOM_ID && !e.bypass } } &&
+            snapshot.master.effects.none { it.pluginId == MAKE_ROOM_ID && !it.bypass }) { "This check needs a direct mix without solos, buses, sends or Make Room" }
+        val rate = snapshot.sampleRate
+        check(rate in 8000..48000 && snapshot.endFrame in rate.toLong() * 2..rate.toLong() * 300) { "Use a song between 2 seconds and 5 minutes" }
+        val count = ((snapshot.endFrame + rate - 1) / rate).toInt()
+        measuring = true
+        try {
+            return withContext(Dispatchers.IO) {
+                offlineRenderMutex.withLock {
+                    val file = File.createTempFile("studio-check-", ".wav", context.cacheDir)
+                    try {
+                        fun scan(master: Track, tracks: List<Track>): List<org.paw.app.model.StudioWindow> {
+                            check(!cancel.get()) { "Check stopped" }
+                            prepareMixdown(snapshot, master, tracks)
+                            finishRender(rate, file, 0, cancel)
+                            val result = mutableListOf<org.paw.app.model.StudioWindow>()
+                            val complete = (snapshot.endFrame / rate).toInt()
+                            for (first in 0 until complete step 15) {
+                                check(!cancel.get()) { "Check stopped" }
+                                val n = minOf(15, complete - first)
+                                val map = Engine.soundMap(file.absolutePath, 0L, rate, first.toLong(), n)
+                                check(map.size == n * 10) { "Incomplete measurement" }
+                                for (i in 0 until n) result += org.paw.app.model.StudioWindow(map[i * 10], map[i * 10 + 1])
+                            }
+                            if (complete < count) {
+                                val left = (snapshot.endFrame - complete.toLong() * rate).toInt()
+                                val tail = if (left >= 16) Engine.soundMap(file.absolutePath, complete.toLong() * rate, left, 0L, 1) else floatArrayOf(-140f, -140f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f)
+                                check(tail.size == 10) { "Incomplete final measurement" }
+                                result += org.paw.app.model.StudioWindow(tail[0], tail[1])
+                            }
+                            return result
+                        }
+                        val v = scan(bareMaster, snapshot.tracks.map { if (it.id in vocals) it else it.copy(mute = true) })
+                        val b = scan(bareMaster, snapshot.tracks.map { if (it.id !in vocals) it else it.copy(mute = true) })
+                        val m = scan(snapshot.master, snapshot.tracks)
+                        org.paw.app.model.StudioEvidence(rate, snapshot.endFrame, vocals.toSet(),
+                            org.paw.app.model.studioFindings(rate, snapshot.endFrame, v, b, m))
+                    } finally { file.delete() }
+                }
+            }.also { check(song === snapshot) { "The song changed; check again" } }
+        } finally { measuring = false }
+    }
+
+    /** Existing mix preview + audition loop, never writes the project. */
+    internal fun previewStudioCheck(snapshot: Song, next: Song, vocals: Set<Int>, finding: org.paw.app.model.StudioFinding): Boolean {
+        if (!studioCheckReady() || song !== snapshot) return false
+        val track = next.tracks.firstOrNull { it.id in vocals } ?: return false
+        playMix(next)
+        if (auditionTrack(track, VocalPhrase(finding.from, finding.to))) return true
+        playMix(null)
+        return false
+    }
+
+    internal fun endStudioCheckPreview() {
+        endAudition()
+        if (mixHeard != null) playMix(null)
+    }
+
+    internal fun applyStudioCheck(snapshot: Song, next: Song): Boolean =
+        studioCheckReady() && song === snapshot && putMix(next)
+
+    internal fun undoStudioCheck(applied: Song): Boolean {
+        if (!studioCheckReady() || song !== applied || !canUndo) return false
+        undo()
+        return true
+    }
+
     /** What the song measures as it would be exported now. */
     suspend fun measureSong(): Result<MixMeasurement> {
         if (exporting || measuring || captureActiveNow() || startingRecord)

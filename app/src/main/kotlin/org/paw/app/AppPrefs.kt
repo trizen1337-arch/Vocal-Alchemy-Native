@@ -74,6 +74,11 @@ class AppPrefs private constructor(private val prefs: SharedPreferences) {
         }
     }
 
+    // Experimental private Studio check. Never enabled by default.
+    var studioCheckOn: Boolean by mutableStateOf(prefs.getBoolean("studioCheck", false))
+        private set
+    fun updateStudioCheck(on: Boolean) { studioCheckOn = on; prefs.edit().putBoolean("studioCheck", on).apply() }
+
     // ---- quiet while recording ----
 
     var quietOn: Boolean by mutableStateOf(prefs.getBoolean("quietTakes", true))

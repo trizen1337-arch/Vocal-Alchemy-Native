@@ -67,6 +67,7 @@ class SongUi(initialMode: SongMode = SongMode.Tracks) {
     var writing by mutableStateOf(false)
     var masteringOpen: Boolean by mutableStateOf(false)
     var mixingOpen: Boolean by mutableStateOf(false)
+    var studioCheckOpen: Boolean by mutableStateOf(false)
 
     /** What "Mix for me" is to start with, in words; taken when it opens. */
     var mixWish: String? = null

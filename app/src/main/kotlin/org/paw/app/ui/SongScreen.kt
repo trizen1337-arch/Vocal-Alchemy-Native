@@ -334,6 +334,13 @@ fun SongScreen(
             Box(Modifier.matchParentSize().blockTouches())
             MixPage(controller, onMaster = { ui.mixingOpen = false; ui.masteringOpen = true }, wish = remember { ui.mixWish.also { ui.mixWish = null } }) { ui.mixingOpen = false }
         }
+        if (prefs.studioCheckOn && ui.studioCheckOpen) {
+            StudioCheckDialog(controller, onJump = { frame ->
+                ui.close()
+                ui.mode = SongMode.Tracks
+                controller.seek(frame)
+            }, onClose = { ui.studioCheckOpen = false })
+        }
         TrackNaming(controller, ui)
         QuietDialog(controller)
         if (ui.adding) {
@@ -525,6 +532,8 @@ private fun SongTopBar(
     spoken: Boolean,
 ) {
     val song = controller.song
+    val context = LocalContext.current
+    val prefs = remember(context) { AppPrefs.of(context) }
     val scope = rememberCoroutineScope()
     val hasAudio = remember(song) { song.endFrame > 0 }
     val canPost = hasAudio && !controller.exporting && !controller.measuring && !controller.importing
@@ -635,6 +644,8 @@ private fun SongTopBar(
                     val quiet = !controller.status.recording && !controller.status.recPending && !controller.startingRecord && !controller.exporting
                     item("Mix for me", enabled = quiet) { ui.mixingOpen = true }
                     item("Mastering", enabled = quiet) { ui.masteringOpen = true }
+                    item("Experimental Studio check: " + if (prefs.studioCheckOn) "On" else "Off") { prefs.updateStudioCheck(!prefs.studioCheckOn) }
+                    if (prefs.studioCheckOn) item("BARVIS Studio check", enabled = controller.studioCheckReady()) { ui.studioCheckOpen = true }
                     DropdownMenuItem(
                         text = { Text("Ask Barvis", style = BodyStyle) },
                         onClick = { menuOpen = false; ui.barvisListens = false; ui.barvisOpen = true },
