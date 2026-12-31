@@ -122,6 +122,8 @@ class MainActivity : ComponentActivity() {
                 // chat, profile. One for the whole app, with its own settings
                 // and its own player, so a song or an upload outlives this screen.
                 val social = remember { SocialSession.shared(applicationContext) }
+                // Again when somebody signs in. A copy without Google's age check does nothing here.
+                LaunchedEffect(social.signedIn) { social.askAge(this@MainActivity) }
                 // An export waiting for its answer: post it, or send it off the app.
                 var exportChoice by remember { mutableStateOf<File?>(null) }
                 var controller by remember { mutableStateOf<SongController?>(null) }

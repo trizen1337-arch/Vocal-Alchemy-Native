@@ -36,6 +36,9 @@ jobs:
       # The copy for Google Play has another shop in it (app/src/play), and only that.
       - name: Compile the one for Google Play
         run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaPlay=true :app:compileDebugKotlin
+      # The same with Google's age check in it, which no copy that is handed out has (docs/age-access/HANDOFF.md).
+      - name: Compile the one with the age check
+        run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaPlay=true -PvaAge=true :app:compileDebugKotlin
       - uses: actions/cache/restore@v4
         id: runtime
         if: contains(github.event.head_commit.message, '[look]') || contains(github.event.head_commit.message, '[model]') || contains(github.event.head_commit.message, '[again]')
