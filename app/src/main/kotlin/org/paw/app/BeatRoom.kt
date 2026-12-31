@@ -30,6 +30,7 @@ import org.paw.app.model.Touches
 import org.paw.app.model.another
 import org.paw.app.model.barStartFrame
 import org.paw.app.model.beatRecipeOf
+import org.paw.app.model.isVoice
 import org.paw.app.model.lock
 import org.paw.app.model.makeBeat
 import org.paw.app.model.renewed
@@ -37,6 +38,14 @@ import org.paw.app.model.shaped
 import org.paw.app.model.toText
 import org.paw.app.model.unlock
 import org.paw.app.model.varied
+
+/** A beat of one's own as a finished file, with what is known of it, for the form that shares it. */
+class BeatToShare(val file: File, val title: String, val bpm: Int? = null, val key: String = "", val genre: String = "")
+
+/** Whether this could be given out as a beat: something plays, and nobody sings on it. */
+val Song.isBeat: Boolean get() = tracks.any { it.clips.isNotEmpty() } && tracks.none { it.isVoice && it.clips.isNotEmpty() }
+/** A finished file of this song for the form that shares it. Its tempo is known when something was played or programmed to it. */
+fun Song.toShare(file: File) = BeatToShare(file, name, tempoBpm.toInt().takeIf { patterns.isNotEmpty() })
 
 /**
  * "Make a beat" at work: rolls a beat, puts "Mix for me" over it and plays it
@@ -86,6 +95,11 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
     /** Somebody wants it, and it is being looked over a last time. */
     var opening: Boolean by mutableStateOf(false)
         private set
+
+    /** It is on its way to being shared as a beat: its file is being made. */
+    var sharing: Boolean by mutableStateOf(false)
+        private set
+    private var share: Job? = null
 
     private var job: Job? = null
     private var desk: MixDesk? = null
@@ -154,6 +168,7 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
 
     private fun make() {
         val r = recipe
+        if (sharing) { share?.cancel(); controller.cancelExport(); sharing = false }
         job?.cancel()
         halt.set(true)
         if (!checked) Engine.mixdownCancel()
@@ -213,13 +228,38 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
 
     /** Opens it as a song: [done] gets where it is. */
     fun open(done: (File) -> Unit) {
-        if (making || opening) return
+        if (making || opening || sharing) return
         opening = true
         scope.launch {
             check?.join()
             val dir = keep()
             opening = false
             if (dir != null) done(dir)
+        }
+    }
+
+    /**
+     * Makes a file of it to share as a beat, for others to record on. It is a song in the studio from then on as well,
+     * with that file among its exports, so nothing is lost when it isn't shared after all.
+     */
+    fun share(done: (BeatToShare) -> Unit) {
+        val beat = made
+        if (making || opening || sharing || beat == null) return
+        sharing = true
+        share = scope.launch {
+            try {
+                check?.join()
+                controller.stopAll()
+                val out = controller.exportMixdown(tell = false)
+                val dir = if (out == null) null else keep()
+                if (out == null || dir == null) { unmixed = "Couldn't make its file: ${controller.message ?: error ?: "storage error"}"; controller.message = null; return@launch }
+                val file = File(store.mixdownDir(dir), "${dir.name}.${out.extension}")
+                withContext(Dispatchers.IO) { out.copyTo(file, overwrite = true); out.delete() }
+                sharing = false
+                done(BeatToShare(file, beat.recipe.name, beat.song.tempoBpm.toInt(), shortKey(beat.key), genreOf(beat.recipe.style)))
+            } catch (e: java.io.IOException) {
+                unmixed = "Couldn't make its file: ${e.message ?: "storage error"}"
+            } finally { sharing = false }
         }
     }
 
@@ -240,6 +280,7 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
     fun close() {
         halt.set(true)
         if (!checked) Engine.mixdownCancel()
+        if (sharing) controller.cancelExport()
         scope.cancel()
         desk?.close()
         controller.stop()
@@ -250,6 +291,14 @@ class BeatRoom(context: Context, private val store: ProjectStore, first: BeatRec
          *  falls into the last 808, and a voice still has to go on top. */
         private const val HEADROOM = 0.708f
         private const val CEILING = -0.5
+
+        /** A beat's page has room for twelve letters: "C# phrygian dominant" is "C#" there. */
+        internal fun shortKey(key: String) = if (key.length <= 12) key else key.substringBefore(' ') + if (key.endsWith("minor")) " minor" else ""
+        /** The kind of beat it is, as the beats of Deivox are sorted (GENRES). */
+        internal fun genreOf(s: BeatStyle) = when (s) {
+            BeatStyle.Trap -> "trap"; BeatStyle.BoomBap -> "boom-bap"; BeatStyle.Drill -> "drill"; BeatStyle.Lofi -> "lo-fi"
+            BeatStyle.RnB -> "r-and-b"; BeatStyle.Rock, BeatStyle.Metal -> "rock"; BeatStyle.Country -> "other"
+        }
 
         /** Short enough to read out to somebody. */
         private fun roll() = Random.nextInt(1, 100_000)

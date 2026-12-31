@@ -61,7 +61,7 @@ try {
   await page.mouse.wheel(0, -9000); await page.waitForTimeout(300);
   const songs = () => studio((room) => room.host.store.list('/Documents/VocalAlchemyAlpha'));
   const had = await songs().catch(() => []);
-  await tap(206, 832);
+  await tap(304, 832);
   for (const t1 = Date.now(); await beat(); await page.waitForTimeout(200)) assert.ok(Date.now() - t1 < 60_000, 'it never opened as a song');
   await page.waitForTimeout(2500); await shot('beat-opened');
   const now = (await songs()).filter((n) => !had.includes(n) && !n.startsWith('.')); assert.deepEqual(now, [close.name]);
@@ -72,6 +72,13 @@ try {
   await page.waitForTimeout(1000);
   const kept = await page.evaluate(async () => (await (await caches.open('deivox-1')).keys()).map((r) => new URL(r.url).pathname).filter((p) => /^\/studio\/(kits|starter)/.test(p)));
   assert.deepEqual(kept, [], 'the old ones are gone');
+
+  // The next one is shared as a beat: its form opens, filled in, and the song stays in the studio.
+  await page.goto(`${town.url}/`); await page.getByLabel('Make something').click(); await page.getByText('Make a beat').click();
+  while (!(await beat())) await page.waitForTimeout(200);
+  const third = await made('one to share'); await shot('beat-share'); await tap(108, 832);
+  await page.waitForURL('**/post-beat**'); await page.getByText('I made it, or I may share it').waitFor(); await shot('beat-shared');
+  assert.equal(await page.getByLabel('Name', { exact: true }).inputValue(), third.name); assert.match(await page.getByLabel('Tempo', { exact: true }).inputValue(), /^\d{2,3}$/); assert.ok(await page.getByLabel('Key', { exact: true }).inputValue());
   assert.deepEqual(wrong, []);
 } catch (e) { failed = e; await shot('beat-failed').catch(() => {}); console.log('WRONG', wrong.join('\n')); }
 await browser.close(); town.stop();

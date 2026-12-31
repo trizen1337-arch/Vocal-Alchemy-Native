@@ -1068,6 +1068,13 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         open(route)
     }
 
+    /** The form for a beat that was made here, filled in with what is known. That it is theirs to share is for them to say. */
+    fun shareBeat(b: org.paw.app.BeatToShare) {
+        tidyDrafts()
+        drafts[Route.PostBeat] = BeatDraft().apply { use(PickedSound(b.file, b.file.name)); title = b.title.take(80); bpm = b.bpm?.toString() ?: ""; key = b.key; genre = b.genre }
+        open(Route.PostBeat)
+    }
+
     /** After an upload: to what came of it, unless the person has gone on to something else. */
     internal fun arriveAt(route: Route) {
         when (stack.lastOrNull()) {

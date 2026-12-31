@@ -385,6 +385,11 @@ private fun Studio() {
             onPost = { exportChoice = null; leaveSong { page.post(file.path) } },
             onSend = { exportChoice = null; page.share(file.path) },
             onDismiss = { exportChoice = null },
+            // As in the app's MainActivity: what is on somebody else's beat, or for something, isn't a beat to give out.
+            onBeat = controller?.song?.takeIf { link == null && note.isNullOrBlank() && it.isBeat }?.let { song -> {
+                exportChoice = null
+                val b = song.toShare(file); leaveSong { page.shareBeat(b.file.path, b.title, b.bpm ?: 0, b.key, b.genre) }
+            } },
         )
     }
 
@@ -417,7 +422,8 @@ private fun Studio() {
                 if (room == null) nav = Nav.Projects
                 else {
                     BackHandler { leaveSong() }
-                    org.paw.app.ui.BeatPage(room, onOpen = { room.open { dir -> scope.launch { openSong(dir) } } }, onClose = { leaveSong() })
+                    org.paw.app.ui.BeatPage(room, onOpen = { room.open { dir -> scope.launch { openSong(dir) } } }, onClose = { leaveSong() },
+                        onShare = if (page.signedIn() as Boolean) ({ room.share { b -> leaveSong { page.shareBeat(b.file.path, b.title, b.bpm ?: 0, b.key, b.genre) } } }) else null)
                 }
             }
 
@@ -426,6 +432,7 @@ private fun Studio() {
                 if (c == null) nav = Nav.Projects
                 else {
                     BackHandler { leaveSong() }
+                    val ownIdea = remember(c) { org.paw.app.model.SharedLink.of(c.projectDir) == null && !File(c.projectDir, NOTE).exists() }
                     SongScreen(
                         controller = c,
                         ui = songUi,
@@ -433,6 +440,7 @@ private fun Studio() {
                         onBack = { leaveSong() },
                         onOpenSettings = { nav = Nav.Options(fromSong = true) },
                         onProjectFile = { ProjectDesk.ask(store, c.projectDir, c.song) },
+                        onShareBeat = if (page.signedIn() as Boolean && ownIdea) ({ file -> val b = c.song.toShare(file); leaveSong { page.shareBeat(b.file.path, b.title, b.bpm ?: 0, b.key, b.genre) } }) else null,
                         // As in the app's MainActivity; what lies outside the studio is the page's (js/barvis.js).
                         elsewhere = { steps -> leaveSong { page.barvis(steps.packed()) }; org.paw.app.barvis.Done.Yes() },
                         todo = todo,

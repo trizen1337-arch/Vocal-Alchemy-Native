@@ -110,6 +110,32 @@ class BeatPageSnapshots : SnapshotBase() {
         store.delete(a, false); store.delete(b, false)
     }
 
+    /** Shared as a beat right from here: a file, what is known of it, and the song stays in the studio. */
+    @Test fun make_a_beat_and_share_it_as_one() {
+        ShadowEngine.reset(); ShadowEngine.mixdownError = ""
+        ShadowEngine.fontPatches = STARTER_ORDER.withIndex().joinToString(",", "[", "]") { (i, n) -> "[0,$i,\"$n\"]" }
+        room = BeatRoom(app, store, BeatRecipe(BeatStyle.Drill, 48213, engine = 1))
+        var got: org.paw.app.BeatToShare? = null
+        content { BeatPage(room, onOpen = { opened++ }, onClose = {}, onShare = { room.share { got = it } }) }
+        made()
+        snap("make-a-beat-share-portrait")
+        compose.onNodeWithTag("beat-share").assertIsEnabled().performClick()
+        val end = realMillis() + 20_000
+        while (got == null) { assertTrue("never got its file: ${room.unmixed}", realMillis() < end); shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)); compose.waitForIdle(); Thread.sleep(5) }
+        val b = got!!
+        assertEquals(listOf("Drill 48213", room.made!!.song.tempoBpm.toInt(), "drill"), listOf(b.title, b.bpm, b.genre))
+        assertTrue(b.key, b.key.length in 1..12)
+        assertTrue(b.file.path, b.file.isFile && b.file.name == "Drill 48213.wav")
+        val dir = b.file.parentFile!!.parentFile!!
+        assertEquals("Drill 48213", store.load(dir)!!.name)
+        // Nobody is asked what to do with an export, and the page is free again.
+        assertEquals(null, room.controller.lastExport)
+        assertTrue(!room.sharing && opened == 0)
+        store.delete(dir, false)
+        assertEquals(listOf("C# phrygian", "C#", "A# minor"), listOf("C# phrygian", "C# phrygian dominant", "A# harmonic minor").map { BeatRoom.shortKey(it) })
+        for (s in BeatStyle.entries) assertTrue(s.name, org.paw.app.social.GENRES.any { it.first == BeatRoom.genreOf(s) })
+    }
+
     /** Tapped again and again before it is done: the last one counts. */
     @Test fun make_a_beat_in_a_hurry() {
         open()

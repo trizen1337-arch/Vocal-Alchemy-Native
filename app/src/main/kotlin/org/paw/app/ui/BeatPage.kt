@@ -66,7 +66,7 @@ import org.paw.app.model.roomWord
 // right, and open the one that is. What it plays is what opens.
 
 @Composable
-fun BeatPage(room: BeatRoom, onOpen: () -> Unit, onClose: () -> Unit) {
+fun BeatPage(room: BeatRoom, onOpen: () -> Unit, onClose: () -> Unit, /** Null when nobody is signed in to share it. */ onShare: (() -> Unit)? = null) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         val short = maxHeight < SHORT_HEIGHT
         Column(Modifier.fillMaxSize().widthIn(max = if (short) 1000.dp else 560.dp)) {
@@ -80,7 +80,7 @@ fun BeatPage(room: BeatRoom, onOpen: () -> Unit, onClose: () -> Unit) {
             Asked(room)
             if (short) Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { TheBeat(room, 62.dp) }
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { Rolls(room); VSpace(10.dp); ShapeIt(room); VSpace(10.dp); OpenIt(room, onOpen); VSpace(12.dp) }
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { Rolls(room); VSpace(10.dp); ShapeIt(room); VSpace(10.dp); OpenIt(room, onOpen, onShare); VSpace(12.dp) }
             } else {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
                     TheBeat(room)
@@ -90,7 +90,7 @@ fun BeatPage(room: BeatRoom, onOpen: () -> Unit, onClose: () -> Unit) {
                     ShapeIt(room)
                     VSpace(12.dp)
                 }
-                Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) { OpenIt(room, onOpen) }
+                Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) { OpenIt(room, onOpen, onShare) }
             }
         }
     }
@@ -294,7 +294,14 @@ private fun Tile(title: String, about: String, modifier: Modifier, onClick: () -
 }
 
 @Composable
-private fun OpenIt(room: BeatRoom, onOpen: () -> Unit) = AppButton(
-    if (room.making) "Making it…" else if (room.opening) "Opening it…" else "Open in the studio", onClick = onOpen, enabled = !room.making && !room.opening && room.error == null, accent = Colors.accent, filled = true,
-    height = Dimens.touchBig, fontSize = 15.sp, modifier = Modifier.fillMaxWidth().testTag("beat-open"),
-)
+private fun OpenIt(room: BeatRoom, onOpen: () -> Unit, onShare: (() -> Unit)?) = Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    val free = !room.making && !room.opening && !room.sharing && room.error == null
+    if (onShare != null) AppButton(
+        if (room.sharing) "Making its file…" else "Share as a beat", onClick = onShare, enabled = free,
+        height = Dimens.touchBig, fontSize = 15.sp, modifier = Modifier.weight(1f).testTag("beat-share"),
+    )
+    AppButton(
+        if (room.making) "Making it…" else if (room.opening) "Opening it…" else "Open in the studio", onClick = onOpen, enabled = free, accent = Colors.accent, filled = true,
+        height = Dimens.touchBig, fontSize = 15.sp, modifier = Modifier.weight(1f).testTag("beat-open"),
+    )
+}

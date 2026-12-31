@@ -59,6 +59,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import org.paw.app.isBeat
 import org.paw.app.barvis.Act
 import org.paw.app.barvis.Done
 import org.paw.app.barvis.Ears
@@ -98,6 +99,8 @@ fun SongScreen(
     onRename: (String) -> Boolean = { false },
     /** The whole song as one file to go on with elsewhere. */
     onProjectFile: () -> Unit = {},
+    /** Takes the finished file of a beat that is shared for others to record on; null where that can't be. */
+    onShareBeat: ((java.io.File) -> Unit)? = null,
     ui: SongUi = remember(controller) { SongUi() },
     tl: TimelineState = remember(controller) { TimelineState() },
     /** What Barvis was asked for outside this song: leave it and do that. Null where nothing is outside. */
@@ -246,7 +249,7 @@ fun SongScreen(
         val panel = ui.panel
 
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            SongTopBar(controller, ui, tl, stepBack, onOpenSettings, onRename, onProjectFile, short = short, exportOpen = exportMenu, onExport = { exportMenu = it }, spoken = ears?.here == true)
+            SongTopBar(controller, ui, tl, stepBack, onOpenSettings, onRename, onProjectFile, onShareBeat, short = short, exportOpen = exportMenu, onExport = { exportMenu = it }, spoken = ears?.here == true)
             controller.shared?.let { SharedBar(controller, it) { ui.writing = true } }
 
             Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -515,6 +518,7 @@ private fun SongTopBar(
     onOpenSettings: () -> Unit,
     onRename: (String) -> Boolean,
     onProjectFile: () -> Unit,
+    onShareBeat: ((java.io.File) -> Unit)?,
     short: Boolean,
     exportOpen: Boolean,
     onExport: (Boolean) -> Unit,
@@ -528,6 +532,9 @@ private fun SongTopBar(
         val kind = if (controller.cypher != null) ExportKind.Verse else ExportKind.Wav16
         scope.launch { controller.exportMixdown(kind, forPost = true) }
     }
+    val isBeat = remember(song) { song.isBeat }
+    val asBeat = onShareBeat.takeIf { isBeat }
+    fun shareBeat(to: (java.io.File) -> Unit) { scope.launch { controller.exportMixdown(tell = false)?.let(to) } }
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<String?>(null) }
 
@@ -576,6 +583,11 @@ private fun SongTopBar(
                             enabled = canPost,
                             onClick = { onExport(false); postMix() },
                         )
+                        if (asBeat != null) DropdownMenuItem(
+                            text = { Text("Share as a beat", style = BodyStyle.copy(color = Colors.accent)) },
+                            enabled = canPost,
+                            onClick = { onExport(false); shareBeat(asBeat) },
+                        )
                         // In a song for a cypher, what it is for comes first.
                         for (kind in ExportKind.entries.filter { it != ExportKind.Verse || controller.cypher != null }.sortedByDescending { it == ExportKind.Verse }) DropdownMenuItem(
                             text = { Text(kind.title, style = BodyStyle.copy(color = if (kind == ExportKind.Verse) Colors.accent else Colors.text)) },
@@ -606,6 +618,7 @@ private fun SongTopBar(
                         modifier = Modifier.widthIn(max = 240.dp).padding(horizontal = 12.dp, vertical = 8.dp),
                     )
                     item("Post to Deivox", enabled = canPost) { postMix() }
+                    if (asBeat != null) item("Share as a beat", enabled = canPost) { shareBeat(asBeat) }
                     item("Rename song") { renaming = song.name }
                     item("Import tracks or stems", enabled = !controller.importing) { ui.pickTracks() }
                     item("Takes") { ui.open(SongPanel.Takes) }

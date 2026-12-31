@@ -1242,4 +1242,19 @@ class SocialScreens : SnapshotBase() {
         content { Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { ExportChoiceCard("South Wicked 24 Dec 16.20.wav", {}, {}, {}) } }
         snap("export-choice")
     }
+    @Test fun a_finished_beat() {
+        var shared = 0
+        content { Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { ExportChoiceCard("Drill 48213.wav", {}, {}, {}, onBeat = { shared++ }) } }
+        waitFor("Post as a song"); text("Share as a beat").performClick()
+        assertEquals(1, shared)
+        snap("export-choice-beat")
+    }
+    @Test fun a_beat_from_the_maker_fills_the_form() {
+        val s = DemoTown.session(Tab.Feed)
+        val file = java.io.File(app.cacheDir, "Drill 48213.wav").apply { writeBytes(ByteArray(64)) }
+        s.shareBeat(org.paw.app.BeatToShare(file, "Drill 48213", 142, "F minor", "drill"))
+        open(s)
+        waitFor("Share a beat"); waitFor("Drill 48213"); waitFor("142"); waitFor("F minor")
+        assertEquals(Route.PostBeat, s.stack.last())
+    }
 }

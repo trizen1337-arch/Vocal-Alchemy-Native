@@ -100,8 +100,8 @@ fun SongRescueCard(leftBehind: List<String>, state: RescueState?, onBring: () ->
 
 /** A finished mix, signed in: on to Deivox, or off to another app. */
 @Composable
-fun ExportChoice(fileName: String, goal: String? = null, only: String? = null, onPost: () -> Unit, onSend: () -> Unit, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) { ExportChoiceCard(fileName, onPost, onSend, onDismiss, goal, only) }
+fun ExportChoice(fileName: String, goal: String? = null, only: String? = null, onPost: () -> Unit, onSend: () -> Unit, onDismiss: () -> Unit, onBeat: (() -> Unit)? = null) {
+    Dialog(onDismissRequest = onDismiss) { ExportChoiceCard(fileName, onPost, onSend, onDismiss, goal, only, onBeat) }
 }
 
 @Composable
@@ -111,6 +111,8 @@ fun ExportChoiceCard(
     goal: String? = null,
     /** Why it isn't this person's to post: a song made together is published by who started it. */
     only: String? = null,
+    /** Shares it as a beat for others to record on; null when it is on somebody's beat or for something already. */
+    onBeat: (() -> Unit)? = null,
 ) {
     Column(
         Modifier.widthIn(max = 380.dp).fillMaxWidth().card().padding(20.dp),
@@ -121,8 +123,9 @@ fun ExportChoiceCard(
         if (goal != null && only == null) Text(goal, style = DimStyle.copy(color = Colors.warn))
         if (only != null) Text(only, style = DimStyle)
         VSpace(4.dp)
-        if (only == null) AppButton(if (goal != null) "Send it" else "Post to Deivox", accent = Colors.accent, filled = true, height = Dimens.touchBig, fontSize = 15.sp,
+        if (only == null) AppButton(if (goal != null) "Send it" else if (onBeat != null) "Post as a song" else "Post to Deivox", accent = Colors.accent, filled = true, height = Dimens.touchBig, fontSize = 15.sp,
             modifier = Modifier.fillMaxWidth(), onClick = onPost)
+        if (only == null && goal == null && onBeat != null) AppButton("Share as a beat", height = Dimens.touchBig, fontSize = 15.sp, modifier = Modifier.fillMaxWidth(), onClick = onBeat)
         AppButton("Send to another app", height = Dimens.touchBig, fontSize = 15.sp, modifier = Modifier.fillMaxWidth(), onClick = onSend)
         AppButton("Not now", accent = Colors.dim, modifier = Modifier.fillMaxWidth(), onClick = onDismiss)
     }

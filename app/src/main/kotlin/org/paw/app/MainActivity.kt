@@ -620,6 +620,11 @@ class MainActivity : ComponentActivity() {
                             shareExport(file)
                         },
                         onDismiss = { exportChoice = null },
+                        // What is on somebody else's beat, or for something, isn't a beat to give out.
+                        onBeat = controller?.song?.takeIf { link == null && made.beat == null && made.goal == null && it.isBeat }?.let { song -> {
+                            exportChoice = null
+                            leaveSong { social.shareBeat(song.toShare(file)) }
+                        } },
                     )
                 }
 
@@ -677,6 +682,7 @@ class MainActivity : ComponentActivity() {
                                 room,
                                 onOpen = { room.open { dir -> leaveSong { openSong(dir) } } },
                                 onClose = { leaveSong() },
+                                onShare = if (social.signedIn) ({ room.share { b -> leaveSong { social.shareBeat(b) } } }) else null,
                             )
                         }
                     }
@@ -687,6 +693,8 @@ class MainActivity : ComponentActivity() {
                             nav = Nav.Projects
                         } else {
                             BackHandler { leaveSong() }
+                            // On nobody else's beat, for nothing and with nobody: it can be given out as a beat.
+                            val ownIdea = remember(c) { org.paw.app.model.SharedLink.of(c.projectDir) == null && SongNote.read(c.projectDir).let { (beat, goal) -> beat == null && goal == null } }
                             SongScreen(
                                 controller = c,
                                 ui = songUi,
@@ -694,6 +702,7 @@ class MainActivity : ComponentActivity() {
                                 onBack = { leaveSong() },
                                 onOpenSettings = { nav = Nav.Options(fromSong = true) },
                                 onProjectFile = { ProjectDesk.ask(applicationContext, store, c.projectDir, c.song) },
+                                onShareBeat = if (social.signedIn && ownIdea) ({ file -> val b = c.song.toShare(file); leaveSong { social.shareBeat(b) } }) else null,
                                 elsewhere = { steps ->
                                     if (c.shared?.turn == true) { leaveSong { social.barvisDo(steps) }; org.paw.app.barvis.Done.Yes() }
                                     else { leaveSong(); social.barvisDo(steps) }

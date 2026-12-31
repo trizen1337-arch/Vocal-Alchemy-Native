@@ -5476,9 +5476,9 @@ class SongController(
     }
 
     /** Renders the song as [kind] and hands the finished file to the share
-     *  sheet through [lastExport]. Null, with [message] saying why, when there
+     *  sheet through [lastExport], unless whoever asked takes it from here ([tell]). Null, with [message] saying why, when there
      *  is no file. */
-    suspend fun exportMixdown(kind: ExportKind = ExportKind.Wav16, forPost: Boolean = false, trackId: Int? = null): File? {
+    suspend fun exportMixdown(kind: ExportKind = ExportKind.Wav16, forPost: Boolean = false, trackId: Int? = null, tell: Boolean = true): File? {
         if ((forPost || trackId != null) && (captureActiveNow() || startingRecord || recordWhenOpen || recordingNotes != null)) {
             message = "Finish recording before exporting"
             return null
@@ -5510,7 +5510,7 @@ class SongController(
             val out = withContext(Dispatchers.IO) {
                 offlineRenderMutex.withLock { renderExport(snapshot, kind, label) }
             }
-            lastExport = CompletedExport(out, forPost, isolated != null)
+            if (tell) lastExport = CompletedExport(out, forPost, isolated != null)
             out
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
