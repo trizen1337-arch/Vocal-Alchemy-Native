@@ -5,7 +5,7 @@
 name: Core loop checks
 on:
   push:
-    branches: ['claude/**', 'codex/scratch-deck-completion', 'codex/smart-input-defect-remediation', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor']
+    branches: ['codex/beta6-staging', 'claude/**', 'codex/scratch-deck-completion', 'codex/smart-input-defect-remediation', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor']
 permissions:
   contents: read
 concurrency:

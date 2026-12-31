@@ -1,0 +1,42 @@
+# Staging only. Use --config wrangler.staging.toml explicitly. Never use production secrets.
+name = "deivox-social-staging"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+OPEN_SIGNUPS = "false"       # crew stage: invite codes only
+PAYMENTS_ENABLED = "false"    # the shop on the website; it stays shut until the seller and Stripe's keys are in, too
+TAKEDOWN_CONTACT = "deivox.mod@gmail.com" # stands on every legal page; sign-ups and payments can't open without it
+COPYRIGHT_AGENT = ""
+SELLER_NAME = "Trizen Studios" # who sells, as it stands on /terms
+SITE_URL = "https://deivox-staging.risingsunresell.workers.dev" # where people come back to after paying
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+[observability.traces]
+enabled = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "deivox-social-staging"
+database_id = "3fe576d9-3092-483b-bcde-7a9a5dba8033"
+migrations_dir = "migrations"
+
+[ai]
+binding = "AI"
+
+[triggers]
+crons = ["* * * * *"]        # the next song for Barvis
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "deivox-media-staging"
+
+[[r2_buckets]]
+binding = "SITE_FILES"
+bucket_name = "deivox-site-staging"

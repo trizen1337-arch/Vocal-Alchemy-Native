@@ -1181,5 +1181,9 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
 /** The deployed social backend. Built into the app; there is no setting for it. */
 object BuildDefaults {
-    val SERVER = if (org.paw.app.BuildConfig.OFFLINE_PREVIEW) "" else "https://deivox-social.risingsunresell.workers.dev"
+    val SERVER = when {
+        org.paw.app.BuildConfig.OFFLINE_PREVIEW -> ""
+        org.paw.app.BuildConfig.STAGING_PREVIEW -> "https://deivox-social-staging.risingsunresell.workers.dev"
+        else -> "https://deivox-social.risingsunresell.workers.dev"
+    }
 }

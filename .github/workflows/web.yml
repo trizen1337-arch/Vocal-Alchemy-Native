@@ -5,7 +5,7 @@ name: Website checks
 on:
   workflow_dispatch:
   push:
-    branches: ['claude/deivox-web**', 'claude/listener-radio-dmtc-dmie', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor']
+    branches: ['codex/beta6-staging', 'claude/deivox-web**', 'claude/listener-radio-dmtc-dmie', 'claude/deivox-takeover', 'claude/alpha**', 'claude/barvis**', 'claude/autochop**', 'codex/desktop-web-polish', 'integration/deivox-release-consolidation', 'opencode/profile-image-editor']
     paths: ['desktop/**', '.github/workflows/windows-preview.yml', 'web/**', 'app/src/main/**', '.github/workflows/web.yml']
 permissions:
   contents: read
@@ -226,7 +226,7 @@ jobs:
           node --no-warnings test/identity-browser.js
           node --no-warnings test/google-handoff-browser.js
       - name: Sharing, authentication and download regression
-        if: (github.ref == 'refs/heads/integration/deivox-release-consolidation' || startsWith(github.ref, 'refs/heads/claude/deivox-web-dx')) && matrix.browser == 'chromium'
+        if: (github.ref == 'refs/heads/integration/deivox-release-consolidation' || startsWith(github.ref, 'refs/heads/claude/deivox-web-dx') || github.ref == 'refs/heads/codex/beta6-staging') && matrix.browser == 'chromium'
         working-directory: web
         run: |
           node --no-warnings test/public-sharing-browser.js
