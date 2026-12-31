@@ -775,7 +775,7 @@ class SocialScreens : SnapshotBase() {
         tools("Give membership")
         look("social-tools-person", s)
         text("What they can do here").performScrollTo().performClick()
-        waitFor("Nobody special")
+        waitFor("Their roles in the music")
         settle()
         look("social-tools-role", s)
     }
