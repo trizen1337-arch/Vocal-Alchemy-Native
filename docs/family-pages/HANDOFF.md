@@ -22,7 +22,7 @@ The owner said "Go ahead and finish this but keep off" on Dec 31, 2026, 00:38 UT
 | 1. Safety desk, server | **built, tests pass** (`src/safety.js`, migration 0043, `test/safety.test.js`; the key half in `web/public/js/hold.js`) |
 | 2. Family pages, server | **built, tests pass** (`src/quiet.js`, migration 0044, `test/quiet.test.js`) |
 | 3. Both on the website | **built, tests pass** (`web/public/js/quiet.js`, `desk.js`, `hold.js`); browser test `web/test/family-pages-browser.js`, run by the website checks: see "Runs" |
-| 4. Android | **built**, see "Runs" (`QuietScreens.kt`, the reason in `Actions.kt`, tests in `SocialScreens.kt`) |
+| 4. Android | **built**, see "Runs" (`QuietScreens.kt`, the reason in `Actions.kt`, tests in `SocialScreens.kt`; `web/test/same.test.js` holds its words against the website's) |
 
 ## What it is
 
