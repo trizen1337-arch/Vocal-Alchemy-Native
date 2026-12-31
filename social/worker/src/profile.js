@@ -1,5 +1,5 @@
 import { artistPath, publicArtist, publicOrigin } from './publicLinks.js';
-import { requireCommunityRules } from './communityRules.js';
+import { requireCommunityRules, rulesAccepted } from './communityRules.js';
 // Someone's page, what they can change about it, and taking an account away.
 
 import { fail, json, body, now, str, DAY } from './util.js';
@@ -116,6 +116,7 @@ export async function profileOf(env, id, viewerId) {
     out.storageLimit = storageLimit(env, u);
     out.hasPassword = !!u.password_hash;
     out.twoStep = !!u.totp_on;
+    out.rulesAccepted = await rulesAccepted(env, id);
     out.owner = !!u.owner;
     out.judgeFor = u.judge_for;
   } else if (viewerId) {
