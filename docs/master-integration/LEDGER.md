@@ -154,6 +154,7 @@ Minor enrollment stays off, and so do rewards, referral codes and open sign-up.
 | d47d095 | Website checks 52879642288, joining and Google in WebKit among them | pass, 69 of 69 and both engines. One job hung while it fetched its browser and was run again |
 | d47d095 | Core loop checks 52879642249: host checks, build, JVM and Compose tests | pass, 872 of 872 |
 | d47d095 | the same, emulator, twice | 43 of 44, the whole vocal session and the 13 social tests among them. `appSettingsOffersCalibration` failed, and failed again on f034bda and 4d8cfd0, whose reasons (tapped too early, a button under the edge) were wrong. The cause, seen on 31 December in five tries by itself: the tap arrives and the panel opens, as the pictures show, but the copy of the screen that Android keeps for tests still had the old button. With that copy dropped, the same test found the panel at once, twice out of two. The app was right; only the test changed |
+| 640d757 (the same app, the test put right) | Core loop checks 52920227165, emulator | pass, 44 of 44: 23, 13 social, 6 interruptions, 1 and 1 for getting songs back |
 | d47d095 | Native alpha validation 52880305019: Play and direct builds | pass, JVM and Compose tests too |
 | d47d095 | Browser compatibility 52880302839: Chrome, Edge, Firefox, WebKit, WebKit as a phone | pass |
 | d47d095 | Deivox desktop previews 52880300739: Windows x64, VST3, MIDI | pass; unsigned |
@@ -165,7 +166,7 @@ The candidate is **d47d095** on `claude/deivox-web-dx-consolidation`. Later comm
 | Asked | Stands on d47d095 |
 | --- | --- |
 | Android: compile, JVM and Compose tests | pass |
-| Android: recording and lifecycle | pass on the emulator (44 tests, a whole vocal session among them). Not on a phone |
+| Android: recording and lifecycle | pass on the emulator (44 of 44 with 640d757, a whole vocal session among them). Not on a phone |
 | Web: Chromium, Firefox, WebKit | pass, Edge and a phone-sized WebKit too. Not on a real iPhone |
 | Worker tests | pass |
 | Windows build, VST3, MIDI | pass on GitHub's Windows machine. Unsigned. Not on somebody's PC |
