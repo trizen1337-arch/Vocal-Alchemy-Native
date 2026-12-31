@@ -27,7 +27,8 @@ BARVIS_LEADS, BARVIS_IDEAS, AGE_SIGNAL, YOUNG_ACCOUNTS, KIDS_SHELF, FEED_NEEDS_A
 ## State
 - [x] CI on 1c918fce: server 53024736738, website and Windows 53024736807, signed APK and AAB with all JVM tests 53024736772. Core loop 53024736749: `UploadsTest.oneAfterTheOther` slipped (the known race in the test itself), the same tests passed in 53024736772.
 - [x] Backup in the private bucket `deivox-backup-beta6`: `db/deivox-social-0037.json` (19:58:11 UTC, 100 tables) and `media/` (182 files, prints match). D1 bookmark before the migrations: `000000a9-00000ca8-00005152-990d04f92f4f71be16f26eba86e794a9`.
-- [ ] Site 1606902dd10597ded0225727a91c315921bef184 is part-copied, with the schedule of `deivox` off until the server is up. If this stops here: nothing live has changed; put the schedule `* * * * *` back only after the migrations and the server.
-- [ ] Migrations 0038 to 0049, server (`server.json` of that site), website
-- [ ] Open sign-up, Google sign-in
-- [ ] Downloads
+- [x] Live since 19:58:55 UTC: migrations 0038 to 0049 (users, songs, sessions, credits and comments the same before and after, no broken references), server of 1c918fce, now version `f54c0b59-ad7a-4593-8e1d-0221679c5732`.
+- [x] Website: site `1606902dd10597ded0225727a91c315921bef184`, Worker version `df0272e9-3672-419f-9497-2f3589049183`.
+- [x] Open sign-up since 21:34 UTC (`OPEN_SIGNUPS = "true"`, 18 and over, codes still work, limits per address). Joining without a code, under 18 and bad codes refused, signing in, recovery and deleting were played on the test server with this same server code. Nobody has joined the live one that way yet. The owner's own way to close it: Me > The team > Enrollment and referrals, where referral codes are also switched on.
+- [ ] Google sign-in: off. No client is set up anywhere for Deivox. The server needs the secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_REDIRECT_URI` = `https://deivox.risingsunresell.workers.dev/v1/google/callback`, entered by the owner. Referral codes need it too.
+- [ ] Downloads: draft release from `release/draft.json`, then `app/get.json` and `app/get-windows.json` in the bucket `deivox-site`, then the owner's notice for code 32.

@@ -18,4 +18,4 @@ Download Deivox-Windows-x64.exe and open it. There is nothing to install. The fi
 - Battles can be blind, so nobody hears a verse until it's answered.
 - Post a beat as a beat, and pick from many more tags when you post.
 
-Free software under GPL-3.0, built on PAW. Source: https://github.com/trizen1337-arch/Vocal-Alchemy-Native
+Free software under GPL-3.0, built on PAW. Source: https://github.com/trizen1337-arch/Vocal-Alchemy-Native/tree/1c918fce553a6b8fb36da2b9e8d603032da4b375
