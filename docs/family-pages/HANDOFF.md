@@ -101,6 +101,20 @@ The owner's key file is read in the browser and never sent. For trying it: `node
 3. Try one report from a test account on a harmless song, open it with the key, put it back.
 4. Only then `FAMILY_PAGES = "true"`, and let in one family.
 
+## What the second research says about this (DX-YOUTH-LEGAL-002, Dec 30, 2026)
+
+Read on Dec 31. It is research, not a lawyer's word. In short, and in our words:
+
+- **It fits what is built.** For under 13 it allows, at most, private sharing that a guardian approves, and advises against a public page. That is the quiet page by link.
+  It weighs only accounts a guardian manages for a child. Songs that a grown-up posts from an account of their own, as here, it doesn't look at, so that stays the first
+  question for the lawyer.
+- **Showing quiet songs to everybody looks further off**: it counts making a child's voice public as giving it away. Don't start on it without the lawyer's answer.
+- **The desk is on its list for the adult app too**, before Deivox opens to the public: hide at a report, report it, keep it a year, few people with access. It calls
+  this design good and asks for one more thing: a written procedure for looking, agreed with a lawyer. Do that before `SAFETY_DESK` is switched on.
+- **Two things for the adult app that this branch doesn't do**: asking the app stores for an age signal (Texas now, California from January 1, 2027), and a way for anyone,
+  with or without an account, to have intimate pictures taken down within 48 hours. `/takedown` has an address to write to, no form, no clock and no search for copies.
+- Whoever listens by link needs no account and nothing is kept about them, which keeps this clear of most of what it lists for accounts.
+
 ## Not done
 
 - **Android** opens the safety desk on the website and has no screen of its own for a case: that takes the owner's key file, which has no business on a phone.
@@ -113,7 +127,7 @@ The owner's key file is read in the browser and never sent. For trying it: `node
 ## Prompt for the next agent
 
 > Read docs/family-pages/HANDOFF.md on claude/deivox-web-family-pages first. Check "Where it stands" against the code, run `npm test` in social/worker and in web,
-> then go on with the first step that isn't done. Keep every flag off, put nothing live, apply no migration, and update that file after each step.
+> then ask the owner which of these he wants next: a review of the code, a try on a real phone, or the steps under "What only the owner can do". Keep every flag off, put nothing live, apply no migration, and update that file after each step.
 
 ## Order
 
@@ -140,3 +154,8 @@ The owner's key file is read in the browser and never sent. For trying it: `node
 | 89f53e2 | Website checks 52864699914: web tests, studio, pictures | pass |
 | 89f53e2 | The same run, `family-pages-browser.js` | WebKit passed; Chromium failed at the last step, because the report list was drawn before it was known what is on. Fixed in 7b14163 |
 | 7b14163 | Website checks 52872332673: `family-pages-browser.js` in Chromium and WebKit | pass |
+| 7b14163 + Android, on `claude/family-pages-android` (a scratch branch, can go) | Core loop checks 52872629476: both apps compile, every social screen drawn | pass |
+| 5ed71bc | Website checks 52873098164 | **failed**: `same.test.js` found the app's words for the desk differed from the website's. Fixed in 7a03d50 |
+| 7a03d50 | Website checks: tests, studio, pictures, `family-pages-browser.js` in both browsers | pass |
+| 7a03d50 | Core loop checks 52874311098, `build`: both apps, all JVM and screen tests | pass |
+| 7a03d50 | The same run, `emulator`: 23 tests | 22 pass, **1 failed**: `SmartInputOnPhoneTest.calibratesAndThenRecords`, line 123, "Sing or play now" not on the screen within 5 seconds. That is the recorder's input panel; this branch changes only `social/` in the app. It passed on 8d29f3b. The commit with this line runs it once more, with the same app code |
