@@ -46,7 +46,7 @@ function WhoPicks({ list, again }) {
   const without = list.filter((p) => inTeam(p) && !p.held && !p.can.includes('curator') && !p.refused.includes('curator') && !asked.includes(p.handle));
   if (!without.length) return null;
   const give = (p) => session.guarded(async () => { await api.put(`/v1/admin/editorial/${q(p.handle)}`, { kind: 'permission', key: 'curator', enabled: true }); again(); session.say(`${label(p)} is a Music Curator`); });
-  return html`<div class="gapy"><${Panel}><p class="title">Who picks Featured songs?</p><p class="small">That's a role of its own now. Without it, ${without.length === 1 ? 'this person' : 'these people'} can't feature songs or artists any more. You always can.</p>
+  return html`<div class="gapy"><${Panel}><p class="title">Who picks Featured songs?</p><p class="small">That's a role of its own now. Without it, ${without.length === 1 ? 'this person' : 'these people'} can't feature songs or artists any more. You always can, except for songs you have a part in.</p>
     ${without.map((p) => html`<div class="line" key=${p.handle}><span class="grow"><span class="title med">${label(p)}</span><span class="small">${PLACE[p.role]}</span></span><${Push} small text="Make curator" onClick=${() => give(p)}/></div>`)}
     <${TextAction} text="Leave it at that" color="var(--dim)" onClick=${() => { keep.set('curators-asked', [...asked, ...without.map((p) => p.handle)]); turn((n) => n + 1); }}/><//></div>`;
 }

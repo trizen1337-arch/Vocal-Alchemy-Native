@@ -107,7 +107,7 @@ private fun WhoPicks(session: SocialSession, list: List<Helper>, again: () -> Un
     if (without.isEmpty()) return
     Panel(Modifier.padding(vertical = 10.dp)) {
         Text("Who picks Featured songs?", style = Type.title)
-        Text("That's a role of its own now. Without it, ${if (without.size == 1) "this person" else "these people"} can't feature songs or artists any more. You always can.", style = Type.small)
+        Text("That's a role of its own now. Without it, ${if (without.size == 1) "this person" else "these people"} can't feature songs or artists any more. You always can, except for songs you have a part in.", style = Type.small)
         for (h in without) Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Text(h.person.label, style = Type.title); Text(PLACE[h.role].orEmpty(), style = Type.small) }
             Spacer(Modifier.width(10.dp))

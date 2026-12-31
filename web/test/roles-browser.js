@@ -67,7 +67,7 @@ try {
   now = await kaylo();
   assert.deepEqual([now.role, [...now.can].sort()], ['mod', ['curator', 'judge', 'reviewer']]);
   await p.waitForTimeout(400);
-  await look(p, 'social-helper');
+  await look(p, 'social-helper-stacked');
   // One off, the others stay.
   answer = saved(p); await role(/Official Judge/).click(); assert.equal((await answer).status(), 200);
   assert.deepEqual([...(await kaylo()).can].sort(), ['curator', 'reviewer']);
