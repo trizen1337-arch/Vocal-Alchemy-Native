@@ -612,6 +612,41 @@ class SocialScreens : SnapshotBase() {
         wait("the battles") { s.stack.lastOrNull() is Route.Battles }
     }
 
+    /** Somebody who only listens: four tabs without the studio, and there and back in Settings and behind the +. */
+    @Test fun listener_mode() {
+        fun gone(t: String) = assertEquals("No “$t”", 0, compose.onAllNodesWithText(t).fetchSemanticsNodes().size)
+        fun icons(t: String) = compose.onAllNodesWithContentDescription(t).fetchSemanticsNodes().size
+        val s = DemoTown.session(Tab.Me, Route.Settings, handle = "rookiemarz")
+        val door = open(s)
+        waitFor("Listener mode")
+        assertTrue("Whoever was here before is an artist", !s.listener)
+        text("Studio settings")
+        text("Listener mode").performClick()
+        wait("a listener") { s.listener }
+        gone("Studio settings"); gone("Barvis can suggest me")
+        look("social-listener-settings", s)
+        compose.runOnIdle { s.back() }
+        waitFor("Songs you like are under Listen")
+        assertEquals(1, icons("Listen")); assertEquals(0, icons("Studio")); gone("Not posted")
+        icon("Listen").performClick()
+        waitFor("Your station")
+        assertEquals("A tab has nothing to go back to", 0, icons("Back"))
+        look("social-listener-listen", s)
+        compose.runOnIdle { s.open(Route.ProfilePage("kaylo")); s.open(Route.Listen) }
+        assertTrue("From anywhere, Listen is the tab", s.tab == Tab.Listen && s.stack.isEmpty())
+        icon("Discover").performClick()
+        waitFor("Judge new music")
+        gone("Collabs"); gone("Get recognized")
+        look("social-listener-discover", s)
+        icon("More to do").performClick()
+        waitFor("Make music too")
+        gone("Make a beat")
+        look("social-listener-plus", s)
+        text("Make music too").performClick()
+        wait("the studio") { s.tab == Tab.Studio && !s.listener }
+        assertEquals(1, icons("Studio")); assertEquals(0, icons("Listen")); assertEquals("", door.asked)
+    }
+
     @Test fun plus() {
         val s = DemoTown.session()
         val door = open(s)

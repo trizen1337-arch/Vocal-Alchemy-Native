@@ -59,7 +59,7 @@ try {
   await shot('herefor-discover');
   await page.goBack(); await page.getByRole('heading', { name: 'Listen', exact: true }).waitFor();
   await tab('Me'); await seen('Songs you like are under Listen').waitFor(); assert.equal(await seen('Not posted').count(), 0);
-  await page.getByLabel('More to do').click(); await seen('Your station').waitFor();
+  await page.getByLabel('More to do').click(); await seen('Station').waitFor();
   assert.equal(await seen('Make a beat').count(), 0); await shot('herefor-plus');
 
   // From the + to the whole app, and in Settings back again.

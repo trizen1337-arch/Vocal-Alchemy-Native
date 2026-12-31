@@ -135,7 +135,7 @@ const BarvisRow = () => html`<div class="barvisrow"><${MenuRow} text="Ask Barvis
 /** Behind the big + for whoever only listens. Making music is one tap away, and Settings takes it back. */
 function ListenerMenu({ close }) {
   const make = () => { close(); act(async () => { session.me = (await api.patch('/v1/me', { hereFor: 'both' })).user; session.emit(); session.select('studio'); session.say('The studio is here now. Settings turns it off again'); }); };
-  return html`<div class="sheetlist plusmenu"><div class="bigtiles">${big('Your station', 'Songs that fit you', 'Headphones', 'var(--accent)', () => session.go('/station/you'))}${big('Judge', 'Hear new songs first', 'Gem', 'var(--warn)', () => session.go('/judge'))}${big('Battles', 'Pick a side', 'Battle', 'var(--red)', () => session.go('/battles'))}</div>
+  return html`<div class="sheetlist plusmenu"><div class="bigtiles">${big('Station', 'Songs that fit you', 'Headphones', 'var(--accent)', () => session.go('/station/you'))}${big('Judge', 'Hear new songs first', 'Gem', 'var(--warn)', () => session.go('/judge'))}${big('Battles', 'Pick a side', 'Battle', 'var(--red)', () => session.go('/battles'))}</div>
     <${MenuRow} text="Post a photo" g="Image" onClick=${() => session.go('/photo')}/><${MenuRow} text="Playlists" g="List" onClick=${() => session.go('/playlists')}/><${MenuRow} text="Make music too" g="Mic" about="Adds the studio, beats and collabs" onClick=${make}/><${BarvisRow}/></div>`;
 }
 /** Everything that can be made, behind the big +. */

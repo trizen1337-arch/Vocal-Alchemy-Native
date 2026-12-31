@@ -67,6 +67,7 @@ SHEETS = {
     "socialmember": ["social-membership", "social-membership-earn", "social-member", "social-hot", "social-hot-member"],
     "socialmembers": ["social-member-page", "social-give-membership", "social-career", "social-contest", "social-settings"],
     "socialradio": ["social-discover", "social-radio", "social-radio-picks", "social-judges", "social-judges-on"],
+    "sociallistener": ["social-join", "social-listener-settings", "social-listener-listen", "social-listener-discover", "social-listener-plus"],
     "socialhear": ["social-listen", "social-listen-2", "social-station", "social-station-word", "social-playing"],
     "socialhear2": ["social-explore", "social-word", "social-liked", "social-history", "social-listening"],
     "socialhear3": ["social-music", "social-beats-like", "social-tags", "social-tags-all", "social-tags-more"],
