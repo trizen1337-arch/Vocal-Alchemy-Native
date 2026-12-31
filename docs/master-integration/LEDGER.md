@@ -35,7 +35,7 @@ Base: `codex/enrollment-referrals` da355f5, which stands on `integration/deivox-
 | Judging, BARVIS V2 feedback, rewards, enrollment, referrals | da355f5. This is the candidate reported with 392 Worker tests | 392 of 392 Worker tests, run again here on da355f5. Before it, 461097e has 383 |
 | Editorial permissions, permanent recognition, spotlight, enhanced credits | 25504ad, 8c83c6b, 0b0c867, 7feea48, all in 461097e | in the 383 above |
 | Account continuity (handle, verified email, Google on one account) | 941e3e7, in 461097e | in the 383 above |
-| DX-AUTH-VERIFY-001 at `1276e12` | **not on GitHub**: not in any of 111 branches, no pull request refs, and GitHub's own commit lookup answers "No commit found". Not in Google Drive or past Claude sessions either | none. Its scope was verified again from the code, below |
+| DX-AUTH-VERIFY-001 at `1276e12` | **arrived on December 31 and is in, see Phase 6.** Until then: not on GitHub: not in any of 111 branches, no pull request refs, and GitHub's own commit lookup answers "No commit found". Not in Google Drive or past Claude sessions either | none. Its scope was verified again from the code, below |
 
 ### What was wrong, and is fixed here
 
@@ -110,7 +110,8 @@ changed, version 4ba66fb2; the one before is f2f2d0c6. Whoever deploys the serve
 | `opencode/b5-001-export-validation`, `codex/barvis-intelligence-v2`, `codex/smart-input-defect-remediation`, `codex/youth-authorization-foundation`, `codex/account-continuity` | were in the integration branch already |
 | `chatgpt/smart-input-guidance-v1` aa528e4 | in (one document) |
 | `codex/android-microphone-lifecycle` 34661e5 | **not in.** It isn't on the owner's list, it changes when the microphone opens and switches monitoring off each time a song is opened, and only a real phone can say if takes stay on time. And it is unfinished: merged on `claude/deivox-web-dx-mic-trial` a663d60 it doesn't compile (`SongController.kt:1138`, a delegated property with a setter of its own; runs 52862332965 and 52862333015). Codex's to finish |
-| `claude/smart-input-reliability`, Codex's 1276e12, DeepSeek's ledger | wait, see "Waiting for others" |
+| `codex/account-reliability-verification` 1276e12 | in, d47d095. Where both had changed the same thing: Codex's words, codes and second password; from here the Google account that goes along from signing in to joining, and a run-out Google sign-in that goes back to its start by itself (Codex's own test says so now) |
+| `claude/smart-input-reliability`, DeepSeek's ledger | wait, see "Waiting for others" |
 
 ### The audit's findings on this branch (C-001, `docs/audit`)
 
@@ -146,14 +147,22 @@ Minor enrollment stays off, and so do rewards, referral codes and open sign-up.
 | 61f8580 | Browser compatibility 52873777076: Chrome, Edge, Firefox, WebKit, WebKit as a phone | pass |
 | 61f8580 | Deivox desktop previews 52873774648: Windows x64, VST3, MIDI | pass; unsigned |
 | 61f8580 | Core loop checks 52873041900: JVM and Compose tests | 871 of 872; the one left still counted 89 starter sounds. d8b6997 corrects two such counts in tests and nothing else |
-| d8b6997, the candidate | Core loop checks 52876021252: host checks, build, JVM and Compose tests, emulator | R2 |
-| d8b6997 | Native alpha validation 52876064694: Play and direct builds | R3 |
+| d8b6997 | Core loop checks 52876021252: host checks, build, JVM and Compose tests | pass, 872 of 872 |
+| d8b6997 | the same, emulator | 43 of 44. `aWholeVocalSession` waited for a loudness number that a nearly silent take never gives, which is also what stopped it on 286c33d. The app was right, the test waited for the wrong thing; put right in d47d095 |
+| d47d095, the candidate | here: 407 Worker, 69 website and 7 desktop tests; identity, Google, account, rules, authorization, enrollment and sharing in Chromium; the server update rehearsed again | pass |
+| d47d095 | Social backend checks 52879642269 | pass |
+| d47d095 | Website checks 52879642288, joining and Google in WebKit among them | pass, 69 of 69 and both engines. One job hung while it fetched its browser and was run again |
+| d47d095 | Core loop checks 52879642249: host checks, build, JVM and Compose tests | pass, 872 of 872 |
+| d47d095 | the same, emulator, twice | 43 of 44, the whole vocal session and the 13 social tests among them. `appSettingsOffersCalibration` failed both times: the panel that the test puts there first has a button of the same name, and the test pressed that one while the settings were still coming. The next commit makes it wait for the settings; nothing in the app changed |
+| d47d095 | Native alpha validation 52880305019: Play and direct builds | pass, JVM and Compose tests too |
+| d47d095 | Browser compatibility 52880302839: Chrome, Edge, Firefox, WebKit, WebKit as a phone | pass |
+| d47d095 | Deivox desktop previews 52880300739: Windows x64, VST3, MIDI | pass; unsigned |
 
 ## Phase 7 · DX-RELEASE-VERIFY-001
 
-The candidate is **d8b6997** on `claude/deivox-web-dx-consolidation`. Later commits there are only this ledger.
+The candidate is **d47d095** on `claude/deivox-web-dx-consolidation`. Later commits there are only this ledger.
 
-| Asked | Stands on d8b6997 (what ships is the same as in 61f8580) |
+| Asked | Stands on d47d095 |
 | --- | --- |
 | Android: compile, JVM and Compose tests | pass |
 | Android: recording and lifecycle | pass on the emulator (44 tests, a whole vocal session among them). Not on a phone |
@@ -174,15 +183,16 @@ stranger without an invite is still turned away, and every reward is off.
 
 ### GO / NO-GO
 
-**NO-GO for a public release today. GO for trying it: `preview-apk` of run 52876021252 is this branch as an app of its own (`com.deivox.preview`), which goes beside the real one.**
+**NO-GO for a public release today. GO for trying it: `preview-apk` of run 52879642249 is this branch as an app of its own (`com.deivox.preview`), which goes beside the real one.**
 
 What turns it into a GO, in this order:
 
 1. The owner's phone: record over a beat with the USB microphone, listen back, make a beat, open an old project, export. `docs/audit/HANDOFF-PHONE-TEST.md` has the list.
 2. The Windows app on a PC, the website and a shared song on an iPhone.
 3. The listening test: if the new maker doesn't win, the first one becomes the default again (`BeatRoom`, one line).
-4. Codex's 1276e12 and DeepSeek's harness looked at, or left for the next update on the owner's word.
-5. A real Google sign-in against the candidate: every test here uses a stand-in for Google.
+4. DeepSeek's Smart Input harness looked at, or left for the next update on the owner's word.
+5. A real Google sign-in against the candidate: every test here uses a stand-in for Google. Codex also names Turnstile (nothing of it is in the repository) and mails that
+   prove an address (there are none; only Google proves one) as not checked.
 6. A version of its own: code 31 and 0.1.0-beta.5 are used. Then a signed build (the release key is only reachable from the integration branch), and the download facts of that build.
 7. The owner's yes to: merging, 0038 to 0042 on the live database, the server, the website, the release. Each is a step of its own.
 
@@ -191,6 +201,5 @@ Not needed for a closed test, needed before the public can join: PR-003, 006, 00
 ## Waiting for others (his word of 30 December, 22:40 UTC)
 
 - `opencode/web-001-beta5-metadata` 2f9a285 (DeepSeek, pushed Dec 30 23:04 UTC; one commit on the older `opencode/profile-image-editor`): `get.json`, `get-windows.json` and `get.js` are identical to the integration branch; `beta-publication-check.mjs` and its test are identical to `codex/beta5-distribution`; `downloads.test.js` conflicts and `web.yml` would undo newer lines. In Phase 6 take the publication check and its test, not the branch.
-- Codex's sign-in commit 1276e12: he recovers it. Reconcile in Phase 6.
 - DeepSeek's recovery ledger (DX-RECOVERY-001): investigation done, the ledger comes later. **DeepSeek is recovering the Smart Input reliability harness: nobody
   here touches that.**
