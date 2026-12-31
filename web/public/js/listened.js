@@ -154,9 +154,9 @@ function Full({ v, t, id, load, put }) {
         ${note.parts.map((p, i) => html`<div class="gap" key=${p.from}><${Panel}><p class="line"><b class="title grow">${PART[p.name] || `Part ${p.number || i + 1}`}</b><${When} t=${t} at=${p.at}/></p><p class="small cut">${p.first}</p>${p.does && html`<p>${p.does}</p>`}
           ${p.best && html`<p class="tiny strong bright">Close reading</p><${Point} p=${p.best} t=${t}/>`}${p.also && html`<${Point} p=${p.also} t=${t}/>`}${p.work && html`<p class="tiny strong bright">Work on</p><${Point} p=${p.work} t=${t} say=${say} how=${false}/>`}${p.puzzled && html`<p class="tiny strong bright">Couldn't place</p><${Point} p=${p.puzzled} t=${t} say=${say} how=${false}/>`}${p.rhymes && html`<p class="small">${p.rhymes}</p>`}<//></div>`)}
         ${note.numbers.length > 0 && html`<div class="gap"><${Panel}><p class="title">In numbers</p>${note.numbers.map((x) => html`<p class="small" key=${x}>${x}</p>`)}<//></div>`}`
-      : !waits && html`<${Panel}><p>A closer read of how the song develops, with specific passages, sound measurements when available, and options to explore.</p>
+      : !waits && html`<${Panel}><p>A closer read of how the song develops, with specific passages and options to explore.</p>
         ${state === 'failed' && html`<p class="small gold">He couldn't do it last time.</p>`}
-        ${!o.open ? html`<p class="small">${o.why === 'lyrics' ? 'Add lyrics, or start your song’s goal with “Instrumental” for a full review if sound measurements are available.' : 'He only reads English so far.'}</p>${o.why === 'lyrics' && html`<${Push} small look="quiet" text="Add lyrics" onClick=${() => session.open(`/edit/${id}`)}/>`}`
+        ${!o.open ? html`<p class="small">${o.why === 'lyrics' ? 'Add lyrics for a full review. If there are none, start your song’s goal with “Instrumental”.' : 'He only reads English so far.'}</p>${o.why === 'lyrics' && html`<${Push} small look="quiet" text="Add lyrics" onClick=${() => session.open(`/edit/${id}`)}/>`}`
           : html`<${Push} text=${o.free ? 'Use included review' : `Read it for ${o.credits} credits`} icon="Ear" onClick=${() => (o.free ? sendHim(id, { kind: 'full' }, load, "He's on it") : pay())}/>${!o.free && html`<p class="tiny">Membership includes weekly full reviews.</p>`}`}<//>`}`;
 }
 

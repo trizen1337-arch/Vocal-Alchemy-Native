@@ -82,7 +82,7 @@ const FLOWS = {
     await p.page.goto(`${town.url}/track/${id}`); await p.see('Lyrics').waitFor(); assert.equal(await p.page.getByText('Barvis listened').count(), 0);
     // Without lyrics, the full read explains what it needs and takes nobody's credits.
     await p.page.goto(`${town.url}/listened/${town.songs.gold}`);
-    await p.see('Add lyrics, or start your song’s goal with “Instrumental” for a full review if sound measurements are available.').waitFor();
+    await p.see('Add lyrics for a full review. If there are none, start your song’s goal with “Instrumental”.').waitFor();
     const bare = (await call('kaylo', 'GET', `/v1/tracks/${town.songs.gold}/barvis`)).barvis.offer;
     assert.deepEqual([bare.open, bare.why], [false, 'lyrics']);
     await p.press('Add lyrics'); await p.page.waitForURL(new RegExp(`/edit/${town.songs.gold}(?:[/?#]|$)`)); await p.done();

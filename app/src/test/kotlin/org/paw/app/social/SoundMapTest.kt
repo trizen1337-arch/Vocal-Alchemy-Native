@@ -90,6 +90,29 @@ class SoundMapTest {
         OpusExport.ears(m, raw) { true }.let { assertEquals(SongMeasure.SHORT, it.why); assertEquals(1, it.tries) }
     }
 
+    /** Every reason there is, all the way from the measuring to what the phone sends. */
+    @Test fun eachReasonIsSentAsWhatItWas() {
+        val was = OpusExport.measure
+        val quiet = File(folder.root, "quiet").apply { writeBytes(wav(48_000, 2, 16).readBytes().let { it.copyOf(44) + ByteArray(it.size - 44) }) }
+        val ways = listOf<Triple<String, File, () -> SongMeasure>>(
+            Triple(SongMeasure.TIME, wav(48_000, 2, 16)) { SongMeasure(0.0) { System.nanoTime() / 1e6 } },
+            Triple(SongMeasure.MEMORY, wav(48_000, 2, 16)) { SongMeasure { throw OutOfMemoryError("Failed to allocate 32 bytes") } },
+            Triple(SongMeasure.CODE, wav(48_000, 2, 16)) { SongMeasure { throw IllegalStateException("x") } },
+            Triple(SongMeasure.DAMAGED, wav(48_000, 2, 32, float = true).apply { writeBytes(readBytes().also { b -> for (i in 44 until b.size - 4 step 8) if (i / 40_000 % 3 == 0) { b[i] = 0; b[i + 1] = 0; b[i + 2] = 0xC0.toByte(); b[i + 3] = 0x7F } }) }) { SongMeasure { 0.0 } },
+            Triple(SongMeasure.SILENT, quiet) { SongMeasure { 0.0 } },
+        )
+        try {
+            for ((why, f, make) in ways) {
+                OpusExport.measure = make
+                val (_, h) = read(f, make())
+                assertEquals(why, h.why); assertNull(why, h.facts)
+                val q = Parcel.create(folder.newFolder(), "song", "Two", JSONObject(), null, null, null)
+                q.take(OpusExport.Made(folder.newFile(), folder.newFile(), 8_000, "", h.facts, "", h.why, h.tries), "0.1.0")
+                assertEquals(why, q.body.getJSONObject("mapped").getString("why")); assertEquals("android", q.body.getJSONObject("mapped").getString("on"))
+            }
+        } finally { OpusExport.measure = was }
+    }
+
     /** What is written on the phone's disk before anything is sent, and read again after the app was closed. */
     @Test fun itOutlivesTheApp() {
         val box = folder.newFolder(); fun file(s: String) = folder.newFile().apply { writeText(s) }

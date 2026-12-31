@@ -103,14 +103,14 @@ export function listen({ facts, lyrics, heard, words, style, typed = true, guess
   if (style.unknown.length) unsure.push(`I don’t know ${list(style.unknown.map((s) => `“${s.name}”`))} well enough to say what’s a fault in it, so I kept to what holds anywhere.`);
   if (guessed && style.name) unsure.push(`${list(guessed.map((x, i) => (i ? x : x[0].toUpperCase() + x.slice(1))))}: that’s my guess at the style, because you didn’t tag it. If it’s off, tag it and I’ll listen again.`);
   if (!style.name) unsure.push('You didn’t say what style it is, so I kept to what holds anywhere. Tag it and I’ll listen again.');
-  if (!lyrics?.lines.length) unsure.push(heard?.words ? 'I had no lyrics to read.' : heard ? 'I found no words in it from the available transcription, so this is about the sound alone.' : 'I had no words to read. This is based on the measurements available.');
+  if (!lyrics?.lines.length) unsure.push(heard?.words ? 'I had no lyrics to read.' : heard ? 'I made out no words in it.' : 'I had no words to read.');
   else if (!lyrics.english) unsure.push('I only read English so far, so I left the words alone.');
   else if (!typed && lead?.lead !== 'sound') unsure.push('I went by the words as I made them out. I get some of them wrong, so add your lyrics and I’ll read those.');
   if (heard?.untyped) unsure.push(`From ${time(heard.untyped.from)} to ${time(heard.untyped.to)} there are words that aren’t in the lyrics you typed. I left that stretch out of the lyric analysis. You can add it if you want it included.`);
   if (heard?.skipped?.length) unsure.push(`I caught nothing of lines ${heard.skipped[0]} to ${heard.skipped.at(-1)}. That can be my ears, so check that spot yourself.`);
-  if (words?.skipped) unsure.push('I went by the sound for this one and left the words alone.');
+  if (words?.skipped) unsure.push('I left the words alone on this one.');
   if (words?.failed) unsure.push('I couldn’t get to the lyrics this time.');
-  if (!facts) unsure.push('I couldn’t measure the sound this time.');
+  // Without measurements the sound is left out, and nothing is said of it: that is for the owner's count (mapcount.js).
   // The tag decides, always. Where the words don't go with it, that is said, and the artist can change the one or leave the other.
   const other = words?.fits === 'no' && words.soundsLike && style.name ? `You tagged it ${style.name}, so that’s what I went by. The words read more like ${words.soundsLike} to me. If that’s closer, change the tag and I’ll listen again.` : null;
   return { by: 'Barvis', wentBy: style.name, other, ask, about: words?.about || null, good: order(lead?.lead, fromWords, good, moves, lead?.parts), fix: [...fix, ...weak].slice(0, 3), puzzled, unsure, ...(lead && { lead: lead.lead, ...(lead.parts?.length > 1 && { leads: lead.parts.map((p) => ({ from: Math.round(p.from), to: Math.round(p.to), how: p.how, by: p.lead })) }) }) };
@@ -185,7 +185,7 @@ export function instrumentalFull(facts, kinds) {
     : null);
   return {
     by: 'Barvis', wentBy: [...kinds.sound, ...kinds.writing].join(', ') || null, about: null,
-    path: 'This instrumental review uses the available export measurements. The suggested comparisons can help you assess the shape and contrast you intended.',
+    path: 'The suggested comparisons can help you assess the shape and contrast you intended.',
     next, parts: sections, numbers: numbers(facts, null), failed: false,
   };
 }

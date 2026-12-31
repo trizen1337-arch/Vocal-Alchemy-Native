@@ -533,10 +533,10 @@ private fun Full(session: SocialSession, v: BarvisSong, t: Track?, id: String, l
         }
         if (note.numbers.isNotEmpty()) Box(Modifier.padding(top = 10.dp)) { Panel { Text("In numbers", style = Type.title); for (x in note.numbers) Text(x, style = Type.small) } }
     } else if (!waits && o != null) Panel {
-        Text("A closer read of how the song develops, with specific passages, sound measurements when available, and options to explore.", style = Type.body)
+        Text("A closer read of how the song develops, with specific passages and options to explore.", style = Type.body)
         if (v.fullState == "failed") Text("He couldn't do it last time.", style = Type.small.copy(color = Colors.warn))
         if (!o.open) {
-            Text(if (o.why == "lyrics") "Add lyrics, or start your song’s goal with “Instrumental” for a full review if sound measurements are available." else "He only reads English so far.", style = Type.small)
+            Text(if (o.why == "lyrics") "Add lyrics for a full review. If there are none, start your song’s goal with “Instrumental”." else "He only reads English so far.", style = Type.small)
             if (o.why == "lyrics") Push("Add lyrics", { session.open(Route.EditTrack(id)) }, look = Look.Quiet, height = 38.dp)
         } else {
             o.includedRemaining?.let { left -> Text("Membership · ${count(left, "full review")} available on your rolling 7-day plan", style = Type.small) }

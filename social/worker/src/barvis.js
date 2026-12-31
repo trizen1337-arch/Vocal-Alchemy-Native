@@ -272,7 +272,7 @@ export async function work(env) {
     if (!r) throw new Error('the model gave nothing to go by');
     // The third time, what did work is shown, and it says what is missing. With nothing at all there is nothing to show.
     if (r.missed?.length && (!last || (!song.facts && !heard))) throw new Error(`missing: ${r.missed}`);
-    if (track.duration_ms > B.listenMs) r.unsure?.push('It’s long, so I didn’t listen for every word. I read your lyrics and measured the sound.');
+    if (track.duration_ms > B.listenMs) r.unsure?.push('It’s long, so I didn’t listen for every word.');
     // What was on purpose the last time still is.
     const lines = new Set(meant.filter((m) => m.startsWith('line:'))), stays = (p) => !p?.quote || !lines.has(lineOf(p.quote));
     if (r.fix) { r.fix = r.fix.filter(stays); r.puzzled = r.puzzled.filter(stays); }

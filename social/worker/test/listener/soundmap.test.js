@@ -65,6 +65,22 @@ test('every post goes up, and the owner sees the count', async () => {
   w.env.DB.db.exec('DROP TABLE sound_maps'); const was = console.error; console.error = () => {}; await post({ facts: heard(), mapped: { why: '', ...app } }); console.error = was;
 });
 
+test('each way it can fail is written down as what it was, from the phone and from the website', async () => {
+  const w = world(); w.env.BARVIS_LEADS = 'true';
+  const ann = await w.user('ann'), was = console.warn; console.warn = () => {};
+  const f = heard(), { map, ...rest } = f, wrongs = { shape: change(f, (r) => r.map((x) => x.slice(1))), length: change(f, (r) => r.slice(0, 40)), implausible: change(f, (r) => [...r].reverse()) };
+  const ways = [...['time', 'memory', 'damaged', 'code', 'load'].map((why) => [why, why, 'failed', null]), ...Object.entries(wrongs).map(([why, facts]) => [why, '', 'failed', facts]), ['short', 'short', 'missing', null], ['silent', 'silent', 'missing', null], ['', '', 'worked', f]];
+  for (const on of ['android', 'web']) for (const [why, said, state, facts] of ways) {
+    w.env.DB.db.exec('DELETE FROM sound_maps');
+    const r = await w.post('/v1/tracks', ann, { title: 'One', durationMs: 60_000, facts, mapped: { why: said, app: '0.1.0', on, tries: 1 } });
+    assert.equal(r.status, 201, `${on} ${why}`);
+    const { day, ...row } = w.env.DB.db.prepare('SELECT * FROM sound_maps').get();
+    assert.deepEqual({ ...row }, { state, why, app: '0.1.0', platform: on, n: 1 });
+    w.env.DB.db.prepare('UPDATE tracks SET created_at = 0 WHERE id = ?').run(r.body.id);
+  }
+  console.warn = was;
+});
+
 test('off, nothing is counted and nothing is kept', async () => {
   const w = world(), ann = await w.user('ann'), r = await w.post('/v1/tracks', ann, { title: 'One', durationMs: 60_000, facts: heard(), mapped: { why: '', app: '1', on: 'web' } });
   assert.equal(r.status, 201); assert.equal(w.sql('SELECT COUNT(*) n FROM sound_maps').n, 0);

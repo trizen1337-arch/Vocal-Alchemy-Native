@@ -55,6 +55,13 @@ test('hard cases with the app’s own code', { skip: !at && 'the site isn’t bu
   };
   for (const [name, [s, f, state, why]] of Object.entries(cases)) { const r = await song(s, f); assert.deepEqual([r.out.state, r.why, r.tries], [state, why, 1], name); if (state === 'worked') assert.equal(r.facts.map.rows.length, Math.floor(s), name); }
 });
+test('each reason, from the app’s own code, when that is what happens', { skip: !at && 'the site isn’t built here' }, async () => {
+  // The clock is the one thing the code asks the page for, so that is where it is made to go wrong.
+  const was = performance.now, broke = async (f) => { let n = 0; const own = was.bind(performance); const load = async () => ({ id: 'real', open: () => { const m = globalThis.deivoxSongFacts(); return { ...m, add: (b, c) => { performance.now = () => f(++n, own()); try { m.add(b, c); } finally { performance.now = was; } } }; } }); const s = new Float32Array(RATE * 20).map((_, i) => tone(i / RATE)); return hear(s, s, s.length, { load }); };
+  for (const [why, tries, f] of [['time', 1, (n) => n * 5000], ['memory', 2, () => { throw new RangeError('Array buffer allocation failed'); }], ['memory', 2, () => { throw new RangeError('Invalid array length'); }], ['code', 2, () => { throw new TypeError('x is not a function'); }]]) {
+    const r = await broke(f); assert.deepEqual([r.why, r.tries, r.facts], [why, tries, null]); assert.deepEqual(outcomeOf(r.facts, { why: r.why, app: '1', on: 'web' }, 20_000), { state: 'failed', why, app: '1', platform: 'web' });
+  }
+});
 test('the longest song there may be', { skip: !at && 'the site isn’t built here' }, async () => {
   // Fifteen minutes, the same half minute over and over, so that the test needs little memory itself.
   const m = globalThis.deivoxSongFacts(), n = RATE / 4, both = Float32Array.from({ length: n * 2 }, (_, i) => tone((i >> 1) / RATE)), from = performance.now();

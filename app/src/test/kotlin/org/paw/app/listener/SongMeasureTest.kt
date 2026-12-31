@@ -84,5 +84,13 @@ class SongMeasureTest {
         }
     }
 
+    @Test fun `a clock that really runs out, and memory that really does`() {
+        hear(20.0, SongMeasure(0.0) { System.nanoTime() / 1e6 }) { t, _ -> tone(t) }.let { assertNull(it.json); assertEquals(SongMeasure.TIME, it.why) }
+        // The machine's own error, not one made up here.
+        var n = 0; val hog = ArrayList<LongArray>()
+        val g = try { hear(20.0, SongMeasure { if (++n == 9) while (true) hog += LongArray(Int.MAX_VALUE - 8); 0.0 }) { t, _ -> tone(t) } } finally { hog.clear() }
+        assertNull(g.json); assertEquals(SongMeasure.MEMORY, g.why)
+    }
+
     @Test fun `asked twice it says nothing twice`() { val m = SongMeasure { 0.0 }; assertNull(m.finish()); assertNull(m.finish()); assertNotNull(m.why) }
 }
