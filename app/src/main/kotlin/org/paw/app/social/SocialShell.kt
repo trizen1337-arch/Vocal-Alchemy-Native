@@ -94,7 +94,7 @@ fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
             Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                 val top = session.stack.lastOrNull()
                 val bar = top == null
-                val mini = session.player.about != null && top !is Route.Judge && top != Route.Playing && (top as? Route.TrackPage)?.id != session.player.current
+                val mini = session.young == null && (!session.signedIn || session.me != null) && session.player.about != null && top !is Route.Judge && top != Route.Playing && (top as? Route.TrackPage)?.id != session.player.current
                 // What stands under the screen keeps clear of the phone's own bar for it.
                 val under = (if (bar) BAR else 0.dp) + (if (mini) MINI else 0.dp)
                 Box(
@@ -112,6 +112,12 @@ fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
                     }
                     screens.SaveableStateProvider(key) {
                         when {
+                            session.young != null && top != null && !youngAllows(session.young, top) -> YoungSongsPage(session)
+                            top == Route.Shelf -> ShelfSongsPage(session)
+                            session.young != null && top == null && session.tab == Tab.Studio -> studio()
+                            session.young != null && top == null && session.tab == Tab.Me -> YoungMePage(session)
+                            session.young != null && top == null -> YoungSongsPage(session)
+                            session.signedIn && session.me == null && !(top == null && session.tab == Tab.Studio) && top != Route.Account && top != Route.Problem && top != Route.Credits -> Empty(Glyph.Lock, "Checking your account", "Your studio still works on this device.", "Try again") { session.refreshMe() }
                             top == Route.Account -> AccountScreen(session)
                             // Not being able to sign in is a problem too.
                             top == Route.Problem || top == Route.Credits -> Screen(top, session)
@@ -126,7 +132,7 @@ fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
                         }
                     }
                 }
-                val ways = session.uploads.all.take(3) + listOfNotNull(session.fetching)
+                val ways = if (session.young != null || (session.signedIn && session.me == null)) emptyList() else session.uploads.all.take(3) + listOfNotNull(session.fetching)
                 ways.forEachIndexed { i, p -> GoingUp(session, p, last = !bar && !mini && i == ways.lastIndex) }
                 if (mini) MiniPlayer(session, last = !bar)
                 if (bar) BottomBar(session)
@@ -225,6 +231,17 @@ private fun GoingUp(session: SocialSession, p: Posting, last: Boolean) {
 
 @Composable
 private fun BottomBar(session: SocialSession) {
+    if (session.young != null || (session.signedIn && session.me == null)) {
+        Row(Modifier.fillMaxWidth().background(Colors.panel).navigationBarsPadding().height(BAR), verticalAlignment = Alignment.CenterVertically) {
+            for (t in listOf(Tab.Feed, Tab.Studio, Tab.Me)) {
+                Column(Modifier.weight(1f).fillMaxHeight().clickable { session.select(t) }.semantics { contentDescription = if (t == Tab.Feed) "Songs" else t.label }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Icon(t.glyph, if (session.tab == t) Colors.accent else Colors.dim, 24.dp)
+                    Text(if (t == Tab.Feed) "Songs" else t.label, style = Type.tiny)
+                }
+            }
+        }
+        return
+    }
     Box(Modifier.fillMaxWidth().background(Colors.panel), contentAlignment = Alignment.TopCenter) {
         Row(Modifier.navigationBarsPadding().height(BAR).widthIn(max = 560.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val tabs = if (session.listener) Tab.forListeners else Tab.forArtists
@@ -451,6 +468,10 @@ private fun Screen(route: Route, session: SocialSession) {
         Route.TwoStep -> TwoStepPage(session)
         Route.NewPassword -> NewPasswordPage(session)
         Route.Blocked -> BlockedPage(session)
+        Route.YoungPost -> YoungPostPage(session)
+        Route.Parent -> ParentPage(session)
+        Route.YoungPeople -> YoungPeoplePage(session)
+        Route.Shelf -> ShelfSongsPage(session)
         Route.QuietPages -> QuietPagesPage(session)
         is Route.QuietPageRoute -> QuietPageScreen(session, route.id)
         is Route.QuietSongRoute -> QuietSongPage(session, route.page)

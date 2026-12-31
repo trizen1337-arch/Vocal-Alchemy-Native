@@ -130,5 +130,13 @@
  {
   "words": "Android Software Development Kit License",
   "why": "Only the copy of the app from Google Play has that library in it."
+ },
+ {
+  "words": "Checking your account",
+  "why": "Native account loading guard when a saved token has not yet returned an age-aware profile."
+ },
+ {
+  "words": "Your studio still works on this device.",
+  "why": "Native offline account loading guard; the local studio remains available."
  }
 ]

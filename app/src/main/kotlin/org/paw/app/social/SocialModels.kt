@@ -41,6 +41,15 @@ data class Link(val kind: String, val url: String)
 
 data class CrewTag(val name: String, val slug: String, val picture: String?, val hiring: Boolean)
 
+/** The server, not a local age guess, decides the restricted experience. */
+data class YoungAccess(val group: String, val state: String, val mayPost: Boolean, val parent: String?) {
+    val open get() = state == "open" && group in setOf("13_15", "16_17")
+    val canPost get() = open && group == "16_17" && mayPost
+    companion object {
+        fun from(o: JSONObject) = YoungAccess(o.optString("group"), o.optString("state", "closed"), o.optBoolean("mayPost"), o.str("parent"))
+    }
+}
+
 data class Profile(
     val person: Person,
     val bio: String,
@@ -92,6 +101,8 @@ data class Profile(
     /** Whether the house rules are agreed to. Null from a server that doesn't say. */
     val rulesAccepted: Boolean? = null,
     val publicProfileUrl: String? = null,
+    val young: YoungAccess? = null,
+    val plain: Boolean = false,
 ) {
     val handle: String get() = person.handle
     val isTeam: Boolean get() = team > 0
@@ -139,6 +150,8 @@ data class Profile(
                 hereFor = o.str("hereFor") ?: "make",
                 rulesAccepted = if (o.has("rulesAccepted")) o.optBoolean("rulesAccepted") else null,
                 publicProfileUrl = o.str("publicProfileUrl"),
+                young = o.optJSONObject("young")?.let(YoungAccess::from),
+                plain = o.optBoolean("plain") || o.optJSONObject("young") != null,
                 // A server from before there were mods only says that someone is an admin.
                 team = o.optInt("team", if (o.optBoolean("owner")) 3 else if (o.str("role") == "admin") 2 else 0),
                 waiting = o.optInt("waiting"),
@@ -911,3 +924,4 @@ internal fun JSONArray?.objects(): List<JSONObject> =
 internal inline fun <T : Any> JSONObject.list(name: String, make: (JSONObject) -> T?): List<T> = optJSONArray(name).objects().mapNotNull { make(it) }
 
 internal fun JSONObject.strings(name: String): List<String> = optJSONArray(name)?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList()
+

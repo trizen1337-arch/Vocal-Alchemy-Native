@@ -1,0 +1,33 @@
+name: Youth screens (isolated)
+on:
+  push:
+    branches: ['codex/youth-family-screens']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17', cache: gradle }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:compileDebugKotlin
+      - run: tools/fetch_test_runtime.sh
+      - run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:testDebugUnitTest --tests 'org.paw.app.social.YoungAccessTest' --tests 'org.paw.app.social.StoreAgeTest'
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm test --prefix social/worker
+      - run: npm test --prefix web
+      - run: npm install --no-save --no-audit --no-fund playwright@1.66.1
+      - run: npx playwright install --with-deps chromium
+      - run: node web/test/young-browser.js

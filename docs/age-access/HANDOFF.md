@@ -122,3 +122,18 @@ The FTC's duty to take intimate pictures down within 48 hours of a request, also
 ## For Codex
 
 Take the newest commit of this branch into `codex/deivox-one-app-2`, rename the migration to 0049, run the server's and the website's tests, then do "Not built" 1, 5 and 3 in that order.
+
+## Codex continuation — Dec 31, 2026 (isolated, not approved for release)
+
+Branch: `codex/youth-family-screens`, based on `edf75f4db443a99493400781235d181e2fb2c2fa`.
+The original family-pages head `c087065c` is already in that integration ancestry; no old branch was merged or overwritten.
+The earlier "Not built" list above is historical; this checkpoint supersedes items 1 and 5 only to the extent indicated below.
+
+- Android implementation: restricted Songs / Studio / Me shell, waiting/closed/pending states, parent code, approved songs (New/Picked/Kept), manual single-track play, keep/report, own song download/delete, permission-gated 16–17 upload, adult guardian controls and owner approval, anonymous shelf, admin shelf review and audit words. Route allowlist and stopping on `user.plain` added. No new SDK or service. Android compilation and real-device behavior not yet verified.
+- Browser: added a synthetic-account local-only regression for guest shelf, direct restricted routes, parent/owner approval, posting toggle and revocation. Chromium execution blocked locally by missing browser executable; isolated CI workflow included.
+- Backend baseline and repeat: 546 passing; web repeat: 82 passing, 4 skipped (including the new consent parity test). Synthetic browser fixture API approval/permission/revocation sequence passed; browser UI itself did not run. No server, migration, live configuration or published policy changed.
+- Still required: run isolated CI (including JVM tests), test Android on a real phone with age states/guardian permission changes, check offline start and local Studio, verify no autoplay or playback receipts, check actual Play age signal and legal/SDK distribution approval. The existing Play adult gate deliberately remains.
+- Review before activation: parent relationships must remain discoverable for revocation/deletion even if youth flags are turned off (current GET /v1/parent returns an empty list when off); audit direct audio access vs blocked-account filtering; add anonymous shelf reporting. A guardian code alone is not proof of legal guardianship.
+- Policy draft requirements (not publication): review retained data, account eligibility, guardian verification/revocation/deletion, youth voice/audio and moderation, public posting, shelf privacy and limits, reporting and age correction, no behavioral feed or autoplay, and Play target audience/Data safety disclosures. Do not claim legal compliance or enable children until independent review and owner approval.
+
+All six family/youth feature flags remain unchanged/off; no production migration, deployment, release, or merge. Beta 6 is not touched.

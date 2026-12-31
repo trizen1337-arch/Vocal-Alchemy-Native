@@ -80,6 +80,10 @@ internal fun Deed.words(): String {
         "feature" -> "featured $it"
         "unfeature" -> "took $it off Featured"
         "shelf" -> "put $it on a Deivox playlist"
+        "kidshelf" -> "put $it on the shelf for children"
+        "unkidshelf" -> "took $it off the shelf for children"
+        "young_ok" -> "approved the guardian agreement for $it"
+        "young_no" -> "sent the guardian agreement for $it back"
         "official" -> "made $it a Deivox playlist"
         "unofficial" -> "gave $it back as a normal playlist"
         "beatday" -> "made $it the beat of the day"
@@ -177,6 +181,23 @@ fun SocialSession.teamTools(type: String, id: String, then: () -> Unit = {}) {
                         if (x.can("dismiss")) Push(if (x.status == "hidden") "It's fine, put it back" else "It's fine", { close(); if (x.status == "hidden") act("restore", "It's back up") else act("dismiss", "Closed") }, Modifier.fillMaxWidth(), look = Look.Quiet, height = 42.dp)
                     }
                     Picking(this@teamTools, type, id, x, load, then, close)
+                    if (type == "track" && (me?.team ?: 0) > 1) {
+                        val flags = this@teamTools.load("features") { api.features() }.value
+                        if (flags?.kidsShelf == true) {
+                            val shelf = this@teamTools.load("kids-shelf") { api.get("/v1/shelf") }.value
+                            if (shelf != null) {
+                                val there = shelf.list("songs") { it.optString("id") }.contains(id)
+                                if (there) MenuRow("Take it off the shelf for children", Glyph.Trash) {
+                                    close(); guarded { api.delete("/v1/shelf/$id"); forgetKept("kids-shelf"); again() }
+                                } else if (x.status == "live") MenuRow("Put it on the shelf for children", Glyph.Music, about = "Only after listening to all of it") {
+                                    close()
+                                    ask("Put it on the shelf for children?", "Anybody hears it there without an account, children too. Only when you listened to all of it: no explicit words, nothing sexual, no drugs or weapons, nothing about where someone lives.", "I heard it all", danger = false) {
+                                        guarded { api.put("/v1/shelf/$id", "heard" to true); forgetKept("kids-shelf"); again() }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     if (x.can("untest")) {
                         Section("Set aside")
                         MenuRow("Put it back where people hear it", Glyph.Refresh, about = "It's set aside to check judges with, and nobody else sees it") { close(); guarded { api.post("/v1/admin/calibration", "trackId" to id, "on" to false); message = "It's back"; again() } }
