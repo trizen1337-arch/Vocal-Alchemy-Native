@@ -58,7 +58,7 @@ class Uploads extends Store {
 
   prepare(key, blob, preview) { if (this.shrink?.fits(key, preview)) return; this.shrink?.stop(); this.shrink = new Shrink(key, blob, preview); this.emit(); }
   /** The form is closed: a song that isn't done yet needn't be. */
-  leave(key) { if (this.shrink?.key === key && !this.shrink.done) { this.shrink.stop(); this.shrink = null; this.emit(); } }
+  leave(key) { if (this.shrink && this.shrink.key === key && !this.shrink.done) { this.shrink.stop(); this.shrink = null; this.emit(); } }
 
   // Posting -------------------------------------------------------------------
   post(s) {

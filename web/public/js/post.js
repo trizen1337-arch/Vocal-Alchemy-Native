@@ -149,7 +149,7 @@ export function PostPhotoPage({ params }) {
 
 const tempoIn = (name) => (/(\d{2,3})[ _-]?bpm/i.exec(name) || [0, ''])[1];
 export function PostBeatPage({ params }) {
-  const [start] = useState(() => session.handed.get(params.get('with')) || {}), [s, setS] = useState(start.s || null), [d, set] = useState(start.d || { title: '', about: '', bpm: '', key: '', genre: '', mine: false, cover: null }), on = (k) => (v) => set((o) => ({ ...o, [k]: v }));
+  const [start] = useState(() => session.handed.get(params.get('with')) || {}), [s, setS] = useState(start.s ? (start.s.key ? start.s : { ...mixed(start.s), note: start.s.note }) : null), [d, set] = useState(start.d || { title: '', about: '', bpm: '', key: '', genre: '', mine: false, cover: null }), on = (k) => (v) => set((o) => ({ ...o, [k]: v }));
   const ready = useReady(s, false);
   const pick = (x) => { set((o) => ({ ...o, title: !o.title.trim() || (s && o.title === titleOf(s.name)) ? titleOf(x.name) : o.title, bpm: !o.bpm || (s && o.bpm === tempoIn(s.name)) ? tempoIn(x.name) : o.bpm })); setS(x); };
   if (!s) return html`<${Page} title="Share a beat" close><${Scroll}><div class="gapy"><p class="small pad gapy">Anyone can record on it, and every song made with it carries your name.</p><${BeatChoices} onPick=${pick}/></div><//><//>`;
