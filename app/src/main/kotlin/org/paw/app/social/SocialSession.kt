@@ -30,17 +30,17 @@ import org.json.JSONObject
 /** Whether this device was last used by somebody who only listens, for before the server has answered. */
 private const val LISTENER = "listener"
 
-/** What can stand behind the bottom bar. Which four it shows is [forArtists] or [forListeners], with + in the middle. */
+/** What can stand behind the bottom bar. Which of them it shows is [forArtists] or [forListeners], the first two before the +. Radio is for everybody. */
 enum class Tab(val label: String, val glyph: Glyph) {
     Feed("Feed", Glyph.Home),
     Studio("Studio", Glyph.Mic),
-    Listen("Listen", Glyph.Headphones),
+    Radio("Radio", Glyph.Radio),
     Discover("Discover", Glyph.Search),
     Me("Me", Glyph.Person);
 
     companion object {
-        val forArtists = listOf(Feed, Studio, Discover, Me)
-        val forListeners = listOf(Feed, Listen, Discover, Me)
+        val forArtists = listOf(Feed, Studio, Radio, Discover, Me)
+        val forListeners = listOf(Feed, Radio, Discover, Me)
     }
 }
 
@@ -121,7 +121,6 @@ sealed interface Route {
     data class HelperPage(val handle: String) : Route
     data object Money : Route
     data object Radio : Route
-    data object Listen : Route
     /** A station by its key: "you", "mood:dark", "song:t_1". */
     data class StationPage(val key: String) : Route
     data object Playing : Route
@@ -295,7 +294,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
     fun hideSheet() { sheet = null }
 
     fun open(route: Route) {
-        if (route == Route.Listen && listener) return select(Tab.Listen)
+        if (route == Route.Radio) return select(Tab.Radio)
         hideSheet()
         if (stack.lastOrNull() != route) stack = stack + route
     }
@@ -360,8 +359,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
             "stats" -> open(Route.MyStats)
             "problems" -> open(Route.Problems)
             "membership" -> open(Route.MembershipPage)
-            "radio" -> open(Route.Radio)
-            "listen" -> open(Route.Listen)
+            "radio", "listen" -> open(Route.Radio)
             "station" -> open(Route.StationPage(id))
             "reports" -> open(Route.Reports)
             "team" -> open(Route.Team)

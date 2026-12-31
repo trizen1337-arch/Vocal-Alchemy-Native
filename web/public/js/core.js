@@ -201,10 +201,8 @@ export const clock = (ms) => { const s = Math.max(0, Math.floor((ms || 0) / 1000
 
 // Where we are ---------------------------------------------------------------
 
-export const TABS = { '/': 'feed', '/studio': 'studio', '/discover': 'discover', '/me': 'me' };
-/** What stands behind the app's tabs. Listen is one of them for whoever only listens, and a page like any other for everybody else. */
-const tabOf = (path) => TABS[path] || (path === '/listen' && session.listener ? 'listen' : undefined);
-const pathOf = (tab) => (tab === 'listen' ? '/listen' : Object.keys(TABS).find((k) => TABS[k] === tab));
+export const TABS = { '/': 'feed', '/studio': 'studio', '/radio': 'radio', '/listen': 'radio', '/discover': 'discover', '/me': 'me' };
+const pathOf = (tab) => Object.keys(TABS).find((k) => TABS[k] === tab);
 const SETTLED = 3000;
 let seq = 0;
 
@@ -247,7 +245,7 @@ class Session extends Store {
   start() {
     history.scrollRestoration = 'manual';
     const at = location.pathname + location.search;
-    if (tabOf(location.pathname)) this.tab = tabOf(location.pathname); else { this.stack = [{ key: ++seq, path: at }]; this.first = true; }
+    if (TABS[location.pathname]) this.tab = TABS[location.pathname]; else { this.stack = [{ key: ++seq, path: at }]; this.first = true; }
     history.replaceState({ n: this.stack.length, tab: this.tab }, '', at);
     addEventListener('popstate', (e) => this.#moved(e.state));
     addEventListener('online', () => this.cameBack());
@@ -267,14 +265,14 @@ class Session extends Store {
     else if (n < this.stack.length) this.stack = this.stack.slice(0, n);
     else if (n > this.stack.length || (n && this.stack[n - 1].path !== at)) this.stack = [...this.stack.slice(0, n - 1), { key: ++seq, path: at }];
     if (state?.tab) this.tab = state.tab;
-    else if (tabOf(location.pathname)) this.tab = tabOf(location.pathname);
+    else if (TABS[location.pathname]) this.tab = TABS[location.pathname];
     this.emit();
     const then = this.#then; this.#then = null; then?.();
   }
   get path() { return this.stack.length ? this.stack[this.stack.length - 1].path : pathOf(this.tab); }
   open = (path) => {
     this.sheet = null;
-    if (tabOf(path)) return this.select(tabOf(path));
+    if (TABS[path]) return this.select(TABS[path]);
     if (this.path !== path) {
       this.stack = [...this.stack, { key: ++seq, path }];
       history.pushState({ n: this.stack.length, tab: this.tab }, '', path);

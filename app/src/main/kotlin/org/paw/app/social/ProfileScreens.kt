@@ -216,7 +216,7 @@ private fun LazyListScope.songTab(session: SocialSession, p: Profile, songs: Loa
     val all = songs.value?.filter { it.id !in session.gone }
     if (all == null) { item { Ready(songs) {} }; return }
     if (all.isEmpty()) {
-        item { if (mine && session.listener) Empty(Glyph.Heart, "Songs you like are under Listen", "Your page shows who you are and who you follow.", "Songs you like") { session.open(Route.Liked) } else if (mine) Empty(Glyph.Music, "Nothing posted yet", "Export a mix in the studio, or pick a file from any app.", "Post a song") { session.open(Route.Post()) } else Empty(Glyph.Music, "Nothing posted yet", "${p.person.label} hasn't put anything up.") }
+        item { if (mine && session.listener) Empty(Glyph.Heart, "Songs you like are under Radio", "Your page shows who you are and who you follow.", "Songs you like") { session.open(Route.Liked) } else if (mine) Empty(Glyph.Music, "Nothing posted yet", "Export a mix in the studio, or pick a file from any app.", "Post a song") { session.open(Route.Post()) } else Empty(Glyph.Music, "Nothing posted yet", "${p.person.label} hasn't put anything up.") }
         return
     }
     p.pinned?.let { pin -> item { Column(Modifier.padding(top = 8.dp)) { Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) { Icon(Glyph.Pin, Colors.warn, 13.dp); Text("  At the top", style = Type.tiny.copy(color = Colors.warn)) }; SongRow(pin, session, all, trail = { SongEnd(pin, session) }) } } }

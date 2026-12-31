@@ -69,7 +69,7 @@ function SongTab({ p, songs, mine }) {
   const [order, setOrder] = useState(0);
   return html`<${Ready} load=${songs}>${(list) => {
     const all = list.filter((t) => !session.gone.has(t.id));
-    if (!all.length) return mine && session.listener ? html`<${Empty} g="Heart" title="Songs you like are under Listen" body="Your page shows who you are and who you follow." action="Songs you like" onAction=${() => session.open('/liked')}/>` : mine ? html`<${Empty} g="Music" title="Nothing posted yet" body="Export a mix in the studio, or pick a file from any app." action="Post a song" onAction=${() => session.open('/post')}/>` : html`<${Empty} g="Music" title="Nothing posted yet" body=${`${label(p)} hasn't put anything up.`}/>`;
+    if (!all.length) return mine && session.listener ? html`<${Empty} g="Heart" title="Songs you like are under Radio" body="Your page shows who you are and who you follow." action="Songs you like" onAction=${() => session.open('/liked')}/>` : mine ? html`<${Empty} g="Music" title="Nothing posted yet" body="Export a mix in the studio, or pick a file from any app." action="Post a song" onAction=${() => session.open('/post')}/>` : html`<${Empty} g="Music" title="Nothing posted yet" body=${`${label(p)} hasn't put anything up.`}/>`;
     const by = [(a, b) => b.liveAt - a.liveAt, (a, b) => b.plays - a.plays, (a, b) => b.likes - a.likes][order];
     const rest = all.filter((t) => t.id !== p.pinned?.id); if (order) rest.sort(by);
     return html`${p.pinned && html`<p class="tiny gold line pinline"><${Icon} g="Pin" size=${13}/>At the top</p><${SongRow} track=${p.pinned} from=${all} trail=${html`<${SongEnd} t=${p.pinned}/>`}/>`}

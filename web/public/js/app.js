@@ -4,7 +4,7 @@
 // neither.
 import { html, render, useState, useEffect, useRef, useLayoutEffect } from './vendor/preact.js';
 import { act } from './look.js';
-import { session, useSession, useStore, Front, copy, api } from './core.js';
+import { session, useSession, useStore, Front, TABS, copy, api } from './core.js';
 import { player, listens } from './player.js';
 import { uploads } from './uploads.js';
 import { moveWith } from './beat.js';
@@ -33,7 +33,7 @@ import { studio } from './door.js';
 import { askBarvis } from './barvis.js';
 import { GetFeedbackPage, ReviewQueuePage, WriteReviewPage } from './reviews.js';
 import { ListenedPage, StylesPage, StylePage } from './listened.js';
-import { ListenPage, StationPage, PlayingPage, ExplorePage, WordPage, LikedPage, HistoryPage, ListeningPage, BeatsLikePage, listenKeys } from './listen.js';
+import { StationPage, PlayingPage, ExplorePage, WordPage, LikedPage, HistoryPage, ListeningPage, BeatsLikePage, listenKeys } from './listen.js';
 import { ears } from './ears.js';
 import { TitlePaints } from './title.js';
 import { QuietPagesPage, QuietPagePage, QuietSongPage, QuietPeoplePage } from './quiet.js';
@@ -51,7 +51,7 @@ const ROUTES = [
   ['/crew/:id', CrewPage], ['/crews', CrewsPage], ['/crew-new', NewCrewPage], ['/crew-edit/:id', EditCrewPage], ['/contests', ContestsPage], ['/contest/:id', ContestScreen], ['/beatday', BeatDayScreen], ['/charts/:id', ChartsPage], ['/battles', BattlesPage], ['/battle/:id', BattleScreen],
   ['/cyphers', CollabsPage], ['/cypher/:id', CypherScreen], ['/new-cypher', NewCypher], ['/verse', GetVersePage], ['/beats', BeatsPage], ['/beat/:id', BeatScreen], ['/post-beat', PostBeatPage], ['/post', PostPage], ['/photo', PostPhotoPage], ['/judge', JudgePage], ['/feedback', FeedbackScreen], ['/feedback/:id', FeedbackScreen], ['/activity', ActivityPage], ['/career', CareerScreen],
   ['/search', SearchPage], ['/tag/:id', TagScreen], ['/featured', FeaturedPage], ['/playlist/:id', PlaylistScreen], ['/playlists', PlaylistsPage], ['/chats', ChatsPage], ['/chat-new', NewChatPage], ['/chat/:id', ChatPage], ['/room-new', NewRoomPage], ['/room-info/:id', RoomInfoPage], ['/room-add/:id', AddToRoomPage], ['/room/:id', RoomScreen],
-  ['/collabs', CollabsPage], ['/collab/new', NewCollabPage], ['/collab/:id', AnyCollab], ['/account', AccountScreen, true], ['/settings', SettingsPage], ['/beta', PlayBetaPage], ['/security', SecurityPage], ['/two-step', TwoStepPage], ['/password', NewPasswordPage], ['/blocked', BlockedPage], ['/membership', MembershipPage], ['/store', MembershipPage], ['/shop', ShopPage], ['/radio', RadioPage], ['/listen', ListenPage], ['/station/:id', StationPage], ['/playing', PlayingPage], ['/explore', ExplorePage], ['/explore/:id', WordPage], ['/liked', LikedPage], ['/history', HistoryPage], ['/listening', ListeningPage], ['/beats-like', BeatsLikePage], ['/radio-picks', RadioPicksPage], ['/stats', MyStatsPage],
+  ['/collabs', CollabsPage], ['/collab/new', NewCollabPage], ['/collab/:id', AnyCollab], ['/account', AccountScreen, true], ['/settings', SettingsPage], ['/beta', PlayBetaPage], ['/security', SecurityPage], ['/two-step', TwoStepPage], ['/password', NewPasswordPage], ['/blocked', BlockedPage], ['/membership', MembershipPage], ['/store', MembershipPage], ['/shop', ShopPage], ['/station/:id', StationPage], ['/playing', PlayingPage], ['/explore', ExplorePage], ['/explore/:id', WordPage], ['/liked', LikedPage], ['/history', HistoryPage], ['/listening', ListeningPage], ['/beats-like', BeatsLikePage], ['/radio-picks', RadioPicksPage], ['/stats', MyStatsPage],
   ['/listened/:id', ListenedPage], ['/styles', StylesPage], ['/style/:id', StylePage], ['/quiet', QuietPagesPage], ['/quiet/:id', QuietPagePage], ['/quiet-song/:id', QuietSongPage], ['/quiet-people', QuietPeoplePage], ['/safety', SafetyDeskPage], ['/safety/:id', SafetyCasePage], ['/team', TeamPage], ['/team-log', TeamLogPage], ['/helpers', HelpersPage], ['/helper/:id', HelperPage], ['/money', MoneyPage], ['/reports', ReportsPage], ['/problems', ProblemsPage], ['/reviews', ReviewQueuePage], ['/review/:id', WriteReviewPage], ['/get-feedback/:id', GetFeedbackPage], ['/new-contest', NewContestPage], ['/news', NewsPage], ['/new-news', NewNewsPage], ['/new-release', NewReleasePage], ['/problem', ProblemPage, true], ['/credits', CreditsPage, true], ['/get', GetPage, true], ['/license', LicensePage, true],
 ].map(([path, Screen, open]) => ({ Screen, open, at: new RegExp(`^${path.replace(/:id/, '([^/]+)')}/?$`) }));
 export function routeOf(path) {
@@ -67,9 +67,9 @@ function Layer({ path, front }) {
   const what = !r ? html`<${Lost}/>` : !r.open && !session.signedIn ? html`<${AccountScreen}/>` : html`<${r.Screen} id=${r.id} params=${r.params}/>`;
   return html`<${Front.Provider} value=${front}><section class="layer" hidden=${!front}>${what}</section><//>`;
 }
-const TABS_ = [['feed', 'Feed', 'Home', FeedScreen], ['studio', 'Studio', 'Mic', StudioTab], ['discover', 'Discover', 'Search', DiscoverScreen], ['me', 'Me', 'Person', MyPage], ['listen', 'Listen', 'Headphones', ListenPage]];
-/** Which of them the bar shows, two on each side of the +. */
-const barTabs = () => (session.listener ? ['feed', 'listen', 'discover', 'me'] : ['feed', 'studio', 'discover', 'me']).map((k) => TABS_.find((t) => t[0] === k));
+const TABS_ = [['feed', 'Feed', 'Home', FeedScreen], ['studio', 'Studio', 'Mic', StudioTab], ['radio', 'Radio', 'Radio', RadioPage], ['discover', 'Discover', 'Search', DiscoverScreen], ['me', 'Me', 'Person', MyPage]];
+/** Which of them the bar shows, the first two before the +. Radio is for everybody. */
+const barTabs = () => (session.listener ? ['feed', 'radio', 'discover', 'me'] : ['feed', 'studio', 'radio', 'discover', 'me']).map((k) => TABS_.find((t) => t[0] === k));
 function App() {
   useSession(); useStore(player); useStore(uploads);
   const top = session.stack[session.stack.length - 1], bar = !top, r = top && routeOf(top.path), been = useRef(new Set());
@@ -77,7 +77,7 @@ function App() {
   const mini = !!player.about && !['judge', 'playing'].includes(r?.name) && !(r?.name === 'track' && r.id === player.current) && r?.name !== 'studio';
   const known = session.me !== null;
   // Keep focused tasks (recording, judging, editing and checkout) in their own view.
-  const browse = session.signedIn && ['u', 'track', 'follows', 'activity', 'chats', 'chat', 'room', 'search', 'tag', 'radio', 'listen', 'station', 'explore', 'liked', 'history', 'listening', 'beats-like', 'charts', 'playlists', 'playlist', 'featured', 'battles', 'battle', 'crews', 'crew', 'collabs', 'beats', 'contests', 'cyphers'].includes(r?.name);
+  const browse = session.signedIn && ['u', 'track', 'follows', 'activity', 'chats', 'chat', 'room', 'search', 'tag', 'station', 'explore', 'liked', 'history', 'listening', 'beats-like', 'charts', 'playlists', 'playlist', 'featured', 'battles', 'battle', 'crews', 'crew', 'collabs', 'beats', 'contests', 'cyphers'].includes(r?.name);
   return html`<${TitlePaints}/><div class="frame"><main class=${cx('stage', (bar ? session.tab : r?.name) === 'studio' && 'wide')}>
       ${TABS_.map(([key, , , Tab]) => been.current.has(key) && html`<${Front.Provider} key=${key} value=${bar && session.tab === key}><section class="layer" hidden=${!(bar && session.tab === key)}>${key === 'studio' ? html`<${Tab}/>` : !known ? html`<div class="page splash"/>` : session.signedIn ? html`<${Tab} root/>` : html`<${AccountScreen}/>`}</section><//>`)}
       ${known && session.stack.map((s, i) => html`<${Layer} key=${s.key} path=${s.path} front=${i === session.stack.length - 1}/>`)}</main>
@@ -109,13 +109,13 @@ function GoingUp({ p, down }) {
     <${IconButton} g="Close" label=${down ? 'Cancel the download' : 'Cancel the upload'} color="var(--dim)" icon=${18} onClick=${() => (down ? studio.cancel() : uploads.drop(p))}/></div>${moving && html`<${Bar} value=${p.progress} color="var(--on)" height=${3} back="var(--line)"/>`}</div>`;
 }
 const shortcuts = [
-  ['/listen', 'Listen', 'Headphones'], ['/activity', 'Activity', 'Bell'], ['/chats', 'Chats', 'Chat'], ['/battles', 'Battles', 'Battle'],
+  ['/activity', 'Activity', 'Bell'], ['/chats', 'Chats', 'Chat'], ['/battles', 'Battles', 'Battle'],
   ['/charts/songs', 'Charts', 'Chart'], ['/playlists', 'Playlists', 'List'], ['/crews', 'Crews', 'Group'],
 ];
 function BottomBar({ nested }) {
   const item = ([key, name, g]) => { const on = !nested && session.tab === key, me = session.me; return html`<button type="button" class=${cx('baritem', on && 'on')} key=${key} aria-label=${name} aria-current=${on ? 'page' : undefined} onClick=${() => session.select(key)}><span class="bi">${key === 'me' && me ? html`<span class="meface"><${Face} person=${{ ...me, online: false }} size=${24}/></span>` : html`<${Icon} g=${g} size=${24}/>`}</span><span class="tiny">${name}</span></button>`; };
   return html`<nav class=${cx("bottombar panelled", nested && "nested")}><div>${barTabs().slice(0, 2).map(item)}<span class="plusroom"/>${barTabs().slice(2).map(item)}</div><button type="button" class="plus" aria-label=${session.listener ? 'More to do' : 'Make something'} ...${held(() => askBarvis(true))} onClick=${() => session.show(session.listener ? ListenerMenu : PlusMenu)}><${Icon} g="Plus" size=${28}/></button>
-    ${session.signedIn && html`<div class="shortcuts">${shortcuts.filter(([path]) => path !== '/listen' || !session.listener).map(([path, name, icon]) => {
+    ${session.signedIn && html`<div class="shortcuts">${shortcuts.map(([path, name, icon]) => {
       const active = session.path.split('?')[0] === path;
       const unread = path === '/activity' ? session.unreadActivity : path === '/chats' ? session.unreadChats : 0;
       return html`<a key=${path} class=${cx('baritem', active && 'on')} href=${path} aria-current=${active ? 'page' : undefined}><${Icon} g=${icon} size=${21}/><span class="tiny">${name}</span>${unread > 0 && html`<b>${unread}</b>`}</a>`;
@@ -186,7 +186,7 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest?.('a[href]');
   if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || a.target || a.hasAttribute('download') || a.origin !== location.origin) return;
   const path = a.pathname + a.search;
-  if (!routeOf(path) && !['/', '/studio', '/discover', '/me'].includes(a.pathname)) return;
+  if (!routeOf(path) && !TABS[a.pathname]) return;
   e.preventDefault();
   session.open(path);
 });

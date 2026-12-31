@@ -120,7 +120,7 @@ fun SocialShell(session: SocialSession, studio: @Composable () -> Unit) {
                             session.tab == Tab.Studio -> studio()
                             !session.signedIn -> AccountScreen(session)
                             session.tab == Tab.Feed -> FeedScreen(session)
-                            session.tab == Tab.Listen -> ListenPage(session, root = true)
+                            session.tab == Tab.Radio -> RadioPage(session)
                             session.tab == Tab.Discover -> DiscoverScreen(session)
                             else -> MyPage(session)
                         }
@@ -464,7 +464,6 @@ private fun Screen(route: Route, session: SocialSession) {
         Route.Money -> MoneyPage(session)
         Route.Radio -> RadioPage(session)
         Route.RadioPicks -> RadioPicksPage(session)
-        Route.Listen -> ListenPage(session)
         is Route.StationPage -> StationPage(session, route.key)
         Route.Playing -> PlayingPage(session)
         is Route.Explore -> ExplorePage(session, route.facet)

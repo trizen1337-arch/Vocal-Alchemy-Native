@@ -44,39 +44,39 @@ try {
   await page.getByRole('button', { name: 'I have it somewhere safe' }).click();
 
   // Four tabs, and the studio isn't one of them.
-  assert.deepEqual(await bar(), ['Feed', 'Listen', 'Discover', 'Me']);
+  assert.deepEqual(await bar(), ['Feed', 'Radio', 'Discover', 'Me']);
   await shot('herefor-feed');
-  await tab('Listen');
-  await page.getByRole('heading', { name: 'Listen', exact: true }).waitFor(); assert.equal(new URL(page.url()).pathname, '/listen');
+  await tab('Radio');
+  await page.getByRole('heading', { name: 'Radio', exact: true }).waitFor(); assert.equal(new URL(page.url()).pathname, '/radio');
   await seen('Songs you like').first().waitFor();
   assert.equal(await page.getByRole('button', { name: 'Back', exact: true }).locator('visible=true').count(), 0, 'a tab has nothing to go back to');
   assert.equal(await seen('Open the studio').count(), 0);
   await shot('herefor-listen');
   // The same tab after a reload, at once.
-  await page.reload(); await page.getByRole('heading', { name: 'Listen', exact: true }).waitFor(); assert.deepEqual(await bar(), ['Feed', 'Listen', 'Discover', 'Me']);
+  await page.reload(); await page.getByRole('heading', { name: 'Radio', exact: true }).waitFor(); assert.deepEqual(await bar(), ['Feed', 'Radio', 'Discover', 'Me']);
   await tab('Discover'); await seen('Judge new music').waitFor();
   for (const t of ['Collabs', 'Beats', 'Contests', 'Get recognized']) assert.equal(await seen(t).count(), 0, t);
   await shot('herefor-discover');
-  await page.goBack(); await page.getByRole('heading', { name: 'Listen', exact: true }).waitFor();
-  await tab('Me'); await seen('Songs you like are under Listen').waitFor(); assert.equal(await seen('Not posted').count(), 0);
+  await page.goBack(); await page.getByRole('heading', { name: 'Radio', exact: true }).waitFor();
+  await tab('Me'); await seen('Songs you like are under Radio').waitFor(); assert.equal(await seen('Not posted').count(), 0);
   await page.getByLabel('More to do').click(); await seen('Your station').waitFor();
   assert.equal(await seen('Make a beat').count(), 0); await shot('herefor-plus');
 
   // From the + to the whole app, and in Settings back again.
   await seen('Make music too').click();
-  await page.waitForURL('**/studio'); assert.deepEqual(await bar(), ['Feed', 'Studio', 'Discover', 'Me']);
+  await page.waitForURL('**/studio'); assert.deepEqual(await bar(), ['Feed', 'Studio', 'Radio', 'Discover', 'Me']);
   await page.goto(town.url + '/settings');
   await mode().waitFor(); assert.equal(await mode().getAttribute('aria-checked'), 'false'); await seen('Studio settings').waitFor();
   await mode().click(); await page.waitForFunction(() => document.querySelector('[role=switch][aria-checked=true]')?.textContent.includes('Listener mode'));
   assert.equal(await seen('Studio settings').count(), 0); await shot('herefor-settings');
-  await page.goto(town.url + '/'); await page.waitForFunction(() => document.querySelector('.bottombar')?.textContent.includes('Listen')); assert.deepEqual(await bar(), ['Feed', 'Listen', 'Discover', 'Me']);
+  await page.goto(town.url + '/'); await page.waitForFunction(() => document.querySelector('.bottombar')?.textContent.includes('Radio') && !document.querySelector('.bottombar').textContent.includes('Studio')); assert.deepEqual(await bar(), ['Feed', 'Radio', 'Discover', 'Me']);
   // Asked for by its address, the studio still opens: it is out of the way, not locked.
   await page.goto(town.url + '/studio'); await page.waitForTimeout(500); assert.equal(new URL(page.url()).pathname, '/studio');
 
   // An artist sees what an artist always saw.
   const artist = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await artist.goto(`${town.url}/dev/as/kaylo?to=/listen`);
-  await artist.getByRole('button', { name: 'Back', exact: true }).locator('visible=true').first().waitFor();
+  await artist.getByRole('heading', { name: 'Radio', exact: true }).waitFor();
   await artist.getByText('Open the studio').waitFor();
   await artist.goto(town.url + '/discover'); await artist.getByText('Get recognized').waitFor(); await artist.getByLabel('Make something').waitFor();
   assert.deepEqual(errors, []);
