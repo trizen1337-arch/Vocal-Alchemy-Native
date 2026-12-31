@@ -85,7 +85,7 @@ went_wrong() {
   python3 tools/contact_sheet.py /tmp crash
   return $said
 }
-for n in 1 2 3; do adb logcat -c; adb shell am instrument -w -r -e class org.paw.app.RealSessionTest,org.paw.app.SmartInputOnPhoneTest $runner | grep -vE "STATUS: (numtests|current|id|stream|class)" | tee /tmp/instrument$n.txt; adb exec-out screencap -p > /dev/null; done
+for n in 1 2 3; do adb logcat -c; adb shell am instrument -w -r -e class org.paw.app.RealSessionTest#theTimingTestFinishesOnARealStream,org.paw.app.SmartInputOnPhoneTest $runner | grep -vE "STATUS: (numtests|current|id|stream|class)" | tee /tmp/instrument$n.txt; adb exec-out screencap -p > /dev/null; done
 grep -h "^OK (\|Failures:" /tmp/instrument?.txt; exit 0
 if [ "${ONLY_SOCIAL:-}" = true ]; then social; a=$?; went_wrong; b=$?; exit $((a + b)); fi
 adb shell am instrument -w -r -e notClass $back,$town,org.paw.app.InterruptionsTest,org.paw.app.MoveTest $runner | tee /tmp/instrument.txt
