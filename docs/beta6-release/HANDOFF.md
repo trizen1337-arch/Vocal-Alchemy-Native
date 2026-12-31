@@ -25,7 +25,9 @@ BARVIS_LEADS, BARVIS_IDEAS, AGE_SIGNAL, YOUNG_ACCOUNTS, KIDS_SHELF, FEED_NEEDS_A
 - **The under-18 screens on Android**: `docs/age-access/HANDOFF.md`, "Not built". Until they are there the age check stays off and sign-up is 18 and over.
 
 ## State
-- [ ] CI on the release commit
-- [ ] Backup, migrations 0038 to 0049, server, website
+- [x] CI on 1c918fce: server 53024736738, website and Windows 53024736807, signed APK and AAB with all JVM tests 53024736772. Core loop 53024736749: `UploadsTest.oneAfterTheOther` slipped (the known race in the test itself), the same tests passed in 53024736772.
+- [x] Backup in the private bucket `deivox-backup-beta6`: `db/deivox-social-0037.json` (19:58:11 UTC, 100 tables) and `media/` (182 files, prints match). D1 bookmark before the migrations: `000000a9-00000ca8-00005152-990d04f92f4f71be16f26eba86e794a9`.
+- [ ] Site 1606902dd10597ded0225727a91c315921bef184 is part-copied, with the schedule of `deivox` off until the server is up. If this stops here: nothing live has changed; put the schedule `* * * * *` back only after the migrations and the server.
+- [ ] Migrations 0038 to 0049, server (`server.json` of that site), website
 - [ ] Open sign-up, Google sign-in
 - [ ] Downloads
