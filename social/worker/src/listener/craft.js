@@ -76,40 +76,44 @@ const sameLine = (a, b, lyrics) => {
   return [...x].filter((w) => y.has(w)).length >= Math.min(x.size, y.size) * 0.6;
 };
 /** The line an idea is about: the first one it quotes, or else the one it came from. */
-function about(p, trusted) {
-  const m = [...p.test.matchAll(QUOTED)][0], said = m && (m[1] || m[2]).replace(/[\s.,;:!?]+$/, ''), hit = said && trusted.find((t) => t.text.includes(wordsIn(said).join(' ')));
+function about(p, lines) {
+  const m = [...p.test.matchAll(QUOTED)][0], said = m && (m[1] || m[2]).replace(/[\s.,;:!?]+$/, ''), hit = said && lines.find((t) => t.text.includes(wordsIn(said).join(' ')));
   return hit ? { line: hit.l.n, quote: said } : { line: p.line, quote: p.quote };
 }
 
 /**
- * The same with BARVIS_IDEAS on. [sure] are the lines he heard clearly, null when they were typed. A reading of a line
- * he isn't sure of comes last and says so, and it never leads to an idea. What to try stands apart from what works.
+ * The same with BARVIS_IDEAS on. [grades] says how each line can be used (ideas.js), null when they were typed. Of a line
+ * that isn't clear he has to say what it is trying to say, and that is told with it, so that the artist sees at once
+ * whether he got it. Nothing stands on a broken line. What to try stands apart from what works.
  */
-export function checkIdeas(raw, { lyrics, sure = null }) {
-  const found = [], seen = new Set(), trusted = lyrics.lines.filter((l) => !sure || sure.has(l.n)).map((l) => ({ l, text: l.words.join(' ') })), all = lyrics.lines.map((l) => ({ l, text: l.words.join(' ') }));
+export function checkIdeas(raw, { lyrics, grades = null }) {
+  const all = lyrics.lines.map((l) => ({ l, text: l.words.join(' '), grade: grades ? grades.get(l.n) : 'clear' })), whole = all.filter((x) => x.grade !== 'broken'), found = [], seen = new Set();
+  const gradeOf = (n) => all[n - 1].grade;
   // Words of the song may say what Barvis himself may not, so they are held against the lyrics and then set aside.
-  const own = (text, max, lines, plain = asSaid) => {
+  const own = (text, max, plain = asSaid) => {
     if (typeof text !== 'string') return null;
     const said = normalize(text), quotes = [...said.matchAll(QUOTED)].map((m) => wordsIn(m[1] || m[2]).join(' '));
-    return said.length <= max && quotes.every((q) => lines.some((l) => l.text.includes(q))) && checkedText(plain(said.replace(QUOTED, 'that line')), lyrics, max + 200) ? `${said.replace(/[.!?]+$/, '')}.` : null;
+    return said.length <= max && quotes.every((q) => whole.some((l) => l.text.includes(q))) && checkedText(plain(said.replace(QUOTED, 'that line')), lyrics, max + 200) ? `${said.replace(/[.!?]+$/, '')}.` : null;
   };
   for (const entry of raw.insights.slice(0, 8)) {
     if (!Array.isArray(entry?.anchors) || !entry.anchors.length || entry.anchors.length > 12) continue;
     const exact = entry.anchors.map((a) => exactAnchor(a, lyrics));
     if (exact.some((a) => !a)) continue;
-    const two = chosen(exact, false), anchors = two[1]?.line === two[0].line ? two.slice(0, 1) : two, [first, second] = anchors, clear = anchors.every((a) => !sure || sure.has(a.line));
-    const reading = own(fitting(entry.reading, 280), 280, all);
+    const two = chosen(exact, false), anchors = two[1]?.line === two[0].line ? two.slice(0, 1) : two, [first, second] = anchors;
+    if (anchors.some((a) => gradeOf(a.line) === 'broken')) continue;
+    const clear = anchors.every((a) => gradeOf(a.line) === 'clear'), means = clear ? null : own(entry.means, 160), reading = own(fitting(entry.reading, 280), 280);
     // A word that changes when a line comes back is more often misheard than meant, so nothing is made of it.
-    if (!reading || (sure && second && sameLine(first, second, lyrics)) || seen.has(first.repeated)) continue;
+    if (!reading || (!clear && !means) || (grades && second && sameLine(first, second, lyrics)) || seen.has(first.repeated)) continue;
     seen.add(first.repeated);
-    const idea = clear && !anchors.some((a) => leaveIt(lyrics.lines[a.line - 1].text)) && own(entry.test, 260, trusted, mayName);
-    found.push({ ...first, clear, say: `${second ? `Next to “${second.quote}”: ` : ''}${reading}`, test: idea && isIdea(idea) && !leaveIt(idea) ? idea : null });
+    const idea = !anchors.some((a) => leaveIt(lyrics.lines[a.line - 1].text)) && own(entry.test, 260, mayName);
+    found.push({ ...first, means, say: `${second ? `Next to “${second.quote}”: ` : ''}${reading}`, test: idea && isIdea(idea) && !leaveIt(idea) ? idea : null });
+    if (found.length === 2) break;
   }
-  const best = [...found.filter((p) => p.clear), ...found.filter((p) => !p.clear)].slice(0, 2), one = best.find((p) => p.test);
+  const one = found.find((p) => p.test), on = one && about(one, whole);
   return {
     craft: true, about: null, details: [], weak: [],
-    good: best.map(({ clear, test, ...p }, i) => ({ ...p, say: !clear ? `If I heard those words right: ${p.say}` : i ? p.say : `${p.say} That’s how I read it.` })),
-    tries: one ? [{ ...about(one, trusted), say: one.test }] : [],
+    good: found.map(({ means, test, ...p }, i) => ({ ...p, say: means ? `What I took from it: ${means[0].toLowerCase()}${means.slice(1)} ${p.say}` : i ? p.say : `${p.say} That’s how I read it.` })),
+    tries: one ? [{ ...on, say: `${one.test}${gradeOf(on.line) === 'clear' ? '' : ' I may have a word of that line wrong.'}` }] : [],
   };
 }
 
