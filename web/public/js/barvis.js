@@ -42,7 +42,7 @@ export const DOORS = {
   person: (s) => to(s, '/search', (h) => `/u/${h}`),
   followers: () => (session.me ? go(`/follows/${session.me.handle}`) : tab('me', 'Your followers are on your page')),
   my_stats: () => go('/stats'), charts: () => go('/charts/songs'), crew_clash: () => go('/charts/crews'), battles: () => go('/battles'), contests: () => go('/contests'), beats: () => go('/beats'), beat_day: () => go('/beatday'), crews: () => go('/crews'),
-  chats: () => go('/chats'), chat: (s) => to(s, '/chats', (h) => `/chat/${h}`), activity: () => go('/activity'), judge: () => go('/judge'), feedback: () => go('/feedback'), listened: () => { session.hideSheet(); said(); return yes(); }, career: () => go('/career'), radio: () => go('/radio'),
+  chats: () => go('/chats'), chat: (s) => to(s, '/chats', (h) => `/chat/${h}`), activity: () => go('/activity'), judge: () => go('/judge'), feedback: () => go('/feedback'), listened: () => { session.hideSheet(); said(); return yes(); }, career: () => go('/career'), radio: (s = '') => go(s.trim() ? `/station/${encodeURIComponent(`say:${s.trim()}`)}` : '/radio'),
   music_play: () => { if (!player.about) return go('/radio'); if (!player.playing) player.toggle(); return yes(); },
   music_pause: () => { if (player.playing) player.toggle(); return yes(); }, music_next: () => { player.skip(1); return yes(); },
   featured: () => go('/featured'), playlists: () => go('/playlists?by=artists'), collabs: () => go('/collabs'), edit_profile: () => go('/edit-page'), settings: () => go('/settings'),

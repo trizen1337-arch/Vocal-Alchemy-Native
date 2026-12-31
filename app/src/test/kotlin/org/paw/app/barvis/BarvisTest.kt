@@ -26,6 +26,13 @@ class BarvisTest {
         does("what did judges say", Act.Feedback)
     }
 
+    @Test fun aStationOfWhatTheySay() {
+        does("open the radio", Act.Radio, "")
+        does("open the station", Act.Radio, "")
+        does("play a trap station", Act.Radio, "trap")
+        does("play me a late night station", Act.Radio, "late night")
+    }
+
     @Test fun findsNamesHoweverTheyAreWritten() {
         does("pull up B£NT$", Act.Person)
         assertEquals("bents", plainName(does("pull up B£NT$")[0].slot))

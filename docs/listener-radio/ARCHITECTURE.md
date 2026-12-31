@@ -85,6 +85,7 @@ can say things about a person. No device is recognised and nothing leaves the se
 | `energy:calm`, `energy:steady`, `energy:high` | by energy |
 | `artist:handle`, `song:id` | like an artist or a song |
 | `list:id` | a playlist of the team's |
+| `say:late night` | what somebody told Barvis: "play me a late night station". Words nobody knows give their own station |
 
 A word gets a station once it has enough songs. Listening is free, without ads and without a limit on skips. Featured is
 chosen by people and stays a place of its own: no station gives a Featured song a better seat.

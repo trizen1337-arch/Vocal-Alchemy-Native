@@ -268,6 +268,11 @@ async function stationOf(env, l, key) {
   if (kind === 'week') return { name: 'Your week', about: 'New every Monday, and the same all week', by: 'computed', week: true, make: { target: await taste(env, l), words: 'like what you play', known: await knownTo(env, l), seats: M.yours } };
   if (kind === 'new') return { name: 'First listeners', about: 'Songs that hardly anybody has heard yet', by: 'computed', make: { only: (s) => s.quiet, seats: 'W' } };
   if (kind === 'mix') return { name: 'Across the map', about: 'Every song from another corner, with something in common', by: 'computed', across: true };
+  if (kind === 'say') { // as somebody asked Barvis for it: "dark", "gospel", "music for driving". What nobody knows is their own station.
+    const ws = of.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+    for (let n = ws.length; n; n--) for (let a = 0; a + n <= ws.length; a++) for (const f of ['sound', 'mood', 'moment', 'voice', 'writing', 'instrument', 'rhythm', 'production', 'language']) { const term = known(f, ws.slice(a, a + n).join(' ')); if (term) return stationOf(env, l, `${f}:${term}`); }
+    return stationOf(env, l, 'you');
+  }
   if (kind === 'energy' && LEVEL[of]) { const [a, b, name, about] = LEVEL[of]; return { name, about, by: 'computed', make: { only: (s) => s.p.n.energy?.[0] >= a && s.p.n.energy[0] <= b, seats: 'MMFMWMFMMW' } }; }
   if (FACETS[kind]) {
     const term = known(kind, of);

@@ -35,6 +35,8 @@ internal fun slotOf(a: Act, cue: String, ts: List<Tok>, line: String, reader: Re
         Act.CountIn -> if (ws.any { it in OFF }) "off" else number(1f..4f)
         Act.Mute -> track().let { t -> if (ws.contains("unmute") || (ws.contains("back") && ws.any { it in BACK_ON && it != "back" })) "$t on".trim() else t }
         Act.Solo -> track()
+        // "Play a dark station": what is left of the line is what kind.
+        Act.Radio -> if ("station" in ws) ws.filter { it !in ASKING }.joinToString(" ").replace('_', ' ') else ""
         Act.Volume -> {
             val down = ws.any { it in DOWN } && !ws.any { it == "up" || it == "more" || it == "louder" }
             "${track()} ${if (down) "down" else if (ws.any { it in UP }) "up" else ""}".trim()
@@ -49,6 +51,7 @@ internal fun slotOf(a: Act, cue: String, ts: List<Tok>, line: String, reader: Re
     }
 }
 
+private val ASKING = setOf("station", "radio", "deivox", "open", "play", "turn", "put", "listen", "lisen", "start", "hear", "want", "wanna", "need", "find", "give", "get", "show", "go", "let", "lets", "can", "could", "would", "will", "you", "u", "i", "me", "my", "we", "a", "an", "the", "some", "to", "on", "up", "in", "of", "for", "with", "that", "this", "is", "like", "please", "pls", "yo", "hey", "barvis", "music", "songs", "back", "now", "just", "good", "nice")
 private val SWAPPING = setOf("replace", "swap", "overwrite", "instead", "change")
 private val CUTTING = setOf("chop", "slice", "split", "cut", "dice", "flip", "phrase", "phrases", "line", "lines", "sentence", "sentences", "hit", "hits", "transient", "transients")
 private val PADS = setOf("pads", "pad", "sampler", "mpc", "machine", "kit")

@@ -71,7 +71,7 @@ fun SocialSession.barvis(step: Step): Done {
         Act.Feedback -> go(Route.FeedbackPage())
         Act.Listened -> { whatBarvisSaid(); Done.Yes() }
         Act.Career -> go(Route.CareerPage)
-        Act.Radio -> go(Route.Radio)
+        Act.Radio -> go(if (who.isEmpty()) Route.Radio else Route.StationPage("say:$who"))
         Act.MusicPlay -> if (nowPlaying == null) go(Route.Radio) else { if (!player.playing) player.toggle(); Done.Yes() }
         Act.Featured -> go(Route.Featured)
         Act.Playlists -> go(Route.Playlists(false))

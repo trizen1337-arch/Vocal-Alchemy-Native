@@ -104,3 +104,8 @@ test('across the map never names a song of somebody who is blocked', async () =>
   const { w, people } = await town(12), ann = await w.user('ann'); for (const p of people.slice(1)) await w.put(`/v1/users/ann/block`, p);
   for (let i = 0; i < 12; i++) { const r = (await w.get('/v1/radio/station?key=mix', ann)).body; assert.ok(r.line.every((t) => t.artist.handle === 'artist0')); assert.ok(!/Song ([1-9])/.test(JSON.stringify(r.why)), JSON.stringify(r.why)); }
 });
+
+test('a station as somebody says it to Barvis', async () => {
+  const { w } = await town(12), ann = await w.user('ann'), name = async (say) => (await w.get(`/v1/radio/station?key=${encodeURIComponent(`say:${say}`)}`, ann)).body.station.name;
+  assert.equal(await name('dark'), 'Dark'); assert.equal(await name('some rnb please'), 'R&B'); assert.equal(await name('boom bap'), 'Boom bap'); assert.equal(await name('real quick'), 'Your station'); assert.equal(await name(''), 'Your station');
+});
