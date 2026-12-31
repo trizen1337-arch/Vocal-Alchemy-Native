@@ -275,7 +275,7 @@ export async function editMember(request, env, slug, handle) {
   const user = await requireUser(request, env);
   const b = await body(request);
   const { crew, role } = await managed(env, user, slug, b.role !== undefined);
-  const u = await userByHandle(env, handle);
+  const u = await userByHandle(env, handle, { young: true });
   const m = await membership(env, crew.id, u.id);
   if (!m) fail(404, 'not_member');
   if (b.title !== undefined) {

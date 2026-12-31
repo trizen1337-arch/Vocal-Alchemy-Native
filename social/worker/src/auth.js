@@ -7,7 +7,8 @@ import { normalizeEmail } from './identityEmail.js';
 // isn't in the database. A stolen database is slow to guess from, and the
 // server's own share fits the free plan's few milliseconds per request.
 
-import { requireAdultRegistration } from './age.js';
+import { classifyBirthday, isMinor, requireAdultRegistration, younger } from './age.js';
+import { groupsOpen, keepSignal, signalFrom, signalOn } from './ages.js';
 import { RULES } from './rules.js';
 import { reserveAnonymous, reserveVerified, releaseAttempt, unknownEmail } from './authLimits.js';
 import { fail, json, body, now, newId, randomToken, sha256, str, HOUR, DAY } from './util.js';
@@ -27,7 +28,8 @@ export async function userFromRequest(request, env) {
   const hash = await sha256(m[1]);
   const row = await env.DB.prepare(
     `SELECT u.*, s.id session_id, s.last_seen, s.created_at session_at, s.confirmed_at,
-       EXISTS (SELECT 1 FROM account_age_signals g WHERE g.user_id = u.id AND g.band != 'adult') age_signal
+       EXISTS (SELECT 1 FROM account_age_signals g WHERE g.user_id = u.id AND g.band != 'adult') age_signal,
+       EXISTS (SELECT 1 FROM account_age_signals g WHERE g.user_id = u.id AND g.band = 'adult') age_adult
        FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
   ).bind(hash).first();
   if (!row) return null;
@@ -46,10 +48,16 @@ export async function userFromRequest(request, env) {
 }
 
 const authenticated = new WeakMap();
+const peeked = new WeakMap();
+/** Who is asking, or null, without saying no to anybody. Read once for a request. */
+export async function peekUser(request, env) {
+  if (!peeked.has(request)) peeked.set(request, await userFromRequest(request, env));
+  return peeked.get(request);
+}
 
 export async function requireUser(request, env) {
   if (authenticated.has(request)) return authenticated.get(request);
-  const user = await userFromRequest(request, env);
+  const user = await peekUser(request, env);
   if (!user) fail(401, 'signed_out');
   if (user.banned) fail(403, 'banned');
   if (user.muted_until > now(env) && !quiet(request)) fail(403, 'muted', `The team has muted you for another ${howLong(user.muted_until - now(env))}. You can listen, but not post or write`);
@@ -287,7 +295,11 @@ export async function signup(request, env, google = null, input = null) {
   const handle = typeof b.handle === 'string' ? b.handle.trim() : '';
   if (!HANDLE.test(handle)) fail(400, 'bad_handle', 'Use 3–20 letters, numbers or underscores for your handle. Replace spaces with underscores.');
   await reserveAnonymous(env, request, 'signup');
-  requireAdultRegistration(b.dateOfBirth, now(env));
+  // The younger of what they typed and what the phone's store says. Neither is kept: only the group.
+  const said = signalOn(env) ? signalFrom(b.ageSignal) : null;
+  const group = younger(classifyBirthday(b.dateOfBirth, now(env)), said?.band ?? 'unknown');
+  const young = isMinor(group);
+  if (!young || google || !groupsOpen(env).includes(group)) requireAdultRegistration(young ? null : b.dateOfBirth, now(env));
   const displayName = b.displayName ? str(b.displayName, { max: 40, name: 'name' }) : handle;
   const key = keyFrom(b.key, b);
   // Apps from before this was asked don't say, and those are for making music.
@@ -299,7 +311,7 @@ export async function signup(request, env, google = null, input = null) {
   // code in old clients' invitation field as well.
   const combined = referralCodeOf(b.inviteCode);
   const pasted = /^R-[0-9A-F]{14}$/.test(combined);
-  const referral = referralCodeOf(b.referralCode) || (pasted ? combined : '');
+  const referral = young ? '' : referralCodeOf(b.referralCode) || (pasted ? combined : '');
   const given = pasted ? '' : cleanCode(b.inviteCode);
   const badReferral = () => fail(403, 'bad_referral', 'That referral code expired or is unavailable. Check it or leave it blank.');
   // What was typed as an invitation and can't be one is said to be wrong, also while anybody may join.
@@ -307,7 +319,7 @@ export async function signup(request, env, google = null, input = null) {
       (!pasted && b.inviteCode.trim() && (!given || /[^a-z0-9\s-]/i.test(b.inviteCode))))) badInvite();
   let invite = null;
   if (first) {
-    if (google) fail(403, 'setup_needed');
+    if (google || young) fail(403, 'setup_needed');
     // The first account owns the place, so it isn't for whoever knocks first.
     if (!env.OWNER_CODE || !same(given, cleanCode(env.OWNER_CODE))) fail(403, 'setup_needed', 'Deivox is not open yet');
   } else if (given || !(await signupsOpen(env))) {
@@ -324,9 +336,9 @@ export async function signup(request, env, google = null, input = null) {
   // An invite from a crew puts the new account in that crew.
   const crewId = invite?.created_by?.startsWith('crew:') ? invite.created_by.slice(5) : null;
   const crew = crewId ? await env.DB.prepare(`SELECT * FROM crews WHERE id = ? AND status = 'live'`).bind(crewId).first() : null;
-  const joins = crew && crew.members_n < RULES.crewMax;
+  const joins = crew && !young && crew.members_n < RULES.crewMax;
   const inviter = crew ? crew.owner_id : invite && !crewId ? invite.created_by : null;
-  const { token, stmt } = await sessionFor(env, id, b.device);
+  const { token, id: sessionId, stmt } = await sessionFor(env, id, b.device);
   const password = await hashKey(env, key);
   const recoveryHash = await sha256(cleanCode(recovery));
   // In the same transaction as signup, recheck the invitation and bootstrap
@@ -334,13 +346,13 @@ export async function signup(request, env, google = null, input = null) {
   const make = [
     env.DB.prepare(
       `INSERT INTO users (id, handle, display_name, role, owner, created_at, recovery_hash, password_hash, invited_by, notices_seen_at, age_band, age_source, age_recorded_at, google_subject, verified_email, here_for)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'adult', 'self_declared', ?, ?, ?, ?
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'self_declared', ?, ?, ?, ?
        WHERE (? IS NULL OR EXISTS (SELECT 1 FROM invites WHERE code = ? AND uses_left > 0 AND created_at > ?))
          AND (? = 0 OR NOT EXISTS (SELECT 1 FROM users))
          AND (? = 1 OR ? IS NOT NULL OR ${openEnrollmentSql(env)})
          AND (? = '' OR EXISTS (SELECT 1 ${availableReferral('?', '?')}))
          AND (? IS NULL OR EXISTS (SELECT 1 FROM google_flows WHERE state = ? AND subject = ? AND expires_at > ?))`,
-    ).bind(id, handle, displayName, first ? 'admin' : 'user', first ? 1 : 0, t, recoveryHash, password, inviter, t, t, google?.subject ?? null, google?.verified_email ?? null, hereFor,
+    ).bind(id, handle, displayName, first ? 'admin' : 'user', first ? 1 : 0, t, recoveryHash, password, inviter, t, group, t, google?.subject ?? null, google?.verified_email ?? null, hereFor,
       invite?.code ?? null, invite?.code ?? null, now(env) - RULES.inviteDays * DAY, first ? 1 : 0,
       first ? 1 : 0, invite?.code ?? null, referral, referral, now(env), now(env),
       google?.state ?? null, google?.state ?? null, google?.subject ?? null, now(env)),
@@ -359,7 +371,9 @@ export async function signup(request, env, google = null, input = null) {
       `INSERT OR IGNORE INTO room_members (room_id, user_id, role, joined_at, last_read_at)
        SELECT rooms.id, users.id, 'member', ?, 0 FROM rooms CROSS JOIN users WHERE crew_id = ? AND users.id = ?`,
     ).bind(t, crew.id, id),
-    notice(env, { to: inviter, key: `joined:${id}`, kind: 'friend_joined', actor: id, ref: crew?.slug ?? null, requireActor: true }),
+    // Nobody is told about somebody under 18, and nothing of theirs is sent on, listened to or shown as online.
+    young && env.DB.prepare(`UPDATE users SET hide_online = 1, no_sends = 1, no_fits = 1, barvis_off = 1, dm_from = 'connected' WHERE id = ?`).bind(id),
+    !young && notice(env, { to: inviter, key: `joined:${id}`, kind: 'friend_joined', actor: id, ref: crew?.slug ?? null, requireActor: true }),
     stmt,
     // Two rooms to walk into from the first day, run by the owner.
     ...(first ? [['m_public', 'Public chat', 'Talk about anything'], ['m_collabs', 'Collabs', 'Find someone to make a song with']].flatMap(([room, name, topic]) => [
@@ -393,6 +407,7 @@ export async function signup(request, env, google = null, input = null) {
     if (google) fail(409, 'google_unavailable', 'Start Google sign-in again.');
     badInvite();
   }
+  if (said) await keepSignal(env, { id }, said.source, said.band, t, sessionId);
   return json({ token, recoveryCode: recovery, user: await profileOf(env, id, id) }, 201);
 }
 

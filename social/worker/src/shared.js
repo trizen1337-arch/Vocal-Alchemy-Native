@@ -210,7 +210,7 @@ export async function inviteShared(request, env, id) {
 
 /** POST /v1/shared/:id/person {handle, do: 'in' | 'no' | 'out'}: the host lets somebody in who asked, or not, or takes them off. */
 export async function onSharedPerson(request, env, id) {
-  const user = await requireUser(request, env), c = await hosted(env, user, id), b = await body(request), who = await userByHandle(env, String(b.handle || '')), p = await mine(env, id, who.id);
+  const user = await requireUser(request, env), c = await hosted(env, user, id), b = await body(request), who = await userByHandle(env, String(b.handle || ''), { young: true }), p = await mine(env, id, who.id);
   if (!p || who.id === user.id) fail(404, 'no_user', "They aren't on it");
   if (b.do === 'in' && p.state === 'wants') {
     const r = await env.DB.prepare(`UPDATE shared_people SET state = 'in' WHERE song_id = ?1 AND user_id = ?2 AND state = 'wants' AND (SELECT COUNT(*) FROM shared_people WHERE song_id = ?1 AND state = 'in') < ?3`).bind(id, who.id, S.people).run();

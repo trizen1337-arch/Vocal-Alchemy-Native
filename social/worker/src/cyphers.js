@@ -272,7 +272,7 @@ export async function orderCypher(request, env, id) {
 /** POST /v1/cyphers/:id/person {handle, do: 'again' | 'out', note?} */
 export async function onPerson(request, env, id) {
   const user = await requireUser(request, env), c = await hosted(env, user, id), b = await body(request);
-  const who = await userByHandle(env, String(b.handle || '')), spot = await mine(env, id, who.id);
+  const who = await userByHandle(env, String(b.handle || ''), { young: true }), spot = await mine(env, id, who.id);
   if (!spot || !['asked', 'in', 'sent'].includes(spot.state)) fail(404, 'no_user', "They aren't in it");
   if (b.do === 'out') {
     await out(env, c, spot, 'out');

@@ -187,7 +187,7 @@ export async function listBattles(request, env, url) {
 /** GET /v1/users/:handle/battles: the ones that are on or over. */
 export async function userBattles(request, env, handle) {
   const viewer = await requireUser(request, env);
-  const u = await userByHandle(env, handle);
+  const u = await userByHandle(env, handle, { young: true });
   const rows = (await env.DB.prepare(
     `SELECT * FROM battles WHERE (by_id = ?1 OR to_id = ?1) AND status IN ('voting', 'done') ORDER BY created_at DESC LIMIT 50`,
   ).bind(u.id).all()).results;
