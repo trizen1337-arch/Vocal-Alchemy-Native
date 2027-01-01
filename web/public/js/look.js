@@ -256,6 +256,8 @@ export function Input({ value, onInput, placeholder, max = 60, lead, lines = 1, 
   useEffect(() => { if (autofocus) el.current?.focus(); }, []);
   const props = {
     ref: el, value, placeholder, maxLength: max, name, 'aria-label': said || placeholder || undefined, 'aria-invalid': errorId ? 'true' : undefined, 'aria-describedby': errorId, autocomplete, onInput: (e) => onInput(e.target.value),
+    // Some phones fill a box in without a word while somebody types, and only say so when it is left.
+    onChange: (e) => { if (e.target.value !== value) onInput(e.target.value); },
     autocapitalize: capitals || lines > 1 ? 'sentences' : 'none', autocorrect: capitals || lines > 1 ? 'on' : 'off', spellcheck: lines > 1,
     onKeyDown: (e) => { if (e.key === 'Enter' && lines === 1 && onDone && !e.isComposing) { e.preventDefault(); onDone(); } }, enterkeyhint: lines === 1 && onDone ? 'go' : undefined, inputmode: mode,
   };

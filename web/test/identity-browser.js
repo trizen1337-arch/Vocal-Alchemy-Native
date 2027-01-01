@@ -28,6 +28,16 @@ try {
   await page.getByLabel('Invite code', { exact: true }).fill(code);
   const join = page.getByRole('button', { name: 'Join', exact: true });
   assert.ok(await join.isDisabled());
+  // A grey button says why, and a birthday is typed on the phone's number keys.
+  const still = page.locator('#still-missing');
+  assert.equal(await still.innerText(), 'Still missing: a handle with 3 to 20 letters, numbers or underscores, the password a second time, under Confirm password, your whole date of birth.');
+  await date.pressSequentially('04272012');
+  assert.equal(await date.inputValue(), '04/27/2012');
+  await page.getByText('April 27, 2012', { exact: true }).waitFor();
+  assert.doesNotMatch(await still.innerText(), /date of birth/);
+  await date.fill('');
+  await date.pressSequentially('13');
+  await page.locator('#signup-date-error').filter({ hasText: 'no such day' }).waitFor();
   await date.fill('2015-01-01');
   assert.ok(await join.isDisabled());
   await handle.fill('Register_Test');
@@ -35,7 +45,9 @@ try {
   await confirm.fill('not the same');
   await page.locator('#confirm-error').waitFor();
   assert.ok(await join.isDisabled());
+  assert.equal(await still.innerText(), 'Still missing: the same password in both boxes.');
   await confirm.fill('local browser password');
+  assert.equal(await still.count(), 0);
   assert.equal(await handle.getAttribute('aria-invalid'), null);
   await join.click();
   await page.locator('#signup-date-error').filter({ hasText: 'Registration is unavailable' }).waitFor();
@@ -65,7 +77,7 @@ try {
   await join.click();
   await page.getByText(/DX-UPDATE/).waitFor();
   assert.equal(await confirm.inputValue(), 'local browser password');
-  assert.equal(await date.inputValue(), '1990-01-01');
+  assert.equal(await date.inputValue(), '01/01/1990');
   assert.equal(await page.getByLabel('Invite code', { exact: true }).inputValue(), code);
   assert.equal(await handle.inputValue(), 'Register_Test');
   await join.click();

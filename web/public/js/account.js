@@ -54,7 +54,16 @@ export function AccountScreen({ params }) {
     return true;
   };
   const mismatch = !into && f.confirm && f.confirm !== f.password;
-  const ready = (into || f.confirm === f.password) && h.length >= 3 && !handleError && f.password.length >= MIN_PASSWORD && (join ? !!f.dateOfBirth : into ? !needCode || f.code.length >= 6 : !!f.code.trim());
+  // Said beside the button for as long as it is grey. Somebody on a phone doesn't see the boxes further up.
+  const missing = [
+    !h ? (into ? 'your handle or email' : 'a handle') : (h.length < 3 || handleError) && (join ? 'a handle with 3 to 20 letters, numbers or underscores' : 'your whole handle'),
+    back && !f.code.trim() && 'the code',
+    !f.password ? (into ? 'your password' : 'a password') : f.password.length < MIN_PASSWORD && `a password with at least ${MIN_PASSWORD} characters`,
+    !into && f.password.length >= MIN_PASSWORD && f.confirm !== f.password && (f.confirm ? 'the same password in both boxes' : 'the password a second time, under Confirm password'),
+    into && needCode && f.code.length < 6 && 'the six digits from your authenticator app',
+    join && !f.dateOfBirth && 'your whole date of birth',
+  ].filter(Boolean);
+  const ready = !missing.length, still = !ready && !busy && (!into || f.handle || f.password) && html`<p class="small mid" role="status" id="still-missing">Still missing: ${missing.join(', ')}.</p>`;
   const go = async () => {
     if (!ready || submitting.current) return;
     if (navigator.cookieEnabled === false) {
@@ -99,10 +108,10 @@ export function AccountScreen({ params }) {
     ${join && html`<${Labeled} label="Invite code" value=${f.invite} onInput=${on('invite')} placeholder="From whoever told you" max=${16} hint=${enrollment.value?.open ? "Optional while enrollment is open. Leave it blank if you have none" : "Deivox is invite-only for now"} error=${fieldError('invite')} errorId="signup-invite-error"/>
       ${(enrollment.value?.referrals || f.referral || fieldError('referral')) && html`<${Labeled} label="Referral code" hint="Optional" value=${f.referral} onInput=${on('referral')} max=${16} error=${fieldError('referral')} errorId="signup-referral-error"/>`}
       ${/^R-[0-9A-F]{14}$/i.test(f.referral) && html`<a class="small" href=${`deivox://referral/${f.referral}`}>Continue in the Android app</a>`}
-      <div class="labeled"><label class="small">Date of birth <input class="input" type="date" autocomplete="off" aria-invalid=${fieldError('dateOfBirth') ? 'true' : undefined} aria-describedby=${fieldError('dateOfBirth') ? 'signup-date-error' : undefined} value=${f.dateOfBirth} onInput=${e => on('dateOfBirth')(e.target.value)}/></label>${fieldError('dateOfBirth') && html`<span class="wrong" role="alert" id="signup-date-error">${fieldError('dateOfBirth')}</span>`}</div>`}
+      <${Birthday} value=${f.dateOfBirth} onInput=${on('dateOfBirth')} error=${fieldError('dateOfBirth')}/>`}
     ${wrong && !wrong.field && html`<p class="wrong" role="alert">${wrong.message}</p>`}
     ${wrong?.field === 'dateOfBirth' && ages?.shelf && html`<${Push} text="Hear songs without an account" look="quiet" onClick=${() => session.open('/shelf')}/>`}
-    ${!(join && via === 'google') && html`<${Push} type="submit" className="tall" text=${busy ? 'One moment' : join ? 'Join' : into ? 'Sign in' : 'Set the password and sign in'} disabled=${!ready || busy}/>`}
+    ${still}${!(join && via === 'google') && html`<${Push} type="submit" className="tall" text=${busy ? 'One moment' : join ? 'Join' : into ? 'Sign in' : 'Set the password and sign in'} disabled=${!ready || busy}/>`}
     ${!back && via !== 'mail' && google(join ? async () => ({
       handle: h, displayName: f.name.trim(), inviteCode: f.invite.trim(), referralCode: f.referral.trim(), dateOfBirth: f.dateOfBirth, hereFor: f.hereFor,
       key: await passwordKey(h, f.password), device: device(),
@@ -110,6 +119,32 @@ export function AccountScreen({ params }) {
     ${join ? html`<${Push} text="I have an account" look="quiet" onClick=${() => to('in')}/><${TextAction} className="middle" text="Another way to join" onClick=${() => to('pick')}/>` : into ? html`<${Push} text="Join instead" look="quiet" onClick=${() => to('pick')}/><${TextAction} className="middle" text="I lost my password" onClick=${() => to('back')}/>` : html`<${TextAction} className="middle" text="Back to signing in" onClick=${() => to('in')}/>`}
     ${join && html`<p class="tiny mid">Your password never leaves this phone; only a scrambled key made from it does.</p><p class="tiny mid">You’ll be asked to accept the house rules before posting.</p>`}
     ${links}</form><//></div>`;
+}
+/**
+ * A birthday typed as numbers. A phone's own calendar can't be typed in, and it starts at today, a long way from
+ * any birthday. Goes out as 2012-04-27, or empty while it isn't a whole day. Kept nowhere.
+ */
+export function typedDay(text) {
+  const iso = /^(\d{4})-(\d\d)-(\d\d)$/.exec(text.trim()), ends = /\D$/.test(text);
+  // 4/27/2012 counts as well as 04272012, where what doesn't fit one part goes on in the next.
+  const [m = '', day = '', y = ''] = iso ? [iso[2], iso[3], iso[1]] : text.split(/\D+/).filter(Boolean).slice(0, 3).reduce((out, part, i) => {
+    let rest = part;
+    for (let k = i; k < 3 && rest; k++) { const room = k < 2 ? 2 : 4; rest = (out[k] ?? '') + rest; out[k] = rest.slice(0, room); rest = rest.slice(room); }
+    return out;
+  }, []);
+  const at = new Date(Date.UTC(+y, +m - 1, +day)), whole = y.length === 4 && +y >= 1900 && at.getUTCMonth() === +m - 1 && at.getUTCDate() === +day;
+  return {
+    shown: [m, day, y].filter(Boolean).join('/') + (ends && m && !y ? '/' : ''),
+    day: whole ? `${y}-${m.padStart(2, '0')}-${day.padStart(2, '0')}` : '',
+    at: whole ? at : null,
+    wrong: !whole && (y.length === 4 || +m > 12 || +day > 31),
+  };
+}
+function Birthday({ value, onInput, error }) {
+  const [text, setText] = useState(value || ''), d = typedDay(text), said = error || (d.wrong ? 'There is no such day. Type the month first, then the day, then the year.' : null);
+  return html`<${Labeled} label="Date of birth" value=${d.shown} placeholder="MM/DD/YYYY" mode="numeric" max=${10} error=${said} errorId="signup-date-error"
+    hint=${d.at ? d.at.toLocaleDateString('en-US', { timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric' }) : 'Month, day, year, like 04/27/2001'}
+    onInput=${(v) => { setText(v); onInput(typedDay(v).day); }}/>`;
 }
 /** An address and a birthday, then the code from the mail. The birthday comes first because under 18 no address is kept (emailJoin.js on the server). */
 function MailStep({ f, on, done, taken, young }) {
@@ -121,7 +156,7 @@ function MailStep({ f, on, done, taken, young }) {
     ${sent ? html`<p class="dim">We sent six digits to ${email}. They work for 15 minutes. The mail can land in your spam folder.</p>
       <${Labeled} label="Six digits from the mail" value=${f.mailCode} onInput=${(x) => on('mailCode')(x.replace(/\D/g, ''))} max=${6} mode="numeric" autocomplete="one-time-code"/>`
     : html`<${Labeled} label="Email" type="email" value=${f.email} onInput=${on('email')} max=${254} autocomplete="email"/>
-      <div class="labeled"><label class="small">Date of birth <input class="input" type="date" autocomplete="off" value=${f.dateOfBirth} onInput=${(e) => on('dateOfBirth')(e.target.value)}/></label></div>`}
+      <${Birthday} value=${f.dateOfBirth} onInput=${on('dateOfBirth')}/>`}
     ${wrong && html`<p class="wrong" role="alert">${wrong.message}</p>`}${wrong?.taken && html`<${Push} text="Sign in" look="quiet" onClick=${taken}/>`}
     ${sent ? html`<${Push} className="tall" text="Next" disabled=${busy || f.mailCode.length !== 6} onClick=${check}/><${TextAction} className="middle" text="Send a new one" onClick=${busy ? undefined : send}/>`
     : html`<${Push} className="tall" text=${busy ? 'One moment' : 'Send me a code'} disabled=${busy || !f.dateOfBirth || !/^\S+@\S+\.\S+$/.test(email)} onClick=${send}/>`}`;
