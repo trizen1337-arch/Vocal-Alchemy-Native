@@ -310,7 +310,7 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
     await step('Tap Chop.', null, [244, 443, 154, 44], { after: 4500 });
     await step('Pick how to cut it.', 'Phrases cuts in the pauses. Hits is best for drums.', [12, 430, 388, 42], { act: async () => {} });
     await step('Want more or fewer pieces? Slide Cuts.', null, [120, 496, 222, 42], { act: async () => {} });
-    await step('Want to play them like drums? Put the pieces on pads.', 'Just want them in your song? Skip this one.', [14, 596, 384, 44], { act: async () => {} });
+    await step('Want to play them like drums? Put them on pads.', 'Just want them in your song? Skip this one.', [14, 596, 384, 44], { act: async () => {} });
     await step('Tap Hear it. Happy? Tap Chop.', 'Nothing is lost. Undo puts it back together.', [[136, 672, 112, 44], [252, 672, 146, 44]], { tapOn: 1, after: 2500 });
     await peek('c-chopped'); await tap(145, 246, 1200); await peek('c-piece');
   },

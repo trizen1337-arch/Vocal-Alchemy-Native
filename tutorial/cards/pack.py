@@ -7,7 +7,7 @@ if OUT.exists(): shutil.rmtree(OUT)
 (OUT / "One lesson at a time").mkdir(parents=True); (OUT / "Pictures").mkdir(); PAGE = OUT.parent / "page"; shutil.rmtree(PAGE, ignore_errors=True); (PAGE / "c").mkdir(parents=True)
 T, D, A = K.TEXT, K.DIM, K.ACC
 # Where each set of lessons begins.
-SETS = {"1": "Start here", "11": "Effects", "15": "The beat maker"}
+SETS = {"1": "Start here", "11": "Effects", "15": "The beat maker", "19": "Finish it"}
 def cover():
     c = Image.new("RGBA", (1080, 1920), K.BG); d = ImageDraw.Draw(c)
     y = 80; d.text((58, y), "How to use Deivox", font=K.font(800, 96), fill=T); y += 132
@@ -37,7 +37,7 @@ font = base64.b64encode((K.H / "onest.woff2").read_bytes()).decode()
 (PAGE / "index.html").write_text(f'''<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>How to use Deivox</title>
-<meta name="claude:search" content="A beginner's picture guide to Deivox, a music studio and community for every genre. Eighteen short swipeable lessons with real screenshots and bright circles on what to tap: get in, make a first song, make a voice sound good, post it, find songs, judge songs, build beats, drums and melodies, use and choose effects, and a guide for people coming from BandLab. Dark, with lime circles.">
+<meta name="claude:search" content="A beginner's picture guide to Deivox, a music studio and community for every genre. Twenty short swipeable lessons with real screenshots and bright circles on what to tap: get in, make a first song, make a voice sound good, post it, find songs, judge songs, build beats, drums and melodies, use and choose effects, cut up a recording, master a song, and a guide for people coming from BandLab. Dark, with lime circles.">
 <style>
 @font-face{{font-family:Onest;src:url(data:font/woff2;base64,{font}) format("woff2");font-weight:100 900}}
 :root{{color-scheme:dark;--bg:#090C15;--panel:#101626;--up:#263052;--ink:#E9EDF8;--dim:#A9B2CE;--ring:#D8FF3E;--violet:#A496FF}}

@@ -1,6 +1,8 @@
 # The picture lessons
 
-Eighteen lessons, 122 pictures: 1 to 10 to start (taken at 6432f2a1, 5 and 6 at f8fdf15b), 11 to 14 on effects and 15 to 18 on the beat maker (January 1, at 6d037b2f, Beta 8, studio of web check run 53097905545; the studio's screens are the same in both). Taken on the demo town. Nobody's real songs or names are in them.
+Twenty lessons, 136 pictures: 1 to 10 to start, 11 to 14 on effects, 15 to 18 on the beat maker, 19 and 20 to finish a song. On January 1, 2027 every lesson was walked again on `claude/beta8-join` 2b04ec19 with the studio of web check run 53097905545 (its code is the same). Only joining had changed, so lesson 1 is new there; the other pictures are from Beta 7 and 8 and still right. Taken on the demo town. Nobody's real songs or names are in them.
+
+`cards/app.py <pictures> <app/src/main/assets/lessons>` writes the lessons for the panel inside Deivox (branch `claude/deivox-web-lessons`, docs/lessons.md there).
 
 1. Push this branch: `runs.json` says which parts are walked. `tour.js` taps the middle of every circle, so a screen that moved shows at once.
 2. Read the `PIC` and `MARKS` lines from the job's log into webp files and `marks.json` (this folder holds the final one, with four circles moved by hand: 1-2, 4-3, 5-3, 9-7).
