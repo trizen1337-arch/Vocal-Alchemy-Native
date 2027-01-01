@@ -99,7 +99,7 @@ enum class HowTo(val title: String, val answer: String, val act: Act?, vararg va
         "+loop|loops|looping", "+repeat|repeats|repeating", "+keep|keeps going|playing|goin|starting|jumping back|same|over|again|the_same|to", "over and? over", "+loop|repeat only|just|a|the|one|this? part|chorus|hook|verse|section|bars|corus",
     ),
     Retake(
-        "Do a line again", "Tap “Retake” to do the last take over from where it began. To fix one line, go just before it, record it again and stop: the new take covers the old one only there. The old one is kept under “Takes under this”.", Act.Retake,
+        "Do a line again", "Tap “Retake”, then “Record again”, to do the last take over from where it began. To fix one line, go just before it, record it again and stop: the new take covers the old one only there. The old one is kept under “Takes under this”.", Act.Retake,
         "+redo|rerecord|re_record|retake|punch", "+record|do|fix|change|sing * again|over|one|just * line|verse|part|word|take|it|song|old", "+one|single|just|that line|word|part|bar", "+again|over|new * erase|delete|lose|replace|keep old|first|original?", "messed up * line|word|part|verse", "+redo|fix|record * verse|line|part|take|bar without|just|only|again * starting|song|whole|over?",
     ),
     MuteSolo(

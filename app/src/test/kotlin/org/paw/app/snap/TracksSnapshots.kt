@@ -390,4 +390,28 @@ class TracksSnapshots : SnapshotBase() {
         settle()
         org.junit.Assert.assertEquals(null, c.sungOpen)
     }
+
+    /** Beside Effects a finger can slip: a finished take only makes way after a yes. */
+    @Test fun retake_asks_first() {
+        val c = emptyController(app)
+        ShadowEngine.takeFrames["take_r_t1.wav"] = 96_000
+        songWith(c)
+        settle()
+        val voice = c.song.tracks.first { it.kind == org.paw.app.model.TRACK_AUDIO }.id
+        ShadowEngine.recordResult = longArrayOf(0, 0, 1, 1, voice.toLong(), 96_000) to arrayOf("/any/audio/take_r_t1.wav")
+        for (i in 0 until 100) { Thread.sleep(20); settle(); if (c.canRetake) break }
+        fun clips() = c.song.track(voice)!!.clips.size
+        org.junit.Assert.assertEquals(1, clips())
+        compose.onNodeWithContentDescription("Retake").performClick(); settle()
+        compose.onNodeWithText("Record it again?").assertIsDisplayed()
+        org.junit.Assert.assertEquals(1, clips())
+        compose.onNodeWithText("Keep this take").performClick(); settle()
+        compose.onNodeWithText("Record it again?").assertDoesNotExist()
+        org.junit.Assert.assertEquals(1, clips())
+        compose.onNodeWithContentDescription("Retake").performClick(); settle()
+        compose.onNodeWithText("Record again").performClick(); settle()
+        org.junit.Assert.assertEquals(0, clips())
+        compose.runOnUiThread { c.undo() }; settle()
+        org.junit.Assert.assertEquals(1, clips())
+    }
 }

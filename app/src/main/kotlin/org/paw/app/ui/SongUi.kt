@@ -82,6 +82,9 @@ class SongUi(initialMode: SongMode = SongMode.Tracks) {
     /** The window with everything that can be added to the song. */
     var adding: Boolean by mutableStateOf(false)
 
+    /** Asked before the last take makes way for a new one. */
+    var askRetake: Boolean by mutableStateOf(false)
+
     /** The track whose name is being changed over the timeline. */
     var naming: Int? by mutableStateOf(null)
 

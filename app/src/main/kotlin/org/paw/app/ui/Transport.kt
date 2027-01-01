@@ -16,10 +16,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -230,7 +232,8 @@ private fun TrackTools(controller: SongController, ui: SongUi, modifier: Modifie
         val fx = track.shownEffects.count { !it.bypass }
         ToolTab("Effects", RackGlyph, open(InspectorTab.Fx), color, badge = fx.takeIf { it > 0 }?.toString(), lit = fx > 0) { toggle(InspectorTab.Fx) }
         // There as soon as there is a take to do over, also while it runs.
-        if (controller.canRetake) ToolTab("Retake", RetakeGlyph, false, Colors.red, tint = Colors.red) { controller.retake() }
+        // It stands beside Effects and takes the last take off: it asks first. During a take it is meant, and is quick.
+        if (controller.canRetake) ToolTab("Retake", RetakeGlyph, false, Colors.red, tint = Colors.red) { if (controller.status.recording || controller.status.recPending || controller.startingRecord) controller.retake() else ui.askRetake = true }
         ToolSwitch("Mute", "M", track.mute, Colors.warn) { controller.updateTrack(track.id) { it.copy(mute = !it.mute) } }
         if (!master) ToolSwitch("Solo", "S", track.solo, Colors.on) { controller.updateTrack(track.id) { it.copy(solo = !it.solo) } }
         if (voice) Box(
@@ -239,6 +242,23 @@ private fun TrackTools(controller: SongController, ui: SongUi, modifier: Modifie
                 .semantics { contentDescription = if (track.monitor) "Hear yourself, on" else "Hear yourself, off" },
             contentAlignment = Alignment.Center,
         ) { Canvas(Modifier.size(20.dp)) { HeadphonesGlyph(if (track.monitor) Colors.ink else Colors.text) } }
+    }
+}
+
+/** Before the last take makes way for a new one. */
+@Composable
+internal fun RetakeQuestion(controller: SongController, ui: SongUi) {
+    if (!ui.askRetake) return
+    fun close() { ui.askRetake = false }
+    // Gone meanwhile, with an undo or another take: nothing to ask about.
+    if (!controller.canRetake) { LaunchedEffect(Unit) { close() }; return }
+    androidx.compose.ui.window.Dialog(onDismissRequest = ::close) {
+        Column(Modifier.widthIn(max = 380.dp).fillMaxWidth().card().padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Record it again?", style = TitleStyle.copy(fontSize = 20.sp))
+            Text("It starts right away, from where your last take began. That take stays in Takes, and undo brings it back.", style = BodyStyle, modifier = Modifier.padding(bottom = 4.dp))
+            AppButton("Record again", accent = Colors.red, filled = true, height = Dimens.touchBig, fontSize = 15.sp, modifier = Modifier.fillMaxWidth(), onClick = { close(); controller.retake() })
+            AppButton("Keep this take", height = Dimens.touchBig, fontSize = 15.sp, modifier = Modifier.fillMaxWidth(), onClick = ::close)
+        }
     }
 }
 

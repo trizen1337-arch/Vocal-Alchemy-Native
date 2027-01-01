@@ -335,6 +335,7 @@ fun SongScreen(
             MixPage(controller, onMaster = { ui.mixingOpen = false; ui.masteringOpen = true }, wish = remember { ui.mixWish.also { ui.mixWish = null } }) { ui.mixingOpen = false }
         }
         TrackNaming(controller, ui)
+        RetakeQuestion(controller, ui)
         QuietDialog(controller)
         if (ui.adding) {
             Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.55f)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { ui.adding = false })
