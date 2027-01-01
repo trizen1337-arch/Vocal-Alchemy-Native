@@ -35,6 +35,8 @@ jobs:
         run: python3 -m pip -q install --break-system-packages pillow && python3 web/test/print.py /tmp/look
       - run: node web/test/young-browser.js
       # What joining and signing in touch, for as long as the full run waits.
-      - run: cd web && for t in identity account-continuity google google-handoff enrollment here-for; do echo "== $t"; node --no-warnings test/$t-browser.js || exit 1; done
-      - run: cd web && ENGINE=webkit DEVICE='iPhone 13' node --no-warnings test/identity-browser.js && ENGINE=webkit DEVICE='iPhone 13' node --no-warnings test/google-handoff-browser.js
-      - run: grep -n "argv" web/test/flows.js | head -3; cd web && node --no-warnings test/flows.js chromium 'join, write'
+      - run: cd web && for t in identity account-continuity google google-handoff enrollment here-for; do echo "== $t"; node --no-warnings test/$t-browser.js || bad=1; done; exit ${bad:-0}
+      - if: ${{ !cancelled() }}
+        run: cd web && ENGINE=webkit DEVICE='iPhone 13' node --no-warnings test/identity-browser.js && ENGINE=webkit DEVICE='iPhone 13' node --no-warnings test/google-handoff-browser.js
+      - if: ${{ !cancelled() }}
+        run: cd web && node --no-warnings test/flows.js chromium 'join, write'

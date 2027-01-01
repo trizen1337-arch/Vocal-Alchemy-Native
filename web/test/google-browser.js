@@ -74,6 +74,8 @@ try {
     await page.getByLabel('Password', { exact: true }).fill('a long password here');
     await page.getByLabel('Confirm password', { exact: true }).fill('a long password here');
     await page.getByLabel('Date of birth').fill('1990-01-01');
+    await page.getByText(/Still missing: an invite code/).waitFor(); // this town is by invitation
+    await page.getByLabel('Invite code', { exact: true }).fill('ABCDEFGH');
     answers.push(over('google_already_linked', 'That Google account already has a Deivox account. Choose “I have an account” to sign in with it.'));
     await finish.click();
     await says.filter({ hasText: 'already has a Deivox account' }).waitFor();
