@@ -60,7 +60,7 @@ export function FeedScreen() {
     query.addEventListener('change', resize);
     return () => query.removeEventListener('change', resize);
   }, [query]);
-  return html`<div class="feedlayout"><div class="page"><header class="home"><h1>Feed</h1><${Push} text="Judge now" look="fame" icon="Gem" small onClick=${() => session.open('/judge')}/><span class="grow"/>
+  return html`<div class="feedlayout"><div class="page"><header class="home"><h1>Feed</h1><${Push} text="Judge now" look="fame" icon="Gem" small className="judgepill" onClick=${() => session.open('/judge')}/><span class="grow"/>
       <${IconButton} g="Bell" label="Activity" icon=${24} badge=${session.unreadActivity} onClick=${() => session.open('/activity')}/><${IconButton} g="Chat" label="Chats" icon=${23} badge=${session.unreadChats} onClick=${() => session.open('/chats')}/></header>
     <${FeedTabs}/>
     <${InstallHint}/>

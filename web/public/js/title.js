@@ -70,8 +70,8 @@ function Ring({ t }) {
       <circle r=${r0 + 0.007} fill="none" stroke="url(#title-gold)" stroke-width=".014"/><circle r=${r1 - 0.007} fill="none" stroke="url(#title-gold)" stroke-width=".014"/>
       <circle r=${r1 - 0.028} fill="none" stroke="#E2B15A" stroke-width=".011" stroke-linecap="round" stroke-dasharray=".0001 .0265"/>`}
     <g class="titletext" fill="url(#title-letters)" font-size=${n3(l.size * 100)}>${l.letters.map(({ c, a }, i) => c !== ' ' && html`<text key=${i} transform=${`translate(${top(a, base)}) rotate(${n3((a * 180) / Math.PI)}) scale(.01)`}>${c}</text>`)}</g>
-    ${bare ? html`<circle cx=${low(-0.27, RING)[0]} cy=${low(-0.27, RING)[1]} r=".012" fill="#EDBB5F"/><circle cx=${low(0.27, RING)[0]} cy=${low(0.27, RING)[1]} r=".012" fill="#EDBB5F"/>` : html`<${Leaves} color="#EDBB5F"/>
-      <circle cy=${RING} r=".135" fill=${mix(t.enamel, '#000000', 0.45)} stroke="url(#title-gold)" stroke-width=".018"/><circle cy=${RING} r=".112" fill="none" stroke="#EDBB5F" stroke-width=".005"/>
+    ${bare ? html`<circle cx=${low(-0.27, RING)[0]} cy=${low(-0.27, RING)[1]} r=".012" fill="#E9BB68"/><circle cx=${low(0.27, RING)[0]} cy=${low(0.27, RING)[1]} r=".012" fill="#E9BB68"/>` : html`<${Leaves} color="#E9BB68"/>
+      <circle cy=${RING} r=".135" fill=${mix(t.enamel, '#000000', 0.45)} stroke="url(#title-gold)" stroke-width=".018"/><circle cy=${RING} r=".112" fill="none" stroke="#E9BB68" stroke-width=".005"/>
       <g class="glint"><path d=${band(Math.PI - 0.22, Math.PI + 0.22, r0, r1)} fill="url(#title-glint)"/></g>`}
     <text class="titletext" fill="url(#title-letters)" font-size=${ys * 100} transform=${`translate(${n3(-yw / 2)} ${n3(RING + (ys * CAP) / 2)}) scale(.01)`} style="text-anchor:start">${year}</text>`;
 }
@@ -89,10 +89,10 @@ const shapeOf = (t) => (t.kind === 'staff' || t.kind === 'ambassador' ? SHAPE[t.
 export function TitleBadge({ t, size, gap = true }) {
   const p = paint(t), gold = t.kind === 'week' || t.kind === 'year' || t.kind === 'nominee', d = shapeOf(t), open = t.kind === 'nominee';
   return html`<svg class="titlebadge" width=${size} height=${size} viewBox="-1.2 -1.2 2.4 2.4" aria-hidden="true">${gap && html`<path d=${d} fill="var(--bg)" stroke="var(--bg)" stroke-width=".4" stroke-linejoin="round"/>`}
-    <path d=${d} fill=${open ? NIGHT : gold ? 'url(#title-gold)' : p.fill} stroke=${open ? '#EDBB5F' : p.edge || 'none'} stroke-width=${p.edge || open ? 0.16 : 0} stroke-linejoin="round"/><${Glyph} d=${t.icon} x=${0} y=${t.kind === 'staff' ? -0.02 : 0} size=${1.14} color=${open ? '#EDBB5F' : p.ink} thick=${2.9}/></svg>`;
+    <path d=${d} fill=${open ? NIGHT : gold ? 'url(#title-gold)' : p.fill} stroke=${open ? '#E9BB68' : p.edge || 'none'} stroke-width=${p.edge || open ? 0.16 : 0} stroke-linejoin="round"/><${Glyph} d=${t.icon} x=${0} y=${t.kind === 'staff' ? -0.02 : 0} size=${1.14} color=${open ? '#E9BB68' : p.ink} thick=${2.9}/></svg>`;
 }
 /** What a small picture's rim is painted in. */
-export const rimOf = (t) => (t.kind === 'week' || t.kind === 'year' || t.kind === 'nominee' ? '#EDBB5F' : t.color);
+export const rimOf = (t) => (t.kind === 'week' || t.kind === 'year' || t.kind === 'nominee' ? '#E9BB68' : t.color);
 
 /** The title around a picture of this size, or its badge. */
 export function Worn({ t, size }) {
@@ -102,7 +102,7 @@ export function Worn({ t, size }) {
 }
 /** The golds every title shares, once on the page. */
 export const TitlePaints = () => html`<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-  <linearGradient id="title-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF0C4"/><stop offset=".3" stop-color="#EDBB5F"/><stop offset=".52" stop-color="#C48628"/><stop offset=".72" stop-color="#F6D88C"/><stop offset="1" stop-color="#DDA13E"/></linearGradient>
+  <linearGradient id="title-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFF0C4"/><stop offset=".3" stop-color="#E9BB68"/><stop offset=".52" stop-color="#C48628"/><stop offset=".72" stop-color="#F6D88C"/><stop offset="1" stop-color="#DDA13E"/></linearGradient>
   <linearGradient id="title-letters" x1="0" y1="0" x2="0" y2="1"><stop offset=".2" stop-color="#FFF3CF"/><stop offset=".62" stop-color="#F0C263"/><stop offset=".85" stop-color="#D1973A"/></linearGradient>
   <linearGradient id="title-glint" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FFF8E0" stop-opacity="0"/><stop offset=".5" stop-color="#FFF8E0" stop-opacity=".62"/><stop offset="1" stop-color="#FFF8E0" stop-opacity="0"/></linearGradient></defs></svg>`;
 /** Up to three of them under a name, in words. */

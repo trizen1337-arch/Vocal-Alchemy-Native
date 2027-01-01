@@ -336,11 +336,22 @@ const FLOWS = {
   },
   async 'liking, throwing one, saying something'() {
     const p = await person('nova_slate', `/track/${town.songs.storm}`), was = (await call('nova_slate', 'GET', `/v1/tracks/${town.songs.storm}`)).track;
-    await p.see('Barometer').waitFor(); await p.press(was.youLiked ? 'Liked' : 'Like'); await p.press('🐐 GOAT');
+    await p.see('Barometer').waitFor(); await p.press(was.youLiked ? 'Liked' : 'Like'); await p.press('React'); await p.press('GOAT');
     await p.page.getByLabel('Write to Quiet Storm').fill('The pen on this'); await p.press('Send'); await p.see('The pen on this').waitFor();
     const now = (await call('nova_slate', 'GET', `/v1/tracks/${town.songs.storm}`)).track;
     assert.equal(!!now.youLiked, !was.youLiked); assert.equal(now.comments, (was.comments || 0) + 1); assert.notEqual((now.yourReactions || []).includes('goat'), (was.yourReactions || []).includes('goat'));
     await p.done();
+  },
+  async 'holding the like down opens every reaction, and a tap still only likes'() {
+    const p = await person('nova_slate', `/track/${town.songs.storm}`), mine = async () => (await call('nova_slate', 'GET', `/v1/tracks/${town.songs.storm}`)).track, was = await mine();
+    await p.see('Barometer').waitFor(); const like = p.page.getByRole('button', { name: was.youLiked ? 'Liked' : 'Like', exact: true }), box = await like.boundingBox();
+    await p.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.page.mouse.down(); await p.page.locator('.picker').waitFor(); await p.page.mouse.up();
+    const edge = await p.page.locator('.picker').boundingBox(), wide = p.page.viewportSize().width; assert.ok(edge.x >= 0 && edge.x + edge.width <= wide && edge.y >= 0, 'all of it is on the screen');
+    assert.equal(await p.page.locator('.picker button').count(), 6); await p.press('Smooth'); await p.page.locator('.picker').waitFor({ state: 'detached' });
+    for (let i = 0; i < 40 && (await mine()).yourReactions?.includes('smooth') === !!was.yourReactions?.includes('smooth'); i++) await p.page.waitForTimeout(100);
+    const now = await mine(); assert.notEqual(!!now.yourReactions?.includes('smooth'), !!was.yourReactions?.includes('smooth')); assert.equal(!!now.youLiked, !!was.youLiked);
+    await p.press('React'); await p.page.locator('.picker').waitFor(); await p.page.keyboard.press('Escape'); await p.page.locator('.picker').waitFor({ state: 'detached' });
+    await p.press('React'); await p.press('Smooth'); await p.done();
   },
   async 'Barvis opens the place, leaves the tap to them, and learns only with a yes'() {
     const p = await person('sots', '/'), card = p.page.getByRole('dialog'), box = card.getByRole('textbox');

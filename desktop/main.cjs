@@ -14,7 +14,7 @@ function openStudio() {
     require('node:fs').existsSync(path.join(app.isPackaged ? process.resourcesPath : __dirname, 'native', 'DeivoxFX.exe'));
   win = new BrowserWindow({
     width: 1360, height: 900, minWidth: 720, minHeight: 480,
-    title: 'Deivox', backgroundColor: '#090C15', icon: path.join(__dirname, 'icon.png'),
+    title: 'Deivox', backgroundColor: '#0C101B', icon: path.join(__dirname, 'icon.png'),
     show: !smoke, webPreferences: { ...(effects && { preload: path.join(__dirname, 'preload.cjs') }), sandbox: true, contextIsolation: true, nodeIntegration: false }
   });
   if (effects) require('./effects.cjs').install(require('electron'), win, home);

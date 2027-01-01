@@ -1,6 +1,5 @@
 package org.paw.app.social
 
-import android.provider.Settings
 import androidx.compose.animation.core.withInfiniteAnimationFrameMillis
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -11,7 +10,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -138,8 +136,7 @@ const val STILL_COVERS = "still-covers"
 /** Moves a cover with the song [id] while [on]. At rest it does nothing at all. */
 @Composable
 fun swaying(session: SocialSession, id: String?, on: Boolean): Modifier {
-    val context = LocalContext.current
-    val calm = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
+    val calm = calm()
     var out by remember(id) { mutableStateOf(0f) }
     var lean by remember(id) { mutableStateOf(0f) }
     // A little larger while it moves, so that no edge shows. It grows into that.

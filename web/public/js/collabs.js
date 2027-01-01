@@ -11,7 +11,7 @@ import { Shield } from './tools.js';
 import { studio } from './door.js';
 import { CypherRow, NewCypherPage, PickBeat, Some, askSome, hear } from './cyphers.js';
 
-export const TOGETHER = '#A496FF';
+export const TOGETHER = '#A694FA';
 const WANTED = ['A verse', 'A hook', 'A beat', 'Ad-libs', 'Guitar', 'Keys', 'Drums', 'A mix', 'Mastering'], KINDS = ['Verse', 'Hook', 'Bridge', 'Ad-libs', 'Intro', 'Outro'];
 const some = (needs) => needs.filter((n) => !n.by).map((n) => n.what[0].toLowerCase() + n.what.slice(1));
 const sayList = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l[l.length - 1]}` : l[0]);

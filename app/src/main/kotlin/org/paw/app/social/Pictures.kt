@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -113,6 +114,8 @@ class Pictures(context: Context, url: (String) -> String, headers: () -> Map<Str
     }
     /** Width over height of what was shown, so a photo's place is right before it is decoded again. */
     val shapes = mutableStateMapOf<String, Float>()
+    /** The colour a picture comes to on the whole, for what stands around it. */
+    val tones = mutableStateMapOf<String, Color>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lines = Semaphore(4)
     private val coming = HashMap<String, CompletableDeferred<ImageBitmap?>>()
@@ -146,7 +149,7 @@ class Pictures(context: Context, url: (String) -> String, headers: () -> Map<Str
             synchronized(coming) { coming.remove(k) }
             wait.complete(got)
         }
-        return wait.await()?.also { shapes[path] = it.width.toFloat() / it.height }
+        return wait.await()?.also { shapes[path] = it.width.toFloat() / it.height; if (path !in tones) tones[path] = toneOf(it) }
     }
 
     /** Asks whether a picture kept for a while is still up, and lets go of it when it isn't. What is on the screen stays until it is drawn anew. */
@@ -167,6 +170,17 @@ class Pictures(context: Context, url: (String) -> String, headers: () -> Map<Str
         while (minOf(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= side) o.inSampleSize *= 2
         o.inJustDecodeBounds = false
         return BitmapFactory.decodeFile(f.path, o)?.asImageBitmap()
+    }
+
+    /** From a few points of it: what it comes to, and not which colours are in it. */
+    private fun toneOf(image: ImageBitmap): Color {
+        val line = IntArray(image.width)
+        var r = 0f; var g = 0f; var b = 0f; var n = 0
+        for (row in 0 until 12) {
+            image.readPixels(line, 0, (image.height - 1) * row / 11, image.width, 1)
+            for (i in 0 until 12) { val c = Color(line[(image.width - 1) * i / 11]); r += c.red; g += c.green; b += c.blue; n++ }
+        }
+        return Color(r / n, g / n, b / n)
     }
 
     // Three sizes are enough: a face in a list, a tile, a whole screen.
@@ -226,7 +240,7 @@ suspend fun cutPicture(from: Bitmap, state: CropState, frame: Frame): ByteArray 
     val view = cropView(state, from.width.toFloat(), from.height.toFloat(), frame.width.toFloat(), frame.height.toFloat())
     val out = Bitmap.createBitmap(frame.width, frame.height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(out)
-    canvas.drawColor(android.graphics.Color.rgb(9, 12, 21))
+    canvas.drawColor(android.graphics.Color.rgb(12, 16, 27))
     canvas.drawBitmap(from, cropMatrix(view, from.width.toFloat(), from.height.toFloat(), frame.width.toFloat()), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
     jpeg(out)
 }

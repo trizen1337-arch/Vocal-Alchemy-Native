@@ -13,6 +13,18 @@ const kotlin = (f) => readFile(new URL(`../../app/src/main/kotlin/org/paw/app/${
 test('the same password makes the same key as in the app', async () => {
   assert.equal(await passwordKey('@SotS ', 'three words here'), 'Dhzc7xmfvWRGDffug6hR-zizNWKLHS8q7-Kwrgisc4I');
 });
+test('the colours are the same, and each has one place', async () => {
+  const theme = await kotlin('ui/Theme.kt'), css = await readFile(new URL('../public/app.css', import.meta.url), 'utf8');
+  for (const name of ['bg', 'well', 'panel', 'raised', 'up', 'line', 'text', 'dim', 'ink', 'accent', 'on', 'red', 'green', 'warn']) {
+    const app = theme.match(new RegExp(`val ${name} = Color\\(0xFF([0-9A-F]{6})\\)`))?.[1], site = css.match(new RegExp(`--${name}: #([0-9A-F]{6});`))?.[1];
+    assert.ok(app, name); assert.equal(site, app, name);
+  }
+});
+test('the ring and the reactions are the same', async () => {
+  const { ring, lit, ANSWERS } = await import('../public/js/pulse.js'), k = await kotlin('social/Pulse.kt');
+  assert.deepEqual(ring('0000zzzz', 2), [0, 1]); assert.equal(new Set(ring('', 64)).size, 1); assert.deepEqual([0, 1, 2, 3].map((i) => lit(i, 4, 0.625)), [1, 1, 0.5, 0]);
+  for (const [kind, [show, , ms]] of Object.entries(ANSWERS)) { assert.ok(ms >= 200 && ms <= 450, kind); assert.match(k, new RegExp(`"${kind}" to Answer\\(Show\\.${show[0].toUpperCase()}${show.slice(1)}, .*, ${ms}, `), kind); }
+});
 test('songs go up at the same quality, with the same preview', async () => {
   const k = await kotlin('social/OpusExport.kt'), w = await readFile(new URL('../public/js/encode.js', import.meta.url), 'utf8');
   assert.match(k, /SONG_BITRATE = 128_000/); assert.match(w, /SONG_BITRATE = 128_000/); assert.match(k, /PREVIEW_BITRATE = 96_000/); assert.match(w, /PREVIEW_BITRATE = 96_000/); assert.match(k, /BARS = 120/); assert.match(w, /BARS = 120/);

@@ -49,6 +49,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -233,17 +236,17 @@ private fun GoingUp(session: SocialSession, p: Posting, last: Boolean) {
 @Composable
 private fun BottomBar(session: SocialSession) {
     if (session.young != null || session.unsure) {
-        Row(Modifier.fillMaxWidth().background(Colors.panel).navigationBarsPadding().height(BAR), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Colors.panel).topLine().navigationBarsPadding().height(BAR), verticalAlignment = Alignment.CenterVertically) {
             for (t in listOf(Tab.Feed, Tab.Studio, Tab.Me)) {
                 Column(Modifier.weight(1f).fillMaxHeight().clickable { session.select(t) }.semantics { contentDescription = if (t == Tab.Feed) "Songs" else t.label }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                    Icon(t.glyph, if (session.tab == t) Colors.accent else Colors.dim, 24.dp)
+                    BarGlyph(t.glyph, session.tab == t)
                     Text(if (t == Tab.Feed) "Songs" else t.label, style = Type.tiny)
                 }
             }
         }
         return
     }
-    Box(Modifier.fillMaxWidth().background(Colors.panel), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxWidth().background(Colors.panel).topLine(), contentAlignment = Alignment.TopCenter) {
         Row(Modifier.navigationBarsPadding().height(BAR).widthIn(max = 560.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             val tabs = if (session.listener) Tab.forListeners else Tab.forArtists
             // Each side of the + has half of the room, however many there are on it, so that the + stays in the middle.
@@ -259,6 +262,13 @@ private fun BottomBar(session: SocialSession) {
     }
 }
 
+/** A hair of light between the bar and what runs under it. */
+private fun Modifier.topLine() = drawBehind { drawRect(Color.White.copy(alpha = 0.09f), size = Size(size.width, 1.dp.toPx())) }
+
+/** The place you are in glows a little. */
+@Composable
+private fun BarGlyph(g: Glyph, on: Boolean) = Icon(g, if (on) Colors.accent else Colors.dim, 24.dp, if (on) Modifier.drawBehind { drawCircle(Brush.radialGradient(listOf(Colors.accent.copy(alpha = 0.34f), Color.Transparent), center, 22.dp.toPx()), 22.dp.toPx()) } else Modifier)
+
 @Composable
 private fun RowScope.BarItem(session: SocialSession, t: Tab) {
     val on = session.tab == t || (!session.listener && t == Tab.Feed && session.tab == Tab.Radio)
@@ -269,7 +279,7 @@ private fun RowScope.BarItem(session: SocialSession, t: Tab) {
     ) {
         Box {
             if (t == Tab.Me && me != null) Box(if (on) Modifier.border(2.dp, Colors.accent, CircleShape).padding(3.dp) else Modifier.padding(3.dp)) { Face(me.person.copy(online = false), 24.dp) }
-            else Box(Modifier.height(30.dp), contentAlignment = Alignment.Center) { Icon(t.glyph, if (on) Colors.accent else Colors.dim, 24.dp) }
+            else Box(Modifier.height(30.dp), contentAlignment = Alignment.Center) { BarGlyph(t.glyph, on) }
         }
         Text(t.label, style = Type.tiny.copy(color = if (on) Colors.text else Colors.dim, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal))
     }
