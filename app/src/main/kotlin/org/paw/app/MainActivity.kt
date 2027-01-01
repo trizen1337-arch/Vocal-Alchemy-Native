@@ -525,11 +525,11 @@ class MainActivity : ComponentActivity() {
                     social.studio = object : StudioDoor {
                         // later() follows the open synchronously. A failed/deferred
                         // open must never leave commands for an unrelated project.
-                        private var opened: SongController? = null
+                        private var barvisDestination: SongController? = null
                         private fun opening(action: () -> Unit) {
                             val previous = controller
                             action()
-                            opened = controller?.takeUnless { it === previous }
+                            barvisDestination = controller?.takeUnless { it === previous }
                         }
                         override fun record(name: String, beat: Beat?, sound: File?, goal: Goal?) =
                             opening { newSong(if (sound != null) name else null, sound, beat?.let { BeatTag(it.id, it.title, it.by) }, goal, null) }
@@ -555,8 +555,8 @@ class MainActivity : ComponentActivity() {
                             return e != null
                         }
                         override fun later(steps: List<org.paw.app.barvis.Step>) {
-                            val target = opened
-                            opened = null
+                            val target = barvisDestination
+                            barvisDestination = null
                             if (target != null && target === controller) todo = target to steps
                             else Toast.makeText(this@MainActivity, "Steps skipped. Ask again inside the song.", Toast.LENGTH_LONG).show()
                         }
