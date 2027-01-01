@@ -48,8 +48,9 @@ try {
   say('tabs:', (await kid.locator('nav.bottombar button').allInnerTexts()).join(', ')); await shot(kid, 'songs');
   const bar = kid.locator('nav.bottombar'), write = async (t) => { await kid.getByLabel('Your message').tap(); await kid.getByLabel('Your message').fill(t); await kid.getByRole('button', { name: 'Send', exact: true }).tap(); };
   await bar.getByRole('button', { name: 'Chat', exact: true }).tap();
-  await write('add me on snap'); await kid.waitForTimeout(2500); await shot(kid, 'refused');
-  const rules = kid.getByRole('button', { name: /agree/i }); if (await rules.count()) { say('house rules asked first'); for (const b of await kid.getByRole('dialog').getByRole('switch').all()) await b.tap(); await rules.first().tap(); await kid.waitForTimeout(1500); await shot(kid, 'rules'); }
+  await write('add me on snap'); await kid.waitForTimeout(2500); await shot(kid, 'rules');
+  const rules = kid.getByRole('button', { name: 'Accept house rules', exact: true });
+  if (await rules.count()) { say('house rules asked first'); await rules.tap(); await rules.waitFor({ state: 'detached' }); await write('add me on snap'); await kid.waitForTimeout(2500); await shot(kid, 'refused'); }
   say('after "add me on snap":', JSON.stringify((await kid.locator('body').innerText()).match(/Leave out links[^\n]*/)?.[0] ?? 'nothing said'));
   await write('anyone need a hook?'); await kid.waitForTimeout(3000);
   const room = await kid.locator('main').innerText(); await shot(kid, 'chat');
