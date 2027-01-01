@@ -165,4 +165,26 @@ class BarvisSnapshots : SnapshotBase() {
         assertEquals(listOf("Add a beat", "Make drums", "Record"), empty.whatNext()!!.ways.map { it.first })
         assertTrue(controller().whatNext()!!.ways.isNotEmpty())
     }
+
+    @Test fun barvis_does_not_guess_or_mutate_another_track() {
+        val c = controller()
+        val ui = song(c)
+        compose.runOnIdle {
+            c.renameTrack(2, "Audio")
+            c.selectedTrack = 2
+            val before = c.song
+            assertTrue(c.barvis(Step(Act.Volume, "voice up"), ui, {}) is Done.Not)
+            assertTrue(c.barvis(Step(Act.Autotune, "on"), ui, {}) is Done.Not)
+            assertTrue(c.barvis(Step(Act.Analyze, "vocals"), ui, {}) is Done.Not)
+            assertEquals(before, c.song)
+            c.renameTrack(2, "Bass")
+            val duplicate = c.song
+            assertTrue(c.barvis(Step(Act.Mute, "bass"), ui, {}) is Done.Not)
+            c.selectedClip = 2 to 99999
+            assertTrue(c.barvis(Step(Act.Chop), ui, {}) is Done.Not)
+            c.selectedTrack = 99999
+            assertTrue(c.barvis(Step(Act.Solo), ui, {}) is Done.Not)
+            assertEquals(duplicate, c.song)
+        }
+    }
 }
