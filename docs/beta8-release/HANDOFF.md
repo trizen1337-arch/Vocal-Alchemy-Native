@@ -57,6 +57,12 @@ Rehearsed on the test server (06:18 to 06:36 UTC): server 0a965754-b3bb-4287-a2e
 ## Not covered by any test
 A real phone with this build (the USB microphone above all), an iPhone, a PC, Google itself with real keys, the Google Play copy on a phone.
 
+## The server and website to put up (these replace b701ec57 below)
+Commit `4598a5a57bc9f5e12ec90d9ea2be3f47eb1d2716`: Beta 8 with deivox.win (Codex, b91b75d7) and the blind battle words. Site `974180077d111249dc96876bb9883b638b515fe9`, 419 files, studio 731eca88812d, its `server.json` holds the server. No migration. Nothing in `app/` or `desktop/` changed since 6d037b2f, so the signed files stay.
+Checks: server 53146445549, website, both browser engines, a fresh studio, the full tour, copying songs between two addresses and the packaged Windows app 53146445555, phone app 53146445482, youth screens 53146445500.
+Order and values: the plan deivox-win/DEIVOX-WIN-PLAN.md in the main channel's folder, "Going live". **Not rehearsed on the test server yet:** the teen and email test is using it. For the rehearsal add the test pair to `pairs` in the `site` part of `server.json` only, not in the repo.
+`web/wrangler.jsonc` has a route for deivox.win: a wrangler deploy of the website attaches the address by itself. Nothing in GitHub deploys; pushing is safe.
+
 **Beta 8 moves the website to deivox.win as well: `DEIVOX-WIN.md` beside this page, and where the two differ that one holds.** The Android and Windows files stay the ones above.
 
 ## Going live, only on the owner's yes to this release
