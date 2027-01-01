@@ -1,0 +1,147 @@
+# Beta 8 founder test build: handoff
+
+**Candidate:** branch `integration/beta8-founder-testing`, commit `@SHA@`. Later commits on the branch are documents only, unless this line says otherwise.
+
+Nothing of it is live. No production deploy, migration, switch, Google setup, Play upload, release merge or public post was made. The test server isn't up: it waits for the owner's yes (below).
+
+## Get it and install it
+
+GitHub asks you to be signed in for these. Each comes as a zip.
+
+| | File | SHA-256 |
+| --- | --- | --- |
+| Android | [Deivox-Test-Android](@APK_URL@), `Deivox-Test-Android.apk` inside | `@APK_SHA@` |
+| Windows | [Deivox-Test-Windows-x64](@EXE_URL@), one `.exe` inside | `@EXE_SHA@` |
+| Website | branch `claude/deivox-founder-site`, commit `@SITE@` | not up yet |
+
+**On the Galaxy**
+1. Open the Android link in the browser where you are signed in to GitHub, and let it download.
+2. Open the zip in My Files, take out the APK and tap it. Allow this one source if Android asks.
+3. It is called **Deivox Test** and has the same icon as Deivox.
+
+It **does not replace** the Deivox you have. Android sees another app (`com.deivox.founder`) with a songs folder of its own (`Documents/DeivoxTest`). Your songs and your sign-in in the real Deivox stay as they are, and they don't show up in the test app. To try an old song, save it as a project file in the real one and open that in the test one. Removing the test app removes only its own sign-in; its songs stay in that folder.
+
+**On the PC**
+1. Download and unzip, then start the `.exe`. Nothing is installed.
+2. It isn't signed, so Windows may warn: More info, then Run anyway.
+3. It is called **Deivox Test** and keeps its own songs and sign-in. Until the test server is up, the studio opens and Feed can't.
+
+Without the test server you can already do the studio, microphones, Barvis, lessons, beats, VST3, MIDI and accessibility tests. The list: [FOUNDER-ACCEPTANCE.md](FOUNDER-ACCEPTANCE.md), 75 tests, **all UNTESTED on a real device**. Results: [FOUNDER-RESULTS.csv](FOUNDER-RESULTS.csv).
+
+## What is in it
+
+| | From | State in this build |
+| --- | --- | --- |
+| Joining, email joining, recovery, account continuity | `claude/beta8-join` 12cd3cdc (holds `release/beta8` 0fb200f5 and DeepSeek's `beta8-integration-candidate` 2cd31063) | on; email shows only with a mail sender |
+| deivox.win, copying songs over, clearer blind battles | the same | in the code; nothing here uses the real address |
+| Barvis V3, parts A and B | `codex/barvis-v3-b` 3f491b5c | on |
+| BARVIS in the community | `codex/barvis-v3-community` c513398f | on, test server only |
+| Tutorial registry, asking for a lesson in your own words, first recording guide | `deepseek/barvis-tutorial-integration` 8913041a | on |
+| The twenty picture lessons | `claude/deivox-web-lessons` 7877d84a. DeepSeek's branch holds the same five commits, so there is one lesson system and not two | on in the three test copies, off in the source |
+| Studio Library, microphone only when needed, human percussion and beatbox, scratch deck, Radio, typed values | already in Beta 8 | on |
+| 13 to 17 with a parent's yes | `claude/teens-and-join` 101249d4 | **off** |
+| Page for people from BandLab | `claude/from-bandlab-page` 020a3668 | **off** |
+
+**Settled while joining**
+- The ambassador's migration was 0050, a number that was taken. It is `0052_barvis_ambassador.sql` now, word for word the same. 0050 and 0051 are untouched. The next one is 0053.
+- Where the teen branch and Beta 8 had different joining screens, Beta 8's simpler ones stay. The teen parts behind them came in whole.
+- Parents' mail and joining codes share one sender. The daily limit of 50 counts joining codes only. **Before parents' mail is ever on for people, give it a limit for everybody together as well.**
+
+**Left out**
+- `codex/barvis-studio-check`: a first slice that its own notes call experimental, never tried on a phone and never built for the website.
+- `codex/backup-recovery-rehearsal`: a script and a document, nothing in the app.
+- DeepSeek's `beta8-founder-prep`, `INTEGRATION-HANDOFF.md`, `INTEGRATION-CANDIDATE.md`: not on GitHub. If they hold more than this page, push that branch.
+- Google sign-in: on hold as asked. Its code is in, its settings are not, its button doesn't show. It is no reason to hold Beta 8 back.
+
+## The two failures that were open
+
+**Beat Maker, "Java heap space" (run 53182271952).** It is the test setup, not the app.
+- The tests run about a thousand screens in one process with 1 GB. Robolectric, which stands in for Android there, reads a file of the app whole into memory each time it is opened, and the starter sounds are 57 MB. The app copies that file a little at a time (`SoundStore.assetFile`).
+- Measured at 1 GB with the beat page in it (run 53207830151): memory in use fell back to between 81 and 200 MB all the way through, while single moments reached 1,002 of 1,024 MB. Something that is never let go of would climb instead.
+- The process has 2 GB now, a part of the tests still runs at 1 GB, and `tools/heap_report.py` prints the numbers in every run. No test was changed for it. On a real phone: test D-02.
+
+**Community Android (run 53186087327).** No test failed. A guard against hanging tests ended the run after 840 seconds, and a healthy run takes about 820. The thread it stopped was in the middle of drawing. The guard waits 1,500 seconds now.
+
+Also fixed: the youth walk in the browser still looked for "Another way to join", which is called "Back" in Beta 8. Joining's walk answers the question about 18 on a new phone (`claude/beta8-join` 12cd3cdc, one line in the test).
+
+## Checks on this commit
+
+@CHECKS@
+
+A server test about suggested people failed once for the release thread and passed unchanged. It passed every time here. If it fails, run it again before looking further.
+
+Rehearsed on one machine in Cloudflare's own runtime with `tools/rehearsal/rehearse.mjs`, from Beta 7's server (37ab1893) to this one: migrations first, then the server, then back, then forward again. Everybody stayed signed in and everything was still there. An empty database takes 0001 to 0052.
+
+## Switches
+
+"Live" is what the live app has today, and nothing here changes it. They are set on the server unless it says otherwise.
+
+| Switch | Live | Founder test | What it does |
+| --- | --- | --- | --- |
+| `BARVIS_AMBASSADOR` | not there | `1` | BARVIS's official page |
+| `BARVIS_WELCOME`, `BARVIS_FIRST_COMMENT`, `BARVIS_POSTS` | not there | `1` | welcome message, comment under a first public song, owner's News as BARVIS |
+| Lessons (`"on"` in `lessons.json`) | off | on | in the Android test copy by its build; in the website and Windows copies by `web/founder-lessons.mjs` |
+| `OPEN_SIGNUPS` | on | off | joining needs an invite, because the test address is public |
+| `PAYMENTS_ENABLED` | on | off | the shop |
+| `MAIL`, `MAIL_FROM`, `CODE_MAILS_A_DAY` | not set | not set | joining by email |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | not complete | not set, don't add | Google sign-in |
+| `AGE_SIGNAL`, `YOUNG_ACCOUNTS`, `YOUNG_PLACES`, `KIDS_SHELF`, `FEED_NEEDS_AGE` | not set | not set | anything for under 18 |
+| `FAMILY_PAGES`, `SAFETY_DESK` | not set | not set | quiet pages, safety desk |
+| `BARVIS_LEADS`, `BARVIS_IDEAS` | not set | not set | words or sound, suggestions |
+| AI binding | there | not there | Barvis's feedback on songs |
+| `PUBLIC_ANDROID_APP_HANDOFF` | not set | not set | shared songs open in the app |
+| `FROM_BANDLAB`, `BRING_NOTICE`, `APPS_PAUSED_IN` (website) | not set | not set | BandLab page, note about the new address, app pause by place |
+| `vaAge` (Android build) | never | never | Google's age code. The build looks for it and stops if it is there |
+
+The live column comes from the repository's settings and the notes of January 1. Read the live Worker again before any live step.
+
+## The test server: needs the owner's yes
+
+Everything is written and was tried without sending anything (`wrangler deploy --dry-run`, and the migrations on a local database). It is separate from the live app and from the teen test server, which stays as it is.
+
+1. **Make** a database `deivox-social-founder` and two storage buckets, `deivox-media-founder` and `deivox-site-founder`.
+2. **Migrate** that new, empty database: 0001 to 0052.
+3. **Put up** two Workers, `deivox-social-founder` and `deivox-founder`, from `social/worker/wrangler.founder.toml` and `web/wrangler.founder.jsonc`, with the commits above. The website copies itself over in about 11 minutes; then its schedule comes off.
+4. **Set two new secrets** there, made for it alone: `AUTH_PEPPER`, and `OWNER_CODE` for the first account. Nothing is copied from live.
+5. **Put in** the ten invented artists and their made-up songs (branch `claude/deivox-staging-town`), so Feed, Radio and battles aren't empty.
+6. *Only with a separate yes:* mail for joining by email, from `hello@mail.deivox.win`, to the owner's own address alone, 20 a day.
+
+**Cost:** nothing on top of the $5 a month plan, as far as Cloudflare's price pages of January 1 say. It adds about 0.4 GB to 1.7 GB of files (10 GB are included) and a few MB to 31 MB of databases (5 GB are included). Mail to an address that is verified in Cloudflare is free. Use past what is included would be billed, so joining stays by invite and there is no AI on it.
+
+**Never** use `web/wrangler.jsonc` for this: it carries deivox.win and would attach the real address.
+
+**Taking it down or going back:** put the version before up again (Cloudflare keeps them), or delete the two Workers, the database and the two buckets. Nothing else refers to them. To stop testing on a device, remove Deivox Test.
+
+### Test accounts, once it is up
+1. On the test website: Feed, Create a username-based account, and the owner code as the invite code. Use a made-up name and an adult birthday. That account is the owner.
+2. Settings, Sign-in and safety: turn on two-step sign-in.
+3. Me, The team, Invite people: make a code. Join from other devices as an artist (`test_artist`), a listener (`test_listener`) and a third person to judge.
+4. Made-up people only. Passwords and recovery codes stay with you, never in this repository.
+5. Under 18: not here. The teen test server has that, with made-up people and mail to yourself (`docs/age-access/TURN-ON.md`).
+
+If the invented artists are in, their @sots is the owner already. Then step 1 is getting back in as @sots with a recovery code made on the server and handed to you privately.
+
+## Known limits
+
+- **No real device has run this.** Not a phone, a USB microphone, Bluetooth, an iPhone, a PC with sound, a real plug-in or a real keyboard.
+- **The scratching with the Samson on real phones was never explained.** The repairs are tested with made-up devices only. M-03 to M-05 decide it.
+- **Lesson pictures are older than this build.** Barvis has a button of its own in the studio's top bar now, so lessons 2, 3, 4 and 7 to 20 show that bar as it was. The steps still fit as far as the code says. Lessons 1, 5 and 6 don't show it. New pictures: `docs/lessons.md`.
+- The guide for a first recording was never walked through by a machine from start to end with sound. Its steps are tested one by one.
+- No real mail was sent from this build. Barvis's feedback on songs isn't on the test server.
+- The Scratch deck is on Android only. VST3 is on Windows only.
+- The Android test copy is signed with the preview key that lies in the public repository. It is for testing and must never be handed out.
+
+## Before Beta 8 can go out
+
+1. The owner's tests of parts 1 to 4, and a yes to the six sentences in FOUNDER-ACCEPTANCE.md.
+2. A choice for each: lessons on, BARVIS in the community on, mail on.
+3. New lesson pictures, if lessons go on.
+4. Then the usual way, each step on the owner's own yes: join this branch into `release/beta8`, signed Android and Windows files, a site for deivox.win, the rehearsal on the test server, migrations 0050 to 0052 before the server, and the rest of [HANDOFF.md](HANDOFF.md) and [DEIVOX-WIN.md](DEIVOX-WIN.md). Before 0052 on live: `SELECT id,handle FROM users WHERE id='system_barvis' OR handle='BARVIS' COLLATE NOCASE` must find nobody.
+
+## To go on from here
+
+1. `git fetch`, then `git log @SHORT@..origin/integration/beta8-founder-testing`. Documents only means the files above still count.
+2. Look for newer commits on `claude/beta8-join`, `claude/teens-and-join` and the Barvis branches, and join only fixes. Feature work is frozen.
+3. A new set of files: one commit with `[release][founder-site]` in its message. It builds the Android and Windows copies, puts the site on `claude/deivox-founder-site` and runs every check. A commit with `[quick]` only compiles the app; `[skip ci]` is for documents.
+4. With the owner's yes, put the test server up as above, then push a commit with `[founder-look]`: GitHub opens the test website as anyone would.
+5. For a FAIL: its test ID, one fix, one test that fails without it, then step 3. Add a row under "Checks on this commit".

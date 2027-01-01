@@ -13,9 +13,13 @@ try {
   await demo('/demo/join');
   const errors = [], open = [];
   try {
+  const settled = async (p) => { for (let i = 0; i < 300 && /^http.*\/studio$/.test(p.url()); i++) { if (await p.evaluate(async () => { const { room } = await import('/js/studio/room.js'); return room.ready || !!room.failed; })) return; await p.waitForTimeout(100); } };
   const phone = async () => {
     const ctx = await browser.newContext({ ...playwright.devices[kind === 'webkit' ? 'iPhone 13' : 'Pixel 7'] }), p = await ctx.newPage(); open.push(p);
     p.setDefaultTimeout(30_000); p.on('pageerror', (e) => errors.push(e.message));
+    // Joining ends in the studio, which goes on loading. Leaving in the middle stops its downloads, and WebKit calls each
+    // of them an error of the page. So whoever leaves waits until it is there, or has said that it can't.
+    for (const way of ['goto', 'reload']) { const go = p[way].bind(p); p[way] = async (...to) => { await settled(p); return go(...to); }; }
     return Object.assign(p, {
       say: (t) => p.getByRole('heading', { name: t, exact: true }).waitFor(),
       tap: (t) => p.getByRole('button', { name: t, exact: true }).click(),
