@@ -104,7 +104,7 @@ sealed interface Route {
     data object NewChat : Route
     /** 0 what one could join, 1 one's own. Cyphers are among them. */
     data class Collabs(val tab: Int = 1) : Route
-    data class NewCollab(val handle: String = "", val beat: String? = null, val sourceId: String? = null, val sourceTitle: String = "") : Route
+    data class NewCollab(val handle: String = "", val beat: String? = null, val sourceId: String? = null, val sourceTitle: String = "", val localSong: OwnSong? = null) : Route
     data class CollabPage(val id: String) : Route
     data object Account : Route
     data object Settings : Route

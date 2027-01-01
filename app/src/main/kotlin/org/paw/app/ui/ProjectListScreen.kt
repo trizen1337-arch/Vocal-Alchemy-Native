@@ -45,6 +45,10 @@ import java.util.Date
 import java.util.Locale
 import org.paw.app.model.ProjectStore
 import org.paw.app.R
+import org.paw.app.model.ProjectStore.LibraryAction
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 // The song list. Tap a song to open it; everything else about a song lives
 // behind its own menu. The one primary action on the screen is New song,
@@ -80,15 +84,48 @@ fun ProjectListScreen(
     /** Deivox's own beats, for whoever is signed in; null where they can't be opened. */
     onFindBeat: (() -> Unit)? = null,
     library: StudioLibraryState? = null,
+    removedProjects: suspend () -> List<ProjectStore.Entry> = { emptyList() },
+    manage: (suspend (ProjectStore.Entry, LibraryAction) -> Unit)? = null,
     /** The picture lessons; null while they are off. */
     onLessons: (() -> Unit)? = null,
 ) {
     var filter by remember { mutableStateOf(StudioLibraryFilter.All) }
-    val rows = remember(entries, library?.localLinks, library?.projects, filter) {
-        studioLibraryRows(entries, library?.localLinks.orEmpty(), library?.projects.orEmpty(), filter)
+    var query by remember { mutableStateOf("") }
+    var searching by remember { mutableStateOf(false) }
+    var alphabetical by remember { mutableStateOf(false) }
+    var favorites by remember { mutableStateOf(false) }
+    var trash by remember { mutableStateOf(false) }
+    var removed by remember { mutableStateOf(emptyList<ProjectStore.Entry>()) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(entries, loading) { if (!loading && manage != null) removed = removedProjects() }
+    val runAction: (ProjectStore.Entry, LibraryAction) -> Unit = { entry, action ->
+        if (!busy && manage != null) {
+            busy = true
+            message = null
+            scope.launch {
+                try {
+                    manage(entry, action)
+                    removed = removedProjects()
+                    if (removed.isEmpty()) trash = false
+                    message = when (action) {
+                        LibraryAction.Duplicate -> "Independent copy saved on this device"
+                        LibraryAction.Remove -> "Moved to Recently deleted"
+                        LibraryAction.Restore -> "Project restored"
+                        else -> null
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { message = e.message ?: "Could not update project" }
+                finally { busy = false }
+            }
+        }
+    }
+    val rows = remember(entries, library?.localLinks, library?.projects, filter, query, alphabetical, favorites) {
+        studioLibraryRows(entries, library?.localLinks.orEmpty(), library?.projects.orEmpty(), if (library == null) StudioLibraryFilter.All else filter, query, alphabetical, favorites)
     }
     // Nothing here and nothing shared: there is no list to show, only ways to begin. One song and it is the list again.
-    val empty = !loading && entries.isEmpty() && library?.projects.isNullOrEmpty()
+    val empty = !loading && entries.isEmpty() && library?.projects.isNullOrEmpty() && removed.isEmpty()
     BoxWithConstraints(Modifier.fillMaxSize().background(Colors.bg).safeDrawingPadding()) {
         val compact = maxWidth < COMPACT_WIDTH
         Column(
@@ -106,7 +143,7 @@ fun ProjectListScreen(
                 AppButton("Settings", accent = Colors.dim, height = 44.dp, onClick = onOpenSettings)
                 // A wide window is short: the action stays in the header
                 // instead of taking a row of the list.
-                if (!empty && !compact) {
+                if (!empty && !compact && !busy && !trash) {
                     HSpace(8.dp)
                     onMakeBeat?.let { MakeBeatButton(it, !loading); HSpace(8.dp) }
                     NewProjectButton(onCreate = onCreate, onCreateVocal = onCreateVocal, onOpenFile = onOpenFile, enabled = !loading)
@@ -118,8 +155,33 @@ fun ProjectListScreen(
                 VSpace(12.dp)
             }
 
-            if (library != null && !empty) {
-                Text("Studio Library", style = TitleStyle.copy(fontSize = 20.sp))
+            if (!empty && !loading) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (searching && !trash) NameField(query, { query = it }, Modifier.weight(1f))
+                    else Text(if (trash) "Recently deleted" else "Studio Library", style = TitleStyle.copy(fontSize = 18.sp), modifier = Modifier.weight(1f))
+                    if (trash) AppButton("Back", onClick = { trash = false })
+                    else {
+                        AppButton(if (searching) "Done" else "Search", onClick = { searching = !searching; query = "" })
+                        var menu by remember { mutableStateOf(false) }
+                        Box {
+                            IconButton(MoreGlyph, tint = if (favorites || alphabetical) Colors.accent else Colors.dim, onClick = { menu = true })
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(text = { Text(if (alphabetical) "Sort by recent" else "Sort by name", style = NameStyle) },
+                                    onClick = { alphabetical = !alphabetical; menu = false })
+                                DropdownMenuItem(text = { Text(if (favorites) "Show all" else "Favorites on device", style = NameStyle) },
+                                    onClick = { favorites = !favorites; menu = false })
+                                DropdownMenuItem(text = { Text("Recently deleted (${removed.size})", style = NameStyle) },
+                                    onClick = { trash = true; menu = false })
+                            }
+                        }
+                    }
+                }
+                if (favorites && !trash) Text("Favorites on device", style = DimStyle.copy(color = Colors.accent))
+                if (trash) Text("Local copies stay here until you erase them. Shared projects are unaffected.", style = DimStyle)
+            }
+            message?.let { note -> Text(note, style = DimStyle, modifier = Modifier.clickable { message = null }) }
+            if (library != null && !empty && !trash) {
                 VSpace(8.dp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     StudioLibraryFilter.entries.forEach { choice ->
@@ -137,7 +199,24 @@ fun ProjectListScreen(
                 VSpace(8.dp)
             }
             val listState = rememberLazyListState()
+            LaunchedEffect(filter, query, trash, favorites, alphabetical) { listState.scrollToItem(0) }
             when {
+                busy -> Text("Updating project…", style = DimStyle)
+                trash -> LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (removed.isEmpty()) item { Text("No deleted projects", style = DimStyle) }
+                    items(removed, key = { it.dir.absolutePath }) { entry ->
+                        var confirm by remember { mutableStateOf(false) }
+                        Column(Modifier.fillMaxWidth().card().padding(12.dp)) {
+                            Text(entry.name, style = NameStyle)
+                            Text(if (confirm) "Permanently erase this project and its recordings?" else editedAt(entry.lastModified), style = DimStyle)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AppButton(if (confirm) "Erase forever" else "Restore", accent = if (confirm) Colors.red else Colors.accent,
+                                    onClick = { runAction(entry, if (confirm) LibraryAction.Erase else LibraryAction.Restore) })
+                                AppButton(if (confirm) "Cancel" else "Erase…", onClick = { confirm = !confirm })
+                            }
+                        }
+                    }
+                }
                 loading -> Text("Getting your songs…", style = DimStyle)
                 empty -> StartHere(onCreate, onCreateVocal, onOpenFile, onMakeBeat, onFindBeat.takeIf { library?.signedIn == true }, library, onLessons, Modifier.weight(1f).fillMaxWidth())
                 else -> LazyColumn(
@@ -146,7 +225,7 @@ fun ProjectListScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     contentPadding = PaddingValues(bottom = 16.dp),
                 ) {
-                    if (library == null) {
+                    if (library == null && manage == null) {
                         items(entries, key = { it.dir.absolutePath }) { entry ->
                             val start = initialRow?.takeIf { it.first == entry.name }?.second ?: SongRowMode.Idle
                             SongRow(entry, summaries[entry.dir], compact, start, onOpen, onRename, onDelete, onShare)
@@ -158,15 +237,22 @@ fun ProjectListScreen(
                             if (entry != null) {
                                 val start = initialRow?.takeIf { it.first == entry.name }?.second ?: SongRowMode.Idle
                                 SongRow(entry, summaries[entry.dir], compact, start, onOpen, onRename, onDelete, onShare,
-                                    sharedInfo = shared?.summary ?: if (row.linked) "Collab · on this device" else null,
+                                    sharedInfo = when {
+                                        shared?.fresh == true -> "New shared version · v${shared.version}"
+                                        shared != null -> "${shared.summary} · On device"
+                                        row.linked -> "Collab · Local copy"
+                                        else -> "On this device"
+                                    },
+                                    action = if (manage == null) null else runAction,
+                                    invite = if (!row.linked && library?.signedIn == true && (summaries[entry.dir]?.lengthFrames ?: 0L) > 0L) library.onInvite else null,
                                     presence = shared?.presence,
-                                    onCollabDetails = shared?.let { project -> { library.onDetails(project.id) } })
+                                    onCollabDetails = shared?.let { project -> { library?.onDetails?.invoke(project.id); Unit } })
                             } else if (shared != null) {
-                                CloudProjectRow(shared, onOpen = { library.onOpen(shared) }, onDetails = { library.onDetails(shared.id) })
+                                CloudProjectRow(shared, onOpen = { library?.onOpen?.invoke(shared) }, onDetails = { library?.onDetails?.invoke(shared.id) })
                             }
                         }
                         if (rows.isEmpty()) item {
-                            Text(if (filter == StudioLibraryFilter.Collabs) "No collaborations to show" else "No projects yet", style = DimStyle)
+                            Text(if (query.isNotBlank() || favorites) "No matching projects" else if (filter == StudioLibraryFilter.Collabs) "No collaborations to show" else "No projects yet", style = DimStyle)
                         }
                     }
                     if (onLessons != null) item(key = "lessons") { LessonsButton("See the lessons", onLessons) }
@@ -174,7 +260,7 @@ fun ProjectListScreen(
             }
             // On a phone held upright the one primary action sits under the
             // thumb.
-            if (!empty && compact) {
+            if (!empty && compact && !busy && !trash) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     onMakeBeat?.let { MakeBeatButton(it, !loading, Modifier.weight(1f)) }
                     NewProjectButton(
@@ -238,6 +324,8 @@ private fun SongRow(
     onRename: (ProjectStore.Entry, String) -> Boolean,
     onDelete: (ProjectStore.Entry, Boolean) -> Unit,
     onShare: (ProjectStore.Entry) -> Unit,
+    action: ((ProjectStore.Entry, LibraryAction) -> Unit)? = null,
+    invite: ((ProjectStore.Entry) -> Unit)? = null,
     sharedInfo: String? = null,
     presence: String? = null,
     onCollabDetails: (() -> Unit)? = null,
@@ -265,9 +353,9 @@ private fun SongRow(
                 // Stacked in a narrow window, all one width so they read as one choice.
                 val w = if (compact) Modifier.fillMaxWidth() else Modifier
                 val buttons: @Composable () -> Unit = {
-                    AppButton("Delete song and recordings", accent = Colors.red, filled = true, fontSize = 12.sp,
-                        modifier = w, onClick = { onDelete(entry, false) })
-                    AppButton("Delete song, keep recordings", accent = Colors.accent, fontSize = 12.sp,
+                    AppButton(if (action != null) "Move to Recently deleted" else "Delete song and recordings", accent = Colors.red, filled = true, fontSize = 12.sp,
+                        modifier = w, onClick = { if (action != null) action(entry, LibraryAction.Remove) else onDelete(entry, false) })
+                    AppButton("Erase project only, keep audio", accent = Colors.accent, fontSize = 12.sp,
                         modifier = w, onClick = { onDelete(entry, true) })
                     AppButton("Cancel", accent = Colors.dim, fontSize = 12.sp, modifier = w,
                         onClick = { mode = SongRowMode.Idle })
@@ -308,7 +396,7 @@ private fun SongRow(
                     HSpace(12.dp)
                     Column(Modifier.weight(1f)) {
                         Text(
-                            entry.name,
+                            if (entry.favorite) "★  ${entry.name}" else entry.name,
                             style = NameStyle.copy(fontSize = 16.sp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -332,6 +420,19 @@ private fun SongRow(
                     )
                 }
                 if (open) {
+                    if (action != null) {
+                        VSpace(8.dp)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AppButton(if (entry.favorite) "Unfavorite" else "Favorite", modifier = Modifier.weight(1f),
+                                onClick = { mode = SongRowMode.Idle; action(entry, LibraryAction.Favorite) })
+                            AppButton("Duplicate", modifier = Modifier.weight(1f),
+                                onClick = { mode = SongRowMode.Idle; action(entry, LibraryAction.Duplicate) })
+                        }
+                    }
+                    if (invite != null) {
+                        VSpace(8.dp)
+                        AppButton("Invite collaborators", modifier = Modifier.fillMaxWidth(), onClick = { mode = SongRowMode.Idle; invite(entry) })
+                    }
                     onCollabDetails?.let { details ->
                         VSpace(8.dp)
                         AppButton("Collaboration details", onClick = { mode = SongRowMode.Idle; details() }, modifier = Modifier.fillMaxWidth().padding(end = 8.dp))
@@ -360,7 +461,7 @@ private fun SongRow(
 /** "4 tracks, 1:23" for a song with audio, "empty" before the first take. */
 private fun songFacts(s: ProjectStore.Summary): String {
     val n = s.clips.size
-    val tracks = if (n == 1) "1 track" else "$n tracks"
+    val tracks = "${s.tempoBpm.toInt()} BPM · " + if (n == 1) "1 track" else "$n tracks"
     return if (s.lengthFrames > 0) "$tracks · ${formatShortTime(s.lengthFrames, s.sampleRate)}"
     else "$tracks · empty"
 }
@@ -420,7 +521,7 @@ private fun CloudProjectRow(project: StudioLibraryProject, onOpen: () -> Unit, o
         HSpace(12.dp)
         Column(Modifier.weight(1f)) {
             Text(project.title, style = NameStyle.copy(fontSize = 16.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(project.summary, style = DimStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(if (project.canOpen) "Cloud · ${project.summary}" else project.summary, style = DimStyle, maxLines = 2, overflow = TextOverflow.Ellipsis)
             project.presence?.let { Text(it, style = DimStyle.copy(color = Colors.accent), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             Text(editedAt(project.updatedAt), style = NumberDimStyle.copy(fontSize = 11.sp))
         }
@@ -434,6 +535,7 @@ enum class StudioLibraryFilter(val label: String) { All("All"), Mine("Mine"), Co
 data class StudioLibraryProject(
     val id: String, val title: String, val summary: String, val updatedAt: Long,
     val presence: String?, val canOpen: Boolean,
+    val owned: Boolean = false, val fresh: Boolean = false, val version: Int = 0,
 )
 
 data class StudioLibraryState(
@@ -444,6 +546,7 @@ data class StudioLibraryState(
     val onStart: () -> Unit,
     val onOpen: (StudioLibraryProject) -> Unit,
     val onDetails: (String) -> Unit,
+    val onInvite: ((ProjectStore.Entry) -> Unit)? = null,
 )
 
 internal data class StudioLibraryRow(
@@ -460,6 +563,7 @@ internal fun studioLibraryRows(
     links: Map<java.io.File, String>,
     projects: List<StudioLibraryProject>,
     filter: StudioLibraryFilter,
+    query: String = "", alphabetical: Boolean = false, favorites: Boolean = false,
 ): List<StudioLibraryRow> {
     val byId = projects.associateBy { it.id }
     val local = entries.map { entry ->
@@ -468,11 +572,16 @@ internal fun studioLibraryRows(
     }
     val ids = entries.mapNotNull { links[it.dir] }.toSet()
     val cloud = projects.distinctBy { it.id }.filter { it.id !in ids }.map { StudioLibraryRow(shared = it, linked = true) }
-    return (local + cloud).filter { row ->
+    val term = query.trim()
+    val matches = (local + cloud).filter { row ->
+        if (favorites && row.local?.favorite != true) return@filter false
+        if (term.isNotEmpty() && listOfNotNull(row.local?.name, row.shared?.title, row.shared?.summary).none { it.contains(term, ignoreCase = true) }) return@filter false
         when (filter) {
             StudioLibraryFilter.All -> true
-            StudioLibraryFilter.Mine -> !row.linked
+            StudioLibraryFilter.Mine -> !row.linked || row.shared?.owned == true
             StudioLibraryFilter.Collabs -> row.linked
         }
-    }.sortedByDescending { it.at }
+    }
+    return if (alphabetical) matches.sortedBy { (it.local?.name ?: it.shared?.title.orEmpty()).lowercase() }
+    else matches.sortedByDescending { it.at }
 }

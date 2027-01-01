@@ -61,6 +61,7 @@ private fun Shared.standing(): String = when {
     status == "posted" -> "It is out"
     you == "asked" -> "${host?.label} wants you on it"
     you == "wants" -> "Waiting for ${host?.label} to let you in"
+    inStudio != null && !studioLive -> "Editing turn reserved"
     inStudio != null -> if (youAreIn) "You are in the studio with it" else "${inStudio.label} is in the studio"
     waiting > 0 -> "${count(waiting, "part")} of the lyrics waiting to go in"
     fresh -> "New since you were here"
@@ -169,6 +170,7 @@ internal fun SocialSession.projectLinks(t: Track, refresh: () -> Unit) = show { 
 @Composable
 fun NewCollabPage(session: SocialSession, route: Route.NewCollab) {
     val d = remember(route) { session.draft(route) { SharedDraft().apply {
+        route.localSong?.let { from = 1; song = it; title = it.name.take(60) }
         if (route.handle.isNotEmpty()) invite = listOf(route.handle.lowercase())
         if (route.sourceId != null) { from = 1; title = route.sourceTitle.take(60) }
     } } }
@@ -182,11 +184,12 @@ fun NewCollabPage(session: SocialSession, route: Route.NewCollab) {
     }
     Page("Start a collab", session, close = true) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-            if (route.sourceId == null) CollabKinds(session, cypher = false, route.handle, route.beat)
+            if (route.localSong != null) Text("Approved members receive a copy with lyrics and full recordings, including trimmed audio. Your original stays private.", style = Type.small)
+            else if (route.sourceId == null) CollabKinds(session, cypher = false, route.handle, route.beat)
             else Text("Link a copy to ${route.sourceTitle}. Approved members can hear the full recordings used by the project, including trimmed audio, and read its lyrics. Only share material you have permission to share.", style = Type.small)
             Labeled("Name", d.title, { d.title = it }, "What are you calling it?", maxLength = 60, capitals = true)
             Under("Start from") {
-                if (route.sourceId == null) Chips(listOf("A beat", "A song of mine", "Nothing yet"), d.from, { d.from = it }, inset = 0.dp)
+                if (route.sourceId == null && route.localSong == null) Chips(listOf("A beat", "A song of mine", "Nothing yet"), d.from, { d.from = it }, inset = 0.dp)
                 if (d.from < 2) {
                     if (picked == null) Push(if (d.from == 0) "Pick a beat" else "Pick one of your songs", ::pick, Modifier.fillMaxWidth(), look = Look.Quiet, icon = if (d.from == 0) Glyph.Beat else Glyph.Mic)
                     else Row(verticalAlignment = Alignment.CenterVertically) {
@@ -204,6 +207,10 @@ fun NewCollabPage(session: SocialSession, route: Route.NewCollab) {
         Column(Modifier.background(Colors.panel).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Push("Start it", {
                 session.call {
+                    if (route.localSong != null && d.from == 1 && session.studio?.songs()?.any { it == d.song } != true) {
+                        session.message = "Select an available personal project first"
+                        return@call
+                    }
                     val s = Shared.from(session.api.post("/v1/shared", JSONObject().put("sourceTrackId", route.sourceId).put("title", d.title.trim()).put("anyone", d.anyone).put("needs", JSONArray(d.needs)).put("invite", JSONArray(d.invite))).getJSONObject("song"))
                     session.swap(Route.CollabPage(s.id))
                     if (d.from == 0) session.together(s.id, s.title, beat = d.beat, sound = d.sound?.file) else if (d.from == 1) session.together(s.id, s.title, from = d.song)
@@ -287,7 +294,7 @@ fun SharedScreen(session: SocialSession, id: String) {
                             if (s.inStudio != null) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Face(s.inStudio, 32.dp)
                                 Spacer(Modifier.width(12.dp))
-                                Text(if (s.youAreIn) "You have it open in the studio" else "${s.inStudio.label} is in the studio with it now", style = Type.small.copy(color = Colors.warn))
+                                Text(if (!s.studioLive) "Editing turn reserved" else if (s.youAreIn) "You have it open in the studio" else "${s.inStudio.label} is in the studio with it now", style = Type.small.copy(color = Colors.warn))
                             }
                             val key = "mix:$id"
                             val hearing = session.player.current == key && session.player.playing
@@ -390,7 +397,7 @@ private fun SocialSession.writeWords(s: Shared, w: WaitingWords?, then: () -> Un
     var text by rememberSaveable { mutableStateOf(w?.body ?: "") }
     val other = s.inStudio?.takeIf { !s.youAreIn }
     val kinds = if (kind in PARTS) PARTS else listOf(kind) + PARTS
-    SheetBody("Your lyrics", if (other != null) "${other.label} is in the studio. They go into the song when they save or leave." else "They go into the song the next time somebody saves it.") {
+    SheetBody("Your lyrics", if (other != null && s.studioLive) "${other.label} is in the studio. They go into the song when they save or leave." else "They go into the song the next time somebody saves it.") {
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Chips(kinds, kinds.indexOf(kind), { kind = kinds[it] }, inset = 0.dp)
             Input(text, { text = it }, "Write your part", maxLength = 4000, lines = 9, capitals = true)

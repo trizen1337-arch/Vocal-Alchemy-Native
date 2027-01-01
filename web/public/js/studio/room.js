@@ -82,6 +82,12 @@ export const page = {
   },
   /** From the empty studio: the beats, to pick one and record on it. */
   findBeat: () => { if (!session.me?.young) session.go('/beats'); },
+  libraryInvite: name => {
+    if (!session.signedIn || session.me?.young || !navigator.onLine) return session.say('Sign in and connect to invite collaborators');
+    const key = crypto.randomUUID();
+    session.libraryInvite = { key, name, account: session.me.id };
+    session.go('/collab/new?library=' + key);
+  },
   libraryStart: () => { if (!session.me?.young) session.go('/collab/new'); },
   libraryDetails: id => { if (!session.me?.young) session.go('/collab/' + encodeURIComponent(id)); },
   stopPlaying: () => player.stop(),

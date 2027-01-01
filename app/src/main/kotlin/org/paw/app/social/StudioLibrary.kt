@@ -79,7 +79,7 @@ internal fun studioLibrary(
                         else -> "$host + $count ${if (count == 1) "other" else "others"}"
                     }
                     StudioLibraryProject(song.id, song.title, summary, song.updatedAt,
-                        if (canOpen && song.studioLive && !song.youAreIn) song.inStudio?.let { "${it.label} is in Studio" } else null, canOpen)
+                        if (canOpen && song.studioLive && !song.youAreIn) song.inStudio?.let { "${it.label} is in Studio" } else null, canOpen, song.yours, song.fresh, song.version)
                 }
                 status = null
             }
@@ -95,6 +95,7 @@ internal fun studioLibrary(
             !online -> "Offline · local projects"
             else -> status
         },
+        onInvite = { entry -> session.open(Route.NewCollab(localSong = OwnSong(entry.name, entry.lastModified))) },
         onStart = { session.open(if (token == null) Route.Account else Route.NewCollab()) },
         onOpen = { project -> if (project.canOpen && visible) open(project.id, project.title) else session.open(Route.CollabPage(project.id)) },
         onDetails = { id -> session.open(Route.CollabPage(id)) },

@@ -63,3 +63,17 @@ test('stalled fetch clears the library instead of keeping stale presence', async
     assert.deepEqual((await unavailable).projects, []);
   } finally { feed.dispose(); }
 });
+
+test('Mine uses server ownership and only open members see new versions', () => {
+  const [host, guest, asked] = libraryProjects([
+    record({ yours: true, fresh: true, version: 6 }),
+    record({ yours: false, fresh: false }),
+    record({ you: 'asked', fresh: true }),
+  ]);
+  assert.equal(host.owned, true);
+  assert.equal(host.fresh, true);
+  assert.equal(host.version, 6);
+  assert.equal(guest.owned, false);
+  assert.equal(guest.version, 0);
+  assert.equal(asked.fresh, false);
+});

@@ -2,7 +2,7 @@
 name: Studio Library candidate
 on:
   push:
-    branches: ['codex/studio-library-phase1']
+    branches: ['codex/studio-library-phase1', 'codex/beta9-studio-library']
   workflow_dispatch:
 permissions:
   contents: read
