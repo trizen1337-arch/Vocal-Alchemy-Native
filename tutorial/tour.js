@@ -71,6 +71,12 @@ const peek = async (n, ms = 400) => { await wait(ms); await page.screenshot({ pa
 const home = async () => { await page.goto(`${town.url}/`); await text('Judge now').waitFor(); await page.locator('button[aria-label^=Play]').first().waitFor(); await wait(1200); };
 const inStudio = async () => { await page.waitForFunction(() => location.pathname === '/studio/song', null, { timeout: 40_000 }); await wait(5000); };
 
+/** A wheel turned over one place: right, and down. */
+const slide = async (x, y, dx, dy = 0, ms = 700) => { await page.mouse.move(x, y); await page.mouse.wheel(dx, dy); await wait(ms); };
+/** A beat with a short take on it. */
+const take = async () => { await page.goto(town.url + '/beats'); await wait(2000); await vis(page.locator('.beatrow a')).click(); await wait(1500); await btn('Record on it').click(); await inStudio(); await tap(206, 829, 1500); await tap(206, 523, 7000); await tap(206, 829, 2500); };
+/** Until the beat that is being made is there. */
+const made = async () => { for (let i = 0; i < 300 && !/\|made\|/.test((await room('(r) => (r.ready && r.controls ? r.controls.beat() : null)').catch(() => '')) || ''); i++) await wait(200); };
 const PARTS = {
   async join() {
     lesson('1', 'Get in', 'Make your account. It is free.');
@@ -184,6 +190,28 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
     await step('Tap the grid to place notes.', 'Higher up sounds higher. Left to right is time.', [50, 238, 354, 490], { act: async () => { for (const [x, y] of [[70, 470], [115, 422], [160, 374], [206, 422], [252, 350], [297, 374], [343, 422]]) await tap(x, y, 450); } });
     await step('Tap the green play button to hear it.', 'Tap a note and pull its end to make it longer.', [334, 112, 50, 42], { after: 2500 });
     await peek('notes-going', 0); await tap(359, 133, 800); await tap(129, 28, 1500); await peek('notes-song');
+  },
+  async fxlook() {
+    lesson('x', 'spots', ''); await take();
+    await tap(176, 764, 1500); await peek('f-open');
+    await tap(90, 224, 1000); await peek('f-say');
+    await tap(200, 290, 600); await page.keyboard.type('warm, clear words, a little reverb', { delay: 15 }); await peek('f-said', 900);
+    await tap(372, 224, 900); await peek('f-back');
+    await slide(200, 300, 4000); await peek('f-end');
+    await tap(360, 300, 1200); await peek('f-add');
+    await slide(200, 270, 400); await peek('f-kinds'); await slide(200, 270, 400); await peek('f-kinds2');
+    await slide(200, 270, -4000); await tap(150, 224, 600); await page.keyboard.type('room', { delay: 15 }); await peek('f-search', 900);
+    await tap(150, 340, 1500); await peek('f-picked');
+  },
+  async beatlook() {
+    lesson('x', 'spots', ''); await home(); await nav.plus.click(); await wait(900); await vis(page.getByRole('button', { name: /^Make a beat/ })).click(); await made(); await wait(2500);
+    await peek('m-made'); await tap(206, 530, 800); await peek('m-shape');
+    for (const n of [1, 2, 3, 4, 5]) { await slide(206, 600, 0, 420); await peek(`m-shape${n}`); }
+    await slide(206, 600, 0, -6000); await tap(206, 680, 900); await peek('m-closed');
+    await tap(303, 830); for (let i = 0; i < 200 && await room('(r) => r.controls.beat()'); i++) await wait(200); await wait(4000); await peek('m-open');
+    await tap(179, 28, 1500); await peek('m-steps');
+    await tap(318, 82, 1000); await peek('m-pads'); await tap(376, 82, 1000); await peek('m-sound');
+    await tap(255, 82, 800); await tap(124, 132, 900); await peek('m-pattern'); await tap(206, 600, 700); await tap(38, 132, 1200); await peek('m-kits');
   },
   async walk() {
     lesson('x', 'spots', '');

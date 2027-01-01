@@ -1,20 +1,14 @@
 [
 {
 "script": "tour",
-"ref": "6432f2a15b277a69ac5fd11733a1256ae1df4672",
-"dpr": "3",
-"parts": "join,song,voice,post,bandlab"
+"ref": "6d037b2f4fc9ca68644f9abe4805134424c067f0",
+"dpr": "1",
+"parts": "fxlook"
 },
 {
 "script": "tour",
-"ref": "6432f2a15b277a69ac5fd11733a1256ae1df4672",
-"dpr": "3",
-"parts": "quick"
-},
-{
-"script": "tour",
-"ref": "6432f2a15b277a69ac5fd11733a1256ae1df4672",
-"dpr": "3",
-"parts": "drums,notes"
+"ref": "6d037b2f4fc9ca68644f9abe4805134424c067f0",
+"dpr": "1",
+"parts": "beatlook"
 }
 ]

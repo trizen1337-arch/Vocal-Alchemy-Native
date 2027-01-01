@@ -11,9 +11,9 @@ concurrency:
   group: tutorial-${{ github.sha }}
   cancel-in-progress: false
 env:
-  # Beta 7 candidate, final code, and the website check that built its studio (kept 14 days).
-  REF: 6432f2a15b277a69ac5fd11733a1256ae1df4672
-  STUDIO_RUN: '53072241472'
+  # Beta 8, and the website check that built its studio (kept 14 days).
+  REF: 6d037b2f4fc9ca68644f9abe4805134424c067f0
+  STUDIO_RUN: '53097905545'
 jobs:
   plan:
     runs-on: ubuntu-24.04
