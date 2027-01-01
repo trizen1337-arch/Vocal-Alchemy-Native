@@ -1,6 +1,6 @@
 # Beta 8 founder test build: handoff
 
-**Candidate:** branch `integration/beta8-founder-testing`, commit `@SHA@`. Later commits on the branch are documents only, unless this line says otherwise.
+**Candidate:** branch `integration/beta8-founder-testing`, commit `e9d0fcbcfd43258d5a830a380920de2d79d73d92`. Later commits on the branch are documents only, unless this line says otherwise.
 
 Nothing of it is live. No production deploy, migration, switch, Google setup, Play upload, release merge or public post was made. The test server isn't up: it waits for the owner's yes (below).
 
@@ -10,9 +10,9 @@ GitHub asks you to be signed in for these. Each comes as a zip.
 
 | | File | SHA-256 |
 | --- | --- | --- |
-| Android | [Deivox-Test-Android](@APK_URL@), `Deivox-Test-Android.apk` inside | `@APK_SHA@` |
-| Windows | [Deivox-Test-Windows-x64](@EXE_URL@), one `.exe` inside | `@EXE_SHA@` |
-| Website | branch `claude/deivox-founder-site`, commit `@SITE@` | not up yet |
+| Android | [Deivox-Test-Android](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/53211952148/artifacts/18431482420), `Deivox-Test-Android.apk` inside | `5b372c7019b817b2174814549ef7497272ce30dc789940c7cb0ac8a53e73cf4b` |
+| Windows | [Deivox-Test-Windows-x64](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/53211952127/artifacts/18430986715), one `.exe` inside | `b2bbb6b91861b644a34f1c3aae9ee3c13127989ecb8b21d82c6b8e4733a817e5` |
+| Website | branch `claude/deivox-founder-site`, commit `651e8528` | not up yet |
 
 **On the Galaxy**
 1. Open the Android link in the browser where you are signed in to GitHub, and let it download.
@@ -51,6 +51,7 @@ Without the test server you can already do the studio, microphones, Barvis, less
 - `codex/barvis-studio-check`: a first slice that its own notes call experimental, never tried on a phone and never built for the website.
 - `codex/backup-recovery-rehearsal`: a script and a document, nothing in the app.
 - DeepSeek's `beta8-founder-prep`, `INTEGRATION-HANDOFF.md`, `INTEGRATION-CANDIDATE.md`: not on GitHub. If they hold more than this page, push that branch.
+- What `claude/teens-and-join` got after 101249d4 (from 22:32 UTC on January 1: a new look for under 18, lessons for teens, reporting by one tap). It is new work that came while this build was frozen, and it is off for people in any case. Its own test server has it.
 - Google sign-in: on hold as asked. Its code is in, its settings are not, its button doesn't show. It is no reason to hold Beta 8 back.
 
 ## The two failures that were open
@@ -62,11 +63,20 @@ Without the test server you can already do the studio, microphones, Barvis, less
 
 **Community Android (run 53186087327).** No test failed. A guard against hanging tests ended the run after 840 seconds, and a healthy run takes about 820. The thread it stopped was in the middle of drawing. The guard waits 1,500 seconds now.
 
-Also fixed: the youth walk in the browser still looked for "Another way to join", which is called "Back" in Beta 8. Joining's walk answers the question about 18 on a new phone (`claude/beta8-join` 12cd3cdc, one line in the test).
+Also fixed, in tests only: the youth walk in the browser still looked for "Another way to join", which is called "Back" in Beta 8. Joining's walk answers the question about 18 on a new phone (`claude/beta8-join` 12cd3cdc). And it lets the studio finish loading before it leaves the page: WebKit, Safari's engine, called the downloads it cut off errors of the page (5 or 6 of 6 rounds in run 53207904299, with the lessons and without). What the walks check is unchanged.
 
 ## Checks on this commit
 
-@CHECKS@
+| Check | Run | Result |
+| --- | --- | --- |
+| Website: tests, both browsers, studio tours, every screen | [53211952127](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/53211952127) | passed |
+| Windows package, started and checked | the same run | passed |
+| Youth screens and server tests | [53211952159](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/53211952159) | passed |
+| Server tests, all 583 | on the machine that joined it | passed |
+| Android: a recording session on an emulator, moving from the old version | [53211952148](https://github.com/trizen1337-arch/Vocal-Alchemy-Native/actions/runs/53211952148) | passed |
+| Android: 992 app tests | the same run | **991 passed, 1 ran out of time** |
+
+The one is `InstrumentTest.theFolderKeepsWhatPlaysAndAFewForUndo`: it waits up to 20 seconds of real time for a changed melody to be rendered, five of nine rounds in. The same test passed on this branch four commits earlier (run 53207830151). It looks like a busy machine and not like the app, but that is an inference: the next full run has to confirm it. Nothing was loosened to get around it.
 
 A server test about suggested people failed once for the release thread and passed unchanged. It passed every time here. If it fails, run it again before looking further.
 
@@ -140,7 +150,7 @@ If the invented artists are in, their @sots is the owner already. Then step 1 is
 
 ## To go on from here
 
-1. `git fetch`, then `git log @SHORT@..origin/integration/beta8-founder-testing`. Documents only means the files above still count.
+1. `git fetch`, then `git log e9d0fcbc..origin/integration/beta8-founder-testing`. Documents only means the files above still count.
 2. Look for newer commits on `claude/beta8-join`, `claude/teens-and-join` and the Barvis branches, and join only fixes. Feature work is frozen.
 3. A new set of files: one commit with `[release][founder-site]` in its message. It builds the Android and Windows copies, puts the site on `claude/deivox-founder-site` and runs every check. A commit with `[quick]` only compiles the app; `[skip ci]` is for documents.
 4. With the owner's yes, put the test server up as above, then push a commit with `[founder-look]`: GitHub opens the test website as anyone would.
