@@ -3,12 +3,12 @@
 "script": "tour",
 "ref": "6d037b2f4fc9ca68644f9abe4805134424c067f0",
 "dpr": "3",
-"parts": "fxkinds"
+"parts": "fxadd"
 },
 {
 "script": "tour",
 "ref": "6d037b2f4fc9ca68644f9abe4805134424c067f0",
 "dpr": "3",
-"parts": "bmchange"
+"parts": "fxfix"
 }
 ]
