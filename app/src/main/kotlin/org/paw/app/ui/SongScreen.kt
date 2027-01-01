@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
@@ -247,7 +246,6 @@ fun SongScreen(
         val short = maxHeight < SHORT_HEIGHT
         val panel = ui.panel
         val side = maxWidth >= 1120.dp
-        val cardHeight = maxHeight * 0.40f
         @Composable
         fun Assistant(modifier: Modifier) {
             BarvisCard(
@@ -278,61 +276,65 @@ fun SongScreen(
             SongTopBar(controller, ui, tl, stepBack, onOpenSettings, onRename, onProjectFile, onShareBeat, short = short, exportOpen = exportMenu, onExport = { exportMenu = it }, spoken = ears?.here == true)
             controller.shared?.let { SharedBar(controller, it) { ui.writing = true } }
 
-            Row(Modifier.weight(1f).fillMaxWidth()) {
-                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
-                    val sheet = panel is SongPanel.Inspector && compact
-                    val low = sheetHeight(maxHeight)
-                    // A narrow window gives the panel the whole workspace; the
-                    // mode under it keeps its state for when the panel closes.
-                    // The mode stays composed under a panel, so its scroll
-                    // position, its choices and a looping pattern survive a
-                    // visit to the inspector.
-                    when (ui.mode) {
-                        // Under a sheet the timeline ends where the sheet begins,
-                        // so that what is chosen can be scrolled into sight.
-                        SongMode.Tracks -> Box(Modifier.fillMaxSize().padding(bottom = if (sheet) low - SHEET_CORNER else 0.dp)) {
-                            TracksView(controller, ui, tl, motion, peaks, compact, short)
+            // Measure transport and clip controls first. Split only the remaining workspace.
+            Column(Modifier.weight(1f).fillMaxWidth()) {
+                Row(Modifier.weight(1f).fillMaxWidth()) {
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                        val sheet = panel is SongPanel.Inspector && compact
+                        val low = sheetHeight(maxHeight)
+                        // A narrow window gives the panel the whole workspace; the
+                        // mode under it keeps its state for when the panel closes.
+                        // The mode stays composed under a panel, so its scroll
+                        // position, its choices and a looping pattern survive a
+                        // visit to the inspector.
+                        when (ui.mode) {
+                            // Under a sheet the timeline ends where the sheet begins,
+                            // so that what is chosen can be scrolled into sight.
+                            SongMode.Tracks -> Box(Modifier.fillMaxSize().padding(bottom = if (sheet) low - SHEET_CORNER else 0.dp)) {
+                                TracksView(controller, ui, tl, motion, peaks, compact, short)
+                            }
+                            SongMode.Mix -> MixerView(controller, ui, short)
+                            SongMode.Beats -> BeatsMode(controller, ui, compact, short, desktop = maxWidth >= 900.dp)
                         }
-                        SongMode.Mix -> MixerView(controller, ui, short)
-                        SongMode.Beats -> BeatsMode(controller, ui, compact, short, desktop = maxWidth >= 900.dp)
+                        // A narrow window gives the panel the whole workspace;
+                        // touches stop at it instead of reaching the mode below.
+                        if (panel != null && sheet) {
+                            TrackSheet(ui, low, maxHeight, Modifier.align(Alignment.BottomCenter)) {
+                                PanelHost(controller, ui, compact, onOpenSettings, Modifier.fillMaxSize())
+                            }
+                        } else if (panel != null && compact) {
+                            // The shield is a *sibling behind* the panel, not its ancestor.
+                            // It owns taps on the panel's empty space, while buttons, scrolling
+                            // and other gestures on the panel receive unconsumed pointer events.
+                            Box(Modifier.matchParentSize().blockTouches())
+                            Column(Modifier.fillMaxSize()) {
+                                // The words are written to the song, so where it stands stays in sight over them.
+                                if (panel == SongPanel.Lyrics) RulerRow(controller, ui, tl, motion, tracksHeaderWidth(compact))
+                                PanelHost(controller, ui, compact, onOpenSettings, Modifier.weight(1f).fillMaxWidth())
+                            }
+                        }
+                        Column(
+                            Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MessageBanner(controller, Modifier)
+                            if (panel == null) FoundTakesBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                            if (panel == null && controller.foundTakes.isEmpty()) CutOffBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                            if (ui.mode == SongMode.Tracks && panel == null && controller.cutOff == null) {
+                                SungOpenBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                                BeatBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
+                            }
+                        }
                     }
-                    // A narrow window gives the panel the whole workspace;
-                    // touches stop at it instead of reaching the mode below.
-                    if (panel != null && sheet) {
-                        TrackSheet(ui, low, maxHeight, Modifier.align(Alignment.BottomCenter)) {
-                            PanelHost(controller, ui, compact, onOpenSettings, Modifier.fillMaxSize())
-                        }
-                    } else if (panel != null && compact) {
-                        // The shield is a *sibling behind* the panel, not its ancestor.
-                        // It owns taps on the panel's empty space, while buttons, scrolling
-                        // and other gestures on the panel receive unconsumed pointer events.
-                        Box(Modifier.matchParentSize().blockTouches())
-                        Column(Modifier.fillMaxSize()) {
-                            // The words are written to the song, so where it stands stays in sight over them.
-                            if (panel == SongPanel.Lyrics) RulerRow(controller, ui, tl, motion, tracksHeaderWidth(compact))
-                            PanelHost(controller, ui, compact, onOpenSettings, Modifier.weight(1f).fillMaxWidth())
-                        }
+                    if (panel != null && !compact) {
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(Colors.line))
+                        PanelHost(controller, ui, compact, onOpenSettings, Modifier.width(PANEL_W).fillMaxHeight())
                     }
-                    Column(
-                        Modifier.align(Alignment.BottomCenter).padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        MessageBanner(controller, Modifier)
-                        if (panel == null) FoundTakesBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
-                        if (panel == null && controller.foundTakes.isEmpty()) CutOffBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
-                        if (ui.mode == SongMode.Tracks && panel == null && controller.cutOff == null) {
-                            SungOpenBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
-                            BeatBanner(controller, Modifier.widthIn(max = 460.dp).fillMaxWidth())
-                        }
-                    }
+                    if (ui.barvisOpen && side) Assistant(Modifier.width(PANEL_W).fillMaxHeight())
                 }
-                if (panel != null && !compact) {
-                    Box(Modifier.width(1.dp).fillMaxHeight().background(Colors.line))
-                    PanelHost(controller, ui, compact, onOpenSettings, Modifier.width(PANEL_W).fillMaxHeight())
-                }
-                if (ui.barvisOpen && side) Assistant(Modifier.width(PANEL_W).fillMaxHeight())
-            }
 
+                if (ui.barvisOpen && !side) Assistant(Modifier.fillMaxWidth().fillMaxHeight(0.5f))
+            }
             // The open clip tool belongs to the timeline; a panel over it hides it.
             if (clipSelected && (panel == null || !compact)) {
                 PatternBar(controller, ui)
@@ -340,7 +342,6 @@ fun SongScreen(
             } else if (ui.mode == SongMode.Tracks && panel == null) {
                 TimingHint(controller, ui)
             }
-            if (ui.barvisOpen && !side) Assistant(Modifier.fillMaxWidth().heightIn(max = cardHeight))
             TransportBar(controller, ui, motion, short)
         }
         controller.shared?.let { desk ->
@@ -558,7 +559,8 @@ private fun SongTopBar(
     var renaming by remember { mutableStateOf<String?>(null) }
 
     BoxWithConstraints(Modifier.fillMaxWidth().background(Colors.panel)) {
-        val split = maxWidth < 500.dp
+        val split = maxWidth < 410.dp
+        val narrow = maxWidth < 500.dp
         val showName = split || maxWidth >= 920.dp
         val bar = if (short) 48.dp else 56.dp
         val editing = renaming
@@ -582,9 +584,10 @@ private fun SongTopBar(
             IconButton(ChevronLeftGlyph, onClick = onBack, size = 48.dp, modifier = Modifier.semantics { contentDescription = "Back" })
             // The name has room only in a wide window; on a phone held upright
             // it heads the menu.
+            if (!split) BarvisButton(ui, narrow)
             if (showName) Text(song.name, style = NameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = if (split) 120.dp else 180.dp))
         }
-        if (!split) Box(Modifier.align(Alignment.Center)) { StudioTabs(ui, short) }
+        if (!split) Box(Modifier.align(Alignment.Center)) { ModePill(ui, if (short) 40.dp else 46.dp) }
         Row(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(contentAlignment = Alignment.Center) {
                 IconButton(
@@ -698,12 +701,18 @@ private fun StudioTabs(ui: SongUi, short: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         ModePill(ui, if (short) 40.dp else 46.dp)
         HSpace(4.dp)
-        AppButton(if (ui.barvisHelp != null && !ui.barvisOpen) "BARVIS +" else "BARVIS", {
+        BarvisButton(ui, false)
+    }
+}
+
+@Composable
+private fun BarvisButton(ui: SongUi, narrow: Boolean) {
+        AppButton("BARVIS", {
             ui.barvisListens = false
             ui.barvisOpen = !ui.barvisOpen
-        }, Modifier.testTag("studio-barvis").semantics { contentDescription = if (ui.barvisOpen) "Hide Barvis" else if (ui.barvisHelp != null) "Resume Barvis" else "Open Barvis" },
-            accent = Colors.accent, filled = ui.barvisOpen, padding = 8.dp, height = 44.dp)
-    }
+        }, Modifier.width(if (narrow) 48.dp else 76.dp).testTag("studio-barvis").semantics { contentDescription = if (ui.barvisOpen) "Hide Barvis" else if (ui.barvisHelp != null) "Resume Barvis" else "Open Barvis" },
+            accent = Colors.accent, filled = ui.barvisOpen || ui.barvisHelp != null, padding = 2.dp, height = 44.dp,
+            fontSize = if (narrow) 10.sp else 13.sp)
 }
 
 /** "M-Track Duo" -> "DUO": last word if it's short, else the first five letters. */
