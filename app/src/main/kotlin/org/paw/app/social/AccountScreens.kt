@@ -383,6 +383,7 @@ fun SettingsPage(session: SocialSession) {
             }
             Section("App")
             if (!session.listener) MenuRow("Studio settings", Glyph.Settings, about = "Sound, latency, screen", arrow = true) { session.studio?.settings() }
+            if (p.titlesOn) MenuRow("Titles", Glyph.Award, about = "What you've earned, and what you wear", arrow = true) { session.open(Route.Titles) }
             MenuRow("Membership", Glyph.Star, about = "More sends to Hot, more space", detail = p.memberUntil?.let { "Until ${day(it, "d MMM")}" }, arrow = true) { session.open(Route.MembershipPage) }
             session.newer?.let { r -> MenuRow("Get Deivox ${r.name}", Glyph.Download, about = r.notes.ifBlank { "A newer version is out" }, tint = Colors.on) { openLink(context, r.url) } }
             Section("Help")

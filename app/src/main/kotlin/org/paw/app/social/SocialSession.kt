@@ -90,6 +90,7 @@ sealed interface Route {
     data object ShopPage : Route
     data object Activity : Route
     data object CareerPage : Route
+    data object Titles : Route
     data class Search(val text: String = "") : Route
     data class TagPage(val tag: String) : Route
     data object Featured : Route
@@ -446,6 +447,7 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
             "reports" -> open(Route.Reports)
             "team" -> open(Route.Team)
             "career" -> open(Route.CareerPage)
+            "titles" -> open(Route.Titles)
             "rules" -> openLink(appContext, api.url("/rules"))
         }
     }
@@ -1098,10 +1100,11 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     suspend fun pulse() {
         if (young != null || unsure) { refreshMe().join(); return }
-        val p = quietly { api.get("/v1/pulse?barvis=1&cypher=1&shared=1&feedback=1") } ?: return
+        val p = quietly { api.get("/v1/pulse?barvis=1&cypher=1&shared=1&feedback=1&titles=1") } ?: return
         unreadChats = p.optInt("chats")
         unreadActivity = p.optInt("activity")
         me = me?.copy(credits = p.optInt("credits", me?.credits ?: 0))
+        if (p.optInt("titles") > 0) congratulate()
         // There is a line: whatever was heard without one goes out now.
         listens.send()
     }

@@ -131,6 +131,7 @@ fun Notice.line(): String {
         "teamreview_helped" -> "$by says your review of $song helped"
         "card" -> "Your card didn't go through for your *membership*. Change it to stay a member"
         "fraud" -> "$by may have paid with a *stolen card*. Refund it in Stripe before the bank takes it back"
+        "title" -> "You have a new title: *${body.replace("*", "")}*"
         "gift" -> "$by gave you *${body.substringBefore('|')} credits*" + body.substringAfter('|', "").let { if (it.isNotBlank()) ": ${it.replace("*", "")}" else "" }
         "session" -> body.split('|').let { (heard, of, back) -> if (back == "0") "All *$of judges* heard $song" else "*$heard of $of* judges heard $song. You got *$back credits* back" }
         "barvis" -> if (body == "full") "Barvis read $song line by line" else "Barvis listened to $song"
@@ -169,6 +170,7 @@ fun Notice.target(): String = when (kind) {
     "bought", "card" -> "membership"
     "fraud" -> "user:${who?.handle}"
     "gift" -> "career"
+    "title" -> "titles"
     "shelf" -> "playlist:$ref"
     "reports" -> "reports"
     "role" -> if (body == "reviewer") "teamreviews" else "team"
@@ -189,6 +191,7 @@ private fun long(days: String) = when (days) { "30" -> "a month"; "7" -> "a week
 
 private fun glyphOf(kind: String): Pair<Glyph, Color> = when {
     kind == "sentup" -> Glyph.Rocket to Colors.warn
+    kind == "title" -> Glyph.Award to Colors.warn
     kind.startsWith("teamreview") -> Glyph.Shield to Colors.warn
     kind.startsWith("gift") -> Glyph.Star to Colors.warn
     kind.startsWith("battle") || kind == "called_out" -> Glyph.Battle to BattleColor

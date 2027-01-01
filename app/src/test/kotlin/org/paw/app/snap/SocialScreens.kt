@@ -22,6 +22,8 @@ import org.paw.app.social.features
 import org.paw.app.social.quiet
 import org.paw.app.social.report
 import org.paw.app.social.askBarvis
+import org.paw.app.social.congratulate
+import org.json.JSONObject
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performImeAction
@@ -1128,6 +1130,53 @@ class SocialScreens : SnapshotBase() {
         // Closed, it is over.
         s.back()
         wait("the form to close") { runCatching { s.draft<SongDraft>(Route.Post()) { error("Gone") } }.isFailure }
+    }
+    /** Worn in the feed, on a page and on one's own, and picked there. */
+    @Test fun titles() {
+        val s = TitledTown.session(Tab.Feed, Route.ProfilePage("kaylo"))
+        open(s)
+        waitFor("Heavy Hitter"); waitFor("Stepped Up")
+        look("social-titles-page", s)
+    }
+    @Test fun titles_in_the_feed() {
+        val s = TitledTown.session(Tab.Feed)
+        open(s)
+        waitFor("Judge now")
+        scroll("Heavy Hitter")
+        look("social-titles-feed", s)
+    }
+    @Test fun titles_of_the_year() {
+        val s = TitledTown.session(Tab.Feed, Route.ProfilePage("sots"))
+        open(s)
+        waitFor("Song of the Year 2026"); waitFor("Admin")
+        look("social-titles-year", s)
+    }
+    @Test fun titles_are_picked_and_taken_off() {
+        val s = TitledTown.session(Tab.Me, Route.Titles, handle = "minaray")
+        open(s)
+        waitFor("Tap up to three")
+        look("social-titles", s)
+        text("Wear none").performClick()
+        waitFor("You wear none right now.")
+        compose.onAllNodesWithText("Locked In", substring = true).onFirst().performClick()
+        wait("it to be kept") { JSONObject(TitledTown.get("/v1/me/titles", "minaray")).getJSONArray("worn").toString() == "[\"locked_in\"]" }
+        scroll("Nobody says how.")
+        look("social-titles-2", s)
+    }
+    /** Told once, over the feed and never over the studio. */
+    @Test fun a_new_title_is_celebrated_once() {
+        val s = TitledTown.session(Tab.Studio, handle = "nova_slate")
+        open(s)
+        runBlocking { s.congratulate() }
+        assertEquals("Not over the studio", null, s.sheet)
+        s.select(Tab.Discover)
+        settle()
+        if (s.sheet == null) runBlocking { s.congratulate() }
+        waitFor("titles are yours"); waitFor("Pick what you wear")
+        look("social-titles-new", s)
+        text("Later").performClick()
+        wait("it to close") { s.sheet == null }
+        assertEquals(0, JSONObject(TitledTown.get("/v1/me/titles/new", "nova_slate")).getJSONArray("titles").length())
     }
     @Test fun uploads_that_need_a_word() {
         val s = DemoTown.session(Tab.Feed)

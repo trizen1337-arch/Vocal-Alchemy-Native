@@ -475,6 +475,7 @@ private fun Screen(route: Route, session: SocialSession) {
         Route.ShopPage -> ShopPage(session)
         Route.Activity -> ActivityPage(session)
         Route.CareerPage -> CareerScreen(session)
+        Route.Titles -> TitlesScreen(session)
         is Route.Search -> SearchPage(session, route.text)
         is Route.TagPage -> TagScreen(session, route.tag)
         Route.Featured -> FeaturedPage(session)

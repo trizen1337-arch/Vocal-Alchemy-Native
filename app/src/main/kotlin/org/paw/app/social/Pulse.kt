@@ -182,7 +182,7 @@ internal val ANSWERS = mapOf(
  * Felt through the app's own view, which says no while the microphone records
  * (MainActivity) and goes by the phone's setting for touch.
  */
-private suspend fun View.feel(tap: Tap) {
+internal suspend fun View.feel(tap: Tap) {
     when (tap) {
         Tap.Light -> performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         Tap.Crisp -> performHapticFeedback(HapticFeedbackConstants.CONFIRM)

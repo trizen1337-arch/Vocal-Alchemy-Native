@@ -84,12 +84,20 @@ test('every word of a screen that both have is the same', async () => {
     read(0); return out;
   }
   const missing = [];
-  for (const f of ['FeedScreens', 'Cards', 'JudgeScreens', 'BattleScreens', 'CypherScreens', 'CrewScreens', 'ChatScreens', 'AccountScreens', 'ActivityScreens', 'StatsScreens', 'PostScreens', 'HelpScreens', 'MemberScreens', 'TeamScreens', 'TeamTools', 'RoleScreens', 'RadioScreens', 'ListenScreens', 'DiscoverScreens', 'ProfileScreens', 'Actions', 'SocialShell', 'Uploads', 'Look']) {
+  for (const f of ['FeedScreens', 'Cards', 'JudgeScreens', 'BattleScreens', 'CypherScreens', 'CrewScreens', 'ChatScreens', 'AccountScreens', 'ActivityScreens', 'StatsScreens', 'PostScreens', 'HelpScreens', 'MemberScreens', 'TeamScreens', 'TeamTools', 'RoleScreens', 'RadioScreens', 'ListenScreens', 'DiscoverScreens', 'ProfileScreens', 'Actions', 'SocialShell', 'Uploads', 'Look', 'Titles', 'TitleArt']) {
     const src = (await kotlin(`social/${f}.kt`)).replace(/^\s*(\/\/|\*|\/\*\*).*$/gm, '').replace(/^(package|import).*$/gm, '');
     for (const x of strings(src)) for (const p of pieces(x)) { const t = p.replace(/\\"/g, '"').replace(/\\n/g, ' ').replace(/\s+/g, ' ').replace(/^[ .,:·()"]+|[ :·("@#]+$/g, ''); if (/^[A-Z@#].*[a-z]{3}/.test(t) && t.length > 4 && !/^[A-Z][A-Za-z.]+$/.test(t) && !web.includes(t)) missing.push(`${f}: ${t}`); }
   }
   const known = new Set(JSON.parse(await readFile(new URL('./known-words.json', import.meta.url), 'utf8')).map((x) => x.words));
   assert.deepEqual([...new Set(missing)].filter((x) => !known.has(x.split(': ').slice(1).join(': '))), []);
+});
+test('a title is drawn from the same numbers', async () => {
+  const web = await readFile(new URL('../public/js/title.js', import.meta.url), 'utf8'), app = await kotlin('social/TitleArt.kt');
+  const of = (name, src) => Number(new RegExp(`\\b${name} = ([\\d.]+)`).exec(src)?.[1]);
+  for (const n of ['R', 'THICK', 'LETTER', 'LEAST', 'GAP', 'EASY', 'MOST', 'RING', 'RINGTHICK', 'CAP', 'SPACE', 'ICON', 'AFTER', 'ENDS', 'LETTERED']) assert.ok(of(n, web) > 0 && of(n, web) === of(n, app), `${n}: ${of(n, web)} and ${of(n, app)}`);
+  const wide = (src, at) => Object.fromEntries([...src.slice(src.indexOf(at)).slice(0, 1400).matchAll(/(?:'(.)'|\b([A-Z0-9])|("'"))(?::| to) (\d(?:\.\d+)?)/g)].map((m) => [m[1] ?? m[2] ?? "'", Number(m[4])]));
+  const a = wide(web, 'const WIDE'), b = wide(app.replace("'\\''", `"'"`), 'val WIDE');
+  assert.equal(Object.keys(a).length, 41); assert.deepEqual(b, a);
 });
 test('what phones keep for good is what we have under that name', async () => {
   // sw.js and encode.js never ask again for these. A new version needs a new name.

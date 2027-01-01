@@ -36,7 +36,7 @@ class SocialApi(
     suspend fun post(path: String, body: JSONObject): JSONObject = call("POST", path, body)
     suspend fun put(path: String, vararg body: Pair<String, Any?>): JSONObject = call("PUT", path, if (body.isEmpty()) null else obj(body))
     suspend fun patch(path: String, vararg body: Pair<String, Any?>): JSONObject = call("PATCH", path, obj(body))
-    suspend fun delete(path: String): JSONObject = call("DELETE", path)
+    suspend fun delete(path: String, vararg body: Pair<String, Any?>): JSONObject = call("DELETE", path, if (body.isEmpty()) null else obj(body))
     /** PUT where [on], DELETE where not: likes, follows, saves, mutes. */
     suspend fun set(path: String, on: Boolean): JSONObject = call(if (on) "PUT" else "DELETE", path)
     suspend fun upload(path: String, file: File, type: String, sent: (Float) -> Unit = {}): JSONObject = call("PUT", path, file = file, contentType = type, sent = sent)
@@ -287,7 +287,7 @@ class SocialApi(
     suspend fun news(next: Long? = null) = get("/v1/news" + (next?.let { "?before=$it" } ?: "")).list("news", News::from)
     suspend fun pinnedNews() = get("/v1/news?pinned=1").list("news", News::from).firstOrNull()
     suspend fun activity(next: Long? = null): Pair<List<Notice>, Long?> {
-        val r = get("/v1/activity?barvis=1&cypher=1&shared=1&feedback=1" + (next?.let { "&before=$it" } ?: ""))
+        val r = get("/v1/activity?barvis=1&cypher=1&shared=1&feedback=1&titles=1" + (next?.let { "&before=$it" } ?: ""))
         return r.list("items", Notice::from) to if (r.isNull("next")) null else r.optLong("next")
     }
     suspend fun career() = Career.from(get("/v1/career"))

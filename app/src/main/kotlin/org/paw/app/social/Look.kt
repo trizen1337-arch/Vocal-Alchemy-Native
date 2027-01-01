@@ -257,19 +257,24 @@ fun coverColors(seed: String) = CoverPalette[Math.floorMod(seed.hashCode(), Cove
 fun Face(person: Person, size: Dp = 44.dp, modifier: Modifier = Modifier, ring: Color? = null, plain: Boolean = false, onClick: (() -> Unit)? = null) {
     // A member's has a gold ring. [plain] leaves that away, where gold says who won.
     val member = person.member && !plain
+    val t = person.title.takeUnless { plain }
+    val large = size >= LETTERED
     val (a, b) = coverColors(person.handle)
     Box(modifier.size(size)) {
         Picture(
             person.avatar,
-            Modifier.fillMaxSize().then(if (member) Modifier.memberRing(person.handle, size) else if (ring != null) Modifier.border(3.dp, ring, CircleShape).padding(4.5.dp) else Modifier).clip(CircleShape).background(Brush.linearGradient(listOf(a, b)))
+            Modifier.fillMaxSize().then(if (member) Modifier.memberRing(person.handle, size, wave = !(large && t?.yearly == true)) else if (t != null) (if (large) Modifier else Modifier.titleRim(t.rim, size)) else if (ring != null) Modifier.border(3.dp, ring, CircleShape).padding(4.5.dp) else Modifier).clip(CircleShape).background(Brush.linearGradient(listOf(a, b)))
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         ) {
             Text(person.label.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "?", style = Type.h2.copy(color = Color.White, fontSize = (size.value * 0.42f).sp, lineHeight = (size.value * 0.5f).sp), modifier = Modifier.align(Alignment.Center))
         }
+        if (t != null) Worn(t, size)
         if (person.online) {
             val dot = (size * 0.28f).coerceIn(11.dp, 22.dp)
             val edge = size * 0.03f
-            Box(Modifier.align(Alignment.BottomEnd).padding(end = edge, bottom = edge).size(dot).clip(CircleShape).background(Colors.bg).padding(2.dp).clip(CircleShape).background(Colors.green))
+            // A ribbon or a ring has the place below: then it is at the top, or outside the ring.
+            val at = if (t == null || !large) Modifier.align(Alignment.BottomEnd).padding(end = edge, bottom = edge) else if (t.yearly) Modifier.align(Alignment.TopEnd).offset(x = size * 0.19f, y = size * 0.58f) else Modifier.align(Alignment.TopEnd).padding(end = edge, top = edge)
+            Box(at.size(dot).clip(CircleShape).background(Colors.bg).padding(2.dp).clip(CircleShape).background(Colors.green))
         }
     }
 }
@@ -299,14 +304,14 @@ private fun gold(t: Float): Color {
 }
 
 /** The ring, and around a large picture the wave, which stands out over the picture's own space. */
-private fun Modifier.memberRing(handle: String, size: Dp): Modifier {
+private fun Modifier.memberRing(handle: String, size: Dp, wave: Boolean = true): Modifier {
     val rim = (size * 0.034f).coerceAtLeast(1.6.dp)
     val off = (size * 0.022f).coerceAtLeast(1.dp)
     return drawWithCache {
         val w = this.size.minDimension
         val mid = Offset(this.size.width / 2, this.size.height / 2)
         val metal = Brush.sweepGradient(*POLISH, center = mid)
-        val bars = if (size >= 72.dp) halo(handle) else emptyList()
+        val bars = if (size >= 72.dp && wave) halo(handle) else emptyList()
         val from = w * (0.5f + 0.028f)
         val wide = (2 * Math.PI * from / 60).toFloat() * 0.62f
         onDrawBehind {
