@@ -40,7 +40,9 @@ try {
   assert.equal(await studio((room) => room.controls.barvis()), true, 'he hears with his table here, too');
   await ask('how do i tune my voice'); await shot('barvis-in-song-how');
   // Beside the microphone, where the browser has one that writes speech down.
-  await tap(await page.evaluate(() => import('/js/ears.js').then((m) => m.ears.here)) ? 323 : 363, 95, 500); await ask('turn the voice up'); await shot('barvis-in-song-did');
+  // Close the docked explanation and reopen from the dedicated Studio button.
+  await tap(76, 28); await tap(76, 28);
+  await ask('turn the voice up'); await shot('barvis-in-song-did');
   await until('the voice is 3 dB louder', async () => { const now = await saved(name); return now.tracks.filter((t, i) => t.gain > was.tracks[i].gain * 1.35).length > 0; });
   const now = await saved(name); console.log('DID turn up', now.tracks.filter((t, i) => t.gain !== was.tracks[i].gain).map((t) => t.name).join(', '));
   // And out of it.

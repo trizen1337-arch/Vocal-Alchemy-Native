@@ -144,6 +144,7 @@ sealed interface Route {
     data object NewNews : Route
     data object Problem : Route
     data object Credits : Route
+    data class Lessons(val first: String? = null) : Route
     data object Problems : Route
     data object NewRelease : Route
 }
@@ -197,6 +198,8 @@ interface StudioDoor {
     fun whatNext(): org.paw.app.barvis.Next? = null
     /** Null where nothing can be spoken. */
     val ears: org.paw.app.barvis.Ears? get() = null
+    /** Opens the first-recording guide over the studio, or says it cannot. */
+    fun openGuide(id: String): Boolean = false
 }
 
 data class NewSong(
@@ -338,6 +341,32 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
         private set
     fun show(content: @Composable (close: () -> Unit) -> Unit) { sheet = content }
     fun hideSheet() { sheet = null }
+
+    /** The same default-off switch the picture lessons already use. */
+    fun lessonsAvailable(): Boolean = young == null && org.paw.app.social.Lessons.shown(appContext)
+
+    /** Opens a registered tutorial, or explains safely when it is switched off here. */
+    fun openTutorial(id: String): Boolean {
+        val t = org.paw.app.barvis.Tutorials.byId(id) ?: return false
+        if (!t.available(lessonsAvailable())) {
+            message = "“${t.title}” isn't switched on in this build."
+            return false
+        }
+        return when (val d = t.destination) {
+            is org.paw.app.barvis.TutorialDestination.Lesson -> { open(Route.Lessons(d.id)); true }
+            is org.paw.app.barvis.TutorialDestination.Guide -> openGuide(d.id)
+        }
+    }
+
+    /** Opens the guided first recording inside the studio. */
+    fun openGuide(id: String): Boolean {
+        val t = org.paw.app.barvis.Tutorials.byId(id) ?: return false
+        val d = t.destination
+        if (d !is org.paw.app.barvis.TutorialDestination.Guide) return false
+        val opened = studio?.openGuide(id) ?: false
+        if (!opened) message = "Open Studio to start the first-recording guide."
+        return opened
+    }
 
     fun open(route: Route) {
         if (route is Route.Post && young != null) {

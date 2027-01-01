@@ -84,6 +84,19 @@ fun ProfilePage(session: SocialSession, handle: String) {
     LaunchedEffect(session.blockTurn) { if (session.blockTurn > 0) load.again() }
     val p = load.value
     if (p == null) return Page("@$handle", session) { Ready(load, big = true) {} }
+    if (p.person.id == "system_barvis") return Page("@BARVIS", session, subtitle = "Official Deivox assistant") {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Name(p.person)
+            Text(p.bio, style = Type.body)
+            Push("News", { session.select(Tab.Feed); session.selectFeedSection(3) })
+            TextAction("Block", {
+                session.ask("Block @BARVIS?", "Hide BARVIS messages, greetings and posts.", "Block") {
+                    session.block(handle, true)
+                    session.back()
+                }
+            })
+        }
+    }
     PersonPage(session, p, mine = false, busy = load.busy, again = { load.again() }, back = { session.back() }) {
         if (session.me?.isTeam == true) IconButton(Glyph.Shield, "Team tools", { session.teamTools("user", p.person.id) }, tint = Colors.warn, back = Color.Black.copy(alpha = 0.45f))
         MoreMenu(session.personMenu(p), back = Color.Black.copy(alpha = 0.45f))

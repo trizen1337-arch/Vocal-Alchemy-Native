@@ -41,6 +41,16 @@ test('he hears here what he hears in the app', { skip: !built && 'the site is no
     const preview = b.spoken(phrase, [], null);
     assert.deepEqual([preview.go, preview.buttons], [[], []]);
   }
+  for (const enabled of [false, true, false]) {
+    if (enabled) globalThis.deivoxVst3 = { control() {} };
+    else delete globalThis.deivoxVst3;
+    for (const line of ['can I use vst3', 'how do i use vst plugins', 'open VST 3']) {
+      const r = ask(line);
+      assert.equal(r.took, 'cant:Plugins');
+      assert.equal(r.text.includes('Keys → VST3'), enabled);
+      assert.deepEqual([r.go, r.buttons], [[], []]);
+    }
+  }
   // The same lines as in the app's TalkTest.
   assert.deepEqual(ask('open the feed').go.map((s) => s.id), ['feed']); assert.equal(ask('charts').took, 'charts');
   const how = ask('how do I tune my voice?'); assert.equal(how.title, 'Tune your voice'); assert.equal(how.buttons[0].steps[0].id, 'tune');
@@ -49,6 +59,14 @@ test('he hears here what he hears in the app', { skip: !built && 'the site is no
   assert.deepEqual(ask('stop', 'song', true).go.map((s) => s.id), ['stop']);
   const did = []; let waits = ''; const said = b.run(ask('new song, 92 bpm, then record').go, (s) => { did.push(s.id); return s.inSong ? null : { say: null }; }, (rest) => { waits = b.pack(rest); });
   assert.deepEqual([did, waits, said.not], [['new_song'], 'set_tempo\t92\nrecord\t', undefined]);
+  const ran = [];
+  const partial = b.run(b.unpack('set_tempo\t92\nmute\tghost\nrecord\t'), (s) => {
+    ran.push(s.id);
+    return s.id === 'mute' ? { not: 'Which track?' } : { say: '92 BPM.' };
+  }, () => assert.fail('unexpected handoff'));
+  assert.deepEqual(ran, ['set_tempo', 'mute']);
+  assert.equal(partial.not, '92 BPM. Which track?');
+  assert.deepEqual(b.unpack('bogus\t\nrecord\t'), []);
   // Every kept line comes to what the app takes it for.
   const kept = (await text('../../app/src/test/resources/barvis/heard.txt')).split('\n').filter(Boolean).map((l) => l.split('\t')); assert.ok(kept.length > 430);
   const other = kept.map(([at, l, took, slots]) => { const r = ask(l, at.toLowerCase()); return [l, took, r.took, slots, r.go.map((s) => s.slot).join('+')]; }).filter((x) => x[1] !== x[2] || x[3] !== x[4]);

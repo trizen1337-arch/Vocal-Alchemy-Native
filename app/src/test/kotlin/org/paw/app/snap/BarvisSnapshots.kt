@@ -22,6 +22,7 @@ import org.paw.app.barvis.Miss
 import org.paw.app.barvis.Step
 import org.paw.app.barvis.Where
 import org.paw.app.barvis.reply
+import org.paw.app.barvis.spoken
 import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.TRACK_INSTRUMENT
 import org.paw.app.ui.SongPanel
@@ -164,5 +165,92 @@ class BarvisSnapshots : SnapshotBase() {
         val empty = emptyController(androidx.test.core.app.ApplicationProvider.getApplicationContext())
         assertEquals(listOf("Add a beat", "Make drums", "Record"), empty.whatNext()!!.ways.map { it.first })
         assertTrue(controller().whatNext()!!.ways.isNotEmpty())
+    }
+
+    @Test fun barvis_does_not_guess_or_mutate_another_track() {
+        val c = controller()
+        val ui = song(c)
+        compose.runOnIdle {
+            c.renameTrack(2, "Audio")
+            c.selectedTrack = 2
+            val before = c.song
+            assertTrue(c.barvis(Step(Act.Volume, "voice up"), ui, {}) is Done.Not)
+            assertTrue(c.barvis(Step(Act.Autotune, "on"), ui, {}) is Done.Not)
+            assertTrue(c.barvis(Step(Act.Analyze, "vocals"), ui, {}) is Done.Not)
+            assertEquals(before, c.song)
+            c.renameTrack(2, "Bass")
+            val duplicate = c.song
+            assertTrue(c.barvis(Step(Act.Mute, "bass"), ui, {}) is Done.Not)
+            c.selectedClip = 2 to 99999
+            assertTrue(c.barvis(Step(Act.Chop), ui, {}) is Done.Not)
+            c.selectedTrack = 99999
+            assertTrue(c.barvis(Step(Act.Solo), ui, {}) is Done.Not)
+            assertEquals(duplicate, c.song)
+        }
+    }
+
+    @Test fun barvis_keeps_undo_and_rejects_invalid_settings() {
+        val c = controller()
+        val ui = song(c)
+        compose.runOnIdle {
+            fun doIt(act: Act, slot: String = "") = c.barvis(Step(act, slot), ui, {})
+            val before = c.song
+            assertTrue(doIt(Act.CountIn, "4") is Done.Not)
+            assertTrue(doIt(Act.SetTempo, "NaN") is Done.Not)
+            assertTrue(doIt(Act.Volume, "voice") is Done.Not)
+            assertEquals(before, c.song)
+            assertTrue(doIt(Act.Mute, "voice") is Done.Yes)
+            assertTrue(c.song.track(2)!!.mute)
+            assertTrue(doIt(Act.Undo) is Done.Yes)
+            assertEquals(before.track(2)!!.mute, c.song.track(2)!!.mute)
+        }
+    }
+
+    @Test fun spoken_confirmation_does_not_follow_a_changed_selection() {
+        val c = controller()
+        val ears = FakeEars()
+        song(c, ears = ears)
+        open()
+        compose.runOnIdle { c.selectedTrack = 2 }
+        compose.onNodeWithTag("barvis-mic").performClick()
+        val before = c.song
+        compose.runOnIdle { ears.done("turn this track up") }
+        settle()
+        val label = BarvisHome.barvis!!.spoken("turn this track up", Where.Song).buttons.single().label
+        compose.runOnIdle { c.selectedTrack = 3 }
+        compose.onNodeWithText(label).performScrollTo().performClick()
+        settle()
+        compose.onNodeWithText("The song or selection changed. Ask again.").assertExists()
+        assertEquals(before, c.song)
+    }
+
+    @Test fun studio_button_resumes_help_without_replaying_the_action() {
+        val c = controller()
+        val ears = FakeEars()
+        val ui = song(c, ears = ears)
+        fun toggle() {
+            compose.onNodeWithTag("studio-barvis").performClick()
+            settle()
+        }
+        toggle()
+        compose.waitUntil(20_000) { BarvisHome.barvis != null }
+        assertTrue(!ears.open)
+        ask("how do i tune my voice")
+        val label = BarvisHome.barvis!!.reply("how do i tune my voice", Where.Song).buttons.single().label
+        compose.onNodeWithText(label).performScrollTo().performClick()
+        settle()
+        assertTrue(ui.panel is SongPanel.Inspector)
+        compose.onNodeWithText("Tune your voice").assertExists()
+        compose.onNodeWithTag("barvis-minimize").performScrollTo().performClick()
+        settle()
+        assertTrue(!ui.barvisOpen)
+        compose.runOnIdle { ui.close() }
+        toggle()
+        compose.onNodeWithText("Tune your voice").assertExists()
+        assertNull(ui.panel)
+        assertTrue(!ears.open)
+        compose.onNodeWithContentDescription("Close Barvis").performScrollTo().performClick()
+        settle()
+        assertNull(ui.barvisHelp)
     }
 }

@@ -33,6 +33,7 @@ function Story({ item, children, preview = false }) {
   const link = externalLink(item.link);
   return html`<${Panel}>
     ${item.picture && html`<img class="newspic" src=${item.picture} alt="" loading="lazy"/>`}
+    ${item.author?.id === 'system_barvis' && html`<a href="/u/BARVIS">Official · @BARVIS</a>`}
     <h2 style="overflow-wrap:anywhere">${item.title}</h2>
     ${item.formattedBody != null
       ? (item.formattedBody && html`<${FormattedNews} text=${item.formattedBody}/>`)
@@ -77,7 +78,7 @@ function NewsEditor({ item, done, saved }) {
         if (item?.status !== 'archived') data.pinned = f.pinned;
         let id = item?.id;
         if (id) await api.patch(`/v1/admin/news/${q(id)}`, data);
-        else ({ id } = await api.post('/v1/admin/news', { ...data, releaseCode: f.releaseCode ? +f.releaseCode : undefined }));
+        else ({ id } = await api.post('/v1/admin/news', { ...data, asBarvis: f.asBarvis === true, releaseCode: f.releaseCode ? +f.releaseCode : undefined }));
         let pictureMissing = false;
         if (picture) {
           try { await api.picture(`/v1/admin/news/${q(id)}/picture`, picture); }
@@ -103,11 +104,12 @@ function NewsEditor({ item, done, saved }) {
     <${Labeled} label="Text" value=${f.text} onInput=${field('text')} max=${2000} lines=${6} hint="Use **bold**, *italic* and lines starting with - for bullets."/>
     <${Labeled} label="Optional link" value=${f.link} onInput=${field('link')} max=${300} mode="url" placeholder="https://" error=${badLink ? 'Enter a valid HTTPS address.' : undefined}/>
     <details><summary>More options</summary>
-      <${PicturePick} frame="banner" picked=${picture} now=${item?.picture} onPick=${setPicture}/>
+      ${!f.asBarvis && !item?.author && html`<${PicturePick} frame="banner" picked=${picture} now=${item?.picture} onPick=${setPicture}/>`}
       <${Labeled} label="Leads to" value=${f.target} onInput=${field('target')} max=${80} placeholder="beatday or contest:c_…" hint="Leave it empty if it's only to read"/>
       ${!item && html`<${Labeled} label="Published version code" value=${f.releaseCode} onInput=${(x) => field('releaseCode')(x.replace(/\D/g, ''))} max=${10} mode="numeric" hint="Optional. Connects this announcement to an existing update and prevents duplicates."/>`}
     </details>
-    ${item?.status !== 'archived' && html`<${SwitchRow} bare text="Keep it at the top of the feed" about="Until people close it" on=${f.pinned} onChange=${field('pinned')}/>`}
+    ${!item && !picture && session.me?.canPostAsBarvis && html`<${SwitchRow} bare text="Post as @BARVIS" about="Official tips, tutorials and announcements" on=${!!f.asBarvis} onChange=${field('asBarvis')}/>`}
+    ${item?.status !== 'archived'  && html`<${SwitchRow} bare text="Keep it at the top of the feed" about="Until people close it" on=${f.pinned} onChange=${field('pinned')}/>`}
     <div class="col"><${Push} text="Preview announcement" disabled=${!ready} onClick=${() => setPreview(true)}/><${TextAction} text="Cancel" onClick=${done}/></div>
   <//>`;
 }

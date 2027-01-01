@@ -24,7 +24,7 @@ sealed interface Heard {
 class Guess(val id: String, val score: Float, val slot: String)
 
 /** [ear] is the trained part; without it the cues are on their own, and hear less. */
-class Barvis(private val ear: SmallEar? = null) {
+class Barvis(private val ear: SmallEar? = null, internal val hasVst: () -> Boolean = { false }) {
     private class Entry(val id: String, val act: Act?, val how: HowTo?, val cannot: Cannot?, val cues: List<Pair<Cue, Boolean>>)
 
     private val entries: List<Entry> =
@@ -108,6 +108,9 @@ class Barvis(private val ear: SmallEar? = null) {
     private fun Guess.filled(ts: List<Tok>, line: String): Guess = Act.byId[id]?.let { Guess(id, score, slotOf(it, slot, ts, line, reader)) } ?: this
 
     fun hear(line: String, where: Where, names: Collection<String> = emptyList()): Heard {
+        if (where == Where.Song && !AND_THEN.containsMatchIn(line)) {
+            explicitMix(line)?.let { return Heard.Do(listOf(it)) }
+        }
         val heard = listen(line, where, names)
         if (where == Where.App || reader.read(line).any { it.w in ANEW }) return heard
         // "Let's record" with a song open is that song, not another one.
@@ -152,6 +155,8 @@ class Barvis(private val ear: SmallEar? = null) {
         var at = where
         val steps = ArrayList<Step>()
         for (h in halves) {
+            val literal = if (at == Where.Song) explicitMix(h) else null
+            if (literal != null) { steps += literal; continue }
             val g = guesses(h, at).firstOrNull() ?: return null
             val a = Act.byId[g.id]?.takeIf { it.kind != Kind.Yours } ?: return null
             if (g.score < if (ear == null) 1.25f else 2.6f) return null

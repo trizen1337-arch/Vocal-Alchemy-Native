@@ -2,6 +2,7 @@
 // the settings, and the doors between the studio and the social side.
 package org.paw.app
 
+import org.paw.app.barvis.songNamed
 import android.net.Uri
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
@@ -40,10 +41,13 @@ import org.paw.app.model.BeatRecipe
 import org.paw.app.model.BeatStyle
 import org.paw.app.model.ProjectStore
 import org.paw.app.model.makeBeat
+import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.toText
 import org.paw.app.model.takesUsed
 import org.paw.app.ui.Colors
 import org.paw.app.ui.ExportChoice
+import org.paw.app.ui.FirstRecordingGuideOverlay
+import org.paw.app.ui.FirstRecordingGuidePill
 import org.paw.app.ui.OptionsScreen
 import org.paw.app.ui.ProjectListScreen
 import org.paw.app.ui.StudioLibraryProject
@@ -79,6 +83,7 @@ private class Door {
     var later: (String) -> Unit = {}
     var leave: () -> Unit = {}
     var state: () -> String = { "songs" }
+    var openGuide: (String) -> Boolean = { false }
 }
 private val door = Door()
 
@@ -113,6 +118,7 @@ private fun Studio() {
     var exportChoice by remember { mutableStateOf<File?>(null) }
     var controller by remember { mutableStateOf<SongController?>(null) }
     var beats by remember { mutableStateOf<BeatRoom?>(null) }
+    var guide by remember { mutableStateOf<org.paw.app.barvis.FirstRecordingGuideState?>(null) }
     val current = controller
     DisposableEffect(current) {
         if (current != null && page.hasVst == true)
@@ -143,7 +149,7 @@ private fun Studio() {
     var parting by remember { mutableStateOf<SharedDesk?>(null) }
     var afterwards by remember { mutableStateOf<() -> Unit>({}) }
     var openOn by remember { mutableStateOf<SongPanel?>(null) }
-    var todo by remember { mutableStateOf(emptyList<org.paw.app.barvis.Step>()) }
+    var todo by remember { mutableStateOf<Pair<SongController, List<org.paw.app.barvis.Step>>?>(null) }
     val rescue = RescueDesk.state
     LaunchedEffect(rescue) { if (rescue is org.paw.app.ui.RescueState.Done || rescue is org.paw.app.ui.RescueState.Working) entries = store.list() }
     // Its progress shows over the list.
@@ -188,8 +194,10 @@ private fun Studio() {
     val outDevice = endpoints.outputs.firstOrNull { it.key == outPref } ?: endpoints.outputs.firstOrNull()
 
     /** @return true when a song opened. */
-    suspend fun openSong(dir: File) {
-        if (opening) return
+    var pendingSteps by remember { mutableStateOf(emptyList<org.paw.app.barvis.Step>()) }
+    fun consumeSteps() = pendingSteps.also { pendingSteps = emptyList() }
+    suspend fun openSong(dir: File, steps: List<org.paw.app.barvis.Step> = emptyList()) {
+        if (opening) { if (steps.isNotEmpty()) toast("Studio is busy. Steps skipped."); return }
         opening = true
         try {
             bringSong(dir)
@@ -207,6 +215,7 @@ private fun Studio() {
                 it.cypher = planOf(page.cypher(runCatching { File(dir, NOTE).readText() }.getOrNull(), "verse"))
                 if (fromBackup) it.message = "Opened the last good copy of this song. The newest edit may be missing"
             }
+            todo = controller?.let { it to steps }
             nav = Nav.Song
         } finally { opening = false }
     }
@@ -318,10 +327,11 @@ private fun Studio() {
     val micOrUsb = usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) } ?: InputDevice.Mic
     SideEffect {
         door.newSong = { title, sound, note, lyrics, verses ->
+            val steps = consumeSteps()
             create({ store.createVocalSession(micOrUsb, title) }) { dir ->
                 if (note != null) runCatching { File(dir, NOTE).writeText(note) }
                 if (lyrics) openOn = SongPanel.Lyrics
-                openSong(dir)
+                openSong(dir, steps)
                 val whole = planOf(page.cypher(note, "cypher"))
                 if (sound != null) controller?.let { c ->
                     val verse = c.cypher
@@ -336,16 +346,27 @@ private fun Studio() {
         door.openShared = { id, title, from, sound -> scope.launch { openShared(id, title, from?.let { File(store.root, it) }, sound, micOrUsb) } }
         door.beat = { beats?.let { b -> listOf(b.recipe.name, if (b.making) "making" else "made", b.error ?: b.unmixed ?: "", "${b.controller.playheadFrame}").joinToString("|") } }
         door.settings = { nav = Nav.Options(fromSong = false) }
-        door.later = { todo = org.paw.app.barvis.unpacked(it) }
+        door.later = { pendingSteps = org.paw.app.barvis.unpacked(it) }
         door.openSong = { name ->
-            val said = org.paw.app.barvis.plainName(name)
+            val steps = consumeSteps()
             val all = store.list().sortedByDescending { it.lastModified }
-            val e = if (said.isEmpty()) all.firstOrNull() else all.firstOrNull { org.paw.app.barvis.plainName(it.name) == said } ?: if (said.length >= 3) all.firstOrNull { org.paw.app.barvis.plainName(it.name).startsWith(said) } else null
-            if (e != null) scope.launch { openSong(e.dir) }
-            e != null
+            val e = all.songNamed(name) { it.name }
+            if (e != null && org.paw.app.model.SharedLink.of(e.dir) != null) {
+                toast("Open the shared song from Studio to check access first.")
+                false
+            } else {
+                if (e != null) scope.launch { openSong(e.dir, steps) }
+                e != null
+            }
         }
         door.leave = { if (controller != null) leaveSong(); nav = Nav.Projects }
         door.state = { if (controller?.status?.recording == true) "recording" else if (controller != null) "song" else "songs" }
+        door.openGuide = { id ->
+            if (id == "first_recording") {
+                guide = org.paw.app.barvis.FirstRecordingGuideState()
+                true
+            } else false
+        }
     }
     // A song as one file, and one of those as a song.
     val project = ProjectDesk.state
@@ -395,6 +416,17 @@ private fun Studio() {
         )
     }
 
+    // The page shows them, as it does the credits (js/lessons.js). Off, or not known yet: no way there.
+    val lessonsOn = page.lessonsOn() as Boolean
+    val lessons: (() -> Unit)? = if (lessonsOn) ({ page.lessons() }) else null
+    fun openTutorial(id: String): Boolean {
+        val t = org.paw.app.barvis.Tutorials.byId(id) ?: return false
+        if (!t.available(lessonsOn)) { toast("“${t.title}” isn't switched on in this build."); return false }
+        return when (val d = t.destination) {
+            is org.paw.app.barvis.TutorialDestination.Lesson -> { page.lesson(d.id); true }
+            is org.paw.app.barvis.TutorialDestination.Guide -> { guide = org.paw.app.barvis.FirstRecordingGuideState(); true }
+        }
+    }
     Box(Modifier.fillMaxSize().background(Colors.bg)) {
         when (val here = nav) {
             Nav.Projects -> ProjectListScreen(
@@ -413,6 +445,7 @@ private fun Studio() {
                 onMakeBeat = { openBeats() },
                 onFindBeat = { page.findBeat() },
                 onOpenSettings = { nav = Nav.Options(fromSong = false) },
+                onLessons = lessons,
                 leftBehind = emptyList(),
                 rescue = rescue,
                 onBringSongs = { bringSongs() },
@@ -443,12 +476,13 @@ private fun Studio() {
                         tl = songTimeline,
                         onBack = { leaveSong() },
                         onOpenSettings = { nav = Nav.Options(fromSong = true) },
+                        onLessons = lessons,
                         onProjectFile = { ProjectDesk.ask(store, c.projectDir, c.song) },
                         onShareBeat = if (page.signedIn() as Boolean && ownIdea) ({ file -> val b = c.song.toShare(file); leaveSong { page.shareBeat(b.file.path, b.title, b.bpm ?: 0, b.key, b.genre, b.note ?: "") } }) else null,
                         // As in the app's MainActivity; what lies outside the studio is the page's (js/barvis.js).
                         elsewhere = { steps -> leaveSong { page.barvis(steps.packed()) }; org.paw.app.barvis.Done.Yes() },
-                        todo = todo,
-                        onTodo = { todo = emptyList() },
+                        todo = todo?.takeIf { it.first === c }?.second.orEmpty(),
+                        onTodo = { todo = null },
                         names = (page.names() as Array<String>).toList(),
                         ears = remember(c) {
                             BarvisEars(
@@ -464,6 +498,9 @@ private fun Studio() {
                             )
                         },
                         onMiss = { page.missed(it.title, it.details) },
+                        lessonsOpen = lessonsOn,
+                        onTutorial = { openTutorial(it) },
+                        onGuide = { id -> if (id == "first_recording") { guide = org.paw.app.barvis.FirstRecordingGuideState(); true } else false },
                         onRename = { newName ->
                             val dir = c.projectDir
                             if (c.shared != null) { c.message = NAMED_TOGETHER; true }
@@ -497,8 +534,67 @@ private fun Studio() {
                     onBringSongs = if (c == null) ({ bringSongs() }) else null,
                     onProblem = { page.problem(soundOf(controller)) },
                     onCredits = { page.credits() },
+                    onLessons = lessons,
                 )
             }
+        }
+        val g = guide
+        if (g != null) {
+            val c = controller
+            val voice = c?.song?.tracks?.firstOrNull { it.kind == TRACK_AUDIO && !it.backing }
+            FirstRecordingGuideOverlay(
+                state = g,
+                facts = org.paw.app.barvis.FirstRecordingFacts(
+                    hasSong = c != null,
+                    hasVoiceTrack = voice != null,
+                    microphonePermission = c != null,
+                    inputReady = c != null && (c.currentInput != InputDevice.None || c.latencyInput != InputDevice.None || inputOptions.any { it.device == InputDevice.Mic }),
+                    monitorOn = voice?.monitor == true,
+                    recording = c?.status?.let { it.recording || it.recPending } == true || c?.recordWhenOpen == true,
+                    hasTake = voice?.clips?.isNotEmpty() == true,
+                    playing = c?.status?.let { !it.recording && it.transport != TRANSPORT_STOPPED } == true,
+                ),
+                onState = { guide = it },
+                onNewSong = { create({ store.createVocalSession(micOrUsb) }) { openSong(it) } },
+                onAddVoiceTrack = {
+                    controller?.let { c ->
+                        if (c.song.tracks.none { it.kind == TRACK_AUDIO && !it.backing }) {
+                            c.addTrack("Voice")
+                            c.selectedTrack = c.song.tracks.lastOrNull()?.id
+                        }
+                    }
+                },
+                onRequestMicrophone = {},
+                onMonitorOn = {
+                    controller?.let { c ->
+                        val v = c.song.tracks.firstOrNull { it.kind == TRACK_AUDIO && !it.backing } ?: return@let
+                        c.selectedTrack = v.id
+                        c.setArmed(v.id, true)
+                        c.setMonitor(v.id, true)
+                    }
+                },
+                onRecord = {
+                    controller?.let { c ->
+                        val v = c.song.tracks.firstOrNull { it.kind == TRACK_AUDIO && !it.backing }
+                        if (v != null) c.selectedTrack = v.id
+                        c.toggleRecord(voice = true)
+                    }
+                },
+                onPlay = {
+                    controller?.let { c ->
+                        c.seek(0)
+                        if (c.status.transport == TRANSPORT_STOPPED) c.playPause()
+                    }
+                },
+                onOpenLessons = lessons,
+                onExit = { guide = null },
+            )
+            FirstRecordingGuidePill(
+                state = g,
+                onResume = { guide = g.resume() },
+                onExit = { guide = null },
+                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+            )
         }
     }
 }
@@ -550,6 +646,7 @@ private suspend fun start(host: dynamic, page: dynamic, element: org.w3c.dom.Ele
     controls.barvis = { org.paw.app.BarvisHome.barvis != null }
     controls.leave = { door.leave() }
     controls.state = { door.state() }
+    controls.openGuide = { id: String -> door.openGuide(id) }
     controls.back = {
         // An open menu closes first, as it does on a phone: it listens for Escape.
         val esc: dynamic = js("new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })")

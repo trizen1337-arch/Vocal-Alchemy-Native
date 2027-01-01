@@ -517,6 +517,7 @@ private fun Screen(route: Route, session: SocialSession) {
         Route.NewNews -> NewNewsPage(session)
         Route.Problem -> ProblemPage(session, { session.back() })
         Route.Credits -> CreditsPage { session.back() }
+        is Route.Lessons -> LessonsPage({ session.flag("lesson_$it") }, { session.flag("lesson_$it", true) }, { session.back() }, first = route.first)
         Route.Problems -> ProblemsPage(session)
         Route.NewRelease -> NewReleasePage(session)
     }

@@ -1,0 +1,790 @@
+{
+ "on": false,
+ "groups": [
+  {
+   "title": "Start here",
+   "lessons": [
+    {
+     "id": "1",
+     "title": "Get in",
+     "about": "Make your account. It is free.",
+     "steps": [
+      {
+       "say": "Open Deivox, then tap Feed.",
+       "more": "You can look around the Studio first, without an account.",
+       "picture": "1-1.webp"
+      },
+      {
+       "say": "New here? Tap the first button.",
+       "more": "Already have an account? Tap Sign in.",
+       "picture": "1-2.webp"
+      },
+      {
+       "say": "Fill in these boxes.",
+       "more": "The handle is your @name, with no spaces.",
+       "picture": "1-3.webp"
+      },
+      {
+       "say": "Add your birthday, then tap Join.",
+       "more": "Just type the numbers. Deivox is for 18 and up.",
+       "picture": "1-4.webp"
+      },
+      {
+       "say": "Save this code somewhere safe.",
+       "more": "It gets you back in if you forget your password.",
+       "picture": "1-5.webp"
+      },
+      {
+       "say": "You're in! These buttons take you everywhere.",
+       "picture": "1-6.webp"
+      }
+     ]
+    },
+    {
+     "id": "2",
+     "title": "Make your first song",
+     "about": "Pick a beat, press the red button, sing or rap.",
+     "steps": [
+      {
+       "say": "Tap the big + button.",
+       "picture": "2-1.webp"
+      },
+      {
+       "say": "Tap Find a beat.",
+       "more": "A beat is the music you sing or rap over.",
+       "picture": "2-2.webp"
+      },
+      {
+       "say": "Tap play to hear a beat. Like it? Tap its name.",
+       "picture": "2-3.webp"
+      },
+      {
+       "say": "Tap Record on it.",
+       "more": "If your phone asks to use the microphone, say yes.",
+       "picture": "2-4.webp"
+      },
+      {
+       "say": "Headphones on. Tap the red button.",
+       "picture": "2-5.webp"
+      },
+      {
+       "say": "Tap Record and go!",
+       "more": "The beat starts. Everything you sing or say is recorded.",
+       "picture": "2-6.webp"
+      },
+      {
+       "say": "Done? Tap the red button again.",
+       "picture": "2-7.webp"
+      },
+      {
+       "say": "Go back to the start, then press play.",
+       "more": "Not happy? Tap Retake to record it again.",
+       "picture": "2-8.webp"
+      }
+     ]
+    },
+    {
+     "id": "3",
+     "title": "Make your voice sound good",
+     "about": "You are still in your song. Nothing here can break it.",
+     "steps": [
+      {
+       "say": "Tap Effects.",
+       "picture": "3-1.webp"
+      },
+      {
+       "say": "Tap a name to try that sound.",
+       "more": "Press play to listen. Slide sideways for more.",
+       "picture": "3-2.webp"
+      },
+      {
+       "say": "Want more or less of it? Turn a knob.",
+       "more": "Or tap its number and type the one you want.",
+       "picture": "3-3.webp"
+      },
+      {
+       "say": "A bit off key? Tap Tune.",
+       "picture": "3-4.webp"
+      },
+      {
+       "say": "Turn this on.",
+       "more": "It pulls your voice onto the right notes.",
+       "picture": "3-5.webp"
+      },
+      {
+       "say": "Too loud or too quiet? Tap the sliders.",
+       "picture": "3-6.webp"
+      },
+      {
+       "say": "Tap Mix for me.",
+       "more": "Deivox sets how loud everything is.",
+       "picture": "3-7.webp"
+      },
+      {
+       "say": "Tap Keep it.",
+       "picture": "3-8.webp"
+      }
+     ]
+    },
+    {
+     "id": "4",
+     "title": "Put your song out",
+     "about": "Name it, post it, send it to your friends.",
+     "steps": [
+      {
+       "say": "Tap the arrow at the top.",
+       "picture": "4-1.webp"
+      },
+      {
+       "say": "Tap Post to Deivox.",
+       "picture": "4-2.webp"
+      },
+      {
+       "say": "Give it a name, then tap Post it.",
+       "more": "Everything else here can wait.",
+       "picture": "4-3.webp"
+      },
+      {
+       "say": "First time? Read the house rules, then accept.",
+       "picture": "4-4.webp"
+      },
+      {
+       "say": "It's up! Now tap Share.",
+       "more": "Judges score it without knowing it is yours.",
+       "picture": "4-5.webp"
+      },
+      {
+       "say": "Tap Send a link and text it to your friends.",
+       "more": "They can listen without an account.",
+       "picture": "4-6.webp"
+      }
+     ]
+    },
+    {
+     "id": "5",
+     "title": "Find songs and people",
+     "about": "Hear what others make, and follow who you like.",
+     "steps": [
+      {
+       "say": "Tap Discover.",
+       "picture": "5-1.webp"
+      },
+      {
+       "say": "Just want to listen? Tap play on the radio.",
+       "more": "It is free, with no ads.",
+       "picture": "5-2.webp"
+      },
+      {
+       "say": "Looking for someone? Type a name, then tap it.",
+       "more": "It finds songs and beats too.",
+       "picture": "5-3.webp"
+      },
+      {
+       "say": "Tap Follow to keep up with them.",
+       "more": "Their new songs show up in your Feed, under Following.",
+       "picture": "5-4.webp"
+      },
+      {
+       "say": "Back in your Feed, tap the thumb on songs you like.",
+       "more": "Tap Comment further down to say why.",
+       "picture": "5-5.webp"
+      }
+     ]
+    },
+    {
+     "id": "6",
+     "title": "Judge songs, get judged",
+     "about": "Score a song for someone. Then someone scores yours.",
+     "steps": [
+      {
+       "say": "Tap Judge now.",
+       "more": "It is at the top of your Feed.",
+       "picture": "6-1.webp"
+      },
+      {
+       "say": "Tap Go. A song starts to play.",
+       "more": "You are not told whose it is, so it stays fair.",
+       "picture": "6-2.webp"
+      },
+      {
+       "say": "Slide these three to score it.",
+       "more": "Bars: the words. Delivery: the voice. Impression: does it stick with you?",
+       "picture": "6-3.webp"
+      },
+      {
+       "say": "Say what works and what could be better.",
+       "more": "Name a part, like the hook or the voice.",
+       "picture": "6-4.webp"
+      },
+      {
+       "say": "Keep listening until this turns gold. Then tap it.",
+       "picture": "6-5.webp"
+      },
+      {
+       "say": "Now you see whose song it was.",
+       "more": "Helpful words earn credits. Credits get your own song heard.",
+       "picture": "6-6.webp"
+      }
+     ]
+    },
+    {
+     "id": "7",
+     "title": "Make a beat the easy way",
+     "about": "No skills needed. Deivox makes it, you pick.",
+     "steps": [
+      {
+       "say": "Tap the big + button.",
+       "picture": "7-1.webp"
+      },
+      {
+       "say": "Tap Make a beat.",
+       "picture": "7-2.webp"
+      },
+      {
+       "say": "Pick a style. The beat plays by itself.",
+       "more": "Slide sideways for more: R&B, rock, country and others.",
+       "picture": "7-3.webp"
+      },
+      {
+       "say": "Not feeling it? Tap Another.",
+       "picture": "7-4.webp"
+      },
+      {
+       "say": "Love it? Tap Open in the studio.",
+       "picture": "7-5.webp"
+      },
+      {
+       "say": "Add your voice: tap the red button, then Record.",
+       "more": "It gets its own line under the beat. Then do lessons 3 and 4.",
+       "picture": "7-6.webp"
+      }
+     ]
+    },
+    {
+     "id": "8",
+     "title": "Build your own drums",
+     "about": "Put every hit where you want it.",
+     "steps": [
+      {
+       "say": "Tap Studio, then Start empty.",
+       "more": "Have songs? Tap + New song, then Blank project.",
+       "picture": "8-1.webp"
+      },
+      {
+       "say": "Tap Beats.",
+       "picture": "8-2.webp"
+      },
+      {
+       "say": "Tap + Beat track.",
+       "picture": "8-3.webp"
+      },
+      {
+       "say": "Tap a box. The sound plays at that moment.",
+       "more": "Each row is one sound. Left to right is time.",
+       "picture": "8-4.webp"
+      },
+      {
+       "say": "Tap the green play button to hear it.",
+       "picture": "8-5.webp"
+      },
+      {
+       "say": "Tap Place four times.",
+       "more": "Now your drums play four times in a row in your song.",
+       "picture": "8-6.webp"
+      }
+     ]
+    },
+    {
+     "id": "9",
+     "title": "Add a melody by hand",
+     "about": "You are still in the song from lesson 8.",
+     "steps": [
+      {
+       "say": "Tap the little + next to Beats 1.",
+       "picture": "9-1.webp"
+      },
+      {
+       "say": "Tap Instrument.",
+       "picture": "9-2.webp"
+      },
+      {
+       "say": "Pick a sound, then tap the X.",
+       "picture": "9-3.webp"
+      },
+      {
+       "say": "Tap Notes.",
+       "picture": "9-4.webp"
+      },
+      {
+       "say": "Tap Draw notes.",
+       "picture": "9-5.webp"
+      },
+      {
+       "say": "Tap the grid to place notes.",
+       "more": "Higher up sounds higher. Left to right is time.",
+       "picture": "9-6.webp"
+      },
+      {
+       "say": "Tap the green play button to hear it.",
+       "picture": "9-7.webp"
+      }
+     ]
+    },
+    {
+     "id": "10",
+     "title": "Coming from BandLab?",
+     "about": "You know most of this already. Here is where it sits.",
+     "steps": [
+      {
+       "say": "Your Library is the Studio tab.",
+       "more": "Tap a song to open it.",
+       "picture": "10-1.webp"
+      },
+      {
+       "say": "Add Track is this +.",
+       "picture": "10-2.webp"
+      },
+      {
+       "say": "Voice, instruments, drums, sampler: all here.",
+       "picture": "10-3.webp"
+      },
+      {
+       "say": "Bring a BandLab song over with Import.",
+       "more": "Save its tracks as WAV in BandLab first.",
+       "picture": "10-4.webp"
+      },
+      {
+       "say": "AutoPitch is called Tune.",
+       "picture": "10-5.webp"
+      },
+      {
+       "say": "Effects and presets are here.",
+       "picture": "10-6.webp"
+      },
+      {
+       "say": "Mix View is the sliders.",
+       "more": "Mastering is in there too.",
+       "picture": "10-7.webp"
+      },
+      {
+       "say": "Done? The arrow posts it or saves it as a file.",
+       "picture": "10-8.webp"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Effects",
+   "lessons": [
+    {
+     "id": "11",
+     "title": "Say the sound you want",
+     "about": "Type it in your own words. Deivox builds the effects.",
+     "steps": [
+      {
+       "say": "Tap Effects.",
+       "picture": "11-1.webp"
+      },
+      {
+       "say": "Tap Say it.",
+       "picture": "11-2.webp"
+      },
+      {
+       "say": "Tap here and type the sound you want.",
+       "more": "Any words will do: a mood, an effect or a number.",
+       "picture": "11-3.webp"
+      },
+      {
+       "say": "Tap Make.",
+       "more": "The dots show what Deivox understood.",
+       "picture": "11-4.webp"
+      },
+      {
+       "say": "Press play to hear it.",
+       "picture": "11-5.webp"
+      },
+      {
+       "say": "Tap Compare dry to hear your plain voice.",
+       "more": "Tap it again to bring the effects back.",
+       "picture": "11-6.webp"
+      },
+      {
+       "say": "Love it? Tap Save as mine.",
+       "more": "It joins your presets, ready for the next song.",
+       "picture": "11-7.webp"
+      }
+     ]
+    },
+    {
+     "id": "12",
+     "title": "Add one effect",
+     "about": "You are in your song, with Effects open.",
+     "steps": [
+      {
+       "say": "Slide this row to the end.",
+       "more": "These are the effects on your voice, from first to last.",
+       "picture": "12-1.webp"
+      },
+      {
+       "say": "Tap Add.",
+       "picture": "12-2.webp"
+      },
+      {
+       "say": "Tap One knob.",
+       "more": "These are the easiest. The star keeps one at the top.",
+       "picture": "12-3.webp"
+      },
+      {
+       "say": "Tap the one you want.",
+       "more": "The line under each name says what it does.",
+       "picture": "12-4.webp"
+      },
+      {
+       "say": "Turn the knob until it sounds right.",
+       "picture": "12-5.webp"
+      },
+      {
+       "say": "Flip this to hear it off and on.",
+       "picture": "12-6.webp"
+      },
+      {
+       "say": "Don't like it? Tap Remove.",
+       "more": "The arrows move it earlier or later in the row.",
+       "picture": "12-7.webp"
+      }
+     ]
+    },
+    {
+     "id": "13",
+     "title": "Fix a problem",
+     "about": "Tap Effects, then Add, and type the name you see here.",
+     "steps": [
+      {
+       "say": "Tap Effects, then Add, and type a name.",
+       "more": "The next pictures say which one fixes what.",
+       "picture": "13-1.webp"
+      },
+      {
+       "say": "Noise between your words? Noise gate.",
+       "more": "Turn Threshold up until the noise is gone.",
+       "picture": "13-2.webp"
+      },
+      {
+       "say": "Words sound muddy? Clearer.",
+       "more": "Turn it up until every word is easy to hear.",
+       "picture": "13-3.webp"
+      },
+      {
+       "say": "Sharp S sounds? De-esser.",
+       "more": "Turn Threshold down to soften them more.",
+       "picture": "13-4.webp"
+      },
+      {
+       "say": "Some words too loud, some too quiet? Leveller.",
+       "more": "It brings them closer together.",
+       "picture": "13-5.webp"
+      },
+      {
+       "say": "Voice sounds thin? Doubler.",
+       "more": "A second you on each side. Mix sets how much.",
+       "picture": "13-6.webp"
+      },
+      {
+       "say": "Sounds too dry? Reverb.",
+       "more": "Turn Mix up for more room around your voice.",
+       "picture": "13-7.webp"
+      },
+      {
+       "say": "Beat covers your voice? Make room, on the beat.",
+       "more": "Tap your beat first. It steps back while you sing.",
+       "picture": "13-8.webp"
+      }
+     ]
+    },
+    {
+     "id": "14",
+     "title": "What the effects do",
+     "about": "Tap Effects, then Add. These are the groups you see.",
+     "steps": [
+      {
+       "say": "One knob: quick and easy.",
+       "more": "Not sure? Start with these.",
+       "picture": "14-1.webp"
+      },
+      {
+       "say": "Tone: brighter, darker or cleaner.",
+       "more": "An EQ turns the lows and highs up or down.",
+       "picture": "14-2.webp"
+      },
+      {
+       "say": "Dynamics: evens out loud and quiet.",
+       "more": "Makes a voice steady, or a beat hit harder.",
+       "picture": "14-3.webp"
+      },
+      {
+       "say": "Space and echo: puts a room around it.",
+       "more": "A little goes a long way.",
+       "picture": "14-4.webp"
+      },
+      {
+       "say": "Grit: makes it rough.",
+       "more": "From warm tape to a broken speaker.",
+       "picture": "14-5.webp"
+      },
+      {
+       "say": "Movement: makes it sway and swirl.",
+       "picture": "14-6.webp"
+      },
+      {
+       "say": "Voices: higher, deeper, or more of you.",
+       "more": "Harmony adds singers in the key of your song.",
+       "picture": "14-7.webp"
+      },
+      {
+       "say": "On the beat: chops it up in time.",
+       "picture": "14-8.webp"
+      },
+      {
+       "say": "Level and width: louder or wider.",
+       "more": "Best on the whole song, at the end.",
+       "picture": "14-9.webp"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "The beat maker",
+   "lessons": [
+    {
+     "id": "15",
+     "title": "Change your beat",
+     "about": "Make a beat as in lesson 7, then play with it.",
+     "steps": [
+      {
+       "say": "Good drums, wrong tune? Tap New melody.",
+       "more": "The drums and chords stay.",
+       "picture": "15-1.webp"
+      },
+      {
+       "say": "Good tune, wrong drums? Tap New drums.",
+       "more": "The melody and chords stay.",
+       "picture": "15-2.webp"
+      },
+      {
+       "say": "Want it a little different? Tap Close variation.",
+       "picture": "15-3.webp"
+      },
+      {
+       "say": "Liked the last one more? Tap The one before.",
+       "picture": "15-4.webp"
+      },
+      {
+       "say": "Pick how long it is.",
+       "more": "Loop is a few bars. Full song has verses and hooks.",
+       "picture": "15-5.webp"
+      },
+      {
+       "say": "Done? Tap Open in the studio.",
+       "more": "Or share it as a beat, so others can sing on it.",
+       "picture": "15-6.webp"
+      }
+     ]
+    },
+    {
+     "id": "16",
+     "title": "Shape your beat",
+     "about": "Set the mood, the speed and the key yourself.",
+     "steps": [
+      {
+       "say": "Tap Shape it.",
+       "picture": "16-1.webp"
+      },
+      {
+       "say": "Keep what you love: tap Lock.",
+       "more": "Then tap Another. Only the rest changes.",
+       "picture": "16-2.webp"
+      },
+      {
+       "say": "Pick a mood.",
+       "more": "Dark, warm, bright. Slide sideways for more.",
+       "picture": "16-3.webp"
+      },
+      {
+       "say": "Set the energy, from calm to all out.",
+       "more": "Complexity, below it, sets how busy it gets.",
+       "picture": "16-4.webp"
+      },
+      {
+       "say": "Set the speed and the key.",
+       "more": "BPM is the speed. Not sure? Leave the key on Any.",
+       "picture": "16-5.webp"
+      },
+      {
+       "say": "Putting a voice on it? Say which kind.",
+       "more": "The verses leave more room for it.",
+       "picture": "16-6.webp"
+      },
+      {
+       "say": "Mix in a second style.",
+       "more": "Your drums keep the first one.",
+       "picture": "16-7.webp"
+      }
+     ]
+    },
+    {
+     "id": "17",
+     "title": "Play drums with your fingers",
+     "about": "Open your beat in the studio first.",
+     "steps": [
+      {
+       "say": "Tap Beats.",
+       "picture": "17-1.webp"
+      },
+      {
+       "say": "Tap Pads.",
+       "picture": "17-2.webp"
+      },
+      {
+       "say": "Press the green play button, then tap along.",
+       "more": "Every pad is a drum. Your taps join the beat.",
+       "picture": "17-3.webp"
+      },
+      {
+       "say": "Keep Tidy on. It fixes your timing.",
+       "picture": "17-4.webp"
+      },
+      {
+       "say": "Want other drums? Tap the name of the kit.",
+       "picture": "17-5.webp"
+      },
+      {
+       "say": "Tap a kit to try it.",
+       "more": "The beat stays the same.",
+       "picture": "17-6.webp"
+      },
+      {
+       "say": "Tap Sound to change one drum.",
+       "picture": "17-7.webp"
+      },
+      {
+       "say": "Turn Pitch, or tap Change for another sound.",
+       "picture": "17-8.webp"
+      }
+     ]
+    },
+    {
+     "id": "18",
+     "title": "Build a song from parts",
+     "about": "Each part, like a verse or a hook, is a pattern.",
+     "steps": [
+      {
+       "say": "In Beats, tap the name of the pattern.",
+       "picture": "18-1.webp"
+      },
+      {
+       "say": "Tap a part to open it.",
+       "more": "The green number says how often your song plays it.",
+       "picture": "18-2.webp"
+      },
+      {
+       "say": "Tap Copy to make a new version.",
+       "more": "The old one stays as it is.",
+       "picture": "18-3.webp"
+      },
+      {
+       "say": "Tap boxes to change it.",
+       "picture": "18-4.webp"
+      },
+      {
+       "say": "Tap Place.",
+       "more": "It goes into the first free spot in your song.",
+       "picture": "18-5.webp"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Finish it",
+   "lessons": [
+    {
+     "id": "19",
+     "title": "Cut a recording into pieces",
+     "about": "Take out the gaps, or move and play the pieces.",
+     "steps": [
+      {
+       "say": "Tap your recording.",
+       "picture": "19-1.webp"
+      },
+      {
+       "say": "Tap the three dots.",
+       "more": "The others delete it, copy it, split it or double it.",
+       "picture": "19-2.webp"
+      },
+      {
+       "say": "Tap Chop.",
+       "picture": "19-3.webp"
+      },
+      {
+       "say": "Pick how to cut it.",
+       "more": "Phrases cuts in the pauses. Hits is best for drums.",
+       "picture": "19-4.webp"
+      },
+      {
+       "say": "Want more or fewer pieces? Slide Cuts.",
+       "picture": "19-5.webp"
+      },
+      {
+       "say": "Want to play them like drums? Put them on pads.",
+       "more": "Just want them in your song? Skip this one.",
+       "picture": "19-6.webp"
+      },
+      {
+       "say": "Tap Hear it. Happy? Tap Chop.",
+       "more": "Nothing is lost. Undo puts it back together.",
+       "picture": "19-7.webp"
+      }
+     ]
+    },
+    {
+     "id": "20",
+     "title": "Finish it with mastering",
+     "about": "The last touch: it makes your song loud and even.",
+     "steps": [
+      {
+       "say": "Tap the three dots at the top.",
+       "more": "Mix your song first, as in lesson 3.",
+       "picture": "20-1.webp"
+      },
+      {
+       "say": "Tap Mastering.",
+       "picture": "20-2.webp"
+      },
+      {
+       "say": "Tap a style.",
+       "more": "Not sure? Balanced suits most songs.",
+       "picture": "20-3.webp"
+      },
+      {
+       "say": "Press play to hear it.",
+       "more": "Flip the switch at the top to hear it off and on.",
+       "picture": "20-4.webp"
+      },
+      {
+       "say": "Turn the knob for more or less.",
+       "more": "Normal is a good place to stay.",
+       "picture": "20-5.webp"
+      },
+      {
+       "say": "Tap Apply.",
+       "more": "Now post it, or save it as a file with the arrow at the top.",
+       "picture": "20-6.webp"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

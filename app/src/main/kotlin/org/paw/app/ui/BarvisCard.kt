@@ -74,13 +74,23 @@ class BarvisHost(
     val send: (Miss) -> Unit = {},
     /** Null where nothing can be spoken. */
     val ears: Ears? = null,
+    val project: Any? = null,
+    val guard: () -> (() -> Boolean) = { { true } },
+    /** Whether the default-off picture lessons are switched on here. */
+    val lessonsOpen: Boolean = false,
+    /** Opens a registered tutorial; false when it is unavailable in this place. */
+    val openTutorial: (String) -> Boolean = { false },
+    /** Opens the first-recording guide; false when the studio cannot show it. */
+    val openGuide: (String) -> Boolean = { false },
 )
 
 /** [listening] starts with the microphone lit, [how] with that answer on it. */
 @Composable
-fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modifier, listening: Boolean = false, how: org.paw.app.barvis.HowTo? = null) {
+fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modifier, listening: Boolean = false, how: org.paw.app.barvis.HowTo? = null,
+    onMinimize: ((org.paw.app.barvis.HowTo) -> Unit)? = null,
+) {
     var words by rememberSaveable { mutableStateOf("") }
-    var reply by remember { mutableStateOf(how?.let(::explain)) }
+    var reply by remember(host.project) { mutableStateOf(how?.let(::explain)) }
     // What didn't work, or why there is nothing to do.
     var trouble by remember { mutableStateOf<String?>(null) }
     var lit by remember { mutableStateOf(false) }
@@ -95,9 +105,31 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
     LaunchedEffect(Unit) { BarvisHome.load() }
     val barvis = BarvisHome.barvis
 
-    fun run(steps: List<Step>) {
+    var request by remember { mutableStateOf("") }
+    var current by remember(host.project) { mutableStateOf(host.guard()) }
+    val topic = reply?.took?.takeIf { it.startsWith("how:") }?.let { key ->
+        org.paw.app.barvis.HowTo.entries.firstOrNull { key == "how:" + it.id }
+    }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    fun run(steps: List<Step>, fromAnswer: Boolean = false) {
+        if (steps.any { it.act != org.paw.app.barvis.Act.Stop } && !current()) {
+            trouble = "The song or selection changed. Ask again."
+            reply = null
+            return
+        }
+        if (request.isNotBlank()) org.paw.app.barvis.checkMixRequest(request, steps)?.let {
+            trouble = it
+            reply = null
+            return
+        }
         when (val d = host.run(steps)) {
-            is Done.Yes -> { onClose(); d.say?.let(host.say) }
+            is Done.Yes -> {
+                if (fromAnswer && topic != null && onMinimize != null && steps.all { it.act.inSong } && !host.taking()) {
+                    focusManager.clearFocus()
+                    current = host.guard()
+                } else onClose()
+                d.say?.let(host.say)
+            }
             is Done.Not -> { trouble = d.why; reply = null }
             Done.Elsewhere -> { trouble = "I can't do that from here"; reply = null }
         }
@@ -105,16 +137,26 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
     fun ask(line: String, speech: Boolean = false) {
         if (lit || line.isBlank() || barvis == null) return
         trouble = null; miss = null; thanks = false
-        if (!speech) heard = emptyList()
-        val r = if (speech) barvis.spoken(line, host.where, host.names, host.next, host.taking())
-            else barvis.reply(line, host.where, host.names, host.next, host.taking())
+        if (!speech) { heard = emptyList(); current = host.guard() }
+        val r = if (speech) barvis.spoken(line, host.where, host.names, host.next, host.taking(), host.lessonsOpen)
+            else barvis.reply(line, host.where, host.names, host.next, host.taking(), host.lessonsOpen)
+        request = line
         BarvisHome.last = Miss(line.trim(), host.where, r.took)
-        if (r.go.isNotEmpty()) run(r.go) else reply = r
+        if (r.tutorial != null && host.openTutorial(r.tutorial)) { onClose(); return }
+        if (r.guide != null && host.openGuide(r.guide)) { onClose(); return }
+        if (r.tutorial != null || r.guide != null) {
+            trouble = "That tutorial isn't available here."
+            reply = null
+        } else if (r.go.isNotEmpty()) run(r.go, fromAnswer = false) else {
+            reply = r
+            if (r.took.startsWith("how:") && onMinimize != null) focusManager.clearFocus()
+        }
     }
     fun listen() {
         val e = ears ?: return
         if (host.taking()) { trouble = "You're recording. The microphone is taken"; return }
         words = ""; reply = null; trouble = null; miss = null; heard = emptyList(); regions = false; lit = true
+        current = host.guard()
         e.listen(part = { words = it.take(LONGEST) }, done = { line ->
             lit = false
             words = line.take(LONGEST)
@@ -127,8 +169,26 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
     val text = BodyStyle.copy(fontSize = 15.sp, lineHeight = 21.sp)
 
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 14.dp).testTag("barvis"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // The confirmation replaces the answer so both decisions fit in a docked card.
+        val pending = miss
+        if (pending != null) {
+            Text("Send “${pending.line}” to the people who make Deivox, so he learns it? Only this line and what he made of it go out.", style = text)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppButton("Send it", accent = Colors.accent, filled = true, onClick = {
+                    host.send(pending)
+                    miss = null
+                    thanks = true
+                    BarvisHome.last = null
+                })
+                AppButton("No", accent = Colors.dim, onClick = { miss = null; BarvisHome.last = null })
+            }
+            return@Column
+        }
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Barvis", style = TitleStyle.copy(fontSize = 18.sp), modifier = Modifier.weight(1f))
+            if (topic != null && onMinimize != null && !lit) {
+                AppButton("Minimize", { onMinimize(topic) }, Modifier.testTag("barvis-minimize"))
+            }
             IconButton(CloseGlyph, onClick = onClose, tint = Colors.dim, modifier = Modifier.semantics { contentDescription = "Close Barvis" })
         }
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(Dimens.corner)).background(Colors.well), verticalAlignment = Alignment.CenterVertically) {
@@ -152,7 +212,16 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
         if (r != null) {
             r.title?.let { Text(it, style = NameStyle) }
             Text(r.text, style = text, modifier = Modifier.testTag("barvis-answer"))
-            for (c in r.buttons) AppButton(c.label, accent = Colors.accent, filled = c.main, modifier = Modifier.fillMaxWidth(), onClick = { c.tap(::run) { reply = explain(it) } })
+            for (c in r.buttons) AppButton(c.label, accent = Colors.accent, filled = c.main, modifier = Modifier.fillMaxWidth(), onClick = {
+                val t = c.tutorial
+                val g = c.guide
+                when {
+                    t != null -> if (host.openTutorial(t)) onClose() else { trouble = "That tutorial isn't available here."; reply = null }
+                    g != null -> if (host.openGuide(g)) onClose() else { trouble = "That guide isn't available here."; reply = null }
+                    c.how != null -> reply = explain(c.how)
+                    else -> run(c.steps, fromAnswer = true)
+                }
+            })
         }
         if (!lit && (r?.examples == true || r == null && trouble == null)) Examples(host.where) { words = it; ask(it) }
         if (!lit && words.isNotBlank() && r == null) AppButton("Ask Barvis", { ask(words, heard.isNotEmpty()) })
@@ -174,13 +243,6 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
         val last = BarvisHome.last
         when {
             thanks -> Text("Thank you. He learns from it", style = DimStyle)
-            miss != null -> Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Send “${miss!!.line}” to the people who make Deivox, so he learns it? Only this line and what he made of it go out.", style = text)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AppButton("Send it", accent = Colors.accent, filled = true, onClick = { host.send(miss!!); miss = null; thanks = true; BarvisHome.last = null })
-                    AppButton("No", accent = Colors.dim, onClick = { miss = null; BarvisHome.last = null })
-                }
-            }
             // Under an answer, or when he is opened again after he went somewhere else.
             last != null && !lit -> Text(
                 if (r == null && trouble == null) "“${last.line.take(40)}” wasn't what I meant" else "That's not what I meant", style = DimStyle,
@@ -189,8 +251,6 @@ fun BarvisCard(host: BarvisHost, onClose: () -> Unit, modifier: Modifier = Modif
         }
     }
 }
-
-private fun Choice.tap(run: (List<Step>) -> Unit, show: (org.paw.app.barvis.HowTo) -> Unit) { val h = how; if (h != null) show(h) else run(steps) }
 
 @Composable
 private fun Examples(where: Where, onPick: (String) -> Unit) {

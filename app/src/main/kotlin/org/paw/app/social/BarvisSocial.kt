@@ -20,7 +20,10 @@ import org.paw.app.ui.BarvisHost
 fun SocialSession.askBarvis(listening: Boolean = false, how: org.paw.app.barvis.HowTo? = null) = show { close ->
     val people = barvisNames()
     BarvisCard(
-        BarvisHost(Where.App, run = ::barvisDo, say = { message = it }, names = people, next = { studio?.whatNext() }, send = ::barvisMissed, ears = studio?.ears),
+        BarvisHost(
+            Where.App, run = ::barvisDo, say = { message = it }, names = people, next = { studio?.whatNext() }, send = ::barvisMissed, ears = studio?.ears,
+            lessonsOpen = lessonsAvailable(), openTutorial = ::openTutorial, openGuide = ::openGuide,
+        ),
         onClose = close, listening = listening, how = how,
     )
 }
@@ -42,6 +45,7 @@ fun SocialSession.barvisMissed(m: Miss) { scope.launch { problems.send(m.title, 
 
 /** Does [step]. */
 fun SocialSession.barvis(step: Step): Done {
+    if (studio == null && step.act in org.paw.app.barvis.OPENS_SONG) return Done.Not("Studio isn't available here.")
     val who = step.slot.trim().removePrefix("@")
     // The studio, a new song and the settings of both work without an account.
     if (!signedIn && step.act !in WITHOUT_ACCOUNT) { open(Route.Account); return Done.Not("That needs an account. You can join or sign in here") }
@@ -94,7 +98,7 @@ fun SocialSession.barvis(step: Step): Done {
         Act.NewCollab -> { if (who.isEmpty()) open(Route.NewCollab()) else findPerson(who) { open(Route.NewCollab(it.handle)) }; Done.Yes() }
         Act.NewCrew -> go(Route.NewCrew)
         Act.NewRoom -> go(Route.NewRoom("private"))
-        Act.OpenSong -> if (studio?.openSong(step.slot) == true) Done.Yes() else { select(Tab.Studio); if (step.slot.isBlank()) Done.Not("There's no song in your studio yet") else Done.Not("I don't see “${step.slot}” in your songs") }
+        Act.OpenSong -> if (studio?.openSong(step.slot) == true) Done.Yes() else { select(Tab.Studio); if (step.slot.isBlank()) Done.Not("There's no song in your studio yet") else Done.Not("I couldn't find a unique song for “${step.slot}”. Select it in Studio.") }
         Act.WhatNow -> { select(Tab.Studio); Done.Yes() }
         Act.MusicPause -> { if (player.playing) player.toggle(); Done.Yes() }
         Act.MusicNext -> { if (hasNext) skip(1); Done.Yes() }

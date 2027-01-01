@@ -88,10 +88,15 @@ export function ChatPage({ id }) {
   return html`<div class="page chatpage"><${TalkTop} to=${`/u/${id}`} face=${html`<${Face} person=${who} size=${42}/>`} name=${html`<${Name} person=${who}/>`} green=${who.online} about=${who.online ? 'Online' : seen ? `Seen ${seen}${seen === 'now' ? '' : ' ago'}` : `@${id}`}
       end=${html`<${MoreMenu} items=${[['See their page', () => session.open(`/u/${id}`)], ['Call to battle', () => session.open(`/verse?call=${q(id)}`)], ['Work on a song together', () => session.open(`/collab/new?with=${q(id)}`)],
         [t?.muted ? 'Unmute' : 'Mute', () => act(async () => { await api.set(`${path}/mute`, !t?.muted); session.say(t?.muted ? "You'll hear about new messages" : 'Muted'); s.look(); })],
-        ['!Block', () => ask(`Block @${id}?`, "You won't see or hear each other anywhere on Deivox. They aren't told.", 'Block', async () => { await block(id, true); session.back(); })]]}/>`}/>
+        ['!Block', () => ask(`Block @${id}?`, "You won't see or hear each other anywhere on Deivox. They aren't told.", 'Block', async () => { await block(id, true); session.back(); })]].filter((_, i) => t?.how !== 'ambassador' || (i !== 1 && i !== 2))}/>`}/>
     <${Talking} s=${s}/>
     ${!t ? null : t.request ? html`<div class="talkask"><p class="small">${t.with ? label(who) : `@${id}`} wants to write to you. They won't know you've read this until you say yes.</p><div class="pair"><${Push} text="Not now" look="quiet" onClick=${() => answer(false)}/><${Push} text="Yes, write" onClick=${() => answer(true)}/></div></div>`
-      : canPost(t) ? html`${t.how === 'request' && html`<p class="tiny talknote">You can send one message. They'll see it as a request.</p>`}<${Typing} s=${s}/>` : html`<p class="small talkno">${t.how === 'waiting' ? 'Sent. You can write more once they answer.' : 'They only take messages from people they follow back.'}</p>`}</div>`;
+      : t.how === 'ambassador' && who.id === 'system_barvis' ? html`<div class="talkask">
+        <div class="pair"><${Push} text="Tutorial" onClick=${() => import('./barvis.js').then(b => b.askBarvis(false, 'record_song'))}/>
+          <${Push} text="BARVIS commands" onClick=${() => import('./barvis.js').then(b => b.askBarvis())}/></div>
+        <div class="pair"><${Push} text="Studio" onClick=${() => session.select('studio')}/>
+          <${Push} text="Discover" onClick=${() => session.select('discover')}/></div>
+      </div>` : canPost(t) ? html`${t.how === 'request' && html`<p class="tiny talknote">You can send one message. They'll see it as a request.</p>`}<${Typing} s=${s}/>` : html`<p class="small talkno">${t.how === 'waiting' ? 'Sent. You can write more once they answer.' : 'They only take messages from people they follow back.'}</p>`}</div>`;
 }
 export function RoomScreen({ id }) {
   useSession();
@@ -142,7 +147,7 @@ function AllEmoji({ pick }) {
 }
 function Bubble({ s, l, first, room }) {
   const base = room ? `${s.path}/${l.id}` : `/v1/dm/${l.id}`;
-  const enabled = room ? canPost(s.talk) : !l.mine;
+  const enabled = room ? canPost(s.talk) : !l.mine && s.talk?.how !== 'ambassador';
   const groups = [...(l.reactions || [])];
   if (l.likes) groups.unshift({ emoji: '❤️', count: l.likes, mine: l.youLiked });
   const selected = groups.filter(r => r.mine).map(r => r.emoji);

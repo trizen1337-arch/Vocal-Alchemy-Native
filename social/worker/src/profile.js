@@ -1,3 +1,4 @@
+import * as ambassador from './ambassador.js';
 import { reviewerSql, selectionSql } from './editorialAccess.js';
 import { holdBeforeLeaving } from './safety.js';
 import { ageView, leavingYoung } from './ages.js';
@@ -117,6 +118,7 @@ export async function profileOf(env, id, viewerId) {
     out.othersMaySend = !u.no_sends;
     out.suggestMe = !u.no_fits;
     out.hereFor = u.here_for;
+    if (u.owner && await ambassador.allowed(env,u,'POSTS').catch(() => false)) out.canPostAsBarvis = true;
     out.messagesFrom = u.dm_from;
     out.storageUsed = await userBytes(env, id);
     out.storageLimit = storageLimit(env, u);
@@ -196,7 +198,9 @@ export async function myBlocks(request, env) {
   const rows = (await env.DB.prepare(
     `SELECT ${personCols('u', 'u')} FROM blocks b JOIN users u ON u.id = b.blocked_id WHERE b.blocker_id = ? AND u.deleted = 0 ORDER BY b.created_at DESC LIMIT 200`,
   ).bind(user.id).all()).results;
-  return json({ users: rows.map((r) => person(r, 'u')) });
+  const users = rows.map((r) => person(r, 'u'));
+  if (ambassador.enabled(env) && await env.DB.prepare('SELECT 1 FROM blocks WHERE blocker_id=? AND blocked_id=?').bind(user.id,ambassador.bot.id).first()) users.push(ambassador.bot);
+  return json({ users });
 }
 
 /**

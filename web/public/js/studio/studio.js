@@ -1,12 +1,13 @@
 // What the rest of the site asks of the studio.
 import { room, start, toNote } from './room.js';
+import { session } from '../core.js';
 
 const say = (goal) => goal || null;
 export default {
   /** Called from the tap itself, which is when a browser lets sound begin. */
   wake() { start().then(() => room.host.openContext(48000)).then(() => room.host.wake()).catch(() => {}); },
   /** A new song, on a beat when there is one, that remembers what it is for. */
-  async record(name, beat, sound, goal) {
+  async record(name, beat, sound, goal, steps = '') {
     await start();
     let path = null;
     if (sound) {
@@ -16,6 +17,7 @@ export default {
       const b = new Uint8Array(sound.bytes);
       if (!s.empty(path) || s.write(path, 0, b, 0, b.length) !== b.length) throw new Error('Storage is full or failing');
     }
+    if (steps) room.controls.later(steps);
     room.controls.newSong(sound ? name : null, path, toNote(beat, say(goal)), false);
   },
   /** Everybody's verse on the cypher's beat, as a song for its host to mix. [verses] are {who, bytes}. */
@@ -28,7 +30,7 @@ export default {
     room.controls.newSong(name, under, toNote(beat, goal), false, all.flat());
   },
   /** A new song on its lyrics. */
-  async write() { await start(); room.controls.newSong(null, null, null, true); },
+  async write(steps) { await start(); if (steps) room.controls.later(steps); room.controls.newSong(null, null, null, true); },
   /** A song made together. [from] is one of one's own to begin it with, [beat] a sound to begin it on. */
   async shared(id, title, { from = null, beat = null } = {}) {
     await start();
@@ -39,6 +41,8 @@ export default {
   /** "Make a beat". */
   async makeBeat() { await start(); room.controls.makeBeat(); },
   async settings() { await start(); room.controls.settings(); },
+  /** The guided first recording, over the Studio. */
+  async openGuide(id) { await start(); session.select('studio'); return room.controls.openGuide(id); },
   /** Opens a song by name, or the newest; false when there is none like it. [then] is done in it once it is open. */
   async openSong(name, then) { await start(); if (then) room.controls.later(then); const there = room.controls.openSong(name); if (!there && then) room.controls.later(''); return there; },
   /** Does these steps in the song that opens next. */

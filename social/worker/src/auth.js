@@ -1,3 +1,4 @@
+import * as ambassador from './ambassador.js';
 import { normalizeEmail } from './identityEmail.js';
 // Accounts: a handle and a password, and a device token once signed in.
 //
@@ -294,6 +295,7 @@ const badInvite = () => fail(403, 'bad_invite', 'Check the invite code or reques
 export async function signup(request, env, google = null, input = null) {
   const b = input ?? await body(request);
   const handle = typeof b.handle === 'string' ? b.handle.trim() : '';
+  if (/^@?barv[i1l]s$/i.test(handle.replaceAll('_', ''))) fail(400, 'reserved_handle', 'Choose another handle. BARVIS is the official assistant.');
   if (!HANDLE.test(handle)) fail(400, 'bad_handle', 'Use 3–20 letters, numbers or underscores for your handle. Replace spaces with underscores.');
   await reserveAnonymous(env, request, 'signup');
   // The younger of what they typed and what the phone's store says. Neither is kept: only the group.
@@ -416,7 +418,9 @@ export async function signup(request, env, google = null, input = null) {
     badInvite();
   }
   if (said) await keepSignal(env, { id }, said.source, said.band, t, sessionId);
-  return json({ token, recoveryCode: recovery, user: await profileOf(env, id, id) }, 201);
+  const result = json({ token, recoveryCode: recovery, user: await profileOf(env, id, id) }, 201);
+  if (!young) await ambassador.deliver(env, id);
+  return result;
 }
 
 const badLogin = () => fail(401, 'bad_login', "That doesn't match an account. Check both boxes and try again");
@@ -618,7 +622,7 @@ export async function provisionPlayReviewer(request, env, handle) {
   const owner = await requireUser(request, env);
   if (!owner.owner) fail(403, 'owner_only');
   requireFresh(env, owner);
-  if (!HANDLE.test(handle)) fail(400, 'bad_handle');
+  if (ambassador.named(handle) || !HANDLE.test(handle)) fail(400, 'bad_handle');
   const b = await body(request);
   const key = keyFrom(b.key, b);
   const account = await byHandle(env, handle);

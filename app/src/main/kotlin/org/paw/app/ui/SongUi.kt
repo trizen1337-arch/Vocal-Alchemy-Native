@@ -73,6 +73,8 @@ class SongUi(initialMode: SongMode = SongMode.Tracks) {
 
     /** Barvis's card over the song, and whether he starts by listening. */
     var barvisOpen: Boolean by mutableStateOf(false)
+    // Resume only static knowledge. Never retain speech, selections or commands.
+    var barvisHelp by mutableStateOf<org.paw.app.barvis.HowTo?>(null)
     var barvisListens: Boolean = false
 
     /** A track's sheet pulled up over the whole workspace. Lasts, so the next

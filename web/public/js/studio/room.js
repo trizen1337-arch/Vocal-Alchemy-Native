@@ -5,6 +5,7 @@ import { installInserts } from './inserts.js';
 // that lives as long as the page does. The tab and the open song only say where
 // it stands.
 import { session, keep } from '../core.js';
+import { lessonsOn, knowLessons } from '../lessons.js';
 import { faultSaid } from '../team.js';
 import { player } from '../player.js';
 import { goalOf, goalQuery, says, enter, answer, callOut, isCypher } from '../goals.js';
@@ -198,6 +199,7 @@ export const page = {
   tellFault: () => session.open(`/problem?with=${session.hand({ fault: keep.get('fault', null) })}`),
   seenFault: () => keep.set('fault', null),
   credits: () => session.open('/credits'),
+  lessonsOn: () => lessonsOn(), lessons: () => session.open('/lessons'), lesson: (id) => session.open(`/lessons/${encodeURIComponent(id)}`),
   // Barvis inside a song: what he can't do there, and what he needs of the page.
   barvis: (steps) => { gone().then(() => import('../barvis.js')).then((b) => b.goOn(steps)); },
   names: () => session.barvisNames || [],
@@ -253,6 +255,7 @@ export function start() {
       if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined' || !globalThis.AudioWorkletNode) throw new Error('The studio needs a newer browser. On an iPhone, update iOS in Settings');
       if (!document.createElement('canvas').getContext('webgl2')) throw new Error("This browser can't draw the studio. Try another one");
       if (navigator.locks) await alone();
+      knowLessons().catch(() => {});
       const { id } = await (await fetch('/studio/build.json')).json(), base = `/studio/v/${id}/`;
       const [{ start: engine }] = await Promise.all([import(`${base}engine-host.js`), import(`${base}studio.js`), script(`${base}skiko.js`).then(() => globalThis.wasmSetup)]);
       room.host = await engine(base);

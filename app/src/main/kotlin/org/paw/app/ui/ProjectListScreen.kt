@@ -80,6 +80,8 @@ fun ProjectListScreen(
     /** Deivox's own beats, for whoever is signed in; null where they can't be opened. */
     onFindBeat: (() -> Unit)? = null,
     library: StudioLibraryState? = null,
+    /** The picture lessons; null while they are off. */
+    onLessons: (() -> Unit)? = null,
 ) {
     var filter by remember { mutableStateOf(StudioLibraryFilter.All) }
     val rows = remember(entries, library?.localLinks, library?.projects, filter) {
@@ -137,7 +139,7 @@ fun ProjectListScreen(
             val listState = rememberLazyListState()
             when {
                 loading -> Text("Getting your songs…", style = DimStyle)
-                empty -> StartHere(onCreate, onCreateVocal, onOpenFile, onMakeBeat, onFindBeat.takeIf { library?.signedIn == true }, library, Modifier.weight(1f).fillMaxWidth())
+                empty -> StartHere(onCreate, onCreateVocal, onOpenFile, onMakeBeat, onFindBeat.takeIf { library?.signedIn == true }, library, onLessons, Modifier.weight(1f).fillMaxWidth())
                 else -> LazyColumn(
                     Modifier.weight(1f).scrollCues(listState, vertical = true),
                     state = listState,
@@ -167,6 +169,7 @@ fun ProjectListScreen(
                             Text(if (filter == StudioLibraryFilter.Collabs) "No collaborations to show" else "No projects yet", style = DimStyle)
                         }
                     }
+                    if (onLessons != null) item(key = "lessons") { LessonsButton("See the lessons", onLessons) }
                 }
             }
             // On a phone held upright the one primary action sits under the

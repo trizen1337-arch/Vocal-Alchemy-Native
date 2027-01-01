@@ -1,5 +1,6 @@
 package org.paw.app
 
+import org.paw.app.barvis.songNamed
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -11,6 +12,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.DisposableEffect
@@ -30,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import org.paw.app.model.InputDevice
+import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.InputOption
 import org.paw.app.model.inputFrom
 import org.paw.app.model.PickedDoc
@@ -52,6 +56,8 @@ import org.paw.app.social.barvisMissed
 import org.paw.app.social.barvisNames
 import org.paw.app.social.says
 import org.paw.app.ui.ExportChoice
+import org.paw.app.ui.FirstRecordingGuideOverlay
+import org.paw.app.ui.FirstRecordingGuidePill
 import org.paw.app.ui.OptionsScreen
 import org.paw.app.ui.ProjectListScreen
 import org.paw.app.ui.RescueState
@@ -69,6 +75,8 @@ private sealed interface Nav {
     /** Both lead back to where they were opened: the settings, or the songs. */
     data class Problem(val back: Nav, val fault: Fault? = null) : Nav
     data class Credits(val back: Nav) : Nav
+    /** The picture lessons, from the songs, a song or the settings. */
+    data class Lessons(val back: Nav, val first: String? = null) : Nav
 }
 
 /** How long after the last change of devices the sound is opened anew. */
@@ -126,6 +134,8 @@ class MainActivity : ComponentActivity() {
                 var exportChoice by remember { mutableStateOf<File?>(null) }
                 var controller by remember { mutableStateOf<SongController?>(null) }
                 var beats by remember { mutableStateOf<BeatRoom?>(null) }
+                var guide by remember { mutableStateOf<org.paw.app.barvis.FirstRecordingGuideState?>(null) }
+                val lessonsOn = social.young == null && remember { org.paw.app.social.Lessons.shown(applicationContext) }
                 // Empty until songs from older installs have moved out of the
                 // private folder: one opened mid-copy would be removed under
                 // its own controller.
@@ -160,7 +170,7 @@ class MainActivity : ComponentActivity() {
                 // What the next song opens on: its lyrics, when that is what was asked for.
                 var openOn by remember { mutableStateOf<org.paw.app.ui.SongPanel?>(null) }
                 // What Barvis was asked to do in the song that is only opening.
-                var todo by remember { mutableStateOf(emptyList<org.paw.app.barvis.Step>()) }
+                var todo by remember { mutableStateOf<Pair<SongController, List<org.paw.app.barvis.Step>>?>(null) }
                 val songUi = remember(controller) { org.paw.app.ui.SongUi().also { ui -> openOn?.let { ui.open(it) }; openOn = null } }
                 val songTimeline = remember(controller) { org.paw.app.ui.TimelineState() }
                 // Read after the list shows, so a slow card never holds it up.
@@ -522,15 +532,23 @@ class MainActivity : ComponentActivity() {
                 }
                 androidx.compose.runtime.SideEffect {
                     social.studio = object : StudioDoor {
+                        // later() follows the open synchronously. A failed/deferred
+                        // open must never leave commands for an unrelated project.
+                        private var barvisDestination: SongController? = null
+                        private fun opening(action: () -> Unit) {
+                            val previous = controller
+                            action()
+                            barvisDestination = controller?.takeUnless { it === previous }
+                        }
                         override fun record(name: String, beat: Beat?, sound: File?, goal: Goal?) =
-                            newSong(if (sound != null) name else null, sound, beat?.let { BeatTag(it.id, it.title, it.by) }, goal, null)
+                            opening { newSong(if (sound != null) name else null, sound, beat?.let { BeatTag(it.id, it.title, it.by) }, goal, null) }
                         override fun assemble(name: String, beat: BeatTag?, sound: File, verses: List<Pair<String, File>>, goal: Goal.Cypher) = newSong(name, sound, beat, goal, null, verses)
                         override fun together(id: String, title: String, from: org.paw.app.social.OwnSong?, sound: File?) {
                             val go = { openShared(id, title, from?.let { store.dirFor(it.name) }, sound) }
                             if (controller != null) leaveSong(go) else go()
                         }
                         override fun songs() = store.list().filter { org.paw.app.model.SharedLink.of(it.dir) == null }.sortedByDescending { it.lastModified }.map { org.paw.app.social.OwnSong(it.name, it.lastModified) }
-                        override fun write() = newSong(null, null, null, null, org.paw.app.ui.SongPanel.Lyrics)
+                        override fun write() = opening { newSong(null, null, null, null, org.paw.app.ui.SongPanel.Lyrics) }
                         override fun makeBeat() = openBeats()
                         override fun mixes(): List<Mixdown> = store.list().filter { org.paw.app.model.SharedLink.of(it.dir)?.yours != false }.flatMap { e ->
                             // Read only: the folder isn't created for songs that have none.
@@ -539,15 +557,24 @@ class MainActivity : ComponentActivity() {
                         }.sortedByDescending { it.modified }
                         override fun settings() { nav = Nav.Options(fromSong = false) }
                         override fun openSong(name: String): Boolean {
-                            val said = org.paw.app.barvis.plainName(name)
                             val all = store.list().sortedByDescending { it.lastModified }
-                            val e = if (said.isEmpty()) all.firstOrNull() else all.firstOrNull { org.paw.app.barvis.plainName(it.name) == said } ?: all.filter { org.paw.app.barvis.plainName(it.name).startsWith(said) }.let { if (said.length >= 3) it.firstOrNull() else null }
+                            val e = all.songNamed(name) { it.name }
                             social.hideSheet()
-                            if (e != null) openOwn(e.dir)
+                            opening { if (e != null) openOwn(e.dir) }
                             return e != null
                         }
-                        override fun later(steps: List<org.paw.app.barvis.Step>) { todo = steps }
+                        override fun later(steps: List<org.paw.app.barvis.Step>) {
+                            val target = barvisDestination
+                            barvisDestination = null
+                            if (target != null && target === controller) todo = target to steps
+                            else Toast.makeText(this@MainActivity, "Steps skipped. Ask again inside the song.", Toast.LENGTH_LONG).show()
+                        }
                         override fun whatNext() = org.paw.app.barvis.nextOutside(store.list().maxByOrNull { it.lastModified }?.name)
+                        override fun openGuide(id: String): Boolean {
+                            if (id != "first_recording") return false
+                            guide = org.paw.app.barvis.FirstRecordingGuideState()
+                            return true
+                        }
                         override val ears get() = appEars
                     }
                 }
@@ -578,7 +605,7 @@ class MainActivity : ComponentActivity() {
                         save = { file ->
                             saving = file
                             try { projectPlace.launch(file.name) } catch (e: android.content.ActivityNotFoundException) {
-                                Toast.makeText(this, "This phone has no file picker", Toast.LENGTH_LONG).show()
+                                Toast.makeText(this@MainActivity, "This phone has no file picker", Toast.LENGTH_LONG).show()
                             }
                         },
                         add = { ProjectDesk.addOffered(applicationContext, store, newInput()) },
@@ -632,6 +659,27 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
+                // Lessons on posting and judging are for who can do that.
+                val lessons: (() -> Unit)? = if (lessonsOn) ({ nav = Nav.Lessons(nav) }) else null
+                fun openTutorial(id: String): Boolean {
+                    val t = org.paw.app.barvis.Tutorials.byId(id) ?: return false
+                    if (!t.available(lessonsOn)) {
+                        Toast.makeText(this@MainActivity, "“${t.title}” isn't switched on in this build.", Toast.LENGTH_LONG).show()
+                        return false
+                    }
+                    return when (val d = t.destination) {
+                        is org.paw.app.barvis.TutorialDestination.Lesson -> {
+                            if (nav == Nav.Projects) social.open(org.paw.app.social.Route.Lessons(d.id))
+                            else nav = Nav.Lessons(nav, d.id)
+                            true
+                        }
+                        is org.paw.app.barvis.TutorialDestination.Guide -> {
+                            guide = org.paw.app.barvis.FirstRecordingGuideState()
+                            true
+                        }
+                    }
+                }
+                Box(androidx.compose.ui.Modifier.fillMaxSize()) {
                 when (val here = nav) {
                     Nav.Projects -> SocialShell(social) { ProjectListScreen(
                         entries = entries,
@@ -665,6 +713,7 @@ class MainActivity : ComponentActivity() {
                         onMakeBeat = { openBeats() },
                         onFindBeat = { social.open(org.paw.app.social.Route.Beats()) },
                         onOpenSettings = { nav = Nav.Options(fromSong = false) },
+                        onLessons = lessons,
                         leftBehind = if (rescueLater) emptyList() else leftBehind,
                         oldApp = oldApp,
                         rescue = rescue,
@@ -674,7 +723,7 @@ class MainActivity : ComponentActivity() {
                         onOpenFile = {
                             // Files don't know the ending, so everything can be picked and is looked at.
                             try { projectFile.launch(arrayOf("*/*")) } catch (e: android.content.ActivityNotFoundException) {
-                                Toast.makeText(this, "This phone has no file picker", Toast.LENGTH_LONG).show()
+                                Toast.makeText(this@MainActivity, "This phone has no file picker", Toast.LENGTH_LONG).show()
                             }
                         },
                     ) }
@@ -707,17 +756,21 @@ class MainActivity : ComponentActivity() {
                                 tl = songTimeline,
                                 onBack = { leaveSong() },
                                 onOpenSettings = { nav = Nav.Options(fromSong = true) },
+                                onLessons = lessons,
                                 onProjectFile = { ProjectDesk.ask(applicationContext, store, c.projectDir, c.song) },
                                 onShareBeat = if (social.signedIn && ownIdea) ({ file -> val b = c.song.toShare(file); leaveSong { social.shareBeat(b) } }) else null,
                                 elsewhere = { steps ->
                                     if (c.shared?.turn == true) { leaveSong { social.barvisDo(steps) }; org.paw.app.barvis.Done.Yes() }
                                     else { leaveSong(); social.barvisDo(steps) }
                                 },
-                                todo = todo,
-                                onTodo = { todo = emptyList() },
+                                todo = todo?.takeIf { it.first === c }?.second.orEmpty(),
+                                onTodo = { todo = null },
                                 names = social.barvisNames(),
                                 ears = songEars,
                                 onMiss = { social.barvisMissed(it) },
+                                lessonsOpen = lessonsOn,
+                                onTutorial = { openTutorial(it) },
+                                onGuide = { id -> if (id == "first_recording") { guide = org.paw.app.barvis.FirstRecordingGuideState(); true } else false },
                                 onRename = { newName ->
                                     // The song is its folder: close it, rename, open it again.
                                     val dir = c.projectDir
@@ -755,7 +808,7 @@ class MainActivity : ComponentActivity() {
                         }
                         OptionsScreen(
                             prefs = prefs,
-                            songsPath = "Internal storage / Documents / ${ProjectStore.folderName(this)}",
+                            songsPath = "Internal storage / Documents / ${ProjectStore.folderName(this@MainActivity)}",
                             effectsPath = File(getExternalFilesDir(null), "effects").absolutePath,
                             onBack = back,
                             backLabel = if (c != null) "Song" else "Songs",
@@ -764,6 +817,7 @@ class MainActivity : ComponentActivity() {
                             onBringSongs = if (c == null) ({ bringSongs() }) else null,
                             onProblem = { nav = Nav.Problem(here) },
                             onCredits = { nav = Nav.Credits(here) },
+                            onLessons = lessons,
                         )
                     }
 
@@ -774,10 +828,82 @@ class MainActivity : ComponentActivity() {
                         org.paw.app.social.ProblemPage(social, { nav = here.back }, here.fault, sound)
                     }
 
+                    is Nav.Lessons -> {
+                        BackHandler { nav = here.back }
+                        org.paw.app.social.LessonsPage({ social.flag("lesson_$it") }, { social.flag("lesson_$it", true) }, { nav = here.back }, first = here.first)
+                    }
+
                     is Nav.Credits -> {
                         BackHandler { nav = here.back }
                         org.paw.app.social.CreditsPage { nav = here.back }
                     }
+                }
+                val g = guide
+                if (g != null) {
+                    val c = controller
+                    val voice = c?.song?.tracks?.firstOrNull { it.kind == TRACK_AUDIO && !it.backing }
+                    FirstRecordingGuideOverlay(
+                        state = g,
+                        facts = org.paw.app.barvis.FirstRecordingFacts(
+                            hasSong = c != null,
+                            hasVoiceTrack = voice != null,
+                            microphonePermission = hasMic,
+                            inputReady = c != null && (c.currentInput != InputDevice.None || c.latencyInput != InputDevice.None || inputOptions.any { it.device == InputDevice.Mic }),
+                            monitorOn = voice?.monitor == true,
+                            recording = c?.status?.let { it.recording || it.recPending } == true || c?.recordWhenOpen == true,
+                            hasTake = voice?.clips?.isNotEmpty() == true,
+                            playing = c?.status?.let { !it.recording && it.transport != TRANSPORT_STOPPED } == true,
+                        ),
+                        onState = { guide = it },
+                        onNewSong = {
+                            val input = usbInputs.firstOrNull()?.let { InputDevice.Usb(it.name) } ?: InputDevice.Mic
+                            createSong({ store.createVocalSession(input) }) { made ->
+                                entries = store.list()
+                                openSong(store.dirFor(made.name))
+                            }
+                        },
+                        onAddVoiceTrack = {
+                            controller?.let { c ->
+                                if (c.song.tracks.none { it.kind == TRACK_AUDIO && !it.backing }) {
+                                    c.addTrack("Voice")
+                                    c.selectedTrack = c.song.tracks.lastOrNull()?.id
+                                }
+                            }
+                        },
+                        onRequestMicrophone = {
+                            if (!hasMicPermission()) permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                        onMonitorOn = {
+                            controller?.let { c ->
+                                val v = c.song.tracks.firstOrNull { it.kind == TRACK_AUDIO && !it.backing } ?: return@let
+                                c.selectedTrack = v.id
+                                c.setArmed(v.id, true)
+                                c.setMonitor(v.id, true)
+                            }
+                        },
+                        onRecord = {
+                            controller?.let { c ->
+                                val v = c.song.tracks.firstOrNull { it.kind == TRACK_AUDIO && !it.backing }
+                                if (v != null) c.selectedTrack = v.id
+                                c.toggleRecord(voice = true)
+                            }
+                        },
+                        onPlay = {
+                            controller?.let { c ->
+                                c.seek(0)
+                                if (c.status.transport == TRANSPORT_STOPPED) c.playPause()
+                            }
+                        },
+                        onOpenLessons = lessons,
+                        onExit = { guide = null },
+                    )
+                    FirstRecordingGuidePill(
+                        state = g,
+                        onResume = { guide = g.resume() },
+                        onExit = { guide = null },
+                        modifier = androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
+                    )
+                }
                 }
             }
         }
