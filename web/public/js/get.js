@@ -10,7 +10,7 @@ export function GetPage() {
   useEffect(() => {
     const fetchInfo = (path) => fetch(path).then((r) => r.ok ? r.json() : null).catch(() => null);
     Promise.all([fetchInfo('/get.json'), fetchInfo('/get-windows.json')])
-      .then(([android, windows]) => setDownloads(downloadInfo(android, windows)));
+      .then(([android, windows]) => setDownloads({ ...downloadInfo(android, windows), paused: !!(android?.paused || windows?.paused) }));
   }, []);
   const phone = html`<${Panel} className="getit android" key="android">
     <h2 class="h2">On Android</h2>
@@ -24,7 +24,7 @@ export function GetPage() {
       <p class="small">Switching versions? Back up your local projects before removing an older app.</p>`
       : html`<p role="status" class="small">${downloads === null ? 'Checking for the APK…' : 'APK details are unavailable. Try again later or open Deivox in your browser.'}</p>`}
     <//>`;
-  const web = html`<${Panel} className="getit" key="web"><h2 class="h2">In your browser</h2><p>Nothing to install. Deivox runs in your browser, with the same account and the studio.</p><${Push} text="Open Deivox" look=${android ? 'quiet' : 'main'} icon="Mic" onClick=${() => { session.stack.length ? session.select('studio') : session.firstTab('studio'); }}/>
+  const web = html`<${Panel} className="getit" key="web"><h2 class="h2">In your browser</h2>${downloads?.paused && html`<p role="status">The apps can't be downloaded where you are for now.</p>`}<p>Nothing to install. Deivox runs in your browser, with the same account and the studio.</p><${Push} text="Open Deivox" look=${android ? 'quiet' : 'main'} icon="Mic" onClick=${() => { session.stack.length ? session.select('studio') : session.firstTab('studio'); }}/>
     ${isApple() && !standalone() && html`<${TextAction} text="Put it on your Home Screen" onClick=${install}/>`}<//>`;
   const windows = html`<${Panel} className="getit" key="windows">
     <h2 class="h2">On Windows</h2>
@@ -36,6 +36,6 @@ export function GetPage() {
       : html`<p role="status" class="small">${downloads === null ? 'Checking for a Windows download…' : 'Windows download details are unavailable. You can open Deivox in your browser.'}</p>`}
     <//>`;
   return html`<${Page} title="Get Deivox"><${Scroll} className="gaps"><div class="getlogo"><img src="/icons/mark.png" alt="" width="84" height="84"/><p class="mid">Record, make beats, post your songs and get heard by real people.</p></div>
-    <div class="beta-access">${android ? [phone, web, windows] : platform.startsWith('Windows') ? [windows, web, phone] : [web, windows, phone]}</div>
+    <div class="beta-access">${downloads?.paused ? web : android ? [phone, web, windows] : platform.startsWith('Windows') ? [windows, web, phone] : [web, windows, phone]}</div>
     <${MenuRow} text="Licenses and source" g="Info" about="Deivox is free software under the GPL-3.0, built on PAW" arrow href="/credits"/><div class="tail"/><//><//>`;
 }

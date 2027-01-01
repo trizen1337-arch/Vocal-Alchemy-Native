@@ -108,3 +108,18 @@ test('the app comes from us: brought over once, checked, handed out whole or fro
   assert.equal((await (await worker.fetch(new Request('https://deivox.example/get-windows.json'), env)).json()).name, 'Beta 2');
   assert.equal((await at({}, '..%2Fcurrent')).status, 404); assert.equal((await at({}, 'other.apk')).status, 404);
 });
+
+test('where the apps are paused nobody gets one, and the website goes on', async () => {
+  const env = { FILES: new Bucket(), SITE: A, SOCIAL: { fetch: async () => Response.json({ from: 'social' }) } }, get = github({ [A]: { ...files('one'), 'get.json': '{"name":"Beta 1"}', 'get-windows.json': '{"name":"Beta 1"}' } });
+  while (!/there/.test(await copy(env, get)));
+  await env.FILES.put('app/Deivox-beta-1.apk', 'PK');
+  const from = (path, cf) => worker.fetch(Object.assign(new Request(`https://deivox.example${path}`), { cf }), env);
+  const CA = { country: 'US', regionCode: 'CA' }, others = [{ country: 'US', regionCode: 'MI' }, { country: 'CA', regionCode: 'ON' }, { country: 'US' }, undefined];
+  // Off, as it comes: the same for everybody.
+  for (const cf of [CA, ...others]) { assert.equal((await (await from('/get.json', cf)).json()).name, 'Beta 1'); assert.notEqual((await from('/v1/app/Deivox-beta-1.apk', cf)).status, 451); }
+  env.APPS_PAUSED_IN = 'US-CA';
+  for (const p of ['/get.json', '/get-windows.json']) { const r = await from(p, CA); assert.deepEqual(await r.json(), { paused: true }); assert.equal(r.headers.get('cache-control'), 'no-store'); }
+  assert.equal((await from('/v1/app/Deivox-beta-1.apk', CA)).status, 451);
+  assert.equal(await (await from('/get', CA)).text(), '<p>one'); assert.deepEqual(await (await from('/v1/me', CA)).json(), { from: 'social' });
+  for (const cf of others) { assert.equal((await (await from('/get.json', cf)).json()).name, 'Beta 1'); assert.notEqual((await from('/v1/app/Deivox-beta-1.apk', cf)).status, 451); }
+});

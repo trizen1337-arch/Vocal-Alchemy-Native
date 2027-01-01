@@ -4,6 +4,9 @@
 // files each minute. A version is only shown once all of it is there.
 //   SITE   the commit to show          FILES  the bucket
 //   SOCIAL the app's server
+//   APPS_PAUSED_IN  places where the app files aren't handed out for now, such as US-CA
+//                   (country, then Cloudflare's region code; several with a comma). Not set: everywhere.
+//                   The website itself stays open there. Files on GitHub and in Google Play aren't ours to stop.
 import site from './worker.js';
 
 const FROM = 'https://raw.githubusercontent.com/trizen1337-arch/Vocal-Alchemy-Native';
@@ -11,6 +14,10 @@ const KEPT = 2;    // versions kept behind the one that is shown, for pages stil
 const RESTS = 3600_000;  // nothing that came in within the hour is thrown away: it may still be coming in
 const A_RUN = 40;  // files; a free Worker may ask for 50 things at a time
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', webmanifest: 'application/manifest+json', png: 'image/png', svg: 'image/svg+xml', woff2: 'font/woff2', wasm: 'application/wasm', txt: 'text/plain; charset=utf-8', ttf: 'font/ttf' };
+
+/** Whether the apps aren't handed out where this request comes from. An unknown place counts as open. */
+export const appsPaused = (request, env) => !!env.APPS_PAUSED_IN && !!request.cf?.country && env.APPS_PAUSED_IN.split(',').map((x) => x.trim()).some((x) => x === request.cf.country || x === `${request.cf.country}-${request.cf.regionCode}`);
+const PAUSED = { 'cache-control': 'no-store' };
 
 let shown = null;  // { id, rules, at }
 async function current(env) {
@@ -34,6 +41,7 @@ export function read(text) {
 async function file(request, env) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405 });
   const now = await current(env), path = decodeURIComponent(new URL(request.url).pathname);
+  if ((path === '/get.json' || path === '/get-windows.json') && appsPaused(request, env)) return Response.json({ paused: true }, { headers: PAUSED });
   if (!now) return new Response('Deivox is on its way', { status: 503, headers: { 'retry-after': '60' } });
   const ask = (name) => env.FILES.get(`${now.id}/${name}`, { onlyIf: request.headers });
   let name = path === '/' ? 'index.html' : path.slice(1), got = name === '_headers' || name === 'files.json' ? null : ((name === 'get.json' || name === 'get-windows.json') && (await env.FILES.get(`app/${name}`, { onlyIf: request.headers }))) || (await ask(name));
@@ -58,6 +66,7 @@ async function file(request, env) {
  */
 async function app(request, env) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null, { status: 405 });
+  if (appsPaused(request, env)) return new Response("The Deivox app can't be downloaded here for now. Deivox works in your browser", { status: 451, headers: PAUSED });
   const name = new URL(request.url).pathname.slice('/v1/app/'.length);
   const got = /^[\w.-]+\.apk$/.test(name) && (await env.FILES.get(`app/${name}`, { onlyIf: request.headers, range: request.headers }).catch(() => env.FILES.get(`app/${name}`)));
   if (!got) return new Response("This version isn't here any more. Open /get for the newest", { status: 404 });

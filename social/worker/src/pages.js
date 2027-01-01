@@ -10,7 +10,7 @@ import { RULES_VERSION } from './communityRules.js';
 import { RULES } from './rules.js';
 
 const RULES_DATE = 'December 25, 2026';
-const PRIVACY_DATE = 'December 31, 2026';
+const PRIVACY_DATE = 'January 1, 2027';
 const TERMS_DATE = 'December 29, 2026';
 const SAFETY_DATE = 'December 26, 2026';
 
@@ -76,7 +76,7 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <p>No ads, no trackers, and nothing about you is sold. What you make in the studio stays on your phone until you post it. What you post is on Deivox’s server until you delete it.</p>
 <p>Deivox is made and run by an independent artist. For anything about your data, write to ${write(env)}.</p>
 <h2>What stays on your phone</h2>
-<p>Your studio songs, takes, lyrics and sounds. The microphone is on while a song is open in the studio, and when you tap to speak to Barvis. What you say to him is written down by the speech service of your phone or browser, which may send the sound to whoever makes it. Deivox doesn’t ask for your location, contacts or photo library; it gets the one picture you pick.</p>
+<p>Your studio songs, takes, lyrics and sounds. From Beta 7 on, the Android app turns the microphone on only while you record, listen to yourself or set up the microphone, and when you tap to speak to Barvis. In older versions, on the website and in the Windows app it can be on for as long as a song is open in the studio. What you say to him is written down by the speech service of your phone or browser, which may send the sound to whoever makes it. Deivox doesn’t ask for your location, contacts or photo library; it gets the one picture you pick.</p>
 <h2>What Deivox keeps when you have an account</h2>
 <ul>
 <li>Your handle, artist name, and whatever you add to your page: picture, motto, city, links</li>

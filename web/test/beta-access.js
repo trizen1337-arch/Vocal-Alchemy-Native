@@ -41,6 +41,13 @@ try {
     assert.equal(await apk.count(), 0);
     await page.getByRole('link', { name: 'Download for Windows' }).waitFor();
     assert.ok(await play.isVisible());
+    // Where the apps are paused (src/hosted.js, APPS_PAUSED_IN): the browser, and no app at all.
+    await page.route('**/get*.json', r => r.fulfill({ json: { paused: true } }));
+    await page.reload();
+    await page.getByText("can't be downloaded where you are", { exact: false }).waitFor();
+    assert.equal(await page.locator('.getit').count(), 1);
+    assert.equal(await play.count() + await apk.count() + await page.getByRole('link', { name: 'Download for Windows' }).count(), 0);
+    assert.ok(await page.getByRole('button', { name: 'Open Deivox' }).isVisible());
     console.log(platform, width, 'passed');
     await page.close();
   }
