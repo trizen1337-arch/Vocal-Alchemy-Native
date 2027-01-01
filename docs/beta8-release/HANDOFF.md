@@ -1,6 +1,6 @@
 # Beta 8: the fixed release after the Beta 7 push was stopped
 
-Branch `claude/beta8-candidate`, version 0.1.0-beta.8, code 34. **Not live, not published, not built for people yet.** It waits for the branch with Android's screens for people under 18, is then built and signed once, and goes live only on the owner's yes.
+Branch `claude/beta8-candidate`, version 0.1.0-beta.8, code 34. **Not live, not published, not built for people yet.** It goes live only on the owner's yes.
 
 ## Where the stop left the live app (January 1, 2027, 05:11 UTC)
 - Server `deivox-social` 7276020e-d5ae-4251-a101-b77cd47ed758 (Beta 7). Before it: f54c0b59-ad7a-4593-8e1d-0221679c5732.
@@ -22,4 +22,15 @@ But the page Google sends people back to used `fetch(..., { redirect: 'error' })
 - Downloads: write the old `app/get.json` and `app/get-windows.json`. The Android file is brought over, checked and the newer one removed within two minutes.
 
 ## Beta 6's app on Beta 7's server
-RESULT
+Works. The Beta 6 app (1c918fce) with Beta 7's server: server tests, all screens and JVM tests and the emulator's session pass (run 53093531483, branch `claude/beta6-app-on-beta7-server`, never to be merged).
+
+## Who may be here (joined from `claude/beta7-ages` 2e17448f)
+All off. `docs/age-access/TURN-ON.md` says what turning it on takes; `YOUNG_ACCOUNTS` only with the owner's yes to exactly that.
+- Checked while joining: with the settings unset the server refuses everybody under 18 as before, `/rules` and `/terms` read as before, and `/privacy` has one line more about the age group.
+- The Google Play copy asks the server before its question about 18. That start is now one function, `throughTheDoor` in PlayAge.kt, and PlayAgeTest plays it without a line, with a server that answers late, with one in trouble (500 and 503) and behind a hotel's sign-in page. It asks as before in all of them, after at most 2.5 seconds.
+- Found and fixed: a page that isn't the server's, answered with 200, counted as "nobody younger may join" and would have shut the door on somebody it was open for.
+
+## Google's settings on the live server
+`enabled()` in googleIdentity.js needs all three. With `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` alone the button stays hidden everywhere. `GOOGLE_REDIRECT_URI` goes in after this server is up, on the owner's yes: `https://deivox.risingsunresell.workers.dev/v1/google/callback`, exactly as it stands in the Google client.
+Adding a secret makes a new version of the Worker, so read the live version again before the deploy, take its bindings as they are and keep `keep_bindings: ["secret_text"]`. Versions from before the secrets don't have them: going back to one turns Google off, nothing else.
+`AUTH_ADDRESS_KEY` isn't set on live. It doesn't matter: authLimits.js takes `AUTH_PEPPER` then, which is set.
