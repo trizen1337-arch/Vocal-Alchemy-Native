@@ -81,7 +81,7 @@ SHEETS = {
     "socialquiet": ["social-quiet-none", "social-quiet-new", "social-quiet-page", "social-quiet-song", "social-quiet-people", "social-report-safety"],
     "socialquietweb": ["family-page-chromium", "family-new-song-chromium", "family-link-chromium", "family-link-song-chromium", "family-link-report-chromium"],
     "socialquietdesk": ["family-desk-off-chromium", "family-desk-case-chromium", "family-reason-chromium", "family-link-song-webkit"],
-    "socialin": ["social-frame-studio", "social-join", "social-recovery", "social-stuck"],
+    "socialin": ["social-frame-studio", "social-join-ways", "social-join", "social-recovery", "social-stuck"],
     "socialfirst": ["first-home", "first-discover", "first-me", "first-judge", "first-judge-nothing", "first-news"],
     "socialfirstmore": ["first-charts", "first-battles", "first-beats", "first-beatday", "first-contests", "first-activity"],
     "socialfirstlast": ["first-chats", "first-room", "first-crews", "first-career", "first-post", "first-team", "first-code"],
