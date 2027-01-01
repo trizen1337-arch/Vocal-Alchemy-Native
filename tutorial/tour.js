@@ -301,13 +301,32 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
     await tap(244, 764, 1200); await peek('w-ask');
   },
   async choplook() {
-    await take(); await tap(376, 624); await tap(387, 709); await peek('c-0'); await tap(175, 212); await peek('c-clip'); await tap(175, 212); await peek('c-clip2');
-    await tap(388, 28); await peek('c-menu'); await tap(310, 451, 1500); await page.keyboard.type('chop my vocals', { delay: 15 }); await page.keyboard.press('Enter'); await wait(4500); await peek('c-chop');
-    await slide(200, 640, 0, 300); await peek('c-chop-down');
+    await take(); await tap(376, 624); await tap(387, 709); await tap(166, 246); await tap(376, 325, 1200); await peek('c-clipmenu'); await slide(300, 600, 0, 400); await peek('c-clipmenu-down'); await page.keyboard.press('Escape'); await wait(600);
+    await tap(388, 28); await tap(250, 451, 1500); await page.keyboard.type('chop my vocals', { delay: 15 }); await page.keyboard.press('Enter'); await wait(4500); await peek('c-a');
+    await tap(220, 617, 2500); await peek('c-pads'); await tap(325, 694, 3000); await peek('c-pads2');
   },
-  async masterlook() {
-    await take(); await tap(29, 829, 1500); await peek('m-mixer'); await tap(200, 683, 12000); await peek('m-page'); await tap(290, 313, 7000); await peek('m-style');
-    await slide(200, 500, 0, 300); await peek('m-down'); await tap(200, 810, 3000); await peek('m-applied');
+  async chop() {
+    lesson('19', 'Cut a recording into pieces', 'Take out the gaps, or move and play the pieces.');
+    await take(); await tap(376, 624); await tap(387, 709);
+    await step('Tap your recording.', null, [135, 195, 62, 102]);
+    await step('Tap the three dots.', 'The others delete it, copy it, split it or double it.', [354, 303, 44, 44], { after: 1200 });
+    await peek('c-m'); await page.keyboard.press('Escape'); await wait(600);
+    await tap(388, 28); await tap(250, 451, 1500); await page.keyboard.type('chop my vocals', { delay: 15 }); await page.keyboard.press('Enter'); await wait(4500);
+    await step('Pick how to cut it.', 'Phrases cuts in the pauses. Hits is best for drums.', [12, 430, 388, 42], { act: async () => {} });
+    await step('Want more or fewer pieces? Slide Cuts.', null, [120, 496, 222, 42], { act: async () => {} });
+    await step('Tap Hear it. Happy? Tap Chop.', 'Nothing is lost. Undo puts it back together.', [[136, 672, 112, 44], [252, 672, 146, 44]], { tapOn: 1, after: 2500 });
+    await peek('c-chopped'); await tap(145, 246, 1200); await peek('c-piece');
+  },
+  async master() {
+    lesson('20', 'Finish it with mastering', 'The last touch: it makes your song loud and even.');
+    await take(); await tap(376, 624); await tap(387, 709);
+    await step('Tap the three dots at the top.', 'Mix your song first, as in lesson 3.', S.menu);
+    await step('Tap Mastering.', null, [206, 380, 200, 44], { after: 12_000 });
+    await step('Tap a style.', 'Not sure? Balanced suits most songs.', [22, 188, 372, 384], { act: async () => tap(297, 332, 7000) });
+    await step('Press play to hear it.', 'Flip the switch at the top to hear it off and on.', [138, 729, 44, 44], { after: 2500 });
+    await step('Turn the knob for more or less.', 'Normal is a good place to stay.', [12, 672, 112, 112], { act: async () => {} });
+    await step('Tap Apply.', 'Now post it, or save it as a file with the arrow at the top.', [16, 810, 380, 46], { after: 2500 });
+    await peek('m-end');
   },
   async bandlab() {
     lesson('10', 'Coming from BandLab?', 'You know most of this already. Here is where it sits.');

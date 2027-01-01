@@ -3,7 +3,7 @@ import json, pathlib, sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageChops
 SRC, OUT = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]); OUT.mkdir(parents=True, exist_ok=True)
 H = pathlib.Path(__file__).parent
-W_, H_ = 1080, 1920
+W_, CARD_H = 1080, 1920
 BG, PANEL, RAISED, LINE, TEXT, DIM, INK, ACC, RING = "#090C15", "#101626", "#19213A", "#222B45", "#E9EDF8", "#A9B2CE", "#0B1020", "#A496FF", "#D8FF3E"
 def font(w, s):
     f = ImageFont.truetype(str(H / "onest.ttf"), s); f.set_variation_by_axes([w]); return f
@@ -33,19 +33,23 @@ def ring(card, box, second=False, tag=None):
 def badge(card, x, y, n, col=RING, fg=INK):
     k = 3; s = 62; im = Image.new("RGBA", (s * k, s * k)); d = ImageDraw.Draw(im); d.ellipse([0, 0, s * k - 1, s * k - 1], fill=BG); d.ellipse([5 * k, 5 * k, (s - 5) * k, (s - 5) * k], fill=col)
     f = font(800, 34 * k); d.text((s * k / 2, s * k / 2), str(n), font=f, fill=fg, anchor="mm"); card.alpha_composite(im.resize((s, s), Image.LANCZOS), (int(max(4, min(W_ - s - 4, x - s / 2))), int(y - s / 2)))
-def step_card(L, i, s, count):
+def step_card(L, i, s, count, bare=False):
+    """[bare] is the picture and its circle only, as the app shows it (app.py)."""
+    H_ = 1430 if bare else CARD_H
     c = Image.new("RGBA", (W_, H_), BG); d = ImageDraw.Draw(c)
-    # which lesson, which step
-    f = font(600, 32); t = L.get('head') or f"{L['id']}. {L['title']}"; d.text((60, 74), t, font=f, fill=ACC, anchor="lm"); 
-    n = f"{i + 1} of {count}"; d.text((W_ - 60, 74), n, font=f, fill=DIM, anchor="rm")
-    for k in range(count):
-        w = (W_ - 120 - 12 * (count - 1)) / count; x = 60 + k * (w + 12); d.rounded_rectangle([x, 112, x + w, 120], 4, fill=ACC if k <= i else LINE)
-    y = 160; f = font(800, 66)
-    for l in wrap(d, s["say"], f, W_ - 120): d.text((58, y), l, font=f, fill=TEXT); y += 78
-    if s.get("more"):
-        y += 20; f = font(400, 38)
-        for l in wrap(d, s["more"], f, W_ - 120): d.text((60, y), l, font=f, fill=DIM); y += 50
-    y += 34
+    y = 30
+    if not bare:
+        # which lesson, which step
+        f = font(600, 32); t = L.get('head') or f"{L['id']}. {L['title']}"; d.text((60, 74), t, font=f, fill=ACC, anchor="lm"); 
+        n = f"{i + 1} of {count}"; d.text((W_ - 60, 74), n, font=f, fill=DIM, anchor="rm")
+        for k in range(count):
+            w = (W_ - 120 - 12 * (count - 1)) / count; x = 60 + k * (w + 12); d.rounded_rectangle([x, 112, x + w, 120], 4, fill=ACC if k <= i else LINE)
+        y = 160; f = font(800, 66)
+        for l in wrap(d, s["say"], f, W_ - 120): d.text((58, y), l, font=f, fill=TEXT); y += 78
+        if s.get("more"):
+            y += 20; f = font(400, 38)
+            for l in wrap(d, s["more"], f, W_ - 120): d.text((60, y), l, font=f, fill=DIM); y += 50
+        y += 34
     if s.get('look') == 'map': return map_card(c, s, y)
     pic = Image.open(SRC / f"{s['id']}.webp").convert("RGB"); boxes = s["boxes"]
     room = H_ - y - 50; full = s.get("look") == "map"
@@ -78,6 +82,7 @@ def step_card(L, i, s, count):
     for q in marks: badge(c, *q)
     return c
 def map_card(c, s, y):
+    H_ = c.height
     """The five buttons, each big with what it is for, over the real bar they are in."""
     pic = Image.open(SRC / f"{s['id']}.webp").convert("RGB"); k = pic.width / PW; d = ImageDraw.Draw(c)
     names = [("Feed", "Hear new songs from everybody."), ("Studio", "Record and build your songs."), ("The big +", "Start something new."), ("Discover", "Search songs, people and beats."), ("Me", "Your own page and your songs.")]
