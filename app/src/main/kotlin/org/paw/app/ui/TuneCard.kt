@@ -92,9 +92,11 @@ internal fun TunePage(controller: SongController, track: Track) {
         }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             KnobCell(Tune.posOf(shown.speedMs), "Speed", "%.0f ms".format(shown.speedMs), color, size = 80.dp, turning = turning, dial = Modifier.testTag("tune-Speed"),
+                typed = org.paw.app.model.Typed("ms", Tune.FASTEST, Tune.SLOWEST) { Tune.posOf(it) },
                 onChange = { move(shown.copy(speedMs = Tune.speedAt(it))) }, onCommit = { done() },
                 onReset = { controller.setTune(track.id, tune.copy(speedMs = Tune().speedMs)) })
             KnobCell(shown.amount, "Amount", "%.0f%%".format(shown.amount * 100), color, size = 80.dp, turning = turning, dial = Modifier.testTag("tune-Amount"),
+                typed = TypedPercent,
                 onChange = { move(shown.copy(amount = it)) }, onCommit = { done() },
                 onReset = { controller.setTune(track.id, tune.copy(amount = 1f)) })
         }
@@ -111,8 +113,10 @@ internal fun TunePage(controller: SongController, track: Track) {
                 liveStyle = null
             }
             if (pick.style.hasVoices) KnobCell(pick.voices, "Voices", "%+.0f dB".format((pick.voices - 0.5f) * TuneStyle.VOICES_RANGE_DB), color, size = 80.dp, turning = turning, dial = Modifier.testTag("tune-Voices"),
+                typed = org.paw.app.model.Typed("dB", -TuneStyle.VOICES_RANGE_DB / 2, TuneStyle.VOICES_RANGE_DB / 2) { it / TuneStyle.VOICES_RANGE_DB + 0.5f },
                 onChange = { turn(pick.copy(voices = it)) }, onCommit = { keep(liveStyle) }, onReset = { keep(pick.copy(voices = 0.5f)) })
             if (pick.style.hasColour) KnobCell(pick.colour, "Colour", "%.0f%%".format(pick.colour * 100), color, size = 80.dp, turning = turning, dial = Modifier.testTag("tune-Colour"),
+                typed = TypedPercent,
                 onChange = { turn(pick.copy(colour = it)) }, onCommit = { keep(liveStyle) }, onReset = { keep(pick.copy(colour = 1f)) })
         }
         SwitchRow("Hear it while you sing", "Wear headphones. The take itself stays untuned", track.monitor) { controller.setMonitor(track.id, it) }

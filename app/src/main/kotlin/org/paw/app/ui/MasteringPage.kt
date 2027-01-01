@@ -200,7 +200,7 @@ private fun EqKnob(label: String, db: Float, onSet: (Float) -> Unit) {
     val shown = live ?: db
     val most = Mastering.EQ_MOST
     KnobCell(
-        (shown + most) / (2 * most), label, if (shown == 0f) "0 dB" else "%+.1f dB".format(shown), Colors.accent, size = 66.dp, middle = 0.5f,
+        (shown + most) / (2 * most), label, if (shown == 0f) "0 dB" else "%+.1f dB".format(shown), Colors.accent, size = 66.dp, middle = 0.5f, typed = org.paw.app.model.Typed("dB", -most, most) { (it + most) / (2 * most) },
         dial = Modifier.testTag("master-$label"), onChange = { live = ((it * 2 * most - most) * 2).roundToInt() / 2f },
         onCommit = { live?.let(onSet); live = null }, onReset = { live = null; onSet(0f) },
     )
@@ -216,7 +216,7 @@ private fun Listen(controller: SongController, desk: MasterDesk, onClose: () -> 
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             BigDial(
-                shown / Mastering.STEPS.toFloat(), "Intensity", "${shown * 10}", color, Modifier.testTag("master-intensity"), size = 108.dp, steps = Mastering.STEPS, lit = m.on,
+                shown / Mastering.STEPS.toFloat(), "Intensity", "${shown * 10}", color, Modifier.testTag("master-intensity"), size = 108.dp, steps = Mastering.STEPS, lit = m.on, typed = TypedPercent,
                 onChange = { step = (it * Mastering.STEPS).roundToInt() },
                 onCommit = { step?.let { desk.choose(desk.choice.copy(step = it, on = true)) }; step = null },
                 onReset = { step = null; desk.choose(desk.choice.copy(step = Mastering.NORMAL, on = true)) },

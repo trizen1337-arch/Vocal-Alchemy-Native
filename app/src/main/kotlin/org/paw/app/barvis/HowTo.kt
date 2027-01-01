@@ -31,7 +31,7 @@ enum class HowTo(val title: String, val answer: String, val act: Act?, vararg va
         "+what|which|find|know|tell|detect|figure|get|see|out * key|scale", "!+key|scale * wrong|right|beat|song|in", "!+wrong|right key|notes|note|scale", "key of|is|in", "+know|no|find|tell|see * scale|key",
     ),
     Effects(
-        "Use effects", "Choose the track and tap “Effects”. Start with one of the “Vocal presets”, or tap “Add effect” for a single one like reverb or echo. Each has knobs, a switch, and “Remove”. “Compare dry” lets you hear it without.", Act.Effects,
+        "Use effects", "Choose the track and tap “Effects”. Start with one of the “Vocal presets”, or tap “Add effect” for a single one like reverb or echo. Each has knobs, a switch, and “Remove”. Tap the number of a knob to type it. “Compare dry” lets you hear it without.", Act.Effects,
         "+add|use|put|get|remove|take|change|apply|turn|does|do|is|work|mean|make|find|where * effects|reverb|echo|delay|compressor|compression|eq|equalizer|limiter|distortion|chorus|presets|preset|gate|deesser|plugins|filter", "effects|reverb|compressor|eq|echo|presets", "sound|voice|vocals like|professional|pro|better|good",
     ),
     SaySound(

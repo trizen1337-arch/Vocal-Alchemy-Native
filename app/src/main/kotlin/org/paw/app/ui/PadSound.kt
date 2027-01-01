@@ -120,31 +120,37 @@ internal fun PadSound(controller: SongController, ui: SongUi, track: Track, stri
                             (now.pitch.roundToInt() + PITCH) / (2 * PITCH), "Pitch", "%+d".format(now.pitch.roundToInt()).replace("+0", "0") + " st", color,
                             onChange = { v -> turn(now.copy(pitch = (v * 2 * PITCH).roundToInt() - PITCH + fineOf(now.pitch))) }, onCommit = ::done, onReset = { set(pad.copy(pitch = fineOf(pad.pitch))) },
                             modifier = m, dial = Modifier.testTag("pad-Pitch"), size = 58.dp, middle = 0.5f, steps = (2 * PITCH).toInt(), turning = turning,
+                            typed = org.paw.app.model.Typed("st", -PITCH, PITCH) { (it + PITCH) / (2 * PITCH) },
                         )
                         1 -> KnobCell(
                             fineOf(now.pitch) + 0.5f, "Fine", "%+d ct".format((fineOf(now.pitch) * 100).roundToInt()).replace("+0", "0"), color,
                             onChange = { v -> turn(now.copy(pitch = now.pitch.roundToInt() + ((v - 0.5f) * 98).roundToInt() / 100f)) }, onCommit = ::done, onReset = { set(pad.copy(pitch = pad.pitch.roundToInt().toFloat())) },
                             modifier = m, dial = Modifier.testTag("pad-Fine"), size = 58.dp, middle = 0.5f, turning = turning,
+                            typed = org.paw.app.model.Typed("ct", -49f, 49f) { it / 98f + 0.5f },
                         )
                         2 -> KnobCell(
                             gainToPos(now.gain), "Volume", formatDb(now.gain), color,
                             onChange = { turn(now.copy(gain = posToGain(it))) }, onCommit = ::done, onReset = { set(pad.copy(gain = 1f)) },
                             modifier = m, dial = Modifier.testTag("pad-Volume"), size = 58.dp, turning = turning,
+                            typed = org.paw.app.model.Typed("dB", -60f, 12f) { (it + 60f) / 72f },
                         )
                         3 -> KnobCell(
                             timeToPos(now.fadeIn, LONGEST_IN), "Fade in", formatMs(now.fadeIn), color,
                             onChange = { turn(now.copy(fadeIn = posToTime(it, LONGEST_IN))) }, onCommit = ::done, onReset = { set(pad.copy(fadeIn = 0f)) },
                             modifier = m, dial = Modifier.testTag("pad-In"), size = 58.dp, turning = turning,
+                            typed = org.paw.app.model.Typed("ms", 0f, LONGEST_IN) { timeToPos(it, LONGEST_IN) },
                         )
                         4 -> KnobCell(
                             timeToPos(now.fadeOut, LONGEST_OUT), "Fade out", formatMs(now.fadeOut), color,
                             onChange = { turn(now.copy(fadeOut = posToTime(it, LONGEST_OUT))) }, onCommit = ::done, onReset = { set(pad.copy(fadeOut = 0f)) },
                             modifier = m, dial = Modifier.testTag("pad-Out"), size = 58.dp, turning = turning,
+                            typed = org.paw.app.model.Typed("ms", 0f, LONGEST_OUT) { timeToPos(it, LONGEST_OUT) },
                         )
                         else -> KnobCell(
                             (now.pan + 1f) / 2f, "Pan", formatPan(now.pan), color,
                             onChange = { turn(now.copy(pan = it * 2f - 1f)) }, onCommit = ::done, onReset = { set(pad.copy(pan = 0f)) },
                             modifier = m, dial = Modifier.testTag("pad-Pan"), size = 58.dp, middle = 0.5f, turning = turning,
+                            typed = TypedPan,
                         )
                     }
                 }
@@ -172,9 +178,9 @@ internal fun PadSound(controller: SongController, ui: SongUi, track: Track, stri
 }
 
 private fun fineOf(pitch: Float): Float = ((pitch - pitch.roundToInt()) * 100).roundToInt() / 100f
-private fun timeToPos(ms: Float, longest: Float) = sqrt((ms / longest).coerceIn(0f, 1f))
-private fun posToTime(pos: Float, longest: Float) = (pos * pos * longest).roundToInt().toFloat()
-private fun formatMs(ms: Float) = if (ms >= 1000f) "%.2f s".format(ms / 1000f) else "%.0f ms".format(ms)
+internal fun timeToPos(ms: Float, longest: Float) = sqrt((ms / longest).coerceIn(0f, 1f))
+internal fun posToTime(pos: Float, longest: Float) = (pos * pos * longest).roundToInt().toFloat()
+internal fun formatMs(ms: Float) = if (ms >= 1000f) "%.2f s".format(ms / 1000f) else "%.0f ms".format(ms)
 
 /** Its name, which a tap changes, and what can be done with the pad itself. */
 @Composable

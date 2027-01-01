@@ -79,6 +79,7 @@ import org.paw.app.model.TIMED
 import org.paw.app.model.TRACK_AUDIO
 import org.paw.app.model.Track
 import org.paw.app.model.TuneScale
+import org.paw.app.model.Typed
 import org.paw.app.model.VocalRack
 import org.paw.app.model.asRack
 import org.paw.app.model.shownEffects
@@ -409,7 +410,7 @@ private fun lineOf(rack: Rack): String =
 @Composable
 private fun WholeDial(label: String, value: Float, color: Color, onChange: (Float) -> Unit, onCommit: () -> Unit, onReset: () -> Unit) =
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        BigDial(value, label, "%.0f".format(value * 100), color, Modifier.testTag("rack-$label"), size = 112.dp, onChange = onChange, onCommit = onCommit, onReset = onReset)
+        BigDial(value, label, "%.0f".format(value * 100), color, Modifier.testTag("rack-$label"), size = 112.dp, typed = TypedPercent, onChange = onChange, onCommit = onCommit, onReset = onReset)
         Text(label, style = NameStyle.copy(fontSize = 14.sp))
     }
 
@@ -580,7 +581,7 @@ private fun OneKnob(controller: SongController, trackId: Int, index: Int, port: 
     }
     val shown = live ?: value
     BigDial(
-        shown / 100f, "Amount", "%.0f".format(shown), color, Modifier.testTag("one-knob-$index"), rings = true, lit = lit,
+        shown / 100f, "Amount", "%.0f".format(shown), color, Modifier.testTag("one-knob-$index"), rings = true, lit = lit, typed = TypedPercent,
         onChange = { live = it * 100f; controller.previewEffectValue(trackId, index, 0, it * 100f) },
         onCommit = { live?.let(::set); live = null },
         onReset = { live = null; set(LibraryEffect.of(effect.pluginId)?.start?.firstOrNull() ?: port.def) },
@@ -627,7 +628,7 @@ private fun MixKnob(controller: SongController, trackId: Int, index: Int, effect
     val shown = live ?: mix
     KnobCell(
         shown.coerceIn(0f, 1f), name, "%.0f%%".format(shown * 100), Colors.on, size = size, lit = lit, turning = turning, modifier = modifier,
-        dial = Modifier.testTag("mix-$index"),
+        dial = Modifier.testTag("mix-$index"), typed = TypedPercent,
         // The drag only previews; the song takes the value on release, as
         // one undo step, and only when it moved.
         onChange = { pos ->
@@ -666,6 +667,8 @@ internal fun PortKnob(
         color = color, lit = lit, turning = turning, modifier = modifier, size = size, dial = Modifier.testTag("knob-$index-$portIndex"),
         middle = (MIDDLE[effect.pluginId to portIndex] ?: 0f.takeIf { port.min < 0f && port.max > 0f && own != "Threshold" })?.let { portToPos(port, it) } ?: 0f,
         steps = if (port.integer) (port.max - port.min).toInt() else 0,
+        // What reads as a name, a key or a step of the scale, is only turned.
+        typed = if (wordFor(effect, portIndex, now) != null) null else Typed(unit, port.min, port.max) { portToPos(port, it) },
         onChange = { p ->
             live = p
             controller.previewEffectValue(trackId, index, portIndex, posToPort(port, p))
@@ -756,11 +759,11 @@ private fun splitPortName(name: String): Pair<String, String> {
 }
 
 // Knob position <-> port value, honoring the LADSPA log/integer hints.
-private fun portToPos(port: PluginPort, value: Float): Float =
+internal fun portToPos(port: PluginPort, value: Float): Float =
     if (port.logarithmic && port.min > 0f) (ln(value.coerceIn(port.min, port.max) / port.min) / ln(port.max / port.min))
     else ((value - port.min) / (port.max - port.min)).coerceIn(0f, 1f)
 
-private fun posToPort(port: PluginPort, pos: Float): Float {
+internal fun posToPort(port: PluginPort, pos: Float): Float {
     var v = if (port.logarithmic && port.min > 0f) port.min * (port.max / port.min).pow(pos) else port.min + pos * (port.max - port.min)
     if (port.integer) v = round(v)
     return v.coerceIn(port.min, port.max)

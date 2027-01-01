@@ -75,6 +75,7 @@ internal fun ColumnScope.TempoSettings(controller: SongController, compact: Bool
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                 BigDial(
                     (bpm - TEMPO_MIN) / (TEMPO_MAX - TEMPO_MIN), "Tempo", "%.0f".format(bpm), Colors.accent, Modifier.testTag("tempo-dial"), size = if (compact) 140.dp else 108.dp,
+                    typed = org.paw.app.model.Typed("BPM", TEMPO_MIN, TEMPO_MAX) { (it - TEMPO_MIN) / (TEMPO_MAX - TEMPO_MIN) },
                     onChange = { pos ->
                         val v = (TEMPO_MIN + pos * (TEMPO_MAX - TEMPO_MIN)).roundToInt().toFloat()
                         live = v

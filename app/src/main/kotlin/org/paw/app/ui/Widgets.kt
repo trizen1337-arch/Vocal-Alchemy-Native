@@ -831,6 +831,11 @@ fun gainToPos(gain: Float): Float {
 fun formatDb(gain: Float): String =
     if (gain <= 0f) "-inf" else "%+.1f dB".format(20f * log10(gain))
 
+/** Left to right as it is typed: L20, R20, C. */
+val TypedPan = org.paw.app.model.Typed(org.paw.app.model.Typed.PAN, -100f, 100f) { (it / 100f + 1f) / 2f }
+/** 0 to 100, for what stands between nothing and all of it. */
+val TypedPercent = org.paw.app.model.Typed("%", 0f, 100f) { it / 100f }
+
 fun formatPan(pan: Float): String = when {
     pan < -0.02f -> "L%.0f".format(-pan * 100)
     pan > 0.02f -> "R%.0f".format(pan * 100)
@@ -898,24 +903,27 @@ fun PanDial(controller: SongController, track: org.paw.app.model.Track, size: Dp
     var live by remember(track.id) { mutableStateOf<Float?>(null) }
     val pos = live ?: ((track.pan + 1f) / 2f)
     val word = formatPan(pos * 2f - 1f)
+    val change = { p: Float -> live = p; controller.previewTrackPan(track.id, p * 2f - 1f) }
+    val commit = {
+        live?.let { p -> controller.updateTrack(track.id, undoable = false) { it.copy(pan = p * 2f - 1f) } }
+        live = null
+    }
+    var typing by remember { mutableStateOf(false) }
+    if (typing) TypeValue("Pan", word, TypedPan, pos, { controller.beginGesture() }, change, commit) { typing = false }
     val dial: @Composable () -> Unit = {
         Dial(
             pos, "Pan", word, middle = 0.5f, size = size, color = trackColor(track), modifier = Modifier.testTag("pan-${track.id}"),
             onStart = { controller.beginGesture() },
-            onChange = { live = it; controller.previewTrackPan(track.id, it * 2f - 1f) },
-            onCommit = {
-                live?.let { p -> controller.updateTrack(track.id, undoable = false) { it.copy(pan = p * 2f - 1f) } }
-                live = null
-            },
+            onChange = change, onCommit = commit,
             onReset = { live = null; if (track.pan != 0f) controller.updateTrack(track.id) { it.copy(pan = 0f) } },
         )
     }
     if (beside) Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         dial()
-        Text(word, style = NumberDimStyle, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.width(34.dp))
+        Text(word, style = NumberDimStyle, maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.width(34.dp).typeable { typing = true }.padding(vertical = 10.dp))
     } else Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         dial()
-        Text("Pan $word", style = NumberDimStyle, maxLines = 1, softWrap = false)
+        Text("Pan $word", style = NumberDimStyle, maxLines = 1, softWrap = false, modifier = Modifier.typeable { typing = true })
     }
 }
 

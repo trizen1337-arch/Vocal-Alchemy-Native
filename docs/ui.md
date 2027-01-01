@@ -112,6 +112,8 @@ fader so it keeps its height.
 
 Faders and sliders move by the distance the finger travels, from wherever they are, so
 grabbing one never makes it jump. A double tap on a slider or on its value resets it.
+A tap on the number of a knob opens it for typing, with or without its unit; what reads
+as a name (a note length, a key, a step of a scale) is only turned.
 
 ## Beats
 

@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import org.paw.app.model.TuneScale
@@ -277,6 +278,33 @@ class PanelSnapshots : SnapshotBase() {
         preset("Doubles")
         assertEquals("Doubles", c.song.track(2)!!.rack!!.name)
         compose.onNodeWithTag("rack-card").assertIsDisplayed()
+    }
+
+    /** The number of a knob is typed. Its window is opened in TypingOnPhoneTest. */
+    @Test fun a_knob_takes_a_typed_value() {
+        val did = ArrayList<String>()
+        content {
+            androidx.compose.foundation.layout.Column {
+                org.paw.app.ui.TypeCard("Pan", "L20", org.paw.app.ui.TypedPan, 0.4f, { did += "start" }, { did += "%.2f".format(it) }, { did += "commit" }, { did += "close" })
+            }
+        }
+        settle()
+        snap("type-a-value")
+        compose.onNodeWithTag("typed").performTextReplacement("lots")
+        compose.onNodeWithText("Set").assertIsNotEnabled()
+        compose.onNodeWithText("Type a number").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(listOf("close"), did)
+        compose.onNodeWithTag("typed").performTextReplacement("50")
+        compose.onNodeWithTag("typed-sign").performClick()
+        compose.onNodeWithText("R50").assertIsDisplayed()
+        compose.onNodeWithText("Set").performClick()
+        assertEquals("the way of one turn", listOf("close", "close", "start", "0.75", "commit"), did)
+        // Where it stands already is no step.
+        did.clear()
+        compose.onNodeWithTag("typed").performTextReplacement("L20")
+        compose.onNodeWithText("Set").performClick()
+        assertEquals(listOf("close"), did)
     }
 
     /** A big knob is turned by its rim like a real one, a quarter round. */
