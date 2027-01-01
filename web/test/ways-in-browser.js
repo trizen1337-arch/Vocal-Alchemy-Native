@@ -114,6 +114,7 @@ try {
     await q.box('Handle').fill('by_mail'); await q.box('Code').fill(code); await q.box('New password').fill(pass); await q.box('Confirm password').fill(pass); await q.tap('Set the password and sign in'); await q.say('Write this down');
   };
   const NEXT = 'five other words in here', o = await phone(); await back(o, kept, NEXT);
+  await o.tap("I'm 18 or older"); // asked once on a phone that is new to the account, over everything
   await o.getByText('Signing in with new@one.test is off now').waitFor(); await o.shot('e-email-off');
   assert.ok(!(await o.evaluate(() => JSON.stringify(localStorage) + JSON.stringify(sessionStorage))).includes(NEXT), 'the password is never stored');
   await o.tap('Turn email sign-in back on'); await o.getByText('You can sign in with new@one.test and your new password.').waitFor(); await o.shot('f-email-on'); await o.tap('I have it somewhere safe');
