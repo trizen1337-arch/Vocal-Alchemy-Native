@@ -69,7 +69,7 @@ async function googleClaims(get, jwt, audience, nonce, at) {
   if (parts.length !== 3) throw Error('Google token format');
   const header = decodeJson(parts[0]);
   if (header.alg !== 'RS256' || typeof header.kid !== 'string') throw Error('Google signing key');
-  const response = await get(KEYS, { redirect: 'error' });
+  const response = await get(KEYS, { redirect: 'manual' });
   if (!response.ok) throw Error('Google signing keys unavailable');
   const { keys } = await response.json();
   const jwk = keys.find(k => k.kid === header.kid && k.kty === 'RSA' && (!k.alg || k.alg === 'RS256'));
@@ -108,7 +108,7 @@ export async function googleCallback(request, env, url) {
   try {
     const get = env.googleFetch || fetch;
     const response = await get(TOKEN, {
-      method: 'POST', redirect: 'error', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      method: 'POST', redirect: 'manual', headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ code, client_id: env.GOOGLE_CLIENT_ID, client_secret: env.GOOGLE_CLIENT_SECRET,
         code_verifier: flow.pkce, redirect_uri: env.GOOGLE_REDIRECT_URI, grant_type: 'authorization_code' }),
     });

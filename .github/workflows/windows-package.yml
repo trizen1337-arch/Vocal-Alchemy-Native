@@ -112,7 +112,7 @@ jobs:
           if (!$p.WaitForExit(150000)) { $p.Kill(); throw 'Startup timed out' }
           if ($p.ExitCode -ne 0) { throw "Startup failed ($($p.ExitCode))" }
           Get-FileHash $exe
-          if ($env:GITHUB_REF -in @('refs/heads/integration/deivox-release-consolidation', 'refs/heads/codex/beta7-candidate', 'refs/heads/claude/beta7-candidate')) {
+          if ($env:GITHUB_REF -in @('refs/heads/integration/deivox-release-consolidation', 'refs/heads/codex/beta7-candidate', 'refs/heads/claude/beta7-candidate', 'refs/heads/claude/beta8-candidate')) {
             $env:DEIVOX_PROJECT_SMOKE_PROFILE = Join-Path $env:RUNNER_TEMP 'deivox-rel001-profile'
             New-Item -ItemType Directory $env:DEIVOX_PROJECT_SMOKE_PROFILE -Force | Out-Null
             foreach ($mode in @('write', 'read')) {

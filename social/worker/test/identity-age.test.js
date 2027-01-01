@@ -95,6 +95,8 @@ async function authorize(w, { user, subject = 'unique_subject', wrongNonce = fal
   assert.equal(query.get('code_challenge_method'), 'S256');
   assert.equal(query.get('state'), flow.state);
   w.env.googleFetch = async (url, options) => {
+    // Node takes 'error' here; a Worker of our compatibility date throws at it (tools/rehearsal/google.mjs).
+    assert.equal(options.redirect, 'manual');
     if (url.endsWith('/certs')) return Response.json({ keys: [{ ...pair.publicKey.export({ format: 'jwk' }), kid: 'test', alg: 'RS256' }] });
     assert.equal(url, 'https://oauth2.googleapis.com/token');
     assert.equal(options.body.get('redirect_uri'), redirect);

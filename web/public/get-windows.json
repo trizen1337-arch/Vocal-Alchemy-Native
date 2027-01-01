@@ -1,10 +1,10 @@
 {
-  "name": "Beta 5",
+  "name": "Beta 7",
   "arch": "x64",
   "file": "Deivox-Windows-x64.exe",
-  "from": "https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/download/deivox-v0.1.0-beta.5/Deivox-Windows-x64.exe",
-  "bytes": 194546573,
-  "sha256": "097441b54179f1952ba08bec28ca9d0ed61bb2f5fba33825d6acd24cff1b11ae",
+  "from": "https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/download/deivox-v0.1.0-beta.7/Deivox-Windows-x64.exe",
+  "bytes": 202991303,
+  "sha256": "5f2360b79bdf00cd5ed2267c3fd22e3d8543378914f385b61ee35f28835e926b",
   "checksumFile": "SHA256SUMS",
   "signed": false
 }

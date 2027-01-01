@@ -1,8 +1,8 @@
 {
-  "name": "Beta 5",
-  "version": "0.1.0-beta.5",
-  "file": "Deivox-beta-5.apk",
-  "from": "https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/download/deivox-v0.1.0-beta.5/Deivox-0.1.0-beta.5.apk",
-  "bytes": 89796672,
-  "sha256": "345688f5e94bb4badb87e40add1b6451a14e9094aec38e18f98a25137f943db8"
+  "name": "Beta 7",
+  "version": "0.1.0-beta.7",
+  "file": "Deivox-beta-7.apk",
+  "from": "https://github.com/trizen1337-arch/Vocal-Alchemy-Native/releases/download/deivox-v0.1.0-beta.7/Deivox-0.1.0-beta.7.apk",
+  "bytes": 104905508,
+  "sha256": "0ac22409419b78408dccfd411abfd85be628a73cffe8692b2578ffa7646dd876"
 }

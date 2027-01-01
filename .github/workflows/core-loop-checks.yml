@@ -38,7 +38,7 @@ jobs:
         run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaPlay=true :app:compileDebugKotlin
       # The same with Google's age check in it, which no copy that is handed out has (docs/age-access/HANDOFF.md).
       - name: Compile the one with the age check
-        if: ${{ !endsWith(github.ref, '/beta7-candidate') }}
+        if: ${{ !endsWith(github.ref, '-candidate') }}
         run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaPlay=true -PvaAge=true :app:compileDebugKotlin
       - uses: actions/cache/restore@v4
         id: runtime
@@ -164,7 +164,7 @@ jobs:
       - name: Compile preview APK
         run: ./gradlew --no-daemon --max-workers=2 -PvaPreview=true :app:assembleDebug
       - name: Compile Play Kotlin without the age SDK for Beta 7
-        if: endsWith(github.ref, '/beta7-candidate')
+        if: endsWith(github.ref, '-candidate')
         run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true -PvaPlay=true :app:compileDebugKotlin
       - name: Name, icon and ID as packaged
         run: |
