@@ -46,4 +46,14 @@ The preview app (`com.deivox.preview`) stands beside the real one and talks to t
 With a USB microphone, on a song made for it: no microphone sign while a beat plays; a take from the start and one from the middle; unplug and plug in again during a take; a call, and the screen off, during a take. More in `docs/smart-input/ANDROID-MIC-LIFECYCLE-TRIAL.md`.
 
 ## Checks
-Before the microphone commit and the words (79cec22b): all green. Android 53051303525, website and Windows 53051303389.
+
+Final code: f8fdf15b (later commits on this branch are notes only).
+
+- Server: 53051185164 (551 tests, on 0e43c444; no server file changed since).
+- Website (Chromium and WebKit, with the two-account Studio Library test) and Windows: 53057939462, green.
+- Android (JVM, Compose, emulator): 53057939527, green. The test app is its "preview-apk" file.
+
+## Before it goes live
+
+- The Privacy page (social/worker/src/pages.js) says the microphone is on while a song is open in the studio. With the microphone commit in, Beta 7 opens it only when needed. Change that sentence in the release, once it is settled that the commit stays.
+- Asked for by a tester, not built: type an exact value for an effect setting. All knobs go through KnobCell in ui/Dial.kt; each caller needs to turn typed text in its own unit back into 0 to 1.
