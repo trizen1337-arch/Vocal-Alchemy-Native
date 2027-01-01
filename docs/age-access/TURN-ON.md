@@ -47,7 +47,7 @@ None of it is set up. All three send little: one mail for a teen, one for each n
 | | Costs | Takes |
 | --- | --- | --- |
 | The Gmail account Deivox already has | nothing; up to 500 people a day (a guide's figure) | two-step sign-in on that account and an app password, kept as a secret on the Worker. About forty lines that talk to Gmail, not written yet. The parents' addresses stand in that account's Sent folder until they are deleted there |
-| Cloudflare's own | Workers Paid, $5 a month, with 3,000 mails in it, and a web address of its own, about $10 to $15 a year | none is on this Cloudflare account now. It fits `MAIL` as it is |
+| Cloudflare's own | a web address of its own, about $10 to $15 a year. Nothing else, as long as the account is on Workers Paid ($5 a month), which notes of Dec 26 say it is: that plan has 3,000 mails a month in it, then $0.35 for 1,000 | none is on this Cloudflare account now. It fits `MAIL` as it is |
 | A mail company's free plan | nothing at the start | a new account, and for most a web address of its own. They see the parents' addresses |
 
 `MAIL` is anything with `send({from, to, subject, text})`, `MAIL_FROM` the sender. Whoever carries the mail has to be named on `/privacy` before this is on.
