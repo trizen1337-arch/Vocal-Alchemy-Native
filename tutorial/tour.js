@@ -225,8 +225,8 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
       ['Words sound muddy? Clearer.', 'Turn it up until every word is easy to hear.', 'clearer', big],
       ['Sharp S sounds? De-esser.', 'Turn Threshold down to soften them more.', 'de-esser', [64, 428, 76, 108]],
       ['Some words too loud, some too quiet? Leveller.', 'It brings them closer together.', 'leveller', big],
-      ['Voice sounds thin? Doubler.', 'A second you on each side. Mix sets how much.', 'doubler', [270, 396, 76, 108]],
-      ['Sounds too dry? Reverb.', 'Turn Mix up for more room around your voice.', 'from a small room', [350, 394, 60, 104]],
+      ['Voice sounds thin? Doubler.', 'A second you on each side. Mix sets how much.', 'doubler', [274, 390, 72, 104]],
+      ['Sounds too dry? Reverb.', 'Turn Mix up for more room around your voice.', 'from a small room', [282, 392, 58, 104]],
     ]) { await fx(name); await step(say, more, at, { before: 0, act: off, after: 300 }); }
     await tap(386, 224, 1200); await tap(60, 116, 900); await tap(176, 764, 1500); await peek('f-beatfx'); await tap(206, 430, 1200); await peek('f-beatadd');
     await tap(130, 229, 500); await page.keyboard.type('make room', { delay: 15 }); await wait(800); await tap(150, 343, 1500);

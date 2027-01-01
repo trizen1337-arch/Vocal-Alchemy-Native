@@ -1,6 +1,6 @@
-# The beginner lessons (Beta 7 screens)
+# The picture lessons
 
-Ten lessons, 65 pictures, taken on the demo town at 6432f2a1 with the studio of web check run 53072241472 (lessons 5 and 6: f8fdf15b, nothing there changed since). Nobody's real songs or names are in them.
+Eighteen lessons, 122 pictures: 1 to 10 to start (taken at 6432f2a1, 5 and 6 at f8fdf15b), 11 to 14 on effects and 15 to 18 on the beat maker (January 1, at 6d037b2f, Beta 8, studio of web check run 53097905545; the studio's screens are the same in both). Taken on the demo town. Nobody's real songs or names are in them.
 
 1. Push this branch: `runs.json` says which parts are walked. `tour.js` taps the middle of every circle, so a screen that moved shows at once.
 2. Read the `PIC` and `MARKS` lines from the job's log into webp files and `marks.json` (this folder holds the final one, with four circles moved by hand: 1-2, 4-3, 5-3, 9-7).
