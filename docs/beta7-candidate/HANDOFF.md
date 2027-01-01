@@ -17,6 +17,13 @@ Off, and stays off: `AGE_SIGNAL`, `YOUNG_ACCOUNTS`, `KIDS_SHELF`, `FEED_NEEDS_AG
    Only the card that plays moves: waves and lines drift, Steady bounces, High energy pulses, Hip hop turns off its middle, Trap's lines cross, Pop pulses and fades. It stops where it is on pause, and never moves where the device asks for reduced motion (Android: animations off).
    Drawn: Calm, Steady, High energy, Hip hop, Melodic, Trap, R&B, Rock, Country, Pop, Jazz. Spiritual is drawn too, but it is a word for writing here and has no card on those two shelves. Every other sound or mood gets the plain record with slanted lines in the colors its name had, until the owner approves more.
 
+7. **Easier to start with** (January 1, the owner's picks from a list of five; the other two, + Add beat and the question before the first take, stay as they are). One commit each, so each can be taken out alone:
+   - **The first screen** (`ui/StartHere.kt`): with no song here and none shared, "What do you want to make?" with Sing or rap on a beat (the beats page; signed out, on your own beat), Make a beat, and Start empty. Whoever has a song sees the Library as before. Before young accounts are switched on: on the website its first button does nothing for them (`findBeat` in room.js, as Start a collab), give them their own beat there.
+   - **Retake** asks "Record it again?" once a take is finished. While it records or counts in, it starts over at once, as before.
+   - **Names** under Song, Beats, Lyrics, Settings, and under Mute, Solo and Hear me.
+   - **A knob's value can be typed**: a tap on its number opens it. With or without the unit (`2.5k`, `800`, `-6 dB`, `L20`), kept inside the knob's ends, one step for undo. `model/Typed.kt` reads the words, `ui/TypeValue.kt` is the card, `TypedTest` goes both ways for every unit. Not typed, since they read as names: Time as a note (it can be typed in ms), and Harmony's key, scale and two voices. Faders (volume, the EQ's bands) are no knobs and stay as they are.
+   No recording code changed in any of them: a trial with a real microphone on f8fdf15b counts for this one too.
+
 ## Words
 | Where | Was | Is |
 | --- | --- | --- |
@@ -34,11 +41,10 @@ Left as they are, for the owner to say:
 - The house rules' heading "Go after the bars, not the person". The rules have a version that people agreed to.
 - The titles Rapper of the Year, Rap of the Week and Cypher Spitter; the presets Clean rap and Punchy rap; genre and writing tags; battles ("Put a verse up and let someone step to it").
 - Not words: `reviewform.js` takes every style but gospel, R&B, melodic and rock for rapped until the reviewer says otherwise.
-- The beginner's guide (a PDF, not in the app) called Deivox "a community for rap" in its description.
+- The beginner's guide (a PDF, not in the app; its words are right since January 1) called Deivox "a community for rap" in its description.
 
 ## Not tried by anybody
 - A real phone, a USB microphone, a call or a screen that goes off during a take, a real iPhone, a real Windows PC.
-- A first start with no songs shows the Library with "No projects yet" in place of the old welcome picture. Meant so by the Library's design, worth a look.
 - Before it goes live: count the live accounts whose `age_band` says under 18. Beta 6 let such an account in with the switches off; this server closes it (`youngOf`).
 
 ## Trying it on a phone
@@ -47,13 +53,13 @@ With a USB microphone, on a song made for it: no microphone sign while a beat pl
 
 ## Checks
 
-Final code: f8fdf15b (later commits on this branch are notes only).
+Final code: 37b15487 (later commits on this branch are notes only).
 
 - Server: 53051185164 (551 tests, on 0e43c444; no server file changed since).
-- Website (Chromium and WebKit, with the two-account Studio Library test) and Windows: 53057939462, green.
-- Android (JVM, Compose, emulator): 53057939527, green. The test app is its "preview-apk" file.
+- Website (Chromium and WebKit, with the two-account Studio Library test) and Windows: 53075648440, green.
+- Android (JVM, Compose, emulator, with a value typed on the emulator): 53075648424, green. The test app is its "preview-apk" file.
+- Before the four changes of item 7: f8fdf15b, 53057939462 and 53057939527, green.
 
 ## Before it goes live
 
 - The Privacy page (social/worker/src/pages.js) says the microphone is on while a song is open in the studio. With the microphone commit in, Beta 7 opens it only when needed. Change that sentence in the release, once it is settled that the commit stays.
-- Asked for by a tester, not built: type an exact value for an effect setting. All knobs go through KnobCell in ui/Dial.kt; each caller needs to turn typed text in its own unit back into 0 to 1.
