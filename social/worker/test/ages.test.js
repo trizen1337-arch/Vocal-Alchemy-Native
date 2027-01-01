@@ -247,7 +247,7 @@ test('they hear each other first, then what is not explicit, and nobody gets mor
   const newest = await w.track(artist, 'Newest', 60_000);
   const list = async (u, q = '') => (await w.get(`/v1/young/songs${q}`, u)).body.songs;
   for (const u of [kay, sam]) assert.deepEqual((await list(u)).map((s) => [s.title, s.ours]), [['Sam one', true], ['Kay one', true], ['Newest', false], ['Clean one', false]]);
-  assert.deepEqual(Object.keys((await list(sam))[0]).sort(), ['artist', 'durationMs', 'id', 'look', 'ours', 'peaks', 'saved', 'title']);
+  assert.deepEqual(Object.keys((await list(sam))[0]).sort(), ['artist', 'at', 'durationMs', 'id', 'look', 'ours', 'peaks', 'saved', 'title']);
   const hear = async (u, id) => (await w.get(`/v1/young/songs/${id}/audio`, u)).status;
   assert.deepEqual([await hear(kay, clean), await hear(kay, dirty), await hear(kay, b.id), await hear(sam, a.id)], [200, 404, 200, 200]);
   // Going on from a place reaches every song once, across the two halves.

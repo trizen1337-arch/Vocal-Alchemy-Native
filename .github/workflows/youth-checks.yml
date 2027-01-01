@@ -30,4 +30,6 @@ jobs:
       - run: npm test --prefix web
       - run: npm install --no-save --no-audit --no-fund playwright@1.66.1
       - run: npx playwright install --with-deps chromium
-      - run: node web/test/young-browser.js
+      - run: mkdir -p /tmp/look && SHOTS=/tmp/look node web/test/young-browser.js
+      - if: always() && contains(github.event.head_commit.message, '[look]')
+        run: python3 -m pip -q install --break-system-packages pillow && python3 web/test/print.py /tmp/look

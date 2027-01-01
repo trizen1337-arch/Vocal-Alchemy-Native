@@ -25,6 +25,7 @@ try {
     p.setDefaultTimeout(12000);
     return p;
   }
+  const shot = async (p, name) => { if (process.env.SHOTS) { await p.waitForTimeout(500); await p.screenshot({ path: `${process.env.SHOTS}/web-${name}.png` }); } };
   const boss = town.tokens.sots;
   assert.equal((await api('GET', '/v1/shelf')).on, false);
   await api('POST', '/demo/ages', boss, { plain: true });
@@ -39,8 +40,9 @@ try {
   const kid = await page(member.token);
   await kid.goto(town.url + '/');
   await kid.getByText('Ask a parent or guardian', { exact: true }).waitFor();
-  assert.equal(await kid.locator('nav.bottombar button').count(), 3);
-  for (const name of ['Studio', 'Songs', 'Me']) await kid.locator('nav.bottombar').getByRole('button', { name, exact: true }).waitFor();
+  assert.equal(await kid.locator('nav.bottombar button.baritem').count(), 3);
+  for (const name of ['Studio', 'Feed', 'Me']) await kid.locator('nav.bottombar').getByRole('button', { name, exact: true }).waitFor();
+  await shot(kid, 'ask');
   // A direct URL must not make an adult screen appear.
   await kid.goto(town.url + '/chats');
   await kid.getByText('Ask a parent or guardian', { exact: true }).waitFor();
@@ -76,8 +78,26 @@ try {
   await yes.click();
   await parent.getByText(/^You said yes on/).waitFor();
   await kid.getByRole('button', { name: 'Look again', exact: true }).click();
-  await kid.getByRole('button', { name: 'Picked', exact: true }).waitFor();
+  await kid.getByRole('tab', { name: 'Picked', exact: true }).waitFor();
   const bar = kid.locator('nav.bottombar');
+  await bar.getByRole('button', { name: 'Feed', exact: true }).click();
+  await kid.getByRole('tab', { name: 'New', exact: true }).click();
+  // A song looks as it does for grown-ups, and what plays is under the page.
+  const card = kid.locator('article.card.song').first();
+  await card.waitFor();
+  await shot(kid, 'feed');
+  await card.getByRole('button', { name: /^Keep / }).click();
+  await card.getByRole('button', { name: /^Don't keep / }).waitFor();
+  await kid.getByRole('button', { name: 'Make something', exact: true }).click();
+  await kid.getByText('A new song in the studio', { exact: true }).waitFor();
+  assert.equal(await kid.getByText('Find a beat', { exact: true }).count(), 0);
+  assert.equal(await kid.getByText('Ask Barvis', { exact: true }).count(), 0);
+  await shot(kid, 'plus');
+  await kid.keyboard.press('Escape');
+  const adult = await page(boss);
+  await adult.goto(town.url + '/');
+  await adult.locator('article.card.song').first().waitFor();
+  await shot(adult, 'grown');
   assert.equal(await bar.getByRole('button', { name: 'Chat', exact: true }).count(), 0);
   await bar.getByRole('button', { name: 'Me', exact: true }).click();
   assert.equal(await kid.getByRole('button', { name: 'Post a song', exact: true }).count(), 0);
@@ -89,23 +109,24 @@ try {
   await kid.reload();
   await bar.getByRole('button', { name: 'Me', exact: true }).click();
   await kid.getByRole('button', { name: 'Post a song', exact: true }).waitFor();
+  await shot(kid, 'me');
   const { version } = await api('GET', '/v1/community-rules');
   await api('POST', '/v1/me/rules', member.token, { version, accepted: true });
   await api('POST', '/demo/room', null, {});
   await bar.getByRole('button', { name: 'Chat', exact: true }).click();
-  await kid.getByLabel('Your message').fill('add me on snap');
+  await kid.getByLabel('Message', { exact: true }).fill('add me on snap');
   await kid.getByRole('button', { name: 'Send', exact: true }).click();
   await kid.getByText(/Leave out links, phone numbers/).waitFor();
-  await kid.getByLabel('Your message').fill('Anyone need a hook?');
+  await kid.getByLabel('Message', { exact: true }).fill('Anyone need a hook?');
   await kid.getByRole('button', { name: 'Send', exact: true }).click();
   await kid.getByText('Anyone need a hook?', { exact: true }).first().waitFor();
-  if (process.env.SHOTS) for (const [p, name] of [[kid, 'chat'], [parent, 'parent']]) await p.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true });
+  await shot(kid, 'chat'); await shot(parent, 'parent');
   // And taken back.
   await parent.getByRole('button', { name: 'Take back my yes', exact: true }).click();
   await parent.getByRole('button', { name: 'Take it back', exact: true }).click();
   await parent.getByText('Taken back', { exact: true }).first().waitFor();
   await kid.reload();
-  await bar.getByRole('button', { name: 'Songs', exact: true }).click();
+  await bar.getByRole('button', { name: 'Feed', exact: true }).click();
   await kid.getByText('Ask a parent or guardian', { exact: true }).waitFor();
   // Joining by email, now that the demo town sends some. Under 18 goes on with a username, before any mail.
   const lastMail = (await api('GET', '/demo/mail')).to;

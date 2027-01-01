@@ -44,9 +44,9 @@ try {
   await shot(parent, 'parent');
   await parent.getByRole('button', { name: 'Say yes', exact: true }).tap(); await parent.getByText(/^You said yes on/).waitFor(); say('the parent said yes');
   await kid.getByRole('button', { name: 'Look again', exact: true }).tap();
-  await kid.getByRole('button', { name: 'Picked', exact: true }).waitFor(); await kid.waitForTimeout(1500);
+  await kid.getByRole('tab', { name: 'Picked', exact: true }).waitFor(); await kid.waitForTimeout(1500);
   say('tabs:', (await kid.locator('nav.bottombar button').allInnerTexts()).join(', ')); await shot(kid, 'songs');
-  const bar = kid.locator('nav.bottombar'), write = async (t) => { await kid.getByLabel('Your message').tap(); await kid.getByLabel('Your message').fill(t); await kid.getByRole('button', { name: 'Send', exact: true }).tap(); };
+  const bar = kid.locator('nav.bottombar'), write = async (t) => { await kid.getByLabel('Message', { exact: true }).tap(); await kid.getByLabel('Message', { exact: true }).fill(t); await kid.getByRole('button', { name: 'Send', exact: true }).tap(); };
   await bar.getByRole('button', { name: 'Chat', exact: true }).tap();
   await write('add me on snap'); await kid.waitForTimeout(2500); await shot(kid, 'rules');
   const rules = kid.getByRole('button', { name: 'Accept house rules', exact: true });

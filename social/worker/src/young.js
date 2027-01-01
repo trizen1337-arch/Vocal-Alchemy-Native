@@ -92,11 +92,11 @@ export async function songs(request, env, url) {
   const user = await requireUser(request, env), y = await youngOf(env, user);
   if (!y) fail(404, 'not_found');
   const where = LISTS[url.searchParams.get('list') || 'new'] ?? fail(400, 'bad_field'), before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
-  const { results } = await env.DB.prepare(`SELECT t.id, t.title, t.status, u.display_name artist, t.duration_ms, t.peaks, ${PLACE} place, EXISTS (SELECT 1 FROM young_saves WHERE user_id = ?1 AND track_id = t.id) saved
+  const { results } = await env.DB.prepare(`SELECT t.id, t.title, t.status, u.display_name artist, t.duration_ms, t.peaks, t.live_at, ${PLACE} place, EXISTS (SELECT 1 FROM young_saves WHERE user_id = ?1 AND track_id = t.id) saved
       FROM tracks t JOIN users u ON u.id = t.user_id WHERE ${HEARD} ${where} AND ${PLACE} < ?2 ORDER BY place DESC LIMIT ${PAGE}`).bind(user.id, before).all();
   // A song nobody marked explicit can still be called something that is.
   const fit = results.filter((r) => !rude(r.title) && !rude(r.artist));
-  return privateJson({ songs: fit.map((r) => view(r, { saved: !!r.saved, ours: r.status === 'young' })), next: results.length === PAGE ? results[PAGE - 1].place : null });
+  return privateJson({ songs: fit.map((r) => view(r, { at: r.live_at, saved: !!r.saved, ours: r.status === 'young' })), next: results.length === PAGE ? results[PAGE - 1].place : null });
 }
 const hearable = async (env, id, viewerId) => env.DB.prepare(`SELECT t.id, t.audio_key FROM tracks t JOIN users u ON u.id = t.user_id WHERE t.id = ?2 AND ${HEARD}`).bind(viewerId, id).first();
 

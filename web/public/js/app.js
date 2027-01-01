@@ -38,7 +38,8 @@ import { ears } from './ears.js';
 import { TitlePaints } from './title.js';
 import { QuietPagesPage, QuietPagePage, QuietSongPage, QuietPeoplePage } from './quiet.js';
 import { SafetyDeskPage, SafetyCasePage } from './desk.js';
-import { ShelfPage, ParentPage, YoungPeoplePage, YoungChat, YoungSongs, YoungMe, YoungPostPage } from './young.js';
+import { ShelfPage, ParentPage, YoungPeoplePage, YoungChat, YoungSongs, YoungMe, YoungPostPage, YoungMini } from './young.js';
+import { one } from './one.js';
 
 // Safari on a phone zooms in on small type when it is written in, and stays
 // there. It doesn't when told how far; pinching still works in it.
@@ -73,12 +74,12 @@ function Layer({ path, front }) {
   return html`<${Front.Provider} value=${front}><section class="layer" hidden=${!front}>${what}</section><//>`;
 }
 const TABS_ = [['feed', 'Feed', 'Home', FeedScreen], ['studio', 'Studio', 'Mic', StudioTab], ['radio', 'Radio', 'Radio', RadioPage], ['discover', 'Discover', 'Search', DiscoverScreen], ['me', 'Me', 'Person', MyPage]];
-const YOUNG_TABS = [['feed', 'Songs', 'Music', YoungSongs], ['studio', 'Studio', 'Mic', StudioTab], ['chat', 'Chat', 'Chat', YoungChat], ['me', 'Me', 'Person', YoungMe]];
+const YOUNG_TABS = [['feed', 'Feed', 'Home', YoungSongs], ['studio', 'Studio', 'Mic', StudioTab], ['chat', 'Chat', 'Chat', YoungChat], ['me', 'Me', 'Person', YoungMe]];
 /** The chat shows once their parent switched it on. */
 const youngTabs = () => YOUNG_TABS.filter((t) => t[0] !== 'chat' || session.me.young.mayChat);
 const tabs = () => (session.me?.young ? youngTabs() : TABS_);
 /** Which of them the bar shows, the first two before the +. Radio is for everybody. */
-const barTabs = () => (session.listener ? ['radio', 'feed', 'discover', 'me'] : ['feed', 'studio', 'discover', 'me']).map((k) => TABS_.find((t) => t[0] === k));
+const barTabs = () => (session.me?.young ? youngTabs() : (session.listener ? ['radio', 'feed', 'discover', 'me'] : ['feed', 'studio', 'discover', 'me']).map((k) => TABS_.find((t) => t[0] === k)));
 function App() {
   useSession(); useStore(player); useStore(uploads);
   const top = session.stack[session.stack.length - 1], bar = !top, r = top && routeOf(top.path), been = useRef(new Set());
@@ -88,6 +89,8 @@ function App() {
   useEffect(() => { if (young) { player.stop(); if (!youngTabs().some((t) => t[0] === session.tab)) session.select('feed'); } }, [young]);
   // Direct adult-only URLs never open for a youth account; return to the allowed Songs tab.
   useEffect(() => { if (young && top && (!r || !YOUNG.has(r.name))) session.select('feed'); }, [young, top?.key]);
+  // Whoever records hears only what they record.
+  useEffect(() => { if (r?.name === 'studio') one.stop(); }, [r?.name]);
   const mini = !young && !!player.about && !['judge', 'playing'].includes(r?.name) && !(r?.name === 'track' && r.id === player.current) && r?.name !== 'studio';
   const known = session.me !== null;
   // Keep focused tasks (recording, judging, editing and checkout) in their own view.
@@ -95,7 +98,7 @@ function App() {
   return html`<${TitlePaints}/><div class="frame"><main class=${cx('stage', (bar ? session.tab : r?.name) === 'studio' && 'wide')}>
       ${tabs().map(([key, , , Tab]) => been.current.has(key) && html`<${Front.Provider} key=${key} value=${bar && session.tab === key}><section class="layer" hidden=${!(bar && session.tab === key)}>${key === 'studio' ? html`<${Tab}/>` : !known ? html`<div class="page splash"/>` : session.signedIn ? html`<${Tab} root/>` : html`<${AccountScreen}/>`}</section><//>`)}
       ${known && session.stack.map((s, i) => html`<${Layer} key=${s.key} path=${s.path} front=${i === session.stack.length - 1}/>`)}</main>
-    ${uploads.all.slice(0, 3).map((p) => html`<${GoingUp} key=${p.key} p=${p}/>`)}${studio.fetching && html`<${GoingUp} p=${studio.fetching} down/>`}${mini && html`<${MiniPlayer}/>`}${(bar || browse) && html`<${BottomBar} nested=${browse}/>`}<div class=${cx('under', bar ? 'panelled' : (mini || uploads.all.length > 0) && 'raised')}/></div>
+    ${uploads.all.slice(0, 3).map((p) => html`<${GoingUp} key=${p.key} p=${p}/>`)}${studio.fetching && html`<${GoingUp} p=${studio.fetching} down/>`}${mini && html`<${MiniPlayer}/>`}${young && r?.name !== 'studio' && html`<${YoungMini}/>`}${(bar || browse) && html`<${BottomBar} nested=${browse}/>`}<div class=${cx('under', bar ? 'panelled' : (mini || uploads.all.length > 0) && 'raised')}/></div>
     ${session.message && html`<button type="button" class="toast" role="status" onClick=${() => { session.message = null; session.emit(); }}>${session.message}</button>`}<${Sheet}/>${session.recovery && html`<${RecoveryCard} code=${session.recovery}/>`}${session.signedIn && !young && !session.grown && html`<${AgeCard}/>`}${session.signedIn && session.grown && session.rulesNeeded && html`<${RulesCard}/>`}`;
 }
 /** The sheet over whatever is open, up from the bottom edge. */
@@ -127,10 +130,10 @@ const shortcuts = [
   ['/charts/songs', 'Charts', 'Chart'], ['/playlists', 'Playlists', 'List'], ['/crews', 'Crews', 'Group'],
 ];
 function BottomBar({ nested }) {
-  if (session.me?.young) return html`<nav class="bottombar panelled"><div style="justify-content:space-around">${youngTabs().map(([key, name, g]) => { const on = session.tab === key; return html`<button type="button" class=${cx('baritem', on && 'on')} key=${key} aria-label=${name} aria-current=${on ? 'page' : undefined} onClick=${() => session.select(key)}><span class="bi"><${Icon} g=${g} size=${24}/></span><span class="tiny">${name}</span></button>`; })}</div></nav>`;
+  const young = !!session.me?.young;
   const item = ([key, name, g]) => { const on = !nested && (session.tab === key || (!session.listener && key === 'feed' && session.tab === 'radio')), me = session.me; return html`<button type="button" class=${cx('baritem', on && 'on')} key=${key} aria-label=${name} aria-current=${on ? 'page' : undefined} onClick=${() => session.select(key)}><span class="bi">${key === 'me' && me ? html`<span class="meface"><${Face} person=${{ ...me, online: false }} size=${24}/></span>` : html`<${Icon} g=${g} size=${24}/>`}</span><span class="tiny">${name}</span></button>`; };
-  return html`<nav class=${cx("bottombar panelled", nested && "nested")}><div><span class="barhalf">${barTabs().slice(0, 2).map(item)}</span><span class="plusroom"/><span class="barhalf">${barTabs().slice(2).map(item)}</span></div><button type="button" class="plus" aria-label=${session.listener ? 'More to do' : 'Make something'} ...${held(() => askBarvis(true))} onClick=${() => session.show(session.listener ? ListenerMenu : PlusMenu)}><${Icon} g="Plus" size=${28}/></button>
-    ${session.signedIn && html`<div class="shortcuts">${shortcuts.map(([path, name, icon]) => {
+  return html`<nav class=${cx("bottombar panelled", nested && "nested")}><div><span class="barhalf">${barTabs().slice(0, 2).map(item)}</span><span class="plusroom"/><span class="barhalf">${barTabs().slice(2).map(item)}</span></div><button type="button" class="plus" aria-label=${session.listener ? 'More to do' : 'Make something'} ...${young ? {} : held(() => askBarvis(true))} onClick=${() => session.show(young ? YoungPlus : session.listener ? ListenerMenu : PlusMenu)}><${Icon} g="Plus" size=${28}/></button>
+    ${session.signedIn && !young && html`<div class="shortcuts">${shortcuts.map(([path, name, icon]) => {
       const active = session.path.split('?')[0] === path;
       const unread = path === '/activity' ? session.unreadActivity : path === '/chats' ? session.unreadChats : 0;
       return html`<a key=${path} class=${cx('baritem', active && 'on')} href=${path} aria-current=${active ? 'page' : undefined}><${Icon} g=${icon} size=${21}/><span class="tiny">${name}</span>${unread > 0 && html`<b>${unread}</b>`}</a>`;
@@ -157,6 +160,11 @@ function ListenerMenu({ close }) {
 function PlusMenu({ close }) {
   return html`<div class="sheetlist plusmenu"><div class="bigtiles">${big('Record', 'A new song in the studio', 'Record', 'var(--red)', () => { close(); studio.bare(null); })}${big('Find a beat', 'And record on it', 'Beat', 'var(--on)', () => session.go('/beats'))}${big('Write', 'Lyrics first', 'Lyrics', 'var(--warn)', () => { close(); studio.write(); })}</div>
     <${MenuRow} text="Make a beat" g="Music" about="Pick a style, hear a whole beat, change any of it" onClick=${() => { close(); studio.makeBeat(); }}/><${MenuRow} text="Post a song" g="Upload" about="A mix from the studio, or a file" onClick=${() => session.go('/post')}/><${MenuRow} text="Start a battle" g="Battle" about="Call someone out, or let anyone step up" onClick=${() => session.go('/verse?call=')}/><${MenuRow} text="Post a photo" g="Image" onClick=${() => session.go('/photo')}/><${MenuRow} text="Share a beat" g="Disc" about="Others record on it, and you're credited" onClick=${() => session.go('/post-beat')}/><${MenuRow} text="Start a collab" g="Handshake" about="A song or a cypher, made with other people" onClick=${() => session.go('/collab/new')}/><${BarvisRow}/></div>`;
+}
+/** The same for somebody under 18: the studio, and posting when a parent switched it on. */
+function YoungPlus({ close }) {
+  return html`<div class="sheetlist plusmenu"><div class="bigtiles">${big('Record', 'A new song in the studio', 'Record', 'var(--red)', () => { close(); studio.bare(null); })}${big('Make a beat', 'Pick a style, hear it', 'Beat', 'var(--on)', () => { close(); studio.makeBeat(); })}${big('Write', 'Lyrics first', 'Lyrics', 'var(--warn)', () => { close(); studio.write(); })}</div>
+    ${session.me.young.mayPost && html`<${MenuRow} text="Post a song" g="Upload" about="A mix from the studio, or a file" onClick=${() => session.go('/young-post')}/>`}</div>`;
 }
 /** Asked once of whoever joined when it was still 13. */
 const AgeCard = () => html`<div class="recovery" role="dialog" aria-modal="true" aria-label="Are you 18 or older?"><div><h1 class="h1">Are you 18 or older?</h1><p class="dim mid">You need to be at least 18 to use Deivox. Your answer stays on this device.</p><${Push} text="I'm 18 or older" onClick=${session.sayGrown}/><${Push} text="Sign out" look="quiet" onClick=${session.signout}/></div></div>`;

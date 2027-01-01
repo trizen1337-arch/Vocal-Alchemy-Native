@@ -356,6 +356,14 @@ button.strip { padding-right: 16px; }
 .about .words { margin-top: 6px; }
 .beatpill { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; margin-top: 9px; padding: 8px 12px; border-radius: 99px; background: var(--raised); font-size: 13px; line-height: 18px; align-self: flex-start; }
 .form .beatpill { margin: 0; padding: 10px 14px; }
+/* Under 18, and the page for their parent */
+.youngask { max-width: 520px; margin: 0 auto; padding: 44px 24px 24px; display: flex; flex-direction: column; gap: 14px; }
+.youngask > :is(h2, p) { text-align: center; }
+.youngchat .strip { padding-block: 8px; }
+.youngsaid { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.youngsafe { line-height: 18px; white-space: normal; }
+.layer .youngchat .inputbar { padding-bottom: 8px; }
+.page.narrow > * { width: 100%; max-width: 640px; margin-inline: auto; }
 .reacts { display: flex; gap: 8px; overflow-x: auto; padding: 10px 12px 0; scrollbar-width: none; }
 .reacts button { flex: none; padding: 10px 14px; border-radius: 99px; background: var(--raised); font-size: 13px; line-height: 17px; font-weight: 600; white-space: nowrap; }
 .reacts .on { background: var(--accent); color: var(--ink); }
