@@ -134,7 +134,7 @@ test('nothing opens before somebody at the parent\'s address said yes, and the a
   assert.equal((await w.post('/v1/me/young/code', k)).body.error, 'update_first');
   for (const email of ['x', '', null, 'a b@c.de', 'a@b']) assert.equal((await w.post('/v1/me/young/parent', k, { email })).body.error, 'bad_email');
   const first = await ask(k, 'Mum@Home.test'), key = await ask(k, 'mum@home.test');
-  assert.deepEqual([outbox.at(-1).to, outbox.at(-1).from], ['mum@home.test', 'hello@deivox.test']);
+  assert.deepEqual([outbox.at(-1).to, outbox.at(-1).from], ['mum@home.test', { email: 'hello@deivox.test', name: 'Deivox' }]);
   assert.match(outbox.at(-1).text, /@kay/);
   assert.equal((await w.get('/v1/me/age', k)).body.young.state, 'asked');
   assert.equal((await w.get('/v1/young/songs', k)).body.error, 'parent_first');
@@ -520,10 +520,12 @@ test('the pages say who may be here, and change with the setting', async () => {
   const off = await pages({}), teens = await pages(TEEN);
   assert.match(off['/rules'], /You’re 18 or older/);
   assert.match(off['/privacy'], /isn’t for anyone under 18/);
+  assert.doesNotMatch(off['/privacy'], /sends our mail/);
   assert.match(off['/terms'], /18 to use Deivox/);
   assert.match(teens['/rules'], /people of 16 to 17/);
   assert.doesNotMatch(teens['/rules'], /You’re 18 or older/);
   assert.match(teens['/privacy'], /people of 16 to 17 can have an account once a parent/);
+  assert.match(teens['/privacy'], /Cloudflare, which stores the data, sends our mail and keeps a record of it/);
   assert.doesNotMatch(teens['/privacy'], /isn’t for anyone under 18|Google Play for your age range/);
   assert.match(teens['/terms'], /need to be 18 to buy/);
   assert.match((await pages({ ...TEEN, AGE_SIGNAL: 'true' }))['/privacy'], /Google Play for your age range/);

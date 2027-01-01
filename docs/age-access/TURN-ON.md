@@ -11,7 +11,7 @@ version, each other's music apart from the adults', and no person who checks son
 1. Join this branch into the next build. Apply `0050_young_mail_and_chat.sql` and `0051_join_by_email.sql` before its server goes up. The timer that tidies up names them every ten minutes, also while all is off, and
    without them it would fail and leave the rest undone.
 2. Put up its server and website, then hand out its apps.
-3. Choose how the mail goes out (below) and set it up. **Without a sender no account under 18 opens, whatever the settings say.**
+3. Set up the mail as `MAIL.md` says. The owner chose Cloudflare's. **Without a sender no account under 18 opens, whatever the settings say.**
 4. Do the phone test below against the test server, with `YOUNG_ACCOUNTS = "13_15,16_17"` there.
 5. **With the owner's yes to exactly this:** set `YOUNG_ACCOUNTS = "13_15,16_17"` on the Worker `deivox-social`. Removing it closes new ones and keeps those who are in to what is theirs.
 6. Google Play only, before step 5 reaches that copy: the answers below.
@@ -42,7 +42,7 @@ proven parent only under 13, and there are no accounts under 13. In the states t
 
 ## How the mail could go out, and what it costs
 
-None of it is set up. All three send little: one mail for a teen, one for each new link, and one for somebody who joins by email (`docs/joining.md`).
+**Chosen on Jan 1: Cloudflare's own. The steps are in `MAIL.md`.** It isn't set up yet. All three send little: one mail for a teen, one for each new link, and one for somebody who joins by email (`docs/joining.md`).
 
 | | Costs | Takes |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ None of it is set up. All three send little: one mail for a teen, one for each n
 | Cloudflare's own | a web address of its own, about $10 to $15 a year. Nothing else, as long as the account is on Workers Paid ($5 a month), which notes of Dec 26 say it is: that plan has 3,000 mails a month in it, then $0.35 for 1,000 | none is on this Cloudflare account now. It fits `MAIL` as it is |
 | A mail company's free plan | nothing at the start | a new account, and for most a web address of its own. They see the parents' addresses |
 
-`MAIL` is anything with `send({from, to, subject, text})`, `MAIL_FROM` the sender. Whoever carries the mail has to be named on `/privacy` before this is on.
+`MAIL` is Cloudflare's email binding or anything with the same `send()`, and `MAIL_FROM` is the sender's bare address. `/privacy` names Cloudflare as the one who carries the mail. Another way needs that text changed first.
 
 ## Where it opens, and why not elsewhere
 
@@ -125,7 +125,7 @@ About fifteen minutes, on the test server, once a sender is set up there. One ph
 
 ## Still missing
 
-- **The sender of the mail**, above.
+- **The mail**: a web address, then `MAIL.md`.
 - **An app older than this one** still asks for a code for the parent, and is told to update. Teens can use the website in the meantime.
 - Google's own age answer. The library is in the code and in no copy that is handed out (`HANDOFF.md`).
 - Proof that it was the parent.

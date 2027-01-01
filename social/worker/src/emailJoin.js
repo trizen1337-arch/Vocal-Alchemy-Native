@@ -6,7 +6,7 @@ import { classifyBirthday, isMinor, requireAdultRegistration } from './age.js';
 import { emailHash, mailCode, reserveAnonymous, reserveCodeMail } from './authLimits.js';
 import { normalizeEmail } from './identityEmail.js';
 import { body, fail, now, privateJson } from './util.js';
-import { mailOn } from './youngMail.js';
+import { mailOn, sendMail } from './youngMail.js';
 
 const CODE_FOR = 15 * 60_000, TRIES = 10;
 const addressOf = (v) => normalizeEmail(v) ?? fail(400, 'bad_email', "That doesn't look like an email address");
@@ -31,7 +31,7 @@ export async function startEmail(request, env, opens) {
   const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, '0');
   await env.DB.prepare('INSERT INTO email_codes (hash, code_hash, expires_at) VALUES (?1, ?2, ?3) ON CONFLICT(hash) DO UPDATE SET code_hash = ?2, expires_at = ?3, tries = 0').bind(hash, await mailCode(env, `${hash}:${code}`), now(env) + CODE_FOR).run();
   try {
-    await env.MAIL.send({ from: env.MAIL_FROM, to: email, subject: 'Your code for Deivox', text: `${code} is your code for joining Deivox. It works for 15 minutes.\n\nIf you didn't ask for it, you can ignore this mail. Nobody from Deivox will ask you for the code.` });
+    await sendMail(env, { to: email, subject: 'Your code for Deivox', text: `${code} is your code for joining Deivox. It works for 15 minutes.\n\nIf you didn't ask for it, you can ignore this mail. Nobody from Deivox will ask you for the code.` });
   } catch (e) {
     console.error(JSON.stringify({ at: 'code mail', error: String(e?.code || e?.name || 'failed') }));
     fail(502, 'mail_failed', "The mail didn't go out. Try again in a while");
