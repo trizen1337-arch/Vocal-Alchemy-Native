@@ -30,7 +30,7 @@ jobs:
         with: { distribution: temurin, java-version: '17', cache: gradle }
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
-      - run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:compileDebugKotlin :app:testDebugUnitTest --tests org.paw.app.ui.StudioLibraryTest
+      - run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:compileDebugKotlin :app:testDebugUnitTest --tests org.paw.app.ui.StudioLibraryTest --tests org.paw.app.ui.LibraryStorageTest
   studio:
     needs: tests
     runs-on: ubuntu-24.04

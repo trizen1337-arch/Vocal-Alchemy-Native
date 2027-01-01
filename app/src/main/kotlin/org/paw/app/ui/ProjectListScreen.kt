@@ -133,14 +133,14 @@ fun ProjectListScreen(
                 .fillMaxSize()
                 .widthIn(max = 720.dp)
                 .padding(horizontal = if (compact) 16.dp else 24.dp)
-                .padding(top = if (compact) 16.dp else 12.dp),
+                .padding(top = if (compact && !empty) 8.dp else if (compact) 16.dp else 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.deivox_mark), contentDescription = null, modifier = Modifier.size(48.dp))
                 HSpace(12.dp)
                 Image(painterResource(R.drawable.deivox_wordmark), contentDescription = "Deivox", modifier = Modifier.width(110.dp).height(18.dp))
                 Spacer(Modifier.weight(1f))
-                AppButton("Settings", accent = Colors.dim, height = 44.dp, onClick = onOpenSettings)
+                AppButton("Settings", accent = Colors.dim, height = 44.dp, enabled = !busy, onClick = onOpenSettings)
                 // A wide window is short: the action stays in the header
                 // instead of taking a row of the list.
                 if (!empty && !compact && !busy && !trash) {
@@ -149,16 +149,16 @@ fun ProjectListScreen(
                     NewProjectButton(onCreate = onCreate, onCreateVocal = onCreateVocal, onOpenFile = onOpenFile, enabled = !loading)
                 }
             }
-            VSpace(16.dp)
+            VSpace(if (compact && !empty) 4.dp else 16.dp)
             if (rescue != null || (leftBehind.isNotEmpty() && !loading)) {
                 SongRescueCard(leftBehind, rescue, onBringSongs, onRescueSeen, oldApp)
                 VSpace(12.dp)
             }
 
-            if (!empty && !loading) {
+            if (!empty && !loading && !busy) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (searching && !trash) NameField(query, { query = it }, Modifier.weight(1f))
+                    if (searching && !trash) NameField(query, { query = it }, Modifier.weight(1f), maxLength = 80)
                     else Text(if (trash) "Recently deleted" else "Studio Library", style = TitleStyle.copy(fontSize = 18.sp), modifier = Modifier.weight(1f))
                     if (trash) AppButton("Back", onClick = { trash = false })
                     else {
@@ -181,7 +181,7 @@ fun ProjectListScreen(
                 if (trash) Text("Local copies stay here until you erase them. Shared projects are unaffected.", style = DimStyle)
             }
             message?.let { note -> Text(note, style = DimStyle, modifier = Modifier.clickable { message = null }) }
-            if (library != null && !empty && !trash) {
+            if (library != null && !empty && !trash && !busy) {
                 VSpace(8.dp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     StudioLibraryFilter.entries.forEach { choice ->
@@ -241,7 +241,7 @@ fun ProjectListScreen(
                                         shared?.fresh == true -> "New shared version · v${shared.version}"
                                         shared != null -> "${shared.summary} · On device"
                                         row.linked -> "Collab · Local copy"
-                                        else -> "On this device"
+                                        else -> null
                                     },
                                     action = if (manage == null) null else runAction,
                                     invite = if (!row.linked && library?.signedIn == true && (summaries[entry.dir]?.lengthFrames ?: 0L) > 0L) library.onInvite else null,
@@ -351,7 +351,7 @@ private fun SongRow(
                 )
                 VSpace(8.dp)
                 // Stacked in a narrow window, all one width so they read as one choice.
-                val w = if (compact) Modifier.fillMaxWidth() else Modifier
+                val w = if (compact || action != null) Modifier.fillMaxWidth() else Modifier
                 val buttons: @Composable () -> Unit = {
                     AppButton(if (action != null) "Move to Recently deleted" else "Delete song and recordings", accent = Colors.red, filled = true, fontSize = 12.sp,
                         modifier = w, onClick = { if (action != null) action(entry, LibraryAction.Remove) else onDelete(entry, false) })
@@ -360,7 +360,7 @@ private fun SongRow(
                     AppButton("Cancel", accent = Colors.dim, fontSize = 12.sp, modifier = w,
                         onClick = { mode = SongRowMode.Idle })
                 }
-                if (compact) {
+                if (compact || action != null) {
                     Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { buttons() }
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { buttons() }
@@ -403,7 +403,7 @@ private fun SongRow(
                         )
                         VSpace(2.dp)
                         Text(
-                            listOfNotNull(summary?.let { songFacts(it) }, editedAt(entry.lastModified))
+                            listOfNotNull(summary?.let { songFacts(it) }, editedAt(entry.lastModified), if (sharedInfo == null) "Local" else null)
                                 .joinToString(" · "),
                             style = NumberDimStyle.copy(fontSize = 11.sp),
                             maxLines = 1,
@@ -420,6 +420,13 @@ private fun SongRow(
                     )
                 }
                 if (open) {
+                    onCollabDetails?.let { details ->
+                        VSpace(8.dp)
+                        AppButton("Collaboration details", onClick = { mode = SongRowMode.Idle; details() }, modifier = Modifier.fillMaxWidth().padding(end = 8.dp))
+                    }
+                    VSpace(8.dp)
+                    AppButton("Share as a project file", accent = Colors.accent, onClick = { mode = SongRowMode.Idle; onShare(entry) },
+                        modifier = Modifier.fillMaxWidth().padding(end = 8.dp))
                     if (action != null) {
                         VSpace(8.dp)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -433,13 +440,6 @@ private fun SongRow(
                         VSpace(8.dp)
                         AppButton("Invite collaborators", modifier = Modifier.fillMaxWidth(), onClick = { mode = SongRowMode.Idle; invite(entry) })
                     }
-                    onCollabDetails?.let { details ->
-                        VSpace(8.dp)
-                        AppButton("Collaboration details", onClick = { mode = SongRowMode.Idle; details() }, modifier = Modifier.fillMaxWidth().padding(end = 8.dp))
-                    }
-                    VSpace(8.dp)
-                    AppButton("Share as a project file", accent = Colors.accent, onClick = { mode = SongRowMode.Idle; onShare(entry) },
-                        modifier = Modifier.fillMaxWidth().padding(end = 8.dp))
                     VSpace(8.dp)
                     Row(
                         Modifier.fillMaxWidth().padding(end = 8.dp),
