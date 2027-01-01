@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: false
 env:
   # Beta 8, and the website check that built its studio (kept 14 days).
-  REF: 6d037b2f4fc9ca68644f9abe4805134424c067f0
+  REF: 2b04ec193bc8ff0ef95b1a1b777a36255a6fe054
   STUDIO_RUN: '53097905545'
 jobs:
   plan:

@@ -81,13 +81,14 @@ const PARTS = {
   async join() {
     lesson('1', 'Get in', 'Make your account. It is free.');
     await page.goto(town.url + '/'); await ready();
-    await step('Open the website, then tap Feed.', 'deivox.risingsunresell.workers.dev', nav.feed, { after: 1500 });
+    await step('Open Deivox, then tap Feed.', 'You can look around the Studio first, without an account.', nav.feed, { after: 1500 });
+    await step('New here? Tap the first button.', 'Already have an account? Tap Sign in.', btn('Create a username-based account'), { after: 1500 });
     for (const [k, v] of [['Handle', 'kidcomet'], ['Artist name', 'Kid Comet'], ['Password', 'three words here'], ['Confirm password', 'three words here']]) await field(k).fill(v);
-    await page.evaluate(() => document.activeElement.blur());
+    await page.evaluate(() => document.activeElement.blur()); await field('Artist name').scrollIntoViewIfNeeded();
     { const q = await boxOf(field('Handle')), z = await boxOf(field('Confirm password')); await step('Fill in these boxes.', 'The handle is your @name, with no spaces.', [q[0], q[1], q[2], z[1] + z[3] - q[1]], { act: async () => {} }); }
-    await vis(page.getByLabel('Date of birth')).fill('1999-05-14'); await page.evaluate(() => document.activeElement.blur());
+    await field('Date of birth').pressSequentially('05141999'); await page.evaluate(() => document.activeElement.blur());
     await btn('Join').scrollIntoViewIfNeeded();
-    await step('Add your birthday, then tap Join.', 'Deivox is for 18 and up. No invite code? Leave it empty.', [vis(page.getByLabel('Date of birth')), btn('Join')], { tapOn: 1, after: 2500 });
+    await step('Add your birthday, then tap Join.', 'Just type the numbers. Deivox is for 18 and up.', [field('Date of birth'), btn('Join')], { tapOn: 1, after: 2500 });
     await text('Write this down').waitFor();
     await step('Save this code somewhere safe.', 'It gets you back in if you forget your password.', [vis(page.locator('.codebox')), btn('I have it somewhere safe')], { tapOn: 1, after: 2500 });
     await text('Judge now').waitFor(); await wait(1500);
@@ -298,6 +299,15 @@ await step('Done? Tap the red button again.', null, S.red, { before: 0, after: 2
     await page.goto(town.url + '/beats'); await wait(2000); await vis(page.locator('.beatrow a')).click(); await wait(1500); await btn('Record on it').click(); await inStudio();
     await tap(206, 829, 1500); await tap(206, 523, 6000); await peek('w-going', 0); await tap(206, 829, 2500); await peek('w-take');
     await tap(244, 764, 1200); await peek('w-ask');
+  },
+  async choplook() {
+    await take(); await tap(376, 624); await tap(387, 709); await peek('c-0'); await tap(175, 212); await peek('c-clip'); await tap(175, 212); await peek('c-clip2');
+    await tap(388, 28); await peek('c-menu'); await tap(310, 451, 1500); await page.keyboard.type('chop my vocals', { delay: 15 }); await page.keyboard.press('Enter'); await wait(4500); await peek('c-chop');
+    await slide(200, 640, 0, 300); await peek('c-chop-down');
+  },
+  async masterlook() {
+    await take(); await tap(29, 829, 1500); await peek('m-mixer'); await tap(200, 683, 12000); await peek('m-page'); await tap(290, 313, 7000); await peek('m-style');
+    await slide(200, 500, 0, 300); await peek('m-down'); await tap(200, 810, 3000); await peek('m-applied');
   },
   async bandlab() {
     lesson('10', 'Coming from BandLab?', 'You know most of this already. Here is where it sits.');
