@@ -12,6 +12,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 await mkdir(out, { recursive: true });
 const beat = await readFile(path.join(here, 'beat.opus'));
 const town = await start();
+{ // Open sign-up, as on the live site: the invented owner gets a password and two-step first.
+  const { keyOf } = await import('../../social/worker/test/harness.js'), to = async (m, p, b) => { const r = await fetch(`http://127.0.0.1:${town.town}${p}`, { method: m, headers: { authorization: `Bearer ${town.tokens.sots}`, 'content-type': 'application/json' }, body: JSON.stringify(b) }); if (!r.ok) console.log('DID not', p, r.status); };
+  await to('POST', '/demo/shop', { site: town.url }); await to('POST', '/v1/me/confirm', { key: keyOf('test-pass-123') });
+  await to('PUT', '/v1/admin/enrollment', { open: true, generate: false, rewards: false, suspended: false, credits: 0, minDays: 7, minSongs: 1, dailyUserCap: 0, dailyTotalCap: 0 }); await to('POST', '/demo/shop', { site: '' });
+}
 const browser = await playwright.chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${path.join(here, 'voice.wav')}`, '--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
 const ctx = await browser.newContext({ viewport: { width: 412, height: 868 }, deviceScaleFactor: +dpr, hasTouch: true, userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Mobile Safari/537.36' });
 await ctx.addInitScript(() => { try { localStorage.setItem('dvx.flag.install', 'true'); } catch { /* not a page */ } });
@@ -37,12 +42,12 @@ const room = (f, ...x) => page.evaluate(`import('/js/studio/room.js').then(({ ro
 const call = (who, method, p, body) => fetch(`http://127.0.0.1:${town.town}${p}`, { method, headers: { authorization: `Bearer ${town.tokens[who]}`, 'content-type': 'application/json' }, body: body && JSON.stringify(body) }).then((r) => r.json());
 const mine = async (method, p, body) => page.evaluate(([m, u, b]) => fetch(u, { method: m, headers: { 'content-type': 'application/json' }, body: b && JSON.stringify(b) }).then((r) => r.json()), [method, p, body]);
 const later = (ms) => fetch(`http://127.0.0.1:${town.town}/demo/later`, { method: 'POST', body: JSON.stringify({ ms }) });
-const nav = { feed: btn('Feed'), studio: btn('Studio'), plus: btn('Make something'), discover: btn('Discover'), me: btn('Me') };
+const nav = { feed: btn('Feed'), studio: btn('Studio'), plus: btn('Make something'), radio: btn('Radio'), discover: btn('Discover'), me: btn('Me') };
 const ready = async () => { await page.waitForFunction(() => document.querySelector('#studio.on') || document.body.innerText.includes("didn't open"), null, { timeout: 60_000 }); await wait(1500); };
 
 // Where things stand in the studio, which is one picture to the browser: x, y, width, height.
 const S = {
-  share: [324, 4, 48, 48], red: [170, 793, 72, 72], start: [119, 805, 48, 48], play: [245, 805, 48, 48], sliders: [6, 805, 48, 48],
+  share: [324, 4, 48, 48], menu: [364, 4, 44, 48], red: [170, 793, 72, 72], start: [119, 805, 48, 48], play: [245, 805, 48, 48], sliders: [6, 805, 48, 48],
   effects: [144, 737, 64, 54], tune: [76, 737, 64, 54], retake: [212, 737, 64, 54], names: [132, 202, 236, 44], sound: [159, 204, 60, 40], switch_: [332, 272, 60, 34], close: [366, 204, 40, 40],
 };
 const lessons = [];
@@ -68,20 +73,23 @@ const inStudio = async () => { await page.waitForFunction(() => location.pathnam
 
 const PARTS = {
   async join() {
-    lesson('1', 'Get in', 'Make your account. You need an invite code from a friend.');
+    lesson('1', 'Get in', 'Make your account. It is free.');
     await page.goto(town.url + '/'); await ready();
     await step('Open the website, then tap Feed.', 'deivox.risingsunresell.workers.dev', nav.feed, { after: 1500 });
-    const { code } = await call('sots', 'POST', '/v1/invites', {});
-    const form = [24, 212, 364, 394];
-    for (const [k, v] of [['Handle', 'kidcomet'], ['Artist name', 'Kid Comet'], ['Password', 'three words here'], ['Invite code', code]]) await field(k).fill(v);
+    await peek('join-top');
+    for (const [k, v] of [['Handle', 'kidcomet'], ['Artist name', 'Kid Comet'], ['Password', 'three words here'], ['Confirm password', 'three words here']]) await field(k).fill(v);
     await page.evaluate(() => document.activeElement.blur());
-    await step('Fill in these four boxes.', 'The handle is your @name. The invite code comes from your friend.', form, { act: async () => {} });
-    await page.getByRole('checkbox', { name: "I'm 13 or older" }).click();
-    await step("If you're 13 or older, tick the box. Then tap Join.", null, [vis(page.getByRole('checkbox', { name: "I'm 13 or older" })), btn('Join')], { tapOn: 1, after: 1500 });
-    await text('Write this down').waitFor();
-    await step('Save this code somewhere safe.', 'It gets you back in if you forget your password.', [vis(page.locator('.codebox')), btn('I have it somewhere safe')], { tapOn: 1, after: 1500 });
+    await step('Pick a name and a password.', null, field('Handle'), { act: async () => {} });
+    await vis(page.getByLabel('Date of birth')).fill('1999-05-14'); await page.evaluate(() => document.activeElement.blur());
+    await btn('Join').scrollIntoViewIfNeeded();
+    await step('Add your birthday, then tap Join.', null, [vis(page.getByLabel('Date of birth')), btn('Join')], { tapOn: 1, after: 2500 });
+    await peek('join-after'); await text('Write this down').waitFor();
+    await step('Save this code somewhere safe.', null, [vis(page.locator('.codebox')), btn('I have it somewhere safe')], { tapOn: 1, after: 2500 });
+    await peek('join-rules');
+    const agree = page.getByRole('button', { name: /agree|accept/i }); if (await agree.count()) { console.log('DID rules', await agree.allInnerTexts()); await step('Read the house rules and agree.', null, vis(agree), { after: 1800 }); }
+    await peek('join-in');
     await text('Judge now').waitFor(); await wait(1500);
-    await step("You're in! These buttons take you everywhere.", null, [nav.feed, nav.studio, nav.plus, nav.discover, nav.me], { act: null, look: 'map' });
+    await step("You're in! These buttons take you everywhere.", null, [nav.feed, nav.studio, nav.plus, nav.radio, nav.discover, nav.me], { act: null, look: 'map' });
   },
   async song() {
     lesson('2', 'Make your first song', 'Pick a beat, press the red button, rap or sing.');
@@ -186,6 +194,21 @@ const PARTS = {
     await step('Tap Draw notes.', null, [146, 460, 120, 52], { after: 1500 });
     for (let i = 0; i < 5; i++) { const t = Date.now(); const f = await page.evaluate(() => new Promise((ok) => { let n = 0; const t0 = performance.now(); const go = () => { n++; performance.now() - t0 > 1000 ? ok(n) : requestAnimationFrame(go); }; requestAnimationFrame(go); })); console.log('DID frames on the note page', f, 'in', Date.now() - t, 'ms'); }
     await peek('notes-grid'); await tap(150, 300, 700); await peek('notes-one'); await tap(200, 340, 700); await tap(260, 320, 700); await peek('notes-put');
+  },
+  async walk() {
+    lesson('w', 'walk', '');
+    await home(); await nav.studio.click(); await ready(); await peek('w-library');
+    await tap(305, 770, 900); await peek('w-newsong');
+    await tap(305, 560, 4500); await peek('w-vocal');
+    await tap(206, 829, 5000); await peek('w-record'); await tap(206, 829, 1500); await peek('w-recorded');
+    await tap(...[388, 28], 900); await peek('w-menu');
+  },
+  async tiles() {
+    lesson('t', 'tiles', '');
+    await home(); await nav.plus.click(); await peek('t-plus');
+    await vis(page.getByRole('button', { name: /^Record/ })).click(); await inStudio(); await peek('t-record');
+    await tap(206, 829, 5000); await peek('t-going'); await tap(206, 829, 1800); await peek('t-take');
+    await tap(206, 764, 1500); await peek('t-row');
   },
 };
 for (const [n, run] of Object.entries(PARTS)) {
