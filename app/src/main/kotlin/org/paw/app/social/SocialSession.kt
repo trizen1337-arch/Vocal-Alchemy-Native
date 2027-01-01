@@ -142,6 +142,7 @@ sealed interface Route {
     data object NewNews : Route
     data object Problem : Route
     data object Credits : Route
+    data object Lessons : Route
     data object Problems : Route
     data object NewRelease : Route
 }

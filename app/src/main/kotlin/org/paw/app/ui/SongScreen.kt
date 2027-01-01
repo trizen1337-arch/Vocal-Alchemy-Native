@@ -111,6 +111,8 @@ fun SongScreen(
     names: Collection<String> = emptyList(),
     ears: Ears? = null,
     onMiss: (Miss) -> Unit = {},
+    /** The picture lessons; null while they are off. */
+    onLessons: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { AppPrefs.of(context) }
@@ -273,7 +275,7 @@ fun SongScreen(
         }
 
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            SongTopBar(controller, ui, tl, stepBack, onOpenSettings, onRename, onProjectFile, onShareBeat, short = short, exportOpen = exportMenu, onExport = { exportMenu = it }, spoken = ears?.here == true)
+            SongTopBar(controller, ui, tl, stepBack, onOpenSettings, onRename, onProjectFile, onShareBeat, short = short, exportOpen = exportMenu, onExport = { exportMenu = it }, spoken = ears?.here == true, onLessons = onLessons)
             controller.shared?.let { SharedBar(controller, it) { ui.writing = true } }
 
             // Measure transport and clip controls first. Split only the remaining workspace.
@@ -543,6 +545,7 @@ private fun SongTopBar(
     exportOpen: Boolean,
     onExport: (Boolean) -> Unit,
     spoken: Boolean,
+    onLessons: (() -> Unit)?,
 ) {
     val song = controller.song
     val scope = rememberCoroutineScope()
@@ -670,6 +673,7 @@ private fun SongTopBar(
                         }) else null,
                         modifier = Modifier.testTag("ask-barvis"),
                     )
+                    onLessons?.let { item("Lessons", enabled = quiet) { it() } }
                     item("App settings") { onOpenSettings() }
                 }
             }

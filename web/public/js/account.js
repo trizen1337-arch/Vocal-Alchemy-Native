@@ -12,6 +12,7 @@ import { MIN_PASSWORD, passwordKey } from './password.js';
 import { studio } from './door.js';
 import { useInstall, install, standalone, isApple } from './install.js';
 import { VERSION } from './version.js';
+import { useLessonsOn } from './lessons.js';
 
 const handleHint = 'Unique handle, ignoring case. Use 3–20 letters, numbers or underscores. Replace spaces with underscores.';
 const handleNotEmail = 'A code belongs to a handle. Type your handle here, not your email.';
@@ -104,7 +105,7 @@ export const Wordmark = ({ width = 150 }) => html`<img class="wordmark" src="/ic
 
 export function SettingsPage() {
   useSession();
-  const [, redraw] = useState(0), p = session.me, offer = useInstall(), him = useLoad('barvis', () => api.get('/v1/barvis')).value, quiet = useLoad('quiet', () => api.get('/v1/quiet')).value;
+  const [, redraw] = useState(0), p = session.me, offer = useInstall(), him = useLoad('barvis', () => api.get('/v1/barvis')).value, quiet = useLoad('quiet', () => api.get('/v1/quiet')).value, lessons = useLessonsOn();
   const set = (body) => act(async () => { session.me = (await api.patch('/v1/me', body)).user; session.emit(); });
   const used = p.storageUsed || 0, limit = Math.max(1, p.storageLimit || 0);
   return html`<${Page} title="Settings"><${Scroll}>${!p.hasPassword && html`<button type="button" class="warning" onClick=${() => session.open('/password')}><${Icon} g="Key" size=${26}/><span class="grow"><b class="title">Your account has no password</b><span class="small">If you lose this phone or uninstall the app, you're locked out. Set one now.</span></span><${Icon} g="Right" size=${20}/></button>`}
@@ -120,7 +121,7 @@ export function SettingsPage() {
     <${Section} text="App"/>${!session.listener && html`<${MenuRow} text="Studio settings" g="Settings" about="Sound, latency, screen" arrow onClick=${studio.settings}/>`}<${MenuRow} text="Membership" g="Star" about="More sends to Hot, more space" detail=${p.memberUntil && `Until ${shortDay(p.memberUntil)}`} arrow href="/membership"/>
     ${!standalone() && (offer || isApple()) && html`<${MenuRow} text="Put Deivox on your Home Screen" g="Download" about="It opens full screen, like an app" tint="var(--on)" onClick=${install}/>`}
     ${device().startsWith('Android') && html`<${MenuRow} text="Get the Android app" g="Phone" about="The studio at full speed, with your account" arrow href="/get"/>`}
-    <${Section} text="Help"/><${MenuRow} text="Android beta" g="Info" href="/beta"/><${MenuRow} text="Report a problem" g="Info" about="Something broke, or isn't right" arrow href="/problem"/><${MenuRow} text="House rules" g="Shield" onClick=${() => beside('/rules')}/>${p.rulesAccepted !== undefined && (p.rulesAccepted
+    <${Section} text="Help"/>${lessons && html`<${MenuRow} text="Lessons" g="Help" about="How to use Deivox, in pictures" arrow href="/lessons"/>`}<${MenuRow} text="Android beta" g="Info" href="/beta"/><${MenuRow} text="Report a problem" g="Info" about="Something broke, or isn't right" arrow href="/problem"/><${MenuRow} text="House rules" g="Shield" onClick=${() => beside('/rules')}/>${p.rulesAccepted !== undefined && (p.rulesAccepted
       ? html`<${MenuRow} text="Take back my agreement" g="Block" about="You agreed to the house rules. Without that you can't post" onClick=${() => ask('Take back your agreement?', "You can't post, comment or send messages until you agree to the house rules again. What you already posted stays.", 'Take it back', () => act(async () => { await api.delete('/v1/me/rules'); session.me = { ...session.me, rulesAccepted: false }; session.emit(); session.say("Taken back. You can't post until you agree again"); }))}/>`
       : html`<${MenuRow} text="Agree to the house rules" g="Check" about="You need to before you can post" onClick=${session.askForRules}/>`)}<${MenuRow} text="Privacy" g="Lock" about="What Deivox keeps about you, and what it doesn't" onClick=${() => beside('/privacy')}/><${MenuRow} text="Have something taken down" g="Flag" about="Copyright and abuse" onClick=${() => beside('/takedown')}/><${MenuRow} text="Credits and licenses" g="Heart" about=${`Version ${VERSION}`} arrow href="/credits"/>
     <div class="gap18"/><${MenuRow} text="Sign out" g="Leave" onClick=${() => (p.hasPassword ? ask('Sign out on this phone?', 'Your studio and your songs stay.', 'Sign out', session.signout, false) : ask('Sign out without a password?', "This account has none, so you couldn't get back in. Set one first.", 'Set a password', () => session.open('/password'), false))}/>

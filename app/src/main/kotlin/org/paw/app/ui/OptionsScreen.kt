@@ -46,6 +46,8 @@ fun OptionsScreen(
     onBringSongs: (() -> Unit)? = null,
     onProblem: () -> Unit = {},
     onCredits: () -> Unit = {},
+    /** The picture lessons; null while they are off. */
+    onLessons: (() -> Unit)? = null,
 ) {
     val scroll = rememberScrollState()
     val context = LocalContext.current
@@ -66,6 +68,7 @@ fun OptionsScreen(
         ) {
             Section("Deivox") {
                 ReadoutRow("Version", version)
+                onLessons?.let { AppButton("Lessons", accent = Colors.accent, onClick = it, modifier = Modifier.padding(bottom = 8.dp)) }
                 Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppButton("Report a problem", onClick = onProblem)
                     AppButton("Credits and licenses", onClick = onCredits)

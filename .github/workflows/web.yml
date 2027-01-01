@@ -247,6 +247,9 @@ jobs:
           node --no-warnings test/here-for-browser.js /tmp/look
           node --no-warnings test/authorization-browser.js
           node --no-warnings test/beta-access.js
+      - name: The picture lessons, off and on
+        working-directory: web
+        run: mkdir -p /tmp/look && node --no-warnings test/lessons-browser.js ${{ matrix.browser }} /tmp/look
       - name: Listening, the stations and the tags, on a phone and at a desk
         working-directory: web
         run: mkdir -p /tmp/look && node --no-warnings test/listen-browser.js ${{ matrix.browser }} /tmp/look
