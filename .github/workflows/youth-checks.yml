@@ -20,7 +20,7 @@ jobs:
       - run: ./gradlew --no-daemon --max-workers=4 -PvaPreview=true :app:testDebugUnitTest --tests 'org.paw.app.social.YoungAccessTest' --tests 'org.paw.app.social.StoreAgeTest' --tests 'org.paw.app.snap.PlayAgeTest'
   web:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -34,3 +34,7 @@ jobs:
       - if: always()
         run: python3 -m pip -q install --break-system-packages pillow && python3 web/test/print.py /tmp/look
       - run: node web/test/young-browser.js
+      # What joining and signing in touch, for as long as the full run waits.
+      - run: cd web && for t in identity account-continuity google google-handoff enrollment here-for; do echo "== $t"; node --no-warnings test/$t-browser.js || exit 1; done
+      - run: cd web && ENGINE=webkit DEVICE='iPhone 13' node --no-warnings test/identity-browser.js && ENGINE=webkit DEVICE='iPhone 13' node --no-warnings test/google-handoff-browser.js
+      - run: grep -n "argv" web/test/flows.js | head -3; cd web && node --no-warnings test/flows.js chromium 'join, write'
