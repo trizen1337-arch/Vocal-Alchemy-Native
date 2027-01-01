@@ -73,7 +73,8 @@ export function ReactionPicker({ all, yours, onPick, onClose }) {
     b.style.left = `${Math.max(10, Math.min(innerWidth - w - 10, near.left + near.width / 2 - w / 2))}px`;
     b.style.top = `${near.top - h - 10 >= 10 ? near.top - h - 10 : near.bottom + 10}px`;
   }, []);
-  useEffect(() => {
+  // Before it is painted: a key pressed the moment it shows has to count.
+  useLayoutEffect(() => {
     const was = document.activeElement, away = (e) => { if (!box.current?.contains(e.target)) onClose(); };
     const keys = (e) => {
       if (e.key === 'Escape') { e.stopPropagation(); return onClose(); }
