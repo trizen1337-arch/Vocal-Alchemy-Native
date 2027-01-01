@@ -106,7 +106,8 @@ fun AccountScreen(session: SocialSession) {
     var needCode by remember(way) { mutableStateOf(false) }
     // Kept here, and through Android ending the app behind the browser: changing between joining and signing in goes on with it.
     var googleFlow by rememberSaveable { mutableStateOf<String?>(null) }
-    val play = org.paw.app.BuildConfig.PLAY
+    // Signing in asks it too, unless younger people can have an account: then the account itself knows.
+    val play = org.paw.app.BuildConfig.PLAY && !PlayAge.younger(LocalContext.current)
     var old by rememberSaveable(way, handle) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var wrong by remember { mutableStateOf<String?>(null) }

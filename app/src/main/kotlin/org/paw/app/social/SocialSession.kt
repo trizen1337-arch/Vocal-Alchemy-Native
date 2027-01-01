@@ -29,7 +29,7 @@ import org.json.JSONObject
 
 /** Whether this device was last used by somebody who only listens, for before the server has answered. */
 private const val LISTENER = "listener"
-private const val YOUNG = "young"
+internal const val YOUNG = "young"
 
 /** What can stand behind the bottom bar. Which of them it shows is [forArtists] or [forListeners], the first two before the +. Radio is for everybody. */
 enum class Tab(val label: String, val glyph: Glyph) {

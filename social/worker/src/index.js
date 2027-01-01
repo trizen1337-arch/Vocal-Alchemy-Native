@@ -509,7 +509,7 @@ const ROUTES = [
 
   // Reports, and the team's tools
   ['POST', '/v1/reports', (r, env) => mod.report(r, env)],
-  ['GET', '/v1/features', (r, env) => safety.features(env, { quiet: quiet.quietOn(env), blindBattles: true, ages: ages.agesFeature(env) })],
+  ['GET', '/v1/features', (r, env) => safety.features(env, { quiet: quiet.quietOn(env), blindBattles: true, ages: ages.agesFeature(env, r) })],
   ['GET', '/v1/safety/holds', (r, env) => safety.list(r, env)],
   ['GET', '/v1/safety/holds/:id', (r, env, u, id) => safety.open(r, env, id)],
   ['POST', '/v1/safety/holds/:id', (r, env, u, id) => safety.decide(r, env, id)],

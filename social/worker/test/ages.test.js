@@ -6,7 +6,7 @@ import { world, keyOf } from './harness.js';
 import { oggOpus } from './fakes.js';
 import { bandOfRange, younger } from '../src/age.js';
 
-const HOUR = 3600_000, ALL = { AGE_SIGNAL: 'true', YOUNG_ACCOUNTS: '13_15,16_17', KIDS_SHELF: 'true' };
+const HOUR = 3600_000, ALL = { AGE_SIGNAL: 'true', YOUNG_ACCOUNTS: '13_15,16_17', YOUNG_PLACES: 'any', KIDS_SHELF: 'true' };
 const BORN = { under_13: '2016-03-09', '13_15': '2012-03-09', '16_17': '2009-03-09', adult: '1990-01-01' };
 
 async function town(vars = ALL) {
@@ -392,4 +392,64 @@ test("a parent's no to posting counts at once, whatever is switched off and what
   assert.equal((await w.post('/v1/admin/young', boss, { handle: 'kay', ok: false })).status, 200);
   assert.equal(stored(), 0);
   assert.equal((await again()).body.error, 'parent_first');
+});
+
+const at = (region, country = 'US') => ({ country, regionCode: region });
+const TEEN = { YOUNG_ACCOUNTS: '16_17' };
+
+test('under 18 joins only where it is open, and a place nobody can tell is closed', async () => {
+  const { w, boss } = await town(TEEN);
+  const join = async (handle, born, cf) => {
+    const { code } = (await w.post('/v1/invites', boss, { uses: 1 })).body;
+    return w.call('POST', '/v1/signup', { cf, json: { handle, key: keyOf('test-pass-123'), inviteCode: code, dateOfBirth: born } });
+  };
+  const closed = ['AL', 'CA', 'CO', 'LA', 'MS', 'NE', 'TN', 'TX', 'UT', 'VT'].map((r) => at(r));
+  for (const cf of [...closed, at('ON', 'CA'), at('ENG', 'GB'), { country: 'US' }, { country: 'XX' }, {}, undefined]) {
+    const r = await join('teen_no', BORN['16_17'], cf);
+    assert.equal(r.body.error, 'place_closed', JSON.stringify(cf));
+    assert.deepEqual((await w.call('GET', '/v1/features', { cf })).body.ages.groups, [], JSON.stringify(cf));
+  }
+  // It is never asked of a grown-up.
+  for (const [i, cf] of [...closed.slice(0, 2), undefined].entries()) assert.equal((await join(`grown_${i}`, BORN.adult, cf)).status, 201);
+  assert.deepEqual((await w.call('GET', '/v1/features', { cf: at('MI') })).body.ages.groups, ['16_17']);
+  const teen = await join('teen_yes', BORN['16_17'], at('MI'));
+  assert.equal(teen.status, 201, JSON.stringify(teen.body));
+  assert.equal(teen.body.user.young.state, 'parent');
+  // Only the group that is open, wherever it is.
+  assert.equal((await join('teen_15', BORN['13_15'], at('MI'))).body.error, 'age_required');
+  assert.equal((await join('child', BORN.under_13, at('MI'))).body.error, 'age_required');
+  // The code for a parent isn't made somewhere closed either.
+  assert.equal((await w.call('POST', '/v1/me/young/code', { token: teen.body.token, json: {}, cf: at('TN') })).body.error, 'place_closed');
+  assert.equal((await w.call('POST', '/v1/me/young/code', { token: teen.body.token, json: {}, cf: at('MI') })).status, 200);
+});
+
+test('the list of places can be replaced', async () => {
+  const { w } = await town({ ...TEEN, YOUNG_PLACES: 'US-MI, CA' });
+  const groups = async (cf) => (await w.call('GET', '/v1/features', { cf })).body.ages.groups.length;
+  assert.deepEqual(await Promise.all([at('MI'), at('OH'), at('ON', 'CA'), undefined].map(groups)), [1, 0, 1, 0]);
+});
+
+test('accounts from before birthdays were asked are asked, once younger people can be here', async () => {
+  for (const [vars, asks] of [[{}, undefined], [TEEN, true]]) {
+    const { w, mum, boss } = await town(vars);
+    assert.equal((await w.get('/v1/me', mum)).body.user.askAdult, undefined);
+    w.sql(`UPDATE users SET age_band = 'unknown' RETURNING 1`);
+    assert.equal((await w.get('/v1/me', mum)).body.user.askAdult, asks);
+    assert.equal((await w.get('/v1/me', boss)).body.user.askAdult, undefined);
+  }
+});
+
+test('the pages say who may be here, and change with the setting', async () => {
+  const read = async (vars, path) => new TextDecoder().decode((await world(vars).call('GET', path)).body);
+  const pages = async (vars) => Object.fromEntries(await Promise.all(['/rules', '/privacy', '/terms'].map(async (p) => [p, String(await read(vars, p))])));
+  const off = await pages({}), teens = await pages(TEEN);
+  assert.match(off['/rules'], /You’re 18 or older/);
+  assert.match(off['/privacy'], /isn’t for anyone under 18/);
+  assert.match(off['/terms'], /18 to use Deivox/);
+  assert.match(teens['/rules'], /people of 16 to 17/);
+  assert.doesNotMatch(teens['/rules'], /You’re 18 or older/);
+  assert.match(teens['/privacy'], /people of 16 to 17 can have an account once a parent/);
+  assert.doesNotMatch(teens['/privacy'], /isn’t for anyone under 18|Google Play for your age range/);
+  assert.match(teens['/terms'], /need to be 18 to buy/);
+  assert.match((await pages({ ...TEEN, AGE_SIGNAL: 'true' }))['/privacy'], /Google Play for your age range/);
 });

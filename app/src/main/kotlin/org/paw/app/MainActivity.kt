@@ -109,6 +109,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var eligible by remember { mutableStateOf(PlayAge.allowed(applicationContext)) }
+                // Asked at every start until they said it, in the copy from Google Play alone: whether younger people may be here can change.
+                var looked by remember { mutableStateOf(eligible) }
+                if (org.paw.app.BuildConfig.PLAY && !PlayAge.confirmed(applicationContext)) LaunchedEffect(Unit) {
+                    launch { delay(PlayAge.LOOK_MS); looked = true }
+                    PlayAge.look(applicationContext, org.paw.app.social.SocialApi({ org.paw.app.social.BuildDefaults.SERVER }, { null }))
+                    looked = true
+                    // Nobody is put out in the middle of something: a no counts from the next start.
+                    if (!eligible) eligible = PlayAge.allowed(applicationContext)
+                }
+                if (!eligible && !looked) {
+                    org.paw.app.social.AtTheDoor()
+                    return@MaterialTheme
+                }
                 if (!eligible) {
                     AgeConfirmation(confirm = {
                         PlayAge.confirm(applicationContext)
@@ -121,6 +134,12 @@ class MainActivity : ComponentActivity() {
                 // chat, profile. One for the whole app, with its own settings
                 // and its own player, so a song or an upload outlives this screen.
                 val social = remember { SocialSession.shared(applicationContext) }
+                // An account from before birthdays were asked: its owner is asked here instead of everybody at the door.
+                var said by remember { mutableStateOf(!org.paw.app.BuildConfig.PLAY || PlayAge.confirmed(applicationContext)) }
+                if (!said && social.me?.askAdult == true) {
+                    AgeConfirmation(confirm = { PlayAge.confirm(applicationContext); said = true }, exit = { finish() })
+                    return@MaterialTheme
+                }
                 // Again when somebody signs in. A copy without Google's age check does nothing here.
                 LaunchedEffect(social.signedIn) { social.askAge(this@MainActivity) }
                 // An export waiting for its answer: post it, or send it off the app.

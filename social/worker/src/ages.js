@@ -21,10 +21,27 @@ const DIGITS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 /** The groups that may have accounts. Never under 13: for them there is the shelf, the studio, and a page their parent runs. */
 export const groupsOpen = (env) => String(env.YOUNG_ACCOUNTS || '').split(',').map((s) => s.trim()).filter((s) => s === '13_15' || s === '16_17');
+/**
+ * Where somebody under 18 may join, by where Cloudflare sees them: 'US' is all of it, '-US-CA' all but California, 'any' everywhere.
+ * Left out are the states whose laws ask for more than is built: an age that's checked and not typed, tools for parents, or the
+ * store's own answer. Which law it is stands in docs/age-access/HANDOFF.md. YOUNG_PLACES replaces this list.
+ */
+const PLACES = 'US,-US-AL,-US-CA,-US-CO,-US-LA,-US-MS,-US-NE,-US-TN,-US-TX,-US-UT,-US-VT';
+/** A place nobody can tell counts as closed. It only ever decides for people under 18. */
+export function placeOpen(request, env) {
+  const places = String(env.YOUNG_PLACES || PLACES).split(',').map((s) => s.trim());
+  if (places.includes('any')) return true;
+  const { country, regionCode } = request.cf || {};
+  // In a country with places left out, one that can't be told might be one of them.
+  if (!country || (!regionCode && places.some((p) => p.startsWith(`-${country}-`)))) return false;
+  const here = [country, `${country}-${regionCode}`];
+  return here.some((p) => places.includes(p)) && !here.some((p) => places.includes(`-${p}`));
+}
+export const requireOpenPlace = (request, env) => { if (!placeOpen(request, env)) fail(403, 'place_closed', "Accounts for people under 18 aren't open where you are yet. The studio works without one"); };
 export const signalOn = (env) => flag(env, 'AGE_SIGNAL');
 export const shelfOn = (env) => flag(env, 'KIDS_SHELF');
 const strict = (env) => signalOn(env) || groupsOpen(env).length > 0;
-export const agesFeature = (env) => ({ ask: signalOn(env), groups: groupsOpen(env), shelf: shelfOn(env) });
+export const agesFeature = (env, request) => ({ ask: signalOn(env), groups: placeOpen(request, env) ? groupsOpen(env) : [], shelf: shelfOn(env) });
 
 /** Beyond doubt: the owner, Google's own reviewer, and whoever the owner looked into. What a store says doesn't change it. */
 const settled = (user) => !!(user.owner || user.play_reviewer || (user.age_source === 'reviewed' && user.age_band === 'adult'));
@@ -123,12 +140,17 @@ export async function myAge(request, env) {
       EXISTS (SELECT 1 FROM account_age_signals WHERE user_id = u.id AND band = 'adult') age_adult FROM users u WHERE id = ?`).bind(id).first();
   return privateJson(await ageView(env, user));
 }
-export const ageView = async (env, user) => ({ young: await youngOf(env, user), plain: plainFor(env, user) });
+export const ageView = async (env, user) => ({
+  young: await youngOf(env, user), plain: plainFor(env, user),
+  // From before birthdays were asked. The Google Play copy no longer asks everybody at its door then, so it asks these.
+  ...(groupsOpen(env).length && user.age_band === 'unknown' && !user.owner && !user.play_reviewer && { askAdult: true }),
+});
 
 // A parent's yes ---------------------------------------------------------------
 
 /** POST /v1/me/young/code: eight letters for the grown-up, good for an hour and once. */
 export async function makeCode(request, env) {
+  requireOpenPlace(request, env);
   const user = await requireUser(request, env), t = now(env);
   const code = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => DIGITS[b & 31]).join('');
   await env.DB.prepare(`INSERT INTO young_people (user_id, code_hash, code_until) VALUES (?1, ?2, ?3)
