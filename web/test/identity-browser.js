@@ -111,7 +111,7 @@ try {
   await signout();
   assert.equal(await identity(), undefined);
   await page.goto(town.url + '/account');
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('heading', { name: 'Good to see you' }).waitFor();
   await page.getByLabel('Handle or email').fill('Register_Test');
   await page.getByLabel('Password', { exact: true }).fill('new local password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
