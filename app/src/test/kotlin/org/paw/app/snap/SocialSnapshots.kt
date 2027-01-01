@@ -55,6 +55,8 @@ class SocialSnapshots : SnapshotBase() {
         val s = DemoTown.session(Tab.Feed, handle = null)
         content { SocialShell(s) {} }
         compose.waitForIdle()
+        press("Create a username-based account")
+        compose.waitForIdle()
         snap("social-join")
         val invite = runBlocking { DemoTown.session().api.post("/v1/invites").getString("code") }
         box("yourname").performTextInput("fresh_face")

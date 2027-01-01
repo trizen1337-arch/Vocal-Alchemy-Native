@@ -1,6 +1,6 @@
 # Letting 13 to 17 in: what it takes
 
-January 1, 2027, second version. Branch `claude/beta7-ages`, from `release/beta7` c6219e5f. **All of it is off.** This is a reading of the law, mostly through a tool that summarises
+January 1, 2027, second version. Branch `claude/teens-and-join`, from `release/beta8` 7312f237 (the work on `claude/beta7-ages` is in it). **All of it is off.** This is a reading of the law, mostly through a tool that summarises
 pages. It is no legal advice and no promise.
 
 The owner asked for it that day: teens from 13 on, a parent's email and that parent's yes, no comments, private messages or radio, explicit songs blocked, the public chat in a filtered
@@ -8,7 +8,7 @@ version, each other's music apart from the adults', and no person who checks son
 
 ## The shortest way
 
-1. Join this branch into the next build. Apply `0050_young_mail_and_chat.sql` before its server goes up. The timer that tidies up names its columns every ten minutes, also while all is off, and
+1. Join this branch into the next build. Apply `0050_young_mail_and_chat.sql` and `0051_join_by_email.sql` before its server goes up. The timer that tidies up names them every ten minutes, also while all is off, and
    without them it would fail and leave the rest undone.
 2. Put up its server and website, then hand out its apps.
 3. Choose how the mail goes out (below) and set it up. **Without a sender no account under 18 opens, whatever the settings say.**
@@ -42,7 +42,7 @@ proven parent only under 13, and there are no accounts under 13. In the states t
 
 ## How the mail could go out, and what it costs
 
-None of it is set up. All three send little: one mail for a teen, and one for each new link.
+None of it is set up. All three send little: one mail for a teen, one for each new link, and one for somebody who joins by email (`docs/joining.md`).
 
 | | Costs | Takes |
 | --- | --- | --- |
@@ -113,7 +113,7 @@ Only when the copy there is to let 13 to 17 in. Google's Families policy is abou
 About fifteen minutes, on the test server, once a sender is set up there. One phone, and a mailbox you can open. Use made-up names and delete the account at the end.
 
 1. Open the app. The Google Play copy shouldn't ask about 18.
-2. Join with a date of birth that makes you 14. It should ask for a parent's email address. Give one you can open.
+2. Tap **Create a username-based account** and join with a date of birth that makes you 14. It should ask for a parent's email address. Give one you can open.
 3. Open the mail and its link, on another device if you can. Read the page as a parent would. Say yes with both switches off.
 4. Back in the app tap **Look again**. You should see Songs, Studio and Me, and no chats, comments, search or shop.
 5. Play a song to its end. Nothing should play after it.

@@ -53,6 +53,10 @@ export function reserveVerified(env, scope, id) {
 export async function reserveMail(env, id, hash) {
   await reserve(env, [[`young-mail:${id}`, 3], [`young-mail:${hash}`, 5]], DAY, "That's all the mail for today. Look in the spam folder too, or try again tomorrow");
 }
+/** A code for joining: so many a day for one address. */
+export async function reserveCodeMail(env, hash) { await reserve(env, [[`code-mail:${hash}`, 5]], DAY, "That's all the mail for today. Look in the spam folder too, or try again tomorrow"); }
+export const emailHash = (env, email) => keyed(env, 'join-email', email);
+export const mailCode = (env, value) => keyed(env, 'join-code', value);
 /** What stands for a parent's address. The address itself is never kept. */
 export const parentHash = (env, email) => keyed(env, 'young-parent', email);
 

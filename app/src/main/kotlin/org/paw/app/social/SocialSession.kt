@@ -949,8 +949,8 @@ class SocialSession(context: Context, val scope: CoroutineScope, prefs: SharedPr
 
     private val device: String get() = "${android.os.Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${android.os.Build.MODEL}"
 
-    suspend fun signup(handle: String, name: String, invite: String, dateOfBirth: String, password: String, referral: String = "", hereFor: String = "make") =
-        arrive(api.signup(handle, name, invite, dateOfBirth, PasswordKey.of(handle, password), device, referral, hereFor, ageSignal()))
+    suspend fun signup(handle: String, name: String, invite: String, dateOfBirth: String, password: String, referral: String = "", hereFor: String = "make", email: String? = null, emailCode: String? = null) =
+        arrive(api.signup(handle, name, invite, dateOfBirth, PasswordKey.of(handle, password), device, referral, hereFor, ageSignal(), email, emailCode, email?.let { PasswordKey.forEmail(it, password) }))
     suspend fun finishGoogle(flow: JSONObject, code: String, signup: JSONObject?, link: Boolean): JSONObject {
         signup?.put("ageSignal", ageSignal())
         val result = api.post("/v1/google/finish", "state" to flow.getString("state"),

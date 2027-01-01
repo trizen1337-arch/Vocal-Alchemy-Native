@@ -16,6 +16,7 @@ try {
   const page = await browser.newPage(process.env.DEVICE ? playwright.devices[process.env.DEVICE] : { viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(45000);
   await page.goto(town.url + '/account');
+  await page.getByRole('button', { name: 'Create a username-based account' }).click();
   const confirm = page.getByLabel('Confirm password', { exact: true });
   const date = page.getByLabel('Date of birth');
   assert.equal(await date.inputValue(), '');
@@ -78,9 +79,9 @@ try {
   const recovery = await page.locator('.codebox').innerText();
   await page.context().clearCookies();
   await page.goto(town.url + '/account');
-  await page.getByLabel('Date of birth').waitFor();
+  await page.getByRole('heading', { name: 'Join Deivox' }).waitFor();
   assert.equal(await page.getByRole('heading', { name: 'Write this down' }).count(), 0);
-  await page.getByRole('button', { name: 'I have an account' }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByLabel('Handle or email').fill('Register_Test');
   await page.getByRole('button', { name: 'I lost my password' }).click();
   await page.getByLabel('Code', { exact: true }).fill(recovery);
@@ -98,7 +99,7 @@ try {
   await signout();
   assert.equal(await identity(), undefined);
   await page.goto(town.url + '/account');
-  await page.getByRole('button', { name: 'I have an account' }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByLabel('Handle or email').fill('Register_Test');
   await page.getByLabel('Password', { exact: true }).fill('new local password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

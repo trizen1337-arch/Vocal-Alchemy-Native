@@ -9,6 +9,7 @@ import { hasContact } from './moderation.js';
 import { RULES_VERSION } from './communityRules.js';
 import { RULES } from './rules.js';
 import { groupsOpen, signalOn } from './ages.js';
+import { mailOn } from './youngMail.js';
 
 const RULES_DATE = 'December 25, 2026';
 const PRIVACY_DATE = 'January 1, 2027';
@@ -89,7 +90,7 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <li>Your handle, artist name, and whatever you add to your page: picture, motto, city, links</li>
 <li>Your songs, beats, pictures, lyrics, comments and messages</li>
 <li>What you do here: who you follow and block, likes, listens, judging, votes, contests, leagues, crews, credits, membership, and whose pages you visit</li>
-<li>Your age group, worked out from the date of birth you type when you join. The date itself isn’t kept${signalOn(env) ? '. The Android app from Google Play may also ask Google Play for your age range, and only the group is kept of that too' : ''}</li>
+${mailOn(env) ? '<li>If you join by email, that address, so that you can sign in with it. We send a code there first. Nobody else on Deivox sees it</li>\n' : ''}<li>Your age group, worked out from the date of birth you type when you join. The date itself isn’t kept${signalOn(env) ? '. The Android app from Google Play may also ask Google Play for your age range, and only the group is kept of that too' : ''}</li>
 <li>Who invited you, when you joined and when you were last around</li>
 <li>Whether you said you’re here to listen, to make music, or both. Only you see it, and you change it in Settings</li>
 <li>When you agreed to the house rules, until you take that back in Settings</li>

@@ -14,7 +14,7 @@ import { VERSION } from './version.js';
 
 const handleHint = 'Unique handle, ignoring case. Use 3–20 letters, numbers or underscores. Replace spaces with underscores.';
 const handleNotEmail = 'A code belongs to a handle. Type your handle here, not your email.';
-const signupField = { bad_handle: 'handle', handle_taken: 'handle', bad_invite: 'invite', invite_required: 'invite', bad_referral: 'referral', age_required: 'dateOfBirth' };
+const signupField = { email_taken: 'mail', bad_email_code: 'mail', email_expired: 'mail', bad_handle: 'handle', handle_taken: 'handle', bad_invite: 'invite', invite_required: 'invite', bad_referral: 'referral', age_required: 'dateOfBirth' };
 // Fixed categories only. Never include entered values or raw network errors.
 function authMessage(e, operation) {
   if (e.code === 'google_expired') return 'Google sign-in expired. Start again. [DX-GOOGLE-EXPIRED]';
@@ -33,16 +33,20 @@ const LONG = `At least ${MIN_PASSWORD} characters. A few words in a row are hard
 export const beside = (path) => window.open(path, '_blank', 'noopener');
 /** Joining, signing in, or getting back in with the code that was written down. */
 export function AccountScreen({ params }) {
-  const [way, setWay] = useState('join');
-  const [f, set] = useState({ handle: '', name: '', invite: params?.get('invite') || '', referral: params?.get('referral') || '', password: '', confirm: '', code: '', dateOfBirth: '', hereFor: 'both' });
+  // Somebody with an invitation is past choosing. Everybody else picks a way first.
+  const [way, setWay] = useState(params?.get('invite') || params?.get('referral') ? 'join' : 'pick'), [via, setVia] = useState(null), googleFlow = useState(null), [note, setNote] = useState('');
+  const [f, set] = useState({ handle: '', name: '', invite: params?.get('invite') || '', referral: params?.get('referral') || '', password: '', confirm: '', code: '', dateOfBirth: '', email: '', mailCode: '', hereFor: 'both' });
   const [needCode, setNeed] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(null);
   const submitting = useRef(false);
-  const on = (k) => (v) => { setWrong(null); set((o) => ({ ...o, [k]: v })); }, to = (w) => { setWay(w); setWrong(null); setNeed(false); set(o => ({ ...o, confirm: '', code: '' })); };
-  const h = f.handle.trim().replace(/^@/, '').toLowerCase(), join = way === 'join', into = way === 'in', back = way === 'back';
-  const ages = useFeatures().ages, enrollment = useLoad(join ? 'enrollment' : null, () => api.get('/v1/enrollment'));
+  const on = (k) => (v) => { setWrong(null); set((o) => ({ ...o, [k]: v })); }, to = (w, by = null) => { setWay(w); setVia(by); setNote(''); setWrong(null); setNeed(false); set(o => ({ ...o, confirm: '', code: '' })); };
+  const h = f.handle.trim().replace(/^@/, '').toLowerCase(), join = way === 'join', into = way === 'in', back = way === 'back', pick = way === 'pick';
+  // Under 18 goes on with a username, whatever was picked. What they typed stays.
+  const byName = (e) => { if (e.code !== 'young_password') return false; to('join'); setNote(e.message); set((o) => ({ ...o, email: '', mailCode: '' })); return true; };
+  const ages = useFeatures().ages, enrollment = useLoad(join || pick ? 'enrollment' : null, () => api.get('/v1/enrollment'));
   const handleError = join && f.handle.trim() && !/^[a-z0-9_]{3,20}$/i.test(h) ? handleHint : back && h.includes('@') ? handleNotEmail : null;
   const fieldError = (field) => wrong?.field === field ? wrong.message : null;
   const signupError = (e) => {
+    if (byName(e)) return true;
     const field = join && signupField[e.code];
     if (!field) return false;
     setWrong({ field, message: e.message });
@@ -59,7 +63,7 @@ export function AccountScreen({ params }) {
     submitting.current = true;
     setBusy(true); setWrong(null);
     try {
-      if (join) await session.signup({ handle: h, name: f.name.trim(), invite: f.invite.trim(), referral: f.referral.trim(), password: f.password, dateOfBirth: f.dateOfBirth, hereFor: f.hereFor }); else if (into) await session.login(h, f.password, f.code.trim()); else await session.claim(h, f.password, f.code.trim());
+      if (join) await session.signup({ handle: h, name: f.name.trim(), invite: f.invite.trim(), referral: f.referral.trim(), password: f.password, dateOfBirth: f.dateOfBirth, hereFor: f.hereFor, ...(via === 'mail' && { email: f.email.trim().toLowerCase(), emailCode: f.mailCode }) }); else if (into) await session.login(h, f.password, f.code.trim()); else await session.claim(h, f.password, f.code.trim());
     } catch (e) {
       if (e.code === 'code_needed') setNeed(true);
       else if (!signupError(e)) {
@@ -68,9 +72,23 @@ export function AccountScreen({ params }) {
       }
     } finally { submitting.current = false; setBusy(false); }
   };
+  const links = html`<p class="rulelinks">${[['House rules', '/rules'], ['Privacy', '/privacy'], ['Takedowns', '/takedown']].map(([t, p]) => html`<a key=${p} href=${p} target="_blank" rel="noopener">${t}</a>`)}</p>
+    <${TextAction} className="middle" text="Something isn't working" onClick=${() => session.open('/problem')}/>`;
+  const google = (signup) => html`<${GoogleEntry} held=${googleFlow} available=${!busy && (!join || ready)} onSignupError=${signupError} onNew=${() => { to('join', 'google'); setNote('One more step: pick a handle, and a password for when Google isn’t around.'); }} signup=${signup}/>`;
+  if (pick) return html`<div class="page account"><${Scroll}><div class="accountform joinways"><${Wordmark} width=${150}/>
+    <h1 class="h1">Join Deivox</h1><p class="dim">Create. Connect. Be heard.</p>
+    ${google(null)}
+    ${enrollment.value?.email && html`<${Push} className="tall" look="quiet" icon="Mail" text="Continue with email" onClick=${() => to('mail')}/>`}
+    <${Push} className="tall" icon="Person" text="Create a username-based account" onClick=${() => to('join')}/>
+    <p class="small mid">Already a member? <${TextAction} text="Sign in" onClick=${() => to('in')}/></p><${TextAction} className="middle" text="Recover your account" onClick=${() => to('back')}/>
+    ${ages?.shelf && html`<${TextAction} className="middle" text="Hear songs without an account" onClick=${() => session.open('/shelf')}/>`}
+    ${links}</div><//></div>`;
+  if (way === 'mail') return html`<div class="page account"><${Scroll}><div class="accountform"><${Wordmark} width=${150}/><${MailStep} f=${f} on=${on} taken=${() => to('in')} young=${byName} done=${() => to('join', 'mail')}/>
+    <${TextAction} className="middle" text="Another way to join" onClick=${() => to('pick')}/>${links}</div><//></div>`;
   return html`<div class="page account"><${Scroll}><form class="accountform" onSubmit=${(e) => { e.preventDefault(); go(); }}><${Wordmark} width=${150}/>
     <h1 class="h1">${join ? (f.hereFor === 'listen' ? 'Hear new artists first' : 'Get heard by people who write too') : into ? 'Good to see you' : 'Get back in'}</h1>
     <p class="dim">${join ? (f.hereFor === 'listen' ? 'Radio without ads, playlists, battles to vote on, and chats with the people behind the songs.' : 'Every song you post is judged without your name on it. Battle, collab and run with a crew.') : into ? 'Your studio works without this. Signing in is for the rest.' : 'With the recovery code you wrote down when you joined, or a reset code from the team.'}</p>
+    ${note && html`<p class="small" role="status">${note}</p>`}${join && via === 'mail' && html`<p class="small">${f.email.trim()} is yours. You can sign in with it or with your handle.</p>${fieldError('mail') && html`<p class="wrong" role="alert">${fieldError('mail')} <${TextAction} text="Back to the code" onClick=${() => to('mail')}/></p>`}`}
     ${join && html`<${HereFor} value=${f.hereFor} onChange=${on('hereFor')}/>`}
     <${Labeled} label=${into ? "Handle or email" : "Handle"} value=${f.handle} onInput=${(v) => { on('handle')(v); setNeed(false); }} placeholder="yourname" max=${into ? 254 : 21} name="username" autocomplete="username" hint=${join ? handleHint : null} error=${handleError || fieldError('handle')} errorId="signup-handle-error"/>
     ${join && html`<${Labeled} label=${f.hereFor === 'listen' ? 'Name' : 'Artist name'} value=${f.name} onInput=${on('name')} placeholder=${f.hereFor === 'listen' ? 'How people see you' : "How it's written on a cover"} max=${40} capitals hint="Optional display name. Spaces and punctuation are welcome."/>`}${back && html`<${Labeled} label="Code" value=${f.code} onInput=${on('code')} placeholder="XXXX-XXXX-XXXX-XXXX" max=${40} error=${fieldError('code')} errorId="claim-code-error"/>`}
@@ -83,15 +101,29 @@ export function AccountScreen({ params }) {
       <div class="labeled"><label class="small">Date of birth <input class="input" type="date" autocomplete="off" aria-invalid=${fieldError('dateOfBirth') ? 'true' : undefined} aria-describedby=${fieldError('dateOfBirth') ? 'signup-date-error' : undefined} value=${f.dateOfBirth} onInput=${e => on('dateOfBirth')(e.target.value)}/></label>${fieldError('dateOfBirth') && html`<span class="wrong" role="alert" id="signup-date-error">${fieldError('dateOfBirth')}</span>`}</div>`}
     ${wrong && !wrong.field && html`<p class="wrong" role="alert">${wrong.message}</p>`}
     ${wrong?.field === 'dateOfBirth' && ages?.shelf && html`<${Push} text="Hear songs without an account" look="quiet" onClick=${() => session.open('/shelf')}/>`}
-    <${Push} type="submit" className="tall" text=${busy ? 'One moment' : join ? 'Join' : into ? 'Sign in' : 'Set the password and sign in'} disabled=${!ready || busy}/>
-    ${!back && html`<${GoogleEntry} available=${!busy && (!join || ready)} onSignupError=${signupError} signup=${join ? async () => ({
+    ${!(join && via === 'google') && html`<${Push} type="submit" className="tall" text=${busy ? 'One moment' : join ? 'Join' : into ? 'Sign in' : 'Set the password and sign in'} disabled=${!ready || busy}/>`}
+    ${!back && via !== 'mail' && google(join ? async () => ({
       handle: h, displayName: f.name.trim(), inviteCode: f.invite.trim(), referralCode: f.referral.trim(), dateOfBirth: f.dateOfBirth, hereFor: f.hereFor,
       key: await passwordKey(h, f.password), device: device(),
-    }) : null}/>`}
-    ${join ? html`<${Push} text="I have an account" look="quiet" onClick=${() => to('in')}/>` : into ? html`<${Push} text="Join instead" look="quiet" onClick=${() => to('join')}/><${TextAction} className="middle" text="I lost my password" onClick=${() => to('back')}/>` : html`<${TextAction} className="middle" text="Back to signing in" onClick=${() => to('in')}/>`}
+    }) : null)}
+    ${join ? html`<${Push} text="I have an account" look="quiet" onClick=${() => to('in')}/><${TextAction} className="middle" text="Another way to join" onClick=${() => to('pick')}/>` : into ? html`<${Push} text="Join instead" look="quiet" onClick=${() => to('pick')}/><${TextAction} className="middle" text="I lost my password" onClick=${() => to('back')}/>` : html`<${TextAction} className="middle" text="Back to signing in" onClick=${() => to('in')}/>`}
     ${join && html`<p class="tiny mid">Your password never leaves this phone; only a scrambled key made from it does.</p><p class="tiny mid">You’ll be asked to accept the house rules before posting.</p>`}
-    <p class="rulelinks">${[['House rules', '/rules'], ['Privacy', '/privacy'], ['Takedowns', '/takedown']].map(([t, p]) => html`<a key=${p} href=${p} target="_blank" rel="noopener">${t}</a>`)}</p>
-    <${TextAction} className="middle" text="Something isn't working" onClick=${() => session.open('/problem')}/></form><//></div>`;
+    ${links}</form><//></div>`;
+}
+/** An address and a birthday, then the code from the mail. The birthday comes first because under 18 no address is kept (emailJoin.js on the server). */
+function MailStep({ f, on, done, taken, young }) {
+  const [sent, setSent] = useState(false), [busy, setBusy] = useState(false), [wrong, setWrong] = useState(null), email = f.email.trim().toLowerCase();
+  const go = (block) => async () => { setBusy(true); setWrong(null); try { await block(); } catch (e) { if (!young(e)) setWrong({ taken: e.code === 'email_taken', message: authMessage(e, 'JOIN') }); } finally { setBusy(false); } };
+  const send = go(async () => { await api.post('/v1/email/start', { email, dateOfBirth: f.dateOfBirth }); on('mailCode')(''); setSent(true); });
+  const check = go(async () => { await api.post('/v1/email/check', { email, emailCode: f.mailCode }); done(); });
+  return html`<h1 class="h1">${sent ? 'Look in your mail' : 'Join with your email'}</h1>
+    ${sent ? html`<p class="dim">We sent six digits to ${email}. They work for 15 minutes. The mail can land in your spam folder.</p>
+      <${Labeled} label="Six digits from the mail" value=${f.mailCode} onInput=${(x) => on('mailCode')(x.replace(/\D/g, ''))} max=${6} mode="numeric" autocomplete="one-time-code"/>`
+    : html`<${Labeled} label="Email" type="email" value=${f.email} onInput=${on('email')} max=${254} autocomplete="email"/>
+      <div class="labeled"><label class="small">Date of birth <input class="input" type="date" autocomplete="off" value=${f.dateOfBirth} onInput=${(e) => on('dateOfBirth')(e.target.value)}/></label></div>`}
+    ${wrong && html`<p class="wrong" role="alert">${wrong.message}</p>`}${wrong?.taken && html`<${Push} text="Sign in" look="quiet" onClick=${taken}/>`}
+    ${sent ? html`<${Push} className="tall" text="Next" disabled=${busy || f.mailCode.length !== 6} onClick=${check}/><${TextAction} className="middle" text="Send a new one" onClick=${busy ? undefined : send}/>`
+    : html`<${Push} className="tall" text=${busy ? 'One moment' : 'Send me a code'} disabled=${busy || !f.dateOfBirth || !/^\S+@\S+\.\S+$/.test(email)} onClick=${send}/>`}`;
 }
 /** What brings somebody here. It decides what the app shows first, and Settings changes it. */
 const HERE_FOR = [['listen', 'Listener', 'A simpler app: listen, vote and chat, without the studio. You can change this in Settings.'], ['make', 'Artist', 'The studio, beats, battles and your own page.'], ['both', 'Both', 'Everything Deivox has.']];
@@ -127,12 +159,13 @@ export function SettingsPage() {
 }
 const size = (b) => (b >= 2 ** 30 ? `${(b / 2 ** 30).toFixed(1)} GB` : `${Math.floor(b / 1048576)} MB`);
 export const GOOGLE_OVER = ['google_cancelled', 'google_expired'];
-function GoogleEntry({ available = true, signup = null, link = false, onChanged = () => {}, onSignupError = () => false }) {
+function GoogleEntry({ available = true, signup = null, link = false, onChanged = () => {}, onSignupError = () => false, onNew = null, held }) {
   const status = useLoad(link ? 'google-link-status' : 'google-availability', () => api.get('/v1/google'));
   const enabled = status.value?.enabled && (!link || status.value.canLink);
-  const [flow, setFlow] = useState(null), [busy, setBusy] = useState(false);
+  // Joining keeps it, because its screens come and go while Google is open.
+  const own = useState(null), [flow, setFlow] = held ?? own, [busy, setBusy] = useState(false);
   const [error, setError] = useState(''), [code, setCode] = useState(''), [needCode, setNeedCode] = useState(false);
-  // The same flow goes on when they change between joining and signing in. What was wrong was about the other one.
+  // What was wrong was about the other one of joining and signing in.
   useEffect(() => setError(''), [!!signup]);
   const unlink = link && status.value?.linked && html`<${MenuRow} text="Unlink Google sign-in" g="Lock" onClick=${() => session.guarded(async () => {
     await api.delete('/v1/me/google'); status.again(); onChanged(); session.say('Google sign-in unlinked');
@@ -158,7 +191,7 @@ function GoogleEntry({ available = true, signup = null, link = false, onChanged 
         state: flow.state, poll: flow.poll, code, device: device(), signup: signup ? await signup() : undefined,
       });
       if (result.pending) setError('Finish in the Google tab, then try again.');
-      else if (result.signupRequired) setError('Choose Join to set up a new account.');
+      else if (result.signupRequired) onNew();
       else {
         if (link && !result.linked) throw new ApiError(502, 'incomplete', 'Incomplete Google response');
         setFlow(null);

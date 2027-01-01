@@ -97,7 +97,31 @@ try {
   await kid.reload();
   await bar.getByRole('button', { name: 'Songs', exact: true }).click();
   await kid.getByText('Ask a parent or guardian', { exact: true }).waitFor();
-  console.log('Youth browser: shelf, restricted routes, the link in the mail, both switches, the filtered chat and revocation passed.');
+  // Joining by email, now that the demo town sends some. Under 18 goes on with a username, before any mail.
+  const lastMail = (await api('GET', '/demo/mail')).to;
+  const fresh = await page(null);
+  await fresh.goto(town.url + '/account');
+  await fresh.getByRole('button', { name: 'Continue with email', exact: true }).click();
+  await fresh.getByLabel('Email', { exact: true }).fill('new@home.test');
+  await fresh.getByLabel('Date of birth').fill(born.toISOString().slice(0, 10));
+  await fresh.getByRole('button', { name: 'Send me a code', exact: true }).click();
+  await fresh.getByText(/Under 18, join with a username/).waitFor();
+  assert.equal((await api('GET', '/demo/mail')).to, lastMail);
+  await fresh.getByText('Another way to join', { exact: true }).click();
+  await fresh.getByRole('button', { name: 'Continue with email', exact: true }).click();
+  await fresh.getByLabel('Email', { exact: true }).fill('new@home.test');
+  await fresh.getByLabel('Date of birth').fill('1990-01-01');
+  await fresh.getByRole('button', { name: 'Send me a code', exact: true }).click();
+  await fresh.getByText('Look in your mail', { exact: true }).waitFor();
+  await fresh.getByLabel('Six digits from the mail').fill(/^\d{6}/.exec((await api('GET', '/demo/mail')).text)[0]);
+  await fresh.getByRole('button', { name: 'Next', exact: true }).click();
+  await fresh.getByText(/new@home.test is yours/).waitFor();
+  await fresh.getByLabel('Handle', { exact: true }).fill('by_mail');
+  for (const k of ['Password', 'Confirm password']) await fresh.getByLabel(k, { exact: true }).fill('a long password here');
+  await fresh.getByLabel('Invite code', { exact: true }).fill((await api('POST', '/v1/invites', boss, { uses: 1 })).code);
+  await fresh.getByRole('button', { name: 'Join', exact: true }).click();
+  await fresh.getByRole('heading', { name: 'Write this down' }).waitFor();
+  console.log('Youth browser: shelf, restricted routes, the link in the mail, both switches, the filtered chat, revocation and joining by email passed.');
 } finally {
   await browser?.close();
   town.stop();

@@ -46,7 +46,7 @@ import org.paw.app.ui.Colors
 
 // Getting in, staying in and keeping others out.
 
-private enum class Way { Join, In, Back }
+private enum class Way { Pick, Mail, Join, In, Back }
 private fun authFailure(way: Way, error: IOException): String {
     if (error is ApiException) {
         if (error.status == 426 || error.code == "update_app") return "Update Deivox and sign in again. [DX-UPDATE]"
@@ -54,13 +54,13 @@ private fun authFailure(way: Way, error: IOException): String {
     }
     val kind = if (error is ApiException && error.status != 0) "SERVICE" else "NETWORK"
     return when (way) {
-        Way.Join -> "Could not confirm registration. Try signing in with the same handle before joining again. [DX-JOIN-$kind]"
+        Way.Join, Way.Pick, Way.Mail -> "Could not confirm registration. Try signing in with the same handle before joining again. [DX-JOIN-$kind]"
         Way.Back -> "Could not confirm reset. Try signing in with the new password before retrying. [DX-RESET-$kind]"
         Way.In -> "Could not confirm sign-in. Check your connection and retry. [DX-LOGIN-$kind]"
     }
 }
 
-private enum class SignupField { Handle, Invite, Referral, Birth, Code }
+private enum class SignupField { Handle, Invite, Referral, Birth, Code, Mail }
 private const val HANDLE_HINT = "Unique handle, ignoring case. Use 3–20 letters, numbers or underscores. Replace spaces with underscores."
 private val signupHandle = Regex("[a-z0-9_]{3,20}")
 private fun signupField(code: String): SignupField? = when (code) {
@@ -68,6 +68,7 @@ private fun signupField(code: String): SignupField? = when (code) {
     "bad_invite", "invite_required" -> SignupField.Invite
     "bad_referral" -> SignupField.Referral
     "age_required" -> SignupField.Birth
+    "email_taken", "bad_email_code", "email_expired" -> SignupField.Mail
     else -> null
 }
 
@@ -85,7 +86,12 @@ fun AccountScreen(session: SocialSession) {
         }
         return
     }
-    var way by rememberSaveable { mutableStateOf(Way.Join) }
+    // Everybody picks a way first. Somebody with a referral is past that.
+    var way by rememberSaveable { mutableStateOf(Way.Pick) }
+    var via by rememberSaveable { mutableStateOf<String?>(null) }
+    var note by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var mailCode by remember { mutableStateOf("") }
     var handle by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var invite by rememberSaveable { mutableStateOf("") }
@@ -114,7 +120,16 @@ fun AccountScreen(session: SocialSession) {
     var wrongField by remember { mutableStateOf<SignupField?>(null) }
     // What was wrong is about what stood there then.
     LaunchedEffect(way, handle, password, code, invite, referral, dateOfBirth) { if (!busy) { wrong = null; wrongField = null } }
+    fun go(to: Way, by: String? = null, say: String = "") { way = to; via = by; note = say; wrong = null; wrongField = null }
+    // Under 18 goes on with a username, whatever was picked. What they typed stays.
+    fun byName(e: ApiException): Boolean {
+        if (e.code != "young_password") return false
+        email = ""; mailCode = ""
+        go(Way.Join, say = e.message.orEmpty())
+        return true
+    }
     fun showSignupError(e: ApiException): Boolean {
+        if (byName(e)) return true
         val field = when {
             way == Way.Join -> signupField(e.code)
             e.code == "bad_login" -> SignupField.Handle
@@ -134,8 +149,8 @@ fun AccountScreen(session: SocialSession) {
         else -> null
     }
     val matches = way == Way.In || confirmation == password
-    val ready = matches && handleError == null && (!play || old || way == Way.Join) && h.length >= 3 && password.length >= PasswordKey.SHORTEST && when (way) { Way.Join -> dateOfBirth.isNotBlank(); Way.In -> !needCode || code.length >= 6; Way.Back -> code.isNotBlank() }
-    val go = {
+    val ready = matches && handleError == null && (!play || old || way == Way.Join) && h.length >= 3 && password.length >= PasswordKey.SHORTEST && when (way) { Way.Join -> dateOfBirth.isNotBlank(); Way.In -> !needCode || code.length >= 6; Way.Back -> code.isNotBlank(); else -> false }
+    val submit = {
         if (ready && !busy) {
             busy = true
             wrong = null
@@ -143,9 +158,10 @@ fun AccountScreen(session: SocialSession) {
             session.scope.launch {
                 try {
                     when (way) {
-                        Way.Join -> session.signup(h, name.trim(), invite.trim(), dateOfBirth, password, referral.trim(), hereFor)
+                        Way.Join -> session.signup(h, name.trim(), invite.trim(), dateOfBirth, password, referral.trim(), hereFor, email.trim().lowercase().takeIf { via == "mail" }, mailCode.takeIf { via == "mail" })
                         Way.In -> session.login(h, password, code.trim())
                         Way.Back -> session.claim(h, password, code.trim())
+                        else -> {}
                     }
                 } catch (e: ApiException) {
                     if (e.code == "code_needed") needCode = true else if (!showSignupError(e)) wrong = authFailure(way, e)
@@ -157,15 +173,39 @@ fun AccountScreen(session: SocialSession) {
         Column(Modifier.widthIn(max = 460.dp).fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(15.dp)) {
             Spacer(Modifier.height(30.dp))
             Wordmark(150.dp)
-            Text(when (way) { Way.Join -> if (hereFor == "listen") "Hear new artists first" else "Get heard by people who write too"; Way.In -> "Good to see you"; Way.Back -> "Get back in" }, style = Type.h1)
-            Text(when (way) { Way.Join -> if (hereFor == "listen") "Radio without ads, playlists, battles to vote on, and chats with the people behind the songs." else "Every song you post is judged without your name on it. Battle, collab and run with a crew."; Way.In -> "Your studio works without this. Signing in is for the rest."; Way.Back -> "With the recovery code you wrote down when you joined, or a reset code from the team." }, style = Type.body.copy(color = Colors.dim))
+            val google: @Composable ((suspend () -> org.json.JSONObject)?) -> Unit = { signup ->
+                GoogleEntry(session, googleFlow, { googleFlow = it }, available = !busy && (way != Way.Join || ready), onSignupError = ::showSignupError, signup = signup,
+                    onNew = { go(Way.Join, "google", "One more step: pick a handle, and a password for when Google isn’t around.") })
+            }
+            if (way == Way.Pick) {
+                Text("Join Deivox", style = Type.h1)
+                Text("Create. Connect. Be heard.", style = Type.body)
+                google(null)
+                if (enrollment.value?.optBoolean("email") == true) Push("Continue with email", { go(Way.Mail) }, Modifier.fillMaxWidth(), look = Look.Quiet, icon = Glyph.Mail, height = 52.dp)
+                Push("Create a username-based account", { go(Way.Join) }, Modifier.fillMaxWidth(), icon = Glyph.Person, height = 52.dp)
+                Row(Modifier.align(Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Already a member?", style = Type.small)
+                    TextAction("Sign in", { go(Way.In) })
+                }
+                TextAction("Recover your account", { go(Way.Back) }, Modifier.align(Alignment.CenterHorizontally))
+            } else if (way == Way.Mail) {
+                MailStep(session, email, { email = it }, mailCode, { mailCode = it }, dateOfBirth, { BirthFields(month, day, year, { month = it }, { day = it }, { year = it }) }, ::byName, { go(Way.In) }, { go(Way.Join, "mail") })
+                TextAction("Another way to join", { go(Way.Pick) }, Modifier.align(Alignment.CenterHorizontally))
+            } else {
+            Text(when (way) { Way.Join -> if (hereFor == "listen") "Hear new artists first" else "Get heard by people who write too"; Way.In -> "Good to see you"; else -> "Get back in" }, style = Type.h1)
+            Text(when (way) { Way.Join -> if (hereFor == "listen") "Radio without ads, playlists, battles to vote on, and chats with the people behind the songs." else "Every song you post is judged without your name on it. Battle, collab and run with a crew."; Way.In -> "Your studio works without this. Signing in is for the rest."; else -> "With the recovery code you wrote down when you joined, or a reset code from the team." }, style = Type.body.copy(color = Colors.dim))
+            if (note.isNotEmpty()) Text(note, style = Type.small)
+            if (way == Way.Join && via == "mail") {
+                Text("${email.trim()} is yours. You can sign in with it or with your handle.", style = Type.small)
+                wrong.takeIf { wrongField == SignupField.Mail }?.let { SignupError(it); TextAction("Back to the code", { go(Way.Mail) }) }
+            }
             if (way == Way.Join) HereFor(hereFor) { hereFor = it }
             Labeled(if (way == Way.In) "Handle or email" else "Handle", handle, { handle = it; needCode = false }, "yourname", maxLength = if (way == Way.In) 254 else 21, hint = if (way == Way.Join && handleError == null) HANDLE_HINT else null)
             SignupError(handleError ?: wrong.takeIf { wrongField == SignupField.Handle })
             if (way == Way.Join) Labeled(if (hereFor == "listen") "Name" else "Artist name", name, { name = it }, if (hereFor == "listen") "How people see you" else "How it's written on a cover", maxLength = 40, capitals = true, hint = "Optional display name. Spaces and punctuation are welcome.")
             if (way == Way.Back) Labeled("Code", code, { code = it }, "XXXX-XXXX-XXXX-XXXX", maxLength = 40)
             if (way == Way.Back) SignupError(wrong.takeIf { wrongField == SignupField.Code })
-            PasswordInput(if (way == Way.Back) "New password" else "Password", password, { password = it }, hint = if (way != Way.In) "At least ${PasswordKey.SHORTEST} characters. A few words in a row are hard to guess and easy to keep" else null, onDone = if (way == Way.In) go else null)
+            PasswordInput(if (way == Way.Back) "New password" else "Password", password, { password = it }, hint = if (way != Way.In) "At least ${PasswordKey.SHORTEST} characters. A few words in a row are hard to guess and easy to keep" else null, onDone = if (way == Way.In) submit else null)
             if (way != Way.In) {
                 PasswordInput("Confirm password", confirmation, { confirmation = it })
                 if (confirmation.isNotEmpty() && !matches) SignupError("Passwords differ. Type the same password in both fields.")
@@ -181,10 +221,7 @@ fun AccountScreen(session: SocialSession) {
                 }
             }
             if (way == Way.Join) {
-                Text("Date of birth", style = Type.body)
-                Labeled("Month", month, { month = it.filter(Char::isDigit) }, "MM", maxLength = 2, type = KeyboardType.Number)
-                Labeled("Day", day, { day = it.filter(Char::isDigit) }, "DD", maxLength = 2, type = KeyboardType.Number)
-                Labeled("Year", year, { year = it.filter(Char::isDigit) }, "YYYY", maxLength = 4, type = KeyboardType.Number)
+                BirthFields(month, day, year, { month = it }, { day = it }, { year = it })
                 SignupError(wrong.takeIf { wrongField == SignupField.Birth })
             }
             if (way != Way.Join && play) {
@@ -194,20 +231,21 @@ fun AccountScreen(session: SocialSession) {
                 }
             }
             SignupError(wrong.takeIf { wrongField == null })
-            Push(if (busy) "One moment" else when (way) { Way.Join -> "Join"; Way.In -> "Sign in"; Way.Back -> "Set the password and sign in" }, go, Modifier.fillMaxWidth(), enabled = ready && !busy, height = 52.dp)
-            if (way != Way.Back && (!play || old || way == Way.Join)) {
-                GoogleEntry(session, googleFlow, { googleFlow = it }, available = !busy && (way != Way.Join || ready), onSignupError = ::showSignupError, signup = if (way != Way.Join) null else ({
+            if (!(way == Way.Join && via == "google")) Push(if (busy) "One moment" else when (way) { Way.In -> "Sign in"; Way.Back -> "Set the password and sign in"; else -> "Join" }, submit, Modifier.fillMaxWidth(), enabled = ready && !busy, height = 52.dp)
+            if (way != Way.Back && via != "mail" && (!play || old || way == Way.Join)) {
+                google(if (way != Way.Join) null else ({
                     org.json.JSONObject().put("handle", h).put("displayName", name.trim()).put("inviteCode", invite.trim())
                         .put("referralCode", referral.trim()).put("dateOfBirth", dateOfBirth).put("hereFor", hereFor).put("key", PasswordKey.of(h, password))
                 }))
             }
             when (way) {
-                Way.Join -> Push("I have an account", { way = Way.In; wrong = null }, Modifier.fillMaxWidth(), look = Look.Quiet)
-                Way.In -> { Push("Join instead", { way = Way.Join; wrong = null }, Modifier.fillMaxWidth(), look = Look.Quiet); TextAction("I lost my password", { way = Way.Back; code = ""; wrong = null }, Modifier.align(Alignment.CenterHorizontally)) }
-                Way.Back -> TextAction("Back to signing in", { way = Way.In; code = ""; wrong = null }, Modifier.align(Alignment.CenterHorizontally))
+                Way.Join -> { Push("I have an account", { go(Way.In) }, Modifier.fillMaxWidth(), look = Look.Quiet); TextAction("Another way to join", { go(Way.Pick) }, Modifier.align(Alignment.CenterHorizontally)) }
+                Way.In -> { Push("Join instead", { go(Way.Pick) }, Modifier.fillMaxWidth(), look = Look.Quiet); TextAction("I lost my password", { code = ""; go(Way.Back) }, Modifier.align(Alignment.CenterHorizontally)) }
+                else -> TextAction("Back to signing in", { code = ""; go(Way.In) }, Modifier.align(Alignment.CenterHorizontally))
             }
             if (way == Way.Join) Text("Your password never leaves this phone; only a scrambled key made from it does.", style = Type.tiny, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
             if (way == Way.Join) Text("You’ll be asked to accept the house rules before posting.", style = Type.tiny, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
             Row(Modifier.align(Alignment.CenterHorizontally)) {
                 for ((name, path) in listOf("House rules" to "/rules", "Privacy" to "/privacy", "Takedowns" to "/takedown"))
                     Text(name, style = Type.small.copy(color = Colors.accent), modifier = Modifier.clip(PillShape).clickable { openLink(context, session.api.url(path)) }.padding(horizontal = 11.dp, vertical = 12.dp))
@@ -218,6 +256,48 @@ fun AccountScreen(session: SocialSession) {
             Spacer(Modifier.height(36.dp))
         }
     }
+}
+
+@Composable
+private fun BirthFields(month: String, day: String, year: String, onMonth: (String) -> Unit, onDay: (String) -> Unit, onYear: (String) -> Unit) {
+    Text("Date of birth", style = Type.body)
+    Labeled("Month", month, { onMonth(it.filter(Char::isDigit)) }, "MM", maxLength = 2, type = KeyboardType.Number)
+    Labeled("Day", day, { onDay(it.filter(Char::isDigit)) }, "DD", maxLength = 2, type = KeyboardType.Number)
+    Labeled("Year", year, { onYear(it.filter(Char::isDigit)) }, "YYYY", maxLength = 4, type = KeyboardType.Number)
+}
+
+/** An address and a birthday, then the code from the mail. The birthday comes first because under 18 no address is kept (emailJoin.js on the server). */
+@Composable
+private fun MailStep(
+    session: SocialSession, email: String, onEmail: (String) -> Unit, code: String, onCode: (String) -> Unit, dateOfBirth: String, birth: @Composable () -> Unit,
+    young: (ApiException) -> Boolean, taken: () -> Unit, done: () -> Unit,
+) {
+    var sent by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var wrong by remember { mutableStateOf<String?>(null) }
+    var has by remember { mutableStateOf(false) }
+    val address = email.trim().lowercase()
+    fun run(block: suspend () -> Unit) {
+        busy = true; wrong = null; has = false
+        session.scope.launch {
+            try { block() } catch (e: ApiException) { if (!young(e)) { has = e.code == "email_taken"; wrong = authFailure(Way.Mail, e) } } catch (e: IOException) { wrong = authFailure(Way.Mail, e) } finally { busy = false }
+        }
+    }
+    val send = { run { session.api.post("/v1/email/start", "email" to address, "dateOfBirth" to dateOfBirth); onCode(""); sent = true } }
+    Text(if (sent) "Look in your mail" else "Join with your email", style = Type.h1)
+    if (sent) {
+        Text("We sent six digits to $address. They work for 15 minutes. The mail can land in your spam folder.", style = Type.body)
+        Labeled("Six digits from the mail", code, { x -> onCode(x.filter(Char::isDigit)) }, maxLength = 6, type = KeyboardType.Number)
+    } else {
+        Labeled("Email", email, onEmail, maxLength = 254, type = KeyboardType.Email)
+        birth()
+    }
+    SignupError(wrong)
+    if (has) Push("Sign in", taken, Modifier.fillMaxWidth(), look = Look.Quiet)
+    if (sent) {
+        Push("Next", { run { session.api.post("/v1/email/check", "email" to address, "emailCode" to code); done() } }, Modifier.fillMaxWidth(), enabled = !busy && code.length == 6, height = 52.dp)
+        TextAction("Send a new one", { if (!busy) send() })
+    } else Push(if (busy) "One moment" else "Send me a code", send, Modifier.fillMaxWidth(), enabled = !busy && dateOfBirth.isNotEmpty() && Regex("\\S+@\\S+\\.\\S+").matches(address), height = 52.dp)
 }
 
 /** What brings somebody here. It decides what the app shows first, and Settings changes it. */
@@ -332,6 +412,7 @@ private fun GoogleEntry(
     available: Boolean = true, link: Boolean = false,
     signup: (suspend () -> org.json.JSONObject)? = null,
     onSignupError: (ApiException) -> Boolean = { false },
+    onNew: () -> Unit = {},
     onChanged: () -> Unit = {},
 ) {
     fun googleError(e: IOException): String = when {
@@ -384,7 +465,7 @@ private fun GoogleEntry(
                     val result = session.finishGoogle(active, code, signup?.invoke(), link)
                     when {
                         result.optBoolean("pending") -> error = "Finish in the Google tab, then try again."
-                        result.optBoolean("signupRequired") -> error = "Choose Join to set up a new account."
+                        result.optBoolean("signupRequired") -> onNew()
                         else -> { keep(null); if (link) { linked = true; onChanged(); session.message = "Google sign-in linked" } }
                     }
                 } catch (e: ApiException) {
