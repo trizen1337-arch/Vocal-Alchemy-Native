@@ -1,5 +1,6 @@
 import { myPlayBeta, withdrawPlayBeta, reviewPlayBeta, exportPlayBeta, managePlayBeta } from './playBeta.js';
 import { reviewAge } from './ageReview.js';
+import { startEmail, checkEmail } from './emailJoin.js';
 import { googleAvailability, startGoogle, googleCallback, finishGoogle, unlinkGoogle } from './googleIdentity.js';
 import { acceptRules, requireCommunityRules, rulesPolicy, withdrawRules } from './communityRules.js';
 // Deivox social backend: one Worker, D1 for data, R2 for sound and pictures.
@@ -153,6 +154,8 @@ const ROUTES = [
   ['GET', '/v1/play-beta/manage', reviewPlayBeta],
   ['GET', '/v1/play-beta/export', exportPlayBeta],
   ['POST', '/v1/play-beta/manage', managePlayBeta],
+  ['POST', '/v1/email/start', (r, env) => startEmail(r, env, (group) => ages.groupsOpen(env).includes(group) && ages.placeOpen(r, env, group))],
+  ['POST', '/v1/email/check', checkEmail],
   ['GET', '/v1/google', googleAvailability],
   ['POST', '/v1/google/start', startGoogle],
   ['GET', '/v1/google/callback', googleCallback],

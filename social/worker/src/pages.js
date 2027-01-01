@@ -9,6 +9,7 @@ import { hasContact } from './moderation.js';
 import { RULES_VERSION } from './communityRules.js';
 import { RULES } from './rules.js';
 import { groupsOpen, signalOn } from './ages.js';
+import { mailOn } from './youngMail.js';
 
 const RULES_DATE = 'December 25, 2026';
 const PRIVACY_DATE = 'January 1, 2027';
@@ -88,7 +89,7 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <li>Your handle, artist name, and whatever you add to your page: picture, motto, city, links</li>
 <li>Your songs, beats, pictures, lyrics, comments and messages</li>
 <li>What you do here: who you follow and block, likes, listens, judging, votes, contests, leagues, crews, credits, membership, and whose pages you visit</li>
-<li>Your age group, worked out from the date of birth you type when you join. The date itself isn’t kept${signalOn(env) ? '. The Android app from Google Play may also ask Google Play for your age range, and only the group is kept of that too' : ''}</li>
+${mailOn(env) ? '<li>If you join by email, that address, so that you can sign in with it. We send a code there first. Nobody else on Deivox sees it</li>\n' : ''}<li>Your age group, worked out from the date of birth you type when you join. The date itself isn’t kept${signalOn(env) ? '. The Android app from Google Play may also ask Google Play for your age range, and only the group is kept of that too' : ''}</li>
 <li>Who invited you, when you joined and when you were last around</li>
 <li>Whether you said you’re here to listen, to make music, or both. Only you see it, and you change it in Settings</li>
 <li>When you agreed to the house rules, until you take that back in Settings</li>
@@ -119,7 +120,7 @@ export const privacy = (env) => page('/privacy', 'Privacy', `
 <h2>When you buy something</h2>
 <p>You pay on a page of Stripe, a payment company. Your card number never reaches Deivox. We tell Stripe your account’s number here and what you’re buying. Stripe tells us that it’s paid, and we keep what you bought, when and for how much. <a href="https://stripe.com/privacy">What Stripe does with your data</a> is on its own page.${env.PLAY_SERVICE_ACCOUNT ? ' In the app from Google Play you pay through Google instead. We give it a made-up name for your account and get back what was bought, when and whether it’s paid.' : ''}</p>
 <h2>Who else is involved</h2>
-<p>Deivox runs on Cloudflare, which stores the data, handles every connection, internet addresses included, and runs the AI models Barvis listens with, on our behalf. Stripe handles payments, if you make one${env.PLAY_SERVICE_ACCOUNT ? ', or Google in the app from Google Play' : ''}. Nobody else gets it, unless the law makes us hand something over.</p>
+<p>Deivox runs on Cloudflare, which stores the data, ${mailOn(env) ? 'sends our mail and keeps a record of it (the address, the subject and whether it arrived) for about a month, ' : ''}handles every connection, internet addresses included, and runs the AI models Barvis listens with, on our behalf. Stripe handles payments, if you make one${env.PLAY_SERVICE_ACCOUNT ? ', or Google in the app from Google Play' : ''}. Nobody else gets it, unless the law makes us hand something over.</p>
 <h2>How long it’s kept</h2>
 <p>As long as you have your account. Page visits go after ${Math.round(RULES.keepVisitsDays / 30.4)} months. A song, beat or picture the team takes down is kept for ${RULES.keepRemovedDays} days, in case that was a mistake.</p>
 <p>You can delete your account in Settings, and it happens right away. Your page, songs, beats, pictures, comments and messages are gone for good. A crew or chat room you ran goes on with whoever has been in it longest. A membership stops renewing. What’s left says “Deleted account”: ratings, votes and listens you gave, so other people’s results stay right, reports about broken rules, reviews you wrote for the team, which the artists paid for, and what the team did about them, and what you bought, for the books. Safety copies of the database are gone within 30 days.${heldLine(env)}</p>

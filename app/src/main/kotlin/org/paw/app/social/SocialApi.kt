@@ -191,8 +191,9 @@ class SocialApi(
     }
 
     // Getting in ---------------------------------------------------------------
-    suspend fun signup(handle: String, name: String, invite: String, dateOfBirth: String, key: String, device: String, referral: String = "", hereFor: String = "make", ageSignal: JSONObject? = null) =
-        post("/v1/signup", "handle" to handle, "displayName" to name.ifBlank { null }, "inviteCode" to invite.ifBlank { null }, "referralCode" to referral.ifBlank { null }, "dateOfBirth" to dateOfBirth, "hereFor" to hereFor, "key" to key, "device" to device, "ageSignal" to ageSignal)
+    suspend fun signup(handle: String, name: String, invite: String, dateOfBirth: String, key: String, device: String, referral: String = "", hereFor: String = "make", ageSignal: JSONObject? = null,
+                       email: String? = null, emailCode: String? = null, emailKey: String? = null) =
+        post("/v1/signup", "email" to email, "emailCode" to emailCode, "emailKey" to emailKey, "handle" to handle, "displayName" to name.ifBlank { null }, "inviteCode" to invite.ifBlank { null }, "referralCode" to referral.ifBlank { null }, "dateOfBirth" to dateOfBirth, "hereFor" to hereFor, "key" to key, "device" to device, "ageSignal" to ageSignal)
     suspend fun login(handle: String, key: String, code: String?, device: String) =
         post("/v1/login", "handle" to handle, "key" to key, "code" to code?.ifBlank { null }, "device" to device)
     suspend fun loginByEmail(email: String, key: String, code: String?, device: String) =

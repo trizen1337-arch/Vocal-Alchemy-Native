@@ -1229,6 +1229,9 @@ class SocialScreens : SnapshotBase() {
     @Test fun not_being_able_to_join_can_be_reported() {
         val s = DemoTown.session(Tab.Feed, handle = null)
         open(s)
+        waitFor("Create a username-based account")
+        look("social-join-ways", s)
+        text("Create a username-based account").performClick()
         waitFor("Date of birth")
         // With the phone's bars there before the end is looked for, and by the whole screen: the boxes to type in scroll too.
         applyPhoneInsets()
