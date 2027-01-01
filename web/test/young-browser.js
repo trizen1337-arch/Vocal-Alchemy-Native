@@ -60,6 +60,16 @@ try {
   await parent.goto(town.url + link.pathname + link.hash);
   await parent.getByText('@synthetic_youth wants to join Deivox', { exact: true }).waitFor();
   assert.ok(!parent.url().includes('k='), 'the key left the address bar');
+  // A phone loads the tab again when somebody comes back to it.
+  await parent.reload();
+  await parent.getByText('@synthetic_youth wants to join Deivox', { exact: true }).waitFor();
+  const late = await page(null);
+  await late.goto(town.url + '/parent#k=' + 'x'.repeat(43));
+  await late.getByText("This link doesn't work any more", { exact: true }).waitFor();
+  // No connection is no reason to call a link dead.
+  await late.route('**/v1/parent/look', (x) => x.abort());
+  await late.reload();
+  await late.getByText("Didn't load", { exact: true }).waitFor();
   const yes = parent.getByRole('button', { name: 'Say yes', exact: true });
   assert.equal(await yes.isDisabled(), true);
   await parent.getByRole('switch', { name: 'All of this is right, and I say yes' }).click();
